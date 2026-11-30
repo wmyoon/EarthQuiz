@@ -96,3 +96,20 @@ export const lambertAzimuthal = (lng0: number, lat0: number): Projection['forwar
     return [k * cosP * Math.sin(dl), k * (cos0 * sinP - sin0 * cosP * Math.cos(dl))];
   };
 };
+
+// --- Orthographic (the globe seen from space; used for the static globe on the home screen) --------
+/**
+ * Returns [x, y, visible]: x/y on the unit disc (y north), `visible` false for the far hemisphere.
+ * Not equal-area: only for showing the globe, never for measuring or picking.
+ */
+export const orthographic = (lng0: number, lat0: number): ((lng: number, lat: number) => [number, number, boolean]) => {
+  const sin0 = Math.sin(lat0 * RAD);
+  const cos0 = Math.cos(lat0 * RAD);
+  return (lng, lat) => {
+    const dl = (lng - lng0) * RAD;
+    const sinP = Math.sin(lat * RAD);
+    const cosP = Math.cos(lat * RAD);
+    const cosC = sin0 * sinP + cos0 * cosP * Math.cos(dl);
+    return [cosP * Math.sin(dl), cos0 * sinP - sin0 * cosP * Math.cos(dl), cosC >= 0];
+  };
+};

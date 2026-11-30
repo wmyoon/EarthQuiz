@@ -15,16 +15,21 @@
     "test:10": "tsx scripts/run-tests.ts",
     "build:data:min": "node scripts/simplify-registries.mjs",
     "test": "tsx scripts/run-tests.ts",
+    "test:e2e": "playwright test",
     "build:data:patch": "node scripts/patch-missing-countries.mjs",
     "build:data:areas": "node scripts/apply-area-corrections.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/source-sans-3": "^5.3.1",
+    "@fontsource-variable/source-serif-4": "^5.3.1",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
     "react-globe.gl": "^2.38.0",
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.1",
     "@types/node": "^25.2.3",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",

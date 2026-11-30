@@ -27,6 +27,15 @@ export const isLowPower = (): boolean => {
   return (nav.hardwareConcurrency ?? 8) <= 2 || (nav.deviceMemory ?? 8) <= 2 || Boolean(nav.connection?.saveData);
 };
 
+/** Set once the globe proves too slow or fails here, so later questions go straight to the flat map. */
+let globeUnfitThisSession: FallbackReason | null = null;
+export const markGlobeUnfit = (reason: FallbackReason): void => {
+  if (reason === 'slow' || reason === 'error') globeUnfitThisSession = reason;
+};
+export const clearGlobeUnfit = (): void => {
+  globeUnfitThisSession = null;
+};
+
 /**
  * Globe only for the World scope (China reads better on its Albers map at province scale).
  * Returns why not, so the screen can say so.
@@ -34,6 +43,7 @@ export const isLowPower = (): boolean => {
 export const chooseSurface = (scope: GeoScope, preference: 'auto' | 'flat' = 'auto'): { kind: SurfaceKind; reason?: FallbackReason } => {
   if (scope !== 'world') return { kind: 'map2d' };
   if (preference === 'flat') return { kind: 'map2d', reason: 'user' };
+  if (globeUnfitThisSession) return { kind: 'map2d', reason: globeUnfitThisSession };
   if (prefersReducedMotion()) return { kind: 'map2d', reason: 'reduced-motion' };
   if (!hasWebGL()) return { kind: 'map2d', reason: 'no-webgl' };
   if (isLowPower()) return { kind: 'map2d', reason: 'low-power' };
