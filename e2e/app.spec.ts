@@ -317,6 +317,34 @@ test.describe('gate 1 fixes', () => {
     await second.close();
   });
 
+  test('F2 (round 2): an answer revealed in one tab is revealed in the other; it cannot be answered again there', async ({ page, context }) => {
+    const today = new Date().toISOString().slice(0, 10);
+    await page.goto(`/#/daily/world/${today}/play`);
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    const second = await context.newPage();
+    await second.goto(`/#/daily/world/${today}/play`);
+    await expect(second.locator('.quiz-card h2').first()).toHaveText(DIMENSIONS);
+    await expect(second.locator('.feedback')).toHaveCount(0);
+
+    await page.bringToFront();
+    await answerByKeyboard(page); // tab A submits question 1: its answer is now revealed
+
+    await second.bringToFront();
+    // Tab B follows (storage event / visibility): the same question, already answered, answer shown.
+    await expect(second.locator('.feedback')).toBeVisible();
+    await expect(second.locator('.progress-pill')).toHaveAttribute('aria-label', 'Question 1 of 5');
+    await second.close();
+  });
+
+  test('F7 (round 2): Learn China place pages fit a phone (long source links wrap)', async ({ page }, info) => {
+    test.skip(info.project.name !== 'phone', 'phone layout');
+    await page.goto('/#/learn/china/CN-GD');
+    await expect(page.getByRole('heading', { level: 2, name: /Guangdong/ })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    const overflow = await page.locator('.place-detail').evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+
   test('F7: no sideways scrolling on a phone during a round or on the summary', async ({ page }, info) => {
     test.skip(info.project.name !== 'phone', 'phone layout');
     await page.goto('/#/classic/china/play');

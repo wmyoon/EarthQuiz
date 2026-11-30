@@ -19,7 +19,8 @@ const Root = () => {
   if (route.name === 'daily') {
     // A replaced date (typo, future, impossible) shows as the day actually being played.
     const canonical = `#/daily/${route.scope}/${route.day}`;
-    if (!window.location.hash.startsWith(canonical)) window.history.replaceState(null, '', canonical);
+    const suffix = route.start === 'new' ? '/play' : route.start === 'resume' ? '/resume' : '';
+    if (window.location.hash !== canonical + suffix) window.history.replaceState(null, '', canonical + suffix);
     return (
       <App
         key={`daily:${route.scope}:${route.day}`}

@@ -1,5 +1,5 @@
 import { GeoScope, ProgressState, QuestionResult, QuizDimension } from '../types';
-import type { SavedRound } from './round';
+import { mergeForward, SavedRound } from './round';
 import { currentDayStreak, DayStreak, extendStreak, levelFromXp, LevelInfo, xpForScore } from '../engine/levels';
 
 const LEGACY_STORAGE_KEY = 'geo-fusion-progress-v1';
@@ -267,12 +267,20 @@ const writeStore = (store: ProgressStore): void => {
 
 export const loadStore = (): ProgressStore => {
   const existing = parseStore(readJson(STORE_KEY));
-  if (existing) {
-    return existing;
+  const store = existing ?? migrateLegacy(readJson);
+  // One-time conversions, done at load so they can never include a round saved later (Gate 1, N1/N5):
+  // XP from past play, and an unbroken old-style streak.
+  let changed = !existing;
+  if (store.xp === undefined) {
+    store.xp = legacyXp(store.scopes);
+    changed = true;
   }
-  const migrated = migrateLegacy(readJson);
-  writeStore(migrated);
-  return migrated;
+  if (!store.streak) {
+    store.streak = legacyStreak(store.scopes, new Date().toISOString().slice(0, 10));
+    changed = true;
+  }
+  if (changed) writeStore(store);
+  return store;
 };
 
 export const loadProgress = (scope: GeoScope): ProgressState => loadStore().scopes[scope];
@@ -287,16 +295,12 @@ export const loadSettings = (): Settings => loadStore().settings ?? {};
 
 const utcToday = (): string => new Date().toISOString().slice(0, 10);
 
-export const loadDayStreak = (today = utcToday()): number => {
-  const store = loadStore();
-  return currentDayStreak(store.streak ?? legacyStreak(store.scopes, today), today);
-};
+export const loadDayStreak = (today = utcToday()): number => currentDayStreak(loadStore().streak, today);
 
 /** Freezes in hand (only meaningful while the streak is alive). */
 export const loadFreezes = (today = utcToday()): number => {
-  const store = loadStore();
-  const streak = store.streak ?? legacyStreak(store.scopes, today);
-  return currentDayStreak(streak, today) > 0 ? streak.freezes ?? 0 : 0;
+  const streak = loadStore().streak;
+  return streak && currentDayStreak(streak, today) > 0 ? streak.freezes ?? 0 : 0;
 };
 
 /**
@@ -309,17 +313,14 @@ export const legacyXp = (scopes: Record<GeoScope, ProgressState>): number =>
     0,
   );
 
-export const loadXp = (): number => {
-  const store = loadStore();
-  return store.xp ?? legacyXp(store.scopes);
-};
+export const loadXp = (): number => loadStore().xp ?? 0;
 
 export const loadLevel = (): LevelInfo => levelFromXp(loadXp());
 
 /** Adds a finished round's XP; returns the level before and after, for the result screen. */
 export const awardXp = (roundScore: number): { gained: number; before: LevelInfo; after: LevelInfo } => {
   const store = loadStore();
-  const start = store.xp ?? legacyXp(store.scopes);
+  const start = store.xp ?? 0;
   const gained = xpForScore(roundScore);
   store.xp = start + gained;
   writeStore(store);
@@ -347,7 +348,8 @@ export const saveDailyProgress = (scope: GeoScope, day: string, round: SavedRoun
   const store = loadStore();
   const key = `${scope}:${day}`;
   const next = { ...store.dailyProgress };
-  if (round) next[key] = round;
+  // Re-read and merge forward: another tab may have answered further since this one last looked.
+  if (round) next[key] = mergeForward(next[key] ?? null, round);
   else delete next[key];
   store.dailyProgress = next;
   writeStore(store);
@@ -355,15 +357,23 @@ export const saveDailyProgress = (scope: GeoScope, day: string, round: SavedRoun
 
 export const loadDaily = (scope: GeoScope, day: string): DailyRecord | null => loadStore().dailies?.[`${scope}:${day}`] ?? null;
 
-/** Saves a finished Daily (first attempt only) and, if it is today's, extends the streak. */
-export const recordDaily = (record: DailyRecord, today = utcToday()): { record: DailyRecord; streak: number } => {
+/**
+ * Saves a finished Daily (first attempt only) and extends the streak if it is today's, or if it was
+ * started on its own day and finished after 00:00 UTC (08:00 in China: Gate 1, N2).
+ */
+export const recordDaily = (
+  record: DailyRecord,
+  today = utcToday(),
+  startedDay?: string,
+): { record: DailyRecord; streak: number } => {
   const store = loadStore();
   const key = `${record.scope}:${record.day}`;
   const existing = store.dailies?.[key];
   if (existing) return { record: existing, streak: loadDayStreak(today) };
   store.dailies = { ...store.dailies, [key]: record };
-  const base = store.streak ?? legacyStreak(store.scopes, today);
-  store.streak = record.day === today ? extendStreak(base, record.day) : base;
+  const base = store.streak ?? { days: 0, lastDay: null, freezes: 0 };
+  const countsForStreak = record.day === today || (startedDay === record.day && record.day === shiftDay(today, -1));
+  store.streak = countsForStreak ? extendStreak(base, record.day) : base;
   writeStore(store);
   return { record, streak: currentDayStreak(store.streak, today) };
 };

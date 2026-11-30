@@ -18,7 +18,23 @@ import { buildDailyQuestions, dailyNumber, msUntilNextDaily, utcDay } from '../s
 import { currentDayStreak, exportProgress, extendStreak, legacyStreak, migrateLegacy, parseProgressFile, STORE_VERSION } from '../src/store/progress.ts';
 import { dailyLabel, shareText } from '../src/engine/share.ts';
 import { levelFromXp, levelStep, xpForScore } from '../src/engine/levels.ts';
-import { legacyXp } from '../src/store/progress.ts';
+import { awardXp, legacyXp, loadDailyProgress, loadStore, recordDaily, saveDailyProgress, saveProgress, applyRoundToProgress, createEmptyProgress } from '../src/store/progress.ts';
+import { mergeForward, SavedRound } from '../src/store/round.ts';
+
+/** In-memory localStorage, so the real store code runs under Node. */
+const memoryStorage = (): void => {
+  const data = new Map<string, string>();
+  (globalThis as unknown as { localStorage: Storage }).localStorage = {
+    getItem: (k: string) => data.get(k) ?? null,
+    setItem: (k: string, v: string) => void data.set(k, String(v)),
+    removeItem: (k: string) => void data.delete(k),
+    clear: () => data.clear(),
+    key: (i: number) => [...data.keys()][i] ?? null,
+    get length() {
+      return data.size;
+    },
+  } as Storage;
+};
 import { buildPinpointRound, inTier, pinpointPool, regionOptions } from '../src/engine/pinpoint.ts';
 import { lightUnitsFromFacts } from '../src/lib/registry.ts';
 import { normalizeChina, normalizeWorld } from '../src/lib/registry.ts';
@@ -722,6 +738,68 @@ const tests: TestCase[] = [
       const r = evaluateLocationQuestion(morocco, westernSahara, false, { scope: 'world', units: realWorld.units, contextLand: realWorld.contextLand });
       assert(r !== null && r.guessLabel.startsWith('An area outside this quiz'), `got ${r?.guessLabel}`);
       for (const land of realWorld.contextLand ?? []) assert(!r!.guessLabel.includes(land.name), `names ${land.name}`);
+    },
+  },
+  {
+    name: 'Gate 1 F5: official alternate capitals accepted; Israel accepts Jerusalem and Tel Aviv (WM decision)',
+    run: () => {
+      const check = (id: string, answer: string) => {
+        const unit = realWorld.units.find((u) => u.id === id)!;
+        const r = evaluateTextQuestion('capital', unit, answer, false, realWorld.units);
+        assert(r !== null && r.isCorrect && r.rawScore === 5000, `${id}: ${answer} -> ${r?.rawScore}`);
+      };
+      check('LKA', 'Sri Jayawardenepura Kotte');
+      check('SWZ', 'Lobamba');
+      check('MYS', 'Putrajaya');
+      check('ISR', 'Jerusalem');
+      check('ISR', 'Tel Aviv');
+    },
+  },
+  {
+    name: 'Gate 1 F2: the shared Daily attempt only moves forward (no rewind, first answer stands, a revealed answer stays revealed)',
+    run: () => {
+      const q = [0, 1, 2, 3, 4].map((i) => ({ dimension: 'capital' as const, unitId: `U${i}` }));
+      const res = (score: number) => ({ dimension: 'capital' as const, rawScore: score, finalScore: score, hintUsed: false, isCorrect: score > 0, guessLabel: 'g', answerLabel: 'a', feedback: '' });
+      const a: SavedRound = { scope: 'world', mode: 'daily', day: '2026-12-02', startedDay: '2026-12-02', questions: q, index: 4, results: [res(0), res(0), res(0), res(0)], isRetry: false, submitted: res(0) };
+      const b: SavedRound = { scope: 'world', mode: 'daily', day: '2026-12-02', startedDay: '2026-12-03', questions: q, index: 0, results: [], isRetry: false, submitted: res(5000) };
+      const merged = mergeForward(a, b);
+      assertEqual(merged.index, 4, 'never rewinds');
+      assertEqual(merged.results.length, 4, 'keeps answers');
+      assertEqual(merged.results[0].finalScore, 0, 'first answer stands');
+      assert(merged.submitted !== null && merged.submitted!.finalScore === 0, 'revealed answer stays');
+      assertEqual(merged.startedDay, '2026-12-02', 'start day is the first one written');
+      const same = mergeForward({ ...a, submitted: res(0) }, { ...a, submitted: null });
+      assert(same.submitted !== null, 'a submitted answer is never cleared');
+      memoryStorage();
+      saveDailyProgress('world', '2026-12-02', a);
+      saveDailyProgress('world', '2026-12-02', b); // a lagging tab writes its stale copy
+      assertEqual(loadDailyProgress('world', '2026-12-02')!.index, 4, 'stored attempt not rewound');
+    },
+  },
+  {
+    name: 'Gate 1 N1: a new player\'s first round gives its XP once (not twice)',
+    run: () => {
+      memoryStorage();
+      const progress = applyRoundToProgress(createEmptyProgress(), ['world:FRA'], [{ dimension: 'capital', rawScore: 900, finalScore: 900, hintUsed: false, isCorrect: false, guessLabel: '', answerLabel: '', feedback: '' }]);
+      loadStore(); // first load: migration runs now, before any round is saved
+      saveProgress('world', progress);
+      const { gained, after } = awardXp(900);
+      assertEqual(gained, 9, 'gained');
+      assertEqual(after.into, 9, 'bar shows 9, not 18');
+      assertEqual(loadStore().xp, 9, 'stored');
+    },
+  },
+  {
+    name: 'Gate 1 N2/N5: a Daily started before 00:00 UTC counts for the streak; past Dailies and first Classic rounds start none',
+    run: () => {
+      const rec = (day: string) => ({ scope: 'world' as const, day, number: 1, dimensions: [], unitIds: [], scores: [5000], max: 5000, completedAt: '' });
+      memoryStorage();
+      assertEqual(recordDaily(rec('2026-12-01'), '2026-12-01').streak, 1, 'day 1');
+      assertEqual(recordDaily(rec('2026-12-02'), '2026-12-03', '2026-12-02').streak, 2, 'started 12-02, finished after midnight');
+      memoryStorage();
+      assertEqual(recordDaily(rec('2026-11-29'), '2026-11-30').streak, 0, 'a past Daily played today starts no streak');
+      memoryStorage();
+      assertEqual(recordDaily(rec('2026-12-02'), '2026-12-03', '2026-12-03').streak, 0, 'yesterday\'s Daily started today does not count');
     },
   },
 ];

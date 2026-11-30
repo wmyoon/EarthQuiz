@@ -31,6 +31,7 @@ import {
   loadDaily,
   loadDailyProgress,
   saveDailyProgress,
+  STORE_KEY,
   recordBest,
   loadDayStreak,
   recordDaily,
@@ -550,8 +551,61 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
 
   const isGhostTap = (): boolean => performance.now() - questionShownAtRef.current < 350;
 
+  /**
+   * Daily, several tabs: if the shared attempt is further along than this tab (another tab answered or
+   * revealed a question), jump to it with the revealed answer shown, so no question is answered twice
+   * and no answer seen in one tab can be used in another (Gate 1, F2). Returns true if it moved.
+   */
+  const adoptSharedDaily = (): boolean => {
+    if (!isDaily || isRetryRound || phase !== 'quiz') return false;
+    // Finished in another tab: show that result (rebuilt by the summary effect from the record).
+    const finished = loadDaily(selectedScope, dailyDay);
+    if (finished) {
+      setDailyRecord(finished);
+      setDayStreak(loadDayStreak());
+      setSubmittedResult(null);
+      writeSavedRound(null);
+      setPhase('intro');
+      return true;
+    }
+    const stored = loadDailyProgress(selectedScope, dailyDay);
+    if (!stored) return false;
+    const ahead = stored.index > questionIndex || (stored.index === questionIndex && Boolean(stored.submitted) && !submittedResult);
+    if (!ahead) return false;
+    setQuestionIndex(Math.min(stored.index, roundQuestions.length - 1));
+    setResults(stored.results.slice(0, stored.index));
+    setTextGuess('');
+    setChoiceGuessId(null);
+    setLocationGuess(null);
+    setInputError('');
+    setHintUsed(Boolean(stored.hintUsed || stored.submitted?.hintUsed));
+    submittedAtRef.current = 0;
+    questionShownAtRef.current = performance.now();
+    setSubmittedResult(stored.submitted ?? null);
+    return true;
+  };
+  const adoptRef = useRef(adoptSharedDaily);
+  adoptRef.current = adoptSharedDaily;
+  useEffect(() => {
+    if (!isDaily) return undefined;
+    const onStorage = (event: StorageEvent): void => {
+      if (event.key === STORE_KEY) adoptRef.current();
+    };
+    const onVisible = (): void => {
+      if (document.visibilityState === 'visible') adoptRef.current();
+    };
+    window.addEventListener('storage', onStorage);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [isDaily]);
+
   const submitAnswer = (event?: FormEvent): void => {
     event?.preventDefault();
+    // Another tab already answered this question (or went further): show that instead.
+    if (adoptSharedDaily()) return;
     if (!activeUnit || !currentDimension || submittedResult || !activeRegistry) {
       return;
     }
@@ -601,6 +655,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     if (!submittedResult || roundQuestions.length === 0) {
       return;
     }
+    if (adoptSharedDaily()) return;
 
     if (performance.now() - submittedAtRef.current < 450) {
       return;
@@ -634,6 +689,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       setResults(shown);
       setSummary((previous) => (previous ? { ...previous, results: shown } : previous));
       setDailyRecord(finishedElsewhere);
+      setDayStreak(loadDayStreak());
       saveDailyProgress(selectedScope, dailyDay, null);
     } else if (!isRetryRound) {
       // Re-read before saving: another tab may have saved progress since this screen loaded (Gate 1, F8).
@@ -662,7 +718,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
           max: roundQuestions.length * ROUND_MAX,
           completedAt: new Date().toISOString(),
           results: mergedResults,
-        });
+        }, undefined, loadDailyProgress(selectedScope, dailyDay)?.startedDay);
         setDailyRecord(saved.record);
         setDayStreak(saved.streak);
         saveDailyProgress(selectedScope, dailyDay, null);
@@ -688,6 +744,8 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       mode,
       day: isDaily ? dailyDay : undefined,
       setup: isPinpoint ? setupKey : undefined,
+      // First write wins in the shared copy, so this records the day the attempt began.
+      startedDay: isDaily ? utcDay() : undefined,
       questions: roundQuestions.map((q) => ({ dimension: q.dimension, unitId: q.unit.id, choiceOptionIds: q.choiceOptionIds })),
       index: questionIndex,
       results,
@@ -1163,7 +1221,10 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
               </p>
               <h2>{dailyRecord ? 'Already played' : 'Five rounds, one attempt'}</h2>
               <p>
-                The same five questions for everyone today (a new puzzle at 00:00 UTC, in {hoursMinutes(msUntilNextDaily())}). Up to{' '}
+                {dailyDay === utcDay()
+                  ? `The same five questions for everyone today (a new puzzle at 00:00 UTC, in ${hoursMinutes(msUntilNextDaily())}).`
+                  : `A past Daily: the five questions everyone had on ${dailyDay}. It doesn’t count towards your streak.`}{' '}
+                Up to{' '}
                 {formatScore(ROUND_MAX)} points each, {formatScore(ROUND_MAX * 5)} in all. Exact names score full marks and close
                 spellings get partial credit. Map pins score full marks inside the border, then less the further away they land.
                 Estimates score full marks within ×1.1 and fall smoothly to zero at ×4. A hint costs{' '}

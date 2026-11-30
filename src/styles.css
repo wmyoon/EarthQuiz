@@ -1408,6 +1408,8 @@ input[type='text']:focus, select:focus {
 }
 .fact-lines .source {
   display: block;
+  /* Long source URLs wrap instead of widening the page on phones (Gate 1, F7). */
+  overflow-wrap: anywhere;
   color: var(--color-ink-soft);
   font-size: var(--text-xs);
 }

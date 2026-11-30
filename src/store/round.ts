@@ -7,6 +7,8 @@ export type SavedRound = {
   mode?: 'classic' | 'daily' | 'pinpoint';
   /** Pinpoint setup ("easy:africa"), so a round resumes only under the same setup. */
   setup?: string;
+  /** UTC day the attempt began (Daily): a Daily started on its own day still counts after midnight. */
+  startedDay?: string;
   /** UTC day of a Daily round. */
   day?: string;
   questions: Array<{ dimension: QuizDimension; unitId: string; choiceOptionIds?: string[] }>;
@@ -43,3 +45,30 @@ export const writeSavedRound = (round: SavedRound | null): void => {
   }
 };
 
+
+/**
+ * Merges two snapshots of the same Daily attempt so it only ever moves forward: the further question
+ * wins, answers already given are never dropped or replaced, and a submitted answer is never cleared.
+ * Two tabs can't rewind each other or answer a question the other has already revealed (Gate 1, F2).
+ */
+export const mergeForward = (stored: SavedRound | null, incoming: SavedRound): SavedRound => {
+  if (!stored) return incoming;
+  const ahead = incoming.index > stored.index ? incoming : stored;
+  const behind = ahead === incoming ? stored : incoming;
+  const results = [...ahead.results];
+  behind.results.forEach((result, i) => {
+    if (!results[i]) results[i] = result;
+  });
+  // First answer given for a question stands.
+  stored.results.forEach((result, i) => {
+    results[i] = result;
+  });
+  const sameQuestion = stored.index === incoming.index;
+  return {
+    ...ahead,
+    results: results.slice(0, Math.max(ahead.index, results.length)),
+    submitted: sameQuestion ? stored.submitted ?? incoming.submitted : ahead.submitted,
+    hintUsed: sameQuestion ? Boolean(stored.hintUsed || incoming.hintUsed) : ahead.hintUsed,
+    startedDay: stored.startedDay ?? incoming.startedDay,
+  };
+};
