@@ -4,7 +4,9 @@ import { evaluateLocationQuestion, evaluateOutlineTextQuestion, evaluateTextQues
 import { ratioError, scoreArea, scoreBand, scoreLocation, scorePopulation } from '../src/lib/scoring.ts';
 import { parseHumanNumber, shortChineseName, shortEnglishName } from '../src/lib/strings.ts';
 import { chinaAlbers, equalEarth, lambertAzimuthal } from '../src/lib/projection.ts';
-import { geometryToFittedPath, outlinePolygons } from '../src/lib/geo.ts';
+import fs from 'node:fs';
+import { geometryToFittedPath, isPointInsideGeometry, outlinePolygons } from '../src/lib/geo.ts';
+import { normalizeChina, normalizeWorld } from '../src/lib/registry.ts';
 
 type TestCase = {
   name: string;
@@ -30,6 +32,11 @@ const guangdong = sampleChinaRegistry.units.find((unit) => unit.id === 'CN-GD');
 if (!usa || !palau || !guangdong) {
   throw new Error('Missing required sample units, cannot run tests.');
 }
+
+// The shipped browser data, so geometry tests run on what players actually get.
+const readData = (file: string) => JSON.parse(fs.readFileSync(new URL(`../public/data/${file}`, import.meta.url), 'utf8'));
+const realWorld = normalizeWorld(readData('country-registry.min.json'));
+const realChina = normalizeChina(readData('prc-province-registry.min.json'));
 
 const tests: TestCase[] = [
   {
@@ -200,6 +207,21 @@ const tests: TestCase[] = [
       const box = (x: number, y: number, s: number) => [[[x, y], [x + s, y], [x + s, y + s], [x, y + s], [x, y]]];
       const g = { type: 'MultiPolygon' as const, coordinates: [box(0, 50, 5), box(5.2, 50, 1), box(60, 0, 2)] };
       assertEqual(outlinePolygons(g).length, 2, 'main + near island, not the far territory');
+    },
+  },
+  {
+    name: "Point-in-shape on real data: no place contains another place's label point (prime-meridian wrap bug)",
+    run: () => {
+      for (const registry of [realWorld, realChina]) {
+        for (const target of registry.units) {
+          assert(isPointInsideGeometry(target.labelPoint, target.geometry), `${target.id} label point outside its own shape`);
+          const stray = registry.units.find((other) => other.id !== target.id && isPointInsideGeometry(other.labelPoint, target.geometry));
+          assert(!stray, `${target.id} wrongly contains ${stray?.id}'s label point`);
+        }
+      }
+      const mali = realWorld.units.find((u) => u.id === 'MLI')!;
+      const r = evaluateLocationQuestion(mali, { lat: 14.97, lng: 102.1 }, false, { scope: 'world', units: realWorld.units });
+      assert(r !== null && r.rawScore === 0, `a pin in Thailand must not score on Mali (got ${r?.rawScore})`);
     },
   },
 ];

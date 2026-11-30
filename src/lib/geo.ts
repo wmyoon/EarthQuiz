@@ -341,6 +341,17 @@ const polygonContainsPoint = (
   return true;
 };
 
+/** True if an outer-ring edge jumps more than 180° of longitude, i.e. the ring is drawn across ±180°. */
+const crossesAntimeridian = (polygon: number[][][]): boolean => {
+  const ring = polygon[0] ?? [];
+  for (let i = 1; i < ring.length; i += 1) {
+    if (Math.abs(ring[i][0] - ring[i - 1][0]) > 180) {
+      return true;
+    }
+  }
+  return false;
+};
+
 export const isPointInsideGeometry = (point: Point, geometry: RegionGeometry): boolean => {
   const polygons =
     geometry.type === 'Polygon'
@@ -353,12 +364,18 @@ export const isPointInsideGeometry = (point: Point, geometry: RegionGeometry): b
     (lng) => (lng > 0 ? lng - 360 : lng),
   ];
 
-  for (const transform of transforms) {
+  for (const [index, transform] of transforms.entries()) {
     const base = transform(point.lng);
     const pointLngCandidates = [base, base + 360, base - 360];
 
-    for (const pointLng of pointLngCandidates) {
-      for (const polygon of polygons) {
+    for (const polygon of polygons) {
+      // The ±360 re-mappings exist only for rings that cross the antimeridian. Applied to a ring that
+      // straddles the prime meridian (Mali, France, the UK…) they tear it into a band around the whole
+      // globe, which used to put a pin in Thailand "inside" Mali.
+      if (index > 0 && !crossesAntimeridian(polygon)) {
+        continue;
+      }
+      for (const pointLng of pointLngCandidates) {
         if (polygonContainsPoint(polygon, pointLng, point.lat, transform)) {
           return true;
         }
@@ -423,4 +440,37 @@ export const distanceToGeometryKm = (point: Point, geometry: RegionGeometry): nu
   });
 
   return Number.isFinite(minDistance) ? minDistance : Number.POSITIVE_INFINITY;
+};
+
+/**
+ * A point well inside the shape, for labels and camera targets. Uses the given point when it is
+ * already inside; otherwise (crescent shapes such as Gansu, whose centroid lies in Qinghai) a grid
+ * search over the largest polygon for the inside point farthest from the border.
+ */
+export const interiorPoint = (geometry: RegionGeometry, preferred: Point): Point => {
+  if (isPointInsideGeometry(preferred, geometry)) {
+    return preferred;
+  }
+  const polygons = geometry.type === 'Polygon' ? [geometry.coordinates as number[][][]] : (geometry.coordinates as number[][][][]);
+  const largest = polygons.reduce((best, polygon) => (sinusoidalAreaKm2(polygon[0] as Ring) > sinusoidalAreaKm2(best[0] as Ring) ? polygon : best));
+  const box = ringBox(largest[0] as Ring);
+  const largestGeometry: RegionGeometry = { type: 'Polygon', coordinates: largest };
+  const steps = 32;
+  let best: Point = preferred;
+  let bestDepth = -1;
+  for (let i = 1; i < steps; i += 1) {
+    for (let j = 1; j < steps; j += 1) {
+      const candidate = {
+        lng: box.minLng + ((box.maxLng - box.minLng) * i) / steps,
+        lat: box.minLat + ((box.maxLat - box.minLat) * j) / steps,
+      };
+      if (!isPointInsideGeometry(candidate, largestGeometry)) continue;
+      const depth = distanceToGeometryKm(candidate, largestGeometry);
+      if (depth > bestDepth) {
+        bestDepth = depth;
+        best = candidate;
+      }
+    }
+  }
+  return best;
 };
