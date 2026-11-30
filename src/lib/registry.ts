@@ -191,8 +191,21 @@ const registryUrls = (scope: GeoScope): string[] => {
   return urls.filter((url): url is string => Boolean(url));
 };
 
+/** One download and parse per scope per page load, shared by every screen. Failures aren't cached. */
+const registryCache = new Map<GeoScope, Promise<GeoRegistryBundle>>();
+export const loadRegistry = (scope: GeoScope): Promise<GeoRegistryBundle> => {
+  const cached = registryCache.get(scope);
+  if (cached) return cached;
+  const pending = fetchRegistry(scope).catch((error: unknown) => {
+    registryCache.delete(scope);
+    throw error;
+  });
+  registryCache.set(scope, pending);
+  return pending;
+};
+
 /** Loads one scope on demand so the first screen only waits for the scope the player picked. */
-export const loadRegistry = async (scope: GeoScope): Promise<GeoRegistryBundle> => {
+const fetchRegistry = async (scope: GeoScope): Promise<GeoRegistryBundle> => {
   if (scope === 'world') {
     const raw = await fetchJson<WorldBundleRaw>(registryUrls('world'));
     if (raw) {

@@ -1,0 +1,168 @@
+/*
+ * Geofusion design tokens: identity B ("paper & serif"), light and dark.
+ * Every colour, type, spacing, radius and motion value lives here; components use the semantic
+ * tokens (--color-*, --font-*, --space-*, --radius-*, --motion-*), never raw values.
+ * Contrast of every text/background pair is checked in `npm test` (WCAG 2.2 AA, 4.5:1).
+ */
+
+:root {
+  color-scheme: light dark;
+
+  /* Primitives: the identity B palette. */
+  --paper: #fff1e5;
+  --paper-2: #fff7ef;
+  --wheat: #f2dfce;
+  --ink-900: #33302e;
+  --ink-700: #66605c;
+  --rule: #ccc1b7;
+  --claret: #990f3d;
+  --claret-dark: #7a0c31;
+  --oxford: #0f5499;
+  --teal: #0d7680;
+  --amber: #e9b200;
+  --mandarin: #ea8a4c;
+  --slate-900: #1d2b3a;
+  --slate-ctx: #a89a8d;
+  --peach: #f6c9a8;
+
+  /* Semantic colours (light). */
+  --color-bg: var(--paper);
+  --color-surface: var(--paper-2);
+  --color-surface-2: var(--wheat);
+  --color-ink: var(--ink-900);
+  --color-ink-soft: var(--ink-700);
+  --color-line: var(--rule);
+  --color-line-strong: var(--ink-900);
+  --color-accent: var(--claret);
+  --color-accent-strong: var(--claret-dark);
+  --color-accent-ink: #ffffff;
+  --color-link: var(--oxford);
+  --color-focus: var(--oxford);
+  --color-band-great: var(--teal);
+  --color-band-great-ink: #ffffff;
+  --color-band-good: var(--amber);
+  --color-band-good-ink: var(--ink-900);
+  --color-band-close: var(--mandarin);
+  --color-band-close-ink: var(--ink-900);
+  --color-band-miss: var(--claret);
+  --color-band-miss-ink: #ffffff;
+  /* Maps and globe. */
+  --color-ocean: var(--slate-900);
+  --color-land: var(--wheat);
+  --color-land-line: rgba(29, 43, 58, 0.85);
+  --color-context-land: var(--slate-ctx);
+  --color-graticule: rgba(255, 241, 229, 0.1);
+  --color-target: var(--claret);
+  --color-pin: var(--oxford);
+  --color-atmosphere: var(--peach);
+  --color-on-ocean: var(--paper);
+
+  /* Type. */
+  --font-display: 'Source Serif 4 Variable', Georgia, 'Times New Roman', serif;
+  --font-body: 'Source Sans 3 Variable', -apple-system, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+  /* Chinese uses the system's CJK faces: a self-hosted CJK font would be several MB. */
+  --font-cjk: 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.75rem;
+  --text-2xl: clamp(2rem, 4vw, 2.75rem);
+  --text-score: clamp(2.75rem, 7vw, 4rem);
+  --weight-display: 600;
+  --weight-strong: 700;
+  --tracking-label: 0.1em;
+
+  /* Space, shape, depth. */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --radius-sm: 3px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --line-w: 1px;
+  --shadow-card: none;
+  --shadow-raised: 0 1px 2px rgba(51, 48, 46, 0.12);
+  --tap-min: 44px;
+
+  /* Motion. Durations collapse to 0 under prefers-reduced-motion (below). */
+  --motion-fast: 120ms;
+  --motion-base: 220ms;
+  --motion-slow: 420ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #1c1f24;
+    --color-surface: #252a31;
+    --color-surface-2: #2f353e;
+    --color-ink: #f3e9df;
+    --color-ink-soft: #c4b9ae;
+    --color-line: #4a515c;
+    --color-line-strong: #f3e9df;
+    --color-accent: #f2a0bb;
+    --color-accent-strong: #f7c0d2;
+    --color-accent-ink: #2a0a15;
+    --color-link: #9cc8ff;
+    --color-focus: #9cc8ff;
+    --color-band-great: #5cc8cf;
+    --color-band-great-ink: #0b2326;
+    --color-band-good: #f0c64a;
+    --color-band-good-ink: #2a2206;
+    --color-band-close: #f29b63;
+    --color-band-close-ink: #2b1607;
+    --color-band-miss: #f2a0bb;
+    --color-band-miss-ink: #2a0a15;
+    --color-ocean: #0f1822;
+    --color-land: #d9c8b8;
+    --color-land-line: rgba(15, 24, 34, 0.9);
+    --color-context-land: #8e8174;
+    --color-target: #e0507f;
+    --color-pin: #9cc8ff;
+    --color-atmosphere: #f6c9a8;
+    --color-on-ocean: #f3e9df;
+    --shadow-raised: 0 1px 2px rgba(0, 0, 0, 0.4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-fast: 0ms;
+    --motion-base: 0ms;
+    --motion-slow: 0ms;
+  }
+}
+
+/* Legacy names used by styles.css, mapped onto the tokens (so the old rules restyle in one place). */
+:root {
+  --bg-start: var(--color-bg);
+  --bg-end: var(--color-bg);
+  --surface: var(--color-surface);
+  --surface-strong: var(--color-surface);
+  --surface-soft: var(--color-surface-2);
+  --panel: var(--color-surface);
+  --ink: var(--color-ink);
+  --ink-soft: var(--color-ink-soft);
+  --muted: var(--color-ink-soft);
+  --accent: var(--color-accent);
+  --accent-strong: var(--color-accent-strong);
+  --accent-soft: var(--color-surface-2);
+  --warm: var(--color-accent);
+  --danger: var(--color-accent);
+  --border: var(--color-line);
+  --border-strong: var(--color-line);
+  --outline: var(--color-focus);
+  --strong-bg: var(--color-band-great);
+  --medium-bg: var(--color-band-good);
+  --weak-bg: var(--color-band-miss);
+  --medium: var(--color-band-good);
+  --shadow: var(--shadow-card);
+  --radius-xl: var(--radius-lg);
+  --ease: var(--motion-base) var(--ease-out);
+}

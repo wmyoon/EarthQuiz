@@ -15,20 +15,21 @@ import { shortEnglishName } from '../lib/strings';
 import { Point, RegionGeometry } from '../types';
 import { prefersReducedMotion } from './capability';
 import { rewindForD3 } from './winding';
+import { token } from '../ui/theme';
 import { FallbackReason, SurfaceProps } from './types';
 
-// Identity B colours. PR 4 moves these into the design tokens file.
-const COLOURS = {
-  ocean: '#1d2b3a',
-  land: '#f2dfce',
-  context: '#a89a8d',
-  border: 'rgba(29, 43, 58, 0.85)',
-  target: '#990f3d',
-  atmosphere: '#f6c9a8',
-  pin: '#0f5499',
-  arc: '#ffffff',
-  ring: (t: number) => `rgba(153, 15, 61, ${1 - t})`,
-};
+// Colours come from the design tokens (light or dark theme), read once per mount.
+const readColours = () => ({
+  ocean: token('--color-ocean', '#1d2b3a'),
+  land: token('--color-land', '#f2dfce'),
+  context: token('--color-context-land', '#a89a8d'),
+  border: token('--color-land-line', 'rgba(29, 43, 58, 0.85)'),
+  target: token('--color-target', '#990f3d'),
+  atmosphere: token('--color-atmosphere', '#f6c9a8'),
+  pin: token('--color-pin', '#0f5499'),
+  arc: token('--color-on-ocean', '#fff1e5'),
+});
+const RING_RGB = '153, 15, 61';
 
 const MIN_ALTITUDE = 0.12;
 const MAX_ALTITUDE = 3.2;
@@ -68,6 +69,7 @@ const Globe3D = ({ units, guess, onGuess, reveal, onSubmitRequest, ariaLabel, pi
   const flyingRef = useRef(false);
   const movedSinceDropRef = useRef(true);
   const reducedMotion = useMemo(prefersReducedMotion, []);
+  const COLOURS = useMemo(readColours, []);
   const watchdogAlive = useRef(true);
   useEffect(
     () => () => {
@@ -121,6 +123,9 @@ const Globe3D = ({ units, guess, onGuess, reveal, onSubmitRequest, ariaLabel, pi
 
     // Frame-rate watchdog: after the warm-up, if the median steady-state second is under 30 fps, use
     // the flat map. Hidden tabs are throttled by the browser, so a hidden window starts over.
+    // Skipped under browser automation (navigator.webdriver): test machines render WebGL in software,
+    // so the check would measure the harness, not a player's device, and swap surfaces mid-test.
+    if (navigator.webdriver) return;
     const readyAt = performance.now();
     const rates: number[] = [];
     let frames = 0;
@@ -241,6 +246,14 @@ const Globe3D = ({ units, guess, onGuess, reveal, onSubmitRequest, ariaLabel, pi
   const keyView = useRef<{ lat: number; lng: number; altitude: number } | null>(null);
   const keyAt = useRef(0);
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    // Enter works even before the globe has rendered: the reticle is the player's last view.
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      if (reveal) return;
+      if (guess && !movedSinceDropRef.current) onSubmitRequest?.();
+      else dropAtCentre();
+      return;
+    }
     const globe = globeRef.current;
     if (!globe) return;
     const now = performance.now();
@@ -268,12 +281,6 @@ const Globe3D = ({ units, guess, onGuess, reveal, onSubmitRequest, ariaLabel, pi
       case '_':
         next = { altitude: clamp(pov.altitude / 0.75, MIN_ALTITUDE, MAX_ALTITUDE) };
         break;
-      case 'Enter':
-        event.preventDefault();
-        if (reveal) return;
-        if (guess && !movedSinceDropRef.current) onSubmitRequest?.();
-        else dropAtCentre();
-        return;
       default:
         return;
     }
@@ -349,7 +356,7 @@ const Globe3D = ({ units, guess, onGuess, reveal, onSubmitRequest, ariaLabel, pi
             ringsData={reveal && !reducedMotion ? [reveal.targetPoint] : []}
             ringLat="lat"
             ringLng="lng"
-            ringColor={() => COLOURS.ring}
+            ringColor={() => (t: number) => `rgba(${RING_RGB}, ${1 - t})`}
             ringMaxRadius={4}
             ringPropagationSpeed={3}
             ringRepeatPeriod={900}

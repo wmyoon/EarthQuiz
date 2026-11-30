@@ -32,6 +32,8 @@ import {
 } from './store/progress';
 import { formatNumber, parseHumanNumber, shortChineseName, shortEnglishName } from './lib/strings';
 import { GeoRegistryBundle, GeoScope, GeoUnitRecord, Point, ProgressState, QuestionResult, QuizDimension } from './types';
+import { readSavedRound, SavedRound, writeSavedRound } from './store/round';
+import { Route } from './app/router';
 
 type RoundSummary = {
   scope: GeoScope;
@@ -107,10 +109,8 @@ const StatsPanelIcon = () => (
 const ROUND_LENGTH_LABEL: Record<GeoScope, string> = { world: 'country', china: 'province' };
 const MIN_ATTEMPTS_FOR_STRONGEST = 3;
 
-// The current stylesheet has three colour classes; the four score bands map onto them until the
-// identity-B screens replace this UI (each chip also carries its band glyph).
-const BAND_CLASS: Record<ScoreBand, 'strong' | 'medium' | 'weak'> = { great: 'strong', good: 'medium', close: 'medium', miss: 'weak' };
-const bandClass = (score: number): string => BAND_CLASS[scoreBand(score)];
+// CSS classes are the band names (great / good / close / miss); see the band tokens in tokens.css.
+const bandClass = (score: number): ScoreBand => scoreBand(score);
 const scoreChipClass = (score: number): string => `score-chip ${bandClass(score)}`;
 
 const averageScore = (results: QuestionResult[]): number =>
@@ -160,52 +160,24 @@ const scrollBehavior = (): ScrollBehavior =>
   window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
 
 
-type SavedRound = {
-  scope: GeoScope;
-  questions: Array<{ dimension: QuizDimension; unitId: string; choiceOptionIds?: string[] }>;
-  index: number;
-  results: QuestionResult[];
-  isRetry: boolean;
-  /** The current question's submitted result, so reloading after seeing the answer can't re-answer it. */
-  submitted?: QuestionResult | null;
-  hintUsed?: boolean;
-};
-
-const ROUND_SESSION_KEY = 'geo-fusion-round-in-progress';
-
-/** The round in progress survives a refresh (per tab) so an accidental reload doesn't lose it. */
-const readSavedRound = (): SavedRound | null => {
-  try {
-    const raw = sessionStorage.getItem(ROUND_SESSION_KEY);
-    const parsed = raw ? (JSON.parse(raw) as SavedRound) : null;
-    return parsed && Array.isArray(parsed.questions) && Array.isArray(parsed.results) ? parsed : null;
-  } catch {
-    return null;
-  }
-};
-
-const writeSavedRound = (round: SavedRound | null): void => {
-  try {
-    if (round) {
-      sessionStorage.setItem(ROUND_SESSION_KEY, JSON.stringify(round));
-    } else {
-      sessionStorage.removeItem(ROUND_SESSION_KEY);
-    }
-  } catch {
-    // storage unavailable: resume just isn't offered
-  }
-};
-
 const loadAllProgress = (): Record<GeoScope, ProgressState> => ({
   world: loadProgress('world'),
   china: loadProgress('china'),
 });
 
-const App = () => {
+export type ClassicProps = {
+  scope: GeoScope;
+  /** Set when the player pressed Play / Resume on Home: start without a second tap on this screen. */
+  autoStart?: 'new' | 'resume';
+  onNavigate: (route: Route) => void;
+};
+
+const App = ({ scope, autoStart, onNavigate }: ClassicProps) => {
   const [registries, setRegistries] = useState<Partial<Record<GeoScope, GeoRegistryBundle>>>({});
   const [loadError, setLoadError] = useState<Partial<Record<GeoScope, boolean>>>({});
   // Open on the scope of an interrupted round (if any) so the Resume button is right there.
-  const [selectedScope, setSelectedScope] = useState<GeoScope>(() => readSavedRound()?.scope ?? 'world');
+  // The route owns the scope; switching scope navigates (and remounts this screen).
+  const selectedScope = scope;
   const [progressByScope, setProgressByScope] = useState<Record<GeoScope, ProgressState>>(loadAllProgress);
   const [confirmReset, setConfirmReset] = useState(false);
   const [fileMessage, setFileMessage] = useState('');
@@ -367,14 +339,11 @@ const App = () => {
     setPhase('intro');
   };
 
-  const switchScope = (scope: GeoScope): void => {
-    if (scope === selectedScope) {
+  const switchScope = (next: GeoScope): void => {
+    if (next === selectedScope) {
       return;
     }
-    setSelectedScope(scope);
-    setActiveChinaPanel('none');
-    setConfirmReset(false);
-    resetToIntro();
+    onNavigate({ name: 'classic', scope: next });
   };
 
   const beginRound = (questions: RoundQuestion[], retry = false): void => {
@@ -624,6 +593,23 @@ const App = () => {
     }
   };
 
+  // Play / Resume pressed on Home: begin as soon as the data is ready, so Home → first guess is two taps.
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (!autoStart || autoStarted.current || !activeRegistry || phase !== 'intro') {
+      return;
+    }
+    autoStarted.current = true;
+    if (autoStart === 'resume' && savedRound?.scope === selectedScope) {
+      resumeSavedRound();
+    } else if (autoStart === 'new') {
+      startRound();
+    }
+    // Drop the start flag from the URL, so a refresh resumes rather than starting again.
+    window.history.replaceState(null, '', `#/classic/${selectedScope}`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoStart, activeRegistry, phase]);
+
   // Number keys pick multiple-choice options.
   useEffect(() => {
     if (currentDimension !== 'chineseName' || submittedResult) {
@@ -751,7 +737,12 @@ const App = () => {
     <main className={phase !== 'intro' ? 'app-shell in-round' : 'app-shell'}>
       <header className={phase !== 'intro' ? 'hero card hero-compact hero-slim' : 'hero card hero-compact'}>
         <div>
-          <p className="eyebrow">Geo Fusion Quiz</p>
+          <p className="eyebrow">
+            <a className="home-link" href={selectedScope === 'world' ? '#/' : '#/china'}>
+              ← Geofusion
+            </a>{' '}
+            · Classic
+          </p>
           <h1>{scopeLabel(selectedScope)}</h1>
           {phase === 'intro' ? <p>{scopeDescription(selectedScope)}</p> : null}
 
@@ -1001,7 +992,7 @@ const App = () => {
                   {roundQuestions.map((question, index) => {
                     const result = liveRoundResults[index];
                     const band = result ? scoreBand(result.finalScore) : null;
-                    const cls = band ? `dot done ${BAND_CLASS[band]}` : index === questionIndex ? 'dot current' : 'dot';
+                    const cls = band ? `dot done ${band}` : index === questionIndex ? 'dot current' : 'dot';
                     return (
                       <li
                         key={`${question.dimension}-${question.unit.id}-${index}`}
@@ -1052,9 +1043,11 @@ const App = () => {
                   }
                   ariaLabel={`Map of ${scopeLabel(selectedScope)}. Tap to place your pin; arrow keys move it, plus and minus zoom.`}
                   helpText={
-                    locationGuess
-                      ? 'Pin placed. Tap elsewhere to move it, then Submit.'
-                      : 'Tap to drop a pin. Pinch, Ctrl+scroll or +/− to zoom; drag to pan.'
+                    submittedResult
+                      ? undefined
+                      : locationGuess
+                        ? 'Pin placed. Tap elsewhere to move it, then Submit.'
+                        : 'Tap to drop a pin. Pinch, Ctrl+scroll or +/− to zoom; drag to pan.'
                   }
                   onSubmitRequest={() => formRef.current?.requestSubmit()}
                   pinDescription={pinDescription}
@@ -1268,10 +1261,10 @@ const App = () => {
               </h2>
               {summary.isNewBest ? <p className="badge">New best round!</p> : null}
               <p className="score-legend" aria-hidden="true">
-                <span className="score-chip strong">{BAND_GLYPH.great}</span> 4,000+ great{' '}
-                <span className="score-chip medium">{BAND_GLYPH.good}</span> 2,000+ good{' '}
-                <span className="score-chip medium">{BAND_GLYPH.close}</span> 500+ close{' '}
-                <span className="score-chip weak">{BAND_GLYPH.miss}</span> under 500
+                <span className="score-chip great">{BAND_GLYPH.great}</span> 4,000+ great{' '}
+                <span className="score-chip good">{BAND_GLYPH.good}</span> 2,000+ good{' '}
+                <span className="score-chip close">{BAND_GLYPH.close}</span> 500+ close{' '}
+                <span className="score-chip miss">{BAND_GLYPH.miss}</span> under 500
               </p>
 
               <ol className="result-list">

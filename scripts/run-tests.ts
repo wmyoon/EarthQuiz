@@ -525,6 +525,46 @@ const tests: TestCase[] = [
       assertEqual(world.reason, 'no-webgl', 'reason');
     },
   },
+  {
+    name: 'Design tokens: every text/background pair meets WCAG AA (4.5:1) in light and dark themes',
+    run: () => {
+      const css = fs.readFileSync(new URL('../src/ui/tokens.css', import.meta.url), 'utf8');
+      const block = (re: RegExp) => Object.fromEntries([...(css.match(re)?.[1] ?? '').matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+      const light = block(/^:root \{([\s\S]*?)\n\}/m);
+      const dark = { ...light, ...block(/prefers-color-scheme: dark\) \{\s*:root \{([\s\S]*?)\n  \}/) };
+      const resolve = (vars: Record<string, string>, name: string): string => {
+        let v = vars[name];
+        for (let i = 0; i < 5 && v?.startsWith('var('); i += 1) v = vars[v.slice(4, -1).trim()];
+        return v;
+      };
+      const lum = (hex: string): number => {
+        const n = hex.replace('#', '');
+        const c = [0, 2, 4].map((i) => parseInt(n.slice(i, i + 2), 16) / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
+        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+      };
+      const ratio = (a: string, b: string): number => {
+        const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+        return (x + 0.05) / (y + 0.05);
+      };
+      const pairs: Array<[string, string]> = [
+        ['--color-ink', '--color-bg'], ['--color-ink', '--color-surface'], ['--color-ink', '--color-surface-2'],
+        ['--color-ink-soft', '--color-bg'], ['--color-ink-soft', '--color-surface'],
+        ['--color-accent', '--color-bg'], ['--color-accent', '--color-surface'], ['--color-accent-ink', '--color-accent'],
+        ['--color-link', '--color-bg'], ['--color-link', '--color-surface'],
+        ['--color-band-great-ink', '--color-band-great'], ['--color-band-good-ink', '--color-band-good'],
+        ['--color-band-close-ink', '--color-band-close'], ['--color-band-miss-ink', '--color-band-miss'],
+        ['--color-on-ocean', '--color-ocean'],
+      ];
+      const failures: string[] = [];
+      for (const [theme, vars] of [['light', light], ['dark', dark]] as const) {
+        for (const [fg, bg] of pairs) {
+          const r = ratio(resolve(vars, fg), resolve(vars, bg));
+          if (!(r >= 4.5)) failures.push(`${theme}: ${fg} on ${bg} = ${r.toFixed(2)}:1`);
+        }
+      }
+      assert(failures.length === 0, failures.join('; '));
+    },
+  },
 ];
 
 let passed = 0;
