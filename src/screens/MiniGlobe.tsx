@@ -25,7 +25,20 @@ const path = (geometry: RegionGeometry, project: ReturnType<typeof orthographic>
   return d;
 };
 
-export const MiniGlobe = ({ scope, targetId, centre, size = 180 }: { scope: GeoScope; targetId: string; centre: Point; size?: number }) => {
+export const MiniGlobe = ({
+  scope,
+  targetId,
+  centre,
+  size = 180,
+  fills,
+}: {
+  scope: GeoScope;
+  targetId?: string;
+  centre: Point;
+  size?: number;
+  /** Per-place fill colours (Hot & Cold). */
+  fills?: Map<string, string>;
+}) => {
   const [shapes, setShapes] = useState<GlobeShapes | null>(null);
   useEffect(() => {
     let alive = true;
@@ -42,13 +55,15 @@ export const MiniGlobe = ({ scope, targetId, centre, size = 180 }: { scope: GeoS
     const project = orthographic(centre.lng, centre.lat);
     let land = '';
     let target = '';
+    const painted: Array<{ id: string; d: string; fill: string }> = [];
     for (const [id, geometry] of shapes.units) {
       if (id === targetId) target = path(geometry, project, size, r);
+      else if (fills?.has(id)) painted.push({ id, d: path(geometry, project, size, r), fill: fills.get(id)! });
       else land += path(geometry, project, size, r);
     }
     const context = shapes.contextLand.map((c) => path(c.geometry, project, size, r)).join('');
-    return { land, target, context };
-  }, [shapes, centre, targetId, size, r]);
+    return { land, target, context, painted };
+  }, [shapes, centre, targetId, size, r, fills]);
   return (
     <svg className="mini-globe" viewBox={`0 0 ${size} ${size}`} width={size} height={size} aria-hidden="true" focusable="false">
       <circle cx={size / 2} cy={size / 2} r={r} className="hero-ocean" />
@@ -56,6 +71,9 @@ export const MiniGlobe = ({ scope, targetId, centre, size = 180 }: { scope: GeoS
         <>
           <path d={drawn.context} className="hero-context" />
           <path d={drawn.land} className="hero-land" />
+          {drawn.painted.map((p) => (
+            <path key={p.id} d={p.d} fill={p.fill} className="painted" />
+          ))}
           <path d={drawn.target} className="mini-target" />
         </>
       ) : null}

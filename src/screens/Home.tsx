@@ -328,6 +328,17 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
         </section>
       ) : null}
 
+      <section className="card play-card" aria-labelledby="hotcold-heading">
+        <p className="eyebrow">Hot &amp; Cold · {scope === 'world' ? 'on the globe' : 'on the map'}</p>
+        <h2 id="hotcold-heading">Find the mystery {unitWord}</h2>
+        <p className="meta">Every guess is painted from cold to hot by how close it is. Unlimited guesses.</p>
+        <div className="play-actions">
+          <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'hotcold', scope, start: 'new' })}>
+            Play Hot &amp; Cold
+          </button>
+        </div>
+      </section>
+
       <section className="card play-card" aria-labelledby="bigger-heading">
         <p className="eyebrow">Bigger or Smaller · quick play</p>
         <h2 id="bigger-heading">Which is bigger?</h2>

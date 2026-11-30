@@ -24,6 +24,7 @@ import { applyRoundToCards, buildReviewQuestions, dueItems, reviewCard, unitSrsW
 import { loadCards, recordCards, recordReviewSession } from '../src/store/progress.ts';
 import { bearingDeg, evaluateSilhouetteGuess, findPlace, silhouetteScore } from '../src/engine/silhouette.ts';
 import { biggerPool, MIN_RATIO, metricValue, nextPair, winner } from '../src/engine/bigger.ts';
+import { borderDistanceKm, hotColdScore, warmth, warmthColour, warmthWord } from '../src/engine/hotcold.ts';
 
 /** In-memory localStorage, so the real store code runs under Node. */
 const memoryStorage = (): void => {
@@ -928,6 +929,27 @@ const tests: TestCase[] = [
       }
       const world = biggerPool('world', realWorld.units).map((u) => u.id);
       assert(!world.includes('MCO') && !world.includes('NRU'), 'micro-states left out');
+    },
+  },
+  {
+    name: 'Hot & Cold: border distances (neighbours touch), warmth 0–1 with words, colours, 5,000 −150/guess floor 500',
+    run: () => {
+      const globe = decodeGlobe(globeFile('world'));
+      const g = (id: string) => globe.units.get(id)!;
+      assertEqual(borderDistanceKm(g('FRA'), g('DEU')), 0, 'France touches Germany');
+      const pol = borderDistanceKm(g('FRA'), g('POL'));
+      assert(pol > 300 && pol < 800, `France–Poland ${pol}`);
+      assert(borderDistanceKm(g('FRA'), g('JPN')) > 7000, 'France–Japan far');
+      assertEqual(warmth('world', 0), 1, 'touching is hottest');
+      assertEqual(warmth('world', 20000), 0, 'far is cold');
+      assert(warmth('china', 500) < warmth('world', 500), 'China is on a smaller scale: 500 km is colder there');
+      assertEqual(warmthWord(1), 'touching', 'word');
+      assertEqual(warmthWord(0.05), 'cold', 'word cold');
+      assert(/^#[0-9a-f]{6}$/.test(warmthColour(0.3)), 'colour');
+      assertEqual(hotColdScore(1, true), 5000, 'first');
+      assertEqual(hotColdScore(3, true), 4700, 'third');
+      assertEqual(hotColdScore(40, true), 500, 'floor');
+      assertEqual(hotColdScore(5, false), 0, 'gave up');
     },
   },
 ];
