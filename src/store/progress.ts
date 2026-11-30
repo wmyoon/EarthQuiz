@@ -306,12 +306,29 @@ export const loadSettings = (): Settings => loadStore().settings ?? {};
 
 const utcToday = (): string => new Date().toISOString().slice(0, 10);
 
-export const loadDayStreak = (today = utcToday()): number => currentDayStreak(loadStore().streak, today);
+/**
+ * Yesterday's Daily in this scope (or any scope) that was started on its own day and isn't finished:
+ * finishing it still counts for the streak (Gate 1, N15).
+ */
+export const pendingYesterdayDaily = (scope: GeoScope | null, today = utcToday()): SavedRound | null => {
+  const store = loadStore();
+  const yesterday = shiftDay(today, -1);
+  for (const candidate of scope ? [scope] : (['world', 'china'] as GeoScope[])) {
+    const round = store.dailyProgress?.[`${candidate}:${yesterday}`];
+    if (round && round.startedDay === yesterday && !store.dailies?.[`${candidate}:${yesterday}`]) return round;
+  }
+  return null;
+};
+
+/** While yesterday's started Daily can still be finished, the streak is shown as it stood yesterday (N17). */
+const streakDayFor = (today: string): string => (pendingYesterdayDaily(null, today) ? shiftDay(today, -1) : today);
+
+export const loadDayStreak = (today = utcToday()): number => currentDayStreak(loadStore().streak, streakDayFor(today));
 
 /** Freezes in hand (only meaningful while the streak is alive). */
 export const loadFreezes = (today = utcToday()): number => {
   const streak = loadStore().streak;
-  return streak && currentDayStreak(streak, today) > 0 ? streak.freezes ?? 0 : 0;
+  return streak && currentDayStreak(streak, streakDayFor(today)) > 0 ? streak.freezes ?? 0 : 0;
 };
 
 /**

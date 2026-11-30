@@ -8,7 +8,7 @@ import { BAND_GLYPH, BAND_LABEL, HINT_COST, ROUND_MAX, scoreBand, STRONG_SCORE }
 import { dailyLabel } from '../engine/share';
 import { lightUnitsFromFacts } from '../lib/registry';
 import { formatNumber, shortEnglishName } from '../lib/strings';
-import { loadDaily, loadDailyProgress, loadDayStreak, loadFreezes, loadLevel, loadProgress } from '../store/progress';
+import { loadDaily, loadDailyProgress, loadDayStreak, loadFreezes, loadLevel, loadProgress, pendingYesterdayDaily } from '../store/progress';
 import { LevelProgress } from '../ui/LevelProgress';
 import { readSavedRound } from '../store/round';
 import { GeoScope } from '../types';
@@ -76,6 +76,8 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
   const level = useMemo(() => loadLevel(), [tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const [unitCount, setUnitCount] = useState<number | null>(null);
   const [ring, setRing] = useState<HeroRing | null>(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const yesterdayPending = useMemo(() => pendingYesterdayDaily(scope, today), [scope, today, tick]);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
 
   useEffect(() => {
@@ -164,6 +166,26 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
           </>
         ) : null}
       </p>
+
+      {yesterdayPending?.day ? (
+        <section className="card play-card yesterday-card" aria-labelledby="yesterday-heading">
+          <p className="eyebrow">Still counts for your streak</p>
+          <h2 id="yesterday-heading">Finish yesterday’s Daily</h2>
+          <p className="meta">
+            You started it before midnight UTC: question {Math.min(yesterdayPending.index + 1, yesterdayPending.questions.length)} of{' '}
+            {yesterdayPending.questions.length}. Finish it today and it keeps your streak going.
+          </p>
+          <div className="play-actions">
+            <button
+              type="button"
+              className="button primary"
+              onClick={() => onNavigate({ name: 'daily', scope, day: yesterdayPending.day!, start: 'resume' })}
+            >
+              Finish yesterday’s Daily
+            </button>
+          </div>
+        </section>
+      ) : null}
 
       <section className="card play-card daily-card" aria-labelledby="daily-heading">
         <p className="eyebrow">

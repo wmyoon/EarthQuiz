@@ -211,6 +211,19 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const [dailyRecord, setDailyRecord] = useState<DailyRecord | null>(() => (isDaily ? loadDaily(scope, dailyDay) : null));
   const [dayStreak, setDayStreak] = useState(() => loadDayStreak());
   const [shareStatus, setShareStatus] = useState('');
+  // The UTC day when this screen opened, and a tick at 00:00 UTC / focus so the Daily intro stays current.
+  const [mountedDay] = useState(() => utcDay());
+  const [, setClockTick] = useState(0);
+  useEffect(() => {
+    if (!isDaily) return undefined;
+    const bump = (): void => setClockTick((value) => value + 1);
+    const id = window.setTimeout(bump, msUntilNextDaily() + 1000);
+    window.addEventListener('focus', bump);
+    return () => {
+      window.clearTimeout(id);
+      window.removeEventListener('focus', bump);
+    };
+  });
   const [xpResult, setXpResult] = useState<{ gained: number; before: LevelInfo; after: LevelInfo } | null>(null);
   const [registries, setRegistries] = useState<Partial<Record<GeoScope, GeoRegistryBundle>>>({});
   const [loadError, setLoadError] = useState<Partial<Record<GeoScope, boolean>>>({});
@@ -426,6 +439,12 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       const started = loadDailyProgress(selectedScope, dailyDay);
       if (started) {
         resumeSavedRound(started);
+        return;
+      }
+      // Opened as today's Daily but the UTC day has moved on: go to the new one rather than start a
+      // puzzle that no longer counts (Gate 1, N14).
+      if (dailyDay === mountedDay && utcDay() !== dailyDay) {
+        onNavigate({ name: 'daily', scope: selectedScope, day: utcDay(), start: 'new' });
         return;
       }
       beginRound(buildDailyQuestions(selectedScope, activeRegistry.units, dailyDay));
@@ -835,6 +854,14 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     });
     setPhase('summary');
   }, [isDaily, dailyRecord, activeRegistry, phase, selectedScope]);
+
+  // A Daily screen opened as today's and not started rolls over to the new Daily at 00:00 UTC, as Home
+  // does (Gate 1, N14). Started or finished ones stay: a started one still counts until it is finished.
+  useEffect(() => {
+    if (isDaily && phase === 'intro' && !savedHere && !dailyRecord && dailyDay === mountedDay && utcDay() !== dailyDay) {
+      onNavigate({ name: 'daily', scope: selectedScope, day: utcDay() });
+    }
+  });
 
   // Play / Resume pressed on Home: begin as soon as the data is ready, so Home → first guess is two taps.
   const autoStarted = useRef(false);
@@ -1261,9 +1288,20 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                     Resume (Q{savedHere.index + 1} of {savedHere.questions.length})
                   </button>
                 ) : (
-                  <button type="button" className="button primary" onClick={startRound} disabled={Boolean(dailyRecord)}>
-                    Play today’s challenge
-                  </button>
+                  <>
+                    <button type="button" className="button primary" onClick={startRound} disabled={Boolean(dailyRecord)}>
+                      {dailyDay === utcDay() ? 'Play today’s challenge' : 'Play this past Daily'}
+                    </button>
+                    {dailyDay !== utcDay() ? (
+                      <button
+                        type="button"
+                        className="button secondary"
+                        onClick={() => onNavigate({ name: 'daily', scope: selectedScope, day: utcDay() })}
+                      >
+                        Go to today’s Daily
+                      </button>
+                    ) : null}
+                  </>
                 )}
               </div>
             </>

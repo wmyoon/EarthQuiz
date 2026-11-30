@@ -395,6 +395,39 @@ test.describe('gate 1 fixes', () => {
     await expect(page).toHaveURL(/#\/daily\/world\/2026-12-05/);
   });
 
+  test('N15 (round 6): after midnight, Home offers to finish yesterday\'s started Daily, and it counts', async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop', 'clock test, one profile');
+    test.setTimeout(240_000);
+    await page.clock.install({ time: new Date('2026-12-01T23:57:00Z') });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Play today’s challenge' }).click();
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await answerByKeyboard(page);
+    await next(page);
+    await page.clock.setSystemTime(new Date('2026-12-02T00:05:00Z'));
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Finish yesterday’s Daily' }).click();
+    await expect(page).toHaveURL(/#\/daily\/world\/2026-12-01/);
+    for (let i = 0; i < 4; i += 1) {
+      await answerByKeyboard(page);
+      await next(page);
+    }
+    await expect(page.locator('.share-text')).toContainText('🔥1');
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: 'Finish yesterday’s Daily' })).toHaveCount(0);
+    await expect(page.locator('.streak-chip')).toContainText('1');
+  });
+
+  test('N14 (round 6): an unstarted Daily screen left open over midnight rolls over to the new Daily', async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop', 'clock test, one profile');
+    await page.clock.install({ time: new Date('2026-12-02T23:59:00Z') });
+    await page.goto('/#/daily/world/2026-12-02');
+    await expect(page.locator('.quiz-card .eyebrow').first()).toContainText('#2');
+    await page.clock.fastForward('03:00');
+    await expect(page).toHaveURL(/#\/daily\/world\/2026-12-03$/);
+    await expect(page.locator('.quiz-card .eyebrow').first()).toContainText('#3');
+  });
+
   test('F7 (round 2): Learn China place pages fit a phone (long source links wrap)', async ({ page }, info) => {
     test.skip(info.project.name !== 'phone', 'phone layout');
     await page.goto('/#/learn/china/CN-GD');

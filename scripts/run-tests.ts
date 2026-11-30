@@ -18,7 +18,7 @@ import { buildDailyQuestions, dailyNumber, msUntilNextDaily, utcDay } from '../s
 import { currentDayStreak, exportProgress, extendStreak, legacyStreak, migrateLegacy, parseProgressFile, STORE_VERSION } from '../src/store/progress.ts';
 import { dailyLabel, shareText } from '../src/engine/share.ts';
 import { levelFromXp, levelStep, replayStreak, xpForScore } from '../src/engine/levels.ts';
-import { awardXp, legacyXp, loadDailyProgress, loadStore, recordDaily, saveDailyProgress, saveProgress, applyRoundToProgress, createEmptyProgress } from '../src/store/progress.ts';
+import { awardXp, legacyXp, loadDailyProgress, loadDayStreak, loadStore, pendingYesterdayDaily, recordDaily, saveDailyProgress, saveProgress, applyRoundToProgress, createEmptyProgress } from '../src/store/progress.ts';
 import { mergeForward, SavedRound } from '../src/store/round.ts';
 
 /** In-memory localStorage, so the real store code runs under Node. */
@@ -819,6 +819,23 @@ const tests: TestCase[] = [
       assertEqual(recordDaily(rec('2026-11-29'), '2026-11-30').streak, 0, 'a past Daily played today starts no streak');
       memoryStorage();
       assertEqual(recordDaily(rec('2026-12-02'), '2026-12-03', '2026-12-03').streak, 0, 'yesterday\'s Daily started today does not count');
+    },
+  },
+  {
+    name: 'Gate 1 N15/N17: yesterday\'s Daily started before midnight is offered and keeps the streak visible until finished',
+    run: () => {
+      memoryStorage();
+      const rec = (day: string) => ({ scope: 'world' as const, day, number: 1, dimensions: [], unitIds: [], scores: [5000], max: 5000, completedAt: '' });
+      recordDaily(rec('2026-12-01'), '2026-12-01');
+      const q = [0, 1, 2, 3, 4].map((i) => ({ dimension: 'capital' as const, unitId: `U${i}` }));
+      // Started 12-03 before midnight, still unfinished on 12-04; nothing played on 12-02 (no freeze).
+      recordDaily(rec('2026-12-02'), '2026-12-02');
+      saveDailyProgress('world', '2026-12-03', { scope: 'world', mode: 'daily', day: '2026-12-03', startedDay: '2026-12-03', questions: q, index: 1, results: [], isRetry: false });
+      assert(pendingYesterdayDaily('world', '2026-12-04') !== null, 'offered on 12-04');
+      assertEqual(pendingYesterdayDaily('world', '2026-12-05'), null, 'not the day after');
+      assertEqual(loadDayStreak('2026-12-04'), 2, 'streak still shown while it can be saved');
+      saveDailyProgress('world', '2026-12-03', null);
+      assertEqual(loadDayStreak('2026-12-04'), 0, 'with no pending Daily and no freeze, the missed day ends it');
     },
   },
 ];
