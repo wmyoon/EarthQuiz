@@ -82,6 +82,8 @@ export type ProgressStore = {
   settings?: Settings;
   dailies?: Record<string, DailyRecord>;
   streak?: DayStreak;
+  /** Best round total per setup, e.g. "pinpoint:world:easy:africa". */
+  bests?: Record<string, number>;
 };
 
 const isScope = (value: unknown): value is GeoScope => value === 'world' || value === 'china';
@@ -238,6 +240,11 @@ const parseStore = (input: unknown): ProgressStore | null => {
     settings: sanitizeSettings(raw.settings),
     dailies: sanitizeDailies(raw.dailies),
     streak: sanitizeStreak(raw.streak),
+    bests: Object.fromEntries(
+      Object.entries(raw.bests && typeof raw.bests === 'object' ? raw.bests : {})
+        .map(([key, value]) => [key, Number(value)] as const)
+        .filter(([, value]) => Number.isFinite(value) && value >= 0),
+    ),
   };
 };
 
@@ -274,6 +281,20 @@ const utcToday = (): string => new Date().toISOString().slice(0, 10);
 export const loadDayStreak = (today = utcToday()): number => {
   const store = loadStore();
   return currentDayStreak(store.streak ?? legacyStreak(store.scopes, today), today);
+};
+
+export const loadBest = (key: string): number | null => loadStore().bests?.[key] ?? null;
+
+/** Records a finished round's total; returns the previous best (null if none) and whether it was beaten. */
+export const recordBest = (key: string, total: number): { previous: number | null; isNew: boolean } => {
+  const store = loadStore();
+  const previous = store.bests?.[key] ?? null;
+  const isNew = previous === null || total > previous;
+  if (isNew) {
+    store.bests = { ...store.bests, [key]: total };
+    writeStore(store);
+  }
+  return { previous, isNew };
 };
 
 export const loadDaily = (scope: GeoScope, day: string): DailyRecord | null => loadStore().dailies?.[`${scope}:${day}`] ?? null;

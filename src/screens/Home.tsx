@@ -213,6 +213,17 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
         </details>
       </section>
 
+      <section className="card play-card" aria-labelledby="pinpoint-heading">
+        <p className="eyebrow">Pinpoint · {scope === 'world' ? 'on the globe' : 'on the map'}</p>
+        <h2 id="pinpoint-heading">Find five places</h2>
+        <p className="meta">Drop a pin on each named {unitWord}; the closer, the more points. Pick a difficulty and a region.</p>
+        <div className="play-actions">
+          <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'pinpoint', scope, tier: 'easy', region: 'all' })}>
+            Choose and play
+          </button>
+        </div>
+      </section>
+
       <section className="progress-strip" aria-label="Your progress">
         <div>
           <span className="label">Rounds</span>
