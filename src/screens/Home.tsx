@@ -77,7 +77,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
   const [unitCount, setUnitCount] = useState<number | null>(null);
   const [ring, setRing] = useState<HeroRing | null>(null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const yesterdayPending = useMemo(() => pendingYesterdayDaily(scope, today), [scope, today, tick]);
+  const yesterdayPending = useMemo(() => pendingYesterdayDaily(scope, today) ?? pendingYesterdayDaily(null, today), [scope, today, tick]);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
 
   useEffect(() => {
@@ -170,7 +170,9 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
       {yesterdayPending?.day ? (
         <section className="card play-card yesterday-card" aria-labelledby="yesterday-heading">
           <p className="eyebrow">Still counts for your streak</p>
-          <h2 id="yesterday-heading">Finish yesterday’s Daily</h2>
+          <h2 id="yesterday-heading">
+            Finish yesterday’s {yesterdayPending.scope === scope ? '' : yesterdayPending.scope === 'world' ? 'World ' : 'China '}Daily
+          </h2>
           <p className="meta">
             You started it before midnight UTC: question {Math.min(yesterdayPending.index + 1, yesterdayPending.questions.length)} of{' '}
             {yesterdayPending.questions.length}. Finish it today and it keeps your streak going.
@@ -179,7 +181,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
             <button
               type="button"
               className="button primary"
-              onClick={() => onNavigate({ name: 'daily', scope, day: yesterdayPending.day!, start: 'resume' })}
+              onClick={() => onNavigate({ name: 'daily', scope: yesterdayPending.scope, day: yesterdayPending.day!, start: 'resume' })}
             >
               Finish yesterday’s Daily
             </button>

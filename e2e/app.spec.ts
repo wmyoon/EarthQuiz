@@ -426,6 +426,9 @@ test.describe('gate 1 fixes', () => {
     await page.clock.fastForward('03:00');
     await expect(page).toHaveURL(/#\/daily\/world\/2026-12-03$/);
     await expect(page.locator('.quiz-card .eyebrow').first()).toContainText('#3');
+    // P2-a / P2-c (round 7): focus lands on the new heading, and Back doesn't return to yesterday's intro.
+    await expect(page.locator('.quiz-card h2').first()).toBeFocused();
+    expect(await page.evaluate(() => history.length)).toBe(2);
   });
 
   test('F7 (round 2): Learn China place pages fit a phone (long source links wrap)', async ({ page }, info) => {

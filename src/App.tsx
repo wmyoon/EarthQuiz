@@ -131,6 +131,7 @@ const scoreChipClass = (score: number): string => `score-chip ${bandClass(score)
 const averageScore = (results: QuestionResult[]): number =>
   results.reduce((sum, item) => sum + item.finalScore, 0) / Math.max(1, results.length);
 
+const ROLLOVER_FLAG = 'geofusion-daily-rolled-over';
 const missCount = (results: QuestionResult[]): number => results.filter((item) => item.finalScore < STRONG_SCORE).length;
 const formatScore = (value: number): string => formatNumber(Math.round(value));
 const sumScores = (results: QuestionResult[]): number => results.reduce((sum, item) => sum + item.finalScore, 0);
@@ -859,9 +860,30 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   // does (Gate 1, N14). Started or finished ones stay: a started one still counts until it is finished.
   useEffect(() => {
     if (isDaily && phase === 'intro' && !savedHere && !dailyRecord && dailyDay === mountedDay && utcDay() !== dailyDay) {
-      onNavigate({ name: 'daily', scope: selectedScope, day: utcDay() });
+      // Replace, not push: Back shouldn't return to yesterday's intro (P2-c). The new screen takes focus
+      // and announces itself (P2-a).
+      try {
+        sessionStorage.setItem(ROLLOVER_FLAG, '1');
+      } catch {
+        // focus just won't move
+      }
+      window.location.replace(`#/daily/${selectedScope}/${utcDay()}`);
     }
   });
+
+  // Arrived here by the midnight rollover: focus the heading and say what happened.
+  const [rolloverNote, setRolloverNote] = useState('');
+  useEffect(() => {
+    try {
+      if (isDaily && sessionStorage.getItem(ROLLOVER_FLAG)) {
+        sessionStorage.removeItem(ROLLOVER_FLAG);
+        setRolloverNote('A new Daily has started.');
+        window.requestAnimationFrame(() => document.querySelector<HTMLElement>('.quiz-card h2')?.focus());
+      }
+    } catch {
+      // storage unavailable
+    }
+  }, [isDaily]);
 
   // Play / Resume pressed on Home: begin as soon as the data is ready, so Home → first guess is two taps.
   const autoStarted = useRef(false);
@@ -1268,7 +1290,10 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
               <p className="eyebrow">
                 Daily challenge · {scopeLabel(selectedScope)} {dailyLabel(dailyNo, dailyDay)}
               </p>
-              <h2>{dailyRecord ? 'Already played' : 'Five rounds, one attempt'}</h2>
+              <h2 tabIndex={-1}>{dailyRecord ? 'Already played' : 'Five rounds, one attempt'}</h2>
+              <p className="sr-only" role="status">
+                {rolloverNote}
+              </p>
               <p>
                 {dailyDay === utcDay()
                   ? `The same five questions for everyone today (a new puzzle at 00:00 UTC, in ${hoursMinutes(msUntilNextDaily())}).`
