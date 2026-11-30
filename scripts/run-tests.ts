@@ -22,6 +22,7 @@ import { awardXp, legacyXp, loadDailyProgress, loadDayStreak, loadStore, pending
 import { mergeForward, SavedRound } from '../src/store/round.ts';
 import { applyRoundToCards, buildReviewQuestions, dueItems, reviewCard, unitSrsWeight } from '../src/engine/srs.ts';
 import { loadCards, recordCards, recordReviewSession } from '../src/store/progress.ts';
+import { bearingDeg, evaluateSilhouetteGuess, findPlace, silhouetteScore } from '../src/engine/silhouette.ts';
 
 /** In-memory localStorage, so the real store code runs under Node. */
 const memoryStorage = (): void => {
@@ -884,6 +885,28 @@ const tests: TestCase[] = [
       assertEqual(recordReviewSession('2026-12-05'), 1, 'review counts');
       assertEqual(recordReviewSession('2026-12-06'), 2, 'next day too');
       assertEqual(recordReviewSession('2026-12-06'), 2, 'twice the same day changes nothing');
+    },
+  },
+  {
+    name: 'Silhouette: bearings and compass words, proximity, alias matching, 5,000 − 800 per extra guess',
+    run: () => {
+      assert(Math.abs(bearingDeg({ lat: 0, lng: 0 }, { lat: 10, lng: 0 }) - 0) < 1e-6, 'north');
+      assert(Math.abs(bearingDeg({ lat: 0, lng: 0 }, { lat: 0, lng: 10 }) - 90) < 1e-6, 'east');
+      const fra = realWorld.units.find((u) => u.id === 'FRA')!;
+      const deu = realWorld.units.find((u) => u.id === 'DEU')!;
+      const aus = realWorld.units.find((u) => u.id === 'AUS')!;
+      const near = evaluateSilhouetteGuess('world', deu, fra);
+      assert(!near.correct && near.direction.includes('east') && near.distanceKm > 300 && near.distanceKm < 1200, `France -> Germany: ${near.direction} ${near.distanceKm}`);
+      const far = evaluateSilhouetteGuess('world', deu, aus);
+      assert(far.proximity < near.proximity && near.proximity <= 100 && far.proximity >= 0, 'proximity falls with distance');
+      assertEqual(evaluateSilhouetteGuess('world', fra, fra).proximity, 100, 'solved');
+      assertEqual(findPlace('UK', realWorld.units)?.id, 'GBR', 'alias');
+      assertEqual(findPlace('广东', realChina.units)?.id, 'CN-GD', 'Chinese name');
+      assertEqual(findPlace('Atlantis', realWorld.units), null, 'unknown');
+      assertEqual(silhouetteScore(1, true), 5000, 'first guess');
+      assertEqual(silhouetteScore(3, true), 3400, 'third');
+      assertEqual(silhouetteScore(6, true), 1000, 'sixth');
+      assertEqual(silhouetteScore(6, false), 0, 'not solved');
     },
   },
 ];

@@ -1,9 +1,18 @@
 // Top level: one screen per route. Screens share the cached registries and the v3 store.
-import { useEffect, useRef } from 'react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 import App from './App';
 import { navigate, useRoute } from './app/router';
 import { Home } from './screens/Home';
-import { Learn } from './screens/Learn';
+// Mode screens load on demand, so first paint carries only Home and the core round (budget: 150 kB).
+const Learn = lazy(() => import('./screens/Learn').then((m) => ({ default: m.Learn })));
+const Silhouette = lazy(() => import('./screens/Silhouette').then((m) => ({ default: m.Silhouette })));
+const ScreenLoading = () => (
+  <main className="app-shell">
+    <p className="card" aria-live="polite">
+      Loading…
+    </p>
+  </main>
+);
 
 const Root = () => {
   const route = useRoute();
@@ -45,12 +54,23 @@ const Root = () => {
       />
     );
   }
+  if (route.name === 'silhouette') {
+    return (
+      <Suspense fallback={<ScreenLoading />}>
+        <Silhouette key={`silhouette:${route.scope}`} scope={route.scope} autoStart={route.start} onNavigate={navigate} />
+      </Suspense>
+    );
+  }
   if (route.name === 'review') {
     return <App key={`review:${route.scope}`} mode="review" scope={route.scope} autoStart={route.start} onNavigate={navigate} />;
   }
   if (route.name === 'learn') {
     // Keyed by scope only: choosing another place keeps the globe and its camera.
-    return <Learn key={`learn:${route.scope}`} scope={route.scope} place={route.place} onNavigate={navigate} />;
+    return (
+      <Suspense fallback={<ScreenLoading />}>
+        <Learn key={`learn:${route.scope}`} scope={route.scope} place={route.place} onNavigate={navigate} />
+      </Suspense>
+    );
   }
   return <Home key={route.scope} scope={route.scope} onNavigate={navigate} focusOnMount={!firstRender.current} />;
 };

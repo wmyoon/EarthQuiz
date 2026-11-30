@@ -328,6 +328,17 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
         </section>
       ) : null}
 
+      <section className="card play-card" aria-labelledby="silhouette-heading">
+        <p className="eyebrow">Silhouette · six guesses</p>
+        <h2 id="silhouette-heading">Name the shape</h2>
+        <p className="meta">Five mystery outlines. Wrong guesses show the distance, direction and how close you are.</p>
+        <div className="play-actions">
+          <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'silhouette', scope, start: 'new' })}>
+            Play Silhouette
+          </button>
+        </div>
+      </section>
+
       <section className="card play-card" aria-labelledby="pinpoint-heading">
         <p className="eyebrow">Pinpoint · {scope === 'world' ? 'on the globe' : 'on the map'}</p>
         <h2 id="pinpoint-heading">Find five places</h2>

@@ -365,6 +365,27 @@ export const awardXp = (roundScore: number): { gained: number; before: LevelInfo
 
 export const loadCards = (): Record<string, StoredCard> => loadStore().srs ?? {};
 
+/**
+ * Records a finished, scored round from any mode screen: stats (re-read and merged), XP and FSRS cards.
+ * Returns the XP result for the summary.
+ */
+export const recordScoredRound = (
+  scope: GeoScope,
+  questions: Array<{ dimension: QuizDimension; unit: { id: string } }>,
+  results: QuestionResult[],
+): { gained: number; before: LevelInfo; after: LevelInfo } => {
+  saveProgress(
+    scope,
+    applyRoundToProgress(
+      loadProgress(scope),
+      questions.map((q) => `${scope}:${q.unit.id}`),
+      results,
+    ),
+  );
+  recordCards(scope, questions, results);
+  return awardXp(results.reduce((sum, r) => sum + r.finalScore, 0));
+};
+
 /** Reschedules the cards for a finished, scored round (re-read first, so tabs don't overwrite). */
 export const recordCards = (
   scope: GeoScope,
