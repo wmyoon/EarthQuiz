@@ -1,6 +1,21 @@
-import { distanceToGeometryKm, haversineDistanceKm, isPointInsideGeometry } from './geo';
-import { locationZeroCreditKm, ratioError, scoreArea, scoreBand, scoreLocation, scorePopulation } from './scoring';
-import { equalsAlias, formatCompact, formatNumber, parseHumanNumber, shortEnglishName, similarityScore } from './strings';
+import { distanceToGeometryKm, haversineDistanceKm, isPointInsideGeometry } from '../lib/geo';
+import {
+  applyHint,
+  CHINA_DIAGONAL_KM,
+  ESTIMATE_SCORING_TEXT,
+  HINT_COST,
+  knewItLocation,
+  KNEW_IT_FRACTION,
+  ROUND_MAX,
+  scopeDiagonalKm,
+  scoreBand,
+  scoreDistance,
+  scoreEstimate,
+  scoreName,
+  STRONG_SCORE,
+  WORLD_DIAGONAL_KM,
+} from './scoring';
+import { equalsAlias, formatCompact, formatNumber, parseHumanNumber, shortEnglishName, similarityScore } from '../lib/strings';
 import { GeoScope, GeoUnitRecord, Point, QuestionResult, QuizDimension } from '../types';
 
 export const WORLD_QUESTION_ORDER: QuizDimension[] = ['outline', 'location', 'capital', 'population', 'area'];
@@ -22,8 +37,6 @@ export const questionOrderForScope = (scope: GeoScope, units: GeoUnitRecord[]): 
 
   return units.some(hasChineseLocalName) ? CHINA_QUESTION_ORDER : WORLD_QUESTION_ORDER;
 };
-
-const HINT_PENALTY = 15;
 
 const scopeEntityLabel = (scope: GeoScope): string => (scope === 'world' ? 'country' : 'province-level division');
 
@@ -111,12 +124,12 @@ export const questionHint = (dimension: QuizDimension, unit: GeoUnitRecord): str
   return magnitudeHint(unit.areaKm2.value, 'km²');
 };
 
-export const HINT_PENALTY_POINTS = HINT_PENALTY;
+export const HINT_PENALTY_POINTS = HINT_COST;
 
-/** Feedback wording follows the same three bands as the score colours. */
+/** Feedback wording follows the score bands: great → strong, good/close → medium, miss → weak. */
 const bandFeedback = (score: number, strong: string, medium: string, weak: string): string => {
   const band = scoreBand(score);
-  return band === 'strong' ? strong : band === 'medium' ? medium : weak;
+  return band === 'great' ? strong : band === 'miss' ? weak : medium;
 };
 
 const ratioDetail = (guess: number, actual: number): string => {
@@ -128,11 +141,8 @@ const ratioDetail = (guess: number, actual: number): string => {
 
   const direction = ratio > 1 ? 'too high' : 'too low';
   const times = ratio >= 1.95 || ratio <= 0.51 ? ` (${ratio >= 1 ? ratio.toFixed(1) : (1 / ratio).toFixed(1)}× ${ratio >= 1 ? 'over' : 'under'})` : '';
-  return `${pct.toFixed(0)}% ${direction}${times}. Full marks within ×1.1, then ×1.25 → 75 · ×1.5 → 50 · ×2 → 30 · ×3 → 10.`;
+  return `${pct.toFixed(0)}% ${direction}${times}. ${ESTIMATE_SCORING_TEXT}`;
 };
-
-const withPenalty = (score: number, hintUsed: boolean): number =>
-  hintUsed ? Math.max(0, score - HINT_PENALTY) : score;
 
 const textResult = (
   dimension: QuizDimension,
@@ -146,7 +156,7 @@ const textResult = (
 ): QuestionResult => ({
   dimension,
   rawScore,
-  finalScore: withPenalty(rawScore, hintUsed),
+  finalScore: applyHint(rawScore, hintUsed),
   hintUsed,
   isCorrect,
   guessLabel,
@@ -195,7 +205,7 @@ export const evaluateOutlineTextQuestion = (
   const confusedWith = isExact ? null : otherUnitNamed(trimmedGuess, unit, allUnits);
   const bestSimilarity = Math.max(...options.map((value) => similarityScore(trimmedGuess, value)));
 
-  const rawScore = isExact ? 100 : confusedWith ? 0 : bestSimilarity >= 0.9 ? 70 : bestSimilarity >= 0.78 ? 40 : 0;
+  const rawScore = scoreName('outline', { exact: isExact, confused: Boolean(confusedWith), similarity: bestSimilarity });
 
   return textResult(
     'outline',
@@ -232,7 +242,7 @@ export const evaluateTextQuestion = (
     const confusedWith = isExact ? null : otherUnitWithCapital(trimmedGuess, unit, allUnits);
     const bestSimilarity = Math.max(...options.map((value) => similarityScore(trimmedGuess, value)));
 
-    const rawScore = isExact ? 100 : confusedWith ? 0 : bestSimilarity >= 0.9 ? 80 : bestSimilarity >= 0.78 ? 50 : 0;
+    const rawScore = scoreName('capital', { exact: isExact, confused: Boolean(confusedWith), similarity: bestSimilarity });
 
     return textResult(
       'capital',
@@ -258,7 +268,7 @@ export const evaluateTextQuestion = (
 
   if (dimension === 'population') {
     const actual = unit.population.value;
-    const rawScore = scorePopulation(ratioError(parsed, actual));
+    const rawScore = scoreEstimate(parsed, actual);
 
     return textResult(
       'population',
@@ -267,13 +277,13 @@ export const evaluateTextQuestion = (
       formatNumber(parsed),
       formatNumber(actual),
       bandFeedback(rawScore, 'Strong population estimate.', 'Not bad, but some way off.', 'Population estimate was well off.'),
-      rawScore >= 75,
+      rawScore >= STRONG_SCORE,
       ratioDetail(parsed, actual),
     );
   }
 
   const actual = unit.areaKm2.value;
-  const rawScore = scoreArea(ratioError(parsed, actual));
+  const rawScore = scoreEstimate(parsed, actual);
 
   return textResult(
     'area',
@@ -282,13 +292,21 @@ export const evaluateTextQuestion = (
     `${formatNumber(parsed)} km²`,
     `${formatNumber(actual)} km²`,
     bandFeedback(rawScore, 'Strong area estimate.', 'Not bad, but some way off.', 'Area estimate was well off.'),
-    rawScore >= 75,
+    rawScore >= STRONG_SCORE,
     ratioDetail(parsed, actual),
   );
 };
 
 export const unitAtPoint = (point: Point, units: GeoUnitRecord[]): GeoUnitRecord | null =>
   units.find((candidate) => isPointInsideGeometry(point, candidate.geometry)) ?? null;
+
+/** D for distance decay: from the registry when we have it, else the shipped data's value for the scope. */
+const locationDiagonalKm = (context?: { scope: GeoScope; units: GeoUnitRecord[] }): number =>
+  context && context.units.length > 20
+    ? scopeDiagonalKm(context.units)
+    : context?.scope === 'china'
+      ? CHINA_DIAGONAL_KM
+      : WORLD_DIAGONAL_KM;
 
 export const evaluateLocationQuestion = (
   unit: GeoUnitRecord,
@@ -305,13 +323,9 @@ export const evaluateLocationQuestion = (
   const distanceToCentroidKm = haversineDistanceKm(guess, unit.centroid);
   const scoredDistanceKm = Number.isFinite(distanceToBoundaryKm) ? distanceToBoundaryKm : distanceToCentroidKm;
 
-  const smallRegion = unit.areaKm2.value < 5_000;
-  const rawScore = insideBoundary
-    ? 100
-    : scoreLocation(scoredDistanceKm, {
-        smallRegion,
-        zeroCreditKm: context ? locationZeroCreditKm(context.scope) : undefined,
-      });
+  const diagonalKm = locationDiagonalKm(context);
+  const rawScore = scoreDistance(scoredDistanceKm, insideBoundary, diagonalKm);
+  const knewIt = knewItLocation(scoredDistanceKm, insideBoundary, diagonalKm);
 
   const tapped = insideBoundary ? unit : context ? unitAtPoint(guess, context.units) : null;
   const tappedName =
@@ -331,10 +345,10 @@ export const evaluateLocationQuestion = (
     insideBoundary
       ? 'Bullseye: your pin is inside the boundary.'
       : bandFeedback(rawScore, 'Close: good map placement.', 'Right region, but some distance off.', 'Placement was far from the target.'),
-    rawScore >= 75,
+    knewIt,
     insideBoundary
       ? undefined
-      : `Full marks inside the border; points fall to zero ${formatNumber(context ? locationZeroCreditKm(context.scope) : 250)} km away.`,
+      : `Full marks inside the border; then points halve roughly every ${formatNumber(Math.round((diagonalKm * Math.LN2) / 10))} km. Within ${formatNumber(Math.round(KNEW_IT_FRACTION * diagonalKm))} km counts as knowing it.`,
   );
 };
 
@@ -348,7 +362,7 @@ export const evaluateChineseNameChoiceQuestion = (
   }
 
   const isCorrect = guess.id === unit.id;
-  const rawScore = isCorrect ? 100 : 0;
+  const rawScore = isCorrect ? ROUND_MAX : 0;
 
   return textResult(
     'chineseName',

@@ -1,12 +1,25 @@
 import { sampleChinaRegistry } from '../src/data/sample-china-registry.ts';
 import { sampleWorldRegistry } from '../src/data/sample-world-registry.ts';
-import { evaluateLocationQuestion, evaluateOutlineTextQuestion, evaluateTextQuestion } from '../src/lib/quiz.ts';
-import { ratioError, scoreArea, scoreBand, scoreLocation, scorePopulation } from '../src/lib/scoring.ts';
+import fs from 'node:fs';
+import { evaluateLocationQuestion, evaluateOutlineTextQuestion, evaluateTextQuestion } from '../src/engine/questions.ts';
+import {
+  knewItLocation,
+  ratioError,
+  scopeDiagonalKm,
+  scoreBand,
+  scoreByGuesses,
+  scoreDistance,
+  scoreEstimate,
+  scoreName,
+  speedBonus,
+  srsRating,
+} from '../src/engine/scoring.ts';
+import { buildDailyQuestions, dailyNumber, msUntilNextDaily, utcDay } from '../src/engine/daily.ts';
+import { exportProgress, migrateLegacy, parseProgressFile, STORE_VERSION } from '../src/store/progress.ts';
+import { normalizeChina, normalizeWorld } from '../src/lib/registry.ts';
 import { parseHumanNumber, shortChineseName, shortEnglishName } from '../src/lib/strings.ts';
 import { chinaAlbers, equalEarth, lambertAzimuthal } from '../src/lib/projection.ts';
-import fs from 'node:fs';
 import { geometryToFittedPath, isPointInsideGeometry, outlinePolygons } from '../src/lib/geo.ts';
-import { normalizeChina, normalizeWorld } from '../src/lib/registry.ts';
 
 type TestCase = {
   name: string;
@@ -33,22 +46,40 @@ if (!usa || !palau || !guangdong) {
   throw new Error('Missing required sample units, cannot run tests.');
 }
 
-// The shipped browser data, so geometry tests run on what players actually get.
+// The shipped browser data, so determinism and distance tests run on what players actually get.
 const readData = (file: string) => JSON.parse(fs.readFileSync(new URL(`../public/data/${file}`, import.meta.url), 'utf8'));
 const realWorld = normalizeWorld(readData('country-registry.min.json'));
 const realChina = normalizeChina(readData('prc-province-registry.min.json'));
+const GOLDEN_WORLD_DAILY_1 = 'outline:CHE,capital:THA,area:SVK,population:SRB,location:MAR';
 
 const tests: TestCase[] = [
   {
-    name: 'Estimate tiers on ratio error: x1.1 -> 100, x1.25 -> 75, x1.5 -> 50, x2 -> 30, x3 -> 10, beyond -> 0',
+    name: 'Estimate curve passes through the tier points: x1.1 5000, x1.25 3750, x1.5 2500, x2 1500, x3 500, x4 0',
     run: () => {
-      assertEqual(scorePopulation(0.1), 100, '10%');
-      assertEqual(scorePopulation(0.25), 75, '25%');
-      assertEqual(scorePopulation(0.5), 50, 'x1.5');
-      assertEqual(scorePopulation(1), 30, 'x2');
-      assertEqual(scorePopulation(2), 10, 'x3');
-      assertEqual(scorePopulation(2.01), 0, 'beyond x3');
-      assertEqual(scoreArea(0.25), 75, 'area shares tiers');
+      const at = (ratio: number) => scoreEstimate(1000 * ratio, 1000);
+      assertEqual(at(1), 5000, 'exact');
+      assertEqual(at(1.1), 5000, 'x1.1');
+      assertEqual(at(1.25), 3750, 'x1.25');
+      assertEqual(at(1.5), 2500, 'x1.5');
+      assertEqual(at(2), 1500, 'x2');
+      assertEqual(at(3), 500, 'x3');
+      assertEqual(at(4), 0, 'x4');
+      assertEqual(at(10), 0, 'x10');
+      assertEqual(scoreEstimate(0, 1000), 0, 'zero guess');
+    },
+  },
+  {
+    name: 'Estimate curve is monotone: a closer estimate never scores less (over and under alike)',
+    run: () => {
+      let previous = 5000;
+      for (let ratio = 1; ratio <= 4.5; ratio += 0.005) {
+        const over = scoreEstimate(1000 * ratio, 1000);
+        const under = scoreEstimate(1000 / ratio, 1000);
+        assert(over <= previous, `not monotone at x${ratio.toFixed(3)}: ${over} > ${previous}`);
+        assert(Math.abs(over - under) <= 1, `asymmetric at x${ratio.toFixed(3)}: ${over} vs ${under}`);
+        assert(over >= 0 && over <= 5000, 'in range');
+        previous = over;
+      }
     },
   },
   {
@@ -62,19 +93,23 @@ const tests: TestCase[] = [
     },
   },
   {
-    name: 'Hint penalty subtracts 15 and floors at 0',
+    name: 'Hint costs 750 (15% of 5,000) and floors at 0',
     run: () => {
       const r = evaluateTextQuestion('capital', palau, 'Koror', true);
       assert(r !== null, 'result');
-      assertEqual(r.finalScore, 85, 'penalty');
+      assertEqual(r.finalScore, 4250, 'penalty');
+      const miss = evaluateTextQuestion('capital', palau, 'Zzzzzz', true);
+      assert(miss !== null, 'result');
+      assertEqual(miss.finalScore, 0, 'floor');
     },
   },
   {
-    name: 'Location score: inside boundary gives 100',
+    name: 'Location score: inside boundary gives 5,000',
     run: () => {
       const result = evaluateLocationQuestion(usa, { ...usa.labelPoint }, false);
       assert(result !== null, 'Location result should not be null');
-      assertEqual(result.rawScore, 100, 'Inside-boundary location should score 100');
+      assertEqual(result.rawScore, 5000, 'Inside-boundary location should score 5,000');
+      assert(result.isCorrect, 'inside counts as knowing it');
     },
   },
   {
@@ -90,11 +125,28 @@ const tests: TestCase[] = [
     },
   },
   {
-    name: 'Location score: world radius gives partial credit at 500 km',
+    name: 'Distance decay: 5000 * exp(-10 d / D), monotone, and tighter for China than the World',
     run: () => {
-      const score = scoreLocation(500, { zeroCreditKm: 1200 });
-      assert(score > 50 && score < 70, `expected 50-70, got ${score}`);
-      assertEqual(scoreLocation(1200, { zeroCreditKm: 1200 }), 0, 'zero at radius');
+      assertEqual(scoreDistance(0, false, 15518), 5000, 'on the border');
+      assertEqual(scoreDistance(500, false, 15518), 3623, 'world 500 km');
+      assertEqual(scoreDistance(500, false, 6508), 2319, 'china 500 km');
+      assertEqual(scoreDistance(9999, true, 6508), 5000, 'inside wins');
+      let previous = 5001;
+      for (let d = 0; d <= 20000; d += 50) {
+        const world = scoreDistance(d, false, 15518);
+        assert(world <= previous, `increasing at ${d}`);
+        assert(scoreDistance(d, false, 6508) <= world, `china looser than world at ${d}`);
+        previous = world;
+      }
+    },
+  },
+  {
+    name: "Knew it (D5): inside, or within 1% of D; a neighbour-country pin is a score, not knowledge",
+    run: () => {
+      assert(knewItLocation(0, true, 15518), 'inside');
+      assert(knewItLocation(150, false, 15518), '150 km world');
+      assert(!knewItLocation(160, false, 15518), '160 km world');
+      assert(!knewItLocation(70, false, 6508), '70 km china');
     },
   },
   {
@@ -141,11 +193,57 @@ const tests: TestCase[] = [
     },
   },
   {
-    name: 'Score bands: 75+ strong, 30+ medium, else weak',
+    name: 'Score bands: 4,000 great, 2,000 good, 500 close, else miss',
     run: () => {
-      assertEqual(scoreBand(100), 'strong', '100');
-      assertEqual(scoreBand(50), 'medium', '50');
-      assertEqual(scoreBand(0), 'weak', '0');
+      assertEqual(scoreBand(5000), 'great', '5000');
+      assertEqual(scoreBand(4000), 'great', '4000');
+      assertEqual(scoreBand(3999), 'good', '3999');
+      assertEqual(scoreBand(2000), 'good', '2000');
+      assertEqual(scoreBand(1999), 'close', '1999');
+      assertEqual(scoreBand(500), 'close', '500');
+      assertEqual(scoreBand(499), 'miss', '499');
+    },
+  },
+  {
+    name: 'Name tiers are the old tiers x50; a neighbour exact name stays 0',
+    run: () => {
+      assertEqual(scoreName('outline', { exact: true, confused: false, similarity: 1 }), 5000, 'exact');
+      assertEqual(scoreName('outline', { exact: false, confused: false, similarity: 0.92 }), 3500, 'outline close');
+      assertEqual(scoreName('outline', { exact: false, confused: false, similarity: 0.8 }), 2000, 'outline near');
+      assertEqual(scoreName('capital', { exact: false, confused: false, similarity: 0.92 }), 4000, 'capital close');
+      assertEqual(scoreName('capital', { exact: false, confused: false, similarity: 0.8 }), 2500, 'capital near');
+      assertEqual(scoreName('outline', { exact: false, confused: true, similarity: 0.95 }), 0, 'confused');
+    },
+  },
+  {
+    name: 'Speed bonus: only on a 4,000+ base, full pot under 0.5 s, never below half, never above 500',
+    run: () => {
+      assertEqual(speedBonus(3999, 0.1, 20), 0, 'base too low');
+      assertEqual(speedBonus(4000, 0.4, 20), 500, 'under 0.5 s');
+      assertEqual(speedBonus(5000, 10, 20), 375, 'half time');
+      assertEqual(speedBonus(5000, 20, 20), 250, 'at the buzzer');
+      assertEqual(speedBonus(5000, 99, 20), 250, 'clamped');
+    },
+  },
+  {
+    name: 'Guess-count scoring: Silhouette -800 per guess, Hot & Cold -150 with a 500 floor',
+    run: () => {
+      assertEqual(scoreByGuesses(1, true, 'silhouette'), 5000, 's1');
+      assertEqual(scoreByGuesses(6, true, 'silhouette'), 1000, 's6');
+      assertEqual(scoreByGuesses(6, false, 'silhouette'), 0, 'unsolved');
+      assertEqual(scoreByGuesses(2, true, 'hotCold'), 4850, 'h2');
+      assertEqual(scoreByGuesses(60, true, 'hotCold'), 500, 'floor');
+    },
+  },
+  {
+    name: 'FSRS rating: 4,000+ Good (clean 5,000 Easy), 2,000+ Hard, else Again; not-known caps at Hard',
+    run: () => {
+      assertEqual(srsRating(5000, false, true), 'easy', 'clean');
+      assertEqual(srsRating(5000, true, true), 'good', 'hinted');
+      assertEqual(srsRating(4132, false, true), 'good', 'good');
+      assertEqual(srsRating(4132, false, false), 'hard', 'neighbour pin');
+      assertEqual(srsRating(2000, false, true), 'hard', 'hard');
+      assertEqual(srsRating(1999, false, true), 'again', 'again');
     },
   },
   {
@@ -210,7 +308,53 @@ const tests: TestCase[] = [
     },
   },
   {
-    name: "Point-in-shape on real data: no place contains another place's label point (prime-meridian wrap bug)",
+    name: 'Daily numbering and rollover are UTC: #1 on the epoch, next puzzle at 00:00 UTC',
+    run: () => {
+      assertEqual(dailyNumber('2026-12-01'), 1, 'epoch');
+      assertEqual(dailyNumber('2026-12-12'), 12, '#12');
+      assertEqual(dailyNumber('2027-03-01'), 91, 'across months');
+      assertEqual(utcDay(new Date('2026-12-05T23:30:00-05:00')), '2026-12-06', 'New York evening is already tomorrow');
+      assertEqual(msUntilNextDaily(new Date('2026-12-05T23:00:00Z')), 3_600_000, 'one hour left');
+    },
+  },
+  {
+    name: 'Daily is deterministic: same scope and date give the same five questions, whatever the unit order',
+    run: () => {
+      for (const registry of [realWorld, realChina]) {
+        const day = '2026-12-12';
+        const a = buildDailyQuestions(registry.scope, registry.units, day);
+        const b = buildDailyQuestions(registry.scope, [...registry.units].reverse(), day);
+        const key = (qs: typeof a) => qs.map((q) => `${q.dimension}:${q.unit.id}:${q.choiceOptionIds?.join('|') ?? ''}`).join(',');
+        assertEqual(a.length, 5, `${registry.scope}: five rounds`);
+        assertEqual(key(a), key(b), `${registry.scope}: order-independent`);
+        assertEqual(new Set(a.map((q) => q.unit.id)).size, 5, `${registry.scope}: five different places`);
+        assert(key(a) !== key(buildDailyQuestions(registry.scope, registry.units, '2026-12-13')), `${registry.scope}: changes daily`);
+      }
+      // Golden values: if this changes, every player's daily changes. Update only on purpose.
+      const golden = buildDailyQuestions('world', realWorld.units, '2026-12-01').map((q) => `${q.dimension}:${q.unit.id}`).join(',');
+      assertEqual(golden, GOLDEN_WORLD_DAILY_1, 'world daily #1');
+    },
+  },
+  {
+    name: 'Scope diagonal D comes from the data: ~15,518 km World, ~6,508 km China',
+    run: () => {
+      assert(Math.abs(scopeDiagonalKm(realWorld.units) - 15518) < 5, `world ${scopeDiagonalKm(realWorld.units)}`);
+      assert(Math.abs(scopeDiagonalKm(realChina.units) - 6508) < 5, `china ${scopeDiagonalKm(realChina.units)}`);
+    },
+  },
+  {
+    name: 'Real data: a pin at Nakhon Ratchasima on Laos is ~296 km out, scores 4,132, and is not "known"',
+    run: () => {
+      const laos = realWorld.units.find((u) => u.id === 'LAO')!;
+      const r = evaluateLocationQuestion(laos, { lat: 14.97, lng: 102.1 }, false, { scope: 'world', units: realWorld.units });
+      assert(r !== null, 'result');
+      assertEqual(r.rawScore, 4132, 'score');
+      assert(!r.isCorrect, 'not knew-it');
+      assert(r.guessLabel.startsWith('Thailand'), r.guessLabel);
+    },
+  },
+  {
+    name: 'Point-in-shape on real data: no place contains another place\'s label point (prime-meridian wrap bug)',
     run: () => {
       for (const registry of [realWorld, realChina]) {
         for (const target of registry.units) {
@@ -221,7 +365,44 @@ const tests: TestCase[] = [
       }
       const mali = realWorld.units.find((u) => u.id === 'MLI')!;
       const r = evaluateLocationQuestion(mali, { lat: 14.97, lng: 102.1 }, false, { scope: 'world', units: realWorld.units });
-      assert(r !== null && r.rawScore === 0, `a pin in Thailand must not score on Mali (got ${r?.rawScore})`);
+      assert(r !== null && r.rawScore < 500, `a pin in Thailand must not score on Mali (got ${r?.rawScore})`);
+    },
+  },
+  {
+    name: 'Store v3 migration: v2 per-scope and v1 legacy records are carried over with scores x50',
+    run: () => {
+      const v2china = {
+        roundsPlayed: 3, totalQuestions: 18, bestRoundScore: 80, streakDays: 2, lastPlayedDay: '2026-11-29',
+        dimensions: { capital: { attempts: 3, totalScore: 210, bestScore: 100 } },
+        units: { 'china:CN-GD': { rounds: 1, totalScore: 75, bestScore: 75, lastScore: 75, lastPlayedAt: '2026-11-29T10:00:00Z' } },
+      };
+      const v1 = {
+        roundsPlayed: 5, totalQuestions: 25, bestRoundScore: 60,
+        dimensions: { outline: { attempts: 5, totalScore: 400, bestScore: 100 }, chineseName: { attempts: 1, totalScore: 100, bestScore: 100 } },
+        units: { 'world:FRA': { rounds: 1, totalScore: 90, bestScore: 90, lastScore: 90, lastPlayedAt: '2026-11-01T00:00:00Z' }, 'china:CN-BJ': { rounds: 1, totalScore: 10, bestScore: 10, lastScore: 10, lastPlayedAt: 'x' } },
+      };
+      const store = migrateLegacy((key) => ({ 'geo-fusion-progress-v2-china': v2china, 'geo-fusion-progress-v1': v1 } as Record<string, unknown>)[key] ?? null);
+      assertEqual(store.version, STORE_VERSION, 'version');
+      assertEqual(store.scopes.china.bestRoundScore, 4000, 'china best x50');
+      assertEqual(store.scopes.china.dimensions.capital.totalScore, 10500, 'china dimension x50');
+      assertEqual(store.scopes.china.units['china:CN-GD'].lastScore, 3750, 'china unit x50');
+      assertEqual(store.scopes.china.streakDays, 2, 'streak kept');
+      assertEqual(store.scopes.world.roundsPlayed, 5, 'v1 becomes world');
+      assertEqual(store.scopes.world.units['world:FRA'].lastScore, 4500, 'world unit x50');
+      assert(!store.scopes.world.units['china:CN-BJ'], 'v1 china units dropped');
+      assertEqual(store.scopes.world.dimensions.chineseName.attempts, 0, 'v1 chineseName dropped');
+    },
+  },
+  {
+    name: 'Progress file: export -> import round trip; wrong files are rejected without writing',
+    run: () => {
+      const store = migrateLegacy(() => null);
+      store.scopes.world.roundsPlayed = 7;
+      const parsed = parseProgressFile(exportProgress(store));
+      assert(parsed.ok && parsed.store.scopes.world.roundsPlayed === 7, 'round trip');
+      assert(!parseProgressFile('not json').ok, 'bad json');
+      assert(!parseProgressFile('{"app":"other","version":3}').ok, 'other app');
+      assert(!parseProgressFile('{"app":"geofusion","version":2,"scopes":{}}').ok, 'old version');
     },
   },
 ];
