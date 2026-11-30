@@ -17,6 +17,13 @@ import {
 import { buildDailyQuestions, dailyNumber, msUntilNextDaily, utcDay } from '../src/engine/daily.ts';
 import { exportProgress, migrateLegacy, parseProgressFile, STORE_VERSION } from '../src/store/progress.ts';
 import { normalizeChina, normalizeWorld } from '../src/lib/registry.ts';
+import zlib from 'node:zlib';
+import { decodeGlobe, GlobeFile } from '../src/data/globe.ts';
+import { buildGraph, GraphFile, shortestRoutes } from '../src/data/graph.ts';
+import { FactsFile } from '../src/data/facts.ts';
+import { placeFacts } from '../src/engine/facts.ts';
+// @ts-expect-error plain .mjs build script without types
+import { findCrossings } from './simplify-registries.mjs';
 import { parseHumanNumber, shortChineseName, shortEnglishName } from '../src/lib/strings.ts';
 import { chinaAlbers, equalEarth, lambertAzimuthal } from '../src/lib/projection.ts';
 import { geometryToFittedPath, isPointInsideGeometry, outlinePolygons } from '../src/lib/geo.ts';
@@ -50,6 +57,10 @@ if (!usa || !palau || !guangdong) {
 const readData = (file: string) => JSON.parse(fs.readFileSync(new URL(`../public/data/${file}`, import.meta.url), 'utf8'));
 const realWorld = normalizeWorld(readData('country-registry.min.json'));
 const realChina = normalizeChina(readData('prc-province-registry.min.json'));
+const globeFile = (scope: string) => readData(`${scope}-globe.json`) as GlobeFile;
+const graphFile = (scope: string) => readData(`${scope}-graph.json`) as GraphFile;
+const factsFile = (scope: string) => readData(`${scope}-facts.json`) as FactsFile;
+const gzipKb = (file: string) => zlib.gzipSync(fs.readFileSync(new URL(`../public/data/${file}`, import.meta.url)), { level: 9 }).length / 1000;
 const GOLDEN_WORLD_DAILY_1 = 'outline:CHE,capital:THA,area:SVK,population:SRB,location:MAR';
 
 const tests: TestCase[] = [
@@ -403,6 +414,85 @@ const tests: TestCase[] = [
       assert(!parseProgressFile('not json').ok, 'bad json');
       assert(!parseProgressFile('{"app":"other","version":3}').ok, 'other app');
       assert(!parseProgressFile('{"app":"geofusion","version":2,"scopes":{}}').ok, 'old version');
+    },
+  },
+  {
+    name: 'Globe set: every quizzable place decodes, rings close, no self-intersections, within the size budget',
+    run: () => {
+      for (const registry of [realWorld, realChina]) {
+        const globe = decodeGlobe(globeFile(registry.scope));
+        for (const unit of registry.units) assert(globe.units.has(unit.id), `${registry.scope}: no globe shape for ${unit.id}`);
+        const shapes = [...globe.units.values(), ...globe.contextLand.map((c) => c.geometry)].map((geometry) => ({ geometry }));
+        for (const { geometry } of shapes) {
+          const polys = geometry.type === 'Polygon' ? [geometry.coordinates as number[][][]] : (geometry.coordinates as number[][][][]);
+          for (const ring of polys.flat()) {
+            assert(ring.length >= 4 && ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1], 'closed ring');
+          }
+        }
+        assertEqual(findCrossings(shapes).length, 0, `${registry.scope}: self-intersections`);
+      }
+      assert(gzipKb('world-globe.json') <= 180, `world globe ${gzipKb('world-globe.json')} kB gzip > 180`);
+      assert(gzipKb('world-facts.json') <= 30, `world facts ${gzipKb('world-facts.json')} kB gzip > 30`);
+    },
+  },
+  {
+    name: 'Globe set keeps shared borders identical (France and Spain share the same vertices)',
+    run: () => {
+      const globe = decodeGlobe(globeFile('world'));
+      const keys = (id: string) => {
+        const g = globe.units.get(id)!;
+        const polys = g.type === 'Polygon' ? [g.coordinates as number[][][]] : (g.coordinates as number[][][][]);
+        return new Set(polys.flat(2).map((p) => `${p[0]},${p[1]}`));
+      };
+      const fra = keys('FRA');
+      const shared = [...keys('ESP')].filter((k) => fra.has(k));
+      assert(shared.length >= 5, `expected a shared border, got ${shared.length} common vertices`);
+    },
+  },
+  {
+    name: 'Border graph: real neighbours, manual bridge/tunnel links, routes skip context land',
+    run: () => {
+      const world = buildGraph(graphFile('world'));
+      const ids = (id: string) => world.neighbours(id).map((e) => e.b).sort().join(' ');
+      assertEqual(ids('PRT'), 'ESP', 'Portugal');
+      assert(ids('RUS').split(' ').length === 14, `Russia has 14 neighbours, got ${ids('RUS')}`);
+      assert(world.neighbours('GBR').some((e) => e.b === 'FRA' && e.kind === 'tunnel'), 'Channel Tunnel');
+      assertEqual(shortestRoutes(world, 'PRT', 'FRA').map((r) => r.join('>')).join('|'), 'ESP', 'Portugal to France');
+      assertEqual(shortestRoutes(world, 'GBR', 'BEL').map((r) => r.join('>')).join('|'), 'FRA', 'UK to Belgium via the tunnel');
+      assertEqual(shortestRoutes(world, 'JPN', 'KOR').length, 0, 'no overland route to an island');
+      for (const route of shortestRoutes(world, 'MAR', 'SEN')) assert(route.every((id) => !id.startsWith('ctx:')), 'context land never named');
+      const china = buildGraph(graphFile('china'));
+      assertEqual(china.neighbours('CN-GS').length, 6, 'Gansu has 6 neighbours');
+      assert(china.neighbours('CN-HK').some((e) => e.b === 'CN-MO' && e.kind === 'bridge'), 'HZMB bridge');
+      assertEqual(china.neighbours('CN-TW').length, 0, 'Taiwan unchanged: no edges');
+    },
+  },
+  {
+    name: 'Facts: ids and figures match the registry; 44 landlocked countries; every fact has a source',
+    run: () => {
+      for (const registry of [realWorld, realChina]) {
+        const facts = factsFile(registry.scope);
+        const byId = new Map(facts.units.map((u) => [u.id, u]));
+        assertEqual(facts.units.length, registry.units.length, `${registry.scope}: count`);
+        const names = new Map(registry.units.map((u) => [u.id, shortEnglishName(u.name)]));
+        for (const unit of registry.units) {
+          const f = byId.get(unit.id);
+          assert(Boolean(f), `${unit.id} missing`);
+          assertEqual(f!.population.value, unit.population.value, `${unit.id} population`);
+          assertEqual(f!.area.value, unit.areaKm2.value, `${unit.id} area`);
+          for (const fact of placeFacts(f!, facts, (id) => names.get(id) ?? id)) {
+            assert(fact.text.length > 0 && fact.source.length > 0, `${unit.id}: fact without a source`);
+            assert(!/ctx:/.test(fact.text), `${unit.id}: context land named in "${fact.text}"`);
+          }
+        }
+      }
+      const world = factsFile('world');
+      assertEqual(world.units.filter((u) => u.landlocked).length, 44, 'landlocked count');
+      assertEqual(world.units.find((u) => u.id === 'LSO')!.enclaveOf, 'ZAF', 'Lesotho');
+      const kaz = placeFacts(world.units.find((u) => u.id === 'KAZ')!, world).map((f) => f.text).join(' ');
+      assert(kaz.includes('largest landlocked'), kaz);
+      const taiwan = placeFacts(factsFile('china').units.find((u) => u.id === 'CN-TW')!, factsFile('china')).map((f) => f.text).join(' ');
+      assert(!/border/i.test(taiwan), `no new statements about Taiwan's borders: ${taiwan}`);
     },
   },
 ];

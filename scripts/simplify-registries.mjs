@@ -14,15 +14,16 @@
 // Writes public/data/country-registry.min.json, public/data/prc-province-registry.min.json
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const DATA_DIR = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../public/data');
 const KM_PER_DEG = 111.195;
 const KEEP_TOP = 40;
 
 const rad = (d) => (d * Math.PI) / 180;
-let precision = 1e4; // 1e4 ~ 11 m; China uses 1e5 (~1 m) because its coast has spikes narrower than 11 m
+export let precision = 1e4; // 1e4 ~ 11 m; China uses 1e5 (~1 m) because its coast has spikes narrower than 11 m
 const round = (n) => Math.round(n * precision) / precision;
-const keyOf = (p) => `${p[0].toFixed(6)},${p[1].toFixed(6)}`;
+export const keyOf = (p) => `${p[0].toFixed(6)},${p[1].toFixed(6)}`;
 
 /** Point-to-segment distance in km, in a local frame scaled at the point's latitude. */
 const distKm = (p, a, b) => {
@@ -84,7 +85,7 @@ const bboxDiagKm = (points) => {
 };
 
 /** Ring area in km² (sinusoidal, equal-area). */
-const ringAreaKm2 = (ring) => {
+export const ringAreaKm2 = (ring) => {
   let a = 0;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
     const xi = rad(ring[i][0]) * Math.cos(rad(ring[i][1]));
@@ -94,10 +95,10 @@ const ringAreaKm2 = (ring) => {
   return Math.abs(a / 2) * 6371 * 6371;
 };
 
-const polysOf = (g) => (g.type === 'Polygon' ? [g.coordinates] : g.coordinates);
+export const polysOf = (g) => (g.type === 'Polygon' ? [g.coordinates] : g.coordinates);
 
 /** Drops the closing duplicate so rings are cyclic point lists. */
-const openRing = (ring) => {
+export const openRing = (ring) => {
   const pts = ring.slice();
   if (pts.length > 1 && keyOf(pts[0]) === keyOf(pts[pts.length - 1])) pts.pop();
   return pts;
@@ -106,9 +107,10 @@ const openRing = (ring) => {
 // Refinement zones: grid cells (0.05°) where a previous pass produced a self-intersection.
 // Arcs touching a zone are re-simplified with a tolerance halved per refinement level.
 const ZONE = 0.05;
-const zoneKey = (p) => `${Math.floor(p[0] / ZONE)},${Math.floor(p[1] / ZONE)}`;
+export const ZONE_DEG = ZONE;
+export const zoneKey = (p) => `${Math.floor(p[0] / ZONE)},${Math.floor(p[1] / ZONE)}`;
 
-const simplifyCollection = (shapes, { epsKm, relEps, minIslandKm2 }, zones = new Map()) => {
+export const simplifyCollection = (shapes, { epsKm, relEps, minIslandKm2, keepTop = KEEP_TOP, microStateKm2 = 5_000 }, zones = new Map()) => {
   // shapes: [{ geometry }] (quizzable units and context land together, so shared borders match)
   const owners = new Map(); // vertex key -> Set(shape index)
   const neighbours = new Map(); // vertex key -> Set(adjacent vertex keys)
@@ -235,12 +237,12 @@ const simplifyCollection = (shapes, { epsKm, relEps, minIslandKm2 }, zones = new
       areas
         .map((a, i) => [a, i])
         .sort((x, y) => y[0] - x[0])
-        .slice(0, KEEP_TOP)
+        .slice(0, keepTop)
         .map(([, i]) => i),
     );
     // Small island states (Maldives, Marshall Islands, Tuvalu) are mostly islets: keep them all.
     const total = areas.reduce((sum, v) => sum + v, 0);
-    const minArea = total < 5_000 ? 0.01 : minIslandKm2;
+    const minArea = total < microStateKm2 ? 0.01 : minIslandKm2;
     const kept = polys
       .filter((poly, i) => areas[i] >= minArea || topN.has(i) || isShared(poly[0]))
       .map((poly) => [poly[0], ...poly.slice(1).filter((hole) => ringAreaKm2(hole) >= minIslandKm2 || isShared(hole))].map(simplifyRing));
@@ -261,7 +263,7 @@ const crossing = (p1, p2, p3, p4) => {
 };
 
 /** Locations of segment crossings within each shape (rings of one shape must not cross). */
-const findCrossings = (shapes) => {
+export const findCrossings = (shapes) => {
   const hits = [];
   for (const shape of shapes) {
     const segs = [];
@@ -307,7 +309,7 @@ const pointInRing = (x, y, ring) => {
 
 // Interior "visual centre" of the largest polygon (grid-search pole of inaccessibility).
 // Used as the map target / label anchor so it always falls on land inside the unit.
-const interiorPoint = (geometry) => {
+export const interiorPoint = (geometry) => {
   const polygons = polysOf(geometry);
   const poly = polygons.reduce((best, p) => (ringAreaKm2(p[0]) > ringAreaKm2(best[0]) ? p : best), polygons[0]);
   const outer = poly[0];
@@ -331,8 +333,40 @@ const interiorPoint = (geometry) => {
   return best ? { lat: round(best.y), lng: round(best.x) } : null;
 };
 
-const run = (inFile, outFile, listKey, opts) => {
+export const setPrecision = (value) => {
+  precision = value;
+};
+
+/** Simplify units + context land together, refining wherever the result self-intersects. */
+export const simplifyWithRefinement = (units, context, opts, log = console.log, { widen = false, maxPasses = 10 } = {}) => {
   precision = opts.precision ?? 1e4;
+  const zones = new Map();
+  let pass = simplifyCollection([...units, ...context], opts, zones);
+  let stalled = 0;
+  let lastHits = Infinity;
+  for (let iteration = 1; iteration <= maxPasses; iteration += 1) {
+    const hits = findCrossings(pass.result);
+    if (hits.length === 0) break;
+    // With `widen` (coarse sets), a crossing that survives a pass gets a wider zone next time: at large
+    // tolerances the offending segment can be far longer than the 3×3 cells around the crossing.
+    stalled = widen && hits.length >= lastHits ? stalled + 1 : 0;
+    lastHits = hits.length;
+    const reach = 1 << Math.min(stalled, 6);
+    for (const p of hits) {
+      // mark the cell and its neighbours, so the whole local stretch of the arc is refined
+      const [cx, cy] = zoneKey(p).split(',').map(Number);
+      for (let dx = -reach; dx <= reach; dx += 1) for (let dy = -reach; dy <= reach; dy += 1) {
+        const k = `${cx + dx},${cy + dy}`;
+        zones.set(k, (zones.get(k) ?? 0) + 1);
+      }
+    }
+    log(`  pass ${iteration}: ${hits.length / 4} crossings -> refining`);
+    pass = simplifyCollection([...units, ...context], opts, zones);
+  }
+  return { ...pass, remaining: findCrossings(pass.result).length / 4 };
+};
+
+const run = (inFile, outFile, listKey, opts) => {
   const src = path.join(DATA_DIR, inFile);
   if (!fs.existsSync(src)) {
     console.warn(`skip: ${inFile} not found`);
@@ -342,24 +376,7 @@ const run = (inFile, outFile, listKey, opts) => {
   const units = bundle[listKey];
   const context = Array.isArray(bundle.contextLand) ? bundle.contextLand : [];
   // Simplify, then refine wherever the result self-intersects, until it is clean (source data has none).
-  const zones = new Map();
-  let pass = simplifyCollection([...units, ...context], opts, zones);
-  for (let iteration = 1; iteration <= 10; iteration += 1) {
-    const hits = findCrossings(pass.result);
-    if (hits.length === 0) break;
-    for (const p of hits) {
-      // mark the cell and its neighbours, so the whole local stretch of the arc is refined
-      const [cx, cy] = zoneKey(p).split(',').map(Number);
-      for (let dx = -1; dx <= 1; dx += 1) for (let dy = -1; dy <= 1; dy += 1) {
-        const k = `${cx + dx},${cy + dy}`;
-        zones.set(k, (zones.get(k) ?? 0) + 1);
-      }
-    }
-    console.log(`  pass ${iteration}: ${hits.length / 4} crossings -> refining`);
-    pass = simplifyCollection([...units, ...context], opts, zones);
-  }
-  const remaining = findCrossings(pass.result).length / 4;
-  const { result, before, after, arcs } = pass;
+  const { result, before, after, arcs, remaining } = simplifyWithRefinement(units, context, opts);
   if (remaining) console.warn(`  ${remaining} crossings remain`);
   bundle[listKey] = result.slice(0, units.length).map((unit) => ({
     ...unit,
@@ -371,5 +388,12 @@ const run = (inFile, outFile, listKey, opts) => {
   console.log(`${outFile}: ${before} -> ${after} points, ${arcs} shared arcs, ${(json.length / 1e6).toFixed(2)} MB`);
 };
 
-run('country-registry.json', 'country-registry.min.json', 'countries', { epsKm: 2.5, relEps: 0.004, minIslandKm2: 4 });
-run('prc-province-registry.json', 'prc-province-registry.min.json', 'divisions', { epsKm: 0.8, relEps: 0.004, minIslandKm2: 1, precision: 1e5 });
+export const DATA_DIRECTORY = DATA_DIR;
+export const WORLD_MIN_OPTS = { epsKm: 2.5, relEps: 0.004, minIslandKm2: 4 };
+export const CHINA_MIN_OPTS = { epsKm: 0.8, relEps: 0.004, minIslandKm2: 1, precision: 1e5 };
+
+// Run only when executed directly (build-globe-data.mjs imports the functions above).
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  run('country-registry.json', 'country-registry.min.json', 'countries', WORLD_MIN_OPTS);
+  run('prc-province-registry.json', 'prc-province-registry.min.json', 'divisions', CHINA_MIN_OPTS);
+}
