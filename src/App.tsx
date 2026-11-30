@@ -1,7 +1,6 @@
-import { FormEvent, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChangeEvent, FormEvent, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { OutlinePreview } from './components/OutlinePreview';
 import { WorldMapPicker } from './components/WorldMapPicker';
-import { haversineDistanceKm } from './lib/geo';
 import { mulberry32 } from './lib/random';
 import {
   dimensionLabel,
@@ -14,18 +13,22 @@ import {
   questionOrderForScope,
   questionPrompt,
   unitAtPoint,
-} from './lib/quiz';
+} from './engine/questions';
+import { buildRoundQuestions, RoundQuestion, shuffled } from './engine/picker';
+import { BAND_GLYPH, ROUND_MAX, ScoreBand, scoreBand, STRONG_SCORE } from './engine/scoring';
 import { loadRegistry } from './lib/registry';
-import { scoreBand } from './lib/scoring';
-import { applyRoundToProgress, clearProgress, currentStreak, loadProgress, saveProgress } from './lib/storage';
+import {
+  applyRoundToProgress,
+  clearProgress,
+  currentStreak,
+  exportFileName,
+  exportProgress,
+  importProgress,
+  loadProgress,
+  saveProgress,
+} from './store/progress';
 import { formatNumber, parseHumanNumber, shortChineseName, shortEnglishName } from './lib/strings';
-import { GeoRegistryBundle, GeoScope, GeoUnitRecord, Point, ProgressState, QuestionResult, QuizDimension, UnitProgress } from './types';
-
-type RoundQuestion = {
-  dimension: QuizDimension;
-  unit: GeoUnitRecord;
-  choiceOptionIds?: string[];
-};
+import { GeoRegistryBundle, GeoScope, GeoUnitRecord, Point, ProgressState, QuestionResult, QuizDimension } from './types';
 
 type RoundSummary = {
   scope: GeoScope;
@@ -101,12 +104,17 @@ const StatsPanelIcon = () => (
 const ROUND_LENGTH_LABEL: Record<GeoScope, string> = { world: 'country', china: 'province' };
 const MIN_ATTEMPTS_FOR_STRONGEST = 3;
 
-const scoreChipClass = (score: number): string => `score-chip ${scoreBand(score)}`;
+// The current stylesheet has three colour classes; the four score bands map onto them until the
+// identity-B screens replace this UI (each chip also carries its band glyph).
+const BAND_CLASS: Record<ScoreBand, 'strong' | 'medium' | 'weak'> = { great: 'strong', good: 'medium', close: 'medium', miss: 'weak' };
+const bandClass = (score: number): string => BAND_CLASS[scoreBand(score)];
+const scoreChipClass = (score: number): string => `score-chip ${bandClass(score)}`;
 
 const averageScore = (results: QuestionResult[]): number =>
   results.reduce((sum, item) => sum + item.finalScore, 0) / Math.max(1, results.length);
 
-const formatPercent = (value: number): string => `${Math.round(value)}%`;
+const formatScore = (value: number): string => formatNumber(Math.round(value));
+const sumScores = (results: QuestionResult[]): number => results.reduce((sum, item) => sum + item.finalScore, 0);
 
 const scopeLabel = (scope: GeoScope): string => (scope === 'world' ? 'World Countries' : 'China Provinces');
 
@@ -118,114 +126,6 @@ const scopeDescription = (scope: GeoScope): string =>
     : 'Six questions per round on China’s province-level divisions: outline, map, capital, population, area and Chinese name.';
 
 const unitProgressKey = (scope: GeoScope, unitId: string): string => `${scope}:${unitId}`;
-
-const shuffled = <T,>(values: T[], rng: () => number): T[] => {
-  const copy = [...values];
-  for (let i = copy.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(rng() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
-};
-
-/** Distractors are the geographically nearest units, so the choice can't be made by elimination. */
-const buildChoiceOptionIds = (units: GeoUnitRecord[], answer: GeoUnitRecord, rng: () => number): string[] => {
-  const nearest = units
-    .filter((unit) => unit.id !== answer.id)
-    .map((unit) => ({ unit, d: haversineDistanceKm(unit.centroid, answer.centroid) }))
-    .sort((a, b) => a.d - b.d)
-    .slice(0, 5);
-  const distractors = shuffled(nearest, rng)
-    .slice(0, 3)
-    .map((item) => item.unit);
-
-  return shuffled([answer, ...distractors], rng).map((unit) => unit.id);
-};
-
-/**
- * Familiarity weight: micro-states still appear, but far less often than major countries,
- * so a first round isn't Tuvalu, Nauru and Palau.
- */
-const unitWeight = (unit: GeoUnitRecord, scope: GeoScope): number => {
-  if (scope !== 'world') {
-    return 1;
-  }
-
-  const logPop = Math.log10(Math.max(1, unit.population.value));
-  return Math.min(4, Math.max(0.35, logPop - 4.6));
-};
-
-/**
- * Spaced-repetition nudge from the player's history: misses come back more often, unseen units
- * are slightly favoured, and mastered units rest for a few days before they return at normal odds.
- */
-const historyWeight = (history: UnitProgress | undefined): number => {
-  if (!history) {
-    return 1.2;
-  }
-  if (history.lastScore < 75) {
-    return 1.8;
-  }
-  const daysSince = (Date.now() - Date.parse(history.lastPlayedAt)) / 86_400_000;
-  return daysSince > 4 ? 1 : 0.4;
-};
-
-const weightedPick = (
-  pool: GeoUnitRecord[],
-  scope: GeoScope,
-  rng: () => number,
-  history: Record<string, UnitProgress>,
-): GeoUnitRecord => {
-  const weights = pool.map((unit) => unitWeight(unit, scope) * historyWeight(history[`${scope}:${unit.id}`]));
-  const total = weights.reduce((sum, w) => sum + w, 0);
-  let r = rng() * total;
-  for (let i = 0; i < pool.length; i += 1) {
-    r -= weights[i];
-    if (r <= 0) {
-      return pool[i];
-    }
-  }
-  return pool[pool.length - 1];
-};
-
-const buildRoundQuestions = (
-  scope: GeoScope,
-  units: GeoUnitRecord[],
-  dimensions: QuizDimension[],
-  seedValue: number,
-  avoidUnitIds: Set<string>,
-  history: Record<string, UnitProgress>,
-): RoundQuestion[] => {
-  const rng = mulberry32(seedValue);
-  const shuffledDimensions = shuffled([...dimensions], mulberry32(seedValue + 71));
-  const used = new Set<string>();
-
-  return shuffledDimensions.map((dimension) => {
-    const base =
-      dimension === 'chineseName'
-        ? units.filter((candidate) => Boolean(candidate.nameLocal && candidate.nameLocal.trim()))
-        : dimension === 'capital'
-          ? units.filter((candidate) => !capitalIsInName(candidate))
-          : units;
-    const pool = base.length > 0 ? base : units;
-    // Every question in a round uses a different unit, and avoids the previous round's units where possible.
-    const fresh = pool.filter((unit) => !used.has(unit.id) && !avoidUnitIds.has(unit.id));
-    const candidates = fresh.length > 0 ? fresh : pool.filter((unit) => !used.has(unit.id));
-    const unit = weightedPick(candidates.length > 0 ? candidates : pool, scope, rng, history);
-    used.add(unit.id);
-
-    const question: RoundQuestion = { dimension, unit };
-    if (dimension === 'chineseName') {
-      question.choiceOptionIds = buildChoiceOptionIds(pool, unit, rng);
-    }
-    return question;
-  });
-};
-
-/** "What is the capital of Tianjin?" answers itself (city-states, municipalities, SARs). */
-const capitalIsInName = (unit: GeoUnitRecord): boolean =>
-  shortEnglishName(unit.name).toLowerCase().includes(unit.capitalPrimary.toLowerCase()) ||
-  unit.capitalPrimary.toLowerCase().includes(shortEnglishName(unit.name).toLowerCase());
 
 const answerFieldLabel = (dimension: QuizDimension, scope: GeoScope): string => {
   if (dimension === 'outline') {
@@ -256,7 +156,6 @@ const chinaMapLabel = (unit: GeoUnitRecord): string =>
 const scrollBehavior = (): ScrollBehavior =>
   window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
 
-const BAND_GLYPH = { strong: '✓', medium: '~', weak: '✗' } as const;
 
 type SavedRound = {
   scope: GeoScope;
@@ -306,6 +205,7 @@ const App = () => {
   const [selectedScope, setSelectedScope] = useState<GeoScope>(() => readSavedRound()?.scope ?? 'world');
   const [progressByScope, setProgressByScope] = useState<Record<GeoScope, ProgressState>>(loadAllProgress);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [fileMessage, setFileMessage] = useState('');
   const [savedRound, setSavedRound] = useState<SavedRound | null>(readSavedRound);
 
   const [seed] = useState<number>(() => Date.now() % 2_147_483_647);
@@ -497,7 +397,7 @@ const App = () => {
     // Practice pass: reshuffled order and options; it isn't recorded in stats (the answers were just shown).
     const rng = mulberry32(seed + roundCount * 104729 + 3);
     const misses = summary.questions
-      .filter((_, index) => (summary.results[index]?.finalScore ?? 0) < 75)
+      .filter((_, index) => (summary.results[index]?.finalScore ?? 0) < STRONG_SCORE)
       .map((question) => (question.choiceOptionIds ? { ...question, choiceOptionIds: shuffled(question.choiceOptionIds, rng) } : question));
     if (misses.length > 0) {
       beginRound(shuffled(misses, rng), true);
@@ -755,10 +655,10 @@ const App = () => {
   const strongest = ranked.length >= 2 ? ranked[0] : null;
   const weakest = ranked.length >= 2 ? ranked[ranked.length - 1] : null;
 
-  // A unit counts as mastered once its most recent answer was strong (75+).
+  // A unit counts as mastered once its most recent answer was strong (4,000+).
   const masteredCount = useMemo(
     () =>
-      Object.entries(progress.units).filter(([key, value]) => key.startsWith(`${selectedScope}:`) && value.lastScore >= 75)
+      Object.entries(progress.units).filter(([key, value]) => key.startsWith(`${selectedScope}:`) && value.lastScore >= STRONG_SCORE)
         .length,
     [progress, selectedScope],
   );
@@ -771,6 +671,34 @@ const App = () => {
   const showChinaMap = isChinaScope && !inRound && activeChinaPanel === 'map';
   const showChinaCapitalTable = isChinaScope && !inRound && activeChinaPanel === 'capitals';
   const showChinaProvinceTable = isChinaScope && !inRound && activeChinaPanel === 'stats';
+  // Progress stays on the device; a file is the only way to move it to another one.
+  const downloadProgress = (): void => {
+    const url = URL.createObjectURL(new Blob([exportProgress()], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = exportFileName();
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setFileMessage('Progress exported.');
+  };
+
+  const uploadProgress = (event: ChangeEvent<HTMLInputElement>): void => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) {
+      return;
+    }
+    file.text().then((text) => {
+      const result = importProgress(text);
+      if (result.ok) {
+        setProgressByScope(result.store.scopes);
+        setFileMessage('Progress imported.');
+      } else {
+        setFileMessage(result.error);
+      }
+    });
+  };
+
   const togglePanel = (panel: ChinaPanel): void => setActiveChinaPanel((current) => (current === panel ? 'none' : panel));
 
   const chineseNameDisplay =
@@ -845,7 +773,7 @@ const App = () => {
             </div>
             <div>
               <dt>Round score</dt>
-              <dd>{liveRoundScore === null ? '–' : formatPercent(liveRoundScore)}</dd>
+              <dd>{liveRoundScore === null ? '–' : `${formatScore(sumScores(liveRoundResults))} / ${formatScore(roundQuestions.length * ROUND_MAX)}`}</dd>
             </div>
           </dl>
         ) : (
@@ -858,11 +786,11 @@ const App = () => {
             </div>
             <div>
               <dt>Avg score</dt>
-              <dd>{aggregateAverage === null ? '–' : formatPercent(aggregateAverage)}</dd>
+              <dd>{aggregateAverage === null ? '–' : formatScore(aggregateAverage)}</dd>
             </div>
             <div>
               <dt>{streak > 1 ? 'Day streak' : 'Best round'}</dt>
-              <dd>{streak > 1 ? `${streak} 🔥` : progress.roundsPlayed ? formatPercent(progress.bestRoundScore) : '–'}</dd>
+              <dd>{streak > 1 ? `${streak} 🔥` : progress.roundsPlayed ? formatScore(progress.bestRoundScore * questionOrder.length) : '–'}</dd>
             </div>
           </dl>
         )}
@@ -1018,10 +946,11 @@ const App = () => {
               <p className="eyebrow">Ready when you are</p>
               <h2>Start a round</h2>
               <p>
-                {questionOrder.length} questions, each about a different {ROUND_LENGTH_LABEL[selectedScope]}. Every
-                answer scores 0–100: exact names score full marks, close spellings get partial credit, and estimates within 10%
-                score 100. Map pins score full marks anywhere inside the border. 75+ counts as a strong answer. A hint costs{' '}
-                {HINT_PENALTY_POINTS} points.
+                {questionOrder.length} questions, each about a different {ROUND_LENGTH_LABEL[selectedScope]}, up to{' '}
+                {formatScore(ROUND_MAX)} points each. Exact names score full marks and close spellings get partial credit.
+                Estimates score full marks within ×1.1 and fall smoothly to zero at ×4. Map pins score full marks anywhere
+                inside the border, then less the further away they land. {formatScore(STRONG_SCORE)}+ counts as a strong
+                answer. A hint costs {formatScore(HINT_PENALTY_POINTS)} points.
               </p>
               <div className="actions-row">
                 {savedRound && savedRound.scope === selectedScope ? (
@@ -1056,12 +985,12 @@ const App = () => {
                   {roundQuestions.map((question, index) => {
                     const result = liveRoundResults[index];
                     const band = result ? scoreBand(result.finalScore) : null;
-                    const cls = band ? `dot done ${band}` : index === questionIndex ? 'dot current' : 'dot';
+                    const cls = band ? `dot done ${BAND_CLASS[band]}` : index === questionIndex ? 'dot current' : 'dot';
                     return (
                       <li
                         key={`${question.dimension}-${question.unit.id}-${index}`}
                         className={cls}
-                        aria-label={result ? `${dimensionLabel(question.dimension)}: ${result.finalScore}` : dimensionLabel(question.dimension)}
+                        aria-label={result ? `${dimensionLabel(question.dimension)}: ${formatScore(result.finalScore)}` : dimensionLabel(question.dimension)}
                       >
                         {band ? <span aria-hidden="true">{BAND_GLYPH[band]}</span> : null}
                       </li>
@@ -1220,14 +1149,14 @@ const App = () => {
 
               <div aria-live="polite" className="feedback-slot">
                 {submittedResult ? (
-                  <section className={`feedback ${scoreBand(submittedResult.finalScore)}`}>
+                  <section className={`feedback ${bandClass(submittedResult.finalScore)}`}>
                     <div className="feedback-row">
-                      <span className={scoreChipClass(submittedResult.finalScore)}>{submittedResult.finalScore}</span>
+                      <span className={scoreChipClass(submittedResult.finalScore)}>{formatScore(submittedResult.finalScore)}</span>
                       <p>
                         <strong>{submittedResult.feedback}</strong>
                       </p>
                     </div>
-                    {submittedResult.rawScore === 100 && submittedResult.dimension !== 'population' && submittedResult.dimension !== 'area' ? (
+                    {submittedResult.rawScore === ROUND_MAX && submittedResult.dimension !== 'population' && submittedResult.dimension !== 'area' ? (
                       <p className="feedback-correct">✓ {submittedResult.answerLabel}</p>
                     ) : (
                       <dl className="feedback-answers">
@@ -1249,7 +1178,7 @@ const App = () => {
                       {formatNumber(activeUnit.areaKm2.value)} km²
                     </p>
                     {submittedResult.hintUsed ? (
-                      <p className="penalty-note">Hint used: −{HINT_PENALTY_POINTS} points.</p>
+                      <p className="penalty-note">Hint used: −{formatScore(HINT_PENALTY_POINTS)} points.</p>
                     ) : null}
                   </section>
                 ) : null}
@@ -1262,7 +1191,7 @@ const App = () => {
                         Submit
                       </button>
                       <button key="hint" type="button" className="button secondary" onClick={() => setHintUsed(true)} disabled={hintUsed}>
-                        {hintUsed ? 'Hint shown' : `Hint (−${HINT_PENALTY_POINTS})`}
+                        {hintUsed ? 'Hint shown' : `Hint (−${formatScore(HINT_PENALTY_POINTS)})`}
                       </button>
                     </>
                   ) : (
@@ -1314,15 +1243,17 @@ const App = () => {
               </p>
               <h2 ref={summaryHeadingRef} tabIndex={-1}>
                 <span className="sr-only">{summary.isRetry ? 'Practice complete, score ' : 'Round complete, score '}</span>
-                {formatPercent(summary.averageScore)}{' '}
+                {formatScore(sumScores(summary.results))} / {formatScore(summary.results.length * ROUND_MAX)}{' '}
                 <span className="summary-sub">
-                  {summary.results.filter((item) => item.finalScore >= 75).length} of {summary.results.length} strong answers
+                  {summary.results.filter((item) => item.finalScore >= STRONG_SCORE).length} of {summary.results.length} strong answers
                 </span>
               </h2>
               {summary.isNewBest ? <p className="badge">New best round!</p> : null}
               <p className="score-legend" aria-hidden="true">
-                <span className="score-chip strong">✓</span> 75+ strong <span className="score-chip medium">~</span> 30–74 partial{' '}
-                <span className="score-chip weak">✗</span> under 30
+                <span className="score-chip strong">{BAND_GLYPH.great}</span> 4,000+ great{' '}
+                <span className="score-chip medium">{BAND_GLYPH.good}</span> 2,000+ good{' '}
+                <span className="score-chip medium">{BAND_GLYPH.close}</span> 500+ close{' '}
+                <span className="score-chip weak">{BAND_GLYPH.miss}</span> under 500
               </p>
 
               <ol className="result-list">
@@ -1335,7 +1266,7 @@ const App = () => {
                           {dimensionLabel(item.dimension)} · {question ? shortEnglishName(question.unit.name) : 'Unknown'}
                         </span>
                         <span className="result-answers">
-                          {item.finalScore >= 100 ? (
+                          {item.finalScore >= ROUND_MAX ? (
                             <>✓ {item.answerLabel}</>
                           ) : (
                             <>
@@ -1344,7 +1275,7 @@ const App = () => {
                           )}
                         </span>
                       </div>
-                      <span className={scoreChipClass(item.finalScore)}>{item.finalScore}</span>
+                      <span className={scoreChipClass(item.finalScore)}>{formatScore(item.finalScore)}</span>
                     </li>
                   );
                 })}
@@ -1354,9 +1285,9 @@ const App = () => {
                 <button type="button" className="button primary" onClick={startRound}>
                   New Round
                 </button>
-                {summary.results.some((item) => item.finalScore < 75) ? (
+                {summary.results.some((item) => item.finalScore < STRONG_SCORE) ? (
                   <button type="button" className="button secondary" onClick={retryMisses}>
-                    Practise {summary.results.filter((item) => item.finalScore < 75).length} misses (unscored)
+                    Practise {summary.results.filter((item) => item.finalScore < STRONG_SCORE).length} misses (unscored)
                   </button>
                 ) : null}
                 <button type="button" className="button secondary" onClick={() => switchScope(otherScope(selectedScope))}>
@@ -1373,7 +1304,7 @@ const App = () => {
             {progress.roundsPlayed === 0
               ? 'Finish a round to start tracking your strengths.'
               : strongest && weakest
-                ? `Strongest: ${dimensionLabel(strongest.dimension)} (${formatPercent(strongest.average)}). Work on: ${dimensionLabel(weakest.dimension)} (${formatPercent(weakest.average)}).`
+                ? `Strongest: ${dimensionLabel(strongest.dimension)} (${formatScore(strongest.average)}). Work on: ${dimensionLabel(weakest.dimension)} (${formatScore(weakest.average)}).`
                 : `Play a few more rounds to see your strongest and weakest skills.`}
           </p>
 
@@ -1387,9 +1318,9 @@ const App = () => {
                   </span>
                 </div>
                 <div className="dimension-score">
-                  {item.average === null ? '–' : formatPercent(item.average)}
+                  {item.average === null ? '–' : formatScore(item.average)}
                   <span className="meter" aria-hidden="true">
-                    <span style={{ width: `${item.average ?? 0}%` }} className={item.average === null ? '' : scoreBand(item.average)} />
+                    <span style={{ width: `${((item.average ?? 0) / ROUND_MAX) * 100}%` }} className={item.average === null ? '' : bandClass(item.average)} />
                   </span>
                 </div>
               </li>
@@ -1419,6 +1350,21 @@ const App = () => {
                 Reset {scopeLabel(selectedScope)} progress
               </button>
             )
+          ) : null}
+
+          <div className="actions-row progress-file">
+            <button type="button" className="text-button" onClick={downloadProgress}>
+              Export progress
+            </button>
+            <label className="text-button">
+              Import progress
+              <input type="file" accept="application/json,.json" className="sr-only" onChange={uploadProgress} />
+            </label>
+          </div>
+          {fileMessage ? (
+            <p className="file-message" role="status">
+              {fileMessage}
+            </p>
           ) : null}
 
           <details className="data-note">
