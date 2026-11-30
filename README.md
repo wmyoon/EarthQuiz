@@ -94,19 +94,20 @@ npm test
 
 ## Scoring rules
 
-- Location: inside boundary = `100`; otherwise score decays linearly with distance from the border,
-  reaching `0` at 1,200 km (World) or 400 km (China).
-- Hints cost 15 points.
-- Population and area (same tiers), on the symmetric ratio error
-  `e = max(guess / true, true / guess) - 1`, so guessing half and guessing double score the same:
-  - within ×1.1 (`e <= 0.1`) -> `100`
-  - within ×1.25 -> `75`
-  - within ×1.5 -> `50`
-  - within ×2 -> `30`
-  - within ×3 -> `10`
-  - otherwise `0`
-- Names: case, accents and punctuation are ignored; close spellings get partial credit, but another
-  unit's exact name (e.g. Hebei for Hubei) scores `0`.
+All rules are pure functions in `src/engine/scoring.ts`, covered by `npm test`. Every question is worth up to
+**5,000** points (a five-question round 25,000).
+
+- **Location:** 5,000 anywhere inside the border; otherwise `round(5000 × e^(−10·d/D))`, where `d` is the
+  distance to the border in km and `D` the diagonal of the scope's bounding box, computed from the data
+  (World ≈ 15,518 km, China ≈ 6,508 km). "Knew it" (for spaced repetition) needs the pin inside or within 1%
+  of `D`.
+- **Estimates (population, area):** a smooth, monotone curve on the symmetric ratio
+  `max(guess / true, true / guess)`, so half and double score the same: ×1.1 → 5,000, ×1.25 → 3,750,
+  ×1.5 → 2,500, ×2 → 1,500, ×3 → 500, ×4 → 0.
+- **Names (outline, capital):** exact or alias match 5,000; close spellings get partial credit (outline 3,500
+  / 2,000, capital 4,000 / 2,500); another place's exact name (e.g. Hebei for Hubei) scores 0.
+- **Hints** cost 750 (15% of 5,000).
+- **XP** = round score ÷ 100; each level needs 15% more XP than the last.
 
 ## Cloudflare auto-deploy (GitHub Actions)
 

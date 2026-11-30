@@ -13,6 +13,7 @@ export const Map2D = ({
   ariaLabel,
   pinDescription,
   helpText,
+  browse = false,
 }: SurfaceProps) => (
   <WorldMapPicker
     units={units}
@@ -24,7 +25,7 @@ export const Map2D = ({
     targetPoint={reveal?.targetPoint}
     revealTarget={Boolean(reveal)}
     highlightUnitId={reveal?.target.id}
-    ariaLabel={ariaLabel}
+    ariaLabel={`${ariaLabel} ${browse ? 'Tap a place, or move the marker with the arrow keys; plus and minus zoom.' : 'Tap to place your pin; arrow keys move it, plus and minus zoom.'}`}
     helpText={helpText}
     onSubmitRequest={onSubmitRequest}
     pinDescription={pinDescription}

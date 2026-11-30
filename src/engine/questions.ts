@@ -328,12 +328,16 @@ export const evaluateLocationQuestion = (
   const knewIt = knewItLocation(scoredDistanceKm, insideBoundary, diagonalKm);
 
   const tapped = insideBoundary ? unit : context ? unitAtPoint(guess, context.units) : null;
-  const tappedName =
-    tapped?.name ?? context?.contextLand?.find((land) => isPointInsideGeometry(guess, land.geometry))?.name ?? null;
+  // Context land (disputed or non-quizzable territory) is never named: "Turkish Republic of Northern
+  // Cyprus" or "Falkland Islands" in feedback would take a side (Gate 1, F4).
+  const inContextLand = !tapped && Boolean(context?.contextLand?.some((land) => isPointInsideGeometry(guess, land.geometry)));
+  const tappedName = tapped?.name ?? null;
   const guessLabel = insideBoundary
     ? `Inside ${shortEnglishName(unit.name)}`
     : tappedName
       ? `${shortEnglishName(tappedName)}, ${formatNumber(Math.round(scoredDistanceKm))} km from the border`
+      : inContextLand
+        ? `An area outside this quiz, ${formatNumber(Math.round(scoredDistanceKm))} km from the border`
       : `${formatNumber(Math.round(scoredDistanceKm))} km from the border${context?.scope === 'world' ? ' (in the sea)' : ''}`;
 
   return textResult(

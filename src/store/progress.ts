@@ -1,4 +1,5 @@
 import { GeoScope, ProgressState, QuestionResult, QuizDimension } from '../types';
+import type { SavedRound } from './round';
 import { currentDayStreak, DayStreak, extendStreak, levelFromXp, LevelInfo, xpForScore } from '../engine/levels';
 
 const LEGACY_STORAGE_KEY = 'geo-fusion-progress-v1';
@@ -88,6 +89,11 @@ export type ProgressStore = {
   bests?: Record<string, number>;
   /** Experience points, all modes and scopes together (round score ÷ 100). */
   xp?: number;
+  /**
+   * Dailies started but not finished, per "scope:day". Kept in localStorage (all tabs, survives closing
+   * the tab) from the first question on, so a Daily can only ever be resumed, never restarted (Gate 1, F2).
+   */
+  dailyProgress?: Record<string, SavedRound>;
 };
 
 const isScope = (value: unknown): value is GeoScope => value === 'world' || value === 'china';
@@ -243,6 +249,11 @@ const parseStore = (input: unknown): ProgressStore | null => {
         .filter(([, value]) => Number.isFinite(value) && value >= 0),
     ),
     xp: Number.isFinite(Number(raw.xp)) && Number(raw.xp) >= 0 ? Math.floor(Number(raw.xp)) : undefined,
+    dailyProgress: Object.fromEntries(
+      Object.entries(raw.dailyProgress && typeof raw.dailyProgress === 'object' ? raw.dailyProgress : {}).filter(
+        ([, round]) => round && typeof round === 'object' && Array.isArray(round.questions) && Array.isArray(round.results),
+      ),
+    ),
   };
 };
 
@@ -327,6 +338,19 @@ export const recordBest = (key: string, total: number): { previous: number | nul
     writeStore(store);
   }
   return { previous, isNew };
+};
+
+export const loadDailyProgress = (scope: GeoScope, day: string): SavedRound | null =>
+  loadStore().dailyProgress?.[`${scope}:${day}`] ?? null;
+
+export const saveDailyProgress = (scope: GeoScope, day: string, round: SavedRound | null): void => {
+  const store = loadStore();
+  const key = `${scope}:${day}`;
+  const next = { ...store.dailyProgress };
+  if (round) next[key] = round;
+  else delete next[key];
+  store.dailyProgress = next;
+  writeStore(store);
 };
 
 export const loadDaily = (scope: GeoScope, day: string): DailyRecord | null => loadStore().dailies?.[`${scope}:${day}`] ?? null;

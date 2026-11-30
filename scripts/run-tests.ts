@@ -29,6 +29,7 @@ import { FactsFile } from '../src/data/facts.ts';
 import { placeFacts } from '../src/engine/facts.ts';
 import { rewindForD3 } from '../src/surfaces/winding.ts';
 import { chooseSurface } from '../src/surfaces/capability.ts';
+import { describePosition } from '../src/surfaces/describe.ts';
 // @ts-expect-error d3-geo ships without types here; it is the library three-globe triangulates with
 import { geoArea } from 'd3-geo';
 // @ts-expect-error plain .mjs build script without types
@@ -693,6 +694,34 @@ const tests: TestCase[] = [
       assertEqual(long!.freezes, 2, 'never more than two');
       assertEqual(extendStreak(long, day(30)).days, 29, 'two missed days, two freezes');
       assertEqual(extendStreak(long, day(5)).days, 28, 'an older day never rewrites it');
+    },
+  },
+  {
+    name: 'Gate 1 F1: pin and reticle announcements never name a place (position and land/sea only)',
+    run: () => {
+      const context = realWorld.contextLand?.map((c) => c.geometry);
+      const names = realWorld.units.flatMap((u) => [u.name, shortEnglishName(u.name)]).map((n) => n.toLowerCase()).filter((n) => n.length > 3);
+      for (let lat = -50; lat <= 70; lat += 7) {
+        for (let lng = -170; lng <= 170; lng += 11) {
+          const text = describePosition({ lat, lng }, realWorld.units, context).toLowerCase();
+          const leaked = names.find((n) => text.includes(n));
+          assert(!leaked, `"${text}" names ${leaked}`);
+        }
+      }
+      assert(describePosition({ lat: 48.86, lng: 2.35 }, realWorld.units, context).endsWith('on land'), 'Paris on land');
+      assert(describePosition({ lat: 0, lng: -30 }, realWorld.units, context).endsWith('at sea'), 'Atlantic at sea');
+    },
+  },
+  {
+    name: 'Gate 1 F4: a pin on context land (disputed or non-quizzable) is described without its name',
+    run: () => {
+      const morocco = realWorld.units.find((u) => u.id === 'MAR')!;
+      // Inside the context-land strip only (the data's Morocco shape covers the western part: see the
+      // Gate 1 report, decision needed).
+      const westernSahara = { lat: 26.5, lng: -11 };
+      const r = evaluateLocationQuestion(morocco, westernSahara, false, { scope: 'world', units: realWorld.units, contextLand: realWorld.contextLand });
+      assert(r !== null && r.guessLabel.startsWith('An area outside this quiz'), `got ${r?.guessLabel}`);
+      for (const land of realWorld.contextLand ?? []) assert(!r!.guessLabel.includes(land.name), `names ${land.name}`);
     },
   },
 ];

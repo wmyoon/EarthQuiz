@@ -17,6 +17,9 @@ const Root = () => {
     return <App key={`classic:${route.scope}`} scope={route.scope} autoStart={route.start} onNavigate={navigate} />;
   }
   if (route.name === 'daily') {
+    // A replaced date (typo, future, impossible) shows as the day actually being played.
+    const canonical = `#/daily/${route.scope}/${route.day}`;
+    if (!window.location.hash.startsWith(canonical)) window.history.replaceState(null, '', canonical);
     return (
       <App
         key={`daily:${route.scope}:${route.day}`}

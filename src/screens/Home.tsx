@@ -8,7 +8,7 @@ import { BAND_GLYPH, BAND_LABEL, HINT_COST, ROUND_MAX, scoreBand, STRONG_SCORE }
 import { dailyLabel } from '../engine/share';
 import { lightUnitsFromFacts } from '../lib/registry';
 import { formatNumber, shortEnglishName } from '../lib/strings';
-import { loadDaily, loadDayStreak, loadFreezes, loadLevel, loadProgress } from '../store/progress';
+import { loadDaily, loadDailyProgress, loadDayStreak, loadFreezes, loadLevel, loadProgress } from '../store/progress';
 import { LevelProgress } from '../ui/LevelProgress';
 import { readSavedRound } from '../store/round';
 import { GeoScope } from '../types';
@@ -41,7 +41,8 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
   const dailyDone = useMemo(() => loadDaily(scope, today), [scope, today]);
   const inScope = saved && saved.scope === scope && saved.index < saved.questions.length ? saved : null;
   const resumable = inScope && (inScope.mode ?? 'classic') === 'classic' ? inScope : null;
-  const dailyInProgress = inScope && inScope.mode === 'daily' && inScope.day === today ? inScope : null;
+  // A started Daily is kept in localStorage, so it shows as in progress in every tab (Gate 1, F2).
+  const dailyInProgress = useMemo(() => (dailyDone ? null : loadDailyProgress(scope, today)), [dailyDone, scope, today]);
   const streak = useMemo(() => loadDayStreak(today), [today]);
   const freezes = useMemo(() => loadFreezes(today), [today]);
   const level = useMemo(() => loadLevel(), []);
@@ -172,6 +173,10 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
                 {dailyInProgress ? 'Resume today’s challenge' : 'Play today’s challenge'}
               </button>
             </div>
+            <p className="rules-line">
+              Scoring: up to {formatNumber(ROUND_MAX)} a question. Exact names score full marks; map pins score by distance
+              from the border; estimates score full marks within ×1.1. A hint costs {formatNumber(HINT_COST)}.
+            </p>
           </>
         )}
       </section>
@@ -215,6 +220,10 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
             </div>
           </>
         )}
+        <p className="rules-line">
+          Scoring: up to {formatNumber(ROUND_MAX)} a question. Exact names score full marks; map pins score by distance from
+          the border; estimates score full marks within ×1.1. A hint costs {formatNumber(HINT_COST)}.
+        </p>
         <details className="scoring">
           <summary>How scoring works</summary>
           <p>

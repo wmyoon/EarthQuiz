@@ -299,6 +299,47 @@ test.describe('learn', () => {
   });
 });
 
+test.describe('gate 1 fixes', () => {
+  test('F2: a started Daily can only be resumed, even from another tab', async ({ page, context }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Play today’s challenge' }).click();
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await answerByKeyboard(page);
+    await next(page);
+    const label = await page.locator('.progress-pill').getAttribute('aria-label');
+
+    const second = await context.newPage();
+    await second.goto('/');
+    await expect(second.getByRole('button', { name: 'Resume today’s challenge' })).toBeVisible();
+    await second.goto(`/#/daily/world/${new Date().toISOString().slice(0, 10)}/play`);
+    await expect(second.locator('.progress-pill')).toHaveAttribute('aria-label', label ?? '');
+    await expect(second.locator('.progress-pill li').first()).toHaveClass(/done/); // the answered question stays answered
+    await second.close();
+  });
+
+  test('F7: no sideways scrolling on a phone during a round or on the summary', async ({ page }, info) => {
+    test.skip(info.project.name !== 'phone', 'phone layout');
+    await page.goto('/#/classic/china/play');
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    for (let i = 0; i < 6; i += 1) {
+      await answerByKeyboard(page);
+      const width = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(width, `question ${i + 1} scrolls sideways`).toBeLessThanOrEqual(0);
+      await next(page);
+    }
+    await expect(page.getByRole('heading', { name: /\/ 30,000/ })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  });
+
+  test('F10: the Home link on every mode screen is a 44 px target', async ({ page }) => {
+    for (const hash of ['#/classic/world', '#/pinpoint/world/easy/all', '#/learn/world']) {
+      await page.goto(`/${hash}`);
+      const box = await page.locator('a.home-link').first().boundingBox();
+      expect(box?.height ?? 0, hash).toBeGreaterThanOrEqual(44);
+    }
+  });
+});
+
 test.describe('fallback', () => {
   test('@fallback with WebGL off, the location question uses the flat map with the same flow', async ({ page }, info) => {
     test.skip(info.project.name !== 'no-webgl', 'runs on the no-WebGL profile');

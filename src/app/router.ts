@@ -8,7 +8,7 @@
 //   #/pinpoint/world/easy/all[/play|/resume]          #/pinpoint/world  (Easy, whole scope)
 //   #/learn/world[/FRA]                               #/learn/china/CN-GD
 import { useEffect, useState } from 'react';
-import { utcDay } from '../engine/daily';
+import { DAILY_EPOCH, utcDay } from '../engine/daily';
 import { isTier, Tier } from '../engine/pinpoint';
 import { GeoScope } from '../types';
 
@@ -24,9 +24,19 @@ const parseStart = (value: string | undefined): Start | undefined =>
   value === 'play' ? 'new' : value === 'resume' ? 'resume' : undefined;
 const startSuffix = (start: Start | undefined): string => (start === 'new' ? '/play' : start === 'resume' ? '/resume' : '');
 
-/** A valid UTC day no later than today; anything else (typos, future dates) means today. */
-const parseDay = (value: string | undefined, today = utcDay()): string =>
-  value && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && value <= today ? value : today;
+/** Earliest playable Daily: the month of previews before Daily #1. */
+const FIRST_DAY = new Date(Date.parse(`${DAILY_EPOCH}T00:00:00Z`) - 30 * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * A real UTC calendar day between FIRST_DAY and today; anything else (typos, 2026-02-31, future dates,
+ * 1900) means today. Round-tripping catches dates that Date.parse would roll over (Gate 1, F11).
+ */
+export const parseDay = (value: string | undefined, today = utcDay()): string => {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return today;
+  const ms = Date.parse(`${value}T00:00:00Z`);
+  const real = !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 10) === value;
+  return real && value >= FIRST_DAY && value <= today ? value : today;
+};
 
 const isScope = (value: string | undefined): value is GeoScope => value === 'world' || value === 'china';
 
