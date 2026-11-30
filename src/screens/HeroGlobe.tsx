@@ -6,7 +6,10 @@ import { GlobeShapes, loadGlobe } from '../data/globe';
 import { orthographic } from '../lib/projection';
 import { loadSettings } from '../store/progress';
 import { hasWebGL, isLowPower, prefersReducedMotion } from '../surfaces/capability';
-import { RegionGeometry } from '../types';
+import { Point, RegionGeometry } from '../types';
+
+/** A marked place on the hero globe (yesterday's Daily location answer). */
+export type HeroRing = { point: Point; label: string };
 
 const HeroGlobe3D = lazy(() => import('./HeroGlobe3D'));
 
@@ -41,7 +44,7 @@ const orthoPath = (geometry: RegionGeometry, project: ReturnType<typeof orthogra
   return d;
 };
 
-const StaticGlobe = ({ shapes, centre }: { shapes: GlobeShapes | null; centre: [number, number] }) => {
+const StaticGlobe = ({ shapes, centre, ring }: { shapes: GlobeShapes | null; centre: [number, number]; ring: HeroRing | null }) => {
   const paths = useMemo(() => {
     if (!shapes) return null;
     const project = orthographic(centre[0], centre[1]);
@@ -50,6 +53,11 @@ const StaticGlobe = ({ shapes, centre }: { shapes: GlobeShapes | null; centre: [
       context: shapes.contextLand.map((c) => orthoPath(c.geometry, project)).join(''),
     };
   }, [shapes, centre]);
+  const ringXY = useMemo(() => {
+    if (!ring) return null;
+    const [x, y, visible] = orthographic(centre[0], centre[1])(ring.point.lng, ring.point.lat);
+    return visible ? { x: SIZE / 2 + R * x, y: SIZE / 2 - R * y } : null;
+  }, [ring, centre]);
   return (
     <svg className="hero-globe-svg" viewBox={`0 0 ${SIZE} ${SIZE}`} aria-hidden="true" focusable="false">
       <defs>
@@ -69,11 +77,17 @@ const StaticGlobe = ({ shapes, centre }: { shapes: GlobeShapes | null; centre: [
           <path d={paths.land} className="hero-land" />
         </g>
       ) : null}
+      {ringXY ? (
+        <g className="hero-ring">
+          <circle cx={ringXY.x} cy={ringXY.y} r={4} className="hero-ring-core" />
+          <circle cx={ringXY.x} cy={ringXY.y} r={4} className="hero-ring-pulse" />
+        </g>
+      ) : null}
     </svg>
   );
 };
 
-export const HeroGlobe = ({ centre }: { centre: [number, number] }) => {
+export const HeroGlobe = ({ centre, ring = null }: { centre: [number, number]; ring?: HeroRing | null }) => {
   const [shapes, setShapes] = useState<GlobeShapes | null>(null);
   const [failed3d, setFailed3d] = useState(false);
   const animated = useMemo(
@@ -91,12 +105,12 @@ export const HeroGlobe = ({ centre }: { centre: [number, number] }) => {
     };
   }, []);
 
-  const still = <StaticGlobe shapes={shapes} centre={centre} />;
+  const still = <StaticGlobe shapes={shapes} centre={centre} ring={ring} />;
   return (
     <div className="hero-globe" aria-hidden="true">
       {animated && shapes && !failed3d ? (
         <Suspense fallback={still}>
-          <HeroGlobe3D shapes={shapes} centre={centre} size={SIZE} onError={() => setFailed3d(true)} />
+          <HeroGlobe3D shapes={shapes} centre={centre} ring={ring} size={SIZE} onError={() => setFailed3d(true)} />
         </Suspense>
       ) : (
         still

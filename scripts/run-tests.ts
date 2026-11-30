@@ -15,7 +15,9 @@ import {
   srsRating,
 } from '../src/engine/scoring.ts';
 import { buildDailyQuestions, dailyNumber, msUntilNextDaily, utcDay } from '../src/engine/daily.ts';
-import { exportProgress, migrateLegacy, parseProgressFile, STORE_VERSION } from '../src/store/progress.ts';
+import { currentDayStreak, exportProgress, extendStreak, legacyStreak, migrateLegacy, parseProgressFile, STORE_VERSION } from '../src/store/progress.ts';
+import { dailyLabel, shareText } from '../src/engine/share.ts';
+import { lightUnitsFromFacts } from '../src/lib/registry.ts';
 import { normalizeChina, normalizeWorld } from '../src/lib/registry.ts';
 import zlib from 'node:zlib';
 import { decodeGlobe, GlobeFile } from '../src/data/globe.ts';
@@ -563,6 +565,57 @@ const tests: TestCase[] = [
         }
       }
       assert(failures.length === 0, failures.join('; '));
+    },
+  },
+  {
+    name: 'Daily from the light facts file is identical to the Daily from the detailed registry (90 days, both scopes)',
+    run: () => {
+      for (const registry of [realWorld, realChina]) {
+        const light = lightUnitsFromFacts(factsFile(registry.scope));
+        const key = (qs: ReturnType<typeof buildDailyQuestions>) => qs.map((q) => `${q.dimension}:${q.unit.id}:${q.choiceOptionIds?.join('|') ?? ''}`).join(',');
+        for (let i = 0; i < 90; i += 1) {
+          const day = new Date(Date.UTC(2026, 11, 1) + i * 86_400_000).toISOString().slice(0, 10);
+          assertEqual(key(buildDailyQuestions(registry.scope, light, day)), key(buildDailyQuestions(registry.scope, registry.units, day)), `${registry.scope} ${day}`);
+        }
+      }
+    },
+  },
+  {
+    name: 'Share text: scope, number, total, streak, one square per round, a link, and never an answer',
+    run: () => {
+      const text = shareText({ scope: 'world', day: '2026-12-12', number: 12, scores: [5000, 5000, 4132, 3750, 1100], max: 25000, streak: 13, url: 'https://example.test/#/daily/world/2026-12-12' });
+      assertEqual(text, 'Geofusion World #12 • 18,982/25,000 • 🔥13\n🟩🟩🟩🟨🟧\nhttps://example.test/#/daily/world/2026-12-12', 'format');
+      assert(!text.includes('🔥0'), 'no zero streak');
+      assertEqual(shareText({ scope: 'china', day: '2026-12-12', number: 12, scores: [0, 499, 500, 2000, 4000], max: 25000, streak: 0, url: 'u' }).split('\n')[1], '⬛⬛🟧🟨🟩', 'band squares');
+      assertEqual(dailyLabel(0, '2026-11-30'), 'preview 30 Nov', 'before Daily #1');
+      // No unit name of either scope may ever appear in a share text.
+      for (const daily of [buildDailyQuestions('world', realWorld.units, '2026-12-12'), buildDailyQuestions('china', realChina.units, '2026-12-12')]) {
+        const t = shareText({ scope: 'world', day: '2026-12-12', number: 12, scores: daily.map(() => 2500), max: 25000, streak: 3, url: 'https://x.test/#/daily/world/2026-12-12' });
+        for (const q of daily) {
+          assert(!t.toLowerCase().includes(q.unit.name.toLowerCase()), `share text leaks ${q.unit.name}`);
+          assert(!t.includes(q.unit.capitalPrimary), `share text leaks ${q.unit.capitalPrimary}`);
+        }
+      }
+    },
+  },
+  {
+    name: 'Day streak (UTC): consecutive Dailies extend it, a gap resets it, the same day twice changes nothing; old streaks carry over',
+    run: () => {
+      let streak = extendStreak(undefined, '2026-12-01');
+      assertEqual(streak.days, 1, 'first');
+      streak = extendStreak(streak, '2026-12-02');
+      assertEqual(streak.days, 2, 'next day');
+      assertEqual(extendStreak(streak, '2026-12-02').days, 2, 'same day');
+      assertEqual(extendStreak(streak, '2026-12-04').days, 1, 'gap resets');
+      assertEqual(extendStreak({ days: 5, lastDay: '2026-12-31' }, '2027-01-01').days, 6, 'across a year');
+      assertEqual(currentDayStreak(streak, '2026-12-03'), 2, 'alive the next day');
+      assertEqual(currentDayStreak(streak, '2026-12-04'), 0, 'gone after a missed day');
+      const store = migrateLegacy(() => null);
+      store.scopes.world.streakDays = 4;
+      store.scopes.world.lastPlayedDay = '2026-11-29';
+      store.scopes.china.streakDays = 9;
+      store.scopes.china.lastPlayedDay = '2026-11-20';
+      assertEqual(JSON.stringify(legacyStreak(store.scopes, '2026-11-30')), JSON.stringify({ days: 4, lastDay: '2026-11-29' }), 'unbroken legacy streak kept, broken one ignored');
     },
   },
 ];

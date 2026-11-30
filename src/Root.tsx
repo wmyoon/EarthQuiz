@@ -13,7 +13,19 @@ const Root = () => {
   }, []);
 
   if (route.name === 'classic') {
-    return <App key={route.scope} scope={route.scope} autoStart={route.start} onNavigate={navigate} />;
+    return <App key={`classic:${route.scope}`} scope={route.scope} autoStart={route.start} onNavigate={navigate} />;
+  }
+  if (route.name === 'daily') {
+    return (
+      <App
+        key={`daily:${route.scope}:${route.day}`}
+        mode="daily"
+        day={route.day}
+        scope={route.scope}
+        autoStart={route.start}
+        onNavigate={navigate}
+      />
+    );
   }
   return <Home key={route.scope} scope={route.scope} onNavigate={navigate} focusOnMount={!firstRender.current} />;
 };

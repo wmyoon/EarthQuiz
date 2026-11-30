@@ -3,12 +3,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Route } from '../app/router';
 import { loadFacts } from '../data/facts';
-import { HINT_COST, ROUND_MAX, STRONG_SCORE } from '../engine/scoring';
-import { formatNumber } from '../lib/strings';
-import { currentStreak, loadProgress } from '../store/progress';
+import { buildDailyQuestions, dailyNumber, msUntilNextDaily, utcDay } from '../engine/daily';
+import { BAND_GLYPH, BAND_LABEL, HINT_COST, ROUND_MAX, scoreBand, STRONG_SCORE } from '../engine/scoring';
+import { dailyLabel } from '../engine/share';
+import { lightUnitsFromFacts } from '../lib/registry';
+import { formatNumber, shortEnglishName } from '../lib/strings';
+import { loadDaily, loadDayStreak, loadProgress } from '../store/progress';
 import { readSavedRound } from '../store/round';
 import { GeoScope } from '../types';
-import { HeroGlobe } from './HeroGlobe';
+import { HeroGlobe, HeroRing } from './HeroGlobe';
 
 const SCOPES: Array<{ scope: GeoScope; label: string; local?: string }> = [
   { scope: 'world', label: 'World' },
@@ -32,16 +35,29 @@ type HomeProps = { scope: GeoScope; onNavigate: (route: Route) => void; focusOnM
 export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => {
   const progress = useMemo(() => loadProgress(scope), [scope]);
   const saved = useMemo(() => readSavedRound(), []);
-  const resumable = saved && saved.scope === scope && saved.index < saved.questions.length ? saved : null;
-  const streak = currentStreak(progress);
+  const today = useMemo(() => utcDay(), []);
+  const dailyNo = dailyNumber(today);
+  const dailyDone = useMemo(() => loadDaily(scope, today), [scope, today]);
+  const inScope = saved && saved.scope === scope && saved.index < saved.questions.length ? saved : null;
+  const resumable = inScope && (inScope.mode ?? 'classic') === 'classic' ? inScope : null;
+  const dailyInProgress = inScope && inScope.mode === 'daily' && inScope.day === today ? inScope : null;
+  const streak = useMemo(() => loadDayStreak(today), [today]);
   const [unitCount, setUnitCount] = useState<number | null>(null);
+  const [ring, setRing] = useState<HeroRing | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
 
   useEffect(() => {
     let alive = true;
     setUnitCount(null);
     loadFacts(scope)
-      .then((facts) => alive && setUnitCount(facts.units.length))
+      .then((facts) => {
+        if (!alive) return;
+        setUnitCount(facts.units.length);
+        // Ring yesterday's location answer (never today's: that would give the Daily away).
+        const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+        const location = buildDailyQuestions(scope, lightUnitsFromFacts(facts), yesterday).find((q) => q.dimension === 'location');
+        setRing(location ? { point: location.unit.labelPoint, label: shortEnglishName(location.unit.name) } : null);
+      })
       .catch(() => undefined);
     return () => {
       alive = false;
@@ -93,7 +109,56 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
         ))}
       </div>
 
-      <HeroGlobe centre={CENTRE[scope]} />
+      <HeroGlobe centre={CENTRE[scope]} ring={ring} />
+      {ring ? (
+        <p className="hero-caption">
+          <span aria-hidden="true">◎</span> Yesterday’s map answer: {ring.label}
+        </p>
+      ) : null}
+
+      <section className="card play-card daily-card" aria-labelledby="daily-heading">
+        <p className="eyebrow">
+          Daily challenge · {scope === 'world' ? 'World' : 'China'} {dailyLabel(dailyNo, today)}
+        </p>
+        {dailyDone ? (
+          <>
+            <h2 id="daily-heading">
+              {formatNumber(dailyDone.scores.reduce((sum, v) => sum + v, 0))} <small>/ {formatNumber(dailyDone.max)}</small>
+            </h2>
+            <p className="daily-squares" aria-label={`Rounds: ${dailyDone.scores.map((v) => BAND_LABEL[scoreBand(v)]).join(', ')}`}>
+              {dailyDone.scores.map((v, i) => (
+                <span key={i} className={`score-chip ${scoreBand(v)}`} aria-hidden="true">
+                  {BAND_GLYPH[scoreBand(v)]}
+                </span>
+              ))}
+            </p>
+            <p className="meta">Done for today. A new puzzle in {Math.max(0, Math.floor(msUntilNextDaily() / 3_600_000))} h (00:00 UTC).</p>
+            <div className="play-actions">
+              <button type="button" className="button primary" onClick={() => onNavigate({ name: 'daily', scope, day: today })}>
+                See result and share
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <h2 id="daily-heading">{dailyInProgress ? 'Pick up today’s challenge' : 'Five rounds, one attempt'}</h2>
+            <p className="meta">
+              {dailyInProgress
+                ? `Question ${Math.min(dailyInProgress.index + 1, dailyInProgress.questions.length)} of ${dailyInProgress.questions.length}`
+                : 'The same five questions for everyone today. Untimed, about four minutes.'}
+            </p>
+            <div className="play-actions">
+              <button
+                type="button"
+                className="button primary"
+                onClick={() => onNavigate({ name: 'daily', scope, day: today, start: dailyInProgress ? 'resume' : 'new' })}
+              >
+                {dailyInProgress ? 'Resume today’s challenge' : 'Play today’s challenge'}
+              </button>
+            </div>
+          </>
+        )}
+      </section>
 
       <section className="card play-card" aria-labelledby="play-heading">
         {resumable ? (
@@ -123,8 +188,8 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
               Untimed; each question is about a different {unitWord}.
             </p>
             <div className="play-actions">
-              <button type="button" className="button primary" onClick={() => onNavigate({ name: 'classic', scope, start: 'new' })}>
-                Play
+              <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'classic', scope, start: 'new' })}>
+                Play Classic
               </button>
               {scope === 'china' ? (
                 <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'classic', scope })}>

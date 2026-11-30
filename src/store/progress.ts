@@ -58,11 +58,101 @@ export type Settings = {
   surface?: 'auto' | 'flat';
 };
 
+/** A finished Daily Challenge. Scores only: enough for the summary and the share card. */
+export type DailyRecord = {
+  scope: GeoScope;
+  day: string;
+  number: number;
+  dimensions: QuizDimension[];
+  unitIds: string[];
+  scores: number[];
+  max: number;
+  completedAt: string;
+  /** Per-question feedback for the summary (guess, answer, score); stays on this device. */
+  results?: QuestionResult[];
+};
+
+/** One streak for the player (not per scope), counted in UTC days like the Daily itself. */
+export type DayStreak = { days: number; lastDay: string | null };
+
 export type ProgressStore = {
   version: typeof STORE_VERSION;
   savedAt: string;
   scopes: Record<GeoScope, ProgressState>;
   settings?: Settings;
+  dailies?: Record<string, DailyRecord>;
+  streak?: DayStreak;
+};
+
+const isScope = (value: unknown): value is GeoScope => value === 'world' || value === 'china';
+const isDay = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+
+const sanitizeDailies = (input: unknown): Record<string, DailyRecord> => {
+  const out: Record<string, DailyRecord> = {};
+  if (!input || typeof input !== 'object') return out;
+  for (const value of Object.values(input as Record<string, Partial<DailyRecord>>)) {
+    if (!value || !isScope(value.scope) || !isDay(value.day) || !Array.isArray(value.scores)) continue;
+    const scores = value.scores.map((n) => Math.max(0, Number(n) || 0));
+    out[`${value.scope}:${value.day}`] = {
+      scope: value.scope,
+      day: value.day,
+      number: Number(value.number) || 0,
+      dimensions: (Array.isArray(value.dimensions) ? value.dimensions : []).filter((d): d is QuizDimension => isDimension(String(d))),
+      unitIds: (Array.isArray(value.unitIds) ? value.unitIds : []).map(String),
+      scores,
+      max: Number(value.max) || scores.length * 5000,
+      completedAt: typeof value.completedAt === 'string' ? value.completedAt : new Date(0).toISOString(),
+      results: Array.isArray(value.results)
+        ? value.results
+            .filter((r): r is QuestionResult => Boolean(r) && typeof r === 'object' && isDimension(String((r as QuestionResult).dimension)))
+            .map((r) => ({
+              dimension: r.dimension,
+              rawScore: Number(r.rawScore) || 0,
+              finalScore: Number(r.finalScore) || 0,
+              hintUsed: Boolean(r.hintUsed),
+              isCorrect: Boolean(r.isCorrect),
+              guessLabel: String(r.guessLabel ?? ''),
+              answerLabel: String(r.answerLabel ?? ''),
+              feedback: String(r.feedback ?? ''),
+              detail: r.detail === undefined ? undefined : String(r.detail),
+            }))
+        : undefined,
+    };
+  }
+  return out;
+};
+
+const sanitizeStreak = (input: unknown): DayStreak | undefined => {
+  const raw = input as Partial<DayStreak> | null;
+  if (!raw || typeof raw !== 'object') return undefined;
+  return { days: Math.max(0, Math.floor(Number(raw.days) || 0)), lastDay: isDay(raw.lastDay) ? raw.lastDay : null };
+};
+
+const DAY_MS = 86_400_000;
+const shiftDay = (day: string, by: number): string => {
+  const [y, m, d] = day.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d) + by * DAY_MS).toISOString().slice(0, 10);
+};
+
+/**
+ * v1/v2 counted any round on a local calendar day. Carry an unbroken streak over once (best of the two
+ * scopes), so nobody loses their streak to the rule change; from then on it follows the Daily.
+ */
+export const legacyStreak = (scopes: Record<GeoScope, ProgressState>, today: string): DayStreak => {
+  const alive = Object.values(scopes).filter((p) => p.lastPlayedDay === today || p.lastPlayedDay === shiftDay(today, -1));
+  const best = alive.sort((a, b) => b.streakDays - a.streakDays)[0];
+  return best ? { days: best.streakDays, lastDay: best.lastPlayedDay } : { days: 0, lastDay: null };
+};
+
+/** Streak shown today: still alive if the last counted day was today or yesterday (UTC). */
+export const currentDayStreak = (streak: DayStreak | undefined, today: string): number =>
+  streak && (streak.lastDay === today || streak.lastDay === shiftDay(today, -1)) ? streak.days : 0;
+
+/** Only today's Daily extends the streak; playing it again on the same day changes nothing. */
+export const extendStreak = (streak: DayStreak | undefined, day: string): DayStreak => {
+  const current = streak ?? { days: 0, lastDay: null };
+  if (current.lastDay === day) return current;
+  return { days: current.lastDay === shiftDay(day, -1) ? current.days + 1 : 1, lastDay: day };
 };
 
 const sanitizeSettings = (input: unknown): Settings => {
@@ -146,6 +236,8 @@ const parseStore = (input: unknown): ProgressStore | null => {
     savedAt: typeof raw.savedAt === 'string' ? raw.savedAt : new Date().toISOString(),
     scopes: { world: sanitizeProgress(raw.scopes.world), china: sanitizeProgress(raw.scopes.china) },
     settings: sanitizeSettings(raw.settings),
+    dailies: sanitizeDailies(raw.dailies),
+    streak: sanitizeStreak(raw.streak),
   };
 };
 
@@ -176,6 +268,28 @@ export const saveProgress = (scope: GeoScope, progress: ProgressState): void => 
 };
 
 export const loadSettings = (): Settings => loadStore().settings ?? {};
+
+const utcToday = (): string => new Date().toISOString().slice(0, 10);
+
+export const loadDayStreak = (today = utcToday()): number => {
+  const store = loadStore();
+  return currentDayStreak(store.streak ?? legacyStreak(store.scopes, today), today);
+};
+
+export const loadDaily = (scope: GeoScope, day: string): DailyRecord | null => loadStore().dailies?.[`${scope}:${day}`] ?? null;
+
+/** Saves a finished Daily (first attempt only) and, if it is today's, extends the streak. */
+export const recordDaily = (record: DailyRecord, today = utcToday()): { record: DailyRecord; streak: number } => {
+  const store = loadStore();
+  const key = `${record.scope}:${record.day}`;
+  const existing = store.dailies?.[key];
+  if (existing) return { record: existing, streak: loadDayStreak(today) };
+  store.dailies = { ...store.dailies, [key]: record };
+  const base = store.streak ?? legacyStreak(store.scopes, today);
+  store.streak = record.day === today ? extendStreak(base, record.day) : base;
+  writeStore(store);
+  return { record, streak: currentDayStreak(store.streak, today) };
+};
 
 export const saveSettings = (settings: Settings): void => {
   const store = loadStore();

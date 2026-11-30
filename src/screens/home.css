@@ -194,3 +194,43 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+.hero-ring-core {
+  fill: var(--color-on-ocean);
+  stroke: var(--color-ocean);
+  stroke-width: 1.5;
+}
+.hero-ring-pulse {
+  fill: none;
+  stroke: var(--color-on-ocean);
+  stroke-width: 2;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hero-pulse 2.2s ease-out infinite;
+}
+@keyframes hero-pulse {
+  from { transform: scale(1); opacity: 0.9; }
+  to { transform: scale(4.5); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-ring-pulse { animation: none; opacity: 0.6; transform: scale(2); }
+}
+.hero-caption {
+  margin: calc(-1 * var(--space-2)) 0 0;
+  font-size: var(--text-sm);
+  color: var(--color-ink-soft);
+  text-align: center;
+}
+.daily-card h2 small {
+  font-size: var(--text-lg);
+  color: var(--color-ink-soft);
+}
+.daily-squares {
+  display: flex;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 var(--space-2);
+}
+.daily-squares .score-chip {
+  min-width: 28px;
+  text-align: center;
+}

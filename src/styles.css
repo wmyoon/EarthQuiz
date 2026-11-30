@@ -1225,3 +1225,31 @@ input[type='text']:focus, select:focus {
   font-size: 0.85rem;
   margin-top: 6px;
 }
+
+/* --- Daily share card ------------------------------------------------------------------------------ */
+.share-card {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--color-surface-2);
+  border-radius: var(--radius-md);
+}
+.share-card h3 {
+  font-size: var(--text-lg);
+}
+.share-text {
+  margin: 0;
+  padding: var(--space-3);
+  font: var(--text-md) / 1.5 var(--font-mono);
+  white-space: pre-wrap;
+  word-break: break-all;
+  background: var(--color-surface);
+  border: var(--line-w) solid var(--color-line);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink);
+}
+.share-status {
+  min-height: 1.5em;
+  margin: 0;
+  font-size: var(--text-sm);
+}
