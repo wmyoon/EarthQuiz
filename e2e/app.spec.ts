@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, Page, test } from '@playwright/test';
 
 const SHOTS = 'docs/screenshots/phase1-4a';
+const DAILY_SHOTS = 'docs/screenshots/phase1-4b';
 const DIMENSIONS = /^(Outline|Location|Capital|Population|Area|Chinese Name)$/;
 
 /** Fails on any WCAG 2.2 A/AA rule violation. */
@@ -59,12 +60,12 @@ test.describe('home', () => {
     });
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Geofusion' })).toBeVisible();
-    await expect(page.locator('.play-card')).toBeVisible();
+    await expect(page.locator('.daily-card')).toBeVisible();
     await page.waitForTimeout(1500);
     await expectNoAxeViolations(page, 'home');
     await page.screenshot({ path: `${SHOTS}/${info.project.name}-home.png`, fullPage: true });
 
-    await page.getByRole('button', { name: 'Play' }).click(); // tap 1
+    await page.getByRole('button', { name: 'Play today’s challenge' }).click(); // tap 1
     await expect(questionHeading(page)).toHaveText(DIMENSIONS); // the first question is on screen: tap 2 is the guess
     expect([...foreign]).toEqual([]);
   });
@@ -132,6 +133,82 @@ test.describe('classic', () => {
     // Home offers the same round too.
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Pick up where you left off' })).toBeVisible();
+  });
+});
+
+/** Plays the five questions of whatever round is on screen, by keyboard. */
+const playFive = async (page: Page): Promise<string[]> => {
+  const seen: string[] = [];
+  for (let i = 0; i < 5; i += 1) {
+    seen.push(await answerByKeyboard(page));
+    await next(page);
+  }
+  return seen;
+};
+
+test.describe('daily', () => {
+  test('one shared puzzle, one attempt, a spoiler-free share card, and Home shows the result', async ({ page, context }, info) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => undefined);
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'Five rounds, one attempt' })).toBeVisible();
+    await page.getByRole('button', { name: 'Play today’s challenge' }).click();
+    await expect(page).toHaveURL(/#\/daily\/world\/\d{4}-\d{2}-\d{2}$/);
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    expect(new Set(await playFive(page)).size).toBe(5);
+
+    // Summary with the share card.
+    await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
+    const share = (await page.locator('.share-text').innerText()).trim();
+    expect(share).toMatch(/^Geofusion World (#\d+|preview \d+ \w+) • [\d,]+\/25,000( • 🔥\d+)?\n[🟩🟨🟧⬛]{5}\nhttp:\/\/localhost:4173\/#\/daily\/world\/\d{4}-\d{2}-\d{2}$/u);
+    // No answer from the round may appear in it.
+    for (const answer of await page.locator('.result-answers strong, .result-title').allInnerTexts()) {
+      for (const word of answer.split(/[·→,]/).map((w) => w.trim()).filter((w) => w.length > 3 && !/^(Outline|Location|Capital|Population|Area)$/.test(w))) {
+        expect(share.toLowerCase()).not.toContain(word.toLowerCase());
+      }
+    }
+    await page.getByRole('button', { name: 'Copy result' }).click();
+    await expect(page.locator('.share-status')).toContainText(/Copied|copy it/);
+    await expectNoAxeViolations(page, 'daily summary');
+    await page.screenshot({ path: `${DAILY_SHOTS}/${info.project.name}-daily-summary.png`, fullPage: true });
+
+    // One attempt: coming back with /play shows the result, not the questions.
+    await page.goto(`${page.url()}/play`);
+    await expect(page.locator('.share-text')).toBeVisible();
+    await expect(page.locator('.quiz-card form')).toHaveCount(0);
+
+    // Home shows today's score and offers the result, not another go.
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: 'See result and share' })).toBeVisible();
+    await expect(page.locator('.daily-squares .score-chip')).toHaveCount(5);
+    await expectNoAxeViolations(page, 'home after the daily');
+    await page.screenshot({ path: `${DAILY_SHOTS}/${info.project.name}-home-daily-done.png`, fullPage: true });
+  });
+
+  test('leaving mid-Daily keeps it: Home offers to resume at the same question', async ({ page }, info) => {
+    await page.goto('/');
+    await page.screenshot({ path: `${DAILY_SHOTS}/${info.project.name}-home.png`, fullPage: true });
+    await page.getByRole('button', { name: 'Play today’s challenge' }).click();
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await answerByKeyboard(page);
+    await next(page);
+    const label = await page.locator('.progress-pill').getAttribute('aria-label');
+    await page.getByRole('button', { name: /Leave for now/ }).click();
+    await page.getByRole('button', { name: 'Resume today’s challenge' }).click();
+    await expect(page.locator('.progress-pill')).toHaveAttribute('aria-label', label ?? '');
+  });
+
+  test('the China Daily is a different puzzle with its own link', async ({ page }) => {
+    await page.goto('/#/china');
+    await page.getByRole('button', { name: 'Play today’s challenge' }).click();
+    await expect(page).toHaveURL(/#\/daily\/china\//);
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+  });
+
+  test('a future or malformed date falls back to today', async ({ page }) => {
+    await page.goto('/#/daily/world/2999-01-01');
+    await expect(page.locator('.quiz-card .eyebrow').first()).toContainText('Daily challenge');
+    await page.goto('/#/daily/world/not-a-date');
+    await expect(page.locator('.quiz-card .eyebrow').first()).toContainText('Daily challenge');
   });
 });
 

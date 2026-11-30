@@ -110,11 +110,14 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
       </div>
 
       <HeroGlobe centre={CENTRE[scope]} ring={ring} />
-      {ring ? (
-        <p className="hero-caption">
-          <span aria-hidden="true">◎</span> Yesterday’s map answer: {ring.label}
-        </p>
-      ) : null}
+      {/* Always rendered (space reserved), so the caption arriving with the facts file never shifts the page. */}
+      <p className="hero-caption">
+        {ring ? (
+          <>
+            <span aria-hidden="true">◎</span> Yesterday’s map answer: {ring.label}
+          </>
+        ) : null}
+      </p>
 
       <section className="card play-card daily-card" aria-labelledby="daily-heading">
         <p className="eyebrow">
@@ -125,7 +128,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
             <h2 id="daily-heading">
               {formatNumber(dailyDone.scores.reduce((sum, v) => sum + v, 0))} <small>/ {formatNumber(dailyDone.max)}</small>
             </h2>
-            <p className="daily-squares" aria-label={`Rounds: ${dailyDone.scores.map((v) => BAND_LABEL[scoreBand(v)]).join(', ')}`}>
+            <p className="daily-squares" role="img" aria-label={`Rounds: ${dailyDone.scores.map((v) => BAND_LABEL[scoreBand(v)]).join(', ')}`}>
               {dailyDone.scores.map((v, i) => (
                 <span key={i} className={`score-chip ${scoreBand(v)}`} aria-hidden="true">
                   {BAND_GLYPH[scoreBand(v)]}

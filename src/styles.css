@@ -1242,7 +1242,8 @@ input[type='text']:focus, select:focus {
   padding: var(--space-3);
   font: var(--text-md) / 1.5 var(--font-mono);
   white-space: pre-wrap;
-  word-break: break-all;
+  /* Wrap at spaces first; only the long link may break mid-word. */
+  overflow-wrap: anywhere;
   background: var(--color-surface);
   border: var(--line-w) solid var(--color-line);
   border-radius: var(--radius-sm);
