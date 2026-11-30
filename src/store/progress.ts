@@ -52,10 +52,22 @@ export const STORE_KEY = 'geofusion-v3';
 export const STORE_VERSION = 3;
 const LEGACY_SCALE = 50;
 
+/** Device preferences. Optional fields, so adding one never needs a migration. */
+export type Settings = {
+  /** 'flat' always uses the 2D map; 'auto' uses the globe where the device can run it. */
+  surface?: 'auto' | 'flat';
+};
+
 export type ProgressStore = {
   version: typeof STORE_VERSION;
   savedAt: string;
   scopes: Record<GeoScope, ProgressState>;
+  settings?: Settings;
+};
+
+const sanitizeSettings = (input: unknown): Settings => {
+  const raw = (input && typeof input === 'object' ? input : {}) as Settings;
+  return raw.surface === 'flat' || raw.surface === 'auto' ? { surface: raw.surface } : {};
 };
 
 const num = (value: unknown, scale = 1): number => (Number(value) || 0) * scale;
@@ -133,6 +145,7 @@ const parseStore = (input: unknown): ProgressStore | null => {
     version: STORE_VERSION,
     savedAt: typeof raw.savedAt === 'string' ? raw.savedAt : new Date().toISOString(),
     scopes: { world: sanitizeProgress(raw.scopes.world), china: sanitizeProgress(raw.scopes.china) },
+    settings: sanitizeSettings(raw.settings),
   };
 };
 
@@ -159,6 +172,14 @@ export const loadProgress = (scope: GeoScope): ProgressState => loadStore().scop
 export const saveProgress = (scope: GeoScope, progress: ProgressState): void => {
   const store = loadStore();
   store.scopes[scope] = progress;
+  writeStore(store);
+};
+
+export const loadSettings = (): Settings => loadStore().settings ?? {};
+
+export const saveSettings = (settings: Settings): void => {
+  const store = loadStore();
+  store.settings = { ...store.settings, ...sanitizeSettings(settings) };
   writeStore(store);
 };
 

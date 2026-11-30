@@ -1,0 +1,32 @@
+// The flat map as a surface: Equal Earth for the World, Albers for China (WorldMapPicker does the work).
+import { WorldMapPicker } from '../components/WorldMapPicker';
+import { SurfaceProps } from './types';
+
+export const Map2D = ({
+  scope,
+  units,
+  contextGeometries,
+  guess,
+  onGuess,
+  reveal,
+  onSubmitRequest,
+  ariaLabel,
+  pinDescription,
+  helpText,
+}: SurfaceProps) => (
+  <WorldMapPicker
+    units={units}
+    projection={scope}
+    contextGeometries={contextGeometries}
+    selectedPoint={guess}
+    onSelect={onGuess}
+    // The target is handed over only at reveal, so nothing in the page can give it away earlier.
+    targetPoint={reveal?.targetPoint}
+    revealTarget={Boolean(reveal)}
+    highlightUnitId={reveal?.target.id}
+    ariaLabel={ariaLabel}
+    helpText={helpText}
+    onSubmitRequest={onSubmitRequest}
+    pinDescription={pinDescription}
+  />
+);

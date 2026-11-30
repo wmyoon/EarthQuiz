@@ -339,6 +339,11 @@ button, input, select {
   gap: 1rem;
 }
 
+/* One column that may shrink below its content (a canvas must never widen the card). */
+.quiz-card {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 /* QUIZ UI */
 .quiz-head {
   display: flex;
@@ -1170,4 +1175,88 @@ input[type='text']:focus, select:focus {
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* --- Location surfaces (3D globe + flat map) ----------------------------------------------------- */
+.globe-surface {
+  width: 100%;
+  /* Grid/flex children default to min-width: auto, which let the canvas widen its own column. */
+  min-width: 0;
+  max-width: 100%;
+}
+.globe-canvas canvas {
+  display: block;
+  max-width: 100%;
+}
+.globe-canvas {
+  position: relative;
+  width: 100%;
+  background: #1d2b3a;
+  border: 2px solid var(--border-strong);
+  overflow: hidden;
+  touch-action: none;
+}
+.globe-canvas:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.globe-placeholder {
+  height: clamp(280px, 64vw, 560px);
+  background: #1d2b3a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.globe-loading {
+  color: #fff1e5;
+  margin: 0;
+  padding: 24px;
+  text-align: center;
+}
+.globe-reticle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+.globe-reticle::before,
+.globe-reticle::after {
+  content: '';
+  position: absolute;
+  background: #fff;
+}
+.globe-reticle::before {
+  left: 50%;
+  top: -10px;
+  bottom: -10px;
+  width: 2px;
+  margin-left: -1px;
+}
+.globe-reticle::after {
+  top: 50%;
+  left: -10px;
+  right: -10px;
+  height: 2px;
+  margin-top: -1px;
+}
+.globe-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  margin-top: 8px;
+}
+.globe-controls .button,
+.globe-controls .text-button {
+  min-height: 44px;
+}
+.surface-note {
+  font-size: 0.85rem;
+  margin-top: 6px;
 }
