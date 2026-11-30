@@ -8,7 +8,8 @@ import { BAND_GLYPH, BAND_LABEL, HINT_COST, ROUND_MAX, scoreBand, STRONG_SCORE }
 import { dailyLabel } from '../engine/share';
 import { lightUnitsFromFacts } from '../lib/registry';
 import { formatNumber, shortEnglishName } from '../lib/strings';
-import { loadDaily, loadDayStreak, loadProgress } from '../store/progress';
+import { loadDaily, loadDayStreak, loadFreezes, loadLevel, loadProgress } from '../store/progress';
+import { LevelProgress } from '../ui/LevelProgress';
 import { readSavedRound } from '../store/round';
 import { GeoScope } from '../types';
 import { HeroGlobe, HeroRing } from './HeroGlobe';
@@ -42,6 +43,8 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
   const resumable = inScope && (inScope.mode ?? 'classic') === 'classic' ? inScope : null;
   const dailyInProgress = inScope && inScope.mode === 'daily' && inScope.day === today ? inScope : null;
   const streak = useMemo(() => loadDayStreak(today), [today]);
+  const freezes = useMemo(() => loadFreezes(today), [today]);
+  const level = useMemo(() => loadLevel(), []);
   const [unitCount, setUnitCount] = useState<number | null>(null);
   const [ring, setRing] = useState<HeroRing | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
@@ -83,8 +86,18 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
           Geofusion
         </h1>
         {streak > 0 ? (
-          <p className="streak-chip" aria-label={`${streak}-day streak`}>
+          <p
+            className="streak-chip"
+            aria-label={`${streak}-day streak${freezes ? `, ${freezes} streak ${freezes === 1 ? 'freeze' : 'freezes'} saved` : ''}`}
+            title="Play the Daily each day. Every 7 days earns a freeze (up to 2) that covers a missed day."
+          >
             <span aria-hidden="true">🔥</span> {streak}
+            {freezes ? (
+              <span className="freezes" aria-hidden="true">
+                {' '}
+                ❄{freezes}
+              </span>
+            ) : null}
           </p>
         ) : null}
       </header>
@@ -195,7 +208,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
                 Play Classic
               </button>
               {scope === 'china' ? (
-                <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'classic', scope })}>
+                <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'learn', scope })}>
                   Study the provinces
                 </button>
               ) : null}
@@ -224,10 +237,21 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
         </div>
       </section>
 
+      <section className="card play-card" aria-labelledby="learn-heading">
+        <p className="eyebrow">Learn · no score</p>
+        <h2 id="learn-heading">Explore the {scope === 'world' ? 'globe' : 'map'}</h2>
+        <p className="meta">Tap any {unitWord} to see its outline, capital, size and neighbours.</p>
+        <div className="play-actions">
+          <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'learn', scope })}>
+            Start exploring
+          </button>
+        </div>
+      </section>
+
       <section className="progress-strip" aria-label="Your progress">
-        <div>
-          <span className="label">Rounds</span>
-          <strong>{formatNumber(progress.roundsPlayed)}</strong>
+        <div className="level-cell">
+          <span className="label">Level</span>
+          <LevelProgress info={level} compact />
         </div>
         <div>
           <span className="label">Average</span>

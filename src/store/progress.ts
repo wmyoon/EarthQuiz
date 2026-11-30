@@ -1,4 +1,5 @@
 import { GeoScope, ProgressState, QuestionResult, QuizDimension } from '../types';
+import { currentDayStreak, DayStreak, extendStreak, levelFromXp, LevelInfo, xpForScore } from '../engine/levels';
 
 const LEGACY_STORAGE_KEY = 'geo-fusion-progress-v1';
 const storageKey = (scope: GeoScope): string => `geo-fusion-progress-v2-${scope}`;
@@ -72,8 +73,9 @@ export type DailyRecord = {
   results?: QuestionResult[];
 };
 
-/** One streak for the player (not per scope), counted in UTC days like the Daily itself. */
-export type DayStreak = { days: number; lastDay: string | null };
+// One streak for the player (not per scope), counted in UTC days like the Daily, with freezes.
+export type { DayStreak } from '../engine/levels';
+export { currentDayStreak, extendStreak } from '../engine/levels';
 
 export type ProgressStore = {
   version: typeof STORE_VERSION;
@@ -84,6 +86,8 @@ export type ProgressStore = {
   streak?: DayStreak;
   /** Best round total per setup, e.g. "pinpoint:world:easy:africa". */
   bests?: Record<string, number>;
+  /** Experience points, all modes and scopes together (round score ÷ 100). */
+  xp?: number;
 };
 
 const isScope = (value: unknown): value is GeoScope => value === 'world' || value === 'china';
@@ -127,7 +131,11 @@ const sanitizeDailies = (input: unknown): Record<string, DailyRecord> => {
 const sanitizeStreak = (input: unknown): DayStreak | undefined => {
   const raw = input as Partial<DayStreak> | null;
   if (!raw || typeof raw !== 'object') return undefined;
-  return { days: Math.max(0, Math.floor(Number(raw.days) || 0)), lastDay: isDay(raw.lastDay) ? raw.lastDay : null };
+  return {
+    days: Math.max(0, Math.floor(Number(raw.days) || 0)),
+    lastDay: isDay(raw.lastDay) ? raw.lastDay : null,
+    freezes: Math.min(2, Math.max(0, Math.floor(Number(raw.freezes) || 0))),
+  };
 };
 
 const DAY_MS = 86_400_000;
@@ -143,18 +151,7 @@ const shiftDay = (day: string, by: number): string => {
 export const legacyStreak = (scopes: Record<GeoScope, ProgressState>, today: string): DayStreak => {
   const alive = Object.values(scopes).filter((p) => p.lastPlayedDay === today || p.lastPlayedDay === shiftDay(today, -1));
   const best = alive.sort((a, b) => b.streakDays - a.streakDays)[0];
-  return best ? { days: best.streakDays, lastDay: best.lastPlayedDay } : { days: 0, lastDay: null };
-};
-
-/** Streak shown today: still alive if the last counted day was today or yesterday (UTC). */
-export const currentDayStreak = (streak: DayStreak | undefined, today: string): number =>
-  streak && (streak.lastDay === today || streak.lastDay === shiftDay(today, -1)) ? streak.days : 0;
-
-/** Only today's Daily extends the streak; playing it again on the same day changes nothing. */
-export const extendStreak = (streak: DayStreak | undefined, day: string): DayStreak => {
-  const current = streak ?? { days: 0, lastDay: null };
-  if (current.lastDay === day) return current;
-  return { days: current.lastDay === shiftDay(day, -1) ? current.days + 1 : 1, lastDay: day };
+  return best ? { days: best.streakDays, lastDay: best.lastPlayedDay, freezes: 0 } : { days: 0, lastDay: null, freezes: 0 };
 };
 
 const sanitizeSettings = (input: unknown): Settings => {
@@ -245,6 +242,7 @@ const parseStore = (input: unknown): ProgressStore | null => {
         .map(([key, value]) => [key, Number(value)] as const)
         .filter(([, value]) => Number.isFinite(value) && value >= 0),
     ),
+    xp: Number.isFinite(Number(raw.xp)) && Number(raw.xp) >= 0 ? Math.floor(Number(raw.xp)) : undefined,
   };
 };
 
@@ -281,6 +279,40 @@ const utcToday = (): string => new Date().toISOString().slice(0, 10);
 export const loadDayStreak = (today = utcToday()): number => {
   const store = loadStore();
   return currentDayStreak(store.streak ?? legacyStreak(store.scopes, today), today);
+};
+
+/** Freezes in hand (only meaningful while the streak is alive). */
+export const loadFreezes = (today = utcToday()): number => {
+  const store = loadStore();
+  const streak = store.streak ?? legacyStreak(store.scopes, today);
+  return currentDayStreak(streak, today) > 0 ? streak.freezes ?? 0 : 0;
+};
+
+/**
+ * XP before this feature existed: what past rounds would have earned (total score ÷ 100), so existing
+ * players don't start again at level 1.
+ */
+export const legacyXp = (scopes: Record<GeoScope, ProgressState>): number =>
+  Object.values(scopes).reduce(
+    (sum, progress) => sum + Object.values(progress.dimensions).reduce((s, d) => s + xpForScore(d.totalScore), 0),
+    0,
+  );
+
+export const loadXp = (): number => {
+  const store = loadStore();
+  return store.xp ?? legacyXp(store.scopes);
+};
+
+export const loadLevel = (): LevelInfo => levelFromXp(loadXp());
+
+/** Adds a finished round's XP; returns the level before and after, for the result screen. */
+export const awardXp = (roundScore: number): { gained: number; before: LevelInfo; after: LevelInfo } => {
+  const store = loadStore();
+  const start = store.xp ?? legacyXp(store.scopes);
+  const gained = xpForScore(roundScore);
+  store.xp = start + gained;
+  writeStore(store);
+  return { gained, before: levelFromXp(start), after: levelFromXp(store.xp) };
 };
 
 export const loadBest = (key: string): number | null => loadStore().bests?.[key] ?? null;

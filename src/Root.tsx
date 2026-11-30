@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import App from './App';
 import { navigate, useRoute } from './app/router';
 import { Home } from './screens/Home';
+import { Learn } from './screens/Learn';
 
 const Root = () => {
   const route = useRoute();
@@ -39,6 +40,10 @@ const Root = () => {
         onNavigate={navigate}
       />
     );
+  }
+  if (route.name === 'learn') {
+    // Keyed by scope only: choosing another place keeps the globe and its camera.
+    return <Learn key={`learn:${route.scope}`} scope={route.scope} place={route.place} onNavigate={navigate} />;
   }
   return <Home key={route.scope} scope={route.scope} onNavigate={navigate} focusOnMount={!firstRender.current} />;
 };

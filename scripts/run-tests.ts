@@ -17,6 +17,8 @@ import {
 import { buildDailyQuestions, dailyNumber, msUntilNextDaily, utcDay } from '../src/engine/daily.ts';
 import { currentDayStreak, exportProgress, extendStreak, legacyStreak, migrateLegacy, parseProgressFile, STORE_VERSION } from '../src/store/progress.ts';
 import { dailyLabel, shareText } from '../src/engine/share.ts';
+import { levelFromXp, levelStep, xpForScore } from '../src/engine/levels.ts';
+import { legacyXp } from '../src/store/progress.ts';
 import { buildPinpointRound, inTier, pinpointPool, regionOptions } from '../src/engine/pinpoint.ts';
 import { lightUnitsFromFacts } from '../src/lib/registry.ts';
 import { normalizeChina, normalizeWorld } from '../src/lib/registry.ts';
@@ -616,7 +618,7 @@ const tests: TestCase[] = [
       store.scopes.world.lastPlayedDay = '2026-11-29';
       store.scopes.china.streakDays = 9;
       store.scopes.china.lastPlayedDay = '2026-11-20';
-      assertEqual(JSON.stringify(legacyStreak(store.scopes, '2026-11-30')), JSON.stringify({ days: 4, lastDay: '2026-11-29' }), 'unbroken legacy streak kept, broken one ignored');
+      assertEqual(JSON.stringify(legacyStreak(store.scopes, '2026-11-30')), JSON.stringify({ days: 4, lastDay: '2026-11-29', freezes: 0 }), 'unbroken legacy streak kept, broken one ignored');
     },
   },
   {
@@ -652,6 +654,45 @@ const tests: TestCase[] = [
       assert(round.every((q) => q.unit.regionHint === 'Africa' && inTier(q.unit, 'world', 'easy')), 'in tier and region');
       assertEqual(buildPinpointRound('china', realChina.units, 'hard', 'northeast', 1, new Set(), {}).length, 3, 'Northeast has 3');
       assertEqual(buildPinpointRound('world', realWorld.units, 'easy', 'oceania', 1, new Set(), {}).length, 3, 'Oceania Easy has 3');
+    },
+  },
+  {
+    name: 'XP and levels: XP = score ÷ 100; each level needs ~15% more than the last',
+    run: () => {
+      assertEqual(xpForScore(25_000), 250, 'perfect round');
+      assertEqual(xpForScore(18_982), 190, 'rounded');
+      assertEqual(levelStep(1), 200, 'first step');
+      assertEqual(levelStep(2), 230, '+15%');
+      for (let l = 2; l < 40; l += 1) assert(Math.abs(levelStep(l) / levelStep(l - 1) - 1.15) < 0.01, `growth at ${l}`);
+      assertEqual(levelFromXp(0).level, 1, 'start');
+      assertEqual(levelFromXp(199).level, 1, 'just below');
+      assertEqual(levelFromXp(200).level, 2, 'level 2');
+      assertEqual(JSON.stringify(levelFromXp(230 + 200)), JSON.stringify({ level: 3, into: 0, needed: levelStep(3), progress: 0 }), 'level 3 exactly');
+      const store = migrateLegacy(() => null);
+      store.scopes.world.dimensions.location.totalScore = 12_345;
+      store.scopes.china.dimensions.capital.totalScore = 5_000;
+      assertEqual(legacyXp(store.scopes), 123 + 50, 'existing play becomes XP');
+    },
+  },
+  {
+    name: 'Streak freezes: one per 7 days (max 2); a missed day is covered automatically; too many missed days reset',
+    run: () => {
+      const day = (n: number) => new Date(Date.UTC(2026, 11, 1) + n * 86_400_000).toISOString().slice(0, 10);
+      let s: ReturnType<typeof extendStreak> | undefined;
+      for (let i = 0; i < 7; i += 1) s = extendStreak(s, day(i));
+      assertEqual(s!.days, 7, 'a week');
+      assertEqual(s!.freezes, 1, 'earned a freeze');
+      assertEqual(currentDayStreak(s, day(8)), 7, 'still alive after one missed day (freeze in hand)');
+      s = extendStreak(s, day(8)); // missed day(7): the freeze covers it
+      assertEqual(s.days, 8, 'continued');
+      assertEqual(s.freezes, 0, 'freeze used');
+      assertEqual(currentDayStreak(s, day(10)), 0, 'no freeze left: two missed days end it');
+      assertEqual(extendStreak(s, day(10)).days, 1, 'and it restarts');
+      let long: ReturnType<typeof extendStreak> | undefined;
+      for (let i = 0; i < 28; i += 1) long = extendStreak(long, day(i));
+      assertEqual(long!.freezes, 2, 'never more than two');
+      assertEqual(extendStreak(long, day(30)).days, 29, 'two missed days, two freezes');
+      assertEqual(extendStreak(long, day(5)).days, 28, 'an older day never rewrites it');
     },
   },
 ];
