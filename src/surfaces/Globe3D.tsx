@@ -15,6 +15,7 @@ import { shortEnglishName } from '../lib/strings';
 import { Point, RegionGeometry } from '../types';
 import { prefersReducedMotion } from './capability';
 import { rewindForD3 } from './winding';
+import { describePosition } from './describe';
 import { token } from '../ui/theme';
 import { FallbackReason, SurfaceProps } from './types';
 
@@ -58,7 +59,7 @@ const altitudeFor = (areaKm2: number): number => clamp(Math.sqrt(Math.max(areaKm
 
 type Props = SurfaceProps & { onFallback: (reason: FallbackReason) => void };
 
-const Globe3D = ({ units, guess, onGuess, reveal, onSubmitRequest, ariaLabel, pinDescription, helpText, browse = false, onFallback }: Props) => {
+const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitRequest, ariaLabel, pinDescription, helpText, browse = false, onFallback }: Props) => {
   const globeRef = useRef<GlobeMethods | undefined>(undefined);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const [shapes, setShapes] = useState<GlobeShapes | null>(null);
@@ -169,9 +170,16 @@ const Globe3D = ({ units, guess, onGuess, reveal, onSubmitRequest, ariaLabel, pi
     if (!keyboardActive) return;
     const pov = globeRef.current?.pointOfView();
     if (!pov) return;
-    const unit = unitAtPoint({ lat: pov.lat, lng: wrapLng(pov.lng) }, units);
-    setReticleText(unit ? `Reticle over ${shortEnglishName(unit.name)}.` : 'Reticle over open water.');
-  }, [keyboardActive, units]);
+    const point = { lat: pov.lat, lng: wrapLng(pov.lng) };
+    if (browse) {
+      // Learn: naming places is the point, and nothing is being scored.
+      const unit = unitAtPoint(point, units);
+      setReticleText(unit ? `Reticle over ${shortEnglishName(unit.name)}.` : `Reticle at ${describePosition(point, units, contextGeometries)}.`);
+      return;
+    }
+    // Rounds: position only, never a name (Gate 1, F1).
+    setReticleText(`Reticle at ${describePosition(point, units, contextGeometries)}.`);
+  }, [keyboardActive, units, contextGeometries, browse]);
 
   // Remember the view and (for keyboard / screen-reader players) say what is under the reticle.
   const describeTimer = useRef<number | undefined>(undefined);

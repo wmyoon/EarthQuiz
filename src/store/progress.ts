@@ -1,5 +1,6 @@
 import { GeoScope, ProgressState, QuestionResult, QuizDimension } from '../types';
-import { currentDayStreak, DayStreak, extendStreak, levelFromXp, LevelInfo, xpForScore } from '../engine/levels';
+import { mergeForward, SavedRound } from './round';
+import { currentDayStreak, DayStreak, levelFromXp, LevelInfo, replayStreak, xpForScore } from '../engine/levels';
 
 const LEGACY_STORAGE_KEY = 'geo-fusion-progress-v1';
 const storageKey = (scope: GeoScope): string => `geo-fusion-progress-v2-${scope}`;
@@ -88,6 +89,15 @@ export type ProgressStore = {
   bests?: Record<string, number>;
   /** Experience points, all modes and scopes together (round score ÷ 100). */
   xp?: number;
+  /**
+   * Dailies started but not finished, per "scope:day". Kept in localStorage (all tabs, survives closing
+   * the tab) from the first question on, so a Daily can only ever be resumed, never restarted (Gate 1, F2).
+   */
+  dailyProgress?: Record<string, SavedRound>;
+  /** The streak carried over from before Dailies existed: the replay below starts from it. */
+  streakBase?: DayStreak;
+  /** UTC days that counted for the streak; the streak is replayed from these in date order. */
+  streakDays?: string[];
 };
 
 const isScope = (value: unknown): value is GeoScope => value === 'world' || value === 'china';
@@ -243,6 +253,13 @@ const parseStore = (input: unknown): ProgressStore | null => {
         .filter(([, value]) => Number.isFinite(value) && value >= 0),
     ),
     xp: Number.isFinite(Number(raw.xp)) && Number(raw.xp) >= 0 ? Math.floor(Number(raw.xp)) : undefined,
+    streakBase: sanitizeStreak(raw.streakBase),
+    streakDays: Array.isArray(raw.streakDays) ? raw.streakDays.filter(isDay) : undefined,
+    dailyProgress: Object.fromEntries(
+      Object.entries(raw.dailyProgress && typeof raw.dailyProgress === 'object' ? raw.dailyProgress : {}).filter(
+        ([, round]) => round && typeof round === 'object' && Array.isArray(round.questions) && Array.isArray(round.results),
+      ),
+    ),
   };
 };
 
@@ -256,12 +273,25 @@ const writeStore = (store: ProgressStore): void => {
 
 export const loadStore = (): ProgressStore => {
   const existing = parseStore(readJson(STORE_KEY));
-  if (existing) {
-    return existing;
+  const store = existing ?? migrateLegacy(readJson);
+  // One-time conversions, done at load so they can never include a round saved later (Gate 1, N1/N5):
+  // XP from past play, and an unbroken old-style streak.
+  let changed = !existing;
+  if (store.xp === undefined) {
+    store.xp = legacyXp(store.scopes);
+    changed = true;
   }
-  const migrated = migrateLegacy(readJson);
-  writeStore(migrated);
-  return migrated;
+  if (!store.streak) {
+    store.streak = legacyStreak(store.scopes, new Date().toISOString().slice(0, 10));
+    changed = true;
+  }
+  if (!store.streakBase || !store.streakDays) {
+    store.streakBase = store.streak;
+    store.streakDays = [];
+    changed = true;
+  }
+  if (changed) writeStore(store);
+  return store;
 };
 
 export const loadProgress = (scope: GeoScope): ProgressState => loadStore().scopes[scope];
@@ -276,16 +306,29 @@ export const loadSettings = (): Settings => loadStore().settings ?? {};
 
 const utcToday = (): string => new Date().toISOString().slice(0, 10);
 
-export const loadDayStreak = (today = utcToday()): number => {
+/**
+ * Yesterday's Daily in this scope (or any scope) that was started on its own day and isn't finished:
+ * finishing it still counts for the streak (Gate 1, N15).
+ */
+export const pendingYesterdayDaily = (scope: GeoScope | null, today = utcToday()): SavedRound | null => {
   const store = loadStore();
-  return currentDayStreak(store.streak ?? legacyStreak(store.scopes, today), today);
+  const yesterday = shiftDay(today, -1);
+  for (const candidate of scope ? [scope] : (['world', 'china'] as GeoScope[])) {
+    const round = store.dailyProgress?.[`${candidate}:${yesterday}`];
+    if (round && round.startedDay === yesterday && !store.dailies?.[`${candidate}:${yesterday}`]) return round;
+  }
+  return null;
 };
+
+/** While yesterday's started Daily can still be finished, the streak is shown as it stood yesterday (N17). */
+const streakDayFor = (today: string): string => (pendingYesterdayDaily(null, today) ? shiftDay(today, -1) : today);
+
+export const loadDayStreak = (today = utcToday()): number => currentDayStreak(loadStore().streak, streakDayFor(today));
 
 /** Freezes in hand (only meaningful while the streak is alive). */
 export const loadFreezes = (today = utcToday()): number => {
-  const store = loadStore();
-  const streak = store.streak ?? legacyStreak(store.scopes, today);
-  return currentDayStreak(streak, today) > 0 ? streak.freezes ?? 0 : 0;
+  const streak = loadStore().streak;
+  return streak && currentDayStreak(streak, streakDayFor(today)) > 0 ? streak.freezes ?? 0 : 0;
 };
 
 /**
@@ -298,17 +341,14 @@ export const legacyXp = (scopes: Record<GeoScope, ProgressState>): number =>
     0,
   );
 
-export const loadXp = (): number => {
-  const store = loadStore();
-  return store.xp ?? legacyXp(store.scopes);
-};
+export const loadXp = (): number => loadStore().xp ?? 0;
 
 export const loadLevel = (): LevelInfo => levelFromXp(loadXp());
 
 /** Adds a finished round's XP; returns the level before and after, for the result screen. */
 export const awardXp = (roundScore: number): { gained: number; before: LevelInfo; after: LevelInfo } => {
   const store = loadStore();
-  const start = store.xp ?? legacyXp(store.scopes);
+  const start = store.xp ?? 0;
   const gained = xpForScore(roundScore);
   store.xp = start + gained;
   writeStore(store);
@@ -329,17 +369,41 @@ export const recordBest = (key: string, total: number): { previous: number | nul
   return { previous, isNew };
 };
 
+export const loadDailyProgress = (scope: GeoScope, day: string): SavedRound | null =>
+  loadStore().dailyProgress?.[`${scope}:${day}`] ?? null;
+
+export const saveDailyProgress = (scope: GeoScope, day: string, round: SavedRound | null): void => {
+  const store = loadStore();
+  const key = `${scope}:${day}`;
+  const next = { ...store.dailyProgress };
+  // Re-read and merge forward: another tab may have answered further since this one last looked.
+  if (round) next[key] = mergeForward(next[key] ?? null, round);
+  else delete next[key];
+  store.dailyProgress = next;
+  writeStore(store);
+};
+
 export const loadDaily = (scope: GeoScope, day: string): DailyRecord | null => loadStore().dailies?.[`${scope}:${day}`] ?? null;
 
-/** Saves a finished Daily (first attempt only) and, if it is today's, extends the streak. */
-export const recordDaily = (record: DailyRecord, today = utcToday()): { record: DailyRecord; streak: number } => {
+/**
+ * Saves a finished Daily (first attempt only) and extends the streak if it is today's, or if it was
+ * started on its own day and finished after 00:00 UTC (08:00 in China: Gate 1, N2).
+ */
+export const recordDaily = (
+  record: DailyRecord,
+  today = utcToday(),
+  startedDay?: string,
+): { record: DailyRecord; streak: number } => {
   const store = loadStore();
   const key = `${record.scope}:${record.day}`;
   const existing = store.dailies?.[key];
   if (existing) return { record: existing, streak: loadDayStreak(today) };
   store.dailies = { ...store.dailies, [key]: record };
-  const base = store.streak ?? legacyStreak(store.scopes, today);
-  store.streak = record.day === today ? extendStreak(base, record.day) : base;
+  const countsForStreak = record.day === today || (startedDay === record.day && record.day === shiftDay(today, -1));
+  if (countsForStreak) {
+    store.streakDays = [...new Set([...(store.streakDays ?? []), record.day])].sort();
+    store.streak = replayStreak(store.streakBase, store.streakDays);
+  }
   writeStore(store);
   return { record, streak: currentDayStreak(store.streak, today) };
 };

@@ -3,6 +3,7 @@ import { OutlinePreview } from './components/OutlinePreview';
 import { WorldMapPicker } from './components/WorldMapPicker';
 import { chooseSurface, preloadGlobe } from './surfaces/capability';
 import { LocationSurface } from './surfaces/LocationSurface';
+import { describePosition } from './surfaces/describe';
 import { mulberry32 } from './lib/random';
 import {
   dimensionLabel,
@@ -14,7 +15,6 @@ import {
   questionHint,
   questionOrderForScope,
   questionPrompt,
-  unitAtPoint,
 } from './engine/questions';
 import { buildRoundQuestions, RoundQuestion, shuffled } from './engine/picker';
 import { buildDailyQuestions, dailyNumber, msUntilNextDaily, utcDay } from './engine/daily';
@@ -29,6 +29,9 @@ import {
   loadBest,
   loadLevel,
   loadDaily,
+  loadDailyProgress,
+  saveDailyProgress,
+  STORE_KEY,
   recordBest,
   loadDayStreak,
   recordDaily,
@@ -128,6 +131,8 @@ const scoreChipClass = (score: number): string => `score-chip ${bandClass(score)
 const averageScore = (results: QuestionResult[]): number =>
   results.reduce((sum, item) => sum + item.finalScore, 0) / Math.max(1, results.length);
 
+const ROLLOVER_FLAG = 'geofusion-daily-rolled-over';
+const missCount = (results: QuestionResult[]): number => results.filter((item) => item.finalScore < STRONG_SCORE).length;
 const formatScore = (value: number): string => formatNumber(Math.round(value));
 const sumScores = (results: QuestionResult[]): number => results.reduce((sum, item) => sum + item.finalScore, 0);
 
@@ -207,6 +212,19 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const [dailyRecord, setDailyRecord] = useState<DailyRecord | null>(() => (isDaily ? loadDaily(scope, dailyDay) : null));
   const [dayStreak, setDayStreak] = useState(() => loadDayStreak());
   const [shareStatus, setShareStatus] = useState('');
+  // The UTC day when this screen opened, and a tick at 00:00 UTC / focus so the Daily intro stays current.
+  const [mountedDay] = useState(() => utcDay());
+  const [, setClockTick] = useState(0);
+  useEffect(() => {
+    if (!isDaily) return undefined;
+    const bump = (): void => setClockTick((value) => value + 1);
+    const id = window.setTimeout(bump, msUntilNextDaily() + 1000);
+    window.addEventListener('focus', bump);
+    return () => {
+      window.clearTimeout(id);
+      window.removeEventListener('focus', bump);
+    };
+  });
   const [xpResult, setXpResult] = useState<{ gained: number; before: LevelInfo; after: LevelInfo } | null>(null);
   const [registries, setRegistries] = useState<Partial<Record<GeoScope, GeoRegistryBundle>>>({});
   const [loadError, setLoadError] = useState<Partial<Record<GeoScope, boolean>>>({});
@@ -216,7 +234,10 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const [progressByScope, setProgressByScope] = useState<Record<GeoScope, ProgressState>>(loadAllProgress);
   const [confirmReset, setConfirmReset] = useState(false);
   const [fileMessage, setFileMessage] = useState('');
-  const [savedRound, setSavedRound] = useState<SavedRound | null>(readSavedRound);
+  const [savedRound, setSavedRound] = useState<SavedRound | null>(() =>
+    // A started Daily lives in localStorage (all tabs); other rounds in this tab's sessionStorage.
+    isDaily ? (loadDaily(scope, dailyDay) ? null : loadDailyProgress(scope, dailyDay)) : readSavedRound(),
+  );
   /** The saved round belongs to this screen: same scope, same mode, and for a Daily the same day. */
   const savedHere =
     savedRound &&
@@ -414,8 +435,20 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     }
 
     if (isDaily) {
-      // One attempt: a finished Daily only ever shows its result.
-      if (!dailyRecord) beginRound(buildDailyQuestions(selectedScope, activeRegistry.units, dailyDay));
+      // One attempt: a finished Daily only ever shows its result, and a started one only resumes.
+      if (dailyRecord || loadDaily(selectedScope, dailyDay)) return;
+      const started = loadDailyProgress(selectedScope, dailyDay);
+      if (started) {
+        resumeSavedRound(started);
+        return;
+      }
+      // Opened as today's Daily but the UTC day has moved on: go to the new one rather than start a
+      // puzzle that no longer counts (Gate 1, N14).
+      if (dailyDay === mountedDay && utcDay() !== dailyDay) {
+        onNavigate({ name: 'daily', scope: selectedScope, day: utcDay(), start: 'new' });
+        return;
+      }
+      beginRound(buildDailyQuestions(selectedScope, activeRegistry.units, dailyDay));
       return;
     }
 
@@ -474,11 +507,16 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       .filter((unit): unit is GeoUnitRecord => Boolean(unit));
   }, [activeRegistry, currentQuestion]);
 
-  // Screen-reader-only description of where the pin is (sighted players read the map itself).
+  // Screen-reader-only description of where the pin is. Position only: naming the place under the pin
+  // before submitting would let a player sweep the map until it names the target (Gate 1, F1).
   const pinDescription = useMemo(
     () =>
       locationGuess && !submittedResult && activeRegistry
-        ? `Pin is in ${unitAtPoint(locationGuess, activeRegistry.units)?.name ?? 'open water'}. Press Enter to submit.`
+        ? `Pin at ${describePosition(
+            locationGuess,
+            activeRegistry.units,
+            activeRegistry.contextLand?.map((land) => land.geometry),
+          )}. Press Enter to submit.`
         : undefined,
     [locationGuess, submittedResult, activeRegistry],
   );
@@ -533,8 +571,79 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
 
   const isGhostTap = (): boolean => performance.now() - questionShownAtRef.current < 350;
 
+  /**
+   * Daily, several tabs: if the shared attempt is further along than this tab (another tab answered or
+   * revealed a question), jump to it with the revealed answer shown, so no question is answered twice
+   * and no answer seen in one tab can be used in another (Gate 1, F2). Returns true if it moved.
+   */
+  const adoptSharedDaily = (): boolean => {
+    if (!isDaily || isRetryRound) return false;
+    if (phase !== 'quiz') {
+      // Intro or summary: refresh what this screen offers (Gate 1, N8).
+      const done = loadDaily(selectedScope, dailyDay);
+      if (done && !dailyRecord) setDailyRecord(done);
+      setSavedRound(done ? null : loadDailyProgress(selectedScope, dailyDay));
+      return false;
+    }
+    // Finished in another tab: show that result (rebuilt by the summary effect from the record).
+    const finished = loadDaily(selectedScope, dailyDay);
+    if (finished) {
+      setDailyRecord(finished);
+      setDayStreak(loadDayStreak());
+      setSubmittedResult(null);
+      writeSavedRound(null);
+      setPhase('intro');
+      return true;
+    }
+    const stored = loadDailyProgress(selectedScope, dailyDay);
+    if (!stored) return false;
+    // A hint seen in another tab on this question applies here too (Gate 1, N6).
+    if (stored.index === questionIndex && stored.hintUsed && !hintUsed && !submittedResult) setHintUsed(true);
+    // This tab scored without a hint that another tab took at the same moment: take the penalised result (N13).
+    if (stored.index === questionIndex && submittedResult && !submittedResult.hintUsed && stored.submitted?.hintUsed) {
+      setHintUsed(true);
+      setSubmittedResult(stored.submitted);
+      return true;
+    }
+    const ahead = stored.index > questionIndex || (stored.index === questionIndex && Boolean(stored.submitted) && !submittedResult);
+    if (!ahead) return false;
+    setQuestionIndex(Math.min(stored.index, roundQuestions.length - 1));
+    setResults(stored.results.slice(0, stored.index));
+    setTextGuess('');
+    setChoiceGuessId(null);
+    setLocationGuess(null);
+    setInputError('');
+    setHintUsed(Boolean(stored.hintUsed || stored.submitted?.hintUsed));
+    submittedAtRef.current = 0;
+    questionShownAtRef.current = performance.now();
+    setSubmittedResult(stored.submitted ?? null);
+    return true;
+  };
+  const adoptRef = useRef(adoptSharedDaily);
+  adoptRef.current = adoptSharedDaily;
+  useEffect(() => {
+    if (!isDaily) return undefined;
+    const onStorage = (event: StorageEvent): void => {
+      if (event.key === STORE_KEY) adoptRef.current();
+    };
+    const onVisible = (): void => {
+      if (document.visibilityState === 'visible') adoptRef.current();
+    };
+    window.addEventListener('storage', onStorage);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [isDaily]);
+
   const submitAnswer = (event?: FormEvent): void => {
     event?.preventDefault();
+    // Another tab already answered this question (or went further): show that instead.
+    if (adoptSharedDaily()) return;
+    // A hint seen in any tab costs here too (Gate 1, N6).
+    const sharedDaily = isDaily && !isRetryRound ? loadDailyProgress(selectedScope, dailyDay) : null;
+    const hint = hintUsed || Boolean(sharedDaily && sharedDaily.index === questionIndex && sharedDaily.hintUsed);
     if (!activeUnit || !currentDimension || submittedResult || !activeRegistry) {
       return;
     }
@@ -548,9 +657,9 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     let emptyMessage = 'Type an answer first.';
 
     if (currentDimension === 'outline') {
-      next = evaluateOutlineTextQuestion(activeUnit, textGuess, hintUsed, activeRegistry.units);
+      next = evaluateOutlineTextQuestion(activeUnit, textGuess, hint, activeRegistry.units);
     } else if (currentDimension === 'location') {
-      next = evaluateLocationQuestion(activeUnit, locationGuess, hintUsed, {
+      next = evaluateLocationQuestion(activeUnit, locationGuess, hint, {
         scope: selectedScope,
         units: activeRegistry.units,
         contextLand: activeRegistry.contextLand,
@@ -558,10 +667,10 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       emptyMessage = 'Tap the map to drop your pin first.';
     } else if (currentDimension === 'chineseName') {
       const selectedUnit = choiceOptions.find((option) => option.id === choiceGuessId) ?? null;
-      next = evaluateChineseNameChoiceQuestion(activeUnit, selectedUnit, hintUsed);
+      next = evaluateChineseNameChoiceQuestion(activeUnit, selectedUnit, hint);
       emptyMessage = 'Pick one of the options first.';
     } else {
-      next = evaluateTextQuestion(currentDimension, activeUnit, textGuess, hintUsed, activeRegistry.units);
+      next = evaluateTextQuestion(currentDimension, activeUnit, textGuess, hint, activeRegistry.units);
       if (isNumericQuestion && textGuess.trim()) {
         emptyMessage =
           parsedRaw !== null && parsedRaw <= 0
@@ -584,12 +693,17 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     if (!submittedResult || roundQuestions.length === 0) {
       return;
     }
+    if (adoptSharedDaily()) return;
 
     if (performance.now() - submittedAtRef.current < 450) {
       return;
     }
 
-    const mergedResults = [...results, submittedResult];
+    // Daily: the shared copy is the source of truth (first answer stands, every hint penalty applied).
+    const shared = isDaily && !isRetryRound ? loadDailyProgress(selectedScope, dailyDay) : null;
+    const mergedResults = [...results, submittedResult].map((result, i) =>
+      shared ? (i < shared.results.length ? shared.results[i] : i === shared.index && shared.submitted ? shared.submitted : result) : result,
+    );
 
     if (questionIndex < roundQuestions.length - 1) {
       setResults(mergedResults);
@@ -610,9 +724,19 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       isNewBest: !isRetryRound && progress.roundsPlayed > 0 && roundAverage > progress.bestRoundScore,
     });
 
-    if (!isRetryRound) {
+    // A Daily finished first in another tab stands; this attempt neither scores nor earns XP.
+    const finishedElsewhere = isDaily && !isRetryRound ? loadDaily(selectedScope, dailyDay) : null;
+    if (finishedElsewhere) {
+      const shown = finishedElsewhere.results ?? mergedResults;
+      setResults(shown);
+      setSummary((previous) => (previous ? { ...previous, results: shown } : previous));
+      setDailyRecord(finishedElsewhere);
+      setDayStreak(loadDayStreak());
+      saveDailyProgress(selectedScope, dailyDay, null);
+    } else if (!isRetryRound) {
+      // Re-read before saving: another tab may have saved progress since this screen loaded (Gate 1, F8).
       const updatedProgress = applyRoundToProgress(
-        progress,
+        loadProgress(selectedScope),
         roundQuestions.map((question) => unitProgressKey(selectedScope, question.unit.id)),
         mergedResults,
       );
@@ -636,9 +760,10 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
           max: roundQuestions.length * ROUND_MAX,
           completedAt: new Date().toISOString(),
           results: mergedResults,
-        });
+        }, undefined, loadDailyProgress(selectedScope, dailyDay)?.startedDay);
         setDailyRecord(saved.record);
         setDayStreak(saved.streak);
+        saveDailyProgress(selectedScope, dailyDay, null);
       }
     }
 
@@ -656,43 +781,50 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     if (phase !== 'quiz') {
       return;
     }
-    writeSavedRound({
+    const snapshot: SavedRound = {
       scope: selectedScope,
       mode,
       day: isDaily ? dailyDay : undefined,
       setup: isPinpoint ? setupKey : undefined,
+      // First write wins in the shared copy, so this records the day the attempt began.
+      startedDay: isDaily ? utcDay() : undefined,
       questions: roundQuestions.map((q) => ({ dimension: q.dimension, unitId: q.unit.id, choiceOptionIds: q.choiceOptionIds })),
       index: questionIndex,
       results,
       isRetry: isRetryRound,
       submitted: submittedResult,
       hintUsed,
-    });
+    };
+    writeSavedRound(snapshot);
+    // The Daily's attempt is also kept in localStorage, so no tab can start it afresh (practice excluded).
+    if (isDaily && !isRetryRound) saveDailyProgress(selectedScope, dailyDay, snapshot);
   }, [phase, selectedScope, mode, isDaily, dailyDay, isPinpoint, setupKey, roundQuestions, questionIndex, results, isRetryRound, submittedResult, hintUsed]);
 
-  const resumeSavedRound = (): void => {
-    if (!savedHere || !activeRegistry) {
+  /** Resumes this screen's saved round, or `override` (a Daily another tab started since this loaded). */
+  const resumeSavedRound = (override?: SavedRound | null): void => {
+    const round = override ?? savedHere;
+    if (!round || !activeRegistry) {
       return;
     }
     const byId = new Map(activeRegistry.units.map((unit) => [unit.id, unit]));
-    const questions = savedHere.questions
+    const questions = round.questions
       .map((q): RoundQuestion | null => {
         const unit = byId.get(q.unitId);
         return unit ? { dimension: q.dimension, unit, choiceOptionIds: q.choiceOptionIds } : null;
       })
       .filter((q): q is RoundQuestion => q !== null);
     setSavedRound(null);
-    if (questions.length !== savedHere.questions.length) {
+    if (questions.length !== round.questions.length) {
       return;
     }
-    beginRound(questions, savedHere.isRetry);
-    setQuestionIndex(Math.min(savedHere.index, questions.length - 1));
-    setResults(savedHere.results.slice(0, savedHere.index));
+    beginRound(questions, round.isRetry);
+    setQuestionIndex(Math.min(round.index, questions.length - 1));
+    setResults(round.results.slice(0, round.index));
     // Come back exactly as it was: an answered question stays answered, a used hint stays used.
-    setHintUsed(Boolean(savedHere.hintUsed || savedHere.submitted?.hintUsed));
-    if (savedHere.submitted) {
+    setHintUsed(Boolean(round.hintUsed || round.submitted?.hintUsed));
+    if (round.submitted) {
       submittedAtRef.current = 0;
-      setSubmittedResult(savedHere.submitted);
+      setSubmittedResult(round.submitted);
     }
   };
 
@@ -723,6 +855,35 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     });
     setPhase('summary');
   }, [isDaily, dailyRecord, activeRegistry, phase, selectedScope]);
+
+  // A Daily screen opened as today's and not started rolls over to the new Daily at 00:00 UTC, as Home
+  // does (Gate 1, N14). Started or finished ones stay: a started one still counts until it is finished.
+  useEffect(() => {
+    if (isDaily && phase === 'intro' && !savedHere && !dailyRecord && dailyDay === mountedDay && utcDay() !== dailyDay) {
+      // Replace, not push: Back shouldn't return to yesterday's intro (P2-c). The new screen takes focus
+      // and announces itself (P2-a).
+      try {
+        sessionStorage.setItem(ROLLOVER_FLAG, '1');
+      } catch {
+        // focus just won't move
+      }
+      window.location.replace(`#/daily/${selectedScope}/${utcDay()}`);
+    }
+  });
+
+  // Arrived here by the midnight rollover: focus the heading and say what happened.
+  const [rolloverNote, setRolloverNote] = useState('');
+  useEffect(() => {
+    try {
+      if (isDaily && sessionStorage.getItem(ROLLOVER_FLAG)) {
+        sessionStorage.removeItem(ROLLOVER_FLAG);
+        setRolloverNote('A new Daily has started.');
+        window.requestAnimationFrame(() => document.querySelector<HTMLElement>('.quiz-card h2')?.focus());
+      }
+    } catch {
+      // storage unavailable
+    }
+  }, [isDaily]);
 
   // Play / Resume pressed on Home: begin as soon as the data is ready, so Home → first guess is two taps.
   const autoStarted = useRef(false);
@@ -1129,9 +1290,18 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
               <p className="eyebrow">
                 Daily challenge · {scopeLabel(selectedScope)} {dailyLabel(dailyNo, dailyDay)}
               </p>
-              <h2>{dailyRecord ? 'Already played' : 'Five rounds, one attempt'}</h2>
+              <h2 tabIndex={-1}>{dailyRecord ? 'Already played' : 'Five rounds, one attempt'}</h2>
+              <p className="sr-only" role="status">
+                {rolloverNote}
+              </p>
               <p>
-                The same five questions for everyone today (a new puzzle at 00:00 UTC, in {hoursMinutes(msUntilNextDaily())}). Up to{' '}
+                {dailyDay === utcDay()
+                  ? `The same five questions for everyone today (a new puzzle at 00:00 UTC, in ${hoursMinutes(msUntilNextDaily())}).`
+                  : savedHere?.startedDay === dailyDay &&
+                      dailyDay === new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)
+                    ? `Yesterday’s Daily, started before midnight UTC: finish it now and it still counts towards your streak.`
+                    : `A past Daily: the five questions everyone had on ${dailyDay}. It doesn’t count towards your streak.`}{' '}
+                Up to{' '}
                 {formatScore(ROUND_MAX)} points each, {formatScore(ROUND_MAX * 5)} in all. Exact names score full marks and close
                 spellings get partial credit. Map pins score full marks inside the border, then less the further away they land.
                 Estimates score full marks within ×1.1 and fall smoothly to zero at ×4. A hint costs{' '}
@@ -1139,13 +1309,24 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
               </p>
               <div className="actions-row">
                 {savedHere ? (
-                  <button type="button" className="button primary" onClick={resumeSavedRound}>
+                  <button type="button" className="button primary" onClick={() => resumeSavedRound()}>
                     Resume (Q{savedHere.index + 1} of {savedHere.questions.length})
                   </button>
                 ) : (
-                  <button type="button" className="button primary" onClick={startRound} disabled={Boolean(dailyRecord)}>
-                    Play today’s challenge
-                  </button>
+                  <>
+                    <button type="button" className="button primary" onClick={startRound} disabled={Boolean(dailyRecord)}>
+                      {dailyDay === utcDay() ? 'Play today’s challenge' : 'Play this past Daily'}
+                    </button>
+                    {dailyDay !== utcDay() ? (
+                      <button
+                        type="button"
+                        className="button secondary"
+                        onClick={() => onNavigate({ name: 'daily', scope: selectedScope, day: utcDay() })}
+                      >
+                        Go to today’s Daily
+                      </button>
+                    ) : null}
+                  </>
                 )}
               </div>
             </>
@@ -1195,7 +1376,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
               {pinBest.best !== null ? <p className="meta">Your best with this setup: {formatScore(pinBest.best)}</p> : null}
               <div className="actions-row">
                 {savedHere ? (
-                  <button type="button" className="button primary" onClick={resumeSavedRound}>
+                  <button type="button" className="button primary" onClick={() => resumeSavedRound()}>
                     Resume (Q{savedHere.index + 1} of {savedHere.questions.length})
                   </button>
                 ) : null}
@@ -1226,7 +1407,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
               </p>
               <div className="actions-row">
                 {savedHere ? (
-                  <button type="button" className="button primary" onClick={resumeSavedRound}>
+                  <button type="button" className="button primary" onClick={() => resumeSavedRound()}>
                     Resume round (Q{savedHere.index + 1} of {savedHere.questions.length})
                   </button>
                 ) : null}
@@ -1302,7 +1483,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                     }
                   }}
                   reveal={locationReveal}
-                  ariaLabel={`Map of ${scopeLabel(selectedScope)}. Tap to place your pin; arrow keys move it, plus and minus zoom.`}
+                  ariaLabel={`Map of ${scopeLabel(selectedScope)}.`}
                   helpText={
                     submittedResult
                       ? undefined
@@ -1627,7 +1808,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                 )}
                 {summary.results.some((item) => item.finalScore < STRONG_SCORE) ? (
                   <button type="button" className="button secondary" onClick={retryMisses}>
-                    Practise {summary.results.filter((item) => item.finalScore < STRONG_SCORE).length} misses (unscored)
+                    Practise {missCount(summary.results)} {missCount(summary.results) === 1 ? 'miss' : 'misses'} (unscored)
                   </button>
                 ) : null}
                 <button type="button" className="button secondary" onClick={() => switchScope(otherScope(selectedScope))}>

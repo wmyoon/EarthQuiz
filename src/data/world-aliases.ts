@@ -36,7 +36,11 @@ export const WORLD_ALIASES: Record<string, AliasEntry> = {
   ZAF: { capitals: ['Cape Town', 'Bloemfontein'] },
   BEN: { capitals: ['Cotonou'] },
   VNM: { capitals: ['Ha Noi'] },
-  SWZ: { names: ['Swaziland'] },
+  SWZ: { names: ['Swaziland'], capitals: ['Lobamba'] }, // royal and legislative capital
+  LKA: { capitals: ['Sri Jayawardenepura Kotte', 'Kotte'] }, // official legislative capital
+  MYS: { capitals: ['Putrajaya'] }, // federal administrative capital
+  // WM decision (Gate 1): accept both, since the status of Jerusalem is contested.
+  ISR: { capitals: ['Tel Aviv', 'Tel Aviv-Yafo', 'Tel Aviv-Jaffa'] },
   MKD: { names: ['Macedonia'] },
   TUR: { names: ['Türkiye', 'Turkiye'] },
   CZE: { names: ['Czechia'] },

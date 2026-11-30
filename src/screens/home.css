@@ -138,10 +138,12 @@
 }
 .scoring summary {
   cursor: pointer;
-  min-height: var(--tap-min);
-  display: flex;
-  align-items: center;
   color: var(--color-link);
+}
+.rules-line {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-sm);
+  color: var(--color-ink-soft);
 }
 
 .progress-strip {

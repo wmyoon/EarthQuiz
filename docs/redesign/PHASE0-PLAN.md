@@ -50,6 +50,11 @@ Companion file: [identity-mockups.html](identity-mockups.html) (open in a browse
 | D8 (default) | Dev-only test tools: `@playwright/test` and `@axe-core/playwright` as devDependencies; Lighthouse run through `npx` | Yes; none of them ships to players |
 | D9 ✅ WM installs gh | PR workflow: `gh` isn't installed on this Mac, and pushes need GitHub credentials | Install `gh` and authenticate, or I push branches and you open the PRs |
 
+### Decisions at Gate 1 (WM, 30 Nov 2026)
+
+- **Disputed territory in the base data:** keep the map data's current (Natural Earth de facto) lines: Crimea, the Golan, western Western Sahara, Kashmir, Aksai Chin, Arunachal and Abkhazia stay as drawn. Context land stays never named.
+- **Israel's capital:** accept both Jerusalem and Tel Aviv.
+
 ## 4. Target architecture (four layers)
 
 ```

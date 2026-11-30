@@ -299,6 +299,170 @@ test.describe('learn', () => {
   });
 });
 
+test.describe('gate 1 fixes', () => {
+  test('F2: a started Daily can only be resumed, even from another tab', async ({ page, context }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Play today’s challenge' }).click();
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await answerByKeyboard(page);
+    await next(page);
+    const label = await page.locator('.progress-pill').getAttribute('aria-label');
+
+    const second = await context.newPage();
+    await second.goto('/');
+    await expect(second.getByRole('button', { name: 'Resume today’s challenge' })).toBeVisible();
+    await second.goto(`/#/daily/world/${new Date().toISOString().slice(0, 10)}/play`);
+    await expect(second.locator('.progress-pill')).toHaveAttribute('aria-label', label ?? '');
+    await expect(second.locator('.progress-pill li').first()).toHaveClass(/done/); // the answered question stays answered
+    await second.close();
+  });
+
+  test('F2 (round 2): an answer revealed in one tab is revealed in the other; it cannot be answered again there', async ({ page, context }) => {
+    const today = new Date().toISOString().slice(0, 10);
+    await page.goto(`/#/daily/world/${today}/play`);
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    const second = await context.newPage();
+    await second.goto(`/#/daily/world/${today}/play`);
+    await expect(second.locator('.quiz-card h2').first()).toHaveText(DIMENSIONS);
+    await expect(second.locator('.feedback')).toHaveCount(0);
+
+    await page.bringToFront();
+    await answerByKeyboard(page); // tab A submits question 1: its answer is now revealed
+
+    await second.bringToFront();
+    // Tab B follows (storage event / visibility): the same question, already answered, answer shown.
+    await expect(second.locator('.feedback')).toBeVisible();
+    await expect(second.locator('.progress-pill')).toHaveAttribute('aria-label', 'Question 1 of 5');
+    await second.close();
+  });
+
+  test('N6 (round 3): a hint seen in one tab costs in the other', async ({ page, context }) => {
+    const today = new Date().toISOString().slice(0, 10);
+    await page.goto(`/#/daily/world/${today}/play`);
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    const second = await context.newPage();
+    await second.goto(`/#/daily/world/${today}/play`);
+    await expect(second.locator('.quiz-card h2').first()).toHaveText(DIMENSIONS);
+
+    await page.bringToFront();
+    await page.waitForTimeout(500);
+    await page.getByRole('button', { name: /^Hint/ }).click();
+    await expect(page.getByRole('button', { name: 'Hint shown' })).toBeVisible();
+
+    await second.bringToFront();
+    await expect(second.getByRole('button', { name: 'Hint shown' })).toBeVisible(); // followed tab A
+    await answerByKeyboard(second);
+    await expect(second.locator('.penalty-note')).toContainText('Hint used');
+    await second.close();
+  });
+
+  test('N10 (round 4): Home never shows the map answer of a Daily that can still be finished', async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop', 'clock test, one profile');
+    test.setTimeout(240_000);
+    await page.clock.install({ time: new Date('2026-12-01T23:57:00Z') });
+    await page.goto('/#/daily/world/2026-12-01/play');
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await answerByKeyboard(page);
+    await next(page);
+
+    // After midnight UTC: yesterday's Daily still counts, so its answer must not be on Home.
+    await page.clock.setSystemTime(new Date('2026-12-02T00:05:00Z'));
+    await page.goto('/');
+    await expect(page.locator('.daily-card')).toBeVisible();
+    await page.waitForTimeout(1500); // facts loaded
+    await expect(page.locator('.hero-caption')).toHaveText('');
+
+    // Finish it; now yesterday's answer may be shown.
+    await page.goto('/#/daily/world/2026-12-01/resume');
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    for (let i = 0; i < 4; i += 1) {
+      await answerByKeyboard(page);
+      await next(page);
+    }
+    await expect(page.locator('.share-text')).toBeVisible();
+    await page.goto('/');
+    await expect(page.locator('.hero-caption')).toContainText('Yesterday’s map answer');
+  });
+
+  test('Round 5: a Home tab left open across 00:00 UTC rolls over to the new Daily', async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop', 'clock test, one profile');
+    await page.clock.install({ time: new Date('2026-12-04T23:58:00Z') });
+    await page.goto('/');
+    await expect(page.locator('.daily-card .eyebrow')).toContainText('#4');
+    await page.clock.fastForward('05:00');
+    await expect(page.locator('.daily-card .eyebrow')).toContainText('#5');
+    await page.getByRole('button', { name: 'Play today’s challenge' }).click();
+    await expect(page).toHaveURL(/#\/daily\/world\/2026-12-05/);
+  });
+
+  test('N15 (round 6): after midnight, Home offers to finish yesterday\'s started Daily, and it counts', async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop', 'clock test, one profile');
+    test.setTimeout(240_000);
+    await page.clock.install({ time: new Date('2026-12-01T23:57:00Z') });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Play today’s challenge' }).click();
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await answerByKeyboard(page);
+    await next(page);
+    await page.clock.setSystemTime(new Date('2026-12-02T00:05:00Z'));
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Finish yesterday’s Daily' }).click();
+    await expect(page).toHaveURL(/#\/daily\/world\/2026-12-01/);
+    for (let i = 0; i < 4; i += 1) {
+      await answerByKeyboard(page);
+      await next(page);
+    }
+    await expect(page.locator('.share-text')).toContainText('🔥1');
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: 'Finish yesterday’s Daily' })).toHaveCount(0);
+    await expect(page.locator('.streak-chip')).toContainText('1');
+  });
+
+  test('N14 (round 6): an unstarted Daily screen left open over midnight rolls over to the new Daily', async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop', 'clock test, one profile');
+    await page.clock.install({ time: new Date('2026-12-02T23:59:00Z') });
+    await page.goto('/#/daily/world/2026-12-02');
+    await expect(page.locator('.quiz-card .eyebrow').first()).toContainText('#2');
+    await page.clock.fastForward('03:00');
+    await expect(page).toHaveURL(/#\/daily\/world\/2026-12-03$/);
+    await expect(page.locator('.quiz-card .eyebrow').first()).toContainText('#3');
+    // P2-a / P2-c (round 7): focus lands on the new heading, and Back doesn't return to yesterday's intro.
+    await expect(page.locator('.quiz-card h2').first()).toBeFocused();
+    expect(await page.evaluate(() => history.length)).toBe(2);
+  });
+
+  test('F7 (round 2): Learn China place pages fit a phone (long source links wrap)', async ({ page }, info) => {
+    test.skip(info.project.name !== 'phone', 'phone layout');
+    await page.goto('/#/learn/china/CN-GD');
+    await expect(page.getByRole('heading', { level: 2, name: /Guangdong/ })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    const overflow = await page.locator('.place-detail').evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+
+  test('F7: no sideways scrolling on a phone during a round or on the summary', async ({ page }, info) => {
+    test.skip(info.project.name !== 'phone', 'phone layout');
+    await page.goto('/#/classic/china/play');
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    for (let i = 0; i < 6; i += 1) {
+      await answerByKeyboard(page);
+      const width = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(width, `question ${i + 1} scrolls sideways`).toBeLessThanOrEqual(0);
+      await next(page);
+    }
+    await expect(page.getByRole('heading', { name: /\/ 30,000/ })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  });
+
+  test('F10: the Home link on every mode screen is a 44 px target', async ({ page }) => {
+    for (const hash of ['#/classic/world', '#/pinpoint/world/easy/all', '#/learn/world']) {
+      await page.goto(`/${hash}`);
+      const box = await page.locator('a.home-link').first().boundingBox();
+      expect(box?.height ?? 0, hash).toBeGreaterThanOrEqual(44);
+    }
+  });
+});
+
 test.describe('fallback', () => {
   test('@fallback with WebGL off, the location question uses the flat map with the same flow', async ({ page }, info) => {
     test.skip(info.project.name !== 'no-webgl', 'runs on the no-WebGL profile');

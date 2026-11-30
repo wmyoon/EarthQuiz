@@ -1015,7 +1015,9 @@ input[type='text']:focus, select:focus {
 .badge {
   display: inline-block;
   justify-self: start;
-  background: var(--medium);
+  /* Band colour pair from the tokens, so the text always meets 4.5:1 (Gate 1, F9: was 3.19:1). */
+  background: var(--color-band-good);
+  color: var(--color-band-good-ink);
   border: var(--line-w) solid var(--color-line);
   padding: 0.2rem 0.6rem;
   font-weight: 700;
@@ -1127,7 +1129,9 @@ input[type='text']:focus, select:focus {
   .mode-button:last-child { border-right: none; }
   .quiz-head { flex-direction: column; align-items: flex-start; }
   .actions-row { flex-direction: column; align-items: stretch; }
-  .in-round .hero { display: flex; justify-content: space-between; align-items: center; }
+  /* Title and score wrap instead of pushing the page sideways (Gate 1, F7). */
+  .in-round .hero { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem; }
+  .in-round .hero > * { min-width: 0; }
   .in-round .hero-stats-round { grid-template-columns: repeat(2, auto); }
   .in-round .hero-stats-round div { border-bottom: none; border-right: var(--line-w) solid var(--color-line); }
   .in-round .hero-stats-round div:last-child { border-right: none; }
@@ -1396,6 +1400,8 @@ input[type='text']:focus, select:focus {
 }
 .neighbours .text-button {
   min-height: var(--tap-min);
+  min-width: var(--tap-min);
+  justify-content: center;
   color: var(--color-link);
 }
 .fact-lines {
@@ -1404,6 +1410,8 @@ input[type='text']:focus, select:focus {
 }
 .fact-lines .source {
   display: block;
+  /* Long source URLs wrap instead of widening the page on phones (Gate 1, F7). */
+  overflow-wrap: anywhere;
   color: var(--color-ink-soft);
   font-size: var(--text-xs);
 }
@@ -1462,4 +1470,27 @@ input[type='text']:focus, select:focus {
   margin: 0;
   font-size: var(--text-sm);
   color: var(--color-ink-soft);
+}
+
+/* --- Gate 1 fixes ---------------------------------------------------------------------------------- */
+/* Nothing in a screen may widen it past the viewport (F7). */
+.app-shell > *,
+.layout-grid > * {
+  min-width: 0;
+}
+/* 44 px touch targets for text-style controls, links and disclosures (brief; F10). */
+.text-button,
+.home-link {
+  min-height: var(--tap-min);
+  display: inline-flex;
+  align-items: center;
+}
+/* Summaries stay list items (keeps the disclosure triangle) and reach 44 px with padding. */
+details > summary {
+  display: list-item;
+  padding-block: 0.8rem;
+}
+.eyebrow .home-link {
+  min-height: var(--tap-min);
+  padding-right: var(--space-2);
 }

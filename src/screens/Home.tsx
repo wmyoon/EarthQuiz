@@ -8,7 +8,7 @@ import { BAND_GLYPH, BAND_LABEL, HINT_COST, ROUND_MAX, scoreBand, STRONG_SCORE }
 import { dailyLabel } from '../engine/share';
 import { lightUnitsFromFacts } from '../lib/registry';
 import { formatNumber, shortEnglishName } from '../lib/strings';
-import { loadDaily, loadDayStreak, loadFreezes, loadLevel, loadProgress } from '../store/progress';
+import { loadDaily, loadDailyProgress, loadDayStreak, loadFreezes, loadLevel, loadProgress, pendingYesterdayDaily } from '../store/progress';
 import { LevelProgress } from '../ui/LevelProgress';
 import { readSavedRound } from '../store/round';
 import { GeoScope } from '../types';
@@ -34,19 +34,50 @@ const Logo = () => (
 type HomeProps = { scope: GeoScope; onNavigate: (route: Route) => void; focusOnMount?: boolean };
 
 export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => {
-  const progress = useMemo(() => loadProgress(scope), [scope]);
-  const saved = useMemo(() => readSavedRound(), []);
-  const today = useMemo(() => utcDay(), []);
+  // Bumped when another tab changes progress or this tab becomes visible, so Home never goes stale (N11).
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const bump = (): void => setTick((value) => value + 1);
+    const onStorage = (event: StorageEvent): void => {
+      if (event.key === null || event.key.startsWith('geofusion')) bump();
+    };
+    const onVisible = (): void => {
+      if (document.visibilityState === 'visible') bump();
+    };
+    window.addEventListener('storage', onStorage);
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', bump);
+    window.addEventListener('pageshow', bump);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', bump);
+      window.removeEventListener('pageshow', bump);
+    };
+  }, []);
+  // Roll over to the new Daily at 00:00 UTC even if nothing else happens (Gate 1, round 5).
+  useEffect(() => {
+    const id = window.setTimeout(() => setTick((value) => value + 1), msUntilNextDaily() + 1000);
+    return () => window.clearTimeout(id);
+  }, [tick]);
+  const progress = useMemo(() => loadProgress(scope), [scope, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const saved = useMemo(() => readSavedRound(), [tick]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const today = useMemo(() => utcDay(), [tick]);
   const dailyNo = dailyNumber(today);
-  const dailyDone = useMemo(() => loadDaily(scope, today), [scope, today]);
+  const dailyDone = useMemo(() => loadDaily(scope, today), [scope, today, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const inScope = saved && saved.scope === scope && saved.index < saved.questions.length ? saved : null;
   const resumable = inScope && (inScope.mode ?? 'classic') === 'classic' ? inScope : null;
-  const dailyInProgress = inScope && inScope.mode === 'daily' && inScope.day === today ? inScope : null;
-  const streak = useMemo(() => loadDayStreak(today), [today]);
-  const freezes = useMemo(() => loadFreezes(today), [today]);
-  const level = useMemo(() => loadLevel(), []);
+  // A started Daily is kept in localStorage, so it shows as in progress in every tab (Gate 1, F2).
+  const dailyInProgress = useMemo(() => (dailyDone ? null : loadDailyProgress(scope, today)), [dailyDone, scope, today, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const streak = useMemo(() => loadDayStreak(today), [today, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const freezes = useMemo(() => loadFreezes(today), [today, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const level = useMemo(() => loadLevel(), [tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const [unitCount, setUnitCount] = useState<number | null>(null);
   const [ring, setRing] = useState<HeroRing | null>(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const yesterdayPending = useMemo(() => pendingYesterdayDaily(scope, today) ?? pendingYesterdayDaily(null, today), [scope, today, tick]);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
 
   useEffect(() => {
@@ -56,16 +87,20 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
       .then((facts) => {
         if (!alive) return;
         setUnitCount(facts.units.length);
-        // Ring yesterday's location answer (never today's: that would give the Daily away).
+        // Ring yesterday's location answer, but only once the player has finished yesterday's Daily in this
+        // scope. Never today's, and never one that can still be played: a Daily started before midnight
+        // still counts after it, and past Dailies still earn XP (Gate 1, N10).
         const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
-        const location = buildDailyQuestions(scope, lightUnitsFromFacts(facts), yesterday).find((q) => q.dimension === 'location');
+        const location = loadDaily(scope, yesterday)
+          ? buildDailyQuestions(scope, lightUnitsFromFacts(facts), yesterday).find((q) => q.dimension === 'location')
+          : undefined;
         setRing(location ? { point: location.unit.labelPoint, label: shortEnglishName(location.unit.name) } : null);
       })
       .catch(() => undefined);
     return () => {
       alive = false;
     };
-  }, [scope]);
+  }, [scope, tick]);
 
   useEffect(() => {
     if (focusOnMount) headingRef.current?.focus({ preventScroll: true });
@@ -132,6 +167,28 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
         ) : null}
       </p>
 
+      {yesterdayPending?.day ? (
+        <section className="card play-card yesterday-card" aria-labelledby="yesterday-heading">
+          <p className="eyebrow">Still counts for your streak</p>
+          <h2 id="yesterday-heading">
+            Finish yesterday’s {yesterdayPending.scope === scope ? '' : yesterdayPending.scope === 'world' ? 'World ' : 'China '}Daily
+          </h2>
+          <p className="meta">
+            You started it before midnight UTC: question {Math.min(yesterdayPending.index + 1, yesterdayPending.questions.length)} of{' '}
+            {yesterdayPending.questions.length}. Finish it today and it keeps your streak going.
+          </p>
+          <div className="play-actions">
+            <button
+              type="button"
+              className="button primary"
+              onClick={() => onNavigate({ name: 'daily', scope: yesterdayPending.scope, day: yesterdayPending.day!, start: 'resume' })}
+            >
+              Finish yesterday’s Daily
+            </button>
+          </div>
+        </section>
+      ) : null}
+
       <section className="card play-card daily-card" aria-labelledby="daily-heading">
         <p className="eyebrow">
           Daily challenge · {scope === 'world' ? 'World' : 'China'} {dailyLabel(dailyNo, today)}
@@ -167,11 +224,23 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
               <button
                 type="button"
                 className="button primary"
-                onClick={() => onNavigate({ name: 'daily', scope, day: today, start: dailyInProgress ? 'resume' : 'new' })}
+                onClick={() => {
+                  // The day when tapped, not when Home was drawn (a tab left open past 00:00 UTC).
+                  const now = utcDay();
+                  if (now !== today) {
+                    setTick((value) => value + 1);
+                    return;
+                  }
+                  onNavigate({ name: 'daily', scope, day: now, start: dailyInProgress ? 'resume' : 'new' });
+                }}
               >
                 {dailyInProgress ? 'Resume today’s challenge' : 'Play today’s challenge'}
               </button>
             </div>
+            <p className="rules-line">
+              Scoring: up to {formatNumber(ROUND_MAX)} a question. Exact names score full marks; map pins score by distance
+              from the border; estimates score full marks within ×1.1. A hint costs {formatNumber(HINT_COST)}.
+            </p>
           </>
         )}
       </section>
@@ -215,6 +284,10 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
             </div>
           </>
         )}
+        <p className="rules-line">
+          Scoring: up to {formatNumber(ROUND_MAX)} a question. Exact names score full marks; map pins score by distance from
+          the border; estimates score full marks within ×1.1. A hint costs {formatNumber(HINT_COST)}.
+        </p>
         <details className="scoring">
           <summary>How scoring works</summary>
           <p>
