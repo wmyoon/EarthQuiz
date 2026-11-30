@@ -7,6 +7,7 @@ const PIN_SHOTS = 'docs/screenshots/phase1-4c';
 const LEARN_SHOTS = 'docs/screenshots/phase1-4d';
 const REVIEW_SHOTS = 'docs/screenshots/phase2-2a';
 const SIL_SHOTS = 'docs/screenshots/phase2-2b';
+const BIG_SHOTS = 'docs/screenshots/phase2-2c';
 const DIMENSIONS = /^(Outline|Location|Capital|Population|Area|Chinese Name)$/;
 
 /** Fails on any WCAG 2.2 A/AA rule violation. */
@@ -377,6 +378,32 @@ test.describe('silhouette', () => {
     await expect(page.getByRole('progressbar', { name: /Progress to level/ })).toBeVisible();
     await expectNoAxeViolations(page, 'silhouette summary');
     await page.screenshot({ path: `${SIL_SHOTS}/${info.project.name}-silhouette-summary.png`, fullPage: true });
+  });
+});
+
+test.describe('bigger or smaller', () => {
+  test('keyboard chain until the first wrong answer; values and true scale only after choosing', async ({ page }, info) => {
+    test.setTimeout(180_000);
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Play Bigger or Smaller' }).click();
+    await expect(page.getByRole('heading', { name: /Which has more people\?|Which is larger\?/ })).toBeVisible();
+    await expect(page.locator('.pair-value')).toHaveCount(0); // no figures before choosing
+    await expectNoAxeViolations(page, 'bigger question');
+    await page.screenshot({ path: `${BIG_SHOTS}/${info.project.name}-bigger-question.png`, fullPage: true });
+    for (let i = 0; i < 60; i += 1) {
+      await page.waitForTimeout(450);
+      await page.keyboard.press('1');
+      await expect(page.locator('.pair-value')).toHaveCount(2);
+      if (i === 0) await page.screenshot({ path: `${BIG_SHOTS}/${info.project.name}-bigger-reveal.png`, fullPage: true });
+      const over = (await page.locator('.feedback.miss').count()) > 0;
+      await page.waitForTimeout(100);
+      await page.keyboard.press('Enter');
+      if (over) break;
+    }
+    await expect(page.getByRole('heading', { name: /Chain of \d+/ })).toBeVisible();
+    await expect(page.getByRole('progressbar', { name: /Progress to level/ })).toBeVisible();
+    await expectNoAxeViolations(page, 'bigger summary');
+    await page.screenshot({ path: `${BIG_SHOTS}/${info.project.name}-bigger-summary.png`, fullPage: true });
   });
 });
 
