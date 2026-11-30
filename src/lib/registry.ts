@@ -1,6 +1,7 @@
 import { sampleChinaRegistry } from '../data/sample-china-registry';
 import { sampleWorldRegistry } from '../data/sample-world-registry';
 import { WORLD_ALIASES } from '../data/world-aliases';
+import { interiorPoint } from './geo';
 import { GeoRegistryBundle, GeoScope, GeoUnitRecord, RegionGeometry } from '../types';
 
 type WorldCountryRaw = {
@@ -98,7 +99,7 @@ export const normalizeWorld = (bundle: WorldBundleRaw): GeoRegistryBundle => {
       capitalPrimary: capital,
       capitalAliases: unique([country.capital, ...(country.capitalAliases ?? []), ...(extra.capitals ?? [])], capital),
       centroid: country.centroid,
-      labelPoint: isFinitePoint(country.labelPoint) ? country.labelPoint : country.centroid,
+      labelPoint: interiorPoint(country.geometry, isFinitePoint(country.labelPoint) ? country.labelPoint : country.centroid),
       population: {
         value: country.population.value,
         refDate: String(country.population.year),
@@ -144,7 +145,7 @@ export const normalizeChina = (bundle: ChinaBundleRaw): GeoRegistryBundle => {
       capitalPrimary: division.capitalPrimary,
       capitalAliases: division.capitalAliases ?? [],
       centroid: division.centroid,
-      labelPoint: division.labelPoint ?? division.centroid,
+      labelPoint: interiorPoint(division.geometry, division.labelPoint ?? division.centroid),
       population: division.population,
       areaKm2: division.areaKm2,
       geometry: division.geometry,
