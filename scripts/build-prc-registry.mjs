@@ -414,7 +414,7 @@ const AREA_KM2_BY_DIVISION = {
   'CN-CQ': 82403,
   'CN-FJ': 123756,
   'CN-GD': 180013,
-  'CN-GS': 457382,
+  'CN-GS': 425800, // State Council boundary survey (42.58万 km²); was 457,382
   'CN-GX': 237818,
   'CN-GZ': 176140,
   'CN-HA': 165467,
@@ -425,10 +425,10 @@ const AREA_KM2_BY_DIVISION = {
   'CN-HL': 472766,
   'CN-HN': 211842,
   'CN-JL': 190282,
-  'CN-JS': 99949,
+  'CN-JS': 107200, // Jiangsu Statistical Yearbook 2024: 10.72万 km²; was 99,949
   'CN-JX': 166939,
   'CN-LN': 147076,
-  'CN-MO': 29,
+  'CN-MO': 33.3, // Macao Yearbook 2025 (DSEC, 2024); was 29
   'CN-NM': 1199372,
   'CN-NX': 66400,
   'CN-QH': 720000,

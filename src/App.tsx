@@ -1,6 +1,7 @@
-import { ReactNode, useEffect, useMemo, useState } from 'react';
+import { FormEvent, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { OutlinePreview } from './components/OutlinePreview';
 import { WorldMapPicker } from './components/WorldMapPicker';
+import { haversineDistanceKm } from './lib/geo';
 import { mulberry32 } from './lib/random';
 import {
   dimensionLabel,
@@ -8,16 +9,17 @@ import {
   evaluateLocationQuestion,
   evaluateOutlineTextQuestion,
   evaluateTextQuestion,
+  HINT_PENALTY_POINTS,
   questionHint,
   questionOrderForScope,
   questionPrompt,
+  unitAtPoint,
 } from './lib/quiz';
-import { loadRegistries } from './lib/registry';
-import { applyRoundToProgress, createEmptyProgress, loadProgress, saveProgress } from './lib/storage';
-import { formatNumber } from './lib/strings';
-import { GeoRegistryBundle, GeoScope, GeoUnitRecord, Point, ProgressState, QuestionResult, QuizDimension } from './types';
-
-type AppPhase = 'loading' | 'intro' | 'quiz' | 'summary' | 'error';
+import { loadRegistry } from './lib/registry';
+import { scoreBand } from './lib/scoring';
+import { applyRoundToProgress, clearProgress, currentStreak, loadProgress, saveProgress } from './lib/storage';
+import { formatNumber, parseHumanNumber, shortChineseName, shortEnglishName } from './lib/strings';
+import { GeoRegistryBundle, GeoScope, GeoUnitRecord, Point, ProgressState, QuestionResult, QuizDimension, UnitProgress } from './types';
 
 type RoundQuestion = {
   dimension: QuizDimension;
@@ -30,11 +32,13 @@ type RoundSummary = {
   questions: RoundQuestion[];
   results: QuestionResult[];
   averageScore: number;
-  unitsUsed: number;
+  isRetry: boolean;
+  isNewBest: boolean;
 };
 
 type ChinaSortMetric = 'area' | 'population';
 type ChinaPanel = 'none' | 'map' | 'capitals' | 'stats';
+type QuizPhase = 'intro' | 'quiz' | 'summary';
 
 type ChinaProvinceRow = {
   rank: number;
@@ -68,67 +72,36 @@ const TopActionButton = ({ label, caption, icon, active, onClick, disabled = fal
     className={active ? 'icon-button active' : 'icon-button'}
     onClick={onClick}
     disabled={disabled}
-    aria-label={label}
+    aria-pressed={active}
     title={label}
   >
     {icon}
-    <span className="icon-button-label" aria-hidden="true">
-      {caption}
-    </span>
-    <span className="sr-only">{label}</span>
+    <span className="icon-button-label">{caption}</span>
   </button>
 );
 
 const MapPanelIcon = () => (
   <svg viewBox="0 0 24 24" aria-hidden="true">
-    <path
-      d="M8 5 3 7v12l5-2 8 2 5-2V5l-5 2-8-2zm0 0v12m8-10v12"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
+    <path d="M8 5 3 7v12l5-2 8 2 5-2V5l-5 2-8-2zm0 0v12m8-10v12" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 );
 
 const CapitalsPanelIcon = () => (
   <svg viewBox="0 0 24 24" aria-hidden="true">
-    <path
-      d="M3 20h18M6 20v-6h12v6M5 14l7-5 7 5M12 9V4m-2 0h4"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
+    <path d="M3 20h18M6 20v-6h12v6M5 14l7-5 7 5M12 9V4m-2 0h4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 );
 
 const StatsPanelIcon = () => (
   <svg viewBox="0 0 24 24" aria-hidden="true">
-    <path
-      d="M4 5h16M4 11h16M4 17h16M4 5v14M10 5v14M16 5v14M20 5v14"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
+    <path d="M4 5h16M4 11h16M4 17h16M4 5v14M10 5v14M16 5v14M20 5v14" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 );
 
-const scoreChipClass = (score: number): string => {
-  if (score >= 80) {
-    return 'score-chip strong';
-  }
+const ROUND_LENGTH_LABEL: Record<GeoScope, string> = { world: 'country', china: 'province' };
+const MIN_ATTEMPTS_FOR_STRONGEST = 3;
 
-  if (score >= 60) {
-    return 'score-chip medium';
-  }
-
-  return 'score-chip weak';
-};
+const scoreChipClass = (score: number): string => `score-chip ${scoreBand(score)}`;
 
 const averageScore = (results: QuestionResult[]): number =>
   results.reduce((sum, item) => sum + item.finalScore, 0) / Math.max(1, results.length);
@@ -137,10 +110,12 @@ const formatPercent = (value: number): string => `${Math.round(value)}%`;
 
 const scopeLabel = (scope: GeoScope): string => (scope === 'world' ? 'World Countries' : 'China Provinces');
 
+const otherScope = (scope: GeoScope): GeoScope => (scope === 'world' ? 'china' : 'world');
+
 const scopeDescription = (scope: GeoScope): string =>
   scope === 'world'
-    ? 'Quiz yourself on world countries across outline, location, capital, population, and area.'
-    : 'Quiz yourself on China provincial-level divisions across outline, location, capital, population, area, and Chinese-name recognition.';
+    ? 'Five quick questions per round: spot the outline, place it on the map, name the capital, and estimate population and area.'
+    : 'Six questions per round on China’s province-level divisions: outline, map, capital, population, area and Chinese name.';
 
 const unitProgressKey = (scope: GeoScope, unitId: string): string => `${scope}:${unitId}`;
 
@@ -153,91 +128,193 @@ const shuffled = <T,>(values: T[], rng: () => number): T[] => {
   return copy;
 };
 
-const buildChoiceOptionIds = (
-  units: GeoUnitRecord[],
-  answer: GeoUnitRecord,
-  rng: () => number,
-): string[] => {
-  const distractors = shuffled(
-    units.filter((unit) => unit.id !== answer.id),
-    rng,
-  ).slice(0, 3);
+/** Distractors are the geographically nearest units, so the choice can't be made by elimination. */
+const buildChoiceOptionIds = (units: GeoUnitRecord[], answer: GeoUnitRecord, rng: () => number): string[] => {
+  const nearest = units
+    .filter((unit) => unit.id !== answer.id)
+    .map((unit) => ({ unit, d: haversineDistanceKm(unit.centroid, answer.centroid) }))
+    .sort((a, b) => a.d - b.d)
+    .slice(0, 5);
+  const distractors = shuffled(nearest, rng)
+    .slice(0, 3)
+    .map((item) => item.unit);
 
   return shuffled([answer, ...distractors], rng).map((unit) => unit.id);
 };
 
+/**
+ * Familiarity weight: micro-states still appear, but far less often than major countries,
+ * so a first round isn't Tuvalu, Nauru and Palau.
+ */
+const unitWeight = (unit: GeoUnitRecord, scope: GeoScope): number => {
+  if (scope !== 'world') {
+    return 1;
+  }
+
+  const logPop = Math.log10(Math.max(1, unit.population.value));
+  return Math.min(4, Math.max(0.35, logPop - 4.6));
+};
+
+/**
+ * Spaced-repetition nudge from the player's history: misses come back more often, unseen units
+ * are slightly favoured, and mastered units rest for a few days before they return at normal odds.
+ */
+const historyWeight = (history: UnitProgress | undefined): number => {
+  if (!history) {
+    return 1.2;
+  }
+  if (history.lastScore < 75) {
+    return 1.8;
+  }
+  const daysSince = (Date.now() - Date.parse(history.lastPlayedAt)) / 86_400_000;
+  return daysSince > 4 ? 1 : 0.4;
+};
+
+const weightedPick = (
+  pool: GeoUnitRecord[],
+  scope: GeoScope,
+  rng: () => number,
+  history: Record<string, UnitProgress>,
+): GeoUnitRecord => {
+  const weights = pool.map((unit) => unitWeight(unit, scope) * historyWeight(history[`${scope}:${unit.id}`]));
+  const total = weights.reduce((sum, w) => sum + w, 0);
+  let r = rng() * total;
+  for (let i = 0; i < pool.length; i += 1) {
+    r -= weights[i];
+    if (r <= 0) {
+      return pool[i];
+    }
+  }
+  return pool[pool.length - 1];
+};
+
 const buildRoundQuestions = (
+  scope: GeoScope,
   units: GeoUnitRecord[],
   dimensions: QuizDimension[],
   seedValue: number,
-  previousUnitId: string | null,
+  avoidUnitIds: Set<string>,
+  history: Record<string, UnitProgress>,
 ): RoundQuestion[] => {
   const rng = mulberry32(seedValue);
   const shuffledDimensions = shuffled([...dimensions], mulberry32(seedValue + 71));
-  const questions: RoundQuestion[] = [];
-  let previousId = previousUnitId;
+  const used = new Set<string>();
 
-  shuffledDimensions.forEach((dimension) => {
-    const unitPoolBase =
+  return shuffledDimensions.map((dimension) => {
+    const base =
       dimension === 'chineseName'
         ? units.filter((candidate) => Boolean(candidate.nameLocal && candidate.nameLocal.trim()))
-        : units;
-    const unitPool = unitPoolBase.length > 0 ? unitPoolBase : units;
-
-    let unit = unitPool[Math.floor(rng() * unitPool.length)];
-
-    if (unitPool.length > 1) {
-      let guard = 0;
-      while (unit.id === previousId && guard < 50) {
-        unit = unitPool[Math.floor(rng() * unitPool.length)];
-        guard += 1;
-      }
-    }
+        : dimension === 'capital'
+          ? units.filter((candidate) => !capitalIsInName(candidate))
+          : units;
+    const pool = base.length > 0 ? base : units;
+    // Every question in a round uses a different unit, and avoids the previous round's units where possible.
+    const fresh = pool.filter((unit) => !used.has(unit.id) && !avoidUnitIds.has(unit.id));
+    const candidates = fresh.length > 0 ? fresh : pool.filter((unit) => !used.has(unit.id));
+    const unit = weightedPick(candidates.length > 0 ? candidates : pool, scope, rng, history);
+    used.add(unit.id);
 
     const question: RoundQuestion = { dimension, unit };
     if (dimension === 'chineseName') {
-      question.choiceOptionIds = buildChoiceOptionIds(unitPool, unit, rng);
+      question.choiceOptionIds = buildChoiceOptionIds(pool, unit, rng);
     }
-
-    questions.push(question);
-    previousId = unit.id;
+    return question;
   });
-
-  return questions;
 };
 
-const topDimension = (progress: ProgressState): { dimension: QuizDimension; avg: number } | null => {
-  const entries = (Object.entries(progress.dimensions) as Array<[QuizDimension, ProgressState['dimensions'][QuizDimension]]>)
-    .filter(([, value]) => value.attempts > 0)
-    .map(([dimension, value]) => ({
-      dimension,
-      avg: value.totalScore / value.attempts,
-    }));
+/** "What is the capital of Tianjin?" answers itself (city-states, municipalities, SARs). */
+const capitalIsInName = (unit: GeoUnitRecord): boolean =>
+  shortEnglishName(unit.name).toLowerCase().includes(unit.capitalPrimary.toLowerCase()) ||
+  unit.capitalPrimary.toLowerCase().includes(shortEnglishName(unit.name).toLowerCase());
 
-  if (entries.length === 0) {
+const answerFieldLabel = (dimension: QuizDimension, scope: GeoScope): string => {
+  if (dimension === 'outline') {
+    return scope === 'world' ? 'Country name' : 'Province name';
+  }
+  if (dimension === 'capital') {
+    return 'Capital city';
+  }
+  if (dimension === 'population') {
+    return 'Population';
+  }
+  return 'Area in km²';
+};
+
+const answerPlaceholder = (dimension: QuizDimension): string => {
+  if (dimension === 'population') {
+    return 'e.g. 45m, 8.2 million, 1.4b';
+  }
+  if (dimension === 'area') {
+    return 'e.g. 650k, 1.2m, 30000';
+  }
+  return 'Start typing…';
+};
+
+const chinaMapLabel = (unit: GeoUnitRecord): string =>
+  unit.nameLocal ? `${shortChineseName(unit.nameLocal)} ${shortEnglishName(unit.name)}` : shortEnglishName(unit.name);
+
+const scrollBehavior = (): ScrollBehavior =>
+  window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+
+const BAND_GLYPH = { strong: '✓', medium: '~', weak: '✗' } as const;
+
+type SavedRound = {
+  scope: GeoScope;
+  questions: Array<{ dimension: QuizDimension; unitId: string; choiceOptionIds?: string[] }>;
+  index: number;
+  results: QuestionResult[];
+  isRetry: boolean;
+  /** The current question's submitted result, so reloading after seeing the answer can't re-answer it. */
+  submitted?: QuestionResult | null;
+  hintUsed?: boolean;
+};
+
+const ROUND_SESSION_KEY = 'geo-fusion-round-in-progress';
+
+/** The round in progress survives a refresh (per tab) so an accidental reload doesn't lose it. */
+const readSavedRound = (): SavedRound | null => {
+  try {
+    const raw = sessionStorage.getItem(ROUND_SESSION_KEY);
+    const parsed = raw ? (JSON.parse(raw) as SavedRound) : null;
+    return parsed && Array.isArray(parsed.questions) && Array.isArray(parsed.results) ? parsed : null;
+  } catch {
     return null;
   }
-
-  entries.sort((a, b) => b.avg - a.avg);
-  return entries[0];
 };
 
+const writeSavedRound = (round: SavedRound | null): void => {
+  try {
+    if (round) {
+      sessionStorage.setItem(ROUND_SESSION_KEY, JSON.stringify(round));
+    } else {
+      sessionStorage.removeItem(ROUND_SESSION_KEY);
+    }
+  } catch {
+    // storage unavailable: resume just isn't offered
+  }
+};
+
+const loadAllProgress = (): Record<GeoScope, ProgressState> => ({
+  world: loadProgress('world'),
+  china: loadProgress('china'),
+});
+
 const App = () => {
-  const [phase, setPhase] = useState<AppPhase>('loading');
-  const [registries, setRegistries] = useState<Record<GeoScope, GeoRegistryBundle> | null>(null);
-  const [selectedScope, setSelectedScope] = useState<GeoScope>('world');
-  const [errorMessage, setErrorMessage] = useState('');
-  const [progress, setProgress] = useState<ProgressState>(() =>
-    typeof window !== 'undefined' ? loadProgress() : createEmptyProgress(),
-  );
+  const [registries, setRegistries] = useState<Partial<Record<GeoScope, GeoRegistryBundle>>>({});
+  const [loadError, setLoadError] = useState<Partial<Record<GeoScope, boolean>>>({});
+  // Open on the scope of an interrupted round (if any) so the Resume button is right there.
+  const [selectedScope, setSelectedScope] = useState<GeoScope>(() => readSavedRound()?.scope ?? 'world');
+  const [progressByScope, setProgressByScope] = useState<Record<GeoScope, ProgressState>>(loadAllProgress);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [savedRound, setSavedRound] = useState<SavedRound | null>(readSavedRound);
 
   const [seed] = useState<number>(() => Date.now() % 2_147_483_647);
   const [roundCount, setRoundCount] = useState(0);
-  const [lastQuestionUnitByScope, setLastQuestionUnitByScope] = useState<Record<GeoScope, string | null>>({
-    world: null,
-    china: null,
-  });
+  const [lastRoundUnitIds, setLastRoundUnitIds] = useState<Record<GeoScope, string[]>>({ world: [], china: [] });
 
+  const [phase, setPhase] = useState<QuizPhase>('intro');
+  const [isRetryRound, setIsRetryRound] = useState(false);
+  const [confirmQuit, setConfirmQuit] = useState(false);
   const [roundQuestions, setRoundQuestions] = useState<RoundQuestion[]>([]);
   const [questionIndex, setQuestionIndex] = useState(0);
   const [results, setResults] = useState<QuestionResult[]>([]);
@@ -245,7 +322,6 @@ const App = () => {
   const [textGuess, setTextGuess] = useState('');
   const [choiceGuessId, setChoiceGuessId] = useState<string | null>(null);
   const [locationGuess, setLocationGuess] = useState<Point | null>(null);
-  const [hintVisible, setHintVisible] = useState(false);
   const [hintUsed, setHintUsed] = useState(false);
   const [submittedResult, setSubmittedResult] = useState<QuestionResult | null>(null);
   const [inputError, setInputError] = useState('');
@@ -254,25 +330,55 @@ const App = () => {
   const [activeChinaPanel, setActiveChinaPanel] = useState<ChinaPanel>('none');
   const [chinaSortMetric, setChinaSortMetric] = useState<ChinaSortMetric>('area');
 
-  useEffect(() => {
-    const run = async (): Promise<void> => {
-      try {
-        const loaded = await loadRegistries();
-        setRegistries(loaded);
-        setPhase('intro');
-      } catch {
-        setErrorMessage('Could not load geography registries.');
-        setPhase('error');
+  const answerInputRef = useRef<HTMLInputElement | null>(null);
+  // Time of the last submit: a double click / double tap / held Enter must not skip the feedback.
+  const submittedAtRef = useRef(0);
+  // Time the current question appeared: the second tap of a fast double tap on "Next"
+  // must not land on whatever control now sits under the finger.
+  const questionShownAtRef = useRef(0);
+  const formRef = useRef<HTMLFormElement | null>(null);
+  const nextButtonRef = useRef<HTMLButtonElement | null>(null);
+  const quizCardRef = useRef<HTMLElement | null>(null);
+  const summaryHeadingRef = useRef<HTMLHeadingElement | null>(null);
+
+  // Load only the scope being played; the other one loads the first time it's selected.
+  const inFlight = useRef(new Set<GeoScope>());
+  const ensureRegistry = useCallback(
+    (scope: GeoScope) => {
+      if (registries[scope] || inFlight.current.has(scope)) {
+        return;
       }
-    };
+      inFlight.current.add(scope);
+      setLoadError((previous) => ({ ...previous, [scope]: false }));
+      loadRegistry(scope)
+        .then((bundle) => setRegistries((previous) => ({ ...previous, [scope]: bundle })))
+        .catch(() => setLoadError((previous) => ({ ...previous, [scope]: true })))
+        .finally(() => inFlight.current.delete(scope));
+    },
+    [registries],
+  );
 
-    void run();
-  }, []);
+  useEffect(() => {
+    ensureRegistry(selectedScope);
+  }, [ensureRegistry, selectedScope]);
 
-  const activeRegistry = registries?.[selectedScope] ?? null;
-  const chinaRegistry = registries?.china ?? null;
+  // Once the chosen scope is ready, quietly fetch the other one so switching later is instant.
+  useEffect(() => {
+    if (registries[selectedScope]) {
+      const other = otherScope(selectedScope);
+      const id = window.setTimeout(() => ensureRegistry(other), 1500);
+      return () => window.clearTimeout(id);
+    }
+    return undefined;
+  }, [registries, selectedScope, ensureRegistry]);
+
+  const activeRegistry = registries[selectedScope] ?? null;
+  const chinaRegistry = registries.china ?? null;
+  const progress = progressByScope[selectedScope];
+  const inRound = phase === 'quiz';
+
   const questionOrder = useMemo<QuizDimension[]>(
-    () => (activeRegistry ? questionOrderForScope(selectedScope, activeRegistry.units) : questionOrderForScope(selectedScope, [])),
+    () => questionOrderForScope(selectedScope, activeRegistry?.units ?? []),
     [activeRegistry, selectedScope],
   );
 
@@ -289,57 +395,45 @@ const App = () => {
       population: unit.population.value,
     }));
 
-    rows.sort((left, right) => {
-      if (chinaSortMetric === 'area') {
-        return right.areaKm2 - left.areaKm2 || right.population - left.population;
-      }
+    rows.sort((left, right) =>
+      chinaSortMetric === 'area'
+        ? right.areaKm2 - left.areaKm2 || right.population - left.population
+        : right.population - left.population || right.areaKm2 - left.areaKm2,
+    );
 
-      return right.population - left.population || right.areaKm2 - left.areaKm2;
-    });
-
-    return rows.map((row, index) => ({
-      rank: index + 1,
-      ...row,
-    }));
+    return rows.map((row, index) => ({ rank: index + 1, ...row }));
   }, [chinaRegistry, chinaSortMetric]);
 
-  const chinaAreaRefs = useMemo(() => {
-    if (!chinaRegistry) {
-      return '';
-    }
+  const chinaAreaRefs = useMemo(
+    () => (chinaRegistry ? [...new Set(chinaRegistry.units.map((unit) => unit.areaKm2.refDate))].sort().join(', ') : ''),
+    [chinaRegistry],
+  );
 
-    return [...new Set(chinaRegistry.units.map((unit) => unit.areaKm2.refDate))].sort().join(', ');
-  }, [chinaRegistry]);
+  const chinaPopulationRefs = useMemo(
+    () => (chinaRegistry ? [...new Set(chinaRegistry.units.map((unit) => unit.population.refDate))].sort().join(', ') : ''),
+    [chinaRegistry],
+  );
 
-  const chinaPopulationRefs = useMemo(() => {
-    if (!chinaRegistry) {
-      return '';
-    }
-
-    return [...new Set(chinaRegistry.units.map((unit) => unit.population.refDate))].sort().join(', ');
-  }, [chinaRegistry]);
-
-  const chinaCapitalRows = useMemo<ChinaCapitalRow[]>(() => {
-    if (!chinaRegistry) {
-      return [];
-    }
-
-    return [...chinaRegistry.units]
-      .sort((left, right) => left.name.localeCompare(right.name))
-      .map((unit) => ({
-        id: unit.id,
-        name: unit.name,
-        nameLocal: unit.nameLocal,
-        capitalPrimary: unit.capitalPrimary,
-        capitalAliases: unit.capitalAliases,
-      }));
-  }, [chinaRegistry]);
+  const chinaCapitalRows = useMemo<ChinaCapitalRow[]>(
+    () =>
+      chinaRegistry
+        ? [...chinaRegistry.units]
+            .sort((left, right) => left.name.localeCompare(right.name))
+            .map((unit) => ({
+              id: unit.id,
+              name: unit.name,
+              nameLocal: unit.nameLocal,
+              capitalPrimary: unit.capitalPrimary,
+              capitalAliases: unit.capitalAliases,
+            }))
+        : [],
+    [chinaRegistry],
+  );
 
   const resetQuestionState = (): void => {
     setTextGuess('');
     setChoiceGuessId(null);
     setLocationGuess(null);
-    setHintVisible(false);
     setHintUsed(false);
     setSubmittedResult(null);
     setInputError('');
@@ -351,12 +445,32 @@ const App = () => {
     setResults([]);
     setSummary(null);
     resetQuestionState();
+    setIsRetryRound(false);
+    setConfirmQuit(false);
+    writeSavedRound(null);
     setPhase('intro');
   };
 
   const switchScope = (scope: GeoScope): void => {
+    if (scope === selectedScope) {
+      return;
+    }
     setSelectedScope(scope);
+    setActiveChinaPanel('none');
+    setConfirmReset(false);
     resetToIntro();
+  };
+
+  const beginRound = (questions: RoundQuestion[], retry = false): void => {
+    setIsRetryRound(retry);
+    setConfirmQuit(false);
+    setRoundQuestions(questions);
+    setQuestionIndex(0);
+    setResults([]);
+    setSummary(null);
+    resetQuestionState();
+    setActiveChinaPanel('none');
+    setPhase('quiz');
   };
 
   const startRound = (): void => {
@@ -364,24 +478,36 @@ const App = () => {
       return;
     }
 
-    const generated = buildRoundQuestions(
-      activeRegistry.units,
-      questionOrder,
-      seed + roundCount * 7919 + 17,
-      lastQuestionUnitByScope[selectedScope],
+    beginRound(
+      buildRoundQuestions(
+        selectedScope,
+        activeRegistry.units,
+        questionOrder,
+        seed + roundCount * 7919 + 17,
+        new Set(lastRoundUnitIds[selectedScope]),
+        progress.units,
+      ),
     );
-
-    setRoundQuestions(generated);
-    setQuestionIndex(0);
-    setResults([]);
-    setSummary(null);
-    resetQuestionState();
-    setPhase('quiz');
   };
 
-  const currentQuestion = roundQuestions[questionIndex] ?? null;
-  const currentDimension = currentQuestion?.dimension ?? questionOrder[0] ?? 'outline';
+  const retryMisses = (): void => {
+    if (!summary) {
+      return;
+    }
+    // Practice pass: reshuffled order and options; it isn't recorded in stats (the answers were just shown).
+    const rng = mulberry32(seed + roundCount * 104729 + 3);
+    const misses = summary.questions
+      .filter((_, index) => (summary.results[index]?.finalScore ?? 0) < 75)
+      .map((question) => (question.choiceOptionIds ? { ...question, choiceOptionIds: shuffled(question.choiceOptionIds, rng) } : question));
+    if (misses.length > 0) {
+      beginRound(shuffled(misses, rng), true);
+    }
+  };
+
+  const currentQuestion = inRound ? roundQuestions[questionIndex] ?? null : null;
+  const currentDimension = currentQuestion?.dimension ?? null;
   const activeUnit = currentQuestion?.unit ?? null;
+
   const choiceOptions = useMemo<GeoUnitRecord[]>(() => {
     if (!activeRegistry || !currentQuestion?.choiceOptionIds) {
       return [];
@@ -393,36 +519,100 @@ const App = () => {
       .filter((unit): unit is GeoUnitRecord => Boolean(unit));
   }, [activeRegistry, currentQuestion]);
 
-  const submitAnswer = (): void => {
-    if (!activeUnit || submittedResult) {
+  // Screen-reader-only description of where the pin is (sighted players read the map itself).
+  const pinDescription = useMemo(
+    () =>
+      locationGuess && !submittedResult && activeRegistry
+        ? `Pin is in ${unitAtPoint(locationGuess, activeRegistry.units)?.name ?? 'open water'}. Press Enter to submit.`
+        : undefined,
+    [locationGuess, submittedResult, activeRegistry],
+  );
+
+  const contextGeometries = useMemo(
+    () => activeRegistry?.contextLand?.map((land) => land.geometry),
+    [activeRegistry],
+  );
+
+  const isNumericQuestion = currentDimension === 'population' || currentDimension === 'area';
+  const parsedRaw = isNumericQuestion && textGuess.trim() ? parseHumanNumber(textGuess) : null;
+  const parsedPreview = parsedRaw !== null && parsedRaw > 0 ? parsedRaw : null;
+
+  // Keyboard flow: focus the answer on each new question, then "Next" once feedback shows,
+  // so a desktop player can type → Enter → Enter. On phones, bring the question card into view.
+  useEffect(() => {
+    if (!inRound) {
+      return;
+    }
+
+    if (submittedResult) {
+      nextButtonRef.current?.focus({ preventScroll: true });
+      // Feedback sits above Next; make sure both are visible (they can land below the fold).
+      nextButtonRef.current?.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() });
+      return;
+    }
+
+    const card = quizCardRef.current;
+    if (card && card.getBoundingClientRect().top < 0) {
+      card.scrollIntoView({ block: 'start', behavior: scrollBehavior() });
+    }
+    if (answerInputRef.current) {
+      answerInputRef.current.focus({ preventScroll: true });
+    } else {
+      // Map / multiple-choice: move focus off the stale button onto the question itself
+      // (the option group, not an option, so Enter submits rather than re-picking option 1).
+      // Skip the map on touch screens, where a focus ring only looks like an error state.
+      const coarse = window.matchMedia?.('(pointer: coarse)').matches;
+      const target = card?.querySelector<HTMLElement>(coarse ? '.dimension-picker' : '.world-map, .dimension-picker');
+      target?.focus({ preventScroll: true });
+    }
+  }, [inRound, questionIndex, submittedResult]);
+
+  const isGhostTap = (): boolean => performance.now() - questionShownAtRef.current < 350;
+
+  const submitAnswer = (event?: FormEvent): void => {
+    event?.preventDefault();
+    if (!activeUnit || !currentDimension || submittedResult || !activeRegistry) {
+      return;
+    }
+
+    const nativeEvent = event?.nativeEvent as SubmitEvent | undefined;
+    if (nativeEvent?.submitter && isGhostTap()) {
       return;
     }
 
     let next: QuestionResult | null = null;
+    let emptyMessage = 'Type an answer first.';
 
     if (currentDimension === 'outline') {
-      next = evaluateOutlineTextQuestion(activeUnit, textGuess, hintUsed);
-    }
-
-    if (currentDimension === 'location') {
-      next = evaluateLocationQuestion(activeUnit, locationGuess, hintUsed);
-    }
-
-    if (currentDimension === 'chineseName') {
+      next = evaluateOutlineTextQuestion(activeUnit, textGuess, hintUsed, activeRegistry.units);
+    } else if (currentDimension === 'location') {
+      next = evaluateLocationQuestion(activeUnit, locationGuess, hintUsed, {
+        scope: selectedScope,
+        units: activeRegistry.units,
+        contextLand: activeRegistry.contextLand,
+      });
+      emptyMessage = 'Tap the map to drop your pin first.';
+    } else if (currentDimension === 'chineseName') {
       const selectedUnit = choiceOptions.find((option) => option.id === choiceGuessId) ?? null;
       next = evaluateChineseNameChoiceQuestion(activeUnit, selectedUnit, hintUsed);
-    }
-
-    if (currentDimension === 'capital' || currentDimension === 'population' || currentDimension === 'area') {
-      next = evaluateTextQuestion(currentDimension, activeUnit, textGuess, hintUsed);
+      emptyMessage = 'Pick one of the options first.';
+    } else {
+      next = evaluateTextQuestion(currentDimension, activeUnit, textGuess, hintUsed, activeRegistry.units);
+      if (isNumericQuestion && textGuess.trim()) {
+        emptyMessage =
+          parsedRaw !== null && parsedRaw <= 0
+            ? 'Must be more than 0.'
+            : 'Couldn’t read that number. Try formats like 45m, 1.2 million or 650000.';
+      }
     }
 
     if (!next) {
-      setInputError('Please enter a valid answer before submitting.');
+      setInputError(emptyMessage);
       return;
     }
 
     setInputError('');
+    submittedAtRef.current = performance.now();
     setSubmittedResult(next);
   };
 
@@ -431,189 +621,252 @@ const App = () => {
       return;
     }
 
+    if (performance.now() - submittedAtRef.current < 450) {
+      return;
+    }
+
     const mergedResults = [...results, submittedResult];
 
     if (questionIndex < roundQuestions.length - 1) {
       setResults(mergedResults);
+      questionShownAtRef.current = performance.now();
       setQuestionIndex((value) => value + 1);
       resetQuestionState();
       return;
     }
 
     const roundAverage = averageScore(mergedResults);
+    setResults(mergedResults);
     setSummary({
       scope: selectedScope,
       questions: roundQuestions,
       results: mergedResults,
       averageScore: roundAverage,
-      unitsUsed: new Set(roundQuestions.map((question) => question.unit.id)).size,
+      isRetry: isRetryRound,
+      isNewBest: !isRetryRound && progress.roundsPlayed > 0 && roundAverage > progress.bestRoundScore,
     });
 
-    const updatedProgress = applyRoundToProgress(
-      progress,
-      roundQuestions.map((question) => unitProgressKey(selectedScope, question.unit.id)),
-      mergedResults,
-    );
-    setProgress(updatedProgress);
-    saveProgress(updatedProgress);
+    if (!isRetryRound) {
+      const updatedProgress = applyRoundToProgress(
+        progress,
+        roundQuestions.map((question) => unitProgressKey(selectedScope, question.unit.id)),
+        mergedResults,
+      );
+      setProgressByScope((previous) => ({ ...previous, [selectedScope]: updatedProgress }));
+      saveProgress(selectedScope, updatedProgress);
+      setLastRoundUnitIds((previous) => ({ ...previous, [selectedScope]: roundQuestions.map((question) => question.unit.id) }));
+    }
 
-    const lastQuestion = roundQuestions[roundQuestions.length - 1];
-    setLastQuestionUnitByScope((previous) => ({
-      ...previous,
-      [selectedScope]: lastQuestion ? lastQuestion.unit.id : null,
-    }));
+    setSubmittedResult(null);
+    writeSavedRound(null);
     setRoundCount((value) => value + 1);
     setPhase('summary');
+    window.requestAnimationFrame(() => {
+      quizCardRef.current?.scrollIntoView({ block: 'start', behavior: scrollBehavior() });
+      summaryHeadingRef.current?.focus({ preventScroll: true });
+    });
   };
 
+  useEffect(() => {
+    if (phase !== 'quiz') {
+      return;
+    }
+    writeSavedRound({
+      scope: selectedScope,
+      questions: roundQuestions.map((q) => ({ dimension: q.dimension, unitId: q.unit.id, choiceOptionIds: q.choiceOptionIds })),
+      index: questionIndex,
+      results,
+      isRetry: isRetryRound,
+      submitted: submittedResult,
+      hintUsed,
+    });
+  }, [phase, selectedScope, roundQuestions, questionIndex, results, isRetryRound, submittedResult, hintUsed]);
+
+  const resumeSavedRound = (): void => {
+    if (!savedRound || !activeRegistry || savedRound.scope !== selectedScope) {
+      return;
+    }
+    const byId = new Map(activeRegistry.units.map((unit) => [unit.id, unit]));
+    const questions = savedRound.questions
+      .map((q): RoundQuestion | null => {
+        const unit = byId.get(q.unitId);
+        return unit ? { dimension: q.dimension, unit, choiceOptionIds: q.choiceOptionIds } : null;
+      })
+      .filter((q): q is RoundQuestion => q !== null);
+    setSavedRound(null);
+    if (questions.length !== savedRound.questions.length) {
+      return;
+    }
+    beginRound(questions, savedRound.isRetry);
+    setQuestionIndex(Math.min(savedRound.index, questions.length - 1));
+    setResults(savedRound.results.slice(0, savedRound.index));
+    // Come back exactly as it was: an answered question stays answered, a used hint stays used.
+    setHintUsed(Boolean(savedRound.hintUsed || savedRound.submitted?.hintUsed));
+    if (savedRound.submitted) {
+      submittedAtRef.current = 0;
+      setSubmittedResult(savedRound.submitted);
+    }
+  };
+
+  // Number keys pick multiple-choice options.
+  useEffect(() => {
+    if (currentDimension !== 'chineseName' || submittedResult) {
+      return undefined;
+    }
+
+    const onKey = (event: KeyboardEvent): void => {
+      const index = Number(event.key) - 1;
+      if (Number.isInteger(index) && index >= 0 && index < choiceOptions.length) {
+        setChoiceGuessId(choiceOptions[index].id);
+        setInputError('');
+        return;
+      }
+      // Enter submits, unless a button has focus (then the button's own click wins).
+      if (event.key === 'Enter' && !(event.target instanceof HTMLButtonElement)) {
+        event.preventDefault();
+        formRef.current?.requestSubmit();
+      }
+    };
+
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [currentDimension, submittedResult, choiceOptions]);
+
+  const scopeDimensions = questionOrder;
+
   const aggregateAverage = useMemo(() => {
-    const total = Object.values(progress.dimensions).reduce((sum, item) => sum + item.totalScore, 0);
-    const attempts = Object.values(progress.dimensions).reduce((sum, item) => sum + item.attempts, 0);
-    return attempts === 0 ? 0 : total / attempts;
-  }, [progress]);
+    const total = scopeDimensions.reduce((sum, dimension) => sum + progress.dimensions[dimension].totalScore, 0);
+    const attempts = scopeDimensions.reduce((sum, dimension) => sum + progress.dimensions[dimension].attempts, 0);
+    return attempts === 0 ? null : total / attempts;
+  }, [progress, scopeDimensions]);
 
-  const dimensionAverages = useMemo(
+  const dimensionAverages = scopeDimensions.map((dimension) => {
+    const stats = progress.dimensions[dimension];
+    return {
+      dimension,
+      average: stats.attempts ? stats.totalScore / stats.attempts : null,
+      attempts: stats.attempts,
+    };
+  });
+
+  const ranked = dimensionAverages
+    .filter((item): item is { dimension: QuizDimension; average: number; attempts: number } => item.average !== null && item.attempts >= MIN_ATTEMPTS_FOR_STRONGEST)
+    .sort((a, b) => b.average - a.average);
+  const strongest = ranked.length >= 2 ? ranked[0] : null;
+  const weakest = ranked.length >= 2 ? ranked[ranked.length - 1] : null;
+
+  // A unit counts as mastered once its most recent answer was strong (75+).
+  const masteredCount = useMemo(
     () =>
-      (Object.entries(progress.dimensions) as Array<[QuizDimension, ProgressState['dimensions'][QuizDimension]]>).map(
-        ([dimension, stats]) => ({
-          dimension,
-          average: stats.attempts ? stats.totalScore / stats.attempts : 0,
-          attempts: stats.attempts,
-        }),
-      ),
-    [progress],
+      Object.entries(progress.units).filter(([key, value]) => key.startsWith(`${selectedScope}:`) && value.lastScore >= 75)
+        .length,
+    [progress, selectedScope],
   );
+  const streak = currentStreak(progress);
 
-  const bestDim = topDimension(progress);
+  const liveRoundResults = submittedResult ? [...results, submittedResult] : results;
+  const liveRoundScore = liveRoundResults.length > 0 ? averageScore(liveRoundResults) : null;
 
-  if (phase === 'loading') {
-    return (
-      <main className="app-shell">
-        <section className="card center-card">
-          <p className="eyebrow">Geo Fusion Quiz</p>
-          <h1>Preparing registries...</h1>
-        </section>
-      </main>
-    );
-  }
+  const isChinaScope = selectedScope === 'china';
+  const showChinaMap = isChinaScope && !inRound && activeChinaPanel === 'map';
+  const showChinaCapitalTable = isChinaScope && !inRound && activeChinaPanel === 'capitals';
+  const showChinaProvinceTable = isChinaScope && !inRound && activeChinaPanel === 'stats';
+  const togglePanel = (panel: ChinaPanel): void => setActiveChinaPanel((current) => (current === panel ? 'none' : panel));
 
-  if (phase === 'error') {
-    return (
-      <main className="app-shell">
-        <section className="card center-card">
-          <p className="eyebrow">Geo Fusion Quiz</p>
-          <h1>Unable to start</h1>
-          <p>{errorMessage}</p>
-        </section>
-      </main>
-    );
-  }
+  const chineseNameDisplay =
+    currentDimension === 'chineseName' && activeUnit?.nameLocal ? shortChineseName(activeUnit.nameLocal) : '';
+  const usesTextInput =
+    currentDimension === 'outline' || currentDimension === 'capital' || currentDimension === 'population' || currentDimension === 'area';
+  const showTargetOutline = currentDimension === 'capital' || currentDimension === 'population' || currentDimension === 'area';
 
   if (!activeRegistry) {
+    const failed = loadError[selectedScope];
     return (
       <main className="app-shell">
-        <section className="card center-card">
-          <h1>Missing active registry.</h1>
+        <section className="card center-card" aria-live="polite">
+          <p className="eyebrow">Geo Fusion Quiz</p>
+          <h1>{failed ? 'Couldn’t load the maps' : `Loading ${scopeLabel(selectedScope)}…`}</h1>
+          {failed ? (
+            <button type="button" className="button primary" onClick={() => ensureRegistry(selectedScope)}>
+              Try again
+            </button>
+          ) : (
+            <div className="loading-bar" role="progressbar" aria-label="Loading map data" />
+          )}
+          {registries[otherScope(selectedScope)] ? (
+            <button type="button" className="button secondary" onClick={() => switchScope(otherScope(selectedScope))}>
+              Back to {scopeLabel(otherScope(selectedScope))}
+            </button>
+          ) : null}
         </section>
       </main>
     );
   }
 
-  const allUnitNames = activeRegistry.units.map((unit) => unit.name);
-  const isChinaScope = selectedScope === 'china';
-  const hidePopulationMetric = phase === 'quiz' && currentDimension === 'population';
-  const hideAreaMetric = phase === 'quiz' && currentDimension === 'area';
-  const chineseNameCharacters =
-    currentDimension === 'chineseName' && activeUnit.nameLocal
-      ? Array.from(activeUnit.nameLocal.replace(/\s+/g, ''))
-      : [];
-  const chineseNameFontSizeRem =
-    chineseNameCharacters.length > 0 ? Math.min(5.2, Math.max(2.2, 15 / chineseNameCharacters.length)) : 2.2;
-  const showChinaMap = isChinaScope && activeChinaPanel === 'map';
-  const showChinaCapitalTable = isChinaScope && activeChinaPanel === 'capitals';
-  const showChinaProvinceTable = isChinaScope && activeChinaPanel === 'stats';
-  const showTargetOutline =
-    currentDimension === 'capital' ||
-    currentDimension === 'population' ||
-    currentDimension === 'area' ||
-    currentDimension === 'chineseName';
-  const usesTextInput =
-    currentDimension === 'outline' ||
-    currentDimension === 'capital' ||
-    currentDimension === 'population' ||
-    currentDimension === 'area';
-
   return (
-    <main className="app-shell">
-      <header className="hero card hero-compact">
+    <main className={phase !== 'intro' ? 'app-shell in-round' : 'app-shell'}>
+      <header className={phase !== 'intro' ? 'hero card hero-compact hero-slim' : 'hero card hero-compact'}>
         <div>
           <p className="eyebrow">Geo Fusion Quiz</p>
           <h1>{scopeLabel(selectedScope)}</h1>
-          <p>{scopeDescription(selectedScope)}</p>
+          {phase === 'intro' ? <p>{scopeDescription(selectedScope)}</p> : null}
 
-          <div className="mode-grid" role="radiogroup" aria-label="Geography scope">
-            <button
-              type="button"
-              className={selectedScope === 'world' ? 'mode-button active' : 'mode-button'}
-              onClick={() => switchScope('world')}
-            >
-              World Countries
-            </button>
-            <button
-              type="button"
-              className={selectedScope === 'china' ? 'mode-button active' : 'mode-button'}
-              onClick={() => switchScope('china')}
-            >
-              China Provinces
-            </button>
-          </div>
+          {phase === 'intro' ? (
+            <div className="mode-grid" role="group" aria-label="Choose what to play">
+              {(['world', 'china'] as GeoScope[]).map((scope) => (
+                <button
+                  key={scope}
+                  type="button"
+                  className={selectedScope === scope ? 'mode-button active' : 'mode-button'}
+                  aria-pressed={selectedScope === scope}
+                  onClick={() => switchScope(scope)}
+                >
+                  {scopeLabel(scope)}
+                </button>
+              ))}
+            </div>
+          ) : null}
 
-          {isChinaScope ? (
-            <div className="actions-row hero-actions">
-              <TopActionButton
-                label={showChinaMap ? 'China map panel active' : 'Show China map panel'}
-                caption="Map"
-                icon={<MapPanelIcon />}
-                active={showChinaMap}
-                onClick={() => setActiveChinaPanel('map')}
-                disabled={!chinaRegistry}
-              />
-              <TopActionButton
-                label={showChinaCapitalTable ? 'Province capitals panel active' : 'Show province capitals panel'}
-                caption="Capitals"
-                icon={<CapitalsPanelIcon />}
-                active={showChinaCapitalTable}
-                onClick={() => setActiveChinaPanel('capitals')}
-                disabled={!chinaRegistry}
-              />
-              <TopActionButton
-                label={showChinaProvinceTable ? 'China stats table panel active' : 'Show China stats table panel'}
-                caption="Stats"
-                icon={<StatsPanelIcon />}
-                active={showChinaProvinceTable}
-                onClick={() => setActiveChinaPanel('stats')}
-                disabled={!chinaRegistry}
-              />
+          {isChinaScope && phase === 'intro' ? (
+            <div className="actions-row hero-actions" role="group" aria-label="Study China provinces">
+              <span className="study-label">Study:</span>
+              <TopActionButton label="Province map" caption="Map" icon={<MapPanelIcon />} active={showChinaMap} onClick={() => togglePanel('map')} disabled={!chinaRegistry} />
+              <TopActionButton label="Province capitals" caption="Capitals" icon={<CapitalsPanelIcon />} active={showChinaCapitalTable} onClick={() => togglePanel('capitals')} disabled={!chinaRegistry} />
+              <TopActionButton label="Area and population table" caption="Stats" icon={<StatsPanelIcon />} active={showChinaProvinceTable} onClick={() => togglePanel('stats')} disabled={!chinaRegistry} />
             </div>
           ) : null}
         </div>
 
-        <dl className="hero-stats">
-          <div>
-            <dt>Rounds</dt>
-            <dd>{progress.roundsPlayed}</dd>
-          </div>
-          <div>
-            <dt>Avg Score</dt>
-            <dd>{formatPercent(aggregateAverage)}</dd>
-          </div>
-          <div>
-            <dt>Best Round</dt>
-            <dd>{formatPercent(progress.bestRoundScore)}</dd>
-          </div>
-        </dl>
+        {phase !== 'intro' ? (
+          <dl className="hero-stats hero-stats-round">
+            <div>
+              <dt>{isRetryRound ? 'Practice' : 'Round'}</dt>
+              <dd>{inRound ? `Q${questionIndex + 1} / ${roundQuestions.length}` : 'Complete'}</dd>
+            </div>
+            <div>
+              <dt>Round score</dt>
+              <dd>{liveRoundScore === null ? '–' : formatPercent(liveRoundScore)}</dd>
+            </div>
+          </dl>
+        ) : (
+          <dl className="hero-stats">
+            <div>
+              <dt>Mastered</dt>
+              <dd>
+                {masteredCount} <small>/ {activeRegistry.units.length}</small>
+              </dd>
+            </div>
+            <div>
+              <dt>Avg score</dt>
+              <dd>{aggregateAverage === null ? '–' : formatPercent(aggregateAverage)}</dd>
+            </div>
+            <div>
+              <dt>{streak > 1 ? 'Day streak' : 'Best round'}</dt>
+              <dd>{streak > 1 ? `${streak} 🔥` : progress.roundsPlayed ? formatPercent(progress.bestRoundScore) : '–'}</dd>
+            </div>
+          </dl>
+        )}
       </header>
-
       {showChinaMap && chinaRegistry ? (
         <section className="card stats-card" aria-label="China map">
           <div className="stats-card-head">
@@ -631,15 +884,16 @@ const App = () => {
           </div>
           <WorldMapPicker
             units={chinaRegistry.units}
+            projection="china"
             selectedPoint={null}
             onSelect={() => {
               // Read-only map panel.
             }}
             ariaLabel="China province boundaries map"
             interactive={false}
-            helpText="Read-only China province boundaries map."
+            helpText="Zoom in to read the names: pinch, Ctrl+scroll or +/−; drag to pan."
             showUnitLabels
-            unitLabelAccessor={(unit) => unit.nameLocal ?? unit.name}
+            unitLabelAccessor={chinaMapLabel}
           />
         </section>
       ) : null}
@@ -756,65 +1010,80 @@ const App = () => {
         </section>
       ) : null}
 
+
       <section className="layout-grid">
-        <article className="card quiz-card">
+        <article className="card quiz-card" ref={quizCardRef}>
           {phase === 'intro' ? (
             <>
-              <p className="eyebrow">Ready</p>
-              <h2>Start Mixed Round</h2>
+              <p className="eyebrow">Ready when you are</p>
+              <h2>Start a round</h2>
               <p>
-                Each round asks {questionOrder.length} randomized questions and guarantees consecutive
-                questions never use the same {selectedScope === 'world' ? 'country' : 'division'}.
+                {questionOrder.length} questions, each about a different {ROUND_LENGTH_LABEL[selectedScope]}. Every
+                answer scores 0–100: exact names score full marks, close spellings get partial credit, and estimates within 10%
+                score 100. Map pins score full marks anywhere inside the border. 75+ counts as a strong answer. A hint costs{' '}
+                {HINT_PENALTY_POINTS} points.
               </p>
-              <button type="button" className="button primary" onClick={startRound}>
-                Start Round
-              </button>
+              <div className="actions-row">
+                {savedRound && savedRound.scope === selectedScope ? (
+                  <button type="button" className="button primary" onClick={resumeSavedRound}>
+                    Resume round (Q{savedRound.index + 1} of {savedRound.questions.length})
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className={savedRound && savedRound.scope === selectedScope ? 'button secondary' : 'button primary'}
+                  onClick={() => {
+                    setSavedRound(null);
+                    startRound();
+                  }}
+                >
+                  {savedRound && savedRound.scope === selectedScope ? 'Start new round' : 'Start Round'}
+                </button>
+              </div>
             </>
           ) : null}
 
-          {phase === 'quiz' && activeUnit && currentQuestion ? (
+          {inRound && activeUnit && currentQuestion && currentDimension ? (
             <>
               <div className="quiz-head">
                 <div>
-                  <p className="eyebrow">Question {questionIndex + 1} / {roundQuestions.length}</p>
+                  <p className="eyebrow">
+                    Question {questionIndex + 1} of {roundQuestions.length}
+                  </p>
                   <h2>{dimensionLabel(currentDimension)}</h2>
                 </div>
-                <div className="progress-pill" aria-label="Round progress">
+                <ol className="progress-pill" aria-label={`Question ${questionIndex + 1} of ${roundQuestions.length}`}>
                   {roundQuestions.map((question, index) => {
-                    const done = index < results.length;
-                    const current = index === questionIndex;
+                    const result = liveRoundResults[index];
+                    const band = result ? scoreBand(result.finalScore) : null;
+                    const cls = band ? `dot done ${band}` : index === questionIndex ? 'dot current' : 'dot';
                     return (
-                      <span
+                      <li
                         key={`${question.dimension}-${question.unit.id}-${index}`}
-                        className={done ? 'dot done' : current ? 'dot current' : 'dot'}
-                      />
+                        className={cls}
+                        aria-label={result ? `${dimensionLabel(question.dimension)}: ${result.finalScore}` : dimensionLabel(question.dimension)}
+                      >
+                        {band ? <span aria-hidden="true">{BAND_GLYPH[band]}</span> : null}
+                      </li>
                     );
                   })}
-                </div>
+                </ol>
               </div>
 
               <p className="prompt">{questionPrompt(currentDimension, activeUnit, selectedScope)}</p>
 
-              {currentDimension === 'outline' ? <OutlinePreview geometry={activeUnit.geometry} /> : null}
+              {currentDimension === 'outline' ? (
+                <OutlinePreview geometry={activeUnit.outlineGeometry ?? activeUnit.geometry} label={`Outline of the mystery ${ROUND_LENGTH_LABEL[selectedScope]}`} />
+              ) : null}
 
               {showTargetOutline ? (
-                <>
-                  <p className="eyebrow">Target Outline</p>
-                  <OutlinePreview geometry={activeUnit.geometry} />
-                </>
+                <OutlinePreview geometry={activeUnit.outlineGeometry ?? activeUnit.geometry} label={`Outline of ${activeUnit.name}`} compact />
               ) : null}
 
               {currentDimension === 'chineseName' ? (
-                <section className="local-name-card" aria-label="Chinese name prompt">
-                  <p className="eyebrow">Chinese Name</p>
-                  <p className="local-name-text" style={{ fontSize: `${chineseNameFontSizeRem}rem` }}>
-                    {chineseNameCharacters.length > 0
-                      ? chineseNameCharacters.map((character, index) => (
-                          <span key={`${character}-${index}`} className="local-name-char">
-                            {character}
-                          </span>
-                        ))
-                      : 'N/A'}
+                <section className="local-name-card" aria-label="Chinese name">
+                  <p className="local-name-text" lang="zh-Hans">
+                    {chineseNameDisplay || 'N/A'}
                   </p>
                 </section>
               ) : null}
@@ -822,165 +1091,290 @@ const App = () => {
               {currentDimension === 'location' ? (
                 <WorldMapPicker
                   units={activeRegistry.units}
+                  projection={selectedScope}
+                  contextGeometries={contextGeometries}
                   selectedPoint={locationGuess}
                   onSelect={(point) => {
-                    if (submittedResult) {
-                      return;
+                    if (!submittedResult && !isGhostTap()) {
+                      setLocationGuess(point);
+                      setInputError('');
                     }
-                    setLocationGuess(point);
                   }}
                   targetPoint={activeUnit.labelPoint}
                   revealTarget={Boolean(submittedResult)}
                   highlightUnitId={submittedResult ? activeUnit.id : undefined}
-                  ariaLabel={`${scopeLabel(selectedScope)} map picker. Click to place a pin.`}
+                  ariaLabel={`Map of ${scopeLabel(selectedScope)}. Tap to place your pin; arrow keys move it, plus and minus zoom.`}
+                  helpText={
+                    locationGuess
+                      ? 'Pin placed. Tap elsewhere to move it, then Submit.'
+                      : 'Tap to drop a pin. Pinch, Ctrl+scroll or +/− to zoom; drag to pan.'
+                  }
+                  onSubmitRequest={() => formRef.current?.requestSubmit()}
+                  pinDescription={pinDescription}
                 />
               ) : null}
 
-              {usesTextInput ? (
-                <label className="field">
-                  <span>
-                    {currentDimension === 'outline'
-                      ? selectedScope === 'world'
-                        ? 'Country name'
-                        : 'Province/division name'
-                      : currentDimension === 'capital'
-                        ? 'Capital city'
-                        : currentDimension === 'population'
-                          ? 'Population estimate'
-                          : 'Area estimate (km²)'}
-                  </span>
-                  <input
-                    type="text"
-                    value={textGuess}
-                    list={currentDimension === 'outline' ? 'unit-name-list' : undefined}
-                    placeholder={
-                      currentDimension === 'population' || currentDimension === 'area'
-                        ? 'Examples: 84m, 12500000, 1.2b'
-                        : 'Type your answer'
-                    }
-                    onChange={(event) => setTextGuess(event.target.value)}
-                    disabled={Boolean(submittedResult)}
-                  />
-                </label>
-              ) : null}
-
-              {currentDimension === 'chineseName' ? (
-                <fieldset className="dimension-picker">
-                  <legend>Select the matching province/division</legend>
-                  <div className="option-grid">
-                    {choiceOptions.map((option) => (
-                      <button
-                        key={option.id}
-                        type="button"
-                        className={choiceGuessId === option.id ? 'option-button selected' : 'option-button'}
-                        onClick={() => {
-                          if (submittedResult) {
-                            return;
-                          }
-                          setChoiceGuessId(option.id);
-                        }}
-                        disabled={Boolean(submittedResult)}
-                        aria-pressed={choiceGuessId === option.id}
-                      >
-                        {option.name}
-                      </button>
-                    ))}
-                  </div>
-                </fieldset>
-              ) : null}
-
-              <datalist id="unit-name-list">
-                {allUnitNames.map((name) => (
-                  <option key={name} value={name} />
-                ))}
-              </datalist>
-
-              <div className="actions-row">
-                {!submittedResult ? (
-                  <>
-                    <button
-                      type="button"
-                      className="button secondary"
-                      onClick={() => {
-                        setHintVisible(true);
-                        setHintUsed(true);
+              <form ref={formRef} className="answer-form" onSubmit={submitAnswer} noValidate>
+                {usesTextInput ? (
+                  <label className="field">
+                    <span>{answerFieldLabel(currentDimension, selectedScope)}</span>
+                    <input
+                      ref={answerInputRef}
+                      type="text"
+                      inputMode={isNumericQuestion ? 'decimal' : 'text'}
+                      autoComplete="off"
+                      autoCorrect="off"
+                      autoCapitalize={isNumericQuestion ? 'none' : 'words'}
+                      spellCheck={false}
+                      enterKeyHint="go"
+                      value={textGuess}
+                      list={currentDimension === 'outline' ? 'unit-name-list' : undefined}
+                      placeholder={answerPlaceholder(currentDimension)}
+                      onChange={(event) => {
+                        setTextGuess(event.target.value);
+                        setInputError('');
                       }}
-                    >
-                      Show Hint
-                    </button>
-                    <button type="button" className="button primary" onClick={submitAnswer}>
-                      Submit
-                    </button>
-                  </>
-                ) : (
-                  <button type="button" className="button primary" onClick={proceed}>
-                    {questionIndex === roundQuestions.length - 1 ? 'Finish Round' : 'Next Question'}
-                  </button>
-                )}
+                      disabled={Boolean(submittedResult)}
+                      aria-invalid={Boolean(inputError)}
+                      aria-describedby={inputError ? 'answer-error' : isNumericQuestion ? 'parsed-preview' : undefined}
+                    />
+                    {isNumericQuestion && !submittedResult ? (
+                      <small id="parsed-preview" className="parsed-preview" aria-live="polite">
+                        {parsedPreview !== null
+                          ? `= ${formatNumber(parsedPreview)}${currentDimension === 'area' ? ' km²' : ' people'}`
+                          : parsedRaw !== null
+                            ? 'Must be more than 0.'
+                            : textGuess.trim()
+                              ? 'Not a number yet. Try 45m, 1.2 million or 650000.'
+                              : 'Use k, m or b (or bn, mn) for thousand, million, billion.'}
+                      </small>
+                    ) : null}
+                  </label>
+                ) : null}
+
+                {currentDimension === 'chineseName' ? (
+                  <fieldset className="dimension-picker" tabIndex={-1}>
+                    <legend>Choose one (keys 1–{choiceOptions.length})</legend>
+                    <div className="option-grid">
+                      {choiceOptions.map((option, index) => {
+                        const isAnswer = submittedResult && option.id === activeUnit.id;
+                        const isWrongPick = submittedResult && option.id === choiceGuessId && option.id !== activeUnit.id;
+                        return (
+                          <button
+                            key={option.id}
+                            type="button"
+                            className={[
+                              'option-button',
+                              choiceGuessId === option.id ? 'selected' : '',
+                              isAnswer ? 'correct' : '',
+                              isWrongPick ? 'wrong' : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' ')}
+                            onClick={() => {
+                              if (!submittedResult && !isGhostTap()) {
+                                setChoiceGuessId(option.id);
+                                setInputError('');
+                              }
+                            }}
+                            onKeyDown={(event) => {
+                              // Enter on the already-chosen option submits instead of re-picking it.
+                              if (event.key === 'Enter' && choiceGuessId === option.id) {
+                                event.preventDefault();
+                                formRef.current?.requestSubmit();
+                              }
+                            }}
+                            disabled={Boolean(submittedResult)}
+                            aria-pressed={choiceGuessId === option.id}
+                          >
+                            <span className="option-key" aria-hidden="true">
+                              {index + 1}
+                            </span>
+                            {shortEnglishName(option.name)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </fieldset>
+                ) : null}
+
+                {currentDimension === 'outline' ? (
+                  <datalist id="unit-name-list">
+                    {activeRegistry.units.map((unit) => (
+                      <option key={unit.id} value={unit.name} />
+                    ))}
+                  </datalist>
+                ) : null}
+
+                {inputError ? (
+                  <p id="answer-error" className="error-text" role="alert">
+                    {inputError}
+                  </p>
+                ) : null}
+
+                {hintUsed && !submittedResult ? (
+                  <p className="hint" role="status">
+                    Hint: {questionHint(currentDimension, activeUnit)}
+                  </p>
+                ) : null}
+
+              <div aria-live="polite" className="feedback-slot">
+                {submittedResult ? (
+                  <section className={`feedback ${scoreBand(submittedResult.finalScore)}`}>
+                    <div className="feedback-row">
+                      <span className={scoreChipClass(submittedResult.finalScore)}>{submittedResult.finalScore}</span>
+                      <p>
+                        <strong>{submittedResult.feedback}</strong>
+                      </p>
+                    </div>
+                    {submittedResult.rawScore === 100 && submittedResult.dimension !== 'population' && submittedResult.dimension !== 'area' ? (
+                      <p className="feedback-correct">✓ {submittedResult.answerLabel}</p>
+                    ) : (
+                      <dl className="feedback-answers">
+                        <div>
+                          <dt>You said</dt>
+                          <dd>{submittedResult.guessLabel}</dd>
+                        </div>
+                        <div>
+                          <dt>Answer</dt>
+                          <dd>{submittedResult.answerLabel}</dd>
+                        </div>
+                      </dl>
+                    )}
+                    {submittedResult.detail ? <p className="feedback-detail">{submittedResult.detail}</p> : null}
+                    <p className="feedback-facts">
+                      {shortEnglishName(activeUnit.name)}
+                      {activeUnit.nameLocal && activeUnit.nameLocal !== activeUnit.name ? ` (${activeUnit.nameLocal})` : ''} · capital{' '}
+                      {activeUnit.capitalPrimary} · {formatNumber(activeUnit.population.value)} people ({activeUnit.population.refDate}) ·{' '}
+                      {formatNumber(activeUnit.areaKm2.value)} km²
+                    </p>
+                    {submittedResult.hintUsed ? (
+                      <p className="penalty-note">Hint used: −{HINT_PENALTY_POINTS} points.</p>
+                    ) : null}
+                  </section>
+                ) : null}
               </div>
 
-              {hintVisible ? <p className="hint">Hint: {questionHint(currentDimension, activeUnit)}</p> : null}
-              {inputError ? <p className="error-text">{inputError}</p> : null}
+                <div className="actions-row">
+                  {!submittedResult ? (
+                    <>
+                      <button key="submit" type="submit" className="button primary">
+                        Submit
+                      </button>
+                      <button key="hint" type="button" className="button secondary" onClick={() => setHintUsed(true)} disabled={hintUsed}>
+                        {hintUsed ? 'Hint shown' : `Hint (−${HINT_PENALTY_POINTS})`}
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      key="next"
+                      ref={nextButtonRef}
+                      type="button"
+                      className="button primary"
+                      onClick={proceed}
+                      onKeyDown={(event) => {
+                        // A held-down Enter from the submit keypress auto-repeats; ignore repeats.
+                        if (event.repeat) {
+                          event.preventDefault();
+                        }
+                      }}
+                    >
+                      {questionIndex === roundQuestions.length - 1 ? 'See Results' : 'Next Question →'}
+                    </button>
+                  )}
+                </div>
+              </form>
 
-              {submittedResult ? (
-                <section className="feedback">
-                  <div className="feedback-row">
-                    <span className={scoreChipClass(submittedResult.finalScore)}>{submittedResult.finalScore}</span>
-                    <p>{submittedResult.feedback}</p>
-                  </div>
-                  <p>
-                    <strong>Your answer:</strong> {submittedResult.guessLabel}
-                  </p>
-                  <p>
-                    <strong>Correct answer:</strong> {submittedResult.answerLabel}
-                  </p>
-                  {submittedResult.detail ? <p>{submittedResult.detail}</p> : null}
-                  {submittedResult.hintUsed ? <p className="penalty-note">Hint penalty applied: -15 points.</p> : null}
-                </section>
-              ) : null}
+              {confirmQuit ? (
+                <p className="quit-confirm">
+                  Quit and lose this round’s answers?{' '}
+                  <button type="button" className="text-button" onClick={resetToIntro}>
+                    Yes, quit
+                  </button>{' '}
+                  <button type="button" className="text-button" onClick={() => setConfirmQuit(false)}>
+                    Keep playing
+                  </button>
+                </p>
+              ) : (
+                <button
+                  type="button"
+                  className="text-button quit-button"
+                  onClick={() => (results.length > 0 || submittedResult ? setConfirmQuit(true) : resetToIntro())}
+                >
+                  Quit round
+                </button>
+              )}
             </>
           ) : null}
 
           {phase === 'summary' && summary ? (
             <>
-              <p className="eyebrow">Round Summary · {scopeLabel(summary.scope)}</p>
-              <h2>{summary.unitsUsed} Units</h2>
-              <p>
-                Round score: <strong>{formatPercent(summary.averageScore)}</strong>
+              <p className="eyebrow">
+                {summary.isRetry ? 'Practice complete (not counted in stats)' : 'Round complete'} · {scopeLabel(summary.scope)}
+              </p>
+              <h2 ref={summaryHeadingRef} tabIndex={-1}>
+                <span className="sr-only">{summary.isRetry ? 'Practice complete, score ' : 'Round complete, score '}</span>
+                {formatPercent(summary.averageScore)}{' '}
+                <span className="summary-sub">
+                  {summary.results.filter((item) => item.finalScore >= 75).length} of {summary.results.length} strong answers
+                </span>
+              </h2>
+              {summary.isNewBest ? <p className="badge">New best round!</p> : null}
+              <p className="score-legend" aria-hidden="true">
+                <span className="score-chip strong">✓</span> 75+ strong <span className="score-chip medium">~</span> 30–74 partial{' '}
+                <span className="score-chip weak">✗</span> under 30
               </p>
 
-              <ul className="result-list">
+              <ol className="result-list">
                 {summary.results.map((item, index) => {
                   const question = summary.questions[index];
                   return (
                     <li key={`${item.dimension}-${question?.unit.id ?? 'unknown'}-${index}`}>
-                      <span>
-                        {dimensionLabel(item.dimension)} · {question?.unit.name ?? 'Unknown'}
-                      </span>
+                      <div className="result-main">
+                        <span className="result-title">
+                          {dimensionLabel(item.dimension)} · {question ? shortEnglishName(question.unit.name) : 'Unknown'}
+                        </span>
+                        <span className="result-answers">
+                          {item.finalScore >= 100 ? (
+                            <>✓ {item.answerLabel}</>
+                          ) : (
+                            <>
+                              {item.guessLabel} → <strong>{item.answerLabel}</strong>
+                            </>
+                          )}
+                        </span>
+                      </div>
                       <span className={scoreChipClass(item.finalScore)}>{item.finalScore}</span>
                     </li>
                   );
                 })}
-              </ul>
+              </ol>
 
               <div className="actions-row">
                 <button type="button" className="button primary" onClick={startRound}>
                   New Round
                 </button>
-                <button type="button" className="button secondary" onClick={resetToIntro}>
-                  Change Scope
+                {summary.results.some((item) => item.finalScore < 75) ? (
+                  <button type="button" className="button secondary" onClick={retryMisses}>
+                    Practise {summary.results.filter((item) => item.finalScore < 75).length} misses (unscored)
+                  </button>
+                ) : null}
+                <button type="button" className="button secondary" onClick={() => switchScope(otherScope(selectedScope))}>
+                  Play {scopeLabel(otherScope(selectedScope))}
                 </button>
               </div>
             </>
           ) : null}
         </article>
 
-        <aside className="card side-card">
-          <h3>Progress Tracking</h3>
+        <aside className="card side-card" aria-label="Your progress">
+          <h3>Your {scopeLabel(selectedScope)} progress</h3>
           <p>
-            {bestDim
-              ? `Strongest dimension: ${dimensionLabel(bestDim.dimension)} (${formatPercent(bestDim.avg)} avg)`
-              : 'No attempts yet.'}
+            {progress.roundsPlayed === 0
+              ? 'Finish a round to start tracking your strengths.'
+              : strongest && weakest
+                ? `Strongest: ${dimensionLabel(strongest.dimension)} (${formatPercent(strongest.average)}). Work on: ${dimensionLabel(weakest.dimension)} (${formatPercent(weakest.average)}).`
+                : `Play a few more rounds to see your strongest and weakest skills.`}
           </p>
 
           <ul className="dimension-list">
@@ -988,38 +1382,53 @@ const App = () => {
               <li key={item.dimension}>
                 <div>
                   <strong>{dimensionLabel(item.dimension)}</strong>
-                  <span>{item.attempts} attempts</span>
+                  <span>
+                    {item.attempts} {item.attempts === 1 ? 'attempt' : 'attempts'}
+                  </span>
                 </div>
-                <div>{formatPercent(item.average)}</div>
+                <div className="dimension-score">
+                  {item.average === null ? '–' : formatPercent(item.average)}
+                  <span className="meter" aria-hidden="true">
+                    <span style={{ width: `${item.average ?? 0}%` }} className={item.average === null ? '' : scoreBand(item.average)} />
+                  </span>
+                </div>
               </li>
             ))}
           </ul>
 
-          <h3>Data Note</h3>
-          <p>{activeRegistry.dataNote}</p>
-          <p>
-            Boundaries: {activeRegistry.boundaryModel}
-            <br />
-            Units loaded: {activeRegistry.units.length}
-          </p>
-
-          {activeUnit && phase === 'quiz' ? (
-            <p>
-              Current unit metrics:
-              <br />
-              {!hidePopulationMetric ? (
-                <>
-                  Population ({activeUnit.population.refDate}): {formatNumber(activeUnit.population.value)}
-                  <br />
-                </>
-              ) : null}
-              {!hideAreaMetric ? (
-                <>
-                  Area ({activeUnit.areaKm2.refDate}): {formatNumber(activeUnit.areaKm2.value)} km²
-                </>
-              ) : null}
-            </p>
+          {progress.roundsPlayed > 0 && !inRound ? (
+            confirmReset ? (
+              <div className="actions-row">
+                <button
+                  type="button"
+                  className="button secondary danger"
+                  onClick={() => {
+                    clearProgress(selectedScope);
+                    setProgressByScope((previous) => ({ ...previous, [selectedScope]: loadProgress(selectedScope) }));
+                    setConfirmReset(false);
+                  }}
+                >
+                  Yes, reset
+                </button>
+                <button type="button" className="button secondary" onClick={() => setConfirmReset(false)}>
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button type="button" className="text-button" onClick={() => setConfirmReset(true)}>
+                Reset {scopeLabel(selectedScope)} progress
+              </button>
+            )
           ) : null}
+
+          <details className="data-note">
+            <summary>About the data</summary>
+            <p>{activeRegistry.dataNote}</p>
+            <p>
+              Boundaries: {activeRegistry.boundaryModel.replace(/\.+$/, '')}. {activeRegistry.units.length} units loaded. Map shapes are simplified for
+              fast loading.
+            </p>
+          </details>
         </aside>
       </section>
     </main>

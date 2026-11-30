@@ -1,6 +1,6 @@
 import { distanceToGeometryKm, haversineDistanceKm, isPointInsideGeometry } from './geo';
-import { scoreArea, scoreLocation, scorePopulation } from './scoring';
-import { equalsAlias, formatCompact, formatNumber, parseHumanNumber, similarityScore } from './strings';
+import { locationZeroCreditKm, ratioError, scoreArea, scoreBand, scoreLocation, scorePopulation } from './scoring';
+import { equalsAlias, formatCompact, formatNumber, parseHumanNumber, shortEnglishName, similarityScore } from './strings';
 import { GeoScope, GeoUnitRecord, Point, QuestionResult, QuizDimension } from '../types';
 
 export const WORLD_QUESTION_ORDER: QuizDimension[] = ['outline', 'location', 'capital', 'population', 'area'];
@@ -61,22 +61,22 @@ export const questionPrompt = (
   }
 
   if (dimension === 'location') {
-    return `Tap where ${unit.name} is located.`;
+    return `Tap where ${shortEnglishName(unit.name)} is located.`;
   }
 
   if (dimension === 'capital') {
-    return `What is the capital of ${unit.name}?`;
+    return `What is the capital of ${shortEnglishName(unit.name)}?`;
   }
 
   if (dimension === 'population') {
-    return `Estimate ${unit.name}'s population (${unit.population.refDate}).`;
+    return `Estimate ${shortEnglishName(unit.name)}'s population (${unit.population.refDate}).`;
   }
 
   if (dimension === 'chineseName') {
-    return 'Choose the province/division that matches this Chinese name.';
+    return 'Which province-level division has this Chinese name?';
   }
 
-  return `Estimate ${unit.name}'s area in km² (${unit.areaKm2.refDate}).`;
+  return `Estimate ${shortEnglishName(unit.name)}'s area in km² (${unit.areaKm2.refDate}).`;
 };
 
 const magnitudeHint = (value: number, suffix: 'people' | 'km²'): string => {
@@ -97,7 +97,7 @@ export const questionHint = (dimension: QuizDimension, unit: GeoUnitRecord): str
   }
 
   if (dimension === 'capital') {
-    return `Starts with "${unit.capitalPrimary[0]}", ${unit.capitalPrimary.length} characters.`;
+    return `Starts with "${unit.capitalPrimary[0]}", ${unit.capitalPrimary.replace(/[^\p{L}]/gu, '').length} letters.`;
   }
 
   if (dimension === 'population') {
@@ -105,10 +105,30 @@ export const questionHint = (dimension: QuizDimension, unit: GeoUnitRecord): str
   }
 
   if (dimension === 'chineseName') {
-    return `Region hint: ${unit.regionHint}.`;
+    return `Region: ${unit.regionHint}.`;
   }
 
   return magnitudeHint(unit.areaKm2.value, 'km²');
+};
+
+export const HINT_PENALTY_POINTS = HINT_PENALTY;
+
+/** Feedback wording follows the same three bands as the score colours. */
+const bandFeedback = (score: number, strong: string, medium: string, weak: string): string => {
+  const band = scoreBand(score);
+  return band === 'strong' ? strong : band === 'medium' ? medium : weak;
+};
+
+const ratioDetail = (guess: number, actual: number): string => {
+  const ratio = guess / actual;
+  const pct = Math.abs(ratio - 1) * 100;
+  if (pct < 0.5) {
+    return 'Spot on.';
+  }
+
+  const direction = ratio > 1 ? 'too high' : 'too low';
+  const times = ratio >= 1.95 || ratio <= 0.51 ? ` (${ratio >= 1 ? ratio.toFixed(1) : (1 / ratio).toFixed(1)}× ${ratio >= 1 ? 'over' : 'under'})` : '';
+  return `${pct.toFixed(0)}% ${direction}${times}. Full marks within ×1.1, then ×1.25 → 75 · ×1.5 → 50 · ×2 → 30 · ×3 → 10.`;
 };
 
 const withPenalty = (score: number, hintUsed: boolean): number =>
@@ -135,12 +155,24 @@ const textResult = (
   detail,
 });
 
+// Registry identifiers such as "CN-BJ", "CHN002" or "HKG001" are not answers a player would give.
+// (Plain ISO-3 codes like "USA" or "GBR" stay accepted.)
+const CODE_LIKE = /^[A-Z]{2}-[A-Z]{2}$|^[A-Z]{3}\d{3}$/;
+
 const acceptedUnitNames = (unit: GeoUnitRecord): string[] => [
   unit.name,
+  shortEnglishName(unit.name),
   ...(unit.nameLocal ? [unit.nameLocal] : []),
-  ...unit.aliases,
-  unit.code,
+  ...unit.aliases.filter((alias) => !CODE_LIKE.test(alias.trim())),
+  ...(CODE_LIKE.test(unit.code) ? [] : [unit.code]),
 ];
+
+/** If the guess is exactly another unit's name, say so instead of offering spelling credit. */
+const otherUnitNamed = (guess: string, unit: GeoUnitRecord, units?: GeoUnitRecord[]): GeoUnitRecord | null =>
+  units?.find((candidate) => candidate.id !== unit.id && equalsAlias(guess, acceptedUnitNames(candidate))) ?? null;
+
+const otherUnitWithCapital = (guess: string, unit: GeoUnitRecord, units?: GeoUnitRecord[]): GeoUnitRecord | null =>
+  units?.find((candidate) => candidate.id !== unit.id && equalsAlias(guess, acceptedCapitalNames(candidate))) ?? null;
 
 const acceptedCapitalNames = (unit: GeoUnitRecord): string[] => [
   unit.capitalPrimary,
@@ -151,6 +183,7 @@ export const evaluateOutlineTextQuestion = (
   unit: GeoUnitRecord,
   guessText: string,
   hintUsed: boolean,
+  allUnits?: GeoUnitRecord[],
 ): QuestionResult | null => {
   const trimmedGuess = guessText.trim();
   if (!trimmedGuess) {
@@ -159,17 +192,24 @@ export const evaluateOutlineTextQuestion = (
 
   const options = acceptedUnitNames(unit);
   const isExact = equalsAlias(trimmedGuess, options);
+  const confusedWith = isExact ? null : otherUnitNamed(trimmedGuess, unit, allUnits);
   const bestSimilarity = Math.max(...options.map((value) => similarityScore(trimmedGuess, value)));
 
-  const rawScore = isExact ? 100 : bestSimilarity >= 0.9 ? 70 : bestSimilarity >= 0.78 ? 40 : 0;
+  const rawScore = isExact ? 100 : confusedWith ? 0 : bestSimilarity >= 0.9 ? 70 : bestSimilarity >= 0.78 ? 40 : 0;
 
   return textResult(
     'outline',
     rawScore,
     hintUsed,
     trimmedGuess,
-    unit.name,
-    isExact ? 'Correct outline match.' : rawScore > 0 ? 'Close, but not exact.' : 'Not a match this time.',
+    shortEnglishName(unit.name),
+    isExact
+      ? 'Correct!'
+      : confusedWith
+        ? `That's ${shortEnglishName(confusedWith.name)}. This is ${shortEnglishName(unit.name)}.`
+        : rawScore > 0
+          ? 'Close: check the spelling.'
+          : 'Not a match this time.',
     isExact,
   );
 };
@@ -179,6 +219,7 @@ export const evaluateTextQuestion = (
   unit: GeoUnitRecord,
   guessText: string,
   hintUsed: boolean,
+  allUnits?: GeoUnitRecord[],
 ): QuestionResult | null => {
   const trimmedGuess = guessText.trim();
   if (!trimmedGuess) {
@@ -188,9 +229,10 @@ export const evaluateTextQuestion = (
   if (dimension === 'capital') {
     const options = acceptedCapitalNames(unit);
     const isExact = equalsAlias(trimmedGuess, options);
+    const confusedWith = isExact ? null : otherUnitWithCapital(trimmedGuess, unit, allUnits);
     const bestSimilarity = Math.max(...options.map((value) => similarityScore(trimmedGuess, value)));
 
-    const rawScore = isExact ? 100 : bestSimilarity >= 0.9 ? 80 : bestSimilarity >= 0.78 ? 50 : 0;
+    const rawScore = isExact ? 100 : confusedWith ? 0 : bestSimilarity >= 0.9 ? 80 : bestSimilarity >= 0.78 ? 50 : 0;
 
     return textResult(
       'capital',
@@ -198,7 +240,13 @@ export const evaluateTextQuestion = (
       hintUsed,
       trimmedGuess,
       unit.capitalPrimary,
-      isExact ? 'Correct capital.' : rawScore > 0 ? 'Close, but not an accepted alias.' : 'Incorrect capital guess.',
+      isExact
+        ? 'Correct!'
+        : confusedWith
+          ? `${confusedWith.capitalPrimary} is the capital of ${shortEnglishName(confusedWith.name)}.`
+          : rawScore > 0
+            ? 'Close: check the spelling.'
+            : 'Not the capital.',
       isExact,
     );
   }
@@ -210,8 +258,7 @@ export const evaluateTextQuestion = (
 
   if (dimension === 'population') {
     const actual = unit.population.value;
-    const relativeError = Math.abs(parsed - actual) / actual;
-    const rawScore = scorePopulation(relativeError);
+    const rawScore = scorePopulation(ratioError(parsed, actual));
 
     return textResult(
       'population',
@@ -219,15 +266,14 @@ export const evaluateTextQuestion = (
       hintUsed,
       formatNumber(parsed),
       formatNumber(actual),
-      rawScore >= 75 ? 'Strong population estimate.' : 'Population estimate was off.',
+      bandFeedback(rawScore, 'Strong population estimate.', 'Not bad, but some way off.', 'Population estimate was well off.'),
       rawScore >= 75,
-      `Relative error: ${(relativeError * 100).toFixed(1)}%`,
+      ratioDetail(parsed, actual),
     );
   }
 
   const actual = unit.areaKm2.value;
-  const relativeError = Math.abs(parsed - actual) / actual;
-  const rawScore = scoreArea(relativeError);
+  const rawScore = scoreArea(ratioError(parsed, actual));
 
   return textResult(
     'area',
@@ -235,16 +281,20 @@ export const evaluateTextQuestion = (
     hintUsed,
     `${formatNumber(parsed)} km²`,
     `${formatNumber(actual)} km²`,
-    rawScore >= 75 ? 'Strong area estimate.' : 'Area estimate was off.',
+    bandFeedback(rawScore, 'Strong area estimate.', 'Not bad, but some way off.', 'Area estimate was well off.'),
     rawScore >= 75,
-    `Relative error: ${(relativeError * 100).toFixed(1)}%`,
+    ratioDetail(parsed, actual),
   );
 };
+
+export const unitAtPoint = (point: Point, units: GeoUnitRecord[]): GeoUnitRecord | null =>
+  units.find((candidate) => isPointInsideGeometry(point, candidate.geometry)) ?? null;
 
 export const evaluateLocationQuestion = (
   unit: GeoUnitRecord,
   guess: Point | null,
   hintUsed: boolean,
+  context?: { scope: GeoScope; units: GeoUnitRecord[]; contextLand?: Array<{ name: string; geometry: GeoUnitRecord['geometry'] }> },
 ): QuestionResult | null => {
   if (!guess) {
     return null;
@@ -255,22 +305,36 @@ export const evaluateLocationQuestion = (
   const distanceToCentroidKm = haversineDistanceKm(guess, unit.centroid);
   const scoredDistanceKm = Number.isFinite(distanceToBoundaryKm) ? distanceToBoundaryKm : distanceToCentroidKm;
 
-  const smallRegion = unit.id === 'CN-HK' || unit.id === 'CN-MO' || unit.id === 'PLW';
-  const rawScore = insideBoundary ? 100 : scoreLocation(scoredDistanceKm, { smallRegion });
+  const smallRegion = unit.areaKm2.value < 5_000;
+  const rawScore = insideBoundary
+    ? 100
+    : scoreLocation(scoredDistanceKm, {
+        smallRegion,
+        zeroCreditKm: context ? locationZeroCreditKm(context.scope) : undefined,
+      });
+
+  const tapped = insideBoundary ? unit : context ? unitAtPoint(guess, context.units) : null;
+  const tappedName =
+    tapped?.name ?? context?.contextLand?.find((land) => isPointInsideGeometry(guess, land.geometry))?.name ?? null;
+  const guessLabel = insideBoundary
+    ? `Inside ${shortEnglishName(unit.name)}`
+    : tappedName
+      ? `${shortEnglishName(tappedName)}, ${formatNumber(Math.round(scoredDistanceKm))} km from the border`
+      : `${formatNumber(Math.round(scoredDistanceKm))} km from the border${context?.scope === 'world' ? ' (in the sea)' : ''}`;
 
   return textResult(
     'location',
     rawScore,
     hintUsed,
-    `${guess.lat.toFixed(2)}, ${guess.lng.toFixed(2)}`,
-    `${unit.labelPoint.lat.toFixed(2)}, ${unit.labelPoint.lng.toFixed(2)}`,
+    guessLabel,
+    shortEnglishName(unit.name),
     insideBoundary
-      ? 'Great placement: your pin is inside the boundary.'
-      : rawScore >= 60
-        ? 'Good map placement.'
-        : 'Placement was far from target.',
-    rawScore >= 60,
-    `Boundary distance: ${Math.round(scoredDistanceKm)} km (centroid: ${Math.round(distanceToCentroidKm)} km)`,
+      ? 'Bullseye: your pin is inside the boundary.'
+      : bandFeedback(rawScore, 'Close: good map placement.', 'Right region, but some distance off.', 'Placement was far from the target.'),
+    rawScore >= 75,
+    insideBoundary
+      ? undefined
+      : `Full marks inside the border; points fall to zero ${formatNumber(context ? locationZeroCreditKm(context.scope) : 250)} km away.`,
   );
 };
 
@@ -290,10 +354,10 @@ export const evaluateChineseNameChoiceQuestion = (
     'chineseName',
     rawScore,
     hintUsed,
-    guess.name,
-    unit.name,
-    isCorrect ? 'Correct province/division match.' : 'Incorrect province/division choice.',
+    shortEnglishName(guess.name),
+    shortEnglishName(unit.name),
+    isCorrect ? 'Correct!' : 'Not this one.',
     isCorrect,
-    `Chinese name shown: ${unit.nameLocal ?? 'N/A'}`,
+    undefined,
   );
 };

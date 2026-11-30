@@ -1,5 +1,6 @@
 import { sampleChinaRegistry } from '../data/sample-china-registry';
 import { sampleWorldRegistry } from '../data/sample-world-registry';
+import { WORLD_ALIASES } from '../data/world-aliases';
 import { GeoRegistryBundle, GeoScope, GeoUnitRecord, RegionGeometry } from '../types';
 
 type WorldCountryRaw = {
@@ -10,6 +11,7 @@ type WorldCountryRaw = {
   capital: string;
   capitalAliases?: string[];
   centroid: { lat: number; lng: number };
+  labelPoint?: { lat: number; lng: number };
   population: { value: number; year: number };
   area: { value: number; year: number };
   geometry: RegionGeometry;
@@ -22,6 +24,7 @@ type WorldBundleRaw = {
   dataNote: string;
   source?: Record<string, string>;
   countries: WorldCountryRaw[];
+  contextLand?: Array<{ name: string; geometry: RegionGeometry }>;
 };
 
 type ProvinceRaw = {
@@ -54,26 +57,48 @@ type ChinaBundleRaw = {
 const hasGeometry = (geometry: RegionGeometry | undefined): geometry is RegionGeometry =>
   Boolean(geometry && (geometry.type === 'Polygon' || geometry.type === 'MultiPolygon'));
 
+// Source data occasionally carries placeholder strings as aliases (e.g. "Administrative unit not available").
+const cleanAliases = (aliases: string[] | undefined): string[] =>
+  (aliases ?? []).filter((alias) => alias && !/not available/i.test(alias));
+
+/** Keeps the polygons whose bounding-box centre lies inside the frame. */
+const framedGeometry = (geometry: RegionGeometry, [minLng, minLat, maxLng, maxLat]: [number, number, number, number]): RegionGeometry => {
+  const polygons = geometry.type === 'Polygon' ? [geometry.coordinates as number[][][]] : (geometry.coordinates as number[][][][]);
+  const kept = polygons.filter((polygon) => {
+    const xs = polygon[0].map((p) => p[0]);
+    const ys = polygon[0].map((p) => p[1]);
+    const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+    const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+    return cx >= minLng && cx <= maxLng && cy >= minLat && cy <= maxLat;
+  });
+  return kept.length ? { type: 'MultiPolygon', coordinates: kept } : geometry;
+};
+
 const isFinitePoint = (point: { lat: number; lng: number } | undefined): point is { lat: number; lng: number } =>
   Boolean(point && Number.isFinite(point.lat) && Number.isFinite(point.lng));
 
-const normalizeWorld = (bundle: WorldBundleRaw): GeoRegistryBundle => {
+export const normalizeWorld = (bundle: WorldBundleRaw): GeoRegistryBundle => {
   const units: GeoUnitRecord[] = (bundle.countries ?? [])
     .filter((country) => country.iso3 && country.name && country.capital)
     .filter((country) => hasGeometry(country.geometry))
     .filter((country) => isFinitePoint(country.centroid))
     .filter((country) => Number.isFinite(country.population?.value) && Number.isFinite(country.area?.value))
-    .map((country) => ({
+    .map((country) => {
+      const extra = WORLD_ALIASES[country.iso3] ?? {};
+      const name = extra.display ?? country.name;
+      const capital = extra.capital ?? country.capital;
+      const unique = (values: string[], exclude: string): string[] => [...new Set(values)].filter((v) => v && v !== exclude);
+      return {
       id: country.iso3,
       code: country.iso3,
-      name: country.name,
-      aliases: country.aliases ?? [],
+      name,
+      aliases: unique([country.name, ...cleanAliases(country.aliases), ...(extra.names ?? [])], name),
       kind: 'country',
       regionHint: country.continent || 'Unknown',
-      capitalPrimary: country.capital,
-      capitalAliases: country.capitalAliases ?? [],
+      capitalPrimary: capital,
+      capitalAliases: unique([country.capital, ...(country.capitalAliases ?? []), ...(extra.capitals ?? [])], capital),
       centroid: country.centroid,
-      labelPoint: country.centroid,
+      labelPoint: isFinitePoint(country.labelPoint) ? country.labelPoint : country.centroid,
       population: {
         value: country.population.value,
         refDate: String(country.population.year),
@@ -83,7 +108,9 @@ const normalizeWorld = (bundle: WorldBundleRaw): GeoRegistryBundle => {
         refDate: String(country.area.year),
       },
       geometry: country.geometry,
-    }))
+      outlineGeometry: extra.outlineFrame ? framedGeometry(country.geometry, extra.outlineFrame) : undefined,
+      };
+    })
     .sort((a, b) => a.name.localeCompare(b.name));
 
   return {
@@ -92,14 +119,15 @@ const normalizeWorld = (bundle: WorldBundleRaw): GeoRegistryBundle => {
     version: bundle.version || 'unknown',
     generatedAt: bundle.generatedAt || new Date().toISOString(),
     boundaryModel: bundle.boundaryModel || 'Natural Earth Admin 0',
-    dataNote: bundle.dataNote || 'World country registry.',
+    dataNote: `${bundle.dataNote || 'World country registry.'} Areas: World Bank, with corrections from the CIA World Factbook where that series is wrong. Monaco boundary © OpenStreetMap contributors (ODbL), via geoBoundaries.`,
     referenceLabel: 'Latest available year per country',
     source: bundle.source ?? {},
     units,
+    contextLand: (bundle.contextLand ?? []).filter((item) => hasGeometry(item.geometry)),
   };
 };
 
-const normalizeChina = (bundle: ChinaBundleRaw): GeoRegistryBundle => {
+export const normalizeChina = (bundle: ChinaBundleRaw): GeoRegistryBundle => {
   const units: GeoUnitRecord[] = (bundle.divisions ?? [])
     .filter((division) => division.divisionId && division.nameEn && division.capitalPrimary)
     .filter((division) => hasGeometry(division.geometry))
@@ -110,7 +138,7 @@ const normalizeChina = (bundle: ChinaBundleRaw): GeoRegistryBundle => {
       code: division.isoCode || division.divisionId,
       name: division.nameEn,
       nameLocal: division.nameZh,
-      aliases: division.aliases ?? [],
+      aliases: cleanAliases(division.aliases),
       kind: division.type || 'province',
       regionHint: division.regionHint || 'China',
       capitalPrimary: division.capitalPrimary,
@@ -136,30 +164,56 @@ const normalizeChina = (bundle: ChinaBundleRaw): GeoRegistryBundle => {
   };
 };
 
-const fetchJson = async <T,>(path: string): Promise<T | null> => {
-  try {
-    const response = await fetch(path, { cache: 'no-cache' });
-    if (!response.ok) {
-      return null;
+const fetchJson = async <T,>(paths: string[]): Promise<T | null> => {
+  for (const path of paths) {
+    try {
+      // Default HTTP caching: registries are versioned build artefacts, so revisits should be instant.
+      const response = await fetch(path);
+      if (response.ok) {
+        return (await response.json()) as T;
+      }
+    } catch {
+      // try the next candidate
     }
-
-    return (await response.json()) as T;
-  } catch {
-    return null;
   }
+
+  return null;
+};
+
+const registryUrls = (scope: GeoScope): string[] => {
+  // The simplified browser bundles (~2 MB total). The full-resolution build outputs (~55 MB) are
+  // only tried in dev, so a failed fetch in production can never pull 44 MB onto a phone.
+  const base = import.meta.env.BASE_URL;
+  const file = scope === 'world' ? 'country-registry' : 'prc-province-registry';
+  const override = scope === 'world' ? import.meta.env.VITE_COUNTRY_REGISTRY_URL : import.meta.env.VITE_CHINA_REGISTRY_URL;
+  const urls = [override, `${base}data/${file}.min.json`, import.meta.env.DEV ? `${base}data/${file}.json` : undefined];
+  return urls.filter((url): url is string => Boolean(url));
+};
+
+/** Loads one scope on demand so the first screen only waits for the scope the player picked. */
+export const loadRegistry = async (scope: GeoScope): Promise<GeoRegistryBundle> => {
+  if (scope === 'world') {
+    const raw = await fetchJson<WorldBundleRaw>(registryUrls('world'));
+    if (raw) {
+      return normalizeWorld(raw);
+    }
+  } else {
+    const raw = await fetchJson<ChinaBundleRaw>(registryUrls('china'));
+    if (raw) {
+      return normalizeChina(raw);
+    }
+  }
+
+  // The bundled samples are a dev convenience only; in production a failed load must surface as an error
+  // (with a retry) rather than silently swapping in a 10-unit quiz.
+  if (import.meta.env.DEV) {
+    return scope === 'world' ? sampleWorldRegistry : sampleChinaRegistry;
+  }
+
+  throw new Error(`Could not load the ${scope} registry`);
 };
 
 export const loadRegistries = async (): Promise<Record<GeoScope, GeoRegistryBundle>> => {
-  const worldRegistryUrl = import.meta.env.VITE_COUNTRY_REGISTRY_URL || '/data/country-registry.json';
-  const chinaRegistryUrl = import.meta.env.VITE_CHINA_REGISTRY_URL || '/data/prc-province-registry.json';
-
-  const [worldRaw, chinaRaw] = await Promise.all([
-    fetchJson<WorldBundleRaw>(worldRegistryUrl),
-    fetchJson<ChinaBundleRaw>(chinaRegistryUrl),
-  ]);
-
-  return {
-    world: worldRaw ? normalizeWorld(worldRaw) : sampleWorldRegistry,
-    china: chinaRaw ? normalizeChina(chinaRaw) : sampleChinaRegistry,
-  };
+  const [world, china] = await Promise.all([loadRegistry('world'), loadRegistry('china')]);
+  return { world, china };
 };

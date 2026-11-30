@@ -5,13 +5,17 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "build:data": "npm run build:data:countries && npm run build:data:prc",
+    "build:data": "npm run build:data:countries && npm run build:data:prc && npm run build:data:patch && npm run build:data:areas && npm run build:data:min",
     "build:data:prc": "node scripts/build-prc-registry.mjs",
     "build:data:countries": "node scripts/build-registry.mjs",
-    "test:10": "tsx scripts/run-10-tests.ts"
+    "test:10": "tsx scripts/run-tests.ts",
+    "build:data:min": "node scripts/simplify-registries.mjs",
+    "test": "tsx scripts/run-tests.ts",
+    "build:data:patch": "node scripts/patch-missing-countries.mjs",
+    "build:data:areas": "node scripts/apply-area-corrections.mjs"
   },
   "dependencies": {
     "react": "^19.2.4",

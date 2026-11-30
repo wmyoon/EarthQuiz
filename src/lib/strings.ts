@@ -2,6 +2,11 @@ const compact = (value: string): string =>
   value
     .normalize('NFKC')
     .toLowerCase()
+    // Fold accents (Bogotá = Bogota, Türkiye = Turkiye) and drop dotted abbreviations (D.C. = DC).
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/\./g, '')
+    .replace(/['’ʻ`]/g, '')
     .replace(/[^\p{Letter}\p{Number}\s]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -9,8 +14,9 @@ const compact = (value: string): string =>
 export const normalizeGuess = (value: string): string => compact(value);
 
 export const equalsAlias = (guess: string, aliases: string[]): boolean => {
-  const normalizedGuess = compact(guess);
-  return aliases.some((item) => compact(item) === normalizedGuess);
+  // Spaces are ignored too, so "Ha Noi" = "Hanoi" and "Port Louis" = "Portlouis".
+  const normalizedGuess = compact(guess).replace(/\s+/g, '');
+  return aliases.some((item) => compact(item).replace(/\s+/g, '') === normalizedGuess);
 };
 
 export const levenshtein = (a: string, b: string): number => {
@@ -53,15 +59,23 @@ export const similarityScore = (left: string, right: string): number => {
 };
 
 export const parseHumanNumber = (value: string): number | null => {
-  const prepared = value
-    .normalize('NFKC')
+  const nfkc = value.normalize('NFKC').trim();
+  // "1,234,567" uses thousands separators; a lone "1,2" is a decimal comma (European style).
+  const withoutSeparators = /^[^,]*\d{1,3}(,\d{3})+([.]\d+)?\D*$/.test(nfkc)
+    ? nfkc.replace(/,/g, '')
+    : /^\D*\d{1,3}(\.\d{3}){2,}\D*$/.test(nfkc)
+      ? nfkc.replace(/\./g, '') // "3.000.000": dots as thousands separators (a single "3.000" stays a decimal)
+    : /^[^,.]*\d,\d+\D*$/.test(nfkc)
+      ? nfkc.replace(',', '.')
+      : nfkc.replace(/,/g, '');
+  const prepared = withoutSeparators
     .toLowerCase()
-    .replace(/,/g, '')
     .replace(/\s+/g, '')
-    .replace(/people/g, '')
-    .replace(/km2|km\^2|sqkm|sq\.km|平方米|平方公里/g, '')
-    .replace(/million/g, 'm')
-    .replace(/billion/g, 'b')
+    .replace(/^(~|about|approx\.?|approximately|around|c\.|ca\.?)/, '')
+    .replace(/people|persons/g, '')
+    .replace(/km²|km2|km\^2|sqkm|sq\.km|squarekilometres|squarekilometers|平方米|平方公里|km$/g, '')
+    .replace(/millions?|mio$|mil$|mn$/g, 'm')
+    .replace(/billions?|bn$/g, 'b')
     .replace(/thousand/g, 'k');
 
   const hasYi = prepared.endsWith('亿');
@@ -101,20 +115,24 @@ export const parseHumanNumber = (value: string): number | null => {
     multiplier *= 100_000_000;
   }
 
-  return base * multiplier;
+  // toPrecision trims float noise such as 8.2 * 1e6 = 8199999.999999999
+  const result = Number((base * multiplier).toPrecision(12));
+  return Number.isFinite(result) ? result : null;
 };
+
+const trimmed = (value: number): string => String(Number(value.toFixed(2)));
 
 export const formatCompact = (value: number): string => {
   if (Math.abs(value) >= 1_000_000_000) {
-    return `${(value / 1_000_000_000).toFixed(2)}B`;
+    return `${trimmed(value / 1_000_000_000)}B`;
   }
 
   if (Math.abs(value) >= 1_000_000) {
-    return `${(value / 1_000_000).toFixed(2)}M`;
+    return `${trimmed(value / 1_000_000)}M`;
   }
 
   if (Math.abs(value) >= 1_000) {
-    return `${(value / 1_000).toFixed(2)}K`;
+    return `${trimmed(value / 1_000)}K`;
   }
 
   return value.toFixed(0);
@@ -124,3 +142,13 @@ export const formatNumber = (value: number): string =>
   new Intl.NumberFormat('en-US', {
     maximumFractionDigits: 0,
   }).format(value);
+
+const CHINESE_ADMIN_SUFFIX = /(特别行政区|维吾尔自治区|壮族自治区|回族自治区|自治区|省|市)$/u;
+const ENGLISH_ADMIN_SUFFIX =
+  /\s+(Special Administrative Region|Zhuang Autonomous Region|Hui Autonomous Region|Uyghur Autonomous Region|Autonomous Region|Municipality|Province)$/u;
+
+/** 广西壮族自治区 -> 广西; keeps the Chinese-name question about the characters, not the suffix. */
+export const shortChineseName = (value: string): string => value.trim().replace(CHINESE_ADMIN_SUFFIX, '') || value;
+
+/** "Guangxi Zhuang Autonomous Region" -> "Guangxi". */
+export const shortEnglishName = (value: string): string => value.trim().replace(ENGLISH_ADMIN_SUFFIX, '') || value;

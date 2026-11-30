@@ -1,13 +1,21 @@
-import { KeyboardEvent, MouseEvent, useMemo, useRef } from 'react';
+import { KeyboardEvent, PointerEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { GeoUnitRecord, Point, RegionGeometry } from '../types';
-import { geometriesBounds } from '../lib/geo';
+import { chinaAlbers, equalEarth, Projection } from '../lib/projection';
 
+/**
+ * Projected drawing frame: width is fixed, height follows the projected shape of the data, so the
+ * map is never stretched to fit a box (the old degree grid squashed equatorial countries to 61%
+ * of their width and stretched Arctic ones 1.8x).
+ */
 type MapBounds = {
-  minLng: number;
-  maxLng: number;
-  minLat: number;
-  maxLat: number;
+  width: number;
+  height: number;
+  project: (point: Point) => { x: number; y: number };
+  inverse: (x: number, y: number) => Point | null;
+  graticule: string;
 };
+
+export type MapProjectionKind = 'world' | 'china';
 
 type WorldMapPickerProps = {
   units: GeoUnitRecord[];
@@ -21,6 +29,14 @@ type WorldMapPickerProps = {
   helpText?: string;
   showUnitLabels?: boolean;
   unitLabelAccessor?: (unit: GeoUnitRecord) => string | undefined;
+  /** Called when Enter is pressed on the focused map (lets keyboard players submit). */
+  onSubmitRequest?: () => void;
+  /** Screen-reader text describing where the pin currently is. */
+  pinDescription?: string;
+  /** Non-quizzable land drawn for context so the map has no holes. */
+  contextGeometries?: RegionGeometry[];
+  /** Equal Earth for the world, Albers conic for China. */
+  projection?: MapProjectionKind;
 };
 
 type LabelRect = {
@@ -41,8 +57,8 @@ type MapLabelPlacement = {
 };
 
 const MAP_WIDTH = 720;
-const MAP_HEIGHT = 460;
-const MOVE_STEP = 0.35;
+const MAX_ZOOM = 24;
+const DRAG_THRESHOLD_PX = 6;
 const LABEL_FONT_SIZE = 10;
 const LABEL_HEIGHT = 16;
 const LABEL_MARGIN = 6;
@@ -50,32 +66,86 @@ const CJK_CHAR_REGEX = /[\u3400-\u9FFF\uF900-\uFAFF]/;
 
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 
-const withPadding = (bounds: MapBounds): MapBounds => ({
-  minLng: bounds.minLng - 1.5,
-  maxLng: bounds.maxLng + 1.5,
-  minLat: bounds.minLat - 1.5,
-  maxLat: bounds.maxLat + 1.5,
-});
+type View = { x: number; y: number; w: number; h: number };
 
-const project = (point: Point, bounds: MapBounds): { x: number; y: number } => {
-  const width = Math.max(1e-8, bounds.maxLng - bounds.minLng);
-  const height = Math.max(1e-8, bounds.maxLat - bounds.minLat);
+const fullView = (mapHeight: number): View => ({ x: 0, y: 0, w: MAP_WIDTH, h: mapHeight });
 
-  return {
-    x: ((point.lng - bounds.minLng) / width) * MAP_WIDTH,
-    y: ((bounds.maxLat - point.lat) / height) * MAP_HEIGHT,
-  };
+const clampView = (view: View, mapHeight: number): View => {
+  const w = clamp(view.w, MAP_WIDTH / MAX_ZOOM, MAP_WIDTH);
+  const h = (w / MAP_WIDTH) * mapHeight;
+  return { w, h, x: clamp(view.x, 0, MAP_WIDTH - w), y: clamp(view.y, 0, mapHeight - h) };
 };
 
-const inverseProject = (x: number, y: number, bounds: MapBounds): Point => {
-  const width = Math.max(1e-8, bounds.maxLng - bounds.minLng);
-  const height = Math.max(1e-8, bounds.maxLat - bounds.minLat);
-
-  return {
-    lng: bounds.minLng + (x / MAP_WIDTH) * width,
-    lat: bounds.maxLat - (y / MAP_HEIGHT) * height,
-  };
+/** Zoom by `factor` (>1 zooms in) keeping the SVG point (px, py) fixed on screen. */
+const zoomAround = (view: View, factor: number, px: number, py: number, mapHeight: number): View => {
+  const w = view.w / factor;
+  const h = view.h / factor;
+  return clampView({ w, h, x: px - ((px - view.x) / view.w) * w, y: py - ((py - view.y) / view.h) * h }, mapHeight);
 };
+
+
+const PROJECTIONS: Record<MapProjectionKind, Projection> = { world: equalEarth, china: chinaAlbers };
+
+/** Builds the drawing frame: projects the data extent, pads 2%, fixes width, derives height. */
+const buildFrame = (geometries: RegionGeometry[], kind: MapProjectionKind): MapBounds => {
+  const proj = PROJECTIONS[kind];
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  const visit = (coords: unknown): void => {
+    const arr = coords as unknown[];
+    if (typeof arr[0] === 'number') {
+      const [x, y] = proj.forward(arr[0] as number, arr[1] as number);
+      minX = Math.min(minX, x);
+      maxX = Math.max(maxX, x);
+      minY = Math.min(minY, y);
+      maxY = Math.max(maxY, y);
+      return;
+    }
+    arr.forEach(visit);
+  };
+  geometries.forEach((geometry) => visit(geometry.coordinates));
+  const padX = (maxX - minX) * 0.02;
+  const padY = (maxY - minY) * 0.02;
+  minX -= padX;
+  maxX += padX;
+  minY -= padY;
+  maxY += padY;
+  const scale = MAP_WIDTH / (maxX - minX);
+  const height = (maxY - minY) * scale;
+
+  const project = (point: Point): { x: number; y: number } => {
+    const [x, y] = proj.forward(point.lng, point.lat);
+    return { x: (x - minX) * scale, y: (maxY - y) * scale };
+  };
+  const inverse = (x: number, y: number): Point | null => {
+    const result = proj.inverse(x / scale + minX, maxY - y / scale);
+    return result ? { lng: result[0], lat: result[1] } : null;
+  };
+
+  // Projected graticule (meridians curve in Equal Earth and converge in Albers).
+  const step = kind === 'world' ? 30 : 10;
+  const [lngMin, lngMax, latMin, latMax] = kind === 'world' ? [-180, 180, -90, 90] : [60, 150, 0, 60];
+  const line = (pts: Point[]): string =>
+    pts.map((pt, i) => {
+      const { x, y } = project(pt);
+      return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`;
+    }).join(' ');
+  const paths: string[] = [];
+  for (let lng = lngMin; lng <= lngMax; lng += step) {
+    paths.push(line(Array.from({ length: 37 }, (_, i) => ({ lng, lat: latMin + ((latMax - latMin) * i) / 36 }))));
+  }
+  for (let lat = latMin + step; lat < latMax; lat += step) {
+    paths.push(line(Array.from({ length: 73 }, (_, i) => ({ lat, lng: lngMin + ((lngMax - lngMin) * i) / 72 }))));
+  }
+
+  return { width: MAP_WIDTH, height, project, inverse, graticule: paths.join(' ') };
+};
+
+const project = (point: Point, frame: MapBounds): { x: number; y: number } => frame.project(point);
+
+const inverseProject = (x: number, y: number, frame: MapBounds): Point | null => frame.inverse(x, y);
 
 const estimateLabelWidth = (label: string): number => {
   const width = Array.from(label).reduce((sum, char) => {
@@ -96,9 +166,9 @@ const labelRect = (x: number, y: number, width: number, height: number): LabelRe
   bottom: y + height / 2,
 });
 
-const clampLabelCenter = (x: number, y: number, width: number, height: number): { x: number; y: number } => ({
+const clampLabelCenter = (x: number, y: number, width: number, height: number, mapHeight: number): { x: number; y: number } => ({
   x: clamp(x, LABEL_MARGIN + width / 2, MAP_WIDTH - LABEL_MARGIN - width / 2),
-  y: clamp(y, LABEL_MARGIN + height / 2, MAP_HEIGHT - LABEL_MARGIN - height / 2),
+  y: clamp(y, LABEL_MARGIN + height / 2, mapHeight - LABEL_MARGIN - height / 2),
 });
 
 const overlapArea = (left: LabelRect, right: LabelRect): number => {
@@ -183,7 +253,7 @@ const resolveLabelPlacements = (
     for (const { dx, dy } of labelOffsetMultipliers) {
       const candidateX = item.anchorX + dx * stepX;
       const candidateY = item.anchorY + dy * stepY;
-      const clamped = clampLabelCenter(candidateX, candidateY, item.width, item.height);
+      const clamped = clampLabelCenter(candidateX, candidateY, item.width, item.height, bounds.height);
       const rect = labelRect(clamped.x, clamped.y, item.width, item.height);
 
       const totalOverlap = occupiedRects.reduce((sum, existing) => sum + overlapArea(rect, existing), 0);
@@ -252,13 +322,17 @@ export const WorldMapPicker = ({
   helpText = 'Tap map or use arrow keys to place your guess.',
   showUnitLabels = false,
   unitLabelAccessor = (unit) => unit.nameLocal ?? unit.name,
+  onSubmitRequest,
+  pinDescription,
+  contextGeometries,
+  projection = 'world',
 }: WorldMapPickerProps) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
 
-  const bounds = useMemo(() => {
-    const raw = geometriesBounds(units.map((item) => item.geometry));
-    return withPadding(raw);
-  }, [units]);
+  const bounds = useMemo(() => buildFrame(units.map((item) => item.geometry), projection), [units, projection]);
+  const MAP_HEIGHT = bounds.height;
+  const heightRef = useRef(MAP_HEIGHT);
+  heightRef.current = MAP_HEIGHT;
 
   const mapPaths = useMemo(
     () =>
@@ -268,6 +342,11 @@ export const WorldMapPicker = ({
       })),
     [units, bounds],
   );
+  const contextPaths = useMemo(
+    () => (contextGeometries ?? []).map((geometry) => geometryToPath(geometry, bounds)),
+    [contextGeometries, bounds],
+  );
+
   const mapLabels = useMemo(
     () =>
       showUnitLabels
@@ -279,77 +358,227 @@ export const WorldMapPicker = ({
   const selectedXY = selectedPoint ? project(selectedPoint, bounds) : null;
   const targetXY = revealTarget && targetPoint ? project(targetPoint, bounds) : null;
 
-  const onMapClick = (event: MouseEvent<SVGSVGElement>): void => {
-    if (!svgRef.current) {
+  // On phones the true-proportion world map is short (~146 px at 390 px wide), so world questions
+  // open at 1.4x around the map centre. The start view is the same for every question (no hint),
+  // and Reset still shows the whole world.
+  const isNarrow = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(max-width: 600px)').matches);
+  const startView = useMemo(
+    () =>
+      projection === 'world' && interactive && isNarrow
+        ? zoomAround(fullView(MAP_HEIGHT), 1.4, MAP_WIDTH / 2, MAP_HEIGHT * 0.45, MAP_HEIGHT)
+        : fullView(MAP_HEIGHT),
+    [projection, interactive, isNarrow, MAP_HEIGHT],
+  );
+  const [view, setView] = useState<View>(startView);
+  const zoom = MAP_WIDTH / view.w;
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const gesture = useRef<{ dragged: boolean; startX: number; startY: number; pinchDist?: number }>({
+    dragged: false,
+    startX: 0,
+    startY: 0,
+  });
+
+  // New question (new target / cleared pin) -> back to the full map.
+  useEffect(() => {
+    if (!selectedPoint && !revealTarget) {
+      setView(startView);
+    }
+  }, [selectedPoint, revealTarget, startView]);
+
+  // After submitting, frame both the guess and the answer so the player sees the gap.
+  useEffect(() => {
+    if (!revealTarget || !targetPoint) {
+      return;
+    }
+
+    const t = project(targetPoint, bounds);
+    const g = selectedPoint ? project(selectedPoint, bounds) : t;
+    const pad = 40;
+    const w = Math.max(Math.abs(t.x - g.x) + pad * 2, (Math.abs(t.y - g.y) + pad * 2) * (MAP_WIDTH / MAP_HEIGHT), MAP_WIDTH / 6);
+    setView(
+      clampView(
+        { w, h: (w / MAP_WIDTH) * MAP_HEIGHT, x: (t.x + g.x) / 2 - w / 2, y: (t.y + g.y) / 2 - ((w / MAP_WIDTH) * MAP_HEIGHT) / 2 },
+        MAP_HEIGHT,
+      ),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revealTarget, targetPoint?.lat, targetPoint?.lng]);
+
+  const toSvgPoint = (clientX: number, clientY: number): { x: number; y: number } | null => {
+    const svg = svgRef.current;
+    const ctm = svg?.getScreenCTM();
+    if (!svg || !ctm) {
+      return null;
+    }
+
+    const point = svg.createSVGPoint();
+    point.x = clientX;
+    point.y = clientY;
+    const local = point.matrixTransform(ctm.inverse());
+    return { x: local.x, y: local.y };
+  };
+
+  // Native, non-passive wheel listener so the page doesn't scroll while zooming the map.
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) {
+      return undefined;
+    }
+
+    // Plain scrolling still scrolls the page; zoom needs Ctrl/⌘ (also trackpad pinch) or a focused map.
+    const onWheel = (event: WheelEvent): void => {
+      if (!event.ctrlKey && !event.metaKey && document.activeElement !== svg) {
+        return;
+      }
+      event.preventDefault();
+      const p = toSvgPoint(event.clientX, event.clientY);
+      if (!p) {
+        return;
+      }
+
+      const factor = Math.exp(-event.deltaY * 0.0025);
+      setView((current) => zoomAround(current, factor, p.x, p.y, heightRef.current));
+    };
+
+    svg.addEventListener('wheel', onWheel, { passive: false });
+    return () => svg.removeEventListener('wheel', onWheel);
+  }, []);
+
+  const onPointerDown = (event: PointerEvent<SVGSVGElement>): void => {
+    if (event.pointerType === 'mouse' && event.button !== 0) {
+      return;
+    }
+    event.currentTarget.setPointerCapture(event.pointerId);
+    pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pointers.current.size === 1) {
+      gesture.current = { dragged: false, startX: event.clientX, startY: event.clientY };
+    } else if (pointers.current.size === 2) {
+      const [a, b] = [...pointers.current.values()];
+      gesture.current.pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+      gesture.current.dragged = true;
+    }
+  };
+
+  const onPointerMove = (event: PointerEvent<SVGSVGElement>): void => {
+    const previous = pointers.current.get(event.pointerId);
+    if (!previous || !svgRef.current) {
       return;
     }
 
     const rect = svgRef.current.getBoundingClientRect();
-    const x = ((event.clientX - rect.left) / rect.width) * MAP_WIDTH;
-    const y = ((event.clientY - rect.top) / rect.height) * MAP_HEIGHT;
-    onSelect(inverseProject(x, y, bounds));
+    pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+
+    if (pointers.current.size === 2) {
+      const [a, b] = [...pointers.current.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
+      const mid = toSvgPoint((a.x + b.x) / 2, (a.y + b.y) / 2);
+      if (gesture.current.pinchDist && mid) {
+        const factor = dist / gesture.current.pinchDist;
+        setView((current) => zoomAround(current, factor, mid.x, mid.y, MAP_HEIGHT));
+      }
+      gesture.current.pinchDist = dist;
+      return;
+    }
+
+    if (
+      !gesture.current.dragged &&
+      Math.hypot(event.clientX - gesture.current.startX, event.clientY - gesture.current.startY) < DRAG_THRESHOLD_PX
+    ) {
+      return;
+    }
+
+    gesture.current.dragged = true;
+    const fx = (event.clientX - previous.x) / rect.width;
+    const fy = (event.clientY - previous.y) / rect.height;
+    setView((current) => clampView({ ...current, x: current.x - fx * current.w, y: current.y - fy * current.h }, MAP_HEIGHT));
   };
 
+  const onPointerUp = (event: PointerEvent<SVGSVGElement>): void => {
+    if (!pointers.current.has(event.pointerId)) {
+      return;
+    }
+    const wasSingle = pointers.current.size === 1;
+    pointers.current.delete(event.pointerId);
+    if (pointers.current.size < 2) {
+      gesture.current.pinchDist = undefined;
+    }
+
+    if (!interactive || !wasSingle || gesture.current.dragged) {
+      return;
+    }
+
+    const p = toSvgPoint(event.clientX, event.clientY);
+    const point = p ? inverseProject(p.x, p.y, bounds) : null;
+    if (point) {
+      onSelect(point); // null = tapped outside the projected globe
+    }
+  };
+
+  const zoomBy = (factor: number): void =>
+    setView((current) => zoomAround(current, factor, current.x + current.w / 2, current.y + current.h / 2, MAP_HEIGHT));
+
   const onMapKeyDown = (event: KeyboardEvent<SVGSVGElement>): void => {
-    if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
+    if (event.key === 'Enter' && onSubmitRequest) {
+      event.preventDefault();
+      onSubmitRequest();
+      return;
+    }
+
+    if (event.key === '+' || event.key === '=') {
+      event.preventDefault();
+      zoomBy(1.6);
+      return;
+    }
+
+    if (event.key === '-' || event.key === '_') {
+      event.preventDefault();
+      zoomBy(1 / 1.6);
+      return;
+    }
+
+    if (!interactive || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
       return;
     }
 
     event.preventDefault();
-    const base = selectedPoint ?? {
-      lat: (bounds.minLat + bounds.maxLat) / 2,
-      lng: (bounds.minLng + bounds.maxLng) / 2,
+    const start = selectedPoint ? project(selectedPoint, bounds) : { x: view.x + view.w / 2, y: view.y + view.h / 2 };
+    // Step is a fraction of the visible map; Shift moves five times further.
+    const step = (view.w / 40) * (event.shiftKey ? 5 : 1);
+    const next = {
+      x: clamp(start.x + (event.key === 'ArrowRight' ? step : event.key === 'ArrowLeft' ? -step : 0), 0, MAP_WIDTH),
+      y: clamp(start.y + (event.key === 'ArrowDown' ? step : event.key === 'ArrowUp' ? -step : 0), 0, MAP_HEIGHT),
     };
-
-    const next = { ...base };
-
-    if (event.key === 'ArrowUp') {
-      next.lat = clamp(next.lat + MOVE_STEP, bounds.minLat, bounds.maxLat);
+    const point = inverseProject(next.x, next.y, bounds);
+    if (point) {
+      onSelect(point);
     }
-
-    if (event.key === 'ArrowDown') {
-      next.lat = clamp(next.lat - MOVE_STEP, bounds.minLat, bounds.maxLat);
-    }
-
-    if (event.key === 'ArrowLeft') {
-      next.lng = clamp(next.lng - MOVE_STEP, bounds.minLng, bounds.maxLng);
-    }
-
-    if (event.key === 'ArrowRight') {
-      next.lng = clamp(next.lng + MOVE_STEP, bounds.minLng, bounds.maxLng);
-    }
-
-    onSelect(next);
   };
 
-  const latLines = 8;
-  const lonLines = 10;
+  const markerScale = 1 / zoom;
 
   return (
     <div className="world-map-wrap">
       <svg
         ref={svgRef}
         className="world-map"
-        viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`}
+        viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
         role={interactive ? 'application' : 'img'}
-        tabIndex={interactive ? 0 : -1}
+        tabIndex={0}
         aria-label={ariaLabel}
-        onClick={interactive ? onMapClick : undefined}
-        onKeyDown={interactive ? onMapKeyDown : undefined}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        onKeyDown={onMapKeyDown}
       >
         <rect x={0} y={0} width={MAP_WIDTH} height={MAP_HEIGHT} className="ocean" />
 
-        {Array.from({ length: latLines + 1 }).map((_, index) => {
-          const y = (index / latLines) * MAP_HEIGHT;
-          return <line key={`lat-${index}`} x1={0} y1={y} x2={MAP_WIDTH} y2={y} className="graticule" />;
-        })}
-
-        {Array.from({ length: lonLines + 1 }).map((_, index) => {
-          const x = (index / lonLines) * MAP_WIDTH;
-          return <line key={`lon-${index}`} x1={x} y1={0} x2={x} y2={MAP_HEIGHT} className="graticule" />;
-        })}
+        <path d={bounds.graticule} className="graticule" fill="none" />
 
         <g fillRule="evenodd">
+          {contextPaths.map((d, index) => (
+            <path key={`context-${index}`} d={d} className="context-shape" />
+          ))}
           {mapPaths.map((item) => (
             <path
               key={item.unitId}
@@ -388,22 +617,60 @@ export const WorldMapPicker = ({
           </g>
         ) : null}
 
+        {selectedXY && targetXY ? (
+          <line
+            x1={selectedXY.x}
+            y1={selectedXY.y}
+            x2={targetXY.x}
+            y2={targetXY.y}
+            className="guess-line"
+          />
+        ) : null}
+
         {selectedXY ? (
-          <g className="marker guess-marker" transform={`translate(${selectedXY.x}, ${selectedXY.y})`}>
+          <g className="marker guess-marker" transform={`translate(${selectedXY.x}, ${selectedXY.y}) scale(${markerScale})`}>
             <circle r={8} />
             <circle r={2.8} />
           </g>
         ) : null}
 
         {targetXY ? (
-          <g className="marker target-marker" transform={`translate(${targetXY.x}, ${targetXY.y})`}>
+          <g className="marker target-marker" transform={`translate(${targetXY.x}, ${targetXY.y}) scale(${markerScale})`}>
             <circle r={8} />
             <circle r={2.5} />
           </g>
         ) : null}
       </svg>
 
-      <p className="map-help">{helpText}</p>
+      <div className="map-footer">
+      <div className="map-controls">
+        <button type="button" className="map-zoom" onClick={() => zoomBy(1.6)} aria-label="Zoom in">
+          +
+        </button>
+        <button type="button" className="map-zoom" onClick={() => zoomBy(1 / 1.6)} aria-label="Zoom out" disabled={zoom <= 1.01}>
+          −
+        </button>
+        <button type="button" className="map-zoom wide" onClick={() => setView(fullView(MAP_HEIGHT))} disabled={zoom <= 1.01} aria-label="Show whole map">
+          Reset
+        </button>
+      </div>
+
+      <p className="map-help">
+        {revealTarget ? (
+          <>
+            <span className="legend-dot guess" aria-hidden="true" /> Your pin
+            <span className="legend-dot target" aria-hidden="true" /> Answer
+          </>
+        ) : (
+          helpText
+        )}
+      </p>
+      </div>
+      {pinDescription ? (
+        <p className="sr-only" aria-live="polite">
+          {pinDescription}
+        </p>
+      ) : null}
     </div>
   );
 };

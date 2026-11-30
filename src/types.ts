@@ -39,6 +39,8 @@ export type GeoUnitRecord = {
   population: TimedMetric;
   areaKm2: TimedMetric;
   geometry: RegionGeometry;
+  /** Optional reduced geometry for the outline preview (e.g. mainland Norway without Svalbard). */
+  outlineGeometry?: RegionGeometry;
 };
 
 export type GeoRegistryBundle = {
@@ -51,6 +53,8 @@ export type GeoRegistryBundle = {
   referenceLabel: string;
   source: Record<string, string>;
   units: GeoUnitRecord[];
+  /** Land drawn on the map for context but never asked about (disputed areas, small territories). */
+  contextLand?: Array<{ name: string; geometry: RegionGeometry }>;
 };
 
 export type QuestionResult = {
@@ -85,4 +89,8 @@ export type ProgressState = {
   bestRoundScore: number;
   dimensions: Record<QuizDimension, DimensionProgress>;
   units: Record<string, UnitProgress>;
+  /** Consecutive local days with at least one completed round. */
+  streakDays: number;
+  /** Local date (YYYY-MM-DD) of the last completed round. */
+  lastPlayedDay: string | null;
 };

@@ -1,6 +1,7 @@
-import { ProgressState, QuestionResult, QuizDimension } from '../types';
+import { GeoScope, ProgressState, QuestionResult, QuizDimension } from '../types';
 
-const STORAGE_KEY = 'geo-fusion-progress-v1';
+const LEGACY_STORAGE_KEY = 'geo-fusion-progress-v1';
+const storageKey = (scope: GeoScope): string => `geo-fusion-progress-v2-${scope}`;
 
 const emptyDimension = (): { attempts: number; totalScore: number; bestScore: number } => ({
   attempts: 0,
@@ -21,14 +22,31 @@ export const createEmptyProgress = (): ProgressState => ({
     chineseName: emptyDimension(),
   },
   units: {},
+  streakDays: 0,
+  lastPlayedDay: null,
 });
+
+export const localDay = (date = new Date()): string =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+
+const dayBefore = (day: string): string => {
+  const [y, m, d] = day.split('-').map(Number);
+  return localDay(new Date(y, m - 1, d - 1));
+};
+
+/** Streak still counts if the last round was today or yesterday. */
+export const currentStreak = (progress: ProgressState, today = localDay()): number =>
+  progress.lastPlayedDay === today || progress.lastPlayedDay === dayBefore(today) ? progress.streakDays : 0;
 
 const isDimension = (value: string): value is QuizDimension =>
   ['outline', 'location', 'capital', 'population', 'area', 'chineseName'].includes(value);
 
-export const loadProgress = (): ProgressState => {
+export const loadProgress = (scope: GeoScope): ProgressState => {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    // v1 mixed both scopes into one record; it is carried over once as World progress.
+    const own = localStorage.getItem(storageKey(scope));
+    const legacy = !own && scope === 'world' ? localStorage.getItem(LEGACY_STORAGE_KEY) : null;
+    const raw = own ?? legacy;
     if (!raw) {
       return createEmptyProgress();
     }
@@ -39,9 +57,11 @@ export const loadProgress = (): ProgressState => {
     progress.roundsPlayed = Number(parsed.roundsPlayed) || 0;
     progress.totalQuestions = Number(parsed.totalQuestions) || 0;
     progress.bestRoundScore = Number(parsed.bestRoundScore) || 0;
+    progress.streakDays = Number(parsed.streakDays) || 0;
+    progress.lastPlayedDay = typeof parsed.lastPlayedDay === 'string' ? parsed.lastPlayedDay : null;
 
     for (const [key, value] of Object.entries(parsed.dimensions ?? {})) {
-      if (!isDimension(key)) {
+      if (!isDimension(key) || (legacy && key === 'chineseName')) {
         continue;
       }
 
@@ -52,15 +72,33 @@ export const loadProgress = (): ProgressState => {
       };
     }
 
-    progress.units = parsed.units ?? {};
+    const units = parsed.units && typeof parsed.units === 'object' && !Array.isArray(parsed.units) ? parsed.units : {};
+    progress.units = legacy
+      ? Object.fromEntries(Object.entries(units).filter(([key]) => key.startsWith('world:')))
+      : units;
     return progress;
   } catch {
     return createEmptyProgress();
   }
 };
 
-export const saveProgress = (progress: ProgressState): void => {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+export const saveProgress = (scope: GeoScope, progress: ProgressState): void => {
+  try {
+    localStorage.setItem(storageKey(scope), JSON.stringify(progress));
+  } catch {
+    // Private browsing / storage full: progress just won't persist.
+  }
+};
+
+export const clearProgress = (scope: GeoScope): void => {
+  try {
+    localStorage.removeItem(storageKey(scope));
+    if (scope === 'world') {
+      localStorage.removeItem(LEGACY_STORAGE_KEY);
+    }
+  } catch {
+    // ignore
+  }
 };
 
 export const applyRoundToProgress = (
@@ -81,7 +119,15 @@ export const applyRoundToProgress = (
       chineseName: { ...progress.dimensions.chineseName },
     },
     units: { ...progress.units },
+    streakDays: progress.streakDays,
+    lastPlayedDay: progress.lastPlayedDay,
   };
+
+  const today = localDay();
+  if (next.lastPlayedDay !== today) {
+    next.streakDays = next.lastPlayedDay === dayBefore(today) ? next.streakDays + 1 : 1;
+    next.lastPlayedDay = today;
+  }
 
   const roundScore =
     results.reduce((sum, result) => sum + result.finalScore, 0) / Math.max(1, results.length);

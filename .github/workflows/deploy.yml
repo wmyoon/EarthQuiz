@@ -24,13 +24,17 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build for Pages (exclude large bundled world registry file)
-        env:
-          VITE_COUNTRY_REGISTRY_URL: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/public/data/country-registry.json
+      - name: Test
+        run: npm test
+
+      - name: Build simplified registries
+        run: npm run build:data:min
+
+      - name: Build (ship only the simplified registries)
         run: |
-          mv public/data/country-registry.json /tmp/country-registry.json
+          rm public/data/country-registry.json public/data/prc-province-registry.json
           npm run build
-          mv /tmp/country-registry.json public/data/country-registry.json
+          test -f dist/data/country-registry.min.json
           test ! -f dist/data/country-registry.json
 
       - name: Deploy

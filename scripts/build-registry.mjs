@@ -187,7 +187,10 @@ const build = async () => {
     const manual = overrides.countryOverrides?.[iso3] ?? {};
     const metadata = metadataByIso3.get(iso3);
     const population = populationByIso3.get(iso3) ?? manual.population ?? null;
-    const area = areaByIso3.get(iso3) ?? manual.area ?? null;
+    // Curated corrections win over the World Bank series, which is wrong for some countries
+    // (e.g. Canada 15.6M km², Greenland's ice-free area only); see manual-overrides.json.
+    const correction = overrides.areaCorrections?.[iso3];
+    const area = correction ? { value: correction.value, year: correction.year } : (areaByIso3.get(iso3) ?? manual.area ?? null);
 
     if (!population || !area) {
       continue;

@@ -49,31 +49,69 @@ npm run build:data:prc
 
 Output files:
 
-- `public/data/country-registry.json`
-- `public/data/prc-province-registry.json`
+- `public/data/country-registry.json` (full resolution, ~44 MB)
+- `public/data/prc-province-registry.json` (full resolution, ~11 MB)
+- `public/data/*.min.json` (simplified for the browser, ~1.9 MB total; regenerate with `npm run build:data:min`)
+
+Simplification is topology-preserving: shared borders are split into arcs and each arc is simplified once,
+so neighbours keep identical borders (no gaps or overlaps). Tolerance is ~2.5 km (World) / 0.8 km (China),
+tighter for small shapes; any self-intersection is refined away; island states keep all their islands.
+
+Maps are drawn in proper projections, never raw longitude/latitude: Equal Earth (World), Albers equal-area
+conic 25°N/47°N, 105°E (China), and Lambert azimuthal equal-area centred on each shape (outline previews).
+
+The app loads the `.min.json` files (the full-resolution files are only tried in dev). The selected scope
+loads first; the other is fetched in the background.
+
+`npm run build:data:patch` (`scripts/patch-missing-countries.mjs`) fills gaps the World Bank build leaves:
+countries with manual figures in `scripts/manual-overrides.json` (Israel, South Sudan, Kosovo) become
+quizzable, and other Natural Earth territories are kept as non-quizzable context land so the map has no holes.
+Everyday answer aliases and short display names live in `src/data/world-aliases.ts`.
+
+Area answers: the World Bank surface-area series is wrong or non-standard for some countries (e.g. Canada
+15.6M km², Greenland's ice-free area only, Croatia including territorial sea). `areaCorrections` in
+`scripts/manual-overrides.json` replaces 18 of them with CIA World Factbook totals and 3 Chinese provinces
+(Gansu, Jiangsu, Macau) with official figures; `npm run build:data:areas` applies them to existing data,
+and the build scripts apply them on rebuild. Kept on purpose: US Virgin Islands (land area), Morocco
+(excludes Western Sahara), Comoros (excludes Mayotte).
+
+Monaco's boundary comes from geoBoundaries (derived from OpenStreetMap, © OpenStreetMap contributors,
+ODbL 1.0) because Natural Earth's polygon is 19 km² and covers parts of France;
+`scripts/replace-monaco-boundary.mjs` swaps it in and returns that land to France. Norway's outline
+question shows the mainland only (`outlineFrame` in `world-aliases.ts`); the map keeps Svalbard.
+
+## Browser tests
+
+The UX passes used a Playwright harness against `npm run preview` (not part of the repo's dependencies).
 
 ## Tests
 
-Run 10 logic smoke tests:
+Run the logic tests:
 
 ```bash
-npm run test:10
+npm test
 ```
 
 ## Scoring rules
 
-- Location: inside boundary = `100`; otherwise score decays by distance.
-- Population and area (same tiers):
-  - `e <= 10%` -> `100`
-  - `e <= 25%` -> `75`
-  - `e <= 40%` -> `50`
-  - `e <= 50%` -> `30`
-  - `e > 50%` -> `0`
-  where `e = |guess - true| / true`
+- Location: inside boundary = `100`; otherwise score decays linearly with distance from the border,
+  reaching `0` at 1,200 km (World) or 400 km (China).
+- Hints cost 15 points.
+- Population and area (same tiers), on the symmetric ratio error
+  `e = max(guess / true, true / guess) - 1`, so guessing half and guessing double score the same:
+  - within ×1.1 (`e <= 0.1`) -> `100`
+  - within ×1.25 -> `75`
+  - within ×1.5 -> `50`
+  - within ×2 -> `30`
+  - within ×3 -> `10`
+  - otherwise `0`
+- Names: case, accents and punctuation are ignored; close spellings get partial credit, but another
+  unit's exact name (e.g. Hebei for Hubei) scores `0`.
 
 ## Cloudflare auto-deploy (GitHub Actions)
 
-This repo includes `.github/workflows/cloudflare-pages.yml` to auto-deploy to Cloudflare Pages on every push to `master`.
+This repo includes `.github/workflows/deploy.yml`, which runs the tests, builds the simplified registries and
+deploys `dist/` to Cloudflare Pages on every push to `master`. The full-resolution registries are not shipped.
 
 Required GitHub repository secrets:
 

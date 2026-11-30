@@ -8,3 +8,8 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
+
+# tsc output must never land next to sources (Vite resolves .js before .tsx)
+src/**/*.js
+vite.config.js
+vite.config.d.ts

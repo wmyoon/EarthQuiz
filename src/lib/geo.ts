@@ -1,4 +1,5 @@
 import { Point, RegionGeometry } from '../types';
+import { lambertAzimuthal } from './projection';
 
 type LonLat = [number, number];
 
@@ -88,48 +89,6 @@ export const geometriesBounds = (geometries: RegionGeometry[]): { minLng: number
   return { minLng, maxLng, minLat, maxLat };
 };
 
-const ringArea = (ring: Ring): number => {
-  if (ring.length < 3) {
-    return 0;
-  }
-
-  let sum = 0;
-  for (let i = 0; i < ring.length - 1; i += 1) {
-    const [x1, y1] = ring[i];
-    const [x2, y2] = ring[i + 1];
-    sum += x1 * y2 - x2 * y1;
-  }
-
-  return Math.abs(sum / 2);
-};
-
-const geometryForOutlinePreview = (geometry: RegionGeometry): RegionGeometry => {
-  if (geometry.type === 'Polygon') {
-    return geometry;
-  }
-
-  const polygons = geometry.coordinates as number[][][][];
-  if (polygons.length === 0) {
-    return geometry;
-  }
-
-  let best = polygons[0];
-  let bestArea = ringArea((polygons[0][0] ?? []) as Ring);
-
-  polygons.forEach((polygon) => {
-    const area = ringArea((polygon[0] ?? []) as Ring);
-    if (area > bestArea) {
-      best = polygon;
-      bestArea = area;
-    }
-  });
-
-  return {
-    type: 'Polygon',
-    coordinates: best as number[][][],
-  };
-};
-
 const useWrappedLongitudeFit = (geometry: RegionGeometry): boolean => {
   const raw = geometryBounds(geometry);
   const rawSpan = raw.maxLng - raw.minLng;
@@ -151,52 +110,143 @@ const useWrappedLongitudeFit = (geometry: RegionGeometry): boolean => {
 
 const normalizeLongitude = (lng: number, wrap: boolean): number => (wrap && lng < 0 ? lng + 360 : lng);
 
+const sinusoidalAreaKm2 = (ring: Ring): number => {
+  let sum = 0;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
+    const xi = ((ring[i][0] * Math.PI) / 180) * Math.cos((ring[i][1] * Math.PI) / 180);
+    const xj = ((ring[j][0] * Math.PI) / 180) * Math.cos((ring[j][1] * Math.PI) / 180);
+    sum += (xj + xi) * (((ring[j][1] - ring[i][1]) * Math.PI) / 180);
+  }
+  return Math.abs(sum / 2) * EARTH_RADIUS_KM * EARTH_RADIUS_KM;
+};
+
+type Box = { minLng: number; maxLng: number; minLat: number; maxLat: number };
+
+const ringBox = (ring: Ring): Box => {
+  const box = { minLng: Infinity, maxLng: -Infinity, minLat: Infinity, maxLat: -Infinity };
+  ring.forEach(([lng, lat]) => {
+    box.minLng = Math.min(box.minLng, lng);
+    box.maxLng = Math.max(box.maxLng, lng);
+    box.minLat = Math.min(box.minLat, lat);
+    box.maxLat = Math.max(box.maxLat, lat);
+  });
+  return box;
+};
+
+/** Gap between two boxes in km (0 if they overlap); longitudes compared across the antimeridian too. */
+const boxGapKm = (a: Box, b: Box): number => {
+  const lngGap = (shift: number): number => Math.max(0, a.minLng - (b.maxLng + shift), b.minLng + shift - a.maxLng);
+  const dLng = Math.min(lngGap(0), lngGap(360), lngGap(-360));
+  const dLat = Math.max(0, a.minLat - b.maxLat, b.minLat - a.maxLat);
+  const midLat = ((Math.max(a.minLat, b.minLat) + Math.min(a.maxLat, b.maxLat)) / 2) * (Math.PI / 180);
+  return Math.hypot(dLng * Math.cos(midLat), dLat) * 111.195;
+};
+
+const boxDiagKm = (box: Box): number =>
+  Math.hypot((box.maxLng - box.minLng) * Math.cos((((box.minLat + box.maxLat) / 2) * Math.PI) / 180), box.maxLat - box.minLat) *
+  111.195;
+
+/**
+ * The polygons that make up a shape's recognisable outline: the largest polygon plus every island
+ * group that chains to it within a quarter of the growing group's size (Japan keeps Hokkaido, Kyushu
+ * and Shikoku; the UK keeps Northern Ireland; Indonesia keeps its arc; France drops French Guiana).
+ * Specks below 0.05% of the largest polygon are left out (they'd render as sub-pixel dust).
+ */
+export const outlinePolygons = (geometry: RegionGeometry): number[][][][] => {
+  const polygons = geometry.type === 'Polygon' ? [geometry.coordinates as number[][][]] : (geometry.coordinates as number[][][][]);
+  if (polygons.length <= 1) {
+    return polygons;
+  }
+
+  const items = polygons.map((polygon) => ({ polygon, area: sinusoidalAreaKm2(polygon[0] as Ring), box: ringBox(polygon[0] as Ring) }));
+  items.sort((a, b) => b.area - a.area);
+  const minArea = items[0].area * 0.0005;
+  const chosen = [items[0]];
+  const pending = items.slice(1).filter((item) => item.area >= minArea);
+  const groupBox = { ...items[0].box };
+
+  let added = true;
+  while (added) {
+    added = false;
+    const reach = Math.max(150, boxDiagKm(groupBox) * 0.25);
+    for (let i = 0; i < pending.length; i += 1) {
+      if (chosen.some((c) => boxGapKm(c.box, pending[i].box) <= reach)) {
+        const [item] = pending.splice(i, 1);
+        chosen.push(item);
+        groupBox.minLng = Math.min(groupBox.minLng, item.box.minLng);
+        groupBox.maxLng = Math.max(groupBox.maxLng, item.box.maxLng);
+        groupBox.minLat = Math.min(groupBox.minLat, item.box.minLat);
+        groupBox.maxLat = Math.max(groupBox.maxLat, item.box.maxLat);
+        added = true;
+        i -= 1;
+      }
+    }
+  }
+
+  return chosen.map((item) => item.polygon);
+};
+
+/**
+ * SVG path of a shape's outline in its true proportions: Lambert azimuthal equal-area centred on the
+ * shape, scaled uniformly to fit the box (y flipped for SVG).
+ */
 export const geometryToFittedPath = (
   geometry: RegionGeometry,
   width: number,
   height: number,
   padding = 16,
 ): string => {
-  const previewGeometry = geometryForOutlinePreview(geometry);
-  const wrapLongitudes = useWrappedLongitudeFit(previewGeometry);
+  const polygons = outlinePolygons(geometry);
+  const preview: RegionGeometry = { type: 'MultiPolygon', coordinates: polygons };
+  const wrap = useWrappedLongitudeFit(preview);
 
-  let minLng = Number.POSITIVE_INFINITY;
-  let maxLng = Number.NEGATIVE_INFINITY;
-  let minLat = Number.POSITIVE_INFINITY;
-  let maxLat = Number.NEGATIVE_INFINITY;
-
-  forEachRing(previewGeometry, (ring) => {
+  let minLng = Infinity;
+  let maxLng = -Infinity;
+  let minLat = Infinity;
+  let maxLat = -Infinity;
+  forEachRing(preview, (ring) => {
     ring.forEach(([lng, lat]) => {
-      const normalizedLng = normalizeLongitude(lng, wrapLongitudes);
-      minLng = Math.min(minLng, normalizedLng);
-      maxLng = Math.max(maxLng, normalizedLng);
+      const x = normalizeLongitude(lng, wrap);
+      minLng = Math.min(minLng, x);
+      maxLng = Math.max(maxLng, x);
       minLat = Math.min(minLat, lat);
       maxLat = Math.max(maxLat, lat);
     });
   });
 
-  const bounds = { minLng, maxLng, minLat, maxLat };
-  const dataWidth = Math.max(1e-8, bounds.maxLng - bounds.minLng);
-  const dataHeight = Math.max(1e-8, bounds.maxLat - bounds.minLat);
-  const availableWidth = Math.max(1, width - padding * 2);
-  const availableHeight = Math.max(1, height - padding * 2);
-  const scale = Math.min(availableWidth / dataWidth, availableHeight / dataHeight);
+  const centreLng = (minLng + maxLng) / 2;
+  const project = lambertAzimuthal(centreLng > 180 ? centreLng - 360 : centreLng, (minLat + maxLat) / 2);
+  const projected: Array<Array<[number, number]>> = [];
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  forEachRing(preview, (ring) => {
+    const pts = ring.map(([lng, lat]) => {
+      const [x, y] = project(lng, lat);
+      minX = Math.min(minX, x);
+      maxX = Math.max(maxX, x);
+      minY = Math.min(minY, y);
+      maxY = Math.max(maxY, y);
+      return [x, y] as [number, number];
+    });
+    projected.push(pts);
+  });
+
+  const dataWidth = Math.max(1e-12, maxX - minX);
+  const dataHeight = Math.max(1e-12, maxY - minY);
+  const scale = Math.min((width - padding * 2) / dataWidth, (height - padding * 2) / dataHeight);
   const xOffset = (width - dataWidth * scale) / 2;
   const yOffset = (height - dataHeight * scale) / 2;
 
-  let path = '';
-
-  forEachRing(previewGeometry, (ring) => {
-    ring.forEach(([lng, lat], index) => {
-      const normalizedLng = normalizeLongitude(lng, wrapLongitudes);
-      const x = xOffset + (normalizedLng - bounds.minLng) * scale;
-      const y = yOffset + (bounds.maxLat - lat) * scale;
-      path += `${index === 0 ? 'M' : 'L'}${x.toFixed(2)} ${y.toFixed(2)} `;
-    });
-    path += 'Z ';
-  });
-
-  return path.trim();
+  return projected
+    .map(
+      (ring) =>
+        ring
+          .map(([x, y], index) => `${index === 0 ? 'M' : 'L'}${(xOffset + (x - minX) * scale).toFixed(2)} ${(yOffset + (maxY - y) * scale).toFixed(2)}`)
+          .join(' ') + ' Z',
+    )
+    .join(' ');
 };
 
 export const haversineDistanceKm = (a: Point, b: Point): number => {

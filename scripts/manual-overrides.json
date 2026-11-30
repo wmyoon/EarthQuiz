@@ -7,14 +7,187 @@
   "countryOverrides": {
     "XKX": {
       "name": "Kosovo",
-      "aliases": ["Republic of Kosovo"],
+      "aliases": [
+        "Republic of Kosovo"
+      ],
       "capital": "Pristina",
-      "capitalAliases": ["Prishtina"],
-      "continent": "Europe"
+      "capitalAliases": [
+        "Prishtina"
+      ],
+      "continent": "Europe",
+      "population": {
+        "value": 1762000,
+        "year": 2022,
+        "source": "World Bank WDI (SP.POP.TOTL)"
+      },
+      "area": {
+        "value": 10887,
+        "year": 2023,
+        "source": "CIA World Factbook"
+      }
     },
     "PLW": {
       "capital": "Ngerulmud",
-      "capitalAliases": ["Koror", "Melekeok"]
+      "capitalAliases": [
+        "Koror",
+        "Melekeok"
+      ]
+    },
+    "ISR": {
+      "name": "Israel",
+      "capital": "Jerusalem",
+      "continent": "Asia",
+      "population": {
+        "value": 9974400,
+        "year": 2024,
+        "source": "World Bank WDI (SP.POP.TOTL)"
+      },
+      "area": {
+        "value": 22070,
+        "year": 2021,
+        "source": "World Bank WDI (AG.SRF.TOTL.K2)"
+      }
+    },
+    "SSD": {
+      "name": "South Sudan",
+      "capital": "Juba",
+      "continent": "Africa",
+      "population": {
+        "value": 10913000,
+        "year": 2022,
+        "source": "World Bank WDI (SP.POP.TOTL)"
+      },
+      "area": {
+        "value": 646883,
+        "year": 2023,
+        "source": "World Bank WDI (AG.SRF.TOTL.K2)"
+      }
+    }
+  },
+  "areaCorrections": {
+    "_comment": "Take precedence over World Bank AG.SRF.TOTL.K2 where that series is wrong or uses a non-standard definition. Kept as-is on purpose: VIR (350 = land; the Factbook total is mostly sea), MAR (446,550 excludes Western Sahara), COM (1,861 excludes Mayotte).",
+    "BMU": {
+      "value": 54,
+      "year": 2026,
+      "source": "CIA World Factbook, Geography > Area > total (factbook.json snapshot 2026-09-11)",
+      "note": "World Bank figure 4,290 is not Bermuda's area"
+    },
+    "MCO": {
+      "value": 2,
+      "year": 2026,
+      "source": "CIA World Factbook, Geography > Area > total (factbook.json snapshot 2026-09-11)",
+      "note": "World Bank figure 75 is not Monaco's area"
+    },
+    "FRO": {
+      "value": 1393,
+      "year": 2026,
+      "source": "CIA World Factbook, Geography > Area > total (factbook.json snapshot 2026-09-11)",
+      "note": "World Bank figure 12,960 is not the Faroes' area"
+    },
+    "DOM": {
+      "value": 48670,
+      "year": 2026,
+      "source": "CIA World Factbook, Geography > Area > total (factbook.json snapshot 2026-09-11)",
+      "note": "World Bank figure 146,839 is ~3x the true area"
+    },
+    "NOR": {
+      "value": 323802,
+      "year": 2026,
+      "source": "CIA World Factbook, Geography > Area > total (factbook.json snapshot 2026-09-11)",
+      "note": "mainland Norway (World Bank 624,500 is not a recognised land area); excludes Svalbard and Jan Mayen, matching the outline"
+    },
+    "GRL": {
+      "value": 2166086,
+      "year": 2026,
+      "source": "CIA World Factbook, Geography > Area > total (factbook.json snapshot 2026-09-11)",
+      "note": "World Bank 410,450 is only the ice-free area"
+    },
+    "CAN": {
+      "value": 9984670,
+      "year": 2026,
+      "source": "CIA World Factbook, Geography > Area > total (factbook.json snapshot 2026-09-11)",
+      "note": "World Bank 15,634,410 is not Canada's area"
+    },
+    "HRV": {
+      "value": 56594,
+      "year": 2026,
+      "source": "CIA World Factbook, Geography > Area > total (factbook.json snapshot 2026-09-11)",
+      "note": "World Bank 88,070 includes territorial sea"
+    },
+    "ARE": {
+      "value": 83600,
+      "year": 2026,
+      "source": "CIA World Factbook, Geography > Area > total (factbook.json snapshot 2026-09-11)",
+      "note": "World Bank 98,648 differs from the standard figure"
+    },
+    "SWE": {
+      "value": 450295,
+      "year": 2026,
+      "source": "CIA World Factbook, Geography > Area > total (factbook.json snapshot 2026-09-11)",
+      "note": "World Bank 528,660 differs from the standard figure"
+    },
+    "SRB": {
+      "value": 77474,
+      "year": 2026,
+      "source": "CIA World Factbook, Geography > Area > total (factbook.json snapshot 2026-09-11)",
+      "note": "excludes Kosovo, which is a separate unit in this quiz"
+    },
+    "ECU": {
+      "value": 283561,
+      "year": 2026,
+      "source": "CIA World Factbook, Geography > Area > total (factbook.json snapshot 2026-09-11)",
+      "note": "includes the Galápagos"
+    },
+    "IRN": {
+      "value": 1648195,
+      "year": 2026,
+      "source": "CIA World Factbook, Geography > Area > total (factbook.json snapshot 2026-09-11)",
+      "note": "World Bank 1,745,150 differs from the standard figure"
+    },
+    "FRA": {
+      "value": 643801,
+      "year": 2026,
+      "source": "CIA World Factbook, Geography > Area > total (factbook.json snapshot 2026-09-11)",
+      "note": "France including overseas regions (metropolitan: 551,500)"
+    },
+    "PYF": {
+      "value": 4167,
+      "year": 2026,
+      "source": "CIA World Factbook, Geography > Area > total (factbook.json snapshot 2026-09-11)",
+      "note": "World Bank 3,471 differs from the standard figure"
+    },
+    "TUV": {
+      "value": 26,
+      "year": 2026,
+      "source": "CIA World Factbook, Geography > Area > total (factbook.json snapshot 2026-09-11)",
+      "note": "World Bank 30 differs from the standard figure"
+    },
+    "ASM": {
+      "value": 224,
+      "year": 2026,
+      "source": "CIA World Factbook, Geography > Area > total (factbook.json snapshot 2026-09-11)",
+      "note": "World Bank 200 differs from the standard figure"
+    },
+    "BHR": {
+      "value": 760,
+      "year": 2026,
+      "source": "CIA World Factbook, Geography > Area > total (factbook.json snapshot 2026-09-11)",
+      "note": "World Bank 800 differs from the standard figure"
+    }
+  },
+  "prcAreaCorrections": {
+    "_comment": "Province-level area corrections applied over the values in build-prc-registry.mjs.",
+    "CN-GS": {
+      "value": 425800,
+      "source": "State Council boundary survey figure (42.58万 km²) as cited in Gansu provincial overview; previous 457,382 matched no official figure"
+    },
+    "CN-JS": {
+      "value": 107200,
+      "source": "Jiangsu Statistical Yearbook 2024, 自然概况: 全省面积10.72万平方公里 (tj.jiangsu.gov.cn/2024/nj01/nj0101.htm)"
+    },
+    "CN-MO": {
+      "value": 33.3,
+      "source": "Macao Yearbook 2025, Macao at a Glance: total land area 33.3 sq km (DSEC, 2024)"
     }
   }
 }
