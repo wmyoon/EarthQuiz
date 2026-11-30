@@ -7,17 +7,20 @@ import { GlobeShapes } from '../data/globe';
 import { rewindForD3 } from '../surfaces/winding';
 import { token } from '../ui/theme';
 import { RegionGeometry } from '../types';
+import type { HeroRing } from './HeroGlobe';
 
 type Datum = { geometry: RegionGeometry; context: boolean };
 
 const HeroGlobe3D = ({
   shapes,
   centre,
+  ring,
   size,
   onError,
 }: {
   shapes: GlobeShapes;
   centre: [number, number];
+  ring: HeroRing | null;
   size: number;
   onError: () => void;
 }) => {
@@ -29,6 +32,7 @@ const HeroGlobe3D = ({
       context: token('--color-context-land', '#a89a8d'),
       line: token('--color-land-line', 'rgba(29,43,58,0.85)'),
       atmosphere: token('--color-atmosphere', '#f6c9a8'),
+      ring: token('--color-on-ocean', '#fff1e5'),
     }),
     [],
   );
@@ -77,6 +81,19 @@ const HeroGlobe3D = ({
       polygonStrokeColor={() => colours.line}
       polygonAltitude={0.004}
       polygonCapCurvatureResolution={5}
+      ringsData={ring ? [ring.point] : []}
+      ringLat="lat"
+      ringLng="lng"
+      ringColor={() => colours.ring}
+      ringMaxRadius={3.5}
+      ringPropagationSpeed={1.6}
+      ringRepeatPeriod={1400}
+      pointsData={ring ? [ring.point] : []}
+      pointLat="lat"
+      pointLng="lng"
+      pointColor={() => colours.ring}
+      pointRadius={0.5}
+      pointAltitude={0.01}
     />
   );
 };

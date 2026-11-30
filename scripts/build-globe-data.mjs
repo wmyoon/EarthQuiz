@@ -17,6 +17,8 @@ import {
   CHINA_MIN_OPTS,
   DATA_DIRECTORY,
   findCrossings,
+  interiorPoint,
+  pointInRing,
   keyOf,
   openRing,
   polysOf,
@@ -231,7 +233,8 @@ const build = (scope) => {
   const idOf = (u) => (isWorld ? u.iso3 : u.divisionId);
   const units = bundle[listKey];
   const context = Array.isArray(bundle.contextLand) ? bundle.contextLand : [];
-  const generatedAt = new Date().toISOString();
+  // From the source data, not the clock: rebuilding unchanged data gives byte-identical files.
+  const generatedAt = minBundle.generatedAt ?? bundle.generatedAt ?? 'unknown';
 
   // 1. Globe set.
   const opts = isWorld ? WORLD_GLOBE_OPTS : CHINA_GLOBE_OPTS;
@@ -301,6 +304,11 @@ const build = (scope) => {
       .map((e) => ({ id: e.a === id ? e.b : e.a, kind: e.kind, ...(e.borderKm ? { borderKm: e.borderKm } : {}), ...(e.via ? { via: e.via } : {}) }))
       .sort((x, y) => (y.borderKm ?? 0) - (x.borderKm ?? 0));
   const minById = new Map(minBundle[listKey].map((u) => [idOf(u), u]));
+  /** The source label point if it lies inside the shape, else the interior "visual centre" (Gansu). */
+  const insideLabel = (unit, point) => {
+    const inside = point && polysOf(unit.geometry).some((poly) => pointInRing(point.lng, point.lat, poly[0]) && !poly.slice(1).some((h) => pointInRing(point.lng, point.lat, h)));
+    return inside ? point : interiorPoint(unit.geometry) ?? point;
+  };
   const facts = {
     scope,
     version: GLOBE_VERSION,
@@ -323,7 +331,7 @@ const build = (scope) => {
             population: m.population,
             area: m.area,
             centroid: { lat: round(m.centroid.lat), lng: round(m.centroid.lng) },
-            labelPoint: m.labelPoint ? { lat: round(m.labelPoint.lat), lng: round(m.labelPoint.lng) } : undefined,
+            labelPoint: (() => { const p = insideLabel(u, m.labelPoint ?? m.centroid); return { lat: round(p.lat), lng: round(p.lng) }; })(),
           }
         : {
             id,
@@ -338,7 +346,7 @@ const build = (scope) => {
             population: m.population,
             area: m.areaKm2,
             centroid: { lat: round(m.centroid.lat), lng: round(m.centroid.lng) },
-            labelPoint: m.labelPoint ? { lat: round(m.labelPoint.lat), lng: round(m.labelPoint.lng) } : undefined,
+            labelPoint: (() => { const p = insideLabel(u, m.labelPoint ?? m.centroid); return { lat: round(p.lat), lng: round(p.lng) }; })(),
           };
       entry.neighbours = neighbours;
       if (isWorld) {

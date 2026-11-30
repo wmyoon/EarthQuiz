@@ -4,28 +4,46 @@
 //   #/            Home (World)          #/china             Home (China)
 //   #/classic/world                     #/classic/china
 //   #/classic/world/play  (start a round at once)   #/classic/world/resume  (resume the saved one)
+//   #/daily/world/2026-12-01[/play|/resume]           #/daily/world  (today, UTC)
 import { useEffect, useState } from 'react';
+import { utcDay } from '../engine/daily';
 import { GeoScope } from '../types';
 
-export type Route = { name: 'home'; scope: GeoScope } | { name: 'classic'; scope: GeoScope; start?: 'new' | 'resume' };
+export type Start = 'new' | 'resume';
+export type Route =
+  | { name: 'home'; scope: GeoScope }
+  | { name: 'classic'; scope: GeoScope; start?: Start }
+  | { name: 'daily'; scope: GeoScope; day: string; start?: Start };
+
+const parseStart = (value: string | undefined): Start | undefined =>
+  value === 'play' ? 'new' : value === 'resume' ? 'resume' : undefined;
+const startSuffix = (start: Start | undefined): string => (start === 'new' ? '/play' : start === 'resume' ? '/resume' : '');
+
+/** A valid UTC day no later than today; anything else (typos, future dates) means today. */
+const parseDay = (value: string | undefined, today = utcDay()): string =>
+  value && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && value <= today ? value : today;
 
 const isScope = (value: string | undefined): value is GeoScope => value === 'world' || value === 'china';
 
 export const parseHash = (hash: string): Route => {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   if (parts[0] === 'classic' && isScope(parts[1])) {
-    const start = parts[2] === 'play' ? 'new' : parts[2] === 'resume' ? 'resume' : undefined;
+    const start = parseStart(parts[2]);
     return start ? { name: 'classic', scope: parts[1], start } : { name: 'classic', scope: parts[1] };
+  }
+  if (parts[0] === 'daily' && isScope(parts[1])) {
+    const hasDay = /^\d{4}-/.test(parts[2] ?? '');
+    const day = parseDay(hasDay ? parts[2] : undefined);
+    const start = parseStart(hasDay ? parts[3] : parts[2]);
+    return start ? { name: 'daily', scope: parts[1], day, start } : { name: 'daily', scope: parts[1], day };
   }
   if (isScope(parts[0])) return { name: 'home', scope: parts[0] };
   return { name: 'home', scope: 'world' };
 };
 
 export const routeHash = (route: Route): string => {
-  if (route.name === 'classic') {
-    const suffix = route.start === 'new' ? '/play' : route.start === 'resume' ? '/resume' : '';
-    return `#/classic/${route.scope}${suffix}`;
-  }
+  if (route.name === 'classic') return `#/classic/${route.scope}${startSuffix(route.start)}`;
+  if (route.name === 'daily') return `#/daily/${route.scope}/${route.day}${startSuffix(route.start)}`;
   return route.scope === 'world' ? '#/' : `#/${route.scope}`;
 };
 

@@ -297,7 +297,7 @@ export const findCrossings = (shapes) => {
   return hits;
 };
 
-const pointInRing = (x, y, ring) => {
+export const pointInRing = (x, y, ring) => {
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
     const [xi, yi] = ring[i];

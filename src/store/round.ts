@@ -3,6 +3,10 @@ import { GeoScope, QuestionResult, QuizDimension } from '../types';
 
 export type SavedRound = {
   scope: GeoScope;
+  /** Absent in rounds saved before the Daily existed: those are Classic. */
+  mode?: 'classic' | 'daily';
+  /** UTC day of a Daily round. */
+  day?: string;
   questions: Array<{ dimension: QuizDimension; unitId: string; choiceOptionIds?: string[] }>;
   index: number;
   results: QuestionResult[];

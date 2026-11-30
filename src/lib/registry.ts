@@ -2,6 +2,7 @@ import { sampleChinaRegistry } from '../data/sample-china-registry';
 import { sampleWorldRegistry } from '../data/sample-world-registry';
 import { WORLD_ALIASES } from '../data/world-aliases';
 import { interiorPoint } from './geo';
+import { FactsFile } from '../data/facts';
 import { GeoRegistryBundle, GeoScope, GeoUnitRecord, RegionGeometry } from '../types';
 
 type WorldCountryRaw = {
@@ -78,6 +79,30 @@ const framedGeometry = (geometry: RegionGeometry, [minLng, minLat, maxLng, maxLa
 const isFinitePoint = (point: { lat: number; lng: number } | undefined): point is { lat: number; lng: number } =>
   Boolean(point && Number.isFinite(point.lat) && Number.isFinite(point.lng));
 
+/**
+ * Display name, accepted names and capitals for a World country: the registry's names with the curated
+ * corrections in world-aliases.ts. Shared by the full registry and the light facts file, so both give
+ * identical units (the Daily Challenge depends on it).
+ */
+export const worldNames = (country: {
+  iso3: string;
+  name: string;
+  aliases?: string[];
+  capital: string;
+  capitalAliases?: string[];
+}): Pick<GeoUnitRecord, 'name' | 'aliases' | 'capitalPrimary' | 'capitalAliases'> => {
+  const extra = WORLD_ALIASES[country.iso3] ?? {};
+  const name = extra.display ?? country.name;
+  const capital = extra.capital ?? country.capital;
+  const unique = (values: string[], exclude: string): string[] => [...new Set(values)].filter((v) => v && v !== exclude);
+  return {
+    name,
+    aliases: unique([country.name, ...cleanAliases(country.aliases), ...(extra.names ?? [])], name),
+    capitalPrimary: capital,
+    capitalAliases: unique([country.capital, ...(country.capitalAliases ?? []), ...(extra.capitals ?? [])], capital),
+  };
+};
+
 export const normalizeWorld = (bundle: WorldBundleRaw): GeoRegistryBundle => {
   const units: GeoUnitRecord[] = (bundle.countries ?? [])
     .filter((country) => country.iso3 && country.name && country.capital)
@@ -86,18 +111,12 @@ export const normalizeWorld = (bundle: WorldBundleRaw): GeoRegistryBundle => {
     .filter((country) => Number.isFinite(country.population?.value) && Number.isFinite(country.area?.value))
     .map((country) => {
       const extra = WORLD_ALIASES[country.iso3] ?? {};
-      const name = extra.display ?? country.name;
-      const capital = extra.capital ?? country.capital;
-      const unique = (values: string[], exclude: string): string[] => [...new Set(values)].filter((v) => v && v !== exclude);
       return {
       id: country.iso3,
       code: country.iso3,
-      name,
-      aliases: unique([country.name, ...cleanAliases(country.aliases), ...(extra.names ?? [])], name),
+      ...worldNames(country),
       kind: 'country',
       regionHint: country.continent || 'Unknown',
-      capitalPrimary: capital,
-      capitalAliases: unique([country.capital, ...(country.capitalAliases ?? []), ...(extra.capitals ?? [])], capital),
       centroid: country.centroid,
       labelPoint: interiorPoint(country.geometry, isFinitePoint(country.labelPoint) ? country.labelPoint : country.centroid),
       population: {
@@ -231,3 +250,34 @@ export const loadRegistries = async (): Promise<Record<GeoScope, GeoRegistryBund
   const [world, china] = await Promise.all([loadRegistry('world'), loadRegistry('china')]);
   return { world, china };
 };
+
+/** No shape: light units are for picking questions and labels, never for drawing or scoring. */
+const NO_GEOMETRY: RegionGeometry = { type: 'Polygon', coordinates: [] };
+
+/**
+ * Units built from the facts file (≈19 kB) instead of the detailed registry (≈958 kB), for screens
+ * that need names, figures and points but no shapes (Home's Daily card). Same ids, names and figures
+ * as the registry, so the Daily built from either is identical (tested).
+ */
+export const lightUnitsFromFacts = (facts: FactsFile): GeoUnitRecord[] =>
+  facts.units
+    .map((f): GeoUnitRecord => {
+      const names =
+        facts.scope === 'world'
+          ? worldNames({ iso3: f.id, name: f.name, aliases: f.aliases, capital: f.capital, capitalAliases: f.capitalAliases })
+          : { name: f.name, aliases: cleanAliases(f.aliases), capitalPrimary: f.capital, capitalAliases: f.capitalAliases ?? [] };
+      return {
+        id: f.id,
+        code: f.code ?? f.id,
+        ...names,
+        nameLocal: f.nameLocal,
+        kind: f.type ?? (facts.scope === 'world' ? 'country' : 'province'),
+        regionHint: f.region,
+        centroid: f.centroid,
+        labelPoint: f.labelPoint ?? f.centroid,
+        population: { value: f.population.value, refDate: String(f.population.refDate ?? f.population.year ?? '') },
+        areaKm2: { value: f.area.value, refDate: String(f.area.refDate ?? f.area.year ?? '') },
+        geometry: NO_GEOMETRY,
+      };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));

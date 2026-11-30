@@ -17,13 +17,18 @@ import {
   unitAtPoint,
 } from './engine/questions';
 import { buildRoundQuestions, RoundQuestion, shuffled } from './engine/picker';
+import { buildDailyQuestions, dailyNumber, msUntilNextDaily, utcDay } from './engine/daily';
+import { dailyLabel, shareText } from './engine/share';
 import { BAND_GLYPH, ROUND_MAX, ScoreBand, scoreBand, STRONG_SCORE } from './engine/scoring';
 import { loadRegistry } from './lib/registry';
 import {
   applyRoundToProgress,
+  DailyRecord,
+  loadDaily,
+  loadDayStreak,
+  recordDaily,
   loadSettings,
   clearProgress,
-  currentStreak,
   exportFileName,
   exportProgress,
   importProgress,
@@ -167,12 +172,22 @@ const loadAllProgress = (): Record<GeoScope, ProgressState> => ({
 
 export type ClassicProps = {
   scope: GeoScope;
+  /** 'daily': today's (or a past day's) shared five questions, one attempt. Default 'classic'. */
+  mode?: 'classic' | 'daily';
+  /** UTC day for a Daily. */
+  day?: string;
   /** Set when the player pressed Play / Resume on Home: start without a second tap on this screen. */
   autoStart?: 'new' | 'resume';
   onNavigate: (route: Route) => void;
 };
 
-const App = ({ scope, autoStart, onNavigate }: ClassicProps) => {
+const App = ({ scope, mode = 'classic', day, autoStart, onNavigate }: ClassicProps) => {
+  const isDaily = mode === 'daily';
+  const dailyDay = day ?? utcDay();
+  const dailyNo = dailyNumber(dailyDay);
+  const [dailyRecord, setDailyRecord] = useState<DailyRecord | null>(() => (isDaily ? loadDaily(scope, dailyDay) : null));
+  const [dayStreak, setDayStreak] = useState(() => loadDayStreak());
+  const [shareStatus, setShareStatus] = useState('');
   const [registries, setRegistries] = useState<Partial<Record<GeoScope, GeoRegistryBundle>>>({});
   const [loadError, setLoadError] = useState<Partial<Record<GeoScope, boolean>>>({});
   // Open on the scope of an interrupted round (if any) so the Resume button is right there.
@@ -182,6 +197,14 @@ const App = ({ scope, autoStart, onNavigate }: ClassicProps) => {
   const [confirmReset, setConfirmReset] = useState(false);
   const [fileMessage, setFileMessage] = useState('');
   const [savedRound, setSavedRound] = useState<SavedRound | null>(readSavedRound);
+  /** The saved round belongs to this screen: same scope, same mode, and for a Daily the same day. */
+  const savedHere =
+    savedRound &&
+    savedRound.scope === scope &&
+    (savedRound.mode ?? 'classic') === mode &&
+    (!isDaily || savedRound.day === dailyDay)
+      ? savedRound
+      : null;
 
   const [seed] = useState<number>(() => Date.now() % 2_147_483_647);
   const [roundCount, setRoundCount] = useState(0);
@@ -343,7 +366,7 @@ const App = ({ scope, autoStart, onNavigate }: ClassicProps) => {
     if (next === selectedScope) {
       return;
     }
-    onNavigate({ name: 'classic', scope: next });
+    onNavigate(isDaily ? { name: 'daily', scope: next, day: dailyDay } : { name: 'classic', scope: next });
   };
 
   const beginRound = (questions: RoundQuestion[], retry = false): void => {
@@ -360,6 +383,12 @@ const App = ({ scope, autoStart, onNavigate }: ClassicProps) => {
 
   const startRound = (): void => {
     if (!activeRegistry || activeRegistry.units.length === 0) {
+      return;
+    }
+
+    if (isDaily) {
+      // One attempt: a finished Daily only ever shows its result.
+      if (!dailyRecord) beginRound(buildDailyQuestions(selectedScope, activeRegistry.units, dailyDay));
       return;
     }
 
@@ -540,6 +569,21 @@ const App = ({ scope, autoStart, onNavigate }: ClassicProps) => {
       setProgressByScope((previous) => ({ ...previous, [selectedScope]: updatedProgress }));
       saveProgress(selectedScope, updatedProgress);
       setLastRoundUnitIds((previous) => ({ ...previous, [selectedScope]: roundQuestions.map((question) => question.unit.id) }));
+      if (isDaily) {
+        const saved = recordDaily({
+          scope: selectedScope,
+          day: dailyDay,
+          number: dailyNo,
+          dimensions: roundQuestions.map((question) => question.dimension),
+          unitIds: roundQuestions.map((question) => question.unit.id),
+          scores: mergedResults.map((result) => result.finalScore),
+          max: roundQuestions.length * ROUND_MAX,
+          completedAt: new Date().toISOString(),
+          results: mergedResults,
+        });
+        setDailyRecord(saved.record);
+        setDayStreak(saved.streak);
+      }
     }
 
     setSubmittedResult(null);
@@ -558,6 +602,8 @@ const App = ({ scope, autoStart, onNavigate }: ClassicProps) => {
     }
     writeSavedRound({
       scope: selectedScope,
+      mode,
+      day: isDaily ? dailyDay : undefined,
       questions: roundQuestions.map((q) => ({ dimension: q.dimension, unitId: q.unit.id, choiceOptionIds: q.choiceOptionIds })),
       index: questionIndex,
       results,
@@ -565,33 +611,61 @@ const App = ({ scope, autoStart, onNavigate }: ClassicProps) => {
       submitted: submittedResult,
       hintUsed,
     });
-  }, [phase, selectedScope, roundQuestions, questionIndex, results, isRetryRound, submittedResult, hintUsed]);
+  }, [phase, selectedScope, mode, isDaily, dailyDay, roundQuestions, questionIndex, results, isRetryRound, submittedResult, hintUsed]);
 
   const resumeSavedRound = (): void => {
-    if (!savedRound || !activeRegistry || savedRound.scope !== selectedScope) {
+    if (!savedHere || !activeRegistry) {
       return;
     }
     const byId = new Map(activeRegistry.units.map((unit) => [unit.id, unit]));
-    const questions = savedRound.questions
+    const questions = savedHere.questions
       .map((q): RoundQuestion | null => {
         const unit = byId.get(q.unitId);
         return unit ? { dimension: q.dimension, unit, choiceOptionIds: q.choiceOptionIds } : null;
       })
       .filter((q): q is RoundQuestion => q !== null);
     setSavedRound(null);
-    if (questions.length !== savedRound.questions.length) {
+    if (questions.length !== savedHere.questions.length) {
       return;
     }
-    beginRound(questions, savedRound.isRetry);
-    setQuestionIndex(Math.min(savedRound.index, questions.length - 1));
-    setResults(savedRound.results.slice(0, savedRound.index));
+    beginRound(questions, savedHere.isRetry);
+    setQuestionIndex(Math.min(savedHere.index, questions.length - 1));
+    setResults(savedHere.results.slice(0, savedHere.index));
     // Come back exactly as it was: an answered question stays answered, a used hint stays used.
-    setHintUsed(Boolean(savedRound.hintUsed || savedRound.submitted?.hintUsed));
-    if (savedRound.submitted) {
+    setHintUsed(Boolean(savedHere.hintUsed || savedHere.submitted?.hintUsed));
+    if (savedHere.submitted) {
       submittedAtRef.current = 0;
-      setSubmittedResult(savedRound.submitted);
+      setSubmittedResult(savedHere.submitted);
     }
   };
+
+  // A finished Daily (this visit or an earlier one) opens on its summary, rebuilt from the store.
+  useEffect(() => {
+    if (!isDaily || !dailyRecord || !activeRegistry || phase !== 'intro' || !dailyRecord.results) {
+      return;
+    }
+    const byId = new Map(activeRegistry.units.map((unit) => [unit.id, unit]));
+    const questions = dailyRecord.unitIds
+      .map((id, index) => {
+        const unit = byId.get(id);
+        return unit ? { dimension: dailyRecord.dimensions[index], unit } : null;
+      })
+      .filter((q): q is RoundQuestion => q !== null);
+    if (questions.length !== dailyRecord.results.length) {
+      return;
+    }
+    setRoundQuestions(questions);
+    setResults(dailyRecord.results);
+    setSummary({
+      scope: selectedScope,
+      questions,
+      results: dailyRecord.results,
+      averageScore: averageScore(dailyRecord.results),
+      isRetry: false,
+      isNewBest: false,
+    });
+    setPhase('summary');
+  }, [isDaily, dailyRecord, activeRegistry, phase, selectedScope]);
 
   // Play / Resume pressed on Home: begin as soon as the data is ready, so Home → first guess is two taps.
   const autoStarted = useRef(false);
@@ -600,13 +674,13 @@ const App = ({ scope, autoStart, onNavigate }: ClassicProps) => {
       return;
     }
     autoStarted.current = true;
-    if (autoStart === 'resume' && savedRound?.scope === selectedScope) {
+    if (autoStart === 'resume' && savedHere) {
       resumeSavedRound();
-    } else if (autoStart === 'new') {
+    } else if (autoStart === 'new' || (autoStart === 'resume' && isDaily)) {
       startRound();
     }
     // Drop the start flag from the URL, so a refresh resumes rather than starting again.
-    window.history.replaceState(null, '', `#/classic/${selectedScope}`);
+    window.history.replaceState(null, '', isDaily ? `#/daily/${selectedScope}/${dailyDay}` : `#/classic/${selectedScope}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoStart, activeRegistry, phase]);
 
@@ -664,7 +738,8 @@ const App = ({ scope, autoStart, onNavigate }: ClassicProps) => {
         .length,
     [progress, selectedScope],
   );
-  const streak = currentStreak(progress);
+  // The day streak is the player's (not per scope) and follows the Daily, in UTC days.
+  const streak = dayStreak;
 
   const liveRoundResults = submittedResult ? [...results, submittedResult] : results;
   const liveRoundScore = liveRoundResults.length > 0 ? averageScore(liveRoundResults) : null;
@@ -673,6 +748,42 @@ const App = ({ scope, autoStart, onNavigate }: ClassicProps) => {
   const showChinaMap = isChinaScope && !inRound && activeChinaPanel === 'map';
   const showChinaCapitalTable = isChinaScope && !inRound && activeChinaPanel === 'capitals';
   const showChinaProvinceTable = isChinaScope && !inRound && activeChinaPanel === 'stats';
+  const dailyShareText = (): string =>
+    dailyRecord
+      ? shareText({
+          scope: selectedScope,
+          day: dailyDay,
+          number: dailyNo,
+          scores: dailyRecord.scores,
+          max: dailyRecord.max,
+          streak: dayStreak,
+          url: `${window.location.origin}${window.location.pathname}#/daily/${selectedScope}/${dailyDay}`,
+        })
+      : '';
+
+  const copyShare = async (): Promise<void> => {
+    try {
+      await navigator.clipboard.writeText(dailyShareText());
+      setShareStatus('Copied. Paste it anywhere: it gives nothing away.');
+    } catch {
+      setShareStatus('Couldn’t copy automatically: select the text above and copy it.');
+    }
+  };
+
+  const nativeShare = async (): Promise<void> => {
+    try {
+      await navigator.share({ text: dailyShareText() });
+      setShareStatus('');
+    } catch {
+      // Cancelled or unsupported: nothing to report.
+    }
+  };
+
+  const hoursMinutes = (ms: number): string => {
+    const minutes = Math.max(0, Math.round(ms / 60_000));
+    return `${Math.floor(minutes / 60)} h ${minutes % 60} m`;
+  };
+
   // Progress stays on the device; a file is the only way to move it to another one.
   const downloadProgress = (): void => {
     const url = URL.createObjectURL(new Blob([exportProgress()], { type: 'application/json' }));
@@ -741,7 +852,7 @@ const App = ({ scope, autoStart, onNavigate }: ClassicProps) => {
             <a className="home-link" href={selectedScope === 'world' ? '#/' : '#/china'}>
               ← Geofusion
             </a>{' '}
-            · Classic
+            · {isDaily ? `Daily ${dailyLabel(dailyNo, dailyDay)}` : 'Classic'}
           </p>
           <h1>{scopeLabel(selectedScope)}</h1>
           {phase === 'intro' ? <p>{scopeDescription(selectedScope)}</p> : null}
@@ -948,7 +1059,34 @@ const App = ({ scope, autoStart, onNavigate }: ClassicProps) => {
 
       <section className="layout-grid">
         <article className="card quiz-card" ref={quizCardRef}>
-          {phase === 'intro' ? (
+          {phase === 'intro' && isDaily ? (
+            <>
+              <p className="eyebrow">
+                Daily challenge · {scopeLabel(selectedScope)} {dailyLabel(dailyNo, dailyDay)}
+              </p>
+              <h2>{dailyRecord ? 'Already played' : 'Five rounds, one attempt'}</h2>
+              <p>
+                The same five questions for everyone today (a new puzzle at 00:00 UTC, in {hoursMinutes(msUntilNextDaily())}). Up to{' '}
+                {formatScore(ROUND_MAX)} points each, {formatScore(ROUND_MAX * 5)} in all. Exact names score full marks and close
+                spellings get partial credit. Map pins score full marks inside the border, then less the further away they land.
+                Estimates score full marks within ×1.1 and fall smoothly to zero at ×4. A hint costs{' '}
+                {formatScore(HINT_PENALTY_POINTS)}. Untimed.
+              </p>
+              <div className="actions-row">
+                {savedHere ? (
+                  <button type="button" className="button primary" onClick={resumeSavedRound}>
+                    Resume (Q{savedHere.index + 1} of {savedHere.questions.length})
+                  </button>
+                ) : (
+                  <button type="button" className="button primary" onClick={startRound} disabled={Boolean(dailyRecord)}>
+                    Play today’s challenge
+                  </button>
+                )}
+              </div>
+            </>
+          ) : null}
+
+          {phase === 'intro' && !isDaily ? (
             <>
               <p className="eyebrow">Ready when you are</p>
               <h2>Start a round</h2>
@@ -960,20 +1098,20 @@ const App = ({ scope, autoStart, onNavigate }: ClassicProps) => {
                 answer. A hint costs {formatScore(HINT_PENALTY_POINTS)} points.
               </p>
               <div className="actions-row">
-                {savedRound && savedRound.scope === selectedScope ? (
+                {savedHere ? (
                   <button type="button" className="button primary" onClick={resumeSavedRound}>
-                    Resume round (Q{savedRound.index + 1} of {savedRound.questions.length})
+                    Resume round (Q{savedHere.index + 1} of {savedHere.questions.length})
                   </button>
                 ) : null}
                 <button
                   type="button"
-                  className={savedRound && savedRound.scope === selectedScope ? 'button secondary' : 'button primary'}
+                  className={savedHere ? 'button secondary' : 'button primary'}
                   onClick={() => {
                     setSavedRound(null);
                     startRound();
                   }}
                 >
-                  {savedRound && savedRound.scope === selectedScope ? 'Start new round' : 'Start Round'}
+                  {savedHere ? 'Start new round' : 'Start Round'}
                 </button>
               </div>
             </>
@@ -1225,7 +1363,11 @@ const App = ({ scope, autoStart, onNavigate }: ClassicProps) => {
                 </div>
               </form>
 
-              {confirmQuit ? (
+              {isDaily && !isRetryRound ? (
+                <button type="button" className="text-button quit-button" onClick={() => onNavigate({ name: 'home', scope: selectedScope })}>
+                  Leave for now (you can resume)
+                </button>
+              ) : confirmQuit ? (
                 <p className="quit-confirm">
                   Quit and lose this round’s answers?{' '}
                   <button type="button" className="text-button" onClick={resetToIntro}>
@@ -1250,7 +1392,12 @@ const App = ({ scope, autoStart, onNavigate }: ClassicProps) => {
           {phase === 'summary' && summary ? (
             <>
               <p className="eyebrow">
-                {summary.isRetry ? 'Practice complete (not counted in stats)' : 'Round complete'} · {scopeLabel(summary.scope)}
+                {summary.isRetry
+                  ? 'Practice complete (not counted in stats)'
+                  : isDaily
+                    ? `Daily ${dailyLabel(dailyNo, dailyDay)} complete`
+                    : 'Round complete'}{' '}
+                · {scopeLabel(summary.scope)}
               </p>
               <h2 ref={summaryHeadingRef} tabIndex={-1}>
                 <span className="sr-only">{summary.isRetry ? 'Practice complete, score ' : 'Round complete, score '}</span>
@@ -1292,10 +1439,39 @@ const App = ({ scope, autoStart, onNavigate }: ClassicProps) => {
                 })}
               </ol>
 
+              {isDaily && dailyRecord && !summary.isRetry ? (
+                <section className="share-card" aria-labelledby="share-heading">
+                  <h3 id="share-heading">Share your result</h3>
+                  <pre className="share-text" aria-label="Share text: your score and one coloured square per round, no answers">
+                    {dailyShareText()}
+                  </pre>
+                  <div className="actions-row">
+                    <button type="button" className="button primary" onClick={() => void copyShare()}>
+                      Copy result
+                    </button>
+                    {typeof navigator !== 'undefined' && 'share' in navigator ? (
+                      <button type="button" className="button secondary" onClick={() => void nativeShare()}>
+                        Share…
+                      </button>
+                    ) : null}
+                  </div>
+                  <p className="share-status" role="status">
+                    {shareStatus}
+                  </p>
+                  <p className="meta">Next Daily in {hoursMinutes(msUntilNextDaily())} (00:00 UTC).</p>
+                </section>
+              ) : null}
+
               <div className="actions-row">
-                <button type="button" className="button primary" onClick={startRound}>
-                  New Round
-                </button>
+                {isDaily ? (
+                  <button type="button" className="button primary" onClick={() => onNavigate({ name: 'classic', scope: selectedScope, start: 'new' })}>
+                    Play a Classic round
+                  </button>
+                ) : (
+                  <button type="button" className="button primary" onClick={startRound}>
+                    New Round
+                  </button>
+                )}
                 {summary.results.some((item) => item.finalScore < STRONG_SCORE) ? (
                   <button type="button" className="button secondary" onClick={retryMisses}>
                     Practise {summary.results.filter((item) => item.finalScore < STRONG_SCORE).length} misses (unscored)
@@ -1303,6 +1479,9 @@ const App = ({ scope, autoStart, onNavigate }: ClassicProps) => {
                 ) : null}
                 <button type="button" className="button secondary" onClick={() => switchScope(otherScope(selectedScope))}>
                   Play {scopeLabel(otherScope(selectedScope))}
+                </button>
+                <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'home', scope: selectedScope })}>
+                  Home
                 </button>
               </div>
             </>
