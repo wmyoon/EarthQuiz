@@ -336,6 +336,26 @@ test.describe('gate 1 fixes', () => {
     await second.close();
   });
 
+  test('N6 (round 3): a hint seen in one tab costs in the other', async ({ page, context }) => {
+    const today = new Date().toISOString().slice(0, 10);
+    await page.goto(`/#/daily/world/${today}/play`);
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    const second = await context.newPage();
+    await second.goto(`/#/daily/world/${today}/play`);
+    await expect(second.locator('.quiz-card h2').first()).toHaveText(DIMENSIONS);
+
+    await page.bringToFront();
+    await page.waitForTimeout(500);
+    await page.getByRole('button', { name: /^Hint/ }).click();
+    await expect(page.getByRole('button', { name: 'Hint shown' })).toBeVisible();
+
+    await second.bringToFront();
+    await expect(second.getByRole('button', { name: 'Hint shown' })).toBeVisible(); // followed tab A
+    await answerByKeyboard(second);
+    await expect(second.locator('.penalty-note')).toContainText('Hint used');
+    await second.close();
+  });
+
   test('F7 (round 2): Learn China place pages fit a phone (long source links wrap)', async ({ page }, info) => {
     test.skip(info.project.name !== 'phone', 'phone layout');
     await page.goto('/#/learn/china/CN-GD');

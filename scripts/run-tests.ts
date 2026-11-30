@@ -770,6 +770,10 @@ const tests: TestCase[] = [
       assertEqual(merged.startedDay, '2026-12-02', 'start day is the first one written');
       const same = mergeForward({ ...a, submitted: res(0) }, { ...a, submitted: null });
       assert(same.submitted !== null, 'a submitted answer is never cleared');
+      // N6: a hint seen in one tab costs even if the other tab scored without it.
+      const hinted = mergeForward({ ...a, index: 0, results: [], submitted: null, hintUsed: true }, { ...a, index: 0, results: [], submitted: res(5000), hintUsed: false });
+      assertEqual(hinted.submitted!.finalScore, 4250, 'shared hint costs 750');
+      assert(hinted.submitted!.hintUsed && hinted.hintUsed, 'hint recorded');
       memoryStorage();
       saveDailyProgress('world', '2026-12-02', a);
       saveDailyProgress('world', '2026-12-02', b); // a lagging tab writes its stale copy

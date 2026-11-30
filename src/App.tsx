@@ -222,7 +222,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const [fileMessage, setFileMessage] = useState('');
   const [savedRound, setSavedRound] = useState<SavedRound | null>(() =>
     // A started Daily lives in localStorage (all tabs); other rounds in this tab's sessionStorage.
-    isDaily ? loadDailyProgress(scope, dailyDay) ?? readSavedRound() : readSavedRound(),
+    isDaily ? (loadDaily(scope, dailyDay) ? null : loadDailyProgress(scope, dailyDay)) : readSavedRound(),
   );
   /** The saved round belongs to this screen: same scope, same mode, and for a Daily the same day. */
   const savedHere =
@@ -557,7 +557,14 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
    * and no answer seen in one tab can be used in another (Gate 1, F2). Returns true if it moved.
    */
   const adoptSharedDaily = (): boolean => {
-    if (!isDaily || isRetryRound || phase !== 'quiz') return false;
+    if (!isDaily || isRetryRound) return false;
+    if (phase !== 'quiz') {
+      // Intro or summary: refresh what this screen offers (Gate 1, N8).
+      const done = loadDaily(selectedScope, dailyDay);
+      if (done && !dailyRecord) setDailyRecord(done);
+      setSavedRound(done ? null : loadDailyProgress(selectedScope, dailyDay));
+      return false;
+    }
     // Finished in another tab: show that result (rebuilt by the summary effect from the record).
     const finished = loadDaily(selectedScope, dailyDay);
     if (finished) {
@@ -570,6 +577,8 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     }
     const stored = loadDailyProgress(selectedScope, dailyDay);
     if (!stored) return false;
+    // A hint seen in another tab on this question applies here too (Gate 1, N6).
+    if (stored.index === questionIndex && stored.hintUsed && !hintUsed && !submittedResult) setHintUsed(true);
     const ahead = stored.index > questionIndex || (stored.index === questionIndex && Boolean(stored.submitted) && !submittedResult);
     if (!ahead) return false;
     setQuestionIndex(Math.min(stored.index, roundQuestions.length - 1));
@@ -606,6 +615,9 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     event?.preventDefault();
     // Another tab already answered this question (or went further): show that instead.
     if (adoptSharedDaily()) return;
+    // A hint seen in any tab costs here too (Gate 1, N6).
+    const sharedDaily = isDaily && !isRetryRound ? loadDailyProgress(selectedScope, dailyDay) : null;
+    const hint = hintUsed || Boolean(sharedDaily && sharedDaily.index === questionIndex && sharedDaily.hintUsed);
     if (!activeUnit || !currentDimension || submittedResult || !activeRegistry) {
       return;
     }
@@ -619,9 +631,9 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     let emptyMessage = 'Type an answer first.';
 
     if (currentDimension === 'outline') {
-      next = evaluateOutlineTextQuestion(activeUnit, textGuess, hintUsed, activeRegistry.units);
+      next = evaluateOutlineTextQuestion(activeUnit, textGuess, hint, activeRegistry.units);
     } else if (currentDimension === 'location') {
-      next = evaluateLocationQuestion(activeUnit, locationGuess, hintUsed, {
+      next = evaluateLocationQuestion(activeUnit, locationGuess, hint, {
         scope: selectedScope,
         units: activeRegistry.units,
         contextLand: activeRegistry.contextLand,
@@ -629,10 +641,10 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       emptyMessage = 'Tap the map to drop your pin first.';
     } else if (currentDimension === 'chineseName') {
       const selectedUnit = choiceOptions.find((option) => option.id === choiceGuessId) ?? null;
-      next = evaluateChineseNameChoiceQuestion(activeUnit, selectedUnit, hintUsed);
+      next = evaluateChineseNameChoiceQuestion(activeUnit, selectedUnit, hint);
       emptyMessage = 'Pick one of the options first.';
     } else {
-      next = evaluateTextQuestion(currentDimension, activeUnit, textGuess, hintUsed, activeRegistry.units);
+      next = evaluateTextQuestion(currentDimension, activeUnit, textGuess, hint, activeRegistry.units);
       if (isNumericQuestion && textGuess.trim()) {
         emptyMessage =
           parsedRaw !== null && parsedRaw <= 0
@@ -1223,7 +1235,10 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
               <p>
                 {dailyDay === utcDay()
                   ? `The same five questions for everyone today (a new puzzle at 00:00 UTC, in ${hoursMinutes(msUntilNextDaily())}).`
-                  : `A past Daily: the five questions everyone had on ${dailyDay}. It doesn’t count towards your streak.`}{' '}
+                  : savedHere?.startedDay === dailyDay &&
+                      dailyDay === new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)
+                    ? `Yesterday’s Daily, started before midnight UTC: finish it now and it still counts towards your streak.`
+                    : `A past Daily: the five questions everyone had on ${dailyDay}. It doesn’t count towards your streak.`}{' '}
                 Up to{' '}
                 {formatScore(ROUND_MAX)} points each, {formatScore(ROUND_MAX * 5)} in all. Exact names score full marks and close
                 spellings get partial credit. Map pins score full marks inside the border, then less the further away they land.

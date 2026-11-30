@@ -1400,6 +1400,8 @@ input[type='text']:focus, select:focus {
 }
 .neighbours .text-button {
   min-height: var(--tap-min);
+  min-width: var(--tap-min);
+  justify-content: center;
   color: var(--color-link);
 }
 .fact-lines {

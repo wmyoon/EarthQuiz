@@ -1,5 +1,6 @@
 // The round in progress survives a refresh (per tab), so an accidental reload doesn't lose it.
 import { GeoScope, QuestionResult, QuizDimension } from '../types';
+import { HINT_COST as HINT_PENALTY } from '../engine/scoring';
 
 export type SavedRound = {
   scope: GeoScope;
@@ -64,11 +65,17 @@ export const mergeForward = (stored: SavedRound | null, incoming: SavedRound): S
     results[i] = result;
   });
   const sameQuestion = stored.index === incoming.index;
+  const hintUsed = sameQuestion ? Boolean(stored.hintUsed || incoming.hintUsed) : ahead.hintUsed;
+  let submitted = sameQuestion ? stored.submitted ?? incoming.submitted : ahead.submitted;
+  // A hint seen in any tab costs, even if a tab scored the answer without knowing (Gate 1, N6).
+  if (submitted && hintUsed && !submitted.hintUsed) {
+    submitted = { ...submitted, hintUsed: true, finalScore: Math.max(0, submitted.rawScore - HINT_PENALTY) };
+  }
   return {
     ...ahead,
     results: results.slice(0, Math.max(ahead.index, results.length)),
-    submitted: sameQuestion ? stored.submitted ?? incoming.submitted : ahead.submitted,
-    hintUsed: sameQuestion ? Boolean(stored.hintUsed || incoming.hintUsed) : ahead.hintUsed,
+    submitted,
+    hintUsed,
     startedDay: stored.startedDay ?? incoming.startedDay,
   };
 };
