@@ -650,7 +650,7 @@ export const WorldMapPicker = ({
         <button type="button" className="map-zoom" onClick={() => zoomBy(1 / 1.6)} aria-label="Zoom out" disabled={zoom <= 1.01}>
           −
         </button>
-        <button type="button" className="map-zoom wide" onClick={() => setView(fullView(MAP_HEIGHT))} disabled={zoom <= 1.01} aria-label="Show whole map">
+        <button type="button" className="map-zoom wide" onClick={() => setView(fullView(MAP_HEIGHT))} disabled={zoom <= 1.01} aria-label="Reset: show the whole map">
           Reset
         </button>
       </div>

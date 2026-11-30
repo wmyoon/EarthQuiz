@@ -25,7 +25,9 @@ import { loadRegistry } from './lib/registry';
 import {
   applyRoundToProgress,
   DailyRecord,
+  awardXp,
   loadBest,
+  loadLevel,
   loadDaily,
   recordBest,
   loadDayStreak,
@@ -42,6 +44,8 @@ import { formatNumber, parseHumanNumber, shortChineseName, shortEnglishName } fr
 import { GeoRegistryBundle, GeoScope, GeoUnitRecord, Point, ProgressState, QuestionResult, QuizDimension } from './types';
 import { readSavedRound, SavedRound, writeSavedRound } from './store/round';
 import { Route } from './app/router';
+import { LevelProgress } from './ui/LevelProgress';
+import type { LevelInfo } from './engine/levels';
 
 type RoundSummary = {
   scope: GeoScope;
@@ -203,6 +207,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const [dailyRecord, setDailyRecord] = useState<DailyRecord | null>(() => (isDaily ? loadDaily(scope, dailyDay) : null));
   const [dayStreak, setDayStreak] = useState(() => loadDayStreak());
   const [shareStatus, setShareStatus] = useState('');
+  const [xpResult, setXpResult] = useState<{ gained: number; before: LevelInfo; after: LevelInfo } | null>(null);
   const [registries, setRegistries] = useState<Partial<Record<GeoScope, GeoRegistryBundle>>>({});
   const [loadError, setLoadError] = useState<Partial<Record<GeoScope, boolean>>>({});
   // Open on the scope of an interrupted round (if any) so the Resume button is right there.
@@ -517,6 +522,15 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     }
   }, [inRound, questionIndex, submittedResult]);
 
+  // Stable between renders, so the globe plays its reveal once rather than restarting it on every render.
+  const locationReveal = useMemo(
+    () =>
+      submittedResult && activeUnit
+        ? { target: activeUnit, targetPoint: activeUnit.labelPoint, score: submittedResult.finalScore }
+        : null,
+    [submittedResult, activeUnit],
+  );
+
   const isGhostTap = (): boolean => performance.now() - questionShownAtRef.current < 350;
 
   const submitAnswer = (event?: FormEvent): void => {
@@ -604,6 +618,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       );
       setProgressByScope((previous) => ({ ...previous, [selectedScope]: updatedProgress }));
       saveProgress(selectedScope, updatedProgress);
+      setXpResult(awardXp(mergedResults.reduce((sum, result) => sum + result.finalScore, 0)));
       setLastRoundUnitIds((previous) => ({ ...previous, [selectedScope]: roundQuestions.map((question) => question.unit.id) }));
       if (isPinpoint) {
         const total = mergedResults.reduce((sum, result) => sum + result.finalScore, 0);
@@ -1286,11 +1301,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                       setInputError('');
                     }
                   }}
-                  reveal={
-                    submittedResult
-                      ? { target: activeUnit, targetPoint: activeUnit.labelPoint, score: submittedResult.finalScore }
-                      : null
-                  }
+                  reveal={locationReveal}
                   ariaLabel={`Map of ${scopeLabel(selectedScope)}. Tap to place your pin; arrow keys move it, plus and minus zoom.`}
                   helpText={
                     submittedResult
@@ -1528,6 +1539,17 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                 ) : null
               ) : summary.isNewBest ? (
                 <p className="badge">New best round!</p>
+              ) : null}
+              {!summary.isRetry ? (
+                xpResult ? (
+                  <LevelProgress
+                    info={xpResult.after}
+                    gained={xpResult.gained}
+                    levelledUp={xpResult.after.level > xpResult.before.level}
+                  />
+                ) : (
+                  <LevelProgress info={loadLevel()} />
+                )
               ) : null}
               <p className="score-legend" aria-hidden="true">
                 <span className="score-chip great">{BAND_GLYPH.great}</span> 4,000+ great{' '}

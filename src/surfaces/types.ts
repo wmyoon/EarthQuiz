@@ -30,6 +30,11 @@ export type SurfaceProps = {
   /** Screen-reader text describing where the pin is. */
   pinDescription?: string;
   helpText?: string;
+  /**
+   * Learn mode: picking stays live while `reveal` highlights the chosen place, no pin is drawn, and
+   * taps select directly (no crosshair by default).
+   */
+  browse?: boolean;
 };
 
 export type FallbackReason = 'no-webgl' | 'low-power' | 'reduced-motion' | 'slow' | 'error' | 'user';

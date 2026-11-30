@@ -58,14 +58,16 @@ const altitudeFor = (areaKm2: number): number => clamp(Math.sqrt(Math.max(areaKm
 
 type Props = SurfaceProps & { onFallback: (reason: FallbackReason) => void };
 
-const Globe3D = ({ units, guess, onGuess, reveal, onSubmitRequest, ariaLabel, pinDescription, helpText, onFallback }: Props) => {
+const Globe3D = ({ units, guess, onGuess, reveal, onSubmitRequest, ariaLabel, pinDescription, helpText, browse = false, onFallback }: Props) => {
   const globeRef = useRef<GlobeMethods | undefined>(undefined);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const [shapes, setShapes] = useState<GlobeShapes | null>(null);
   const [width, setWidth] = useState(0);
-  const [crosshair, setCrosshair] = useState(usesCoarsePointer);
+  const [crosshair, setCrosshair] = useState(() => !browse && usesCoarsePointer());
   const [keyboardActive, setKeyboardActive] = useState(false);
   const [reticleText, setReticleText] = useState('');
+  // Set once the globe has rendered, so a reveal that arrived earlier (Learn opened on a place) still plays.
+  const [ready, setReady] = useState(false);
   const flyingRef = useRef(false);
   const movedSinceDropRef = useRef(true);
   const reducedMotion = useMemo(prefersReducedMotion, []);
@@ -115,6 +117,7 @@ const Globe3D = ({ units, guess, onGuess, reveal, onSubmitRequest, ariaLabel, pi
     const globe = globeRef.current;
     if (!globe) return;
     globe.pointOfView(lastView, 0);
+    setReady(true);
     const controls = globe.controls();
     controls.enableDamping = !reducedMotion;
     // three-globe: radius 100, camera distance = 100 × (1 + altitude).
@@ -184,7 +187,7 @@ const Globe3D = ({ units, guess, onGuess, reveal, onSubmitRequest, ariaLabel, pi
   useEffect(() => () => window.clearTimeout(describeTimer.current), []);
 
   const pick = (point: Point): void => {
-    if (reveal) return;
+    if (reveal && !browse) return;
     onGuess({ lat: point.lat, lng: wrapLng(point.lng) });
   };
 
@@ -213,7 +216,7 @@ const Globe3D = ({ units, guess, onGuess, reveal, onSubmitRequest, ariaLabel, pi
 
   useEffect(() => {
     const globe = globeRef.current;
-    if (!reveal || !globe) return undefined;
+    if (!reveal || !globe || !ready) return undefined;
     const target = { ...reveal.targetPoint, altitude: altitudeFor(reveal.target.areaKm2.value) };
     // Frame both the guess and the answer when they are far apart.
     if (guess) {
@@ -231,7 +234,7 @@ const Globe3D = ({ units, guess, onGuess, reveal, onSubmitRequest, ariaLabel, pi
       flyingRef.current = false;
     }, duration);
     return () => window.clearTimeout(flightTimer.current);
-  }, [reveal, guess, reducedMotion]);
+  }, [reveal, guess, reducedMotion, ready]);
 
   // Next question: hand the camera back where the player had it (no drift toward the last answer).
   useEffect(() => {
@@ -249,8 +252,8 @@ const Globe3D = ({ units, guess, onGuess, reveal, onSubmitRequest, ariaLabel, pi
     // Enter works even before the globe has rendered: the reticle is the player's last view.
     if (event.key === 'Enter') {
       event.preventDefault();
-      if (reveal) return;
-      if (guess && !movedSinceDropRef.current) onSubmitRequest?.();
+      if (reveal && !browse) return;
+      if (!browse && guess && !movedSinceDropRef.current) onSubmitRequest?.();
       else dropAtCentre();
       return;
     }
@@ -291,7 +294,7 @@ const Globe3D = ({ units, guess, onGuess, reveal, onSubmitRequest, ariaLabel, pi
     globe.pointOfView(keyView.current, reducedMotion ? 0 : 200);
   };
 
-  const showReticle = (crosshair || keyboardActive) && !reveal;
+  const showReticle = (crosshair || keyboardActive) && (!reveal || browse);
 
   return (
     <div className="globe-surface" ref={wrapRef}>
@@ -300,7 +303,7 @@ const Globe3D = ({ units, guess, onGuess, reveal, onSubmitRequest, ariaLabel, pi
         style={{ height }}
         role="application"
         aria-roledescription="globe"
-        aria-label={`${ariaLabel} Arrow keys turn the globe, plus and minus zoom, Enter drops a pin at the centre and Enter again submits.`}
+        aria-label={`${ariaLabel} Arrow keys turn the globe, plus and minus zoom, ${browse ? 'Enter chooses the place at the centre.' : 'Enter drops a pin at the centre and Enter again submits.'}`}
         aria-describedby="globe-pin-status"
         tabIndex={0}
         onKeyDown={onKeyDown}
@@ -368,9 +371,9 @@ const Globe3D = ({ units, guess, onGuess, reveal, onSubmitRequest, ariaLabel, pi
       </div>
 
       <div className="globe-controls">
-        {crosshair && !reveal ? (
+        {crosshair && (!reveal || browse) ? (
           <button type="button" className="button secondary" onClick={dropAtCentre}>
-            Drop pin at the centre
+            {browse ? 'Choose the place at the centre' : 'Drop pin at the centre'}
           </button>
         ) : null}
         <button type="button" className="text-button" onClick={() => setCrosshair((value) => !value)} aria-pressed={crosshair}>
@@ -380,7 +383,7 @@ const Globe3D = ({ units, guess, onGuess, reveal, onSubmitRequest, ariaLabel, pi
           Use the flat map
         </button>
       </div>
-      {crosshair && !reveal ? (
+      {crosshair && !reveal && !browse ? (
         <p className="map-help">Drag to turn the globe until the reticle is on the place, then drop the pin. Pinch to zoom.</p>
       ) : helpText ? (
         <p className="map-help">{helpText}</p>

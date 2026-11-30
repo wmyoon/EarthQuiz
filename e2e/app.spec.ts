@@ -4,6 +4,7 @@ import { expect, Page, test } from '@playwright/test';
 const SHOTS = 'docs/screenshots/phase1-4a';
 const DAILY_SHOTS = 'docs/screenshots/phase1-4b';
 const PIN_SHOTS = 'docs/screenshots/phase1-4c';
+const LEARN_SHOTS = 'docs/screenshots/phase1-4d';
 const DIMENSIONS = /^(Outline|Location|Capital|Population|Area|Chinese Name)$/;
 
 /** Fails on any WCAG 2.2 A/AA rule violation. */
@@ -95,6 +96,9 @@ test.describe('classic', () => {
     }
     expect(new Set(seen).size).toBe(5);
     await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
+    // Level progress on every result screen.
+    await expect(page.getByRole('progressbar', { name: /Progress to level/ })).toBeVisible();
+    await expect(page.locator('.xp-gain')).toContainText('XP');
     await expectNoAxeViolations(page, 'classic summary');
     await page.screenshot({ path: `${SHOTS}/${info.project.name}-classic-summary.png`, fullPage: true });
   });
@@ -252,6 +256,46 @@ test.describe('pinpoint', () => {
       await next(page);
     }
     await expect(page.getByRole('heading', { name: /\/ 15,000/ })).toBeVisible();
+  });
+});
+
+test.describe('learn', () => {
+  test('search, choose a place, follow a neighbour; screen-reader path via the list', async ({ page }, info) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Start exploring' }).click();
+    await expect(page).toHaveURL(/#\/learn\/world$/);
+    await page.getByRole('searchbox', { name: 'Search' }).fill('vientiane');
+    await expect(page.locator('.place-option')).toHaveCount(1);
+    await page.locator('.place-option', { hasText: 'Laos' }).click();
+    await expect(page).toHaveURL(/#\/learn\/world\/LAO$/);
+    const heading = page.getByRole('heading', { level: 2, name: 'Laos' });
+    await expect(heading).toBeFocused();
+    await expect(page.locator('.place-facts')).toContainText('Vientiane');
+    await expect(page.locator('.fact-lines')).toContainText('Landlocked');
+    await expect(page.locator('.fact-lines .source').first()).not.toBeEmpty();
+    await page.waitForTimeout(2500); // fly-to
+    await expectNoAxeViolations(page, 'learn');
+    await page.screenshot({ path: `${LEARN_SHOTS}/${info.project.name}-learn-laos.png`, fullPage: true });
+
+    await page.locator('.neighbours').getByRole('button', { name: 'Thailand' }).click();
+    await expect(page).toHaveURL(/#\/learn\/world\/THA$/);
+    await expect(page.getByRole('heading', { level: 2, name: 'Thailand' })).toBeFocused();
+  });
+
+  test('China: the Albers map, the Chinese name, neighbours including the SARs', async ({ page }, info) => {
+    await page.goto('/#/learn/china/CN-GD');
+    await expect(page.getByRole('heading', { level: 2, name: /Guangdong/ })).toBeVisible();
+    await expect(page.locator('.place-local')).toHaveText(/广东/);
+    await expect(page.locator('.world-map').first()).toBeVisible();
+    await expect(page.locator('.neighbours').getByRole('button', { name: 'Hong Kong' })).toBeVisible();
+    await expectNoAxeViolations(page, 'learn china');
+    await page.screenshot({ path: `${LEARN_SHOTS}/${info.project.name}-learn-china.png`, fullPage: true });
+  });
+
+  test('Home shows the level', async ({ page }, info) => {
+    await page.goto('/');
+    await expect(page.locator('.level-cell').getByRole('progressbar')).toBeVisible();
+    await page.screenshot({ path: `${LEARN_SHOTS}/${info.project.name}-home.png`, fullPage: true });
   });
 });
 
