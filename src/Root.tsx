@@ -27,6 +27,19 @@ const Root = () => {
       />
     );
   }
+  if (route.name === 'pinpoint') {
+    return (
+      <App
+        key={`pinpoint:${route.scope}:${route.tier}:${route.region}`}
+        mode="pinpoint"
+        tier={route.tier}
+        region={route.region}
+        scope={route.scope}
+        autoStart={route.start}
+        onNavigate={navigate}
+      />
+    );
+  }
   return <Home key={route.scope} scope={route.scope} onNavigate={navigate} focusOnMount={!firstRender.current} />;
 };
 

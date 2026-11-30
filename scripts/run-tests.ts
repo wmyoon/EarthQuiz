@@ -17,6 +17,7 @@ import {
 import { buildDailyQuestions, dailyNumber, msUntilNextDaily, utcDay } from '../src/engine/daily.ts';
 import { currentDayStreak, exportProgress, extendStreak, legacyStreak, migrateLegacy, parseProgressFile, STORE_VERSION } from '../src/store/progress.ts';
 import { dailyLabel, shareText } from '../src/engine/share.ts';
+import { buildPinpointRound, inTier, pinpointPool, regionOptions } from '../src/engine/pinpoint.ts';
 import { lightUnitsFromFacts } from '../src/lib/registry.ts';
 import { normalizeChina, normalizeWorld } from '../src/lib/registry.ts';
 import zlib from 'node:zlib';
@@ -616,6 +617,41 @@ const tests: TestCase[] = [
       store.scopes.china.streakDays = 9;
       store.scopes.china.lastPlayedDay = '2026-11-20';
       assertEqual(JSON.stringify(legacyStreak(store.scopes, '2026-11-30')), JSON.stringify({ days: 4, lastDay: '2026-11-29' }), 'unbroken legacy streak kept, broken one ignored');
+    },
+  },
+  {
+    name: 'Pinpoint tiers nest (easy ⊂ medium ⊂ hard); micro-states only on Hard; Hong Kong, Macau, Taiwan in their own China group',
+    run: () => {
+      for (const registry of [realWorld, realChina]) {
+        const ids = (tier: 'easy' | 'medium' | 'hard') => new Set(pinpointPool(registry.scope, registry.units, tier, 'all').map((u) => u.id));
+        const [easy, medium, hard] = [ids('easy'), ids('medium'), ids('hard')];
+        assert([...easy].every((id) => medium.has(id)) && [...medium].every((id) => hard.has(id)), `${registry.scope}: tiers nest`);
+        assertEqual(hard.size, registry.units.length, `${registry.scope}: hard is everything`);
+      }
+      assertEqual(pinpointPool('world', realWorld.units, 'easy', 'all').length, 125, 'world easy');
+      assertEqual(pinpointPool('world', realWorld.units, 'medium', 'all').length, 175, 'world medium');
+      for (const micro of ['MCO', 'SMR', 'NRU', 'TUV', 'LIE']) {
+        const unit = realWorld.units.find((u) => u.id === micro)!;
+        assert(!inTier(unit, 'world', 'medium') && inTier(unit, 'world', 'hard'), `${micro} only on Hard`);
+      }
+      const china = regionOptions('china', realChina.units, 'hard');
+      const separate = china.find((r) => r.id === 'hk-macau-taiwan');
+      assertEqual(separate?.count, 3, 'own group of 3');
+      const east = pinpointPool('china', realChina.units, 'hard', 'east').map((u) => u.id);
+      assert(!east.some((id) => ['CN-HK', 'CN-MO', 'CN-TW'].includes(id)), 'not in East');
+      assertEqual(china.find((r) => r.id === 'northeast')?.playable, true, 'a 3-place region is playable');
+    },
+  },
+  {
+    name: 'Pinpoint rounds: five location questions on different places inside the chosen tier and region; small regions give shorter rounds',
+    run: () => {
+      const round = buildPinpointRound('world', realWorld.units, 'easy', 'africa', 12345, new Set(), {});
+      assertEqual(round.length, 5, 'five');
+      assert(round.every((q) => q.dimension === 'location'), 'location only');
+      assertEqual(new Set(round.map((q) => q.unit.id)).size, 5, 'distinct');
+      assert(round.every((q) => q.unit.regionHint === 'Africa' && inTier(q.unit, 'world', 'easy')), 'in tier and region');
+      assertEqual(buildPinpointRound('china', realChina.units, 'hard', 'northeast', 1, new Set(), {}).length, 3, 'Northeast has 3');
+      assertEqual(buildPinpointRound('world', realWorld.units, 'easy', 'oceania', 1, new Set(), {}).length, 3, 'Oceania Easy has 3');
     },
   },
 ];

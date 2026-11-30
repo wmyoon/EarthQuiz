@@ -19,12 +19,15 @@ import {
 import { buildRoundQuestions, RoundQuestion, shuffled } from './engine/picker';
 import { buildDailyQuestions, dailyNumber, msUntilNextDaily, utcDay } from './engine/daily';
 import { dailyLabel, shareText } from './engine/share';
-import { BAND_GLYPH, ROUND_MAX, ScoreBand, scoreBand, STRONG_SCORE } from './engine/scoring';
+import { buildPinpointRound, regionOptions, Tier, TIER_LABEL, TIER_RULE, TIERS } from './engine/pinpoint';
+import { BAND_GLYPH, ROUND_MAX, ScoreBand, scoreBand, scopeDiagonalKm, STRONG_SCORE } from './engine/scoring';
 import { loadRegistry } from './lib/registry';
 import {
   applyRoundToProgress,
   DailyRecord,
+  loadBest,
   loadDaily,
+  recordBest,
   loadDayStreak,
   recordDaily,
   loadSettings,
@@ -172,8 +175,11 @@ const loadAllProgress = (): Record<GeoScope, ProgressState> => ({
 
 export type ClassicProps = {
   scope: GeoScope;
-  /** 'daily': today's (or a past day's) shared five questions, one attempt. Default 'classic'. */
-  mode?: 'classic' | 'daily';
+  /** 'daily': the day's shared five questions, one attempt. 'pinpoint': five map questions. Default 'classic'. */
+  mode?: 'classic' | 'daily' | 'pinpoint';
+  /** Pinpoint difficulty and region (region id from regionOptions, or 'all'). */
+  tier?: Tier;
+  region?: string;
   /** UTC day for a Daily. */
   day?: string;
   /** Set when the player pressed Play / Resume on Home: start without a second tap on this screen. */
@@ -181,7 +187,16 @@ export type ClassicProps = {
   onNavigate: (route: Route) => void;
 };
 
-const App = ({ scope, mode = 'classic', day, autoStart, onNavigate }: ClassicProps) => {
+const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate }: ClassicProps) => {
+  const isPinpoint = mode === 'pinpoint';
+  const pinTier: Tier = tier ?? 'easy';
+  const pinRegion = region ?? 'all';
+  const setupKey = `${pinTier}:${pinRegion}`;
+  const bestKey = `pinpoint:${scope}:${setupKey}`;
+  const [pinBest, setPinBest] = useState<{ best: number | null; isNew: boolean }>(() => ({
+    best: isPinpoint ? loadBest(bestKey) : null,
+    isNew: false,
+  }));
   const isDaily = mode === 'daily';
   const dailyDay = day ?? utcDay();
   const dailyNo = dailyNumber(dailyDay);
@@ -202,7 +217,8 @@ const App = ({ scope, mode = 'classic', day, autoStart, onNavigate }: ClassicPro
     savedRound &&
     savedRound.scope === scope &&
     (savedRound.mode ?? 'classic') === mode &&
-    (!isDaily || savedRound.day === dailyDay)
+    (!isDaily || savedRound.day === dailyDay) &&
+    (!isPinpoint || savedRound.setup === setupKey)
       ? savedRound
       : null;
 
@@ -366,7 +382,13 @@ const App = ({ scope, mode = 'classic', day, autoStart, onNavigate }: ClassicPro
     if (next === selectedScope) {
       return;
     }
-    onNavigate(isDaily ? { name: 'daily', scope: next, day: dailyDay } : { name: 'classic', scope: next });
+    onNavigate(
+      isDaily
+        ? { name: 'daily', scope: next, day: dailyDay }
+        : isPinpoint
+          ? { name: 'pinpoint', scope: next, tier: pinTier, region: 'all' }
+          : { name: 'classic', scope: next },
+    );
   };
 
   const beginRound = (questions: RoundQuestion[], retry = false): void => {
@@ -389,6 +411,20 @@ const App = ({ scope, mode = 'classic', day, autoStart, onNavigate }: ClassicPro
     if (isDaily) {
       // One attempt: a finished Daily only ever shows its result.
       if (!dailyRecord) beginRound(buildDailyQuestions(selectedScope, activeRegistry.units, dailyDay));
+      return;
+    }
+
+    if (isPinpoint) {
+      const questions = buildPinpointRound(
+        selectedScope,
+        activeRegistry.units,
+        pinTier,
+        pinRegion,
+        seed + roundCount * 7919 + 29,
+        new Set(lastRoundUnitIds[selectedScope]),
+        progress.units,
+      );
+      if (questions.length > 0) beginRound(questions);
       return;
     }
 
@@ -569,6 +605,11 @@ const App = ({ scope, mode = 'classic', day, autoStart, onNavigate }: ClassicPro
       setProgressByScope((previous) => ({ ...previous, [selectedScope]: updatedProgress }));
       saveProgress(selectedScope, updatedProgress);
       setLastRoundUnitIds((previous) => ({ ...previous, [selectedScope]: roundQuestions.map((question) => question.unit.id) }));
+      if (isPinpoint) {
+        const total = mergedResults.reduce((sum, result) => sum + result.finalScore, 0);
+        const { previous, isNew } = recordBest(bestKey, total);
+        setPinBest({ best: isNew ? total : previous, isNew: isNew && previous !== null });
+      }
       if (isDaily) {
         const saved = recordDaily({
           scope: selectedScope,
@@ -604,6 +645,7 @@ const App = ({ scope, mode = 'classic', day, autoStart, onNavigate }: ClassicPro
       scope: selectedScope,
       mode,
       day: isDaily ? dailyDay : undefined,
+      setup: isPinpoint ? setupKey : undefined,
       questions: roundQuestions.map((q) => ({ dimension: q.dimension, unitId: q.unit.id, choiceOptionIds: q.choiceOptionIds })),
       index: questionIndex,
       results,
@@ -611,7 +653,7 @@ const App = ({ scope, mode = 'classic', day, autoStart, onNavigate }: ClassicPro
       submitted: submittedResult,
       hintUsed,
     });
-  }, [phase, selectedScope, mode, isDaily, dailyDay, roundQuestions, questionIndex, results, isRetryRound, submittedResult, hintUsed]);
+  }, [phase, selectedScope, mode, isDaily, dailyDay, isPinpoint, setupKey, roundQuestions, questionIndex, results, isRetryRound, submittedResult, hintUsed]);
 
   const resumeSavedRound = (): void => {
     if (!savedHere || !activeRegistry) {
@@ -680,7 +722,15 @@ const App = ({ scope, mode = 'classic', day, autoStart, onNavigate }: ClassicPro
       startRound();
     }
     // Drop the start flag from the URL, so a refresh resumes rather than starting again.
-    window.history.replaceState(null, '', isDaily ? `#/daily/${selectedScope}/${dailyDay}` : `#/classic/${selectedScope}`);
+    window.history.replaceState(
+      null,
+      '',
+      isDaily
+        ? `#/daily/${selectedScope}/${dailyDay}`
+        : isPinpoint
+          ? `#/pinpoint/${selectedScope}/${pinTier}/${pinRegion}`
+          : `#/classic/${selectedScope}`,
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoStart, activeRegistry, phase]);
 
@@ -852,10 +902,10 @@ const App = ({ scope, mode = 'classic', day, autoStart, onNavigate }: ClassicPro
             <a className="home-link" href={selectedScope === 'world' ? '#/' : '#/china'}>
               ← Geofusion
             </a>{' '}
-            · {isDaily ? `Daily ${dailyLabel(dailyNo, dailyDay)}` : 'Classic'}
+            · {isDaily ? `Daily ${dailyLabel(dailyNo, dailyDay)}` : isPinpoint ? `Pinpoint · ${TIER_LABEL[pinTier]}` : 'Classic'}
           </p>
           <h1>{scopeLabel(selectedScope)}</h1>
-          {phase === 'intro' ? <p>{scopeDescription(selectedScope)}</p> : null}
+          {phase === 'intro' && mode === 'classic' ? <p>{scopeDescription(selectedScope)}</p> : null}
 
           {phase === 'intro' ? (
             <div className="mode-grid" role="group" aria-label="Choose what to play">
@@ -873,7 +923,7 @@ const App = ({ scope, mode = 'classic', day, autoStart, onNavigate }: ClassicPro
             </div>
           ) : null}
 
-          {isChinaScope && phase === 'intro' ? (
+          {isChinaScope && phase === 'intro' && mode === 'classic' ? (
             <div className="actions-row hero-actions" role="group" aria-label="Study China provinces">
               <span className="study-label">Study:</span>
               <TopActionButton label="Province map" caption="Map" icon={<MapPanelIcon />} active={showChinaMap} onClick={() => togglePanel('map')} disabled={!chinaRegistry} />
@@ -1086,7 +1136,69 @@ const App = ({ scope, mode = 'classic', day, autoStart, onNavigate }: ClassicPro
             </>
           ) : null}
 
-          {phase === 'intro' && !isDaily ? (
+          {phase === 'intro' && isPinpoint && activeRegistry ? (
+            <>
+              <p className="eyebrow">Pinpoint · {scopeLabel(selectedScope)}</p>
+              <h2>Drop a pin on each place</h2>
+              <p>
+                {selectedScope === 'world' ? 'Turn the globe' : 'Use the map'} and drop a pin on the named place. Up to{' '}
+                {formatScore(ROUND_MAX)} points each: full marks anywhere inside the border, then less the further away the pin
+                lands (it halves about every {formatScore((scopeDiagonalKm(activeRegistry.units) * Math.LN2) / 10)} km). Untimed. A hint costs{' '}
+                {formatScore(HINT_PENALTY_POINTS)}.
+              </p>
+              <fieldset className="setup-group">
+                <legend>Difficulty</legend>
+                <div className="setup-options">
+                  {TIERS.map((option) => (
+                    <button
+                      key={option}
+                      type="button"
+                      className={option === pinTier ? 'mode-button active' : 'mode-button'}
+                      aria-pressed={option === pinTier}
+                      onClick={() => onNavigate({ name: 'pinpoint', scope: selectedScope, tier: option, region: pinRegion })}
+                    >
+                      {TIER_LABEL[option]}
+                    </button>
+                  ))}
+                </div>
+                <p className="setup-help">{TIER_RULE[selectedScope][pinTier]}</p>
+              </fieldset>
+              <label className="setup-group">
+                <span className="setup-label">Region</span>
+                <select
+                  value={pinRegion}
+                  onChange={(event) => onNavigate({ name: 'pinpoint', scope: selectedScope, tier: pinTier, region: event.target.value })}
+                >
+                  {regionOptions(selectedScope, activeRegistry.units, pinTier).map((option) => (
+                    <option key={option.id} value={option.id} disabled={!option.playable}>
+                      {option.label} ({option.count}
+                      {option.playable ? '' : ', too few to play'})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {pinBest.best !== null ? <p className="meta">Your best with this setup: {formatScore(pinBest.best)}</p> : null}
+              <div className="actions-row">
+                {savedHere ? (
+                  <button type="button" className="button primary" onClick={resumeSavedRound}>
+                    Resume (Q{savedHere.index + 1} of {savedHere.questions.length})
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className={savedHere ? 'button secondary' : 'button primary'}
+                  onClick={() => {
+                    setSavedRound(null);
+                    startRound();
+                  }}
+                >
+                  {savedHere ? 'Start a new round' : 'Play'}
+                </button>
+              </div>
+            </>
+          ) : null}
+
+          {phase === 'intro' && mode === 'classic' ? (
             <>
               <p className="eyebrow">Ready when you are</p>
               <h2>Start a round</h2>
@@ -1396,7 +1508,9 @@ const App = ({ scope, mode = 'classic', day, autoStart, onNavigate }: ClassicPro
                   ? 'Practice complete (not counted in stats)'
                   : isDaily
                     ? `Daily ${dailyLabel(dailyNo, dailyDay)} complete`
-                    : 'Round complete'}{' '}
+                    : isPinpoint
+                      ? `Pinpoint · ${TIER_LABEL[pinTier]} complete`
+                      : 'Round complete'}{' '}
                 · {scopeLabel(summary.scope)}
               </p>
               <h2 ref={summaryHeadingRef} tabIndex={-1}>
@@ -1406,7 +1520,15 @@ const App = ({ scope, mode = 'classic', day, autoStart, onNavigate }: ClassicPro
                   {summary.results.filter((item) => item.finalScore >= STRONG_SCORE).length} of {summary.results.length} strong answers
                 </span>
               </h2>
-              {summary.isNewBest ? <p className="badge">New best round!</p> : null}
+              {isPinpoint && !summary.isRetry ? (
+                pinBest.isNew ? (
+                  <p className="badge">New best for this setup!</p>
+                ) : pinBest.best !== null ? (
+                  <p className="meta">Your best with this setup: {formatScore(pinBest.best)}</p>
+                ) : null
+              ) : summary.isNewBest ? (
+                <p className="badge">New best round!</p>
+              ) : null}
               <p className="score-legend" aria-hidden="true">
                 <span className="score-chip great">{BAND_GLYPH.great}</span> 4,000+ great{' '}
                 <span className="score-chip good">{BAND_GLYPH.good}</span> 2,000+ good{' '}
@@ -1467,6 +1589,15 @@ const App = ({ scope, mode = 'classic', day, autoStart, onNavigate }: ClassicPro
                   <button type="button" className="button primary" onClick={() => onNavigate({ name: 'classic', scope: selectedScope, start: 'new' })}>
                     Play a Classic round
                   </button>
+                ) : isPinpoint ? (
+                  <>
+                    <button type="button" className="button primary" onClick={startRound}>
+                      Play again
+                    </button>
+                    <button type="button" className="button secondary" onClick={resetToIntro}>
+                      Change difficulty or region
+                    </button>
+                  </>
                 ) : (
                   <button type="button" className="button primary" onClick={startRound}>
                     New Round

@@ -1254,3 +1254,41 @@ input[type='text']:focus, select:focus {
   margin: 0;
   font-size: var(--text-sm);
 }
+
+/* --- Pinpoint setup -------------------------------------------------------------------------------- */
+.setup-group {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.setup-group legend,
+.setup-label {
+  font-weight: var(--weight-strong);
+  margin-bottom: var(--space-1);
+}
+.setup-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.setup-options .mode-button {
+  min-height: var(--tap-min);
+  min-width: 96px;
+}
+.setup-help {
+  font-size: var(--text-sm);
+  color: var(--color-ink-soft);
+  margin: 0;
+}
+.setup-group select {
+  min-height: var(--tap-min);
+  max-width: 100%;
+  padding: 0 var(--space-3);
+  font: inherit;
+  color: var(--color-ink);
+  background: var(--color-surface);
+  border: var(--line-w) solid var(--color-line);
+  border-radius: var(--radius-sm);
+}

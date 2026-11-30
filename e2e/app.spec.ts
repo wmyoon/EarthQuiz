@@ -3,6 +3,7 @@ import { expect, Page, test } from '@playwright/test';
 
 const SHOTS = 'docs/screenshots/phase1-4a';
 const DAILY_SHOTS = 'docs/screenshots/phase1-4b';
+const PIN_SHOTS = 'docs/screenshots/phase1-4c';
 const DIMENSIONS = /^(Outline|Location|Capital|Population|Area|Chinese Name)$/;
 
 /** Fails on any WCAG 2.2 A/AA rule violation. */
@@ -209,6 +210,48 @@ test.describe('daily', () => {
     await expect(page.locator('.quiz-card .eyebrow').first()).toContainText('Daily challenge');
     await page.goto('/#/daily/world/not-a-date');
     await expect(page.locator('.quiz-card .eyebrow').first()).toContainText('Daily challenge');
+  });
+});
+
+test.describe('pinpoint', () => {
+  test('choose difficulty and region from Home, play five map questions, see your best, play again', async ({ page }, info) => {
+    // Five globe questions in headless Chromium (software WebGL, two projects in parallel) can take
+    // well over a minute; on real devices the globe is GPU-drawn.
+    test.setTimeout(240_000);
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Choose and play' }).click();
+    await expect(page).toHaveURL(/#\/pinpoint\/world\/easy\/all$/);
+    await expect(page.getByRole('heading', { name: 'Drop a pin on each place' })).toBeVisible();
+    await page.getByRole('button', { name: 'Medium' }).click();
+    await expect(page).toHaveURL(/#\/pinpoint\/world\/medium\/all$/);
+    await expect(page.locator('.setup-help')).toContainText('micro-states');
+    await page.getByRole('combobox', { name: 'Region' }).selectOption('africa');
+    await expect(page).toHaveURL(/#\/pinpoint\/world\/medium\/africa$/);
+    await expectNoAxeViolations(page, 'pinpoint setup');
+    await page.screenshot({ path: `${PIN_SHOTS}/${info.project.name}-pinpoint-setup.png`, fullPage: true });
+
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    const seen = await playFive(page);
+    expect(seen).toEqual(['Location', 'Location', 'Location', 'Location', 'Location']);
+    await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
+    await expect(page.locator('.quiz-card .eyebrow').first()).toContainText('Pinpoint · Medium complete');
+    await expect(page.getByText(/Your best with this setup|New best for this setup/)).toBeVisible();
+    await expectNoAxeViolations(page, 'pinpoint summary');
+    await page.screenshot({ path: `${PIN_SHOTS}/${info.project.name}-pinpoint-summary.png`, fullPage: true });
+
+    await page.waitForTimeout(500);
+    await page.getByRole('button', { name: 'Play again' }).click();
+    await expect(questionHeading(page)).toHaveText('Location');
+  });
+
+  test('a small region gives a shorter round (China Northeast: three provinces)', async ({ page }) => {
+    await page.goto('/#/pinpoint/china/hard/northeast');
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    for (let i = 0; i < 3; i += 1) {
+      expect(await answerByKeyboard(page)).toBe('Location');
+      await next(page);
+    }
+    await expect(page.getByRole('heading', { name: /\/ 15,000/ })).toBeVisible();
   });
 });
 
