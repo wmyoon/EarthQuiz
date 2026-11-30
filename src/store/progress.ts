@@ -407,6 +407,18 @@ export const recordReviewSession = (today = utcToday()): number => {
   return currentDayStreak(store.streak, today);
 };
 
+/** Fastest time per setup (lower is better), e.g. "sprint:world:europe". */
+export const recordBestTime = (key: string, ms: number): { previous: number | null; isNew: boolean } => {
+  const store = loadStore();
+  const previous = store.bests?.[key] ?? null;
+  const isNew = previous === null || ms < previous;
+  if (isNew) {
+    store.bests = { ...store.bests, [key]: ms };
+    writeStore(store);
+  }
+  return { previous, isNew };
+};
+
 export const loadBest = (key: string): number | null => loadStore().bests?.[key] ?? null;
 
 /** Records a finished round's total; returns the previous best (null if none) and whether it was beaten. */

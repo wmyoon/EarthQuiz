@@ -1633,3 +1633,21 @@ details > summary {
   vertical-align: middle;
   border: 1px solid var(--color-line);
 }
+
+/* --- Sprint ---------------------------------------------------------------------------------------- */
+.country-shape.found {
+  fill: var(--color-band-great);
+}
+.sprint-target {
+  font-size: var(--text-lg);
+  margin: 0;
+}
+.sprint-clock {
+  font-variant-numeric: tabular-nums;
+}
+.sprint-note {
+  min-height: 1.5em;
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-ink-soft);
+}

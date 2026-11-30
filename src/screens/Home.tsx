@@ -328,6 +328,17 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
         </section>
       ) : null}
 
+      <section className="card play-card" aria-labelledby="sprint-heading">
+        <p className="eyebrow">Sprint · timed</p>
+        <h2 id="sprint-heading">Find them all, fast</h2>
+        <p className="meta">Click every {unitWord} in a region against the clock. Misses cost 5 seconds.</p>
+        <div className="play-actions">
+          <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'sprint', scope, region: scope === 'world' ? 'europe' : 'east' })}>
+            Choose a region
+          </button>
+        </div>
+      </section>
+
       <section className="card play-card" aria-labelledby="hotcold-heading">
         <p className="eyebrow">Hot &amp; Cold · {scope === 'world' ? 'on the globe' : 'on the map'}</p>
         <h2 id="hotcold-heading">Find the mystery {unitWord}</h2>
