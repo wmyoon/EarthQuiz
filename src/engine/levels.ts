@@ -78,3 +78,11 @@ export const currentDayStreak = (streak: DayStreak | undefined, today: string): 
   const missedSoFar = dayIndex(today) - dayIndex(streak.lastDay) - 1; // -1 if played today
   return missedSoFar <= (streak.freezes ?? 0) ? streak.days : 0;
 };
+
+/**
+ * The streak from a starting point plus the days that counted, applied in date order. Finishing Dailies
+ * out of order (yesterday's, started before midnight, after today's) gives the same streak and freezes
+ * as finishing them in order (Gate 1, N12).
+ */
+export const replayStreak = (base: DayStreak | undefined, days: string[]): DayStreak =>
+  [...new Set(days)].sort().reduce<DayStreak>((streak, day) => extendStreak(streak, day), base ?? { days: 0, lastDay: null, freezes: 0 });

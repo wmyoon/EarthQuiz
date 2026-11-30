@@ -46,11 +46,20 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
     };
     window.addEventListener('storage', onStorage);
     document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', bump);
+    window.addEventListener('pageshow', bump);
     return () => {
       window.removeEventListener('storage', onStorage);
       document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', bump);
+      window.removeEventListener('pageshow', bump);
     };
   }, []);
+  // Roll over to the new Daily at 00:00 UTC even if nothing else happens (Gate 1, round 5).
+  useEffect(() => {
+    const id = window.setTimeout(() => setTick((value) => value + 1), msUntilNextDaily() + 1000);
+    return () => window.clearTimeout(id);
+  }, [tick]);
   const progress = useMemo(() => loadProgress(scope), [scope, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const saved = useMemo(() => readSavedRound(), [tick]);
@@ -191,7 +200,15 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
               <button
                 type="button"
                 className="button primary"
-                onClick={() => onNavigate({ name: 'daily', scope, day: today, start: dailyInProgress ? 'resume' : 'new' })}
+                onClick={() => {
+                  // The day when tapped, not when Home was drawn (a tab left open past 00:00 UTC).
+                  const now = utcDay();
+                  if (now !== today) {
+                    setTick((value) => value + 1);
+                    return;
+                  }
+                  onNavigate({ name: 'daily', scope, day: now, start: dailyInProgress ? 'resume' : 'new' });
+                }}
               >
                 {dailyInProgress ? 'Resume today’s challenge' : 'Play today’s challenge'}
               </button>

@@ -384,6 +384,17 @@ test.describe('gate 1 fixes', () => {
     await expect(page.locator('.hero-caption')).toContainText('Yesterday’s map answer');
   });
 
+  test('Round 5: a Home tab left open across 00:00 UTC rolls over to the new Daily', async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop', 'clock test, one profile');
+    await page.clock.install({ time: new Date('2026-12-04T23:58:00Z') });
+    await page.goto('/');
+    await expect(page.locator('.daily-card .eyebrow')).toContainText('#4');
+    await page.clock.fastForward('05:00');
+    await expect(page.locator('.daily-card .eyebrow')).toContainText('#5');
+    await page.getByRole('button', { name: 'Play today’s challenge' }).click();
+    await expect(page).toHaveURL(/#\/daily\/world\/2026-12-05/);
+  });
+
   test('F7 (round 2): Learn China place pages fit a phone (long source links wrap)', async ({ page }, info) => {
     test.skip(info.project.name !== 'phone', 'phone layout');
     await page.goto('/#/learn/china/CN-GD');

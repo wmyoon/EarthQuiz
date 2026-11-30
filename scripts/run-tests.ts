@@ -17,7 +17,7 @@ import {
 import { buildDailyQuestions, dailyNumber, msUntilNextDaily, utcDay } from '../src/engine/daily.ts';
 import { currentDayStreak, exportProgress, extendStreak, legacyStreak, migrateLegacy, parseProgressFile, STORE_VERSION } from '../src/store/progress.ts';
 import { dailyLabel, shareText } from '../src/engine/share.ts';
-import { levelFromXp, levelStep, xpForScore } from '../src/engine/levels.ts';
+import { levelFromXp, levelStep, replayStreak, xpForScore } from '../src/engine/levels.ts';
 import { awardXp, legacyXp, loadDailyProgress, loadStore, recordDaily, saveDailyProgress, saveProgress, applyRoundToProgress, createEmptyProgress } from '../src/store/progress.ts';
 import { mergeForward, SavedRound } from '../src/store/round.ts';
 
@@ -710,6 +710,12 @@ const tests: TestCase[] = [
       assertEqual(long!.freezes, 2, 'never more than two');
       assertEqual(extendStreak(long, day(30)).days, 29, 'two missed days, two freezes');
       assertEqual(extendStreak(long, day(5)).days, 28, 'an older day never rewrites it');
+      // N12 (round 5): finishing out of order gives the same streak and freezes as in order.
+      const run = { days: 5, lastDay: day(-1), freezes: 0 };
+      assertEqual(JSON.stringify(replayStreak(run, [day(1), day(0)])), JSON.stringify(replayStreak(run, [day(0), day(1)])), 'order-independent');
+      assertEqual(replayStreak(run, [day(1), day(0)]).days, 7, 'a 5-day run is kept (7, not 2)');
+      const frozen = { days: 10, lastDay: day(-1), freezes: 1 };
+      assertEqual(JSON.stringify(replayStreak(frozen, [day(1), day(0)])), JSON.stringify({ days: 12, lastDay: day(1), freezes: 1 }), 'freeze not burned');
       // N12: yesterday's Daily (started before midnight) finished after today's joins the run.
       const todayFirst = extendStreak(undefined, day(1));
       assertEqual(extendStreak(todayFirst, day(0)).days, 2, 'the day before the run joins it');
@@ -804,6 +810,11 @@ const tests: TestCase[] = [
       memoryStorage();
       assertEqual(recordDaily(rec('2026-12-01'), '2026-12-01').streak, 1, 'day 1');
       assertEqual(recordDaily(rec('2026-12-02'), '2026-12-03', '2026-12-02').streak, 2, 'started 12-02, finished after midnight');
+      // Store end to end: today's finished first, then yesterday's (started before midnight).
+      memoryStorage();
+      recordDaily(rec('2026-12-01'), '2026-12-01');
+      recordDaily(rec('2026-12-03'), '2026-12-03');
+      assertEqual(recordDaily(rec('2026-12-02'), '2026-12-03', '2026-12-02').streak, 3, 'out of order still 3');
       memoryStorage();
       assertEqual(recordDaily(rec('2026-11-29'), '2026-11-30').streak, 0, 'a past Daily played today starts no streak');
       memoryStorage();

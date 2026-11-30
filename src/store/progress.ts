@@ -1,6 +1,6 @@
 import { GeoScope, ProgressState, QuestionResult, QuizDimension } from '../types';
 import { mergeForward, SavedRound } from './round';
-import { currentDayStreak, DayStreak, extendStreak, levelFromXp, LevelInfo, xpForScore } from '../engine/levels';
+import { currentDayStreak, DayStreak, levelFromXp, LevelInfo, replayStreak, xpForScore } from '../engine/levels';
 
 const LEGACY_STORAGE_KEY = 'geo-fusion-progress-v1';
 const storageKey = (scope: GeoScope): string => `geo-fusion-progress-v2-${scope}`;
@@ -94,6 +94,10 @@ export type ProgressStore = {
    * the tab) from the first question on, so a Daily can only ever be resumed, never restarted (Gate 1, F2).
    */
   dailyProgress?: Record<string, SavedRound>;
+  /** The streak carried over from before Dailies existed: the replay below starts from it. */
+  streakBase?: DayStreak;
+  /** UTC days that counted for the streak; the streak is replayed from these in date order. */
+  streakDays?: string[];
 };
 
 const isScope = (value: unknown): value is GeoScope => value === 'world' || value === 'china';
@@ -249,6 +253,8 @@ const parseStore = (input: unknown): ProgressStore | null => {
         .filter(([, value]) => Number.isFinite(value) && value >= 0),
     ),
     xp: Number.isFinite(Number(raw.xp)) && Number(raw.xp) >= 0 ? Math.floor(Number(raw.xp)) : undefined,
+    streakBase: sanitizeStreak(raw.streakBase),
+    streakDays: Array.isArray(raw.streakDays) ? raw.streakDays.filter(isDay) : undefined,
     dailyProgress: Object.fromEntries(
       Object.entries(raw.dailyProgress && typeof raw.dailyProgress === 'object' ? raw.dailyProgress : {}).filter(
         ([, round]) => round && typeof round === 'object' && Array.isArray(round.questions) && Array.isArray(round.results),
@@ -277,6 +283,11 @@ export const loadStore = (): ProgressStore => {
   }
   if (!store.streak) {
     store.streak = legacyStreak(store.scopes, new Date().toISOString().slice(0, 10));
+    changed = true;
+  }
+  if (!store.streakBase || !store.streakDays) {
+    store.streakBase = store.streak;
+    store.streakDays = [];
     changed = true;
   }
   if (changed) writeStore(store);
@@ -371,9 +382,11 @@ export const recordDaily = (
   const existing = store.dailies?.[key];
   if (existing) return { record: existing, streak: loadDayStreak(today) };
   store.dailies = { ...store.dailies, [key]: record };
-  const base = store.streak ?? { days: 0, lastDay: null, freezes: 0 };
   const countsForStreak = record.day === today || (startedDay === record.day && record.day === shiftDay(today, -1));
-  store.streak = countsForStreak ? extendStreak(base, record.day) : base;
+  if (countsForStreak) {
+    store.streakDays = [...new Set([...(store.streakDays ?? []), record.day])].sort();
+    store.streak = replayStreak(store.streakBase, store.streakDays);
+  }
   writeStore(store);
   return { record, streak: currentDayStreak(store.streak, today) };
 };
