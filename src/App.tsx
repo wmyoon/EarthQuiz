@@ -1,6 +1,8 @@
 import { ChangeEvent, FormEvent, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { OutlinePreview } from './components/OutlinePreview';
 import { WorldMapPicker } from './components/WorldMapPicker';
+import { chooseSurface, preloadGlobe } from './surfaces/capability';
+import { LocationSurface } from './surfaces/LocationSurface';
 import { mulberry32 } from './lib/random';
 import {
   dimensionLabel,
@@ -19,6 +21,7 @@ import { BAND_GLYPH, ROUND_MAX, ScoreBand, scoreBand, STRONG_SCORE } from './eng
 import { loadRegistry } from './lib/registry';
 import {
   applyRoundToProgress,
+  loadSettings,
   clearProgress,
   currentStreak,
   exportFileName,
@@ -261,6 +264,19 @@ const App = () => {
   useEffect(() => {
     ensureRegistry(selectedScope);
   }, [ensureRegistry, selectedScope]);
+
+  // Fetch the globe chunk in idle time once the World data is in, so the first map question doesn't wait.
+  useEffect(() => {
+    if (!registries.world || chooseSurface('world', loadSettings().surface).kind !== 'globe') {
+      return undefined;
+    }
+    if ('requestIdleCallback' in window) {
+      const id = window.requestIdleCallback(() => void preloadGlobe());
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = globalThis.setTimeout(() => void preloadGlobe(), 2000);
+    return () => globalThis.clearTimeout(id);
+  }, [registries.world]);
 
   // Once the chosen scope is ready, quietly fetch the other one so switching later is instant.
   useEffect(() => {
@@ -1018,20 +1034,22 @@ const App = () => {
               ) : null}
 
               {currentDimension === 'location' ? (
-                <WorldMapPicker
+                <LocationSurface
+                  scope={selectedScope}
                   units={activeRegistry.units}
-                  projection={selectedScope}
                   contextGeometries={contextGeometries}
-                  selectedPoint={locationGuess}
-                  onSelect={(point) => {
+                  guess={locationGuess}
+                  onGuess={(point) => {
                     if (!submittedResult && !isGhostTap()) {
                       setLocationGuess(point);
                       setInputError('');
                     }
                   }}
-                  targetPoint={activeUnit.labelPoint}
-                  revealTarget={Boolean(submittedResult)}
-                  highlightUnitId={submittedResult ? activeUnit.id : undefined}
+                  reveal={
+                    submittedResult
+                      ? { target: activeUnit, targetPoint: activeUnit.labelPoint, score: submittedResult.finalScore }
+                      : null
+                  }
                   ariaLabel={`Map of ${scopeLabel(selectedScope)}. Tap to place your pin; arrow keys move it, plus and minus zoom.`}
                   helpText={
                     locationGuess

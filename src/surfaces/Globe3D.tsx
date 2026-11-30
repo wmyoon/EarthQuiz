@@ -1,0 +1,388 @@
+// The 3D globe surface (lazy chunk: three.js never loads for the 2D modes or the first paint).
+//
+// Fairness rules this file keeps:
+// - picks are a raycast to latitude/longitude; scoring happens elsewhere on the detailed geometry;
+// - the camera never starts near the target: it keeps wherever the player left it;
+// - nothing about the target is drawn until `reveal` is set;
+// - on touch screens the default is a crosshair: rotate the globe under a fixed reticle and press
+//   "Drop pin", so small countries don't depend on finger size.
+import { KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Globe, { GlobeMethods } from 'react-globe.gl';
+import { MeshPhongMaterial } from 'three';
+import { GlobeShapes, loadGlobe } from '../data/globe';
+import { unitAtPoint } from '../engine/questions';
+import { shortEnglishName } from '../lib/strings';
+import { Point, RegionGeometry } from '../types';
+import { prefersReducedMotion } from './capability';
+import { rewindForD3 } from './winding';
+import { FallbackReason, SurfaceProps } from './types';
+
+// Identity B colours. PR 4 moves these into the design tokens file.
+const COLOURS = {
+  ocean: '#1d2b3a',
+  land: '#f2dfce',
+  context: '#a89a8d',
+  border: 'rgba(29, 43, 58, 0.85)',
+  target: '#990f3d',
+  atmosphere: '#f6c9a8',
+  pin: '#0f5499',
+  arc: '#ffffff',
+  ring: (t: number) => `rgba(153, 15, 61, ${1 - t})`,
+};
+
+const MIN_ALTITUDE = 0.12;
+const MAX_ALTITUDE = 3.2;
+const FLY_MS = 1100; // brief: ≤ 1.2 s
+// Frame-rate watchdog: skip the warm-up (three-globe builds its polygon meshes in the first second or
+// two: measured 5 → 26 → 27 → 46 → 62 fps per half-second on an M1), then judge steady state on the
+// median of three one-second windows.
+const FPS_WARMUP_MS = 2000;
+const FPS_WINDOW_MS = 1000;
+const FPS_WINDOWS = 3;
+const FPS_FLOOR = 30;
+
+type PolygonDatum = { id: string; geometry: RegionGeometry; context: boolean };
+
+// Shared across questions: the camera stays where the player left it, never jumps toward a target.
+let lastView = { lat: 20, lng: 10, altitude: 2.2 };
+let shapesPromise: Promise<GlobeShapes> | null = null;
+const getShapes = (): Promise<GlobeShapes> => (shapesPromise ??= loadGlobe('world'));
+
+const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
+const wrapLng = (lng: number): number => ((((lng + 180) % 360) + 360) % 360) - 180;
+const usesCoarsePointer = (): boolean => Boolean(window.matchMedia?.('(pointer: coarse)').matches);
+
+/** Altitude that frames a place of this area (km²) after the fly-to. */
+const altitudeFor = (areaKm2: number): number => clamp(Math.sqrt(Math.max(areaKm2, 1)) / 1800, 0.25, 1.6);
+
+type Props = SurfaceProps & { onFallback: (reason: FallbackReason) => void };
+
+const Globe3D = ({ units, guess, onGuess, reveal, onSubmitRequest, ariaLabel, pinDescription, helpText, onFallback }: Props) => {
+  const globeRef = useRef<GlobeMethods | undefined>(undefined);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const [shapes, setShapes] = useState<GlobeShapes | null>(null);
+  const [width, setWidth] = useState(0);
+  const [crosshair, setCrosshair] = useState(usesCoarsePointer);
+  const [keyboardActive, setKeyboardActive] = useState(false);
+  const [reticleText, setReticleText] = useState('');
+  const flyingRef = useRef(false);
+  const movedSinceDropRef = useRef(true);
+  const reducedMotion = useMemo(prefersReducedMotion, []);
+  const watchdogAlive = useRef(true);
+  useEffect(
+    () => () => {
+      watchdogAlive.current = false;
+    },
+    [],
+  );
+
+  useEffect(() => {
+    let alive = true;
+    getShapes()
+      .then((loaded) => alive && setShapes(loaded))
+      .catch(() => onFallback('error'));
+    return () => {
+      alive = false;
+    };
+  }, [onFallback]);
+
+  // Responsive square-ish canvas; the height is fixed per width so results never shift the layout.
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return undefined;
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.round(entry.contentRect.width)));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const height = Math.round(clamp(width * 0.8, 280, 560));
+
+  const polygons = useMemo<PolygonDatum[]>(
+    () =>
+      shapes
+        ? [
+            ...[...shapes.units.entries()].map(([id, geometry]) => ({ id, geometry: rewindForD3(geometry), context: false })),
+            ...shapes.contextLand.map((land) => ({ id: `ctx:${land.name}`, geometry: rewindForD3(land.geometry), context: true })),
+          ]
+        : [],
+    [shapes],
+  );
+  const globeMaterial = useMemo(() => new MeshPhongMaterial({ color: COLOURS.ocean, shininess: 4 }), []);
+
+  // Restore the player's last view once the globe exists.
+  const onGlobeReady = useCallback(() => {
+    const globe = globeRef.current;
+    if (!globe) return;
+    globe.pointOfView(lastView, 0);
+    const controls = globe.controls();
+    controls.enableDamping = !reducedMotion;
+    // three-globe: radius 100, camera distance = 100 × (1 + altitude).
+    controls.minDistance = 100 * (1 + MIN_ALTITUDE);
+    controls.maxDistance = 100 * (1 + MAX_ALTITUDE);
+
+    // Frame-rate watchdog: after the warm-up, if the median steady-state second is under 30 fps, use
+    // the flat map. Hidden tabs are throttled by the browser, so a hidden window starts over.
+    const readyAt = performance.now();
+    const rates: number[] = [];
+    let frames = 0;
+    let start = 0;
+    const tick = (now: number): void => {
+      if (!watchdogAlive.current) return;
+      if (document.visibilityState !== 'visible' || now - readyAt < FPS_WARMUP_MS) {
+        start = 0;
+        frames = 0;
+        requestAnimationFrame(tick);
+        return;
+      }
+      if (!start) start = now;
+      frames += 1;
+      if (now - start < FPS_WINDOW_MS) {
+        requestAnimationFrame(tick);
+        return;
+      }
+      rates.push((frames * 1000) / (now - start));
+      start = 0;
+      frames = 0;
+      if (rates.length < FPS_WINDOWS) {
+        requestAnimationFrame(tick);
+        return;
+      }
+      const median = [...rates].sort((a, b) => a - b)[Math.floor(rates.length / 2)];
+      if (median < FPS_FLOOR) onFallback('slow');
+    };
+    requestAnimationFrame(tick);
+  }, [onFallback, reducedMotion]);
+
+  const centre = (): Point => {
+    const pov = globeRef.current?.pointOfView() ?? lastView;
+    return { lat: pov.lat, lng: wrapLng(pov.lng) };
+  };
+
+  const describeCentre = useCallback(() => {
+    if (!keyboardActive) return;
+    const pov = globeRef.current?.pointOfView();
+    if (!pov) return;
+    const unit = unitAtPoint({ lat: pov.lat, lng: wrapLng(pov.lng) }, units);
+    setReticleText(unit ? `Reticle over ${shortEnglishName(unit.name)}.` : 'Reticle over open water.');
+  }, [keyboardActive, units]);
+
+  // Remember the view and (for keyboard / screen-reader players) say what is under the reticle.
+  const describeTimer = useRef<number | undefined>(undefined);
+  const onZoom = useCallback(
+    (pov: { lat: number; lng: number; altitude: number }) => {
+      if (!flyingRef.current && !reveal) lastView = { lat: pov.lat, lng: wrapLng(pov.lng), altitude: pov.altitude };
+      movedSinceDropRef.current = true;
+      window.clearTimeout(describeTimer.current);
+      describeTimer.current = window.setTimeout(describeCentre, 350);
+    },
+    [describeCentre, reveal],
+  );
+  useEffect(() => () => window.clearTimeout(describeTimer.current), []);
+
+  const pick = (point: Point): void => {
+    if (reveal) return;
+    onGuess({ lat: point.lat, lng: wrapLng(point.lng) });
+  };
+
+  const dropAtCentre = (): void => {
+    pick(centre());
+    movedSinceDropRef.current = false;
+  };
+
+  const onSurfaceClick = (coords: { lat: number; lng: number }): void => {
+    if (flyingRef.current) {
+      skipFlight();
+      return;
+    }
+    if (!crosshair) pick(coords);
+  };
+
+  // --- Reveal: fly to the answer, draw the arc, burst a ring --------------------------------------
+  const flightTarget = useRef<{ lat: number; lng: number; altitude: number } | null>(null);
+  const flightTimer = useRef<number | undefined>(undefined);
+  const skipFlight = (): void => {
+    if (!flyingRef.current || !flightTarget.current) return;
+    globeRef.current?.pointOfView(flightTarget.current, 0);
+    flyingRef.current = false;
+    window.clearTimeout(flightTimer.current);
+  };
+
+  useEffect(() => {
+    const globe = globeRef.current;
+    if (!reveal || !globe) return undefined;
+    const target = { ...reveal.targetPoint, altitude: altitudeFor(reveal.target.areaKm2.value) };
+    // Frame both the guess and the answer when they are far apart.
+    if (guess) {
+      const dLat = Math.abs(guess.lat - target.lat);
+      const dLng = Math.abs(wrapLng(guess.lng - target.lng));
+      target.altitude = clamp(Math.max(target.altitude, Math.hypot(dLat, dLng) / 40), 0.25, 2.4);
+      target.lat = (guess.lat + target.lat) / 2;
+      target.lng = wrapLng(target.lng + wrapLng(guess.lng - target.lng) / 2);
+    }
+    flightTarget.current = target;
+    const duration = reducedMotion ? 0 : FLY_MS;
+    flyingRef.current = duration > 0;
+    globe.pointOfView(target, duration);
+    flightTimer.current = window.setTimeout(() => {
+      flyingRef.current = false;
+    }, duration);
+    return () => window.clearTimeout(flightTimer.current);
+  }, [reveal, guess, reducedMotion]);
+
+  // Next question: hand the camera back where the player had it (no drift toward the last answer).
+  useEffect(() => {
+    if (!reveal && globeRef.current) {
+      globeRef.current.pointOfView(lastView, reducedMotion ? 0 : 600);
+    }
+  }, [reveal, reducedMotion]);
+
+  // --- Keyboard: arrows rotate, +/− zoom, Enter drops a pin at the reticle (again: submit) ----------
+  // Each key steps from the previous key's target, not from the camera mid-animation; otherwise fast
+  // presses (or a held key) all start from nearly the same place and collapse into one small step.
+  const keyView = useRef<{ lat: number; lng: number; altitude: number } | null>(null);
+  const keyAt = useRef(0);
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    const globe = globeRef.current;
+    if (!globe) return;
+    const now = performance.now();
+    const pov = now - keyAt.current < 500 && keyView.current ? keyView.current : globe.pointOfView();
+    const step = clamp(pov.altitude * 6, 0.4, 20);
+    let next: { lat?: number; lng?: number; altitude?: number } | null = null;
+    switch (event.key) {
+      case 'ArrowUp':
+        next = { lat: clamp(pov.lat + step, -85, 85) };
+        break;
+      case 'ArrowDown':
+        next = { lat: clamp(pov.lat - step, -85, 85) };
+        break;
+      case 'ArrowLeft':
+        next = { lng: wrapLng(pov.lng - step) };
+        break;
+      case 'ArrowRight':
+        next = { lng: wrapLng(pov.lng + step) };
+        break;
+      case '+':
+      case '=':
+        next = { altitude: clamp(pov.altitude * 0.75, MIN_ALTITUDE, MAX_ALTITUDE) };
+        break;
+      case '-':
+      case '_':
+        next = { altitude: clamp(pov.altitude / 0.75, MIN_ALTITUDE, MAX_ALTITUDE) };
+        break;
+      case 'Enter':
+        event.preventDefault();
+        if (reveal) return;
+        if (guess && !movedSinceDropRef.current) onSubmitRequest?.();
+        else dropAtCentre();
+        return;
+      default:
+        return;
+    }
+    event.preventDefault();
+    setKeyboardActive(true);
+    keyView.current = { lat: pov.lat, lng: pov.lng, altitude: pov.altitude, ...next };
+    keyAt.current = now;
+    globe.pointOfView(keyView.current, reducedMotion ? 0 : 200);
+  };
+
+  const showReticle = (crosshair || keyboardActive) && !reveal;
+
+  return (
+    <div className="globe-surface" ref={wrapRef}>
+      <div
+        className="globe-canvas"
+        style={{ height }}
+        role="application"
+        aria-roledescription="globe"
+        aria-label={`${ariaLabel} Arrow keys turn the globe, plus and minus zoom, Enter drops a pin at the centre and Enter again submits.`}
+        aria-describedby="globe-pin-status"
+        tabIndex={0}
+        onKeyDown={onKeyDown}
+        onFocus={(event) => {
+          if (event.currentTarget.matches(':focus-visible')) setKeyboardActive(true);
+        }}
+        onBlur={() => setKeyboardActive(false)}
+      >
+        {width > 0 && shapes ? (
+          <Globe
+            ref={globeRef}
+            width={width}
+            height={height}
+            backgroundColor="rgba(0,0,0,0)"
+            globeMaterial={globeMaterial}
+            showAtmosphere
+            atmosphereColor={COLOURS.atmosphere}
+            atmosphereAltitude={0.16}
+            onGlobeReady={onGlobeReady}
+            onGlobeClick={(coords) => onSurfaceClick(coords)}
+            onZoom={onZoom}
+            polygonsData={polygons}
+            polygonGeoJsonGeometry={(d) => (d as PolygonDatum).geometry as never}
+            polygonCapColor={(d) => {
+              const datum = d as PolygonDatum;
+              if (reveal && datum.id === reveal.target.id) return COLOURS.target;
+              return datum.context ? COLOURS.context : COLOURS.land;
+            }}
+            polygonSideColor={() => 'rgba(0,0,0,0)'}
+            polygonStrokeColor={() => COLOURS.border}
+            polygonAltitude={(d) => (reveal && (d as PolygonDatum).id === reveal.target.id ? 0.012 : 0.004)}
+            polygonCapCurvatureResolution={4}
+            polygonsTransitionDuration={reducedMotion ? 0 : 400}
+            onPolygonClick={(_d, _e, coords) => onSurfaceClick(coords)}
+            pointsData={guess ? [guess] : []}
+            pointLat="lat"
+            pointLng="lng"
+            pointColor={() => COLOURS.pin}
+            pointAltitude={0.04}
+            pointRadius={0.7}
+            pointsTransitionDuration={0}
+            onPointClick={(_d, _e, coords) => onSurfaceClick(coords)}
+            arcsData={reveal && guess ? [{ start: guess, end: reveal.targetPoint }] : []}
+            arcStartLat={(d) => (d as { start: Point }).start.lat}
+            arcStartLng={(d) => (d as { start: Point }).start.lng}
+            arcEndLat={(d) => (d as { end: Point }).end.lat}
+            arcEndLng={(d) => (d as { end: Point }).end.lng}
+            arcColor={() => COLOURS.arc}
+            arcStroke={0.6}
+            arcDashLength={reducedMotion ? 1 : 0.5}
+            arcDashGap={reducedMotion ? 0 : 0.15}
+            arcDashAnimateTime={reducedMotion ? 0 : 1400}
+            ringsData={reveal && !reducedMotion ? [reveal.targetPoint] : []}
+            ringLat="lat"
+            ringLng="lng"
+            ringColor={() => COLOURS.ring}
+            ringMaxRadius={4}
+            ringPropagationSpeed={3}
+            ringRepeatPeriod={900}
+          />
+        ) : (
+          <p className="globe-loading">Loading the globe…</p>
+        )}
+        {showReticle ? <span className="globe-reticle" aria-hidden="true" /> : null}
+      </div>
+
+      <div className="globe-controls">
+        {crosshair && !reveal ? (
+          <button type="button" className="button secondary" onClick={dropAtCentre}>
+            Drop pin at the centre
+          </button>
+        ) : null}
+        <button type="button" className="text-button" onClick={() => setCrosshair((value) => !value)} aria-pressed={crosshair}>
+          {crosshair ? 'Tap to place instead' : 'Use the crosshair'}
+        </button>
+        <button type="button" className="text-button" onClick={() => onFallback('user')}>
+          Use the flat map
+        </button>
+      </div>
+      {crosshair && !reveal ? (
+        <p className="map-help">Drag to turn the globe until the reticle is on the place, then drop the pin. Pinch to zoom.</p>
+      ) : helpText ? (
+        <p className="map-help">{helpText}</p>
+      ) : null}
+      <p id="globe-pin-status" className="sr-only" aria-live="polite">
+        {[reticleText, pinDescription].filter(Boolean).join(' ')}
+      </p>
+    </div>
+  );
+};
+
+export default Globe3D;

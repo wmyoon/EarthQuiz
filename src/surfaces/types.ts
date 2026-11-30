@@ -1,0 +1,44 @@
+// The surface contract. A surface is where the player picks a place (a 3D globe or a flat map); modes
+// and rounds never know which one is showing.
+//
+// The brief describes it imperatively as `pick(): Promise<LatLng>` and `reveal(guess, target, score)`.
+// In React the same contract is declarative:
+//   pick   -> the surface reports picks through `onGuess`; the round owns `guess` (so resume, the
+//             double-tap guard and Submit work the same everywhere);
+//   reveal -> the round sets `reveal` once the answer is scored, and the surface plays its reveal.
+import { GeoScope, GeoUnitRecord, Point, RegionGeometry } from '../types';
+
+export type SurfaceReveal = {
+  target: GeoUnitRecord;
+  /** Where the camera flies and the ring bursts: a point inside the target. */
+  targetPoint: Point;
+  score: number;
+};
+
+export type SurfaceProps = {
+  scope: GeoScope;
+  /** Detailed units: used only for screen-reader naming and the 2D map, never for drawing hints. */
+  units: GeoUnitRecord[];
+  contextGeometries?: RegionGeometry[];
+  guess: Point | null;
+  onGuess: (point: Point) => void;
+  /** Null until the answer is scored. Surfaces must not show anything about the target before then. */
+  reveal: SurfaceReveal | null;
+  /** Keyboard players: Enter on the surface submits once a pin is placed. */
+  onSubmitRequest?: () => void;
+  ariaLabel: string;
+  /** Screen-reader text describing where the pin is. */
+  pinDescription?: string;
+  helpText?: string;
+};
+
+export type FallbackReason = 'no-webgl' | 'low-power' | 'reduced-motion' | 'slow' | 'error' | 'user';
+
+export const FALLBACK_MESSAGE: Record<FallbackReason, string> = {
+  'no-webgl': 'This browser can’t draw the 3D globe, so you’re on the flat map.',
+  'low-power': 'Using the flat map to save battery on this device.',
+  'reduced-motion': 'Using the flat map because your device asks for reduced motion.',
+  slow: 'The globe was running slowly here, so you’re on the flat map.',
+  error: 'The globe couldn’t load, so you’re on the flat map.',
+  user: 'Using the flat map.',
+};

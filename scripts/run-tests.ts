@@ -22,6 +22,10 @@ import { decodeGlobe, GlobeFile } from '../src/data/globe.ts';
 import { buildGraph, GraphFile, shortestRoutes } from '../src/data/graph.ts';
 import { FactsFile } from '../src/data/facts.ts';
 import { placeFacts } from '../src/engine/facts.ts';
+import { rewindForD3 } from '../src/surfaces/winding.ts';
+import { chooseSurface } from '../src/surfaces/capability.ts';
+// @ts-expect-error d3-geo ships without types here; it is the library three-globe triangulates with
+import { geoArea } from 'd3-geo';
 // @ts-expect-error plain .mjs build script without types
 import { findCrossings } from './simplify-registries.mjs';
 import { parseHumanNumber, shortChineseName, shortEnglishName } from '../src/lib/strings.ts';
@@ -493,6 +497,32 @@ const tests: TestCase[] = [
       assert(kaz.includes('largest landlocked'), kaz);
       const taiwan = placeFacts(factsFile('china').units.find((u) => u.id === 'CN-TW')!, factsFile('china')).map((f) => f.text).join(' ');
       assert(!/border/i.test(taiwan), `no new statements about Taiwan's borders: ${taiwan}`);
+    },
+  },
+  {
+    name: 'Globe winding: after rewinding, no shape is drawn as its complement (d3 spherical area < hemisphere)',
+    run: () => {
+      for (const scope of ['world', 'china']) {
+        const globe = decodeGlobe(globeFile(scope));
+        let complementsBefore = 0;
+        for (const geometry of [...globe.units.values(), ...globe.contextLand.map((c) => c.geometry)]) {
+          if (geoArea(geometry) > 2 * Math.PI) complementsBefore += 1;
+          const area = geoArea(rewindForD3(geometry));
+          assert(area < 2 * Math.PI, `${scope}: a shape still covers more than a hemisphere after rewinding`);
+        }
+        if (scope === 'world') assert(complementsBefore > 0, 'the raw data has inverted rings (the bug this guards)');
+      }
+    },
+  },
+  {
+    name: 'Surface choice: China always 2D; a flat-map preference wins; no WebGL falls back to 2D',
+    run: () => {
+      assertEqual(chooseSurface('china').kind, 'map2d', 'china');
+      assertEqual(chooseSurface('world', 'flat').reason, 'user', 'preference');
+      // Node has no DOM, so no WebGL: the World falls back with a stated reason.
+      const world = chooseSurface('world');
+      assertEqual(world.kind, 'map2d', 'no webgl');
+      assertEqual(world.reason, 'no-webgl', 'reason');
     },
   },
 ];
