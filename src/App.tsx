@@ -579,6 +579,12 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     if (!stored) return false;
     // A hint seen in another tab on this question applies here too (Gate 1, N6).
     if (stored.index === questionIndex && stored.hintUsed && !hintUsed && !submittedResult) setHintUsed(true);
+    // This tab scored without a hint that another tab took at the same moment: take the penalised result (N13).
+    if (stored.index === questionIndex && submittedResult && !submittedResult.hintUsed && stored.submitted?.hintUsed) {
+      setHintUsed(true);
+      setSubmittedResult(stored.submitted);
+      return true;
+    }
     const ahead = stored.index > questionIndex || (stored.index === questionIndex && Boolean(stored.submitted) && !submittedResult);
     if (!ahead) return false;
     setQuestionIndex(Math.min(stored.index, roundQuestions.length - 1));
@@ -673,7 +679,11 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       return;
     }
 
-    const mergedResults = [...results, submittedResult];
+    // Daily: the shared copy is the source of truth (first answer stands, every hint penalty applied).
+    const shared = isDaily && !isRetryRound ? loadDailyProgress(selectedScope, dailyDay) : null;
+    const mergedResults = [...results, submittedResult].map((result, i) =>
+      shared ? (i < shared.results.length ? shared.results[i] : i === shared.index && shared.submitted ? shared.submitted : result) : result,
+    );
 
     if (questionIndex < roundQuestions.length - 1) {
       setResults(mergedResults);

@@ -356,6 +356,34 @@ test.describe('gate 1 fixes', () => {
     await second.close();
   });
 
+  test('N10 (round 4): Home never shows the map answer of a Daily that can still be finished', async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop', 'clock test, one profile');
+    test.setTimeout(240_000);
+    await page.clock.install({ time: new Date('2026-12-01T23:57:00Z') });
+    await page.goto('/#/daily/world/2026-12-01/play');
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await answerByKeyboard(page);
+    await next(page);
+
+    // After midnight UTC: yesterday's Daily still counts, so its answer must not be on Home.
+    await page.clock.setSystemTime(new Date('2026-12-02T00:05:00Z'));
+    await page.goto('/');
+    await expect(page.locator('.daily-card')).toBeVisible();
+    await page.waitForTimeout(1500); // facts loaded
+    await expect(page.locator('.hero-caption')).toHaveText('');
+
+    // Finish it; now yesterday's answer may be shown.
+    await page.goto('/#/daily/world/2026-12-01/resume');
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    for (let i = 0; i < 4; i += 1) {
+      await answerByKeyboard(page);
+      await next(page);
+    }
+    await expect(page.locator('.share-text')).toBeVisible();
+    await page.goto('/');
+    await expect(page.locator('.hero-caption')).toContainText('Yesterday’s map answer');
+  });
+
   test('F7 (round 2): Learn China place pages fit a phone (long source links wrap)', async ({ page }, info) => {
     test.skip(info.project.name !== 'phone', 'phone layout');
     await page.goto('/#/learn/china/CN-GD');

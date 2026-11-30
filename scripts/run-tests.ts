@@ -710,6 +710,10 @@ const tests: TestCase[] = [
       assertEqual(long!.freezes, 2, 'never more than two');
       assertEqual(extendStreak(long, day(30)).days, 29, 'two missed days, two freezes');
       assertEqual(extendStreak(long, day(5)).days, 28, 'an older day never rewrites it');
+      // N12: yesterday's Daily (started before midnight) finished after today's joins the run.
+      const todayFirst = extendStreak(undefined, day(1));
+      assertEqual(extendStreak(todayFirst, day(0)).days, 2, 'the day before the run joins it');
+      assertEqual(extendStreak(todayFirst, day(0)).lastDay, day(1), 'last day unchanged');
     },
   },
   {

@@ -55,7 +55,16 @@ export const extendStreak = (streak: DayStreak | undefined, day: string): DayStr
   const freezes = current.freezes ?? 0;
   if (current.lastDay === day) return current;
   const missed = missedBefore(current, day);
-  if (missed < 0) return current; // an older day never rewrites the streak
+  if (missed < 0) {
+    // An older day never rewrites the streak, except the day just before the current run: a Daily
+    // started before midnight and finished after today's still joins the run (Gate 1, N12).
+    if (current.lastDay && dayIndex(day) === dayIndex(current.lastDay) - current.days) {
+      const days = current.days + 1;
+      const earned = days % FREEZE_EVERY === 0 ? 1 : 0;
+      return { ...current, days, freezes: Math.min(MAX_FREEZES, freezes + earned) };
+    }
+    return current;
+  }
   const kept = missed === 0 || missed <= freezes;
   const days = kept ? current.days + 1 : 1;
   const left = kept ? freezes - Math.max(0, missed) : freezes;

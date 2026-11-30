@@ -34,18 +34,37 @@ const Logo = () => (
 type HomeProps = { scope: GeoScope; onNavigate: (route: Route) => void; focusOnMount?: boolean };
 
 export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => {
-  const progress = useMemo(() => loadProgress(scope), [scope]);
-  const saved = useMemo(() => readSavedRound(), []);
-  const today = useMemo(() => utcDay(), []);
+  // Bumped when another tab changes progress or this tab becomes visible, so Home never goes stale (N11).
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const bump = (): void => setTick((value) => value + 1);
+    const onStorage = (event: StorageEvent): void => {
+      if (event.key === null || event.key.startsWith('geofusion')) bump();
+    };
+    const onVisible = (): void => {
+      if (document.visibilityState === 'visible') bump();
+    };
+    window.addEventListener('storage', onStorage);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
+  const progress = useMemo(() => loadProgress(scope), [scope, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const saved = useMemo(() => readSavedRound(), [tick]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const today = useMemo(() => utcDay(), [tick]);
   const dailyNo = dailyNumber(today);
-  const dailyDone = useMemo(() => loadDaily(scope, today), [scope, today]);
+  const dailyDone = useMemo(() => loadDaily(scope, today), [scope, today, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const inScope = saved && saved.scope === scope && saved.index < saved.questions.length ? saved : null;
   const resumable = inScope && (inScope.mode ?? 'classic') === 'classic' ? inScope : null;
   // A started Daily is kept in localStorage, so it shows as in progress in every tab (Gate 1, F2).
-  const dailyInProgress = useMemo(() => (dailyDone ? null : loadDailyProgress(scope, today)), [dailyDone, scope, today]);
-  const streak = useMemo(() => loadDayStreak(today), [today]);
-  const freezes = useMemo(() => loadFreezes(today), [today]);
-  const level = useMemo(() => loadLevel(), []);
+  const dailyInProgress = useMemo(() => (dailyDone ? null : loadDailyProgress(scope, today)), [dailyDone, scope, today, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const streak = useMemo(() => loadDayStreak(today), [today, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const freezes = useMemo(() => loadFreezes(today), [today, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const level = useMemo(() => loadLevel(), [tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const [unitCount, setUnitCount] = useState<number | null>(null);
   const [ring, setRing] = useState<HeroRing | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
@@ -57,16 +76,20 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
       .then((facts) => {
         if (!alive) return;
         setUnitCount(facts.units.length);
-        // Ring yesterday's location answer (never today's: that would give the Daily away).
+        // Ring yesterday's location answer, but only once the player has finished yesterday's Daily in this
+        // scope. Never today's, and never one that can still be played: a Daily started before midnight
+        // still counts after it, and past Dailies still earn XP (Gate 1, N10).
         const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
-        const location = buildDailyQuestions(scope, lightUnitsFromFacts(facts), yesterday).find((q) => q.dimension === 'location');
+        const location = loadDaily(scope, yesterday)
+          ? buildDailyQuestions(scope, lightUnitsFromFacts(facts), yesterday).find((q) => q.dimension === 'location')
+          : undefined;
         setRing(location ? { point: location.unit.labelPoint, label: shortEnglishName(location.unit.name) } : null);
       })
       .catch(() => undefined);
     return () => {
       alive = false;
     };
-  }, [scope]);
+  }, [scope, tick]);
 
   useEffect(() => {
     if (focusOnMount) headingRef.current?.focus({ preventScroll: true });
