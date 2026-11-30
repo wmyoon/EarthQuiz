@@ -1,5 +1,6 @@
 import { GeoScope, ProgressState, QuestionResult, QuizDimension } from '../types';
 import { mergeForward, SavedRound } from './round';
+import { applyRoundToCards, StoredCard } from '../engine/srs';
 import { currentDayStreak, DayStreak, levelFromXp, LevelInfo, replayStreak, xpForScore } from '../engine/levels';
 
 const LEGACY_STORAGE_KEY = 'geo-fusion-progress-v1';
@@ -98,6 +99,8 @@ export type ProgressStore = {
   streakBase?: DayStreak;
   /** UTC days that counted for the streak; the streak is replayed from these in date order. */
   streakDays?: string[];
+  /** FSRS cards, one per "scope:unitId:dimension" (see engine/srs.ts). */
+  srs?: Record<string, StoredCard>;
 };
 
 const isScope = (value: unknown): value is GeoScope => value === 'world' || value === 'china';
@@ -254,6 +257,11 @@ const parseStore = (input: unknown): ProgressStore | null => {
     ),
     xp: Number.isFinite(Number(raw.xp)) && Number(raw.xp) >= 0 ? Math.floor(Number(raw.xp)) : undefined,
     streakBase: sanitizeStreak(raw.streakBase),
+    srs: Object.fromEntries(
+      Object.entries(raw.srs && typeof raw.srs === 'object' ? raw.srs : {}).filter(
+        ([key, card]) => /^(world|china):[^:]+:[a-zA-Z]+$/.test(key) && card && typeof card === 'object' && !Number.isNaN(Date.parse(String((card as StoredCard).due))),
+      ),
+    ),
     streakDays: Array.isArray(raw.streakDays) ? raw.streakDays.filter(isDay) : undefined,
     dailyProgress: Object.fromEntries(
       Object.entries(raw.dailyProgress && typeof raw.dailyProgress === 'object' ? raw.dailyProgress : {}).filter(
@@ -353,6 +361,29 @@ export const awardXp = (roundScore: number): { gained: number; before: LevelInfo
   store.xp = start + gained;
   writeStore(store);
   return { gained, before: levelFromXp(start), after: levelFromXp(store.xp) };
+};
+
+export const loadCards = (): Record<string, StoredCard> => loadStore().srs ?? {};
+
+/** Reschedules the cards for a finished, scored round (re-read first, so tabs don't overwrite). */
+export const recordCards = (
+  scope: GeoScope,
+  questions: Array<{ dimension: QuizDimension; unit: { id: string } }>,
+  results: QuestionResult[],
+  now = new Date(),
+): void => {
+  const store = loadStore();
+  store.srs = applyRoundToCards(store.srs ?? {}, scope, questions, results, now);
+  writeStore(store);
+};
+
+/** A finished Review session extends today's streak, like the Daily (brief). Returns the streak. */
+export const recordReviewSession = (today = utcToday()): number => {
+  const store = loadStore();
+  store.streakDays = [...new Set([...(store.streakDays ?? []), today])].sort();
+  store.streak = replayStreak(store.streakBase, store.streakDays);
+  writeStore(store);
+  return currentDayStreak(store.streak, today);
 };
 
 export const loadBest = (key: string): number | null => loadStore().bests?.[key] ?? null;

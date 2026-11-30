@@ -7,6 +7,7 @@
 //   #/daily/world/2026-12-01[/play|/resume]           #/daily/world  (today, UTC)
 //   #/pinpoint/world/easy/all[/play|/resume]          #/pinpoint/world  (Easy, whole scope)
 //   #/learn/world[/FRA]                               #/learn/china/CN-GD
+//   #/review/world[/play]                             #/review/china
 import { useEffect, useState } from 'react';
 import { DAILY_EPOCH, utcDay } from '../engine/daily';
 import { isTier, Tier } from '../engine/pinpoint';
@@ -18,7 +19,8 @@ export type Route =
   | { name: 'classic'; scope: GeoScope; start?: Start }
   | { name: 'daily'; scope: GeoScope; day: string; start?: Start }
   | { name: 'pinpoint'; scope: GeoScope; tier: Tier; region: string; start?: Start }
-  | { name: 'learn'; scope: GeoScope; place?: string };
+  | { name: 'learn'; scope: GeoScope; place?: string }
+  | { name: 'review'; scope: GeoScope; start?: Start };
 
 const parseStart = (value: string | undefined): Start | undefined =>
   value === 'play' ? 'new' : value === 'resume' ? 'resume' : undefined;
@@ -58,6 +60,10 @@ export const parseHash = (hash: string): Route => {
     const start = parseStart(parts[4]);
     return start ? { name: 'pinpoint', scope: parts[1], tier, region, start } : { name: 'pinpoint', scope: parts[1], tier, region };
   }
+  if (parts[0] === 'review' && isScope(parts[1])) {
+    const start = parseStart(parts[2]);
+    return start ? { name: 'review', scope: parts[1], start } : { name: 'review', scope: parts[1] };
+  }
   if (parts[0] === 'learn' && isScope(parts[1])) {
     const place = parts[2] && /^[A-Z]{3}$|^CN-[A-Z]{2}$/.test(parts[2]) ? parts[2] : undefined;
     return place ? { name: 'learn', scope: parts[1], place } : { name: 'learn', scope: parts[1] };
@@ -69,6 +75,7 @@ export const parseHash = (hash: string): Route => {
 export const routeHash = (route: Route): string => {
   if (route.name === 'classic') return `#/classic/${route.scope}${startSuffix(route.start)}`;
   if (route.name === 'daily') return `#/daily/${route.scope}/${route.day}${startSuffix(route.start)}`;
+  if (route.name === 'review') return `#/review/${route.scope}${startSuffix(route.start)}`;
   if (route.name === 'learn') return `#/learn/${route.scope}${route.place ? `/${route.place}` : ''}`;
   if (route.name === 'pinpoint') return `#/pinpoint/${route.scope}/${route.tier}/${route.region}${startSuffix(route.start)}`;
   return route.scope === 'world' ? '#/' : `#/${route.scope}`;

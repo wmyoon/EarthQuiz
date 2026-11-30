@@ -64,13 +64,19 @@ export const historyWeight = (history: UnitProgress | undefined, now = Date.now(
   return daysSince > 4 ? 1 : 0.4;
 };
 
+/** Optional per-place repetition weight (FSRS, see srs.ts); null = no cards yet, use the history weight. */
+export type RepetitionWeight = (unitId: string) => number | null;
+
 const weightedPick = (
   pool: GeoUnitRecord[],
   scope: GeoScope,
   rng: () => number,
   history: Record<string, UnitProgress>,
+  repetition?: RepetitionWeight,
 ): GeoUnitRecord => {
-  const weights = pool.map((unit) => unitWeight(unit, scope) * historyWeight(history[`${scope}:${unit.id}`]));
+  const weights = pool.map(
+    (unit) => unitWeight(unit, scope) * (repetition?.(unit.id) ?? historyWeight(history[`${scope}:${unit.id}`])),
+  );
   const total = weights.reduce((sum, w) => sum + w, 0);
   let r = rng() * total;
   for (let i = 0; i < pool.length; i += 1) {
@@ -94,6 +100,7 @@ export const buildRoundQuestions = (
   seedValue: number,
   avoidUnitIds: Set<string>,
   history: Record<string, UnitProgress>,
+  repetition?: RepetitionWeight,
 ): RoundQuestion[] => {
   const rng = mulberry32(seedValue);
   const shuffledDimensions = shuffled([...dimensions], mulberry32(seedValue + 71));
@@ -110,7 +117,7 @@ export const buildRoundQuestions = (
     // Every question in a round uses a different unit, and avoids the previous round's units where possible.
     const fresh = pool.filter((unit) => !used.has(unit.id) && !avoidUnitIds.has(unit.id));
     const candidates = fresh.length > 0 ? fresh : pool.filter((unit) => !used.has(unit.id));
-    const unit = weightedPick(candidates.length > 0 ? candidates : pool, scope, rng, history);
+    const unit = weightedPick(candidates.length > 0 ? candidates : pool, scope, rng, history, repetition);
     used.add(unit.id);
 
     const question: RoundQuestion = { dimension, unit };

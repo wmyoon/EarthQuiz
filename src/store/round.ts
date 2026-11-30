@@ -5,7 +5,7 @@ import { HINT_COST as HINT_PENALTY } from '../engine/scoring';
 export type SavedRound = {
   scope: GeoScope;
   /** Absent in rounds saved before the Daily existed: those are Classic. */
-  mode?: 'classic' | 'daily' | 'pinpoint';
+  mode?: 'classic' | 'daily' | 'pinpoint' | 'review';
   /** Pinpoint setup ("easy:africa"), so a round resumes only under the same setup. */
   setup?: string;
   /** UTC day the attempt began (Daily): a Daily started on its own day still counts after midnight. */

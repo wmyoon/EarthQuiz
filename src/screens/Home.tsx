@@ -8,7 +8,8 @@ import { BAND_GLYPH, BAND_LABEL, HINT_COST, ROUND_MAX, scoreBand, STRONG_SCORE }
 import { dailyLabel } from '../engine/share';
 import { lightUnitsFromFacts } from '../lib/registry';
 import { formatNumber, shortEnglishName } from '../lib/strings';
-import { loadDaily, loadDailyProgress, loadDayStreak, loadFreezes, loadLevel, loadProgress, pendingYesterdayDaily } from '../store/progress';
+import { loadCards, loadDaily, loadDailyProgress, loadDayStreak, loadFreezes, loadLevel, loadProgress, pendingYesterdayDaily } from '../store/progress';
+import { dueItems, nextDue, REVIEW_SIZE } from '../engine/srs';
 import { LevelProgress } from '../ui/LevelProgress';
 import { readSavedRound } from '../store/round';
 import { GeoScope } from '../types';
@@ -76,6 +77,11 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
   const level = useMemo(() => loadLevel(), [tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const [unitCount, setUnitCount] = useState<number | null>(null);
   const [ring, setRing] = useState<HeroRing | null>(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const review = useMemo(() => {
+    const cards = loadCards();
+    return { due: dueItems(cards, scope).length, next: nextDue(cards, scope), any: Object.keys(cards).some((k) => k.startsWith(`${scope}:`)) };
+  }, [scope, tick]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const yesterdayPending = useMemo(() => pendingYesterdayDaily(scope, today) ?? pendingYesterdayDaily(null, today), [scope, today, tick]);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
@@ -298,6 +304,29 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
           </p>
         </details>
       </section>
+
+      {review.any ? (
+        <section className="card play-card" aria-labelledby="review-heading">
+          <p className="eyebrow">Review · spaced repetition</p>
+          <h2 id="review-heading">
+            {review.due ? `${Math.min(review.due, REVIEW_SIZE)} ${review.due === 1 ? 'place' : 'places'} to review` : 'All caught up'}
+          </h2>
+          <p className="meta">
+            {review.due
+              ? 'The places you’re closest to forgetting. A finished Review also keeps your streak going.'
+              : review.next
+                ? `Next review due ${review.next.toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.`
+                : ''}
+          </p>
+          {review.due ? (
+            <div className="play-actions">
+              <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'review', scope, start: 'new' })}>
+                Review now
+              </button>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
 
       <section className="card play-card" aria-labelledby="pinpoint-heading">
         <p className="eyebrow">Pinpoint · {scope === 'world' ? 'on the globe' : 'on the map'}</p>

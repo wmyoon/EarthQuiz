@@ -1,7 +1,7 @@
 // Pinpoint: drop a pin on the named place, scored by distance. Difficulty tiers come from familiarity
 // and size; region filters narrow the pool. Rounds are five places, or fewer when a region is small.
 import { GeoScope, GeoUnitRecord, QuizDimension, UnitProgress } from '../types';
-import { buildRoundQuestions, RoundQuestion } from './picker';
+import { buildRoundQuestions, RepetitionWeight, RoundQuestion } from './picker';
 
 export type Tier = 'easy' | 'medium' | 'hard';
 export const TIERS: Tier[] = ['easy', 'medium', 'hard'];
@@ -85,11 +85,12 @@ export const buildPinpointRound = (
   seed: number,
   avoid: Set<string>,
   history: Record<string, UnitProgress>,
+  repetition?: RepetitionWeight,
 ): RoundQuestion[] => {
   const pool = pinpointPool(scope, units, tier, region);
   if (pool.length < MIN_POOL) return [];
   const dimensions: QuizDimension[] = Array.from({ length: Math.min(PINPOINT_ROUND, pool.length) }, () => 'location');
-  return buildRoundQuestions(scope, pool, dimensions, seed, avoid, history);
+  return buildRoundQuestions(scope, pool, dimensions, seed, avoid, history, repetition);
 };
 
 export const isTier = (value: string | undefined): value is Tier => value === 'easy' || value === 'medium' || value === 'hard';
