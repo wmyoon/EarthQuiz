@@ -3,7 +3,7 @@
 // Before answering, each outline fills its own box: at true scale an area question would answer itself.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Route } from '../app/router';
-import { isRight, metricValue, nextPair, Pair, PAIR_POINTS, biggerPool, winner } from '../engine/bigger';
+import { isRight, metricValue, nextPair, Pair, PAIR_POINTS, biggerPool, equalDetailOutline, winner } from '../engine/bigger';
 import type { LevelInfo } from '../engine/levels';
 import { geometryToFittedPath, outlineSpan } from '../lib/geo';
 import { loadRegistry } from '../lib/registry';
@@ -162,8 +162,12 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
     return (BOX - 24) / span;
   }, [pair, choice]);
 
+  // Before the answer: equal detail (main landmass, fixed point count), so detail gives nothing away
+  // (R7-3). After: the full shapes at true relative scale.
   const outline = (unit: GeoUnitRecord): string =>
-    geometryToFittedPath(unit.outlineGeometry ?? unit.geometry, BOX, BOX, 12, trueScale);
+    choice
+      ? geometryToFittedPath(unit.outlineGeometry ?? unit.geometry, BOX, BOX, 12, trueScale)
+      : geometryToFittedPath(equalDetailOutline(unit.outlineGeometry ?? unit.geometry), BOX, BOX, 12);
 
   const format = (unit: GeoUnitRecord, metric: 'population' | 'area'): string =>
     metric === 'population' ? `${formatNumber(metricValue(unit, metric))} people` : `${formatNumber(metricValue(unit, metric))} km²`;

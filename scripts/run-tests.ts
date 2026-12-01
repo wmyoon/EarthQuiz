@@ -24,6 +24,7 @@ import { applyRoundToCards, buildReviewQuestions, dueItems, reviewCard, unitSrsW
 import { loadCards, recordCards, recordReviewSession } from '../src/store/progress.ts';
 import { bearingDeg, evaluateSilhouetteGuess, findPlace, silhouetteScore } from '../src/engine/silhouette.ts';
 import { biggerPool, MIN_RATIO, metricValue, nextPair, winner } from '../src/engine/bigger.ts';
+import { equalDetailOutline } from '../src/engine/bigger.ts';
 import { borderDistanceKm, hotColdScore, warmth, warmthColour, warmthWord } from '../src/engine/hotcold.ts';
 import { applyRoundToPassport, earnsStamp, medalFor, regionStandings, sanitizePassport, stampedIds } from '../src/engine/passport.ts';
 import { duePlaceCount } from '../src/engine/srs.ts';
@@ -56,7 +57,7 @@ import { placeFacts } from '../src/engine/facts.ts';
 import { rewindForD3 } from '../src/surfaces/winding.ts';
 import { chooseSurface } from '../src/surfaces/capability.ts';
 import { describePosition } from '../src/surfaces/describe.ts';
-import { unitAtPoint, unitNearPoint } from '../src/engine/questions.ts';
+import { clickedPlace, resolveClick, unitAtPoint, unitNearPoint } from '../src/engine/questions.ts';
 import { sizeComparison } from '../src/engine/facts.ts';
 import { haversineDistanceKm } from '../src/lib/geo.ts';
 // @ts-expect-error d3-geo ships without types here; it is the library three-globe triangulates with
@@ -1100,7 +1101,8 @@ const tests: TestCase[] = [
       for (let seed = 1; seed <= 30; seed += 1) {
         const carry = pool[seed % pool.length];
         const pair = nextPair(pool, seed, carry, used);
-        assert(pair.a.id !== pair.b.id && (pair.a.id === carry.id || pair.b.id === carry.id), 'a fair pair with the carried place');
+        // The carried place stays on unless it can't go either way (then the pair starts afresh, R7-4).
+        assert(pair.a.id !== pair.b.id, 'a fair pair');
         const va = metricValue(pair.a, pair.metric);
         const vb = metricValue(pair.b, pair.metric);
         assert(Math.max(va, vb) / Math.min(va, vb) >= MIN_RATIO, 'no near-tie');
@@ -1157,6 +1159,24 @@ const tests: TestCase[] = [
         for (const [k, [w, c]] of Object.entries(tally)) {
           assert(w / c > 0.44 && w / c < 0.56, `${scope}: metric ${k}, carried wins ${((w / c) * 100).toFixed(1)}%`);
         }
+        // R7-4: over long chains, "always pick the carried place" is at chance (within 1.5 points).
+        let cw = 0;
+        let cn = 0;
+        let c2 = pool[3];
+        for (let seed = 1; seed <= 20000; seed += 1) {
+          const pair = nextPair(pool, seed * 17, c2);
+          if (pair.a.id === c2.id || pair.b.id === c2.id) {
+            cn += 1;
+            if (winner(pair).id === c2.id) cw += 1;
+          }
+          c2 = winner(pair);
+        }
+        assert(Math.abs(cw / cn - 0.5) < 0.015, `${scope}: chain carry wins ${((cw / cn) * 100).toFixed(1)}%`);
+        // R7-3: every outline before the answer has the same detail.
+        for (const u of pool.slice(0, 40)) {
+          const g = equalDetailOutline(u.outlineGeometry ?? u.geometry);
+          assert(g.type === 'Polygon' && (g.coordinates as number[][][]).length === 1 && (g.coordinates as number[][][])[0].length === 97, `${u.id} 96 points, one ring`);
+        }
       }
     },
   },
@@ -1187,6 +1207,34 @@ const tests: TestCase[] = [
       assert(off !== undefined, 'found a sea point by the coast');
       assertEqual(unitNearPoint(off, realWorld.units)?.id, 'FJI', 'counts as Fiji');
       assertEqual(unitNearPoint({ lat: -30, lng: -140 }, realWorld.units), null, 'open Pacific is the sea');
+    },
+  },
+  {
+    name: 'Gate 2 R7-1/2: a click inside context land or another place is never counted or named as a nearby place',
+    run: () => {
+      const context = (realWorld.contextLand ?? []).map((c) => c.geometry);
+      const asia = sprintPool('world', realWorld.units, 'asia');
+      // Points inside context land: a grid over each shape's bounding box, kept where the shape contains them.
+      let checked = 0;
+      for (const land of realWorld.contextLand ?? []) {
+        const pts = ((land.geometry.type === 'Polygon' ? [land.geometry.coordinates] : land.geometry.coordinates) as number[][][][]).flat(2);
+        const lngs = pts.map((p) => p[0]);
+        const lats = pts.map((p) => p[1]);
+        for (let i = 1; i < 6; i += 1) {
+          for (let j = 1; j < 6; j += 1) {
+            const p = { lng: Math.min(...lngs) + ((Math.max(...lngs) - Math.min(...lngs)) * i) / 6, lat: Math.min(...lats) + ((Math.max(...lats) - Math.min(...lats)) * j) / 6 };
+            if (!isPointInsideGeometry(p, land.geometry) || unitAtPoint(p, realWorld.units)) continue;
+            checked += 1;
+            const r = resolveClick(p, realWorld.units, context, asia);
+            assertEqual(r.kind, 'context', `${land.name} stays context land`);
+            assertEqual(clickedPlace(r), null, `${land.name} names nothing`);
+          }
+        }
+      }
+      assert(checked > 10, `sampled context land (${checked})`);
+      // Inside another quiz place that this sprint doesn't ask: it is that place, not a neighbour.
+      const and = realWorld.units.find((u) => u.id === 'AND')!;
+      assertEqual(clickedPlace(resolveClick(and.labelPoint, realWorld.units, context, sprintPool('world', realWorld.units, 'europe')))?.id, 'AND', 'Andorra stays Andorra');
     },
   },
 ];

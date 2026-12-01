@@ -642,6 +642,23 @@ test.describe('gate 2 fixes', () => {
     await expect(page.getByRole('button', { name: 'Start the clock' })).toBeFocused();
   });
 
+  test('R7-5: the Characters prompt never covers the map on later questions', async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop', 'desktop layout');
+    await page.goto('/#/characters/play');
+    const map = page.locator('.world-map').first();
+    for (let q = 0; q < 2; q += 1) {
+      const box = (await map.boundingBox())!;
+      for (let t = 0; t < 2; t += 1) {
+        await page.waitForTimeout(300);
+        await page.mouse.click(box.x + 6, box.y + box.height - 6);
+      }
+      await page.getByRole('button', { name: 'Next' }).click();
+    }
+    const prompt = (await page.locator('.characters-prompt').boundingBox())!;
+    const mapBox = (await map.boundingBox())!;
+    expect(mapBox.y).toBeGreaterThanOrEqual(prompt.y + prompt.height - 1);
+  });
+
   test('R1-7: an unknown Sprint region falls back to the whole scope', async ({ page }) => {
     await page.goto('/#/sprint/world/zzz');
     await expect(page).toHaveURL(/#\/sprint\/world\/all$/);

@@ -16,7 +16,7 @@ import {
   WORLD_DIAGONAL_KM,
 } from './scoring';
 import { equalsAlias, formatCompact, formatNumber, parseHumanNumber, shortEnglishName, similarityScore } from '../lib/strings';
-import { GeoScope, GeoUnitRecord, Point, QuestionResult, QuizDimension } from '../types';
+import { GeoScope, GeoUnitRecord, Point, QuestionResult, QuizDimension, RegionGeometry } from '../types';
 
 export const WORLD_QUESTION_ORDER: QuizDimension[] = ['outline', 'location', 'capital', 'population', 'area'];
 export const CHINA_QUESTION_ORDER: QuizDimension[] = [
@@ -428,3 +428,30 @@ export const evaluateChineseNameChoiceQuestion = (
     undefined,
   );
 };
+
+export type ClickResolution =
+  | { kind: 'place'; unit: GeoUnitRecord }
+  | { kind: 'context' }
+  | { kind: 'sea'; near: GeoUnitRecord | null };
+
+/**
+ * What a click on a click-to-find map (Sprint, Characters) landed on, in this order (Gate 2, R7-1/2):
+ * 1. inside a quiz place, any of them (even one not asked in this round: Andorra stays Andorra);
+ * 2. inside context land: never named, never scored (neutrality);
+ * 3. the sea: then the coast tolerance applies, among `candidates` only (the places this round asks),
+ *    so a click on a small island's drawn outline counts for it.
+ */
+export const resolveClick = (
+  point: Point,
+  allUnits: GeoUnitRecord[],
+  contextGeometries: RegionGeometry[],
+  candidates: GeoUnitRecord[],
+): ClickResolution => {
+  const unit = unitAtPoint(point, allUnits);
+  if (unit) return { kind: 'place', unit };
+  if (contextGeometries.some((g) => isPointInsideGeometry(point, g))) return { kind: 'context' };
+  return { kind: 'sea', near: unitNearPoint(point, candidates) };
+};
+
+/** The place a resolved click counts as (null: context land, or open sea). */
+export const clickedPlace = (r: ClickResolution): GeoUnitRecord | null => (r.kind === 'place' ? r.unit : r.kind === 'sea' ? r.near : null);

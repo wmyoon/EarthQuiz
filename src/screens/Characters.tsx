@@ -6,7 +6,7 @@ import { WorldMapPicker } from '../components/WorldMapPicker';
 import { describePosition } from '../surfaces/describe';
 import { abbreviationFor, buildCharacterRound, CharacterQuestion, CHARACTERS_SIZE, characterScore, MAP_TRIES } from '../engine/characters';
 import type { LevelInfo } from '../engine/levels';
-import { unitNearPoint } from '../engine/questions';
+import { clickedPlace, resolveClick } from '../engine/questions';
 import { ROUND_MAX } from '../engine/scoring';
 import { loadRegistry } from '../lib/registry';
 import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
@@ -63,6 +63,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const stepRef = useRef<HTMLDivElement | null>(null);
   const promptRef = useRef<HTMLParagraphElement | null>(null);
+  const cardRef = useRef<HTMLElement | null>(null);
   const lastClick = useRef(0);
   const recorded = useRef(false);
 
@@ -134,7 +135,8 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
   useEffect(() => {
     if (round && !finished) {
       promptRef.current?.focus({ preventScroll: true });
-      promptRef.current?.scrollIntoView({ block: 'start' });
+      // The card, not the sticky prompt: scrolling the prompt to the top put it over the map (R7-5).
+      cardRef.current?.scrollIntoView({ block: 'start' });
     }
   }, [round?.index, finished]);
 
@@ -142,8 +144,8 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
     if (!round || !item || !target || !registry || !point || mapDone(item)) return;
     if (performance.now() - lastClick.current < 250) return; // double-click guard
     lastClick.current = performance.now();
-    // A click on a small place's drawn outline (or just off its coast) counts for it (R6-2).
-    const hit = unitNearPoint(point, registry.units);
+    // Exact land first (any place, then context land); the coast tolerance only for sea clicks (R7-1/2).
+    const hit = clickedPlace(resolveClick(point, registry.units, (registry.contextLand ?? []).map((c) => c.geometry), registry.units));
     const nextItem: Item = hit?.id === item.unitId ? { ...item, found: true } : { ...item, misses: [...item.misses, hit?.id ?? null] };
     const items = round.items.map((it, i) => (i === round.index ? nextItem : it));
     update({ ...round, items });
@@ -204,7 +206,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
         ) : null}
       </header>
 
-      <section className="card quiz-card characters">
+      <section className="card quiz-card characters" ref={cardRef}>
         {failed ? (
           <p role="alert">Couldn’t load the map. Check the connection and reload.</p>
         ) : !registry ? (

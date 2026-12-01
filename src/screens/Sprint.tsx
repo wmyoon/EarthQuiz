@@ -4,10 +4,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Route } from '../app/router';
 import { WorldMapPicker } from '../components/WorldMapPicker';
 import { describePosition } from '../surfaces/describe';
-import { unitNearPoint } from '../engine/questions';
+import { clickedPlace, resolveClick } from '../engine/questions';
 import { formatTime, MISS_PENALTY_MS, sprintFrame, sprintOrder, sprintPool, sprintRegions, sprintTime } from '../engine/sprint';
 import type { LevelInfo } from '../engine/levels';
-import { isPointInsideGeometry } from '../lib/geo';
 import { loadRegistry } from '../lib/registry';
 import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
 import { awardXp, loadBest, recordBestTime } from '../store/progress';
@@ -103,8 +102,11 @@ export const Sprint = ({ scope, region, autoStart, onNavigate }: Props) => {
     if (!run || !target || !point || !registry) return;
     if (performance.now() - lastAnswer.current < 250) return; // double-click guard
     lastAnswer.current = performance.now();
-    // A click on a small island's drawn outline (or just off its coast) counts for it (R6-2).
-    const hit = unitNearPoint(point, pool);
+    // Exact land first (any quiz place, then context land); the coast tolerance only for sea clicks,
+    // among this sprint's places (Gate 2, R6-2, R7-1/2).
+    const contextGeoms = (registry.contextLand ?? []).map((c) => c.geometry);
+    const click = resolveClick(point, registry.units, contextGeoms, pool);
+    const hit = clickedPlace(click);
     if (hit?.id === target.id) {
       const found = [...run.found, target.id];
       const index = run.index + 1;
@@ -124,10 +126,8 @@ export const Sprint = ({ scope, region, autoStart, onNavigate }: Props) => {
     }
     // A miss: +5 s. Name a quiz place that was clicked; never name context land.
     setRun({ ...run, misses: run.misses + 1 });
-    const inContext = !hit && registry.contextLand?.some((c) => isPointInsideGeometry(point, c.geometry));
-    const other = hit ?? unitNearPoint(point, registry.units);
     setNote(
-      `${other ? `That’s ${label(other)}.` : inContext ? 'That area isn’t part of this quiz.' : 'That’s the sea.'} +${MISS_PENALTY_MS / 1000} s. Find ${label(target)}.`,
+      `${hit ? `That’s ${label(hit)}.` : click.kind === 'context' ? 'That area isn’t part of this quiz.' : 'That’s the sea.'} +${MISS_PENALTY_MS / 1000} s. Find ${label(target)}.`,
     );
   };
 
