@@ -731,6 +731,23 @@ test.describe('gate 2 fixes', () => {
     await expect.poll(() => said(dup)).toBe(first);
   });
 
+  test('R14-1/2: the map focus ring and the pin show on the ocean in the light theme', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto('/#/sprint/world/europe');
+    await page.getByRole('button', { name: 'Start the clock' }).click();
+    const map = page.locator('.world-map').first();
+    await map.focus();
+    await page.keyboard.press('ArrowRight');
+    const styles = await page.evaluate(() => {
+      const svg = document.querySelector('.world-map') as SVGElement;
+      const pin = document.querySelector('.world-map .guess-marker') as SVGElement;
+      return { ring: getComputedStyle(svg).boxShadow, halo: pin ? getComputedStyle(pin).filter : '' };
+    });
+    // Inset light ring (paper, rgb(255, 241, 229)) and a light outer halo on the pin.
+    expect(styles.ring).toContain('rgb(255, 241, 229)');
+    expect(styles.halo).toContain('rgb(255, 241, 229)');
+  });
+
   test('R11-1: the Chinese-name card is readable in dark mode', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.goto('/#/china');

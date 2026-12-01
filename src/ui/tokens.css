@@ -56,8 +56,12 @@
   --color-pin: var(--oxford);
   /* Passport stamps: a deep blue that stands out on land in both themes (Gate 2, R13-2). */
   --color-stamp: var(--oxford);
-  /* Dark halo round the pin, so it shows on light land as well as on the ocean. */
-  --color-pin-halo: rgba(15, 24, 34, 0.9);
+  /* Two halos round the pin, dark then light: one of them always stands out, on light land or on the
+     dark ocean, in either theme (Gate 2, R13-2, R14-1). */
+  --color-pin-halo: rgba(15, 24, 34, 0.95);
+  --color-pin-halo-light: var(--paper);
+  /* Sprint's found places: 3:1+ against unfound land in both themes (R14-3). */
+  --color-found: var(--color-band-great);
   --color-atmosphere: var(--peach);
   --color-on-ocean: var(--paper);
 
@@ -131,6 +135,8 @@
     --color-pin: #9cc8ff;
     --color-stamp: #1f5fa8;
     --color-pin-halo: rgba(15, 24, 34, 0.95);
+    --color-pin-halo-light: #f3e9df;
+    --color-found: #1f6f74;
     --color-atmosphere: #f6c9a8;
     --color-on-ocean: #f3e9df;
     --shadow-raised: 0 1px 2px rgba(0, 0, 0, 0.4);

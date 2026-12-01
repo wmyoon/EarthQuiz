@@ -538,8 +538,10 @@ input[type='text']:focus, select:focus {
 }
 
 .world-map:focus-visible {
-  outline: 3px solid var(--ink);
-  outline-offset: -3px;
+  /* A light ring on the ocean inside, the focus colour outside: visible in both themes (Gate 2, R14-2). */
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+  box-shadow: inset 0 0 0 3px var(--color-on-ocean);
 }
 
 .world-map[tabindex='-1'] {
@@ -573,7 +575,8 @@ input[type='text']:focus, select:focus {
 
 .country-shape.highlight {
   fill: var(--color-target);
-  stroke: var(--color-land-line);
+  /* A light edge, so the answer stands out where it meets the dark ocean (islands; R14-4). */
+  stroke: var(--color-on-ocean);
   stroke-width: 1.5;
 }
 
@@ -609,7 +612,8 @@ input[type='text']:focus, select:focus {
 /* A dark halo, so the pin keeps 3:1 against light land in dark mode too (Gate 2, R13-2). */
 .guess-marker,
 .target-marker {
-  filter: drop-shadow(0 0 1px var(--color-pin-halo)) drop-shadow(0 0 1px var(--color-pin-halo));
+  filter: drop-shadow(0 0 1px var(--color-pin-halo)) drop-shadow(0 0 1px var(--color-pin-halo))
+    drop-shadow(0 0 1px var(--color-pin-halo-light)) drop-shadow(0 0 1px var(--color-pin-halo-light));
 }
 
 .target-marker circle:first-child {
@@ -1637,8 +1641,10 @@ details > summary {
   height: 300px;
 }
 .painted {
-  stroke: var(--color-land-line);
-  stroke-width: 0.6;
+  /* A light edge, so painted places (Hot & Cold guesses, Passport stamps) stand out against the dark
+     ocean as well as against land (Gate 2, R14-4). */
+  stroke: var(--color-on-ocean);
+  stroke-width: 0.8;
 }
 .hotcold-surface .legend {
   display: flex;
@@ -1659,7 +1665,7 @@ details > summary {
 
 /* --- Sprint ---------------------------------------------------------------------------------------- */
 .country-shape.found {
-  fill: var(--color-band-great);
+  fill: var(--color-found);
 }
 .sprint-target {
   font-size: var(--text-lg);
