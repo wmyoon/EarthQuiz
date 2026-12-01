@@ -5,7 +5,7 @@ import { Route } from '../app/router';
 import { WorldMapPicker } from '../components/WorldMapPicker';
 import { describePosition } from '../surfaces/describe';
 import { unitAtPoint } from '../engine/questions';
-import { formatTime, MISS_PENALTY_MS, sprintOrder, sprintPool, sprintRegions, sprintTime } from '../engine/sprint';
+import { formatTime, MISS_PENALTY_MS, sprintFrame, sprintOrder, sprintPool, sprintRegions, sprintTime } from '../engine/sprint';
 import type { LevelInfo } from '../engine/levels';
 import { isPointInsideGeometry } from '../lib/geo';
 import { loadRegistry } from '../lib/registry';
@@ -45,6 +45,7 @@ export const Sprint = ({ scope, region, autoStart, onNavigate }: Props) => {
   const regions = useMemo(() => (registry ? sprintRegions(scope, registry.units) : []), [registry, scope]);
   const pool = useMemo(() => (registry ? sprintPool(scope, registry.units, region) : []), [registry, scope, region]);
   const byId = useMemo(() => new Map(pool.map((u) => [u.id, u])), [pool]);
+  const frame = useMemo(() => (region === 'all' ? undefined : sprintFrame(pool)), [pool, region]);
   // Everything else on the map is background land (other places and context land), never an answer.
   const background = useMemo(
     () =>
@@ -236,6 +237,8 @@ export const Sprint = ({ scope, region, autoStart, onNavigate }: Props) => {
               units={pool}
               projection={scope}
               contextGeometries={background}
+              frameGeometries={frame}
+              fitWhole
               selectedPoint={pin}
               onSelect={(point, via) => {
                 if (via === 'keyboard') setPin(point);

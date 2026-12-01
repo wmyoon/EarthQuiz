@@ -143,9 +143,9 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
   useEffect(() => {
     if (step === 'char' || step === 'done') stepRef.current?.focus();
   }, [step, round?.index]);
-  // A new question starts at its prompt (the 简称 step may have scrolled the map out of view).
+  // Each question, the first included, starts at its prompt (focus and view; Gate 2, R2-4).
   useEffect(() => {
-    if (round && !finished && round.index > 0) {
+    if (round && !finished) {
       promptRef.current?.focus({ preventScroll: true });
       promptRef.current?.scrollIntoView({ block: 'start' });
     }

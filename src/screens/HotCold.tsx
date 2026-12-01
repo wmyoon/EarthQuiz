@@ -148,7 +148,7 @@ export const HotCold = ({ scope, autoStart, onNavigate }: Props) => {
           rawScore: points,
           finalScore: points,
           hintUsed: false,
-          isCorrect: found && used <= 2,
+          isCorrect: found && used === 1 /* only a first-guess find is "knew it" (Gate 2, R2-5) */,
           guessLabel: `${used} ${used === 1 ? 'guess' : 'guesses'}`,
           answerLabel: byId.get(next.targetId)?.name ?? next.targetId,
           feedback: '',

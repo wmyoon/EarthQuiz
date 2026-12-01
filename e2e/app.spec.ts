@@ -582,6 +582,27 @@ test.describe('gate 2 fixes', () => {
     expect(overflow).toBeLessThanOrEqual(0);
   });
 
+  test('R2-2: every Sprint place is in view when the clock starts (phone too)', async ({ page }) => {
+    for (const region of ['africa', 'europe', 'oceania', 'asia', 'north-america']) {
+      await page.goto(`/#/sprint/world/${region}/play`);
+      await expect(page.locator('.sprint-target')).toContainText('Find:');
+      const off = await page.evaluate(() => {
+        const svg = document.querySelector('.world-map')!.getBoundingClientRect();
+        return [...document.querySelectorAll('.world-map .country-shape')].filter((el) => {
+          const r = el.getBoundingClientRect();
+          return r.right < svg.left || r.left > svg.right || r.bottom < svg.top || r.top > svg.bottom;
+        }).length;
+      });
+      expect(off, `${region}: places outside the start view`).toBe(0);
+    }
+  });
+
+  test('R2-4: Characters puts focus on the first question', async ({ page }) => {
+    await page.goto('/#/characters');
+    await page.getByRole('button', { name: 'Start' }).click();
+    await expect(page.locator('.characters-prompt')).toBeFocused();
+  });
+
   test('R1-7: an unknown Sprint region falls back to the whole scope', async ({ page }) => {
     await page.goto('/#/sprint/world/zzz');
     await expect(page).toHaveURL(/#\/sprint\/world\/all$/);

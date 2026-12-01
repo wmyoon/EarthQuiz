@@ -1,6 +1,7 @@
 // Bigger or Smaller: a chain of pairs ("which has more people?" / "which is bigger?") that runs until the
 // first wrong answer. Each right answer is worth 1,000 (so XP = chain length × 10).
 import { mulberry32 } from '../lib/random';
+import { shuffled } from './picker';
 import { GeoScope, GeoUnitRecord } from '../types';
 import { inTier } from './pinpoint';
 
@@ -34,6 +35,22 @@ export const nextPair = (pool: GeoUnitRecord[], seed: number, carry?: GeoUnitRec
     if (Math.max(va, vb) / Math.max(1, Math.min(va, vb)) < MIN_RATIO) continue;
     // Random side for the carried place, so its position gives nothing away.
     return rng() < 0.5 ? { a, b, metric } : { a: b, b: a, metric };
+  }
+  // Every place used (a long chain, Gate 2 R2-3) or unlucky draws: places come round again. A full
+  // search, so a long chain never dead-ends while any fair pair exists.
+  const fresh = pool.filter((u) => !used.has(u.id));
+  for (const candidates of [fresh, pool]) {
+    const anchors = carry ? [carry] : shuffled(pool, rng);
+    for (const a of anchors) {
+      for (const b of shuffled(candidates, rng)) {
+        if (a.id === b.id) continue;
+        for (const metric of shuffled(['population', 'area'] as Metric[], rng)) {
+          const va = metricValue(a, metric);
+          const vb = metricValue(b, metric);
+          if (Math.max(va, vb) / Math.max(1, Math.min(va, vb)) >= MIN_RATIO) return rng() < 0.5 ? { a, b, metric } : { a: b, b: a, metric };
+        }
+      }
+    }
   }
   throw new Error('No playable pair');
 };

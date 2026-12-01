@@ -410,10 +410,14 @@ export const recordCards = (
 
 export const loadPassport = (): Passport => loadStore().passport ?? {};
 
-/** A finished Review session extends today's streak, like the Daily (brief). Returns the streak. */
-export const recordReviewSession = (today = utcToday()): number => {
+/**
+ * A finished Review session extends the streak, like the Daily (brief). A session started yesterday (UTC)
+ * and finished after midnight counts for yesterday, as a Daily does (Gate 2, R2-1). Returns the streak.
+ */
+export const recordReviewSession = (today = utcToday(), startedDay?: string): number => {
   const store = loadStore();
-  store.streakDays = [...new Set([...(store.streakDays ?? []), today])].sort();
+  const day = startedDay && startedDay === shiftDay(today, -1) ? startedDay : today;
+  store.streakDays = [...new Set([...(store.streakDays ?? []), day])].sort();
   store.streak = replayStreak(store.streakBase, store.streakDays);
   writeStore(store);
   return currentDayStreak(store.streak, today);

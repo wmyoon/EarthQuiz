@@ -233,6 +233,8 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const [xpResult, setXpResult] = useState<{ gained: number; before: LevelInfo; after: LevelInfo } | null>(null);
   /** Places stamped in the Passport by the round just finished. */
   const [newStamps, setNewStamps] = useState<string[]>([]);
+  /** UTC day the current round began (set on its first save; restored on resume). */
+  const roundStartDay = useRef<string | null>(null);
   const [registries, setRegistries] = useState<Partial<Record<GeoScope, GeoRegistryBundle>>>({});
   const [loadError, setLoadError] = useState<Partial<Record<GeoScope, boolean>>>({});
   // Open on the scope of an interrupted round (if any) so the Resume button is right there.
@@ -408,6 +410,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     setIsRetryRound(false);
     setConfirmQuit(false);
     writeSavedRound(null);
+    roundStartDay.current = null;
     setPhase('intro');
   };
 
@@ -767,7 +770,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       setXpResult(awardXp(mergedResults.reduce((sum, result) => sum + result.finalScore, 0)));
       // Every scored round reschedules its cards (spaced repetition).
       setNewStamps(recordCards(selectedScope, roundQuestions, mergedResults));
-      if (isReview) setDayStreak(recordReviewSession());
+      if (isReview) setDayStreak(recordReviewSession(utcDay(), roundStartDay.current ?? undefined));
       setLastRoundUnitIds((previous) => ({ ...previous, [selectedScope]: roundQuestions.map((question) => question.unit.id) }));
       if (isPinpoint) {
         const total = mergedResults.reduce((sum, result) => sum + result.finalScore, 0);
@@ -794,6 +797,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
 
     setSubmittedResult(null);
     writeSavedRound(null);
+    roundStartDay.current = null;
     setRoundCount((value) => value + 1);
     setPhase('summary');
     window.requestAnimationFrame(() => {
@@ -811,8 +815,9 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       mode,
       day: isDaily ? dailyDay : undefined,
       setup: isPinpoint ? setupKey : undefined,
-      // First write wins in the shared copy, so this records the day the attempt began.
-      startedDay: isDaily ? utcDay() : undefined,
+      // First write wins in the shared copy, so this records the day the attempt began. Other rounds keep
+      // the day they began too, so a Review started before midnight counts for that day (Gate 2, R2-1).
+      startedDay: isDaily ? utcDay() : (roundStartDay.current ??= utcDay()),
       questions: roundQuestions.map((q) => ({ dimension: q.dimension, unitId: q.unit.id, choiceOptionIds: q.choiceOptionIds })),
       index: questionIndex,
       results,
@@ -831,6 +836,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     if (!round || !activeRegistry) {
       return;
     }
+    roundStartDay.current = round.startedDay ?? null;
     const byId = new Map(activeRegistry.units.map((unit) => [unit.id, unit]));
     const questions = round.questions
       .map((q): RoundQuestion | null => {

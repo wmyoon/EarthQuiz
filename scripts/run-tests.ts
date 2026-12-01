@@ -29,7 +29,7 @@ import { applyRoundToPassport, earnsStamp, medalFor, regionStandings, sanitizePa
 import { duePlaceCount } from '../src/engine/srs.ts';
 import { buildCharacterRound, charScore, isRightChoice, mapScore } from '../src/engine/characters.ts';
 import { CHINA_ABBREVIATIONS } from '../src/data/china-abbreviations.ts';
-import { formatTime, sprintOrder, sprintPool, sprintRegions, sprintTime } from '../src/engine/sprint.ts';
+import { formatTime, sprintFrame, sprintOrder, sprintPool, sprintRegions, sprintTime } from '../src/engine/sprint.ts';
 
 /** In-memory localStorage, so the real store code runs under Node. */
 const memoryStorage = (): void => {
@@ -1060,6 +1060,52 @@ const tests: TestCase[] = [
       const card = { due: past, stability: 1, difficulty: 5, elapsed_days: 0, scheduled_days: 0, reps: 1, lapses: 0, state: 2, last_review: past } as never;
       const cards = { 'world:FRA:capital': card, 'world:FRA:outline': card, 'world:FRA:area': card, 'world:DEU:capital': card };
       assertEqual(duePlaceCount(cards, 'world', new Date('2026-12-01T00:00:00Z')), 2, 'two places');
+    },
+  },
+  {
+    name: 'Gate 2 R2-2: a Sprint region is framed on its core, with part of every place inside',
+    run: () => {
+      const box = (geoms: Array<{ coordinates: unknown }>) => {
+        const pts = geoms.flatMap((g) => (g.coordinates as number[][][])[0]);
+        return { w: Math.min(...pts.map((p) => p[0])), e: Math.max(...pts.map((p) => p[0])), s: Math.min(...pts.map((p) => p[1])), n: Math.max(...pts.map((p) => p[1])) };
+      };
+      for (const r of sprintRegions('world', realWorld.units).filter((x) => x.id !== 'all' && x.playable)) {
+        const pool = sprintPool('world', realWorld.units, r.id);
+        const b = box(sprintFrame(pool));
+        for (const u of pool) {
+          const verts = (u.geometry.type === 'Polygon' ? [u.geometry.coordinates as number[][][]] : (u.geometry.coordinates as number[][][][])).flat(2);
+          const inside = (p: number[]) => p[0] >= b.w - 1e-9 && p[0] <= b.e + 1e-9 && p[1] >= b.s - 1e-9 && p[1] <= b.n + 1e-9;
+          assert(verts.some(inside) || inside([u.labelPoint.lng, u.labelPoint.lat]), `${r.id}: part of ${u.id} inside the frame`);
+        }
+      }
+      const europe = box(sprintFrame(sprintPool('world', realWorld.units, 'europe')));
+      assert(europe.s > 30 && europe.e < 75, `Europe frame has no French Guiana or Pacific Russia (${JSON.stringify(europe)})`);
+    },
+  },
+  {
+    name: 'Gate 2 R2-1: a Review started before UTC midnight counts for its start day',
+    run: () => {
+      memoryStorage();
+      assertEqual(recordReviewSession('2026-12-02'), 1, 'day 1');
+      assertEqual(recordReviewSession('2026-12-03'), 2, 'day 2');
+      assertEqual(recordReviewSession('2026-12-05', '2026-12-04'), 3, 'started 12-04, finished 12-05: counts for 12-04');
+      assert(loadStore().streakDays?.includes('2026-12-04') && !loadStore().streakDays?.includes('2026-12-05'), 'stored as the start day');
+      assertEqual(recordReviewSession('2026-12-09', '2026-12-01'), 1, 'an old start day does not backdate');
+    },
+  },
+  {
+    name: 'Gate 2 R2-3: Bigger or Smaller never dead-ends once every place is used',
+    run: () => {
+      const pool = biggerPool('china', realChina.units);
+      const used = new Set(pool.map((u) => u.id));
+      for (let seed = 1; seed <= 30; seed += 1) {
+        const carry = pool[seed % pool.length];
+        const pair = nextPair(pool, seed, carry, used);
+        assert(pair.a.id !== pair.b.id && (pair.a.id === carry.id || pair.b.id === carry.id), 'a fair pair with the carried place');
+        const va = metricValue(pair.a, pair.metric);
+        const vb = metricValue(pair.b, pair.metric);
+        assert(Math.max(va, vb) / Math.min(va, vb) >= MIN_RATIO, 'no near-tie');
+      }
     },
   },
 ];

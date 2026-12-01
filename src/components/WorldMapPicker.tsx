@@ -36,6 +36,10 @@ type WorldMapPickerProps = {
   onSubmitRequest?: () => void;
   /** Screen-reader text describing where the pin currently is. */
   pinDescription?: string;
+  /** Geometries to fit the map to (default: the units). Sprint frames a region's core (Gate 2, R2-2). */
+  frameGeometries?: RegionGeometry[];
+  /** Open showing the whole frame, even on a phone (no 1.4x start crop). */
+  fitWhole?: boolean;
   /** Non-quizzable land drawn for context so the map has no holes. */
   contextGeometries?: RegionGeometry[];
   /** Equal Earth for the world, Albers conic for China. */
@@ -330,10 +334,15 @@ export const WorldMapPicker = ({
   pinDescription,
   contextGeometries,
   projection = 'world',
+  frameGeometries,
+  fitWhole = false,
 }: WorldMapPickerProps) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
 
-  const bounds = useMemo(() => buildFrame(units.map((item) => item.geometry), projection), [units, projection]);
+  const bounds = useMemo(
+    () => buildFrame(frameGeometries?.length ? frameGeometries : units.map((item) => item.geometry), projection),
+    [units, projection, frameGeometries],
+  );
   const MAP_HEIGHT = bounds.height;
   const heightRef = useRef(MAP_HEIGHT);
   heightRef.current = MAP_HEIGHT;
@@ -368,10 +377,10 @@ export const WorldMapPicker = ({
   const isNarrow = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(max-width: 600px)').matches);
   const startView = useMemo(
     () =>
-      projection === 'world' && interactive && isNarrow
+      projection === 'world' && interactive && isNarrow && !fitWhole
         ? zoomAround(fullView(MAP_HEIGHT), 1.4, MAP_WIDTH / 2, MAP_HEIGHT * 0.45, MAP_HEIGHT)
         : fullView(MAP_HEIGHT),
-    [projection, interactive, isNarrow, MAP_HEIGHT],
+    [projection, interactive, isNarrow, fitWhole, MAP_HEIGHT],
   );
   const [view, setView] = useState<View>(startView);
   const zoom = MAP_WIDTH / view.w;
