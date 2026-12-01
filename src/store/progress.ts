@@ -1,6 +1,7 @@
 import { GeoScope, ProgressState, QuestionResult, QuizDimension } from '../types';
 import { mergeForward, SavedRound } from './round';
 import { applyRoundToCards, StoredCard } from '../engine/srs';
+import { applyRoundToPassport, Passport, sanitizePassport } from '../engine/passport';
 import { currentDayStreak, DayStreak, levelFromXp, LevelInfo, replayStreak, xpForScore } from '../engine/levels';
 
 const LEGACY_STORAGE_KEY = 'geo-fusion-progress-v1';
@@ -101,6 +102,8 @@ export type ProgressStore = {
   streakDays?: string[];
   /** FSRS cards, one per "scope:unitId:dimension" (see engine/srs.ts). */
   srs?: Record<string, StoredCard>;
+  /** Stamps and recent answers per "scope:unitId" (see engine/passport.ts). */
+  passport?: Passport;
 };
 
 const isScope = (value: unknown): value is GeoScope => value === 'world' || value === 'china';
@@ -263,6 +266,7 @@ const parseStore = (input: unknown): ProgressStore | null => {
       ),
     ),
     streakDays: Array.isArray(raw.streakDays) ? raw.streakDays.filter(isDay) : undefined,
+    passport: sanitizePassport(raw.passport),
     dailyProgress: Object.fromEntries(
       Object.entries(raw.dailyProgress && typeof raw.dailyProgress === 'object' ? raw.dailyProgress : {}).filter(
         ([, round]) => round && typeof round === 'object' && Array.isArray(round.questions) && Array.isArray(round.results),
@@ -386,17 +390,25 @@ export const recordScoredRound = (
   return awardXp(results.reduce((sum, r) => sum + r.finalScore, 0));
 };
 
-/** Reschedules the cards for a finished, scored round (re-read first, so tabs don't overwrite). */
+/**
+ * Reschedules the cards for a finished, scored round and folds it into the Passport (re-read first, so
+ * tabs don't overwrite). Returns the ids of places stamped by this round.
+ */
 export const recordCards = (
   scope: GeoScope,
   questions: Array<{ dimension: QuizDimension; unit: { id: string } }>,
   results: QuestionResult[],
   now = new Date(),
-): void => {
+): string[] => {
   const store = loadStore();
   store.srs = applyRoundToCards(store.srs ?? {}, scope, questions, results, now);
+  const { passport, newStamps } = applyRoundToPassport(store.passport ?? {}, scope, questions, results, now);
+  store.passport = passport;
   writeStore(store);
+  return newStamps;
 };
+
+export const loadPassport = (): Passport => loadStore().passport ?? {};
 
 /** A finished Review session extends today's streak, like the Daily (brief). Returns the streak. */
 export const recordReviewSession = (today = utcToday()): number => {

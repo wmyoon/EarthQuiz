@@ -4,11 +4,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Route } from '../app/router';
 import { loadFacts } from '../data/facts';
 import { buildDailyQuestions, dailyNumber, msUntilNextDaily, utcDay } from '../engine/daily';
-import { BAND_GLYPH, BAND_LABEL, HINT_COST, ROUND_MAX, scoreBand, STRONG_SCORE } from '../engine/scoring';
+import { BAND_GLYPH, BAND_LABEL, HINT_COST, ROUND_MAX, scoreBand } from '../engine/scoring';
+import { stampedIds } from '../engine/passport';
 import { dailyLabel } from '../engine/share';
 import { lightUnitsFromFacts } from '../lib/registry';
 import { formatNumber, shortEnglishName } from '../lib/strings';
-import { loadCards, loadDaily, loadDailyProgress, loadDayStreak, loadFreezes, loadLevel, loadProgress, pendingYesterdayDaily } from '../store/progress';
+import { loadCards, loadDaily, loadDailyProgress, loadDayStreak, loadFreezes, loadLevel, loadPassport, loadProgress, pendingYesterdayDaily } from '../store/progress';
 import { dueItems, nextDue, REVIEW_SIZE } from '../engine/srs';
 import { LevelProgress } from '../ui/LevelProgress';
 import { readSavedRound } from '../store/round';
@@ -112,7 +113,9 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
     if (focusOnMount) headingRef.current?.focus({ preventScroll: true });
   }, [focusOnMount]);
 
-  const mastered = Object.entries(progress.units).filter(([key, unit]) => key.startsWith(`${scope}:`) && unit.lastScore >= STRONG_SCORE).length;
+  // Re-read with the rest of Home's state (tick), so a round in another tab shows up.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const stamps = useMemo(() => stampedIds(loadPassport(), scope).size, [scope, tick, progress]);
   const attempts = Object.values(progress.dimensions).reduce((sum, d) => sum + d.attempts, 0);
   const total = Object.values(progress.dimensions).reduce((sum, d) => sum + d.totalScore, 0);
   const average = attempts ? total / attempts : null;
@@ -417,9 +420,11 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
           <strong>{average === null ? '–' : formatNumber(Math.round(average))}</strong>
         </div>
         <div>
-          <span className="label">Known well</span>
+          <span className="label">
+            <a href={`#/passport/${scope}`}>Passport</a>
+          </span>
           <strong>
-            {mastered}
+            {stamps}
             {unitCount ? <small> / {unitCount}</small> : null}
           </strong>
         </div>

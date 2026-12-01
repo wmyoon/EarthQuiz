@@ -231,6 +231,8 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     };
   });
   const [xpResult, setXpResult] = useState<{ gained: number; before: LevelInfo; after: LevelInfo } | null>(null);
+  /** Places stamped in the Passport by the round just finished. */
+  const [newStamps, setNewStamps] = useState<string[]>([]);
   const [registries, setRegistries] = useState<Partial<Record<GeoScope, GeoRegistryBundle>>>({});
   const [loadError, setLoadError] = useState<Partial<Record<GeoScope, boolean>>>({});
   // Open on the scope of an interrupted round (if any) so the Resume button is right there.
@@ -743,6 +745,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       isNewBest: !isRetryRound && progress.roundsPlayed > 0 && roundAverage > progress.bestRoundScore,
     });
 
+    setNewStamps([]);
     // A Daily finished first in another tab stands; this attempt neither scores nor earns XP.
     const finishedElsewhere = isDaily && !isRetryRound ? loadDaily(selectedScope, dailyDay) : null;
     if (finishedElsewhere) {
@@ -763,7 +766,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       saveProgress(selectedScope, updatedProgress);
       setXpResult(awardXp(mergedResults.reduce((sum, result) => sum + result.finalScore, 0)));
       // Every scored round reschedules its cards (spaced repetition).
-      recordCards(selectedScope, roundQuestions, mergedResults);
+      setNewStamps(recordCards(selectedScope, roundQuestions, mergedResults));
       if (isReview) setDayStreak(recordReviewSession());
       setLastRoundUnitIds((previous) => ({ ...previous, [selectedScope]: roundQuestions.map((question) => question.unit.id) }));
       if (isPinpoint) {
@@ -1798,6 +1801,17 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                 ) : (
                   <LevelProgress info={loadLevel()} />
                 )
+              ) : null}
+              {!summary.isRetry && newStamps.length > 0 ? (
+                <p className="passport-new">
+                  New Passport {newStamps.length === 1 ? 'stamp' : 'stamps'}:{' '}
+                  {newStamps
+                    .map((id) => roundQuestions.find((q) => q.unit.id === id)?.unit.name ?? id)
+                    .map((name) => shortEnglishName(name))
+                    .join(', ')}
+                  .{' '}
+                  <a href={`#/passport/${selectedScope}`}>See your Passport</a>
+                </p>
               ) : null}
               <p className="score-legend" aria-hidden="true">
                 <span className="score-chip great">{BAND_GLYPH.great}</span> 4,000+ great{' '}

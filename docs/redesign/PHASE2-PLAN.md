@@ -32,3 +32,14 @@ Phase 1 (Daily, Classic, Pinpoint, Learn; Gate 1 passed) is merged and live. Pha
 甘肃, 新疆, 香港, 澳门, 台湾. These are still asked in Characters, for their map position only. Most were
 left out because their official pages refused automated reading or printed no short name. Each can be
 added with a source later.
+
+## 2g interpretation (1 Dec 2026)
+
+- **Strong answer:** the question's "knew it" (exact answer, or pin inside or within 1% of D) with no hint.
+- **Stamp:** two different question types, each answered strongly, on two different UTC days. Stamps stay.
+- **Medal:** "last 10 rounds" is read as the last 10 scored answers on places in the region, because a
+  round usually spans several regions. Gold needs an average of 4,500+, silver 3,750+, bronze 3,000+.
+  Fewer than 10 answers means no medal yet.
+- **What counts:** stamps and medals come from the modes that schedule spaced repetition: Classic, Daily,
+  Pinpoint, Review, Silhouette and Hot & Cold. Sprint, Bigger or Smaller and Characters are left out:
+  they don't ask a place in a typed question.

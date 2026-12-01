@@ -9,6 +9,7 @@
 //   #/learn/world[/FRA]                               #/learn/china/CN-GD
 //   #/review/world[/play]                             #/review/china
 //   #/characters[/play|/resume]                        (China only)
+//   #/passport/world                                  #/passport/china
 import { useEffect, useState } from 'react';
 import { DAILY_EPOCH, utcDay } from '../engine/daily';
 import { isTier, Tier } from '../engine/pinpoint';
@@ -26,7 +27,8 @@ export type Route =
   | { name: 'bigger'; scope: GeoScope; start?: Start }
   | { name: 'hotcold'; scope: GeoScope; start?: Start }
   | { name: 'sprint'; scope: GeoScope; region: string; start?: Start }
-  | { name: 'characters'; scope: 'china'; start?: Start };
+  | { name: 'characters'; scope: 'china'; start?: Start }
+  | { name: 'passport'; scope: GeoScope };
 
 const parseStart = (value: string | undefined): Start | undefined =>
   value === 'play' ? 'new' : value === 'resume' ? 'resume' : undefined;
@@ -66,6 +68,7 @@ export const parseHash = (hash: string): Route => {
     const start = parseStart(parts[4]);
     return start ? { name: 'pinpoint', scope: parts[1], tier, region, start } : { name: 'pinpoint', scope: parts[1], tier, region };
   }
+  if (parts[0] === 'passport' && isScope(parts[1])) return { name: 'passport', scope: parts[1] };
   if (parts[0] === 'characters') {
     const start = parseStart(parts[1]);
     return start ? { name: 'characters', scope: 'china', start } : { name: 'characters', scope: 'china' };
@@ -102,6 +105,7 @@ export const parseHash = (hash: string): Route => {
 export const routeHash = (route: Route): string => {
   if (route.name === 'classic') return `#/classic/${route.scope}${startSuffix(route.start)}`;
   if (route.name === 'daily') return `#/daily/${route.scope}/${route.day}${startSuffix(route.start)}`;
+  if (route.name === 'passport') return `#/passport/${route.scope}`;
   if (route.name === 'characters') return `#/characters${startSuffix(route.start)}`;
   if (route.name === 'sprint') return `#/sprint/${route.scope}/${route.region}${startSuffix(route.start)}`;
   if (route.name === 'hotcold') return `#/hotcold/${route.scope}${startSuffix(route.start)}`;

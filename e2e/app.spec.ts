@@ -11,6 +11,7 @@ const BIG_SHOTS = 'docs/screenshots/phase2-2c';
 const HC_SHOTS = 'docs/screenshots/phase2-2d';
 const SPRINT_SHOTS = 'docs/screenshots/phase2-2e';
 const CHAR_SHOTS = 'docs/screenshots/phase2-2f';
+const PASSPORT_SHOTS = 'docs/screenshots/phase2-2g';
 const DIMENSIONS = /^(Outline|Location|Capital|Population|Area|Chinese Name)$/;
 
 /** Fails on any WCAG 2.2 A/AA rule violation. */
@@ -492,6 +493,45 @@ test.describe('characters', () => {
     await expect(page.locator('.characters-summary li')).toHaveCount(10);
     await expectNoAxeViolations(page, 'characters summary');
     await page.screenshot({ path: `${CHAR_SHOTS}/${info.project.name}-characters-summary.png`, fullPage: true });
+  });
+});
+
+test.describe('passport', () => {
+  test('Home links to the Passport; stamps and a medal are listed in text', async ({ page }, info) => {
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem('seeded')) return;
+      sessionStorage.setItem('seeded', '1');
+      const recent = Array.from({ length: 10 }, (_, i) => [Date.UTC(2026, 11, 1) + i, 4800]);
+      localStorage.setItem(
+        'geofusion-v3',
+        JSON.stringify({
+          version: 3,
+          savedAt: new Date().toISOString(),
+          scopes: { world: {}, china: {} },
+          passport: {
+            'world:FRA': { strong: { location: ['2026-12-01'], capital: ['2026-12-02'] }, recent: recent.slice(0, 5), stamped: '2026-12-02' },
+            'world:DEU': { strong: { location: ['2026-12-01'] }, recent: recent.slice(5) },
+          },
+        }),
+      );
+    });
+    await page.goto('/');
+    const link = page.locator('.progress-strip').getByRole('link', { name: 'Passport' });
+    await expect(page.locator('.progress-strip')).toContainText(/Passport\s*1/);
+    await link.click();
+    await expect(page).toHaveURL(/#\/passport\/world$/);
+    await expect(page.getByRole('heading', { name: 'World Passport' })).toBeVisible();
+    const europe = page.locator('.passport-regions li').filter({ has: page.getByRole('heading', { name: 'Europe' }) });
+    await expect(europe).toContainText('Gold');
+    await expect(europe).toContainText('France');
+    await expect(europe).not.toContainText('Germany');
+    await expectNoAxeViolations(page, 'passport world');
+    await page.waitForTimeout(800); // let the globe draw
+    await page.screenshot({ path: `${PASSPORT_SHOTS}/${info.project.name}-passport-world.png`, fullPage: true });
+    await page.goto('/#/passport/china');
+    await expect(page.getByRole('heading', { name: 'China Passport' })).toBeVisible();
+    await expect(page.getByText('No stamps yet.')).toBeVisible();
+    await expectNoAxeViolations(page, 'passport china');
   });
 });
 
