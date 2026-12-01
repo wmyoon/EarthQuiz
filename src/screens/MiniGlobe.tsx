@@ -1,0 +1,64 @@
+// A small static globe centred on a place, with that place highlighted: the reveal for outline modes.
+// Orthographic projection from lib/projection.ts; decorative (the answer is also given in text).
+import { useEffect, useMemo, useState } from 'react';
+import { GlobeShapes, loadGlobe } from '../data/globe';
+import { orthographic } from '../lib/projection';
+import { GeoScope, Point, RegionGeometry } from '../types';
+
+const cache: Partial<Record<GeoScope, Promise<GlobeShapes>>> = {};
+const shapesFor = (scope: GeoScope): Promise<GlobeShapes> => (cache[scope] ??= loadGlobe(scope));
+
+const path = (geometry: RegionGeometry, project: ReturnType<typeof orthographic>, size: number, r: number): string => {
+  const polygons = geometry.type === 'Polygon' ? [geometry.coordinates as number[][][]] : (geometry.coordinates as number[][][][]);
+  let d = '';
+  for (const ring of polygons.flat()) {
+    const pts = ring.map(([lng, lat]) => project(lng, lat));
+    if (!pts.some(([, , visible]) => visible)) continue;
+    d += pts
+      .map(([x0, y0, visible], i) => {
+        const n = visible ? 1 : Math.hypot(x0, y0) || 1;
+        return `${i ? 'L' : 'M'}${(size / 2 + (r * x0) / n).toFixed(1)} ${(size / 2 - (r * y0) / n).toFixed(1)}`;
+      })
+      .join('');
+    d += 'Z';
+  }
+  return d;
+};
+
+export const MiniGlobe = ({ scope, targetId, centre, size = 180 }: { scope: GeoScope; targetId: string; centre: Point; size?: number }) => {
+  const [shapes, setShapes] = useState<GlobeShapes | null>(null);
+  useEffect(() => {
+    let alive = true;
+    shapesFor(scope)
+      .then((s) => alive && setShapes(s))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [scope]);
+  const r = size / 2 - 4;
+  const drawn = useMemo(() => {
+    if (!shapes) return null;
+    const project = orthographic(centre.lng, centre.lat);
+    let land = '';
+    let target = '';
+    for (const [id, geometry] of shapes.units) {
+      if (id === targetId) target = path(geometry, project, size, r);
+      else land += path(geometry, project, size, r);
+    }
+    const context = shapes.contextLand.map((c) => path(c.geometry, project, size, r)).join('');
+    return { land, target, context };
+  }, [shapes, centre, targetId, size, r]);
+  return (
+    <svg className="mini-globe" viewBox={`0 0 ${size} ${size}`} width={size} height={size} aria-hidden="true" focusable="false">
+      <circle cx={size / 2} cy={size / 2} r={r} className="hero-ocean" />
+      {drawn ? (
+        <>
+          <path d={drawn.context} className="hero-context" />
+          <path d={drawn.land} className="hero-land" />
+          <path d={drawn.target} className="mini-target" />
+        </>
+      ) : null}
+    </svg>
+  );
+};

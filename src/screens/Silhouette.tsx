@@ -1,0 +1,396 @@
+// Silhouette: five mystery outlines per round, up to six guesses each. Wrong guesses show distance, a
+// direction arrow and proximity; the reveal shows the place on a small globe.
+import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { Route } from '../app/router';
+import { OutlinePreview } from '../components/OutlinePreview';
+import { buildRoundQuestions } from '../engine/picker';
+import { BAND_GLYPH, ROUND_MAX, scoreBand } from '../engine/scoring';
+import { evaluateSilhouetteGuess, findPlace, GuessFeedback, MAX_GUESSES, silhouetteScore } from '../engine/silhouette';
+import { unitSrsWeight } from '../engine/srs';
+import type { LevelInfo } from '../engine/levels';
+import { loadRegistry } from '../lib/registry';
+import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
+import { loadCards, recordScoredRound } from '../store/progress';
+import { GeoRegistryBundle, GeoScope, GeoUnitRecord, QuestionResult } from '../types';
+import { LevelProgress } from '../ui/LevelProgress';
+import { MiniGlobe } from './MiniGlobe';
+
+const ROUND = 5;
+const SAVE_KEY = 'geofusion-silhouette-round';
+
+type Item = { unitId: string; guesses: string[]; done: boolean };
+type Saved = { scope: GeoScope; items: Item[]; index: number };
+
+const readSaved = (scope: GeoScope): Saved | null => {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(SAVE_KEY) ?? 'null') as Saved | null;
+    return saved && saved.scope === scope && Array.isArray(saved.items) ? saved : null;
+  } catch {
+    return null;
+  }
+};
+const writeSaved = (saved: Saved | null): void => {
+  try {
+    if (saved) sessionStorage.setItem(SAVE_KEY, JSON.stringify(saved));
+    else sessionStorage.removeItem(SAVE_KEY);
+  } catch {
+    // resume just isn't offered
+  }
+};
+
+const unitWord = (scope: GeoScope): string => (scope === 'world' ? 'country' : 'province-level division');
+
+type Props = { scope: GeoScope; autoStart?: 'new' | 'resume'; onNavigate: (route: Route) => void };
+
+export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
+  const [registry, setRegistry] = useState<GeoRegistryBundle | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [round, setRound] = useState<Saved | null>(null);
+  const [savedForResume, setSavedForResume] = useState<Saved | null>(() => readSaved(scope));
+  const [text, setText] = useState('');
+  const [error, setError] = useState('');
+  const [xp, setXp] = useState<{ gained: number; before: LevelInfo; after: LevelInfo } | null>(null);
+  const [seed] = useState(() => Date.now() % 2_147_483_647);
+  const roundCount = useRef(0);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const nextRef = useRef<HTMLButtonElement | null>(null);
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    loadRegistry(scope)
+      .then((bundle) => alive && setRegistry(bundle))
+      .catch(() => alive && setFailed(true));
+    return () => {
+      alive = false;
+    };
+  }, [scope]);
+
+  const byId = useMemo(() => new Map((registry?.units ?? []).map((unit) => [unit.id, unit])), [registry]);
+  const label = (unit: GeoUnitRecord): string => shortEnglishName(unit.name);
+
+  const start = (): void => {
+    if (!registry) return;
+    const cards = loadCards();
+    roundCount.current += 1;
+    const questions = buildRoundQuestions(
+      scope,
+      registry.units,
+      Array.from({ length: ROUND }, () => 'outline' as const),
+      seed + roundCount.current * 7919 + 53,
+      new Set(round?.items.map((i) => i.unitId) ?? []),
+      {},
+      (unitId) => unitSrsWeight(cards, scope, unitId),
+    );
+    const next: Saved = { scope, items: questions.map((q) => ({ unitId: q.unit.id, guesses: [], done: false })), index: 0 };
+    setRound(next);
+    setXp(null);
+    setSavedForResume(null);
+    writeSaved(next);
+  };
+
+  // Home's Play (or a refresh with a round in progress) starts without another tap.
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (!registry || autoStarted.current || !autoStart) return;
+    autoStarted.current = true;
+    if (autoStart === 'resume' && savedForResume) setRound(savedForResume);
+    else start();
+    window.history.replaceState(null, '', `#/silhouette/${scope}`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [registry, autoStart]);
+
+  const item = round ? round.items[round.index] : null;
+  const target = item ? byId.get(item.unitId) ?? null : null;
+  const feedback: GuessFeedback[] = useMemo(
+    () =>
+      item && target
+        ? item.guesses.map((id) => byId.get(id)).filter((u): u is GeoUnitRecord => Boolean(u)).map((g) => evaluateSilhouetteGuess(scope, target, g))
+        : [],
+    [item, target, byId, scope],
+  );
+  const solved = feedback.some((f) => f.correct);
+  const finishedItem = Boolean(item?.done);
+  const roundDone = Boolean(round && round.items.every((i) => i.done));
+
+  const itemScore = (it: Item): number => {
+    const t = byId.get(it.unitId);
+    const solvedAt = t ? it.guesses.indexOf(t.id) : -1;
+    return silhouetteScore(solvedAt + 1, solvedAt >= 0);
+  };
+
+  // Focus: the input on a new outline, Next once it is decided, the heading on the summary.
+  useEffect(() => {
+    if (roundDone) headingRef.current?.focus();
+    else if (finishedItem) nextRef.current?.focus();
+    else inputRef.current?.focus({ preventScroll: true });
+  }, [round?.index, finishedItem, roundDone]);
+
+  const update = (next: Saved): void => {
+    setRound(next);
+    writeSaved(next.items.every((i) => i.done) ? null : next);
+  };
+
+  const guess = (event: FormEvent): void => {
+    event.preventDefault();
+    if (!round || !item || !target || finishedItem || !registry) return;
+    const place = findPlace(text, registry.units);
+    if (!place) {
+      setError(text.trim() ? `“${text.trim()}” isn’t a ${unitWord(scope)} in this quiz. Pick one from the list.` : 'Type a name first.');
+      return;
+    }
+    if (item.guesses.includes(place.id)) {
+      setError(`You already guessed ${label(place)}.`);
+      return;
+    }
+    setError('');
+    setText('');
+    const guesses = [...item.guesses, place.id];
+    const done = place.id === target.id || guesses.length >= MAX_GUESSES;
+    const items = round.items.map((it, i) => (i === round.index ? { ...it, guesses, done } : it));
+    const next = { ...round, items };
+    update(next);
+    if (items.every((i) => i.done)) finishRound(next);
+  };
+
+  const giveUp = (): void => {
+    if (!round || !item || finishedItem) return;
+    const items = round.items.map((it, i) => (i === round.index ? { ...it, done: true } : it));
+    const next = { ...round, items };
+    update(next);
+    if (items.every((i) => i.done)) finishRound(next);
+  };
+
+  const nextItem = (): void => {
+    if (!round || round.index >= round.items.length - 1) return;
+    update({ ...round, index: round.index + 1 });
+  };
+
+  const finishRound = (finished: Saved): void => {
+    const questions = finished.items.map((it) => ({ dimension: 'outline' as const, unit: { id: it.unitId } }));
+    const results: QuestionResult[] = finished.items.map((it) => {
+      const score = itemScore(it);
+      const t = byId.get(it.unitId);
+      return {
+        dimension: 'outline',
+        rawScore: score,
+        finalScore: score,
+        hintUsed: false,
+        // "Knew it" only for a first-guess solve: later solves were helped by the distance clues.
+        isCorrect: Boolean(t) && it.guesses[0] === t!.id,
+        guessLabel: `${it.guesses.length} ${it.guesses.length === 1 ? 'guess' : 'guesses'}`,
+        answerLabel: t ? label(t) : it.unitId,
+        feedback: '',
+      };
+    });
+    setXp(recordScoredRound(scope, questions, results));
+  };
+
+  const total = round ? round.items.reduce((sum, it) => sum + (it.done ? itemScore(it) : 0), 0) : 0;
+  const names = useMemo(
+    () => (registry ? [...registry.units].map((u) => label(u)).sort((a, b) => a.localeCompare(b)) : []),
+    [registry],
+  );
+
+  return (
+    <main className="app-shell">
+      <header className="hero card hero-compact">
+        <div>
+          <p className="eyebrow">
+            <a className="home-link" href={scope === 'world' ? '#/' : '#/china'}>
+              ← Geofusion
+            </a>{' '}
+            · Silhouette
+          </p>
+          <h1>{scope === 'world' ? 'World countries' : 'China’s provinces'}</h1>
+        </div>
+        {round && !roundDone ? (
+          <dl className="hero-stats hero-stats-round">
+            <div>
+              <dt>Outline</dt>
+              <dd>
+                {round.index + 1} / {round.items.length}
+              </dd>
+            </div>
+            <div>
+              <dt>Score</dt>
+              <dd>
+                {formatNumber(total)} / {formatNumber(round.items.length * ROUND_MAX)}
+              </dd>
+            </div>
+          </dl>
+        ) : null}
+      </header>
+
+      <section className="card quiz-card silhouette">
+        {failed ? (
+          <p role="alert">Couldn’t load the maps. Check the connection and reload.</p>
+        ) : !registry ? (
+          <p aria-live="polite">Loading…</p>
+        ) : !round ? (
+          <>
+            <p className="eyebrow">Silhouette · {scope === 'world' ? 'World' : 'China'}</p>
+            <h2>Name the shape in six guesses</h2>
+            <p>
+              Five mystery outlines. Each wrong guess tells you how far away it is, which way to go and how close you are (%).
+              {` ${formatNumber(ROUND_MAX)} for a first-guess solve, ${formatNumber(800)} less for each extra guess; not solved in six scores 0.`}
+            </p>
+            <div className="actions-row">
+              {savedForResume ? (
+                <button type="button" className="button primary" onClick={() => setRound(savedForResume)}>
+                  Resume (outline {savedForResume.index + 1} of {savedForResume.items.length})
+                </button>
+              ) : null}
+              <button type="button" className={savedForResume ? 'button secondary' : 'button primary'} onClick={start}>
+                {savedForResume ? 'Start a new round' : 'Play'}
+              </button>
+            </div>
+          </>
+        ) : roundDone ? (
+          <>
+            <p className="eyebrow">Silhouette complete · {scope === 'world' ? 'World' : 'China'}</p>
+            <h2 ref={headingRef} tabIndex={-1}>
+              {formatNumber(total)} / {formatNumber(round.items.length * ROUND_MAX)}
+            </h2>
+            {xp ? <LevelProgress info={xp.after} gained={xp.gained} levelledUp={xp.after.level > xp.before.level} /> : null}
+            <ol className="result-list">
+              {round.items.map((it) => {
+                const t = byId.get(it.unitId);
+                const score = itemScore(it);
+                const solvedAt = t ? it.guesses.indexOf(t.id) + 1 : 0;
+                return (
+                  <li key={it.unitId}>
+                    <div className="result-main">
+                      <span className="result-title">{t ? label(t) : it.unitId}</span>
+                      <span className="result-answers">{solvedAt ? `Solved in ${solvedAt} ${solvedAt === 1 ? 'guess' : 'guesses'}` : 'Not solved'}</span>
+                    </div>
+                    <span className={`score-chip ${scoreBand(score)}`}>
+                      <span aria-hidden="true">{BAND_GLYPH[scoreBand(score)]} </span>
+                      {formatNumber(score)}
+                    </span>
+                  </li>
+                );
+              })}
+            </ol>
+            <div className="actions-row">
+              <button type="button" className="button primary" onClick={start}>
+                Play again
+              </button>
+              <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'learn', scope, place: round.items[0]?.unitId })}>
+                Study these in Learn
+              </button>
+              <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'home', scope })}>
+                Home
+              </button>
+            </div>
+          </>
+        ) : target && item ? (
+          <>
+            <p className="eyebrow">
+              Outline {round.index + 1} of {round.items.length} · guess {Math.min(item.guesses.length + (finishedItem ? 0 : 1), MAX_GUESSES)} of {MAX_GUESSES}
+            </p>
+            <h2>Which {unitWord(scope)} is this?</h2>
+            <OutlinePreview geometry={target.outlineGeometry ?? target.geometry} label={`Outline of the mystery ${unitWord(scope)}`} />
+
+            {feedback.length ? (
+              <table className="guess-table">
+                <caption className="sr-only">Your guesses so far</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Guess</th>
+                    <th scope="col">Distance</th>
+                    <th scope="col">Direction</th>
+                    <th scope="col">Proximity</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {feedback.map((f) => (
+                    <tr key={f.unit.id} className={f.correct ? 'correct' : ''}>
+                      <td>{label(f.unit)}</td>
+                      <td>{f.correct ? '–' : `${formatNumber(Math.round(f.distanceKm))} km`}</td>
+                      <td>
+                        <span aria-hidden="true" className="arrow">
+                          {f.arrow}
+                        </span>{' '}
+                        <span className="direction">{f.correct ? 'found' : f.direction}</span>
+                      </td>
+                      <td>
+                        <span className="proximity" style={{ ['--p' as string]: `${f.proximity}%` }}>
+                          {f.proximity}%
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : null}
+
+            {finishedItem ? (
+              <section className={`feedback ${solved ? scoreBand(itemScore(item)) : 'miss'}`} aria-live="polite">
+                <p>
+                  <strong>
+                    {solved
+                      ? `Solved in ${item.guesses.length} ${item.guesses.length === 1 ? 'guess' : 'guesses'}: ${formatNumber(itemScore(item))}`
+                      : `It was ${label(target)}.`}
+                  </strong>
+                  {target.nameLocal ? (
+                    <span lang="zh-Hans" className="cjk">
+                      {' '}
+                      {shortChineseName(target.nameLocal)}
+                    </span>
+                  ) : null}
+                </p>
+                <div className="reveal-row">
+                  <MiniGlobe scope={scope} targetId={target.id} centre={target.labelPoint} />
+                  <p className="meta">
+                    {label(target)} · capital {target.capitalPrimary} · {formatNumber(target.areaKm2.value)} km²
+                  </p>
+                </div>
+                {round.index < round.items.length - 1 ? (
+                  <button type="button" className="button primary" ref={nextRef} onClick={nextItem}>
+                    Next outline →
+                  </button>
+                ) : null}
+              </section>
+            ) : (
+              <form className="guess-form" onSubmit={guess} noValidate>
+                <label htmlFor="silhouette-guess" className="field">
+                  <span>Your guess</span>
+                  <input
+                    id="silhouette-guess"
+                    ref={inputRef}
+                    type="text"
+                    list="silhouette-names"
+                    autoComplete="off"
+                    value={text}
+                    onChange={(event) => {
+                      setText(event.target.value);
+                      setError('');
+                    }}
+                    aria-describedby="silhouette-error"
+                  />
+                </label>
+                <datalist id="silhouette-names">
+                  {names.map((name) => (
+                    <option key={name} value={name} />
+                  ))}
+                </datalist>
+                <p id="silhouette-error" className="error-text" role="alert">
+                  {error}
+                </p>
+                <div className="actions-row">
+                  <button type="submit" className="button primary">
+                    Guess
+                  </button>
+                  <button type="button" className="text-button" onClick={giveUp}>
+                    Give up on this one
+                  </button>
+                </div>
+              </form>
+            )}
+          </>
+        ) : null}
+      </section>
+    </main>
+  );
+};

@@ -6,6 +6,7 @@ const DAILY_SHOTS = 'docs/screenshots/phase1-4b';
 const PIN_SHOTS = 'docs/screenshots/phase1-4c';
 const LEARN_SHOTS = 'docs/screenshots/phase1-4d';
 const REVIEW_SHOTS = 'docs/screenshots/phase2-2a';
+const SIL_SHOTS = 'docs/screenshots/phase2-2b';
 const DIMENSIONS = /^(Outline|Location|Capital|Population|Area|Chinese Name)$/;
 
 /** Fails on any WCAG 2.2 A/AA rule violation. */
@@ -331,6 +332,51 @@ test.describe('review', () => {
     await page.screenshot({ path: `${REVIEW_SHOTS}/${info.project.name}-review-summary.png`, fullPage: true });
     await page.goto('/');
     await expect(page.locator('.streak-chip')).toContainText('1');
+  });
+});
+
+test.describe('silhouette', () => {
+  test('guess with distance, direction and proximity; give up reveals; refresh resumes; summary', async ({ page }, info) => {
+    test.setTimeout(180_000);
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Play Silhouette' }).click();
+    await expect(page.getByRole('heading', { name: /Which country is this/ })).toBeVisible();
+    await expectNoAxeViolations(page, 'silhouette question');
+
+    // A made-up name doesn't use a guess.
+    await page.waitForTimeout(400);
+    await page.getByLabel('Your guess').fill('Atlantis');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#silhouette-error')).toContainText('isn’t a country in this quiz');
+    await expect(page.locator('.guess-table')).toHaveCount(0);
+
+    // Two real guesses: unless one is right, each row shows km, a direction and a proximity.
+    for (const name of ['Brazil', 'Japan']) {
+      if (await page.locator('.guess-form').count() === 0) break;
+      await page.getByLabel('Your guess').fill(name);
+      await page.keyboard.press('Enter');
+    }
+    await expect(page.locator('.guess-table tbody tr').first()).toBeVisible();
+    await page.screenshot({ path: `${SIL_SHOTS}/${info.project.name}-silhouette-guesses.png`, fullPage: true });
+
+    // Refresh mid-round: Resume brings the same outline and guesses back.
+    const before = await page.locator('.guess-table tbody tr').count();
+    await page.reload();
+    await page.getByRole('button', { name: /Resume/ }).click();
+    await expect(page.locator('.guess-table tbody tr')).toHaveCount(before);
+
+    for (let i = 0; i < 5; i += 1) {
+      if (await page.locator('.guess-form').count()) await page.getByRole('button', { name: 'Give up on this one' }).click();
+      if (i === 4) break; // the last one goes straight to the summary
+      await expect(page.locator('.feedback')).toBeVisible();
+      if (i === 0) await page.screenshot({ path: `${SIL_SHOTS}/${info.project.name}-silhouette-reveal.png`, fullPage: true });
+      const next = page.getByRole('button', { name: 'Next outline →' });
+      if (await next.count()) await next.click();
+    }
+    await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
+    await expect(page.getByRole('progressbar', { name: /Progress to level/ })).toBeVisible();
+    await expectNoAxeViolations(page, 'silhouette summary');
+    await page.screenshot({ path: `${SIL_SHOTS}/${info.project.name}-silhouette-summary.png`, fullPage: true });
   });
 });
 

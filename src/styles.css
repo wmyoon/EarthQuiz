@@ -1494,3 +1494,52 @@ details > summary {
   min-height: var(--tap-min);
   padding-right: var(--space-2);
 }
+
+/* --- Silhouette ------------------------------------------------------------------------------------ */
+.guess-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+.guess-table th,
+.guess-table td {
+  text-align: left;
+  padding: var(--space-2);
+  border-bottom: var(--line-w) solid var(--color-line);
+}
+.guess-table th {
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-label);
+  color: var(--color-ink-soft);
+}
+.guess-table tr.correct td {
+  font-weight: var(--weight-strong);
+  color: var(--color-band-great);
+}
+.guess-table .arrow {
+  font-size: var(--text-lg);
+}
+.proximity {
+  display: inline-block;
+  min-width: 3.5em;
+  padding: 0 var(--space-1);
+  background: linear-gradient(90deg, var(--color-surface-2) var(--p), transparent var(--p));
+  border: var(--line-w) solid var(--color-line);
+  border-radius: var(--radius-sm);
+}
+.reveal-row {
+  display: flex;
+  gap: var(--space-4);
+  align-items: center;
+  flex-wrap: wrap;
+}
+.mini-target {
+  fill: var(--color-target);
+  stroke: var(--color-land-line);
+  stroke-width: 0.6;
+}
+.guess-form {
+  display: grid;
+  gap: var(--space-2);
+}
