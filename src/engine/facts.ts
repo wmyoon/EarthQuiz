@@ -37,11 +37,16 @@ export const sizeComparison = (place: PlaceFacts, facts: FactsFile): Fact | null
   );
   const ratio = place.area.value / best.area.value;
   const refName = best.id === 'GBR' ? 'the UK' : best.id === 'USA' ? 'the US' : best.id === 'NLD' ? 'the Netherlands' : shortEnglishName(best.name);
+  // Bands (Gate 2, R5-4 and R6-3): "a little" within ~20%, then rounded percentages up to 75% larger or
+  // 43% smaller, then "twice" / "half" and multiples. 1.57× is "about 60% larger", not "about twice".
+  const pct = (x: number): number => Math.round(x * 10) * 10;
   let phrase: string;
   if (ratio >= 0.9 && ratio <= 1.1) phrase = `about the size of ${refName}`;
-  else if (ratio > 1.1 && ratio < 1.5) phrase = `a little larger than ${refName}`;
-  else if (ratio < 0.9 && ratio > 0.67) phrase = `a little smaller than ${refName}`;
-  else if (ratio >= 1.5) phrase = `about ${ratio < 2.5 ? 'twice' : `${Math.round(ratio)} times`} the size of ${refName}`;
+  else if (ratio > 1.1 && ratio <= 1.2) phrase = `a little larger than ${refName}`;
+  else if (ratio < 0.9 && ratio >= 0.8) phrase = `a little smaller than ${refName}`;
+  else if (ratio > 1.2 && ratio < 1.75) phrase = `about ${pct(ratio - 1)}% larger than ${refName}`;
+  else if (ratio < 0.8 && ratio > 0.57) phrase = `about ${pct(1 - ratio)}% smaller than ${refName}`;
+  else if (ratio >= 1.75) phrase = `about ${ratio < 2.5 ? 'twice' : `${Math.round(ratio)} times`} the size of ${refName}`;
   else {
     const fraction = 1 / ratio;
     phrase =

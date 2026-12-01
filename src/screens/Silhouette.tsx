@@ -13,18 +13,24 @@ import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings
 import { loadCards, recordScoredRound } from '../store/progress';
 import { GeoRegistryBundle, GeoScope, GeoUnitRecord, QuestionResult } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
+import { advanceRun, latestRun, newRunId, publishRun, Versioned } from '../store/sharedRun';
+import { NewStamps } from '../ui/NewStamps';
 import { MiniGlobe } from './MiniGlobe';
 
 const ROUND = 5;
 const SAVE_KEY = 'geofusion-silhouette-round';
 
 type Item = { unitId: string; guesses: string[]; done: boolean };
-type Saved = { scope: GeoScope; items: Item[]; index: number };
+/** Shared with other tabs through sharedRun (R9-2). */
+type Saved = Versioned & { scope: GeoScope; items: Item[]; index: number };
 
 const readSaved = (scope: GeoScope): Saved | null => {
   try {
     const saved = JSON.parse(sessionStorage.getItem(SAVE_KEY) ?? 'null') as Saved | null;
-    return saved && saved.scope === scope && Array.isArray(saved.items) ? saved : null;
+    if (!saved || saved.scope !== scope || !Array.isArray(saved.items) || typeof saved.runId !== 'string') return null;
+    // Another tab may have moved this run on (or finished it): resume from the newest state.
+    const newest = latestRun(saved);
+    return newest.gone || newest.items.every((i) => i.done) ? null : newest;
   } catch {
     return null;
   }
@@ -49,7 +55,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   const [savedForResume, setSavedForResume] = useState<Saved | null>(() => readSaved(scope));
   const [text, setText] = useState('');
   const [error, setError] = useState('');
-  const [xp, setXp] = useState<{ gained: number; before: LevelInfo; after: LevelInfo } | null>(null);
+  const [xp, setXp] = useState<{ gained: number; before: LevelInfo; after: LevelInfo; newStamps?: string[] } | null>(null);
   const [seed] = useState(() => Date.now() % 2_147_483_647);
   const roundCount = useRef(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -82,9 +88,11 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
       {},
       (unitId) => unitSrsWeight(cards, scope, unitId),
     );
-    const next: Saved = { scope, items: questions.map((q) => ({ unitId: q.unit.id, guesses: [], done: false })), index: 0 };
+    const next: Saved = { runId: newRunId(), v: 0, scope, items: questions.map((q) => ({ unitId: q.unit.id, guesses: [], done: false })), index: 0 };
+    publishRun(next);
     setRound(next);
     setXp(null);
+    setShowSummary(false);
     setSavedForResume(null);
     writeSaved(next);
   };
@@ -94,7 +102,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   useEffect(() => {
     if (!registry || autoStarted.current || !autoStart) return;
     autoStarted.current = true;
-    if (autoStart === 'resume' && savedForResume) setRound(savedForResume);
+    if (autoStart === 'resume' && savedForResume) setRound(((r) => (r.gone ? null : r))(latestRun(savedForResume)));
     else start();
     window.history.replaceState(null, '', `#/silhouette/${scope}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -111,7 +119,9 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   );
   const solved = feedback.some((f) => f.correct);
   const finishedItem = Boolean(item?.done);
-  const roundDone = Boolean(round && round.items.every((i) => i.done));
+  // The summary waits for "See results", so the last outline gets its reveal too (Gate 2, R5-3).
+  const [showSummary, setShowSummary] = useState(false);
+  const roundDone = Boolean(round && round.items.every((i) => i.done)) && showSummary;
 
   const itemScore = (it: Item): number => {
     const t = byId.get(it.unitId);
@@ -126,17 +136,37 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
     else inputRef.current?.focus({ preventScroll: true });
   }, [round?.index, finishedItem, roundDone]);
 
-  const update = (next: Saved): void => {
+  /** Applies a change as the run's next version, shared with other tabs. */
+  const update = (change: Pick<Saved, 'items' | 'index'>): Saved => {
+    const next = advanceRun(round!, { ...change, finished: change.items.every((i) => i.done) });
     setRound(next);
     writeSaved(next.items.every((i) => i.done) ? null : next);
+    return next;
+  };
+
+  /** True (and the newer state shown) if another tab has moved this run on: nothing is scored here. */
+  const behind = (): boolean => {
+    if (!round) return false;
+    const newest = latestRun(round);
+    if (newest === round) return false;
+    if (newest.gone) {
+      setRound(null);
+      writeSaved(null);
+      return true;
+    }
+    setRound(newest);
+    writeSaved(newest.items.every((i) => i.done) ? null : newest);
+    if (newest.items.every((i) => i.done)) setShowSummary(true);
+    return true;
   };
 
   const guess = (event: FormEvent): void => {
     event.preventDefault();
     if (!round || !item || !target || finishedItem || !registry) return;
+    if (behind()) return;
     const place = findPlace(text, registry.units);
     if (!place) {
-      setError(text.trim() ? `“${text.trim()}” isn’t a ${unitWord(scope)} in this quiz. Pick one from the list.` : 'Type a name first.');
+      setError(text.trim() ? `“${text.trim()}” isn’t one of the places in this quiz. Pick one from the list.` : 'Type a name first.');
       return;
     }
     if (item.guesses.includes(place.id)) {
@@ -148,22 +178,22 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
     const guesses = [...item.guesses, place.id];
     const done = place.id === target.id || guesses.length >= MAX_GUESSES;
     const items = round.items.map((it, i) => (i === round.index ? { ...it, guesses, done } : it));
-    const next = { ...round, items };
-    update(next);
+    const next = update({ items, index: round.index });
     if (items.every((i) => i.done)) finishRound(next);
   };
 
   const giveUp = (): void => {
     if (!round || !item || finishedItem) return;
+    if (behind()) return;
     const items = round.items.map((it, i) => (i === round.index ? { ...it, done: true } : it));
-    const next = { ...round, items };
-    update(next);
+    const next = update({ items, index: round.index });
     if (items.every((i) => i.done)) finishRound(next);
   };
 
   const nextItem = (): void => {
     if (!round || round.index >= round.items.length - 1) return;
-    update({ ...round, index: round.index + 1 });
+    if (behind()) return;
+    update({ items: round.items, index: round.index + 1 });
   };
 
   const finishRound = (finished: Saved): void => {
@@ -237,7 +267,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
             </p>
             <div className="actions-row">
               {savedForResume ? (
-                <button type="button" className="button primary" onClick={() => setRound(savedForResume)}>
+                <button type="button" className="button primary" onClick={() => setRound(((r) => (r.gone ? null : r))(latestRun(savedForResume)))}>
                   Resume (outline {savedForResume.index + 1} of {savedForResume.items.length})
                 </button>
               ) : null}
@@ -253,6 +283,9 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
               {formatNumber(total)} / {formatNumber(round.items.length * ROUND_MAX)}
             </h2>
             {xp ? <LevelProgress info={xp.after} gained={xp.gained} levelledUp={xp.after.level > xp.before.level} /> : null}
+                {xp?.newStamps?.length && registry ? (
+                  <NewStamps scope={scope} names={xp.newStamps.map((id) => shortEnglishName(registry.units.find((u) => u.id === id)?.name ?? id))} />
+                ) : null}
             <ol className="result-list">
               {round.items.map((it) => {
                 const t = byId.get(it.unitId);
@@ -292,6 +325,16 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
             <h2>Which {unitWord(scope)} is this?</h2>
             <OutlinePreview geometry={target.outlineGeometry ?? target.geometry} label={`Outline of the mystery ${unitWord(scope)}`} />
 
+            {/* Always mounted, so each clue (or the result) is announced as it changes. */}
+            <p className="sr-only" role="status">
+              {(() => {
+                const last = feedback[feedback.length - 1];
+                if (!last) return finishedItem ? `It was ${label(target)}.` : '';
+                if (last.correct) return `${label(last.unit)}: right. Solved in ${item.guesses.length} ${item.guesses.length === 1 ? 'guess' : 'guesses'}, ${formatNumber(itemScore(item))} points.`;
+                const clue = `${label(last.unit)}: ${formatNumber(Math.round(last.distanceKm))} km away, to the ${last.direction}, ${last.proximity}% proximity.`;
+                return finishedItem ? `${clue} It was ${label(target)}.` : `${clue} Guess ${item.guesses.length + 1} of ${MAX_GUESSES}.`;
+              })()}
+            </p>
             {feedback.length ? (
               <table className="guess-table">
                 <caption className="sr-only">Your guesses so far</caption>
@@ -326,7 +369,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
             ) : null}
 
             {finishedItem ? (
-              <section className={`feedback ${solved ? scoreBand(itemScore(item)) : 'miss'}`} aria-live="polite">
+              <section className={`feedback ${solved ? scoreBand(itemScore(item)) : 'miss'}`}>
                 <p>
                   <strong>
                     {solved
@@ -350,7 +393,11 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                   <button type="button" className="button primary" ref={nextRef} onClick={nextItem}>
                     Next outline →
                   </button>
-                ) : null}
+                ) : (
+                  <button type="button" className="button primary" ref={nextRef} onClick={() => setShowSummary(true)}>
+                    See results
+                  </button>
+                )}
               </section>
             ) : (
               <form className="guess-form" onSubmit={guess} noValidate>

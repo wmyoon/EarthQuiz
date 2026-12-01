@@ -26,9 +26,10 @@ import { bearingDeg, evaluateSilhouetteGuess, findPlace, silhouetteScore } from 
 import { biggerPool, MIN_RATIO, metricValue, nextPair, winner } from '../src/engine/bigger.ts';
 import { borderDistanceKm, hotColdScore, warmth, warmthColour, warmthWord } from '../src/engine/hotcold.ts';
 import { applyRoundToPassport, earnsStamp, medalFor, regionStandings, sanitizePassport, stampedIds } from '../src/engine/passport.ts';
-import { buildCharacterRound, charScore, isRightChoice, mapScore } from '../src/engine/characters.ts';
+import { duePlaceCount } from '../src/engine/srs.ts';
+import { buildCharacterRound, characterScore } from '../src/engine/characters.ts';
 import { CHINA_ABBREVIATIONS } from '../src/data/china-abbreviations.ts';
-import { formatTime, sprintOrder, sprintPool, sprintRegions, sprintTime } from '../src/engine/sprint.ts';
+import { formatTime, sprintFrame, sprintOrder, sprintPool, sprintRegions, sprintTime } from '../src/engine/sprint.ts';
 
 /** In-memory localStorage, so the real store code runs under Node. */
 const memoryStorage = (): void => {
@@ -55,6 +56,10 @@ import { placeFacts } from '../src/engine/facts.ts';
 import { rewindForD3 } from '../src/surfaces/winding.ts';
 import { chooseSurface } from '../src/surfaces/capability.ts';
 import { describePosition } from '../src/surfaces/describe.ts';
+import { advanceRun, latestRun, newRunId, publishRun, readSharedRun, runGone } from '../src/store/sharedRun.ts';
+import { clickedPlace, resolveClick, unitAtPoint, unitNearPoint } from '../src/engine/questions.ts';
+import { sizeComparison } from '../src/engine/facts.ts';
+import { haversineDistanceKm } from '../src/lib/geo.ts';
 // @ts-expect-error d3-geo ships without types here; it is the library three-globe triangulates with
 import { geoArea } from 'd3-geo';
 // @ts-expect-error plain .mjs build script without types
@@ -921,15 +926,18 @@ const tests: TestCase[] = [
       for (const registry of [realWorld, realChina]) {
         const pool = biggerPool(registry.scope, registry.units);
         let carry: (typeof pool)[number] | undefined;
+        let kept = 0;
         for (let i = 0; i < 300; i += 1) {
           const pair = nextPair(pool, 1000 + i, carry);
           const va = metricValue(pair.a, pair.metric);
           const vb = metricValue(pair.b, pair.metric);
           assert(pair.a.id !== pair.b.id, 'two different places');
           assert(Math.max(va, vb) / Math.min(va, vb) >= MIN_RATIO, `near-tie ${pair.a.id}/${pair.b.id}`);
-          if (carry) assert(pair.a.id === carry.id || pair.b.id === carry.id, 'winner stays on');
+          if (carry && (pair.a.id === carry.id || pair.b.id === carry.id)) kept += 1;
           carry = winner(pair);
         }
+        // The winner stays on, except when it can't take the coin's side (then the pair starts afresh).
+        assert(kept / 299 > 0.6, `${registry.scope}: winner stays on in ${kept} of 299`);
       }
       const world = biggerPool('world', realWorld.units).map((u) => u.id);
       assert(!world.includes('MCO') && !world.includes('NRU'), 'micro-states left out');
@@ -968,11 +976,12 @@ const tests: TestCase[] = [
       const europe = sprintPool('world', realWorld.units, 'europe').map((u) => u.id);
       assert(!europe.includes('MCO') && !europe.includes('SMR') && europe.includes('FRA'), 'no micro-states');
       const order = sprintOrder(sprintPool('china', realChina.units, 'all'), 7);
-      assertEqual(new Set(order).size, 34, 'every China division once');
+      assertEqual(new Set(order).size, 33, 'every China division once, except Macau');
+      assert(!sprintPool('china', realChina.units, 'all').some((u) => u.id === 'CN-MO'), 'no Macau');
     },
   },
   {
-    name: 'Characters: sourced 简称 only, one right button; map-only places score out of 5,000',
+    name: 'Characters: map questions by name or sourced 简称; 5,000 / 2,500 / 0',
     run: () => {
       const ids = new Set(realChina.units.map((u) => u.id));
       for (const [id, a] of Object.entries(CHINA_ABBREVIATIONS)) {
@@ -986,26 +995,13 @@ const tests: TestCase[] = [
         const round = buildCharacterRound(realChina.units, seed);
         assertEqual(round.length, 10, 'ten questions');
         assertEqual(new Set(round.map((q) => q.unitId)).size, 10, 'distinct places');
-        assert(round.filter((q) => q.choices).length >= 7, 'mostly 简称 questions');
-        for (const q of round) {
-          if (!q.choices) {
-            assert(!CHINA_ABBREVIATIONS[q.unitId] && q.accepted.length === 0, 'map-only only without a sourced 简称');
-            continue;
-          }
-          assertEqual(q.choices.length, 4, 'four choices');
-          assert(q.choices.every((c) => [...c].length === 1), 'only one-character choices');
-          assertEqual(q.choices.filter((c) => isRightChoice(q, c)).length, 1, 'exactly one right');
-        }
+        assertEqual(round.filter((q) => q.kind === 'abbr').length, 5, 'five 简称 questions');
+        assert(round.every((q) => q.kind === 'name' || CHINA_ABBREVIATIONS[q.unitId]), '简称 questions only with a sourced 简称');
+        assert(!round.some((q) => q.unitId === 'CN-MO'), 'no Macau');
       }
-      const mapOnly = { choices: null };
-      const withChar = { choices: ['黔', '京', '津', '冀'] };
-      assertEqual(mapScore(mapOnly, 1, true), 5000, 'no 简称: map is everything');
-      assertEqual(mapScore(mapOnly, 2, true), 2500, 'no 简称: second try half');
-      assertEqual(mapScore(withChar, 1, true) + charScore(true), 5000, 'both steps');
-      assertEqual(mapScore(withChar, 2, true), 1250, 'second try half');
-      assertEqual(mapScore(withChar, 2, false), 0, 'missed');
-      const yn = { accepted: ['云', '滇'] };
-      assert(isRightChoice(yn, '滇') && isRightChoice(yn, '云') && !isRightChoice(yn, '黔'), 'alternates');
+      assertEqual(characterScore(1, true), 5000, 'first try');
+      assertEqual(characterScore(2, true), 2500, 'second try');
+      assertEqual(characterScore(2, false), 0, 'missed');
     },
   },
   {
@@ -1050,6 +1046,278 @@ const tests: TestCase[] = [
       // Import keeps good records and drops junk.
       const clean = sanitizePassport({ 'world:FRA': p['world:FRA'], bad: 1, 'world:X': { recent: [[1, 9999]], strong: { location: ['nope'] } } });
       assert(clean['world:FRA'].stamped === '2026-12-02' && clean['world:X'].recent.length === 0 && !('bad' in clean), 'sanitised');
+    },
+  },
+  {
+    name: 'Gate 2 R1-5: Review counts places, not cards',
+    run: () => {
+      const past = new Date('2026-01-01T00:00:00Z').toISOString();
+      const card = { due: past, stability: 1, difficulty: 5, elapsed_days: 0, scheduled_days: 0, reps: 1, lapses: 0, state: 2, last_review: past } as never;
+      const cards = { 'world:FRA:capital': card, 'world:FRA:outline': card, 'world:FRA:area': card, 'world:DEU:capital': card };
+      assertEqual(duePlaceCount(cards, 'world', new Date('2026-12-01T00:00:00Z')), 2, 'two places');
+    },
+  },
+  {
+    name: 'Gate 2 R2-2: a Sprint region is framed on its core, with part of every place inside',
+    run: () => {
+      const box = (geoms: Array<{ coordinates: unknown }>) => {
+        const pts = geoms.flatMap((g) => (g.coordinates as number[][][])[0]);
+        return { w: Math.min(...pts.map((p) => p[0])), e: Math.max(...pts.map((p) => p[0])), s: Math.min(...pts.map((p) => p[1])), n: Math.max(...pts.map((p) => p[1])) };
+      };
+      for (const r of sprintRegions('world', realWorld.units).filter((x) => x.id !== 'all' && x.playable)) {
+        const pool = sprintPool('world', realWorld.units, r.id);
+        const b = box(sprintFrame(pool));
+        for (const u of pool) {
+          const verts = (u.geometry.type === 'Polygon' ? [u.geometry.coordinates as number[][][]] : (u.geometry.coordinates as number[][][][])).flat(2);
+          const inside = (p: number[]) => p[0] >= b.w - 1e-9 && p[0] <= b.e + 1e-9 && p[1] >= b.s - 1e-9 && p[1] <= b.n + 1e-9;
+          assert(verts.some(inside) || inside([u.labelPoint.lng, u.labelPoint.lat]), `${r.id}: part of ${u.id} inside the frame`);
+        }
+      }
+      const europe = box(sprintFrame(sprintPool('world', realWorld.units, 'europe')));
+      assert(europe.s > 30 && europe.e < 75, `Europe frame has no French Guiana or Pacific Russia (${JSON.stringify(europe)})`);
+      const oceaniaPool = sprintPool('world', realWorld.units, 'oceania');
+      assert(!oceaniaPool.some((u) => u.id === 'WSM'), 'Samoa (over the date line) left out');
+      assert(oceaniaPool.length >= 5, 'Oceania still playable');
+      const oceania = box(sprintFrame(oceaniaPool));
+      assert(oceania.e - oceania.w < 90, `Oceania frame doesn't span the world (${JSON.stringify(oceania)})`);
+    },
+  },
+  {
+    name: 'Gate 2 R2-1: a Review started before UTC midnight counts for its start day',
+    run: () => {
+      memoryStorage();
+      assertEqual(recordReviewSession('2026-12-02'), 1, 'day 1');
+      assertEqual(recordReviewSession('2026-12-03'), 2, 'day 2');
+      assertEqual(recordReviewSession('2026-12-05', '2026-12-04'), 3, 'started 12-04, finished 12-05: counts for 12-04');
+      assert(loadStore().streakDays?.includes('2026-12-04') && !loadStore().streakDays?.includes('2026-12-05'), 'stored as the start day');
+      assertEqual(recordReviewSession('2026-12-09', '2026-12-01'), 1, 'an old start day does not backdate');
+    },
+  },
+  {
+    name: 'Gate 2 R2-3: Bigger or Smaller never dead-ends once every place is used',
+    run: () => {
+      const pool = biggerPool('china', realChina.units);
+      const used = new Set(pool.map((u) => u.id));
+      for (let seed = 1; seed <= 30; seed += 1) {
+        const carry = pool[seed % pool.length];
+        const pair = nextPair(pool, seed, carry, used);
+        // The carried place stays on unless it can't go either way (then the pair starts afresh, R7-4).
+        assert(pair.a.id !== pair.b.id, 'a fair pair');
+        const va = metricValue(pair.a, pair.metric);
+        const vb = metricValue(pair.b, pair.metric);
+        assert(Math.max(va, vb) / Math.min(va, vb) >= MIN_RATIO, 'no near-tie');
+      }
+    },
+  },
+  {
+    name: 'Gate 2 R3-5: Silhouette measures between label points, not capitals',
+    run: () => {
+      const byId = new Map(realWorld.units.map((u) => [u.id, u]));
+      const fra = byId.get('FRA')!;
+      const usa = byId.get('USA')!;
+      const f = evaluateSilhouetteGuess('world', usa, fra);
+      assertEqual(Math.round(f.distanceKm), Math.round(haversineDistanceKm(fra.labelPoint, usa.labelPoint)), 'label points');
+    },
+  },
+  {
+    name: 'Gate 2 R4-3: China regions follow the NBS four-region scheme (Anhui is Central)',
+    run: () => {
+      const central = realChina.units.filter((u) => u.regionHint === 'Central').map((u) => u.id).sort();
+      assertEqual(central.join(), ['CN-AH', 'CN-HA', 'CN-HB', 'CN-HN', 'CN-JX', 'CN-SX'].join(), 'Central');
+    },
+  },
+  {
+    name: 'Gate 2 R5-1: picking the carried place in Bigger or Smaller wins about half the time',
+    run: () => {
+      for (const [scope, units] of [['world', realWorld.units], ['china', realChina.units]] as const) {
+        const pool = biggerPool(scope, units);
+        let wins = 0;
+        let shown = 0;
+        const n = 4000;
+        for (let seed = 1; seed <= n; seed += 1) {
+          const carry = pool[(seed * 7) % pool.length];
+          const pair = nextPair(pool, seed, carry);
+          if (pair.a.id !== carry.id && pair.b.id !== carry.id) continue; // started afresh
+          shown += 1;
+          if (winner(pair).id === carry.id) wins += 1;
+        }
+        const rate = wins / shown;
+        assert(rate > 0.45 && rate < 0.55, `${scope}: carried place wins ${(rate * 100).toFixed(1)}%`);
+        // R6-1: in a real chain, the carried place wins about half the time whether or not the metric
+        // repeats, so "pick it when the metric repeats" can't beat chance.
+        const tally = { same: [0, 0], switched: [0, 0] };
+        let carry = pool[0];
+        let lastMetric: string | null = null;
+        for (let seed = 1; seed <= n; seed += 1) {
+          const pair = nextPair(pool, seed * 31, carry);
+          const won = winner(pair).id === carry.id;
+          const shownCarry = pair.a.id === carry.id || pair.b.id === carry.id;
+          if (lastMetric && shownCarry) {
+            const t = pair.metric === lastMetric ? tally.same : tally.switched;
+            t[0] += won ? 1 : 0;
+            t[1] += 1;
+          }
+          lastMetric = pair.metric;
+          carry = winner(pair);
+        }
+        for (const [k, [w, c]] of Object.entries(tally)) {
+          assert(w / c > 0.44 && w / c < 0.56, `${scope}: metric ${k}, carried wins ${((w / c) * 100).toFixed(1)}%`);
+        }
+        // R7-4: over long chains, "always pick the carried place" is at chance (within 1.5 points).
+        let cw = 0;
+        let cn = 0;
+        let c2 = pool[3];
+        for (let seed = 1; seed <= 20000; seed += 1) {
+          const pair = nextPair(pool, seed * 17, c2);
+          if (pair.a.id === c2.id || pair.b.id === c2.id) {
+            cn += 1;
+            if (winner(pair).id === c2.id) cw += 1;
+          }
+          c2 = winner(pair);
+        }
+        assert(Math.abs(cw / cn - 0.5) < 0.015, `${scope}: chain carry wins ${((cw / cn) * 100).toFixed(1)}%`);
+        // R9-1 / R10-1: along chains played as the app plays them, the shorter name wins half the time
+        // in every cell of (English, Chinese) name lengths, not just overall.
+        const cells: Record<string, [number, number]> = {};
+        let c3: (typeof pool)[number] | undefined;
+        let usedNow = new Set<string>();
+        for (let step = 1; step <= 40000; step += 1) {
+          const pair = nextPair(pool, 99 + step * 7919, c3, usedNow);
+          const ka = `${shortEnglishName(pair.a.name).length}|${[...shortChineseName(pair.a.nameLocal ?? '')].length}`;
+          const kb = `${shortEnglishName(pair.b.name).length}|${[...shortChineseName(pair.b.nameLocal ?? '')].length}`;
+          if (ka !== kb) {
+            const [lo, hi] = ka < kb ? [pair.a, pair.b] : [pair.b, pair.a];
+            const key = ka < kb ? `${ka}/${kb}` : `${kb}/${ka}`;
+            cells[key] = cells[key] ?? [0, 0];
+            cells[key][0] += winner(pair).id === lo.id ? 1 : 0;
+            cells[key][1] += 1;
+          }
+          // A chain of random length (a coin-flip player), so carried and fresh pairs both occur.
+          if (step % 3 === 0) {
+            c3 = undefined;
+            usedNow = new Set();
+          } else {
+            c3 = winner(pair);
+            usedNow = new Set([...usedNow, pair.a.id, pair.b.id]);
+          }
+        }
+        for (const [key, [w, n]] of Object.entries(cells)) {
+          if (n > 1500) assert(Math.abs(w / n - 0.5) < 0.035, `${scope}: names ${key}, first wins ${((w / n) * 100).toFixed(1)}% of ${n}`);
+        }
+      }
+    },
+  },
+  {
+    name: 'Gate 2 R5-4: "a little" only within about 20% (Anhui vs Guangdong)',
+    run: () => {
+      const fake = (id: string, area: number) => ({ id, name: id, area: { value: area } }) as never;
+      const facts = { scope: 'china', units: [fake('CN-GD', 180_013), fake('CN-AH', 139_879)] } as never;
+      const text = sizeComparison(fake('CN-AH', 139_879), facts)?.text ?? '';
+      assert(!text.includes('a little') && text.includes('20% smaller'), text);
+      const phrase = (ratio: number) => sizeComparison(fake('X', 100_000 * ratio), { scope: 'china', units: [fake('CN-GD', 100_000)] } as never)?.text ?? '';
+      assert(phrase(1.57).includes('60% larger'), phrase(1.57));
+      assert(phrase(1.74).includes('70% larger'), phrase(1.74));
+      assert(phrase(1.8).includes('twice'), phrase(1.8));
+      assert(phrase(0.64).includes('40% smaller'), phrase(0.64));
+      assert(phrase(0.5).includes('half'), phrase(0.5));
+      assert(phrase(1.46).includes('50% larger') && phrase(1.5).includes('50% larger'), 'no jump at 1.5');
+    },
+  },
+  {
+    name: 'Gate 2 R6-2: a click just off a small island counts for it; far out at sea does not',
+    run: () => {
+      const fji = realWorld.units.find((u) => u.id === 'FJI')!;
+      const ring = (fji.geometry.type === 'Polygon' ? (fji.geometry.coordinates as number[][][])[0] : (fji.geometry.coordinates as number[][][][])[0][0]);
+      const [lng, lat] = ring[0];
+      // Step ~10 km out to sea from a coast vertex: try the four directions, keep one that's outside.
+      const off = [[0.09, 0], [-0.09, 0], [0, 0.09], [0, -0.09]].map(([dx, dy]) => ({ lng: lng + dx, lat: lat + dy })).find((p) => !unitAtPoint(p, realWorld.units))!;
+      assert(off !== undefined, 'found a sea point by the coast');
+      assertEqual(unitNearPoint(off, realWorld.units)?.id, 'FJI', 'counts as Fiji');
+      assertEqual(unitNearPoint({ lat: -30, lng: -140 }, realWorld.units), null, 'open Pacific is the sea');
+    },
+  },
+  {
+    name: 'Gate 2 R7-1/2: a click inside context land or another place is never counted or named as a nearby place',
+    run: () => {
+      const context = (realWorld.contextLand ?? []).map((c) => c.geometry);
+      const asia = sprintPool('world', realWorld.units, 'asia');
+      // Points inside context land: a grid over each shape's bounding box, kept where the shape contains them.
+      let checked = 0;
+      for (const land of realWorld.contextLand ?? []) {
+        const pts = ((land.geometry.type === 'Polygon' ? [land.geometry.coordinates] : land.geometry.coordinates) as number[][][][]).flat(2);
+        const lngs = pts.map((p) => p[0]);
+        const lats = pts.map((p) => p[1]);
+        for (let i = 1; i < 6; i += 1) {
+          for (let j = 1; j < 6; j += 1) {
+            const p = { lng: Math.min(...lngs) + ((Math.max(...lngs) - Math.min(...lngs)) * i) / 6, lat: Math.min(...lats) + ((Math.max(...lats) - Math.min(...lats)) * j) / 6 };
+            if (!isPointInsideGeometry(p, land.geometry) || unitAtPoint(p, realWorld.units)) continue;
+            checked += 1;
+            const r = resolveClick(p, realWorld.units, context, asia);
+            assertEqual(r.kind, 'context', `${land.name} stays context land`);
+            assertEqual(clickedPlace(r), null, `${land.name} names nothing`);
+          }
+        }
+      }
+      assert(checked > 10, `sampled context land (${checked})`);
+      // Inside another quiz place that this sprint doesn't ask: it is that place, not a neighbour.
+      const and = realWorld.units.find((u) => u.id === 'AND')!;
+      assertEqual(clickedPlace(resolveClick(and.labelPoint, realWorld.units, context, sprintPool('world', realWorld.units, 'europe')))?.id, 'AND', 'Andorra stays Andorra');
+    },
+  },
+  {
+    name: 'Gate 2 R8-1/2: sea next to context land or a small non-round place never credits a neighbour',
+    run: () => {
+      const context = (realWorld.contextLand ?? []).map((c) => c.geometry);
+      const europe = sprintPool('world', realWorld.units, 'europe');
+      const asia = sprintPool('world', realWorld.units, 'asia');
+      const sea = (p: { lat: number; lng: number }, pool: typeof europe) => {
+        const r = resolveClick(p, realWorld.units, context, pool);
+        return r.kind === 'sea' ? (r.near?.id ?? 'sea') : r.kind === 'place' ? r.unit.id : 'context';
+      };
+      for (const p of [{ lat: 36.13, lng: -5.32 }, { lat: 36.1, lng: -5.35 }]) assert(sea(p, europe) !== 'ESP', `off Gibraltar ${JSON.stringify(p)}: ${sea(p, europe)}`);
+      for (const p of [{ lat: 43.72, lng: 7.43 }, { lat: 43.725, lng: 7.44 }]) assert(sea(p, europe) !== 'FRA', `off Monaco: ${sea(p, europe)}`);
+      for (const p of [{ lat: 31.4, lng: 34.3 }, { lat: 31.5, lng: 34.4 }]) assert(sea(p, asia) !== 'ISR', `off Gaza: ${sea(p, asia)}`);
+      // Still: sea just off a small island in the round counts for it.
+      const oceania = sprintPool('world', realWorld.units, 'oceania');
+      const fji = realWorld.units.find((u) => u.id === 'FJI')!;
+      const ring = (fji.geometry.type === 'Polygon' ? (fji.geometry.coordinates as number[][][])[0] : (fji.geometry.coordinates as number[][][][])[0][0]);
+      const [lng, lat] = ring[0];
+      const off = [[0.09, 0], [-0.09, 0], [0, 0.09], [0, -0.09]].map(([dx, dy]) => ({ lng: lng + dx, lat: lat + dy })).find((p) => !unitAtPoint(p, realWorld.units))!;
+      assertEqual(sea(off, oceania), 'FJI', 'off Fiji counts for Fiji');
+    },
+  },
+  {
+    name: 'Gate 2 R9-2: a run shared across tabs: the newest version wins, older copies adopt it',
+    run: () => {
+      memoryStorage();
+      type S = { runId: string; v: number; done: boolean };
+      const first: S = { runId: newRunId(), v: 0, done: false };
+      publishRun(first);
+      const tab1 = advanceRun(first, { done: true }); // revealed in tab 1
+      const tab2: S = { ...first }; // the duplicated tab's copy
+      assertEqual(latestRun(tab2).done, true, 'tab 2 adopts the reveal');
+      assertEqual(latestRun(tab1), tab1, 'tab 1 is current');
+      // R10-2: pushed out of storage by other games, the run is over, not replayable from a stale copy.
+      for (let i = 0; i < 40; i += 1) publishRun({ runId: newRunId(), v: 0, done: false });
+      assertEqual(latestRun(tab2).gone, true, 'an evicted run is gone');
+      const until = Date.now() + 3;
+      while (Date.now() < until) {
+        // a run started later than every evicted one
+      }
+      const recent: S = { runId: newRunId(), v: 0, done: false };
+      assertEqual(latestRun(recent), recent, 'a newer, unpublished run is still playable');
+    },
+  },
+  {
+    name: 'Gate 2 R13-1: runs in progress outlive finished ones in shared storage',
+    run: () => {
+      memoryStorage();
+      const open = { runId: newRunId(), v: 0, index: 1 };
+      publishRun(open);
+      for (let i = 0; i < 40; i += 1) publishRun({ runId: newRunId(), v: 0, finished: true });
+      assert(!runGone(open.runId) && readSharedRun(open.runId) !== null, 'a round in progress survives 40 finished games');
+      for (let i = 0; i < 61; i += 1) publishRun({ runId: newRunId(), v: 0 });
+      assert(runGone(open.runId), 'only dropped once 60 other rounds are open');
     },
   },
 ];

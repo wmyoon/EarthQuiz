@@ -1,26 +1,19 @@
-// Characters (China only): ten places. Read the Chinese name and find the place on the map (two tries),
-// then pick its one-character short name (简称) where a sourced one exists; other places are map-only.
+// Characters (China only): ten places to find on the map (two tries), each given by its Chinese name or by
+// its one-character short name (简称) alone. Rules and why there's no multiple choice: engine/characters.ts.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Route } from '../app/router';
 import { WorldMapPicker } from '../components/WorldMapPicker';
-import {
-  abbreviationFor,
-  buildCharacterRound,
-  CharacterQuestion,
-  charScore,
-  CHARACTERS_SIZE,
-  isRightChoice,
-  MAP_TRIES,
-  mapScore,
-} from '../engine/characters';
+import { describePosition } from '../surfaces/describe';
+import { abbreviationFor, buildCharacterRound, CharacterQuestion, CHARACTERS_SIZE, characterScore, MAP_TRIES } from '../engine/characters';
 import type { LevelInfo } from '../engine/levels';
-import { unitAtPoint } from '../engine/questions';
+import { clickedPlace, resolveClick } from '../engine/questions';
 import { ROUND_MAX } from '../engine/scoring';
 import { loadRegistry } from '../lib/registry';
-import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
+import { formatNumber, shortEnglishName } from '../lib/strings';
 import { awardXp, loadBest, recordBest } from '../store/progress';
 import { GeoRegistryBundle, GeoUnitRecord, Point } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
+import { latestRun, newRunId, publishRun, advanceRun, Versioned } from '../store/sharedRun';
 
 const SAVE_KEY = 'geofusion-characters-round';
 
@@ -28,18 +21,19 @@ type Item = CharacterQuestion & {
   /** Wrong map clicks, as the place clicked (null = outside every place). */
   misses: Array<string | null>;
   found: boolean;
-  /** The 简称 chosen, once chosen. */
-  picked: string | null;
 };
-type Saved = { items: Item[]; index: number };
+/** Shared with other tabs through sharedRun (R9-2); `recorded` once XP and best are in. */
+type Saved = Versioned & { items: Item[]; index: number; recorded?: boolean };
 
 const readSaved = (): Saved | null => {
   try {
     const saved = JSON.parse(sessionStorage.getItem(SAVE_KEY) ?? 'null') as Saved | null;
-    // Rounds saved before every question had a short-name step are dropped.
-    return saved && Array.isArray(saved.items) && saved.items.length > 0 && saved.items.every((it) => (it.choices === null || Array.isArray(it.choices)) && Array.isArray(it.accepted) && !('sourced' in it))
-      ? saved
-      : null;
+    // Rounds saved in an older format (with a multiple-choice step) are dropped.
+    if (!saved || typeof saved.runId !== 'string' || !Array.isArray(saved.items) || !saved.items.length) return null;
+    if (!saved.items.every((it) => it.kind === 'name' || it.kind === 'abbr')) return null;
+    // Another tab may have moved this run on (or finished it): resume from the newest state.
+    const newest = latestRun(saved);
+    return newest.gone || newest.index >= newest.items.length ? null : newest;
   } catch {
     return null;
   }
@@ -53,12 +47,10 @@ const writeSaved = (saved: Saved | null): void => {
   }
 };
 
-/** Map step over: found, or out of tries. */
+/** Question over: found, or out of tries. */
 const mapDone = (item: Item): boolean => item.found || item.misses.length >= MAP_TRIES;
-/** Whole question over. */
-const itemDone = (item: Item): boolean => mapDone(item) && (item.choices === null || item.picked !== null);
-const itemScore = (item: Item): number =>
-  mapScore(item, item.misses.length + 1, item.found) + (item.choices && item.picked !== null ? charScore(isRightChoice(item, item.picked)) : 0);
+const itemDone = mapDone;
+const itemScore = (item: Item): number => characterScore(item.misses.length + 1, item.found);
 
 const BEST_KEY = 'characters:china';
 
@@ -75,6 +67,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const stepRef = useRef<HTMLDivElement | null>(null);
   const promptRef = useRef<HTMLParagraphElement | null>(null);
+  const cardRef = useRef<HTMLElement | null>(null);
   const lastClick = useRef(0);
   const recorded = useRef(false);
 
@@ -90,23 +83,51 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
 
   const byId = useMemo(() => new Map((registry?.units ?? []).map((u) => [u.id, u])), [registry]);
 
-  const update = (next: Saved): void => {
+  /** Applies a change as the run's next version, shared with other tabs. */
+  const update = (change: Partial<Pick<Saved, 'items' | 'index' | 'recorded'>>): void => {
+    const next = advanceRun(round!, change);
     setRound(next);
     writeSaved(next);
   };
 
+  /** True (and the newer state shown) if another tab has moved this run on: nothing is scored here. */
+  const behind = (): boolean => {
+    if (!round) return false;
+    const newest = latestRun(round);
+    if (newest === round) return false;
+    if (newest.gone) {
+      setRound(null);
+      writeSaved(null);
+      return true;
+    }
+    if (newest.recorded) recorded.current = true;
+    setRound(newest);
+    writeSaved(newest);
+    return true;
+  };
+
   const start = (): void => {
     if (!registry) return;
-    const items = buildCharacterRound(registry.units, Date.now() % 2_147_483_647).map((q) => ({ ...q, misses: [], found: false, picked: null }));
+    const items = buildCharacterRound(registry.units, Date.now() % 2_147_483_647).map((q) => ({ ...q, misses: [], found: false }));
     recorded.current = false;
-    update({ items, index: 0 });
+    const fresh: Saved = { runId: newRunId(), v: 0, items, index: 0 };
+    publishRun(fresh);
+    setRound(fresh);
+    writeSaved(fresh);
     setSavedForResume(null);
     setPin(null);
     setXp(null);
   };
   const resume = (): void => {
     if (!savedForResume) return;
-    setRound(savedForResume);
+    const newest = latestRun(savedForResume);
+    if (newest.gone) {
+      setSavedForResume(null);
+      writeSaved(null);
+      return;
+    }
+    recorded.current = Boolean(newest.recorded);
+    setRound(newest);
     setSavedForResume(null);
   };
 
@@ -129,6 +150,13 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
   useEffect(() => {
     if (!finished || !round || recorded.current) return;
     recorded.current = true;
+    // Recorded once per run, whichever tab finishes it first.
+    const newest = latestRun(round);
+    if (newest.recorded) {
+      writeSaved(null);
+      return;
+    }
+    publishRun({ ...newest, v: newest.v + 1, recorded: true });
     const score = round.items.reduce((sum, it) => sum + itemScore(it), 0);
     setXp(awardXp(score));
     const result = recordBest(BEST_KEY, score);
@@ -138,15 +166,20 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
   }, [finished, round]);
 
   // Each new step gets focus on its prompt, so keyboard and screen-reader users hear it.
-  const step = item ? (mapDone(item) ? (itemDone(item) ? 'done' : 'char') : 'map') : null;
+  const step = item ? (mapDone(item) ? 'done' : 'map') : null;
   useEffect(() => {
-    if (step === 'char' || step === 'done') stepRef.current?.focus();
+    if (step === 'done') {
+      // Keep the answer on the map in view: focus the result without scrolling, show the card (R8-5).
+      stepRef.current?.focus({ preventScroll: true });
+      cardRef.current?.scrollIntoView({ block: 'start' });
+    }
   }, [step, round?.index]);
-  // A new question starts at its prompt (the 简称 step may have scrolled the map out of view).
+  // Each question, the first included, starts at its prompt (focus and view; Gate 2, R2-4).
   useEffect(() => {
-    if (round && !finished && round.index > 0) {
+    if (round && !finished) {
       promptRef.current?.focus({ preventScroll: true });
-      promptRef.current?.scrollIntoView({ block: 'start' });
+      // The card, not the sticky prompt: scrolling the prompt to the top put it over the map (R7-5).
+      cardRef.current?.scrollIntoView({ block: 'start' });
     }
   }, [round?.index, finished]);
 
@@ -154,21 +187,19 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
     if (!round || !item || !target || !registry || !point || mapDone(item)) return;
     if (performance.now() - lastClick.current < 250) return; // double-click guard
     lastClick.current = performance.now();
-    const hit = unitAtPoint(point, registry.units);
+    if (behind()) return;
+    // Exact land first (any place, then context land); the coast tolerance only for sea clicks (R7-1/2).
+    const hit = clickedPlace(resolveClick(point, registry.units, (registry.contextLand ?? []).map((c) => c.geometry), registry.units));
     const nextItem: Item = hit?.id === item.unitId ? { ...item, found: true } : { ...item, misses: [...item.misses, hit?.id ?? null] };
     const items = round.items.map((it, i) => (i === round.index ? nextItem : it));
-    update({ ...round, items });
+    update({ items });
     setPin(null);
-  };
-
-  const pick = (char: string): void => {
-    if (!round || !item || item.picked !== null) return;
-    update({ ...round, items: round.items.map((it, i) => (i === round.index ? { ...it, picked: char } : it)) });
   };
 
   const next = (): void => {
     if (!round) return;
-    update({ ...round, index: round.index + 1 });
+    if (behind()) return;
+    update({ index: round.index + 1 });
     setPin(null);
   };
 
@@ -177,7 +208,8 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
   const nameOf = (id: string | null): string => {
     if (!id) return 'the sea or outside China’s divisions';
     const u = byId.get(id);
-    return u ? `${en(u)} (${shortChineseName(zh(u))})` : id;
+    // English only: the Chinese name of a missed place would teach later name questions (Gate 2, R9-3).
+    return u ? en(u) : id;
   };
 
   const lastMiss = item && item.misses.length > 0 ? item.misses[item.misses.length - 1] : undefined;
@@ -220,7 +252,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
         ) : null}
       </header>
 
-      <section className="card quiz-card characters">
+      <section className="card quiz-card characters" ref={cardRef}>
         {failed ? (
           <p role="alert">Couldn’t load the map. Check the connection and reload.</p>
         ) : !registry ? (
@@ -228,15 +260,14 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
         ) : !round ? (
           <>
             <p className="eyebrow">China · {CHARACTERS_SIZE} questions</p>
-            <h2>Read the name, find the place</h2>
+            <h2>Read the characters, find the place</h2>
             <p>
-              Each question gives a province-level division’s name in Chinese. Find it on the map (two tries), then pick its
-              one-character short name (简称). Up to {formatNumber(ROUND_MAX)} points a question: 2,500 for the map (1,250 on
-              the second try) and 2,500 for the 简称.
+              Each question gives a province-level division by its name in Chinese (吉林省) or by its one-character short
+              name alone (简称: 吉). Find it on the map: {formatNumber(ROUND_MAX)} points on the first try, 2,500 on the second.
             </p>
             <p className="meta">
-              A few places have no 简称 confirmed by an official source; they are asked on the map alone, for the full{' '}
-              {formatNumber(ROUND_MAX)} (2,500 on the second try).
+              Only 简称 confirmed by an official source are asked; places without one are asked by name. Macau is left out:
+              it’s too small to click fairly on this map.
             </p>
             {best.best !== null ? <p className="meta">Your best: {formatNumber(best.best)}</p> : null}
             <div className="actions-row">
@@ -266,11 +297,11 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
                       {zh(u)}
                     </span>{' '}
                     {en(u)}
-                    {it.accepted.length ? (
+                    {abbreviationFor(it.unitId) ? (
                       <>
                         {' · '}
                         <span lang="zh-Hans" className="cjk">
-                          {it.accepted.join(' / ')}
+                          {[abbreviationFor(it.unitId)!.char, ...(abbreviationFor(it.unitId)!.also ?? [])].join(' / ')}
                         </span>
                       </>
                     ) : null}
@@ -296,10 +327,21 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
         ) : item && target ? (
           <>
             <p className="characters-prompt" ref={promptRef} tabIndex={-1}>
-              Find:{' '}
-              <strong lang="zh-Hans" className="cjk characters-name">
-                {zh(target)}
-              </strong>
+              {item.kind === 'abbr' && abbr ? (
+                <>
+                  Find the place whose 简称 is{' '}
+                  <strong lang="zh-Hans" className="cjk characters-name characters-abbr">
+                    {abbr.char}
+                  </strong>
+                </>
+              ) : (
+                <>
+                  Find:{' '}
+                  <strong lang="zh-Hans" className="cjk characters-name">
+                    {zh(target)}
+                  </strong>
+                </>
+              )}
             </p>
             <p className="sr-only" role="status">
               {mapFeedback}
@@ -315,8 +357,12 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
                 else clickMap(point);
               }}
               onSubmitRequest={() => clickMap(pin)}
+              pinDescription={
+                pin && !mapDone(item)
+                  ? `Pin at ${describePosition(pin, registry.units, (registry.contextLand ?? []).map((c) => c.geometry))}. Press Enter to answer.`
+                  : undefined
+              }
               highlightUnitId={mapDone(item) ? item.unitId : undefined}
-              revealTarget={mapDone(item)}
               interactive={!mapDone(item)}
               ariaLabel="Map of China’s province-level divisions. Click the named place, or move the pin with the arrow keys and press Enter."
               helpText="Click the named place. Zoom with +/−, pinch or Ctrl+scroll."
@@ -324,51 +370,33 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
             <p className="characters-feedback" aria-hidden="true">
               {mapFeedback}
             </p>
-            {step === 'char' && item.choices ? (
-              <div className="characters-step" ref={stepRef} tabIndex={-1} role="group" aria-labelledby="char-question">
-                <p id="char-question">
-                  Which is the one-character short name (简称) of{' '}
-                  <span lang="zh-Hans" className="cjk">
-                    {zh(target)}
-                  </span>
-                  ?
-                </p>
-                <div className="char-choices">
-                  {item.choices.map((c) => (
-                    <button key={c} type="button" className="button secondary char-choice" lang="zh-Hans" onClick={() => pick(c)}>
-                      {c}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : null}
             {step === 'done' ? (
               <div className="characters-step" ref={stepRef} tabIndex={-1} role="status">
-                {abbr ? (
-                  <p>
-                    {item.picked && isRightChoice(item, item.picked) ? 'Right: ' : `Not ${item.picked}. `}
-                    <span lang="zh-Hans" className="cjk">
-                      {shortChineseName(zh(target))}
-                    </span>{' '}
-                    is{' '}
-                    <strong lang="zh-Hans" className="cjk">
-                      {abbr.char}
-                    </strong>
-                    {abbr.also ? (
-                      <>
-                        {' '}
-                        (also{' '}
-                        <span lang="zh-Hans" className="cjk">
-                          {abbr.also.join(', ')}
-                        </span>
-                        )
-                      </>
-                    ) : null}
-                    .
-                  </p>
-                ) : (
-                  <p>No official source for a one-character 简称 was found for this place, so the map step was the whole question.</p>
-                )}
+                <p>
+                  <span lang="zh-Hans" className="cjk">
+                    {zh(target)}
+                  </span>{' '}
+                  ({en(target)})
+                  {abbr ? (
+                    <>
+                      {': 简称 '}
+                      <strong lang="zh-Hans" className="cjk">
+                        {abbr.char}
+                      </strong>
+                      {abbr.also ? (
+                        <>
+                          {' '}
+                          (also{' '}
+                          <span lang="zh-Hans" className="cjk">
+                            {abbr.also.join(', ')}
+                          </span>
+                          )
+                        </>
+                      ) : null}
+                    </>
+                  ) : null}
+                  .
+                </p>
                 <p className="meta">+{formatNumber(itemScore(item))} points</p>
                 <button type="button" className="button primary" onClick={next}>
                   {round.index + 1 < round.items.length ? 'Next' : 'See results'}

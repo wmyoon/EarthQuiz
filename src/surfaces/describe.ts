@@ -4,8 +4,10 @@
 import { isPointInsideGeometry } from '../lib/geo';
 import { GeoUnitRecord, Point, RegionGeometry } from '../types';
 
+// Tenths of a degree (about 11 km), so neighbouring small places (Hong Kong and Macau) can be told
+// apart by position (Gate 2, R3-2).
 const degrees = (value: number, positive: string, negative: string): string =>
-  `${Math.abs(value).toFixed(0)}° ${value >= 0 ? positive : negative}`;
+  `${Math.abs(value).toFixed(1)}° ${value >= 0 ? positive : negative}`;
 
 export const formatLatLng = (point: Point): string => `${degrees(point.lat, 'N', 'S')}, ${degrees(point.lng, 'E', 'W')}`;
 

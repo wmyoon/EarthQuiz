@@ -352,7 +352,7 @@ test.describe('silhouette', () => {
     await page.waitForTimeout(400);
     await page.getByLabel('Your guess').fill('Atlantis');
     await page.keyboard.press('Enter');
-    await expect(page.locator('#silhouette-error')).toContainText('isn’t a country in this quiz');
+    await expect(page.locator('#silhouette-error')).toContainText('isn’t one of the places in this quiz');
     await expect(page.locator('.guess-table')).toHaveCount(0);
 
     // Two real guesses: unless one is right, each row shows km, a direction and a proximity.
@@ -372,7 +372,13 @@ test.describe('silhouette', () => {
 
     for (let i = 0; i < 5; i += 1) {
       if (await page.locator('.guess-form').count()) await page.getByRole('button', { name: 'Give up on this one' }).click();
-      if (i === 4) break; // the last one goes straight to the summary
+      if (i === 4) {
+        // The last outline gets its reveal too, then "See results" (Gate 2, R5-3).
+        await expect(page.locator('.feedback')).toBeVisible();
+        await expect(page.locator('main [role="status"]').filter({ hasText: /It was/ }).first()).toBeAttached();
+        await page.getByRole('button', { name: 'See results' }).click();
+        break;
+      }
       await expect(page.locator('.feedback')).toBeVisible();
       if (i === 0) await page.screenshot({ path: `${SIL_SHOTS}/${info.project.name}-silhouette-reveal.png`, fullPage: true });
       const next = page.getByRole('button', { name: 'Next outline →' });
@@ -467,7 +473,7 @@ test.describe('sprint', () => {
 });
 
 test.describe('characters', () => {
-  test('China Home → Characters: two misses reveal the place, pick a 简称, finish ten', async ({ page }, info) => {
+  test('China Home → Characters: two misses reveal the place, finish ten; name and 简称 questions', async ({ page }, info) => {
     await page.goto('/#/china');
     await page.getByRole('button', { name: 'Play Characters' }).click();
     await expect(page).toHaveURL(/#\/characters$/);
@@ -478,7 +484,8 @@ test.describe('characters', () => {
       const box = (await map.boundingBox())!;
       for (let t = 0; t < 2; t += 1) {
         await page.waitForTimeout(300); // past the double-click guard
-        await page.mouse.click(box.x + 6, box.y + 6);
+        // Bottom-left corner: open sea, clear of the sticky prompt.
+        await page.mouse.click(box.x + 6, box.y + box.height - 6);
       }
       await expect(page.locator('.characters-feedback')).toContainText('The answer was');
       const choices = page.locator('.char-choice');
@@ -532,6 +539,232 @@ test.describe('passport', () => {
     await expect(page.getByRole('heading', { name: 'China Passport' })).toBeVisible();
     await expect(page.getByText('No stamps yet.')).toBeVisible();
     await expectNoAxeViolations(page, 'passport china');
+  });
+});
+
+test.describe('gate 2 fixes', () => {
+  test('R1-1: a wrong Silhouette guess announces its clue', async ({ page }) => {
+    await page.goto('/#/silhouette/world/play');
+    await expect(page.getByRole('heading', { name: /Which country is this/ })).toBeVisible();
+    const status = page.locator('main [role="status"]').filter({ hasText: /./ });
+    for (const name of ['Brazil', 'Japan']) {
+      if (await page.locator('.guess-form').count() === 0) break;
+      await page.waitForTimeout(300);
+      await page.getByLabel('Your guess').fill(name);
+      await page.keyboard.press('Enter');
+    }
+    await expect(status.first()).toContainText(/(km away, to the .*% proximity|right\. Solved)/);
+  });
+
+  test('R1-2: the Sprint map fits the screen and the target bar stays in view', async ({ page }, info) => {
+    test.skip(info.project.name === 'phone', 'desktop layout check');
+    await page.goto('/#/sprint/china/east');
+    await page.getByRole('button', { name: 'Start the clock' }).click();
+    await expect(page.locator('.sprint-target')).toBeFocused();
+    const viewport = page.viewportSize()!;
+    const map = (await page.locator('.world-map').first().boundingBox())!;
+    expect(map.height).toBeLessThanOrEqual(viewport.height);
+    await page.mouse.wheel(0, 600);
+    const bar = (await page.locator('.sprint-target').boundingBox())!;
+    expect(bar.y).toBeGreaterThanOrEqual(-1);
+    expect(bar.y).toBeLessThan(viewport.height);
+  });
+
+  test('R1-3: Home cards state each new mode’s scoring', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByText('never below 500')).toBeVisible();
+    await expect(page.getByText('800 less for each extra guess')).toBeVisible();
+    await expect(page.getByText('1,000 for each right answer in a row')).toBeVisible();
+    await page.goto('/#/china');
+    await expect(page.getByText('5,000 on the first try, 2,500 on the second.')).toBeVisible();
+  });
+
+  test('R1-4: Hot & Cold on a phone never scrolls sideways', async ({ page }, info) => {
+    test.skip(info.project.name !== 'phone', 'phone only');
+    await page.goto('/#/hotcold/world/play');
+    await page.getByLabel(/Your guess/).fill('Brazil');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(500);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+
+  test('R2-2: every Sprint place is in view when the clock starts (phone too)', async ({ page }) => {
+    for (const region of ['africa', 'europe', 'oceania', 'asia', 'north-america']) {
+      await page.goto(`/#/sprint/world/${region}/play`);
+      await expect(page.locator('.sprint-target')).toContainText('Find:');
+      const off = await page.evaluate(() => {
+        const svg = document.querySelector('.world-map')!.getBoundingClientRect();
+        return [...document.querySelectorAll('.world-map .country-shape')].filter((el) => {
+          const r = el.getBoundingClientRect();
+          return r.right < svg.left || r.left > svg.right || r.bottom < svg.top || r.top > svg.bottom;
+        }).length;
+      });
+      expect(off, `${region}: places outside the start view`).toBe(0);
+    }
+  });
+
+  test('R2-4: Characters puts focus on the first question', async ({ page }) => {
+    await page.goto('/#/characters');
+    await page.getByRole('button', { name: 'Start' }).click();
+    await expect(page.locator('.characters-prompt')).toBeFocused();
+  });
+
+  test('R3-2: keyboard zoom closes in on the pin, and the view follows it', async ({ page }) => {
+    await page.goto('/#/sprint/world/europe/play');
+    const map = page.locator('.world-map').first();
+    await map.focus();
+    for (let i = 0; i < 8; i += 1) await page.keyboard.press('Shift+ArrowRight');
+    for (let i = 0; i < 5; i += 1) await page.keyboard.press('+');
+    for (let i = 0; i < 30; i += 1) await page.keyboard.press('ArrowDown');
+    const inside = await page.evaluate(() => {
+      const svg = document.querySelector('.world-map')!.getBoundingClientRect();
+      const pin = document.querySelector('.world-map .guess-marker')!.getBoundingClientRect();
+      const x = pin.left + pin.width / 2;
+      const y = pin.top + pin.height / 2;
+      return x >= svg.left && x <= svg.right && y >= svg.top && y <= svg.bottom;
+    });
+    expect(inside).toBe(true);
+    await expect(page.locator('.world-map-wrap .sr-only[aria-live]')).toContainText(/\d+\.\d° [NS], \d+\.\d° [EW]/);
+  });
+
+  test('R4-2: changing the Sprint region keeps focus on the select', async ({ page }) => {
+    await page.goto('/#/sprint/world/europe');
+    await page.getByRole('combobox', { name: 'Region' }).selectOption('africa');
+    await expect(page).toHaveURL(/#\/sprint\/world\/africa$/);
+    await expect(page.getByRole('combobox', { name: 'Region' })).toBeFocused();
+  });
+
+  test('R3-6: Stop returns focus to Start the clock', async ({ page }) => {
+    await page.goto('/#/sprint/china/east');
+    await page.getByRole('button', { name: 'Start the clock' }).click();
+    await page.getByRole('button', { name: 'Stop' }).click();
+    await expect(page.getByRole('button', { name: 'Start the clock' })).toBeFocused();
+  });
+
+  test('R7-5: the Characters prompt never covers the map on later questions', async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop', 'desktop layout');
+    await page.goto('/#/characters/play');
+    const map = page.locator('.world-map').first();
+    for (let q = 0; q < 2; q += 1) {
+      const box = (await map.boundingBox())!;
+      for (let t = 0; t < 2; t += 1) {
+        await page.waitForTimeout(300);
+        await page.mouse.click(box.x + 6, box.y + box.height - 6);
+      }
+      await page.getByRole('button', { name: 'Next' }).click();
+    }
+    const prompt = (await page.locator('.characters-prompt').boundingBox())!;
+    const mapBox = (await map.boundingBox())!;
+    expect(mapBox.y).toBeGreaterThanOrEqual(prompt.y + prompt.height - 1);
+  });
+
+  test('R9-2: a duplicated tab can’t score what the other tab revealed', async ({ page, context }, info) => {
+    test.skip(info.project.name !== 'desktop', 'one project is enough');
+    // Hot & Cold: give up in tab 1, then try the revealed answer in the duplicate.
+    await page.goto('/#/hotcold/china/play');
+    await expect(page.getByLabel('Your guess')).toBeVisible();
+    const session = await page.evaluate(() => JSON.stringify({ ...sessionStorage }));
+    const dup = await context.newPage();
+    await dup.addInitScript((s) => {
+      if (!sessionStorage.length) for (const [k, v] of Object.entries(JSON.parse(s) as Record<string, string>)) sessionStorage.setItem(k, v);
+    }, session);
+    await dup.goto('/#/hotcold/china');
+    await page.getByRole('button', { name: 'Give up' }).click();
+    const revealed = (await page.getByRole('heading', { name: /^It was / }).innerText()).replace('It was ', '').trim();
+    // R10-2: even with the run pushed out of storage by other games, the stale copy can't score.
+    await page.evaluate(() => {
+      for (const k of Object.keys(localStorage)) if (k.startsWith('geofusion-run:')) localStorage.removeItem(k);
+      localStorage.setItem('geofusion-run-floor', String(Date.now()));
+    });
+    const resume = dup.getByRole('button', { name: /Resume/ });
+    if (await resume.count()) {
+      await resume.click();
+      await dup.getByLabel('Your guess').fill(revealed);
+      await dup.keyboard.press('Enter');
+    }
+    await expect(dup.getByText(/found it in 1 guess/)).toHaveCount(0);
+
+    // Bigger or Smaller: answer in tab 1; the duplicate shows that answer instead of taking its own.
+    await page.goto('/#/bigger/world/play');
+    await expect(page.locator('.pair-option').first()).toBeVisible();
+    const session2 = await page.evaluate(() => JSON.stringify({ ...sessionStorage }));
+    const dup2 = await context.newPage();
+    await dup2.addInitScript((s) => {
+      if (!sessionStorage.length) for (const [k, v] of Object.entries(JSON.parse(s) as Record<string, string>)) sessionStorage.setItem(k, v);
+    }, session2);
+    await dup2.goto('/#/bigger/world');
+    await dup2.getByRole('button', { name: /Resume/ }).click();
+    await page.waitForTimeout(400);
+    await page.locator('.pair-option').first().click();
+    const firstWasRight = await page.locator('.feedback').innerText();
+    await dup2.waitForTimeout(400);
+    await dup2.locator('.pair-option').nth(1).click(); // the other place
+    // The duplicate adopted tab 1's answer: same outcome text, not its own pick.
+    await expect(dup2.locator('.feedback')).toContainText(firstWasRight.split('.')[0]);
+  });
+
+  test('R12-3: Classic in a duplicated tab adopts the other tab’s answer instead of scoring its own', async ({ page, context }, info) => {
+    test.skip(info.project.name !== 'desktop', 'one project is enough');
+    await page.goto('/#/classic/world/play');
+    await expect(questionHeading(page)).toBeVisible();
+    const session = await page.evaluate(() => JSON.stringify({ ...sessionStorage }));
+    const dup = await context.newPage();
+    await dup.addInitScript((s) => {
+      if (!sessionStorage.length) for (const [k, v] of Object.entries(JSON.parse(s) as Record<string, string>)) sessionStorage.setItem(k, v);
+    }, session);
+    await dup.goto('/#/classic/world/resume');
+    await expect(questionHeading(dup)).toBeVisible();
+    await page.bringToFront();
+    await answerByKeyboard(page);
+    const said = async (p: Page) => /you said\s+([^\n]+)/i.exec(await p.locator('main').innerText())?.[1]?.trim() ?? null;
+    const first = await said(page);
+    expect(first).not.toBeNull();
+    // Coming back to the duplicate (or trying to answer there) shows tab 1's answer, not a new one.
+    await dup.bringToFront();
+    await dup.waitForTimeout(600);
+    const input = dup.locator('.quiz-card input:not([disabled])').first();
+    if (await input.count()) {
+      await input.fill('Lima');
+      await input.press('Enter');
+    }
+    await expect.poll(() => said(dup)).toBe(first);
+  });
+
+  test('R14-1/2: the map focus ring and the pin show on the ocean in the light theme', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto('/#/sprint/world/europe');
+    await page.getByRole('button', { name: 'Start the clock' }).click();
+    const map = page.locator('.world-map').first();
+    await map.focus();
+    await page.keyboard.press('ArrowRight');
+    const styles = await page.evaluate(() => {
+      const svg = document.querySelector('.world-map') as SVGElement;
+      const pin = document.querySelector('.world-map .guess-marker') as SVGElement;
+      const wrap = svg.closest('.world-map-wrap') as HTMLElement;
+      return { ring: getComputedStyle(wrap).outlineStyle, halo: pin ? getComputedStyle(pin).filter : '' };
+    });
+    // The frame carries the focus ring; the pin has a light outer halo (paper, rgb(255, 241, 229)).
+    expect(styles.ring).toBe('solid');
+    expect(styles.halo).toContain('rgb(255, 241, 229)');
+  });
+
+  test('R11-1: the Chinese-name card is readable in dark mode', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.goto('/#/china');
+    await page.evaluate(() => {
+      const card = document.createElement('div');
+      card.className = 'local-name-card';
+      card.innerHTML = '<div class="local-name-text" lang="zh-Hans">四川</div>';
+      document.querySelector('main')!.appendChild(card);
+    });
+    await expectNoAxeViolations(page, 'chinese name card, dark');
+  });
+
+  test('R1-7: an unknown Sprint region falls back to the whole scope', async ({ page }) => {
+    await page.goto('/#/sprint/world/zzz');
+    await expect(page).toHaveURL(/#\/sprint\/world\/all$/);
+    await expect(page.getByRole('button', { name: 'Start the clock' })).toBeEnabled();
   });
 });
 

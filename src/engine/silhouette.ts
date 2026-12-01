@@ -1,5 +1,5 @@
 // Silhouette: name the outline in up to six guesses. Each wrong guess shows how far it is (km between the
-// two places' centroids), which way to go (an arrow and a compass word) and a proximity percentage.
+// two places' label points, which lie inside each place), which way to go (an arrow and a compass word) and a proximity percentage.
 // Scoring: 5,000 for a first-guess solve, −800 per extra guess (scoreByGuesses in scoring.ts).
 import { haversineDistanceKm } from '../lib/geo';
 import { equalsAlias, shortEnglishName } from '../lib/strings';
@@ -36,8 +36,9 @@ export const evaluateSilhouetteGuess = (scope: GeoScope, target: GeoUnitRecord, 
   if (guess.id === target.id) {
     return { unit: guess, correct: true, distanceKm: 0, proximity: 100, arrow: '✓', direction: 'here' };
   }
-  const distanceKm = haversineDistanceKm(guess.centroid, target.centroid);
-  const sector = Math.round(bearingDeg(guess.centroid, target.centroid) / 45) % 8;
+  // Label points, not `centroid`: the World data stores the capital there (Gate 2, R3-5).
+  const distanceKm = haversineDistanceKm(guess.labelPoint, target.labelPoint);
+  const sector = Math.round(bearingDeg(guess.labelPoint, target.labelPoint) / 45) % 8;
   return {
     unit: guess,
     correct: false,

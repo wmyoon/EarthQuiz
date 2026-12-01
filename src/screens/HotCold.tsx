@@ -16,17 +16,23 @@ import { hasWebGL, isLowPower, prefersReducedMotion } from '../surfaces/capabili
 import { loadCards, loadSettings, recordScoredRound } from '../store/progress';
 import { GeoRegistryBundle, GeoScope, GeoUnitRecord } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
+import { advanceRun, latestRun, newRunId, publishRun, Versioned } from '../store/sharedRun';
+import { NewStamps } from '../ui/NewStamps';
 import { AlbersPainted } from './AlbersPainted';
 import { MiniGlobe } from './MiniGlobe';
 
 const HotColdGlobe3D = lazy(() => import('./HotColdGlobe3D'));
 const SAVE_KEY = 'geofusion-hotcold-round';
-type Saved = { scope: GeoScope; targetId: string; guesses: string[]; done: boolean; gaveUp: boolean };
+/** Shared with other tabs through sharedRun (R9-2). */
+type Saved = Versioned & { scope: GeoScope; targetId: string; guesses: string[]; done: boolean; gaveUp: boolean };
 
 const readSaved = (scope: GeoScope): Saved | null => {
   try {
     const saved = JSON.parse(sessionStorage.getItem(SAVE_KEY) ?? 'null') as Saved | null;
-    return saved && saved.scope === scope && !saved.done ? saved : null;
+    if (!saved || saved.scope !== scope || typeof saved.runId !== 'string') return null;
+    // Another tab may have moved this run on (or finished it): resume from the newest state.
+    const newest = latestRun(saved);
+    return newest.done || newest.gone ? null : newest;
   } catch {
     return null;
   }
@@ -47,6 +53,8 @@ type Props = { scope: GeoScope; autoStart?: 'new' | 'resume'; onNavigate: (route
 
 export const HotCold = ({ scope, autoStart, onNavigate }: Props) => {
   const [registry, setRegistry] = useState<GeoRegistryBundle | null>(null);
+  // Never wider than a phone screen less the page, card and panel padding (Gate 2, R1-4, R4-4).
+  const size = typeof window === 'undefined' ? SIZE : Math.max(220, Math.min(SIZE, window.innerWidth - 112));
   const [shapes, setShapes] = useState<GlobeShapes | null>(null);
   const [failed, setFailed] = useState(false);
   const [round, setRound] = useState<Saved | null>(null);
@@ -54,7 +62,7 @@ export const HotCold = ({ scope, autoStart, onNavigate }: Props) => {
   const [text, setText] = useState('');
   const [error, setError] = useState('');
   const [announce, setAnnounce] = useState('');
-  const [xp, setXp] = useState<{ gained: number; before: LevelInfo; after: LevelInfo } | null>(null);
+  const [xp, setXp] = useState<{ gained: number; before: LevelInfo; after: LevelInfo; newStamps?: string[] } | null>(null);
   const [seed] = useState(() => Date.now() % 2_147_483_647);
   const plays = useRef(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -112,7 +120,8 @@ export const HotCold = ({ scope, autoStart, onNavigate }: Props) => {
     const [question] = buildRoundQuestions(scope, pool, ['location'], seed + plays.current * 7919 + 67, new Set(round ? [round.targetId] : []), {}, (id) =>
       unitSrsWeight(cards, scope, id),
     );
-    const next: Saved = { scope, targetId: question.unit.id, guesses: [], done: false, gaveUp: false };
+    const next: Saved = { runId: newRunId(), v: 0, scope, targetId: question.unit.id, guesses: [], done: false, gaveUp: false };
+    publishRun(next);
     setRound(next);
     setXp(null);
     setText('');
@@ -125,7 +134,7 @@ export const HotCold = ({ scope, autoStart, onNavigate }: Props) => {
   useEffect(() => {
     if (!registry || !shapes || autoStarted.current || !autoStart) return;
     autoStarted.current = true;
-    if (autoStart === 'resume' && savedForResume) setRound(savedForResume);
+    if (autoStart === 'resume' && savedForResume) setRound(((r) => (r.gone ? null : r))(latestRun(savedForResume)));
     else start();
     window.history.replaceState(null, '', `#/hotcold/${scope}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -146,7 +155,7 @@ export const HotCold = ({ scope, autoStart, onNavigate }: Props) => {
           rawScore: points,
           finalScore: points,
           hintUsed: false,
-          isCorrect: found && used <= 2,
+          isCorrect: found && used === 1 /* only a first-guess find is "knew it" (Gate 2, R2-5) */,
           guessLabel: `${used} ${used === 1 ? 'guess' : 'guesses'}`,
           answerLabel: byId.get(next.targetId)?.name ?? next.targetId,
           feedback: '',
@@ -155,12 +164,30 @@ export const HotCold = ({ scope, autoStart, onNavigate }: Props) => {
     );
   };
 
+  /** True (and the newer state shown) if another tab has moved this run on: nothing is scored here. */
+  const behind = (): boolean => {
+    if (!round) return false;
+    const newest = latestRun(round);
+    if (newest === round) return false;
+    if (newest.gone) {
+      setRound(null);
+      writeSaved(null);
+      setError('This game can’t be continued here any more. Start a new one.');
+      return true;
+    }
+    setRound(newest);
+    writeSaved(newest);
+    setAnnounce(newest.done ? 'This round was finished in another tab.' : 'Updated from another tab.');
+    return true;
+  };
+
   const guess = (event: FormEvent): void => {
     event.preventDefault();
     if (!round || done || !registry || !shapes) return;
+    if (behind()) return;
     const place = findPlace(text, registry.units);
     if (!place) {
-      setError(text.trim() ? `“${text.trim()}” isn’t a ${scope === 'world' ? 'country' : 'province-level division'} in this quiz.` : 'Type a name first.');
+      setError(text.trim() ? `“${text.trim()}” isn’t one of the places in this quiz.` : 'Type a name first.');
       return;
     }
     if (round.guesses.includes(place.id)) {
@@ -170,7 +197,7 @@ export const HotCold = ({ scope, autoStart, onNavigate }: Props) => {
     setError('');
     setText('');
     const found = place.id === round.targetId;
-    const next: Saved = { ...round, guesses: [...round.guesses, place.id], done: found };
+    const next = advanceRun(round, { guesses: [...round.guesses, place.id], done: found });
     setRound(next);
     writeSaved(next);
     if (found) {
@@ -184,7 +211,8 @@ export const HotCold = ({ scope, autoStart, onNavigate }: Props) => {
 
   const giveUp = (): void => {
     if (!round || done) return;
-    const next: Saved = { ...round, done: true, gaveUp: true };
+    if (behind()) return;
+    const next = advanceRun(round, { done: true, gaveUp: true });
     setRound(next);
     writeSaved(null);
     finish(next, false);
@@ -235,7 +263,7 @@ export const HotCold = ({ scope, autoStart, onNavigate }: Props) => {
             </p>
             <div className="actions-row">
               {savedForResume ? (
-                <button type="button" className="button primary" onClick={() => setRound(savedForResume)}>
+                <button type="button" className="button primary" onClick={() => setRound(((r) => (r.gone ? null : r))(latestRun(savedForResume)))}>
                   Resume ({savedForResume.guesses.length} guesses so far)
                 </button>
               ) : null}
@@ -249,11 +277,11 @@ export const HotCold = ({ scope, autoStart, onNavigate }: Props) => {
             <div className="hotcold-surface">
               {scope === 'world' ? (
                 use3d && focus !== undefined ? (
-                  <Suspense fallback={<MiniGlobe scope="world" centre={focus ?? { lat: 20, lng: 10 }} size={SIZE} fills={fills} targetId={done ? round.targetId : undefined} />}>
-                    <HotColdGlobe3D shapes={shapes} fills={fills} focus={focus} targetId={done ? round.targetId : undefined} size={SIZE} />
+                  <Suspense fallback={<MiniGlobe scope="world" centre={focus ?? { lat: 20, lng: 10 }} size={size} fills={fills} targetId={done ? round.targetId : undefined} />}>
+                    <HotColdGlobe3D shapes={shapes} fills={fills} focus={focus} targetId={done ? round.targetId : undefined} size={size} />
                   </Suspense>
                 ) : (
-                  <MiniGlobe scope="world" centre={focus ?? { lat: 20, lng: 10 }} size={SIZE} fills={fills} targetId={done ? round.targetId : undefined} />
+                  <MiniGlobe scope="world" centre={focus ?? { lat: 20, lng: 10 }} size={size} fills={fills} targetId={done ? round.targetId : undefined} />
                 )
               ) : (
                 <AlbersPainted fills={fills} targetId={done ? round.targetId : undefined} />
@@ -280,6 +308,9 @@ export const HotCold = ({ scope, autoStart, onNavigate }: Props) => {
                     : 'No points this time.'}
                 </p>
                 {xp ? <LevelProgress info={xp.after} gained={xp.gained} levelledUp={xp.after.level > xp.before.level} /> : null}
+                {xp?.newStamps?.length && registry ? (
+                  <NewStamps scope={scope} names={xp.newStamps.map((id) => shortEnglishName(registry.units.find((u) => u.id === id)?.name ?? id))} />
+                ) : null}
                 <div className="actions-row">
                   <button type="button" className="button primary" onClick={start}>
                     Play again

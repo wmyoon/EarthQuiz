@@ -42,7 +42,14 @@ button, input, select {
 }
 
 :focus-visible {
-  outline: var(--line-w) solid var(--color-line);
+  /* 2 px in the focus colour: the 1 px line colour was faint in dark mode (Gate 2, R13-3). */
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* "Import progress" is a label round a visually hidden file input: show focus on the label. */
+.progress-file label:focus-within {
+  outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
 
@@ -379,7 +386,7 @@ input[type='text'], select {
 }
 
 input[type='text']::placeholder {
-  color: #6b6b6b;
+  color: var(--color-ink-soft);
 }
 
 input[type='text']:focus, select:focus {
@@ -406,7 +413,9 @@ input[type='text']:focus, select:focus {
 
 .local-name-card {
   border: var(--line-w) solid var(--color-line);
-  background: #f0f0f0;
+  /* Theme tokens: a hard-coded #f0f0f0 left dark mode's light text unreadable (Gate 2, R11-1). */
+  background: var(--color-surface-2);
+  color: var(--color-ink);
   padding: 1rem;
 }
 
@@ -417,7 +426,7 @@ input[type='text']:focus, select:focus {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--ink);
+  color: var(--color-ink);
   line-height: 1;
   font-weight: 700;
   font-size: clamp(3rem, 14vw, 5rem);
@@ -501,12 +510,13 @@ input[type='text']:focus, select:focus {
   padding: 1rem;
   display: grid;
   place-items: center;
-  background: #fafafa;
+  /* Theme tokens: hard-coded #fafafa made dark mode's cream outlines all but invisible (Gate 2, R12-1). */
+  background: var(--color-surface-2);
 }
 
 .outline-preview svg {
   width: min(92%, 320px);
-  color: var(--ink);
+  color: var(--color-ink);
 }
 
 /* MAP STYLING */
@@ -528,8 +538,13 @@ input[type='text']:focus, select:focus {
 }
 
 .world-map:focus-visible {
-  outline: 3px solid var(--ink);
-  outline-offset: -3px;
+  outline: none;
+}
+/* The focus ring goes on the map's frame, outside it on the page background: an outline on the map itself
+   was clipped by the frame, and an inset ring was painted under the ocean (Gate 2, R14-2, R15-1). */
+.world-map-wrap:has(.world-map:focus-visible) {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
 }
 
 .world-map[tabindex='-1'] {
@@ -563,8 +578,11 @@ input[type='text']:focus, select:focus {
 
 .country-shape.highlight {
   fill: var(--color-target);
+  /* A dark edge (against land) with a light glow outside it (against the ocean), so the answer stands
+     out from both, in both themes (Gate 2, R14-4, R15-2). */
   stroke: var(--color-land-line);
   stroke-width: 1.5;
+  filter: drop-shadow(0 0 1px var(--color-on-ocean));
 }
 
 .map-label-layer {
@@ -594,6 +612,13 @@ input[type='text']:focus, select:focus {
 
 .guess-marker circle:first-child {
   stroke: var(--color-pin);
+}
+
+/* A dark halo, so the pin keeps 3:1 against light land in dark mode too (Gate 2, R13-2). */
+.guess-marker,
+.target-marker {
+  filter: drop-shadow(0 0 1px var(--color-pin-halo)) drop-shadow(0 0 1px var(--color-pin-halo))
+    drop-shadow(0 0 1px var(--color-pin-halo-light)) drop-shadow(0 0 1px var(--color-pin-halo-light));
 }
 
 .target-marker circle:first-child {
@@ -666,8 +691,9 @@ input[type='text']:focus, select:focus {
   position: sticky;
   top: 0;
   z-index: 1;
-  background: #f0f0f0;
-  color: var(--ink);
+  /* Theme tokens (Gate 2, R12-2). */
+  background: var(--color-surface-2);
+  color: var(--color-ink);
   font-size: 0.85rem;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -1587,6 +1613,12 @@ details > summary {
 .pair-outline path {
   fill: var(--color-ink);
 }
+.pair-unknown {
+  font-size: 72px;
+  font-family: var(--font-display, serif);
+  fill: var(--color-ink-soft);
+  opacity: 0.35;
+}
 .pair-name {
   font-weight: var(--weight-strong);
   font-size: var(--text-lg);
@@ -1614,8 +1646,10 @@ details > summary {
   height: 300px;
 }
 .painted {
-  stroke: var(--color-land-line);
-  stroke-width: 0.6;
+  /* A light edge, so painted places (Hot & Cold guesses, Passport stamps) stand out against the dark
+     ocean as well as against land (Gate 2, R14-4). */
+  stroke: var(--color-on-ocean);
+  stroke-width: 0.8;
 }
 .hotcold-surface .legend {
   display: flex;
@@ -1636,12 +1670,26 @@ details > summary {
 
 /* --- Sprint ---------------------------------------------------------------------------------------- */
 .country-shape.found {
-  fill: var(--color-band-great);
+  fill: var(--color-found);
 }
 .sprint-target {
   font-size: var(--text-lg);
   margin: 0;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  align-items: baseline;
+  padding: 0.5rem 0;
+  background: var(--color-surface, var(--color-paper, #fff8f1));
 }
+.sprint-target .sprint-clock { margin-left: auto; font-weight: 700; }
+.sprint-target:focus { outline: none; }
+.sprint-target:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+/* The whole region fits on screen under the sticky bar (letterboxed in the ocean colour). */
+.sprint .world-map { max-height: calc(100vh - 9rem); max-height: calc(100dvh - 9rem); }
 .sprint-clock {
   font-variant-numeric: tabular-nums;
 }
@@ -1653,8 +1701,19 @@ details > summary {
 }
 
 /* Characters (2f) */
-.characters-prompt { font-size: 1.15rem; margin: 0 0 0.75rem; }
+.characters-prompt {
+  font-size: 1.15rem;
+  margin: 0 0 0.75rem;
+  /* The prompt (a single character for a 简称 question) stays in view over the map (Gate 2, R6-4). */
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 0.5rem 0;
+  background: var(--color-surface);
+}
+.characters .world-map { max-height: calc(100vh - 9rem); max-height: calc(100dvh - 9rem); }
 .characters-name { font-size: 1.6rem; }
+.characters-abbr { font-size: 2.4rem; line-height: 1; }
 .characters-feedback { min-height: 1.5em; color: var(--color-ink-soft); }
 .characters-step { margin-top: 1rem; }
 .characters-step:focus { outline: none; }
@@ -1685,3 +1744,12 @@ details > summary {
 .passport-text h2 { margin-top: 0; }
 #regions-heading { margin-bottom: 0.75rem; }
 .passport-regions + .actions-row { margin-top: 1.25rem; }
+
+/* A round ended by another tab or by storage (Gate 2, R13-1/4). */
+.notice {
+  border-left: 4px solid var(--color-accent);
+  background: var(--color-surface-2);
+  color: var(--color-ink);
+  padding: 0.6rem 0.9rem;
+  margin: 0.75rem 0;
+}

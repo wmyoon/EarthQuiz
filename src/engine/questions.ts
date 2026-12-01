@@ -16,7 +16,7 @@ import {
   WORLD_DIAGONAL_KM,
 } from './scoring';
 import { equalsAlias, formatCompact, formatNumber, parseHumanNumber, shortEnglishName, similarityScore } from '../lib/strings';
-import { GeoScope, GeoUnitRecord, Point, QuestionResult, QuizDimension } from '../types';
+import { GeoScope, GeoUnitRecord, Point, QuestionResult, QuizDimension, RegionGeometry } from '../types';
 
 export const WORLD_QUESTION_ORDER: QuizDimension[] = ['outline', 'location', 'capital', 'population', 'area'];
 export const CHINA_QUESTION_ORDER: QuizDimension[] = [
@@ -300,6 +300,73 @@ export const evaluateTextQuestion = (
 export const unitAtPoint = (point: Point, units: GeoUnitRecord[]): GeoUnitRecord | null =>
   units.find((candidate) => isPointInsideGeometry(point, candidate.geometry)) ?? null;
 
+const bboxCache = new WeakMap<object, [number, number, number, number]>();
+/** [west, south, east, north] of a shape, cached (a quick filter before exact distances). */
+const bboxOf = (geometry: RegionGeometry): [number, number, number, number] => {
+  const cached = bboxCache.get(geometry);
+  if (cached) return cached;
+  let w = 180, s = 90, e = -180, n = -90;
+  const polys = geometry.type === 'Polygon' ? [geometry.coordinates as number[][][]] : (geometry.coordinates as number[][][][]);
+  for (const ring of polys.flat()) {
+    for (const [lng, lat] of ring) {
+      if (lng < w) w = lng;
+      if (lng > e) e = lng;
+      if (lat < s) s = lat;
+      if (lat > n) n = lat;
+    }
+  }
+  const box: [number, number, number, number] = [w, s, e, n];
+  bboxCache.set(geometry, box);
+  return box;
+};
+
+/** The nearest shape within `toleranceKm` of a point (bbox prefilter, then exact distance). */
+const nearestWithin = <T,>(
+  point: Point,
+  items: Array<{ geometry: RegionGeometry; value: T }>,
+  toleranceKm = CLICK_TOLERANCE_KM,
+): { value: T; km: number } | null => {
+  let best: { value: T; km: number } | null = null;
+  const padLat = toleranceKm / 111 + 0.01;
+  const padLng = padLat / Math.max(0.05, Math.cos((point.lat * Math.PI) / 180));
+  for (const item of items) {
+    const [w, s, e, n] = bboxOf(item.geometry);
+    if (point.lat < s - padLat || point.lat > n + padLat || point.lng < w - padLng || point.lng > e + padLng) continue;
+    const km = distanceToGeometryKm(point, item.geometry);
+    if (km <= toleranceKm && (!best || km < best.km)) best = { value: item.value, km };
+  }
+  return best;
+};
+
+/** How close to a coast a click in the sea still counts for that place, in the click-to-find modes. */
+export const CLICK_TOLERANCE_KM = 30;
+
+/**
+ * The place a click on a map means: the place under it, else the nearest place whose coast is within
+ * CLICK_TOLERANCE_KM. A small island is mostly its drawn outline at map scale, and a click on that
+ * outline must not count as "the sea" (Gate 2, R6-2). Sprint and Characters only: scored modes that
+ * measure distance (Classic, Pinpoint) keep the strict border.
+ */
+export const unitNearPoint = (point: Point, units: GeoUnitRecord[], toleranceKm = CLICK_TOLERANCE_KM): GeoUnitRecord | null => {
+  const inside = unitAtPoint(point, units);
+  if (inside) return inside;
+  let best: GeoUnitRecord | null = null;
+  let bestKm = toleranceKm;
+  // ~1° of latitude is 111 km; longitude degrees shrink towards the poles, so pad generously.
+  const padLat = toleranceKm / 111 + 0.01;
+  const padLng = padLat / Math.max(0.05, Math.cos((point.lat * Math.PI) / 180));
+  for (const unit of units) {
+    const [w, s, e, n] = bboxOf(unit.geometry);
+    if (point.lat < s - padLat || point.lat > n + padLat || point.lng < w - padLng || point.lng > e + padLng) continue;
+    const km = distanceToGeometryKm(point, unit.geometry);
+    if (km <= bestKm) {
+      best = unit;
+      bestKm = km;
+    }
+  }
+  return best;
+};
+
 /** D for distance decay: from the registry when we have it, else the shipped data's value for the scope. */
 const locationDiagonalKm = (context?: { scope: GeoScope; units: GeoUnitRecord[] }): number =>
   context && context.units.length > 20
@@ -379,3 +446,35 @@ export const evaluateChineseNameChoiceQuestion = (
     undefined,
   );
 };
+
+export type ClickResolution =
+  | { kind: 'place'; unit: GeoUnitRecord }
+  | { kind: 'context' }
+  | { kind: 'sea'; near: GeoUnitRecord | null };
+
+/**
+ * What a click on a click-to-find map (Sprint, Characters) landed on, in this order (Gate 2, R7-1/2):
+ * 1. inside a quiz place, any of them (even one not asked in this round: Andorra stays Andorra);
+ * 2. inside context land: never named, never scored (neutrality);
+ * 3. the sea: then the coast tolerance applies, among `candidates` only (the places this round asks),
+ *    so a click on a small island's drawn outline counts for it.
+ */
+export const resolveClick = (
+  point: Point,
+  allUnits: GeoUnitRecord[],
+  contextGeometries: RegionGeometry[],
+  candidates: GeoUnitRecord[],
+): ClickResolution => {
+  const unit = unitAtPoint(point, allUnits);
+  if (unit) return { kind: 'place', unit };
+  if (contextGeometries.some((g) => isPointInsideGeometry(point, g))) return { kind: 'context' };
+  // The coast tolerance credits a place only when it is the nearest land of any kind: sea off Gibraltar,
+  // Gaza or Monaco is not Spain, Israel or France (Gate 2, R8-1/2).
+  const nearestUnit = nearestWithin(point, allUnits.map((u) => ({ geometry: u.geometry, value: u as GeoUnitRecord | null })));
+  const nearestContext = nearestWithin(point, contextGeometries.map((g) => ({ geometry: g, value: null as GeoUnitRecord | null })));
+  const nearest = nearestUnit && (!nearestContext || nearestUnit.km <= nearestContext.km) ? nearestUnit.value : null;
+  return { kind: 'sea', near: nearest && candidates.some((c) => c.id === nearest.id) ? nearest : null };
+};
+
+/** The place a resolved click counts as (null: context land, or open sea). */
+export const clickedPlace = (r: ClickResolution): GeoUnitRecord | null => (r.kind === 'place' ? r.unit : r.kind === 'sea' ? r.near : null);

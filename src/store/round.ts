@@ -19,6 +19,10 @@ export type SavedRound = {
   /** The current question's submitted result, so reloading after seeing the answer can't re-answer it. */
   submitted?: QuestionResult | null;
   hintUsed?: boolean;
+  /** Classic, Pinpoint and Review: the run's id, shared with other tabs (Gate 2, R12-3). */
+  runId?: string;
+  /** Set in the shared copy when the round has been scored, so no other tab scores it again. */
+  finished?: boolean;
 };
 
 export const ROUND_SESSION_KEY = 'geo-fusion-round-in-progress';
