@@ -65,3 +65,22 @@ export const advanceRun = <T extends Versioned>(state: T, change: Partial<Omit<T
   publishRun(next);
   return next;
 };
+
+/** A run's shared state as stored (or null). For callers that merge rather than version (Classic). */
+export const readSharedRun = <T,>(runId: string): T | null => {
+  try {
+    return JSON.parse(localStorage.getItem(PREFIX + runId) ?? 'null') as T | null;
+  } catch {
+    return null;
+  }
+};
+
+/** Whether a run was pushed out of storage by later games (so it can't be continued). */
+export const runGone = (runId: string): boolean => {
+  try {
+    if (localStorage.getItem(PREFIX + runId)) return false;
+    return createdAt(runId) <= (Number(localStorage.getItem(FLOOR)) || 0);
+  } catch {
+    return false;
+  }
+};

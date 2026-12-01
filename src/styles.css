@@ -379,7 +379,7 @@ input[type='text'], select {
 }
 
 input[type='text']::placeholder {
-  color: #6b6b6b;
+  color: var(--color-ink-soft);
 }
 
 input[type='text']:focus, select:focus {
@@ -503,12 +503,13 @@ input[type='text']:focus, select:focus {
   padding: 1rem;
   display: grid;
   place-items: center;
-  background: #fafafa;
+  /* Theme tokens: hard-coded #fafafa made dark mode's cream outlines all but invisible (Gate 2, R12-1). */
+  background: var(--color-surface-2);
 }
 
 .outline-preview svg {
   width: min(92%, 320px);
-  color: var(--ink);
+  color: var(--color-ink);
 }
 
 /* MAP STYLING */
@@ -668,8 +669,9 @@ input[type='text']:focus, select:focus {
   position: sticky;
   top: 0;
   z-index: 1;
-  background: #f0f0f0;
-  color: var(--ink);
+  /* Theme tokens (Gate 2, R12-2). */
+  background: var(--color-surface-2);
+  color: var(--color-ink);
   font-size: 0.85rem;
   text-transform: uppercase;
   letter-spacing: 0.05em;

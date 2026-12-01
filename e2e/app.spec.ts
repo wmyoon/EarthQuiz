@@ -704,6 +704,33 @@ test.describe('gate 2 fixes', () => {
     await expect(dup2.locator('.feedback')).toContainText(firstWasRight.split('.')[0]);
   });
 
+  test('R12-3: Classic in a duplicated tab adopts the other tab’s answer instead of scoring its own', async ({ page, context }, info) => {
+    test.skip(info.project.name !== 'desktop', 'one project is enough');
+    await page.goto('/#/classic/world/play');
+    await expect(questionHeading(page)).toBeVisible();
+    const session = await page.evaluate(() => JSON.stringify({ ...sessionStorage }));
+    const dup = await context.newPage();
+    await dup.addInitScript((s) => {
+      if (!sessionStorage.length) for (const [k, v] of Object.entries(JSON.parse(s) as Record<string, string>)) sessionStorage.setItem(k, v);
+    }, session);
+    await dup.goto('/#/classic/world/resume');
+    await expect(questionHeading(dup)).toBeVisible();
+    await page.bringToFront();
+    await answerByKeyboard(page);
+    const said = async (p: Page) => /you said\s+([^\n]+)/i.exec(await p.locator('main').innerText())?.[1]?.trim() ?? null;
+    const first = await said(page);
+    expect(first).not.toBeNull();
+    // Coming back to the duplicate (or trying to answer there) shows tab 1's answer, not a new one.
+    await dup.bringToFront();
+    await dup.waitForTimeout(600);
+    const input = dup.locator('.quiz-card input:not([disabled])').first();
+    if (await input.count()) {
+      await input.fill('Lima');
+      await input.press('Enter');
+    }
+    await expect.poll(() => said(dup)).toBe(first);
+  });
+
   test('R11-1: the Chinese-name card is readable in dark mode', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.goto('/#/china');

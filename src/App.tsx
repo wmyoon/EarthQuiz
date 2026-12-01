@@ -49,7 +49,8 @@ import {
 } from './store/progress';
 import { formatNumber, parseHumanNumber, shortChineseName, shortEnglishName } from './lib/strings';
 import { GeoRegistryBundle, GeoScope, GeoUnitRecord, Point, ProgressState, QuestionResult, QuizDimension } from './types';
-import { readSavedRound, SavedRound, writeSavedRound } from './store/round';
+import { mergeForward, readSavedRound, SavedRound, writeSavedRound } from './store/round';
+import { newRunId, publishRun, readSharedRun, runGone } from './store/sharedRun';
 import { Route } from './app/router';
 import { LevelProgress } from './ui/LevelProgress';
 import type { LevelInfo } from './engine/levels';
@@ -235,6 +236,8 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const [newStamps, setNewStamps] = useState<string[]>([]);
   /** UTC day the current round began (set on its first save; restored on resume). */
   const roundStartDay = useRef<string | null>(null);
+  /** Classic, Pinpoint and Review: this round's id, shared with other tabs (Gate 2, R12-3). */
+  const roundRunId = useRef<string | null>(null);
   const [registries, setRegistries] = useState<Partial<Record<GeoScope, GeoRegistryBundle>>>({});
   const [loadError, setLoadError] = useState<Partial<Record<GeoScope, boolean>>>({});
   // Open on the scope of an interrupted round (if any) so the Resume button is right there.
@@ -430,6 +433,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   };
 
   const beginRound = (questions: RoundQuestion[], retry = false): void => {
+    roundRunId.current = retry ? null : newRunId();
     setIsRetryRound(retry);
     setConfirmQuit(false);
     setRoundQuestions(questions);
@@ -600,9 +604,23 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
    * revealed a question), jump to it with the revealed answer shown, so no question is answered twice
    * and no answer seen in one tab can be used in another (Gate 1, F2). Returns true if it moved.
    */
+  /** The shared copy of this round: the Daily's attempt, or (Classic, Pinpoint, Review) the run's. */
+  const sharedRound = (): SavedRound | null =>
+    isRetryRound ? null : isDaily ? loadDailyProgress(selectedScope, dailyDay) : roundRunId.current ? readSharedRun<SavedRound>(roundRunId.current) : null;
+
   const adoptSharedDaily = (): boolean => {
-    if (!isDaily || isRetryRound) return false;
-    if (phase !== 'quiz') {
+    if (isRetryRound) return false;
+    if (!isDaily) {
+      if (phase !== 'quiz' || !roundRunId.current) return false;
+      // Scored in another tab, or pushed out of storage: this copy can't score it (Gate 2, R12-3).
+      if (runGone(roundRunId.current) || sharedRound()?.finished) {
+        setSubmittedResult(null);
+        writeSavedRound(null);
+        roundRunId.current = null;
+        setPhase('intro');
+        return true;
+      }
+    } else if (phase !== 'quiz') {
       // Intro or summary: refresh what this screen offers (Gate 1, N8).
       const done = loadDaily(selectedScope, dailyDay);
       if (done && !dailyRecord) setDailyRecord(done);
@@ -610,7 +628,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       return false;
     }
     // Finished in another tab: show that result (rebuilt by the summary effect from the record).
-    const finished = loadDaily(selectedScope, dailyDay);
+    const finished = isDaily ? loadDaily(selectedScope, dailyDay) : null;
     if (finished) {
       setDailyRecord(finished);
       setDayStreak(loadDayStreak());
@@ -619,7 +637,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       setPhase('intro');
       return true;
     }
-    const stored = loadDailyProgress(selectedScope, dailyDay);
+    const stored = sharedRound();
     if (!stored) return false;
     // A hint seen in another tab on this question applies here too (Gate 1, N6).
     if (stored.index === questionIndex && stored.hintUsed && !hintUsed && !submittedResult) setHintUsed(true);
@@ -646,9 +664,8 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const adoptRef = useRef(adoptSharedDaily);
   adoptRef.current = adoptSharedDaily;
   useEffect(() => {
-    if (!isDaily) return undefined;
     const onStorage = (event: StorageEvent): void => {
-      if (event.key === STORE_KEY) adoptRef.current();
+      if (event.key === STORE_KEY || event.key?.startsWith('geofusion-run:')) adoptRef.current();
     };
     const onVisible = (): void => {
       if (document.visibilityState === 'visible') adoptRef.current();
@@ -659,14 +676,14 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       window.removeEventListener('storage', onStorage);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [isDaily]);
+  }, []);
 
   const submitAnswer = (event?: FormEvent): void => {
     event?.preventDefault();
     // Another tab already answered this question (or went further): show that instead.
     if (adoptSharedDaily()) return;
     // A hint seen in any tab costs here too (Gate 1, N6).
-    const sharedDaily = isDaily && !isRetryRound ? loadDailyProgress(selectedScope, dailyDay) : null;
+    const sharedDaily = sharedRound();
     const hint = hintUsed || Boolean(sharedDaily && sharedDaily.index === questionIndex && sharedDaily.hintUsed);
     if (!activeUnit || !currentDimension || submittedResult || !activeRegistry) {
       return;
@@ -724,7 +741,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     }
 
     // Daily: the shared copy is the source of truth (first answer stands, every hint penalty applied).
-    const shared = isDaily && !isRetryRound ? loadDailyProgress(selectedScope, dailyDay) : null;
+    const shared = sharedRound();
     const mergedResults = [...results, submittedResult].map((result, i) =>
       shared ? (i < shared.results.length ? shared.results[i] : i === shared.index && shared.submitted ? shared.submitted : result) : result,
     );
@@ -759,6 +776,12 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       setDayStreak(loadDayStreak());
       saveDailyProgress(selectedScope, dailyDay, null);
     } else if (!isRetryRound) {
+      // Mark the shared run scored, so no other tab with it can score it again (R12-3).
+      if (!isDaily && roundRunId.current) {
+        const runId = roundRunId.current;
+        const merged = { ...(readSharedRun<SavedRound>(runId) ?? { scope: selectedScope, questions: [], index: 0, results: [], isRetry: false }), finished: true };
+        publishRun({ ...merged, runId, v: Number.MAX_SAFE_INTEGER });
+      }
       // Re-read before saving: another tab may have saved progress since this screen loaded (Gate 1, F8).
       const updatedProgress = applyRoundToProgress(
         loadProgress(selectedScope),
@@ -824,19 +847,37 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       isRetry: isRetryRound,
       submitted: submittedResult,
       hintUsed,
+      runId: isDaily ? undefined : roundRunId.current ?? undefined,
     };
     writeSavedRound(snapshot);
+    // Classic, Pinpoint, Review: merged forward into the run's shared copy, like the Daily (R12-3).
+    if (!isDaily && !isRetryRound && snapshot.runId) {
+      const merged = mergeForward(readSharedRun<SavedRound>(snapshot.runId), snapshot);
+      publishRun({ ...merged, runId: snapshot.runId, v: merged.index * 2 + (merged.submitted ? 1 : 0) });
+    }
     // The Daily's attempt is also kept in localStorage, so no tab can start it afresh (practice excluded).
     if (isDaily && !isRetryRound) saveDailyProgress(selectedScope, dailyDay, snapshot);
   }, [phase, selectedScope, mode, isDaily, dailyDay, isPinpoint, setupKey, roundQuestions, questionIndex, results, isRetryRound, submittedResult, hintUsed]);
 
   /** Resumes this screen's saved round, or `override` (a Daily another tab started since this loaded). */
   const resumeSavedRound = (override?: SavedRound | null): void => {
-    const round = override ?? savedHere;
+    let round = override ?? savedHere;
     if (!round || !activeRegistry) {
       return;
     }
+    // Classic, Pinpoint, Review: resume from the run's newest shared state; a run scored in another tab
+    // (or pushed out of storage) can't be resumed here (Gate 2, R12-3).
+    if (round.runId && round.mode !== 'daily' && !round.isRetry) {
+      const shared = readSharedRun<SavedRound>(round.runId);
+      if (runGone(round.runId) || shared?.finished) {
+        setSavedRound(null);
+        writeSavedRound(null);
+        return;
+      }
+      if (shared) round = { ...mergeForward(shared, round), runId: round.runId };
+    }
     roundStartDay.current = round.startedDay ?? null;
+    const runId = round.runId ?? (round.mode === 'daily' || round.isRetry ? null : newRunId());
     const byId = new Map(activeRegistry.units.map((unit) => [unit.id, unit]));
     const questions = round.questions
       .map((q): RoundQuestion | null => {
@@ -849,6 +890,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       return;
     }
     beginRound(questions, round.isRetry);
+    roundRunId.current = runId; // beginRound gave it a new id: keep the resumed run's
     setQuestionIndex(Math.min(round.index, questions.length - 1));
     setResults(round.results.slice(0, round.index));
     // Come back exactly as it was: an answered question stays answered, a used hint stays used.
@@ -1219,7 +1261,8 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
             </button>
           </div>
 
-          <div className="stats-table-wrap">
+          {/* Focusable, so the scrolling table can be scrolled by keyboard in every browser (Gate 2, R12-4). */}
+          <div className="stats-table-wrap" tabIndex={0} role="region" aria-label="Capitals table">
             <table className="stats-table capitals-table">
               <thead>
                 <tr>
@@ -1283,7 +1326,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
             </button>
           </div>
 
-          <div className="stats-table-wrap">
+          <div className="stats-table-wrap" tabIndex={0} role="region" aria-label="Stats table">
             <table className="stats-table">
               <thead>
                 <tr>

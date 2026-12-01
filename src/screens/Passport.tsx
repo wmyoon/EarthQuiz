@@ -118,9 +118,11 @@ export const Passport = ({ scope, onNavigate }: Props) => {
               ) : (
                 <AlbersPainted fills={fills} />
               )}
+              {stamped.size ? (
               <p className="legend" aria-hidden="true">
                 <span className="legend-swatch" style={{ background: fills.values().next().value ?? token('--color-pin', '#0f5499') }} /> stamped
               </p>
+              ) : null}
             </div>
             <div className="passport-text">
               <h2>How stamps and medals work</h2>

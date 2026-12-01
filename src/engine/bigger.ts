@@ -42,7 +42,14 @@ const shownKey = (unit: GeoUnitRecord): string =>
  * preferred; a carried place that can't go either way (the most populous place on population) starts a
  * fresh pair instead.
  */
-export const nextPair = (pool: GeoUnitRecord[], seed: number, carry?: GeoUnitRecord, used: Set<string> = new Set()): Pair => {
+export const nextPair = (
+  pool: GeoUnitRecord[],
+  seed: number,
+  carry?: GeoUnitRecord,
+  used: Set<string> = new Set(),
+  /** A place left out entirely: the carried place, when its pair started afresh (R12-5). */
+  avoid?: string,
+): Pair => {
   const rng = mulberry32(seed);
   const metric: Metric = rng() < 0.5 ? 'population' : 'area';
   const fair = (a: GeoUnitRecord, b: GeoUnitRecord): boolean => {
@@ -85,9 +92,11 @@ export const nextPair = (pool: GeoUnitRecord[], seed: number, carry?: GeoUnitRec
   const fresh = pool.filter((u) => !used.has(u.id) && u.id !== carry?.id);
   // A carried place with no fair unused opponent starts a fresh pair: bringing a used place back made
   // "the returning place wins" a rule (it usually did, late in long chains; Gate 2, R11-2).
-  const pair = pick(fresh) ?? (carry ? null : pick(pool));
+  // Without a carry, once every place is used, any place may come back except the one that just won:
+  // it won ~61% when it did (Gate 2, R12-5).
+  const pair = pick(fresh.filter((u) => u.id !== avoid)) ?? (carry ? null : pick(pool.filter((u) => u.id !== avoid)));
   if (pair) return pair;
-  if (carry) return nextPair(pool, seed + 1, undefined, used);
+  if (carry) return nextPair(pool, seed + 1, undefined, used, carry.id);
   throw new Error('No playable pair');
 };
 
