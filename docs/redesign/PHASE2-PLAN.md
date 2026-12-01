@@ -24,3 +24,11 @@ Phase 1 (Daily, Classic, Pinpoint, Learn; Gate 1 passed) is merged and live. Pha
 - **2f:** a province whose one-character abbreviation can't be sourced is left out of the abbreviation round.
 - **Sprint (2e):** personal best per region (leaderboards are Phase 4).
 - Work through the PRs without stopping between them.
+
+## 2f sourcing result (1 Dec 2026)
+
+23 of 34 divisions have a one-character 简称 printed on an official government page (list and URLs in
+`src/data/china-abbreviations.ts`). Left out, per the decision above: 山西, 内蒙古, 辽宁, 上海, 广东, 重庆,
+甘肃, 新疆, 香港, 澳门, 台湾. These are still asked in Characters, for their map position only. Most were
+left out because their official pages refused automated reading or printed no short name. Each can be
+added with a source later.

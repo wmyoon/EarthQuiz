@@ -328,6 +328,19 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
         </section>
       ) : null}
 
+      {scope === 'china' ? (
+        <section className="card play-card" aria-labelledby="characters-heading">
+          <p className="eyebrow">Characters · 简称</p>
+          <h2 id="characters-heading">Read the name, find the place</h2>
+          <p className="meta">Find each division from its Chinese name, then pick its one-character short name.</p>
+          <div className="play-actions">
+            <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'characters', scope: 'china', start: 'new' })}>
+              Play Characters
+            </button>
+          </div>
+        </section>
+      ) : null}
+
       <section className="card play-card" aria-labelledby="sprint-heading">
         <p className="eyebrow">Sprint · timed</p>
         <h2 id="sprint-heading">Find them all, fast</h2>
