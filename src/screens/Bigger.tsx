@@ -243,6 +243,14 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
           <>
             <p className="eyebrow">Pair {chain + 1}</p>
             <h2>{QUESTION[pair.metric]}</h2>
+            {/* Always mounted, so the result is announced reliably when it appears. */}
+            <p className="sr-only" role="status">
+              {choice
+                ? isRight(pair, choice)
+                  ? `Right: chain of ${chain}. ${name(pair.a)} ${format(pair.a, pair.metric)}, ${name(pair.b)} ${format(pair.b, pair.metric)}.`
+                  : `Not this time: ${name(winner(pair))} is ${pair.metric === 'population' ? 'more populous' : 'larger'}. ${name(pair.a)} ${format(pair.a, pair.metric)}, ${name(pair.b)} ${format(pair.b, pair.metric)}.`
+                : ''}
+            </p>
             <div className="pair" role="group" aria-label={QUESTION[pair.metric]}>
               {[pair.a, pair.b].map((unit, index) => {
                 const right = choice ? winner(pair).id === unit.id : false;
@@ -279,7 +287,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
               })}
             </div>
             {choice ? (
-              <section className={`feedback ${isRight(pair, choice) ? 'great' : 'miss'}`} aria-live="polite">
+              <section className={`feedback ${isRight(pair, choice) ? 'great' : 'miss'}`}>
                 <p>
                   <strong>{isRight(pair, choice) ? `Right: chain of ${chain}.` : `Not this time: ${name(winner(pair))} is ${pair.metric === 'population' ? 'more populous' : 'larger'}.`}</strong>{' '}
                   Outlines now at true relative scale.

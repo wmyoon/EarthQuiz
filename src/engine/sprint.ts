@@ -12,11 +12,15 @@ export const MIN_SPRINT = 5;
 /** Places in a sprint: no micro-states for the World (they can't be clicked fairly at region scale). */
 export const sprintTier = (scope: GeoScope): 'medium' | 'hard' => (scope === 'world' ? 'medium' : 'hard');
 
+/** Smallest place in a sprint: anything under 1,000 km² (Macau, micro-states) is a speck at region scale. */
+export const MIN_SPRINT_AREA_KM2 = 1_000;
+const sprintUnits = (units: GeoUnitRecord[]): GeoUnitRecord[] => units.filter((u) => u.areaKm2.value >= MIN_SPRINT_AREA_KM2);
+
 export const sprintRegions = (scope: GeoScope, units: GeoUnitRecord[]): RegionOption[] =>
-  regionOptions(scope, units, sprintTier(scope)).map((r) => ({ ...r, playable: r.count >= MIN_SPRINT }));
+  regionOptions(scope, sprintUnits(units), sprintTier(scope)).map((r) => ({ ...r, playable: r.count >= MIN_SPRINT }));
 
 export const sprintPool = (scope: GeoScope, units: GeoUnitRecord[], region: string): GeoUnitRecord[] =>
-  pinpointPool(scope, units, sprintTier(scope), region);
+  pinpointPool(scope, sprintUnits(units), sprintTier(scope), region);
 
 export const sprintOrder = (pool: GeoUnitRecord[], seed: number): string[] => shuffled(pool.map((u) => u.id), mulberry32(seed));
 

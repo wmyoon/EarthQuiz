@@ -47,6 +47,8 @@ type Props = { scope: GeoScope; autoStart?: 'new' | 'resume'; onNavigate: (route
 
 export const HotCold = ({ scope, autoStart, onNavigate }: Props) => {
   const [registry, setRegistry] = useState<GeoRegistryBundle | null>(null);
+  // Never wider than a phone screen less the page and card padding (Gate 2, R1-4).
+  const size = typeof window === 'undefined' ? SIZE : Math.max(220, Math.min(SIZE, window.innerWidth - 80));
   const [shapes, setShapes] = useState<GlobeShapes | null>(null);
   const [failed, setFailed] = useState(false);
   const [round, setRound] = useState<Saved | null>(null);
@@ -160,7 +162,7 @@ export const HotCold = ({ scope, autoStart, onNavigate }: Props) => {
     if (!round || done || !registry || !shapes) return;
     const place = findPlace(text, registry.units);
     if (!place) {
-      setError(text.trim() ? `“${text.trim()}” isn’t a ${scope === 'world' ? 'country' : 'province-level division'} in this quiz.` : 'Type a name first.');
+      setError(text.trim() ? `“${text.trim()}” isn’t one of the places in this quiz.` : 'Type a name first.');
       return;
     }
     if (round.guesses.includes(place.id)) {
@@ -249,11 +251,11 @@ export const HotCold = ({ scope, autoStart, onNavigate }: Props) => {
             <div className="hotcold-surface">
               {scope === 'world' ? (
                 use3d && focus !== undefined ? (
-                  <Suspense fallback={<MiniGlobe scope="world" centre={focus ?? { lat: 20, lng: 10 }} size={SIZE} fills={fills} targetId={done ? round.targetId : undefined} />}>
-                    <HotColdGlobe3D shapes={shapes} fills={fills} focus={focus} targetId={done ? round.targetId : undefined} size={SIZE} />
+                  <Suspense fallback={<MiniGlobe scope="world" centre={focus ?? { lat: 20, lng: 10 }} size={size} fills={fills} targetId={done ? round.targetId : undefined} />}>
+                    <HotColdGlobe3D shapes={shapes} fills={fills} focus={focus} targetId={done ? round.targetId : undefined} size={size} />
                   </Suspense>
                 ) : (
-                  <MiniGlobe scope="world" centre={focus ?? { lat: 20, lng: 10 }} size={SIZE} fills={fills} targetId={done ? round.targetId : undefined} />
+                  <MiniGlobe scope="world" centre={focus ?? { lat: 20, lng: 10 }} size={size} fills={fills} targetId={done ? round.targetId : undefined} />
                 )
               ) : (
                 <AlbersPainted fills={fills} targetId={done ? round.targetId : undefined} />

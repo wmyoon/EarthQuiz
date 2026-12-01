@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Route } from '../app/router';
 import { WorldMapPicker } from '../components/WorldMapPicker';
+import { describePosition } from '../surfaces/describe';
 import {
   abbreviationFor,
   buildCharacterRound,
@@ -307,6 +308,11 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
                 else clickMap(point);
               }}
               onSubmitRequest={() => clickMap(pin)}
+              pinDescription={
+                pin && !mapDone(item)
+                  ? `Pin at ${describePosition(pin, registry.units, (registry.contextLand ?? []).map((c) => c.geometry))}. Press Enter to answer.`
+                  : undefined
+              }
               highlightUnitId={mapDone(item) ? item.unitId : undefined}
               revealTarget={mapDone(item)}
               interactive={!mapDone(item)}

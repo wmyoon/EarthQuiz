@@ -21,6 +21,8 @@ type Props = { scope: GeoScope; onNavigate: (route: Route) => void };
 
 export const Passport = ({ scope, onNavigate }: Props) => {
   const [registry, setRegistry] = useState<GeoRegistryBundle | null>(null);
+  // Never wider than a phone screen less the page and card padding (Gate 2, R1-4).
+  const size = typeof window === 'undefined' ? SIZE : Math.max(220, Math.min(SIZE, window.innerWidth - 80));
   const [shapes, setShapes] = useState<GlobeShapes | null>(null);
   const [failed, setFailed] = useState(false);
   const [passport, setPassport] = useState(() => loadPassport());
@@ -107,11 +109,11 @@ export const Passport = ({ scope, onNavigate }: Props) => {
             <div className="passport-surface">
               {scope === 'world' ? (
                 use3d && shapes ? (
-                  <Suspense fallback={<MiniGlobe scope="world" centre={centre} size={SIZE} fills={fills} />}>
-                    <PaintedGlobe3D shapes={shapes} fills={fills} focus={centre} size={SIZE} />
+                  <Suspense fallback={<MiniGlobe scope="world" centre={centre} size={size} fills={fills} />}>
+                    <PaintedGlobe3D shapes={shapes} fills={fills} focus={centre} size={size} />
                   </Suspense>
                 ) : (
-                  <MiniGlobe scope="world" centre={centre} size={SIZE} fills={fills} />
+                  <MiniGlobe scope="world" centre={centre} size={size} fills={fills} />
                 )
               ) : (
                 <AlbersPainted fills={fills} />
@@ -131,7 +133,7 @@ export const Passport = ({ scope, onNavigate }: Props) => {
               </p>
               {stamped.size === 0 ? (
                 <p className="meta">
-                  No stamps yet. Play Classic, the Daily, Pinpoint or Review on different days to earn them.
+                  No stamps yet. Play Classic, the Daily, Pinpoint, Review, Silhouette or Hot &amp; Cold on different days to earn them.
                 </p>
               ) : null}
             </div>
@@ -159,7 +161,7 @@ export const Passport = ({ scope, onNavigate }: Props) => {
                   </div>
                   <p className="meta">
                     {s.stamps} / {s.places} {word} stamped
-                    {s.average !== null ? ` · last ${s.answers} answers average ${formatNumber(Math.round(s.average))}` : ''}
+                    {s.average !== null ? ` · ${s.answers === 1 ? 'last answer' : `last ${s.answers} answers`} average ${formatNumber(Math.round(s.average))}` : ''}
                   </p>
                   {ids.length ? <p className="passport-stamps">{ids.map(nameOf).sort().join(', ')}</p> : null}
                 </li>

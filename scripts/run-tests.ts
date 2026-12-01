@@ -26,6 +26,7 @@ import { bearingDeg, evaluateSilhouetteGuess, findPlace, silhouetteScore } from 
 import { biggerPool, MIN_RATIO, metricValue, nextPair, winner } from '../src/engine/bigger.ts';
 import { borderDistanceKm, hotColdScore, warmth, warmthColour, warmthWord } from '../src/engine/hotcold.ts';
 import { applyRoundToPassport, earnsStamp, medalFor, regionStandings, sanitizePassport, stampedIds } from '../src/engine/passport.ts';
+import { duePlaceCount } from '../src/engine/srs.ts';
 import { buildCharacterRound, charScore, isRightChoice, mapScore } from '../src/engine/characters.ts';
 import { CHINA_ABBREVIATIONS } from '../src/data/china-abbreviations.ts';
 import { formatTime, sprintOrder, sprintPool, sprintRegions, sprintTime } from '../src/engine/sprint.ts';
@@ -968,7 +969,8 @@ const tests: TestCase[] = [
       const europe = sprintPool('world', realWorld.units, 'europe').map((u) => u.id);
       assert(!europe.includes('MCO') && !europe.includes('SMR') && europe.includes('FRA'), 'no micro-states');
       const order = sprintOrder(sprintPool('china', realChina.units, 'all'), 7);
-      assertEqual(new Set(order).size, 34, 'every China division once');
+      assertEqual(new Set(order).size, 33, 'every China division once, except Macau');
+      assert(!sprintPool('china', realChina.units, 'all').some((u) => u.id === 'CN-MO'), 'no Macau');
     },
   },
   {
@@ -1049,6 +1051,15 @@ const tests: TestCase[] = [
       // Import keeps good records and drops junk.
       const clean = sanitizePassport({ 'world:FRA': p['world:FRA'], bad: 1, 'world:X': { recent: [[1, 9999]], strong: { location: ['nope'] } } });
       assert(clean['world:FRA'].stamped === '2026-12-02' && clean['world:X'].recent.length === 0 && !('bad' in clean), 'sanitised');
+    },
+  },
+  {
+    name: 'Gate 2 R1-5: Review counts places, not cards',
+    run: () => {
+      const past = new Date('2026-01-01T00:00:00Z').toISOString();
+      const card = { due: past, stability: 1, difficulty: 5, elapsed_days: 0, scheduled_days: 0, reps: 1, lapses: 0, state: 2, last_review: past } as never;
+      const cards = { 'world:FRA:capital': card, 'world:FRA:outline': card, 'world:FRA:area': card, 'world:DEU:capital': card };
+      assertEqual(duePlaceCount(cards, 'world', new Date('2026-12-01T00:00:00Z')), 2, 'two places');
     },
   },
 ];

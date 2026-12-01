@@ -10,7 +10,7 @@ import { dailyLabel } from '../engine/share';
 import { lightUnitsFromFacts } from '../lib/registry';
 import { formatNumber, shortEnglishName } from '../lib/strings';
 import { loadCards, loadDaily, loadDailyProgress, loadDayStreak, loadFreezes, loadLevel, loadPassport, loadProgress, pendingYesterdayDaily } from '../store/progress';
-import { dueItems, nextDue, REVIEW_SIZE } from '../engine/srs';
+import { duePlaceCount, nextDue, REVIEW_SIZE } from '../engine/srs';
 import { LevelProgress } from '../ui/LevelProgress';
 import { readSavedRound } from '../store/round';
 import { GeoScope } from '../types';
@@ -81,7 +81,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const review = useMemo(() => {
     const cards = loadCards();
-    return { due: dueItems(cards, scope).length, next: nextDue(cards, scope), any: Object.keys(cards).some((k) => k.startsWith(`${scope}:`)) };
+    return { due: duePlaceCount(cards, scope), next: nextDue(cards, scope), any: Object.keys(cards).some((k) => k.startsWith(`${scope}:`)) };
   }, [scope, tick]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const yesterdayPending = useMemo(() => pendingYesterdayDaily(scope, today) ?? pendingYesterdayDaily(null, today), [scope, today, tick]);
@@ -335,7 +335,8 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
         <section className="card play-card" aria-labelledby="characters-heading">
           <p className="eyebrow">Characters · 简称</p>
           <h2 id="characters-heading">Read the name, find the place</h2>
-          <p className="meta">Find each division from its Chinese name, then pick its one-character short name.</p>
+          <p className="meta">Find each division from its Chinese name, then pick its short name (简称).</p>
+          <p className="meta scoring">Scoring: 2,500 for the map on the first try (1,250 on the second), 2,500 for the short name.</p>
           <div className="play-actions">
             <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'characters', scope: 'china', start: 'new' })}>
               Play Characters
@@ -359,6 +360,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
         <p className="eyebrow">Hot &amp; Cold · {scope === 'world' ? 'on the globe' : 'on the map'}</p>
         <h2 id="hotcold-heading">Find the mystery {unitWord}</h2>
         <p className="meta">Every guess is painted from cold to hot by how close it is. Unlimited guesses.</p>
+        <p className="meta scoring">Scoring: 5,000 for a first-guess find, 150 less for each extra guess, never below 500.</p>
         <div className="play-actions">
           <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'hotcold', scope, start: 'new' })}>
             Play Hot &amp; Cold
@@ -370,6 +372,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
         <p className="eyebrow">Bigger or Smaller · quick play</p>
         <h2 id="bigger-heading">Which is bigger?</h2>
         <p className="meta">Two places: more people, or more area? Keep the chain going as long as you can.</p>
+        <p className="meta scoring">Scoring: 1,000 for each right answer in a row; one wrong answer ends the chain.</p>
         <div className="play-actions">
           <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'bigger', scope, start: 'new' })}>
             Play Bigger or Smaller
@@ -381,6 +384,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
         <p className="eyebrow">Silhouette · six guesses</p>
         <h2 id="silhouette-heading">Name the shape</h2>
         <p className="meta">Five mystery outlines. Wrong guesses show the distance, direction and how close you are.</p>
+        <p className="meta scoring">Scoring: 5,000 for a first-guess answer, 800 less for each extra guess; six guesses each.</p>
         <div className="play-actions">
           <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'silhouette', scope, start: 'new' })}>
             Play Silhouette

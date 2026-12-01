@@ -98,6 +98,10 @@ export const nextDue = (cards: Record<string, StoredCard>, scope: GeoScope): Dat
 
 export const REVIEW_SIZE = 10;
 
+/** Places with at least one card due (a Review asks each place once, whatever its due cards). */
+export const duePlaceCount = (cards: Record<string, StoredCard>, scope: GeoScope, now = new Date()): number =>
+  new Set(dueItems(cards, scope, now).map((d) => d.unitId)).size;
+
 /**
  * A Review session: up to 10 due items, most overdue first, one per place (the place's most overdue
  * question type), skipping places or types that no longer exist in the data.

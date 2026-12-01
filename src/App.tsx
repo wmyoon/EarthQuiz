@@ -20,7 +20,7 @@ import { buildRoundQuestions, RoundQuestion, shuffled } from './engine/picker';
 import { buildDailyQuestions, dailyNumber, msUntilNextDaily, utcDay } from './engine/daily';
 import { dailyLabel, shareText } from './engine/share';
 import { buildPinpointRound, regionOptions, Tier, TIER_LABEL, TIER_RULE, TIERS } from './engine/pinpoint';
-import { buildReviewQuestions, dueItems, nextDue, REVIEW_SIZE, unitSrsWeight } from './engine/srs';
+import { buildReviewQuestions, duePlaceCount, nextDue, REVIEW_SIZE, unitSrsWeight } from './engine/srs';
 import { BAND_GLYPH, ROUND_MAX, ScoreBand, scoreBand, scopeDiagonalKm, STRONG_SCORE } from './engine/scoring';
 import { loadRegistry } from './lib/registry';
 import {
@@ -1424,7 +1424,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
           {phase === 'intro' && isReview ? (
             (() => {
               const cards = loadCards();
-              const due = dueItems(cards, selectedScope).length;
+              const due = duePlaceCount(cards, selectedScope);
               const upcoming = nextDue(cards, selectedScope);
               return (
                 <>
@@ -1874,9 +1874,9 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                     Play a Classic round
                   </button>
                 ) : isReview ? (
-                  dueItems(loadCards(), selectedScope).length ? (
+                  duePlaceCount(loadCards(), selectedScope) ? (
                     <button type="button" className="button primary" onClick={startRound}>
-                      Review more ({Math.min(dueItems(loadCards(), selectedScope).length, REVIEW_SIZE)})
+                      Review more ({Math.min(duePlaceCount(loadCards(), selectedScope), REVIEW_SIZE)})
                     </button>
                   ) : (
                     <button type="button" className="button primary" onClick={() => onNavigate({ name: 'classic', scope: selectedScope, start: 'new' })}>

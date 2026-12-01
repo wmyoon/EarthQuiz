@@ -352,7 +352,7 @@ test.describe('silhouette', () => {
     await page.waitForTimeout(400);
     await page.getByLabel('Your guess').fill('Atlantis');
     await page.keyboard.press('Enter');
-    await expect(page.locator('#silhouette-error')).toContainText('isn’t a country in this quiz');
+    await expect(page.locator('#silhouette-error')).toContainText('isn’t one of the places in this quiz');
     await expect(page.locator('.guess-table')).toHaveCount(0);
 
     // Two real guesses: unless one is right, each row shows km, a direction and a proximity.
@@ -532,6 +532,60 @@ test.describe('passport', () => {
     await expect(page.getByRole('heading', { name: 'China Passport' })).toBeVisible();
     await expect(page.getByText('No stamps yet.')).toBeVisible();
     await expectNoAxeViolations(page, 'passport china');
+  });
+});
+
+test.describe('gate 2 fixes', () => {
+  test('R1-1: a wrong Silhouette guess announces its clue', async ({ page }) => {
+    await page.goto('/#/silhouette/world/play');
+    await expect(page.getByRole('heading', { name: /Which country is this/ })).toBeVisible();
+    const status = page.locator('main [role="status"]').filter({ hasText: /./ });
+    for (const name of ['Brazil', 'Japan']) {
+      if (await page.locator('.guess-form').count() === 0) break;
+      await page.waitForTimeout(300);
+      await page.getByLabel('Your guess').fill(name);
+      await page.keyboard.press('Enter');
+    }
+    await expect(status.first()).toContainText(/(km away, to the .*% proximity|right\. Solved)/);
+  });
+
+  test('R1-2: the Sprint map fits the screen and the target bar stays in view', async ({ page }, info) => {
+    test.skip(info.project.name === 'phone', 'desktop layout check');
+    await page.goto('/#/sprint/china/east');
+    await page.getByRole('button', { name: 'Start the clock' }).click();
+    await expect(page.locator('.sprint-target')).toBeFocused();
+    const viewport = page.viewportSize()!;
+    const map = (await page.locator('.world-map').first().boundingBox())!;
+    expect(map.height).toBeLessThanOrEqual(viewport.height);
+    await page.mouse.wheel(0, 600);
+    const bar = (await page.locator('.sprint-target').boundingBox())!;
+    expect(bar.y).toBeGreaterThanOrEqual(-1);
+    expect(bar.y).toBeLessThan(viewport.height);
+  });
+
+  test('R1-3: Home cards state each new mode’s scoring', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByText('never below 500')).toBeVisible();
+    await expect(page.getByText('800 less for each extra guess')).toBeVisible();
+    await expect(page.getByText('1,000 for each right answer in a row')).toBeVisible();
+    await page.goto('/#/china');
+    await expect(page.getByText('2,500 for the short name')).toBeVisible();
+  });
+
+  test('R1-4: Hot & Cold on a phone never scrolls sideways', async ({ page }, info) => {
+    test.skip(info.project.name !== 'phone', 'phone only');
+    await page.goto('/#/hotcold/world/play');
+    await page.getByLabel(/Your guess/).fill('Brazil');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(500);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+
+  test('R1-7: an unknown Sprint region falls back to the whole scope', async ({ page }) => {
+    await page.goto('/#/sprint/world/zzz');
+    await expect(page).toHaveURL(/#\/sprint\/world\/all$/);
+    await expect(page.getByRole('button', { name: 'Start the clock' })).toBeEnabled();
   });
 });
 

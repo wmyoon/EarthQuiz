@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Route } from '../app/router';
 import { WorldMapPicker } from '../components/WorldMapPicker';
+import { describePosition } from '../surfaces/describe';
 import { unitAtPoint } from '../engine/questions';
 import { formatTime, MISS_PENALTY_MS, sprintOrder, sprintPool, sprintRegions, sprintTime } from '../engine/sprint';
 import type { LevelInfo } from '../engine/levels';
@@ -28,6 +29,7 @@ export const Sprint = ({ scope, region, autoStart, onNavigate }: Props) => {
   const bestKey = `sprint:${scope}:${region}`;
   const [best, setBest] = useState<{ best: number | null; isNew: boolean }>(() => ({ best: loadBest(bestKey), isNew: false }));
   const headingRef = useRef<HTMLHeadingElement | null>(null);
+  const targetRef = useRef<HTMLParagraphElement | null>(null);
   const lastAnswer = useRef(0);
 
   useEffect(() => {
@@ -80,6 +82,14 @@ export const Sprint = ({ scope, region, autoStart, onNavigate }: Props) => {
   useEffect(() => {
     if (run?.finishedMs !== null && run) headingRef.current?.focus();
   }, [run?.finishedMs]);
+  // Starting moves focus (and the view) to the "Find" bar, which is read out with the first target.
+  const startedAt = run?.startedAt;
+  useEffect(() => {
+    if (startedAt !== undefined) {
+      targetRef.current?.focus({ preventScroll: true });
+      targetRef.current?.scrollIntoView({ block: 'start' });
+    }
+  }, [startedAt]);
 
   const target = run && run.finishedMs === null ? byId.get(run.order[run.index]) ?? null : null;
 
@@ -116,6 +126,10 @@ export const Sprint = ({ scope, region, autoStart, onNavigate }: Props) => {
 
   const elapsed = run ? (run.finishedMs ?? sprintTime(now - run.startedAt, run.misses)) : 0;
   const regionLabel = regions.find((r) => r.id === region)?.label ?? region;
+  // An unknown region in the URL (typo, old link) falls back to the whole scope.
+  useEffect(() => {
+    if (regions.length && !regions.some((r) => r.id === region)) onNavigate({ name: 'sprint', scope, region: 'all' });
+  }, [regions, region, scope, onNavigate]);
 
   return (
     <main className="app-shell">
@@ -139,7 +153,7 @@ export const Sprint = ({ scope, region, autoStart, onNavigate }: Props) => {
             </div>
             <div>
               <dt>Time</dt>
-              <dd className="sprint-clock">{formatTime(elapsed)}</dd>
+              <dd className="sprint-clock-head">{formatTime(elapsed)}</dd>
             </div>
           </dl>
         ) : null}
@@ -157,7 +171,7 @@ export const Sprint = ({ scope, region, autoStart, onNavigate }: Props) => {
             <p>
               Each place in the region is named in turn: click it on the map (or move the pin with the arrow keys and press
               Enter). A wrong place adds {MISS_PENALTY_MS / 1000} seconds. Your time is the clock plus penalties.
-              {scope === 'world' ? ' Micro-states are left out: they can’t be clicked fairly at this scale.' : ''}
+              {scope === 'world' ? ' Micro-states are left out: they can’t be clicked fairly at this scale.' : ' Macau is left out: it can’t be clicked fairly at this scale.'}
             </p>
             <label className="setup-group">
               <span className="setup-label">Region</span>
@@ -202,7 +216,8 @@ export const Sprint = ({ scope, region, autoStart, onNavigate }: Props) => {
           </>
         ) : target ? (
           <>
-            <p className="sprint-target" aria-live="polite">
+            {/* Sticky, so the target and the clock stay in view while the map scrolls. */}
+            <p className="sprint-target" ref={targetRef} tabIndex={-1}>
               Find: <strong>{label(target)}</strong>
               {target.nameLocal ? (
                 <span lang="zh-Hans" className="cjk">
@@ -210,6 +225,9 @@ export const Sprint = ({ scope, region, autoStart, onNavigate }: Props) => {
                   {shortChineseName(target.nameLocal)}
                 </span>
               ) : null}
+              <span className="sprint-clock" aria-hidden="true">
+                {formatTime(elapsed)}
+              </span>
             </p>
             <p className="sr-only" role="status">
               {note}
@@ -227,6 +245,7 @@ export const Sprint = ({ scope, region, autoStart, onNavigate }: Props) => {
               ariaLabel={`Map of ${regionLabel}. Click the named place, or move the pin with the arrow keys and press Enter.`}
               helpText="Click the named place. Zoom with +/−, pinch or Ctrl+scroll."
               onSubmitRequest={() => answer(pin)}
+              pinDescription={pin ? `Pin at ${describePosition(pin, pool, background)}. Press Enter to answer.` : undefined}
             />
             <p className="sprint-note" aria-hidden="true">
               {note}

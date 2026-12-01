@@ -136,7 +136,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
     if (!round || !item || !target || finishedItem || !registry) return;
     const place = findPlace(text, registry.units);
     if (!place) {
-      setError(text.trim() ? `“${text.trim()}” isn’t a ${unitWord(scope)} in this quiz. Pick one from the list.` : 'Type a name first.');
+      setError(text.trim() ? `“${text.trim()}” isn’t one of the places in this quiz. Pick one from the list.` : 'Type a name first.');
       return;
     }
     if (item.guesses.includes(place.id)) {
@@ -292,6 +292,16 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
             <h2>Which {unitWord(scope)} is this?</h2>
             <OutlinePreview geometry={target.outlineGeometry ?? target.geometry} label={`Outline of the mystery ${unitWord(scope)}`} />
 
+            {/* Always mounted, so each clue (or the result) is announced as it changes. */}
+            <p className="sr-only" role="status">
+              {(() => {
+                const last = feedback[feedback.length - 1];
+                if (!last) return finishedItem ? `It was ${label(target)}.` : '';
+                if (last.correct) return `${label(last.unit)}: right. Solved in ${item.guesses.length} ${item.guesses.length === 1 ? 'guess' : 'guesses'}, ${formatNumber(itemScore(item))} points.`;
+                const clue = `${label(last.unit)}: ${formatNumber(Math.round(last.distanceKm))} km away, to the ${last.direction}, ${last.proximity}% proximity.`;
+                return finishedItem ? `${clue} It was ${label(target)}.` : `${clue} Guess ${item.guesses.length + 1} of ${MAX_GUESSES}.`;
+              })()}
+            </p>
             {feedback.length ? (
               <table className="guess-table">
                 <caption className="sr-only">Your guesses so far</caption>
@@ -326,7 +336,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
             ) : null}
 
             {finishedItem ? (
-              <section className={`feedback ${solved ? scoreBand(itemScore(item)) : 'miss'}`} aria-live="polite">
+              <section className={`feedback ${solved ? scoreBand(itemScore(item)) : 'miss'}`}>
                 <p>
                   <strong>
                     {solved
