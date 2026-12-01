@@ -25,6 +25,8 @@ import { loadCards, recordCards, recordReviewSession } from '../src/store/progre
 import { bearingDeg, evaluateSilhouetteGuess, findPlace, silhouetteScore } from '../src/engine/silhouette.ts';
 import { biggerPool, MIN_RATIO, metricValue, nextPair, winner } from '../src/engine/bigger.ts';
 import { borderDistanceKm, hotColdScore, warmth, warmthColour, warmthWord } from '../src/engine/hotcold.ts';
+import { buildCharacterRound, charScore, isRightChoice, mapScore } from '../src/engine/characters.ts';
+import { CHINA_ABBREVIATIONS } from '../src/data/china-abbreviations.ts';
 import { formatTime, sprintOrder, sprintPool, sprintRegions, sprintTime } from '../src/engine/sprint.ts';
 
 /** In-memory localStorage, so the real store code runs under Node. */
@@ -966,6 +968,43 @@ const tests: TestCase[] = [
       assert(!europe.includes('MCO') && !europe.includes('SMR') && europe.includes('FRA'), 'no micro-states');
       const order = sprintOrder(sprintPool('china', realChina.units, 'all'), 7);
       assertEqual(new Set(order).size, 34, 'every China division once');
+    },
+  },
+  {
+    name: 'Characters: sourced 简称 only, one right button; map-only places score out of 5,000',
+    run: () => {
+      const ids = new Set(realChina.units.map((u) => u.id));
+      for (const [id, a] of Object.entries(CHINA_ABBREVIATIONS)) {
+        assert(ids.has(id), `${id} is a China unit`);
+        assert([...a.char].length === 1 && (a.also ?? []).every((c) => [...c].length === 1), `${id} one character`);
+        assert(/^https?:\/\//.test(a.source) && a.quote.includes(a.char), `${id} sourced and quoted`);
+      }
+      const chars = Object.values(CHINA_ABBREVIATIONS).map((a) => a.char);
+      assertEqual(new Set(chars).size, chars.length, 'main short names unique');
+      for (let seed = 1; seed <= 25; seed += 1) {
+        const round = buildCharacterRound(realChina.units, seed);
+        assertEqual(round.length, 10, 'ten questions');
+        assertEqual(new Set(round.map((q) => q.unitId)).size, 10, 'distinct places');
+        assert(round.filter((q) => q.choices).length >= 7, 'mostly 简称 questions');
+        for (const q of round) {
+          if (!q.choices) {
+            assert(!CHINA_ABBREVIATIONS[q.unitId] && q.accepted.length === 0, 'map-only only without a sourced 简称');
+            continue;
+          }
+          assertEqual(q.choices.length, 4, 'four choices');
+          assert(q.choices.every((c) => [...c].length === 1), 'only one-character choices');
+          assertEqual(q.choices.filter((c) => isRightChoice(q, c)).length, 1, 'exactly one right');
+        }
+      }
+      const mapOnly = { choices: null };
+      const withChar = { choices: ['黔', '京', '津', '冀'] };
+      assertEqual(mapScore(mapOnly, 1, true), 5000, 'no 简称: map is everything');
+      assertEqual(mapScore(mapOnly, 2, true), 2500, 'no 简称: second try half');
+      assertEqual(mapScore(withChar, 1, true) + charScore(true), 5000, 'both steps');
+      assertEqual(mapScore(withChar, 2, true), 1250, 'second try half');
+      assertEqual(mapScore(withChar, 2, false), 0, 'missed');
+      const yn = { accepted: ['云', '滇'] };
+      assert(isRightChoice(yn, '滇') && isRightChoice(yn, '云') && !isRightChoice(yn, '黔'), 'alternates');
     },
   },
 ];

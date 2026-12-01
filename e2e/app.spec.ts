@@ -10,6 +10,7 @@ const SIL_SHOTS = 'docs/screenshots/phase2-2b';
 const BIG_SHOTS = 'docs/screenshots/phase2-2c';
 const HC_SHOTS = 'docs/screenshots/phase2-2d';
 const SPRINT_SHOTS = 'docs/screenshots/phase2-2e';
+const CHAR_SHOTS = 'docs/screenshots/phase2-2f';
 const DIMENSIONS = /^(Outline|Location|Capital|Population|Area|Chinese Name)$/;
 
 /** Fails on any WCAG 2.2 A/AA rule violation. */
@@ -461,6 +462,36 @@ test.describe('sprint', () => {
     await page.screenshot({ path: `${SPRINT_SHOTS}/${info.project.name}-sprint.png`, fullPage: true });
     await page.getByRole('button', { name: 'Stop' }).click();
     await expect(page.getByRole('button', { name: 'Start the clock' })).toBeVisible();
+  });
+});
+
+test.describe('characters', () => {
+  test('China Home → Characters: two misses reveal the place, pick a 简称, finish ten', async ({ page }, info) => {
+    await page.goto('/#/china');
+    await page.getByRole('button', { name: 'Play Characters' }).click();
+    await expect(page).toHaveURL(/#\/characters$/);
+    await expect(page.locator('.characters-name')).toBeVisible();
+    await expectNoAxeViolations(page, 'characters map step');
+    const map = page.locator('.world-map').first();
+    for (let q = 0; q < 10; q += 1) {
+      const box = (await map.boundingBox())!;
+      for (let t = 0; t < 2; t += 1) {
+        await page.waitForTimeout(300); // past the double-click guard
+        await page.mouse.click(box.x + 6, box.y + 6);
+      }
+      await expect(page.locator('.characters-feedback')).toContainText('The answer was');
+      const choices = page.locator('.char-choice');
+      if (await choices.count()) {
+        if (q === 0) await expectNoAxeViolations(page, 'characters 简称 step');
+        await choices.first().click();
+      }
+      if (q === 0) await page.screenshot({ path: `${CHAR_SHOTS}/${info.project.name}-characters-answer.png`, fullPage: true });
+      await page.getByRole('button', { name: q < 9 ? 'Next' : 'See results' }).click();
+    }
+    await expect(page.getByText('Characters complete')).toBeVisible();
+    await expect(page.locator('.characters-summary li')).toHaveCount(10);
+    await expectNoAxeViolations(page, 'characters summary');
+    await page.screenshot({ path: `${CHAR_SHOTS}/${info.project.name}-characters-summary.png`, fullPage: true });
   });
 });
 
