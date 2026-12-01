@@ -56,6 +56,7 @@ import { placeFacts } from '../src/engine/facts.ts';
 import { rewindForD3 } from '../src/surfaces/winding.ts';
 import { chooseSurface } from '../src/surfaces/capability.ts';
 import { describePosition } from '../src/surfaces/describe.ts';
+import { unitAtPoint, unitNearPoint } from '../src/engine/questions.ts';
 import { sizeComparison } from '../src/engine/facts.ts';
 import { haversineDistanceKm } from '../src/lib/geo.ts';
 // @ts-expect-error d3-geo ships without types here; it is the library three-globe triangulates with
@@ -924,15 +925,18 @@ const tests: TestCase[] = [
       for (const registry of [realWorld, realChina]) {
         const pool = biggerPool(registry.scope, registry.units);
         let carry: (typeof pool)[number] | undefined;
+        let kept = 0;
         for (let i = 0; i < 300; i += 1) {
           const pair = nextPair(pool, 1000 + i, carry);
           const va = metricValue(pair.a, pair.metric);
           const vb = metricValue(pair.b, pair.metric);
           assert(pair.a.id !== pair.b.id, 'two different places');
           assert(Math.max(va, vb) / Math.min(va, vb) >= MIN_RATIO, `near-tie ${pair.a.id}/${pair.b.id}`);
-          if (carry) assert(pair.a.id === carry.id || pair.b.id === carry.id, 'winner stays on');
+          if (carry && (pair.a.id === carry.id || pair.b.id === carry.id)) kept += 1;
           carry = winner(pair);
         }
+        // The winner stays on, except when it can't take the coin's side (then the pair starts afresh).
+        assert(kept / 299 > 0.85, `${registry.scope}: winner stays on in ${kept} of 299`);
       }
       const world = biggerPool('world', realWorld.units).map((u) => u.id);
       assert(!world.includes('MCO') && !world.includes('NRU'), 'micro-states left out');
@@ -1134,6 +1138,25 @@ const tests: TestCase[] = [
         }
         const rate = wins / n;
         assert(rate > 0.45 && rate < 0.55, `${scope}: carried place wins ${(rate * 100).toFixed(1)}%`);
+        // R6-1: in a real chain, the carried place wins about half the time whether or not the metric
+        // repeats, so "pick it when the metric repeats" can't beat chance.
+        const tally = { same: [0, 0], switched: [0, 0] };
+        let carry = pool[0];
+        let lastMetric: string | null = null;
+        for (let seed = 1; seed <= n; seed += 1) {
+          const pair = nextPair(pool, seed * 31, carry);
+          const won = winner(pair).id === carry.id;
+          if (lastMetric) {
+            const t = pair.metric === lastMetric ? tally.same : tally.switched;
+            t[0] += won ? 1 : 0;
+            t[1] += 1;
+          }
+          lastMetric = pair.metric;
+          carry = winner(pair);
+        }
+        for (const [k, [w, c]] of Object.entries(tally)) {
+          assert(w / c > 0.44 && w / c < 0.56, `${scope}: metric ${k}, carried wins ${((w / c) * 100).toFixed(1)}%`);
+        }
       }
     },
   },
@@ -1144,6 +1167,26 @@ const tests: TestCase[] = [
       const facts = { scope: 'china', units: [fake('CN-GD', 180_013), fake('CN-AH', 139_879)] } as never;
       const text = sizeComparison(fake('CN-AH', 139_879), facts)?.text ?? '';
       assert(!text.includes('a little') && text.includes('20% smaller'), text);
+      const phrase = (ratio: number) => sizeComparison(fake('X', 100_000 * ratio), { scope: 'china', units: [fake('CN-GD', 100_000)] } as never)?.text ?? '';
+      assert(phrase(1.57).includes('60% larger'), phrase(1.57));
+      assert(phrase(1.74).includes('70% larger'), phrase(1.74));
+      assert(phrase(1.8).includes('twice'), phrase(1.8));
+      assert(phrase(0.64).includes('40% smaller'), phrase(0.64));
+      assert(phrase(0.5).includes('half'), phrase(0.5));
+      assert(phrase(1.46).includes('50% larger') && phrase(1.5).includes('50% larger'), 'no jump at 1.5');
+    },
+  },
+  {
+    name: 'Gate 2 R6-2: a click just off a small island counts for it; far out at sea does not',
+    run: () => {
+      const fji = realWorld.units.find((u) => u.id === 'FJI')!;
+      const ring = (fji.geometry.type === 'Polygon' ? (fji.geometry.coordinates as number[][][])[0] : (fji.geometry.coordinates as number[][][][])[0][0]);
+      const [lng, lat] = ring[0];
+      // Step ~10 km out to sea from a coast vertex: try the four directions, keep one that's outside.
+      const off = [[0.09, 0], [-0.09, 0], [0, 0.09], [0, -0.09]].map(([dx, dy]) => ({ lng: lng + dx, lat: lat + dy })).find((p) => !unitAtPoint(p, realWorld.units))!;
+      assert(off !== undefined, 'found a sea point by the coast');
+      assertEqual(unitNearPoint(off, realWorld.units)?.id, 'FJI', 'counts as Fiji');
+      assertEqual(unitNearPoint({ lat: -30, lng: -140 }, realWorld.units), null, 'open Pacific is the sea');
     },
   },
 ];

@@ -28,6 +28,9 @@ export const biggerPool = (scope: GeoScope, units: GeoUnitRecord[]): GeoUnitReco
 export const nextPair = (pool: GeoUnitRecord[], seed: number, carry?: GeoUnitRecord, used: Set<string> = new Set()): Pair => {
   const rng = mulberry32(seed);
   const carryWins = rng() < 0.5;
+  // The metric is drawn once, apart from the coin: re-drawing it per attempt made a switch of metric
+  // more likely when the carried place had to lose, so the metric leaked the answer (Gate 2, R6-1).
+  const metric: Metric = rng() < 0.5 ? 'population' : 'area';
   const fair = (a: GeoUnitRecord, b: GeoUnitRecord, metric: Metric, strict: boolean): boolean => {
     if (a.id === b.id) return false;
     const va = metricValue(a, metric);
@@ -38,27 +41,25 @@ export const nextPair = (pool: GeoUnitRecord[], seed: number, carry?: GeoUnitRec
   // Random side for the carried place, so its position gives nothing away.
   const place = (a: GeoUnitRecord, b: GeoUnitRecord, metric: Metric): Pair => (rng() < 0.5 ? { a, b, metric } : { a: b, b: a, metric });
   for (let attempt = 0; attempt < 500; attempt += 1) {
-    const metric: Metric = rng() < 0.5 ? 'population' : 'area';
     const a = carry ?? pool[Math.floor(rng() * pool.length)];
     const b = pool[Math.floor(rng() * pool.length)];
     if (used.has(b.id) || !fair(a, b, metric, true)) continue;
     return place(a, b, metric);
   }
   // Every place used (a long chain, Gate 2 R2-3) or unlucky draws: places come round again. A full
-  // search, so a long chain never dead-ends while any fair pair exists (the coin is kept if it can be).
+  // search with the same metric and coin, so a long chain never dead-ends.
   const fresh = pool.filter((u) => !used.has(u.id));
-  for (const strict of [true, false]) {
-    for (const candidates of [fresh, pool]) {
-      const anchors = carry ? [carry] : shuffled(pool, rng);
-      for (const a of anchors) {
-        for (const b of shuffled(candidates, rng)) {
-          for (const metric of shuffled(['population', 'area'] as Metric[], rng)) {
-            if (fair(a, b, metric, strict)) return place(a, b, metric);
-          }
-        }
+  for (const candidates of [fresh, pool]) {
+    const anchors = carry ? [carry] : shuffled(pool, rng);
+    for (const a of anchors) {
+      for (const b of shuffled(candidates, rng)) {
+        if (fair(a, b, metric, true)) return place(a, b, metric);
       }
     }
   }
+  // The carried place can't take the coin's side on this metric (say, the most populous place asked to
+  // lose on population). Letting it win anyway leaked the coin (R6-1), so the pair starts afresh.
+  if (carry) return nextPair(pool, seed + 1, undefined, used);
   throw new Error('No playable pair');
 };
 

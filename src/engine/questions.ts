@@ -300,6 +300,55 @@ export const evaluateTextQuestion = (
 export const unitAtPoint = (point: Point, units: GeoUnitRecord[]): GeoUnitRecord | null =>
   units.find((candidate) => isPointInsideGeometry(point, candidate.geometry)) ?? null;
 
+const bboxCache = new WeakMap<object, [number, number, number, number]>();
+/** [west, south, east, north] of a shape, cached (a quick filter before exact distances). */
+const bboxOf = (geometry: GeoUnitRecord['geometry']): [number, number, number, number] => {
+  const cached = bboxCache.get(geometry);
+  if (cached) return cached;
+  let w = 180, s = 90, e = -180, n = -90;
+  const polys = geometry.type === 'Polygon' ? [geometry.coordinates as number[][][]] : (geometry.coordinates as number[][][][]);
+  for (const ring of polys.flat()) {
+    for (const [lng, lat] of ring) {
+      if (lng < w) w = lng;
+      if (lng > e) e = lng;
+      if (lat < s) s = lat;
+      if (lat > n) n = lat;
+    }
+  }
+  const box: [number, number, number, number] = [w, s, e, n];
+  bboxCache.set(geometry, box);
+  return box;
+};
+
+/** How close to a coast a click in the sea still counts for that place, in the click-to-find modes. */
+export const CLICK_TOLERANCE_KM = 30;
+
+/**
+ * The place a click on a map means: the place under it, else the nearest place whose coast is within
+ * CLICK_TOLERANCE_KM. A small island is mostly its drawn outline at map scale, and a click on that
+ * outline must not count as "the sea" (Gate 2, R6-2). Sprint and Characters only: scored modes that
+ * measure distance (Classic, Pinpoint) keep the strict border.
+ */
+export const unitNearPoint = (point: Point, units: GeoUnitRecord[], toleranceKm = CLICK_TOLERANCE_KM): GeoUnitRecord | null => {
+  const inside = unitAtPoint(point, units);
+  if (inside) return inside;
+  let best: GeoUnitRecord | null = null;
+  let bestKm = toleranceKm;
+  // ~1° of latitude is 111 km; longitude degrees shrink towards the poles, so pad generously.
+  const padLat = toleranceKm / 111 + 0.01;
+  const padLng = padLat / Math.max(0.05, Math.cos((point.lat * Math.PI) / 180));
+  for (const unit of units) {
+    const [w, s, e, n] = bboxOf(unit.geometry);
+    if (point.lat < s - padLat || point.lat > n + padLat || point.lng < w - padLng || point.lng > e + padLng) continue;
+    const km = distanceToGeometryKm(point, unit.geometry);
+    if (km <= bestKm) {
+      best = unit;
+      bestKm = km;
+    }
+  }
+  return best;
+};
+
 /** D for distance decay: from the registry when we have it, else the shipped data's value for the scope. */
 const locationDiagonalKm = (context?: { scope: GeoScope; units: GeoUnitRecord[] }): number =>
   context && context.units.length > 20

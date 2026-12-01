@@ -138,7 +138,8 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
     step.current += 1;
     const carried = winner(pair);
     const following = nextPair(pool, seed + step.current * 7919, carried, new Set(used));
-    const usedNow = [...used, following.a.id === carried.id ? following.b.id : following.a.id];
+    // Usually one newcomer; two when the pair started afresh (R6-1).
+    const usedNow = [...used, ...[following.a.id, following.b.id].filter((id) => id !== carried.id && !used.includes(id))];
     setUsed(usedNow);
     showPair(following, chain, usedNow);
   };

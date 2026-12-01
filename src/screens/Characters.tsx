@@ -6,7 +6,7 @@ import { WorldMapPicker } from '../components/WorldMapPicker';
 import { describePosition } from '../surfaces/describe';
 import { abbreviationFor, buildCharacterRound, CharacterQuestion, CHARACTERS_SIZE, characterScore, MAP_TRIES } from '../engine/characters';
 import type { LevelInfo } from '../engine/levels';
-import { unitAtPoint } from '../engine/questions';
+import { unitNearPoint } from '../engine/questions';
 import { ROUND_MAX } from '../engine/scoring';
 import { loadRegistry } from '../lib/registry';
 import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
@@ -142,7 +142,8 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
     if (!round || !item || !target || !registry || !point || mapDone(item)) return;
     if (performance.now() - lastClick.current < 250) return; // double-click guard
     lastClick.current = performance.now();
-    const hit = unitAtPoint(point, registry.units);
+    // A click on a small place's drawn outline (or just off its coast) counts for it (R6-2).
+    const hit = unitNearPoint(point, registry.units);
     const nextItem: Item = hit?.id === item.unitId ? { ...item, found: true } : { ...item, misses: [...item.misses, hit?.id ?? null] };
     const items = round.items.map((it, i) => (i === round.index ? nextItem : it));
     update({ ...round, items });
@@ -314,7 +315,6 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
                   : undefined
               }
               highlightUnitId={mapDone(item) ? item.unitId : undefined}
-              revealTarget={mapDone(item)}
               interactive={!mapDone(item)}
               ariaLabel="Map of China’s province-level divisions. Click the named place, or move the pin with the arrow keys and press Enter."
               helpText="Click the named place. Zoom with +/−, pinch or Ctrl+scroll."

@@ -1667,7 +1667,17 @@ details > summary {
 }
 
 /* Characters (2f) */
-.characters-prompt { font-size: 1.15rem; margin: 0 0 0.75rem; }
+.characters-prompt {
+  font-size: 1.15rem;
+  margin: 0 0 0.75rem;
+  /* The prompt (a single character for a 简称 question) stays in view over the map (Gate 2, R6-4). */
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 0.5rem 0;
+  background: var(--color-surface);
+}
+.characters .world-map { max-height: calc(100vh - 9rem); max-height: calc(100dvh - 9rem); }
 .characters-name { font-size: 1.6rem; }
 .characters-abbr { font-size: 2.4rem; line-height: 1; }
 .characters-feedback { min-height: 1.5em; color: var(--color-ink-soft); }

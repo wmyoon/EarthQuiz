@@ -484,7 +484,8 @@ test.describe('characters', () => {
       const box = (await map.boundingBox())!;
       for (let t = 0; t < 2; t += 1) {
         await page.waitForTimeout(300); // past the double-click guard
-        await page.mouse.click(box.x + 6, box.y + 6);
+        // Bottom-left corner: open sea, clear of the sticky prompt.
+        await page.mouse.click(box.x + 6, box.y + box.height - 6);
       }
       await expect(page.locator('.characters-feedback')).toContainText('The answer was');
       const choices = page.locator('.char-choice');

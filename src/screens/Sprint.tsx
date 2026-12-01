@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Route } from '../app/router';
 import { WorldMapPicker } from '../components/WorldMapPicker';
 import { describePosition } from '../surfaces/describe';
-import { unitAtPoint } from '../engine/questions';
+import { unitNearPoint } from '../engine/questions';
 import { formatTime, MISS_PENALTY_MS, sprintFrame, sprintOrder, sprintPool, sprintRegions, sprintTime } from '../engine/sprint';
 import type { LevelInfo } from '../engine/levels';
 import { isPointInsideGeometry } from '../lib/geo';
@@ -103,7 +103,8 @@ export const Sprint = ({ scope, region, autoStart, onNavigate }: Props) => {
     if (!run || !target || !point || !registry) return;
     if (performance.now() - lastAnswer.current < 250) return; // double-click guard
     lastAnswer.current = performance.now();
-    const hit = unitAtPoint(point, pool);
+    // A click on a small island's drawn outline (or just off its coast) counts for it (R6-2).
+    const hit = unitNearPoint(point, pool);
     if (hit?.id === target.id) {
       const found = [...run.found, target.id];
       const index = run.index + 1;
@@ -124,7 +125,7 @@ export const Sprint = ({ scope, region, autoStart, onNavigate }: Props) => {
     // A miss: +5 s. Name a quiz place that was clicked; never name context land.
     setRun({ ...run, misses: run.misses + 1 });
     const inContext = !hit && registry.contextLand?.some((c) => isPointInsideGeometry(point, c.geometry));
-    const other = hit ?? unitAtPoint(point, registry.units);
+    const other = hit ?? unitNearPoint(point, registry.units);
     setNote(
       `${other ? `That’s ${label(other)}.` : inContext ? 'That area isn’t part of this quiz.' : 'That’s the sea.'} +${MISS_PENALTY_MS / 1000} s. Find ${label(target)}.`,
     );
