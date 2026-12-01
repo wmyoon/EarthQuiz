@@ -279,7 +279,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
                     </span>
                     {choice ? (
                       <span className="pair-value">
-                        {format(unit, pair.metric)} {right ? <span aria-label="the larger">▲</span> : null}
+                        {format(unit, pair.metric)} {right ? <span aria-label={pair.metric === 'population' ? 'the more populous' : 'the larger'}>▲</span> : null}
                       </span>
                     ) : null}
                   </button>

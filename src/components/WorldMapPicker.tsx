@@ -527,8 +527,13 @@ export const WorldMapPicker = ({
     }
   };
 
-  const zoomBy = (factor: number): void =>
-    setView((current) => zoomAround(current, factor, current.x + current.w / 2, current.y + current.h / 2, MAP_HEIGHT));
+  // Zoom on the pin when there is one, so keyboard players can close in on a small place (Gate 2, R3-2).
+  const zoomBy = (factor: number): void => {
+    const pinXY = selectedPoint && interactive ? project(selectedPoint, bounds) : null;
+    setView((current) =>
+      zoomAround(current, factor, pinXY ? pinXY.x : current.x + current.w / 2, pinXY ? pinXY.y : current.y + current.h / 2, MAP_HEIGHT),
+    );
+  };
 
   const onMapKeyDown = (event: KeyboardEvent<SVGSVGElement>): void => {
     if (event.key === 'Enter' && onSubmitRequest) {
@@ -564,6 +569,11 @@ export const WorldMapPicker = ({
     const point = inverseProject(next.x, next.y, bounds);
     if (point) {
       onSelect(point, 'keyboard');
+    }
+    // The view follows the pin, so it never moves off the visible map (Gate 2, R3-2).
+    const margin = view.w / 20;
+    if (next.x < view.x + margin || next.x > view.x + view.w - margin || next.y < view.y + margin || next.y > view.y + view.h - margin) {
+      setView((current) => clampView({ ...current, x: next.x - current.w / 2, y: next.y - current.h / 2 }, MAP_HEIGHT));
     }
   };
 

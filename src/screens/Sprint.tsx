@@ -30,6 +30,7 @@ export const Sprint = ({ scope, region, autoStart, onNavigate }: Props) => {
   const [best, setBest] = useState<{ best: number | null; isNew: boolean }>(() => ({ best: loadBest(bestKey), isNew: false }));
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const targetRef = useRef<HTMLParagraphElement | null>(null);
+  const startRef = useRef<HTMLButtonElement | null>(null);
   const lastAnswer = useRef(0);
 
   useEffect(() => {
@@ -172,7 +173,7 @@ export const Sprint = ({ scope, region, autoStart, onNavigate }: Props) => {
             <p>
               Each place in the region is named in turn: click it on the map (or move the pin with the arrow keys and press
               Enter). A wrong place adds {MISS_PENALTY_MS / 1000} seconds. Your time is the clock plus penalties.
-              {scope === 'world' ? ' Micro-states are left out: they can’t be clicked fairly at this scale.' : ' Macau is left out: it can’t be clicked fairly at this scale.'}
+              {scope === 'world' ? ' Micro-states are left out (they can’t be clicked fairly at this scale), and so are places across the date line from the rest of their region, such as Samoa in Oceania.' : ' Macau is left out: it can’t be clicked fairly at this scale.'}
             </p>
             <label className="setup-group">
               <span className="setup-label">Region</span>
@@ -187,7 +188,7 @@ export const Sprint = ({ scope, region, autoStart, onNavigate }: Props) => {
             </label>
             {best.best !== null ? <p className="meta">Your best here: {formatTime(best.best)}</p> : null}
             <div className="actions-row">
-              <button type="button" className="button primary" onClick={start} disabled={pool.length < 5}>
+              <button type="button" className="button primary" ref={startRef} onClick={start} disabled={pool.length < 5}>
                 Start the clock
               </button>
             </div>
@@ -253,7 +254,15 @@ export const Sprint = ({ scope, region, autoStart, onNavigate }: Props) => {
             <p className="sprint-note" aria-hidden="true">
               {note}
             </p>
-            <button type="button" className="text-button" onClick={() => setRun(null)}>
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => {
+                setRun(null);
+                // Back to the setup with focus on Start, not lost on <body> (Gate 2, R3-6).
+                window.requestAnimationFrame(() => startRef.current?.focus());
+              }}
+            >
               Stop
             </button>
           </>

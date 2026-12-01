@@ -237,7 +237,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
             </p>
             <p className="meta">
               A few places have no 简称 confirmed by an official source; they are asked on the map alone, for the full{' '}
-              {formatNumber(ROUND_MAX)} (2,500 on the second try).
+              {formatNumber(ROUND_MAX)} (2,500 on the second try). Macau is left out: it’s too small to click fairly on this map.
             </p>
             {best.best !== null ? <p className="meta">Your best: {formatNumber(best.best)}</p> : null}
             <div className="actions-row">

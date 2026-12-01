@@ -14,6 +14,8 @@ import { ROUND_MAX } from './scoring';
 export const CHARACTERS_SIZE = 10;
 export const CHAR_CHOICES = 4;
 export const MAP_TRIES = 2;
+/** Places smaller than this can't be clicked fairly on the whole-China map. */
+export const MIN_CHARACTERS_AREA_KM2 = 1_000;
 
 export type CharacterQuestion = {
   unitId: string;
@@ -42,7 +44,8 @@ export const charScore = (right: boolean): number => (right ? ROUND_MAX / 2 : 0)
  */
 export const buildCharacterRound = (units: readonly GeoUnitRecord[], seed: number, size = CHARACTERS_SIZE): CharacterQuestion[] => {
   const rng = mulberry32(seed);
-  const ids = units.map((u) => u.id);
+  // Macau (33 km²) is a speck on the China map, so it is left out, as in Sprint (Gate 2, R3-3).
+  const ids = units.filter((u) => u.areaKm2.value >= MIN_CHARACTERS_AREA_KM2).map((u) => u.id);
   const withChar = shuffled(ids.filter((id) => abbreviationFor(id)), rng);
   const without = shuffled(ids.filter((id) => !abbreviationFor(id)), rng);
   const wantWith = Math.min(withChar.length, Math.max(size - without.length, Math.ceil(size * 0.7)));

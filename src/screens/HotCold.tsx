@@ -16,6 +16,7 @@ import { hasWebGL, isLowPower, prefersReducedMotion } from '../surfaces/capabili
 import { loadCards, loadSettings, recordScoredRound } from '../store/progress';
 import { GeoRegistryBundle, GeoScope, GeoUnitRecord } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
+import { NewStamps } from '../ui/NewStamps';
 import { AlbersPainted } from './AlbersPainted';
 import { MiniGlobe } from './MiniGlobe';
 
@@ -56,7 +57,7 @@ export const HotCold = ({ scope, autoStart, onNavigate }: Props) => {
   const [text, setText] = useState('');
   const [error, setError] = useState('');
   const [announce, setAnnounce] = useState('');
-  const [xp, setXp] = useState<{ gained: number; before: LevelInfo; after: LevelInfo } | null>(null);
+  const [xp, setXp] = useState<{ gained: number; before: LevelInfo; after: LevelInfo; newStamps?: string[] } | null>(null);
   const [seed] = useState(() => Date.now() % 2_147_483_647);
   const plays = useRef(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -282,6 +283,9 @@ export const HotCold = ({ scope, autoStart, onNavigate }: Props) => {
                     : 'No points this time.'}
                 </p>
                 {xp ? <LevelProgress info={xp.after} gained={xp.gained} levelledUp={xp.after.level > xp.before.level} /> : null}
+                {xp?.newStamps?.length && registry ? (
+                  <NewStamps scope={scope} names={xp.newStamps.map((id) => shortEnglishName(registry.units.find((u) => u.id === id)?.name ?? id))} />
+                ) : null}
                 <div className="actions-row">
                   <button type="button" className="button primary" onClick={start}>
                     Play again

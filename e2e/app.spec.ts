@@ -569,7 +569,7 @@ test.describe('gate 2 fixes', () => {
     await expect(page.getByText('800 less for each extra guess')).toBeVisible();
     await expect(page.getByText('1,000 for each right answer in a row')).toBeVisible();
     await page.goto('/#/china');
-    await expect(page.getByText('2,500 for the short name')).toBeVisible();
+    await expect(page.getByText(/2,500 for the 简称/)).toBeVisible();
   });
 
   test('R1-4: Hot & Cold on a phone never scrolls sideways', async ({ page }, info) => {
@@ -601,6 +601,31 @@ test.describe('gate 2 fixes', () => {
     await page.goto('/#/characters');
     await page.getByRole('button', { name: 'Start' }).click();
     await expect(page.locator('.characters-prompt')).toBeFocused();
+  });
+
+  test('R3-2: keyboard zoom closes in on the pin, and the view follows it', async ({ page }) => {
+    await page.goto('/#/sprint/world/europe/play');
+    const map = page.locator('.world-map').first();
+    await map.focus();
+    for (let i = 0; i < 8; i += 1) await page.keyboard.press('Shift+ArrowRight');
+    for (let i = 0; i < 5; i += 1) await page.keyboard.press('+');
+    for (let i = 0; i < 30; i += 1) await page.keyboard.press('ArrowDown');
+    const inside = await page.evaluate(() => {
+      const svg = document.querySelector('.world-map')!.getBoundingClientRect();
+      const pin = document.querySelector('.world-map .guess-marker')!.getBoundingClientRect();
+      const x = pin.left + pin.width / 2;
+      const y = pin.top + pin.height / 2;
+      return x >= svg.left && x <= svg.right && y >= svg.top && y <= svg.bottom;
+    });
+    expect(inside).toBe(true);
+    await expect(page.locator('.world-map-wrap .sr-only[aria-live]')).toContainText(/\d+\.\d° [NS], \d+\.\d° [EW]/);
+  });
+
+  test('R3-6: Stop returns focus to Start the clock', async ({ page }) => {
+    await page.goto('/#/sprint/china/east');
+    await page.getByRole('button', { name: 'Start the clock' }).click();
+    await page.getByRole('button', { name: 'Stop' }).click();
+    await expect(page.getByRole('button', { name: 'Start the clock' })).toBeFocused();
   });
 
   test('R1-7: an unknown Sprint region falls back to the whole scope', async ({ page }) => {

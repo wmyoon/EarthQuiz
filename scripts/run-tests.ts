@@ -56,6 +56,7 @@ import { placeFacts } from '../src/engine/facts.ts';
 import { rewindForD3 } from '../src/surfaces/winding.ts';
 import { chooseSurface } from '../src/surfaces/capability.ts';
 import { describePosition } from '../src/surfaces/describe.ts';
+import { haversineDistanceKm } from '../src/lib/geo.ts';
 // @ts-expect-error d3-geo ships without types here; it is the library three-globe triangulates with
 import { geoArea } from 'd3-geo';
 // @ts-expect-error plain .mjs build script without types
@@ -989,6 +990,7 @@ const tests: TestCase[] = [
         assertEqual(round.length, 10, 'ten questions');
         assertEqual(new Set(round.map((q) => q.unitId)).size, 10, 'distinct places');
         assert(round.filter((q) => q.choices).length >= 7, 'mostly 简称 questions');
+        assert(!round.some((q) => q.unitId === 'CN-MO'), 'no Macau');
         for (const q of round) {
           if (!q.choices) {
             assert(!CHINA_ABBREVIATIONS[q.unitId] && q.accepted.length === 0, 'map-only only without a sourced 简称');
@@ -1081,6 +1083,11 @@ const tests: TestCase[] = [
       }
       const europe = box(sprintFrame(sprintPool('world', realWorld.units, 'europe')));
       assert(europe.s > 30 && europe.e < 75, `Europe frame has no French Guiana or Pacific Russia (${JSON.stringify(europe)})`);
+      const oceaniaPool = sprintPool('world', realWorld.units, 'oceania');
+      assert(!oceaniaPool.some((u) => u.id === 'WSM'), 'Samoa (over the date line) left out');
+      assert(oceaniaPool.length >= 5, 'Oceania still playable');
+      const oceania = box(sprintFrame(oceaniaPool));
+      assert(oceania.e - oceania.w < 90, `Oceania frame doesn't span the world (${JSON.stringify(oceania)})`);
     },
   },
   {
@@ -1107,6 +1114,16 @@ const tests: TestCase[] = [
         const vb = metricValue(pair.b, pair.metric);
         assert(Math.max(va, vb) / Math.min(va, vb) >= MIN_RATIO, 'no near-tie');
       }
+    },
+  },
+  {
+    name: 'Gate 2 R3-5: Silhouette measures between label points, not capitals',
+    run: () => {
+      const byId = new Map(realWorld.units.map((u) => [u.id, u]));
+      const fra = byId.get('FRA')!;
+      const usa = byId.get('USA')!;
+      const f = evaluateSilhouetteGuess('world', usa, fra);
+      assertEqual(Math.round(f.distanceKm), Math.round(haversineDistanceKm(fra.labelPoint, usa.labelPoint)), 'label points');
     },
   },
 ];

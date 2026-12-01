@@ -17,11 +17,25 @@ export const sprintTier = (scope: GeoScope): 'medium' | 'hard' => (scope === 'wo
 export const MIN_SPRINT_AREA_KM2 = 1_000;
 const sprintUnits = (units: GeoUnitRecord[]): GeoUnitRecord[] => units.filter((u) => u.areaKm2.value >= MIN_SPRINT_AREA_KM2);
 
-export const sprintRegions = (scope: GeoScope, units: GeoUnitRecord[]): RegionOption[] =>
-  regionOptions(scope, sprintUnits(units), sprintTier(scope)).map((r) => ({ ...r, playable: r.count >= MIN_SPRINT }));
+const medianLng = (pool: GeoUnitRecord[]): number => [...pool.map((u) => u.labelPoint.lng)].sort((x, y) => x - y)[Math.floor(pool.length / 2)];
 
-export const sprintPool = (scope: GeoScope, units: GeoUnitRecord[], region: string): GeoUnitRecord[] =>
-  pinpointPool(scope, sprintUnits(units), sprintTier(scope), region);
+/**
+ * A region's places. The flat map can't wrap across the date line, so in a region (not the whole scope)
+ * a place on the far side of it from the rest is left out: Samoa and French Polynesia in Oceania
+ * (Gate 2, R3-1). Otherwise the frame would span the whole world and every island would be a speck.
+ */
+export const sprintPool = (scope: GeoScope, units: GeoUnitRecord[], region: string): GeoUnitRecord[] => {
+  const base = pinpointPool(scope, sprintUnits(units), sprintTier(scope), region);
+  if (region === 'all' || !base.length) return base;
+  const middle = medianLng(base);
+  return base.filter((u) => Math.abs(u.labelPoint.lng - middle) <= 180);
+};
+
+export const sprintRegions = (scope: GeoScope, units: GeoUnitRecord[]): RegionOption[] =>
+  regionOptions(scope, sprintUnits(units), sprintTier(scope)).map((r) => {
+    const count = r.id === 'all' ? r.count : sprintPool(scope, units, r.id).length;
+    return { ...r, count, playable: count >= MIN_SPRINT };
+  });
 
 export const sprintOrder = (pool: GeoUnitRecord[], seed: number): string[] => shuffled(pool.map((u) => u.id), mulberry32(seed));
 
@@ -58,7 +72,8 @@ export const sprintFrame = (pool: GeoUnitRecord[]): RegionGeometry[] => {
   return pool.map((unit) => {
     const polygons = unit.geometry.type === 'Polygon' ? [unit.geometry.coordinates as number[][][]] : (unit.geometry.coordinates as number[][][][]);
     const main = polygons.reduce((best, poly) => (ringArea(poly[0]) > ringArea(best[0]) ? poly : best), polygons[0]);
-    const near = main[0].filter(([lng, lat]) => haversineDistanceKm({ lng, lat }, middle) <= FRAME_RADIUS_KM);
+    // Same side of the date line as the region's middle only (the flat map doesn't wrap; R3-1).
+    const near = main[0].filter(([lng, lat]) => Math.abs(lng - middle.lng) <= 180 && haversineDistanceKm({ lng, lat }, middle) <= FRAME_RADIUS_KM);
     const points = near.length ? near : [[unit.labelPoint.lng, unit.labelPoint.lat]];
     // A degenerate "polygon" is fine: the frame only reads its points.
     return { type: 'Polygon', coordinates: [points] } as RegionGeometry;

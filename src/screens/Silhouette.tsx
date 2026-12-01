@@ -13,6 +13,7 @@ import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings
 import { loadCards, recordScoredRound } from '../store/progress';
 import { GeoRegistryBundle, GeoScope, GeoUnitRecord, QuestionResult } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
+import { NewStamps } from '../ui/NewStamps';
 import { MiniGlobe } from './MiniGlobe';
 
 const ROUND = 5;
@@ -49,7 +50,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   const [savedForResume, setSavedForResume] = useState<Saved | null>(() => readSaved(scope));
   const [text, setText] = useState('');
   const [error, setError] = useState('');
-  const [xp, setXp] = useState<{ gained: number; before: LevelInfo; after: LevelInfo } | null>(null);
+  const [xp, setXp] = useState<{ gained: number; before: LevelInfo; after: LevelInfo; newStamps?: string[] } | null>(null);
   const [seed] = useState(() => Date.now() % 2_147_483_647);
   const roundCount = useRef(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -253,6 +254,9 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
               {formatNumber(total)} / {formatNumber(round.items.length * ROUND_MAX)}
             </h2>
             {xp ? <LevelProgress info={xp.after} gained={xp.gained} levelledUp={xp.after.level > xp.before.level} /> : null}
+                {xp?.newStamps?.length && registry ? (
+                  <NewStamps scope={scope} names={xp.newStamps.map((id) => shortEnglishName(registry.units.find((u) => u.id === id)?.name ?? id))} />
+                ) : null}
             <ol className="result-list">
               {round.items.map((it) => {
                 const t = byId.get(it.unitId);

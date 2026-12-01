@@ -377,7 +377,7 @@ export const recordScoredRound = (
   scope: GeoScope,
   questions: Array<{ dimension: QuizDimension; unit: { id: string } }>,
   results: QuestionResult[],
-): { gained: number; before: LevelInfo; after: LevelInfo } => {
+): { gained: number; before: LevelInfo; after: LevelInfo; newStamps: string[] } => {
   saveProgress(
     scope,
     applyRoundToProgress(
@@ -386,8 +386,8 @@ export const recordScoredRound = (
       results,
     ),
   );
-  recordCards(scope, questions, results);
-  return awardXp(results.reduce((sum, r) => sum + r.finalScore, 0));
+  const newStamps = recordCards(scope, questions, results);
+  return { ...awardXp(results.reduce((sum, r) => sum + r.finalScore, 0)), newStamps };
 };
 
 /**
