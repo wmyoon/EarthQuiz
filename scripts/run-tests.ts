@@ -26,7 +26,7 @@ import { bearingDeg, evaluateSilhouetteGuess, findPlace, silhouetteScore } from 
 import { biggerPool, MIN_RATIO, metricValue, nextPair, winner } from '../src/engine/bigger.ts';
 import { borderDistanceKm, hotColdScore, warmth, warmthColour, warmthWord } from '../src/engine/hotcold.ts';
 import { applyRoundToPassport, earnsStamp, medalFor, regionStandings, sanitizePassport, stampedIds } from '../src/engine/passport.ts';
-import { buildCharacterRound, charScore, isAbbreviation, mapScore } from '../src/engine/characters.ts';
+import { buildCharacterRound, charScore, isRightChoice, mapScore } from '../src/engine/characters.ts';
 import { CHINA_ABBREVIATIONS } from '../src/data/china-abbreviations.ts';
 import { formatTime, sprintOrder, sprintPool, sprintRegions, sprintTime } from '../src/engine/sprint.ts';
 
@@ -972,7 +972,7 @@ const tests: TestCase[] = [
     },
   },
   {
-    name: 'Characters: sourced 简称 only, one right button, scoring adds to 5,000',
+    name: 'Characters: sourced 简称 or short name, one right button of the same kind, 5,000 a question',
     run: () => {
       const ids = new Set(realChina.units.map((u) => u.id));
       for (const [id, a] of Object.entries(CHINA_ABBREVIATIONS)) {
@@ -982,22 +982,29 @@ const tests: TestCase[] = [
       }
       const chars = Object.values(CHINA_ABBREVIATIONS).map((a) => a.char);
       assertEqual(new Set(chars).size, chars.length, 'main short names unique');
-      for (let seed = 1; seed <= 25; seed += 1) {
+      const seen = new Set<string>();
+      for (let seed = 1; seed <= 40; seed += 1) {
         const round = buildCharacterRound(realChina.units, seed);
         assertEqual(round.length, 10, 'ten questions');
         assertEqual(new Set(round.map((q) => q.unitId)).size, 10, 'distinct places');
-        assert(round.filter((q) => q.choices).length >= 7, 'mostly 简称 questions');
         for (const q of round) {
-          if (!q.choices) continue;
+          seen.add(q.unitId);
           assertEqual(q.choices.length, 4, 'four choices');
-          assertEqual(q.choices.filter((c) => isAbbreviation(q.unitId, c)).length, 1, 'exactly one right');
+          assertEqual(q.choices.filter((c) => isRightChoice(q, c)).length, 1, 'exactly one right');
+          const oneChar = q.choices.map((c) => [...c].length === 1);
+          assert(oneChar.every((x) => x === q.sourced), 'choices all of the answer’s kind');
         }
       }
-      assertEqual(mapScore('CN-GD', 1, true), 5000, 'no 简称: map is everything');
-      assertEqual(mapScore('CN-GZ', 1, true) + charScore(true), 5000, 'both steps');
-      assertEqual(mapScore('CN-GZ', 2, true), 1250, 'second try half');
-      assertEqual(mapScore('CN-GZ', 2, false), 0, 'missed');
-      assert(isAbbreviation('CN-YN', '滇') && isAbbreviation('CN-YN', '云') && !isAbbreviation('CN-YN', '黔'), 'alternates');
+      assert(seen.has('CN-GD') && seen.has('CN-NM'), 'unsourced places are asked too');
+      const gd = buildCharacterRound(realChina.units, 3, 34).find((q) => q.unitId === 'CN-GD')!;
+      assertEqual(gd.accepted.join(), '广东', 'short name for 广东');
+      const nm = buildCharacterRound(realChina.units, 3, 34).find((q) => q.unitId === 'CN-NM')!;
+      assertEqual(nm.accepted.join(), '内蒙古', 'short name for 内蒙古');
+      assertEqual(mapScore(1, true) + charScore(true), 5000, 'both steps');
+      assertEqual(mapScore(2, true), 1250, 'second try half');
+      assertEqual(mapScore(2, false), 0, 'missed');
+      const yn = buildCharacterRound(realChina.units, 3, 34).find((q) => q.unitId === 'CN-YN')!;
+      assert(isRightChoice(yn, '滇') && isRightChoice(yn, '云') && !isRightChoice(yn, '黔'), 'alternates');
     },
   },
   {

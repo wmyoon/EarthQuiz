@@ -29,9 +29,11 @@ Phase 1 (Daily, Classic, Pinpoint, Learn; Gate 1 passed) is merged and live. Pha
 
 23 of 34 divisions have a one-character 简称 printed on an official government page (list and URLs in
 `src/data/china-abbreviations.ts`). Left out, per the decision above: 山西, 内蒙古, 辽宁, 上海, 广东, 重庆,
-甘肃, 新疆, 香港, 澳门, 台湾. These are still asked in Characters, for their map position only. Most were
-left out because their official pages refused automated reading or printed no short name. Each can be
-added with a source later.
+甘肃, 新疆, 香港, 澳门, 台湾. Most were left out because their official pages refused automated reading or
+printed no short name. Each can be added with a source later.
+
+**Update (WM, 1 Dec 2026):** these places get the short-name step too. Their answer is the short Chinese
+name (广东, 内蒙古, 香港), and the other choices are short names of the same kind.
 
 ## 2g interpretation (1 Dec 2026)
 
