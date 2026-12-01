@@ -8,6 +8,7 @@ const LEARN_SHOTS = 'docs/screenshots/phase1-4d';
 const REVIEW_SHOTS = 'docs/screenshots/phase2-2a';
 const SIL_SHOTS = 'docs/screenshots/phase2-2b';
 const BIG_SHOTS = 'docs/screenshots/phase2-2c';
+const HC_SHOTS = 'docs/screenshots/phase2-2d';
 const DIMENSIONS = /^(Outline|Location|Capital|Population|Area|Chinese Name)$/;
 
 /** Fails on any WCAG 2.2 A/AA rule violation. */
@@ -405,6 +406,35 @@ test.describe('bigger or smaller', () => {
     await expectNoAxeViolations(page, 'bigger summary');
     await page.screenshot({ path: `${BIG_SHOTS}/${info.project.name}-bigger-summary.png`, fullPage: true });
   });
+});
+
+test.describe('hot and cold', () => {
+  for (const scope of ['world', 'china'] as const) {
+    test(`${scope}: guesses painted and listed by distance; give up reveals; XP`, async ({ page }, info) => {
+      test.setTimeout(180_000);
+      await page.goto(scope === 'world' ? '/' : '/#/china');
+      await page.getByRole('button', { name: 'Play Hot & Cold' }).click();
+      await expect(page.getByLabel('Your guess')).toBeVisible();
+      const guesses = scope === 'world' ? ['Brazil', 'Japan', 'Kenya'] : ['Sichuan', 'Jilin', 'Guangdong'];
+      let rows = 0;
+      for (const name of guesses) {
+        if (await page.locator('.guess-form').count() === 0) break;
+        await page.waitForTimeout(300);
+        await page.getByLabel('Your guess').fill(name);
+        await page.keyboard.press('Enter');
+        rows += 1;
+        await expect(page.locator('.guess-table tbody tr')).toHaveCount(rows);
+      }
+      await expect(page.locator('.guess-table tbody tr').first()).toContainText(/km|found/);
+      await page.waitForTimeout(1500);
+      await expectNoAxeViolations(page, `hot and cold ${scope}`);
+      await page.screenshot({ path: `${HC_SHOTS}/${info.project.name}-${scope}-hotcold.png`, fullPage: true });
+      if (await page.locator('.guess-form').count()) await page.getByRole('button', { name: 'Give up' }).click();
+      await expect(page.getByRole('heading', { name: /^(It was|Found)/ })).toBeVisible();
+      await expect(page.getByRole('progressbar', { name: /Progress to level/ })).toBeVisible();
+      await page.screenshot({ path: `${HC_SHOTS}/${info.project.name}-${scope}-hotcold-reveal.png`, fullPage: true });
+    });
+  }
 });
 
 test.describe('gate 1 fixes', () => {

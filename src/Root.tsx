@@ -5,6 +5,7 @@ import { navigate, useRoute } from './app/router';
 import { Home } from './screens/Home';
 // Mode screens load on demand, so first paint carries only Home and the core round (budget: 150 kB).
 const Learn = lazy(() => import('./screens/Learn').then((m) => ({ default: m.Learn })));
+const HotCold = lazy(() => import('./screens/HotCold').then((m) => ({ default: m.HotCold })));
 const Bigger = lazy(() => import('./screens/Bigger').then((m) => ({ default: m.Bigger })));
 const Silhouette = lazy(() => import('./screens/Silhouette').then((m) => ({ default: m.Silhouette })));
 const ScreenLoading = () => (
@@ -53,6 +54,13 @@ const Root = () => {
         autoStart={route.start}
         onNavigate={navigate}
       />
+    );
+  }
+  if (route.name === 'hotcold') {
+    return (
+      <Suspense fallback={<ScreenLoading />}>
+        <HotCold key={`hotcold:${route.scope}`} scope={route.scope} autoStart={route.start} onNavigate={navigate} />
+      </Suspense>
     );
   }
   if (route.name === 'bigger') {
