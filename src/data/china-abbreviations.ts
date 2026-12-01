@@ -16,7 +16,8 @@
 //   CN-GS 甘肃   provincial overview page not found
 //   CN-XJ 新疆   the 2005 gov.cn profile gives "简称新疆" (not one character); not settled
 //   CN-HK, CN-MO, CN-TW: no official page read prints a 简称
-// Adding one later needs only a new entry here with its source.
+// These places are still asked: their answer is the short Chinese name instead (广东, 内蒙古, 香港; WM,
+// 1 Dec 2026). Adding a sourced 简称 later needs only a new entry here with its source.
 
 export type Abbreviation = {
   /** The short name used in questions (the first one the source gives). */

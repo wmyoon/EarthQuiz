@@ -1,5 +1,5 @@
 // Characters (China only): ten places. Read the Chinese name and find the place on the map (two tries),
-// then pick its one-character short name (简称) where a sourced one exists.
+// then pick its short name: the sourced one-character 简称, or the short Chinese name where none was found.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Route } from '../app/router';
 import { WorldMapPicker } from '../components/WorldMapPicker';
@@ -9,7 +9,7 @@ import {
   CharacterQuestion,
   charScore,
   CHARACTERS_SIZE,
-  isAbbreviation,
+  isRightChoice,
   MAP_TRIES,
   mapScore,
 } from '../engine/characters';
@@ -28,7 +28,7 @@ type Item = CharacterQuestion & {
   /** Wrong map clicks, as the place clicked (null = outside every place). */
   misses: Array<string | null>;
   found: boolean;
-  /** The 简称 chosen, once chosen. */
+  /** The short name chosen, once chosen. */
   picked: string | null;
 };
 type Saved = { items: Item[]; index: number };
@@ -36,7 +36,10 @@ type Saved = { items: Item[]; index: number };
 const readSaved = (): Saved | null => {
   try {
     const saved = JSON.parse(sessionStorage.getItem(SAVE_KEY) ?? 'null') as Saved | null;
-    return saved && Array.isArray(saved.items) && saved.items.length > 0 ? saved : null;
+    // Rounds saved before every question had a short-name step are dropped.
+    return saved && Array.isArray(saved.items) && saved.items.length > 0 && saved.items.every((it) => Array.isArray(it.choices) && Array.isArray(it.accepted))
+      ? saved
+      : null;
   } catch {
     return null;
   }
@@ -53,9 +56,9 @@ const writeSaved = (saved: Saved | null): void => {
 /** Map step over: found, or out of tries. */
 const mapDone = (item: Item): boolean => item.found || item.misses.length >= MAP_TRIES;
 /** Whole question over. */
-const itemDone = (item: Item): boolean => mapDone(item) && (item.choices === null || item.picked !== null);
+const itemDone = (item: Item): boolean => mapDone(item) && item.picked !== null;
 const itemScore = (item: Item): number =>
-  mapScore(item.unitId, item.misses.length + 1, item.found) + (item.choices && item.picked ? charScore(isAbbreviation(item.unitId, item.picked)) : 0);
+  mapScore(item.misses.length + 1, item.found) + (item.picked !== null ? charScore(isRightChoice(item, item.picked)) : 0);
 
 const BEST_KEY = 'characters:china';
 
@@ -228,10 +231,8 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
             <h2>Read the name, find the place</h2>
             <p>
               Each question gives a province-level division’s name in Chinese. Find it on the map (two tries), then pick its
-              one-character short name (简称). Up to {formatNumber(ROUND_MAX)} points a question.
-            </p>
-            <p className="meta">
-              Short names are asked only where an official source for them was found; other places are asked on the map alone.
+              short name: its one-character 简称, or its short Chinese name where no official 简称 was found. Up to{' '}
+              {formatNumber(ROUND_MAX)} points a question.
             </p>
             {best.best !== null ? <p className="meta">Your best: {formatNumber(best.best)}</p> : null}
             <div className="actions-row">
@@ -255,21 +256,16 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
             <ol className="characters-summary">
               {round.items.map((it) => {
                 const u = byId.get(it.unitId);
-                const a = abbreviationFor(it.unitId);
                 return (
                   <li key={it.unitId}>
                     <span lang="zh-Hans" className="cjk">
                       {zh(u)}
                     </span>{' '}
                     {en(u)}
-                    {a ? (
-                      <>
-                        {' · '}
-                        <span lang="zh-Hans" className="cjk">
-                          {[a.char, ...(a.also ?? [])].join(' / ')}
-                        </span>
-                      </>
-                    ) : null}
+                    {' · '}
+                    <span lang="zh-Hans" className="cjk">
+                      {it.accepted.join(' / ')}
+                    </span>
                     {' — '}
                     {formatNumber(itemScore(it))}
                   </li>
@@ -320,10 +316,10 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
             <p className="characters-feedback" aria-hidden="true">
               {mapFeedback}
             </p>
-            {step === 'char' && item.choices ? (
+            {step === 'char' ? (
               <div className="characters-step" ref={stepRef} tabIndex={-1} role="group" aria-labelledby="char-question">
                 <p id="char-question">
-                  Which is the short name (简称) of{' '}
+                  {item.sourced ? 'Which is the one-character short name (简称) of ' : 'Which is the short name of '}
                   <span lang="zh-Hans" className="cjk">
                     {zh(target)}
                   </span>
@@ -342,7 +338,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
               <div className="characters-step" ref={stepRef} tabIndex={-1} role="status">
                 {abbr ? (
                   <p>
-                    {item.picked && isAbbreviation(item.unitId, item.picked) ? 'Right: ' : `Not ${item.picked}. `}
+                    {item.picked && isRightChoice(item, item.picked) ? 'Right: ' : `Not ${item.picked}. `}
                     <span lang="zh-Hans" className="cjk">
                       {shortChineseName(zh(target))}
                     </span>{' '}
@@ -363,7 +359,13 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
                     .
                   </p>
                 ) : (
-                  <p>No sourced short name for this place, so the map step was the whole question.</p>
+                  <p>
+                    {item.picked && isRightChoice(item, item.picked) ? 'Right: its short name is ' : `Not ${item.picked}. Its short name is `}
+                    <strong lang="zh-Hans" className="cjk">
+                      {item.accepted[0]}
+                    </strong>
+                    . (No one-character 简称 was found in an official source.)
+                  </p>
                 )}
                 <p className="meta">+{formatNumber(itemScore(item))} points</p>
                 <button type="button" className="button primary" onClick={next}>
