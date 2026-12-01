@@ -741,10 +741,11 @@ test.describe('gate 2 fixes', () => {
     const styles = await page.evaluate(() => {
       const svg = document.querySelector('.world-map') as SVGElement;
       const pin = document.querySelector('.world-map .guess-marker') as SVGElement;
-      return { ring: getComputedStyle(svg).boxShadow, halo: pin ? getComputedStyle(pin).filter : '' };
+      const wrap = svg.closest('.world-map-wrap') as HTMLElement;
+      return { ring: getComputedStyle(wrap).outlineStyle, halo: pin ? getComputedStyle(pin).filter : '' };
     });
-    // Inset light ring (paper, rgb(255, 241, 229)) and a light outer halo on the pin.
-    expect(styles.ring).toContain('rgb(255, 241, 229)');
+    // The frame carries the focus ring; the pin has a light outer halo (paper, rgb(255, 241, 229)).
+    expect(styles.ring).toBe('solid');
     expect(styles.halo).toContain('rgb(255, 241, 229)');
   });
 

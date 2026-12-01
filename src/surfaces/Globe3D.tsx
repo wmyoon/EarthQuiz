@@ -363,7 +363,8 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
             }}
             pointRadius={(d) => {
               const halo = (d as { halo?: string }).halo;
-              return halo === 'light' ? 1.25 : halo === 'dark' ? 0.95 : 0.6;
+              // Wide enough that perspective never uncovers the pin's rim (R15-3).
+              return halo === 'light' ? 1.45 : halo === 'dark' ? 1.1 : 0.6;
             }}
             pointsTransitionDuration={0}
             onPointClick={(_d, _e, coords) => onSurfaceClick(coords)}

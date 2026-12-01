@@ -538,10 +538,13 @@ input[type='text']:focus, select:focus {
 }
 
 .world-map:focus-visible {
-  /* A light ring on the ocean inside, the focus colour outside: visible in both themes (Gate 2, R14-2). */
+  outline: none;
+}
+/* The focus ring goes on the map's frame, outside it on the page background: an outline on the map itself
+   was clipped by the frame, and an inset ring was painted under the ocean (Gate 2, R14-2, R15-1). */
+.world-map-wrap:has(.world-map:focus-visible) {
   outline: 3px solid var(--color-focus);
   outline-offset: 2px;
-  box-shadow: inset 0 0 0 3px var(--color-on-ocean);
 }
 
 .world-map[tabindex='-1'] {
@@ -575,9 +578,11 @@ input[type='text']:focus, select:focus {
 
 .country-shape.highlight {
   fill: var(--color-target);
-  /* A light edge, so the answer stands out where it meets the dark ocean (islands; R14-4). */
-  stroke: var(--color-on-ocean);
+  /* A dark edge (against land) with a light glow outside it (against the ocean), so the answer stands
+     out from both, in both themes (Gate 2, R14-4, R15-2). */
+  stroke: var(--color-land-line);
   stroke-width: 1.5;
+  filter: drop-shadow(0 0 1px var(--color-on-ocean));
 }
 
 .map-label-layer {
