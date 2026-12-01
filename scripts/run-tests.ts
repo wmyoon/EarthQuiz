@@ -23,6 +23,7 @@ import { mergeForward, SavedRound } from '../src/store/round.ts';
 import { applyRoundToCards, buildReviewQuestions, dueItems, reviewCard, unitSrsWeight } from '../src/engine/srs.ts';
 import { loadCards, recordCards, recordReviewSession } from '../src/store/progress.ts';
 import { bearingDeg, evaluateSilhouetteGuess, findPlace, silhouetteScore } from '../src/engine/silhouette.ts';
+import { biggerPool, MIN_RATIO, metricValue, nextPair, winner } from '../src/engine/bigger.ts';
 
 /** In-memory localStorage, so the real store code runs under Node. */
 const memoryStorage = (): void => {
@@ -907,6 +908,26 @@ const tests: TestCase[] = [
       assertEqual(silhouetteScore(3, true), 3400, 'third');
       assertEqual(silhouetteScore(6, true), 1000, 'sixth');
       assertEqual(silhouetteScore(6, false), 0, 'not solved');
+    },
+  },
+  {
+    name: 'Bigger or Smaller: never a near-tie, the winner carries over, no micro-states (World)',
+    run: () => {
+      for (const registry of [realWorld, realChina]) {
+        const pool = biggerPool(registry.scope, registry.units);
+        let carry: (typeof pool)[number] | undefined;
+        for (let i = 0; i < 300; i += 1) {
+          const pair = nextPair(pool, 1000 + i, carry);
+          const va = metricValue(pair.a, pair.metric);
+          const vb = metricValue(pair.b, pair.metric);
+          assert(pair.a.id !== pair.b.id, 'two different places');
+          assert(Math.max(va, vb) / Math.min(va, vb) >= MIN_RATIO, `near-tie ${pair.a.id}/${pair.b.id}`);
+          if (carry) assert(pair.a.id === carry.id || pair.b.id === carry.id, 'winner stays on');
+          carry = winner(pair);
+        }
+      }
+      const world = biggerPool('world', realWorld.units).map((u) => u.id);
+      assert(!world.includes('MCO') && !world.includes('NRU'), 'micro-states left out');
     },
   },
 ];

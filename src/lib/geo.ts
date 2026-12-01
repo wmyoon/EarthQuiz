@@ -190,12 +190,8 @@ export const outlinePolygons = (geometry: RegionGeometry): number[][][][] => {
  * SVG path of a shape's outline in its true proportions: Lambert azimuthal equal-area centred on the
  * shape, scaled uniformly to fit the box (y flipped for SVG).
  */
-export const geometryToFittedPath = (
-  geometry: RegionGeometry,
-  width: number,
-  height: number,
-  padding = 16,
-): string => {
+/** Projects an outline (Lambert azimuthal equal-area, centred on the shape) without scaling it. */
+const projectOutline = (geometry: RegionGeometry) => {
   const polygons = outlinePolygons(geometry);
   const preview: RegionGeometry = { type: 'MultiPolygon', coordinates: polygons };
   const wrap = useWrappedLongitudeFit(preview);
@@ -232,18 +228,36 @@ export const geometryToFittedPath = (
     });
     projected.push(pts);
   });
+  return { projected, minX, maxX, minY, maxY, width: Math.max(1e-12, maxX - minX), height: Math.max(1e-12, maxY - minY) };
+};
 
-  const dataWidth = Math.max(1e-12, maxX - minX);
-  const dataHeight = Math.max(1e-12, maxY - minY);
-  const scale = Math.min((width - padding * 2) / dataWidth, (height - padding * 2) / dataHeight);
-  const xOffset = (width - dataWidth * scale) / 2;
-  const yOffset = (height - dataHeight * scale) / 2;
+/** The larger side of an outline's projected extent (radians on the unit sphere): used to share one scale. */
+export const outlineSpan = (geometry: RegionGeometry): number => {
+  const { width, height } = projectOutline(geometry);
+  return Math.max(width, height);
+};
+
+/**
+ * SVG path of an outline in a width×height box. By default it is scaled to fill the box; pass `scale`
+ * (pixels per projected unit) to draw several outlines at true relative size (Bigger or Smaller).
+ */
+export const geometryToFittedPath = (
+  geometry: RegionGeometry,
+  width: number,
+  height: number,
+  padding = 16,
+  scale?: number,
+): string => {
+  const { projected, minX, maxY, width: dataWidth, height: dataHeight } = projectOutline(geometry);
+  const fit = scale ?? Math.min((width - padding * 2) / dataWidth, (height - padding * 2) / dataHeight);
+  const xOffset = (width - dataWidth * fit) / 2;
+  const yOffset = (height - dataHeight * fit) / 2;
 
   return projected
     .map(
       (ring) =>
         ring
-          .map(([x, y], index) => `${index === 0 ? 'M' : 'L'}${(xOffset + (x - minX) * scale).toFixed(2)} ${(yOffset + (maxY - y) * scale).toFixed(2)}`)
+          .map(([x, y], index) => `${index === 0 ? 'M' : 'L'}${(xOffset + (x - minX) * fit).toFixed(2)} ${(yOffset + (maxY - y) * fit).toFixed(2)}`)
           .join(' ') + ' Z',
     )
     .join(' ');

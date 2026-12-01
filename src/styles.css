@@ -1543,3 +1543,54 @@ details > summary {
   display: grid;
   gap: var(--space-2);
 }
+
+/* --- Bigger or Smaller ----------------------------------------------------------------------------- */
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.pair-option {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap-min);
+  padding: var(--space-3);
+  font: inherit;
+  color: var(--color-ink);
+  background: var(--color-surface);
+  border: 2px solid var(--color-line);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+.pair-option:hover:not([aria-disabled='true']) {
+  border-color: var(--color-accent);
+}
+.pair-option:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.pair-option.right {
+  border-color: var(--color-band-great);
+}
+.pair-option.wrong {
+  opacity: 0.8;
+}
+.pair-option.picked.wrong {
+  border-color: var(--color-band-miss);
+}
+.pair-outline {
+  width: 100%;
+  max-width: 220px;
+  height: auto;
+}
+.pair-outline path {
+  fill: var(--color-ink);
+}
+.pair-name {
+  font-weight: var(--weight-strong);
+  font-size: var(--text-lg);
+}
+.pair-value {
+  font-size: var(--text-sm);
+}

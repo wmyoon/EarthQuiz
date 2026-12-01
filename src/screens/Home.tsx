@@ -328,6 +328,17 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
         </section>
       ) : null}
 
+      <section className="card play-card" aria-labelledby="bigger-heading">
+        <p className="eyebrow">Bigger or Smaller · quick play</p>
+        <h2 id="bigger-heading">Which is bigger?</h2>
+        <p className="meta">Two places: more people, or more area? Keep the chain going as long as you can.</p>
+        <div className="play-actions">
+          <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'bigger', scope, start: 'new' })}>
+            Play Bigger or Smaller
+          </button>
+        </div>
+      </section>
+
       <section className="card play-card" aria-labelledby="silhouette-heading">
         <p className="eyebrow">Silhouette · six guesses</p>
         <h2 id="silhouette-heading">Name the shape</h2>
