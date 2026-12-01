@@ -171,7 +171,8 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
     if (!pair || choice || performance.now() - shownAt.current < 350) return; // double-tap guard
     if (behind()) return;
     setChoice(id);
-    if (run.current) run.current = advanceRun(run.current, { choice: id });
+    // A wrong answer ends the chain: marked finished, so storage drops it before runs in progress.
+    if (run.current) run.current = advanceRun(run.current, { choice: id, finished: !isRight(pair, id) });
     writeSaved(run.current);
     if (isRight(pair, id)) {
       setChain((value) => value + 1);

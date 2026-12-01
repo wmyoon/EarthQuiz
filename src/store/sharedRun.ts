@@ -5,11 +5,21 @@
 // a free right answer. So every run has an id and a version, and each change is also published to
 // localStorage under that id. Before acting, a screen adopts any newer version of its run (another tab
 // moved on), and the action stops there: what one tab revealed can't be answered in another.
-export type Versioned = { runId: string; v: number; /** Set by latestRun: the run was dropped from storage (R10-2). */ gone?: boolean };
+export type Versioned = {
+  runId: string;
+  v: number;
+  /** Set by latestRun: the run was dropped from storage (R10-2). */
+  gone?: boolean;
+  /** Set by a screen when the run is over (scored, given up, chain ended): such runs go first (R13-1). */
+  finished?: boolean;
+};
 
 const PREFIX = 'geofusion-run:';
 const INDEX = 'geofusion-runs';
+/** Runs kept in all; past this, the oldest finished run is dropped first. */
 const KEEP = 30;
+/** Runs still in progress are only dropped past this many (oldest first), so a round isn't lost (R13-1). */
+const KEEP_OPEN = 60;
 /** Creation time of the newest run dropped from storage: anything this old and missing is over. */
 const FLOOR = 'geofusion-run-floor';
 
@@ -33,7 +43,18 @@ export const publishRun = <T extends Versioned>(state: T): void => {
     const index = (JSON.parse(localStorage.getItem(INDEX) ?? '[]') as string[]).filter((id) => id !== state.runId);
     index.push(state.runId);
     let floor = Number(localStorage.getItem(FLOOR)) || 0;
-    for (const old of index.splice(0, Math.max(0, index.length - KEEP))) {
+    const over = (id: string): boolean => {
+      const stored = readSharedRun<Record<string, unknown>>(id);
+      return !stored || stored.finished === true || stored.done === true || stored.recorded === true;
+    };
+    while (index.length > KEEP) {
+      // Oldest finished run first; a run in progress only once there are too many of them.
+      let drop = index.slice(0, -1).findIndex(over);
+      if (drop < 0) {
+        if (index.length <= KEEP_OPEN) break;
+        drop = 0;
+      }
+      const [old] = index.splice(drop, 1);
       localStorage.removeItem(PREFIX + old);
       floor = Math.max(floor, createdAt(old));
     }

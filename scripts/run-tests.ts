@@ -56,7 +56,7 @@ import { placeFacts } from '../src/engine/facts.ts';
 import { rewindForD3 } from '../src/surfaces/winding.ts';
 import { chooseSurface } from '../src/surfaces/capability.ts';
 import { describePosition } from '../src/surfaces/describe.ts';
-import { advanceRun, latestRun, newRunId, publishRun } from '../src/store/sharedRun.ts';
+import { advanceRun, latestRun, newRunId, publishRun, readSharedRun, runGone } from '../src/store/sharedRun.ts';
 import { clickedPlace, resolveClick, unitAtPoint, unitNearPoint } from '../src/engine/questions.ts';
 import { sizeComparison } from '../src/engine/facts.ts';
 import { haversineDistanceKm } from '../src/lib/geo.ts';
@@ -1306,6 +1306,18 @@ const tests: TestCase[] = [
       }
       const recent: S = { runId: newRunId(), v: 0, done: false };
       assertEqual(latestRun(recent), recent, 'a newer, unpublished run is still playable');
+    },
+  },
+  {
+    name: 'Gate 2 R13-1: runs in progress outlive finished ones in shared storage',
+    run: () => {
+      memoryStorage();
+      const open = { runId: newRunId(), v: 0, index: 1 };
+      publishRun(open);
+      for (let i = 0; i < 40; i += 1) publishRun({ runId: newRunId(), v: 0, finished: true });
+      assert(!runGone(open.runId) && readSharedRun(open.runId) !== null, 'a round in progress survives 40 finished games');
+      for (let i = 0; i < 61; i += 1) publishRun({ runId: newRunId(), v: 0 });
+      assert(runGone(open.runId), 'only dropped once 60 other rounds are open');
     },
   },
 ];

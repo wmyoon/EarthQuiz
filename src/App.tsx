@@ -94,6 +94,18 @@ type TopActionButtonProps = {
   disabled?: boolean;
 };
 
+
+/** A saved Classic/Pinpoint/Review round that can still be resumed here (not scored or dropped elsewhere). */
+const resumable = (round: SavedRound | null): SavedRound | null => {
+  if (!round?.runId || round.mode === 'daily' || round.isRetry) return round;
+  return runGone(round.runId) || readSharedRun<SavedRound>(round.runId)?.finished ? null : round;
+};
+
+const runEndedMessage = (runId: string): string =>
+  runGone(runId)
+    ? 'That round can’t be continued here: too many games have been played since, in this or another tab. Start a new one.'
+    : 'That round was finished in another tab, and its score counted there.';
+
 const TopActionButton = ({ label, caption, icon, active, onClick, disabled = false }: TopActionButtonProps) => (
   <button
     type="button"
@@ -248,8 +260,10 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const [fileMessage, setFileMessage] = useState('');
   const [savedRound, setSavedRound] = useState<SavedRound | null>(() =>
     // A started Daily lives in localStorage (all tabs); other rounds in this tab's sessionStorage.
-    isDaily ? (loadDaily(scope, dailyDay) ? null : loadDailyProgress(scope, dailyDay)) : readSavedRound(),
+    isDaily ? (loadDaily(scope, dailyDay) ? null : loadDailyProgress(scope, dailyDay)) : resumable(readSavedRound()),
   );
+  /** Why the round on screen was ended by another tab (or by storage), shown on the intro (Gate 2, R13-1/4). */
+  const [tabNotice, setTabNotice] = useState('');
   /** The saved round belongs to this screen: same scope, same mode, and for a Daily the same day. */
   const savedHere =
     savedRound &&
@@ -434,6 +448,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
 
   const beginRound = (questions: RoundQuestion[], retry = false): void => {
     roundRunId.current = retry ? null : newRunId();
+    setTabNotice('');
     setIsRetryRound(retry);
     setConfirmQuit(false);
     setRoundQuestions(questions);
@@ -614,6 +629,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       if (phase !== 'quiz' || !roundRunId.current) return false;
       // Scored in another tab, or pushed out of storage: this copy can't score it (Gate 2, R12-3).
       if (runGone(roundRunId.current) || sharedRound()?.finished) {
+        setTabNotice(runEndedMessage(roundRunId.current));
         setSubmittedResult(null);
         writeSavedRound(null);
         roundRunId.current = null;
@@ -870,6 +886,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     if (round.runId && round.mode !== 'daily' && !round.isRetry) {
       const shared = readSharedRun<SavedRound>(round.runId);
       if (runGone(round.runId) || shared?.finished) {
+        setTabNotice(runEndedMessage(round.runId));
         setSavedRound(null);
         writeSavedRound(null);
         return;
@@ -1157,6 +1174,11 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
           </p>
           <h1>{scopeLabel(selectedScope)}</h1>
           {phase === 'intro' && mode === 'classic' ? <p>{scopeDescription(selectedScope)}</p> : null}
+          {phase === 'intro' && tabNotice ? (
+            <p className="notice" role="status">
+              {tabNotice}
+            </p>
+          ) : null}
 
           {phase === 'intro' ? (
             <div className="mode-grid" role="group" aria-label="Choose what to play">

@@ -48,7 +48,7 @@ export const Passport = ({ scope, onNavigate }: Props) => {
   const stamped = useMemo(() => stampedIds(passport, scope), [passport, scope]);
   const standings = useMemo(() => (registry ? regionStandings(passport, scope, registry.units) : []), [passport, scope, registry]);
   const fills = useMemo(() => {
-    const colour = token('--color-pin', '#0f5499');
+    const colour = token('--color-stamp', '#0f5499');
     return new Map([...stamped].map((id) => [id, colour]));
   }, [stamped]);
   const use3d = useMemo(() => scope === 'world' && !prefersReducedMotion() && hasWebGL() && !isLowPower() && loadSettings().surface !== 'flat', [scope]);
@@ -120,7 +120,7 @@ export const Passport = ({ scope, onNavigate }: Props) => {
               )}
               {stamped.size ? (
               <p className="legend" aria-hidden="true">
-                <span className="legend-swatch" style={{ background: fills.values().next().value ?? token('--color-pin', '#0f5499') }} /> stamped
+                <span className="legend-swatch" style={{ background: fills.values().next().value ?? token('--color-stamp', '#0f5499') }} /> stamped
               </p>
               ) : null}
             </div>

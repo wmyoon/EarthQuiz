@@ -28,6 +28,7 @@ const readColours = () => ({
   target: token('--color-target', '#990f3d'),
   atmosphere: token('--color-atmosphere', '#f6c9a8'),
   pin: token('--color-pin', '#0f5499'),
+  pinHalo: token('--color-pin-halo', 'rgba(15, 24, 34, 0.9)'),
   arc: token('--color-on-ocean', '#fff1e5'),
 });
 const RING_RGB = '153, 15, 61';
@@ -346,12 +347,13 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
             polygonCapCurvatureResolution={4}
             polygonsTransitionDuration={reducedMotion ? 0 : 400}
             onPolygonClick={(_d, _e, coords) => onSurfaceClick(coords)}
-            pointsData={guess ? [guess] : []}
+            // The pin over a slightly wider, shorter dark halo, so it shows on light land too (R13-2).
+            pointsData={guess ? [{ ...guess, halo: true }, guess] : []}
             pointLat="lat"
             pointLng="lng"
-            pointColor={() => COLOURS.pin}
-            pointAltitude={0.04}
-            pointRadius={0.7}
+            pointColor={(d) => ((d as { halo?: boolean }).halo ? COLOURS.pinHalo : COLOURS.pin)}
+            pointAltitude={(d) => ((d as { halo?: boolean }).halo ? 0.034 : 0.04)}
+            pointRadius={(d) => ((d as { halo?: boolean }).halo ? 0.95 : 0.6)}
             pointsTransitionDuration={0}
             onPointClick={(_d, _e, coords) => onSurfaceClick(coords)}
             arcsData={reveal && guess ? [{ start: guess, end: reveal.targetPoint }] : []}

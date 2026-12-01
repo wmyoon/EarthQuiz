@@ -138,7 +138,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
 
   /** Applies a change as the run's next version, shared with other tabs. */
   const update = (change: Pick<Saved, 'items' | 'index'>): Saved => {
-    const next = advanceRun(round!, change);
+    const next = advanceRun(round!, { ...change, finished: change.items.every((i) => i.done) });
     setRound(next);
     writeSaved(next.items.every((i) => i.done) ? null : next);
     return next;
