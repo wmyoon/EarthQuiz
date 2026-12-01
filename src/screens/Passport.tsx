@@ -21,8 +21,8 @@ type Props = { scope: GeoScope; onNavigate: (route: Route) => void };
 
 export const Passport = ({ scope, onNavigate }: Props) => {
   const [registry, setRegistry] = useState<GeoRegistryBundle | null>(null);
-  // Never wider than a phone screen less the page and card padding (Gate 2, R1-4).
-  const size = typeof window === 'undefined' ? SIZE : Math.max(220, Math.min(SIZE, window.innerWidth - 80));
+  // Never wider than a phone screen less the page, card and panel padding (Gate 2, R1-4, R4-4).
+  const size = typeof window === 'undefined' ? SIZE : Math.max(220, Math.min(SIZE, window.innerWidth - 112));
   const [shapes, setShapes] = useState<GlobeShapes | null>(null);
   const [failed, setFailed] = useState(false);
   const [passport, setPassport] = useState(() => loadPassport());

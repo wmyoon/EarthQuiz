@@ -621,6 +621,13 @@ test.describe('gate 2 fixes', () => {
     await expect(page.locator('.world-map-wrap .sr-only[aria-live]')).toContainText(/\d+\.\d° [NS], \d+\.\d° [EW]/);
   });
 
+  test('R4-2: changing the Sprint region keeps focus on the select', async ({ page }) => {
+    await page.goto('/#/sprint/world/europe');
+    await page.getByRole('combobox', { name: 'Region' }).selectOption('africa');
+    await expect(page).toHaveURL(/#\/sprint\/world\/africa$/);
+    await expect(page.getByRole('combobox', { name: 'Region' })).toBeFocused();
+  });
+
   test('R3-6: Stop returns focus to Start the clock', async ({ page }) => {
     await page.goto('/#/sprint/china/east');
     await page.getByRole('button', { name: 'Start the clock' }).click();

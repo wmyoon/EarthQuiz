@@ -999,6 +999,8 @@ const tests: TestCase[] = [
           assertEqual(q.choices.length, 4, 'four choices');
           assert(q.choices.every((c) => [...c].length === 1), 'only one-character choices');
           assertEqual(q.choices.filter((c) => isRightChoice(q, c)).length, 1, 'exactly one right');
+          const name = realChina.units.find((u) => u.id === q.unitId)!.nameLocal!;
+          assert(q.choices.filter((c) => name.includes(c) && !isRightChoice(q, c)).length === 1, `${name}: one wrong choice from its own name`);
         }
       }
       const mapOnly = { choices: null };
@@ -1124,6 +1126,13 @@ const tests: TestCase[] = [
       const usa = byId.get('USA')!;
       const f = evaluateSilhouetteGuess('world', usa, fra);
       assertEqual(Math.round(f.distanceKm), Math.round(haversineDistanceKm(fra.labelPoint, usa.labelPoint)), 'label points');
+    },
+  },
+  {
+    name: 'Gate 2 R4-3: China regions follow the NBS four-region scheme (Anhui is Central)',
+    run: () => {
+      const central = realChina.units.filter((u) => u.regionHint === 'Central').map((u) => u.id).sort();
+      assertEqual(central.join(), ['CN-AH', 'CN-HA', 'CN-HB', 'CN-HN', 'CN-JX', 'CN-SX'].join(), 'Central');
     },
   },
 ];

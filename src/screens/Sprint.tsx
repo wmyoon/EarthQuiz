@@ -16,6 +16,9 @@ import { LevelProgress } from '../ui/LevelProgress';
 
 type Props = { scope: GeoScope; region: string; autoStart?: 'new' | 'resume'; onNavigate: (route: Route) => void };
 
+/** Set when the region select changes the route, so the new screen puts focus back on it (Gate 2, R4-2). */
+let refocusRegionSelect = false;
+
 type Run = { order: string[]; index: number; found: string[]; misses: number; startedAt: number; finishedMs: number | null };
 
 export const Sprint = ({ scope, region, autoStart, onNavigate }: Props) => {
@@ -31,6 +34,7 @@ export const Sprint = ({ scope, region, autoStart, onNavigate }: Props) => {
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const targetRef = useRef<HTMLParagraphElement | null>(null);
   const startRef = useRef<HTMLButtonElement | null>(null);
+  const regionRef = useRef<HTMLSelectElement | null>(null);
   const lastAnswer = useRef(0);
 
   useEffect(() => {
@@ -177,7 +181,20 @@ export const Sprint = ({ scope, region, autoStart, onNavigate }: Props) => {
             </p>
             <label className="setup-group">
               <span className="setup-label">Region</span>
-              <select value={region} onChange={(event) => onNavigate({ name: 'sprint', scope, region: event.target.value })}>
+              <select
+                ref={(el) => {
+                  regionRef.current = el;
+                  if (el && refocusRegionSelect) {
+                    refocusRegionSelect = false;
+                    el.focus();
+                  }
+                }}
+                value={region}
+                onChange={(event) => {
+                  refocusRegionSelect = true;
+                  onNavigate({ name: 'sprint', scope, region: event.target.value });
+                }}
+              >
                 {regions.map((r) => (
                   <option key={r.id} value={r.id} disabled={!r.playable}>
                     {r.label} ({r.count}

@@ -7,6 +7,7 @@
 //   简称: right = 2,500, wrong = 0. The map share is 2,500 when a 简称 step follows, else 5,000.
 import { CHINA_ABBREVIATIONS } from '../data/china-abbreviations';
 import { mulberry32 } from '../lib/random';
+import { shortChineseName } from '../lib/strings';
 import { GeoUnitRecord } from '../types';
 import { shuffled } from './picker';
 import { ROUND_MAX } from './scoring';
@@ -39,8 +40,8 @@ export const charScore = (right: boolean): number => (right ? ROUND_MAX / 2 : 0)
 
 /**
  * Ten different places, at least seven with a 简称 when the pool allows, so the 简称 step is the heart of
- * the round. Distractors are other places' main 简称, never an alternate of the answer, so exactly one
- * button is right.
+ * the round. Wrong choices: one other character of the place's own name, and other places' main 简称;
+ * never an alternate of the answer, so exactly one button is right.
  */
 export const buildCharacterRound = (units: readonly GeoUnitRecord[], seed: number, size = CHARACTERS_SIZE): CharacterQuestion[] => {
   const rng = mulberry32(seed);
@@ -51,11 +52,16 @@ export const buildCharacterRound = (units: readonly GeoUnitRecord[], seed: numbe
   const wantWith = Math.min(withChar.length, Math.max(size - without.length, Math.ceil(size * 0.7)));
   const picked = shuffled([...withChar.slice(0, wantWith), ...without.slice(0, size - wantWith)], rng).slice(0, size);
   const allChars = Object.values(CHINA_ABBREVIATIONS).map((a) => a.char);
+  const byId = new Map(units.map((u) => [u.id, u]));
   return picked.map((unitId) => {
     const a = abbreviationFor(unitId);
     if (!a) return { unitId, choices: null, accepted: [] };
     const accepted = [a.char, ...(a.also ?? [])];
-    const distractors = shuffled(allChars.filter((c) => !accepted.includes(c)), rng).slice(0, CHAR_CHOICES - 1);
-    return { unitId, choices: shuffled([a.char, ...distractors], rng), accepted };
+    // One wrong choice is another character of the place's own name (林 for 吉林, 安 for 安徽), so
+    // "the character that's in the name" never gives the answer away (Gate 2, R4-1).
+    const nameChars = [...shortChineseName(byId.get(unitId)?.nameLocal ?? '')].filter((c) => !accepted.includes(c) && /\p{Script=Han}/u.test(c));
+    const fromName = nameChars.length ? [nameChars[Math.floor(rng() * nameChars.length)]] : [];
+    const others = shuffled(allChars.filter((c) => !accepted.includes(c) && !fromName.includes(c)), rng).slice(0, CHAR_CHOICES - 1 - fromName.length);
+    return { unitId, choices: shuffled([a.char, ...fromName, ...others], rng), accepted };
   });
 };

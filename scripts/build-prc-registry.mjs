@@ -69,7 +69,7 @@ const DIVISION_METADATA = {
     nameEn: 'Anhui',
     nameZh: '安徽省',
     type: 'province',
-    regionHint: 'East',
+    regionHint: 'Central',
     aliases: ['Anhui Province', '安徽'],
     capitalPrimary: 'Hefei',
     capitalAliases: ['Hefei', '合肥'],
