@@ -56,6 +56,7 @@ import { placeFacts } from '../src/engine/facts.ts';
 import { rewindForD3 } from '../src/surfaces/winding.ts';
 import { chooseSurface } from '../src/surfaces/capability.ts';
 import { describePosition } from '../src/surfaces/describe.ts';
+import { advanceRun, latestRun, newRunId, publishRun } from '../src/store/sharedRun.ts';
 import { clickedPlace, resolveClick, unitAtPoint, unitNearPoint } from '../src/engine/questions.ts';
 import { sizeComparison } from '../src/engine/facts.ts';
 import { haversineDistanceKm } from '../src/lib/geo.ts';
@@ -936,7 +937,7 @@ const tests: TestCase[] = [
           carry = winner(pair);
         }
         // The winner stays on, except when it can't take the coin's side (then the pair starts afresh).
-        assert(kept / 299 > 0.85, `${registry.scope}: winner stays on in ${kept} of 299`);
+        assert(kept / 299 > 0.6, `${registry.scope}: winner stays on in ${kept} of 299`);
       }
       const world = biggerPool('world', realWorld.units).map((u) => u.id);
       assert(!world.includes('MCO') && !world.includes('NRU'), 'micro-states left out');
@@ -1131,13 +1132,16 @@ const tests: TestCase[] = [
       for (const [scope, units] of [['world', realWorld.units], ['china', realChina.units]] as const) {
         const pool = biggerPool(scope, units);
         let wins = 0;
+        let shown = 0;
         const n = 4000;
         for (let seed = 1; seed <= n; seed += 1) {
           const carry = pool[(seed * 7) % pool.length];
           const pair = nextPair(pool, seed, carry);
+          if (pair.a.id !== carry.id && pair.b.id !== carry.id) continue; // started afresh
+          shown += 1;
           if (winner(pair).id === carry.id) wins += 1;
         }
-        const rate = wins / n;
+        const rate = wins / shown;
         assert(rate > 0.45 && rate < 0.55, `${scope}: carried place wins ${(rate * 100).toFixed(1)}%`);
         // R6-1: in a real chain, the carried place wins about half the time whether or not the metric
         // repeats, so "pick it when the metric repeats" can't beat chance.
@@ -1147,7 +1151,8 @@ const tests: TestCase[] = [
         for (let seed = 1; seed <= n; seed += 1) {
           const pair = nextPair(pool, seed * 31, carry);
           const won = winner(pair).id === carry.id;
-          if (lastMetric) {
+          const shownCarry = pair.a.id === carry.id || pair.b.id === carry.id;
+          if (lastMetric && shownCarry) {
             const t = pair.metric === lastMetric ? tally.same : tally.switched;
             t[0] += won ? 1 : 0;
             t[1] += 1;
@@ -1171,6 +1176,37 @@ const tests: TestCase[] = [
           c2 = winner(pair);
         }
         assert(Math.abs(cw / cn - 0.5) < 0.015, `${scope}: chain carry wins ${((cw / cn) * 100).toFixed(1)}%`);
+        // R9-1: "pick the shorter name" is at chance along chains, and when the names differ a lot.
+        let sw = 0;
+        let sn = 0;
+        let big = 0;
+        let bigN = 0;
+        let c3 = pool[5];
+        const gaps: Record<number, [number, number]> = {};
+        for (let seed = 1; seed <= 20000; seed += 1) {
+          const pair = nextPair(pool, seed * 13, c3);
+          const la = shortEnglishName(pair.a.name).length;
+          const lb = shortEnglishName(pair.b.name).length;
+          if (la !== lb) {
+            const right = winner(pair).id === (la < lb ? pair.a.id : pair.b.id);
+            const gap = Math.abs(la - lb);
+            gaps[gap] = gaps[gap] ?? [0, 0];
+            gaps[gap][0] += right ? 1 : 0;
+            gaps[gap][1] += 1;
+            sn += 1;
+            if (right) sw += 1;
+            if (Math.abs(la - lb) >= 8) {
+              bigN += 1;
+              if (right) big += 1;
+            }
+          }
+          c3 = winner(pair);
+        }
+        assert(Math.abs(sw / sn - 0.5) < 0.02, `${scope}: shorter name wins ${((sw / sn) * 100).toFixed(1)}%`);
+        assert(bigN === 0, `${scope}: no pairs with names 8+ apart (${bigN})`);
+        for (const [gap, [w, n]] of Object.entries(gaps)) {
+          if (n > 400) assert(Math.abs(w / n - 0.5) < 0.06, `${scope}: names ${gap} apart, shorter wins ${((w / n) * 100).toFixed(1)}% of ${n}`);
+        }
       }
     },
   },
@@ -1251,6 +1287,21 @@ const tests: TestCase[] = [
       const [lng, lat] = ring[0];
       const off = [[0.09, 0], [-0.09, 0], [0, 0.09], [0, -0.09]].map(([dx, dy]) => ({ lng: lng + dx, lat: lat + dy })).find((p) => !unitAtPoint(p, realWorld.units))!;
       assertEqual(sea(off, oceania), 'FJI', 'off Fiji counts for Fiji');
+    },
+  },
+  {
+    name: 'Gate 2 R9-2: a run shared across tabs: the newest version wins, older copies adopt it',
+    run: () => {
+      memoryStorage();
+      type S = { runId: string; v: number; done: boolean };
+      const first: S = { runId: newRunId(), v: 0, done: false };
+      publishRun(first);
+      const tab1 = advanceRun(first, { done: true }); // revealed in tab 1
+      const tab2: S = { ...first }; // the duplicated tab's copy
+      assertEqual(latestRun(tab2).done, true, 'tab 2 adopts the reveal');
+      assertEqual(latestRun(tab1), tab1, 'tab 1 is current');
+      for (let i = 0; i < 20; i += 1) publishRun({ runId: newRunId(), v: 0, done: false });
+      assertEqual(latestRun(tab2), tab2, 'old runs are pruned (then the tab keeps its own copy)');
     },
   },
 ];

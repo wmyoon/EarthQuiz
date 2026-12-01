@@ -9,10 +9,11 @@ import type { LevelInfo } from '../engine/levels';
 import { clickedPlace, resolveClick } from '../engine/questions';
 import { ROUND_MAX } from '../engine/scoring';
 import { loadRegistry } from '../lib/registry';
-import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
+import { formatNumber, shortEnglishName } from '../lib/strings';
 import { awardXp, loadBest, recordBest } from '../store/progress';
 import { GeoRegistryBundle, GeoUnitRecord, Point } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
+import { latestRun, newRunId, publishRun, advanceRun, Versioned } from '../store/sharedRun';
 
 const SAVE_KEY = 'geofusion-characters-round';
 
@@ -21,15 +22,18 @@ type Item = CharacterQuestion & {
   misses: Array<string | null>;
   found: boolean;
 };
-type Saved = { items: Item[]; index: number };
+/** Shared with other tabs through sharedRun (R9-2); `recorded` once XP and best are in. */
+type Saved = Versioned & { items: Item[]; index: number; recorded?: boolean };
 
 const readSaved = (): Saved | null => {
   try {
     const saved = JSON.parse(sessionStorage.getItem(SAVE_KEY) ?? 'null') as Saved | null;
     // Rounds saved in an older format (with a multiple-choice step) are dropped.
-    return saved && Array.isArray(saved.items) && saved.items.length > 0 && saved.items.every((it) => it.kind === 'name' || it.kind === 'abbr')
-      ? saved
-      : null;
+    if (!saved || typeof saved.runId !== 'string' || !Array.isArray(saved.items) || !saved.items.length) return null;
+    if (!saved.items.every((it) => it.kind === 'name' || it.kind === 'abbr')) return null;
+    // Another tab may have moved this run on (or finished it): resume from the newest state.
+    const newest = latestRun(saved);
+    return newest.index >= newest.items.length ? null : newest;
   } catch {
     return null;
   }
@@ -79,23 +83,41 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
 
   const byId = useMemo(() => new Map((registry?.units ?? []).map((u) => [u.id, u])), [registry]);
 
-  const update = (next: Saved): void => {
+  /** Applies a change as the run's next version, shared with other tabs. */
+  const update = (change: Partial<Pick<Saved, 'items' | 'index' | 'recorded'>>): void => {
+    const next = advanceRun(round!, change);
     setRound(next);
     writeSaved(next);
+  };
+
+  /** True (and the newer state shown) if another tab has moved this run on: nothing is scored here. */
+  const behind = (): boolean => {
+    if (!round) return false;
+    const newest = latestRun(round);
+    if (newest === round) return false;
+    if (newest.recorded) recorded.current = true;
+    setRound(newest);
+    writeSaved(newest);
+    return true;
   };
 
   const start = (): void => {
     if (!registry) return;
     const items = buildCharacterRound(registry.units, Date.now() % 2_147_483_647).map((q) => ({ ...q, misses: [], found: false }));
     recorded.current = false;
-    update({ items, index: 0 });
+    const fresh: Saved = { runId: newRunId(), v: 0, items, index: 0 };
+    publishRun(fresh);
+    setRound(fresh);
+    writeSaved(fresh);
     setSavedForResume(null);
     setPin(null);
     setXp(null);
   };
   const resume = (): void => {
     if (!savedForResume) return;
-    setRound(savedForResume);
+    const newest = latestRun(savedForResume);
+    recorded.current = Boolean(newest.recorded);
+    setRound(newest);
     setSavedForResume(null);
   };
 
@@ -118,6 +140,13 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
   useEffect(() => {
     if (!finished || !round || recorded.current) return;
     recorded.current = true;
+    // Recorded once per run, whichever tab finishes it first.
+    const newest = latestRun(round);
+    if (newest.recorded) {
+      writeSaved(null);
+      return;
+    }
+    publishRun({ ...newest, v: newest.v + 1, recorded: true });
     const score = round.items.reduce((sum, it) => sum + itemScore(it), 0);
     setXp(awardXp(score));
     const result = recordBest(BEST_KEY, score);
@@ -148,17 +177,19 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
     if (!round || !item || !target || !registry || !point || mapDone(item)) return;
     if (performance.now() - lastClick.current < 250) return; // double-click guard
     lastClick.current = performance.now();
+    if (behind()) return;
     // Exact land first (any place, then context land); the coast tolerance only for sea clicks (R7-1/2).
     const hit = clickedPlace(resolveClick(point, registry.units, (registry.contextLand ?? []).map((c) => c.geometry), registry.units));
     const nextItem: Item = hit?.id === item.unitId ? { ...item, found: true } : { ...item, misses: [...item.misses, hit?.id ?? null] };
     const items = round.items.map((it, i) => (i === round.index ? nextItem : it));
-    update({ ...round, items });
+    update({ items });
     setPin(null);
   };
 
   const next = (): void => {
     if (!round) return;
-    update({ ...round, index: round.index + 1 });
+    if (behind()) return;
+    update({ index: round.index + 1 });
     setPin(null);
   };
 
@@ -167,7 +198,8 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
   const nameOf = (id: string | null): string => {
     if (!id) return 'the sea or outside China’s divisions';
     const u = byId.get(id);
-    return u ? `${en(u)} (${shortChineseName(zh(u))})` : id;
+    // English only: the Chinese name of a missed place would teach later name questions (Gate 2, R9-3).
+    return u ? en(u) : id;
   };
 
   const lastMiss = item && item.misses.length > 0 ? item.misses[item.misses.length - 1] : undefined;

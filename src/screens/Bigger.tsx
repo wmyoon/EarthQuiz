@@ -13,16 +13,27 @@ import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings
 import { awardXp, loadBest, recordBest } from '../store/progress';
 import { GeoRegistryBundle, GeoScope, GeoUnitRecord } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
+import { advanceRun, latestRun, newRunId, publishRun, Versioned } from '../store/sharedRun';
 
 const BOX = 220;
 const SAVE_KEY = 'geofusion-bigger-chain';
 
-type Saved = { scope: GeoScope; chain: number; aId: string; bId: string; metric: 'population' | 'area'; used: string[] };
+/** The current pair (and its answer once given), shared with other tabs through sharedRun (R9-2). */
+type Saved = Versioned & {
+  scope: GeoScope;
+  /** Chain length before this pair. */
+  chain: number;
+  aId: string;
+  bId: string;
+  metric: 'population' | 'area';
+  used: string[];
+  choice?: string | null;
+};
 
 const readSaved = (scope: GeoScope): Saved | null => {
   try {
     const saved = JSON.parse(sessionStorage.getItem(SAVE_KEY) ?? 'null') as Saved | null;
-    return saved && saved.scope === scope ? saved : null;
+    return saved && saved.scope === scope && typeof saved.runId === 'string' ? latestRun(saved) : null;
   } catch {
     return null;
   }
@@ -56,6 +67,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
   const nextRef = useRef<HTMLButtonElement | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const shownAt = useRef(0);
+  const run = useRef<Saved | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -71,11 +83,42 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
   const byId = useMemo(() => new Map((registry?.units ?? []).map((u) => [u.id, u])), [registry]);
   const name = (unit: GeoUnitRecord): string => shortEnglishName(unit.name);
 
-  const showPair = (next: Pair, chainNow: number, usedNow: string[]): void => {
+  const showPair = (next: Pair, chainNow: number, usedNow: string[], fresh = false): void => {
     setPair(next);
     setChoice(null);
     shownAt.current = performance.now();
-    writeSaved({ scope, chain: chainNow, aId: next.a.id, bId: next.b.id, metric: next.metric, used: usedNow });
+    const change = { scope, chain: chainNow, aId: next.a.id, bId: next.b.id, metric: next.metric, used: usedNow, choice: null };
+    if (fresh || !run.current) {
+      run.current = { runId: newRunId(), v: 0, ...change };
+      publishRun(run.current);
+    } else {
+      run.current = advanceRun(run.current, change);
+    }
+    writeSaved(run.current);
+  };
+
+  /** Shows a run's state as saved (resume, or another tab moved on); scores nothing. */
+  const applySaved = (saved: Saved): boolean => {
+    const a = byId.get(saved.aId);
+    const b = byId.get(saved.bId);
+    if (!a || !b) return false;
+    const shown: Pair = { a, b, metric: saved.metric };
+    run.current = saved;
+    setPair(shown);
+    setUsed(saved.used);
+    setOver(false);
+    setChoice(saved.choice ?? null);
+    setChain(saved.chain + (saved.choice && isRight(shown, saved.choice) ? 1 : 0));
+    shownAt.current = performance.now();
+    writeSaved(saved.choice && !isRight(shown, saved.choice) ? null : saved);
+    return true;
+  };
+
+  /** True (and the newer state shown) if another tab has moved this run on. */
+  const behind = (): boolean => {
+    if (!run.current) return false;
+    const newest = latestRun(run.current);
+    return newest !== run.current && applySaved(newest);
   };
 
   const start = (): void => {
@@ -87,17 +130,11 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
     const first = nextPair(pool, seed + step.current * 7919);
     const usedNow = [first.a.id, first.b.id];
     setUsed(usedNow);
-    showPair(first, 0, usedNow);
+    showPair(first, 0, usedNow, true);
   };
 
   const resume = (saved: Saved): void => {
-    const a = byId.get(saved.aId);
-    const b = byId.get(saved.bId);
-    if (!a || !b) return start();
-    setChain(saved.chain);
-    setUsed(saved.used);
-    setOver(false);
-    showPair({ a, b, metric: saved.metric }, saved.chain, saved.used);
+    if (!applySaved(latestRun(saved))) start();
   };
 
   const saved = useMemo(() => (registry ? readSaved(scope) : null), [registry, scope]);
@@ -119,7 +156,10 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
 
   const choose = (id: string): void => {
     if (!pair || choice || performance.now() - shownAt.current < 350) return; // double-tap guard
+    if (behind()) return;
     setChoice(id);
+    if (run.current) run.current = advanceRun(run.current, { choice: id });
+    writeSaved(run.current);
     if (isRight(pair, id)) {
       setChain((value) => value + 1);
     } else {
@@ -133,6 +173,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
 
   const next = (): void => {
     if (!pair || !choice) return;
+    if (behind()) return;
     if (!isRight(pair, choice)) {
       setOver(true);
       return;

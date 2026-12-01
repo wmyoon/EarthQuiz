@@ -16,18 +16,23 @@ import { hasWebGL, isLowPower, prefersReducedMotion } from '../surfaces/capabili
 import { loadCards, loadSettings, recordScoredRound } from '../store/progress';
 import { GeoRegistryBundle, GeoScope, GeoUnitRecord } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
+import { advanceRun, latestRun, newRunId, publishRun, Versioned } from '../store/sharedRun';
 import { NewStamps } from '../ui/NewStamps';
 import { AlbersPainted } from './AlbersPainted';
 import { MiniGlobe } from './MiniGlobe';
 
 const HotColdGlobe3D = lazy(() => import('./HotColdGlobe3D'));
 const SAVE_KEY = 'geofusion-hotcold-round';
-type Saved = { scope: GeoScope; targetId: string; guesses: string[]; done: boolean; gaveUp: boolean };
+/** Shared with other tabs through sharedRun (R9-2). */
+type Saved = Versioned & { scope: GeoScope; targetId: string; guesses: string[]; done: boolean; gaveUp: boolean };
 
 const readSaved = (scope: GeoScope): Saved | null => {
   try {
     const saved = JSON.parse(sessionStorage.getItem(SAVE_KEY) ?? 'null') as Saved | null;
-    return saved && saved.scope === scope && !saved.done ? saved : null;
+    if (!saved || saved.scope !== scope || typeof saved.runId !== 'string') return null;
+    // Another tab may have moved this run on (or finished it): resume from the newest state.
+    const newest = latestRun(saved);
+    return newest.done ? null : newest;
   } catch {
     return null;
   }
@@ -115,7 +120,8 @@ export const HotCold = ({ scope, autoStart, onNavigate }: Props) => {
     const [question] = buildRoundQuestions(scope, pool, ['location'], seed + plays.current * 7919 + 67, new Set(round ? [round.targetId] : []), {}, (id) =>
       unitSrsWeight(cards, scope, id),
     );
-    const next: Saved = { scope, targetId: question.unit.id, guesses: [], done: false, gaveUp: false };
+    const next: Saved = { runId: newRunId(), v: 0, scope, targetId: question.unit.id, guesses: [], done: false, gaveUp: false };
+    publishRun(next);
     setRound(next);
     setXp(null);
     setText('');
@@ -128,7 +134,7 @@ export const HotCold = ({ scope, autoStart, onNavigate }: Props) => {
   useEffect(() => {
     if (!registry || !shapes || autoStarted.current || !autoStart) return;
     autoStarted.current = true;
-    if (autoStart === 'resume' && savedForResume) setRound(savedForResume);
+    if (autoStart === 'resume' && savedForResume) setRound(latestRun(savedForResume));
     else start();
     window.history.replaceState(null, '', `#/hotcold/${scope}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -158,9 +164,21 @@ export const HotCold = ({ scope, autoStart, onNavigate }: Props) => {
     );
   };
 
+  /** True (and the newer state shown) if another tab has moved this run on: nothing is scored here. */
+  const behind = (): boolean => {
+    if (!round) return false;
+    const newest = latestRun(round);
+    if (newest === round) return false;
+    setRound(newest);
+    writeSaved(newest);
+    setAnnounce(newest.done ? 'This round was finished in another tab.' : 'Updated from another tab.');
+    return true;
+  };
+
   const guess = (event: FormEvent): void => {
     event.preventDefault();
     if (!round || done || !registry || !shapes) return;
+    if (behind()) return;
     const place = findPlace(text, registry.units);
     if (!place) {
       setError(text.trim() ? `“${text.trim()}” isn’t one of the places in this quiz.` : 'Type a name first.');
@@ -173,7 +191,7 @@ export const HotCold = ({ scope, autoStart, onNavigate }: Props) => {
     setError('');
     setText('');
     const found = place.id === round.targetId;
-    const next: Saved = { ...round, guesses: [...round.guesses, place.id], done: found };
+    const next = advanceRun(round, { guesses: [...round.guesses, place.id], done: found });
     setRound(next);
     writeSaved(next);
     if (found) {
@@ -187,7 +205,8 @@ export const HotCold = ({ scope, autoStart, onNavigate }: Props) => {
 
   const giveUp = (): void => {
     if (!round || done) return;
-    const next: Saved = { ...round, done: true, gaveUp: true };
+    if (behind()) return;
+    const next = advanceRun(round, { done: true, gaveUp: true });
     setRound(next);
     writeSaved(null);
     finish(next, false);
@@ -238,7 +257,7 @@ export const HotCold = ({ scope, autoStart, onNavigate }: Props) => {
             </p>
             <div className="actions-row">
               {savedForResume ? (
-                <button type="button" className="button primary" onClick={() => setRound(savedForResume)}>
+                <button type="button" className="button primary" onClick={() => setRound(latestRun(savedForResume))}>
                   Resume ({savedForResume.guesses.length} guesses so far)
                 </button>
               ) : null}

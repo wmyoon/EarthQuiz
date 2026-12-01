@@ -1,6 +1,7 @@
 // Bigger or Smaller: a chain of pairs ("which has more people?" / "which is bigger?") that runs until the
 // first wrong answer. Each right answer is worth 1,000 (so XP = chain length × 10).
 import { mulberry32 } from '../lib/random';
+import { shortEnglishName } from '../lib/strings';
 import { shuffled } from './picker';
 import { GeoScope, GeoUnitRecord } from '../types';
 import { inTier } from './pinpoint';
@@ -31,23 +32,38 @@ export const nextPair = (pool: GeoUnitRecord[], seed: number, carry?: GeoUnitRec
   // The metric is drawn once, apart from the coin: re-drawing it per attempt made a switch of metric
   // more likely when the carried place had to lose, so the metric leaked the answer (Gate 2, R6-1).
   const metric: Metric = rng() < 0.5 ? 'population' : 'area';
+  // A second coin: whether the place with the shorter name wins. Long names are mostly small places
+  // ("Central African Republic" vs "Chad"), so "pick the shorter name" beat chance (Gate 2, R9-1).
+  const shorterWins = rng() < 0.5;
+  const nameFits = (a: GeoUnitRecord, b: GeoUnitRecord, aWins: boolean): boolean => {
+    const la = nameLength(a);
+    const lb = nameLength(b);
+    // Names within NAME_GAP characters only, so no length bucket gives an edge either.
+    return Math.abs(la - lb) <= NAME_GAP && (la === lb || (la < lb) === (aWins === shorterWins));
+  };
   const fair = (a: GeoUnitRecord, b: GeoUnitRecord, metric: Metric, strict: boolean): boolean => {
     if (a.id === b.id) return false;
     const va = metricValue(a, metric);
     const vb = metricValue(b, metric);
     if (Math.max(va, vb) / Math.max(1, Math.min(va, vb)) < MIN_RATIO) return false;
+    if (strict && !nameFits(a, b, va > vb)) return false;
     return !carry || !strict || va > vb === carryWins;
   };
   // A carried place that can't go either way on this metric (the most populous place can't lose on
   // population) starts a fresh pair instead, decided before the coin is looked at; otherwise the restarts
   // would skew which outcome carried pairs show (Gate 2, R7-4).
   if (carry) {
-    const beats = (b: GeoUnitRecord, wins: boolean): boolean => {
+    // Every combination of the two coins must be possible, so restarts don't skew either one.
+    const fits = (b: GeoUnitRecord, wins: boolean, shortWins: boolean): boolean => {
       const va = metricValue(carry, metric);
       const vb = metricValue(b, metric);
-      return b.id !== carry.id && Math.max(va, vb) / Math.max(1, Math.min(va, vb)) >= MIN_RATIO && va > vb === wins;
+      if (b.id === carry.id || Math.max(va, vb) / Math.max(1, Math.min(va, vb)) < MIN_RATIO || va > vb !== wins) return false;
+      const lc = nameLength(carry);
+      const lb = nameLength(b);
+      return Math.abs(lc - lb) <= NAME_GAP && (lc === lb || (lc < lb) === (wins === shortWins));
     };
-    if (!pool.some((b) => beats(b, true)) || !pool.some((b) => beats(b, false))) return nextPair(pool, seed + 1, undefined, used);
+    const combos: Array<[boolean, boolean]> = [[true, true], [true, false], [false, true], [false, false]];
+    if (!combos.every(([w, sw]) => pool.some((b) => fits(b, w, sw)))) return nextPair(pool, seed + 1, undefined, used);
   }
   // Random side for the carried place, so its position gives nothing away.
   const place = (a: GeoUnitRecord, b: GeoUnitRecord, metric: Metric): Pair => (rng() < 0.5 ? { a, b, metric } : { a: b, b: a, metric });
@@ -70,6 +86,12 @@ export const nextPair = (pool: GeoUnitRecord[], seed: number, carry?: GeoUnitRec
   }
   throw new Error('No playable pair');
 };
+
+/** Largest difference in name length within a pair (Gate 2, R9-1). */
+export const NAME_GAP = 4;
+
+/** The name as shown on the card (English short name). */
+const nameLength = (unit: GeoUnitRecord): number => shortEnglishName(unit.name).length;
 
 /** The place with the larger value. */
 export const winner = (pair: Pair): GeoUnitRecord =>

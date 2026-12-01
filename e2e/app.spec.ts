@@ -659,6 +659,46 @@ test.describe('gate 2 fixes', () => {
     expect(mapBox.y).toBeGreaterThanOrEqual(prompt.y + prompt.height - 1);
   });
 
+  test('R9-2: a duplicated tab can’t score what the other tab revealed', async ({ page, context }, info) => {
+    test.skip(info.project.name !== 'desktop', 'one project is enough');
+    // Hot & Cold: give up in tab 1, then try the revealed answer in the duplicate.
+    await page.goto('/#/hotcold/china/play');
+    await expect(page.getByLabel('Your guess')).toBeVisible();
+    const session = await page.evaluate(() => JSON.stringify({ ...sessionStorage }));
+    const dup = await context.newPage();
+    await dup.addInitScript((s) => {
+      if (!sessionStorage.length) for (const [k, v] of Object.entries(JSON.parse(s) as Record<string, string>)) sessionStorage.setItem(k, v);
+    }, session);
+    await dup.goto('/#/hotcold/china');
+    await page.getByRole('button', { name: 'Give up' }).click();
+    const revealed = (await page.getByRole('heading', { name: /^It was / }).innerText()).replace('It was ', '').trim();
+    const resume = dup.getByRole('button', { name: /Resume/ });
+    if (await resume.count()) {
+      await resume.click();
+      await dup.getByLabel('Your guess').fill(revealed);
+      await dup.keyboard.press('Enter');
+    }
+    await expect(dup.getByText(/found it in 1 guess/)).toHaveCount(0);
+
+    // Bigger or Smaller: answer in tab 1; the duplicate shows that answer instead of taking its own.
+    await page.goto('/#/bigger/world/play');
+    await expect(page.locator('.pair-option').first()).toBeVisible();
+    const session2 = await page.evaluate(() => JSON.stringify({ ...sessionStorage }));
+    const dup2 = await context.newPage();
+    await dup2.addInitScript((s) => {
+      if (!sessionStorage.length) for (const [k, v] of Object.entries(JSON.parse(s) as Record<string, string>)) sessionStorage.setItem(k, v);
+    }, session2);
+    await dup2.goto('/#/bigger/world');
+    await dup2.getByRole('button', { name: /Resume/ }).click();
+    await page.waitForTimeout(400);
+    await page.locator('.pair-option').first().click();
+    const firstWasRight = await page.locator('.feedback').innerText();
+    await dup2.waitForTimeout(400);
+    await dup2.locator('.pair-option').nth(1).click(); // the other place
+    // The duplicate adopted tab 1's answer: same outcome text, not its own pick.
+    await expect(dup2.locator('.feedback')).toContainText(firstWasRight.split('.')[0]);
+  });
+
   test('R1-7: an unknown Sprint region falls back to the whole scope', async ({ page }) => {
     await page.goto('/#/sprint/world/zzz');
     await expect(page).toHaveURL(/#\/sprint\/world\/all$/);
