@@ -1664,3 +1664,24 @@ details > summary {
 .characters-summary { padding-left: 1.25rem; line-height: 1.8; }
 .characters-prompt:focus { outline: none; }
 .characters-prompt:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 4px; }
+
+/* Passport (2g) */
+.passport { display: grid; gap: 1.5rem; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); align-items: start; }
+@media (max-width: 720px) { .passport { grid-template-columns: minmax(0, 1fr); } }
+.passport-surface { display: grid; justify-items: center; gap: 0.5rem; min-width: 0; }
+.passport-surface .painted-map { width: 100%; max-width: 360px; }
+.passport-regions { list-style: none; padding: 0; margin: 0; display: grid; gap: 1rem; }
+.passport-regions li { border-top: 1px solid var(--color-line, rgba(0,0,0,0.15)); padding-top: 0.75rem; }
+.passport-region-head { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: baseline; justify-content: space-between; }
+.passport-region-head h3 { margin: 0; }
+.passport-stamps { margin: 0.25rem 0 0; }
+.passport-new { font-weight: 600; }
+.medal { display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 700; color: var(--color-ink); border: 1px solid var(--color-line-strong); padding: 0.1rem 0.6rem; }
+.medal::before { content: ''; width: 0.8rem; height: 0.8rem; border-radius: 50%; border: 1px solid var(--color-line-strong); }
+.medal-gold::before { background: #d4a72c; }
+.medal-silver::before { background: #b9bec4; }
+.medal-bronze::before { background: #b0703a; }
+.passport-text p { margin: 0 0 0.75rem; }
+.passport-text h2 { margin-top: 0; }
+#regions-heading { margin-bottom: 0.75rem; }
+.passport-regions + .actions-row { margin-top: 1.25rem; }
