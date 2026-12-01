@@ -45,6 +45,9 @@ const Root = () => {
       />
     );
   }
+  if (route.name === 'review') {
+    return <App key={`review:${route.scope}`} mode="review" scope={route.scope} autoStart={route.start} onNavigate={navigate} />;
+  }
   if (route.name === 'learn') {
     // Keyed by scope only: choosing another place keeps the globe and its camera.
     return <Learn key={`learn:${route.scope}`} scope={route.scope} place={route.place} onNavigate={navigate} />;

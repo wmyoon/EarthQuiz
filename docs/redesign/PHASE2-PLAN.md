@@ -1,0 +1,26 @@
+# Phase 2 plan: depth
+
+Phase 1 (Daily, Classic, Pinpoint, Learn; Gate 1 passed) is merged and live. Phase 2 adds the modes and the long-term progression from the brief, **one mode per PR**, each stacked on the previous one. Every PR includes unit tests, Playwright e2e (desktop 1280, phone 390, keyboard-only), axe, screenshots and Lighthouse, as in Phase 1. Gate 2 runs the same playtest → independent critic → fix loop at the end.
+
+| PR | What | Surface | Notes |
+| --- | --- | --- | --- |
+| **2a** | **Review + FSRS scheduling** | Any | `ts-fsrs` (MIT; the brief names it). One card per place × question type; score bands map to FSRS ratings (≥ 4,000 Good, a clean 5,000 Easy, 2,000–3,999 Hard, < 2,000 Again; "knew it" caps at Hard). Replaces `historyWeight` in the picker. A Review session (up to 10 due items) extends the day streak, as the brief says. |
+| 2b | **Silhouette** | Outline + mini-globe reveal | Name the outline in up to 6 guesses; each wrong guess shows km, a direction arrow and proximity %. 5,000 for a first-guess solve, −800 per extra guess. Daily-able later. |
+| 2c | **Bigger or Smaller** | Two outlines at true relative scale | A chain of pairs (population or area) until the first wrong answer. The casual entry point; free-text estimates stay in Classic. |
+| 2d | **Hot & Cold** | 3D globe (World), Albers map (China) | Find the mystery place with unlimited guesses; each guess is painted from cold to hot by distance. −150 per extra guess, floor 500. |
+| 2e | **Sprint** | 2D map | Click every place in a region as fast as possible; misses add a time penalty. The only timed mode. |
+| 2f | **Characters** (China only) | 2D map | Match the Chinese name to the province, then to its one-character abbreviation (粤, 沪, 京). Abbreviations need a sourced list (official short names). |
+| 2g | **Passport + medals** | 3D globe | A stamp when a place has been answered strongly in two question types on two different days. Bronze/silver/gold per region from the average of the last 10 rounds. Replaces "Known well n / N". |
+| Gate 2 | Playtest → critic → fix | | Until no P0/P1 remains. |
+
+## Decisions already covered by the brief or Phase 1
+
+- **Neutrality** carries over: context land is never asked, never named. Taiwan, Hong Kong and Macau keep their existing treatment, and the Pinpoint-style "Hong Kong, Macau and Taiwan" group is reused for region filters.
+- **Daily streak:** a Review session counts, as the brief says. Everything else in the streak stays as in Gate 1 (UTC days, freezes, replay in date order).
+- **Data:** no geometry changes are planned in Phase 2. The 2f abbreviations are a new, sourced data file; if a source can't be confirmed for one, that one is left out rather than guessed.
+
+## Decisions (WM, 30 Nov 2026)
+
+- **2f:** a province whose one-character abbreviation can't be sourced is left out of the abbreviation round.
+- **Sprint (2e):** personal best per region (leaderboards are Phase 4).
+- Work through the PRs without stopping between them.

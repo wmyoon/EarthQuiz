@@ -5,6 +5,7 @@ const SHOTS = 'docs/screenshots/phase1-4a';
 const DAILY_SHOTS = 'docs/screenshots/phase1-4b';
 const PIN_SHOTS = 'docs/screenshots/phase1-4c';
 const LEARN_SHOTS = 'docs/screenshots/phase1-4d';
+const REVIEW_SHOTS = 'docs/screenshots/phase2-2a';
 const DIMENSIONS = /^(Outline|Location|Capital|Population|Area|Chinese Name)$/;
 
 /** Fails on any WCAG 2.2 A/AA rule violation. */
@@ -296,6 +297,40 @@ test.describe('learn', () => {
     await page.goto('/');
     await expect(page.locator('.level-cell').getByRole('progressbar')).toBeVisible();
     await page.screenshot({ path: `${LEARN_SHOTS}/${info.project.name}-home.png`, fullPage: true });
+  });
+});
+
+test.describe('review', () => {
+  test('misses come back for Review days later; a finished Review keeps the streak', async ({ page }, info) => {
+    test.setTimeout(240_000);
+    await page.clock.install({ time: new Date('2026-12-01T09:00:00Z') });
+    await page.goto('/#/review/world');
+    await expect(page.getByRole('heading', { name: 'Nothing to review right now' })).toBeVisible();
+    await expectNoAxeViolations(page, 'review empty');
+
+    await page.goto('/#/classic/world/play');
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await playFive(page); // typed answers are wrong, so these places are scheduled to come back soon
+    await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
+
+    await page.clock.setSystemTime(new Date('2026-12-03T09:00:00Z'));
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: /places? to review/ })).toBeVisible();
+    await page.screenshot({ path: `${REVIEW_SHOTS}/${info.project.name}-home-review.png`, fullPage: true });
+    await page.getByRole('button', { name: 'Review now' }).click();
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    const total = Number((await page.locator('.progress-pill').getAttribute('aria-label'))?.match(/of (\d+)/)?.[1]);
+    expect(total).toBeGreaterThan(0);
+    expect(total).toBeLessThanOrEqual(5);
+    for (let i = 0; i < total; i += 1) {
+      await answerByKeyboard(page);
+      await next(page);
+    }
+    await expect(page.locator('.quiz-card .eyebrow').first()).toContainText('Review');
+    await expectNoAxeViolations(page, 'review summary');
+    await page.screenshot({ path: `${REVIEW_SHOTS}/${info.project.name}-review-summary.png`, fullPage: true });
+    await page.goto('/');
+    await expect(page.locator('.streak-chip')).toContainText('1');
   });
 });
 

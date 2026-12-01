@@ -20,12 +20,16 @@ import { buildRoundQuestions, RoundQuestion, shuffled } from './engine/picker';
 import { buildDailyQuestions, dailyNumber, msUntilNextDaily, utcDay } from './engine/daily';
 import { dailyLabel, shareText } from './engine/share';
 import { buildPinpointRound, regionOptions, Tier, TIER_LABEL, TIER_RULE, TIERS } from './engine/pinpoint';
+import { buildReviewQuestions, dueItems, nextDue, REVIEW_SIZE, unitSrsWeight } from './engine/srs';
 import { BAND_GLYPH, ROUND_MAX, ScoreBand, scoreBand, scopeDiagonalKm, STRONG_SCORE } from './engine/scoring';
 import { loadRegistry } from './lib/registry';
 import {
   applyRoundToProgress,
   DailyRecord,
   awardXp,
+  loadCards,
+  recordCards,
+  recordReviewSession,
   loadBest,
   loadLevel,
   loadDaily,
@@ -185,7 +189,7 @@ const loadAllProgress = (): Record<GeoScope, ProgressState> => ({
 export type ClassicProps = {
   scope: GeoScope;
   /** 'daily': the day's shared five questions, one attempt. 'pinpoint': five map questions. Default 'classic'. */
-  mode?: 'classic' | 'daily' | 'pinpoint';
+  mode?: 'classic' | 'daily' | 'pinpoint' | 'review';
   /** Pinpoint difficulty and region (region id from regionOptions, or 'all'). */
   tier?: Tier;
   region?: string;
@@ -198,6 +202,7 @@ export type ClassicProps = {
 
 const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate }: ClassicProps) => {
   const isPinpoint = mode === 'pinpoint';
+  const isReview = mode === 'review';
   const pinTier: Tier = tier ?? 'easy';
   const pinRegion = region ?? 'all';
   const setupKey = `${pinTier}:${pinRegion}`;
@@ -413,7 +418,9 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
         ? { name: 'daily', scope: next, day: dailyDay }
         : isPinpoint
           ? { name: 'pinpoint', scope: next, tier: pinTier, region: 'all' }
-          : { name: 'classic', scope: next },
+          : isReview
+            ? { name: 'review', scope: next }
+            : { name: 'classic', scope: next },
     );
   };
 
@@ -452,6 +459,16 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       return;
     }
 
+    if (isReview) {
+      const questions = buildReviewQuestions(selectedScope, activeRegistry.units, loadCards(), new Date(), seed + roundCount * 7919 + 41);
+      if (questions.length > 0) beginRound(questions);
+      return;
+    }
+
+    // Spaced repetition: places with due cards come back more often, well-known ones rest.
+    const cards = loadCards();
+    const repetition = (unitId: string) => unitSrsWeight(cards, selectedScope, unitId);
+
     if (isPinpoint) {
       const questions = buildPinpointRound(
         selectedScope,
@@ -461,6 +478,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
         seed + roundCount * 7919 + 29,
         new Set(lastRoundUnitIds[selectedScope]),
         progress.units,
+        repetition,
       );
       if (questions.length > 0) beginRound(questions);
       return;
@@ -474,6 +492,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
         seed + roundCount * 7919 + 17,
         new Set(lastRoundUnitIds[selectedScope]),
         progress.units,
+        repetition,
       ),
     );
   };
@@ -743,6 +762,9 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       setProgressByScope((previous) => ({ ...previous, [selectedScope]: updatedProgress }));
       saveProgress(selectedScope, updatedProgress);
       setXpResult(awardXp(mergedResults.reduce((sum, result) => sum + result.finalScore, 0)));
+      // Every scored round reschedules its cards (spaced repetition).
+      recordCards(selectedScope, roundQuestions, mergedResults);
+      if (isReview) setDayStreak(recordReviewSession());
       setLastRoundUnitIds((previous) => ({ ...previous, [selectedScope]: roundQuestions.map((question) => question.unit.id) }));
       if (isPinpoint) {
         const total = mergedResults.reduce((sum, result) => sum + result.finalScore, 0);
@@ -905,7 +927,9 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
         ? `#/daily/${selectedScope}/${dailyDay}`
         : isPinpoint
           ? `#/pinpoint/${selectedScope}/${pinTier}/${pinRegion}`
-          : `#/classic/${selectedScope}`,
+          : isReview
+            ? `#/review/${selectedScope}`
+            : `#/classic/${selectedScope}`,
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoStart, activeRegistry, phase]);
@@ -1078,7 +1102,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
             <a className="home-link" href={selectedScope === 'world' ? '#/' : '#/china'}>
               ← Geofusion
             </a>{' '}
-            · {isDaily ? `Daily ${dailyLabel(dailyNo, dailyDay)}` : isPinpoint ? `Pinpoint · ${TIER_LABEL[pinTier]}` : 'Classic'}
+            · {isDaily ? `Daily ${dailyLabel(dailyNo, dailyDay)}` : isPinpoint ? `Pinpoint · ${TIER_LABEL[pinTier]}` : isReview ? 'Review' : 'Classic'}
           </p>
           <h1>{scopeLabel(selectedScope)}</h1>
           {phase === 'intro' && mode === 'classic' ? <p>{scopeDescription(selectedScope)}</p> : null}
@@ -1394,6 +1418,47 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
             </>
           ) : null}
 
+          {phase === 'intro' && isReview ? (
+            (() => {
+              const cards = loadCards();
+              const due = dueItems(cards, selectedScope).length;
+              const upcoming = nextDue(cards, selectedScope);
+              return (
+                <>
+                  <p className="eyebrow">Review · {scopeLabel(selectedScope)}</p>
+                  <h2>{due ? `${Math.min(due, REVIEW_SIZE)} ${Math.min(due, REVIEW_SIZE) === 1 ? 'place' : 'places'} to review` : 'Nothing to review right now'}</h2>
+                  <p>
+                    Places you found hard come back just before you’re likely to forget them; ones you know well come back less
+                    often (spaced repetition, FSRS). Same scoring as Classic: up to {formatScore(ROUND_MAX)} each. A finished
+                    Review session also keeps your day streak going.
+                  </p>
+                  {due === 0 ? (
+                    <p className="meta">
+                      {upcoming
+                        ? `The next one is due ${upcoming.toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.`
+                        : 'Play a few rounds first: anything you answer is scheduled for review.'}
+                    </p>
+                  ) : null}
+                  <div className="actions-row">
+                    {savedHere ? (
+                      <button type="button" className="button primary" onClick={() => resumeSavedRound()}>
+                        Resume (Q{savedHere.index + 1} of {savedHere.questions.length})
+                      </button>
+                    ) : due ? (
+                      <button type="button" className="button primary" onClick={startRound}>
+                        Start reviewing
+                      </button>
+                    ) : (
+                      <button type="button" className="button primary" onClick={() => onNavigate({ name: 'classic', scope: selectedScope, start: 'new' })}>
+                        Play a Classic round
+                      </button>
+                    )}
+                  </div>
+                </>
+              );
+            })()
+          ) : null}
+
           {phase === 'intro' && mode === 'classic' ? (
             <>
               <p className="eyebrow">Ready when you are</p>
@@ -1702,7 +1767,9 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                     ? `Daily ${dailyLabel(dailyNo, dailyDay)} complete`
                     : isPinpoint
                       ? `Pinpoint · ${TIER_LABEL[pinTier]} complete`
-                      : 'Round complete'}{' '}
+                      : isReview
+                        ? 'Review complete'
+                        : 'Round complete'}{' '}
                 · {scopeLabel(summary.scope)}
               </p>
               <h2 ref={summaryHeadingRef} tabIndex={-1}>
@@ -1792,6 +1859,16 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                   <button type="button" className="button primary" onClick={() => onNavigate({ name: 'classic', scope: selectedScope, start: 'new' })}>
                     Play a Classic round
                   </button>
+                ) : isReview ? (
+                  dueItems(loadCards(), selectedScope).length ? (
+                    <button type="button" className="button primary" onClick={startRound}>
+                      Review more ({Math.min(dueItems(loadCards(), selectedScope).length, REVIEW_SIZE)})
+                    </button>
+                  ) : (
+                    <button type="button" className="button primary" onClick={() => onNavigate({ name: 'classic', scope: selectedScope, start: 'new' })}>
+                      Play a Classic round
+                    </button>
+                  )
                 ) : isPinpoint ? (
                   <>
                     <button type="button" className="button primary" onClick={startRound}>
