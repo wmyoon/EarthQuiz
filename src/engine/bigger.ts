@@ -83,7 +83,9 @@ export const nextPair = (pool: GeoUnitRecord[], seed: number, carry?: GeoUnitRec
     return rng() < 0.5 ? { a, b, metric } : { a: b, b: a, metric };
   };
   const fresh = pool.filter((u) => !used.has(u.id) && u.id !== carry?.id);
-  const pair = pick(fresh) ?? pick(pool.filter((u) => u.id !== carry?.id));
+  // A carried place with no fair unused opponent starts a fresh pair: bringing a used place back made
+  // "the returning place wins" a rule (it usually did, late in long chains; Gate 2, R11-2).
+  const pair = pick(fresh) ?? (carry ? null : pick(pool));
   if (pair) return pair;
   if (carry) return nextPair(pool, seed + 1, undefined, used);
   throw new Error('No playable pair');

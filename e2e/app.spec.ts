@@ -704,6 +704,18 @@ test.describe('gate 2 fixes', () => {
     await expect(dup2.locator('.feedback')).toContainText(firstWasRight.split('.')[0]);
   });
 
+  test('R11-1: the Chinese-name card is readable in dark mode', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.goto('/#/china');
+    await page.evaluate(() => {
+      const card = document.createElement('div');
+      card.className = 'local-name-card';
+      card.innerHTML = '<div class="local-name-text" lang="zh-Hans">四川</div>';
+      document.querySelector('main')!.appendChild(card);
+    });
+    await expectNoAxeViolations(page, 'chinese name card, dark');
+  });
+
   test('R1-7: an unknown Sprint region falls back to the whole scope', async ({ page }) => {
     await page.goto('/#/sprint/world/zzz');
     await expect(page).toHaveURL(/#\/sprint\/world\/all$/);

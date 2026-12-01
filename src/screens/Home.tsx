@@ -348,7 +348,8 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
       <section className="card play-card" aria-labelledby="sprint-heading">
         <p className="eyebrow">Sprint · timed</p>
         <h2 id="sprint-heading">Find them all, fast</h2>
-        <p className="meta">Click every {unitWord} in a region against the clock. Misses cost 5 seconds.</p>
+        <p className="meta">Click every {unitWord} in a region against the clock.</p>
+        <p className="meta scoring">Scoring: your time, plus 5 seconds a miss. Your best time is kept for each region.</p>
         <div className="play-actions">
           <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'sprint', scope, region: scope === 'world' ? 'europe' : 'east' })}>
             Choose a region

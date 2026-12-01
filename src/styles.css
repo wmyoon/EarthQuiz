@@ -406,7 +406,9 @@ input[type='text']:focus, select:focus {
 
 .local-name-card {
   border: var(--line-w) solid var(--color-line);
-  background: #f0f0f0;
+  /* Theme tokens: a hard-coded #f0f0f0 left dark mode's light text unreadable (Gate 2, R11-1). */
+  background: var(--color-surface-2);
+  color: var(--color-ink);
   padding: 1rem;
 }
 
@@ -417,7 +419,7 @@ input[type='text']:focus, select:focus {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--ink);
+  color: var(--color-ink);
   line-height: 1;
   font-weight: 700;
   font-size: clamp(3rem, 14vw, 5rem);

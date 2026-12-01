@@ -145,7 +145,9 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
   };
 
   const resume = (saved: Saved): void => {
-    if (!applySaved(latestRun(saved))) start();
+    const newest = latestRun(saved);
+    // A run pushed out of storage can't be resumed (R10-2, R11-4).
+    if (newest.gone || !applySaved(newest)) start();
   };
 
   const saved = useMemo(() => (registry ? readSaved(scope) : null), [registry, scope]);
