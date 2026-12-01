@@ -25,6 +25,7 @@ import { loadCards, recordCards, recordReviewSession } from '../src/store/progre
 import { bearingDeg, evaluateSilhouetteGuess, findPlace, silhouetteScore } from '../src/engine/silhouette.ts';
 import { biggerPool, MIN_RATIO, metricValue, nextPair, winner } from '../src/engine/bigger.ts';
 import { borderDistanceKm, hotColdScore, warmth, warmthColour, warmthWord } from '../src/engine/hotcold.ts';
+import { formatTime, sprintOrder, sprintPool, sprintRegions, sprintTime } from '../src/engine/sprint.ts';
 
 /** In-memory localStorage, so the real store code runs under Node. */
 const memoryStorage = (): void => {
@@ -950,6 +951,21 @@ const tests: TestCase[] = [
       assertEqual(hotColdScore(3, true), 4700, 'third');
       assertEqual(hotColdScore(40, true), 500, 'floor');
       assertEqual(hotColdScore(5, false), 0, 'gave up');
+    },
+  },
+  {
+    name: 'Sprint: time = clock + 5 s a miss; regions need 5+ places; no micro-states; each place asked once',
+    run: () => {
+      assertEqual(sprintTime(61_000, 2), 71_000, 'penalties');
+      assertEqual(formatTime(71_000), '1:11.0', 'format');
+      assertEqual(formatTime(5_250), '0:05.3', 'tenths');
+      const world = sprintRegions('world', realWorld.units);
+      assert(world.find((r) => r.id === 'europe')?.playable === true, 'Europe playable');
+      assert(world.filter((r) => r.id !== 'all').every((r) => r.playable === r.count >= 5), 'rule');
+      const europe = sprintPool('world', realWorld.units, 'europe').map((u) => u.id);
+      assert(!europe.includes('MCO') && !europe.includes('SMR') && europe.includes('FRA'), 'no micro-states');
+      const order = sprintOrder(sprintPool('china', realChina.units, 'all'), 7);
+      assertEqual(new Set(order).size, 34, 'every China division once');
     },
   },
 ];

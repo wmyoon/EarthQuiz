@@ -23,7 +23,8 @@ export type Route =
   | { name: 'review'; scope: GeoScope; start?: Start }
   | { name: 'silhouette'; scope: GeoScope; start?: Start }
   | { name: 'bigger'; scope: GeoScope; start?: Start }
-  | { name: 'hotcold'; scope: GeoScope; start?: Start };
+  | { name: 'hotcold'; scope: GeoScope; start?: Start }
+  | { name: 'sprint'; scope: GeoScope; region: string; start?: Start };
 
 const parseStart = (value: string | undefined): Start | undefined =>
   value === 'play' ? 'new' : value === 'resume' ? 'resume' : undefined;
@@ -63,6 +64,11 @@ export const parseHash = (hash: string): Route => {
     const start = parseStart(parts[4]);
     return start ? { name: 'pinpoint', scope: parts[1], tier, region, start } : { name: 'pinpoint', scope: parts[1], tier, region };
   }
+  if (parts[0] === 'sprint' && isScope(parts[1])) {
+    const region = parts[2] && /^[a-z-]+$/.test(parts[2]) ? parts[2] : 'all';
+    const start = parseStart(parts[3]);
+    return start ? { name: 'sprint', scope: parts[1], region, start } : { name: 'sprint', scope: parts[1], region };
+  }
   if (parts[0] === 'hotcold' && isScope(parts[1])) {
     const start = parseStart(parts[2]);
     return start ? { name: 'hotcold', scope: parts[1], start } : { name: 'hotcold', scope: parts[1] };
@@ -90,6 +96,7 @@ export const parseHash = (hash: string): Route => {
 export const routeHash = (route: Route): string => {
   if (route.name === 'classic') return `#/classic/${route.scope}${startSuffix(route.start)}`;
   if (route.name === 'daily') return `#/daily/${route.scope}/${route.day}${startSuffix(route.start)}`;
+  if (route.name === 'sprint') return `#/sprint/${route.scope}/${route.region}${startSuffix(route.start)}`;
   if (route.name === 'hotcold') return `#/hotcold/${route.scope}${startSuffix(route.start)}`;
   if (route.name === 'bigger') return `#/bigger/${route.scope}${startSuffix(route.start)}`;
   if (route.name === 'silhouette') return `#/silhouette/${route.scope}${startSuffix(route.start)}`;

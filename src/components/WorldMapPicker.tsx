@@ -20,10 +20,13 @@ export type MapProjectionKind = 'world' | 'china';
 type WorldMapPickerProps = {
   units: GeoUnitRecord[];
   selectedPoint: Point | null;
-  onSelect: (point: Point) => void;
+  /** `via` says whether a click/tap or the arrow keys placed the pin (Sprint answers clicks at once). */
+  onSelect: (point: Point, via?: 'pointer' | 'keyboard') => void;
   targetPoint?: Point;
   revealTarget?: boolean;
   highlightUnitId?: string;
+  /** Places drawn as already found (Sprint). */
+  foundIds?: Set<string>;
   ariaLabel?: string;
   interactive?: boolean;
   helpText?: string;
@@ -317,6 +320,7 @@ export const WorldMapPicker = ({
   targetPoint,
   revealTarget = false,
   highlightUnitId,
+  foundIds,
   ariaLabel = 'Map picker. Click to place a pin. Arrow keys move the pin.',
   interactive = true,
   helpText = 'Tap map or use arrow keys to place your guess.',
@@ -510,7 +514,7 @@ export const WorldMapPicker = ({
     const p = toSvgPoint(event.clientX, event.clientY);
     const point = p ? inverseProject(p.x, p.y, bounds) : null;
     if (point) {
-      onSelect(point); // null = tapped outside the projected globe
+      onSelect(point, 'pointer'); // null = tapped outside the projected globe
     }
   };
 
@@ -550,7 +554,7 @@ export const WorldMapPicker = ({
     };
     const point = inverseProject(next.x, next.y, bounds);
     if (point) {
-      onSelect(point);
+      onSelect(point, 'keyboard');
     }
   };
 
@@ -583,7 +587,7 @@ export const WorldMapPicker = ({
             <path
               key={item.unitId}
               d={item.path}
-              className={item.unitId === highlightUnitId ? 'country-shape highlight' : 'country-shape'}
+              className={item.unitId === highlightUnitId ? 'country-shape highlight' : foundIds?.has(item.unitId) ? 'country-shape found' : 'country-shape'}
             />
           ))}
         </g>

@@ -9,6 +9,7 @@ const REVIEW_SHOTS = 'docs/screenshots/phase2-2a';
 const SIL_SHOTS = 'docs/screenshots/phase2-2b';
 const BIG_SHOTS = 'docs/screenshots/phase2-2c';
 const HC_SHOTS = 'docs/screenshots/phase2-2d';
+const SPRINT_SHOTS = 'docs/screenshots/phase2-2e';
 const DIMENSIONS = /^(Outline|Location|Capital|Population|Area|Chinese Name)$/;
 
 /** Fails on any WCAG 2.2 A/AA rule violation. */
@@ -435,6 +436,32 @@ test.describe('hot and cold', () => {
       await page.screenshot({ path: `${HC_SHOTS}/${info.project.name}-${scope}-hotcold-reveal.png`, fullPage: true });
     });
   }
+});
+
+test.describe('sprint', () => {
+  test('choose a region, start the clock, a miss adds 5 s, stop', async ({ page }, info) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Choose a region' }).click();
+    await expect(page).toHaveURL(/#\/sprint\/world\/europe$/);
+    await page.getByRole('combobox', { name: 'Region' }).selectOption('south-america');
+    await expect(page).toHaveURL(/#\/sprint\/world\/south-america$/);
+    await expectNoAxeViolations(page, 'sprint setup');
+    await page.getByRole('button', { name: 'Start the clock' }).click();
+    await expect(page.locator('.sprint-target')).toContainText('Find:');
+    await expect(page.locator('.hero-stats')).toContainText('0 /');
+    // Click open sea (top-left corner of the map): a miss.
+    const map = page.locator('.world-map').first();
+    const box = (await map.boundingBox())!;
+    await page.mouse.move(box.x + 6, box.y + 6);
+    await page.mouse.click(box.x + 6, box.y + 6);
+    await expect(page.locator('.sprint-note')).toContainText('+5 s');
+    const clock = await page.locator('.sprint-clock').innerText();
+    expect(Number(clock.split(':')[1])).toBeGreaterThanOrEqual(5);
+    await expectNoAxeViolations(page, 'sprint running');
+    await page.screenshot({ path: `${SPRINT_SHOTS}/${info.project.name}-sprint.png`, fullPage: true });
+    await page.getByRole('button', { name: 'Stop' }).click();
+    await expect(page.getByRole('button', { name: 'Start the clock' })).toBeVisible();
+  });
 });
 
 test.describe('gate 1 fixes', () => {
