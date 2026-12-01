@@ -32,8 +32,9 @@ Phase 1 (Daily, Classic, Pinpoint, Learn; Gate 1 passed) is merged and live. Pha
 甘肃, 新疆, 香港, 澳门, 台湾. Most were left out because their official pages refused automated reading or
 printed no short name. Each can be added with a source later.
 
-**Update (WM, 1 Dec 2026):** these places get the short-name step too. Their answer is the short Chinese
-name (广东, 内蒙古, 香港), and the other choices are short names of the same kind.
+**Update (WM, 1 Dec 2026):** these places were briefly given a short-name step with their short Chinese
+name (广东) as the answer. That gave the answer away (the question shows 广东省), so WM chose to go back:
+they are asked on the map alone, scored out of 5,000.
 
 ## 2g interpretation (1 Dec 2026)
 

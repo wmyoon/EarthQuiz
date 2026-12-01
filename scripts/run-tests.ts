@@ -972,7 +972,7 @@ const tests: TestCase[] = [
     },
   },
   {
-    name: 'Characters: sourced 简称 or short name, one right button of the same kind, 5,000 a question',
+    name: 'Characters: sourced 简称 only, one right button; map-only places score out of 5,000',
     run: () => {
       const ids = new Set(realChina.units.map((u) => u.id));
       for (const [id, a] of Object.entries(CHINA_ABBREVIATIONS)) {
@@ -982,28 +982,29 @@ const tests: TestCase[] = [
       }
       const chars = Object.values(CHINA_ABBREVIATIONS).map((a) => a.char);
       assertEqual(new Set(chars).size, chars.length, 'main short names unique');
-      const seen = new Set<string>();
-      for (let seed = 1; seed <= 40; seed += 1) {
+      for (let seed = 1; seed <= 25; seed += 1) {
         const round = buildCharacterRound(realChina.units, seed);
         assertEqual(round.length, 10, 'ten questions');
         assertEqual(new Set(round.map((q) => q.unitId)).size, 10, 'distinct places');
+        assert(round.filter((q) => q.choices).length >= 7, 'mostly 简称 questions');
         for (const q of round) {
-          seen.add(q.unitId);
+          if (!q.choices) {
+            assert(!CHINA_ABBREVIATIONS[q.unitId] && q.accepted.length === 0, 'map-only only without a sourced 简称');
+            continue;
+          }
           assertEqual(q.choices.length, 4, 'four choices');
+          assert(q.choices.every((c) => [...c].length === 1), 'only one-character choices');
           assertEqual(q.choices.filter((c) => isRightChoice(q, c)).length, 1, 'exactly one right');
-          const oneChar = q.choices.map((c) => [...c].length === 1);
-          assert(oneChar.every((x) => x === q.sourced), 'choices all of the answer’s kind');
         }
       }
-      assert(seen.has('CN-GD') && seen.has('CN-NM'), 'unsourced places are asked too');
-      const gd = buildCharacterRound(realChina.units, 3, 34).find((q) => q.unitId === 'CN-GD')!;
-      assertEqual(gd.accepted.join(), '广东', 'short name for 广东');
-      const nm = buildCharacterRound(realChina.units, 3, 34).find((q) => q.unitId === 'CN-NM')!;
-      assertEqual(nm.accepted.join(), '内蒙古', 'short name for 内蒙古');
-      assertEqual(mapScore(1, true) + charScore(true), 5000, 'both steps');
-      assertEqual(mapScore(2, true), 1250, 'second try half');
-      assertEqual(mapScore(2, false), 0, 'missed');
-      const yn = buildCharacterRound(realChina.units, 3, 34).find((q) => q.unitId === 'CN-YN')!;
+      const mapOnly = { choices: null };
+      const withChar = { choices: ['黔', '京', '津', '冀'] };
+      assertEqual(mapScore(mapOnly, 1, true), 5000, 'no 简称: map is everything');
+      assertEqual(mapScore(mapOnly, 2, true), 2500, 'no 简称: second try half');
+      assertEqual(mapScore(withChar, 1, true) + charScore(true), 5000, 'both steps');
+      assertEqual(mapScore(withChar, 2, true), 1250, 'second try half');
+      assertEqual(mapScore(withChar, 2, false), 0, 'missed');
+      const yn = { accepted: ['云', '滇'] };
       assert(isRightChoice(yn, '滇') && isRightChoice(yn, '云') && !isRightChoice(yn, '黔'), 'alternates');
     },
   },
