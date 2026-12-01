@@ -32,7 +32,7 @@ const readSaved = (scope: GeoScope): Saved | null => {
     if (!saved || saved.scope !== scope || typeof saved.runId !== 'string') return null;
     // Another tab may have moved this run on (or finished it): resume from the newest state.
     const newest = latestRun(saved);
-    return newest.done ? null : newest;
+    return newest.done || newest.gone ? null : newest;
   } catch {
     return null;
   }
@@ -134,7 +134,7 @@ export const HotCold = ({ scope, autoStart, onNavigate }: Props) => {
   useEffect(() => {
     if (!registry || !shapes || autoStarted.current || !autoStart) return;
     autoStarted.current = true;
-    if (autoStart === 'resume' && savedForResume) setRound(latestRun(savedForResume));
+    if (autoStart === 'resume' && savedForResume) setRound(((r) => (r.gone ? null : r))(latestRun(savedForResume)));
     else start();
     window.history.replaceState(null, '', `#/hotcold/${scope}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -169,6 +169,12 @@ export const HotCold = ({ scope, autoStart, onNavigate }: Props) => {
     if (!round) return false;
     const newest = latestRun(round);
     if (newest === round) return false;
+    if (newest.gone) {
+      setRound(null);
+      writeSaved(null);
+      setError('This game can’t be continued here any more. Start a new one.');
+      return true;
+    }
     setRound(newest);
     writeSaved(newest);
     setAnnounce(newest.done ? 'This round was finished in another tab.' : 'Updated from another tab.');
@@ -257,7 +263,7 @@ export const HotCold = ({ scope, autoStart, onNavigate }: Props) => {
             </p>
             <div className="actions-row">
               {savedForResume ? (
-                <button type="button" className="button primary" onClick={() => setRound(latestRun(savedForResume))}>
+                <button type="button" className="button primary" onClick={() => setRound(((r) => (r.gone ? null : r))(latestRun(savedForResume)))}>
                   Resume ({savedForResume.guesses.length} guesses so far)
                 </button>
               ) : null}

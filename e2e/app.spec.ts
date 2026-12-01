@@ -672,6 +672,11 @@ test.describe('gate 2 fixes', () => {
     await dup.goto('/#/hotcold/china');
     await page.getByRole('button', { name: 'Give up' }).click();
     const revealed = (await page.getByRole('heading', { name: /^It was / }).innerText()).replace('It was ', '').trim();
+    // R10-2: even with the run pushed out of storage by other games, the stale copy can't score.
+    await page.evaluate(() => {
+      for (const k of Object.keys(localStorage)) if (k.startsWith('geofusion-run:')) localStorage.removeItem(k);
+      localStorage.setItem('geofusion-run-floor', String(Date.now()));
+    });
     const resume = dup.getByRole('button', { name: /Resume/ });
     if (await resume.count()) {
       await resume.click();

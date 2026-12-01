@@ -33,7 +33,7 @@ const readSaved = (): Saved | null => {
     if (!saved.items.every((it) => it.kind === 'name' || it.kind === 'abbr')) return null;
     // Another tab may have moved this run on (or finished it): resume from the newest state.
     const newest = latestRun(saved);
-    return newest.index >= newest.items.length ? null : newest;
+    return newest.gone || newest.index >= newest.items.length ? null : newest;
   } catch {
     return null;
   }
@@ -95,6 +95,11 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
     if (!round) return false;
     const newest = latestRun(round);
     if (newest === round) return false;
+    if (newest.gone) {
+      setRound(null);
+      writeSaved(null);
+      return true;
+    }
     if (newest.recorded) recorded.current = true;
     setRound(newest);
     writeSaved(newest);
@@ -116,6 +121,11 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
   const resume = (): void => {
     if (!savedForResume) return;
     const newest = latestRun(savedForResume);
+    if (newest.gone) {
+      setSavedForResume(null);
+      writeSaved(null);
+      return;
+    }
     recorded.current = Boolean(newest.recorded);
     setRound(newest);
     setSavedForResume(null);

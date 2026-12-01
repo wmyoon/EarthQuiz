@@ -33,7 +33,9 @@ type Saved = Versioned & {
 const readSaved = (scope: GeoScope): Saved | null => {
   try {
     const saved = JSON.parse(sessionStorage.getItem(SAVE_KEY) ?? 'null') as Saved | null;
-    return saved && saved.scope === scope && typeof saved.runId === 'string' ? latestRun(saved) : null;
+    if (!saved || saved.scope !== scope || typeof saved.runId !== 'string') return null;
+    const newest = latestRun(saved);
+    return newest.gone ? null : newest;
   } catch {
     return null;
   }
@@ -118,7 +120,16 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
   const behind = (): boolean => {
     if (!run.current) return false;
     const newest = latestRun(run.current);
-    return newest !== run.current && applySaved(newest);
+    if (newest === run.current) return false;
+    if (newest.gone) {
+      // The run can't be continued here any more: back to the start screen, nothing scored.
+      run.current = null;
+      writeSaved(null);
+      setPair(null);
+      setChoice(null);
+      return true;
+    }
+    return applySaved(newest);
   };
 
   const start = (): void => {

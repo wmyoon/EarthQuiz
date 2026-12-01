@@ -1176,36 +1176,33 @@ const tests: TestCase[] = [
           c2 = winner(pair);
         }
         assert(Math.abs(cw / cn - 0.5) < 0.015, `${scope}: chain carry wins ${((cw / cn) * 100).toFixed(1)}%`);
-        // R9-1: "pick the shorter name" is at chance along chains, and when the names differ a lot.
-        let sw = 0;
-        let sn = 0;
-        let big = 0;
-        let bigN = 0;
-        let c3 = pool[5];
-        const gaps: Record<number, [number, number]> = {};
-        for (let seed = 1; seed <= 20000; seed += 1) {
-          const pair = nextPair(pool, seed * 13, c3);
-          const la = shortEnglishName(pair.a.name).length;
-          const lb = shortEnglishName(pair.b.name).length;
-          if (la !== lb) {
-            const right = winner(pair).id === (la < lb ? pair.a.id : pair.b.id);
-            const gap = Math.abs(la - lb);
-            gaps[gap] = gaps[gap] ?? [0, 0];
-            gaps[gap][0] += right ? 1 : 0;
-            gaps[gap][1] += 1;
-            sn += 1;
-            if (right) sw += 1;
-            if (Math.abs(la - lb) >= 8) {
-              bigN += 1;
-              if (right) big += 1;
-            }
+        // R9-1 / R10-1: along chains played as the app plays them, the shorter name wins half the time
+        // in every cell of (English, Chinese) name lengths, not just overall.
+        const cells: Record<string, [number, number]> = {};
+        let c3: (typeof pool)[number] | undefined;
+        let usedNow = new Set<string>();
+        for (let step = 1; step <= 40000; step += 1) {
+          const pair = nextPair(pool, 99 + step * 7919, c3, usedNow);
+          const ka = `${shortEnglishName(pair.a.name).length}|${[...shortChineseName(pair.a.nameLocal ?? '')].length}`;
+          const kb = `${shortEnglishName(pair.b.name).length}|${[...shortChineseName(pair.b.nameLocal ?? '')].length}`;
+          if (ka !== kb) {
+            const [lo, hi] = ka < kb ? [pair.a, pair.b] : [pair.b, pair.a];
+            const key = ka < kb ? `${ka}/${kb}` : `${kb}/${ka}`;
+            cells[key] = cells[key] ?? [0, 0];
+            cells[key][0] += winner(pair).id === lo.id ? 1 : 0;
+            cells[key][1] += 1;
           }
-          c3 = winner(pair);
+          // A chain of random length (a coin-flip player), so carried and fresh pairs both occur.
+          if (step % 3 === 0) {
+            c3 = undefined;
+            usedNow = new Set();
+          } else {
+            c3 = winner(pair);
+            usedNow = new Set([...usedNow, pair.a.id, pair.b.id]);
+          }
         }
-        assert(Math.abs(sw / sn - 0.5) < 0.02, `${scope}: shorter name wins ${((sw / sn) * 100).toFixed(1)}%`);
-        assert(bigN === 0, `${scope}: no pairs with names 8+ apart (${bigN})`);
-        for (const [gap, [w, n]] of Object.entries(gaps)) {
-          if (n > 400) assert(Math.abs(w / n - 0.5) < 0.06, `${scope}: names ${gap} apart, shorter wins ${((w / n) * 100).toFixed(1)}% of ${n}`);
+        for (const [key, [w, n]] of Object.entries(cells)) {
+          if (n > 1500) assert(Math.abs(w / n - 0.5) < 0.035, `${scope}: names ${key}, first wins ${((w / n) * 100).toFixed(1)}% of ${n}`);
         }
       }
     },
@@ -1300,8 +1297,15 @@ const tests: TestCase[] = [
       const tab2: S = { ...first }; // the duplicated tab's copy
       assertEqual(latestRun(tab2).done, true, 'tab 2 adopts the reveal');
       assertEqual(latestRun(tab1), tab1, 'tab 1 is current');
-      for (let i = 0; i < 20; i += 1) publishRun({ runId: newRunId(), v: 0, done: false });
-      assertEqual(latestRun(tab2), tab2, 'old runs are pruned (then the tab keeps its own copy)');
+      // R10-2: pushed out of storage by other games, the run is over, not replayable from a stale copy.
+      for (let i = 0; i < 40; i += 1) publishRun({ runId: newRunId(), v: 0, done: false });
+      assertEqual(latestRun(tab2).gone, true, 'an evicted run is gone');
+      const until = Date.now() + 3;
+      while (Date.now() < until) {
+        // a run started later than every evicted one
+      }
+      const recent: S = { runId: newRunId(), v: 0, done: false };
+      assertEqual(latestRun(recent), recent, 'a newer, unpublished run is still playable');
     },
   },
 ];

@@ -30,7 +30,7 @@ const readSaved = (scope: GeoScope): Saved | null => {
     if (!saved || saved.scope !== scope || !Array.isArray(saved.items) || typeof saved.runId !== 'string') return null;
     // Another tab may have moved this run on (or finished it): resume from the newest state.
     const newest = latestRun(saved);
-    return newest.items.every((i) => i.done) ? null : newest;
+    return newest.gone || newest.items.every((i) => i.done) ? null : newest;
   } catch {
     return null;
   }
@@ -102,7 +102,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   useEffect(() => {
     if (!registry || autoStarted.current || !autoStart) return;
     autoStarted.current = true;
-    if (autoStart === 'resume' && savedForResume) setRound(latestRun(savedForResume));
+    if (autoStart === 'resume' && savedForResume) setRound(((r) => (r.gone ? null : r))(latestRun(savedForResume)));
     else start();
     window.history.replaceState(null, '', `#/silhouette/${scope}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -149,6 +149,11 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
     if (!round) return false;
     const newest = latestRun(round);
     if (newest === round) return false;
+    if (newest.gone) {
+      setRound(null);
+      writeSaved(null);
+      return true;
+    }
     setRound(newest);
     writeSaved(newest.items.every((i) => i.done) ? null : newest);
     if (newest.items.every((i) => i.done)) setShowSummary(true);
@@ -262,7 +267,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
             </p>
             <div className="actions-row">
               {savedForResume ? (
-                <button type="button" className="button primary" onClick={() => setRound(latestRun(savedForResume))}>
+                <button type="button" className="button primary" onClick={() => setRound(((r) => (r.gone ? null : r))(latestRun(savedForResume)))}>
                   Resume (outline {savedForResume.index + 1} of {savedForResume.items.length})
                 </button>
               ) : null}
