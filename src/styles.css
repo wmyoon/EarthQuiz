@@ -1587,6 +1587,12 @@ details > summary {
 .pair-outline path {
   fill: var(--color-ink);
 }
+.pair-unknown {
+  font-size: 72px;
+  font-family: var(--font-display, serif);
+  fill: var(--color-ink-soft);
+  opacity: 0.35;
+}
 .pair-name {
   font-weight: var(--weight-strong);
   font-size: var(--text-lg);

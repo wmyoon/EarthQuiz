@@ -54,3 +54,10 @@ a player could rule out choices and pick the character in the name (critic round
 is now ten map questions. Five give only a sourced 简称 ("Find the place whose 简称 is 黔"); the rest give
 the Chinese name. Scoring is 5,000 on the first click, 2,500 on the second. There are still no unsourced 简称,
 and Macau is still left out.
+
+## Bigger or Smaller after Gate 2, round 8 (1 Dec 2026)
+
+Before the answer, only the two names are shown. The outlines appear afterwards, at true relative scale.
+Any outline drawn first gave away something about size, even fitted to its own box, resampled to equal
+detail or cut to equal corners: big countries tend to have more irregular outlines, so "pick the more
+intricate shape" beat chance (critic rounds 7 and 8).

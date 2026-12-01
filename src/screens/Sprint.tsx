@@ -113,7 +113,9 @@ export const Sprint = ({ scope, region, autoStart, onNavigate }: Props) => {
       if (index >= run.order.length) {
         const total = sprintTime(performance.now() - run.startedAt, run.misses);
         setRun({ ...run, found, index, finishedMs: total });
-        setXp(awardXp(found.length * 1000));
+        // XP for places found less misses: each miss names what was clicked, so finding by elimination
+        // shouldn't pay like knowing (Gate 2, R8-4).
+        setXp(awardXp(Math.max(0, found.length - run.misses) * 1000));
         const result = recordBestTime(bestKey, total);
         setBest({ best: result.isNew ? total : result.previous, isNew: result.isNew && result.previous !== null });
         setNote(`${label(target)}. All ${found.length} found in ${formatTime(total)}.`);

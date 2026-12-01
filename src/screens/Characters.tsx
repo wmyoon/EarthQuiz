@@ -129,7 +129,11 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
   // Each new step gets focus on its prompt, so keyboard and screen-reader users hear it.
   const step = item ? (mapDone(item) ? 'done' : 'map') : null;
   useEffect(() => {
-    if (step === 'done') stepRef.current?.focus();
+    if (step === 'done') {
+      // Keep the answer on the map in view: focus the result without scrolling, show the card (R8-5).
+      stepRef.current?.focus({ preventScroll: true });
+      cardRef.current?.scrollIntoView({ block: 'start' });
+    }
   }, [step, round?.index]);
   // Each question, the first included, starts at its prompt (focus and view; Gate 2, R2-4).
   useEffect(() => {

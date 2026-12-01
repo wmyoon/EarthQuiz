@@ -1,9 +1,11 @@
 // Bigger or Smaller: two places, one question (more people? larger?). Choose; the reveal shows both
 // figures and the two outlines at true relative scale. The chain runs until the first wrong answer.
-// Before answering, each outline fills its own box: at true scale an area question would answer itself.
+// Before answering only the names are shown: any outline drawn beforehand (even each fitted to its own
+// box, even at equal detail) let "pick the more intricate shape" beat chance with no knowledge, because
+// big countries tend to have more irregular outlines (Gate 2, R7-3, R8-3).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Route } from '../app/router';
-import { isRight, metricValue, nextPair, Pair, PAIR_POINTS, biggerPool, equalDetailOutline, winner } from '../engine/bigger';
+import { isRight, metricValue, nextPair, Pair, PAIR_POINTS, biggerPool, winner } from '../engine/bigger';
 import type { LevelInfo } from '../engine/levels';
 import { geometryToFittedPath, outlineSpan } from '../lib/geo';
 import { loadRegistry } from '../lib/registry';
@@ -162,12 +164,8 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
     return (BOX - 24) / span;
   }, [pair, choice]);
 
-  // Before the answer: equal detail (main landmass, fixed point count), so detail gives nothing away
-  // (R7-3). After: the full shapes at true relative scale.
-  const outline = (unit: GeoUnitRecord): string =>
-    choice
-      ? geometryToFittedPath(unit.outlineGeometry ?? unit.geometry, BOX, BOX, 12, trueScale)
-      : geometryToFittedPath(equalDetailOutline(unit.outlineGeometry ?? unit.geometry), BOX, BOX, 12);
+  // Only after the answer: the full shapes at true relative scale.
+  const outline = (unit: GeoUnitRecord): string => geometryToFittedPath(unit.outlineGeometry ?? unit.geometry, BOX, BOX, 12, trueScale);
 
   const format = (unit: GeoUnitRecord, metric: 'population' | 'area'): string =>
     metric === 'population' ? `${formatNumber(metricValue(unit, metric))} people` : `${formatNumber(metricValue(unit, metric))} km²`;
@@ -209,7 +207,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
             <h2>How long a chain can you build?</h2>
             <p>
               Two places, one question: which has more people, or which is larger? Each right answer is worth{' '}
-              {formatNumber(PAIR_POINTS)} and the winner stays on for the next pair. One wrong answer ends the chain. Near-ties
+              {formatNumber(PAIR_POINTS)} and the winner usually stays on for the next pair. One wrong answer ends the chain. Near-ties
               (within 5%) are never asked. Keys: 1 or ← for the left place, 2 or → for the right.
             </p>
             {best.best !== null ? <p className="meta">Your best chain: {best.best}</p> : null}
@@ -271,7 +269,13 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
                     aria-keyshortcuts={index === 0 ? '1 ArrowLeft' : '2 ArrowRight'}
                   >
                     <svg viewBox={`0 0 ${BOX} ${BOX}`} aria-hidden="true" focusable="false" className="pair-outline">
-                      <path d={outline(unit)} />
+                      {choice ? (
+                        <path d={outline(unit)} />
+                      ) : (
+                        <text x={BOX / 2} y={BOX / 2} className="pair-unknown" textAnchor="middle" dominantBaseline="central">
+                          ?
+                        </text>
+                      )}
                     </svg>
                     <span className="pair-name">
                       {name(unit)}
@@ -295,7 +299,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
               <section className={`feedback ${isRight(pair, choice) ? 'great' : 'miss'}`}>
                 <p>
                   <strong>{isRight(pair, choice) ? `Right: chain of ${chain}.` : `Not this time: ${name(winner(pair))} is ${pair.metric === 'population' ? 'more populous' : 'larger'}.`}</strong>{' '}
-                  Outlines now at true relative scale.
+                  Their outlines, at true relative scale.
                 </p>
                 <button type="button" className="button primary" ref={nextRef} onClick={next}>
                   {isRight(pair, choice) ? 'Next pair →' : 'See the result'}

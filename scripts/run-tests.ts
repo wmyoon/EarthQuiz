@@ -24,7 +24,6 @@ import { applyRoundToCards, buildReviewQuestions, dueItems, reviewCard, unitSrsW
 import { loadCards, recordCards, recordReviewSession } from '../src/store/progress.ts';
 import { bearingDeg, evaluateSilhouetteGuess, findPlace, silhouetteScore } from '../src/engine/silhouette.ts';
 import { biggerPool, MIN_RATIO, metricValue, nextPair, winner } from '../src/engine/bigger.ts';
-import { equalDetailOutline } from '../src/engine/bigger.ts';
 import { borderDistanceKm, hotColdScore, warmth, warmthColour, warmthWord } from '../src/engine/hotcold.ts';
 import { applyRoundToPassport, earnsStamp, medalFor, regionStandings, sanitizePassport, stampedIds } from '../src/engine/passport.ts';
 import { duePlaceCount } from '../src/engine/srs.ts';
@@ -1172,11 +1171,6 @@ const tests: TestCase[] = [
           c2 = winner(pair);
         }
         assert(Math.abs(cw / cn - 0.5) < 0.015, `${scope}: chain carry wins ${((cw / cn) * 100).toFixed(1)}%`);
-        // R7-3: every outline before the answer has the same detail.
-        for (const u of pool.slice(0, 40)) {
-          const g = equalDetailOutline(u.outlineGeometry ?? u.geometry);
-          assert(g.type === 'Polygon' && (g.coordinates as number[][][]).length === 1 && (g.coordinates as number[][][])[0].length === 97, `${u.id} 96 points, one ring`);
-        }
       }
     },
   },
@@ -1235,6 +1229,28 @@ const tests: TestCase[] = [
       // Inside another quiz place that this sprint doesn't ask: it is that place, not a neighbour.
       const and = realWorld.units.find((u) => u.id === 'AND')!;
       assertEqual(clickedPlace(resolveClick(and.labelPoint, realWorld.units, context, sprintPool('world', realWorld.units, 'europe')))?.id, 'AND', 'Andorra stays Andorra');
+    },
+  },
+  {
+    name: 'Gate 2 R8-1/2: sea next to context land or a small non-round place never credits a neighbour',
+    run: () => {
+      const context = (realWorld.contextLand ?? []).map((c) => c.geometry);
+      const europe = sprintPool('world', realWorld.units, 'europe');
+      const asia = sprintPool('world', realWorld.units, 'asia');
+      const sea = (p: { lat: number; lng: number }, pool: typeof europe) => {
+        const r = resolveClick(p, realWorld.units, context, pool);
+        return r.kind === 'sea' ? (r.near?.id ?? 'sea') : r.kind === 'place' ? r.unit.id : 'context';
+      };
+      for (const p of [{ lat: 36.13, lng: -5.32 }, { lat: 36.1, lng: -5.35 }]) assert(sea(p, europe) !== 'ESP', `off Gibraltar ${JSON.stringify(p)}: ${sea(p, europe)}`);
+      for (const p of [{ lat: 43.72, lng: 7.43 }, { lat: 43.725, lng: 7.44 }]) assert(sea(p, europe) !== 'FRA', `off Monaco: ${sea(p, europe)}`);
+      for (const p of [{ lat: 31.4, lng: 34.3 }, { lat: 31.5, lng: 34.4 }]) assert(sea(p, asia) !== 'ISR', `off Gaza: ${sea(p, asia)}`);
+      // Still: sea just off a small island in the round counts for it.
+      const oceania = sprintPool('world', realWorld.units, 'oceania');
+      const fji = realWorld.units.find((u) => u.id === 'FJI')!;
+      const ring = (fji.geometry.type === 'Polygon' ? (fji.geometry.coordinates as number[][][])[0] : (fji.geometry.coordinates as number[][][][])[0][0]);
+      const [lng, lat] = ring[0];
+      const off = [[0.09, 0], [-0.09, 0], [0, 0.09], [0, -0.09]].map(([dx, dy]) => ({ lng: lng + dx, lat: lat + dy })).find((p) => !unitAtPoint(p, realWorld.units))!;
+      assertEqual(sea(off, oceania), 'FJI', 'off Fiji counts for Fiji');
     },
   },
 ];

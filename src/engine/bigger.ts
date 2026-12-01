@@ -2,7 +2,7 @@
 // first wrong answer. Each right answer is worth 1,000 (so XP = chain length × 10).
 import { mulberry32 } from '../lib/random';
 import { shuffled } from './picker';
-import { GeoScope, GeoUnitRecord, RegionGeometry } from '../types';
+import { GeoScope, GeoUnitRecord } from '../types';
 import { inTier } from './pinpoint';
 
 export type Metric = 'population' | 'area';
@@ -76,35 +76,3 @@ export const winner = (pair: Pair): GeoUnitRecord =>
   metricValue(pair.a, pair.metric) > metricValue(pair.b, pair.metric) ? pair.a : pair.b;
 
 export const isRight = (pair: Pair, choiceId: string): boolean => winner(pair).id === choiceId;
-
-/** Points per outline before the answer. */
-export const OUTLINE_POINTS = 96;
-
-/**
- * The outline shown before the answer: the place's largest landmass only, resampled to OUTLINE_POINTS
- * evenly spaced points. The shipped shapes have more points (and more islands) the bigger the place, so
- * "pick the more detailed outline" won ~70% with no knowledge (Gate 2, R7-3). After the answer the
- * full shapes are shown at true relative scale.
- */
-export const equalDetailOutline = (geometry: RegionGeometry, points = OUTLINE_POINTS): RegionGeometry => {
-  const polygons = geometry.type === 'Polygon' ? [geometry.coordinates as number[][][]] : (geometry.coordinates as number[][][][]);
-  const area = (ring: number[][]): number => {
-    let a = 0;
-    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) a += (ring[j][0] + ring[i][0]) * (ring[j][1] - ring[i][1]);
-    return Math.abs(a / 2);
-  };
-  const ring = polygons.reduce((best, p) => (area(p[0]) > area(best[0]) ? p : best), polygons[0])[0];
-  const seg = ring.slice(1).map((pt, i) => Math.hypot(pt[0] - ring[i][0], pt[1] - ring[i][1]));
-  const total = seg.reduce((x, y) => x + y, 0) || 1;
-  const out: number[][] = [];
-  let k = 0;
-  let walked = 0;
-  for (let n = 0; n < points; n += 1) {
-    const at = (total * n) / points;
-    while (k < seg.length - 1 && walked + seg[k] < at) walked += seg[k++];
-    const t = seg[k] ? (at - walked) / seg[k] : 0;
-    out.push([ring[k][0] + (ring[k + 1][0] - ring[k][0]) * t, ring[k][1] + (ring[k + 1][1] - ring[k][1]) * t]);
-  }
-  out.push(out[0]);
-  return { type: 'Polygon', coordinates: [out] };
-};

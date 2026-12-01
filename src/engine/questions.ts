@@ -302,7 +302,7 @@ export const unitAtPoint = (point: Point, units: GeoUnitRecord[]): GeoUnitRecord
 
 const bboxCache = new WeakMap<object, [number, number, number, number]>();
 /** [west, south, east, north] of a shape, cached (a quick filter before exact distances). */
-const bboxOf = (geometry: GeoUnitRecord['geometry']): [number, number, number, number] => {
+const bboxOf = (geometry: RegionGeometry): [number, number, number, number] => {
   const cached = bboxCache.get(geometry);
   if (cached) return cached;
   let w = 180, s = 90, e = -180, n = -90;
@@ -318,6 +318,24 @@ const bboxOf = (geometry: GeoUnitRecord['geometry']): [number, number, number, n
   const box: [number, number, number, number] = [w, s, e, n];
   bboxCache.set(geometry, box);
   return box;
+};
+
+/** The nearest shape within `toleranceKm` of a point (bbox prefilter, then exact distance). */
+const nearestWithin = <T,>(
+  point: Point,
+  items: Array<{ geometry: RegionGeometry; value: T }>,
+  toleranceKm = CLICK_TOLERANCE_KM,
+): { value: T; km: number } | null => {
+  let best: { value: T; km: number } | null = null;
+  const padLat = toleranceKm / 111 + 0.01;
+  const padLng = padLat / Math.max(0.05, Math.cos((point.lat * Math.PI) / 180));
+  for (const item of items) {
+    const [w, s, e, n] = bboxOf(item.geometry);
+    if (point.lat < s - padLat || point.lat > n + padLat || point.lng < w - padLng || point.lng > e + padLng) continue;
+    const km = distanceToGeometryKm(point, item.geometry);
+    if (km <= toleranceKm && (!best || km < best.km)) best = { value: item.value, km };
+  }
+  return best;
 };
 
 /** How close to a coast a click in the sea still counts for that place, in the click-to-find modes. */
@@ -450,7 +468,12 @@ export const resolveClick = (
   const unit = unitAtPoint(point, allUnits);
   if (unit) return { kind: 'place', unit };
   if (contextGeometries.some((g) => isPointInsideGeometry(point, g))) return { kind: 'context' };
-  return { kind: 'sea', near: unitNearPoint(point, candidates) };
+  // The coast tolerance credits a place only when it is the nearest land of any kind: sea off Gibraltar,
+  // Gaza or Monaco is not Spain, Israel or France (Gate 2, R8-1/2).
+  const nearestUnit = nearestWithin(point, allUnits.map((u) => ({ geometry: u.geometry, value: u as GeoUnitRecord | null })));
+  const nearestContext = nearestWithin(point, contextGeometries.map((g) => ({ geometry: g, value: null as GeoUnitRecord | null })));
+  const nearest = nearestUnit && (!nearestContext || nearestUnit.km <= nearestContext.km) ? nearestUnit.value : null;
+  return { kind: 'sea', near: nearest && candidates.some((c) => c.id === nearest.id) ? nearest : null };
 };
 
 /** The place a resolved click counts as (null: context land, or open sea). */
