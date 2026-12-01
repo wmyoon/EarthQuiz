@@ -27,7 +27,7 @@ import { biggerPool, MIN_RATIO, metricValue, nextPair, winner } from '../src/eng
 import { borderDistanceKm, hotColdScore, warmth, warmthColour, warmthWord } from '../src/engine/hotcold.ts';
 import { applyRoundToPassport, earnsStamp, medalFor, regionStandings, sanitizePassport, stampedIds } from '../src/engine/passport.ts';
 import { duePlaceCount } from '../src/engine/srs.ts';
-import { buildCharacterRound, charScore, isRightChoice, mapScore } from '../src/engine/characters.ts';
+import { buildCharacterRound, characterScore } from '../src/engine/characters.ts';
 import { CHINA_ABBREVIATIONS } from '../src/data/china-abbreviations.ts';
 import { formatTime, sprintFrame, sprintOrder, sprintPool, sprintRegions, sprintTime } from '../src/engine/sprint.ts';
 
@@ -56,6 +56,7 @@ import { placeFacts } from '../src/engine/facts.ts';
 import { rewindForD3 } from '../src/surfaces/winding.ts';
 import { chooseSurface } from '../src/surfaces/capability.ts';
 import { describePosition } from '../src/surfaces/describe.ts';
+import { sizeComparison } from '../src/engine/facts.ts';
 import { haversineDistanceKm } from '../src/lib/geo.ts';
 // @ts-expect-error d3-geo ships without types here; it is the library three-globe triangulates with
 import { geoArea } from 'd3-geo';
@@ -975,7 +976,7 @@ const tests: TestCase[] = [
     },
   },
   {
-    name: 'Characters: sourced 简称 only, one right button; map-only places score out of 5,000',
+    name: 'Characters: map questions by name or sourced 简称; 5,000 / 2,500 / 0',
     run: () => {
       const ids = new Set(realChina.units.map((u) => u.id));
       for (const [id, a] of Object.entries(CHINA_ABBREVIATIONS)) {
@@ -989,29 +990,13 @@ const tests: TestCase[] = [
         const round = buildCharacterRound(realChina.units, seed);
         assertEqual(round.length, 10, 'ten questions');
         assertEqual(new Set(round.map((q) => q.unitId)).size, 10, 'distinct places');
-        assert(round.filter((q) => q.choices).length >= 7, 'mostly 简称 questions');
+        assertEqual(round.filter((q) => q.kind === 'abbr').length, 5, 'five 简称 questions');
+        assert(round.every((q) => q.kind === 'name' || CHINA_ABBREVIATIONS[q.unitId]), '简称 questions only with a sourced 简称');
         assert(!round.some((q) => q.unitId === 'CN-MO'), 'no Macau');
-        for (const q of round) {
-          if (!q.choices) {
-            assert(!CHINA_ABBREVIATIONS[q.unitId] && q.accepted.length === 0, 'map-only only without a sourced 简称');
-            continue;
-          }
-          assertEqual(q.choices.length, 4, 'four choices');
-          assert(q.choices.every((c) => [...c].length === 1), 'only one-character choices');
-          assertEqual(q.choices.filter((c) => isRightChoice(q, c)).length, 1, 'exactly one right');
-          const name = realChina.units.find((u) => u.id === q.unitId)!.nameLocal!;
-          assert(q.choices.filter((c) => name.includes(c) && !isRightChoice(q, c)).length === 1, `${name}: one wrong choice from its own name`);
-        }
       }
-      const mapOnly = { choices: null };
-      const withChar = { choices: ['黔', '京', '津', '冀'] };
-      assertEqual(mapScore(mapOnly, 1, true), 5000, 'no 简称: map is everything');
-      assertEqual(mapScore(mapOnly, 2, true), 2500, 'no 简称: second try half');
-      assertEqual(mapScore(withChar, 1, true) + charScore(true), 5000, 'both steps');
-      assertEqual(mapScore(withChar, 2, true), 1250, 'second try half');
-      assertEqual(mapScore(withChar, 2, false), 0, 'missed');
-      const yn = { accepted: ['云', '滇'] };
-      assert(isRightChoice(yn, '滇') && isRightChoice(yn, '云') && !isRightChoice(yn, '黔'), 'alternates');
+      assertEqual(characterScore(1, true), 5000, 'first try');
+      assertEqual(characterScore(2, true), 2500, 'second try');
+      assertEqual(characterScore(2, false), 0, 'missed');
     },
   },
   {
@@ -1133,6 +1118,32 @@ const tests: TestCase[] = [
     run: () => {
       const central = realChina.units.filter((u) => u.regionHint === 'Central').map((u) => u.id).sort();
       assertEqual(central.join(), ['CN-AH', 'CN-HA', 'CN-HB', 'CN-HN', 'CN-JX', 'CN-SX'].join(), 'Central');
+    },
+  },
+  {
+    name: 'Gate 2 R5-1: picking the carried place in Bigger or Smaller wins about half the time',
+    run: () => {
+      for (const [scope, units] of [['world', realWorld.units], ['china', realChina.units]] as const) {
+        const pool = biggerPool(scope, units);
+        let wins = 0;
+        const n = 4000;
+        for (let seed = 1; seed <= n; seed += 1) {
+          const carry = pool[(seed * 7) % pool.length];
+          const pair = nextPair(pool, seed, carry);
+          if (winner(pair).id === carry.id) wins += 1;
+        }
+        const rate = wins / n;
+        assert(rate > 0.45 && rate < 0.55, `${scope}: carried place wins ${(rate * 100).toFixed(1)}%`);
+      }
+    },
+  },
+  {
+    name: 'Gate 2 R5-4: "a little" only within about 20% (Anhui vs Guangdong)',
+    run: () => {
+      const fake = (id: string, area: number) => ({ id, name: id, area: { value: area } }) as never;
+      const facts = { scope: 'china', units: [fake('CN-GD', 180_013), fake('CN-AH', 139_879)] } as never;
+      const text = sizeComparison(fake('CN-AH', 139_879), facts)?.text ?? '';
+      assert(!text.includes('a little') && text.includes('20% smaller'), text);
     },
   },
 ];

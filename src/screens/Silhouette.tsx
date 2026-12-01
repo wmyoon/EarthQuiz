@@ -86,6 +86,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
     const next: Saved = { scope, items: questions.map((q) => ({ unitId: q.unit.id, guesses: [], done: false })), index: 0 };
     setRound(next);
     setXp(null);
+    setShowSummary(false);
     setSavedForResume(null);
     writeSaved(next);
   };
@@ -112,7 +113,9 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   );
   const solved = feedback.some((f) => f.correct);
   const finishedItem = Boolean(item?.done);
-  const roundDone = Boolean(round && round.items.every((i) => i.done));
+  // The summary waits for "See results", so the last outline gets its reveal too (Gate 2, R5-3).
+  const [showSummary, setShowSummary] = useState(false);
+  const roundDone = Boolean(round && round.items.every((i) => i.done)) && showSummary;
 
   const itemScore = (it: Item): number => {
     const t = byId.get(it.unitId);
@@ -364,7 +367,11 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                   <button type="button" className="button primary" ref={nextRef} onClick={nextItem}>
                     Next outline →
                   </button>
-                ) : null}
+                ) : (
+                  <button type="button" className="button primary" ref={nextRef} onClick={() => setShowSummary(true)}>
+                    See results
+                  </button>
+                )}
               </section>
             ) : (
               <form className="guess-form" onSubmit={guess} noValidate>

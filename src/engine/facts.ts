@@ -39,8 +39,12 @@ export const sizeComparison = (place: PlaceFacts, facts: FactsFile): Fact | null
   const refName = best.id === 'GBR' ? 'the UK' : best.id === 'USA' ? 'the US' : best.id === 'NLD' ? 'the Netherlands' : shortEnglishName(best.name);
   let phrase: string;
   if (ratio >= 0.9 && ratio <= 1.1) phrase = `about the size of ${refName}`;
-  else if (ratio > 1.1 && ratio < 1.5) phrase = `a little larger than ${refName}`;
-  else if (ratio < 0.9 && ratio > 0.67) phrase = `a little smaller than ${refName}`;
+  // "A little" only within about 20%; beyond that, a rounded percentage (Gate 2, R5-4: Anhui is 78% of
+  // Guangdong, which isn't "a little smaller").
+  else if (ratio > 1.1 && ratio <= 1.2) phrase = `a little larger than ${refName}`;
+  else if (ratio < 0.9 && ratio >= 0.8) phrase = `a little smaller than ${refName}`;
+  else if (ratio > 1.2 && ratio < 1.5) phrase = `about ${Math.round((ratio - 1) * 10) * 10}% larger than ${refName}`;
+  else if (ratio < 0.8 && ratio > 0.67) phrase = `about ${Math.round((1 - ratio) * 10) * 10}% smaller than ${refName}`;
   else if (ratio >= 1.5) phrase = `about ${ratio < 2.5 ? 'twice' : `${Math.round(ratio)} times`} the size of ${refName}`;
   else {
     const fraction = 1 / ratio;

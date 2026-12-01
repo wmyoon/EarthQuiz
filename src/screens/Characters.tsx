@@ -1,19 +1,10 @@
-// Characters (China only): ten places. Read the Chinese name and find the place on the map (two tries),
-// then pick its one-character short name (简称) where a sourced one exists; other places are map-only.
+// Characters (China only): ten places to find on the map (two tries), each given by its Chinese name or by
+// its one-character short name (简称) alone. Rules and why there's no multiple choice: engine/characters.ts.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Route } from '../app/router';
 import { WorldMapPicker } from '../components/WorldMapPicker';
 import { describePosition } from '../surfaces/describe';
-import {
-  abbreviationFor,
-  buildCharacterRound,
-  CharacterQuestion,
-  charScore,
-  CHARACTERS_SIZE,
-  isRightChoice,
-  MAP_TRIES,
-  mapScore,
-} from '../engine/characters';
+import { abbreviationFor, buildCharacterRound, CharacterQuestion, CHARACTERS_SIZE, characterScore, MAP_TRIES } from '../engine/characters';
 import type { LevelInfo } from '../engine/levels';
 import { unitAtPoint } from '../engine/questions';
 import { ROUND_MAX } from '../engine/scoring';
@@ -29,16 +20,14 @@ type Item = CharacterQuestion & {
   /** Wrong map clicks, as the place clicked (null = outside every place). */
   misses: Array<string | null>;
   found: boolean;
-  /** The 简称 chosen, once chosen. */
-  picked: string | null;
 };
 type Saved = { items: Item[]; index: number };
 
 const readSaved = (): Saved | null => {
   try {
     const saved = JSON.parse(sessionStorage.getItem(SAVE_KEY) ?? 'null') as Saved | null;
-    // Rounds saved before every question had a short-name step are dropped.
-    return saved && Array.isArray(saved.items) && saved.items.length > 0 && saved.items.every((it) => (it.choices === null || Array.isArray(it.choices)) && Array.isArray(it.accepted) && !('sourced' in it))
+    // Rounds saved in an older format (with a multiple-choice step) are dropped.
+    return saved && Array.isArray(saved.items) && saved.items.length > 0 && saved.items.every((it) => it.kind === 'name' || it.kind === 'abbr')
       ? saved
       : null;
   } catch {
@@ -54,12 +43,10 @@ const writeSaved = (saved: Saved | null): void => {
   }
 };
 
-/** Map step over: found, or out of tries. */
+/** Question over: found, or out of tries. */
 const mapDone = (item: Item): boolean => item.found || item.misses.length >= MAP_TRIES;
-/** Whole question over. */
-const itemDone = (item: Item): boolean => mapDone(item) && (item.choices === null || item.picked !== null);
-const itemScore = (item: Item): number =>
-  mapScore(item, item.misses.length + 1, item.found) + (item.choices && item.picked !== null ? charScore(isRightChoice(item, item.picked)) : 0);
+const itemDone = mapDone;
+const itemScore = (item: Item): number => characterScore(item.misses.length + 1, item.found);
 
 const BEST_KEY = 'characters:china';
 
@@ -98,7 +85,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
 
   const start = (): void => {
     if (!registry) return;
-    const items = buildCharacterRound(registry.units, Date.now() % 2_147_483_647).map((q) => ({ ...q, misses: [], found: false, picked: null }));
+    const items = buildCharacterRound(registry.units, Date.now() % 2_147_483_647).map((q) => ({ ...q, misses: [], found: false }));
     recorded.current = false;
     update({ items, index: 0 });
     setSavedForResume(null);
@@ -139,9 +126,9 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
   }, [finished, round]);
 
   // Each new step gets focus on its prompt, so keyboard and screen-reader users hear it.
-  const step = item ? (mapDone(item) ? (itemDone(item) ? 'done' : 'char') : 'map') : null;
+  const step = item ? (mapDone(item) ? 'done' : 'map') : null;
   useEffect(() => {
-    if (step === 'char' || step === 'done') stepRef.current?.focus();
+    if (step === 'done') stepRef.current?.focus();
   }, [step, round?.index]);
   // Each question, the first included, starts at its prompt (focus and view; Gate 2, R2-4).
   useEffect(() => {
@@ -160,11 +147,6 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
     const items = round.items.map((it, i) => (i === round.index ? nextItem : it));
     update({ ...round, items });
     setPin(null);
-  };
-
-  const pick = (char: string): void => {
-    if (!round || !item || item.picked !== null) return;
-    update({ ...round, items: round.items.map((it, i) => (i === round.index ? { ...it, picked: char } : it)) });
   };
 
   const next = (): void => {
@@ -229,15 +211,14 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
         ) : !round ? (
           <>
             <p className="eyebrow">China · {CHARACTERS_SIZE} questions</p>
-            <h2>Read the name, find the place</h2>
+            <h2>Read the characters, find the place</h2>
             <p>
-              Each question gives a province-level division’s name in Chinese. Find it on the map (two tries), then pick its
-              one-character short name (简称). Up to {formatNumber(ROUND_MAX)} points a question: 2,500 for the map (1,250 on
-              the second try) and 2,500 for the 简称.
+              Each question gives a province-level division by its name in Chinese (吉林省) or by its one-character short
+              name alone (简称: 吉). Find it on the map: {formatNumber(ROUND_MAX)} points on the first try, 2,500 on the second.
             </p>
             <p className="meta">
-              A few places have no 简称 confirmed by an official source; they are asked on the map alone, for the full{' '}
-              {formatNumber(ROUND_MAX)} (2,500 on the second try). Macau is left out: it’s too small to click fairly on this map.
+              Only 简称 confirmed by an official source are asked; places without one are asked by name. Macau is left out:
+              it’s too small to click fairly on this map.
             </p>
             {best.best !== null ? <p className="meta">Your best: {formatNumber(best.best)}</p> : null}
             <div className="actions-row">
@@ -267,11 +248,11 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
                       {zh(u)}
                     </span>{' '}
                     {en(u)}
-                    {it.accepted.length ? (
+                    {abbreviationFor(it.unitId) ? (
                       <>
                         {' · '}
                         <span lang="zh-Hans" className="cjk">
-                          {it.accepted.join(' / ')}
+                          {[abbreviationFor(it.unitId)!.char, ...(abbreviationFor(it.unitId)!.also ?? [])].join(' / ')}
                         </span>
                       </>
                     ) : null}
@@ -297,10 +278,21 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
         ) : item && target ? (
           <>
             <p className="characters-prompt" ref={promptRef} tabIndex={-1}>
-              Find:{' '}
-              <strong lang="zh-Hans" className="cjk characters-name">
-                {zh(target)}
-              </strong>
+              {item.kind === 'abbr' && abbr ? (
+                <>
+                  Find the place whose 简称 is{' '}
+                  <strong lang="zh-Hans" className="cjk characters-name characters-abbr">
+                    {abbr.char}
+                  </strong>
+                </>
+              ) : (
+                <>
+                  Find:{' '}
+                  <strong lang="zh-Hans" className="cjk characters-name">
+                    {zh(target)}
+                  </strong>
+                </>
+              )}
             </p>
             <p className="sr-only" role="status">
               {mapFeedback}
@@ -330,51 +322,33 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
             <p className="characters-feedback" aria-hidden="true">
               {mapFeedback}
             </p>
-            {step === 'char' && item.choices ? (
-              <div className="characters-step" ref={stepRef} tabIndex={-1} role="group" aria-labelledby="char-question">
-                <p id="char-question">
-                  Which is the one-character short name (简称) of{' '}
-                  <span lang="zh-Hans" className="cjk">
-                    {zh(target)}
-                  </span>
-                  ?
-                </p>
-                <div className="char-choices">
-                  {item.choices.map((c) => (
-                    <button key={c} type="button" className="button secondary char-choice" lang="zh-Hans" onClick={() => pick(c)}>
-                      {c}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : null}
             {step === 'done' ? (
               <div className="characters-step" ref={stepRef} tabIndex={-1} role="status">
-                {abbr ? (
-                  <p>
-                    {item.picked && isRightChoice(item, item.picked) ? 'Right: ' : `Not ${item.picked}. `}
-                    <span lang="zh-Hans" className="cjk">
-                      {shortChineseName(zh(target))}
-                    </span>{' '}
-                    is{' '}
-                    <strong lang="zh-Hans" className="cjk">
-                      {abbr.char}
-                    </strong>
-                    {abbr.also ? (
-                      <>
-                        {' '}
-                        (also{' '}
-                        <span lang="zh-Hans" className="cjk">
-                          {abbr.also.join(', ')}
-                        </span>
-                        )
-                      </>
-                    ) : null}
-                    .
-                  </p>
-                ) : (
-                  <p>No official source for a one-character 简称 was found for this place, so the map step was the whole question.</p>
-                )}
+                <p>
+                  <span lang="zh-Hans" className="cjk">
+                    {zh(target)}
+                  </span>{' '}
+                  ({en(target)})
+                  {abbr ? (
+                    <>
+                      {': 简称 '}
+                      <strong lang="zh-Hans" className="cjk">
+                        {abbr.char}
+                      </strong>
+                      {abbr.also ? (
+                        <>
+                          {' '}
+                          (also{' '}
+                          <span lang="zh-Hans" className="cjk">
+                            {abbr.also.join(', ')}
+                          </span>
+                          )
+                        </>
+                      ) : null}
+                    </>
+                  ) : null}
+                  .
+                </p>
                 <p className="meta">+{formatNumber(itemScore(item))} points</p>
                 <button type="button" className="button primary" onClick={next}>
                   {round.index + 1 < round.items.length ? 'Next' : 'See results'}

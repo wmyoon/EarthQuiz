@@ -334,9 +334,9 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
       {scope === 'china' ? (
         <section className="card play-card" aria-labelledby="characters-heading">
           <p className="eyebrow">Characters · 简称</p>
-          <h2 id="characters-heading">Read the name, find the place</h2>
-          <p className="meta">Find each division from its Chinese name, then pick its one-character short name (简称).</p>
-          <p className="meta scoring">Scoring: 2,500 for the map on the first try (1,250 on the second), 2,500 for the 简称. Places without a sourced 简称 are map-only, out of 5,000.</p>
+          <h2 id="characters-heading">Read the characters, find the place</h2>
+          <p className="meta">Find each division on the map from its Chinese name, or from its one-character short name (简称) alone.</p>
+          <p className="meta scoring">Scoring: 5,000 on the first try, 2,500 on the second.</p>
           <div className="play-actions">
             <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'characters', scope: 'china', start: 'new' })}>
               Play Characters

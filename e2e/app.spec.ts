@@ -372,7 +372,13 @@ test.describe('silhouette', () => {
 
     for (let i = 0; i < 5; i += 1) {
       if (await page.locator('.guess-form').count()) await page.getByRole('button', { name: 'Give up on this one' }).click();
-      if (i === 4) break; // the last one goes straight to the summary
+      if (i === 4) {
+        // The last outline gets its reveal too, then "See results" (Gate 2, R5-3).
+        await expect(page.locator('.feedback')).toBeVisible();
+        await expect(page.locator('main [role="status"]').filter({ hasText: /It was/ }).first()).toBeAttached();
+        await page.getByRole('button', { name: 'See results' }).click();
+        break;
+      }
       await expect(page.locator('.feedback')).toBeVisible();
       if (i === 0) await page.screenshot({ path: `${SIL_SHOTS}/${info.project.name}-silhouette-reveal.png`, fullPage: true });
       const next = page.getByRole('button', { name: 'Next outline →' });
@@ -467,7 +473,7 @@ test.describe('sprint', () => {
 });
 
 test.describe('characters', () => {
-  test('China Home → Characters: two misses reveal the place, pick a 简称, finish ten', async ({ page }, info) => {
+  test('China Home → Characters: two misses reveal the place, finish ten; name and 简称 questions', async ({ page }, info) => {
     await page.goto('/#/china');
     await page.getByRole('button', { name: 'Play Characters' }).click();
     await expect(page).toHaveURL(/#\/characters$/);
@@ -569,7 +575,7 @@ test.describe('gate 2 fixes', () => {
     await expect(page.getByText('800 less for each extra guess')).toBeVisible();
     await expect(page.getByText('1,000 for each right answer in a row')).toBeVisible();
     await page.goto('/#/china');
-    await expect(page.getByText(/2,500 for the 简称/)).toBeVisible();
+    await expect(page.getByText('5,000 on the first try, 2,500 on the second.')).toBeVisible();
   });
 
   test('R1-4: Hot & Cold on a phone never scrolls sideways', async ({ page }, info) => {
