@@ -1,5 +1,5 @@
-// China on its Albers equal-area map (lib/projection.ts), with places painted by colour: Hot & Cold's China
-// surface. Decorative; the guess list carries the same information in text.
+// China on its Albers equal-area map (lib/projection.ts), with places painted by colour: Passport's China
+// surface. Decorative; the page lists the same places in text.
 import { useEffect, useMemo, useState } from 'react';
 import { GlobeShapes, loadGlobe } from '../data/globe';
 import { chinaAlbers } from '../lib/projection';

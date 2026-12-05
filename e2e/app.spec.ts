@@ -8,8 +8,6 @@ const LEARN_SHOTS = 'docs/screenshots/phase1-4d';
 const REVIEW_SHOTS = 'docs/screenshots/phase2-2a';
 const SIL_SHOTS = 'docs/screenshots/phase2-2b';
 const BIG_SHOTS = 'docs/screenshots/phase2-2c';
-const HC_SHOTS = 'docs/screenshots/phase2-2d';
-const SPRINT_SHOTS = 'docs/screenshots/phase2-2e';
 const CHAR_SHOTS = 'docs/screenshots/phase2-2f';
 const PASSPORT_SHOTS = 'docs/screenshots/phase2-2g';
 const DIMENSIONS = /^(Outline|Location|Capital|Population|Area|Chinese Name)$/;
@@ -417,61 +415,6 @@ test.describe('bigger or smaller', () => {
   });
 });
 
-test.describe('hot and cold', () => {
-  for (const scope of ['world', 'china'] as const) {
-    test(`${scope}: guesses painted and listed by distance; give up reveals; XP`, async ({ page }, info) => {
-      test.setTimeout(180_000);
-      await page.goto(scope === 'world' ? '/' : '/#/china');
-      await page.getByRole('button', { name: 'Play Hot & Cold' }).click();
-      await expect(page.getByLabel('Your guess')).toBeVisible();
-      const guesses = scope === 'world' ? ['Brazil', 'Japan', 'Kenya'] : ['Sichuan', 'Jilin', 'Guangdong'];
-      let rows = 0;
-      for (const name of guesses) {
-        if (await page.locator('.guess-form').count() === 0) break;
-        await page.waitForTimeout(300);
-        await page.getByLabel('Your guess').fill(name);
-        await page.keyboard.press('Enter');
-        rows += 1;
-        await expect(page.locator('.guess-table tbody tr')).toHaveCount(rows);
-      }
-      await expect(page.locator('.guess-table tbody tr').first()).toContainText(/km|found/);
-      await page.waitForTimeout(1500);
-      await expectNoAxeViolations(page, `hot and cold ${scope}`);
-      await page.screenshot({ path: `${HC_SHOTS}/${info.project.name}-${scope}-hotcold.png`, fullPage: true });
-      if (await page.locator('.guess-form').count()) await page.getByRole('button', { name: 'Give up' }).click();
-      await expect(page.getByRole('heading', { name: /^(It was|Found)/ })).toBeVisible();
-      await expect(page.getByRole('progressbar', { name: /Progress to level/ })).toBeVisible();
-      await page.screenshot({ path: `${HC_SHOTS}/${info.project.name}-${scope}-hotcold-reveal.png`, fullPage: true });
-    });
-  }
-});
-
-test.describe('sprint', () => {
-  test('choose a region, start the clock, a miss adds 5 s, stop', async ({ page }, info) => {
-    await page.goto('/');
-    await page.getByRole('button', { name: 'Choose a region' }).click();
-    await expect(page).toHaveURL(/#\/sprint\/world\/europe$/);
-    await page.getByRole('combobox', { name: 'Region' }).selectOption('south-america');
-    await expect(page).toHaveURL(/#\/sprint\/world\/south-america$/);
-    await expectNoAxeViolations(page, 'sprint setup');
-    await page.getByRole('button', { name: 'Start the clock' }).click();
-    await expect(page.locator('.sprint-target')).toContainText('Find:');
-    await expect(page.locator('.hero-stats')).toContainText('0 /');
-    // Click open sea (top-left corner of the map): a miss.
-    const map = page.locator('.world-map').first();
-    const box = (await map.boundingBox())!;
-    await page.mouse.move(box.x + 6, box.y + 6);
-    await page.mouse.click(box.x + 6, box.y + 6);
-    await expect(page.locator('.sprint-note')).toContainText('+5 s');
-    const clock = await page.locator('.sprint-clock').innerText();
-    expect(Number(clock.split(':')[1])).toBeGreaterThanOrEqual(5);
-    await expectNoAxeViolations(page, 'sprint running');
-    await page.screenshot({ path: `${SPRINT_SHOTS}/${info.project.name}-sprint.png`, fullPage: true });
-    await page.getByRole('button', { name: 'Stop' }).click();
-    await expect(page.getByRole('button', { name: 'Start the clock' })).toBeVisible();
-  });
-});
-
 test.describe('characters', () => {
   test('China Home → Characters: two misses reveal the place, finish ten; name and 简称 questions', async ({ page }, info) => {
     await page.goto('/#/china');
@@ -556,20 +499,6 @@ test.describe('gate 2 fixes', () => {
     await expect(status.first()).toContainText(/(km away, to the .*% proximity|right\. Solved)/);
   });
 
-  test('R1-2: the Sprint map fits the screen and the target bar stays in view', async ({ page }, info) => {
-    test.skip(info.project.name === 'phone', 'desktop layout check');
-    await page.goto('/#/sprint/china/east');
-    await page.getByRole('button', { name: 'Start the clock' }).click();
-    await expect(page.locator('.sprint-target')).toBeFocused();
-    const viewport = page.viewportSize()!;
-    const map = (await page.locator('.world-map').first().boundingBox())!;
-    expect(map.height).toBeLessThanOrEqual(viewport.height);
-    await page.mouse.wheel(0, 600);
-    const bar = (await page.locator('.sprint-target').boundingBox())!;
-    expect(bar.y).toBeGreaterThanOrEqual(-1);
-    expect(bar.y).toBeLessThan(viewport.height);
-  });
-
   test('R1-3: Home cards state each new mode’s scoring', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByText('never below 500')).toBeVisible();
@@ -579,31 +508,6 @@ test.describe('gate 2 fixes', () => {
     await expect(page.getByText('5,000 on the first try, 2,500 on the second.')).toBeVisible();
   });
 
-  test('R1-4: Hot & Cold on a phone never scrolls sideways', async ({ page }, info) => {
-    test.skip(info.project.name !== 'phone', 'phone only');
-    await page.goto('/#/hotcold/world/play');
-    await page.getByLabel(/Your guess/).fill('Brazil');
-    await page.keyboard.press('Enter');
-    await page.waitForTimeout(500);
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    expect(overflow).toBeLessThanOrEqual(0);
-  });
-
-  test('R2-2: every Sprint place is in view when the clock starts (phone too)', async ({ page }) => {
-    for (const region of ['africa', 'europe', 'oceania', 'asia', 'north-america']) {
-      await page.goto(`/#/sprint/world/${region}/play`);
-      await expect(page.locator('.sprint-target')).toContainText('Find:');
-      const off = await page.evaluate(() => {
-        const svg = document.querySelector('.world-map')!.getBoundingClientRect();
-        return [...document.querySelectorAll('.world-map .country-shape')].filter((el) => {
-          const r = el.getBoundingClientRect();
-          return r.right < svg.left || r.left > svg.right || r.bottom < svg.top || r.top > svg.bottom;
-        }).length;
-      });
-      expect(off, `${region}: places outside the start view`).toBe(0);
-    }
-  });
-
   test('R2-4: Characters puts focus on the first question', async ({ page }) => {
     await page.goto('/#/characters');
     await page.getByRole('button', { name: 'Start' }).click();
@@ -611,7 +515,7 @@ test.describe('gate 2 fixes', () => {
   });
 
   test('R3-2: keyboard zoom closes in on the pin, and the view follows it', async ({ page }) => {
-    await page.goto('/#/sprint/world/europe/play');
+    await page.goto('/#/characters/play');
     const map = page.locator('.world-map').first();
     await map.focus();
     for (let i = 0; i < 8; i += 1) await page.keyboard.press('Shift+ArrowRight');
@@ -626,20 +530,6 @@ test.describe('gate 2 fixes', () => {
     });
     expect(inside).toBe(true);
     await expect(page.locator('.world-map-wrap .sr-only[aria-live]')).toContainText(/\d+\.\d° [NS], \d+\.\d° [EW]/);
-  });
-
-  test('R4-2: changing the Sprint region keeps focus on the select', async ({ page }) => {
-    await page.goto('/#/sprint/world/europe');
-    await page.getByRole('combobox', { name: 'Region' }).selectOption('africa');
-    await expect(page).toHaveURL(/#\/sprint\/world\/africa$/);
-    await expect(page.getByRole('combobox', { name: 'Region' })).toBeFocused();
-  });
-
-  test('R3-6: Stop returns focus to Start the clock', async ({ page }) => {
-    await page.goto('/#/sprint/china/east');
-    await page.getByRole('button', { name: 'Start the clock' }).click();
-    await page.getByRole('button', { name: 'Stop' }).click();
-    await expect(page.getByRole('button', { name: 'Start the clock' })).toBeFocused();
   });
 
   test('R7-5: the Characters prompt never covers the map on later questions', async ({ page }, info) => {
@@ -661,30 +551,6 @@ test.describe('gate 2 fixes', () => {
 
   test('R9-2: a duplicated tab can’t score what the other tab revealed', async ({ page, context }, info) => {
     test.skip(info.project.name !== 'desktop', 'one project is enough');
-    // Hot & Cold: give up in tab 1, then try the revealed answer in the duplicate.
-    await page.goto('/#/hotcold/china/play');
-    await expect(page.getByLabel('Your guess')).toBeVisible();
-    const session = await page.evaluate(() => JSON.stringify({ ...sessionStorage }));
-    const dup = await context.newPage();
-    await dup.addInitScript((s) => {
-      if (!sessionStorage.length) for (const [k, v] of Object.entries(JSON.parse(s) as Record<string, string>)) sessionStorage.setItem(k, v);
-    }, session);
-    await dup.goto('/#/hotcold/china');
-    await page.getByRole('button', { name: 'Give up' }).click();
-    const revealed = (await page.getByRole('heading', { name: /^It was / }).innerText()).replace('It was ', '').trim();
-    // R10-2: even with the run pushed out of storage by other games, the stale copy can't score.
-    await page.evaluate(() => {
-      for (const k of Object.keys(localStorage)) if (k.startsWith('geofusion-run:')) localStorage.removeItem(k);
-      localStorage.setItem('geofusion-run-floor', String(Date.now()));
-    });
-    const resume = dup.getByRole('button', { name: /Resume/ });
-    if (await resume.count()) {
-      await resume.click();
-      await dup.getByLabel('Your guess').fill(revealed);
-      await dup.keyboard.press('Enter');
-    }
-    await expect(dup.getByText(/found it in 1 guess/)).toHaveCount(0);
-
     // Bigger or Smaller: answer in tab 1; the duplicate shows that answer instead of taking its own.
     await page.goto('/#/bigger/world/play');
     await expect(page.locator('.pair-option').first()).toBeVisible();
@@ -733,8 +599,7 @@ test.describe('gate 2 fixes', () => {
 
   test('R14-1/2: the map focus ring and the pin show on the ocean in the light theme', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' });
-    await page.goto('/#/sprint/world/europe');
-    await page.getByRole('button', { name: 'Start the clock' }).click();
+    await page.goto('/#/characters/play');
     const map = page.locator('.world-map').first();
     await map.focus();
     await page.keyboard.press('ArrowRight');
@@ -749,6 +614,16 @@ test.describe('gate 2 fixes', () => {
     expect(styles.halo).toContain('rgb(255, 241, 229)');
   });
 
+  test('3a: old Hot & Cold and Sprint links land on Home in the same scope, with a note', async ({ page }) => {
+    await page.goto('/#/hotcold/china/play');
+    await expect(page).toHaveURL(/#\/china$/);
+    await expect(page.getByRole('status').filter({ hasText: "Hot & Cold isn't available any more" })).toBeVisible();
+    await page.goto('/#/sprint/world/europe');
+    await expect(page).toHaveURL(/#\/$/);
+    await expect(page.getByText("Find them all, fast isn't available any more")).toBeVisible();
+    await expect(page.getByRole('button', { name: /Hot & Cold|Choose a region/ })).toHaveCount(0);
+  });
+
   test('R11-1: the Chinese-name card is readable in dark mode', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.goto('/#/china');
@@ -761,11 +636,6 @@ test.describe('gate 2 fixes', () => {
     await expectNoAxeViolations(page, 'chinese name card, dark');
   });
 
-  test('R1-7: an unknown Sprint region falls back to the whole scope', async ({ page }) => {
-    await page.goto('/#/sprint/world/zzz');
-    await expect(page).toHaveURL(/#\/sprint\/world\/all$/);
-    await expect(page.getByRole('button', { name: 'Start the clock' })).toBeEnabled();
-  });
 });
 
 test.describe('gate 1 fixes', () => {

@@ -1,5 +1,7 @@
 # Gate 2 report: Phase 2 playtest → critic → fix loop
 
+> **Later change (5 Dec 2026, Phase 3a):** at WM's request, Hot & Cold (2d) was removed and Sprint (2e) was parked: its screen is kept on the git tag `sprint-parked`, and its engine stays in the repo. Old links land on Home. This document is kept as the record of Phase 2. See `PHASE3-PLAN.md`.
+
 **Result: PASS.** Critic round 15 found no P0 or P1 issues. The branch is `phase2/gate2`, stacked on Phase 2 PR 2g (#17).
 
 ## Method

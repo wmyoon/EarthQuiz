@@ -1,3 +1,6 @@
+// PARKED (WM, 5 Dec 2026): Sprint is out of the app until the core modes settle. Its screen is on the tag
+// `sprint-parked`; this engine stays, type-checked and unit-tested, so it can come back without drifting.
+
 // Sprint: find every place in a region on the flat map as fast as possible. A wrong click adds a time
 // penalty. The only timed mode (brief): untimed play stays the default everywhere else.
 import { haversineDistanceKm } from '../lib/geo';

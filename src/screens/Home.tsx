@@ -33,9 +33,9 @@ const Logo = () => (
   </svg>
 );
 
-type HomeProps = { scope: GeoScope; onNavigate: (route: Route) => void; focusOnMount?: boolean };
+type HomeProps = { scope: GeoScope; onNavigate: (route: Route) => void; focusOnMount?: boolean; retired?: string };
 
-export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => {
+export const Home = ({ scope, onNavigate, focusOnMount = false, retired }: HomeProps) => {
   // Bumped when another tab changes progress or this tab becomes visible, so Home never goes stale (N11).
   const [tick, setTick] = useState(0);
   useEffect(() => {
@@ -145,6 +145,11 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
           </p>
         ) : null}
       </header>
+      {retired ? (
+        <p className="notice" role="status">
+          {retired} isn't available any more. Pick another game below.
+        </p>
+      ) : null}
 
       <div className="scope-switch" role="group" aria-label="What to play">
         {SCOPES.map((item) => (
@@ -344,30 +349,6 @@ export const Home = ({ scope, onNavigate, focusOnMount = false }: HomeProps) => 
           </div>
         </section>
       ) : null}
-
-      <section className="card play-card" aria-labelledby="sprint-heading">
-        <p className="eyebrow">Sprint · timed</p>
-        <h2 id="sprint-heading">Find them all, fast</h2>
-        <p className="meta">Click every {unitWord} in a region against the clock.</p>
-        <p className="meta scoring">Scoring: your time, plus 5 seconds a miss. Your best time is kept for each region.</p>
-        <div className="play-actions">
-          <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'sprint', scope, region: scope === 'world' ? 'europe' : 'east' })}>
-            Choose a region
-          </button>
-        </div>
-      </section>
-
-      <section className="card play-card" aria-labelledby="hotcold-heading">
-        <p className="eyebrow">Hot &amp; Cold · {scope === 'world' ? 'on the globe' : 'on the map'}</p>
-        <h2 id="hotcold-heading">Find the mystery {unitWord}</h2>
-        <p className="meta">Every guess is painted from cold to hot by how close it is. Unlimited guesses.</p>
-        <p className="meta scoring">Scoring: 5,000 for a first-guess find, 150 less for each extra guess, never below 500.</p>
-        <div className="play-actions">
-          <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'hotcold', scope, start: 'new' })}>
-            Play Hot &amp; Cold
-          </button>
-        </div>
-      </section>
 
       <section className="card play-card" aria-labelledby="bigger-heading">
         <p className="eyebrow">Bigger or Smaller · quick play</p>

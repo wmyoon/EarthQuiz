@@ -5,7 +5,7 @@
 // UTC days. A stamp is kept for good, even after later misses: it records what was shown, not a grade.
 //
 // Medal: per region, from the average of the last 10 scored answers on places in that region (any
-// scored mode that schedules spaced repetition: Classic, Daily, Pinpoint, Review, Silhouette, Hot & Cold).
+// scored mode that schedules spaced repetition: Classic, Daily, Pinpoint, Review, Silhouette).
 // Gold ≥ 4,500, silver ≥ 3,750, bronze ≥ 3,000. Fewer than 10 answers: no medal yet.
 import { GeoScope, GeoUnitRecord, QuestionResult, QuizDimension } from '../types';
 import { pinpointPool, regionOptions } from './pinpoint';

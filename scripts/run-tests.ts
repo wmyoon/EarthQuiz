@@ -24,9 +24,9 @@ import { applyRoundToCards, buildReviewQuestions, dueItems, reviewCard, unitSrsW
 import { loadCards, recordCards, recordReviewSession } from '../src/store/progress.ts';
 import { bearingDeg, evaluateSilhouetteGuess, findPlace, silhouetteScore } from '../src/engine/silhouette.ts';
 import { biggerPool, MIN_RATIO, metricValue, nextPair, winner } from '../src/engine/bigger.ts';
-import { borderDistanceKm, hotColdScore, warmth, warmthColour, warmthWord } from '../src/engine/hotcold.ts';
 import { applyRoundToPassport, earnsStamp, medalFor, regionStandings, sanitizePassport, stampedIds } from '../src/engine/passport.ts';
 import { duePlaceCount } from '../src/engine/srs.ts';
+import { parseHash } from '../src/app/router.ts';
 import { buildCharacterRound, characterScore } from '../src/engine/characters.ts';
 import { CHINA_ABBREVIATIONS } from '../src/data/china-abbreviations.ts';
 import { formatTime, sprintFrame, sprintOrder, sprintPool, sprintRegions, sprintTime } from '../src/engine/sprint.ts';
@@ -277,13 +277,11 @@ const tests: TestCase[] = [
     },
   },
   {
-    name: 'Guess-count scoring: Silhouette -800 per guess, Hot & Cold -150 with a 500 floor',
+    name: 'Guess-count scoring: Silhouette -800 per guess',
     run: () => {
-      assertEqual(scoreByGuesses(1, true, 'silhouette'), 5000, 's1');
-      assertEqual(scoreByGuesses(6, true, 'silhouette'), 1000, 's6');
-      assertEqual(scoreByGuesses(6, false, 'silhouette'), 0, 'unsolved');
-      assertEqual(scoreByGuesses(2, true, 'hotCold'), 4850, 'h2');
-      assertEqual(scoreByGuesses(60, true, 'hotCold'), 500, 'floor');
+      assertEqual(scoreByGuesses(1, true), 5000, 's1');
+      assertEqual(scoreByGuesses(6, true), 1000, 's6');
+      assertEqual(scoreByGuesses(6, false), 0, 'unsolved');
     },
   },
   {
@@ -944,27 +942,6 @@ const tests: TestCase[] = [
     },
   },
   {
-    name: 'Hot & Cold: border distances (neighbours touch), warmth 0–1 with words, colours, 5,000 −150/guess floor 500',
-    run: () => {
-      const globe = decodeGlobe(globeFile('world'));
-      const g = (id: string) => globe.units.get(id)!;
-      assertEqual(borderDistanceKm(g('FRA'), g('DEU')), 0, 'France touches Germany');
-      const pol = borderDistanceKm(g('FRA'), g('POL'));
-      assert(pol > 300 && pol < 800, `France–Poland ${pol}`);
-      assert(borderDistanceKm(g('FRA'), g('JPN')) > 7000, 'France–Japan far');
-      assertEqual(warmth('world', 0), 1, 'touching is hottest');
-      assertEqual(warmth('world', 20000), 0, 'far is cold');
-      assert(warmth('china', 500) < warmth('world', 500), 'China is on a smaller scale: 500 km is colder there');
-      assertEqual(warmthWord(1), 'touching', 'word');
-      assertEqual(warmthWord(0.05), 'cold', 'word cold');
-      assert(/^#[0-9a-f]{6}$/.test(warmthColour(0.3)), 'colour');
-      assertEqual(hotColdScore(1, true), 5000, 'first');
-      assertEqual(hotColdScore(3, true), 4700, 'third');
-      assertEqual(hotColdScore(40, true), 500, 'floor');
-      assertEqual(hotColdScore(5, false), 0, 'gave up');
-    },
-  },
-  {
     name: 'Sprint: time = clock + 5 s a miss; regions need 5+ places; no micro-states; each place asked once',
     run: () => {
       assertEqual(sprintTime(61_000, 2), 71_000, 'penalties');
@@ -1318,6 +1295,15 @@ const tests: TestCase[] = [
       assert(!runGone(open.runId) && readSharedRun(open.runId) !== null, 'a round in progress survives 40 finished games');
       for (let i = 0; i < 61; i += 1) publishRun({ runId: newRunId(), v: 0 });
       assert(runGone(open.runId), 'only dropped once 60 other rounds are open');
+    },
+  },
+  {
+    name: 'Phase 3a: retired modes (Hot & Cold, Sprint) send old links to Home in the same scope, with a note',
+    run: () => {
+      assertEqual(JSON.stringify(parseHash('#/hotcold/china/play')), JSON.stringify({ name: 'home', scope: 'china', retired: 'Hot & Cold' }), 'hotcold china');
+      assertEqual(JSON.stringify(parseHash('#/sprint/world/europe')), JSON.stringify({ name: 'home', scope: 'world', retired: 'Find them all, fast' }), 'sprint');
+      assertEqual(JSON.stringify(parseHash('#/hotcold')), JSON.stringify({ name: 'home', scope: 'world', retired: 'Hot & Cold' }), 'no scope');
+      assertEqual(parseHash('#/silhouette/world').name, 'silhouette', 'other modes untouched');
     },
   },
 ];

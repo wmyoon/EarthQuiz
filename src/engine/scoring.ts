@@ -132,12 +132,9 @@ export const scoreName = (kind: NameKind, match: { exact: boolean; confused: boo
 
 // --- Guess-count modes (phase 2) ------------------------------------------------------------------
 
-/** Silhouette: −800 per extra guess over six tries. Hot & Cold: −150 per extra guess, floor 500. */
-export const scoreByGuesses = (guessesUsed: number, solved: boolean, mode: 'silhouette' | 'hotCold'): number => {
-  if (!solved || guessesUsed < 1) return 0;
-  if (mode === 'silhouette') return Math.max(0, ROUND_MAX - (guessesUsed - 1) * 800);
-  return Math.max(500, ROUND_MAX - (guessesUsed - 1) * 150);
-};
+/** Silhouette: −800 per extra guess over six tries. */
+export const scoreByGuesses = (guessesUsed: number, solved: boolean): number =>
+  !solved || guessesUsed < 1 ? 0 : Math.max(0, ROUND_MAX - (guessesUsed - 1) * 800);
 
 // --- Hints and speed ------------------------------------------------------------------------------
 

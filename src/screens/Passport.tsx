@@ -13,7 +13,7 @@ import { token } from '../ui/theme';
 import { AlbersPainted } from './AlbersPainted';
 import { MiniGlobe } from './MiniGlobe';
 
-const PaintedGlobe3D = lazy(() => import('./HotColdGlobe3D'));
+const PaintedGlobe3D = lazy(() => import('./PaintedGlobe3D'));
 const SIZE = 340;
 const MEDAL_LABEL = { gold: 'Gold', silver: 'Silver', bronze: 'Bronze' } as const;
 
