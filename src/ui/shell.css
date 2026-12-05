@@ -1,0 +1,211 @@
+/* Site bar (Phase 3b): wordmark, Play | Learn, World / 中国, and Learn's sub-nav. Tokens only. */
+.site-bar {
+  position: relative;
+  z-index: 2;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: var(--space-2) clamp(0.5rem, 1.6vw, 1.4rem) 0;
+  padding-top: max(var(--space-2), env(safe-area-inset-top));
+  padding-left: max(clamp(0.5rem, 1.6vw, 1.4rem), env(safe-area-inset-left));
+  padding-right: max(clamp(0.5rem, 1.6vw, 1.4rem), env(safe-area-inset-right));
+}
+.site-bar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.skip-link {
+  position: absolute;
+  left: var(--space-2);
+  top: var(--space-2);
+  z-index: 3;
+  min-height: var(--tap-min);
+  padding: 0 var(--space-3);
+  border: var(--line-w) solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: inherit;
+  transform: translateY(-200%);
+}
+.skip-link:focus-visible {
+  transform: none;
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.site-wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap-min);
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-display);
+  color: var(--color-ink);
+  text-decoration: none;
+}
+.logo {
+  width: 28px;
+  height: 28px;
+  flex: none;
+}
+.logo-ocean {
+  fill: var(--color-ocean);
+}
+.logo-ring {
+  fill: none;
+  stroke: var(--color-on-ocean);
+  stroke-width: 2.5;
+}
+.logo-dot {
+  fill: var(--color-accent);
+}
+
+/* Play | Learn: the current one is underlined and bold (not colour alone: 1.4.1). */
+.site-nav,
+.sub-nav {
+  display: flex;
+  gap: var(--space-1);
+}
+.site-nav {
+  margin-right: auto;
+}
+.site-nav a,
+.sub-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-min);
+  min-width: var(--tap-min);
+  justify-content: center;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink-soft);
+  text-decoration: none;
+  font-weight: var(--weight-strong);
+}
+.site-nav a {
+  font-size: var(--text-md);
+}
+.site-nav a[aria-current='page'],
+.sub-nav a[aria-current='page'] {
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-decoration-thickness: 3px;
+  text-underline-offset: 6px;
+  text-decoration-color: var(--color-accent);
+}
+.site-nav a:hover,
+.sub-nav a:hover {
+  color: var(--color-ink);
+}
+.sub-nav {
+  border-bottom: var(--line-w) solid var(--color-line);
+  margin-top: var(--space-1);
+}
+.sub-nav a {
+  font-size: var(--text-sm);
+}
+
+.scope-switch {
+  display: inline-flex;
+  border: var(--line-w) solid var(--color-line);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.scope-option {
+  min-height: var(--tap-min);
+  padding: 0 var(--space-3);
+  border: 0;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: inherit;
+  font-weight: var(--weight-strong);
+  cursor: pointer;
+}
+.scope-option + .scope-option {
+  border-left: var(--line-w) solid var(--color-line);
+}
+.scope-option.active {
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+}
+.scope-option:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -4px;
+}
+.cjk {
+  font-family: var(--font-cjk);
+}
+
+/* Small phones: the wordmark keeps its logo; its text gives way first. */
+@media (max-width: 400px) {
+  .site-wordmark span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .site-nav a,
+  .scope-option {
+    padding: 0 var(--space-2);
+  }
+}
+
+/* Mid-round the whole bar steps aside: the screen's own header has the way out, and the question
+   gets the space (WM #3). */
+html[data-in-round] .site-bar {
+  display: none;
+}
+
+/* Page titles inside Learn and Passport, now that the site bar carries the brand. */
+.page-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-display);
+}
+.page-title:focus {
+  outline: none;
+}
+.segmented {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.page-head {
+  display: grid;
+  gap: var(--space-1);
+}
+.page-head .meta {
+  margin: 0;
+}
+/* Toggle chips (pressed = filled, plus a tick: not colour alone). */
+.chip-toggle {
+  min-height: var(--tap-min);
+  padding: 0 var(--space-3);
+  border: var(--line-w) solid var(--color-line-strong);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+  cursor: pointer;
+}
+.chip-toggle[aria-pressed='true'] {
+  background: var(--color-ink);
+  color: var(--color-bg);
+  border-color: var(--color-ink);
+}
+.chip-toggle[aria-pressed='true']::before {
+  content: '✓ ';
+}
+.chip-toggle:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}

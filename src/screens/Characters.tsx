@@ -14,6 +14,7 @@ import { awardXp, loadBest, recordBest } from '../store/progress';
 import { GeoRegistryBundle, GeoUnitRecord, Point } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
 import { latestRun, newRunId, publishRun, advanceRun, Versioned } from '../store/sharedRun';
+import { useInRound } from '../ui/AppShell';
 
 const SAVE_KEY = 'geofusion-characters-round';
 
@@ -142,6 +143,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
   }, [registry, autoStart]);
 
   const finished = round !== null && round.index >= round.items.length;
+  useInRound(round !== null && !finished);
   const item = round && !finished ? round.items[round.index] : null;
   const target = item ? byId.get(item.unitId) ?? null : null;
   const total = round ? round.items.reduce((sum, it) => sum + (itemDone(it) ? itemScore(it) : 0), 0) : 0;

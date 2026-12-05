@@ -14,6 +14,7 @@ import { awardXp, loadBest, recordBest } from '../store/progress';
 import { GeoRegistryBundle, GeoScope, GeoUnitRecord } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
 import { advanceRun, latestRun, newRunId, publishRun, Versioned } from '../store/sharedRun';
+import { useInRound } from '../ui/AppShell';
 
 const BOX = 220;
 const SAVE_KEY = 'geofusion-bigger-chain';
@@ -61,6 +62,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
   const [used, setUsed] = useState<string[]>([]);
   const [choice, setChoice] = useState<string | null>(null);
   const [over, setOver] = useState(false);
+  useInRound(Boolean(pair) && !over);
   const [xp, setXp] = useState<{ gained: number; before: LevelInfo; after: LevelInfo } | null>(null);
   const [best, setBest] = useState<{ best: number | null; isNew: boolean }>(() => ({ best: loadBest(`bigger:${scope}`), isNew: false }));
   const [seed] = useState(() => Date.now() % 2_147_483_647);

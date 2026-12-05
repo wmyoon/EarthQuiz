@@ -16,6 +16,7 @@ import { LevelProgress } from '../ui/LevelProgress';
 import { advanceRun, latestRun, newRunId, publishRun, Versioned } from '../store/sharedRun';
 import { NewStamps } from '../ui/NewStamps';
 import { MiniGlobe } from './MiniGlobe';
+import { useInRound } from '../ui/AppShell';
 
 const ROUND = 5;
 const SAVE_KEY = 'geofusion-silhouette-round';
@@ -122,6 +123,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   // The summary waits for "See results", so the last outline gets its reveal too (Gate 2, R5-3).
   const [showSummary, setShowSummary] = useState(false);
   const roundDone = Boolean(round && round.items.every((i) => i.done)) && showSummary;
+  useInRound(Boolean(round) && !roundDone);
 
   const itemScore = (it: Item): number => {
     const t = byId.get(it.unitId);

@@ -76,12 +76,7 @@ export const Passport = ({ scope, onNavigate }: Props) => {
     <main className="app-shell">
       <header className="hero card hero-compact">
         <div>
-          <p className="eyebrow">
-            <a className="home-link" href={scope === 'world' ? '#/' : '#/china'}>
-              ← Geofusion
-            </a>{' '}
-            · Passport
-          </p>
+          <p className="eyebrow">Learn · Passport</p>
           <h1>{scope === 'world' ? 'World' : 'China'} Passport</h1>
         </div>
         <dl className="hero-stats hero-stats-round">
@@ -135,7 +130,7 @@ export const Passport = ({ scope, onNavigate }: Props) => {
               </p>
               {stamped.size === 0 ? (
                 <p className="meta">
-                  No stamps yet. Play Classic, the Daily, Pinpoint, Review, Silhouette or Hot &amp; Cold on different days to earn them.
+                  No stamps yet. Play Classic, the Daily, Pinpoint, Review or Silhouette on different days to earn them.
                 </p>
               ) : null}
             </div>

@@ -72,30 +72,9 @@ export const Learn = ({ scope, place, onNavigate }: LearnProps) => {
 
   return (
     <main className="app-shell learn">
-      <header className="hero card hero-compact">
-        <div>
-          <p className="eyebrow">
-            <a className="home-link" href={scope === 'world' ? '#/' : '#/china'}>
-              ← Geofusion
-            </a>{' '}
-            · Learn
-          </p>
-          <h1>{SCOPE_TITLE[scope]}</h1>
-          <p>No score here: tap any place, or search the list, to see its outline, capital, size and neighbours.</p>
-        </div>
-        <div className="mode-grid" role="group" aria-label="Scope">
-          {(['world', 'china'] as GeoScope[]).map((option) => (
-            <button
-              key={option}
-              type="button"
-              className={option === scope ? 'mode-button active' : 'mode-button'}
-              aria-pressed={option === scope}
-              onClick={() => onNavigate({ name: 'learn', scope: option })}
-            >
-              {option === 'world' ? 'World' : 'China'}
-            </button>
-          ))}
-        </div>
+      <header className="page-head">
+        <h1 className="page-title">{SCOPE_TITLE[scope]}</h1>
+        <p className="meta">No score here: tap any place, or search the list, to see its outline, capital, size and neighbours.</p>
       </header>
 
       {failed ? (
