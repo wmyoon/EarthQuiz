@@ -1,14 +1,18 @@
-// The home-screen globe. First paint is a static SVG globe drawn from the coarse globe set (no
-// three.js); where the device can run it, a slowly rotating 3D globe replaces it once loaded.
-// Decorative: it shows no answers and takes no input, so it is hidden from screen readers.
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+// The Play screen's globe (Phase 3c, WM #2: the globe is the main way to choose). First paint is a
+// static SVG globe drawn from the coarse globe set (no three.js); where the device can run it, a slowly
+// rotating 3D globe replaces it once loaded.
+//
+// A tap on land picks that place's region (`onPick` gets the point; the screen decides what it means).
+// The globe is a shortcut only: the region buttons beside it do the same, so it stays hidden from
+// screen readers and takes no keyboard focus, and nothing needs dragging (WCAG 2.5.7).
+import { lazy, RefObject, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { GlobeShapes, loadGlobe } from '../data/globe';
-import { orthographic } from '../lib/projection';
+import { orthographic, orthographicInvert } from '../lib/projection';
 import { loadSettings } from '../store/progress';
 import { hasWebGL, isLowPower, prefersReducedMotion } from '../surfaces/capability';
 import { Point, RegionGeometry } from '../types';
 
-/** A marked place on the hero globe (yesterday's Daily location answer). */
+/** A marked place on the hero globe (yesterday's Daily answer, or the chosen region's centre in China). */
 export type HeroRing = { point: Point; label: string };
 
 const HeroGlobe3D = lazy(() => import('./HeroGlobe3D'));
@@ -18,6 +22,8 @@ export const heroShapes = (): Promise<GlobeShapes> => (shapesPromise ??= loadGlo
 
 const SIZE = 320;
 const R = SIZE / 2 - 8;
+/** Movement (px) past which a press is a drag, not a tap. */
+const TAP_SLOP = 8;
 
 /** SVG path for one geometry on the visible hemisphere; far-side rings are dropped. */
 const orthoPath = (geometry: RegionGeometry, project: ReturnType<typeof orthographic>): string => {
@@ -44,22 +50,55 @@ const orthoPath = (geometry: RegionGeometry, project: ReturnType<typeof orthogra
   return d;
 };
 
-const StaticGlobe = ({ shapes, centre, ring }: { shapes: GlobeShapes | null; centre: [number, number]; ring: HeroRing | null }) => {
+type GlobeProps = {
+  centre: [number, number];
+  ring: HeroRing | null;
+  /** Places drawn in the highlight colour (the chosen World region). */
+  highlight: ReadonlySet<string>;
+  /** A region is chosen: the 3D globe holds still on it. */
+  chosen?: boolean;
+  onPick?: (point: Point) => void;
+};
+
+const StaticGlobe = ({ shapes, centre, ring, highlight, onPick }: GlobeProps & { shapes: GlobeShapes | null }) => {
   const paths = useMemo(() => {
     if (!shapes) return null;
     const project = orthographic(centre[0], centre[1]);
-    return {
-      land: [...shapes.units.values()].map((g) => orthoPath(g, project)).join(''),
-      context: shapes.contextLand.map((c) => orthoPath(c.geometry, project)).join(''),
-    };
-  }, [shapes, centre]);
+    let land = '';
+    let lit = '';
+    for (const [id, g] of shapes.units) {
+      if (highlight.has(id)) lit += orthoPath(g, project);
+      else land += orthoPath(g, project);
+    }
+    return { land, lit, context: shapes.contextLand.map((c) => orthoPath(c.geometry, project)).join('') };
+  }, [shapes, centre, highlight]);
   const ringXY = useMemo(() => {
     if (!ring) return null;
     const [x, y, visible] = orthographic(centre[0], centre[1])(ring.point.lng, ring.point.lat);
     return visible ? { x: SIZE / 2 + R * x, y: SIZE / 2 - R * y } : null;
   }, [ring, centre]);
+  const down = useRef<{ x: number; y: number } | null>(null);
+
   return (
-    <svg className="hero-globe-svg" viewBox={`0 0 ${SIZE} ${SIZE}`} aria-hidden="true" focusable="false">
+    <svg
+      className="hero-globe-svg"
+      viewBox={`0 0 ${SIZE} ${SIZE}`}
+      aria-hidden="true"
+      focusable="false"
+      onPointerDown={(event) => {
+        down.current = { x: event.clientX, y: event.clientY };
+      }}
+      onPointerUp={(event) => {
+        const start = down.current;
+        down.current = null;
+        if (!onPick || !start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > TAP_SLOP) return;
+        const box = event.currentTarget.getBoundingClientRect();
+        const sx = ((event.clientX - box.left) / box.width) * SIZE;
+        const sy = ((event.clientY - box.top) / box.height) * SIZE;
+        const hit = orthographicInvert(centre[0], centre[1])((sx - SIZE / 2) / R, (SIZE / 2 - sy) / R);
+        if (hit) onPick({ lng: hit[0], lat: hit[1] });
+      }}
+    >
       <defs>
         <radialGradient id="hero-atmosphere">
           <stop offset="88%" stopColor="var(--color-atmosphere)" stopOpacity="0.5" />
@@ -75,6 +114,7 @@ const StaticGlobe = ({ shapes, centre, ring }: { shapes: GlobeShapes | null; cen
         <g clipPath="url(#hero-disc)">
           <path d={paths.context} className="hero-context" />
           <path d={paths.land} className="hero-land" />
+          <path d={paths.lit} className="hero-land hero-lit" />
         </g>
       ) : null}
       {ringXY ? (
@@ -87,9 +127,36 @@ const StaticGlobe = ({ shapes, centre, ring }: { shapes: GlobeShapes | null; cen
   );
 };
 
-export const HeroGlobe = ({ centre, ring = null }: { centre: [number, number]; ring?: HeroRing | null }) => {
+/** The stage's side in px: as wide as it can be, but leaving room on the screen for what's below. */
+const useStageSize = (ref: RefObject<HTMLDivElement | null>): number => {
+  const [size, setSize] = useState(240);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = (): void => {
+      const width = el.clientWidth;
+      const height = window.visualViewport?.height ?? window.innerHeight;
+      setSize(Math.round(Math.max(140, Math.min(width, height * 0.3, 400))));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    window.addEventListener('resize', measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [ref]);
+  return size;
+};
+
+const NO_HIGHLIGHT: ReadonlySet<string> = new Set();
+
+export const HeroGlobe = ({ centre, ring = null, highlight = NO_HIGHLIGHT, chosen = false, onPick }: Partial<GlobeProps> & { centre: [number, number] }) => {
   const [shapes, setShapes] = useState<GlobeShapes | null>(null);
   const [failed3d, setFailed3d] = useState(false);
+  const stage = useRef<HTMLDivElement | null>(null);
+  const size = useStageSize(stage);
   const animated = useMemo(
     () => !prefersReducedMotion() && hasWebGL() && !isLowPower() && loadSettings().surface !== 'flat',
     [],
@@ -105,16 +172,18 @@ export const HeroGlobe = ({ centre, ring = null }: { centre: [number, number]; r
     };
   }, []);
 
-  const still = <StaticGlobe shapes={shapes} centre={centre} ring={ring} />;
+  const still = <StaticGlobe shapes={shapes} centre={centre} ring={ring} highlight={highlight} onPick={onPick} />;
   return (
-    <div className="hero-globe" aria-hidden="true">
-      {animated && shapes && !failed3d ? (
-        <Suspense fallback={still}>
-          <HeroGlobe3D shapes={shapes} centre={centre} ring={ring} size={SIZE} onError={() => setFailed3d(true)} />
-        </Suspense>
-      ) : (
-        still
-      )}
+    <div className="hero-globe" aria-hidden="true" ref={stage} style={{ height: size }}>
+      <div className="hero-globe-box" style={{ width: size, height: size }}>
+        {animated && shapes && !failed3d ? (
+          <Suspense fallback={still}>
+            <HeroGlobe3D shapes={shapes} centre={centre} ring={ring} highlight={highlight} chosen={chosen} onPick={onPick} size={size} onError={() => setFailed3d(true)} />
+          </Suspense>
+        ) : (
+          still
+        )}
+      </div>
     </div>
   );
 };

@@ -1,26 +1,34 @@
-// Slowly rotating 3D globe for the home screen (lazy chunk). Takes no input: the home screen is for
-// choosing what to play, and the globe must never block a tap on the buttons around it.
+// Slowly rotating 3D globe for the Play screen (lazy chunk). A tap on land picks a region (Phase 3c);
+// the globe never takes focus, drags or scroll gestures, so it can't trap a finger or a keyboard.
+// It stops turning once a region is chosen, and stops drawing while the page is hidden.
 import { useEffect, useMemo, useRef } from 'react';
 import Globe, { GlobeMethods } from 'react-globe.gl';
 import { MeshPhongMaterial } from 'three';
 import { GlobeShapes } from '../data/globe';
 import { rewindForD3 } from '../surfaces/winding';
 import { token } from '../ui/theme';
-import { RegionGeometry } from '../types';
+import { Point, RegionGeometry } from '../types';
 import type { HeroRing } from './HeroGlobe';
 
-type Datum = { geometry: RegionGeometry; context: boolean };
+type Datum = { id: string; geometry: RegionGeometry; context: boolean };
 
 const HeroGlobe3D = ({
   shapes,
   centre,
   ring,
+  highlight,
+  chosen,
+  onPick,
   size,
   onError,
 }: {
   shapes: GlobeShapes;
   centre: [number, number];
   ring: HeroRing | null;
+  highlight: ReadonlySet<string>;
+  /** A region is chosen: hold still on it. */
+  chosen: boolean;
+  onPick?: (point: Point) => void;
   size: number;
   onError: () => void;
 }) => {
@@ -33,17 +41,41 @@ const HeroGlobe3D = ({
       line: token('--color-land-line', 'rgba(29,43,58,0.85)'),
       atmosphere: token('--color-atmosphere', '#f6c9a8'),
       ring: token('--color-on-ocean', '#fff1e5'),
+      lit: token('--color-accent', '#990f3d'),
     }),
     [],
   );
   const material = useMemo(() => new MeshPhongMaterial({ color: colours.ocean, shininess: 4 }), [colours.ocean]);
   const data = useMemo<Datum[]>(
     () => [
-      ...[...shapes.units.values()].map((g) => ({ geometry: rewindForD3(g), context: false })),
-      ...shapes.contextLand.map((c) => ({ geometry: rewindForD3(c.geometry), context: true })),
+      ...[...shapes.units.entries()].map(([id, g]) => ({ id, geometry: rewindForD3(g), context: false })),
+      ...shapes.contextLand.map((c) => ({ id: '', geometry: rewindForD3(c.geometry), context: true })),
     ],
     [shapes],
   );
+
+  // Turn to the chosen region; stop the idle spin once something is chosen.
+  const ready = useRef(false);
+  useEffect(() => {
+    const globe = globeRef.current;
+    if (!globe || !ready.current) return;
+    globe.pointOfView({ lng: centre[0], lat: centre[1], altitude: 1.75 }, 900);
+    globe.controls().autoRotate = !chosen;
+  }, [centre, chosen]);
+
+  // No drawing while the page is hidden (battery).
+  useEffect(() => {
+    const onVisibility = (): void => {
+      const globe = globeRef.current;
+      if (!globe) return;
+      if (document.visibilityState === 'hidden') globe.pauseAnimation();
+      else globe.resumeAnimation();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
+
+  const down = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
     const onContextLost = (): void => onError();
@@ -53,6 +85,21 @@ const HeroGlobe3D = ({
   }, [onError]);
 
   return (
+    <div
+      className="hero-globe-3d"
+      onPointerDown={(event) => {
+        down.current = { x: event.clientX, y: event.clientY };
+      }}
+      onPointerUp={(event) => {
+        const start = down.current;
+        down.current = null;
+        const globe = globeRef.current;
+        if (!onPick || !globe || !start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8) return;
+        const box = event.currentTarget.getBoundingClientRect();
+        const hit = globe.toGlobeCoords(event.clientX - box.left, event.clientY - box.top);
+        if (hit) onPick({ lng: hit.lng, lat: hit.lat });
+      }}
+    >
     <Globe
       ref={globeRef}
       width={size}
@@ -66,9 +113,10 @@ const HeroGlobe3D = ({
       onGlobeReady={() => {
         const globe = globeRef.current;
         if (!globe) return;
-        globe.pointOfView({ lng: centre[0], lat: centre[1], altitude: 2.1 }, 0);
+        ready.current = true;
+        globe.pointOfView({ lng: centre[0], lat: centre[1], altitude: 1.75 }, 0);
         const controls = globe.controls();
-        controls.autoRotate = true;
+        controls.autoRotate = !chosen;
         controls.autoRotateSpeed = 0.35;
         controls.enableZoom = false;
         controls.enableRotate = false;
@@ -76,7 +124,7 @@ const HeroGlobe3D = ({
       }}
       polygonsData={data}
       polygonGeoJsonGeometry={(d) => (d as Datum).geometry as never}
-      polygonCapColor={(d) => ((d as Datum).context ? colours.context : colours.land)}
+      polygonCapColor={(d) => ((d as Datum).context ? colours.context : highlight.has((d as Datum).id) ? colours.lit : colours.land)}
       polygonSideColor={() => 'rgba(0,0,0,0)'}
       polygonStrokeColor={() => colours.line}
       polygonAltitude={0.004}
@@ -95,6 +143,7 @@ const HeroGlobe3D = ({
       pointRadius={0.5}
       pointAltitude={0.01}
     />
+    </div>
   );
 };
 

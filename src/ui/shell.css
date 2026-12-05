@@ -203,7 +203,9 @@ html[data-in-round] .site-bar {
   border-color: var(--color-ink);
 }
 .chip-toggle[aria-pressed='true']::before {
+  /* Decorative: the empty alt text keeps the tick out of the button's name (aria-pressed says it). */
   content: '✓ ';
+  content: '✓ ' / '';
 }
 .chip-toggle:focus-visible {
   outline: 2px solid var(--color-focus);
