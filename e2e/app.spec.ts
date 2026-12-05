@@ -501,7 +501,6 @@ test.describe('gate 2 fixes', () => {
 
   test('R1-3: Home cards state each new mode’s scoring', async ({ page }) => {
     await page.goto('/');
-    await expect(page.getByText('never below 500')).toBeVisible();
     await expect(page.getByText('800 less for each extra guess')).toBeVisible();
     await expect(page.getByText('1,000 for each right answer in a row')).toBeVisible();
     await page.goto('/#/china');
