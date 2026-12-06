@@ -43,12 +43,12 @@ const CHINA_SEPARATE = new Set(['CN-HK', 'CN-MO', 'CN-TW']);
 export type RegionId = string;
 export const ALL_REGIONS: RegionId = 'all';
 
-const regionOf = (unit: GeoUnitRecord, scope: GeoScope): RegionId => {
+export const regionOf = (unit: Pick<GeoUnitRecord, 'id' | 'regionHint'>, scope: GeoScope): RegionId => {
   if (scope === 'china' && CHINA_SEPARATE.has(unit.id)) return 'hk-macau-taiwan';
   return unit.regionHint.toLowerCase().replace(/[^a-z]+/g, '-').replace(/^-|-$/g, '');
 };
 
-const regionLabel = (id: RegionId, scope: GeoScope): string => {
+export const regionLabel = (id: RegionId, scope: GeoScope): string => {
   if (id === 'hk-macau-taiwan') return 'Hong Kong, Macau and Taiwan';
   if (id === 'seven-seas-open-ocean') return 'Open-ocean islands';
   const words = id.split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');

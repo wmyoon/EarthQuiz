@@ -27,6 +27,7 @@ import { biggerPool, MIN_RATIO, metricValue, nextPair, winner } from '../src/eng
 import { applyRoundToPassport, earnsStamp, medalFor, regionStandings, sanitizePassport, stampedIds } from '../src/engine/passport.ts';
 import { duePlaceCount } from '../src/engine/srs.ts';
 import { parseHash } from '../src/app/router.ts';
+import { orthographic, orthographicInvert } from '../src/lib/projection.ts';
 import { buildCharacterRound, characterScore } from '../src/engine/characters.ts';
 import { CHINA_ABBREVIATIONS } from '../src/data/china-abbreviations.ts';
 import { formatTime, sprintFrame, sprintOrder, sprintPool, sprintRegions, sprintTime } from '../src/engine/sprint.ts';
@@ -1304,6 +1305,22 @@ const tests: TestCase[] = [
       assertEqual(JSON.stringify(parseHash('#/sprint/world/europe')), JSON.stringify({ name: 'home', scope: 'world', retired: 'Find them all, fast' }), 'sprint');
       assertEqual(JSON.stringify(parseHash('#/hotcold')), JSON.stringify({ name: 'home', scope: 'world', retired: 'Hot & Cold' }), 'no scope');
       assertEqual(parseHash('#/silhouette/world').name, 'silhouette', 'other modes untouched');
+    },
+  },
+  {
+    name: 'Phase 3c: tapping the static hero globe inverts the orthographic projection',
+    run: () => {
+      for (const [lng0, lat0] of [[15, 22], [104, 33], [-100, -40]]) {
+        const fwd = orthographic(lng0, lat0);
+        const inv = orthographicInvert(lng0, lat0);
+        for (const [lng, lat] of [[lng0 + 30, lat0 - 10], [lng0 - 50, lat0 + 20], [lng0, lat0]]) {
+          const [x, y, visible] = fwd(lng, lat);
+          assert(visible, 'front side');
+          const back = inv(x, y)!;
+          assert(Math.abs(back[1] - lat) < 1e-6 && Math.abs(((back[0] - lng + 540) % 360) - 180) < 1e-6, `round trip ${lng},${lat}`);
+        }
+      }
+      assertEqual(orthographicInvert(0, 0)(1.2, 0), null, 'off the disc');
     },
   },
 ];

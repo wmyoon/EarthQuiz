@@ -102,6 +102,27 @@ export const lambertAzimuthal = (lng0: number, lat0: number): Projection['forwar
  * Returns [x, y, visible]: x/y on the unit disc (y north), `visible` false for the far hemisphere.
  * Not equal-area: only for showing the globe, never for measuring or picking.
  */
+/**
+ * Inverse of `orthographic`: a point on the unit disc (x right, y up) back to [lng, lat], or null
+ * off the globe. Used to turn a tap on the static hero globe into a place (Phase 3c).
+ */
+export const orthographicInvert = (lng0: number, lat0: number): ((x: number, y: number) => [number, number] | null) => {
+  const sin0 = Math.sin(lat0 * RAD);
+  const cos0 = Math.cos(lat0 * RAD);
+  return (x, y) => {
+    const rho = Math.hypot(x, y);
+    if (rho > 1) return null;
+    if (rho === 0) return [lng0, lat0];
+    const c = Math.asin(rho);
+    const sinC = Math.sin(c);
+    const cosC = Math.cos(c);
+    const lat = Math.asin(cosC * sin0 + (y * sinC * cos0) / rho) / RAD;
+    let lng = lng0 + Math.atan2(x * sinC, rho * cosC * cos0 - y * sinC * sin0) / RAD;
+    lng = ((((lng + 180) % 360) + 360) % 360) - 180;
+    return [lng, lat];
+  };
+};
+
 export const orthographic = (lng0: number, lat0: number): ((lng: number, lat: number) => [number, number, boolean]) => {
   const sin0 = Math.sin(lat0 * RAD);
   const cos0 = Math.cos(lat0 * RAD);

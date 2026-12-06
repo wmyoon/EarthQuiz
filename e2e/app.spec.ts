@@ -80,8 +80,8 @@ test.describe('home', () => {
 
   test('China home shows the Chinese label and its own play card', async ({ page }) => {
     await page.goto('/#/china');
-    await expect(page.getByRole('button', { name: /China/ })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('heading', { name: '6 questions, one of each kind' })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'World or China' }).getByRole('button', { name: /China/ })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: /^Classic\s*6 questions, one of each kind/ })).toBeVisible();
     await expectNoAxeViolations(page, 'china home');
   });
 });
@@ -229,7 +229,7 @@ test.describe('pinpoint', () => {
     // well over a minute; on real devices the globe is GPU-drawn.
     test.setTimeout(240_000);
     await page.goto('/');
-    await page.getByRole('button', { name: 'Choose and play' }).click();
+    await page.getByRole('button', { name: /^Pinpoint/ }).click();
     await expect(page).toHaveURL(/#\/pinpoint\/world\/easy\/all$/);
     await expect(page.getByRole('heading', { name: 'Drop a pin on each place' })).toBeVisible();
     await page.getByRole('button', { name: 'Medium' }).click();
@@ -268,7 +268,7 @@ test.describe('pinpoint', () => {
 test.describe('learn', () => {
   test('search, choose a place, follow a neighbour; screen-reader path via the list', async ({ page }, info) => {
     await page.goto('/');
-    await page.getByRole('button', { name: 'Start exploring' }).click();
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Learn' }).click();
     await expect(page).toHaveURL(/#\/learn\/world$/);
     await page.getByRole('searchbox', { name: 'Search' }).fill('vientiane');
     await expect(page.locator('.place-option')).toHaveCount(1);
@@ -322,7 +322,7 @@ test.describe('review', () => {
     await page.goto('/');
     await expect(page.getByRole('heading', { name: /places? to review/ })).toBeVisible();
     await page.screenshot({ path: `${REVIEW_SHOTS}/${info.project.name}-home-review.png`, fullPage: true });
-    await page.getByRole('button', { name: 'Review now' }).click();
+    await page.getByRole('button', { name: /^Review/ }).click();
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
     const total = Number((await page.locator('.progress-pill').getAttribute('aria-label'))?.match(/of (\d+)/)?.[1]);
     expect(total).toBeGreaterThan(0);
@@ -343,7 +343,7 @@ test.describe('silhouette', () => {
   test('guess with distance, direction and proximity; give up reveals; refresh resumes; summary', async ({ page }, info) => {
     test.setTimeout(180_000);
     await page.goto('/');
-    await page.getByRole('button', { name: 'Play Silhouette' }).click();
+    await page.getByRole('button', { name: /^Silhouette/ }).click();
     await expect(page.getByRole('heading', { name: /Which country is this/ })).toBeVisible();
     await expectNoAxeViolations(page, 'silhouette question');
 
@@ -394,7 +394,7 @@ test.describe('bigger or smaller', () => {
   test('keyboard chain until the first wrong answer; values and true scale only after choosing', async ({ page }, info) => {
     test.setTimeout(180_000);
     await page.goto('/');
-    await page.getByRole('button', { name: 'Play Bigger or Smaller' }).click();
+    await page.getByRole('button', { name: /^Bigger or Smaller/ }).click();
     await expect(page.getByRole('heading', { name: /Which has more people\?|Which is larger\?/ })).toBeVisible();
     await expect(page.locator('.pair-value')).toHaveCount(0); // no figures before choosing
     await expectNoAxeViolations(page, 'bigger question');
@@ -419,7 +419,7 @@ test.describe('bigger or smaller', () => {
 test.describe('characters', () => {
   test('China Home → Characters: two misses reveal the place, finish ten; name and 简称 questions', async ({ page }, info) => {
     await page.goto('/#/china');
-    await page.getByRole('button', { name: 'Play Characters' }).click();
+    await page.getByRole('button', { name: /^Characters/ }).click();
     await expect(page).toHaveURL(/#\/characters$/);
     await expect(page.locator('.characters-name')).toBeVisible();
     await expectNoAxeViolations(page, 'characters map step');
@@ -467,8 +467,8 @@ test.describe('passport', () => {
       );
     });
     await page.goto('/');
-    const link = page.locator('.progress-strip').getByRole('link', { name: 'Passport' });
-    await expect(page.locator('.progress-strip')).toContainText(/Passport\s*1/);
+    const link = page.locator('.progress-row').getByRole('link', { name: /Passport/ });
+    await expect(link).toContainText(/Passport\s*1/);
     await link.click();
     await expect(page).toHaveURL(/#\/passport\/world$/);
     await expect(page.getByRole('heading', { name: 'World Passport' })).toBeVisible();
@@ -500,12 +500,13 @@ test.describe('gate 2 fixes', () => {
     await expect(status.first()).toContainText(/(km away, to the .*% proximity|right\. Solved)/);
   });
 
-  test('R1-3: Home cards state each new mode’s scoring', async ({ page }) => {
-    await page.goto('/');
-    await expect(page.getByText('800 less for each extra guess')).toBeVisible();
-    await expect(page.getByText('1,000 for each right answer in a row')).toBeVisible();
-    await page.goto('/#/china');
-    await expect(page.getByText('5,000 on the first try, 2,500 on the second.')).toBeVisible();
+  test('R1-3: each mode states its scoring before you play (moved from Home to the intros in 3c)', async ({ page }) => {
+    await page.goto('/#/silhouette/world');
+    await expect(page.getByText(/800 less for each extra guess/)).toBeVisible();
+    await page.goto('/#/bigger/world');
+    await expect(page.getByText(/Each right answer is worth/)).toBeVisible();
+    await page.goto('/#/characters');
+    await expect(page.getByText(/2,500 on the second/)).toBeVisible();
   });
 
   test('R2-4: Characters puts focus on the first question', async ({ page }) => {
@@ -814,7 +815,7 @@ test.describe('phase 3b: site bar', () => {
     const main = page.getByRole('navigation', { name: 'Main' });
     await expect(main.getByRole('link', { name: 'Learn' })).toHaveAttribute('aria-current', 'page');
     await expect(main.getByRole('link', { name: 'Play' })).not.toHaveAttribute('aria-current', 'page');
-    await page.getByRole('button', { name: /China/ }).click();
+    await page.getByRole('group', { name: 'World or China' }).getByRole('button', { name: /China/ }).click();
     await expect(page).toHaveURL(/#\/learn\/china$/);
     await page.getByRole('navigation', { name: 'Learn' }).getByRole('link', { name: 'Tables' }).click();
     await expect(page).toHaveURL(/#\/learn\/china\/tables$/);
@@ -826,7 +827,7 @@ test.describe('phase 3b: site bar', () => {
     await page.getByRole('navigation', { name: 'Learn' }).getByRole('link', { name: 'Passport' }).click();
     await expect(page.getByRole('heading', { name: 'China Passport' })).toBeVisible();
     await expect(main.getByRole('link', { name: 'Learn' })).toHaveAttribute('aria-current', 'page');
-    await page.getByRole('button', { name: /World/ }).click();
+    await page.getByRole('group', { name: 'World or China' }).getByRole('button', { name: /World/ }).click();
     await expect(page).toHaveURL(/#\/passport\/world$/);
     await main.getByRole('link', { name: 'Play' }).click();
     await expect(page).toHaveURL(/#\/$/);
@@ -845,6 +846,50 @@ test.describe('phase 3b: site bar', () => {
     await page.goto('/#/learn/world/tables');
     await expect(page.getByRole('cell', { name: 'Kabul' })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  });
+});
+
+test.describe('phase 3c: play', () => {
+  for (const size of [{ width: 375, height: 667 }, { width: 390, height: 844 }]) {
+    test(`every game is on screen without scrolling at ${size.width}x${size.height}`, async ({ page }) => {
+      await page.setViewportSize(size);
+      for (const hash of ['#/', '#/china']) {
+        await page.goto(`/${hash}`);
+        await expect(page.locator('.mode-tile').first()).toBeVisible();
+        await page.waitForTimeout(500);
+        const bottoms = await page.evaluate(() =>
+          [...document.querySelectorAll('.mode-tile, .daily-strip .button, .region-chips, .site-nav a')].map((el) => el.getBoundingClientRect().bottom),
+        );
+        expect(Math.max(...bottoms), hash).toBeLessThanOrEqual(size.height);
+        expect(await page.evaluate(() => window.scrollY)).toBe(0);
+      }
+      await expectNoAxeViolations(page, 'play china');
+    });
+  }
+
+  test('a region button narrows Pinpoint, and says so', async ({ page }) => {
+    await page.goto('/');
+    const chips = page.getByRole('group', { name: 'Region', exact: true });
+    await chips.getByRole('button', { name: 'Europe', exact: true }).click();
+    await expect(chips.getByRole('button', { name: 'Europe', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('status').filter({ hasText: 'Europe: Pinpoint plays this region.' })).toBeVisible();
+    await page.getByRole('button', { name: /^Pinpoint\s*Find places in Europe/ }).click();
+    await expect(page).toHaveURL(/#\/pinpoint\/world\/easy\/europe$/);
+    await page.goBack();
+    // Kept for the session.
+    await expect(page.getByRole('button', { name: 'Europe', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('@fallback tapping the flat globe picks the region under the finger', async ({ page }, info) => {
+    test.skip(info.project.name !== 'no-webgl', 'the flat globe is the no-WebGL path');
+    await page.goto('/');
+    const globe = page.locator('.hero-globe-svg');
+    await expect(globe.locator('.hero-land')).toHaveCount(2);
+    const box = (await globe.boundingBox())!;
+    // The globe opens centred on 15° E, 22° N: Chad and Niger, in Africa.
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(page.getByRole('button', { name: 'Africa', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.hero-lit')).not.toHaveAttribute('d', '');
   });
 });
 
