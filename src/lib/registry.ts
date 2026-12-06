@@ -44,6 +44,8 @@ type ProvinceRaw = {
   population: { value: number; refDate: string; source?: string };
   areaKm2: { value: number; refDate: string; source?: string };
   geometry: RegionGeometry;
+  /** A finer outline for screens that draw this place on its own (Macau: OSM land, add-macau-outline.mjs). */
+  outlineGeometry?: RegionGeometry;
 };
 
 type ChinaBundleRaw = {
@@ -168,6 +170,7 @@ export const normalizeChina = (bundle: ChinaBundleRaw): GeoRegistryBundle => {
       population: division.population,
       areaKm2: division.areaKm2,
       geometry: division.geometry,
+      outlineGeometry: hasGeometry(division.outlineGeometry) ? division.outlineGeometry : undefined,
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
 
