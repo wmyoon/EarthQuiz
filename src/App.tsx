@@ -1412,9 +1412,39 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                   </p>
                 ) : null}
 
-              {/* The answer dock: feedback and the next action stay pinned to the bottom of a phone screen, so
-                  Next never needs scrolling (Phase 3d, WM #1/#3). */}
+              {/* The answer dock: the next action and the feedback stay pinned to the bottom of a phone screen,
+                  so Next never needs scrolling (Phase 3d, WM #1/#3). */}
               <div className="answer-dock">
+                {/* Next comes first, above the feedback: at the foot of an iPhone screen Safari's toolbar
+                    can cover the bottom of the dock, and Next must never need scrolling (WM, 6 Dec 2026). */}
+                <div className="actions-row">
+                  {!submittedResult ? (
+                    <>
+                      <button key="submit" type="submit" className="button primary">
+                        Submit
+                      </button>
+                      <button key="hint" type="button" className="button secondary" onClick={() => setHintUsed(true)} disabled={hintUsed}>
+                        {hintUsed ? 'Hint shown' : `Hint (−${formatScore(HINT_PENALTY_POINTS)})`}
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      key="next"
+                      ref={nextButtonRef}
+                      type="button"
+                      className="button primary"
+                      onClick={proceed}
+                      onKeyDown={(event) => {
+                        // A held-down Enter from the submit keypress auto-repeats; ignore repeats.
+                        if (event.repeat) {
+                          event.preventDefault();
+                        }
+                      }}
+                    >
+                      {questionIndex === roundQuestions.length - 1 ? 'See Results' : 'Next Question →'}
+                    </button>
+                  )}
+                </div>
               <div aria-live="polite" className="feedback-slot">
                 {submittedResult ? (
                   <section className={`feedback ${bandClass(submittedResult.finalScore)}`}>
@@ -1455,34 +1485,6 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                 ) : null}
               </div>
 
-                <div className="actions-row">
-                  {!submittedResult ? (
-                    <>
-                      <button key="submit" type="submit" className="button primary">
-                        Submit
-                      </button>
-                      <button key="hint" type="button" className="button secondary" onClick={() => setHintUsed(true)} disabled={hintUsed}>
-                        {hintUsed ? 'Hint shown' : `Hint (−${formatScore(HINT_PENALTY_POINTS)})`}
-                      </button>
-                    </>
-                  ) : (
-                    <button
-                      key="next"
-                      ref={nextButtonRef}
-                      type="button"
-                      className="button primary"
-                      onClick={proceed}
-                      onKeyDown={(event) => {
-                        // A held-down Enter from the submit keypress auto-repeats; ignore repeats.
-                        if (event.repeat) {
-                          event.preventDefault();
-                        }
-                      }}
-                    >
-                      {questionIndex === roundQuestions.length - 1 ? 'See Results' : 'Next Question →'}
-                    </button>
-                  )}
-                </div>
               </div>
               </form>
 
