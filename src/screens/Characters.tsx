@@ -145,6 +145,13 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
 
   const finished = round !== null && round.index >= round.items.length;
   useInRound(round !== null && !finished);
+  // On a portrait phone the map frame grows taller (sea and neighbours above and below China) to use
+  // the screen; China itself is never cropped (Gate 3, R2-4).
+  const [phoneAspect] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia?.('(max-width: 520px)').matches
+      ? Math.min(1.3, Math.max(0, (window.innerHeight - 400) / Math.max(1, window.innerWidth - 40)))
+      : 0,
+  );
   const item = round && !finished ? round.items[round.index] : null;
   const target = item ? byId.get(item.unitId) ?? null : null;
   const total = round ? round.items.reduce((sum, it) => sum + (itemDone(it) ? itemScore(it) : 0), 0) : 0;
@@ -339,6 +346,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
             <WorldMapPicker
               units={registry.units}
               projection="china"
+              minAspect={phoneAspect}
               contextGeometries={(registry.contextLand ?? []).map((c) => c.geometry)}
               selectedPoint={pin}
               onSelect={(point, via) => {

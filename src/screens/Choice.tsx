@@ -4,13 +4,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Route } from '../app/router';
 import { SpotMap } from '../components/SpotMap';
-import { buildChoiceRound, CHOICE_POINTS, ChoiceQuestion, choiceRoundSize, choiceXpPoints } from '../engine/choice';
+import { buildChoiceRound, CHOICE_POINTS, ChoiceQuestion, choiceRoundSize } from '../engine/choice';
 import type { LevelInfo } from '../engine/levels';
 import { ALL_REGIONS, regionLabel, regionOf } from '../engine/pinpoint';
 import { BAND_GLYPH, scoreBand } from '../engine/scoring';
 import { loadRegistry } from '../lib/registry';
 import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
 import { recordScoredRound } from '../store/progress';
+import { settleSpotRound } from '../store/spotLedger';
 import { GeoRegistryBundle, GeoScope, GeoUnitRecord, QuestionResult } from '../types';
 import { useInRound } from '../ui/AppShell';
 import { LevelProgress } from '../ui/LevelProgress';
@@ -49,8 +50,11 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
   const byId = useMemo(() => new Map((registry?.units ?? []).map((u) => [u.id, u])), [registry]);
   const context = useMemo(() => (registry?.contextLand ?? []).map((c) => c.geometry), [registry]);
   const name = (unit: GeoUnitRecord): string => shortEnglishName(unit.name);
-  // China always plays the whole country (its regions are too small for fair fours).
-  const playRegion = scope === 'china' ? ALL_REGIONS : region;
+  // China always plays the whole country (its regions are too small for fair fours). A World region too
+  // small for three questions, or one that doesn't exist (an old or typed link), plays the whole world
+  // (Gate 3, R2-5).
+  const playRegion =
+    scope === 'china' || (registry && region !== ALL_REGIONS && choiceRoundSize(scope, registry.units, region) < 3) ? ALL_REGIONS : region;
   const regionText = playRegion === ALL_REGIONS ? (scope === 'world' ? 'the whole world' : 'all of China') : regionLabel(playRegion, scope);
   const planned = registry ? choiceRoundSize(scope, registry.units, playRegion) : 0;
 
@@ -114,7 +118,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
       };
     });
     const right = results.filter((r) => r.isCorrect).length;
-    const recorded = recordScoredRound(scope, questions, results, choiceXpPoints(right, results.length - right));
+    const recorded = recordScoredRound(scope, questions, results, settleSpotRound(scope, right, results.length - right));
     setXp(recorded);
     setDone(true);
   };
@@ -170,8 +174,8 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
               answer is drawn from among them, so the odd one out is no more likely than the rest. Keys: 1 to 4.
             </p>
             <p className="meta">
-              Picking from four helps you learn, so XP counts only right answers beyond what guessing would get, and it earns no Passport
-              stamps (those need a name or a pin).
+              Picking from four helps you learn, so XP counts only right answers beyond what guessing would get, over all your
+              rounds, and it earns no Passport stamps (those need a name or a pin).
               {scope === 'china' && region !== ALL_REGIONS ? ' China’s regions are too small for this game, so it plays all of China.' : ''}
             </p>
             <div className="actions-row">

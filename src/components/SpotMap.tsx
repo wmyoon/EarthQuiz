@@ -2,18 +2,37 @@
 // are local (framed on the place, at least ~750 km either side); China shows the whole country. A place
 // too small to see gets a ring. The text alternative gives what the picture shows (where and how big),
 // never a name.
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { localScene, outlineSpan } from '../lib/geo';
 import { formatNumber } from '../lib/strings';
 import { formatLatLng } from '../surfaces/describe';
 import { GeoScope, GeoUnitRecord, RegionGeometry } from '../types';
 
 const W = 320;
-/** Landscape on wide screens; portrait on phones for World's local maps, so the map fills the screen
- * (Gate 3, R1-5). China's whole-country map stays landscape (portrait would crop it). */
-const H_WIDE = 240;
-const H_PORTRAIT = 420;
+/** The drawing takes the shape of its box, so the sea and land fill it edge to edge (Gate 3, R2-2): no
+ * letterbox bands, no straight false coasts. The height is measured; 240 until it is. */
+const H_DEFAULT = 240;
 const CHINA_CENTRE = { lng: 104, lat: 35.5 };
+/** China's half-extents (Lambert units) about CHINA_CENTRE: the whole country always fits. */
+const CHINA_HALF = { x: 0.44, y: 0.33 };
+/** Below this filled area (viewBox units²) a place gets a ring: an archipelago can be wide and still
+ * invisible (Gate 3, R2-1). */
+const SPECK_AREA = 150;
+
+/** Filled area of an SVG path of straight segments (M/L/Z), summing each ring's absolute area. */
+const pathArea = (d: string): number => {
+  let total = 0;
+  for (const ring of d.split('M').slice(1)) {
+    const nums = ring.match(/-?\d+(\.\d+)?/g)?.map(Number) ?? [];
+    let area = 0;
+    for (let i = 0; i + 1 < nums.length; i += 2) {
+      const j = (i + 2) % (nums.length - (nums.length % 2));
+      area += nums[i] * nums[j + 1] - nums[j] * nums[i + 1];
+    }
+    total += Math.abs(area) / 2;
+  }
+  return total;
+};
 
 export const SpotMap = ({
   scope,
@@ -29,11 +48,27 @@ export const SpotMap = ({
   /** The place's region, for the text alternative ("Western Africa"). */
   regionName: string;
 }) => {
-  const portrait = scope === 'world' && typeof window !== 'undefined' && Boolean(window.matchMedia?.('(max-width: 520px)').matches);
-  const H = portrait ? H_PORTRAIT : H_WIDE;
+  const boxRef = useRef<HTMLElement | null>(null);
+  const [H, setH] = useState(H_DEFAULT);
+  useEffect(() => {
+    const box = boxRef.current;
+    if (!box || typeof ResizeObserver === 'undefined') return;
+    const measure = (): void => {
+      const { width, height } = box.getBoundingClientRect();
+      if (width > 0 && height > 0) setH(Math.round(Math.min(2 * W, Math.max(0.3 * W, (W * height) / width))));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, []);
   const scene = useMemo(() => {
     const centre = scope === 'china' ? CHINA_CENTRE : target.labelPoint;
-    const halfSpan = scope === 'china' ? 0.33 : Math.min(0.9, Math.max(0.12, outlineSpan(target.outlineGeometry ?? target.geometry) * 1.5));
+    const chinaScale = Math.min(W / (2 * CHINA_HALF.x), H / (2 * CHINA_HALF.y));
+    const halfSpan =
+      scope === 'china'
+        ? Math.min(W, H) / (2 * chinaScale)
+        : Math.min(0.9, Math.max(0.12, outlineSpan(target.outlineGeometry ?? target.geometry) * 1.5));
     const others = units.filter((u) => u.id !== target.id);
     const { paths, toScreen } = localScene(centre, halfSpan, [target.geometry, ...context, ...others.map((u) => u.geometry)], W, H);
     const [targetPath, ...rest] = paths;
@@ -43,7 +78,8 @@ export const SpotMap = ({
     const nums = targetPath.match(/-?\d+(\.\d+)?/g)?.map(Number) ?? [];
     const xs = nums.filter((_, i) => i % 2 === 0);
     const ys = nums.filter((_, i) => i % 2 === 1);
-    const small = !xs.length || Math.max(...xs) - Math.min(...xs) < 14 || Math.max(...ys) - Math.min(...ys) < 14;
+    const small =
+      !xs.length || Math.max(...xs) - Math.min(...xs) < 14 || Math.max(...ys) - Math.min(...ys) < 14 || pathArea(targetPath) < SPECK_AREA;
     return { targetPath, contextPaths, land, ring: small ? toScreen(target.labelPoint) : null };
   }, [scope, target, units, context, H]);
 
@@ -52,8 +88,8 @@ export const SpotMap = ({
   )} km².`;
 
   return (
-    <figure className="spot-map">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
+    <figure className="spot-map" ref={boxRef}>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" role="img" aria-label={label}>
         <rect width={W} height={H} className="hero-ocean" />
         <path d={scene.contextPaths} className="hero-context" />
         <path d={scene.land} className="hero-land" />

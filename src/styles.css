@@ -1976,11 +1976,14 @@ details > summary {
   overflow: hidden;
   border-radius: var(--radius-sm);
 }
+.spot-map {
+  height: min(46vh, 480px);
+}
+/* SpotMap draws to the box's measured shape, so the svg fills it exactly. */
 .spot-map svg {
   display: block;
   width: 100%;
-  height: auto;
-  max-height: 46vh;
+  height: 100%;
 }
 .spot-target {
   fill: var(--color-target);
@@ -2068,9 +2071,35 @@ details > summary {
     flex-direction: column;
     min-height: calc(100svh - 72px);
   }
-  .in-round .quiz-card.silhouette > .answer-dock,
-  .in-round .quiz-card.spot > .answer-dock {
+  .in-round .quiz-card.silhouette > .answer-dock {
     margin-top: auto;
+  }
+  /* Spot it: the map takes whatever height is left; the four names sit under it at the bottom. */
+  .in-round .quiz-card.spot .spot-map {
+    flex: 1 1 0;
+    min-height: 180px;
+    height: auto;
+  }
+  /* Bigger or Smaller: the two cards stack and share the height, so the outlines are large. */
+  .in-round .quiz-card.bigger {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100svh - 72px);
+  }
+  .in-round .quiz-card.bigger .pair {
+    flex: 1 1 0;
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: minmax(0, 1fr);
+  }
+  .in-round .quiz-card.bigger .pair-option {
+    grid-template-rows: minmax(0, 1fr) auto auto;
+    min-height: 0;
+  }
+  .in-round .quiz-card.bigger .pair-outline {
+    height: 100%;
+    max-width: none;
+    min-height: 0;
   }
   /* The Characters map stays right under the prompt: centring it would move it when feedback appears. */
   .in-round .quiz-card.characters .world-map-wrap {
@@ -2087,8 +2116,5 @@ details > summary {
   }
   .in-round .characters-prompt {
     font-size: 1.3rem;
-  }
-  .spot-map svg {
-    max-height: calc(100svh - 300px);
   }
 }

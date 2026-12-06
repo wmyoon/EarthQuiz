@@ -91,12 +91,20 @@ const chinaRound = (pool: GeoUnitRecord[], rng: () => number, region: string, si
 };
 
 /**
- * The points a Spot it round counts for XP (Gate 3, R1-6): right answers above chance, by the usual
- * correction for guessing (right − wrong ÷ 3, so random picks average about zero), and half weight,
- * since recognising is weaker than recalling. A perfect round of 10 is 25,000 (250 XP); pressing 1 every
- * time averages under 2,000 (about 19 XP).
+ * Spot it XP (Gate 3, R1-6 then R2-3). A pick from four is right a quarter of the time by luck, so each
+ * answer moves a running balance: +1 right, -1/2 wrong (a little below zero on average when guessing, so
+ * guessing drifts down). XP is paid only when the balance passes its best so far, so luck that is later
+ * given back pays nothing, however short the rounds. The balance never sinks more than LEDGER_DEPTH below
+ * its best, so even after a long spell of guessing, good play earns again within a few rounds. 2,500
+ * points (25 XP) per unit: a perfect first round of 10 is 250 XP.
  */
-export const choiceXpPoints = (right: number, wrong: number): number => Math.max(0, right - wrong / 3) * (CHOICE_POINTS / 2);
+export type SpotLedger = { balance: number; best: number };
+export const LEDGER_DEPTH = 50;
+export const settleSpotLedger = (ledger: SpotLedger, right: number, wrong: number): { ledger: SpotLedger; xpPoints: number } => {
+  const balance = Math.max(ledger.best - LEDGER_DEPTH, ledger.balance + right - wrong / 2);
+  const gain = Math.max(0, balance - ledger.best);
+  return { ledger: { balance, best: Math.max(ledger.best, balance) }, xpPoints: gain * (CHOICE_POINTS / 2) };
+};
 
 /** Questions a region can fill without repeating a place (four per question), at most CHOICE_SIZE. */
 export const choiceRoundSize = (scope: GeoScope, units: GeoUnitRecord[], region: string): number => {

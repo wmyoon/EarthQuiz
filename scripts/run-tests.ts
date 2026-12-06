@@ -28,7 +28,7 @@ import { askFor, biggerPool, Carry, firstPair, MAX_STAY, MIN_RATIO, metricValue,
 import { applyRoundToPassport, earnsStamp, medalFor, regionStandings, sanitizePassport, stampedIds } from '../src/engine/passport.ts';
 import { duePlaceCount } from '../src/engine/srs.ts';
 import { parseHash, routeHash } from '../src/app/router.ts';
-import { buildChoiceRound, CHOICE_SIZE } from '../src/engine/choice.ts';
+import { buildChoiceRound, CHOICE_SIZE, settleSpotLedger, SpotLedger } from '../src/engine/choice.ts';
 import { orthographic, orthographicInvert } from '../src/lib/projection.ts';
 import { buildCharacterRound, characterScore } from '../src/engine/characters.ts';
 import { CHINA_ABBREVIATIONS } from '../src/data/china-abbreviations.ts';
@@ -1517,6 +1517,35 @@ const tests: TestCase[] = [
         if (checked && wrong / checked > 0.2) bad.push(`${target.id} ${wrong}/${checked}`);
       }
       assert(bad.length === 0, `inside-out scenes: ${bad.join(', ')}`);
+    },
+  },
+  {
+    name: 'Spot it XP ledger (Gate 3 R2-3): guessing earns almost nothing, even in 3-question rounds; knowing pays',
+    run: () => {
+      let seed = 12345;
+      const rand = (): number => {
+        seed = (seed * 1103515245 + 12345) % 2147483648;
+        return seed / 2147483648;
+      };
+      // 2,000 rounds of 3 (South America) pressing one key: about 6,000 guesses, over 40 minutes of mashing.
+      let ledger: SpotLedger = { balance: 0, best: 0 };
+      let xp = 0;
+      for (let r = 0; r < 2000; r += 1) {
+        let right = 0;
+        for (let q = 0; q < 3; q += 1) if (rand() < 0.25) right += 1;
+        const settled = settleSpotLedger(ledger, right, 3 - right);
+        ledger = settled.ledger;
+        xp += settled.xpPoints / 100;
+      }
+      // The old per-round floor paid about 10.4 XP a round (20,800 here).
+      assert(xp < 200, `guessing earned ${xp.toFixed(0)} XP over 2,000 rounds`);
+      // A perfect round from a fresh start pays 250 XP; 7 of 10 pays 137.5.
+      assertEqual(settleSpotLedger({ balance: 0, best: 0 }, 10, 0).xpPoints / 100, 250, 'perfect round');
+      assertEqual(settleSpotLedger({ balance: 0, best: 0 }, 7, 3).xpPoints / 100, 137.5, '7 of 10');
+      // After a long mash the balance is at most LEDGER_DEPTH under its best: good play earns again.
+      assert(ledger.best - ledger.balance <= 50, 'deficit is capped');
+      const after = settleSpotLedger({ balance: ledger.best - 50, best: ledger.best }, 10, 0);
+      assertEqual(after.xpPoints, 0, 'a good round pays back the deficit first');
     },
   },
 ];
