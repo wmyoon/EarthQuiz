@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Route } from '../app/router';
 import { SpotMap } from '../components/SpotMap';
-import { buildChoiceRound, CHOICE_POINTS, ChoiceQuestion } from '../engine/choice';
+import { buildChoiceRound, CHOICE_POINTS, ChoiceQuestion, choiceRoundSize, choiceXpPoints } from '../engine/choice';
 import type { LevelInfo } from '../engine/levels';
 import { ALL_REGIONS, regionLabel, regionOf } from '../engine/pinpoint';
 import { BAND_GLYPH, scoreBand } from '../engine/scoring';
@@ -49,14 +49,15 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
   const byId = useMemo(() => new Map((registry?.units ?? []).map((u) => [u.id, u])), [registry]);
   const context = useMemo(() => (registry?.contextLand ?? []).map((c) => c.geometry), [registry]);
   const name = (unit: GeoUnitRecord): string => shortEnglishName(unit.name);
-  const regionText = region === ALL_REGIONS ? (scope === 'world' ? 'the whole world' : 'all of China') : regionLabel(region, scope);
+  // China always plays the whole country (its regions are too small for fair fours).
+  const playRegion = scope === 'china' ? ALL_REGIONS : region;
+  const regionText = playRegion === ALL_REGIONS ? (scope === 'world' ? 'the whole world' : 'all of China') : regionLabel(playRegion, scope);
+  const planned = registry ? choiceRoundSize(scope, registry.units, playRegion) : 0;
 
   const start = (): void => {
     if (!registry) return;
     rounds.current += 1;
-    const built = buildChoiceRound(scope, registry.units, seed + rounds.current * 7919, region);
-    // A region too small for a round plays the whole scope instead.
-    setRound(built.length >= 3 ? built : buildChoiceRound(scope, registry.units, seed + rounds.current * 7919));
+    setRound(buildChoiceRound(scope, registry.units, seed + rounds.current * 7919, playRegion));
     setIndex(0);
     setPicks([]);
     setDone(false);
@@ -82,7 +83,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
     if (done) headingRef.current?.focus();
     else if (picked) nextRef.current?.focus();
     else firstRef.current?.focus({ preventScroll: true });
-  }, [index, picked, done]);
+  }, [round, index, picked, done]);
 
   const pick = (id: string): void => {
     if (!round || picked || performance.now() - shownAt.current < 350) return; // double-tap guard
@@ -112,7 +113,8 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
         recognition: true,
       };
     });
-    const recorded = recordScoredRound(scope, questions, results);
+    const right = results.filter((r) => r.isCorrect).length;
+    const recorded = recordScoredRound(scope, questions, results, choiceXpPoints(right, results.length - right));
     setXp(recorded);
     setDone(true);
   };
@@ -164,10 +166,14 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
             <h2>Which place is filled in?</h2>
             <p>
               A map fills in one {scope === 'world' ? 'country or territory' : 'province-level division'}; pick its name from four.{' '}
-              {scope === 'world' ? 10 : 8} questions, {formatNumber(CHOICE_POINTS)} for each right name. The four are always alike (similar
-              size, same part of the map), so it takes knowing the map, not guessing the odd one out. Keys: 1 to 4.
+              {planned} questions, {formatNumber(CHOICE_POINTS)} for each right name. The four come from the same part of the map, and the
+              answer is drawn from among them, so the odd one out is no more likely than the rest. Keys: 1 to 4.
             </p>
-            <p className="meta">Picking from four helps you learn; it doesn’t earn Passport stamps (those need a name or a pin).</p>
+            <p className="meta">
+              Picking from four helps you learn, so XP counts only right answers beyond what guessing would get, and it earns no Passport
+              stamps (those need a name or a pin).
+              {scope === 'china' && region !== ALL_REGIONS ? ' China’s regions are too small for this game, so it plays all of China.' : ''}
+            </p>
             <div className="actions-row">
               <button type="button" className="button primary" onClick={start}>
                 Play

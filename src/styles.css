@@ -1984,8 +1984,15 @@ details > summary {
 }
 .spot-target {
   fill: var(--color-target);
-  stroke: var(--color-land-line);
-  stroke-width: 0.8;
+  stroke: var(--color-target-edge);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+/* A two-tone ring for specks: the outer edge contrasts with the ocean, the inner with land. */
+.spot-ring-edge {
+  fill: none;
+  stroke: var(--color-target-edge);
+  stroke-width: 6;
 }
 .spot-ring {
   fill: none;
@@ -2033,4 +2040,55 @@ details > summary {
   border-radius: 4px;
   font-size: var(--text-xs);
   color: var(--color-ink-soft);
+}
+@media (max-width: 520px) {
+  /* Text kept for screen readers but not shown on phones (a shorter visible label). */
+  .phone-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .map-help-fold summary {
+    min-height: 28px;
+  }
+}
+
+/* Gate 3, R1-5: phone rounds use the whole screen. The card fills the height below the round bar, and
+   the answer area sits at the bottom; the middle (outline, map) takes what's left. China's map is wider
+   than tall, so it keeps the full width rather than being cropped, sits still under a larger prompt,
+   and the feedback goes below it. */
+@media (max-width: 520px) {
+  .in-round .quiz-card.silhouette,
+  .in-round .quiz-card.characters,
+  .in-round .quiz-card.spot {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100svh - 72px);
+  }
+  .in-round .quiz-card.silhouette > .answer-dock,
+  .in-round .quiz-card.spot > .answer-dock {
+    margin-top: auto;
+  }
+  /* The Characters map stays right under the prompt: centring it would move it when feedback appears. */
+  .in-round .quiz-card.characters .world-map-wrap {
+    margin-block: 0.5rem 0;
+  }
+  .in-round .silhouette .outline-preview svg {
+    max-height: 42vh;
+  }
+  .in-round .characters-abbr {
+    font-size: 3.4rem;
+  }
+  .in-round .characters-name {
+    font-size: 2rem;
+  }
+  .in-round .characters-prompt {
+    font-size: 1.3rem;
+  }
+  .spot-map svg {
+    max-height: calc(100svh - 300px);
+  }
 }

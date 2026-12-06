@@ -90,9 +90,28 @@ const chinaRound = (pool: GeoUnitRecord[], rng: () => number, region: string, si
   return questions;
 };
 
+/**
+ * The points a Spot it round counts for XP (Gate 3, R1-6): right answers above chance, by the usual
+ * correction for guessing (right − wrong ÷ 3, so random picks average about zero), and half weight,
+ * since recognising is weaker than recalling. A perfect round of 10 is 25,000 (250 XP); pressing 1 every
+ * time averages under 2,000 (about 19 XP).
+ */
+export const choiceXpPoints = (right: number, wrong: number): number => Math.max(0, right - wrong / 3) * (CHOICE_POINTS / 2);
+
+/** Questions a region can fill without repeating a place (four per question), at most CHOICE_SIZE. */
+export const choiceRoundSize = (scope: GeoScope, units: GeoUnitRecord[], region: string): number => {
+  if (region === ALL_REGIONS || scope === 'china') return CHOICE_SIZE[scope];
+  return Math.min(CHOICE_SIZE[scope], Math.floor(units.filter((u) => regionOf(u, scope) === region).length / 4));
+};
+
 /** One round. `region` is the Play screen's region chip (a smaller region may give a shorter round). */
 export const buildChoiceRound = (scope: GeoScope, units: GeoUnitRecord[], seed: number, region: string = ALL_REGIONS): ChoiceQuestion[] => {
   const rng = mulberry32(seed);
-  const pool = choicePool(scope, units);
-  return scope === 'world' ? worldRound(pool, rng, region, CHOICE_SIZE.world) : chinaRound(pool, rng, region, CHOICE_SIZE.china);
+  // China's regions are too small for fair fours without repeats (Northeast has 3 places), so China
+  // always plays the whole country (Gate 3, R1-2).
+  if (scope === 'china') return chinaRound(choicePool(scope, units), rng, ALL_REGIONS, CHOICE_SIZE.china);
+  // A World region plays every place in it (micro-states too, ringed on the map), so even South America
+  // (12 places) gives a round of its own, shorter, rather than quietly playing the whole world.
+  if (region !== ALL_REGIONS) return worldRound(units, rng, region, choiceRoundSize(scope, units, region));
+  return worldRound(choicePool(scope, units), rng, region, CHOICE_SIZE.world);
 };

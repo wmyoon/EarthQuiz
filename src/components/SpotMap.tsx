@@ -9,7 +9,10 @@ import { formatLatLng } from '../surfaces/describe';
 import { GeoScope, GeoUnitRecord, RegionGeometry } from '../types';
 
 const W = 320;
-const H = 240;
+/** Landscape on wide screens; portrait on phones for World's local maps, so the map fills the screen
+ * (Gate 3, R1-5). China's whole-country map stays landscape (portrait would crop it). */
+const H_WIDE = 240;
+const H_PORTRAIT = 420;
 const CHINA_CENTRE = { lng: 104, lat: 35.5 };
 
 export const SpotMap = ({
@@ -26,6 +29,8 @@ export const SpotMap = ({
   /** The place's region, for the text alternative ("Western Africa"). */
   regionName: string;
 }) => {
+  const portrait = scope === 'world' && typeof window !== 'undefined' && Boolean(window.matchMedia?.('(max-width: 520px)').matches);
+  const H = portrait ? H_PORTRAIT : H_WIDE;
   const scene = useMemo(() => {
     const centre = scope === 'china' ? CHINA_CENTRE : target.labelPoint;
     const halfSpan = scope === 'china' ? 0.33 : Math.min(0.9, Math.max(0.12, outlineSpan(target.outlineGeometry ?? target.geometry) * 1.5));
@@ -40,7 +45,7 @@ export const SpotMap = ({
     const ys = nums.filter((_, i) => i % 2 === 1);
     const small = !xs.length || Math.max(...xs) - Math.min(...xs) < 14 || Math.max(...ys) - Math.min(...ys) < 14;
     return { targetPath, contextPaths, land, ring: small ? toScreen(target.labelPoint) : null };
-  }, [scope, target, units, context]);
+  }, [scope, target, units, context, H]);
 
   const label = `Map with one place filled in: in ${regionName}, centred near ${formatLatLng(target.labelPoint)}, about ${formatNumber(
     target.areaKm2.value,
@@ -53,7 +58,12 @@ export const SpotMap = ({
         <path d={scene.contextPaths} className="hero-context" />
         <path d={scene.land} className="hero-land" />
         <path d={scene.targetPath} className="spot-target" />
-        {scene.ring ? <circle cx={scene.ring[0]} cy={scene.ring[1]} r={13} className="spot-ring" /> : null}
+        {scene.ring ? (
+          <>
+            <circle cx={scene.ring[0]} cy={scene.ring[1]} r={13} className="spot-ring-edge" />
+            <circle cx={scene.ring[0]} cy={scene.ring[1]} r={13} className="spot-ring" />
+          </>
+        ) : null}
       </svg>
     </figure>
   );

@@ -1072,3 +1072,36 @@ test.describe('phase 3g: Spot it', () => {
     await page.screenshot({ path: `${SPOT_SHOTS}/${info.project.name}-spot-summary.png`, fullPage: true });
   });
 });
+
+test.describe('gate 3 fixes', () => {
+  test('R1-5: at 375×667 Spot it and Silhouette fit without scrolling; the Characters map stays put after a miss', async ({ page }, info) => {
+    test.skip(info.project.name !== 'phone', 'phone layout');
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 375, height: 667 });
+    const fits = async (): Promise<void> => {
+      expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(1);
+    };
+    await page.goto('/#/choice/world/all/play');
+    await expect(page.locator('.choice-option')).toHaveCount(4);
+    await fits();
+    await page.goto('/#/silhouette/world/play');
+    await expect(page.getByLabel('Your guess')).toBeVisible();
+    await fits();
+    await page.goto('/#/characters/play');
+    const map = page.locator('.world-map').first();
+    await expect(map).toBeVisible();
+    const before = (await map.boundingBox())!;
+    await page.waitForTimeout(400);
+    await page.mouse.click(before.x + 6, before.y + before.height - 6);
+    await expect(page.locator('.characters-feedback')).not.toBeEmpty();
+    const after = (await map.boundingBox())!;
+    expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(1);
+  });
+
+  test('R1-2: a Spot it region round stays in its region', async ({ page }) => {
+    await page.goto('/#/choice/world/europe');
+    await expect(page.getByText(/10 questions/)).toBeVisible();
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await expect(page.locator('.spot-map svg')).toHaveAttribute('aria-label', / in Europe, /);
+  });
+});

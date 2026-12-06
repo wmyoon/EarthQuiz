@@ -334,12 +334,30 @@ export const localScene = (
     const [x, y] = project(lng, lat);
     return [width / 2 + x * scale, height / 2 - y * scale];
   };
+  const rad = Math.PI / 180;
+  const sin0 = Math.sin(centre.lat * rad);
+  const cos0 = Math.cos(centre.lat * rad);
+  /** Cosine of the angular distance from the centre (negative: on the far hemisphere). */
+  const cosC = (lng: number, lat: number): number =>
+    sin0 * Math.sin(lat * rad) + cos0 * Math.cos(lat * rad) * Math.cos((lng - centre.lng) * rad);
+  const RIM = Math.SQRT2; // Lambert radius of the 90° circle, far beyond any frame (halfSpan ≤ 0.9)
   const margin = Math.max(width, height);
   const paths = shapes.map((geometry) => {
     const polygons = geometry.type === 'Polygon' ? [geometry.coordinates as number[][][]] : (geometry.coordinates as number[][][][]);
     let d = '';
     for (const ring of polygons.flat()) {
-      const pts = ring.map(([lng, lat]) => toXY(lng, lat));
+      // Far-hemisphere rings can't reach the frame, and near the antipode the projection turns them
+      // inside out (a reversed ring that cancels the land fill: Gate 3, R1-1). Drop those; for rings
+      // that cross the 90° circle, pull the far points onto it, so the ring stays closed and the right
+      // way round.
+      const near = ring.map(([lng, lat]) => cosC(lng, lat));
+      if (near.every((c) => c < 0)) continue;
+      const pts = ring.map(([lng, lat], i): [number, number] => {
+        if (near[i] >= 0) return toXY(lng, lat);
+        const [x, y] = project(lng, lat);
+        const n = Math.hypot(x, y) || 1;
+        return [width / 2 + (x / n) * RIM * scale, height / 2 - (y / n) * RIM * scale];
+      });
       // Skip rings wholly off the frame (cheap test on their box).
       let minX = Infinity;
       let maxX = -Infinity;

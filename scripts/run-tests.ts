@@ -62,7 +62,7 @@ import { describePosition } from '../src/surfaces/describe.ts';
 import { advanceRun, latestRun, newRunId, publishRun, readSharedRun, runGone } from '../src/store/sharedRun.ts';
 import { clickedPlace, resolveClick, unitAtPoint, unitNearPoint } from '../src/engine/questions.ts';
 import { sizeComparison } from '../src/engine/facts.ts';
-import { haversineDistanceKm } from '../src/lib/geo.ts';
+import { haversineDistanceKm, localScene, outlineSpan } from '../src/lib/geo.ts';
 // @ts-expect-error d3-geo ships without types here; it is the library three-globe triangulates with
 import { geoArea } from 'd3-geo';
 // @ts-expect-error plain .mjs build script without types
@@ -1478,6 +1478,45 @@ const tests: TestCase[] = [
         }
       }
       assertEqual(stampedIds(passport, 'world').size, 0, 'no stamp from picks');
+    },
+  },
+  {
+    name: 'Spot it map (Gate 3 R1-1): no scene is drawn inside out; land points are land under the nonzero fill rule',
+    run: () => {
+      const rings = (d: string): Array<Array<[number, number]>> =>
+        d
+          .split('Z')
+          .filter((part) => part.trim())
+          .map((part) => (part.match(/-?\d+(\.\d+)?/g) ?? []).map(Number).reduce<Array<[number, number]>>((acc, v, i, all) => (i % 2 ? acc : [...acc, [v, all[i + 1]]]), []));
+      const winding = (x: number, y: number, list: Array<Array<[number, number]>>): number => {
+        let w = 0;
+        for (const ring of list) {
+          for (let i = 0; i < ring.length; i += 1) {
+            const [x1, y1] = ring[i];
+            const [x2, y2] = ring[(i + 1) % ring.length];
+            if (y1 <= y && y2 > y && (x2 - x1) * (y - y1) - (x - x1) * (y2 - y1) > 0) w += 1;
+            else if (y1 > y && y2 <= y && (x2 - x1) * (y - y1) - (x - x1) * (y2 - y1) < 0) w -= 1;
+          }
+        }
+        return w;
+      };
+      const bad: string[] = [];
+      for (const target of realWorld.units) {
+        const others = realWorld.units.filter((u) => u.id !== target.id);
+        const halfSpan = Math.min(0.9, Math.max(0.12, outlineSpan(target.outlineGeometry ?? target.geometry) * 1.5));
+        const { paths, toScreen } = localScene(target.labelPoint, halfSpan, others.map((u) => u.geometry), 320, 240);
+        const land = paths.flatMap(rings);
+        let checked = 0;
+        let wrong = 0;
+        for (const u of others) {
+          const [x, y] = toScreen(u.labelPoint);
+          if (x < 0 || x > 320 || y < 0 || y > 240) continue;
+          checked += 1;
+          if (winding(x, y, land) === 0) wrong += 1;
+        }
+        if (checked && wrong / checked > 0.2) bad.push(`${target.id} ${wrong}/${checked}`);
+      }
+      assert(bad.length === 0, `inside-out scenes: ${bad.join(', ')}`);
     },
   },
 ];
