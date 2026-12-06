@@ -395,6 +395,24 @@ const tests: TestCase[] = [
     },
   },
   {
+    name: 'Macau has a detailed OSM land outline (about 33 km², 9 pieces) and keeps the map shape; the data note credits OSM',
+    run: () => {
+      const macau = realChina.units.find((u) => u.code === 'CN-MO')!;
+      const outline = macau.outlineGeometry;
+      assert(outline?.type === 'MultiPolygon', 'Macau has its own outline');
+      const polygons = outline!.coordinates as number[][][][];
+      assert(polygons.length >= 5, `peninsula, Taipa–Cotai–Coloane, Zone A, airport, port islands: ${polygons.length}`);
+      const k = Math.cos((22.15 * Math.PI) / 180) * 111.32 ** 2;
+      const ringKm2 = (r: number[][]) => Math.abs(r.reduce((s, [x0, y0], i) => { const [x1, y1] = r[(i + 1) % r.length]; return s + x0 * y1 - x1 * y0; }, 0) / 2) * k;
+      const km2 = polygons.reduce((s, p) => s + ringKm2(p[0]) - p.slice(1).reduce((h, r) => h + ringKm2(r), 0), 0);
+      assert(km2 > 30 && km2 < 40, `land area ${km2.toFixed(1)} km²`);
+      assert(polygons.flat(2).length > 500, 'far more detail than the 67-point map shape');
+      assertEqual(macau.geometry.type, 'Polygon', 'the China map keeps its shared-border shape');
+      assert(/OpenStreetMap contributors/.test(realChina.dataNote), 'ODbL credit in the data note');
+      assert(realChina.units.filter((u) => u.outlineGeometry).length === 1, 'only Macau');
+    },
+  },
+  {
     name: 'Real data: a pin at Nakhon Ratchasima on Laos is ~296 km out, scores 4,132, and is not "known"',
     run: () => {
       const laos = realWorld.units.find((u) => u.id === 'LAO')!;
