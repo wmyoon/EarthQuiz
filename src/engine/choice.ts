@@ -90,9 +90,36 @@ const chinaRound = (pool: GeoUnitRecord[], rng: () => number, region: string, si
   return questions;
 };
 
+/**
+ * Spot it XP (Gate 3, R1-6 then R2-3). A pick from four is right a quarter of the time by luck, so each
+ * answer moves a running balance: +1 right, -1/2 wrong (a little below zero on average when guessing, so
+ * guessing drifts down). XP is paid only when the balance passes its best so far, so luck that is later
+ * given back pays nothing, however short the rounds. The balance never sinks more than LEDGER_DEPTH below
+ * its best, so even after a long spell of guessing, good play earns again within a few rounds. 2,500
+ * points (25 XP) per unit: a perfect first round of 10 is 250 XP.
+ */
+export type SpotLedger = { balance: number; best: number };
+export const LEDGER_DEPTH = 50;
+export const settleSpotLedger = (ledger: SpotLedger, right: number, wrong: number): { ledger: SpotLedger; xpPoints: number } => {
+  const balance = Math.max(ledger.best - LEDGER_DEPTH, ledger.balance + right - wrong / 2);
+  const gain = Math.max(0, balance - ledger.best);
+  return { ledger: { balance, best: Math.max(ledger.best, balance) }, xpPoints: gain * (CHOICE_POINTS / 2) };
+};
+
+/** Questions a region can fill without repeating a place (four per question), at most CHOICE_SIZE. */
+export const choiceRoundSize = (scope: GeoScope, units: GeoUnitRecord[], region: string): number => {
+  if (region === ALL_REGIONS || scope === 'china') return CHOICE_SIZE[scope];
+  return Math.min(CHOICE_SIZE[scope], Math.floor(units.filter((u) => regionOf(u, scope) === region).length / 4));
+};
+
 /** One round. `region` is the Play screen's region chip (a smaller region may give a shorter round). */
 export const buildChoiceRound = (scope: GeoScope, units: GeoUnitRecord[], seed: number, region: string = ALL_REGIONS): ChoiceQuestion[] => {
   const rng = mulberry32(seed);
-  const pool = choicePool(scope, units);
-  return scope === 'world' ? worldRound(pool, rng, region, CHOICE_SIZE.world) : chinaRound(pool, rng, region, CHOICE_SIZE.china);
+  // China's regions are too small for fair fours without repeats (Northeast has 3 places), so China
+  // always plays the whole country (Gate 3, R1-2).
+  if (scope === 'china') return chinaRound(choicePool(scope, units), rng, ALL_REGIONS, CHOICE_SIZE.china);
+  // A World region plays every place in it (micro-states too, ringed on the map), so even South America
+  // (12 places) gives a round of its own, shorter, rather than quietly playing the whole world.
+  if (region !== ALL_REGIONS) return worldRound(units, rng, region, choiceRoundSize(scope, units, region));
+  return worldRound(choicePool(scope, units), rng, region, CHOICE_SIZE.world);
 };

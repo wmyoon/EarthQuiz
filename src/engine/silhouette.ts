@@ -1,9 +1,9 @@
 // Silhouette: name the outline in up to six guesses. Each wrong guess shows how far it is (km between the
 // two places' label points, which lie inside each place), which way to go (an arrow and a compass word) and a proximity percentage.
 // Scoring: 5,000 for a first-guess solve, −800 per extra guess (scoreByGuesses in scoring.ts).
-import { haversineDistanceKm } from '../lib/geo';
+import { haversineDistanceKm, isPointInsideGeometry } from '../lib/geo';
 import { equalsAlias, shortEnglishName } from '../lib/strings';
-import { GeoScope, GeoUnitRecord, Point } from '../types';
+import { GeoScope, GeoUnitRecord, Point, RegionGeometry } from '../types';
 import { scoreByGuesses } from './scoring';
 
 export const MAX_GUESSES = 6;
@@ -92,6 +92,15 @@ const sizePhrase = (ratio: number): string => {
  * The places to reveal around `target`, in order. `links` are the target's edges from the facts file;
  * `units` are the quiz's places (anything else, context land included, can't be revealed).
  */
+/** True if the point lies inside the shape's outer boundary, holes included (an enclave sits in a hole). */
+const surrounds = (geometry: RegionGeometry, point: Point): boolean => {
+  const outer: RegionGeometry =
+    geometry.type === 'Polygon'
+      ? { type: 'Polygon', coordinates: [(geometry.coordinates as number[][][])[0]] }
+      : { type: 'MultiPolygon', coordinates: (geometry.coordinates as number[][][][]).map((polygon) => [polygon[0]]) };
+  return isPointInsideGeometry(point, outer);
+};
+
 export const neighbourOrder = (target: GeoUnitRecord, links: NeighbourLink[], units: GeoUnitRecord[]): NeighbourClue[] => {
   const byId = new Map(units.map((u) => [u.id, u]));
   const land = links
@@ -106,12 +115,17 @@ export const neighbourOrder = (target: GeoUnitRecord, links: NeighbourLink[], un
   );
   return [...land.slice(0, MAX_NEIGHBOUR_CLUES), ...nearest].map((unit, index) => {
     const relation = index < land.length ? 'border' : 'sea';
-    const direction = COMPASS[Math.round(bearingDeg(target.labelPoint, unit.labelPoint) / 45) % 8];
+    // A neighbour that surrounds the place (Italy around San Marino, South Africa around Lesotho) has no
+    // one direction: its label point can lie anywhere (Gate 3, R3-5).
+    const where =
+      relation === 'border' && surrounds(unit.geometry, target.labelPoint)
+        ? 'all around'
+        : `to the ${COMPASS[Math.round(bearingDeg(target.labelPoint, unit.labelPoint) / 45) % 8]}`;
     const size = sizePhrase(unit.areaKm2.value / Math.max(1, target.areaKm2.value));
     return {
       unit,
       relation,
-      text: `Neighbour ${index + 1}: to the ${direction}, ${size}, ${relation === 'border' ? 'shares a border' : 'nearby, no shared border'}`,
+      text: `Neighbour ${index + 1}: ${where}, ${size}, ${relation === 'border' ? 'shares a border' : 'nearby, no shared border'}`,
     };
   });
 };

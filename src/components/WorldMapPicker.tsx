@@ -40,6 +40,8 @@ type WorldMapPickerProps = {
   frameGeometries?: RegionGeometry[];
   /** Open showing the whole frame, even on a phone (no 1.4x start crop). */
   fitWhole?: boolean;
+  /** Smallest height/width ratio for the frame; pads above and below to reach it (Gate 3, R2-4). */
+  minAspect?: number;
   /** Non-quizzable land drawn for context so the map has no holes. */
   contextGeometries?: RegionGeometry[];
   /** Equal Earth for the world, Albers conic for China. */
@@ -94,7 +96,7 @@ const zoomAround = (view: View, factor: number, px: number, py: number, mapHeigh
 const PROJECTIONS: Record<MapProjectionKind, Projection> = { world: equalEarth, china: chinaAlbers };
 
 /** Builds the drawing frame: projects the data extent, pads 2%, fixes width, derives height. */
-const buildFrame = (geometries: RegionGeometry[], kind: MapProjectionKind): MapBounds => {
+const buildFrame = (geometries: RegionGeometry[], kind: MapProjectionKind, minAspect = 0): MapBounds => {
   const proj = PROJECTIONS[kind];
   let minX = Infinity;
   let maxX = -Infinity;
@@ -119,6 +121,12 @@ const buildFrame = (geometries: RegionGeometry[], kind: MapProjectionKind): MapB
   maxX += padX;
   minY -= padY;
   maxY += padY;
+  // A taller frame (more sea and neighbouring land above and below) for a portrait phone screen.
+  const extraY = minAspect * (maxX - minX) - (maxY - minY);
+  if (extraY > 0) {
+    minY -= extraY / 2;
+    maxY += extraY / 2;
+  }
   const scale = MAP_WIDTH / (maxX - minX);
   const height = (maxY - minY) * scale;
 
@@ -336,12 +344,13 @@ export const WorldMapPicker = ({
   projection = 'world',
   frameGeometries,
   fitWhole = false,
+  minAspect = 0,
 }: WorldMapPickerProps) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
 
   const bounds = useMemo(
-    () => buildFrame(frameGeometries?.length ? frameGeometries : units.map((item) => item.geometry), projection),
-    [units, projection, frameGeometries],
+    () => buildFrame(frameGeometries?.length ? frameGeometries : units.map((item) => item.geometry), projection, minAspect),
+    [units, projection, frameGeometries, minAspect],
   );
   const MAP_HEIGHT = bounds.height;
   const heightRef = useRef(MAP_HEIGHT);

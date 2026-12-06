@@ -219,7 +219,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired }: HomeP
     {
       id: 'choice',
       title: 'Spot it',
-      detail: chosen ? `Pick from four in ${chosen.label}` : 'Which place is it? Pick from four',
+      detail: chosen && scope === 'world' ? `Pick from four in ${chosen.label}` : 'Which place is it? Pick from four',
       go: () => onNavigate({ name: 'choice', scope, region: pinpointRegion, start: 'new' }),
     },
     { id: 'silhouette', title: 'Silhouette', detail: 'Name the shape in six guesses', go: () => onNavigate({ name: 'silhouette', scope, start: 'new' }) },
@@ -259,7 +259,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired }: HomeP
         <p className="hero-caption" role="status">
           {pickNote ||
             (chosen ? (
-              `${chosen.label}: Pinpoint and Spot it play this region.`
+              `${chosen.label}: ${scope === 'world' ? 'Pinpoint and Spot it play' : 'Pinpoint plays'} this region.`
             ) : ring ? (
               <>
                 <span aria-hidden="true">◎</span> Yesterday’s map answer: {ring.label}

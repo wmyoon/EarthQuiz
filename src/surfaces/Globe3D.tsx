@@ -109,7 +109,7 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
-  const height = Math.round(clamp(Math.min(width, screenH - 330), 240, 560));
+  const height = Math.round(clamp(Math.min(width, screenH - 390), 220, 560));
 
   const polygons = useMemo<PolygonDatum[]>(
     () =>
@@ -403,7 +403,9 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
       <div className="globe-controls">
         {crosshair && (!reveal || browse) ? (
           <button type="button" className="button secondary" onClick={dropAtCentre}>
-            {browse ? 'Choose the place at the centre' : 'Drop pin at the centre'}
+            {/* Short on phones (it wrapped to three lines); the full name stays for screen readers. */}
+            {browse ? 'Choose the place' : 'Drop pin'}
+            <span className="phone-sr-only"> at the centre</span>
           </button>
         ) : null}
         <button type="button" className="text-button" onClick={() => setCrosshair((value) => !value)} aria-pressed={crosshair}>
@@ -414,7 +416,11 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
         </button>
       </div>
       {crosshair && !reveal && !browse ? (
-        <p className="map-help">Drag to turn the globe until the reticle is on the place, then drop the pin. Pinch to zoom.</p>
+        // Folded away on phones, where it pushed Submit off a 667 px screen (Gate 3, R1-4).
+        <details className="map-help-fold" open={window.matchMedia?.('(min-width: 761px)').matches}>
+          <summary>How to use the globe</summary>
+          <p className="map-help">Drag to turn the globe until the reticle is on the place, then drop the pin. Pinch to zoom.</p>
+        </details>
       ) : helpText ? (
         // Folded away on phones, where it took a fifth of the screen (Phase 3d); open on larger screens.
         <details className="map-help-fold" open={window.matchMedia?.('(min-width: 761px)').matches}>

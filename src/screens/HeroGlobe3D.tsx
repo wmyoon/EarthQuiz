@@ -41,7 +41,7 @@ const HeroGlobe3D = ({
       line: token('--color-land-line', 'rgba(29,43,58,0.85)'),
       atmosphere: token('--color-atmosphere', '#f6c9a8'),
       ring: token('--color-on-ocean', '#fff1e5'),
-      lit: token('--color-accent', '#990f3d'),
+      lit: token('--color-target', '#990f3d'),
     }),
     [],
   );
@@ -54,13 +54,39 @@ const HeroGlobe3D = ({
     [shapes],
   );
 
-  // Turn to the chosen region; stop the idle spin once something is chosen.
+  // Turn to the chosen region; stop the idle spin once something is chosen. The latest centre is read
+  // through a ref, and the first setup doesn't wait for onGlobeReady: on a fresh load that callback could
+  // run before the ref was attached (or with the first render's props), so the globe never spun or turned
+  // to a chip (Gate 3, R1-3).
+  const latest = useRef({ centre, chosen });
+  latest.current = { centre, chosen };
   const ready = useRef(false);
-  useEffect(() => {
+  const apply = (ms: number): boolean => {
     const globe = globeRef.current;
-    if (!globe || !ready.current) return;
-    globe.pointOfView({ lng: centre[0], lat: centre[1], altitude: 1.75 }, 900);
-    globe.controls().autoRotate = !chosen;
+    if (!globe) return false;
+    const { centre: [lng, lat], chosen: still } = latest.current;
+    globe.pointOfView({ lng, lat, altitude: 1.75 }, ms);
+    const controls = globe.controls();
+    controls.autoRotate = !still;
+    controls.autoRotateSpeed = 0.35;
+    controls.enableZoom = false;
+    controls.enableRotate = false;
+    controls.enablePan = false;
+    return true;
+  };
+  useEffect(() => {
+    let frame = 0;
+    const tick = (): void => {
+      if (apply(0)) ready.current = true;
+      else frame = requestAnimationFrame(tick);
+    };
+    tick();
+    return () => cancelAnimationFrame(frame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (ready.current) apply(900);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [centre, chosen]);
 
   // No drawing while the page is hidden (battery).
@@ -111,16 +137,8 @@ const HeroGlobe3D = ({
       atmosphereAltitude={0.14}
       enablePointerInteraction={false}
       onGlobeReady={() => {
-        const globe = globeRef.current;
-        if (!globe) return;
         ready.current = true;
-        globe.pointOfView({ lng: centre[0], lat: centre[1], altitude: 1.75 }, 0);
-        const controls = globe.controls();
-        controls.autoRotate = !chosen;
-        controls.autoRotateSpeed = 0.35;
-        controls.enableZoom = false;
-        controls.enableRotate = false;
-        controls.enablePan = false;
+        apply(0);
       }}
       polygonsData={data}
       polygonGeoJsonGeometry={(d) => (d as Datum).geometry as never}

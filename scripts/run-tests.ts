@@ -28,7 +28,7 @@ import { askFor, biggerPool, Carry, firstPair, MAX_STAY, MIN_RATIO, metricValue,
 import { applyRoundToPassport, earnsStamp, medalFor, regionStandings, sanitizePassport, stampedIds } from '../src/engine/passport.ts';
 import { duePlaceCount } from '../src/engine/srs.ts';
 import { parseHash, routeHash } from '../src/app/router.ts';
-import { buildChoiceRound, CHOICE_SIZE } from '../src/engine/choice.ts';
+import { buildChoiceRound, CHOICE_SIZE, settleSpotLedger, SpotLedger } from '../src/engine/choice.ts';
 import { orthographic, orthographicInvert } from '../src/lib/projection.ts';
 import { buildCharacterRound, characterScore } from '../src/engine/characters.ts';
 import { CHINA_ABBREVIATIONS } from '../src/data/china-abbreviations.ts';
@@ -62,7 +62,7 @@ import { describePosition } from '../src/surfaces/describe.ts';
 import { advanceRun, latestRun, newRunId, publishRun, readSharedRun, runGone } from '../src/store/sharedRun.ts';
 import { clickedPlace, resolveClick, unitAtPoint, unitNearPoint } from '../src/engine/questions.ts';
 import { sizeComparison } from '../src/engine/facts.ts';
-import { haversineDistanceKm } from '../src/lib/geo.ts';
+import { haversineDistanceKm, localScene, outlineSpan } from '../src/lib/geo.ts';
 // @ts-expect-error d3-geo ships without types here; it is the library three-globe triangulates with
 import { geoArea } from 'd3-geo';
 // @ts-expect-error plain .mjs build script without types
@@ -1352,6 +1352,13 @@ const tests: TestCase[] = [
       assert(order('china', 'CN-HI').every((c) => c.relation === 'sea'), 'Hainan');
       const hk = order('china', 'CN-HK');
       assertEqual(hk[0].unit.id, 'CN-GD', 'Hong Kong: Guangdong');
+      // Enclaves (Gate 3, R3-5): the surrounding neighbour is "all around", not a compass point; and
+      // only enclaves get it.
+      assert(order('world', 'SMR')[0].text.includes('all around'), `San Marino: ${order('world', 'SMR')[0].text}`);
+      assert(order('world', 'LSO')[0].text.includes('all around'), `Lesotho: ${order('world', 'LSO')[0].text}`);
+      const around = realWorld.units.filter((u) => order('world', u.id).some((c) => c.text.includes('all around'))).map((u) => u.id);
+      assert(around.length <= 6, `too many "all around": ${around.join(',')}`);
+      console.log(`  "all around" for: ${around.join(', ')}`);
       // Never context land, never named in the text, never the target itself.
       for (const scope of ['world', 'china'] as const) {
         const reg = scope === 'world' ? realWorld : realChina;
@@ -1360,7 +1367,7 @@ const tests: TestCase[] = [
           const ids = new Set(reg.units.map((u) => u.id));
           for (const c of clues) {
             assert(ids.has(c.unit.id) && c.unit.id !== unit.id, `${unit.id}: bad clue ${c.unit.id}`);
-            assert(!c.text.includes(c.unit.name) && /^Neighbour \d: to the [a-z-]+, (about .+ the size|about the same size), (shares a border|nearby, no shared border)$/.test(c.text), `${unit.id}: ${c.text}`);
+            assert(!c.text.includes(c.unit.name) && /^Neighbour \d: (to the [a-z-]+|all around), (about .+ the size|about the same size), (shares a border|nearby, no shared border)$/.test(c.text), `${unit.id}: ${c.text}`);
           }
           assertEqual(new Set(clues.map((c) => c.unit.id)).size, clues.length, `${unit.id}: no repeats`);
         }
@@ -1478,6 +1485,74 @@ const tests: TestCase[] = [
         }
       }
       assertEqual(stampedIds(passport, 'world').size, 0, 'no stamp from picks');
+    },
+  },
+  {
+    name: 'Spot it map (Gate 3 R1-1): no scene is drawn inside out; land points are land under the nonzero fill rule',
+    run: () => {
+      const rings = (d: string): Array<Array<[number, number]>> =>
+        d
+          .split('Z')
+          .filter((part) => part.trim())
+          .map((part) => (part.match(/-?\d+(\.\d+)?/g) ?? []).map(Number).reduce<Array<[number, number]>>((acc, v, i, all) => (i % 2 ? acc : [...acc, [v, all[i + 1]]]), []));
+      const winding = (x: number, y: number, list: Array<Array<[number, number]>>): number => {
+        let w = 0;
+        for (const ring of list) {
+          for (let i = 0; i < ring.length; i += 1) {
+            const [x1, y1] = ring[i];
+            const [x2, y2] = ring[(i + 1) % ring.length];
+            if (y1 <= y && y2 > y && (x2 - x1) * (y - y1) - (x - x1) * (y2 - y1) > 0) w += 1;
+            else if (y1 > y && y2 <= y && (x2 - x1) * (y - y1) - (x - x1) * (y2 - y1) < 0) w -= 1;
+          }
+        }
+        return w;
+      };
+      const bad: string[] = [];
+      for (const target of realWorld.units) {
+        const others = realWorld.units.filter((u) => u.id !== target.id);
+        const halfSpan = Math.min(0.9, Math.max(0.12, outlineSpan(target.outlineGeometry ?? target.geometry) * 1.5));
+        const { paths, toScreen } = localScene(target.labelPoint, halfSpan, others.map((u) => u.geometry), 320, 240);
+        const land = paths.flatMap(rings);
+        let checked = 0;
+        let wrong = 0;
+        for (const u of others) {
+          const [x, y] = toScreen(u.labelPoint);
+          if (x < 0 || x > 320 || y < 0 || y > 240) continue;
+          checked += 1;
+          if (winding(x, y, land) === 0) wrong += 1;
+        }
+        if (checked && wrong / checked > 0.2) bad.push(`${target.id} ${wrong}/${checked}`);
+      }
+      assert(bad.length === 0, `inside-out scenes: ${bad.join(', ')}`);
+    },
+  },
+  {
+    name: 'Spot it XP ledger (Gate 3 R2-3): guessing earns almost nothing, even in 3-question rounds; knowing pays',
+    run: () => {
+      let seed = 12345;
+      const rand = (): number => {
+        seed = (seed * 1103515245 + 12345) % 2147483648;
+        return seed / 2147483648;
+      };
+      // 2,000 rounds of 3 (South America) pressing one key: about 6,000 guesses, over 40 minutes of mashing.
+      let ledger: SpotLedger = { balance: 0, best: 0 };
+      let xp = 0;
+      for (let r = 0; r < 2000; r += 1) {
+        let right = 0;
+        for (let q = 0; q < 3; q += 1) if (rand() < 0.25) right += 1;
+        const settled = settleSpotLedger(ledger, right, 3 - right);
+        ledger = settled.ledger;
+        xp += settled.xpPoints / 100;
+      }
+      // The old per-round floor paid about 10.4 XP a round (20,800 here).
+      assert(xp < 200, `guessing earned ${xp.toFixed(0)} XP over 2,000 rounds`);
+      // A perfect round from a fresh start pays 250 XP; 7 of 10 pays 137.5.
+      assertEqual(settleSpotLedger({ balance: 0, best: 0 }, 10, 0).xpPoints / 100, 250, 'perfect round');
+      assertEqual(settleSpotLedger({ balance: 0, best: 0 }, 7, 3).xpPoints / 100, 137.5, '7 of 10');
+      // After a long mash the balance is at most LEDGER_DEPTH under its best: good play earns again.
+      assert(ledger.best - ledger.balance <= 50, 'deficit is capped');
+      const after = settleSpotLedger({ balance: ledger.best - 50, best: ledger.best }, 10, 0);
+      assertEqual(after.xpPoints, 0, 'a good round pays back the deficit first');
     },
   },
 ];

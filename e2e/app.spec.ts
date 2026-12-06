@@ -1004,7 +1004,7 @@ test.describe('phase 3e′: Silhouette neighbour clues', () => {
     const named = await page.locator('.outline-preview svg').evaluate((svg) => svg.querySelectorAll('title, text, [id], .outline-around[aria-label]').length);
     expect(named).toBe(0);
     for (const line of await page.locator('.neighbour-clues li').allInnerTexts()) {
-      expect(line).toMatch(/^to the [a-z-]+, (about .+ the size|about the same size), (shares a border|nearby, no shared border)$/);
+      expect(line).toMatch(/^(to the [a-z-]+|all around), (about .+ the size|about the same size), (shares a border|nearby, no shared border)$/);
     }
     await expectNoAxeViolations(page, 'silhouette clues');
   });
@@ -1070,5 +1070,72 @@ test.describe('phase 3g: Spot it', () => {
     await expect(page.locator('.passport-new')).toHaveCount(0);
     await expectNoAxeViolations(page, 'spot it summary');
     await page.screenshot({ path: `${SPOT_SHOTS}/${info.project.name}-spot-summary.png`, fullPage: true });
+  });
+});
+
+test.describe('gate 3 fixes', () => {
+  test('R1-5: at 375×667 Spot it and Silhouette fit without scrolling; the Characters map stays put after a miss', async ({ page }, info) => {
+    test.skip(info.project.name !== 'phone', 'phone layout');
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 375, height: 667 });
+    const fits = async (): Promise<void> => {
+      expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(1);
+    };
+    await page.goto('/#/choice/world/all/play');
+    await expect(page.locator('.choice-option')).toHaveCount(4);
+    await fits();
+    await page.goto('/#/silhouette/world/play');
+    await expect(page.getByLabel('Your guess')).toBeVisible();
+    await fits();
+    await page.goto('/#/characters/play');
+    const map = page.locator('.world-map').first();
+    await expect(map).toBeVisible();
+    const before = (await map.boundingBox())!;
+    await page.waitForTimeout(400);
+    await page.mouse.click(before.x + 6, before.y + before.height - 6);
+    await expect(page.locator('.characters-feedback')).not.toBeEmpty();
+    const after = (await map.boundingBox())!;
+    expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(1);
+  });
+
+  test('R5-1, R5-2: the Spot it map is as wide as the names (2.2:1 at most); a pick changes no button size', async ({ page }) => {
+    await page.goto('/#/choice/china/all/play');
+    await expect(page.locator('.choice-option')).toHaveCount(4);
+    const width = async (selector: string): Promise<number> => (await page.locator(selector).boundingBox())!.width;
+    const map = await width('.spot-map');
+    const names = await width('.choice-options');
+    const box = (await page.locator('.spot-map').boundingBox())!;
+    expect(map >= names - 2 || map >= box.height * 2.2 - 2, `map ${map} vs names ${names}`).toBe(true);
+    const heights = async (): Promise<number[]> =>
+      page.locator('.choice-option').evaluateAll((buttons) => buttons.map((b) => Math.round(b.getBoundingClientRect().height)));
+    const before = await heights();
+    await page.waitForTimeout(450);
+    await page.keyboard.press('1');
+    await expect(page.locator('.answer-dock')).toBeVisible();
+    expect(await heights()).toEqual(before);
+  });
+
+  test('R3-1: a Spot it pick counts the moment it is made, so leaving the round can’t undo it', async ({ page }) => {
+    await page.goto('/#/choice/world/all/play');
+    await expect(page.locator('.choice-option')).toHaveCount(4);
+    await page.waitForTimeout(450);
+    await page.keyboard.press('1');
+    await expect(page.locator('.answer-dock')).toBeVisible();
+    const ledger = await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-spot-ledger-v1') ?? '{}'));
+    expect([1, -0.5]).toContain(ledger.world?.balance);
+    // Leave without finishing: the pick stays counted.
+    await page.getByRole('link', { name: 'Geofusion: back to Play' }).click();
+    const after = await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-spot-ledger-v1') ?? '{}'));
+    expect(after.world?.balance).toBe(ledger.world?.balance);
+  });
+
+  test('R1-2, R4-1: a Spot it region round says its region; the map text names none', async ({ page }) => {
+    await page.goto('/#/choice/world/europe');
+    await expect(page.getByText(/10 questions/)).toBeVisible();
+    await expect(page.getByText('Spot it · Europe')).toBeVisible();
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    // (Which places come up is unit-tested.) The map's text never names a region (R4-1).
+    await expect(page.locator('.spot-map svg')).toHaveAttribute('aria-label', /^Map with one place filled in, centred near /);
+    expect(await page.locator('.spot-map svg').getAttribute('aria-label')).not.toContain('Europe');
   });
 });

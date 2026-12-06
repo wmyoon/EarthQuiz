@@ -1896,10 +1896,6 @@ details > summary {
     width: min(80%, 260px);
     max-height: 34vh;
   }
-  /* While typing, the outline makes room for the keyboard. */
-  .in-round .silhouette:focus-within .outline-preview svg {
-    max-height: 22vh;
-  }
   .in-round .guess-form .field {
     margin: 0;
   }
@@ -1976,16 +1972,71 @@ details > summary {
   overflow: hidden;
   border-radius: var(--radius-sm);
 }
+.spot-map {
+  height: min(46vh, 480px);
+  /* Never wider than 2.2:1, so a whole-country map stays large and nothing is cropped (Gate 3, R3-2). */
+  width: 100%;
+  max-width: calc(min(46vh, 480px) * 2.2);
+  margin-inline: auto;
+}
+.spot-stage {
+  position: relative;
+  width: 100%;
+  max-width: calc(min(46vh, 480px) * 2.2);
+  margin-inline: auto;
+}
+/* The feedback lies over the map (at its foot, or its top when the place is in the south of China), so
+   nothing below moves when it appears, at any width (Gate 3, R3-6, R4-6). */
+.spot-stage > .answer-dock {
+  position: absolute;
+  inset: auto 0.5rem 0.5rem;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  z-index: 2;
+}
+.spot-stage > .answer-dock.top {
+  inset: 0.5rem 0.5rem auto;
+}
+.spot-stage > .answer-dock .feedback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  margin: 0;
+}
+.spot-stage > .answer-dock .feedback p {
+  margin: 0;
+}
+/* A Chinese name wraps as one unit, never between its characters (Gate 3, R6-2). */
+.choice-option .cjk {
+  white-space: nowrap;
+}
+.choice-mark {
+  flex: none;
+  width: 1.2em;
+  margin-left: auto;
+  text-align: center;
+}
+/* SpotMap draws to the box's measured shape, so the svg fills it exactly. */
 .spot-map svg {
   display: block;
   width: 100%;
-  height: auto;
-  max-height: 46vh;
+  height: 100%;
 }
 .spot-target {
   fill: var(--color-target);
-  stroke: var(--color-land-line);
-  stroke-width: 0.8;
+  stroke: var(--color-target-edge);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+/* A two-tone ring for specks: the outer edge contrasts with the ocean, the inner with land. */
+.spot-ring-edge {
+  fill: none;
+  stroke: var(--color-target-edge);
+  stroke-width: 6;
 }
 .spot-ring {
   fill: none;
@@ -1999,6 +2050,12 @@ details > summary {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.5rem;
+}
+/* One row of four on wide screens, so the names sit right under the map. */
+@media (min-width: 700px) {
+  .choice-options {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 .choice-option {
   display: flex;
@@ -2019,10 +2076,16 @@ details > summary {
   border-color: var(--color-ink);
 }
 .choice-option.right {
-  border: 2px solid var(--color-band-great);
+  /* State shows as a thicker edge drawn inside (inset shadow), so the button's size never changes and
+     names never rewrap (Gate 3, R5-2). */
+  border-color: var(--color-band-great);
+  box-shadow: inset 0 0 0 1px var(--color-band-great);
 }
 .choice-option.wrong {
-  border: 2px solid var(--color-band-miss-ink);
+  /* The claret band colour itself; its "-ink" twin is the text on it (white or near-black), which
+     vanished against the card (Gate 3, R5-3). */
+  border-color: var(--color-band-miss);
+  box-shadow: inset 0 0 0 1px var(--color-band-miss);
 }
 .choice-key {
   display: inline-grid;
@@ -2033,4 +2096,142 @@ details > summary {
   border-radius: 4px;
   font-size: var(--text-xs);
   color: var(--color-ink-soft);
+}
+@media (max-width: 520px) {
+  /* Text kept for screen readers but not shown on phones (a shorter visible label). */
+  .phone-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .map-help-fold summary {
+    min-height: 28px;
+  }
+}
+
+/* Gate 3, R1-5: phone rounds use the whole screen. The card fills the height below the round bar, and
+   the answer area sits at the bottom; the middle (outline, map) takes what's left. China's map is wider
+   than tall, so it keeps the full width rather than being cropped, sits still under a larger prompt,
+   and the feedback goes below it. */
+@media (max-width: 520px) {
+  .in-round .quiz-card.silhouette,
+  .in-round .quiz-card.characters,
+  .in-round .quiz-card.spot {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100svh - 72px);
+  }
+  .in-round .quiz-card.silhouette > .answer-dock {
+    margin-top: auto;
+  }
+  /* Spot it: the map takes whatever height is left; the four names sit under it at the bottom. */
+  .in-round .quiz-card.spot .spot-stage {
+    flex: 1 1 0;
+    min-height: 180px;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+  }
+  .in-round .quiz-card.spot .spot-map {
+    flex: 1 1 0;
+    min-height: 0;
+    height: auto;
+    max-width: none;
+    width: 100%;
+  }
+
+  /* Bigger or Smaller: the two cards stack and share the height, so the outlines are large. */
+  .in-round .quiz-card.bigger {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100svh - 72px);
+  }
+  .in-round .quiz-card.bigger .pair {
+    flex: 1 1 0;
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: minmax(0, 1fr);
+  }
+  .in-round .quiz-card.bigger .pair-option {
+    grid-template-rows: minmax(0, 1fr) auto auto;
+    min-height: 0;
+  }
+  .in-round .quiz-card.bigger .pair-outline {
+    height: 100%;
+    max-width: none;
+    min-height: 0;
+  }
+  /* The Characters map stays right under the prompt: centring it would move it when feedback appears. */
+  .in-round .quiz-card.characters .world-map-wrap {
+    margin-block: 0.5rem 0;
+  }
+  /* The outline takes whatever height the clues and the guess box leave (Gate 3, R3-3), shrinking as
+     clues arrive, so the page never needs scrolling. */
+  .in-round .quiz-card.silhouette .outline-preview {
+    flex: 1 1 0;
+    min-height: 110px;
+    position: relative;
+  }
+  .in-round .quiz-card.silhouette .outline-preview svg {
+    position: absolute;
+    inset: 0.5rem;
+    width: calc(100% - 1rem);
+    height: calc(100% - 1rem);
+    max-height: none;
+  }
+  /* While the on-screen keyboard is up (Gate 3, R4-2): the eyebrow and question are hidden visually
+     (still read), the outline gets a small fixed height, so the outline and the clues fit above the
+     guess box; and the page gains the keyboard's height at the foot, so anything still covered can be
+     scrolled into view. */
+  html[data-keyboard] .in-round .quiz-card.silhouette > .eyebrow,
+  html[data-keyboard] .in-round .quiz-card.silhouette > h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  html[data-keyboard] .in-round .quiz-card.silhouette {
+    min-height: 0;
+  }
+  html[data-keyboard] .in-round .quiz-card.silhouette .outline-preview {
+    flex: 0 0 min(15vh, 110px);
+    min-height: 0;
+  }
+  html[data-keyboard] main.in-round {
+    padding-bottom: var(--kb-inset, 0px);
+  }
+  /* …and the guess box is one row (input and Guess); "Give up" comes back when the keyboard closes. */
+  html[data-keyboard] .in-round .silhouette .guess-form {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+  }
+  html[data-keyboard] .in-round .silhouette .guess-form .field > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  html[data-keyboard] .in-round .silhouette .guess-form .error-text:not(:empty) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  html[data-keyboard] .in-round .silhouette .guess-form .text-button {
+    display: none;
+  }
+  .in-round .characters-abbr {
+    font-size: 3.4rem;
+  }
+  .in-round .characters-name {
+    font-size: 2rem;
+  }
+  .in-round .characters-prompt {
+    font-size: 1.3rem;
+  }
 }

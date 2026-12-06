@@ -53,10 +53,7 @@
   height: 100%;
   display: block;
 }
-.hero-lit {
-  fill: var(--color-accent);
-  stroke: var(--color-on-ocean);
-}
+
 .hero-ocean {
   fill: var(--color-ocean);
 }
@@ -70,6 +67,12 @@
   fill: var(--color-context-land);
   stroke: var(--color-land-line);
   stroke-width: 0.4;
+}
+/* After .hero-land, and more specific, so the chosen region really is painted (Gate 3, R1-8). */
+.hero-land.hero-lit {
+  fill: var(--color-target);
+  stroke: var(--color-target-edge);
+  stroke-width: 0.8;
 }
 
 .play-card h2 {

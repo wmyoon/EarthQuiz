@@ -4,13 +4,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Route } from '../app/router';
 import { SpotMap } from '../components/SpotMap';
-import { buildChoiceRound, CHOICE_POINTS, ChoiceQuestion } from '../engine/choice';
+import { buildChoiceRound, CHOICE_POINTS, ChoiceQuestion, choiceRoundSize } from '../engine/choice';
 import type { LevelInfo } from '../engine/levels';
-import { ALL_REGIONS, regionLabel, regionOf } from '../engine/pinpoint';
+import { ALL_REGIONS, regionLabel } from '../engine/pinpoint';
 import { BAND_GLYPH, scoreBand } from '../engine/scoring';
 import { loadRegistry } from '../lib/registry';
 import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
 import { recordScoredRound } from '../store/progress';
+import { collectSpotXp, settleSpotPick } from '../store/spotLedger';
 import { GeoRegistryBundle, GeoScope, GeoUnitRecord, QuestionResult } from '../types';
 import { useInRound } from '../ui/AppShell';
 import { LevelProgress } from '../ui/LevelProgress';
@@ -28,6 +29,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
   const [picks, setPicks] = useState<string[]>([]);
   const [done, setDone] = useState(false);
   const [xp, setXp] = useState<{ gained: number; before: LevelInfo; after: LevelInfo } | null>(null);
+  const [behind, setBehind] = useState(0);
   const [seed] = useState(() => Date.now() % 2_147_483_647);
   const rounds = useRef(0);
   const shownAt = useRef(0);
@@ -49,14 +51,18 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
   const byId = useMemo(() => new Map((registry?.units ?? []).map((u) => [u.id, u])), [registry]);
   const context = useMemo(() => (registry?.contextLand ?? []).map((c) => c.geometry), [registry]);
   const name = (unit: GeoUnitRecord): string => shortEnglishName(unit.name);
-  const regionText = region === ALL_REGIONS ? (scope === 'world' ? 'the whole world' : 'all of China') : regionLabel(region, scope);
+  // China always plays the whole country (its regions are too small for fair fours). A World region too
+  // small for three questions, or one that doesn't exist (an old or typed link), plays the whole world
+  // (Gate 3, R2-5).
+  const playRegion =
+    scope === 'china' || (registry && region !== ALL_REGIONS && choiceRoundSize(scope, registry.units, region) < 3) ? ALL_REGIONS : region;
+  const regionText = playRegion === ALL_REGIONS ? (scope === 'world' ? 'the whole world' : 'all of China') : regionLabel(playRegion, scope);
+  const planned = registry ? choiceRoundSize(scope, registry.units, playRegion) : 0;
 
   const start = (): void => {
     if (!registry) return;
     rounds.current += 1;
-    const built = buildChoiceRound(scope, registry.units, seed + rounds.current * 7919, region);
-    // A region too small for a round plays the whole scope instead.
-    setRound(built.length >= 3 ? built : buildChoiceRound(scope, registry.units, seed + rounds.current * 7919));
+    setRound(buildChoiceRound(scope, registry.units, seed + rounds.current * 7919, playRegion));
     setIndex(0);
     setPicks([]);
     setDone(false);
@@ -82,10 +88,11 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
     if (done) headingRef.current?.focus();
     else if (picked) nextRef.current?.focus();
     else firstRef.current?.focus({ preventScroll: true });
-  }, [index, picked, done]);
+  }, [round, index, picked, done]);
 
   const pick = (id: string): void => {
     if (!round || picked || performance.now() - shownAt.current < 350) return; // double-tap guard
+    settleSpotPick(scope, id === round[index]?.unitId);
     setPicks((list) => {
       const next = [...list];
       next[index] = id;
@@ -112,8 +119,10 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
         recognition: true,
       };
     });
-    const recorded = recordScoredRound(scope, questions, results);
+    const collected = collectSpotXp(scope);
+    const recorded = recordScoredRound(scope, questions, results, collected.xpPoints);
     setXp(recorded);
+    setBehind(collected.behind);
     setDone(true);
   };
 
@@ -164,10 +173,14 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
             <h2>Which place is filled in?</h2>
             <p>
               A map fills in one {scope === 'world' ? 'country or territory' : 'province-level division'}; pick its name from four.{' '}
-              {scope === 'world' ? 10 : 8} questions, {formatNumber(CHOICE_POINTS)} for each right name. The four are always alike (similar
-              size, same part of the map), so it takes knowing the map, not guessing the odd one out. Keys: 1 to 4.
+              {planned} questions, {formatNumber(CHOICE_POINTS)} for each right name. The four come from the same part of the map, and the
+              answer is drawn from among them, so the odd one out is no more likely than the rest. Keys: 1 to 4.
             </p>
-            <p className="meta">Picking from four helps you learn; it doesn’t earn Passport stamps (those need a name or a pin).</p>
+            <p className="meta">
+              Picking from four helps you learn, so XP counts only right answers beyond what guessing would get, over all your
+              rounds, and it earns no Passport stamps (those need a name or a pin).
+              {scope === 'china' && region !== ALL_REGIONS ? ' China’s regions are too small for this game, so it plays all of China.' : ''}
+            </p>
             <div className="actions-row">
               <button type="button" className="button primary" onClick={start}>
                 Play
@@ -181,6 +194,14 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
               {formatNumber(score)} / {formatNumber(total)}
             </h2>
             {xp ? <LevelProgress info={xp.after} gained={xp.gained} levelledUp={xp.after.level > xp.before.level} /> : null}
+            {behind > 0 ? (
+              // XP comes once the balance passes its best: more than `behind` right picks in a row (Gate 3, R4-4).
+              <p className="meta">
+                Spot it XP is for right picks beyond what guessing would get, counted over all your rounds: each wrong pick takes back
+                half a right one{xp && xp.gained > 0 ? ' (the XP above is from earlier right picks)' : ''}. From here, {formatNumber(Math.floor(behind) + 1)}{' '}
+                right {Math.floor(behind) + 1 === 1 ? 'pick' : 'picks'} in a row will start earning XP again.
+              </p>
+            ) : null}
             <ol className="result-list">
               {round.map((q, i) => {
                 const answer = byId.get(q.unitId);
@@ -216,13 +237,28 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
         ) : question && target ? (
           <>
             <h2 className="spot-question">Which {scope === 'world' ? 'place' : 'division'} is filled in?</h2>
-            <SpotMap
-              scope={scope}
-              target={target}
-              units={registry.units}
-              context={context}
-              regionName={regionLabel(regionOf(target, scope), scope)}
-            />
+            {/* On phones the feedback lies over the foot of the map, so nothing moves when it appears (Gate 3, R3-6). */}
+            <div className="spot-stage">
+              <SpotMap
+                scope={scope}
+                target={target}
+                units={registry.units}
+                context={context}
+              />
+              {picked ? (
+                <div className={scope === 'china' && target.labelPoint.lat < 30 ? 'answer-dock top' : 'answer-dock'}>
+                  <section className={`feedback ${picked === target.id ? 'great' : 'miss'}`}>
+                    <p>
+                      <strong>{picked === target.id ? `Right: ${name(target)}.` : `It was ${name(target)}.`}</strong>{' '}
+                      {formatNumber(picked === target.id ? CHOICE_POINTS : 0)} points.
+                    </p>
+                    <button type="button" className="button primary" ref={nextRef} onClick={next}>
+                      {index >= round.length - 1 ? 'See results' : 'Next →'}
+                    </button>
+                  </section>
+                </div>
+              ) : null}
+            </div>
             {/* Always mounted, so the result is announced when it appears. */}
             <p className="sr-only" role="status">
               {picked ? (picked === target.id ? `Right: ${name(target)}.` : `Not this one: it was ${name(target)}.`) : ''}
@@ -254,25 +290,22 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
                         </span>
                       ) : null}
                     </span>
-                    {picked && id === target.id ? <span aria-label="the right answer"> ✓</span> : null}
-                    {picked && id === picked && id !== target.id ? <span aria-label="your pick"> ✕</span> : null}
+                    {/* A fixed slot, so a mark never rewraps the name and moves the buttons (Gate 3, R4-5). */}
+                    {picked && id === target.id ? (
+                      <span className="choice-mark" aria-label="the right answer">
+                        ✓
+                      </span>
+                    ) : picked && id === picked ? (
+                      <span className="choice-mark" aria-label="your pick">
+                        ✕
+                      </span>
+                    ) : (
+                      <span className="choice-mark" aria-hidden="true" />
+                    )}
                   </button>
                 );
               })}
             </div>
-            {picked ? (
-              <div className="answer-dock">
-                <section className={`feedback ${picked === target.id ? 'great' : 'miss'}`}>
-                  <p>
-                    <strong>{picked === target.id ? `Right: ${name(target)}.` : `It was ${name(target)}.`}</strong>{' '}
-                    {formatNumber(picked === target.id ? CHOICE_POINTS : 0)} points.
-                  </p>
-                  <button type="button" className="button primary" ref={nextRef} onClick={next}>
-                    {index >= round.length - 1 ? 'See results' : 'Next →'}
-                  </button>
-                </section>
-              </div>
-            ) : null}
           </>
         ) : null}
       </section>

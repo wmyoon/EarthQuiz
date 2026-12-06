@@ -377,17 +377,23 @@ export const recordScoredRound = (
   scope: GeoScope,
   questions: Array<{ dimension: QuizDimension; unit: { id: string } }>,
   results: QuestionResult[],
+  /** Points that count for XP, when not the round's score (Spot it: right answers above chance). */
+  xpPoints?: number,
 ): { gained: number; before: LevelInfo; after: LevelInfo; newStamps: string[] } => {
-  saveProgress(
-    scope,
-    applyRoundToProgress(
-      loadProgress(scope),
-      questions.map((q) => `${scope}:${q.unit.id}`),
-      results,
-    ),
-  );
+  // Picks from four (recognition) stay out of the recall skill averages and best round (Gate 3, R1-11).
+  const recalled = results.map((r, i) => [r, i] as const).filter(([r]) => !r.recognition);
+  if (recalled.length) {
+    saveProgress(
+      scope,
+      applyRoundToProgress(
+        loadProgress(scope),
+        recalled.map(([, i]) => `${scope}:${questions[i].unit.id}`),
+        recalled.map(([r]) => r),
+      ),
+    );
+  }
   const newStamps = recordCards(scope, questions, results);
-  return { ...awardXp(results.reduce((sum, r) => sum + r.finalScore, 0)), newStamps };
+  return { ...awardXp(xpPoints ?? results.reduce((sum, r) => sum + r.finalScore, 0)), newStamps };
 };
 
 /**
@@ -495,6 +501,8 @@ export const saveSettings = (settings: Settings): void => {
 };
 
 export const clearProgress = (scope: GeoScope): void => {
+  // The Spot it balance is kept: XP isn't reset, so forgiving a guessing deficit would pay for guessing
+  // (Gate 3, R4-3).
   saveProgress(scope, createEmptyProgress());
   try {
     localStorage.removeItem(storageKey(scope));
