@@ -17,6 +17,7 @@ import { advanceRun, latestRun, newRunId, publishRun, Versioned } from '../store
 import { NewStamps } from '../ui/NewStamps';
 import { MiniGlobe } from './MiniGlobe';
 import { useInRound } from '../ui/AppShell';
+import { RoundBar } from '../ui/RoundBar';
 
 const ROUND = 5;
 const SAVE_KEY = 'geofusion-silhouette-round';
@@ -225,34 +226,23 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   );
 
   return (
-    <main className="app-shell">
-      <header className="hero card hero-compact">
-        <div>
-          <p className="eyebrow">
-            <a className="home-link" href={scope === 'world' ? '#/' : '#/china'}>
-              ← Geofusion
-            </a>{' '}
-            · Silhouette
-          </p>
-          <h1>{scope === 'world' ? 'World countries' : 'China’s provinces'}</h1>
-        </div>
-        {round && !roundDone ? (
-          <dl className="hero-stats hero-stats-round">
-            <div>
-              <dt>Outline</dt>
-              <dd>
-                {round.index + 1} / {round.items.length}
-              </dd>
-            </div>
-            <div>
-              <dt>Score</dt>
-              <dd>
-                {formatNumber(total)} / {formatNumber(round.items.length * ROUND_MAX)}
-              </dd>
-            </div>
-          </dl>
-        ) : null}
-      </header>
+    <main className={round ? 'app-shell in-round' : 'app-shell'}>
+      {round ? (
+        <RoundBar scope={scope} title="Silhouette">
+          {roundDone ? (
+            <span>Done</span>
+          ) : (
+            <span>
+              {round.index + 1}/{round.items.length}
+            </span>
+          )}
+          <span className="round-score" aria-label={`Score ${formatNumber(total)} of ${formatNumber(round.items.length * ROUND_MAX)}`}>
+            {formatNumber(total)}
+          </span>
+        </RoundBar>
+      ) : (
+        <h1 className="page-title">Silhouette · {scope === 'world' ? 'World' : 'China'}</h1>
+      )}
 
       <section className="card quiz-card silhouette">
         {failed ? (
@@ -338,6 +328,23 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
               })()}
             </p>
             {feedback.length ? (
+              // Phones show the guesses as compact chips; the table (still read by screen readers) on wider screens.
+              <ul className="guess-chips" aria-hidden="true">
+                {feedback.map((f) => (
+                  <li key={f.unit.id} className={f.correct ? 'guess-chip correct' : 'guess-chip'}>
+                    <strong>{label(f.unit)}</strong>{' '}
+                    {f.correct ? (
+                      '✓'
+                    ) : (
+                      <>
+                        {formatNumber(Math.round(f.distanceKm))} km <span className="arrow">{f.arrow}</span> {f.proximity}%
+                      </>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {feedback.length ? (
               <table className="guess-table">
                 <caption className="sr-only">Your guesses so far</caption>
                 <thead>
@@ -370,6 +377,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
               </table>
             ) : null}
 
+            <div className="answer-dock">
             {finishedItem ? (
               <section className={`feedback ${solved ? scoreBand(itemScore(item)) : 'miss'}`}>
                 <p>
@@ -437,6 +445,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                 </div>
               </form>
             )}
+            </div>
           </>
         ) : null}
       </section>

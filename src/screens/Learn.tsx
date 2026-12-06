@@ -30,8 +30,10 @@ export const Learn = ({ scope, place, onNavigate }: LearnProps) => {
   const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState('');
   const [pickNote, setPickNote] = useState('');
+  const [browseAll, setBrowseAll] = useState(false);
   const detailHeading = useRef<HTMLHeadingElement | null>(null);
   const focusDetail = useRef(false);
+  const showDetail = useRef(false);
 
   useEffect(() => {
     let alive = true;
@@ -54,6 +56,7 @@ export const Learn = ({ scope, place, onNavigate }: LearnProps) => {
   const nameOf = (id: string): string => shortEnglishName(byId.get(id)?.name ?? id);
   const select = (id: string, fromList: boolean): void => {
     focusDetail.current = fromList;
+    showDetail.current = !fromList;
     onNavigate({ name: 'learn', scope, place: id });
   };
 
@@ -61,6 +64,15 @@ export const Learn = ({ scope, place, onNavigate }: LearnProps) => {
     if (selected && focusDetail.current) {
       focusDetail.current = false;
       detailHeading.current?.focus();
+    } else if (selected && showDetail.current) {
+      // A map tap on a phone: the details are below the map, so bring them up (Phase 3e: "a tap looked
+      // like it did nothing").
+      showDetail.current = false;
+      const box = detailHeading.current?.getBoundingClientRect();
+      if (box && box.top > window.innerHeight * 0.7) {
+        const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        detailHeading.current?.scrollIntoView({ block: 'start', behavior: smooth ? 'smooth' : 'auto' });
+      }
     }
   }, [selected]);
 
@@ -178,7 +190,7 @@ export const Learn = ({ scope, place, onNavigate }: LearnProps) => {
             )}
           </article>
 
-          <aside className="card side-card learn-list" aria-label={`All ${SCOPE_TITLE[scope].toLowerCase()}`}>
+          <aside className={`card side-card learn-list${query ? ' has-query' : ''}${browseAll ? ' show-all' : ''}`} aria-label={`All ${SCOPE_TITLE[scope].toLowerCase()}`}>
             <label className="setup-group">
               <span className="setup-label">Search</span>
               <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name or capital" />
@@ -186,6 +198,12 @@ export const Learn = ({ scope, place, onNavigate }: LearnProps) => {
             <p className="meta" aria-live="polite">
               {listed.length} of {registry.units.length}
             </p>
+            {/* Phones: the A–Z list stays folded until you search or ask for it (it was 13 screens long). */}
+            {!query ? (
+              <button type="button" className="text-button learn-browse" aria-expanded={browseAll} onClick={() => setBrowseAll((v) => !v)}>
+                {browseAll ? 'Hide the A–Z list' : `Browse all ${registry.units.length}, A–Z`}
+              </button>
+            ) : null}
             <ul className="place-list">
               {listed.map((unit) => (
                 <li key={unit.id}>

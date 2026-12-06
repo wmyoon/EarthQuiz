@@ -70,28 +70,17 @@ export const Passport = ({ scope, onNavigate }: Props) => {
     return u ? shortEnglishName(u.name) : id;
   };
   const unitCount = registry?.units.length ?? 0;
+  const medals = standings.filter((s) => s.medal).length;
   const word = scope === 'world' ? 'countries and territories' : 'divisions';
 
   return (
     <main className="app-shell">
-      <header className="hero card hero-compact">
-        <div>
-          <p className="eyebrow">Learn · Passport</p>
-          <h1>{scope === 'world' ? 'World' : 'China'} Passport</h1>
-        </div>
-        <dl className="hero-stats hero-stats-round">
-          <div>
-            <dt>Stamps</dt>
-            <dd>
-              {stamped.size}
-              {unitCount ? ` / ${unitCount}` : ''}
-            </dd>
-          </div>
-          <div>
-            <dt>Medals</dt>
-            <dd>{standings.filter((s) => s.medal).length}</dd>
-          </div>
-        </dl>
+      <header className="page-head passport-head">
+        <h1 className="page-title">{scope === 'world' ? 'World' : 'China'} Passport</h1>
+        <p className="meta">
+          {stamped.size}
+          {unitCount ? ` of ${unitCount}` : ''} stamped · {medals} {medals === 1 ? 'medal' : 'medals'}
+        </p>
       </header>
 
       <section className="card passport">

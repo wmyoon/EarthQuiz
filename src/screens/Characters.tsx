@@ -15,6 +15,7 @@ import { GeoRegistryBundle, GeoUnitRecord, Point } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
 import { latestRun, newRunId, publishRun, advanceRun, Versioned } from '../store/sharedRun';
 import { useInRound } from '../ui/AppShell';
+import { RoundBar } from '../ui/RoundBar';
 
 const SAVE_KEY = 'geofusion-characters-round';
 
@@ -227,32 +228,19 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
   const abbr = item ? abbreviationFor(item.unitId) : null;
 
   return (
-    <main className="app-shell">
-      <header className="hero card hero-compact">
-        <div>
-          <p className="eyebrow">
-            <a className="home-link" href="#/china">
-              ← Geofusion
-            </a>{' '}
-            · Characters
-          </p>
-          <h1>Characters</h1>
-        </div>
-        {round ? (
-          <dl className="hero-stats hero-stats-round">
-            <div>
-              <dt>Question</dt>
-              <dd>
-                {Math.min(round.index + 1, round.items.length)} / {round.items.length}
-              </dd>
-            </div>
-            <div>
-              <dt>Score</dt>
-              <dd>{formatNumber(total)}</dd>
-            </div>
-          </dl>
-        ) : null}
-      </header>
+    <main className={round ? 'app-shell in-round' : 'app-shell'}>
+      {round ? (
+        <RoundBar scope="china" title="Characters">
+          <span>
+            {Math.min(round.index + 1, round.items.length)}/{round.items.length}
+          </span>
+          <span className="round-score" aria-label={`Score ${formatNumber(total)}`}>
+            {formatNumber(total)}
+          </span>
+        </RoundBar>
+      ) : (
+        <h1 className="page-title">Characters · China</h1>
+      )}
 
       <section className="card quiz-card characters" ref={cardRef}>
         {failed ? (

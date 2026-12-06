@@ -1817,7 +1817,7 @@ details > summary {
   }
   .answer-dock {
     position: sticky;
-    bottom: 0;
+    bottom: var(--kb-inset, 0px);
     z-index: 3;
     display: grid;
     gap: 0.5rem;
@@ -1854,5 +1854,99 @@ details > summary {
   }
   .globe-controls .text-button {
     white-space: nowrap;
+  }
+}
+
+/* --- Phase 3e: Silhouette, Bigger, Characters in the round frame ---------------------------------- */
+.guess-chips {
+  display: none;
+}
+@media (max-width: 520px) {
+  .guess-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .guess-chip {
+    padding: 0.2rem 0.5rem;
+    border: var(--line-w) solid var(--color-line);
+    border-radius: 999px;
+    font-size: var(--text-sm);
+    background: var(--color-surface);
+  }
+  .guess-chip.correct {
+    border-color: var(--color-band-great);
+  }
+  /* The table stays for screen readers. */
+  .in-round .guess-table {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .in-round .silhouette .outline-preview {
+    padding: 0.5rem;
+  }
+  .in-round .silhouette .outline-preview svg {
+    width: min(80%, 260px);
+    max-height: 34vh;
+  }
+  /* While typing, the outline makes room for the keyboard. */
+  .in-round .silhouette:focus-within .outline-preview svg {
+    max-height: 22vh;
+  }
+  .in-round .guess-form .field {
+    margin: 0;
+  }
+  .in-round .guess-form .error-text:empty {
+    display: none;
+  }
+  .in-round .guess-form .actions-row {
+    flex-direction: row;
+    align-items: center;
+  }
+  .in-round .guess-form .actions-row .button {
+    flex: 1 1 auto;
+    width: auto;
+  }
+}
+@media (max-width: 520px) {
+  /* One line: a long title shrinks (and wraps inside itself) before the stats move down. */
+  .round-bar {
+    flex-wrap: nowrap;
+  }
+  .round-title {
+    flex: 1 1 0;
+    font-size: var(--text-md);
+  }
+  .round-stats {
+    flex: none;
+    gap: 0.5rem;
+  }
+}
+
+/* Learn on phones (Phase 3e) */
+.learn-browse {
+  display: none;
+}
+@media (max-width: 760px) {
+  .learn .page-head .meta {
+    display: none;
+  }
+  .learn-browse {
+    display: inline-flex;
+    min-height: var(--tap-min);
+    align-items: center;
+  }
+  .learn-list:not(.has-query):not(.show-all) .place-list {
+    display: none;
+  }
+  .learn-list .place-list {
+    max-height: none;
   }
 }

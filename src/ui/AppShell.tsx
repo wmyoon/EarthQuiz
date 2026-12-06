@@ -49,9 +49,25 @@ const routeScope = (route: Route): GeoScope => ('scope' in route ? route.scope :
 export const useInRound = (inRound: boolean): void => {
   useEffect(() => {
     const root = document.documentElement;
-    if (inRound) root.dataset.inRound = 'true';
-    else delete root.dataset.inRound;
+    if (!inRound) {
+      delete root.dataset.inRound;
+      return undefined;
+    }
+    root.dataset.inRound = 'true';
+    // The on-screen keyboard covers the bottom of the page without resizing it (iOS): the pinned answer
+    // dock rises by the covered height (--kb-inset), so the guess box and its button stay in view.
+    const vv = window.visualViewport;
+    const update = (): void => {
+      const covered = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
+      root.style.setProperty('--kb-inset', `${Math.round(covered)}px`);
+    };
+    update();
+    vv?.addEventListener('resize', update);
+    vv?.addEventListener('scroll', update);
     return () => {
+      vv?.removeEventListener('resize', update);
+      vv?.removeEventListener('scroll', update);
+      root.style.removeProperty('--kb-inset');
       delete root.dataset.inRound;
     };
   }, [inRound]);

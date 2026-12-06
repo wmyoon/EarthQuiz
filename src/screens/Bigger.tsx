@@ -15,6 +15,7 @@ import { GeoRegistryBundle, GeoScope, GeoUnitRecord } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
 import { advanceRun, latestRun, newRunId, publishRun, Versioned } from '../store/sharedRun';
 import { useInRound } from '../ui/AppShell';
+import { RoundBar } from '../ui/RoundBar';
 
 const BOX = 220;
 const SAVE_KEY = 'geofusion-bigger-chain';
@@ -228,30 +229,17 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
     metric === 'population' ? `${formatNumber(metricValue(unit, metric))} people` : `${formatNumber(metricValue(unit, metric))} km²`;
 
   return (
-    <main className="app-shell">
-      <header className="hero card hero-compact">
-        <div>
-          <p className="eyebrow">
-            <a className="home-link" href={scope === 'world' ? '#/' : '#/china'}>
-              ← Geofusion
-            </a>{' '}
-            · Bigger or Smaller
-          </p>
-          <h1>{scope === 'world' ? 'World countries' : 'China’s provinces'}</h1>
-        </div>
-        {pair && !over ? (
-          <dl className="hero-stats hero-stats-round">
-            <div>
-              <dt>Chain</dt>
-              <dd>{chain}</dd>
-            </div>
-            <div>
-              <dt>Best</dt>
-              <dd>{best.best ?? '–'}</dd>
-            </div>
-          </dl>
-        ) : null}
-      </header>
+    <main className={pair ? 'app-shell in-round' : 'app-shell'}>
+      {pair ? (
+        <RoundBar scope={scope} title="Bigger or Smaller">
+          <span aria-label={`Chain ${chain}`}>Chain {chain}</span>
+          <span className="round-score" aria-label={`Best ${best.best ?? 'none yet'}`}>
+            Best {best.best ?? '–'}
+          </span>
+        </RoundBar>
+      ) : (
+        <h1 className="page-title">Bigger or Smaller · {scope === 'world' ? 'World' : 'China'}</h1>
+      )}
 
       <section className="card quiz-card bigger">
         {failed ? (
