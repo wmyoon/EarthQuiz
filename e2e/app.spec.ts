@@ -143,7 +143,7 @@ test.describe('classic', () => {
     expect(await page.locator('.progress-pill').getAttribute('aria-label')).toBe(label);
     // Home offers the same round too.
     await page.goto('/');
-    await expect(page.getByRole('heading', { name: 'Pick up where you left off' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Classic.*In progress: question 2 of/ })).toBeVisible();
   });
 });
 
@@ -795,8 +795,10 @@ test.describe('gate 1 fixes', () => {
   });
 
   test('F10: the Home link on every mode screen is a 44 px target', async ({ page }) => {
-    for (const hash of ['#/classic/world', '#/pinpoint/world/easy/all']) {
+    // Phase 3d: intros show the site bar; the round bar's way back is checked mid-round.
+    for (const hash of ['#/classic/world/play', '#/pinpoint/world/easy/all/play']) {
       await page.goto(`/${hash}`);
+      await expect(questionHeading(page)).toBeVisible();
       const box = await page.locator('a.home-link').first().boundingBox();
       expect(box?.height ?? 0, hash).toBeGreaterThanOrEqual(44);
     }
@@ -913,4 +915,36 @@ test.describe('fallback', () => {
     }
     throw new Error('no location question in the round');
   });
+});
+
+test.describe('phase 3d: round frame', () => {
+  // WM #1/#3: on a phone, the question, the answer and Submit / Next fit one screen, with no scrolling.
+  for (const size of [
+    { width: 390, height: 844 },
+    { width: 375, height: 667 },
+  ]) {
+    test(`Submit and Next are on screen at ${size.width}×${size.height}`, async ({ page }, info) => {
+      test.skip(info.project.name !== 'phone', 'phone layout');
+      test.setTimeout(120_000);
+      await page.setViewportSize(size);
+      await page.goto('/#/classic/world/play');
+      const onScreen = async (name: RegExp, label: string) => {
+        const box = await page.getByRole('button', { name }).first().boundingBox();
+        expect(box, label).not.toBeNull();
+        expect(box!.y, label).toBeGreaterThanOrEqual(0);
+        expect(box!.y + box!.height, label).toBeLessThanOrEqual(size.height + 1);
+      };
+      for (let i = 0; i < 5; i += 1) {
+        await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+        const dimension = (await questionHeading(page).innerText()).trim();
+        await page.evaluate(() => window.scrollTo(0, 0));
+        if (dimension !== 'Location') await onScreen(/^Submit$/, `${dimension}: Submit`);
+        await answerByKeyboard(page);
+        await expect(page.locator('.feedback')).toBeVisible();
+        await onScreen(/Next|See results|Finish/i, `${dimension}: Next`);
+        await next(page);
+      }
+      await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
+    });
+  }
 });

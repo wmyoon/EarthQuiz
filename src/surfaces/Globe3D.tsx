@@ -101,7 +101,15 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  const height = Math.round(clamp(width * 0.8, 280, 560));
+  // As tall as the screen allows with the question and the answer dock still in view (Phase 3d):
+  // about 370 px on a 390x844 phone (was 296), capped at 560 on large screens.
+  const [screenH, setScreenH] = useState(() => window.visualViewport?.height ?? window.innerHeight);
+  useEffect(() => {
+    const onResize = (): void => setScreenH(window.visualViewport?.height ?? window.innerHeight);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  const height = Math.round(clamp(Math.min(width, screenH - 330), 240, 560));
 
   const polygons = useMemo<PolygonDatum[]>(
     () =>
@@ -408,7 +416,11 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
       {crosshair && !reveal && !browse ? (
         <p className="map-help">Drag to turn the globe until the reticle is on the place, then drop the pin. Pinch to zoom.</p>
       ) : helpText ? (
-        <p className="map-help">{helpText}</p>
+        // Folded away on phones, where it took a fifth of the screen (Phase 3d); open on larger screens.
+        <details className="map-help-fold" open={window.matchMedia?.('(min-width: 761px)').matches}>
+          <summary>How to use the globe</summary>
+          <p className="map-help">{helpText}</p>
+        </details>
       ) : null}
       <p id="globe-pin-status" className="sr-only" aria-live="polite">
         {[reticleText, pinDescription].filter(Boolean).join(' ')}
