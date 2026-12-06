@@ -18,6 +18,7 @@ import { rewindForD3 } from './winding';
 import { describePosition } from './describe';
 import { token } from '../ui/theme';
 import { FallbackReason, SurfaceProps } from './types';
+import { appWidth } from '../ui/column';
 
 // Colours come from the design tokens (light or dark theme), read once per mount.
 const readColours = () => ({
@@ -417,13 +418,13 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
       </div>
       {crosshair && !reveal && !browse ? (
         // Folded away on phones, where it pushed Submit off a 667 px screen (Gate 3, R1-4).
-        <details className="map-help-fold" open={window.matchMedia?.('(min-width: 761px)').matches}>
+        <details className="map-help-fold" open={appWidth() >= 761}>
           <summary>How to use the globe</summary>
           <p className="map-help">Drag to turn the globe until the reticle is on the place, then drop the pin. Pinch to zoom.</p>
         </details>
       ) : helpText ? (
         // Folded away on phones, where it took a fifth of the screen (Phase 3d); open on larger screens.
-        <details className="map-help-fold" open={window.matchMedia?.('(min-width: 761px)').matches}>
+        <details className="map-help-fold" open={appWidth() >= 761}>
           <summary>How to use the globe</summary>
           <p className="map-help">{helpText}</p>
         </details>

@@ -1,6 +1,7 @@
 import { KeyboardEvent, PointerEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { GeoUnitRecord, Point, RegionGeometry } from '../types';
 import { chinaAlbers, equalEarth, Projection } from '../lib/projection';
+import { appWidth } from '../ui/column';
 
 /**
  * Projected drawing frame: width is fixed, height follows the projected shape of the data, so the
@@ -383,7 +384,7 @@ export const WorldMapPicker = ({
   // On phones the true-proportion world map is short (~146 px at 390 px wide), so world questions
   // open at 1.4x around the map centre. The start view is the same for every question (no hint),
   // and Reset still shows the whole world.
-  const isNarrow = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(max-width: 600px)').matches);
+  const isNarrow = appWidth() <= 600;
   const startView = useMemo(
     () =>
       projection === 'world' && interactive && isNarrow && !fitWhole

@@ -1,19 +1,18 @@
-// The site bar on every screen (Phase 3b, WM comments #1 and #9): the wordmark, the two top-level
-// sections (Play | Learn) and the one World / 中国 switch. In Learn, a second row picks Explore,
-// Tables or Passport.
-//
-// Links, not tabs: each section is a URL, so Back, reload and sharing work, and the current one is
-// marked with aria-current (and an underline, not colour alone). The scope switch is a two-button group
-// with aria-pressed, as before. During a round the screen sets data-in-round on <html> and the bar
-// steps aside (CSS): the question gets the space, and the screen's own header has the way out.
-import { useEffect } from 'react';
+// The app frame (Phase 4, WM 6 Dec 2026: phone only, permanent navigation on every screen):
+// a top bar with the wordmark and the one World / 中国 switch, and a tab bar at the foot with Play,
+// Learn, Tables and Passport. The scope switch is a two-button group with aria-pressed. During a round
+// the screen sets data-in-round on <html> and both bars step aside (CSS): the question gets the space,
+// and the screen's own header has the way out.
+import { ReactNode, useEffect } from 'react';
 import { Route, routeHash } from '../app/router';
 import { GeoScope } from '../types';
 import './shell.css';
 
-export type Section = 'play' | 'learn';
+export type Tab = 'play' | 'learn' | 'tables' | 'passport';
 
-export const sectionOf = (route: Route): Section => (route.name === 'learn' || route.name === 'passport' ? 'learn' : 'play');
+/** Which tab a screen belongs to: every game screen is under Play. */
+export const tabOf = (route: Route): Tab =>
+  route.name === 'passport' ? 'passport' : route.name === 'learn' ? (route.view === 'tables' ? 'tables' : 'learn') : 'play';
 
 const SCOPES: Array<{ scope: GeoScope; label: string; local?: string }> = [
   { scope: 'world', label: 'World' },
@@ -98,13 +97,9 @@ const skipToContent = (): void => {
   target.focus();
 };
 
+/** The top bar: the wordmark and the one World / 中国 switch. Mid-round it steps aside (shell.css). */
 export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (route: Route) => void }) => {
   const scope = routeScope(route);
-  const section = sectionOf(route);
-  const learnView = route.name === 'passport' ? 'passport' : route.name === 'learn' && route.view === 'tables' ? 'tables' : 'explore';
-  const play = routeHash({ name: 'home', scope });
-  const learn = routeHash({ name: 'learn', scope });
-
   return (
     <header className="site-bar">
       {/* A button, not an in-page link: the app's links are hash routes. */}
@@ -112,18 +107,10 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
         Skip to content
       </button>
       <div className="site-bar-row">
-        <a className="site-wordmark" href={play} aria-label="Geofusion, Play">
+        <a className="site-wordmark" href={routeHash({ name: 'home', scope })} aria-label="Geofusion, Play">
           <Logo />
           <span aria-hidden="true">Geofusion</span>
         </a>
-        <nav className="site-nav" aria-label="Main">
-          <a href={play} aria-current={section === 'play' ? 'page' : undefined}>
-            Play
-          </a>
-          <a href={learn} aria-current={section === 'learn' ? 'page' : undefined}>
-            Learn
-          </a>
-        </nav>
         <div className="scope-switch" role="group" aria-label="World or China">
           {SCOPES.map((item) => (
             <button
@@ -144,19 +131,57 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
           ))}
         </div>
       </div>
-      {section === 'learn' ? (
-        <nav className="sub-nav" aria-label="Learn">
-          <a href={learn} aria-current={learnView === 'explore' ? 'page' : undefined}>
-            Explore
-          </a>
-          <a href={routeHash({ name: 'learn', scope, view: 'tables' })} aria-current={learnView === 'tables' ? 'page' : undefined}>
-            Tables
-          </a>
-          <a href={routeHash({ name: 'passport', scope })} aria-current={learnView === 'passport' ? 'page' : undefined}>
-            Passport
-          </a>
-        </nav>
-      ) : null}
     </header>
+  );
+};
+
+const TAB_ICONS: Record<Tab, ReactNode> = {
+  play: <path d="M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19Zm-2 6 6 3.5-6 3.5Z" />,
+  learn: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M3 12h18M12 3c2.6 2.6 2.6 15.4 0 18M12 3c-2.6 2.6-2.6 15.4 0 18" />
+    </>
+  ),
+  tables: <path d="M4 4h16v16H4ZM4 9.5h16M4 15h16M10 4v16" />,
+  passport: (
+    <>
+      <rect x="5" y="2.5" width="14" height="19" rx="2" />
+      <circle cx="12" cy="10.5" r="3.5" />
+      <path d="M8.5 17h7" />
+    </>
+  ),
+};
+
+const TABS: Array<{ tab: Tab; label: string }> = [
+  { tab: 'play', label: 'Play' },
+  { tab: 'learn', label: 'Learn' },
+  { tab: 'tables', label: 'Tables' },
+  { tab: 'passport', label: 'Passport' },
+];
+
+const tabRoute = (tab: Tab, scope: GeoScope): Route =>
+  tab === 'play' ? { name: 'home', scope } : tab === 'learn' ? { name: 'learn', scope } : tab === 'tables' ? { name: 'learn', scope, view: 'tables' } : { name: 'passport', scope };
+
+/**
+ * The permanent tab bar at the foot of every screen (Phase 4, WM 6 Dec 2026): the same four places
+ * everywhere, so the way around never changes. Links (each is a URL); the current one has
+ * aria-current and a bar above it, not colour alone. Hidden mid-round (WM chose): the round's own
+ * header has the way out, and the question gets the height.
+ */
+export const TabBar = ({ route }: { route: Route }) => {
+  const scope = routeScope(route);
+  const current = tabOf(route);
+  return (
+    <nav className="tab-bar" aria-label="Main">
+      {TABS.map(({ tab, label }) => (
+        <a key={tab} href={routeHash(tabRoute(tab, scope))} aria-current={tab === current ? 'page' : undefined}>
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            {TAB_ICONS[tab]}
+          </svg>
+          <span>{label}</span>
+        </a>
+      ))}
+    </nav>
   );
 };

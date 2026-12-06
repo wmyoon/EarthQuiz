@@ -16,6 +16,7 @@ import { LevelProgress } from '../ui/LevelProgress';
 import { latestRun, newRunId, publishRun, advanceRun, Versioned } from '../store/sharedRun';
 import { useInRound } from '../ui/AppShell';
 import { RoundBar } from '../ui/RoundBar';
+import { appWidth } from '../ui/column';
 
 const SAVE_KEY = 'geofusion-characters-round';
 
@@ -148,8 +149,8 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
   // On a portrait phone the map frame grows taller (sea and neighbours above and below China) to use
   // the screen; China itself is never cropped (Gate 3, R2-4).
   const [phoneAspect] = useState(() =>
-    typeof window !== 'undefined' && window.matchMedia?.('(max-width: 520px)').matches
-      ? Math.min(1.3, Math.max(0, (window.innerHeight - 400) / Math.max(1, window.innerWidth - 40)))
+    typeof window !== 'undefined' && appWidth() <= 520
+      ? Math.min(1.3, Math.max(0, (window.innerHeight - 400) / Math.max(1, appWidth() - 40)))
       : 0,
   );
   const item = round && !finished ? round.items[round.index] : null;

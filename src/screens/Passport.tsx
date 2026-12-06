@@ -12,6 +12,7 @@ import { GeoRegistryBundle, GeoScope } from '../types';
 import { token } from '../ui/theme';
 import { AlbersPainted } from './AlbersPainted';
 import { MiniGlobe } from './MiniGlobe';
+import { appWidth } from '../ui/column';
 
 const PaintedGlobe3D = lazy(() => import('./PaintedGlobe3D'));
 const SIZE = 340;
@@ -22,7 +23,7 @@ type Props = { scope: GeoScope; onNavigate: (route: Route) => void };
 export const Passport = ({ scope, onNavigate }: Props) => {
   const [registry, setRegistry] = useState<GeoRegistryBundle | null>(null);
   // Never wider than a phone screen less the page, card and panel padding (Gate 2, R1-4, R4-4).
-  const size = typeof window === 'undefined' ? SIZE : Math.max(220, Math.min(SIZE, window.innerWidth - 112));
+  const size = typeof window === 'undefined' ? SIZE : Math.max(220, Math.min(SIZE, appWidth() - 112));
   const [shapes, setShapes] = useState<GlobeShapes | null>(null);
   const [failed, setFailed] = useState(false);
   const [passport, setPassport] = useState(() => loadPassport());
