@@ -7,8 +7,6 @@ import { Home } from './screens/Home';
 const Learn = lazy(() => import('./screens/Learn').then((m) => ({ default: m.Learn })));
 const Passport = lazy(() => import('./screens/Passport').then((m) => ({ default: m.Passport })));
 const Characters = lazy(() => import('./screens/Characters').then((m) => ({ default: m.Characters })));
-const Sprint = lazy(() => import('./screens/Sprint').then((m) => ({ default: m.Sprint })));
-const HotCold = lazy(() => import('./screens/HotCold').then((m) => ({ default: m.HotCold })));
 const Bigger = lazy(() => import('./screens/Bigger').then((m) => ({ default: m.Bigger })));
 const Silhouette = lazy(() => import('./screens/Silhouette').then((m) => ({ default: m.Silhouette })));
 const ScreenLoading = () => (
@@ -73,20 +71,6 @@ const Root = () => {
       </Suspense>
     );
   }
-  if (route.name === 'sprint') {
-    return (
-      <Suspense fallback={<ScreenLoading />}>
-        <Sprint key={`sprint:${route.scope}:${route.region}`} scope={route.scope} region={route.region} autoStart={route.start} onNavigate={navigate} />
-      </Suspense>
-    );
-  }
-  if (route.name === 'hotcold') {
-    return (
-      <Suspense fallback={<ScreenLoading />}>
-        <HotCold key={`hotcold:${route.scope}`} scope={route.scope} autoStart={route.start} onNavigate={navigate} />
-      </Suspense>
-    );
-  }
   if (route.name === 'bigger') {
     return (
       <Suspense fallback={<ScreenLoading />}>
@@ -112,7 +96,11 @@ const Root = () => {
       </Suspense>
     );
   }
-  return <Home key={route.scope} scope={route.scope} onNavigate={navigate} focusOnMount={!firstRender.current} />;
+  if (route.retired) {
+    // Show Home's own address, so a reload doesn't repeat the note.
+    window.history.replaceState(null, '', route.scope === 'world' ? '#/' : `#/${route.scope}`);
+  }
+  return <Home key={route.scope} scope={route.scope} retired={route.retired} onNavigate={navigate} focusOnMount={!firstRender.current} />;
 };
 
 export default Root;

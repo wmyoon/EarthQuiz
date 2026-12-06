@@ -60,7 +60,7 @@
      dark ocean, in either theme (Gate 2, R13-2, R14-1). */
   --color-pin-halo: rgba(15, 24, 34, 0.95);
   --color-pin-halo-light: var(--paper);
-  /* Sprint's found places: 3:1+ against unfound land in both themes (R14-3). */
+  /* Found places (parked Sprint): 3:1+ against unfound land in both themes (R14-3). */
   --color-found: var(--color-band-great);
   --color-atmosphere: var(--peach);
   --color-on-ocean: var(--paper);

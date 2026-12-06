@@ -36,7 +36,7 @@ export const MiniGlobe = ({
   targetId?: string;
   centre: Point;
   size?: number;
-  /** Per-place fill colours (Hot & Cold). */
+  /** Per-place fill colours (e.g. Passport stamps). */
   fills?: Map<string, string>;
 }) => {
   const [shapes, setShapes] = useState<GlobeShapes | null>(null);

@@ -1627,16 +1627,7 @@ details > summary {
   font-size: var(--text-sm);
 }
 
-/* --- Hot & Cold ------------------------------------------------------------------------------------ */
-.hotcold-surface {
-  display: grid;
-  justify-items: center;
-  gap: var(--space-2);
-  background: var(--color-ocean);
-  border-radius: var(--radius-md);
-  padding: var(--space-3);
-  min-height: 380px;
-}
+/* --- Painted maps (Passport) ----------------------------------------------------------------------- */
 .painted-map {
   width: 100%;
   max-width: 420px;
@@ -1646,18 +1637,10 @@ details > summary {
   height: 300px;
 }
 .painted {
-  /* A light edge, so painted places (Hot & Cold guesses, Passport stamps) stand out against the dark
+  /* A light edge, so painted places (Passport stamps) stand out against the dark
      ocean as well as against land (Gate 2, R14-4). */
   stroke: var(--color-on-ocean);
   stroke-width: 0.8;
-}
-.hotcold-surface .legend {
-  display: flex;
-  gap: var(--space-2);
-  align-items: center;
-  margin: 0;
-  color: var(--color-on-ocean);
-  font-size: var(--text-xs);
 }
 .legend-swatch {
   display: inline-block;
@@ -1668,36 +1651,9 @@ details > summary {
   border: 1px solid var(--color-line);
 }
 
-/* --- Sprint ---------------------------------------------------------------------------------------- */
+/* Found places (WorldMapPicker's foundIds; used by the parked Sprint). */
 .country-shape.found {
   fill: var(--color-found);
-}
-.sprint-target {
-  font-size: var(--text-lg);
-  margin: 0;
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 0.75rem;
-  align-items: baseline;
-  padding: 0.5rem 0;
-  background: var(--color-surface, var(--color-paper, #fff8f1));
-}
-.sprint-target .sprint-clock { margin-left: auto; font-weight: 700; }
-.sprint-target:focus { outline: none; }
-.sprint-target:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
-/* The whole region fits on screen under the sticky bar (letterboxed in the ocean colour). */
-.sprint .world-map { max-height: calc(100vh - 9rem); max-height: calc(100dvh - 9rem); }
-.sprint-clock {
-  font-variant-numeric: tabular-nums;
-}
-.sprint-note {
-  min-height: 1.5em;
-  margin: 0;
-  font-size: var(--text-sm);
-  color: var(--color-ink-soft);
 }
 
 /* Characters (2f) */

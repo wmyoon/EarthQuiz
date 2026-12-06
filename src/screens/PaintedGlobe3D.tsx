@@ -1,5 +1,5 @@
-// Hot & Cold on the 3D globe (lazy chunk): guessed places painted cold → hot, the camera flying to each new
-// guess. The player can turn and zoom it; it takes no answers (guesses are typed), so it never picks.
+// A painted 3D globe (lazy chunk): places filled with given colours, the camera flying to a focus place.
+// Passport paints stamped places with it. The player can turn and zoom it; it takes no answers.
 import { useEffect, useMemo, useRef } from 'react';
 import Globe, { GlobeMethods } from 'react-globe.gl';
 import { MeshPhongMaterial } from 'three';
@@ -10,7 +10,7 @@ import { Point, RegionGeometry } from '../types';
 
 type Datum = { id: string; geometry: RegionGeometry; context: boolean };
 
-const HotColdGlobe3D = ({
+const PaintedGlobe3D = ({
   shapes,
   fills,
   focus,
@@ -73,4 +73,4 @@ const HotColdGlobe3D = ({
   );
 };
 
-export default HotColdGlobe3D;
+export default PaintedGlobe3D;

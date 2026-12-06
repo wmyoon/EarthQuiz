@@ -60,4 +60,4 @@ export const findPlace = (text: string, units: GeoUnitRecord[]): GeoUnitRecord |
   );
 };
 
-export const silhouetteScore = (guessesUsed: number, solved: boolean): number => scoreByGuesses(guessesUsed, solved, 'silhouette');
+export const silhouetteScore = (guessesUsed: number, solved: boolean): number => scoreByGuesses(guessesUsed, solved);

@@ -423,7 +423,7 @@ export const recordReviewSession = (today = utcToday(), startedDay?: string): nu
   return currentDayStreak(store.streak, today);
 };
 
-/** Fastest time per setup (lower is better), e.g. "sprint:world:europe". */
+/** Fastest time per setup (lower is better), e.g. "sprint:world:europe" (Sprint is parked; kept for its return). */
 export const recordBestTime = (key: string, ms: number): { previous: number | null; isNew: boolean } => {
   const store = loadStore();
   const previous = store.bests?.[key] ?? null;

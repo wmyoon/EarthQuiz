@@ -1,5 +1,7 @@
 # Phase 2 plan: depth
 
+> **Later change (5 Dec 2026, Phase 3a):** at WM's request, Hot & Cold (2d) was removed and Sprint (2e) was parked: its screen is kept on the git tag `sprint-parked`, and its engine stays in the repo. Old links land on Home. This document is kept as the record of Phase 2. See `PHASE3-PLAN.md`.
+
 Phase 1 (Daily, Classic, Pinpoint, Learn; Gate 1 passed) is merged and live. Phase 2 adds the modes and the long-term progression from the brief, **one mode per PR**, each stacked on the previous one. Every PR includes unit tests, Playwright e2e (desktop 1280, phone 390, keyboard-only), axe, screenshots and Lighthouse, as in Phase 1. Gate 2 runs the same playtest → independent critic → fix loop at the end.
 
 | PR | What | Surface | Notes |

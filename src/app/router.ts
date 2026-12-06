@@ -17,7 +17,7 @@ import { GeoScope } from '../types';
 
 export type Start = 'new' | 'resume';
 export type Route =
-  | { name: 'home'; scope: GeoScope }
+  | { name: 'home'; scope: GeoScope; retired?: string }
   | { name: 'classic'; scope: GeoScope; start?: Start }
   | { name: 'daily'; scope: GeoScope; day: string; start?: Start }
   | { name: 'pinpoint'; scope: GeoScope; tier: Tier; region: string; start?: Start }
@@ -25,8 +25,6 @@ export type Route =
   | { name: 'review'; scope: GeoScope; start?: Start }
   | { name: 'silhouette'; scope: GeoScope; start?: Start }
   | { name: 'bigger'; scope: GeoScope; start?: Start }
-  | { name: 'hotcold'; scope: GeoScope; start?: Start }
-  | { name: 'sprint'; scope: GeoScope; region: string; start?: Start }
   | { name: 'characters'; scope: 'china'; start?: Start }
   | { name: 'passport'; scope: GeoScope };
 
@@ -73,14 +71,10 @@ export const parseHash = (hash: string): Route => {
     const start = parseStart(parts[1]);
     return start ? { name: 'characters', scope: 'china', start } : { name: 'characters', scope: 'china' };
   }
-  if (parts[0] === 'sprint' && isScope(parts[1])) {
-    const region = parts[2] && /^[a-z-]+$/.test(parts[2]) ? parts[2] : 'all';
-    const start = parseStart(parts[3]);
-    return start ? { name: 'sprint', scope: parts[1], region, start } : { name: 'sprint', scope: parts[1], region };
-  }
-  if (parts[0] === 'hotcold' && isScope(parts[1])) {
-    const start = parseStart(parts[2]);
-    return start ? { name: 'hotcold', scope: parts[1], start } : { name: 'hotcold', scope: parts[1] };
+  // Retired modes (WM, 5 Dec 2026): Hot & Cold was removed, Sprint is parked (tag sprint-parked).
+  // Their old links land on Home in the same scope, with a one-time note.
+  if (parts[0] === 'sprint' || parts[0] === 'hotcold') {
+    return { name: 'home', scope: isScope(parts[1]) ? parts[1] : 'world', retired: parts[0] === 'sprint' ? 'Find them all, fast' : 'Hot & Cold' };
   }
   if (parts[0] === 'bigger' && isScope(parts[1])) {
     const start = parseStart(parts[2]);
@@ -107,8 +101,6 @@ export const routeHash = (route: Route): string => {
   if (route.name === 'daily') return `#/daily/${route.scope}/${route.day}${startSuffix(route.start)}`;
   if (route.name === 'passport') return `#/passport/${route.scope}`;
   if (route.name === 'characters') return `#/characters${startSuffix(route.start)}`;
-  if (route.name === 'sprint') return `#/sprint/${route.scope}/${route.region}${startSuffix(route.start)}`;
-  if (route.name === 'hotcold') return `#/hotcold/${route.scope}${startSuffix(route.start)}`;
   if (route.name === 'bigger') return `#/bigger/${route.scope}${startSuffix(route.start)}`;
   if (route.name === 'silhouette') return `#/silhouette/${route.scope}${startSuffix(route.start)}`;
   if (route.name === 'review') return `#/review/${route.scope}${startSuffix(route.start)}`;

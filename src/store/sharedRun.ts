@@ -1,6 +1,6 @@
 // One run, shared by every tab that has it (Gate 2, R9-2).
 //
-// Silhouette, Hot & Cold, Bigger or Smaller and Characters keep their resume copy in sessionStorage, which
+// Silhouette, Bigger or Smaller and Characters keep their resume copy in sessionStorage, which
 // the browser copies into a duplicated tab. Reveal an answer in one copy, then score it in the other:
 // a free right answer. So every run has an id and a version, and each change is also published to
 // localStorage under that id. Before acting, a screen adopts any newer version of its run (another tab
