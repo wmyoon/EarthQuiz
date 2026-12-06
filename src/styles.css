@@ -2010,6 +2010,10 @@ details > summary {
 .spot-stage > .answer-dock .feedback p {
   margin: 0;
 }
+/* A Chinese name wraps as one unit, never between its characters (Gate 3, R6-2). */
+.choice-option .cjk {
+  white-space: nowrap;
+}
 .choice-mark {
   flex: none;
   width: 1.2em;

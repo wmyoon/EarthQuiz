@@ -65,7 +65,8 @@ export const useInRound = (inRound: boolean): void => {
       // Layouts that shrink for the keyboard key off this, not focus: a focused field with no keyboard
       // (a hardware keyboard, or focus set by the page) shouldn't cost the outline its space (Gate 3, R3-3).
       // The keyboard's height, whatever the visual viewport's pan (offsetTop) — iOS pans it while typing.
-      if (vv && window.innerHeight - vv.height > 80) root.dataset.keyboard = 'up';
+      // Pinch-zoom also shrinks the visual viewport: not a keyboard (Gate 3, R6-1).
+      if (vv && vv.scale <= 1.01 && window.innerHeight - vv.height > 80) root.dataset.keyboard = 'up';
       else delete root.dataset.keyboard;
     };
     update();
