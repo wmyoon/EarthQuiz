@@ -875,7 +875,7 @@ test.describe('phase 3c: play', () => {
     const chips = page.getByRole('group', { name: 'Region', exact: true });
     await chips.getByRole('button', { name: 'Europe', exact: true }).click();
     await expect(chips.getByRole('button', { name: 'Europe', exact: true })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('status').filter({ hasText: 'Europe: Pinpoint plays this region.' })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'Europe: Pinpoint and Spot it play this region.' })).toBeVisible();
     await page.getByRole('button', { name: /^Pinpoint\s*Find places in Europe/ }).click();
     await expect(page).toHaveURL(/#\/pinpoint\/world\/easy\/europe$/);
     await page.goBack();

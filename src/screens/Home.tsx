@@ -259,7 +259,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired }: HomeP
         <p className="hero-caption" role="status">
           {pickNote ||
             (chosen ? (
-              `${chosen.label}: Pinpoint plays this region.`
+              `${chosen.label}: Pinpoint and Spot it play this region.`
             ) : ring ? (
               <>
                 <span aria-hidden="true">◎</span> Yesterday’s map answer: {ring.label}
