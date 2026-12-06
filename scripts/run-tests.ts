@@ -22,7 +22,7 @@ import { awardXp, legacyXp, loadDailyProgress, loadDayStreak, loadStore, pending
 import { mergeForward, SavedRound } from '../src/store/round.ts';
 import { applyRoundToCards, buildReviewQuestions, dueItems, reviewCard, unitSrsWeight } from '../src/engine/srs.ts';
 import { loadCards, recordCards, recordReviewSession } from '../src/store/progress.ts';
-import { bearingDeg, evaluateSilhouetteGuess, findPlace, silhouetteScore } from '../src/engine/silhouette.ts';
+import { bearingDeg, evaluateSilhouetteGuess, findPlace, MAX_NEIGHBOUR_CLUES, neighbourOrder, revealedNeighbours, silhouetteScore } from '../src/engine/silhouette.ts';
 import { biggerPool, MIN_RATIO, metricValue, nextPair, winner } from '../src/engine/bigger.ts';
 import { applyRoundToPassport, earnsStamp, medalFor, regionStandings, sanitizePassport, stampedIds } from '../src/engine/passport.ts';
 import { duePlaceCount } from '../src/engine/srs.ts';
@@ -1321,6 +1321,51 @@ const tests: TestCase[] = [
         }
       }
       assertEqual(orthographicInvert(0, 0)(1.2, 0), null, 'off the disc');
+    },
+  },
+  {
+    name: 'Silhouette neighbour clues (3e′): land first, shortest border first; islands get the nearest; never context land; unnamed text',
+    run: () => {
+      const order = (scope: 'world' | 'china', id: string) => {
+        const reg = scope === 'world' ? realWorld : realChina;
+        const target = reg.units.find((u) => u.id === id)!;
+        const links = factsFile(scope).units.find((u) => u.id === id)!.neighbours;
+        return neighbourOrder(target, links, reg.units);
+      };
+      const fra = order('world', 'FRA');
+      assertEqual(fra.length, MAX_NEIGHBOUR_CLUES, 'five clues');
+      assert(fra.every((c) => c.relation === 'border'), 'France has 5+ land neighbours');
+      const fraLinks = factsFile('world').units.find((u) => u.id === 'FRA')!.neighbours.filter((n) => n.kind === 'land');
+      const km = (id: string) => fraLinks.find((n) => n.id === id)?.borderKm ?? 0;
+      for (let i = 1; i < fra.length; i += 1) assert(km(fra[i - 1].unit.id) <= km(fra[i].unit.id), 'shortest border first');
+      // An island: nearest places, none sharing a border.
+      const isl = order('world', 'ISL');
+      assert(isl.length === MAX_NEIGHBOUR_CLUES && isl.every((c) => c.relation === 'sea'), 'Iceland: nearest places');
+      assert(isl.some((c) => ['GBR', 'NOR', 'IRL', 'FRO', 'GRL'].includes(c.unit.id)), `Iceland near: ${isl.map((c) => c.unit.id).join(',')}`);
+      // Exhausted land neighbours are topped up with the nearest.
+      const prt = order('world', 'PRT');
+      assertEqual(prt[0].unit.id, 'ESP', 'Portugal: Spain first');
+      assert(prt.slice(1).every((c) => c.relation === 'sea'), 'then nearest');
+      // China: Hainan is an island; Hong Kong borders Guangdong.
+      assert(order('china', 'CN-HI').every((c) => c.relation === 'sea'), 'Hainan');
+      const hk = order('china', 'CN-HK');
+      assertEqual(hk[0].unit.id, 'CN-GD', 'Hong Kong: Guangdong');
+      // Never context land, never named in the text, never the target itself.
+      for (const scope of ['world', 'china'] as const) {
+        const reg = scope === 'world' ? realWorld : realChina;
+        for (const unit of reg.units) {
+          const clues = order(scope, unit.id);
+          const ids = new Set(reg.units.map((u) => u.id));
+          for (const c of clues) {
+            assert(ids.has(c.unit.id) && c.unit.id !== unit.id, `${unit.id}: bad clue ${c.unit.id}`);
+            assert(!c.text.includes(c.unit.name) && /^Neighbour \d: to the [a-z-]+, (about .+ the size|about the same size), (shares a border|nearby, no shared border)$/.test(c.text), `${unit.id}: ${c.text}`);
+          }
+          assertEqual(new Set(clues.map((c) => c.unit.id)).size, clues.length, `${unit.id}: no repeats`);
+        }
+      }
+      assertEqual(revealedNeighbours(fra, 0).length, 0, 'none before a wrong guess');
+      assertEqual(revealedNeighbours(fra, 2).length, 2, 'one per wrong guess');
+      assertEqual(revealedNeighbours(fra, 9).length, MAX_NEIGHBOUR_CLUES, 'capped');
     },
   },
 ];

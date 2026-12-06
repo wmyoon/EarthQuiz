@@ -61,3 +61,97 @@ export const findPlace = (text: string, units: GeoUnitRecord[]): GeoUnitRecord |
 };
 
 export const silhouetteScore = (guessesUsed: number, solved: boolean): number => scoreByGuesses(guessesUsed, solved);
+
+// --- Neighbour clues (Phase 3e′) ----------------------------------------------------------------------
+// Each wrong guess reveals one more place around the mystery shape, as an outline only: never named,
+// in the picture or in the page. Land neighbours come first, the shortest shared border first (the long
+// borders give most away, so they come last); an island, or a place whose land neighbours have all been
+// shown, gets the nearest places instead. Context land (disputed, or not in the quiz) is never revealed.
+
+export type NeighbourLink = { id: string; kind: string; borderKm?: number };
+
+export type NeighbourClue = {
+  unit: GeoUnitRecord;
+  /** Shares a land border, or is near across the sea (or by a bridge or tunnel). */
+  relation: 'border' | 'sea';
+  /** e.g. "Neighbour 2: to the north-east, about 3 times the size, shares a border". */
+  text: string;
+};
+
+/** Revealed after the first wrong guess, one more after each: five at most (six guesses). */
+export const MAX_NEIGHBOUR_CLUES = MAX_GUESSES - 1;
+
+const sizePhrase = (ratio: number): string => {
+  const round = (v: number): string => String(v < 10 ? Math.round(v) : Math.round(v / 10) * 10);
+  if (ratio >= 1.5) return `about ${round(ratio)} times the size`;
+  if (ratio <= 1 / 1.5) return `about 1/${round(1 / ratio)} the size`;
+  return 'about the same size';
+};
+
+/**
+ * The places to reveal around `target`, in order. `links` are the target's edges from the facts file;
+ * `units` are the quiz's places (anything else, context land included, can't be revealed).
+ */
+export const neighbourOrder = (target: GeoUnitRecord, links: NeighbourLink[], units: GeoUnitRecord[]): NeighbourClue[] => {
+  const byId = new Map(units.map((u) => [u.id, u]));
+  const land = links
+    .filter((l) => l.kind === 'land' && !l.id.startsWith('ctx:') && byId.has(l.id) && l.id !== target.id)
+    .sort((a, b) => (a.borderKm ?? 0) - (b.borderKm ?? 0) || a.id.localeCompare(b.id))
+    .map((l) => byId.get(l.id)!);
+  const taken = new Set([target.id, ...land.map((u) => u.id)]);
+  const nearest = nearestPlaces(
+    target,
+    units.filter((u) => !taken.has(u.id)),
+    Math.max(0, MAX_NEIGHBOUR_CLUES - land.length),
+  );
+  return [...land.slice(0, MAX_NEIGHBOUR_CLUES), ...nearest].map((unit, index) => {
+    const relation = index < land.length ? 'border' : 'sea';
+    const direction = COMPASS[Math.round(bearingDeg(target.labelPoint, unit.labelPoint) / 45) % 8];
+    const size = sizePhrase(unit.areaKm2.value / Math.max(1, target.areaKm2.value));
+    return {
+      unit,
+      relation,
+      text: `Neighbour ${index + 1}: to the ${direction}, ${size}, ${relation === 'border' ? 'shares a border' : 'nearby, no shared border'}`,
+    };
+  });
+};
+
+/** Up to `limit` vertices spread evenly over a shape's rings. */
+const sampleVertices = (unit: GeoUnitRecord, limit: number): Point[] => {
+  const g = unit.geometry;
+  const polygons = g.type === 'Polygon' ? [g.coordinates as number[][][]] : (g.coordinates as number[][][][]);
+  const all = polygons.flatMap((polygon) => polygon[0]);
+  const step = Math.max(1, Math.ceil(all.length / limit));
+  const out: Point[] = [];
+  for (let i = 0; i < all.length; i += step) out.push({ lng: all[i][0], lat: all[i][1] });
+  return out;
+};
+
+const gapKm = (a: Point[], b: Point[]): number => {
+  let best = Infinity;
+  for (const p of a) for (const q of b) best = Math.min(best, haversineDistanceKm(p, q));
+  return best;
+};
+
+/**
+ * The places closest to `target`, coast to coast (not centre to centre: Japan's nearest are Russia and
+ * the Koreas, not Guam). A coarse pass over every place, then a finer one over the closest few.
+ */
+const nearestPlaces = (target: GeoUnitRecord, candidates: GeoUnitRecord[], limit: number): GeoUnitRecord[] => {
+  if (limit <= 0) return [];
+  const coarseTarget = sampleVertices(target, 60);
+  const shortlist = candidates
+    .map((u) => ({ u, km: gapKm(coarseTarget, sampleVertices(u, 60)) }))
+    .sort((a, b) => a.km - b.km)
+    .slice(0, limit + 8);
+  const fineTarget = sampleVertices(target, 400);
+  return shortlist
+    .map(({ u }) => ({ u, km: gapKm(fineTarget, sampleVertices(u, 400)) }))
+    .sort((a, b) => a.km - b.km || a.u.id.localeCompare(b.u.id))
+    .slice(0, limit)
+    .map((x) => x.u);
+};
+
+/** The clues showing after `wrongGuesses` wrong guesses. */
+export const revealedNeighbours = (order: NeighbourClue[], wrongGuesses: number): NeighbourClue[] =>
+  order.slice(0, Math.max(0, Math.min(wrongGuesses, MAX_NEIGHBOUR_CLUES)));

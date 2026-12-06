@@ -5,7 +5,8 @@ import { Route } from '../app/router';
 import { OutlinePreview } from '../components/OutlinePreview';
 import { buildRoundQuestions } from '../engine/picker';
 import { BAND_GLYPH, ROUND_MAX, scoreBand } from '../engine/scoring';
-import { evaluateSilhouetteGuess, findPlace, GuessFeedback, MAX_GUESSES, silhouetteScore } from '../engine/silhouette';
+import { evaluateSilhouetteGuess, findPlace, GuessFeedback, MAX_GUESSES, neighbourOrder, revealedNeighbours, silhouetteScore } from '../engine/silhouette';
+import { FactsFile, loadFacts } from '../data/facts';
 import { unitSrsWeight } from '../engine/srs';
 import type { LevelInfo } from '../engine/levels';
 import { loadRegistry } from '../lib/registry';
@@ -64,11 +65,16 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   const nextRef = useRef<HTMLButtonElement | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
 
+  const [facts, setFacts] = useState<FactsFile | null>(null);
   useEffect(() => {
     let alive = true;
     loadRegistry(scope)
       .then((bundle) => alive && setRegistry(bundle))
       .catch(() => alive && setFailed(true));
+    // The neighbour clues need the border graph; without it the round still plays, with no clue outlines.
+    loadFacts(scope)
+      .then((file) => alive && setFacts(file))
+      .catch(() => undefined);
     return () => {
       alive = false;
     };
@@ -120,6 +126,14 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
     [item, target, byId, scope],
   );
   const solved = feedback.some((f) => f.correct);
+  // Phase 3e′: each wrong guess reveals one more place around the shape, as an unnamed outline.
+  const clueOrder = useMemo(() => {
+    if (!target || !registry || !facts) return [];
+    const links = facts.units.find((u) => u.id === target.id)?.neighbours ?? [];
+    return neighbourOrder(target, links, registry.units);
+  }, [target, registry, facts]);
+  const clues = revealedNeighbours(clueOrder, feedback.filter((f) => !f.correct).length);
+  const clueShapes = useMemo(() => clues.map((c) => c.unit.outlineGeometry ?? c.unit.geometry), [clues.length, clueOrder]); // eslint-disable-line react-hooks/exhaustive-deps
   const finishedItem = Boolean(item?.done);
   // The summary waits for "See results", so the last outline gets its reveal too (Gate 2, R5-3).
   const [showSummary, setShowSummary] = useState(false);
@@ -254,7 +268,8 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
             <p className="eyebrow">Silhouette · {scope === 'world' ? 'World' : 'China'}</p>
             <h2>Name the shape in six guesses</h2>
             <p>
-              Five mystery outlines. Each wrong guess tells you how far away it is, which way to go and how close you are (%).
+              Five mystery outlines. Each wrong guess tells you how far away it is, which way to go and how close you are (%), and
+              reveals the outline of one more place nearby (unnamed).
               {` ${formatNumber(ROUND_MAX)} for a first-guess solve, ${formatNumber(800)} less for each extra guess; not solved in six scores 0.`}
             </p>
             <div className="actions-row">
@@ -315,7 +330,18 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
               Outline {round.index + 1} of {round.items.length} · guess {Math.min(item.guesses.length + (finishedItem ? 0 : 1), MAX_GUESSES)} of {MAX_GUESSES}
             </p>
             <h2>Which {unitWord(scope)} is this?</h2>
-            <OutlinePreview geometry={target.outlineGeometry ?? target.geometry} label={`Outline of the mystery ${unitWord(scope)}`} />
+            <OutlinePreview
+              geometry={target.outlineGeometry ?? target.geometry}
+              around={clueShapes}
+              label={`Outline of the mystery ${unitWord(scope)}${clues.length ? `, filled, with ${clues.length} unnamed ${clues.length === 1 ? 'neighbour' : 'neighbours'} in outline` : ''}`}
+            />
+            {clues.length ? (
+              <ol className="neighbour-clues" aria-label="Neighbour clues">
+                {clues.map((c) => (
+                  <li key={c.text}>{c.text.replace(/^Neighbour \d+: /, '')}</li>
+                ))}
+              </ol>
+            ) : null}
 
             {/* Always mounted, so each clue (or the result) is announced as it changes. */}
             <p className="sr-only" role="status">
@@ -324,7 +350,10 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                 if (!last) return finishedItem ? `It was ${label(target)}.` : '';
                 if (last.correct) return `${label(last.unit)}: right. Solved in ${item.guesses.length} ${item.guesses.length === 1 ? 'guess' : 'guesses'}, ${formatNumber(itemScore(item))} points.`;
                 const clue = `${label(last.unit)}: ${formatNumber(Math.round(last.distanceKm))} km away, to the ${last.direction}, ${last.proximity}% proximity.`;
-                return finishedItem ? `${clue} It was ${label(target)}.` : `${clue} Guess ${item.guesses.length + 1} of ${MAX_GUESSES}.`;
+                const shown = clues[clues.length - 1];
+                return finishedItem
+                  ? `${clue} It was ${label(target)}.`
+                  : `${clue}${shown ? ` New clue. ${shown.text}.` : ''} Guess ${item.guesses.length + 1} of ${MAX_GUESSES}.`;
               })()}
             </p>
             {feedback.length ? (
