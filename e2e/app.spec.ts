@@ -267,6 +267,7 @@ test.describe('pinpoint', () => {
 
 test.describe('learn', () => {
   test('search, choose a place, follow a neighbour; screen-reader path via the list', async ({ page }, info) => {
+    test.setTimeout(180_000); // the 3D globe renders in software in headless Chromium: slow under parallel load
     await page.goto('/');
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Learn' }).click();
     await expect(page).toHaveURL(/#\/learn\/world$/);
@@ -320,7 +321,7 @@ test.describe('review', () => {
 
     await page.clock.setSystemTime(new Date('2026-12-03T09:00:00Z'));
     await page.goto('/');
-    await expect(page.getByRole('heading', { name: /places? to review/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Review\s*\d+ places? due/ })).toBeVisible();
     await page.screenshot({ path: `${REVIEW_SHOTS}/${info.project.name}-home-review.png`, fullPage: true });
     await page.getByRole('button', { name: /^Review/ }).click();
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
@@ -947,4 +948,37 @@ test.describe('phase 3d: round frame', () => {
       await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
     });
   }
+});
+
+test.describe('phase 3e: other modes in the round frame', () => {
+  test('Silhouette on a small phone: one-line bar, guess chips, and the guess box on screen', async ({ page }, info) => {
+    test.skip(info.project.name !== 'phone', 'phone layout');
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.goto('/#/silhouette/world');
+    await page.getByRole('button', { name: /^(Play|Start a new round)$/ }).click();
+    await expect(page.locator('.round-bar')).toBeVisible();
+    expect((await page.locator('.round-bar').boundingBox())?.height ?? 99).toBeLessThanOrEqual(48);
+    const input = page.getByLabel('Your guess');
+    await input.fill('Iceland');
+    await input.press('Enter');
+    await expect(page.locator('.guess-chip').first()).toBeVisible();
+    // The table stays for screen readers.
+    await expect(page.getByRole('table', { name: 'Your guesses so far' })).toHaveCount(1);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const button = page.getByRole('button', { name: /^(Guess|Next outline →)$/ });
+    const box = await button.boundingBox();
+    expect(box && box.y + box.height).toBeLessThanOrEqual(667);
+    await expectNoAxeViolations(page, 'silhouette phone round');
+  });
+
+  test('Learn on a phone: the A–Z list is folded until asked for', async ({ page }, info) => {
+    test.skip(info.project.name !== 'phone', 'phone layout');
+    await page.goto('/#/learn/world');
+    await expect(page.getByRole('button', { name: /Browse all \d+, A–Z/ })).toBeVisible();
+    await expect(page.locator('.place-option').first()).toBeHidden();
+    expect(await page.evaluate(() => document.documentElement.scrollHeight / window.innerHeight)).toBeLessThan(1.5);
+    await page.getByRole('button', { name: /Browse all/ }).click();
+    await expect(page.getByRole('button', { name: 'Hide the A–Z list' })).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator('.place-option').first()).toBeVisible();
+  });
 });
