@@ -717,7 +717,7 @@ input[type='text']:focus, select:focus {
   font-variant-numeric: tabular-nums;
 }
 
-.stats-table td:nth-child(2) span {
+.stats-table td span {
   display: block;
   margin-top: 0.2rem;
   color: var(--ink-soft);
@@ -730,6 +730,8 @@ input[type='text']:focus, select:focus {
   text-align: left;
   white-space: normal;
 }
+/* Two columns fit a phone without sideways scrolling. */
+.stats-table.capitals-table { min-width: 0; }
 
 /* LISTS */
 .result-list, .dimension-list {
@@ -1142,7 +1144,8 @@ input[type='text']:focus, select:focus {
   .hero-actions { flex-direction: row !important; flex-wrap: nowrap; align-items: center; }
   .icon-button { flex: 1 1 0; width: auto; min-width: 0; }
   .stats-card-head { flex-direction: column; }
-  .stats-table { min-width: 540px; }
+  .stats-table { min-width: 0; }
+  .stats-table th, .stats-table td { padding: 0.5rem 0.4rem; }
   .map-unit-label { font-size: 9px; }
 }
 

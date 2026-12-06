@@ -16,22 +16,10 @@ import { readSavedRound } from '../store/round';
 import { GeoScope } from '../types';
 import { HeroGlobe, HeroRing } from './HeroGlobe';
 
-const SCOPES: Array<{ scope: GeoScope; label: string; local?: string }> = [
-  { scope: 'world', label: 'World' },
-  { scope: 'china', label: 'China', local: '中国' },
-];
-
 const CENTRE: Record<GeoScope, [number, number]> = { world: [15, 22], china: [104, 33] };
 
 const QUESTION_COUNT: Record<GeoScope, number> = { world: 5, china: 6 };
 
-const Logo = () => (
-  <svg className="logo" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-    <circle cx="16" cy="16" r="14" className="logo-ocean" />
-    <circle cx="16" cy="16" r="8" className="logo-ring" />
-    <circle cx="16" cy="16" r="2.5" className="logo-dot" />
-  </svg>
-);
 
 type HomeProps = { scope: GeoScope; onNavigate: (route: Route) => void; focusOnMount?: boolean; retired?: string };
 
@@ -125,9 +113,8 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired }: HomeP
   return (
     <main className="app-shell home">
       <header className="home-top">
-        <h1 className="wordmark" ref={headingRef} tabIndex={-1}>
-          <Logo />
-          Geofusion
+        <h1 className="page-title" ref={headingRef} tabIndex={-1}>
+          Play <span className="meta">· {scope === 'world' ? 'World' : 'China'}</span>
         </h1>
         {streak > 0 ? (
           <p
@@ -151,25 +138,6 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired }: HomeP
         </p>
       ) : null}
 
-      <div className="scope-switch" role="group" aria-label="What to play">
-        {SCOPES.map((item) => (
-          <button
-            key={item.scope}
-            type="button"
-            className={item.scope === scope ? 'scope-option active' : 'scope-option'}
-            aria-pressed={item.scope === scope}
-            onClick={() => onNavigate({ name: 'home', scope: item.scope })}
-          >
-            {item.label}
-            {item.local ? (
-              <span lang="zh-Hans" className="cjk">
-                {' '}
-                {item.local}
-              </span>
-            ) : null}
-          </button>
-        ))}
-      </div>
 
       <HeroGlobe centre={CENTRE[scope]} ring={ring} />
       {/* Always rendered (space reserved), so the caption arriving with the facts file never shifts the page. */}
@@ -291,7 +259,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired }: HomeP
                 Play Classic
               </button>
               {scope === 'china' ? (
-                <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'learn', scope })}>
+                <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'learn', scope, view: 'tables' })}>
                   Study the provinces
                 </button>
               ) : null}

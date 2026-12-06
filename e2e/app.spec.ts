@@ -66,7 +66,8 @@ test.describe('home', () => {
       if (host && host !== 'localhost:4173') foreign.add(host);
     });
     await page.goto('/');
-    await expect(page.getByRole('heading', { name: 'Geofusion' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Geofusion, Play' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Play/ })).toBeVisible();
     await expect(page.locator('.daily-card')).toBeVisible();
     await page.waitForTimeout(1500);
     await expectNoAxeViolations(page, 'home');
@@ -793,11 +794,57 @@ test.describe('gate 1 fixes', () => {
   });
 
   test('F10: the Home link on every mode screen is a 44 px target', async ({ page }) => {
-    for (const hash of ['#/classic/world', '#/pinpoint/world/easy/all', '#/learn/world']) {
+    for (const hash of ['#/classic/world', '#/pinpoint/world/easy/all']) {
       await page.goto(`/${hash}`);
       const box = await page.locator('a.home-link').first().boundingBox();
       expect(box?.height ?? 0, hash).toBeGreaterThanOrEqual(44);
     }
+    // Phase 3b: the site bar's links and scope buttons are 44 px targets too.
+    await page.goto('/#/learn/world');
+    for (const target of await page.locator('.site-bar a, .site-bar .scope-option').all()) {
+      const box = await target.boundingBox();
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+    }
+  });
+});
+
+test.describe('phase 3b: site bar', () => {
+  test('Play | Learn mark the current section, and the scope switch keeps it', async ({ page }) => {
+    await page.goto('/#/learn/world/FRA');
+    const main = page.getByRole('navigation', { name: 'Main' });
+    await expect(main.getByRole('link', { name: 'Learn' })).toHaveAttribute('aria-current', 'page');
+    await expect(main.getByRole('link', { name: 'Play' })).not.toHaveAttribute('aria-current', 'page');
+    await page.getByRole('button', { name: /China/ }).click();
+    await expect(page).toHaveURL(/#\/learn\/china$/);
+    await page.getByRole('navigation', { name: 'Learn' }).getByRole('link', { name: 'Tables' }).click();
+    await expect(page).toHaveURL(/#\/learn\/china\/tables$/);
+    await expect(page.getByRole('heading', { name: 'China study tables' })).toBeVisible();
+    await expect(page.getByRole('cell', { name: /Guangzhou/ })).toBeVisible();
+    await expectNoAxeViolations(page, 'study tables');
+    await page.getByRole('button', { name: /Area and population/ }).click();
+    await expect(page.getByRole('columnheader', { name: 'Population' })).toBeVisible();
+    await page.getByRole('navigation', { name: 'Learn' }).getByRole('link', { name: 'Passport' }).click();
+    await expect(page.getByRole('heading', { name: 'China Passport' })).toBeVisible();
+    await expect(main.getByRole('link', { name: 'Learn' })).toHaveAttribute('aria-current', 'page');
+    await page.getByRole('button', { name: /World/ }).click();
+    await expect(page).toHaveURL(/#\/passport\/world$/);
+    await main.getByRole('link', { name: 'Play' }).click();
+    await expect(page).toHaveURL(/#\/$/);
+  });
+
+  test('the site bar steps aside during a round and comes back after it', async ({ page }) => {
+    await page.goto('/#/classic/world');
+    await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
+    await page.goto('/#/classic/world/play');
+    await expect(questionHeading(page)).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Main' })).toBeHidden();
+    await expect(page.locator('a.home-link').first()).toBeVisible();
+  });
+
+  test('the World study tables fit a phone without sideways scrolling', async ({ page }) => {
+    await page.goto('/#/learn/world/tables');
+    await expect(page.getByRole('cell', { name: 'Kabul' })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   });
 });
 

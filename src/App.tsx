@@ -1,7 +1,7 @@
-import { ChangeEvent, FormEvent, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { OutlinePreview } from './components/OutlinePreview';
-import { WorldMapPicker } from './components/WorldMapPicker';
 import { chooseSurface, preloadGlobe } from './surfaces/capability';
+import { useInRound } from './ui/AppShell';
 import { LocationSurface } from './surfaces/LocationSurface';
 import { describePosition } from './surfaces/describe';
 import { mulberry32 } from './lib/random';
@@ -64,36 +64,7 @@ type RoundSummary = {
   isNewBest: boolean;
 };
 
-type ChinaSortMetric = 'area' | 'population';
-type ChinaPanel = 'none' | 'map' | 'capitals' | 'stats';
 type QuizPhase = 'intro' | 'quiz' | 'summary';
-
-type ChinaProvinceRow = {
-  rank: number;
-  id: string;
-  name: string;
-  nameLocal?: string;
-  areaKm2: number;
-  population: number;
-};
-
-type ChinaCapitalRow = {
-  id: string;
-  name: string;
-  nameLocal?: string;
-  capitalPrimary: string;
-  capitalAliases: string[];
-};
-
-type TopActionButtonProps = {
-  label: string;
-  caption: string;
-  icon: ReactNode;
-  active: boolean;
-  onClick: () => void;
-  disabled?: boolean;
-};
-
 
 /** A saved Classic/Pinpoint/Review round that can still be resumed here (not scored or dropped elsewhere). */
 const resumable = (round: SavedRound | null): SavedRound | null => {
@@ -105,38 +76,6 @@ const runEndedMessage = (runId: string): string =>
   runGone(runId)
     ? 'That round can’t be continued here: too many games have been played since, in this or another tab. Start a new one.'
     : 'That round was finished in another tab, and its score counted there.';
-
-const TopActionButton = ({ label, caption, icon, active, onClick, disabled = false }: TopActionButtonProps) => (
-  <button
-    type="button"
-    className={active ? 'icon-button active' : 'icon-button'}
-    onClick={onClick}
-    disabled={disabled}
-    aria-pressed={active}
-    title={label}
-  >
-    {icon}
-    <span className="icon-button-label">{caption}</span>
-  </button>
-);
-
-const MapPanelIcon = () => (
-  <svg viewBox="0 0 24 24" aria-hidden="true">
-    <path d="M8 5 3 7v12l5-2 8 2 5-2V5l-5 2-8-2zm0 0v12m8-10v12" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>
-);
-
-const CapitalsPanelIcon = () => (
-  <svg viewBox="0 0 24 24" aria-hidden="true">
-    <path d="M3 20h18M6 20v-6h12v6M5 14l7-5 7 5M12 9V4m-2 0h4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>
-);
-
-const StatsPanelIcon = () => (
-  <svg viewBox="0 0 24 24" aria-hidden="true">
-    <path d="M4 5h16M4 11h16M4 17h16M4 5v14M10 5v14M16 5v14M20 5v14" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>
-);
 
 const ROUND_LENGTH_LABEL: Record<GeoScope, string> = { world: 'country', china: 'province' };
 const MIN_ATTEMPTS_FOR_STRONGEST = 3;
@@ -186,9 +125,6 @@ const answerPlaceholder = (dimension: QuizDimension): string => {
   }
   return 'Start typing…';
 };
-
-const chinaMapLabel = (unit: GeoUnitRecord): string =>
-  unit.nameLocal ? `${shortChineseName(unit.nameLocal)} ${shortEnglishName(unit.name)}` : shortEnglishName(unit.name);
 
 const scrollBehavior = (): ScrollBehavior =>
   window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
@@ -293,8 +229,6 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const [inputError, setInputError] = useState('');
 
   const [summary, setSummary] = useState<RoundSummary | null>(null);
-  const [activeChinaPanel, setActiveChinaPanel] = useState<ChinaPanel>('none');
-  const [chinaSortMetric, setChinaSortMetric] = useState<ChinaSortMetric>('area');
 
   const answerInputRef = useRef<HTMLInputElement | null>(null);
   // Time of the last submit: a double click / double tap / held Enter must not skip the feedback.
@@ -352,61 +286,13 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   }, [registries, selectedScope, ensureRegistry]);
 
   const activeRegistry = registries[selectedScope] ?? null;
-  const chinaRegistry = registries.china ?? null;
   const progress = progressByScope[selectedScope];
   const inRound = phase === 'quiz';
+  useInRound(inRound);
 
   const questionOrder = useMemo<QuizDimension[]>(
     () => questionOrderForScope(selectedScope, activeRegistry?.units ?? []),
     [activeRegistry, selectedScope],
-  );
-
-  const chinaProvinceRows = useMemo<ChinaProvinceRow[]>(() => {
-    if (!chinaRegistry) {
-      return [];
-    }
-
-    const rows = chinaRegistry.units.map((unit) => ({
-      id: unit.id,
-      name: unit.name,
-      nameLocal: unit.nameLocal,
-      areaKm2: unit.areaKm2.value,
-      population: unit.population.value,
-    }));
-
-    rows.sort((left, right) =>
-      chinaSortMetric === 'area'
-        ? right.areaKm2 - left.areaKm2 || right.population - left.population
-        : right.population - left.population || right.areaKm2 - left.areaKm2,
-    );
-
-    return rows.map((row, index) => ({ rank: index + 1, ...row }));
-  }, [chinaRegistry, chinaSortMetric]);
-
-  const chinaAreaRefs = useMemo(
-    () => (chinaRegistry ? [...new Set(chinaRegistry.units.map((unit) => unit.areaKm2.refDate))].sort().join(', ') : ''),
-    [chinaRegistry],
-  );
-
-  const chinaPopulationRefs = useMemo(
-    () => (chinaRegistry ? [...new Set(chinaRegistry.units.map((unit) => unit.population.refDate))].sort().join(', ') : ''),
-    [chinaRegistry],
-  );
-
-  const chinaCapitalRows = useMemo<ChinaCapitalRow[]>(
-    () =>
-      chinaRegistry
-        ? [...chinaRegistry.units]
-            .sort((left, right) => left.name.localeCompare(right.name))
-            .map((unit) => ({
-              id: unit.id,
-              name: unit.name,
-              nameLocal: unit.nameLocal,
-              capitalPrimary: unit.capitalPrimary,
-              capitalAliases: unit.capitalAliases,
-            }))
-        : [],
-    [chinaRegistry],
   );
 
   const resetQuestionState = (): void => {
@@ -456,7 +342,6 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     setResults([]);
     setSummary(null);
     resetQuestionState();
-    setActiveChinaPanel('none');
     setPhase('quiz');
   };
 
@@ -1062,10 +947,6 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const liveRoundResults = submittedResult ? [...results, submittedResult] : results;
   const liveRoundScore = liveRoundResults.length > 0 ? averageScore(liveRoundResults) : null;
 
-  const isChinaScope = selectedScope === 'china';
-  const showChinaMap = isChinaScope && !inRound && activeChinaPanel === 'map';
-  const showChinaCapitalTable = isChinaScope && !inRound && activeChinaPanel === 'capitals';
-  const showChinaProvinceTable = isChinaScope && !inRound && activeChinaPanel === 'stats';
   const dailyShareText = (): string =>
     dailyRecord
       ? shareText({
@@ -1130,7 +1011,6 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     });
   };
 
-  const togglePanel = (panel: ChinaPanel): void => setActiveChinaPanel((current) => (current === panel ? 'none' : panel));
 
   const chineseNameDisplay =
     currentDimension === 'chineseName' && activeUnit?.nameLocal ? shortChineseName(activeUnit.nameLocal) : '';
@@ -1179,31 +1059,6 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
               {tabNotice}
             </p>
           ) : null}
-
-          {phase === 'intro' ? (
-            <div className="mode-grid" role="group" aria-label="Choose what to play">
-              {(['world', 'china'] as GeoScope[]).map((scope) => (
-                <button
-                  key={scope}
-                  type="button"
-                  className={selectedScope === scope ? 'mode-button active' : 'mode-button'}
-                  aria-pressed={selectedScope === scope}
-                  onClick={() => switchScope(scope)}
-                >
-                  {scopeLabel(scope)}
-                </button>
-              ))}
-            </div>
-          ) : null}
-
-          {isChinaScope && phase === 'intro' && mode === 'classic' ? (
-            <div className="actions-row hero-actions" role="group" aria-label="Study China provinces">
-              <span className="study-label">Study:</span>
-              <TopActionButton label="Province map" caption="Map" icon={<MapPanelIcon />} active={showChinaMap} onClick={() => togglePanel('map')} disabled={!chinaRegistry} />
-              <TopActionButton label="Province capitals" caption="Capitals" icon={<CapitalsPanelIcon />} active={showChinaCapitalTable} onClick={() => togglePanel('capitals')} disabled={!chinaRegistry} />
-              <TopActionButton label="Area and population table" caption="Stats" icon={<StatsPanelIcon />} active={showChinaProvinceTable} onClick={() => togglePanel('stats')} disabled={!chinaRegistry} />
-            </div>
-          ) : null}
         </div>
 
         {phase !== 'intro' ? (
@@ -1236,151 +1091,6 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
           </dl>
         )}
       </header>
-      {showChinaMap && chinaRegistry ? (
-        <section className="card stats-card" aria-label="China map">
-          <div className="stats-card-head">
-            <div>
-              <p className="eyebrow">China Provinces</p>
-              <h2>China Province Map</h2>
-            </div>
-            <button
-              type="button"
-              className="button secondary"
-              onClick={() => setActiveChinaPanel('none')}
-            >
-              Close
-            </button>
-          </div>
-          <WorldMapPicker
-            units={chinaRegistry.units}
-            projection="china"
-            selectedPoint={null}
-            onSelect={() => {
-              // Read-only map panel.
-            }}
-            ariaLabel="China province boundaries map"
-            interactive={false}
-            helpText="Zoom in to read the names: pinch, Ctrl+scroll or +/−; drag to pan."
-            showUnitLabels
-            unitLabelAccessor={chinaMapLabel}
-          />
-        </section>
-      ) : null}
-
-      {showChinaCapitalTable && chinaRegistry ? (
-        <section className="card stats-card" aria-label="China province capitals">
-          <div className="stats-card-head">
-            <div>
-              <p className="eyebrow">China Provinces</p>
-              <h2>Province Capitals</h2>
-            </div>
-            <button
-              type="button"
-              className="button secondary"
-              onClick={() => setActiveChinaPanel('none')}
-            >
-              Close
-            </button>
-          </div>
-
-          {/* Focusable, so the scrolling table can be scrolled by keyboard in every browser (Gate 2, R12-4). */}
-          <div className="stats-table-wrap" tabIndex={0} role="region" aria-label="Capitals table">
-            <table className="stats-table capitals-table">
-              <thead>
-                <tr>
-                  <th scope="col">Province / Division</th>
-                  <th scope="col">Capital</th>
-                </tr>
-              </thead>
-              <tbody>
-                {chinaCapitalRows.map((row) => (
-                  <tr key={row.id}>
-                    <td>
-                      <strong>{row.name}</strong>
-                      {row.nameLocal ? <span>{row.nameLocal}</span> : null}
-                    </td>
-                    <td>
-                      <strong>{row.capitalPrimary}</strong>
-                      {row.capitalAliases.length > 0 ? <span>{row.capitalAliases.join(', ')}</span> : null}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      ) : null}
-
-      {showChinaProvinceTable && chinaRegistry ? (
-        <section className="card stats-card" aria-label="China province rankings">
-          <div className="stats-card-head">
-            <div>
-              <p className="eyebrow">China Provinces</p>
-              <h2>Area and Population Table</h2>
-              <p>
-                Sorted descending by{' '}
-                <strong>{chinaSortMetric === 'area' ? 'area size' : 'population'}</strong>.
-              </p>
-            </div>
-            <button
-              type="button"
-              className="button secondary"
-              onClick={() => setActiveChinaPanel('none')}
-            >
-              Close
-            </button>
-          </div>
-
-          <div className="stats-sort-row" role="radiogroup" aria-label="China table sort metric">
-            <button
-              type="button"
-              className={chinaSortMetric === 'area' ? 'mode-button active' : 'mode-button'}
-              onClick={() => setChinaSortMetric('area')}
-            >
-              Area Desc
-            </button>
-            <button
-              type="button"
-              className={chinaSortMetric === 'population' ? 'mode-button active' : 'mode-button'}
-              onClick={() => setChinaSortMetric('population')}
-            >
-              Population Desc
-            </button>
-          </div>
-
-          <div className="stats-table-wrap" tabIndex={0} role="region" aria-label="Stats table">
-            <table className="stats-table">
-              <thead>
-                <tr>
-                  <th scope="col">Rank</th>
-                  <th scope="col">Province / Division</th>
-                  <th scope="col">Area (km²)</th>
-                  <th scope="col">Population</th>
-                </tr>
-              </thead>
-              <tbody>
-                {chinaProvinceRows.map((row) => (
-                  <tr key={row.id}>
-                    <td>{row.rank}</td>
-                    <td>
-                      <strong>{row.name}</strong>
-                      {row.nameLocal ? <span>{row.nameLocal}</span> : null}
-                    </td>
-                    <td>{formatNumber(row.areaKm2)}</td>
-                    <td>{formatNumber(row.population)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          <p className="map-help">
-            Area reference dates: {chinaAreaRefs || 'n/a'} · Population reference dates: {chinaPopulationRefs || 'n/a'}
-          </p>
-        </section>
-      ) : null}
-
-
       <section className="layout-grid">
         <article className="card quiz-card" ref={quizCardRef}>
           {phase === 'intro' && isDaily ? (

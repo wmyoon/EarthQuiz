@@ -6,7 +6,7 @@
 //   #/classic/world/play  (start a round at once)   #/classic/world/resume  (resume the saved one)
 //   #/daily/world/2026-12-01[/play|/resume]           #/daily/world  (today, UTC)
 //   #/pinpoint/world/easy/all[/play|/resume]          #/pinpoint/world  (Easy, whole scope)
-//   #/learn/world[/FRA]                               #/learn/china/CN-GD
+//   #/learn/world[/FRA]                               #/learn/china/CN-GD    #/learn/world/tables
 //   #/review/world[/play]                             #/review/china
 //   #/characters[/play|/resume]                        (China only)
 //   #/passport/world                                  #/passport/china
@@ -21,7 +21,7 @@ export type Route =
   | { name: 'classic'; scope: GeoScope; start?: Start }
   | { name: 'daily'; scope: GeoScope; day: string; start?: Start }
   | { name: 'pinpoint'; scope: GeoScope; tier: Tier; region: string; start?: Start }
-  | { name: 'learn'; scope: GeoScope; place?: string }
+  | { name: 'learn'; scope: GeoScope; place?: string; view?: 'tables' }
   | { name: 'review'; scope: GeoScope; start?: Start }
   | { name: 'silhouette'; scope: GeoScope; start?: Start }
   | { name: 'bigger'; scope: GeoScope; start?: Start }
@@ -89,6 +89,8 @@ export const parseHash = (hash: string): Route => {
     return start ? { name: 'review', scope: parts[1], start } : { name: 'review', scope: parts[1] };
   }
   if (parts[0] === 'learn' && isScope(parts[1])) {
+    // Learn › Tables (Phase 3b). Lower case, so it can't clash with a place code.
+    if (parts[2] === 'tables') return { name: 'learn', scope: parts[1], view: 'tables' };
     const place = parts[2] && /^[A-Z]{3}$|^CN-[A-Z]{2}$/.test(parts[2]) ? parts[2] : undefined;
     return place ? { name: 'learn', scope: parts[1], place } : { name: 'learn', scope: parts[1] };
   }
@@ -104,7 +106,7 @@ export const routeHash = (route: Route): string => {
   if (route.name === 'bigger') return `#/bigger/${route.scope}${startSuffix(route.start)}`;
   if (route.name === 'silhouette') return `#/silhouette/${route.scope}${startSuffix(route.start)}`;
   if (route.name === 'review') return `#/review/${route.scope}${startSuffix(route.start)}`;
-  if (route.name === 'learn') return `#/learn/${route.scope}${route.place ? `/${route.place}` : ''}`;
+  if (route.name === 'learn') return `#/learn/${route.scope}${route.view ? `/${route.view}` : route.place ? `/${route.place}` : ''}`;
   if (route.name === 'pinpoint') return `#/pinpoint/${route.scope}/${route.tier}/${route.region}${startSuffix(route.start)}`;
   return route.scope === 'world' ? '#/' : `#/${route.scope}`;
 };
