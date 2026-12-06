@@ -10,6 +10,7 @@
 //   #/review/world[/play]                             #/review/china
 //   #/characters[/play|/resume]                        (China only)
 //   #/passport/world                                  #/passport/china
+//   #/choice/world/all[/play]                          Spot it (#/choice/world/europe: one region)
 import { useEffect, useState } from 'react';
 import { DAILY_EPOCH, utcDay } from '../engine/daily';
 import { isTier, Tier } from '../engine/pinpoint';
@@ -26,7 +27,8 @@ export type Route =
   | { name: 'silhouette'; scope: GeoScope; start?: Start }
   | { name: 'bigger'; scope: GeoScope; start?: Start }
   | { name: 'characters'; scope: 'china'; start?: Start }
-  | { name: 'passport'; scope: GeoScope };
+  | { name: 'passport'; scope: GeoScope }
+  | { name: 'choice'; scope: GeoScope; region: string; start?: Start };
 
 const parseStart = (value: string | undefined): Start | undefined =>
   value === 'play' ? 'new' : value === 'resume' ? 'resume' : undefined;
@@ -67,6 +69,11 @@ export const parseHash = (hash: string): Route => {
     return start ? { name: 'pinpoint', scope: parts[1], tier, region, start } : { name: 'pinpoint', scope: parts[1], tier, region };
   }
   if (parts[0] === 'passport' && isScope(parts[1])) return { name: 'passport', scope: parts[1] };
+  if (parts[0] === 'choice' && isScope(parts[1])) {
+    const region = parts[2] && /^[a-z-]+$/.test(parts[2]) && parts[2] !== 'play' ? parts[2] : 'all';
+    const start = parseStart(parts[2] === 'play' ? parts[2] : parts[3]);
+    return start ? { name: 'choice', scope: parts[1], region, start } : { name: 'choice', scope: parts[1], region };
+  }
   if (parts[0] === 'characters') {
     const start = parseStart(parts[1]);
     return start ? { name: 'characters', scope: 'china', start } : { name: 'characters', scope: 'china' };
@@ -102,6 +109,7 @@ export const routeHash = (route: Route): string => {
   if (route.name === 'classic') return `#/classic/${route.scope}${startSuffix(route.start)}`;
   if (route.name === 'daily') return `#/daily/${route.scope}/${route.day}${startSuffix(route.start)}`;
   if (route.name === 'passport') return `#/passport/${route.scope}`;
+  if (route.name === 'choice') return `#/choice/${route.scope}/${route.region}${startSuffix(route.start)}`;
   if (route.name === 'characters') return `#/characters${startSuffix(route.start)}`;
   if (route.name === 'bigger') return `#/bigger/${route.scope}${startSuffix(route.start)}`;
   if (route.name === 'silhouette') return `#/silhouette/${route.scope}${startSuffix(route.start)}`;

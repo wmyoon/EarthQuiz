@@ -59,7 +59,9 @@ export const applyRoundToPassport = (
   const newStamps: string[] = [];
   questions.forEach((q, i) => {
     const result = results[i];
-    if (!result) return;
+    // Recognition (a pick from four) is weaker evidence than recall: it earns no stamp and no medal, so
+    // a lucky guess can't stamp a place.
+    if (!result || result.recognition) return;
     const key = placeKey(scope, q.unit.id);
     const old = next[key] ?? { strong: {}, recent: [] };
     const record: PlaceRecord = {

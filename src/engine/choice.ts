@@ -1,0 +1,98 @@
+// Spot it (Phase 3g, WM #10): a map highlights one place; pick its name from four. 10 questions (World)
+// or 8 (China), 5,000 for the right name, 0 otherwise.
+//
+// Fairness by construction (PHASE3-PLAN decision 11, simulated in the unit tests): nothing visible
+// before the pick may point to the answer more often than 1 in 4.
+// - World: four places of similar size from one region (a window of 8 in size order, at a random offset
+//   around a random place), then the answer is drawn from among the four.
+// - China: the four are built first (a place and its three nearest places), then the answer is drawn
+//   from among them, so "the most central of the four" is the answer only by chance.
+// - So any rule that looks only at the four (biggest, middle-sized, most central, longest name, odd one
+//   out, position) is right 1 time in 4. No place appears twice in a round, as answer or option.
+//
+// Recognition is weaker evidence than recall: results carry `recognition`, so a right pick schedules a
+// place as Good at most and never counts towards a Passport stamp (srs.ts, passport.ts).
+import { haversineDistanceKm } from '../lib/geo';
+import { mulberry32 } from '../lib/random';
+import { GeoScope, GeoUnitRecord } from '../types';
+import { ALL_REGIONS, inTier, regionOf } from './pinpoint';
+
+export const CHOICE_SIZE: Record<GeoScope, number> = { world: 10, china: 8 };
+export const CHOICE_POINTS = 5000;
+const WINDOW = 8;
+
+export type ChoiceQuestion = { unitId: string; options: string[] };
+
+/** World: no micro-states (they'd be a dot on the map); China: every division. */
+export const choicePool = (scope: GeoScope, units: GeoUnitRecord[]): GeoUnitRecord[] =>
+  scope === 'world' ? units.filter((u) => inTier(u, scope, 'medium')) : units;
+
+const shuffle = <T,>(items: T[], rng: () => number): T[] => {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i -= 1) {
+    const k = Math.floor(rng() * (i + 1));
+    [out[i], out[k]] = [out[k], out[i]];
+  }
+  return out;
+};
+
+const worldRound = (pool: GeoUnitRecord[], rng: () => number, region: string, size: number): ChoiceQuestion[] => {
+  const used = new Set<string>();
+  const questions: ChoiceQuestion[] = [];
+  const targets = shuffle(region === ALL_REGIONS ? pool : pool.filter((u) => regionOf(u, 'world') === region), rng);
+  for (const target of targets) {
+    if (questions.length >= size) break;
+    if (used.has(target.id)) continue;
+    const home = regionOf(target, 'world');
+    const list = pool
+      .filter((u) => regionOf(u, 'world') === home && (u.id === target.id || !used.has(u.id)))
+      .sort((a, b) => b.areaKm2.value - a.areaKm2.value || a.id.localeCompare(b.id));
+    if (list.length < 4) continue;
+    const w = Math.min(WINDOW, list.length);
+    const at = list.findIndex((u) => u.id === target.id);
+    const lo = Math.max(0, at - w + 1);
+    const hi = Math.min(at, list.length - w);
+    const offset = lo + Math.floor(rng() * (hi - lo + 1));
+    const others = shuffle(
+      list.slice(offset, offset + w).filter((u) => u.id !== target.id),
+      rng,
+    ).slice(0, 3);
+    const four = [target, ...others];
+    for (const u of four) used.add(u.id);
+    // The answer is drawn from the four only now, so no feature of the four (biggest, middle, longest
+    // name…) can point to it: a window clamped at the end of the size list would otherwise favour the
+    // extremes (27% for "the biggest" in simulation).
+    const answer = four[Math.floor(rng() * 4)];
+    questions.push({ unitId: answer.id, options: shuffle(four, rng).map((u) => u.id) });
+  }
+  return questions;
+};
+
+const chinaRound = (pool: GeoUnitRecord[], rng: () => number, region: string, size: number): ChoiceQuestion[] => {
+  const used = new Set<string>();
+  const questions: ChoiceQuestion[] = [];
+  const seeds = shuffle(region === ALL_REGIONS ? pool : pool.filter((u) => regionOf(u, 'china') === region), rng);
+  for (const seed of seeds) {
+    if (questions.length >= size) break;
+    if (used.has(seed.id)) continue;
+    const near = pool
+      .filter((u) => u.id !== seed.id && !used.has(u.id))
+      .map((u) => ({ u, km: haversineDistanceKm(seed.labelPoint, u.labelPoint) }))
+      .sort((a, b) => a.km - b.km || a.u.id.localeCompare(b.u.id))
+      .slice(0, 3)
+      .map((x) => x.u);
+    if (near.length < 3) continue;
+    const four = [seed, ...near];
+    for (const u of four) used.add(u.id);
+    const answer = four[Math.floor(rng() * 4)];
+    questions.push({ unitId: answer.id, options: shuffle(four, rng).map((u) => u.id) });
+  }
+  return questions;
+};
+
+/** One round. `region` is the Play screen's region chip (a smaller region may give a shorter round). */
+export const buildChoiceRound = (scope: GeoScope, units: GeoUnitRecord[], seed: number, region: string = ALL_REGIONS): ChoiceQuestion[] => {
+  const rng = mulberry32(seed);
+  const pool = choicePool(scope, units);
+  return scope === 'world' ? worldRound(pool, rng, region, CHOICE_SIZE.world) : chinaRound(pool, rng, region, CHOICE_SIZE.china);
+};
