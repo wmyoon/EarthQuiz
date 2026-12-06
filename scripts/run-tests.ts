@@ -23,7 +23,7 @@ import { mergeForward, SavedRound } from '../src/store/round.ts';
 import { applyRoundToCards, buildReviewQuestions, dueItems, reviewCard, unitSrsWeight } from '../src/engine/srs.ts';
 import { loadCards, recordCards, recordReviewSession } from '../src/store/progress.ts';
 import { bearingDeg, evaluateSilhouetteGuess, findPlace, MAX_NEIGHBOUR_CLUES, neighbourOrder, revealedNeighbours, silhouetteScore } from '../src/engine/silhouette.ts';
-import { biggerPool, MIN_RATIO, metricValue, nextPair, winner } from '../src/engine/bigger.ts';
+import { askFor, biggerPool, Carry, firstPair, MAX_STAY, MIN_RATIO, metricValue, nextInChain, nextPair, Pair, winner } from '../src/engine/bigger.ts';
 import { applyRoundToPassport, earnsStamp, medalFor, regionStandings, sanitizePassport, stampedIds } from '../src/engine/passport.ts';
 import { duePlaceCount } from '../src/engine/srs.ts';
 import { parseHash } from '../src/app/router.ts';
@@ -1366,6 +1366,57 @@ const tests: TestCase[] = [
       assertEqual(revealedNeighbours(fra, 0).length, 0, 'none before a wrong guess');
       assertEqual(revealedNeighbours(fra, 2).length, 2, 'one per wrong guess');
       assertEqual(revealedNeighbours(fra, 9).length, MAX_NEIGHBOUR_CLUES, 'capped');
+    },
+  },
+  {
+    name: 'Bigger or Smaller E3 (3f): alternating question, stay cap, ratio band; knowledge-free strategies stay at 50%',
+    run: () => {
+      for (const reg of [realWorld, realChina]) {
+        const pool = biggerPool(reg.scope, reg.units);
+        const hits: Record<string, [number, number]> = { carried: [0, 0], newcomer: [0, 0], left: [0, 0], shorterName: [0, 0], asked: [0, 0] };
+        const tally = (key: string, right: boolean) => {
+          hits[key][0] += right ? 1 : 0;
+          hits[key][1] += 1;
+        };
+        let pairs = 0;
+        let wide = 0;
+        for (let run = 0; run < 240; run += 1) {
+          let pair: Pair = firstPair(pool, 7 + run * 7919);
+          let carry: Carry = null;
+          const used = new Set([pair.a.id, pair.b.id]);
+          for (let chain = 0; chain < 25; chain += 1) {
+            assertEqual(pair.ask, askFor(chain), 'the question alternates');
+            const va = metricValue(pair.a, pair.metric);
+            const vb = metricValue(pair.b, pair.metric);
+            const ratio = Math.max(va, vb) / Math.min(va, vb);
+            assert(ratio >= MIN_RATIO, `near-tie ${pair.a.id}/${pair.b.id}`);
+            if (ratio >= 5) wide += 1;
+            pairs += 1;
+            const answer = winner(pair).id;
+            if (carry) {
+              assert(carry.stay <= MAX_STAY, 'stay cap');
+              tally('carried', answer === carry.id);
+              tally('newcomer', answer !== carry.id);
+            }
+            tally('left', answer === pair.a.id);
+            const [la, lb] = [shortEnglishName(pair.a.name).length, shortEnglishName(pair.b.name).length];
+            if (la !== lb) tally('shorterName', answer === (la < lb ? pair.a.id : pair.b.id));
+            // "Pick the bigger-sounding one when asked for more": the first-listed when asked "more".
+            tally('asked', answer === (pair.ask === 'more' ? pair.a.id : pair.b.id));
+            const step = nextInChain(pool, 11 + run * 104729 + chain * 31, pair, carry, chain + 1, used);
+            pair = step.pair;
+            carry = step.carry;
+            used.add(pair.a.id).add(pair.b.id);
+          }
+        }
+        for (const [key, [hit, n]] of Object.entries(hits)) {
+          const rate = hit / n;
+          assert(n > 1000, `${reg.scope} ${key}: sample ${n}`);
+          assert(Math.abs(rate - 0.5) < 0.03, `${reg.scope} ${key}: ${(rate * 100).toFixed(1)}% over ${n}`);
+        }
+        const wideShare = wide / pairs;
+        assert(wideShare < (reg.scope === 'world' ? 0.02 : 0.08), `${reg.scope}: ${(wideShare * 100).toFixed(1)}% of pairs 5× or more apart`);
+      }
     },
   },
 ];

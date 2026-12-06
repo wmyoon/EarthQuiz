@@ -5,7 +5,7 @@
 // big countries tend to have more irregular outlines (Gate 2, R7-3, R8-3).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Route } from '../app/router';
-import { isRight, metricValue, nextPair, Pair, PAIR_POINTS, biggerPool, winner } from '../engine/bigger';
+import { askFor, Carry, firstPair, isRight, metricValue, nextInChain, Pair, PAIR_POINTS, biggerPool, winner } from '../engine/bigger';
 import type { LevelInfo } from '../engine/levels';
 import { geometryToFittedPath, outlineSpan } from '../lib/geo';
 import { loadRegistry } from '../lib/registry';
@@ -30,6 +30,9 @@ type Saved = Versioned & {
   metric: 'population' | 'area';
   used: string[];
   choice?: string | null;
+  /** The place carried over from the last pair, and how many pairs in a row it has now been on. */
+  carriedId?: string;
+  stay?: number;
 };
 
 const readSaved = (scope: GeoScope): Saved | null => {
@@ -51,7 +54,20 @@ const writeSaved = (saved: Saved | null): void => {
   }
 };
 
-const QUESTION: Record<'population' | 'area', string> = { population: 'Which has more people?', area: 'Which is larger?' };
+// Phase 3f: a separate best-chain record, since the rules changed (the old one stays in storage).
+const BEST_KEY = (scope: GeoScope): string => `bigger2:${scope}`;
+
+const question = (pair: Pair): string =>
+  pair.metric === 'population'
+    ? pair.ask === 'less'
+      ? 'Which has fewer people?'
+      : 'Which has more people?'
+    : pair.ask === 'less'
+      ? 'Which is smaller?'
+      : 'Which is larger?';
+/** Why the right answer is right: "has more people", "is smaller"… */
+const because = (pair: Pair): string =>
+  pair.metric === 'population' ? (pair.ask === 'less' ? 'has fewer people' : 'has more people') : pair.ask === 'less' ? 'is smaller' : 'is larger';
 
 type Props = { scope: GeoScope; autoStart?: 'new' | 'resume'; onNavigate: (route: Route) => void };
 
@@ -63,9 +79,10 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
   const [used, setUsed] = useState<string[]>([]);
   const [choice, setChoice] = useState<string | null>(null);
   const [over, setOver] = useState(false);
+  const [carry, setCarry] = useState<Carry>(null);
   useInRound(Boolean(pair) && !over);
   const [xp, setXp] = useState<{ gained: number; before: LevelInfo; after: LevelInfo } | null>(null);
-  const [best, setBest] = useState<{ best: number | null; isNew: boolean }>(() => ({ best: loadBest(`bigger:${scope}`), isNew: false }));
+  const [best, setBest] = useState<{ best: number | null; isNew: boolean }>(() => ({ best: loadBest(BEST_KEY(scope)), isNew: false }));
   const [seed] = useState(() => Date.now() % 2_147_483_647);
   const step = useRef(0);
   const firstRef = useRef<HTMLButtonElement | null>(null);
@@ -88,11 +105,12 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
   const byId = useMemo(() => new Map((registry?.units ?? []).map((u) => [u.id, u])), [registry]);
   const name = (unit: GeoUnitRecord): string => shortEnglishName(unit.name);
 
-  const showPair = (next: Pair, chainNow: number, usedNow: string[], fresh = false): void => {
+  const showPair = (next: Pair, chainNow: number, usedNow: string[], fresh = false, carried: Carry = null): void => {
     setPair(next);
     setChoice(null);
+    setCarry(carried);
     shownAt.current = performance.now();
-    const change = { scope, chain: chainNow, aId: next.a.id, bId: next.b.id, metric: next.metric, used: usedNow, choice: null };
+    const change = { scope, chain: chainNow, aId: next.a.id, bId: next.b.id, metric: next.metric, used: usedNow, choice: null, carriedId: carried?.id, stay: carried?.stay };
     if (fresh || !run.current) {
       run.current = { runId: newRunId(), v: 0, ...change };
       publishRun(run.current);
@@ -107,9 +125,10 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
     const a = byId.get(saved.aId);
     const b = byId.get(saved.bId);
     if (!a || !b) return false;
-    const shown: Pair = { a, b, metric: saved.metric };
+    const shown: Pair = { a, b, metric: saved.metric, ask: askFor(saved.chain) };
     run.current = saved;
     setPair(shown);
+    setCarry(saved.carriedId ? { id: saved.carriedId, stay: saved.stay ?? 1 } : null);
     setUsed(saved.used);
     setOver(false);
     setChoice(saved.choice ?? null);
@@ -141,7 +160,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
     setChain(0);
     setOver(false);
     setXp(null);
-    const first = nextPair(pool, seed + step.current * 7919);
+    const first = firstPair(pool, seed + step.current * 7919);
     const usedNow = [first.a.id, first.b.id];
     setUsed(usedNow);
     showPair(first, 0, usedNow, true);
@@ -183,7 +202,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
       // Chain over: record XP (1,000 a right answer → 10 XP) and the best chain.
       writeSaved(null);
       setXp(awardXp(chain * PAIR_POINTS));
-      const result = recordBest(`bigger:${scope}`, chain);
+      const result = recordBest(BEST_KEY(scope), chain);
       setBest({ best: result.isNew ? chain : result.previous, isNew: result.isNew && result.previous !== null && chain > 0 });
     }
   };
@@ -196,12 +215,13 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
       return;
     }
     step.current += 1;
-    const carried = winner(pair);
-    const following = nextPair(pool, seed + step.current * 7919, carried, new Set(used));
+    // The place you picked stays on, for at most three pairs in a row; then a fresh pair, without it.
+    const picked = winner(pair);
+    const { pair: following, carry: carried } = nextInChain(pool, seed + step.current * 7919, pair, carry, chain, new Set(used));
     // Usually one newcomer; two when the pair started afresh (R6-1).
-    const usedNow = [...used, ...[following.a.id, following.b.id].filter((id) => id !== carried.id && !used.includes(id))];
+    const usedNow = [...used, ...[following.a.id, following.b.id].filter((id) => id !== picked.id && !used.includes(id))];
     setUsed(usedNow);
-    showPair(following, chain, usedNow);
+    showPair(following, chain, usedNow, false, carried);
   };
 
   // Keyboard: 1 / ← picks the left place, 2 / → the right; Enter goes on.
@@ -251,9 +271,9 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
             <p className="eyebrow">Bigger or Smaller · {scope === 'world' ? 'World' : 'China'}</p>
             <h2>How long a chain can you build?</h2>
             <p>
-              Two places, one question: which has more people, or which is larger? Each right answer is worth{' '}
-              {formatNumber(PAIR_POINTS)} and the winner usually stays on for the next pair. One wrong answer ends the chain. Near-ties
-              (within 5%) are never asked. Keys: 1 or ← for the left place, 2 or → for the right.
+              Two places, one question, and it alternates: more or fewer people, larger or smaller. Each right answer is worth{' '}
+              {formatNumber(PAIR_POINTS)}, and the place you picked stays on for the next pair (three pairs at most). One wrong answer
+              ends the chain. Pairs get closer as the chain grows; near-ties (within 20%) are never asked. Keys: 1 or ← for the left place, 2 or → for the right.
             </p>
             {best.best !== null ? <p className="meta">Your best chain: {best.best}</p> : null}
             <div className="actions-row">
@@ -290,16 +310,16 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
         ) : (
           <>
             <p className="eyebrow">Pair {chain + 1}</p>
-            <h2>{QUESTION[pair.metric]}</h2>
+            <h2>{question(pair)}</h2>
             {/* Always mounted, so the result is announced reliably when it appears. */}
             <p className="sr-only" role="status">
               {choice
                 ? isRight(pair, choice)
                   ? `Right: chain of ${chain}. ${name(pair.a)} ${format(pair.a, pair.metric)}, ${name(pair.b)} ${format(pair.b, pair.metric)}.`
-                  : `Not this time: ${name(winner(pair))} is ${pair.metric === 'population' ? 'more populous' : 'larger'}. ${name(pair.a)} ${format(pair.a, pair.metric)}, ${name(pair.b)} ${format(pair.b, pair.metric)}.`
+                  : `Not this time: ${name(winner(pair))} ${because(pair)}. ${name(pair.a)} ${format(pair.a, pair.metric)}, ${name(pair.b)} ${format(pair.b, pair.metric)}.`
                 : ''}
             </p>
-            <div className="pair" role="group" aria-label={QUESTION[pair.metric]}>
+            <div className="pair" role="group" aria-label={question(pair)}>
               {[pair.a, pair.b].map((unit, index) => {
                 const right = choice ? winner(pair).id === unit.id : false;
                 const picked = choice === unit.id;
@@ -333,7 +353,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
                     </span>
                     {choice ? (
                       <span className="pair-value">
-                        {format(unit, pair.metric)} {right ? <span aria-label={pair.metric === 'population' ? 'the more populous' : 'the larger'}>▲</span> : null}
+                        {format(unit, pair.metric)} {right ? <span aria-label="the right answer">✓</span> : null}
                       </span>
                     ) : null}
                   </button>
@@ -343,7 +363,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
             {choice ? (
               <section className={`feedback ${isRight(pair, choice) ? 'great' : 'miss'}`}>
                 <p>
-                  <strong>{isRight(pair, choice) ? `Right: chain of ${chain}.` : `Not this time: ${name(winner(pair))} is ${pair.metric === 'population' ? 'more populous' : 'larger'}.`}</strong>{' '}
+                  <strong>{isRight(pair, choice) ? `Right: chain of ${chain}.` : `Not this time: ${name(winner(pair))} ${because(pair)}.`}</strong>{' '}
                   Their outlines, at true relative scale.
                 </p>
                 <button type="button" className="button primary" ref={nextRef} onClick={next}>

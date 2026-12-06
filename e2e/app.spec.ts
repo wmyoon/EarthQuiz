@@ -1009,3 +1009,28 @@ test.describe('phase 3e′: Silhouette neighbour clues', () => {
     await expectNoAxeViolations(page, 'silhouette clues');
   });
 });
+
+test.describe('phase 3f: Bigger or Smaller E3', () => {
+  test('after a right answer the question flips to fewer / smaller, and the picked place stays on', async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.goto('/#/bigger/world/play');
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      await expect(page.getByRole('heading', { name: /^Which (has more people|is larger)\?$/ })).toBeVisible();
+      const first = (await page.locator('.pair-name').first().innerText()).trim();
+      await page.waitForTimeout(450);
+      await page.keyboard.press('1');
+      await expect(page.locator('.pair-value')).toHaveCount(2);
+      const right = (await page.locator('.feedback.great').count()) > 0;
+      await page.waitForTimeout(500);
+      await page.keyboard.press('Enter');
+      if (right) {
+        await expect(page.getByRole('heading', { name: /^Which (has fewer people|is smaller)\?$/ })).toBeVisible();
+        await expect(page.locator('.pair-name').filter({ hasText: first })).toHaveCount(1);
+        await expect(page.locator('.round-bar')).toContainText('Chain 1');
+        return;
+      }
+      await page.getByRole('button', { name: 'Play again' }).click();
+    }
+    throw new Error('no right answer in 12 tries');
+  });
+});
