@@ -94,6 +94,8 @@ Already one screen: Bigger or Smaller and Characters (both slightly over at 360�
       - China builds the four first (a place plus 3 of its nearest neighbours), then picks the answer among them.
       - Every knowledge-free strategy (position, repeats, name length, biggest, middle-sized, most central, odd one out) stays at 25 ±1%.
       - The obvious designs leaked badly: up to 43% for "most central" and 36% for "middle-sized".
+    - **XP (changed in Gate 3; WM confirmed −½ on 6 Dec 2026):** a running balance per scope on the device, +1 for a right pick and −½ for a wrong one, settled at each pick. XP is paid only when the balance passes its best, and the balance never sinks more than 50 below its best. Guessing earns about nothing; see `GATE3-REPORT.md`.
+    - **China plays all of China** (its regions are too small for fair fours); a World region plays only its own places.
     - **Recognition is weaker evidence than recall.** A right pick counts as Good at most in Review, never Easy, and never earns a Passport stamp, so a lucky guess can't stamp a place.
     - A capital-city version was tested too. World is fair only with a letter guard (Mexico City and Tunis give themselves away), and China can't be made fair. It's left for later.
 

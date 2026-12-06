@@ -87,7 +87,7 @@ Two of round 6's P2s were fixed afterwards: pinch-zoom no longer switches Silhou
 
 These change Phase 3 as planned:
 
-1. **Spot it XP uses a running balance**, with wrong picks at −½ rather than a neutral −⅓. At −⅓, guessing still drifts upward slowly through lucky streaks; −½ makes it drift down. Real learners lose little (70% right earns 41 instead of 45 XP per round of 3). This can go back to −⅓ if you'd rather keep it exactly neutral.
+1. **Spot it XP uses a running balance**, with wrong picks at −½ rather than a neutral −⅓. At −⅓, guessing still drifts upward slowly through lucky streaks; −½ makes it drift down. Real learners lose little (70% right earns 41 instead of 45 XP per round of 3). **WM kept −½ (6 Dec 2026).**
 2. **Spot it China always plays all of China.** China's regions are too small for fair fours, and the intro says so.
 3. **Spot it's map text gives no region**, only position and size.
 4. **Map data (R1-12, not changed):** the Botswana–Zambia land border (the Kazungula quadripoint) has no edge in the neighbour graph, so Silhouette treats them as not bordering. That is a data question for you.
