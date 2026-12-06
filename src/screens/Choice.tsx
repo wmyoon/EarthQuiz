@@ -1,0 +1,281 @@
+// Spot it (Phase 3g, WM #10): a map highlights one place; pick its name from four. See engine/choice.ts
+// for how the four are chosen fairly. 5,000 for the right name, 0 otherwise; a pick is recognition, so
+// it schedules Review gently and earns no Passport stamp.
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Route } from '../app/router';
+import { SpotMap } from '../components/SpotMap';
+import { buildChoiceRound, CHOICE_POINTS, ChoiceQuestion } from '../engine/choice';
+import type { LevelInfo } from '../engine/levels';
+import { ALL_REGIONS, regionLabel, regionOf } from '../engine/pinpoint';
+import { BAND_GLYPH, scoreBand } from '../engine/scoring';
+import { loadRegistry } from '../lib/registry';
+import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
+import { recordScoredRound } from '../store/progress';
+import { GeoRegistryBundle, GeoScope, GeoUnitRecord, QuestionResult } from '../types';
+import { useInRound } from '../ui/AppShell';
+import { LevelProgress } from '../ui/LevelProgress';
+import { RoundBar } from '../ui/RoundBar';
+
+type Props = { scope: GeoScope; region: string; autoStart?: 'new' | 'resume'; onNavigate: (route: Route) => void };
+
+const KEYS = ['1', '2', '3', '4'];
+
+export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
+  const [registry, setRegistry] = useState<GeoRegistryBundle | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [round, setRound] = useState<ChoiceQuestion[] | null>(null);
+  const [index, setIndex] = useState(0);
+  const [picks, setPicks] = useState<string[]>([]);
+  const [done, setDone] = useState(false);
+  const [xp, setXp] = useState<{ gained: number; before: LevelInfo; after: LevelInfo } | null>(null);
+  const [seed] = useState(() => Date.now() % 2_147_483_647);
+  const rounds = useRef(0);
+  const shownAt = useRef(0);
+  const firstRef = useRef<HTMLButtonElement | null>(null);
+  const nextRef = useRef<HTMLButtonElement | null>(null);
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
+  useInRound(Boolean(round) && !done);
+
+  useEffect(() => {
+    let alive = true;
+    loadRegistry(scope)
+      .then((bundle) => alive && setRegistry(bundle))
+      .catch(() => alive && setFailed(true));
+    return () => {
+      alive = false;
+    };
+  }, [scope]);
+
+  const byId = useMemo(() => new Map((registry?.units ?? []).map((u) => [u.id, u])), [registry]);
+  const context = useMemo(() => (registry?.contextLand ?? []).map((c) => c.geometry), [registry]);
+  const name = (unit: GeoUnitRecord): string => shortEnglishName(unit.name);
+  const regionText = region === ALL_REGIONS ? (scope === 'world' ? 'the whole world' : 'all of China') : regionLabel(region, scope);
+
+  const start = (): void => {
+    if (!registry) return;
+    rounds.current += 1;
+    const built = buildChoiceRound(scope, registry.units, seed + rounds.current * 7919, region);
+    // A region too small for a round plays the whole scope instead.
+    setRound(built.length >= 3 ? built : buildChoiceRound(scope, registry.units, seed + rounds.current * 7919));
+    setIndex(0);
+    setPicks([]);
+    setDone(false);
+    setXp(null);
+    shownAt.current = performance.now();
+  };
+
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (!registry || autoStarted.current || !autoStart) return;
+    autoStarted.current = true;
+    start();
+    window.history.replaceState(null, '', `#/choice/${scope}/${region}`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [registry, autoStart]);
+
+  const question = round?.[index] ?? null;
+  const target = question ? byId.get(question.unitId) ?? null : null;
+  const picked = round ? picks[index] ?? null : null;
+  const score = round ? picks.reduce((sum, id, i) => sum + (id === round[i]?.unitId ? CHOICE_POINTS : 0), 0) : 0;
+
+  useEffect(() => {
+    if (done) headingRef.current?.focus();
+    else if (picked) nextRef.current?.focus();
+    else firstRef.current?.focus({ preventScroll: true });
+  }, [index, picked, done]);
+
+  const pick = (id: string): void => {
+    if (!round || picked || performance.now() - shownAt.current < 350) return; // double-tap guard
+    setPicks((list) => {
+      const next = [...list];
+      next[index] = id;
+      return next;
+    });
+  };
+
+  const finish = (): void => {
+    if (!round || !registry) return;
+    const questions = round.map((q) => ({ dimension: 'location' as const, unit: { id: q.unitId } }));
+    const results: QuestionResult[] = round.map((q, i) => {
+      const right = picks[i] === q.unitId;
+      const answer = byId.get(q.unitId);
+      const guess = byId.get(picks[i] ?? '');
+      return {
+        dimension: 'location',
+        rawScore: right ? CHOICE_POINTS : 0,
+        finalScore: right ? CHOICE_POINTS : 0,
+        hintUsed: false,
+        isCorrect: right,
+        guessLabel: guess ? name(guess) : '—',
+        answerLabel: answer ? name(answer) : q.unitId,
+        feedback: right ? 'Right' : 'Not this one',
+        recognition: true,
+      };
+    });
+    const recorded = recordScoredRound(scope, questions, results);
+    setXp(recorded);
+    setDone(true);
+  };
+
+  const next = (): void => {
+    if (!round || !picked) return;
+    if (index >= round.length - 1) {
+      finish();
+      return;
+    }
+    setIndex(index + 1);
+    shownAt.current = performance.now();
+  };
+
+  // Keys 1–4 pick an option.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if (!question || picked || done || event.altKey || event.ctrlKey || event.metaKey) return;
+      const at = KEYS.indexOf(event.key);
+      if (at >= 0 && question.options[at]) pick(question.options[at]);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  const total = round ? round.length * CHOICE_POINTS : 0;
+
+  return (
+    <main className={round ? 'app-shell in-round' : 'app-shell'}>
+      {round ? (
+        <RoundBar scope={scope} title="Spot it">
+          <span>{done ? 'Done' : `${index + 1}/${round.length}`}</span>
+          <span className="round-score" aria-label={`Score ${formatNumber(score)} of ${formatNumber(total)}`}>
+            {formatNumber(score)}
+          </span>
+        </RoundBar>
+      ) : (
+        <h1 className="page-title">Spot it · {scope === 'world' ? 'World' : 'China'}</h1>
+      )}
+
+      <section className="card quiz-card spot">
+        {failed ? (
+          <p role="alert">Couldn’t load the maps. Check the connection and reload.</p>
+        ) : !registry ? (
+          <p aria-live="polite">Loading…</p>
+        ) : !round ? (
+          <>
+            <p className="eyebrow">Spot it · {regionText}</p>
+            <h2>Which place is filled in?</h2>
+            <p>
+              A map fills in one {scope === 'world' ? 'country or territory' : 'province-level division'}; pick its name from four.{' '}
+              {scope === 'world' ? 10 : 8} questions, {formatNumber(CHOICE_POINTS)} for each right name. The four are always alike (similar
+              size, same part of the map), so it takes knowing the map, not guessing the odd one out. Keys: 1 to 4.
+            </p>
+            <p className="meta">Picking from four helps you learn; it doesn’t earn Passport stamps (those need a name or a pin).</p>
+            <div className="actions-row">
+              <button type="button" className="button primary" onClick={start}>
+                Play
+              </button>
+            </div>
+          </>
+        ) : done ? (
+          <>
+            <p className="eyebrow">Spot it complete · {regionText}</p>
+            <h2 ref={headingRef} tabIndex={-1}>
+              {formatNumber(score)} / {formatNumber(total)}
+            </h2>
+            {xp ? <LevelProgress info={xp.after} gained={xp.gained} levelledUp={xp.after.level > xp.before.level} /> : null}
+            <ol className="result-list">
+              {round.map((q, i) => {
+                const answer = byId.get(q.unitId);
+                const guess = byId.get(picks[i] ?? '');
+                const right = picks[i] === q.unitId;
+                const band = scoreBand(right ? CHOICE_POINTS : 0);
+                return (
+                  <li key={q.unitId}>
+                    <div className="result-main">
+                      <span className="result-title">{answer ? name(answer) : q.unitId}</span>
+                      <span className="result-answers">{right ? '✓ Right' : `You picked ${guess ? name(guess) : '—'}`}</span>
+                    </div>
+                    <span className={`score-chip ${band}`}>
+                      <span aria-hidden="true">{BAND_GLYPH[band]} </span>
+                      {formatNumber(right ? CHOICE_POINTS : 0)}
+                    </span>
+                  </li>
+                );
+              })}
+            </ol>
+            <div className="actions-row">
+              <button type="button" className="button primary" onClick={start}>
+                Play again
+              </button>
+              <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'learn', scope, place: round[0]?.unitId })}>
+                Study these in Learn
+              </button>
+              <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'home', scope })}>
+                Play
+              </button>
+            </div>
+          </>
+        ) : question && target ? (
+          <>
+            <h2 className="spot-question">Which {scope === 'world' ? 'place' : 'division'} is filled in?</h2>
+            <SpotMap
+              scope={scope}
+              target={target}
+              units={registry.units}
+              context={context}
+              regionName={regionLabel(regionOf(target, scope), scope)}
+            />
+            {/* Always mounted, so the result is announced when it appears. */}
+            <p className="sr-only" role="status">
+              {picked ? (picked === target.id ? `Right: ${name(target)}.` : `Not this one: it was ${name(target)}.`) : ''}
+            </p>
+            <div className="choice-options" role="group" aria-label="Four names: pick one">
+              {question.options.map((id, i) => {
+                const unit = byId.get(id);
+                if (!unit) return null;
+                const state = picked ? (id === target.id ? ' right' : id === picked ? ' wrong' : '') : '';
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    ref={i === 0 ? firstRef : undefined}
+                    className={`choice-option${state}`}
+                    onClick={() => pick(id)}
+                    aria-disabled={Boolean(picked)}
+                    aria-keyshortcuts={KEYS[i]}
+                  >
+                    <span className="choice-key" aria-hidden="true">
+                      {KEYS[i]}
+                    </span>
+                    <span>
+                      {name(unit)}
+                      {unit.nameLocal ? (
+                        <span lang="zh-Hans" className="cjk">
+                          {' '}
+                          {shortChineseName(unit.nameLocal)}
+                        </span>
+                      ) : null}
+                    </span>
+                    {picked && id === target.id ? <span aria-label="the right answer"> ✓</span> : null}
+                    {picked && id === picked && id !== target.id ? <span aria-label="your pick"> ✕</span> : null}
+                  </button>
+                );
+              })}
+            </div>
+            {picked ? (
+              <div className="answer-dock">
+                <section className={`feedback ${picked === target.id ? 'great' : 'miss'}`}>
+                  <p>
+                    <strong>{picked === target.id ? `Right: ${name(target)}.` : `It was ${name(target)}.`}</strong>{' '}
+                    {formatNumber(picked === target.id ? CHOICE_POINTS : 0)} points.
+                  </p>
+                  <button type="button" className="button primary" ref={nextRef} onClick={next}>
+                    {index >= round.length - 1 ? 'See results' : 'Next →'}
+                  </button>
+                </section>
+              </div>
+            ) : null}
+          </>
+        ) : null}
+      </section>
+    </main>
+  );
+};

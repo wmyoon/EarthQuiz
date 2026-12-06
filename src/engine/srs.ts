@@ -53,7 +53,9 @@ const GRADE: Record<SrsRating, Grade> = { again: Rating.Again, hard: Rating.Hard
 /** Schedules a card after an answer. `knewIt` is the question's isCorrect (exact name, pin within 1% of D…). */
 export const reviewCard = (stored: StoredCard | undefined, result: QuestionResult, now = new Date()): StoredCard => {
   const card = stored ? toCard(stored) : createEmptyCard(now);
-  const rating = srsRating(result.rawScore, result.hintUsed, result.isCorrect);
+  const recalled = srsRating(result.rawScore, result.hintUsed, result.isCorrect);
+  // A right pick from four options is recognition, not recall: Good at most, never Easy.
+  const rating = result.recognition && recalled === 'easy' ? 'good' : recalled;
   return fromCard(scheduler.next(card, now, GRADE[rating]).card);
 };
 

@@ -1968,3 +1968,69 @@ details > summary {
     font-size: var(--text-xs);
   }
 }
+
+/* Spot it (Phase 3g) */
+.spot-map {
+  margin: 0;
+  border: var(--line-w) solid var(--color-line);
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+}
+.spot-map svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 46vh;
+}
+.spot-target {
+  fill: var(--color-target);
+  stroke: var(--color-land-line);
+  stroke-width: 0.8;
+}
+.spot-ring {
+  fill: none;
+  stroke: var(--color-target);
+  stroke-width: 3;
+}
+.spot-question {
+  margin: 0;
+}
+.choice-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.choice-option {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--tap-min);
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  font: inherit;
+  font-weight: var(--weight-strong);
+  color: var(--color-ink);
+  background: var(--color-surface);
+  border: var(--line-w) solid var(--color-line);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.choice-option:hover:not([aria-disabled='true']) {
+  border-color: var(--color-ink);
+}
+.choice-option.right {
+  border: 2px solid var(--color-band-great);
+}
+.choice-option.wrong {
+  border: 2px solid var(--color-band-miss-ink);
+}
+.choice-key {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.5em;
+  height: 1.5em;
+  border: var(--line-w) solid var(--color-line);
+  border-radius: 4px;
+  font-size: var(--text-xs);
+  color: var(--color-ink-soft);
+}

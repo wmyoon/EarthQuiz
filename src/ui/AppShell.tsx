@@ -36,6 +36,8 @@ export const inScope = (route: Route, scope: GeoScope): Route => {
       return { name: 'daily', scope, day: route.day };
     case 'pinpoint':
       return { name: 'pinpoint', scope, tier: route.tier, region: 'all' };
+    case 'choice':
+      return { name: 'choice', scope, region: 'all' };
     case 'characters':
       return scope === 'china' ? route : { name: 'home', scope };
     default:

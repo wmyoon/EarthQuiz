@@ -1,3 +1,4 @@
+import type { QuestionResult } from '../src/types.ts';
 import { sampleChinaRegistry } from '../src/data/sample-china-registry.ts';
 import { sampleWorldRegistry } from '../src/data/sample-world-registry.ts';
 import fs from 'node:fs';
@@ -26,7 +27,8 @@ import { bearingDeg, evaluateSilhouetteGuess, findPlace, MAX_NEIGHBOUR_CLUES, ne
 import { askFor, biggerPool, Carry, firstPair, MAX_STAY, MIN_RATIO, metricValue, nextInChain, nextPair, Pair, winner } from '../src/engine/bigger.ts';
 import { applyRoundToPassport, earnsStamp, medalFor, regionStandings, sanitizePassport, stampedIds } from '../src/engine/passport.ts';
 import { duePlaceCount } from '../src/engine/srs.ts';
-import { parseHash } from '../src/app/router.ts';
+import { parseHash, routeHash } from '../src/app/router.ts';
+import { buildChoiceRound, CHOICE_SIZE } from '../src/engine/choice.ts';
 import { orthographic, orthographicInvert } from '../src/lib/projection.ts';
 import { buildCharacterRound, characterScore } from '../src/engine/characters.ts';
 import { CHINA_ABBREVIATIONS } from '../src/data/china-abbreviations.ts';
@@ -1417,6 +1419,65 @@ const tests: TestCase[] = [
         const wideShare = wide / pairs;
         assert(wideShare < (reg.scope === 'world' ? 0.02 : 0.08), `${reg.scope}: ${(wideShare * 100).toFixed(1)}% of pairs 5× or more apart`);
       }
+    },
+  },
+  {
+    name: 'Spot it (3g): fair fours (every knowledge-free rule at 25 ±2%), no repeats, uniform position; recognition never stamps',
+    run: () => {
+      for (const reg of [realWorld, realChina]) {
+        const byId = new Map(reg.units.map((u) => [u.id, u]));
+        const hits: Record<string, number> = {};
+        let n = 0;
+        const hit = (key: string, ok: boolean) => {
+          hits[key] = (hits[key] ?? 0) + (ok ? 1 : 0);
+        };
+        for (let r = 0; r < 500; r += 1) {
+          const round = buildChoiceRound(reg.scope, reg.units, 1 + r * 7919);
+          assertEqual(round.length, CHOICE_SIZE[reg.scope], `${reg.scope}: full round`);
+          const seen = new Set<string>();
+          for (const q of round) {
+            assertEqual(q.options.length, 4, 'four options');
+            assert(q.options.includes(q.unitId), 'answer among the options');
+            for (const id of q.options) {
+              assert(!seen.has(id), `${reg.scope}: ${id} twice in a round`);
+              seen.add(id);
+            }
+            const o = q.options.map((id) => byId.get(id)!);
+            n += 1;
+            o.forEach((u, i) => hit(`position ${i + 1}`, u.id === q.unitId));
+            const top = (f: (u: (typeof o)[number]) => number) => [...o].sort((a, b) => f(b) - f(a))[0].id === q.unitId;
+            hit('biggest', top((u) => u.areaKm2.value));
+            hit('smallest', top((u) => -u.areaKm2.value));
+            hit('middle-sized', [...o].sort((a, b) => b.areaKm2.value - a.areaKm2.value)[1].id === q.unitId);
+            hit('most populous', top((u) => u.population.value));
+            hit('longest name', top((u) => shortEnglishName(u.name).length));
+            const spread = (u: (typeof o)[number]) => o.reduce((sum, v) => sum + haversineDistanceKm(u.labelPoint, v.labelPoint), 0);
+            hit('most central', top((u) => -spread(u)));
+            hit('odd one out', top(spread));
+          }
+        }
+        for (const [key, count] of Object.entries(hits)) {
+          const rate = count / n;
+          assert(Math.abs(rate - 0.25) < 0.02, `${reg.scope} ${key}: ${(rate * 100).toFixed(1)}% over ${n}`);
+        }
+      }
+      // A region narrows the round (World: every option from that region).
+      const europe = buildChoiceRound('world', realWorld.units, 42, 'europe');
+      assert(europe.length > 0 && europe.every((q) => q.options.every((id) => realWorld.units.find((u) => u.id === id)!.regionHint === 'Europe')), 'Europe only');
+      assertEqual(routeHash(parseHash('#/choice/world/europe/play')), '#/choice/world/europe/play', 'route round-trips');
+      assertEqual(parseHash('#/choice/china').name, 'choice', 'route');
+      // Recognition: a right pick is Good at most, and never stamps.
+      const right: QuestionResult = { dimension: 'location', rawScore: 5000, finalScore: 5000, hintUsed: false, isCorrect: true, guessLabel: 'France', answerLabel: 'France', feedback: '' };
+      const recalled = reviewCard(undefined, right, new Date('2026-12-01T00:00:00Z'));
+      const recognised = reviewCard(undefined, { ...right, recognition: true }, new Date('2026-12-01T00:00:00Z'));
+      assert(new Date(recognised.due).getTime() < new Date(recalled.due).getTime(), 'recognition schedules sooner than recall');
+      let passport = {};
+      for (const day of ['2026-12-01', '2026-12-02', '2026-12-03']) {
+        for (const dimension of ['location', 'outline', 'capital'] as const) {
+          passport = applyRoundToPassport(passport, 'world', [{ dimension, unit: { id: 'FRA' } }], [{ ...right, dimension, recognition: true }], new Date(`${day}T09:00:00Z`)).passport;
+        }
+      }
+      assertEqual(stampedIds(passport, 'world').size, 0, 'no stamp from picks');
     },
   },
 ];

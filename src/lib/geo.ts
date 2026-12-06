@@ -315,6 +315,50 @@ export const fittedScene = (
   return { target: toPath(base.projected), others: rings.map(toPath) };
 };
 
+/**
+ * A local map: shapes in a Lambert azimuthal projection centred on `centre`, framed `halfSpan` (radians
+ * on the unit sphere, ~6,371 km per radian) either side of it in the shorter direction. Shapes beyond
+ * the frame are dropped; the SVG viewport clips the rest. Returns one path per shape (empty if unseen),
+ * plus a projector for markers.
+ */
+export const localScene = (
+  centre: Point,
+  halfSpan: number,
+  shapes: RegionGeometry[],
+  width: number,
+  height: number,
+): { paths: string[]; toScreen: (point: Point) => [number, number] } => {
+  const project = lambertAzimuthal(centre.lng, centre.lat);
+  const scale = Math.min(width, height) / (2 * halfSpan);
+  const toXY = (lng: number, lat: number): [number, number] => {
+    const [x, y] = project(lng, lat);
+    return [width / 2 + x * scale, height / 2 - y * scale];
+  };
+  const margin = Math.max(width, height);
+  const paths = shapes.map((geometry) => {
+    const polygons = geometry.type === 'Polygon' ? [geometry.coordinates as number[][][]] : (geometry.coordinates as number[][][][]);
+    let d = '';
+    for (const ring of polygons.flat()) {
+      const pts = ring.map(([lng, lat]) => toXY(lng, lat));
+      // Skip rings wholly off the frame (cheap test on their box).
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minY = Infinity;
+      let maxY = -Infinity;
+      for (const [x, y] of pts) {
+        minX = Math.min(minX, x);
+        maxX = Math.max(maxX, x);
+        minY = Math.min(minY, y);
+        maxY = Math.max(maxY, y);
+      }
+      if (maxX < 0 || minX > width || maxY < 0 || minY > height || maxX - minX > margin * 40) continue;
+      d += pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('') + 'Z';
+    }
+    return d;
+  });
+  return { paths, toScreen: (point) => toXY(point.lng, point.lat) };
+};
+
 export const haversineDistanceKm = (a: Point, b: Point): number => {
   const toRadians = (value: number): number => (value * Math.PI) / 180;
 

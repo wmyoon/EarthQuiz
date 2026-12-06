@@ -11,6 +11,7 @@ const Characters = lazy(() => import('./screens/Characters').then((m) => ({ defa
 const Bigger = lazy(() => import('./screens/Bigger').then((m) => ({ default: m.Bigger })));
 const StudyTables = lazy(() => import('./screens/StudyTables').then((m) => ({ default: m.StudyTables })));
 const Silhouette = lazy(() => import('./screens/Silhouette').then((m) => ({ default: m.Silhouette })));
+const Choice = lazy(() => import('./screens/Choice').then((m) => ({ default: m.Choice })));
 const ScreenLoading = () => (
   <main className="app-shell">
     <p className="card" aria-live="polite">
@@ -71,6 +72,13 @@ const Screen = ({ route, first }: { route: Route; first: boolean }) => {
     return (
       <Suspense fallback={<ScreenLoading />}>
         <Bigger key={`bigger:${route.scope}`} scope={route.scope} autoStart={route.start} onNavigate={navigate} />
+      </Suspense>
+    );
+  }
+  if (route.name === 'choice') {
+    return (
+      <Suspense fallback={<ScreenLoading />}>
+        <Choice key={`choice:${route.scope}:${route.region}`} scope={route.scope} region={route.region} autoStart={route.start} onNavigate={navigate} />
       </Suspense>
     );
   }

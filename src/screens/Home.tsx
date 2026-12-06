@@ -1,7 +1,7 @@
 // Play (#/ and #/china), Phase 3c. One phone screen, no scrolling to reach anything (WM #1, #3):
 //   the globe, which picks a region (WM #2) · Today's Daily (WM #7) · a grid of mode tiles.
 // The globe is a shortcut: the region buttons under it do the same, for keyboards and screen readers.
-// A chosen region narrows the modes that can be narrowed (Pinpoint); the rest play the whole scope.
+// A chosen region narrows the modes that can be narrowed (Pinpoint, Spot it); the rest play the whole scope.
 // Loads only the light files (globe shapes, facts); the detailed map loads when a round starts.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Route } from '../app/router';
@@ -215,6 +215,12 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired }: HomeP
       title: 'Pinpoint',
       detail: chosen ? `Find places in ${chosen.label}` : `Find ${place === 'country' ? 'countries' : 'provinces'} on the map`,
       go: () => onNavigate({ name: 'pinpoint', scope, tier: 'easy', region: pinpointRegion }),
+    },
+    {
+      id: 'choice',
+      title: 'Spot it',
+      detail: chosen ? `Pick from four in ${chosen.label}` : 'Which place is it? Pick from four',
+      go: () => onNavigate({ name: 'choice', scope, region: pinpointRegion, start: 'new' }),
     },
     { id: 'silhouette', title: 'Silhouette', detail: 'Name the shape in six guesses', go: () => onNavigate({ name: 'silhouette', scope, start: 'new' }) },
     { id: 'bigger', title: 'Bigger or Smaller', detail: 'Keep the chain going', go: () => onNavigate({ name: 'bigger', scope, start: 'new' }) },
