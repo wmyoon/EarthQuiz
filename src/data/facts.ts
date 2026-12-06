@@ -3,7 +3,7 @@
 import { GeoScope, Point } from '../types';
 import { dataUrl } from './globe';
 
-export type FactNeighbour = { id: string; kind: 'land' | 'bridge' | 'tunnel'; borderKm?: number; via?: string };
+export type FactNeighbour = { id: string; kind: 'land' | 'bridge' | 'tunnel'; borderKm?: number; via?: string; /** A land border added by hand (too short for the shapes to share a vertex). */ source?: string };
 
 export type PlaceFacts = {
   id: string;

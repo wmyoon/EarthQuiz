@@ -506,6 +506,9 @@ const tests: TestCase[] = [
       assertEqual(china.neighbours('CN-GS').length, 6, 'Gansu has 6 neighbours');
       assert(china.neighbours('CN-HK').some((e) => e.b === 'CN-MO' && e.kind === 'bridge'), 'HZMB bridge');
       assertEqual(china.neighbours('CN-TW').length, 0, 'Taiwan unchanged: no edges');
+      // Botswana–Zambia (Kazungula, ~150 m): a real land border too short for the shapes to share.
+      assert(world.neighbours('BWA').some((e) => e.b === 'ZMB' && e.kind === 'land'), 'Botswana borders Zambia');
+      assert(world.neighbours('ZMB').some((e) => e.b === 'BWA' && e.kind === 'land'), 'Zambia borders Botswana');
     },
   },
   {
@@ -532,6 +535,8 @@ const tests: TestCase[] = [
       assertEqual(world.units.find((u) => u.id === 'LSO')!.enclaveOf, 'ZAF', 'Lesotho');
       const kaz = placeFacts(world.units.find((u) => u.id === 'KAZ')!, world).map((f) => f.text).join(' ');
       assert(kaz.includes('largest landlocked'), kaz);
+      const bwa = placeFacts(world.units.find((u) => u.id === 'BWA')!, world, (id) => ({ ZMB: 'Zambia' })[id] ?? id).find((f) => f.text.startsWith('Borders'))!;
+      assert(bwa.text.includes('Zambia') && bwa.source.includes('Kazungula'), `Botswana: ${bwa.text} (${bwa.source})`);
       const taiwan = placeFacts(factsFile('china').units.find((u) => u.id === 'CN-TW')!, factsFile('china')).map((f) => f.text).join(' ');
       assert(!/border/i.test(taiwan), `no new statements about Taiwan's borders: ${taiwan}`);
     },

@@ -41,7 +41,8 @@ const CHINA_GLOBE_OPTS = { epsKm: 6, relEps: 0.015, minIslandKm2: 60, keepTop: 6
 
 /**
  * Manual crossings, as in Travle: fixed links that let you travel overland between shapes that share
- * no land border. Only bridges and tunnels (no ferries), and none touching a disputed territory.
+ * no land border. Only bridges and tunnels (no ferries), and none touching a disputed territory. Also
+ * the rare real land border too short for the shapes to share a vertex (kind 'land', no borderKm).
  */
 const MANUAL_EDGES = {
   world: [
@@ -49,6 +50,9 @@ const MANUAL_EDGES = {
     { a: 'FRA', b: 'GBR', kind: 'tunnel', via: 'Channel Tunnel', source: 'https://en.wikipedia.org/wiki/Channel_Tunnel' },
     { a: 'BHR', b: 'SAU', kind: 'bridge', via: 'King Fahd Causeway', source: 'https://en.wikipedia.org/wiki/King_Fahd_Causeway' },
     { a: 'MYS', b: 'SGP', kind: 'bridge', via: 'Johor–Singapore Causeway', source: 'https://en.wikipedia.org/wiki/Johor%E2%80%93Singapore_Causeway' },
+    // A real land border the map shapes don't draw: Botswana and Zambia meet for about 150 m on the
+    // Zambezi at Kazungula, too short for the outlines to share a vertex (WM, 6 Dec 2026, Gate 3 R1-12).
+    { a: 'BWA', b: 'ZMB', kind: 'land', source: 'https://en.wikipedia.org/wiki/Kazungula' },
   ],
   china: [
     { a: 'CN-HK', b: 'CN-MO', kind: 'bridge', via: 'Hong Kong–Zhuhai–Macau Bridge', source: 'https://en.wikipedia.org/wiki/Hong_Kong%E2%80%93Zhuhai%E2%80%93Macau_Bridge' },
@@ -301,7 +305,7 @@ const build = (scope) => {
   const neighboursOf = (id) =>
     edges
       .filter((e) => e.a === id || e.b === id)
-      .map((e) => ({ id: e.a === id ? e.b : e.a, kind: e.kind, ...(e.borderKm ? { borderKm: e.borderKm } : {}), ...(e.via ? { via: e.via } : {}) }))
+      .map((e) => ({ id: e.a === id ? e.b : e.a, kind: e.kind, ...(e.borderKm ? { borderKm: e.borderKm } : {}), ...(e.via ? { via: e.via } : {}), ...(e.kind === 'land' && e.source ? { source: e.source } : {}) }))
       .sort((x, y) => (y.borderKm ?? 0) - (x.borderKm ?? 0));
   const minById = new Map(minBundle[listKey].map((u) => [idOf(u), u]));
   /** The source label point if it lies inside the shape, else the interior "visual centre" (Gansu). */

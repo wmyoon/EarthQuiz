@@ -66,7 +66,13 @@ export const placeFacts = (place: PlaceFacts, facts: FactsFile, nameOf: (id: str
   if (place.enclaveOf) {
     out.push({ text: `Entirely surrounded by ${nameOf(place.enclaveOf)}.`, source: graphSource });
   } else if (land.length) {
-    out.push({ text: `Borders ${listNames(land.map((n) => nameOf(n.id)))}.`, source: graphSource });
+    const byHand = land.filter((n) => n.source);
+    out.push({
+      text: `Borders ${listNames(land.map((n) => nameOf(n.id)))}.`,
+      source: byHand.length
+        ? `${graphSource}; the very short border with ${listNames(byHand.map((n) => nameOf(n.id)))} is added by hand (${byHand[0].source})`
+        : graphSource,
+    });
   } else if (facts.scope === 'world' && !place.neighbours.some((n) => n.id.startsWith('ctx:'))) {
     // World only: in the China scope this line would only ever describe Hainan and Taiwan, and the
     // neutrality rule is not to add new statements about Taiwan's status.
