@@ -11,7 +11,7 @@ import { BAND_GLYPH, scoreBand } from '../engine/scoring';
 import { loadRegistry } from '../lib/registry';
 import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
 import { recordScoredRound } from '../store/progress';
-import { settleSpotRound } from '../store/spotLedger';
+import { collectSpotXp, settleSpotPick } from '../store/spotLedger';
 import { GeoRegistryBundle, GeoScope, GeoUnitRecord, QuestionResult } from '../types';
 import { useInRound } from '../ui/AppShell';
 import { LevelProgress } from '../ui/LevelProgress';
@@ -29,6 +29,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
   const [picks, setPicks] = useState<string[]>([]);
   const [done, setDone] = useState(false);
   const [xp, setXp] = useState<{ gained: number; before: LevelInfo; after: LevelInfo } | null>(null);
+  const [behind, setBehind] = useState(0);
   const [seed] = useState(() => Date.now() % 2_147_483_647);
   const rounds = useRef(0);
   const shownAt = useRef(0);
@@ -91,6 +92,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
 
   const pick = (id: string): void => {
     if (!round || picked || performance.now() - shownAt.current < 350) return; // double-tap guard
+    settleSpotPick(scope, id === round[index]?.unitId);
     setPicks((list) => {
       const next = [...list];
       next[index] = id;
@@ -117,9 +119,10 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
         recognition: true,
       };
     });
-    const right = results.filter((r) => r.isCorrect).length;
-    const recorded = recordScoredRound(scope, questions, results, settleSpotRound(scope, right, results.length - right));
+    const collected = collectSpotXp(scope);
+    const recorded = recordScoredRound(scope, questions, results, collected.xpPoints);
     setXp(recorded);
+    setBehind(collected.behind);
     setDone(true);
   };
 
@@ -191,6 +194,13 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
               {formatNumber(score)} / {formatNumber(total)}
             </h2>
             {xp ? <LevelProgress info={xp.after} gained={xp.gained} levelledUp={xp.after.level > xp.before.level} /> : null}
+            {behind > 0 ? (
+              <p className="meta">
+                Spot it XP is for right picks beyond what guessing would get, counted over all your rounds: each wrong pick takes back
+                half a right one. You are {formatNumber(Math.ceil(behind))} right {Math.ceil(behind) === 1 ? 'pick' : 'picks'} short of
+                earning XP again.
+              </p>
+            ) : null}
             <ol className="result-list">
               {round.map((q, i) => {
                 const answer = byId.get(q.unitId);
@@ -226,13 +236,29 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
         ) : question && target ? (
           <>
             <h2 className="spot-question">Which {scope === 'world' ? 'place' : 'division'} is filled in?</h2>
-            <SpotMap
-              scope={scope}
-              target={target}
-              units={registry.units}
-              context={context}
-              regionName={regionLabel(regionOf(target, scope), scope)}
-            />
+            {/* On phones the feedback lies over the foot of the map, so nothing moves when it appears (Gate 3, R3-6). */}
+            <div className="spot-stage">
+              <SpotMap
+                scope={scope}
+                target={target}
+                units={registry.units}
+                context={context}
+                regionName={regionLabel(regionOf(target, scope), scope)}
+              />
+              {picked ? (
+                <div className="answer-dock">
+                  <section className={`feedback ${picked === target.id ? 'great' : 'miss'}`}>
+                    <p>
+                      <strong>{picked === target.id ? `Right: ${name(target)}.` : `It was ${name(target)}.`}</strong>{' '}
+                      {formatNumber(picked === target.id ? CHOICE_POINTS : 0)} points.
+                    </p>
+                    <button type="button" className="button primary" ref={nextRef} onClick={next}>
+                      {index >= round.length - 1 ? 'See results' : 'Next →'}
+                    </button>
+                  </section>
+                </div>
+              ) : null}
+            </div>
             {/* Always mounted, so the result is announced when it appears. */}
             <p className="sr-only" role="status">
               {picked ? (picked === target.id ? `Right: ${name(target)}.` : `Not this one: it was ${name(target)}.`) : ''}
@@ -270,19 +296,6 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
                 );
               })}
             </div>
-            {picked ? (
-              <div className="answer-dock">
-                <section className={`feedback ${picked === target.id ? 'great' : 'miss'}`}>
-                  <p>
-                    <strong>{picked === target.id ? `Right: ${name(target)}.` : `It was ${name(target)}.`}</strong>{' '}
-                    {formatNumber(picked === target.id ? CHOICE_POINTS : 0)} points.
-                  </p>
-                  <button type="button" className="button primary" ref={nextRef} onClick={next}>
-                    {index >= round.length - 1 ? 'See results' : 'Next →'}
-                  </button>
-                </section>
-              </div>
-            ) : null}
           </>
         ) : null}
       </section>

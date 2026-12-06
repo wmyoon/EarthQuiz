@@ -1352,6 +1352,13 @@ const tests: TestCase[] = [
       assert(order('china', 'CN-HI').every((c) => c.relation === 'sea'), 'Hainan');
       const hk = order('china', 'CN-HK');
       assertEqual(hk[0].unit.id, 'CN-GD', 'Hong Kong: Guangdong');
+      // Enclaves (Gate 3, R3-5): the surrounding neighbour is "all around", not a compass point; and
+      // only enclaves get it.
+      assert(order('world', 'SMR')[0].text.includes('all around'), `San Marino: ${order('world', 'SMR')[0].text}`);
+      assert(order('world', 'LSO')[0].text.includes('all around'), `Lesotho: ${order('world', 'LSO')[0].text}`);
+      const around = realWorld.units.filter((u) => order('world', u.id).some((c) => c.text.includes('all around'))).map((u) => u.id);
+      assert(around.length <= 6, `too many "all around": ${around.join(',')}`);
+      console.log(`  "all around" for: ${around.join(', ')}`);
       // Never context land, never named in the text, never the target itself.
       for (const scope of ['world', 'china'] as const) {
         const reg = scope === 'world' ? realWorld : realChina;
@@ -1360,7 +1367,7 @@ const tests: TestCase[] = [
           const ids = new Set(reg.units.map((u) => u.id));
           for (const c of clues) {
             assert(ids.has(c.unit.id) && c.unit.id !== unit.id, `${unit.id}: bad clue ${c.unit.id}`);
-            assert(!c.text.includes(c.unit.name) && /^Neighbour \d: to the [a-z-]+, (about .+ the size|about the same size), (shares a border|nearby, no shared border)$/.test(c.text), `${unit.id}: ${c.text}`);
+            assert(!c.text.includes(c.unit.name) && /^Neighbour \d: (to the [a-z-]+|all around), (about .+ the size|about the same size), (shares a border|nearby, no shared border)$/.test(c.text), `${unit.id}: ${c.text}`);
           }
           assertEqual(new Set(clues.map((c) => c.unit.id)).size, clues.length, `${unit.id}: no repeats`);
         }

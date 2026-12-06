@@ -14,7 +14,7 @@ const W = 320;
 const H_DEFAULT = 240;
 const CHINA_CENTRE = { lng: 104, lat: 35.5 };
 /** China's half-extents (Lambert units) about CHINA_CENTRE: the whole country always fits. */
-const CHINA_HALF = { x: 0.44, y: 0.33 };
+const CHINA_HALF = { x: 0.46, y: 0.36 };
 /** Below this filled area (viewBox units²) a place gets a ring: an archipelago can be wide and still
  * invisible (Gate 3, R2-1). */
 const SPECK_AREA = 150;
@@ -55,7 +55,7 @@ export const SpotMap = ({
     if (!box || typeof ResizeObserver === 'undefined') return;
     const measure = (): void => {
       const { width, height } = box.getBoundingClientRect();
-      if (width > 0 && height > 0) setH(Math.round(Math.min(2 * W, Math.max(0.3 * W, (W * height) / width))));
+      if (width > 0 && height > 0) setH(Math.round(Math.min(4 * W, Math.max(0.2 * W, (W * height) / width))));
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -89,7 +89,7 @@ export const SpotMap = ({
 
   return (
     <figure className="spot-map" ref={boxRef}>
-      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" role="img" aria-label={label}>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label={label}>
         <rect width={W} height={H} className="hero-ocean" />
         <path d={scene.contextPaths} className="hero-context" />
         <path d={scene.land} className="hero-land" />

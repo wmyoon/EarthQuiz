@@ -62,6 +62,10 @@ export const useInRound = (inRound: boolean): void => {
     const update = (): void => {
       const covered = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
       root.style.setProperty('--kb-inset', `${Math.round(covered)}px`);
+      // Layouts that shrink for the keyboard key off this, not focus: a focused field with no keyboard
+      // (a hardware keyboard, or focus set by the page) shouldn't cost the outline its space (Gate 3, R3-3).
+      if (covered > 80) root.dataset.keyboard = 'up';
+      else delete root.dataset.keyboard;
     };
     update();
     vv?.addEventListener('resize', update);
@@ -70,6 +74,7 @@ export const useInRound = (inRound: boolean): void => {
       vv?.removeEventListener('resize', update);
       vv?.removeEventListener('scroll', update);
       root.style.removeProperty('--kb-inset');
+      delete root.dataset.keyboard;
       delete root.dataset.inRound;
     };
   }, [inRound]);

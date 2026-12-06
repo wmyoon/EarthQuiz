@@ -1004,7 +1004,7 @@ test.describe('phase 3e′: Silhouette neighbour clues', () => {
     const named = await page.locator('.outline-preview svg').evaluate((svg) => svg.querySelectorAll('title, text, [id], .outline-around[aria-label]').length);
     expect(named).toBe(0);
     for (const line of await page.locator('.neighbour-clues li').allInnerTexts()) {
-      expect(line).toMatch(/^to the [a-z-]+, (about .+ the size|about the same size), (shares a border|nearby, no shared border)$/);
+      expect(line).toMatch(/^(to the [a-z-]+|all around), (about .+ the size|about the same size), (shares a border|nearby, no shared border)$/);
     }
     await expectNoAxeViolations(page, 'silhouette clues');
   });
@@ -1096,6 +1096,20 @@ test.describe('gate 3 fixes', () => {
     await expect(page.locator('.characters-feedback')).not.toBeEmpty();
     const after = (await map.boundingBox())!;
     expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(1);
+  });
+
+  test('R3-1: a Spot it pick counts the moment it is made, so leaving the round can’t undo it', async ({ page }) => {
+    await page.goto('/#/choice/world/all/play');
+    await expect(page.locator('.choice-option')).toHaveCount(4);
+    await page.waitForTimeout(450);
+    await page.keyboard.press('1');
+    await expect(page.locator('.answer-dock')).toBeVisible();
+    const ledger = await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-spot-ledger-v1') ?? '{}'));
+    expect([1, -0.5]).toContain(ledger.world?.balance);
+    // Leave without finishing: the pick stays counted.
+    await page.getByRole('link', { name: 'Geofusion: back to Play' }).click();
+    const after = await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-spot-ledger-v1') ?? '{}'));
+    expect(after.world?.balance).toBe(ledger.world?.balance);
   });
 
   test('R1-2: a Spot it region round stays in its region', async ({ page }) => {
