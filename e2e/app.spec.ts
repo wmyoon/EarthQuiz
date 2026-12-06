@@ -920,9 +920,13 @@ test.describe('fallback', () => {
 
 test.describe('phase 3d: round frame', () => {
   // WM #1/#3: on a phone, the question, the answer and Submit / Next fit one screen, with no scrolling.
+  // 390×664 and 375×548 are what iPhone Safari leaves once its toolbars show (WM, 6 Dec 2026: Next was
+  // often below the fold on a real iPhone).
   for (const size of [
     { width: 390, height: 844 },
     { width: 375, height: 667 },
+    { width: 390, height: 664 },
+    { width: 375, height: 548 },
   ]) {
     test(`Submit and Next are on screen at ${size.width}×${size.height}`, async ({ page }, info) => {
       test.skip(info.project.name !== 'phone', 'phone layout');

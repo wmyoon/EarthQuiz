@@ -11,7 +11,9 @@ html, body, #root {
 body {
   margin: 0;
   position: relative;
-  overflow-x: hidden;
+  /* clip, not hidden: hidden makes body a scroll container, which stopped the answer dock sticking to the
+     bottom of the screen (WM, 6 Dec 2026: Next off the bottom of an iPhone). */
+  overflow-x: clip;
   color: var(--ink);
   font-family: var(--font-body);
   background: var(--bg-start);
@@ -1815,6 +1817,12 @@ details > summary {
     flex: 1 1 0;
     width: auto;
   }
+  /* The dock sticks within the whole question card, not just its form: on map questions the form holds
+     only the dock, so it had no room to stick and Next could sit below the screen (WM, 6 Dec 2026). The
+     form's children join the card's grid; the form still submits. */
+  .in-round .answer-form {
+    display: contents;
+  }
   .answer-dock {
     position: sticky;
     bottom: var(--kb-inset, 0px);
@@ -2163,6 +2171,16 @@ details > summary {
     height: 100%;
     max-width: none;
     min-height: 0;
+  }
+  /* Characters: the answer and Next stay pinned to the bottom of the screen, like the other rounds'
+     answer docks, so Next never needs scrolling on an iPhone (WM, 6 Dec 2026). */
+  .in-round .characters-step {
+    position: sticky;
+    bottom: var(--kb-inset, 0px);
+    z-index: 3;
+    padding: 0.5rem 0 max(0.5rem, env(safe-area-inset-bottom));
+    background: var(--color-bg);
+    box-shadow: 0 -8px 12px -8px rgba(0, 0, 0, 0.18);
   }
   /* The Characters map stays right under the prompt: centring it would move it when feedback appears. */
   .in-round .quiz-card.characters .world-map-wrap {
