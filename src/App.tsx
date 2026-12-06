@@ -913,12 +913,6 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
 
   const scopeDimensions = questionOrder;
 
-  const aggregateAverage = useMemo(() => {
-    const total = scopeDimensions.reduce((sum, dimension) => sum + progress.dimensions[dimension].totalScore, 0);
-    const attempts = scopeDimensions.reduce((sum, dimension) => sum + progress.dimensions[dimension].attempts, 0);
-    return attempts === 0 ? null : total / attempts;
-  }, [progress, scopeDimensions]);
-
   const dimensionAverages = scopeDimensions.map((dimension) => {
     const stats = progress.dimensions[dimension];
     return {
@@ -933,16 +927,6 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     .sort((a, b) => b.average - a.average);
   const strongest = ranked.length >= 2 ? ranked[0] : null;
   const weakest = ranked.length >= 2 ? ranked[ranked.length - 1] : null;
-
-  // A unit counts as mastered once its most recent answer was strong (4,000+).
-  const masteredCount = useMemo(
-    () =>
-      Object.entries(progress.units).filter(([key, value]) => key.startsWith(`${selectedScope}:`) && value.lastScore >= STRONG_SCORE)
-        .length,
-    [progress, selectedScope],
-  );
-  // The day streak is the player's (not per scope) and follows the Daily, in UTC days.
-  const streak = dayStreak;
 
   const liveRoundResults = submittedResult ? [...results, submittedResult] : results;
   const liveRoundScore = liveRoundResults.length > 0 ? averageScore(liveRoundResults) : null;
@@ -1044,53 +1028,37 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
 
   return (
     <main className={phase !== 'intro' ? 'app-shell in-round' : 'app-shell'}>
-      <header className={phase !== 'intro' ? 'hero card hero-compact hero-slim' : 'hero card hero-compact'}>
-        <div>
-          <p className="eyebrow">
-            <a className="home-link" href={selectedScope === 'world' ? '#/' : '#/china'}>
-              ← Geofusion
-            </a>{' '}
-            · {isDaily ? `Daily ${dailyLabel(dailyNo, dailyDay)}` : isPinpoint ? `Pinpoint · ${TIER_LABEL[pinTier]}` : isReview ? 'Review' : 'Classic'}
+      {phase !== 'intro' ? (
+        // One line during a round and on its summary (Phase 3d, WM #3): the way home, what this is, where
+        // you are and the running score. It replaces a card that took a quarter of a phone screen.
+        <header className="round-bar">
+          <a className="home-link" href={selectedScope === 'world' ? '#/' : '#/china'} aria-label="Geofusion: back to Play">
+            ←<span className="round-bar-home"> Geofusion</span>
+          </a>
+          <h1 className="round-title">
+            {isDaily ? `Daily ${dailyLabel(dailyNo, dailyDay)}` : isPinpoint ? `Pinpoint · ${TIER_LABEL[pinTier]}` : isReview ? 'Review' : 'Classic'} <span className="round-scope">· {selectedScope === 'world' ? 'World' : 'China'}</span>
+          </h1>
+          <p className="round-stats">
+            <span>{isRetryRound ? 'Practice ' : ''}{inRound ? `Q${questionIndex + 1}/${roundQuestions.length}` : 'Done'}</span>
+            <span className="round-score" aria-label={liveRoundScore === null ? 'No score yet' : `Score ${formatScore(sumScores(liveRoundResults))} of ${formatScore(roundQuestions.length * ROUND_MAX)}`}>
+              {liveRoundScore === null ? '–' : formatScore(sumScores(liveRoundResults))}
+            </span>
           </p>
-          <h1>{scopeLabel(selectedScope)}</h1>
-          {phase === 'intro' && mode === 'classic' ? <p>{scopeDescription(selectedScope)}</p> : null}
-          {phase === 'intro' && tabNotice ? (
-            <p className="notice" role="status">
-              {tabNotice}
-            </p>
-          ) : null}
-        </div>
-
-        {phase !== 'intro' ? (
-          <dl className="hero-stats hero-stats-round">
-            <div>
-              <dt>{isRetryRound ? 'Practice' : 'Round'}</dt>
-              <dd>{inRound ? `Q${questionIndex + 1} / ${roundQuestions.length}` : 'Complete'}</dd>
-            </div>
-            <div>
-              <dt>Round score</dt>
-              <dd>{liveRoundScore === null ? '–' : `${formatScore(sumScores(liveRoundResults))} / ${formatScore(roundQuestions.length * ROUND_MAX)}`}</dd>
-            </div>
-          </dl>
-        ) : (
-          <dl className="hero-stats">
-            <div>
-              <dt>Mastered</dt>
-              <dd>
-                {masteredCount} <small>/ {activeRegistry.units.length}</small>
-              </dd>
-            </div>
-            <div>
-              <dt>Avg score</dt>
-              <dd>{aggregateAverage === null ? '–' : formatScore(aggregateAverage)}</dd>
-            </div>
-            <div>
-              <dt>{streak > 1 ? 'Day streak' : 'Best round'}</dt>
-              <dd>{streak > 1 ? `${streak} 🔥` : progress.roundsPlayed ? formatScore(progress.bestRoundScore * questionOrder.length) : '–'}</dd>
-            </div>
-          </dl>
-        )}
-      </header>
+        </header>
+      ) : (
+        <header className="hero card hero-compact">
+          <div>
+            <p className="eyebrow">{isDaily ? `Daily ${dailyLabel(dailyNo, dailyDay)}` : isPinpoint ? `Pinpoint · ${TIER_LABEL[pinTier]}` : isReview ? 'Review' : 'Classic'}</p>
+            <h1>{scopeLabel(selectedScope)}</h1>
+            {mode === 'classic' ? <p>{scopeDescription(selectedScope)}</p> : null}
+            {tabNotice ? (
+              <p className="notice" role="status">
+                {tabNotice}
+              </p>
+            ) : null}
+          </div>
+        </header>
+      )}
       <section className="layout-grid">
         <article className="card quiz-card" ref={quizCardRef}>
           {phase === 'intro' && isDaily ? (
@@ -1277,12 +1245,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
           {inRound && activeUnit && currentQuestion && currentDimension ? (
             <>
               <div className="quiz-head">
-                <div>
-                  <p className="eyebrow">
-                    Question {questionIndex + 1} of {roundQuestions.length}
-                  </p>
-                  <h2>{dimensionLabel(currentDimension)}</h2>
-                </div>
+                <h2>{dimensionLabel(currentDimension)}</h2>
                 <ol className="progress-pill" aria-label={`Question ${questionIndex + 1} of ${roundQuestions.length}`}>
                   {roundQuestions.map((question, index) => {
                     const result = liveRoundResults[index];
@@ -1449,6 +1412,9 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                   </p>
                 ) : null}
 
+              {/* The answer dock: feedback and the next action stay pinned to the bottom of a phone screen, so
+                  Next never needs scrolling (Phase 3d, WM #1/#3). */}
+              <div className="answer-dock">
               <div aria-live="polite" className="feedback-slot">
                 {submittedResult ? (
                   <section className={`feedback ${bandClass(submittedResult.finalScore)}`}>
@@ -1472,6 +1438,8 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                         </div>
                       </dl>
                     )}
+                    <details className="feedback-more">
+                      <summary>About this answer</summary>
                     {submittedResult.detail ? <p className="feedback-detail">{submittedResult.detail}</p> : null}
                     <p className="feedback-facts">
                       {shortEnglishName(activeUnit.name)}
@@ -1479,6 +1447,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                       {activeUnit.capitalPrimary} · {formatNumber(activeUnit.population.value)} people ({activeUnit.population.refDate}) ·{' '}
                       {formatNumber(activeUnit.areaKm2.value)} km²
                     </p>
+                    </details>
                     {submittedResult.hintUsed ? (
                       <p className="penalty-note">Hint used: −{formatScore(HINT_PENALTY_POINTS)} points.</p>
                     ) : null}
@@ -1514,6 +1483,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                     </button>
                   )}
                 </div>
+              </div>
               </form>
 
               {isDaily && !isRetryRound ? (
@@ -1594,6 +1564,22 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                   <a href={`#/passport/${selectedScope}`}>See your Passport</a>
                 </p>
               ) : null}
+              {isDaily && dailyRecord && !summary.isRetry ? (
+                <section className="share-card" aria-labelledby="share-heading">
+                  <h3 id="share-heading">Share your result</h3>
+                  <pre className="share-text" aria-label="Share text: your score and one coloured square per round, no answers">
+                    {dailyShareText()}
+                  </pre>
+                  <div className="actions-row">
+                    <button type="button" className="button primary" onClick={() => void copyShare()}>
+                      Copy result
+                    </button>
+                    {typeof navigator !== 'undefined' && 'share' in navigator ? (
+                      <button type="button" className="button secondary" onClick={() => void nativeShare()}>
+                        Share…
+                      </button>
+                    ) : null}
+
               <p className="score-legend" aria-hidden="true">
                 <span className="score-chip great">{BAND_GLYPH.great}</span> 4,000+ great{' '}
                 <span className="score-chip good">{BAND_GLYPH.good}</span> 2,000+ good{' '}
@@ -1626,21 +1612,6 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                 })}
               </ol>
 
-              {isDaily && dailyRecord && !summary.isRetry ? (
-                <section className="share-card" aria-labelledby="share-heading">
-                  <h3 id="share-heading">Share your result</h3>
-                  <pre className="share-text" aria-label="Share text: your score and one coloured square per round, no answers">
-                    {dailyShareText()}
-                  </pre>
-                  <div className="actions-row">
-                    <button type="button" className="button primary" onClick={() => void copyShare()}>
-                      Copy result
-                    </button>
-                    {typeof navigator !== 'undefined' && 'share' in navigator ? (
-                      <button type="button" className="button secondary" onClick={() => void nativeShare()}>
-                        Share…
-                      </button>
-                    ) : null}
                   </div>
                   <p className="share-status" role="status">
                     {shareStatus}

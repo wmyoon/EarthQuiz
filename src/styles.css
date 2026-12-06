@@ -1712,3 +1712,147 @@ details > summary {
   padding: 0.6rem 0.9rem;
   margin: 0.75rem 0;
 }
+
+/* --- Round frame (Phase 3d, WM #1/#3) -------------------------------------------------------------
+   One line of header, the question, the map taking what's left, and an answer dock pinned to the
+   bottom of a phone screen with the feedback and Next. min-height and sticky only: with large text or
+   the keyboard up the page may still scroll; nothing is clipped. */
+.round-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  min-height: var(--tap-min);
+}
+.round-bar .home-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-min);
+  min-width: var(--tap-min);
+  font-weight: var(--weight-strong);
+}
+.round-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  line-height: 1.2;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.round-scope {
+  color: var(--color-ink-soft);
+  font-weight: normal;
+}
+.round-stats {
+  margin: 0;
+  display: inline-flex;
+  gap: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-strong);
+}
+.round-score {
+  font-family: var(--font-display);
+}
+.quiz-head {
+  align-items: center;
+}
+.quiz-head h2 {
+  margin: 0;
+}
+.feedback-more summary {
+  cursor: pointer;
+  color: var(--color-link);
+  font-size: var(--text-sm);
+  min-height: 32px;
+}
+.feedback-more[open] summary {
+  margin-bottom: 0.4rem;
+}
+
+@media (max-width: 760px) {
+  /* The progress panel isn't needed to play: it waits until the round is over. */
+  .in-round .side-card {
+    display: none;
+  }
+  .in-round .layout-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 520px) {
+  .in-round.app-shell {
+    padding: 0.5rem;
+    gap: 0.5rem;
+  }
+  .round-bar-home {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  /* No card inside a card: the question uses the screen's width. */
+  .in-round .quiz-card {
+    padding: 0.5rem 0.25rem;
+    border: 0;
+    box-shadow: none;
+    background: transparent;
+    gap: 0.6rem;
+  }
+  .in-round .quiz-head {
+    flex-direction: row;
+    align-items: center;
+    padding-bottom: 0.25rem;
+  }
+  .in-round .quiz-head h2 {
+    font-size: var(--text-lg);
+  }
+  /* Submit and Hint side by side; Next full width. */
+  .in-round .answer-dock .actions-row {
+    flex-direction: row;
+  }
+  .in-round .answer-dock .actions-row .button {
+    flex: 1 1 0;
+    width: auto;
+  }
+  .answer-dock {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    display: grid;
+    gap: 0.5rem;
+    padding: 0.5rem 0 max(0.5rem, env(safe-area-inset-bottom));
+    background: var(--color-bg);
+    box-shadow: 0 -8px 12px -8px rgba(0, 0, 0, 0.18);
+  }
+  .answer-dock .feedback {
+    padding: 0.6rem 0.75rem;
+    gap: 0.35rem;
+  }
+  .answer-dock .feedback-answers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.map-help-fold summary {
+  cursor: pointer;
+  color: var(--color-link);
+  font-size: var(--text-sm);
+  min-height: 32px;
+  margin-top: 4px;
+}
+@media (max-width: 520px) {
+  /* One row of globe controls (was two). */
+  .globe-controls {
+    flex-wrap: nowrap;
+    gap: 4px 12px;
+    margin-top: 4px;
+    font-size: var(--text-sm);
+  }
+  .globe-controls .button {
+    width: auto;
+    flex: 1 1 auto;
+  }
+  .globe-controls .text-button {
+    white-space: nowrap;
+  }
+}
