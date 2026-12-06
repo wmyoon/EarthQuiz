@@ -1112,10 +1112,13 @@ test.describe('gate 3 fixes', () => {
     expect(after.world?.balance).toBe(ledger.world?.balance);
   });
 
-  test('R1-2: a Spot it region round stays in its region', async ({ page }) => {
+  test('R1-2, R4-1: a Spot it region round says its region; the map text names none', async ({ page }) => {
     await page.goto('/#/choice/world/europe');
     await expect(page.getByText(/10 questions/)).toBeVisible();
+    await expect(page.getByText('Spot it · Europe')).toBeVisible();
     await page.getByRole('button', { name: 'Play', exact: true }).click();
-    await expect(page.locator('.spot-map svg')).toHaveAttribute('aria-label', / in Europe, /);
+    // (Which places come up is unit-tested.) The map's text never names a region (R4-1).
+    await expect(page.locator('.spot-map svg')).toHaveAttribute('aria-label', /^Map with one place filled in, centred near /);
+    expect(await page.locator('.spot-map svg').getAttribute('aria-label')).not.toContain('Europe');
   });
 });

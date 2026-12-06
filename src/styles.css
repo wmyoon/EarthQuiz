@@ -1980,8 +1980,40 @@ details > summary {
   margin-inline: auto;
 }
 .spot-stage {
-  display: grid;
-  gap: var(--space-3);
+  position: relative;
+  max-width: calc(min(46vh, 480px) * 2.2);
+  margin-inline: auto;
+}
+/* The feedback lies over the map (at its foot, or its top when the place is in the south of China), so
+   nothing below moves when it appears, at any width (Gate 3, R3-6, R4-6). */
+.spot-stage > .answer-dock {
+  position: absolute;
+  inset: auto 0.5rem 0.5rem;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  z-index: 2;
+}
+.spot-stage > .answer-dock.top {
+  inset: 0.5rem 0.5rem auto;
+}
+.spot-stage > .answer-dock .feedback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  margin: 0;
+}
+.spot-stage > .answer-dock .feedback p {
+  margin: 0;
+}
+.choice-mark {
+  flex: none;
+  width: 1.2em;
+  margin-left: auto;
+  text-align: center;
 }
 /* SpotMap draws to the box's measured shape, so the svg fills it exactly. */
 .spot-map svg {
@@ -2099,10 +2131,7 @@ details > summary {
     max-width: none;
     width: 100%;
   }
-  .in-round .quiz-card.spot .spot-stage > .answer-dock {
-    position: absolute;
-    inset: auto 0.5rem 0.5rem;
-  }
+
   /* Bigger or Smaller: the two cards stack and share the height, so the outlines are large. */
   .in-round .quiz-card.bigger {
     display: flex;
@@ -2142,10 +2171,48 @@ details > summary {
     height: calc(100% - 1rem);
     max-height: none;
   }
-  /* While the on-screen keyboard is up, the outline makes room for it. */
-  html[data-keyboard] .in-round .quiz-card.silhouette .outline-preview {
-    flex: 0 0 22vh;
+  /* While the on-screen keyboard is up (Gate 3, R4-2): the eyebrow and question are hidden visually
+     (still read), the outline gets a small fixed height, so the outline and the clues fit above the
+     guess box; and the page gains the keyboard's height at the foot, so anything still covered can be
+     scrolled into view. */
+  html[data-keyboard] .in-round .quiz-card.silhouette > .eyebrow,
+  html[data-keyboard] .in-round .quiz-card.silhouette > h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  html[data-keyboard] .in-round .quiz-card.silhouette {
     min-height: 0;
+  }
+  html[data-keyboard] .in-round .quiz-card.silhouette .outline-preview {
+    flex: 0 0 min(15vh, 110px);
+    min-height: 0;
+  }
+  html[data-keyboard] main.in-round {
+    padding-bottom: var(--kb-inset, 0px);
+  }
+  /* …and the guess box is one row (input and Guess); "Give up" comes back when the keyboard closes. */
+  html[data-keyboard] .in-round .silhouette .guess-form {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+  }
+  html[data-keyboard] .in-round .silhouette .guess-form .field > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  html[data-keyboard] .in-round .silhouette .guess-form .error-text:not(:empty) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  html[data-keyboard] .in-round .silhouette .guess-form .text-button {
+    display: none;
   }
   .in-round .characters-abbr {
     font-size: 3.4rem;

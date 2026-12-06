@@ -1,7 +1,6 @@
 import { GeoScope, ProgressState, QuestionResult, QuizDimension } from '../types';
 import { mergeForward, SavedRound } from './round';
 import { applyRoundToCards, StoredCard } from '../engine/srs';
-import { clearSpotLedger } from './spotLedger';
 import { applyRoundToPassport, Passport, sanitizePassport } from '../engine/passport';
 import { currentDayStreak, DayStreak, levelFromXp, LevelInfo, replayStreak, xpForScore } from '../engine/levels';
 
@@ -502,8 +501,9 @@ export const saveSettings = (settings: Settings): void => {
 };
 
 export const clearProgress = (scope: GeoScope): void => {
+  // The Spot it balance is kept: XP isn't reset, so forgiving a guessing deficit would pay for guessing
+  // (Gate 3, R4-3).
   saveProgress(scope, createEmptyProgress());
-  clearSpotLedger(scope);
   try {
     localStorage.removeItem(storageKey(scope));
     if (scope === 'world') {

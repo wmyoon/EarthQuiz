@@ -39,14 +39,11 @@ export const SpotMap = ({
   target,
   units,
   context = [],
-  regionName,
 }: {
   scope: GeoScope;
   target: GeoUnitRecord;
   units: GeoUnitRecord[];
   context?: RegionGeometry[];
-  /** The place's region, for the text alternative ("Western Africa"). */
-  regionName: string;
 }) => {
   const boxRef = useRef<HTMLElement | null>(null);
   const [H, setH] = useState(H_DEFAULT);
@@ -83,7 +80,9 @@ export const SpotMap = ({
     return { targetPath, contextPaths, land, ring: small ? toScreen(target.labelPoint) : null };
   }, [scope, target, units, context, H]);
 
-  const label = `Map with one place filled in: in ${regionName}, centred near ${formatLatLng(target.labelPoint)}, about ${formatNumber(
+  // No region name: some are place names ("Hong Kong, Macau and Taiwan", "Australia and New Zealand"),
+  // which would hint at an option (Gate 3, R4-1). Position and size are what the picture shows.
+  const label = `Map with one place filled in, centred near ${formatLatLng(target.labelPoint)}, about ${formatNumber(
     target.areaKm2.value,
   )} km².`;
 

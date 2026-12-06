@@ -49,6 +49,3 @@ export const collectSpotXp = (scope: GeoScope): { xpPoints: number; behind: numb
   put(scope, { ...stored, pending: 0 });
   return { xpPoints: stored.pending, behind: Math.max(0, stored.best - stored.balance) };
 };
-
-/** Forgets a scope's balance (with its progress, so a fresh start earns from a fresh balance). */
-export const clearSpotLedger = (scope: GeoScope): void => put(scope, null);

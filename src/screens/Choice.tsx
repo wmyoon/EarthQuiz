@@ -6,7 +6,7 @@ import { Route } from '../app/router';
 import { SpotMap } from '../components/SpotMap';
 import { buildChoiceRound, CHOICE_POINTS, ChoiceQuestion, choiceRoundSize } from '../engine/choice';
 import type { LevelInfo } from '../engine/levels';
-import { ALL_REGIONS, regionLabel, regionOf } from '../engine/pinpoint';
+import { ALL_REGIONS, regionLabel } from '../engine/pinpoint';
 import { BAND_GLYPH, scoreBand } from '../engine/scoring';
 import { loadRegistry } from '../lib/registry';
 import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
@@ -195,10 +195,11 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
             </h2>
             {xp ? <LevelProgress info={xp.after} gained={xp.gained} levelledUp={xp.after.level > xp.before.level} /> : null}
             {behind > 0 ? (
+              // XP comes once the balance passes its best: more than `behind` right picks in a row (Gate 3, R4-4).
               <p className="meta">
                 Spot it XP is for right picks beyond what guessing would get, counted over all your rounds: each wrong pick takes back
-                half a right one. You are {formatNumber(Math.ceil(behind))} right {Math.ceil(behind) === 1 ? 'pick' : 'picks'} short of
-                earning XP again.
+                half a right one{xp && xp.gained > 0 ? ' (the XP above is from earlier right picks)' : ''}. From here, {formatNumber(Math.floor(behind) + 1)}{' '}
+                right {Math.floor(behind) + 1 === 1 ? 'pick' : 'picks'} in a row will start earning XP again.
               </p>
             ) : null}
             <ol className="result-list">
@@ -243,10 +244,9 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
                 target={target}
                 units={registry.units}
                 context={context}
-                regionName={regionLabel(regionOf(target, scope), scope)}
               />
               {picked ? (
-                <div className="answer-dock">
+                <div className={scope === 'china' && target.labelPoint.lat < 30 ? 'answer-dock top' : 'answer-dock'}>
                   <section className={`feedback ${picked === target.id ? 'great' : 'miss'}`}>
                     <p>
                       <strong>{picked === target.id ? `Right: ${name(target)}.` : `It was ${name(target)}.`}</strong>{' '}
@@ -290,8 +290,18 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
                         </span>
                       ) : null}
                     </span>
-                    {picked && id === target.id ? <span aria-label="the right answer"> ✓</span> : null}
-                    {picked && id === picked && id !== target.id ? <span aria-label="your pick"> ✕</span> : null}
+                    {/* A fixed slot, so a mark never rewraps the name and moves the buttons (Gate 3, R4-5). */}
+                    {picked && id === target.id ? (
+                      <span className="choice-mark" aria-label="the right answer">
+                        ✓
+                      </span>
+                    ) : picked && id === picked ? (
+                      <span className="choice-mark" aria-label="your pick">
+                        ✕
+                      </span>
+                    ) : (
+                      <span className="choice-mark" aria-hidden="true" />
+                    )}
                   </button>
                 );
               })}
