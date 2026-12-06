@@ -1981,6 +1981,7 @@ details > summary {
 }
 .spot-stage {
   position: relative;
+  width: 100%;
   max-width: calc(min(46vh, 480px) * 2.2);
   margin-inline: auto;
 }
@@ -2071,10 +2072,16 @@ details > summary {
   border-color: var(--color-ink);
 }
 .choice-option.right {
-  border: 2px solid var(--color-band-great);
+  /* State shows as a thicker edge drawn inside (inset shadow), so the button's size never changes and
+     names never rewrap (Gate 3, R5-2). */
+  border-color: var(--color-band-great);
+  box-shadow: inset 0 0 0 1px var(--color-band-great);
 }
 .choice-option.wrong {
-  border: 2px solid var(--color-band-miss-ink);
+  /* The claret band colour itself; its "-ink" twin is the text on it (white or near-black), which
+     vanished against the card (Gate 3, R5-3). */
+  border-color: var(--color-band-miss);
+  box-shadow: inset 0 0 0 1px var(--color-band-miss);
 }
 .choice-key {
   display: inline-grid;

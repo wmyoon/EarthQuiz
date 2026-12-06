@@ -1098,6 +1098,23 @@ test.describe('gate 3 fixes', () => {
     expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(1);
   });
 
+  test('R5-1, R5-2: the Spot it map is as wide as the names (2.2:1 at most); a pick changes no button size', async ({ page }) => {
+    await page.goto('/#/choice/china/all/play');
+    await expect(page.locator('.choice-option')).toHaveCount(4);
+    const width = async (selector: string): Promise<number> => (await page.locator(selector).boundingBox())!.width;
+    const map = await width('.spot-map');
+    const names = await width('.choice-options');
+    const box = (await page.locator('.spot-map').boundingBox())!;
+    expect(map >= names - 2 || map >= box.height * 2.2 - 2, `map ${map} vs names ${names}`).toBe(true);
+    const heights = async (): Promise<number[]> =>
+      page.locator('.choice-option').evaluateAll((buttons) => buttons.map((b) => Math.round(b.getBoundingClientRect().height)));
+    const before = await heights();
+    await page.waitForTimeout(450);
+    await page.keyboard.press('1');
+    await expect(page.locator('.answer-dock')).toBeVisible();
+    expect(await heights()).toEqual(before);
+  });
+
   test('R3-1: a Spot it pick counts the moment it is made, so leaving the round can’t undo it', async ({ page }) => {
     await page.goto('/#/choice/world/all/play');
     await expect(page.locator('.choice-option')).toHaveCount(4);
