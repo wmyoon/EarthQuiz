@@ -228,7 +228,7 @@ const projectOutline = (geometry: RegionGeometry) => {
     });
     projected.push(pts);
   });
-  return { projected, minX, maxX, minY, maxY, width: Math.max(1e-12, maxX - minX), height: Math.max(1e-12, maxY - minY) };
+  return { project, projected, minX, maxX, minY, maxY, width: Math.max(1e-12, maxX - minX), height: Math.max(1e-12, maxY - minY) };
 };
 
 /** The larger side of an outline's projected extent (radians on the unit sphere): used to share one scale. */
@@ -261,6 +261,58 @@ export const geometryToFittedPath = (
           .join(' ') + ' Z',
     )
     .join(' ');
+};
+
+/**
+ * A shape and the places around it in one frame, in the shape's own projection (Silhouette's neighbour
+ * clues). The frame grows to take in the others, but never past `maxZoomOut` times the shape's own
+ * extent: a huge neighbour (Russia beside Estonia) runs off the edge instead of shrinking the shape to
+ * a dot. Paths beyond the frame are left for the SVG viewport to clip.
+ */
+export const fittedScene = (
+  target: RegionGeometry,
+  others: RegionGeometry[],
+  width: number,
+  height: number,
+  padding = 16,
+  maxZoomOut = 4,
+): { target: string; others: string[] } => {
+  const base = projectOutline(target);
+  const project = (geometry: RegionGeometry): Array<Array<[number, number]>> =>
+    outlinePolygons(geometry).flatMap((polygon) => polygon.map((ring) => ring.map(([lng, lat]) => base.project(lng, lat) as [number, number])));
+  const rings = others.map(project);
+  let { minX, maxX, minY, maxY } = base;
+  for (const shape of rings) {
+    for (const ring of shape) {
+      for (const [x, y] of ring) {
+        minX = Math.min(minX, x);
+        maxX = Math.max(maxX, x);
+        minY = Math.min(minY, y);
+        maxY = Math.max(maxY, y);
+      }
+    }
+  }
+  const half = (Math.max(base.width, base.height) * maxZoomOut) / 2;
+  const cx = (base.minX + base.maxX) / 2;
+  const cy = (base.minY + base.maxY) / 2;
+  minX = Math.max(minX, cx - half);
+  maxX = Math.min(maxX, cx + half);
+  minY = Math.max(minY, cy - half);
+  maxY = Math.min(maxY, cy + half);
+  const dataWidth = Math.max(1e-12, maxX - minX);
+  const dataHeight = Math.max(1e-12, maxY - minY);
+  const fit = Math.min((width - padding * 2) / dataWidth, (height - padding * 2) / dataHeight);
+  const xOffset = (width - dataWidth * fit) / 2;
+  const yOffset = (height - dataHeight * fit) / 2;
+  const toPath = (shape: Array<Array<[number, number]>>): string =>
+    shape
+      .map(
+        (ring) =>
+          ring.map(([x, y], index) => `${index === 0 ? 'M' : 'L'}${(xOffset + (x - minX) * fit).toFixed(2)} ${(yOffset + (maxY - y) * fit).toFixed(2)}`).join(' ') +
+          ' Z',
+      )
+      .join(' ');
+  return { target: toPath(base.projected), others: rings.map(toPath) };
 };
 
 export const haversineDistanceKm = (a: Point, b: Point): number => {

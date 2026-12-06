@@ -982,3 +982,30 @@ test.describe('phase 3e: other modes in the round frame', () => {
     await expect(page.locator('.place-option').first()).toBeVisible();
   });
 });
+
+test.describe('phase 3e′: Silhouette neighbour clues', () => {
+  test('each wrong guess adds one unnamed neighbour outline and a text clue', async ({ page }) => {
+    await page.goto('/#/silhouette/world');
+    await page.getByRole('button', { name: /^(Play|Start a new round)$/ }).click();
+    await expect(page.locator('.outline-around')).toHaveCount(0);
+    const input = page.getByLabel('Your guess');
+    let wrong = 0;
+    for (const guess of ['Iceland', 'Chile']) {
+      if (await page.locator('.guess-form').count() === 0) break; // solved by chance
+      await input.fill(guess);
+      await input.press('Enter');
+      await expect(page.locator('.guess-table tbody tr')).toHaveCount(wrong + 1);
+      if ((await page.locator('.guess-table tr.correct').count()) > 0) break;
+      wrong += 1;
+      await expect(page.locator('.outline-around')).toHaveCount(wrong);
+      await expect(page.locator('.neighbour-clues li')).toHaveCount(wrong);
+    }
+    // Outlines only: no name, title or id anywhere on them.
+    const named = await page.locator('.outline-preview svg').evaluate((svg) => svg.querySelectorAll('title, text, [id], .outline-around[aria-label]').length);
+    expect(named).toBe(0);
+    for (const line of await page.locator('.neighbour-clues li').allInnerTexts()) {
+      expect(line).toMatch(/^to the [a-z-]+, (about .+ the size|about the same size), (shares a border|nearby, no shared border)$/);
+    }
+    await expectNoAxeViolations(page, 'silhouette clues');
+  });
+});

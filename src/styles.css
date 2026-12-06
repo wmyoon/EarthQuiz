@@ -1950,3 +1950,21 @@ details > summary {
     max-height: none;
   }
 }
+
+/* Silhouette neighbour clues (Phase 3e′): outlines only, quieter than the mystery shape. */
+.outline-around {
+  /* A full-strength soft ink (not opacity), so the outlines keep 3:1 against the panel (WCAG 1.4.11). */
+  stroke: var(--color-ink-soft);
+  stroke-width: 1.5;
+}
+.neighbour-clues {
+  margin: 0;
+  padding-left: 1.4rem;
+  font-size: var(--text-sm);
+  color: var(--color-ink-soft);
+}
+@media (max-width: 520px) {
+  .neighbour-clues {
+    font-size: var(--text-xs);
+  }
+}
