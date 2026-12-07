@@ -204,7 +204,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
     } else {
       // Chain over: record XP (1,000 a right answer → 10 XP) and the best chain.
       writeSaved(null);
-      setXp(awardXp(chain * PAIR_POINTS));
+      setXp(awardXp(chain * PAIR_POINTS, { scope, mode: 'bigger', score: chain, note: `${chain} in a row` }));
       const result = recordBest(BEST_KEY(scope), chain);
       setBest({ best: result.isNew ? chain : result.previous, isNew: result.isNew && result.previous !== null && chain > 0 });
     }

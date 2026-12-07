@@ -236,7 +236,8 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
         feedback: '',
       };
     });
-    setXp(recordScoredRound(scope, questions, results));
+    const points = results.reduce((sum, r) => sum + r.finalScore, 0);
+    setXp(recordScoredRound(scope, questions, results, undefined, { scope, mode: 'silhouette', score: points, max: results.length * ROUND_MAX }));
   };
 
   const total = round ? round.items.reduce((sum, it) => sum + (it.done ? itemScore(it) : 0), 0) : 0;

@@ -1,0 +1,129 @@
+// The Results page (WM, 7 Dec 2026): play history, level and streak figures. Pure rules, tested without
+// a browser. Level and streak are one for the player (both scopes); history and skills are per scope.
+import { GeoScope } from '../types';
+import { DayStreak, extendStreak, FREEZE_EVERY, LevelInfo, MAX_FREEZES, xpForScore } from './levels';
+import type { DailyRecord, HistoryEntry, PlayMode } from '../store/progress';
+
+export const MODE_LABEL: Record<PlayMode, string> = {
+  classic: 'Classic',
+  daily: 'Daily',
+  pinpoint: 'Pinpoint',
+  review: 'Review',
+  silhouette: 'Silhouette',
+  bigger: 'Bigger or Smaller',
+  characters: 'Characters',
+  choice: 'Spot it',
+};
+
+const DAY_MS = 86_400_000;
+const shiftDay = (day: string, by: number): string => {
+  const [y, m, d] = day.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d) + by * DAY_MS).toISOString().slice(0, 10);
+};
+const dayIndex = (day: string): number => Math.round(Date.parse(`${day}T00:00:00Z`) / DAY_MS);
+
+/** The device's calendar day of a timestamp (history is shown in local days). */
+export const localDayOf = (at: string | Date): string => {
+  const d = typeof at === 'string' ? new Date(at) : at;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+/**
+ * The rounds to show: the history, plus Dailies finished before the history began (they were always
+ * kept), oldest first.
+ */
+export const combinedHistory = (history: HistoryEntry[], dailies: Record<string, DailyRecord>): HistoryEntry[] => {
+  const logged = new Set(history.filter((h) => h.mode === 'daily').map((h) => `${h.scope}:${h.note ?? ''}`));
+  const older: HistoryEntry[] = Object.values(dailies)
+    .filter((d) => !logged.has(`${d.scope}:Daily #${d.number}`))
+    .map((d) => {
+      const score = d.scores.reduce((sum, n) => sum + n, 0);
+      return { at: d.completedAt, scope: d.scope, mode: 'daily', score, max: d.max, xp: xpForScore(score), note: `Daily #${d.number}` };
+    });
+  return [...older, ...history].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+};
+
+/** XP per local day for the last `days` days, oldest first (today last). */
+export const xpByDay = (history: HistoryEntry[], days: number, today: string): Array<{ day: string; xp: number }> => {
+  const totals = new Map<string, number>();
+  for (const h of history) totals.set(localDayOf(h.at), (totals.get(localDayOf(h.at)) ?? 0) + h.xp);
+  return Array.from({ length: days }, (_, i) => {
+    const day = shiftDay(today, i - days + 1);
+    return { day, xp: totals.get(day) ?? 0 };
+  });
+};
+
+/** About how many more rounds reach the next level, at the average XP of the last 10 rounds. */
+export const roundsToNextLevel = (info: LevelInfo, history: HistoryEntry[]): number | null => {
+  const recent = history.slice(-10).filter((h) => h.xp > 0);
+  if (!recent.length) return null;
+  const average = recent.reduce((sum, h) => sum + h.xp, 0) / recent.length;
+  return Math.max(1, Math.ceil((info.needed - info.into) / average));
+};
+
+export type StreakDay = 'played' | 'frozen' | 'missed' | 'future';
+
+export type StreakFacts = {
+  /** The longest run so far, including the one carried over from before Dailies. */
+  longest: number;
+  /** Days that counted, in total. */
+  daysPlayed: number;
+  /** UTC days covered by a freeze. */
+  frozen: Set<string>;
+};
+
+/** Replays the streak days (as the store does) and notes the longest run and the days freezes covered. */
+export const streakFacts = (base: DayStreak | undefined, days: string[]): StreakFacts => {
+  let streak: DayStreak = base ?? { days: 0, lastDay: null, freezes: 0 };
+  let longest = streak.days;
+  const frozen = new Set<string>();
+  for (const day of [...new Set(days)].sort()) {
+    const before = streak;
+    streak = extendStreak(streak, day);
+    if (before.lastDay && streak.days === before.days + 1 && streak.lastDay === day) {
+      for (let i = dayIndex(before.lastDay) + 1; i < dayIndex(day); i += 1) frozen.add(new Date(i * DAY_MS).toISOString().slice(0, 10));
+    }
+    longest = Math.max(longest, streak.days);
+  }
+  return { longest, daysPlayed: new Set(days).size, frozen };
+};
+
+/** Days until the next freeze is earned, or null when the freezes are full or there's no streak. */
+export const nextFreezeIn = (streak: number, freezes: number): number | null =>
+  streak > 0 && freezes < MAX_FREEZES ? FREEZE_EVERY - (streak % FREEZE_EVERY) : null;
+
+/**
+ * The streak calendar: whole weeks (Monday first) of UTC days, ending with the week that holds today.
+ * Each day is played, covered by a freeze, missed, or still to come.
+ */
+export const streakCalendar = (days: string[], frozen: Set<string>, today: string, weeks = 5): Array<Array<{ day: string; state: StreakDay }>> => {
+  const played = new Set(days);
+  const weekday = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7; // Monday = 0
+  const start = shiftDay(today, -weekday - (weeks - 1) * 7);
+  return Array.from({ length: weeks }, (_, w) =>
+    Array.from({ length: 7 }, (_, d) => {
+      const day = shiftDay(start, w * 7 + d);
+      const state: StreakDay = day > today ? 'future' : played.has(day) ? 'played' : frozen.has(day) ? 'frozen' : 'missed';
+      return { day, state };
+    }),
+  );
+};
+
+/** Rounds per mode for one scope, most played first. */
+export const roundsByMode = (history: HistoryEntry[], scope: GeoScope): Array<{ mode: PlayMode; rounds: number }> => {
+  const counts = new Map<PlayMode, number>();
+  for (const h of history) if (h.scope === scope) counts.set(h.mode, (counts.get(h.mode) ?? 0) + 1);
+  return [...counts].map(([mode, rounds]) => ({ mode, rounds })).sort((a, b) => b.rounds - a.rounds);
+};
+
+/** Recent rounds for one scope, newest first, grouped by local day. */
+export const recentByDay = (history: HistoryEntry[], scope: GeoScope, limit = 30): Array<{ day: string; rounds: HistoryEntry[] }> => {
+  const groups: Array<{ day: string; rounds: HistoryEntry[] }> = [];
+  for (const h of history.filter((entry) => entry.scope === scope).slice(-limit).reverse()) {
+    const day = localDayOf(h.at);
+    const last = groups[groups.length - 1];
+    if (last?.day === day) last.rounds.push(h);
+    else groups.push({ day, rounds: [h] });
+  }
+  return groups;
+};

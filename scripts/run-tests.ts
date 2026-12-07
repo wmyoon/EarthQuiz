@@ -35,6 +35,8 @@ import { CHINA_ABBREVIATIONS } from '../src/data/china-abbreviations.ts';
 import { filterOptions } from '../src/ui/NamePicker.tsx';
 import { inRegion, pinpointPool, regionOptions, regionsOf } from '../src/engine/pinpoint.ts';
 import { CUES } from '../src/ui/sound.ts';
+import { combinedHistory, nextFreezeIn, recentByDay, roundsByMode, roundsToNextLevel, streakCalendar, streakFacts, xpByDay } from '../src/engine/results.ts';
+import { HISTORY_LIMIT, loadHistory, recordScoredRound, sanitizeHistory } from '../src/store/progress.ts';
 import { loadSettings, saveSettings } from '../src/store/progress.ts';
 import { formatTime, sprintFrame, sprintOrder, sprintPool, sprintRegions, sprintTime } from '../src/engine/sprint.ts';
 
@@ -1685,6 +1687,88 @@ const tests: TestCase[] = [
       }
       // One sound per score band, so the sound says what the coloured chip says.
       for (const band of ['great', 'good', 'close', 'miss'] as const) assert(CUES[band], `${band} has a sound`);
+    },
+  },  {
+    name: 'Results: rounds are logged with their XP, kept to the limit, and junk is dropped',
+    run: () => {
+      memoryStorage();
+      const at = new Date('2026-12-07T10:00:00Z');
+      awardXp(12_000, { scope: 'world', mode: 'classic', score: 12_000, max: 25_000 }, at);
+      awardXp(700, { scope: 'world', mode: 'bigger', score: 7, note: '7 in a row' }, at);
+      awardXp(5_000); // no log: XP only
+      const log = loadHistory();
+      assertEqual(log.length, 2, 'two rounds logged');
+      assertEqual(log[0].xp, 120, 'XP recorded with the round');
+      assertEqual(log[1].note, '7 in a row', 'note kept');
+      assertEqual(loadStore().xp, 120 + 7 + 50, 'XP counts every round');
+      recordScoredRound('china', [], [], 0, { scope: 'china', mode: 'choice', score: 0, max: 0 });
+      assertEqual(loadHistory().length, 3, 'recordScoredRound passes the log on');
+      const clean = sanitizeHistory([
+        { at: 'nope', scope: 'world', mode: 'classic', score: 1, xp: 1 },
+        { at: at.toISOString(), scope: 'mars', mode: 'classic', score: 1, xp: 1 },
+        { at: at.toISOString(), scope: 'world', mode: 'hotcold', score: 1, xp: 1 },
+        { at: at.toISOString(), scope: 'world', mode: 'daily', score: -5, xp: 'x', note: 'Daily #7', max: 0 },
+      ])!;
+      assertEqual(clean.length, 1, 'only the valid round survives');
+      assertEqual(clean[0].score + clean[0].xp, 0, 'bad numbers become 0');
+      assertEqual(clean[0].max, undefined, 'no max of 0');
+      const many = Array.from({ length: HISTORY_LIMIT + 5 }, (_, i) => ({ at: at.toISOString(), scope: 'world', mode: 'review', score: i, xp: 1 }));
+      assertEqual(sanitizeHistory(many)!.length, HISTORY_LIMIT, 'capped');
+      assertEqual(sanitizeHistory(many)![0].score, 5, 'oldest dropped first');
+    },
+  },
+  {
+    name: 'Results: older Dailies join the history once; XP by day, rounds by mode, rounds to next level',
+    run: () => {
+      const daily = { scope: 'world' as const, day: '2026-12-02', number: 2, dimensions: [], unitIds: [], scores: [5000, 2500], max: 10_000, completedAt: '2026-12-02T09:00:00Z' };
+      const logged = { at: '2026-12-03T09:00:00Z', scope: 'world' as const, mode: 'daily' as const, score: 1000, max: 25_000, xp: 10, note: 'Daily #3' };
+      const dup = { ...daily, day: '2026-12-03', number: 3, completedAt: '2026-12-03T09:00:00Z' };
+      const all = combinedHistory([logged], { 'world:2026-12-02': daily, 'world:2026-12-03': dup });
+      assertEqual(all.length, 2, 'Daily #3 is not counted twice');
+      assertEqual(all[0].note, 'Daily #2', 'older Daily first');
+      assertEqual(all[0].xp, 75, 'its XP from its score');
+      const byDay = xpByDay(all, 3, '2026-12-03');
+      assertEqual(byDay.map((d) => d.day).join(), '2026-12-01,2026-12-02,2026-12-03', 'days, oldest first');
+      assertEqual(byDay[0].xp, 0, 'a day with no rounds is 0');
+      assertEqual(roundsByMode(all, 'world')[0].rounds, 2, 'two Dailies');
+      assertEqual(roundsByMode(all, 'china').length, 0, 'none in China');
+      assertEqual(recentByDay(all, 'world')[0].rounds[0].note, 'Daily #3', 'newest first');
+      assertEqual(roundsToNextLevel(levelFromXp(0), []), null, 'no rounds, no estimate');
+      assertEqual(roundsToNextLevel(levelFromXp(0), [logged, { ...logged, xp: 90 }]), 4, '200 XP at 50 a round');
+    },
+  },
+  {
+    name: 'Results: streak facts (longest, freeze-covered days), next freeze, and the calendar',
+    run: () => {
+      // 7 days earn a freeze; one missed day is covered; then a 2-day gap with no freezes left breaks it.
+      const days = ['2026-11-01', '2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06', '2026-11-07', '2026-11-09', '2026-11-12'];
+      const facts = streakFacts(undefined, days);
+      assertEqual(facts.longest, 8, 'longest run');
+      assertEqual([...facts.frozen].join(), '2026-11-08', 'the covered day');
+      assertEqual(facts.daysPlayed, 9, 'days played');
+      assertEqual(streakFacts({ days: 20, lastDay: '2026-10-01', freezes: 0 }, []).longest, 20, 'the carried-over streak counts');
+      assertEqual(nextFreezeIn(5, 0), 2, '2 days to the 7th');
+      assertEqual(nextFreezeIn(7, 1), 7, 'just earned one');
+      assertEqual(nextFreezeIn(10, 2), null, 'full');
+      assertEqual(nextFreezeIn(0, 0), null, 'no streak');
+      const cal = streakCalendar(days, facts.frozen, '2026-11-12', 2);
+      assertEqual(cal.length, 2, 'two weeks');
+      assertEqual(cal[0][0].day, '2026-11-02', 'starts on a Monday');
+      assertEqual(cal[1][6].day, '2026-11-15', 'ends on Sunday');
+      const state = Object.fromEntries(cal.flat().map((c) => [c.day, c.state]));
+      assertEqual(state['2026-11-08'], 'frozen', 'frozen day');
+      assertEqual(state['2026-11-10'], 'missed', 'missed day');
+      assertEqual(state['2026-11-12'], 'played', 'today');
+      assertEqual(state['2026-11-13'], 'future', 'tomorrow');
+    },
+  },
+  {
+    name: 'Results route: #/results/<scope>[/level|/streak] round-trips',
+    run: () => {
+      assertEqual(JSON.stringify(parseHash('#/results/world/level')), JSON.stringify({ name: 'results', scope: 'world', focus: 'level' }), 'level');
+      assertEqual(JSON.stringify(parseHash('#/results/china')), JSON.stringify({ name: 'results', scope: 'china' }), 'no focus');
+      assertEqual(JSON.stringify(parseHash('#/results/world/bogus')), JSON.stringify({ name: 'results', scope: 'world' }), 'unknown part ignored');
+      for (const hash of ['#/results/world', '#/results/china/streak', '#/results/world/level']) assertEqual(routeHash(parseHash(hash)), hash, hash);
     },
   },
 ];

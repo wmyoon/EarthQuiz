@@ -544,6 +544,54 @@ test.describe('characters', () => {
   });
 });
 
+test.describe('results', () => {
+  test('the level bar opens Results at Level, the streak chip at Streak; history and skills in text', async ({ page }) => {
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem('seeded')) return;
+      sessionStorage.setItem('seeded', '1');
+      const today = new Date().toISOString().slice(0, 10);
+      const yesterday = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+      localStorage.setItem(
+        'geofusion-v3',
+        JSON.stringify({
+          version: 3,
+          savedAt: new Date().toISOString(),
+          scopes: { world: { dimensions: { capital: { attempts: 4, totalScore: 16_000, bestScore: 5000 } }, bestRoundScore: 18_000 }, china: {} },
+          xp: 450,
+          streakBase: { days: 0, lastDay: null, freezes: 0 },
+          streakDays: [yesterday, today],
+          streak: { days: 2, lastDay: today, freezes: 0 },
+          history: [
+            { at: new Date(Date.now() - 864e5).toISOString(), scope: 'world', mode: 'bigger', score: 7, xp: 70, note: '7 in a row' },
+            { at: new Date().toISOString(), scope: 'world', mode: 'classic', score: 18_000, max: 25_000, xp: 180 },
+          ],
+        }),
+      );
+    });
+    await page.goto('/');
+    await page.getByRole('link', { name: /^Level \d+, .*See your results/ }).click();
+    await expect(page).toHaveURL(/#\/results\/world\/level$/);
+    await expect(page.getByRole('heading', { name: 'Level', level: 2 })).toBeFocused();
+    await expect(page.locator('.results-stats').first()).toContainText('450');
+    await expect(page.locator('.history-list').first()).toContainText('18,000 / 25,000');
+    await expect(page.locator('.skill-list')).toContainText('80%');
+    await expectNoAxeViolations(page, 'results');
+
+    await page.goto('/');
+    await page.getByRole('link', { name: /2-day streak.*See your streak/ }).click();
+    await expect(page).toHaveURL(/#\/results\/world\/streak$/);
+    await expect(page.getByRole('heading', { name: 'Streak', level: 2 })).toBeFocused();
+    await expect(page.locator('.streak-now')).toContainText('2');
+    await expect(page.locator('.cal-today')).toHaveClass(/cal-played/);
+    await expect(page.locator('.streak-calendar')).toContainText('(today)');
+
+    // China has its own skills and rounds; level and streak are shared.
+    await page.getByRole('button', { name: /China/ }).click();
+    await expect(page).toHaveURL(/#\/results\/china$/);
+    await expect(page.getByText('No rounds yet.')).toBeVisible();
+  });
+});
+
 test.describe('passport', () => {
   test('Home links to the Passport; stamps and a medal are listed in text', async ({ page }, info) => {
     await page.addInitScript(() => {

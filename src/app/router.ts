@@ -11,12 +11,14 @@
 //   #/characters[/play|/resume]                        (China only)
 //   #/passport/world                                  #/passport/china
 //   #/choice/world/all[/play]                          Spot it (#/choice/world/europe: one region)
+//   #/results/world[/level|/streak]                    Results (opened at the level or streak part)
 import { useEffect, useState } from 'react';
 import { DAILY_EPOCH, utcDay } from '../engine/daily';
 import { isTier, Tier } from '../engine/pinpoint';
 import { GeoScope } from '../types';
 
 export type Start = 'new' | 'resume';
+export type ResultsFocus = 'level' | 'streak';
 export type Route =
   | { name: 'home'; scope: GeoScope; retired?: string }
   | { name: 'classic'; scope: GeoScope; start?: Start }
@@ -28,6 +30,7 @@ export type Route =
   | { name: 'bigger'; scope: GeoScope; start?: Start }
   | { name: 'characters'; scope: 'china'; start?: Start }
   | { name: 'passport'; scope: GeoScope }
+  | { name: 'results'; scope: GeoScope; focus?: ResultsFocus }
   | { name: 'choice'; scope: GeoScope; region: string; start?: Start };
 
 const parseStart = (value: string | undefined): Start | undefined =>
@@ -69,6 +72,9 @@ export const parseHash = (hash: string): Route => {
     return start ? { name: 'pinpoint', scope: parts[1], tier, region, start } : { name: 'pinpoint', scope: parts[1], tier, region };
   }
   if (parts[0] === 'passport' && isScope(parts[1])) return { name: 'passport', scope: parts[1] };
+  if (parts[0] === 'results' && isScope(parts[1])) {
+    return parts[2] === 'level' || parts[2] === 'streak' ? { name: 'results', scope: parts[1], focus: parts[2] } : { name: 'results', scope: parts[1] };
+  }
   if (parts[0] === 'choice' && isScope(parts[1])) {
     const region = parts[2] && /^[a-z-]+$/.test(parts[2]) && parts[2] !== 'play' ? parts[2] : 'all';
     const start = parseStart(parts[2] === 'play' ? parts[2] : parts[3]);
@@ -109,6 +115,7 @@ export const routeHash = (route: Route): string => {
   if (route.name === 'classic') return `#/classic/${route.scope}${startSuffix(route.start)}`;
   if (route.name === 'daily') return `#/daily/${route.scope}/${route.day}${startSuffix(route.start)}`;
   if (route.name === 'passport') return `#/passport/${route.scope}`;
+  if (route.name === 'results') return `#/results/${route.scope}${route.focus ? `/${route.focus}` : ''}`;
   if (route.name === 'choice') return `#/choice/${route.scope}/${route.region}${startSuffix(route.start)}`;
   if (route.name === 'characters') return `#/characters${startSuffix(route.start)}`;
   if (route.name === 'bigger') return `#/bigger/${route.scope}${startSuffix(route.start)}`;

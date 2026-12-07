@@ -106,6 +106,48 @@ export type ProgressStore = {
   srs?: Record<string, StoredCard>;
   /** Stamps and recent answers per "scope:unitId" (see engine/passport.ts). */
   passport?: Passport;
+  /** Finished rounds, newest last, for the Results page (WM, 7 Dec 2026). Kept on this device only. */
+  history?: HistoryEntry[];
+};
+
+export const PLAY_MODES = ['classic', 'daily', 'pinpoint', 'review', 'silhouette', 'bigger', 'characters', 'choice'] as const;
+export type PlayMode = (typeof PLAY_MODES)[number];
+
+/** One finished round. `score` is the round's points; `max` when the round has one; `note` a short extra ("7 in a row"). */
+export type HistoryEntry = {
+  at: string;
+  scope: GeoScope;
+  mode: PlayMode;
+  score: number;
+  max?: number;
+  xp: number;
+  note?: string;
+};
+export type HistoryLog = Omit<HistoryEntry, 'at' | 'xp'>;
+
+/** The most rounds kept; older ones drop off (their XP and stats stay). */
+export const HISTORY_LIMIT = 300;
+
+const isMode = (value: unknown): value is PlayMode => (PLAY_MODES as readonly unknown[]).includes(value);
+
+export const sanitizeHistory = (input: unknown): HistoryEntry[] | undefined => {
+  if (!Array.isArray(input)) return undefined;
+  const out: HistoryEntry[] = [];
+  for (const raw of input as Array<Partial<HistoryEntry> | null>) {
+    if (!raw || typeof raw !== 'object' || !isScope(raw.scope) || !isMode(raw.mode)) continue;
+    if (typeof raw.at !== 'string' || Number.isNaN(Date.parse(raw.at))) continue;
+    const entry: HistoryEntry = {
+      at: raw.at,
+      scope: raw.scope,
+      mode: raw.mode,
+      score: Math.max(0, Number(raw.score) || 0),
+      xp: Math.max(0, Math.floor(Number(raw.xp) || 0)),
+    };
+    if (Number(raw.max) > 0) entry.max = Number(raw.max);
+    if (typeof raw.note === 'string' && raw.note) entry.note = raw.note.slice(0, 60);
+    out.push(entry);
+  }
+  return out.slice(-HISTORY_LIMIT);
 };
 
 const isScope = (value: unknown): value is GeoScope => value === 'world' || value === 'china';
@@ -272,6 +314,7 @@ const parseStore = (input: unknown): ProgressStore | null => {
     ),
     streakDays: Array.isArray(raw.streakDays) ? raw.streakDays.filter(isDay) : undefined,
     passport: sanitizePassport(raw.passport),
+    history: sanitizeHistory(raw.history),
     dailyProgress: Object.fromEntries(
       Object.entries(raw.dailyProgress && typeof raw.dailyProgress === 'object' ? raw.dailyProgress : {}).filter(
         ([, round]) => round && typeof round === 'object' && Array.isArray(round.questions) && Array.isArray(round.results),
@@ -362,12 +405,16 @@ export const loadXp = (): number => loadStore().xp ?? 0;
 
 export const loadLevel = (): LevelInfo => levelFromXp(loadXp());
 
-/** Adds a finished round's XP; returns the level before and after, for the result screen. */
-export const awardXp = (roundScore: number): { gained: number; before: LevelInfo; after: LevelInfo } => {
+/**
+ * Adds a finished round's XP and, given `log`, adds the round to the history. Returns the level before
+ * and after, for the result screen.
+ */
+export const awardXp = (roundScore: number, log?: HistoryLog, now = new Date()): { gained: number; before: LevelInfo; after: LevelInfo } => {
   const store = loadStore();
   const start = store.xp ?? 0;
   const gained = xpForScore(roundScore);
   store.xp = start + gained;
+  if (log) store.history = [...(store.history ?? []), { ...log, at: now.toISOString(), xp: gained }].slice(-HISTORY_LIMIT);
   writeStore(store);
   return { gained, before: levelFromXp(start), after: levelFromXp(store.xp) };
 };
@@ -384,6 +431,8 @@ export const recordScoredRound = (
   results: QuestionResult[],
   /** Points that count for XP, when not the round's score (Spot it: right answers above chance). */
   xpPoints?: number,
+  /** The round, for the history. */
+  log?: HistoryLog,
 ): { gained: number; before: LevelInfo; after: LevelInfo; newStamps: string[] } => {
   // Picks from four (recognition) stay out of the recall skill averages and best round (Gate 3, R1-11).
   const recalled = results.map((r, i) => [r, i] as const).filter(([r]) => !r.recognition);
@@ -398,7 +447,7 @@ export const recordScoredRound = (
     );
   }
   const newStamps = recordCards(scope, questions, results);
-  return { ...awardXp(xpPoints ?? results.reduce((sum, r) => sum + r.finalScore, 0)), newStamps };
+  return { ...awardXp(xpPoints ?? results.reduce((sum, r) => sum + r.finalScore, 0), log), newStamps };
 };
 
 /**
@@ -420,6 +469,28 @@ export const recordCards = (
 };
 
 export const loadPassport = (): Passport => loadStore().passport ?? {};
+
+export const loadHistory = (): HistoryEntry[] => loadStore().history ?? [];
+
+/** What the Results page needs from the store, read in one go. */
+export const loadResultsData = (): {
+  history: HistoryEntry[];
+  dailies: Record<string, DailyRecord>;
+  streakBase: DayStreak | undefined;
+  streakDays: string[];
+  scopes: Record<GeoScope, ProgressState>;
+  xp: number;
+} => {
+  const store = loadStore();
+  return {
+    history: store.history ?? [],
+    dailies: store.dailies ?? {},
+    streakBase: store.streakBase,
+    streakDays: store.streakDays ?? [],
+    scopes: store.scopes,
+    xp: store.xp ?? 0,
+  };
+};
 
 /**
  * A finished Review session extends the streak, like the Daily (brief). A session started yesterday (UTC)

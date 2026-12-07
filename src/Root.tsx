@@ -15,6 +15,7 @@ const Characters = lazy(() => import('./screens/Characters').then((m) => ({ defa
 const Bigger = lazy(() => import('./screens/Bigger').then((m) => ({ default: m.Bigger })));
 const StudyTables = lazy(() => import('./screens/StudyTables').then((m) => ({ default: m.StudyTables })));
 const Silhouette = lazy(() => import('./screens/Silhouette').then((m) => ({ default: m.Silhouette })));
+const Results = lazy(() => import('./screens/Results').then((m) => ({ default: m.Results })));
 const Choice = lazy(() => import('./screens/Choice').then((m) => ({ default: m.Choice })));
 const ScreenLoading = () => (
   <main className="app-shell">
@@ -62,6 +63,13 @@ const Screen = ({ route, first }: { route: Route; first: boolean }) => {
     return (
       <Suspense fallback={<ScreenLoading />}>
         <Passport key={`passport:${route.scope}`} scope={route.scope} onNavigate={navigate} />
+      </Suspense>
+    );
+  }
+  if (route.name === 'results') {
+    return (
+      <Suspense fallback={<ScreenLoading />}>
+        <Results key={`results:${route.scope}:${route.focus ?? ''}`} scope={route.scope} focus={route.focus} onNavigate={navigate} />
       </Suspense>
     );
   }

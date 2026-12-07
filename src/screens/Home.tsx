@@ -4,7 +4,7 @@
 // A chosen region narrows the modes that can be narrowed (Pinpoint, Spot it); the rest play the whole scope.
 // Loads only the light files (globe shapes, facts); the detailed map loads when a round starts.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Route } from '../app/router';
+import { Route, routeHash } from '../app/router';
 import { FactsFile, loadFacts } from '../data/facts';
 import { GlobeShapes, loadGlobe } from '../data/globe';
 import { buildDailyQuestions, dailyNumber, msUntilNextDaily, utcDay } from '../engine/daily';
@@ -336,14 +336,19 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired }: HomeP
       </nav>
 
       <section className="progress-row" aria-label="Your progress">
-        <div className="level-cell">
+        {/* Both open Results (WM, 7 Dec 2026): the level bar at Level, the streak chip at Streak. */}
+        <a
+          className="level-cell progress-link"
+          href={routeHash({ name: 'results', scope, focus: 'level' })}
+          aria-label={`Level ${level.level}, ${formatNumber(level.into)} of ${formatNumber(level.needed)} XP to level ${level.level + 1}. See your results`}
+        >
           <LevelProgress info={level} compact />
-        </div>
+        </a>
         {streak > 0 ? (
-          <p
-            className="streak-chip"
-            aria-label={`${streak}-day streak${freezes ? `, ${freezes} streak ${freezes === 1 ? 'freeze' : 'freezes'} saved` : ''}`}
-            title="Play the Daily each day. Every 7 days earns a freeze (up to 2) that covers a missed day."
+          <a
+            className="streak-chip streak-link"
+            href={routeHash({ name: 'results', scope, focus: 'streak' })}
+            aria-label={`${streak}-day streak${freezes ? `, ${freezes} streak ${freezes === 1 ? 'freeze' : 'freezes'} saved` : ''}. See your streak`}
           >
             <span aria-hidden="true">🔥</span> {streak}
             {freezes ? (
@@ -352,7 +357,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired }: HomeP
                 ❄{freezes}
               </span>
             ) : null}
-          </p>
+          </a>
         ) : null}
       </section>
 

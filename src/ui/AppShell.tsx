@@ -28,6 +28,8 @@ export const inScope = (route: Route, scope: GeoScope): Route => {
       return route.view ? { name: 'learn', scope, view: route.view } : { name: 'learn', scope };
     case 'passport':
       return { name: 'passport', scope };
+    case 'results':
+      return { name: 'results', scope };
     case 'classic':
     case 'review':
     case 'silhouette':
@@ -107,6 +109,7 @@ const SCREEN_TITLE: Record<Route['name'], string> = {
   choice: 'Spot it',
   learn: 'Learn',
   passport: 'Passport',
+  results: 'Results',
 };
 const screenTitle = (route: Route): string => (route.name === 'learn' && route.view === 'tables' ? 'Tables' : SCREEN_TITLE[route.name]);
 
