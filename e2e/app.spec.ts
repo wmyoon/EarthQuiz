@@ -40,6 +40,16 @@ const expectSummaryFits = async (page: Page, label: string): Promise<void> => {
 };
 const questionHeading = (page: Page) => page.locator('.quiz-card h2').first();
 
+/** Picks a place in the outline answer's sheet (search, then tap the name), then sends it with Enter. */
+const pickPlace = async (page: Page, name: string, submit = true): Promise<void> => {
+  await page.locator('.name-picker-field').first().click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByRole('searchbox', { name: 'Search places' }).fill(name);
+  await sheet.locator('.name-picker-option').filter({ hasText: new RegExp(`^${name}`) }).first().click();
+  await expect(sheet).toHaveCount(0);
+  if (submit) await page.keyboard.press('Enter'); // focus is on Guess / Submit after a pick
+};
+
 /** Answers the current question by keyboard only (or a click on touch profiles for the map). */
 const answerByKeyboard = async (page: Page): Promise<string> => {
   // The app ignores input for 350 ms after a question appears (so the second tap of a double tap
@@ -63,6 +73,14 @@ const answerByKeyboard = async (page: Page): Promise<string> => {
     }
   } else if (dimension === 'Chinese Name') {
     await page.keyboard.press('1');
+    await page.keyboard.press('Enter');
+  } else if (dimension === 'Outline') {
+    // Keyboard only: Enter opens the sheet, type, Enter picks the first match, Enter submits.
+    await page.keyboard.press('Enter');
+    await page.getByRole('searchbox', { name: 'Search places' }).waitFor();
+    await page.keyboard.type('a'); // matches places in World and China
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     await page.keyboard.press('Enter');
   } else {
     await page.keyboard.type(dimension === 'Population' || dimension === 'Area' ? '2m' : 'Paris');
@@ -139,7 +157,8 @@ test.describe('classic', () => {
     }
     const before = await page.locator('.progress-pill').getAttribute('aria-label');
     const dimension = (await questionHeading(page).innerText()).trim();
-    await page.locator('.quiz-card input').first().fill(dimension === 'Population' || dimension === 'Area' ? '2m' : 'Paris');
+    if (dimension === 'Outline') await pickPlace(page, 'France', false);
+    else await page.locator('.quiz-card input').first().fill(dimension === 'Population' || dimension === 'Area' ? '2m' : 'Paris');
     await page.waitForTimeout(500); // past the 350 ms new-question guard, so the first click counts
     await page.getByRole('button', { name: 'Submit' }).dblclick();
     await expect(page.locator('.feedback')).toBeVisible();
@@ -376,18 +395,21 @@ test.describe('silhouette', () => {
     await expect(page.getByRole('heading', { name: /Which country is this/ })).toBeVisible();
     await expectNoAxeViolations(page, 'silhouette question');
 
-    // A made-up name doesn't use a guess.
+    // Guess with nothing chosen doesn't use a guess; a made-up name isn't in the list.
     await page.waitForTimeout(400);
-    await page.getByLabel('Your guess').fill('Atlantis');
-    await page.keyboard.press('Enter');
-    await expect(page.locator('#silhouette-error')).toContainText('isn’t one of the places in this quiz');
+    await page.getByRole('button', { name: 'Guess', exact: true }).click();
+    await expect(page.locator('#silhouette-error')).toContainText('Choose a place first');
     await expect(page.locator('.guess-table')).toHaveCount(0);
+    await page.locator('.name-picker-field').first().click();
+    await page.getByRole('searchbox', { name: 'Search places' }).fill('Atlantis');
+    await expect(page.getByRole('dialog')).toContainText('No matches');
+    await expectNoAxeViolations(page, 'silhouette place picker');
+    await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
 
     // Two real guesses: unless one is right, each row shows km, a direction and a proximity.
     for (const name of ['Brazil', 'Japan']) {
       if (await page.locator('.guess-form').count() === 0) break;
-      await page.getByLabel('Your guess').fill(name);
-      await page.keyboard.press('Enter');
+      await pickPlace(page, name);
     }
     await expect(page.locator('.guess-table tbody tr').first()).toBeVisible();
     await page.screenshot({ path: `${SIL_SHOTS}/${info.project.name}-silhouette-guesses.png`, fullPage: true });
@@ -444,6 +466,45 @@ test.describe('bigger or smaller', () => {
     await expectSummaryFits(page, 'bigger summary');
     await expectNoAxeViolations(page, 'bigger summary');
     await page.screenshot({ path: `${BIG_SHOTS}/${info.project.name}-bigger-summary.png`, fullPage: true });
+  });
+});
+
+test.describe('sound', () => {
+  test('an answer plays a tone; the speaker switch turns it off and stays off after a reload', async ({ page }) => {
+    // Count the tones the game makes (Web Audio oscillators): no audio files are ever fetched.
+    await page.addInitScript(() => {
+      const w = window as unknown as { __tones: number };
+      w.__tones = 0;
+      const original = AudioContext.prototype.createOscillator;
+      AudioContext.prototype.createOscillator = function (this: AudioContext) {
+        w.__tones += 1;
+        return original.call(this);
+      };
+    });
+    const tones = (): Promise<number> => page.evaluate(() => (window as unknown as { __tones: number }).__tones);
+    await page.goto('/');
+    await expect(page.locator('.site-bar').getByRole('button', { name: 'Sound' })).toHaveAttribute('aria-pressed', 'true');
+    expect(await tones()).toBe(0); // nothing plays on load
+    await page.getByRole('button', { name: /^Bigger or Smaller/ }).click();
+    await expect(page.locator('.pair-option').first()).toBeVisible();
+    await page.waitForTimeout(450);
+    await page.keyboard.press('1');
+    await expect(page.locator('.pair-value')).toHaveCount(2);
+    await expect.poll(tones).toBeGreaterThan(0);
+
+    const toggle = page.locator('.round-bar').getByRole('button', { name: 'Sound' });
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    // Play on with sound off (the next pair, or the end of the chain): no more tones.
+    const before = await tones();
+    await page.getByRole('button', { name: /^(Next pair →|See the result)$/ }).click();
+    await page.waitForTimeout(500);
+    await page.keyboard.press('1');
+    await page.waitForTimeout(300);
+    expect(await tones()).toBe(before);
+    // The choice is kept on this device.
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Sound' }).first()).toHaveAttribute('aria-pressed', 'false');
   });
 });
 
@@ -530,8 +591,7 @@ test.describe('gate 2 fixes', () => {
     for (const name of ['Brazil', 'Japan']) {
       if (await page.locator('.guess-form').count() === 0) break;
       await page.waitForTimeout(300);
-      await page.getByLabel('Your guess').fill(name);
-      await page.keyboard.press('Enter');
+      await pickPlace(page, name);
     }
     await expect(status.first()).toContainText(/(km away, to the .*% proximity|right\. Solved)/);
   });
@@ -1046,9 +1106,8 @@ test.describe('phase 3e: other modes in the round frame', () => {
     await page.getByRole('button', { name: /^(Play|Start a new round)$/ }).click();
     await expect(page.locator('.round-bar')).toBeVisible();
     expect((await page.locator('.round-bar').boundingBox())?.height ?? 99).toBeLessThanOrEqual(48);
-    const input = page.getByLabel('Your guess');
-    await input.fill('Iceland');
-    await input.press('Enter');
+    await page.waitForTimeout(400);
+    await pickPlace(page, 'Iceland');
     await expect(page.locator('.guess-chip').first()).toBeVisible();
     // The table stays for screen readers.
     await expect(page.getByRole('table', { name: 'Your guesses so far' })).toHaveCount(1);
@@ -1079,12 +1138,10 @@ test.describe('phase 3e′: Silhouette neighbour clues', () => {
     await page.goto('/#/silhouette/world');
     await page.getByRole('button', { name: /^(Play|Start a new round)$/ }).click();
     await expect(page.locator('.outline-around')).toHaveCount(0);
-    const input = page.getByLabel('Your guess');
     let wrong = 0;
     for (const guess of ['Iceland', 'Chile']) {
       if (await page.locator('.guess-form').count() === 0) break; // solved by chance
-      await input.fill(guess);
-      await input.press('Enter');
+      await pickPlace(page, guess);
       await expect(page.locator('.guess-table tbody tr')).toHaveCount(wrong + 1);
       if ((await page.locator('.guess-table tr.correct').count()) > 0) break;
       wrong += 1;
@@ -1177,7 +1234,7 @@ test.describe('gate 3 fixes', () => {
     await expect(page.locator('.choice-option')).toHaveCount(4);
     await fits();
     await page.goto('/#/silhouette/world/play');
-    await expect(page.getByLabel('Your guess')).toBeVisible();
+    await expect(page.locator('.name-picker-field')).toBeVisible();
     await fits();
     await page.goto('/#/characters/play');
     const map = page.locator('.world-map').first();

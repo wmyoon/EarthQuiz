@@ -919,3 +919,153 @@ main:not(.in-round) > .quiz-card > p {
 .round-summary .characters-summary li {
   display: block;
 }
+
+/* The place picker (outline answers): a field-like button that opens a full-height sheet with a search
+   box and the list. The keyboard only appears inside the sheet, so the round never scrolls (iPhone). */
+.name-picker {
+  display: grid;
+  gap: 0.25rem;
+}
+.name-picker-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 48px;
+  margin: 0;
+  padding: 0.6rem 0.8rem;
+  border: var(--line-w) solid var(--color-line);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+  text-align: left;
+  cursor: pointer;
+}
+.name-picker-field.empty {
+  color: var(--color-ink-soft);
+}
+.name-picker-field[aria-invalid='true'] {
+  border-color: var(--color-accent);
+}
+.name-picker-field:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+/* The field label style (.field span) is for the label above, not the button's text or the sheet. */
+.name-picker .name-picker-field span,
+.name-picker .sheet span {
+  font-size: 1rem;
+  font-weight: normal;
+  text-transform: none;
+  color: inherit;
+}
+.name-picker-chevron {
+  flex: none;
+  color: var(--color-ink-soft);
+}
+/* Full height: a fixed sheet over the round, the list scrolls inside it. */
+.sheet.sheet-full {
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0 auto;
+  border-radius: 0;
+}
+.sheet.sheet-full .sheet-body {
+  box-sizing: border-box;
+  height: 100%;
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+  padding-top: max(var(--space-3), env(safe-area-inset-top));
+}
+.name-picker-search input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 48px;
+  /* 16px or more: iOS zooms the page into smaller text fields. */
+  font-size: 1rem;
+  padding: 0.6rem 0.8rem;
+  border: var(--line-w) solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+}
+.name-picker-count {
+  margin: 0;
+}
+.name-picker-list {
+  margin: 0;
+  padding: 0 0 var(--space-4);
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.name-picker-option {
+  display: block;
+  width: 100%;
+  min-height: var(--tap-min);
+  padding: 0.5rem var(--space-2);
+  border: 0;
+  border-bottom: var(--line-w) solid var(--color-line);
+  background: transparent;
+  color: var(--color-ink);
+  font: inherit;
+  font-size: 1rem;
+  text-align: left;
+  cursor: pointer;
+}
+.name-picker .name-picker-option .meta {
+  color: var(--color-ink-soft);
+}
+.name-picker-option:disabled {
+  color: var(--color-ink-soft);
+  cursor: default;
+}
+.name-picker-option:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+/* The sound switch (top bar and round headers): a 44px icon button. Off shows the speaker crossed. */
+.sound-toggle {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: var(--tap-min);
+  height: var(--tap-min);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-ink);
+  cursor: pointer;
+}
+.sound-toggle[aria-pressed='false'] {
+  color: var(--color-ink-soft);
+}
+.sound-toggle svg {
+  width: 22px;
+  height: 22px;
+}
+.sound-toggle .sound-speaker {
+  fill: currentColor;
+}
+.sound-toggle .sound-waves {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.sound-toggle:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+/* In the top bar it sits just before the World / 中国 switch. */
+.site-bar-row .sound-toggle {
+  margin-left: auto;
+  margin-right: calc(-1 * var(--space-2));
+}
+/* On a round summary the round header is hidden; the switch stays reachable in the top bar's place. */
+.round-summary .round-bar .sound-toggle {
+  display: none;
+}

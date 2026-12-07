@@ -60,6 +60,8 @@ const LEGACY_SCALE = 50;
 export type Settings = {
   /** 'flat' always uses the 2D map; 'auto' uses the globe where the device can run it. */
   surface?: 'auto' | 'flat';
+  /** Sound effects; on unless turned off. */
+  sound?: 'on' | 'off';
 };
 
 /** A finished Daily Challenge. Scores only: enough for the summary and the share card. */
@@ -172,7 +174,10 @@ export const legacyStreak = (scopes: Record<GeoScope, ProgressState>, today: str
 
 const sanitizeSettings = (input: unknown): Settings => {
   const raw = (input && typeof input === 'object' ? input : {}) as Settings;
-  return raw.surface === 'flat' || raw.surface === 'auto' ? { surface: raw.surface } : {};
+  const out: Settings = {};
+  if (raw.surface === 'flat' || raw.surface === 'auto') out.surface = raw.surface;
+  if (raw.sound === 'on' || raw.sound === 'off') out.sound = raw.sound;
+  return out;
 };
 
 const num = (value: unknown, scale = 1): number => (Number(value) || 0) * scale;

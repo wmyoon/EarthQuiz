@@ -32,6 +32,9 @@ import { buildChoiceRound, CHOICE_SIZE, settleSpotLedger, SpotLedger } from '../
 import { orthographic, orthographicInvert } from '../src/lib/projection.ts';
 import { buildCharacterRound, characterScore } from '../src/engine/characters.ts';
 import { CHINA_ABBREVIATIONS } from '../src/data/china-abbreviations.ts';
+import { filterOptions } from '../src/ui/NamePicker.tsx';
+import { CUES } from '../src/ui/sound.ts';
+import { loadSettings, saveSettings } from '../src/store/progress.ts';
 import { formatTime, sprintFrame, sprintOrder, sprintPool, sprintRegions, sprintTime } from '../src/engine/sprint.ts';
 
 /** In-memory localStorage, so the real store code runs under Node. */
@@ -355,8 +358,24 @@ const tests: TestCase[] = [
     name: 'Outline previews keep nearby islands and drop distant overseas territory',
     run: () => {
       const box = (x: number, y: number, s: number) => [[[x, y], [x + s, y], [x + s, y + s], [x, y + s], [x, y]]];
-      const g = { type: 'MultiPolygon' as const, coordinates: [box(0, 50, 5), box(5.2, 50, 1), box(60, 0, 2)] };
+      // The far territory is 15% of the main part, as French Guiana is of France.
+      const g = { type: 'MultiPolygon' as const, coordinates: [box(0, 50, 5), box(5.2, 50, 1), box(60, 0, 1.5)] };
       assertEqual(outlinePolygons(g).length, 2, 'main + near island, not the far territory');
+    },
+  },
+  {
+    name: 'Outline previews keep a big part far away: Malaysia shows the peninsula and Borneo',
+    run: () => {
+      const world = readData('country-registry.min.json');
+      const parts = (iso3: string) => {
+        const u = world.countries.find((c: { iso3: string }) => c.iso3 === iso3);
+        return outlinePolygons(u.geometry).map((p: number[][][]) => p[0][0]);
+      };
+      const mys = parts('MYS');
+      assert(mys.some(([lng]) => lng < 105), 'the peninsula (west of 105°E) is in the outline');
+      assert(mys.some(([lng]) => lng > 109), 'Borneo (east of 109°E) is in the outline');
+      assert(parts('FRA').every(([lng]) => lng > -20), 'France still drops French Guiana');
+      assertEqual(parts('SYC').length < world.countries.find((c: { iso3: string }) => c.iso3 === 'SYC').geometry.coordinates.length, true, 'remote atolls stay out');
     },
   },
   {
@@ -1589,6 +1608,46 @@ const tests: TestCase[] = [
       assert(ledger.best - ledger.balance <= 50, 'deficit is capped');
       const after = settleSpotLedger({ balance: ledger.best - 50, best: ledger.best }, 10, 0);
       assertEqual(after.xpPoints, 0, 'a good round pays back the deficit first');
+    },
+  },
+  {
+    name: 'Place picker search: word starts first, then anywhere; aliases and accents count',
+    run: () => {
+      const options = [
+        { label: 'Bhutan', keys: [] },
+        { label: 'Côte d’Ivoire', keys: ['Ivory Coast'] },
+        { label: 'Tanzania', keys: [] },
+        { label: 'United Kingdom', keys: ['UK', 'Britain'] },
+      ];
+      assertEqual(filterOptions(options, '').length, 4, 'empty search lists all');
+      assertEqual(filterOptions(options, 'tan').map((o) => o.label).join(), 'Tanzania,Bhutan', 'start of a word first');
+      assertEqual(filterOptions(options, 'ivory')[0]?.label, 'Côte d’Ivoire', 'alias');
+      assertEqual(filterOptions(options, 'cote')[0]?.label, 'Côte d’Ivoire', 'accents folded');
+      assertEqual(filterOptions(options, 'brit')[0]?.label, 'United Kingdom', 'alias word');
+      assertEqual(filterOptions(options, 'atlantis').length, 0, 'no match');
+    },
+  },
+  {
+    name: 'Sound: on by default, the switch is kept, and every cue is short and audible',
+    run: () => {
+      memoryStorage();
+      assertEqual(loadSettings().sound, undefined, 'no choice yet means on');
+      saveSettings({ sound: 'off' });
+      assertEqual(loadSettings().sound, 'off', 'off is kept');
+      saveSettings({ surface: 'flat' });
+      assertEqual(loadSettings().sound, 'off', 'another setting leaves it alone');
+      saveSettings({ sound: 'loud' as never });
+      assertEqual(loadSettings().sound, 'off', 'junk is ignored');
+      saveSettings({ sound: 'on' });
+      assertEqual(loadSettings().sound, 'on', 'on again');
+      for (const [cue, notes] of Object.entries(CUES)) {
+        assert(notes.length > 0, `${cue} has notes`);
+        const end = Math.max(...notes.map((n) => n.at + n.length));
+        assert(end <= 0.65, `${cue} lasts ${end}s`);
+        for (const n of notes) assert(n.freq >= 60 && n.freq <= 2000 && (n.level ?? 1) <= 1, `${cue} note in range`);
+      }
+      // One sound per score band, so the sound says what the coloured chip says.
+      for (const band of ['great', 'good', 'close', 'miss'] as const) assert(CUES[band], `${band} has a sound`);
     },
   },
 ];
