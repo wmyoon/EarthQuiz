@@ -3,6 +3,7 @@ import { OutlinePreview } from './components/OutlinePreview';
 import { chooseSurface, preloadGlobe } from './surfaces/capability';
 import { useInRound } from './ui/AppShell';
 import { LocationSurface } from './surfaces/LocationSurface';
+import { PinMethod } from './surfaces/types';
 import { describePosition } from './surfaces/describe';
 import { mulberry32 } from './lib/random';
 import {
@@ -231,6 +232,13 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const [hintUsed, setHintUsed] = useState(false);
   const [submittedResult, setSubmittedResult] = useState<QuestionResult | null>(null);
   const [inputError, setInputError] = useState('');
+  // How the map takes a pin right now (the globe's crosshair, or a tap), for the "pin first" message.
+  const [pinMethod, setPinMethod] = useState<PinMethod>('tap');
+  // On a short phone the message can land under the sticky answer dock: bring it into view (its scroll
+  // margin clears the dock). 'nearest' leaves the page alone when it's already in view.
+  useEffect(() => {
+    if (inputError) document.getElementById('answer-error')?.scrollIntoView({ block: 'nearest' });
+  }, [inputError]);
 
   const [summary, setSummary] = useState<RoundSummary | null>(null);
 
@@ -613,7 +621,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
         units: activeRegistry.units,
         contextLand: activeRegistry.contextLand,
       });
-      emptyMessage = 'Tap the map to drop your pin first.';
+      emptyMessage = pinMethod === 'crosshair' ? 'Put the crosshair on the place, then press Drop pin.' : 'Tap the map to drop your pin first.';
     } else if (currentDimension === 'chineseName') {
       const selectedUnit = choiceOptions.find((option) => option.id === choiceGuessId) ?? null;
       next = evaluateChineseNameChoiceQuestion(activeUnit, selectedUnit, hint);
@@ -1334,6 +1342,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                   }
                   onSubmitRequest={() => formRef.current?.requestSubmit()}
                   pinDescription={pinDescription}
+                  onPinMethod={setPinMethod}
                 />
               ) : null}
 

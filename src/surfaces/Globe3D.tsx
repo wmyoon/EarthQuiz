@@ -76,12 +76,18 @@ const altitudeFor = (areaKm2: number): number => clamp(Math.sqrt(Math.max(areaKm
 
 type Props = SurfaceProps & { onFallback: (reason: FallbackReason) => void };
 
-const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitRequest, ariaLabel, pinDescription, helpText, browse = false, onFallback, maxHeight }: Props) => {
+const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitRequest, ariaLabel, pinDescription, helpText, browse = false, onFallback, maxHeight, onPinMethod }: Props) => {
   const globeRef = useRef<GlobeMethods | undefined>(undefined);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const [shapes, setShapes] = useState<GlobeShapes | null>(null);
   const [width, setWidth] = useState(0);
   const [crosshair, setCrosshair] = useState(() => !browse && usesCoarsePointer());
+  // The page says how to place a pin when Submit comes first: with the crosshair, a tap on the globe does
+  // nothing and Drop pin is the way (WM, 7 Dec 2026). Back to 'tap' if the flat map takes over.
+  useEffect(() => {
+    onPinMethod?.(crosshair && !browse ? 'crosshair' : 'tap');
+    return () => onPinMethod?.('tap');
+  }, [crosshair, browse, onPinMethod]);
   const [keyboardActive, setKeyboardActive] = useState(false);
   const [reticleText, setReticleText] = useState('');
   // Set once the globe has rendered, so a reveal that arrived earlier (Learn opened on a place) still plays.

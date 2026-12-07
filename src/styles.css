@@ -1934,6 +1934,10 @@ details > summary {
   .in-round .answer-form {
     display: contents;
   }
+  /* Clear of the dock when scrolled into view (a "pin first" message on a short phone). */
+  #answer-error {
+    scroll-margin-bottom: 6rem;
+  }
   .answer-dock {
     position: sticky;
     bottom: var(--kb-inset, 0px);

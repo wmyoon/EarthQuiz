@@ -42,9 +42,16 @@ export type SurfaceProps = {
    * taps select directly (no crosshair by default).
    */
   browse?: boolean;
+  /**
+   * How a pin goes down right now: 'crosshair' (turn the globe under it, then press Drop pin; taps on the
+   * globe do nothing) or 'tap'. The page's "place a pin first" message names the right action from it.
+   */
+  onPinMethod?: (method: PinMethod) => void;
   /** The most height the drawing may take (Phase 4: Learn fits the map to the space between its panels). */
   maxHeight?: number;
 };
+
+export type PinMethod = 'crosshair' | 'tap';
 
 export type FallbackReason = 'no-webgl' | 'low-power' | 'reduced-motion' | 'slow' | 'error' | 'user';
 
