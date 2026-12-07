@@ -1452,7 +1452,8 @@ const tests: TestCase[] = [
           let carry: Carry = null;
           const used = new Set([pair.a.id, pair.b.id]);
           for (let chain = 0; chain < 25; chain += 1) {
-            assertEqual(pair.ask, askFor(chain), 'the question alternates');
+            assertEqual(pair.ask, askFor(chain), 'the question asks for the bigger one');
+            assertEqual(pair.ask, 'more', 'always more');
             const va = metricValue(pair.a, pair.metric);
             const vb = metricValue(pair.b, pair.metric);
             const ratio = Math.max(va, vb) / Math.min(va, vb);
