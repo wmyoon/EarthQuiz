@@ -17,6 +17,7 @@ import { latestRun, newRunId, publishRun, advanceRun, Versioned } from '../store
 import { useInRound } from '../ui/AppShell';
 import { RoundBar } from '../ui/RoundBar';
 import { appWidth } from '../ui/column';
+import { SheetButton } from '../ui/Sheet';
 
 const SAVE_KEY = 'geofusion-characters-round';
 
@@ -260,13 +261,18 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
             <p className="eyebrow">China · {CHARACTERS_SIZE} questions</p>
             <h2>Read the characters, find the place</h2>
             <p>
-              Each question gives a province-level division by its name in Chinese (吉林省) or by its one-character short
-              name alone (简称: 吉). Find it on the map: {formatNumber(ROUND_MAX)} points on the first try, 2,500 on the second.
+              {formatNumber(ROUND_MAX)} points on the first try, 2,500 on the second.
             </p>
-            <p className="meta">
-              Only 简称 confirmed by an official source are asked; places without one are asked by name. Macau is left out:
-              it’s too small to click fairly on this map.
-            </p>
+            <SheetButton label="How it works" title="How Characters works">
+              <p>
+                Each question gives a province-level division by its name in Chinese (吉林省) or by its one-character short
+                name alone (简称: 吉). Find it on the map: {formatNumber(ROUND_MAX)} points on the first try, 2,500 on the second.
+              </p>
+              <p>
+                Only 简称 confirmed by an official source are asked; places without one are asked by name. Macau is left out:
+                it’s too small to tap fairly on this map.
+              </p>
+            </SheetButton>
             {best.best !== null ? <p className="meta">Your best: {formatNumber(best.best)}</p> : null}
             <div className="actions-row">
               <button type="button" className="button primary" onClick={start}>

@@ -16,6 +16,7 @@ import { LevelProgress } from '../ui/LevelProgress';
 import { advanceRun, latestRun, newRunId, publishRun, Versioned } from '../store/sharedRun';
 import { useInRound } from '../ui/AppShell';
 import { RoundBar } from '../ui/RoundBar';
+import { SheetButton } from '../ui/Sheet';
 
 const BOX = 220;
 const SAVE_KEY = 'geofusion-bigger-chain';
@@ -268,13 +269,17 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
           <p aria-live="polite">Loading…</p>
         ) : !pair ? (
           <>
-            <p className="eyebrow">Bigger or Smaller · {scope === 'world' ? 'World' : 'China'}</p>
             <h2>How long a chain can you build?</h2>
             <p>
-              Two places, one question, and it alternates: more or fewer people, larger or smaller. Each right answer is worth{' '}
-              {formatNumber(PAIR_POINTS)}, and the place you picked stays on for the next pair (three pairs at most). One wrong answer
-              ends the chain. Pairs get closer as the chain grows; near-ties (within 20%) are never asked. Keys: 1 or ← for the left place, 2 or → for the right.
+              More people, or larger? Each right answer is worth {formatNumber(PAIR_POINTS)}; one wrong answer ends the chain.
             </p>
+            <SheetButton label="How it works" title="How Bigger or Smaller works">
+              <p>
+                Two places, one question, and it alternates: more or fewer people, larger or smaller. Each right answer is worth{' '}
+                {formatNumber(PAIR_POINTS)}, and the place you picked stays on for the next pair (three pairs at most). One wrong answer
+                ends the chain. Pairs get closer as the chain grows; near-ties (within 20%) are never asked. Keys: 1 or ← for the left place, 2 or → for the right.
+              </p>
+            </SheetButton>
             {best.best !== null ? <p className="meta">Your best chain: {best.best}</p> : null}
             <div className="actions-row">
               {saved ? (

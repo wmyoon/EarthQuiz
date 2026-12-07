@@ -16,6 +16,7 @@ import { GeoRegistryBundle, GeoScope, GeoUnitRecord, QuestionResult } from '../t
 import { useInRound } from '../ui/AppShell';
 import { LevelProgress } from '../ui/LevelProgress';
 import { RoundBar } from '../ui/RoundBar';
+import { SheetButton } from '../ui/Sheet';
 
 type Props = { scope: GeoScope; region: string; autoStart?: 'new' | 'resume'; onNavigate: (route: Route) => void };
 
@@ -169,18 +170,23 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
           <p aria-live="polite">Loading…</p>
         ) : !round ? (
           <>
-            <p className="eyebrow">Spot it · {regionText}</p>
+            <p className="eyebrow">{regionText}</p>
             <h2>Which place is filled in?</h2>
             <p>
-              A map fills in one {scope === 'world' ? 'country or territory' : 'province-level division'}; pick its name from four.{' '}
-              {planned} questions, {formatNumber(CHOICE_POINTS)} for each right name. The four come from the same part of the map, and the
-              answer is drawn from among them, so the odd one out is no more likely than the rest. Keys: 1 to 4.
+              Pick its name from four. {planned} questions, {formatNumber(CHOICE_POINTS)} for each right name.
             </p>
-            <p className="meta">
-              Picking from four helps you learn, so XP counts only right answers beyond what guessing would get, over all your
-              rounds, and it earns no Passport stamps (those need a name or a pin).
-              {scope === 'china' && region !== ALL_REGIONS ? ' China’s regions are too small for this game, so it plays all of China.' : ''}
-            </p>
+            <SheetButton label="How it works" title="How Spot it works">
+              <p>
+                A map fills in one {scope === 'world' ? 'country or territory' : 'province-level division'}; pick its name from four.{' '}
+                {planned} questions, {formatNumber(CHOICE_POINTS)} for each right name. The four come from the same part of the map, and the
+                answer is drawn from among them, so the odd one out is no more likely than the rest. Keys: 1 to 4.
+              </p>
+              <p>
+                Picking from four helps you learn, so XP counts only right answers beyond what guessing would get, over all your
+                rounds, and it earns no Passport stamps (those need a name or a pin).
+              </p>
+            </SheetButton>
+            {scope === 'china' && region !== ALL_REGIONS ? <p className="meta">China’s regions are too small for this game, so it plays all of China.</p> : null}
             <div className="actions-row">
               <button type="button" className="button primary" onClick={start}>
                 Play

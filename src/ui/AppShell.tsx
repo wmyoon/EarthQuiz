@@ -97,7 +97,23 @@ const skipToContent = (): void => {
   target.focus();
 };
 
-/** The top bar: the wordmark and the one World / 中国 switch. Mid-round it steps aside (shell.css). */
+/** What the top bar calls each screen. Visual only: each screen's own h1 names it for screen readers. */
+const SCREEN_TITLE: Record<Route['name'], string> = {
+  home: 'Geofusion',
+  classic: 'Classic',
+  daily: 'Daily',
+  pinpoint: 'Pinpoint',
+  review: 'Review',
+  silhouette: 'Silhouette',
+  bigger: 'Bigger or Smaller',
+  characters: 'Characters',
+  choice: 'Spot it',
+  learn: 'Learn',
+  passport: 'Passport',
+};
+const screenTitle = (route: Route): string => (route.name === 'learn' && route.view === 'tables' ? 'Tables' : SCREEN_TITLE[route.name]);
+
+/** The top bar: the logo, the screen's name and the one World / 中国 switch. Mid-round it steps aside (shell.css). */
 export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (route: Route) => void }) => {
   const scope = routeScope(route);
   return (
@@ -109,8 +125,10 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
       <div className="site-bar-row">
         <a className="site-wordmark" href={routeHash({ name: 'home', scope })} aria-label="Geofusion, Play">
           <Logo />
-          <span aria-hidden="true">Geofusion</span>
         </a>
+        <p className="site-title" aria-hidden="true">
+          {screenTitle(route)}
+        </p>
         <div className="scope-switch" role="group" aria-label="World or China">
           {SCOPES.map((item) => (
             <button

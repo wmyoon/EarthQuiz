@@ -19,6 +19,7 @@ import { NewStamps } from '../ui/NewStamps';
 import { MiniGlobe } from './MiniGlobe';
 import { useInRound } from '../ui/AppShell';
 import { RoundBar } from '../ui/RoundBar';
+import { SheetButton } from '../ui/Sheet';
 
 const ROUND = 5;
 const SAVE_KEY = 'geofusion-silhouette-round';
@@ -265,13 +266,15 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
           <p aria-live="polite">Loading…</p>
         ) : !round ? (
           <>
-            <p className="eyebrow">Silhouette · {scope === 'world' ? 'World' : 'China'}</p>
             <h2>Name the shape in six guesses</h2>
-            <p>
-              Five mystery outlines. Each wrong guess tells you how far away it is, which way to go and how close you are (%), and
-              reveals the outline of one more place nearby (unnamed).
-              {` ${formatNumber(ROUND_MAX)} for a first-guess solve, ${formatNumber(800)} less for each extra guess; not solved in six scores 0.`}
-            </p>
+            <p>{`${formatNumber(ROUND_MAX)} for a first-guess solve, ${formatNumber(800)} less for each extra guess.`}</p>
+            <SheetButton label="How it works" title="How Silhouette works">
+              <p>
+                Five mystery outlines. Each wrong guess tells you how far away it is, which way to go and how close you are (%), and
+                reveals the outline of one more place nearby (unnamed).
+                {` ${formatNumber(ROUND_MAX)} for a first-guess solve, ${formatNumber(800)} less for each extra guess; not solved in six scores 0.`}
+              </p>
+            </SheetButton>
             <div className="actions-row">
               {savedForResume ? (
                 <button type="button" className="button primary" onClick={() => setRound(((r) => (r.gone ? null : r))(latestRun(savedForResume)))}>

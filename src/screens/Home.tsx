@@ -10,13 +10,12 @@ import { GlobeShapes, loadGlobe } from '../data/globe';
 import { buildDailyQuestions, dailyNumber, msUntilNextDaily, utcDay } from '../engine/daily';
 import { ALL_REGIONS, regionLabel, regionOf } from '../engine/pinpoint';
 import { BAND_GLYPH, BAND_LABEL, scoreBand } from '../engine/scoring';
-import { stampedIds } from '../engine/passport';
 import { dailyLabel } from '../engine/share';
 import { duePlaceCount, REVIEW_SIZE } from '../engine/srs';
 import { isPointInsideGeometry } from '../lib/geo';
 import { lightUnitsFromFacts } from '../lib/registry';
 import { formatNumber, shortEnglishName } from '../lib/strings';
-import { loadCards, loadDaily, loadDailyProgress, loadDayStreak, loadFreezes, loadLevel, loadPassport, pendingYesterdayDaily } from '../store/progress';
+import { loadCards, loadDaily, loadDailyProgress, loadDayStreak, loadFreezes, loadLevel, pendingYesterdayDaily } from '../store/progress';
 import { readSavedRound } from '../store/round';
 import { GeoScope, Point } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
@@ -97,8 +96,6 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired }: HomeP
   const due = useMemo(() => duePlaceCount(loadCards(), scope), [scope, tick]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const yesterdayPending = useMemo(() => pendingYesterdayDaily(scope, today) ?? pendingYesterdayDaily(null, today), [scope, today, tick]);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const stamps = useMemo(() => stampedIds(loadPassport(), scope).size, [scope, tick]);
   const [facts, setFacts] = useState<FactsFile | null>(null);
   const [ring, setRing] = useState<HeroRing | null>(null);
   const [region, setRegion] = useState<string>(() => readRegion(scope));
@@ -233,7 +230,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired }: HomeP
   ];
 
   return (
-    <main className="app-shell home play">
+    <main className="app-shell home play screen-fit">
       <h1 className="sr-only" ref={headingRef} tabIndex={-1}>
         Play: {scope === 'world' ? 'World' : 'China'}
       </h1>
@@ -324,6 +321,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired }: HomeP
         )}
       </section>
 
+      {/* A sideways carousel (Phase 4): every game in one row, the next one peeking in. */}
       <nav className="mode-tiles" aria-label="Games">
         {tiles.map((tile) => (
           <button key={tile.id} type="button" className={`mode-tile mode-${tile.id}`} onClick={tile.go}>
@@ -354,19 +352,8 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired }: HomeP
             ) : null}
           </p>
         ) : null}
-        <a className="passport-chip" href={`#/passport/${scope}`}>
-          Passport {stamps}
-          {facts ? <small> / {facts.units.length}</small> : null}
-        </a>
       </section>
 
-      <footer className="home-footer">
-        <p>
-          Boundaries: Natural Earth (World) and World Bank Official Boundaries (China). Monaco © OpenStreetMap contributors
-          (ODbL), via geoBoundaries. Figures: World Bank, CIA World Factbook corrections, and national statistics offices.
-          Your progress stays on this device.
-        </p>
-      </footer>
     </main>
   );
 };
