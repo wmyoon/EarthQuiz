@@ -19,6 +19,7 @@ import { NewStamps } from '../ui/NewStamps';
 import { MiniGlobe } from './MiniGlobe';
 import { useInRound } from '../ui/AppShell';
 import { RoundBar } from '../ui/RoundBar';
+import { NamePicker, PickerOption } from '../ui/NamePicker';
 import { play } from '../ui/sound';
 import { SheetButton } from '../ui/Sheet';
 
@@ -63,7 +64,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   const [xp, setXp] = useState<{ gained: number; before: LevelInfo; after: LevelInfo; newStamps?: string[] } | null>(null);
   const [seed] = useState(() => Date.now() % 2_147_483_647);
   const roundCount = useRef(0);
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const inputRef = useRef<HTMLButtonElement | null>(null);
   const nextRef = useRef<HTMLButtonElement | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
 
@@ -185,7 +186,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
     if (behind()) return;
     const place = findPlace(text, registry.units);
     if (!place) {
-      setError(text.trim() ? `“${text.trim()}” isn’t one of the places in this quiz. Pick one from the list.` : 'Type a name first.');
+      setError(text.trim() ? `“${text.trim()}” isn’t one of the places in this quiz. Pick one from the list.` : 'Choose a place first.');
       return;
     }
     if (item.guesses.includes(place.id)) {
@@ -239,10 +240,16 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   };
 
   const total = round ? round.items.reduce((sum, it) => sum + (it.done ? itemScore(it) : 0), 0) : 0;
-  const names = useMemo(
-    () => (registry ? [...registry.units].map((u) => label(u)).sort((a, b) => a.localeCompare(b)) : []),
+  const options = useMemo<PickerOption[]>(
+    () =>
+      registry
+        ? [...registry.units]
+            .map((u) => ({ label: label(u), keys: [u.name, ...(u.nameLocal ? [u.nameLocal] : []), ...u.aliases] }))
+            .sort((a, b) => a.label.localeCompare(b.label))
+        : [],
     [registry],
   );
+  const used = useMemo(() => new Set((item?.guesses ?? []).map((id) => (byId.get(id) ? label(byId.get(id)!) : id))), [item, byId]);
 
   return (
     <main className={roundDone ? 'app-shell in-round round-summary screen-fit' : round ? 'app-shell in-round' : 'app-shell'}>
@@ -453,27 +460,20 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
               </section>
             ) : (
               <form className="guess-form" onSubmit={guess} noValidate>
-                <label htmlFor="silhouette-guess" className="field">
-                  <span>Your guess</span>
-                  <input
-                    id="silhouette-guess"
-                    ref={inputRef}
-                    type="text"
-                    list="silhouette-names"
-                    autoComplete="off"
-                    value={text}
-                    onChange={(event) => {
-                      setText(event.target.value);
-                      setError('');
-                    }}
-                    aria-describedby="silhouette-error"
-                  />
-                </label>
-                <datalist id="silhouette-names">
-                  {names.map((name) => (
-                    <option key={name} value={name} />
-                  ))}
-                </datalist>
+                <NamePicker
+                  fieldLabel="Your guess"
+                  title="Which country is it?"
+                  options={options}
+                  value={text}
+                  used={used}
+                  buttonRef={inputRef}
+                  describedBy="silhouette-error"
+                  invalid={Boolean(error)}
+                  onPick={(name) => {
+                    setText(name);
+                    setError('');
+                  }}
+                />
                 <p id="silhouette-error" className="error-text" role="alert">
                   {error}
                 </p>

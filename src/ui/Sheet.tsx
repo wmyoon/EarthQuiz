@@ -2,7 +2,8 @@
 // over it instead, and scrolls inside itself. A native modal <dialog>: focus moves in, Escape and the
 // Close button shut it, and focus returns to the button that opened it. Its content is rendered only
 // while it's open, so a closed sheet adds nothing to the page (no hidden duplicates of visible text).
-import { ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { ReactNode, Ref, useEffect, useId, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 type Props = {
   label: ReactNode;
@@ -10,9 +11,16 @@ type Props = {
   /** Content, or a function given `close` (e.g. a list whose choice should shut the sheet). */
   children: ReactNode | ((close: () => void) => ReactNode);
   className?: string;
+  /** Extra class for the dialog (e.g. a full-height sheet). */
+  dialogClassName?: string;
+  /** Called once the sheet has closed. */
+  onClosed?: () => void;
+  /** Opens the sheet: its own button is still rendered, this lets the caller label it. */
+  buttonProps?: Record<string, unknown>;
+  buttonRef?: Ref<HTMLButtonElement>;
 };
 
-export const SheetButton = ({ label, title, children, className = 'text-button' }: Props) => {
+export const SheetButton = ({ label, title, children, className = 'text-button', dialogClassName, onClosed, buttonProps, buttonRef }: Props) => {
   const dialog = useRef<HTMLDialogElement | null>(null);
   const [open, setOpen] = useState(false);
   const titleId = useId();
@@ -20,16 +28,29 @@ export const SheetButton = ({ label, title, children, className = 'text-button' 
     if (open && dialog.current && !dialog.current.open) dialog.current.showModal();
   }, [open]);
   const close = (): void => dialog.current?.close();
+  // Opened inside the tap itself (flushSync, then showModal and focus), so iOS raises the keyboard for
+  // a field marked data-autofocus: it only does that for focus moved during the user's gesture.
+  const openNow = (): void => {
+    flushSync(() => setOpen(true));
+    const el = dialog.current;
+    if (el && !el.open) el.showModal();
+    el?.querySelector<HTMLElement>('[data-autofocus]')?.focus();
+  };
   return (
     <>
-      <button type="button" className={className} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+      <button type="button" className={className} aria-haspopup="dialog" ref={buttonRef} {...buttonProps} onClick={openNow}>
         {label}
       </button>
       <dialog
         ref={dialog}
-        className="sheet"
+        className={dialogClassName ? `sheet ${dialogClassName}` : 'sheet'}
         aria-labelledby={titleId}
-        onClose={() => setOpen(false)}
+        onClose={() => {
+          // The close event comes a moment after close(): if the sheet was opened again meanwhile, keep it.
+          if (dialog.current?.open) return;
+          setOpen(false);
+          onClosed?.();
+        }}
         // A tap on the dimmed backdrop (the dialog element itself, outside its content) closes it.
         onClick={(event) => {
           if (event.target === dialog.current) close();
