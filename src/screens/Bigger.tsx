@@ -3,13 +3,15 @@
 // Before answering only the names are shown: any outline drawn beforehand (even each fitted to its own
 // box, even at equal detail) let "pick the more intricate shape" beat chance with no knowledge, because
 // big countries tend to have more irregular outlines (Gate 2, R7-3, R8-3).
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Route } from '../app/router';
 import { askFor, Carry, firstPair, isRight, metricValue, nextInChain, Pair, PAIR_POINTS, biggerPool, winner } from '../engine/bigger';
 import type { LevelInfo } from '../engine/levels';
 import { geometryToFittedPath, outlineSpan } from '../lib/geo';
 import { loadRegistry } from '../lib/registry';
 import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
+import { MetricIcon } from '../ui/MetricIcon';
+import { PeoplePattern } from '../ui/people';
 import { awardXp, loadBest, recordBest } from '../store/progress';
 import { GeoRegistryBundle, GeoScope, GeoUnitRecord } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
@@ -87,6 +89,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
   const [xp, setXp] = useState<{ gained: number; before: LevelInfo; after: LevelInfo } | null>(null);
   const [best, setBest] = useState<{ best: number | null; isNew: boolean }>(() => ({ best: loadBest(BEST_KEY(scope)), isNew: false }));
   const [seed] = useState(() => Date.now() % 2_147_483_647);
+  const patternId = `people${useId().replace(/:/g, '')}`;
   const step = useRef(0);
   const firstRef = useRef<HTMLButtonElement | null>(null);
   const nextRef = useRef<HTMLButtonElement | null>(null);
@@ -188,7 +191,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
 
   useEffect(() => {
     if (over) headingRef.current?.focus();
-    else if (choice) nextRef.current?.focus();
+    else if (choice) nextRef.current?.focus({ preventScroll: true }); // no scroll: the cards stay put on reveal
     else firstRef.current?.focus({ preventScroll: true });
   }, [pair, choice, over]);
 
@@ -247,7 +250,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
     return (BOX - 24) / span;
   }, [pair, choice]);
 
-  // Only after the answer: the full shapes at true relative scale.
+  // Before the answer each shape fills its box; after it, both at true relative scale.
   const outline = (unit: GeoUnitRecord): string => geometryToFittedPath(unit.outlineGeometry ?? unit.geometry, BOX, BOX, 12, trueScale);
 
   const format = (unit: GeoUnitRecord, metric: 'population' | 'area'): string =>
@@ -309,7 +312,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
                 Play again
               </button>
               <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'learn', scope, place: winner(pair).id })}>
-                Study in Learn
+                Study {name(winner(pair))}
               </button>
             </div>
           </>
@@ -318,7 +321,10 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
             {/* One line: the pair number beside the question, to leave the height to the outlines. */}
             <div className="pair-head">
               <p className="eyebrow">Pair {chain + 1}</p>
-              <h2>{question(pair)}</h2>
+              <h2 className={`pair-question ${pair.metric}`}>
+                <MetricIcon metric={pair.metric} />
+                {question(pair)}
+              </h2>
             </div>
             {/* Always mounted, so the result is announced reliably when it appears. */}
             <p className="sr-only" role="status">
@@ -342,14 +348,20 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
                     aria-disabled={Boolean(choice)}
                     aria-keyshortcuts={index === 0 ? '1 ArrowLeft' : '2 ArrowRight'}
                   >
-                    <svg viewBox={`0 0 ${BOX} ${BOX}`} aria-hidden="true" focusable="false" className="pair-outline">
-                      {choice ? (
-                        <path d={outline(unit)} />
-                      ) : (
-                        <text x={BOX / 2} y={BOX / 2} className="pair-unknown" textAnchor="middle" dominantBaseline="central">
-                          ?
-                        </text>
-                      )}
+                    {/* Before choosing, each shape fills its box (not to scale); the answer redraws both at true
+                        relative scale. Population questions fill the shape with people (WM, 7 Dec 2026). */}
+                    <svg
+                      viewBox={`0 0 ${BOX} ${BOX}`}
+                      aria-hidden="true"
+                      focusable="false"
+                      className={`pair-outline ${pair.metric}${choice ? ' to-scale' : ''}`}
+                    >
+                      {pair.metric === 'population' ? (
+                        <defs>
+                          <PeoplePattern id={`${patternId}-${index}`} offset={index * 3} />
+                        </defs>
+                      ) : null}
+                      <path d={outline(unit)} style={pair.metric === 'population' ? { fill: `url(#${patternId}-${index})` } : undefined} />
                     </svg>
                     <span className="pair-text">
                     <span className="pair-name">
@@ -361,27 +373,47 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
                         </span>
                       ) : null}
                     </span>
+                    {/* The figure's line is there before choosing too (an icon and a ?), so the reveal moves nothing. */}
                     {choice ? (
                       <span className="pair-value">
-                        {format(unit, pair.metric)} {right ? <span aria-label="the right answer">✓</span> : null}
+                        <span className="pair-figure">
+                          <MetricIcon metric={pair.metric} />
+                          {formatNumber(metricValue(unit, pair.metric))}
+                        </span>
+                        <span className="pair-unit">
+                          {pair.metric === 'population' ? 'people' : 'km²'} {right ? <span className="pair-tick" aria-label="the right answer">✓</span> : null}
+                        </span>
                       </span>
-                    ) : null}
+                    ) : (
+                      <span className="pair-value-unknown">
+                        <span className="pair-figure">
+                          <MetricIcon metric={pair.metric} />?
+                        </span>
+                        <span className="pair-unit">{pair.metric === 'population' ? 'people' : 'km²'}</span>
+                      </span>
+                    )}
                     </span>
                   </button>
                 );
               })}
             </div>
+            {/* The result has its place before choosing too (a hint, and room for Next), so the cards keep
+                their size and position when it appears (WM, 7 Dec 2026). */}
             {choice ? (
-              <section className={`feedback ${isRight(pair, choice) ? 'great' : 'miss'}`}>
+              <section className={`feedback pair-step ${isRight(pair, choice) ? 'great' : 'miss'}`}>
                 <p>
-                  <strong>{isRight(pair, choice) ? `Right: chain of ${chain}.` : `Not this time: ${name(winner(pair))} ${because(pair)}.`}</strong>{' '}
-                  Their outlines, at true relative scale.
+                  <strong>{isRight(pair, choice) ? `Right: chain of ${chain}.` : `Not this time: ${name(winner(pair))} ${because(pair)}.`}</strong>
                 </p>
                 <button type="button" className="button primary" ref={nextRef} onClick={next}>
                   {isRight(pair, choice) ? 'Next pair →' : 'See the result'}
                 </button>
               </section>
-            ) : null}
+            ) : (
+              <section className="pair-step pair-step-waiting" aria-hidden="true">
+                <p>Choose one: you'll see both {pair.metric === 'population' ? 'populations' : 'areas'} and their outlines at true scale.</p>
+                <span className="button primary pair-step-ghost">Next pair →</span>
+              </section>
+            )}
           </>
         )}
       </section>

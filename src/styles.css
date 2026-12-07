@@ -1630,20 +1630,28 @@ details > summary {
   max-width: 220px;
   height: auto;
 }
-.pair-outline path {
+.pair-outline > path {
   fill: var(--color-ink);
 }
-.pair-unknown {
-  font-size: 72px;
-  font-family: var(--font-display, serif);
-  fill: var(--color-ink-soft);
-  opacity: 0.35;
+/* Population: the shape is filled with people (its fill comes from the pattern), edged so it reads. */
+.pair-outline.population > path {
+  stroke: var(--color-ink);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
 }
+
+/* The pair number stays beside the question; the question wraps within its own column. */
 .pair-head {
   display: flex;
   align-items: baseline;
-  flex-wrap: wrap;
   column-gap: var(--space-3);
+}
+.pair-head .eyebrow {
+  flex: none;
+}
+.pair-head h2 {
+  flex: 1 1 0;
+  min-width: 0;
 }
 .pair-head .eyebrow,
 .pair-head h2 {
@@ -1659,8 +1667,80 @@ details > summary {
   font-weight: var(--weight-strong);
   font-size: var(--text-lg);
 }
-.pair-value {
+/* The figure on one line and its unit on the next, before choosing ("?") and after: the same two lines,
+   so a long figure never wraps and moves the name (WM, 7 Dec 2026). */
+.pair-value,
+.pair-value-unknown {
+  display: grid;
+  justify-items: inherit;
   font-size: var(--text-sm);
+  white-space: nowrap;
+}
+.pair-unit {
+  line-height: 1.4;
+  height: 1.4em;
+}
+.pair-tick {
+  line-height: 1;
+}
+.pair-figure {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+}
+.pair-value-unknown {
+  color: var(--color-ink-soft);
+}
+/* What is being compared, as a picture (WM, 7 Dec 2026): people or a measured field. */
+.metric-icon {
+  flex: none;
+  width: 1.25em;
+  height: 1.25em;
+  fill: currentColor;
+}
+.metric-icon .metric-field {
+  fill: currentColor;
+  fill-opacity: 0.28;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
+.metric-icon .metric-measure {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+.pair-question {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+}
+.pair-question .metric-icon {
+  width: 1.5em;
+  height: 1.5em;
+  color: var(--color-accent);
+}
+/* The result's place, kept before choosing: the same box, with the text held to two lines' height and
+   room for Next, so the cards above never resize or move when the result appears. */
+.pair-step {
+  border: var(--line-w) solid var(--color-line);
+  padding: 1rem;
+  display: grid;
+  gap: 0.5rem;
+  background: var(--surface-strong);
+}
+.pair-step p {
+  margin: 0;
+  min-height: 3em;
+  line-height: 1.5;
+}
+.pair-step-waiting {
+  border-style: dashed;
+  background: transparent;
+  color: var(--color-ink-soft);
+}
+.pair-step-ghost {
+  visibility: hidden;
 }
 
 /* --- Painted maps (Passport) ----------------------------------------------------------------------- */
@@ -2220,6 +2300,9 @@ details > summary {
     justify-items: start;
     text-align: left;
   }
+  .in-round .quiz-card.bigger .pair-step {
+    padding: 0.6rem 0.75rem;
+  }
   /* Characters: the answer and Next stay pinned to the bottom of the screen, like the other rounds'
      answer docks, so Next never needs scrolling on an iPhone (WM, 6 Dec 2026). */
   .in-round .characters-step {
@@ -2306,4 +2389,10 @@ details > summary {
 .guess-key {
   margin: 0;
   font-size: var(--text-xs);
+}
+
+/* Each place in a round summary links to its Learn page (WM, 7 Dec 2026). */
+.result-list a {
+  color: var(--color-link);
+  text-underline-offset: 2px;
 }
