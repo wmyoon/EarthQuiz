@@ -51,7 +51,11 @@ const FPS_FLOOR = 30;
 type PolygonDatum = { id: string; geometry: RegionGeometry; context: boolean };
 
 // Shared across questions: the camera stays where the player left it, never jumps toward a target.
-let lastView = { lat: 20, lng: 10, altitude: 2.2 };
+// It starts close enough that the globe nearly fills the canvas's height, with the glow still showing
+// round it (WM, 7 Dec 2026: "the globe could be bigger"; it showed at the library's 2.5, about two
+// thirds of the height, because the first view change overwrote this before the globe was ready).
+export const START_ALTITUDE = 1.6;
+let lastView = { lat: 20, lng: 10, altitude: START_ALTITUDE };
 let shapesPromise: Promise<GlobeShapes> | null = null;
 const getShapes = (): Promise<GlobeShapes> => (shapesPromise ??= loadGlobe('world'));
 
@@ -139,11 +143,14 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
   );
   const globeMaterial = useMemo(() => new MeshPhongMaterial({ color: COLOURS.ocean, shininess: 4 }), []);
 
-  // Restore the player's last view once the globe exists.
+  // Restore the player's last view once the globe exists. Until then, view changes are the library's own
+  // starting camera (altitude 2.5), not the player's, so they mustn't overwrite the saved view.
+  const readyRef = useRef(false);
   const onGlobeReady = useCallback(() => {
     const globe = globeRef.current;
     if (!globe) return;
     globe.pointOfView(lastView, 0);
+    readyRef.current = true;
     setReady(true);
     const controls = globe.controls();
     controls.enableDamping = !reducedMotion;
@@ -211,7 +218,7 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
   const describeTimer = useRef<number | undefined>(undefined);
   const onZoom = useCallback(
     (pov: { lat: number; lng: number; altitude: number }) => {
-      if (!flyingRef.current && !reveal) lastView = { lat: pov.lat, lng: wrapLng(pov.lng), altitude: pov.altitude };
+      if (readyRef.current && !flyingRef.current && !reveal) lastView = { lat: pov.lat, lng: wrapLng(pov.lng), altitude: pov.altitude };
       // Resize the pin only on a real change of zoom (each resize rebuilds three small meshes).
       const scale = pinScaleFor(pov.altitude);
       setPinScale((current) => (Math.abs(scale / current - 1) > 0.06 ? scale : current));
