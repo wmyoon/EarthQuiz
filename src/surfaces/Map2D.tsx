@@ -1,6 +1,6 @@
 // The flat map as a surface: Equal Earth for the World, Albers for China (WorldMapPicker does the work).
 import { WorldMapPicker } from '../components/WorldMapPicker';
-import { SurfaceProps } from './types';
+import { showGuessOnReveal, SurfaceProps } from './types';
 
 export const Map2D = ({
   scope,
@@ -20,7 +20,7 @@ export const Map2D = ({
     units={units}
     projection={scope}
     contextGeometries={contextGeometries}
-    selectedPoint={guess}
+    selectedPoint={showGuessOnReveal(reveal, browse) ? guess : null}
     onSelect={onGuess}
     // The target is handed over only at reveal, so nothing in the page can give it away earlier.
     targetPoint={reveal?.targetPoint}

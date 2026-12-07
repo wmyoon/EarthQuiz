@@ -7,6 +7,13 @@
 //             double-tap guard and Submit work the same everywhere);
 //   reveal -> the round sets `reveal` once the answer is scored, and the surface plays its reveal.
 import { GeoScope, GeoUnitRecord, Point, RegionGeometry } from '../types';
+import { ROUND_MAX } from '../engine/scoring';
+
+/**
+ * A right answer (the pin inside the place: full marks) needs no pin or line to the answer on reveal:
+ * the place lights up where you tapped (WM, 7 Dec 2026).
+ */
+export const showGuessOnReveal = (reveal: { score: number } | null, browse = false): boolean => !reveal || browse || reveal.score < ROUND_MAX;
 
 export type SurfaceReveal = {
   target: GeoUnitRecord;

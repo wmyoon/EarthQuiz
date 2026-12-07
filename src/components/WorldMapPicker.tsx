@@ -722,7 +722,11 @@ export const WorldMapPicker = ({
       <p className="map-help">
         {revealTarget ? (
           <>
-            <span className="legend-dot guess" aria-hidden="true" /> Your pin
+            {selectedXY ? (
+              <>
+                <span className="legend-dot guess" aria-hidden="true" /> Your pin
+              </>
+            ) : null}
             <span className="legend-dot target" aria-hidden="true" /> Answer
           </>
         ) : (
