@@ -7,6 +7,7 @@ import { ReactNode, useEffect } from 'react';
 import { Route, routeHash } from '../app/router';
 import { GeoScope } from '../types';
 import './shell.css';
+import { SoundToggle } from './SoundToggle';
 
 export type Tab = 'play' | 'learn' | 'tables' | 'passport';
 
@@ -129,6 +130,7 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
         <p className="site-title" aria-hidden="true">
           {screenTitle(route)}
         </p>
+        <SoundToggle />
         <div className="scope-switch" role="group" aria-label="World or China">
           {SCOPES.map((item) => (
             <button

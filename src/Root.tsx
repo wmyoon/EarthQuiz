@@ -4,6 +4,10 @@ import App from './App';
 import { navigate, Route, useRoute } from './app/router';
 import { SiteBar, TabBar } from './ui/AppShell';
 import { Home } from './screens/Home';
+import { primeSound } from './ui/sound';
+
+// Wake audio on the first tap or key press, so the first answer's sound isn't lost (see ui/sound.ts).
+primeSound();
 // Mode screens load on demand, so first paint carries only Home and the core round (budget: 150 kB).
 const Learn = lazy(() => import('./screens/Learn').then((m) => ({ default: m.Learn })));
 const Passport = lazy(() => import('./screens/Passport').then((m) => ({ default: m.Passport })));

@@ -16,6 +16,7 @@ import { GeoRegistryBundle, GeoScope, GeoUnitRecord, QuestionResult } from '../t
 import { useInRound } from '../ui/AppShell';
 import { LevelProgress } from '../ui/LevelProgress';
 import { RoundBar } from '../ui/RoundBar';
+import { play } from '../ui/sound';
 import { SheetButton } from '../ui/Sheet';
 
 type Props = { scope: GeoScope; region: string; autoStart?: 'new' | 'resume'; onNavigate: (route: Route) => void };
@@ -94,6 +95,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
   const pick = (id: string): void => {
     if (!round || picked || performance.now() - shownAt.current < 350) return; // double-tap guard
     settleSpotPick(scope, id === round[index]?.unitId);
+    play(id === round[index]?.unitId ? 'great' : 'miss');
     setPicks((list) => {
       const next = [...list];
       next[index] = id;
@@ -125,6 +127,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
     setXp(recorded);
     setBehind(collected.behind);
     setDone(true);
+    play('round');
   };
 
   const next = (): void => {

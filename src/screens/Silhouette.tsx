@@ -19,6 +19,7 @@ import { NewStamps } from '../ui/NewStamps';
 import { MiniGlobe } from './MiniGlobe';
 import { useInRound } from '../ui/AppShell';
 import { RoundBar } from '../ui/RoundBar';
+import { play } from '../ui/sound';
 import { SheetButton } from '../ui/Sheet';
 
 const ROUND = 5;
@@ -196,6 +197,9 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
     const guesses = [...item.guesses, place.id];
     const done = place.id === target.id || guesses.length >= MAX_GUESSES;
     const items = round.items.map((it, i) => (i === round.index ? { ...it, guesses, done } : it));
+    // Solved: the score's band. A wrong guess: the miss sound (the clue map shows where it was).
+    if (place.id === target.id) play(scoreBand(silhouetteScore(guesses.length, true)));
+    else play('miss');
     const next = update({ items, index: round.index });
     if (items.every((i) => i.done)) finishRound(next);
   };
@@ -433,7 +437,16 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                     Next outline →
                   </button>
                 ) : (
-                  <button type="button" className="button primary" ref={nextRef} onClick={() => setShowSummary(true)}>
+                  <button
+                    type="button"
+                    className="button primary"
+                    ref={nextRef}
+                    onClick={() => {
+                      setShowSummary(true);
+                      play('round');
+                      if (xp?.newStamps?.length) play('stamp', 0.65);
+                    }}
+                  >
                     See results
                   </button>
                 )}

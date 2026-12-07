@@ -32,6 +32,8 @@ import { buildChoiceRound, CHOICE_SIZE, settleSpotLedger, SpotLedger } from '../
 import { orthographic, orthographicInvert } from '../src/lib/projection.ts';
 import { buildCharacterRound, characterScore } from '../src/engine/characters.ts';
 import { CHINA_ABBREVIATIONS } from '../src/data/china-abbreviations.ts';
+import { CUES } from '../src/ui/sound.ts';
+import { loadSettings, saveSettings } from '../src/store/progress.ts';
 import { formatTime, sprintFrame, sprintOrder, sprintPool, sprintRegions, sprintTime } from '../src/engine/sprint.ts';
 
 /** In-memory localStorage, so the real store code runs under Node. */
@@ -1576,6 +1578,29 @@ const tests: TestCase[] = [
       assert(ledger.best - ledger.balance <= 50, 'deficit is capped');
       const after = settleSpotLedger({ balance: ledger.best - 50, best: ledger.best }, 10, 0);
       assertEqual(after.xpPoints, 0, 'a good round pays back the deficit first');
+    },
+  },
+  {
+    name: 'Sound: on by default, the switch is kept, and every cue is short and audible',
+    run: () => {
+      memoryStorage();
+      assertEqual(loadSettings().sound, undefined, 'no choice yet means on');
+      saveSettings({ sound: 'off' });
+      assertEqual(loadSettings().sound, 'off', 'off is kept');
+      saveSettings({ surface: 'flat' });
+      assertEqual(loadSettings().sound, 'off', 'another setting leaves it alone');
+      saveSettings({ sound: 'loud' as never });
+      assertEqual(loadSettings().sound, 'off', 'junk is ignored');
+      saveSettings({ sound: 'on' });
+      assertEqual(loadSettings().sound, 'on', 'on again');
+      for (const [cue, notes] of Object.entries(CUES)) {
+        assert(notes.length > 0, `${cue} has notes`);
+        const end = Math.max(...notes.map((n) => n.at + n.length));
+        assert(end <= 0.65, `${cue} lasts ${end}s`);
+        for (const n of notes) assert(n.freq >= 60 && n.freq <= 2000 && (n.level ?? 1) <= 1, `${cue} note in range`);
+      }
+      // One sound per score band, so the sound says what the coloured chip says.
+      for (const band of ['great', 'good', 'close', 'miss'] as const) assert(CUES[band], `${band} has a sound`);
     },
   },
 ];
