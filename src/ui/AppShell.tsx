@@ -139,13 +139,17 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
               aria-pressed={item.scope === scope}
               onClick={() => item.scope !== scope && onNavigate(inScope(route, item.scope))}
             >
-              <span className="scope-label">{item.label}</span>
+              {/* China shows only 中国 (WM, 7 Dec 2026); "China" stays in its name for screen readers. */}
               {item.local ? (
-                <span lang="zh-Hans" className="cjk">
-                  {' '}
-                  {item.local}
-                </span>
-              ) : null}
+                <>
+                  <span className="sr-only">{item.label} </span>
+                  <span lang="zh-Hans" className="cjk">
+                    {item.local}
+                  </span>
+                </>
+              ) : (
+                <span className="scope-label">{item.label}</span>
+              )}
             </button>
           ))}
         </div>
