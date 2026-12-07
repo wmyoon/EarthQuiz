@@ -28,7 +28,11 @@ export type SurfaceProps = {
   units: GeoUnitRecord[];
   contextGeometries?: RegionGeometry[];
   guess: Point | null;
-  onGuess: (point: Point) => void;
+  /**
+   * `via: 'pointer'` is a tap or click on the place (the round submits it at once, WM 7 Dec 2026); a pin
+   * dropped at the crosshair or moved by keys is left for the player to send.
+   */
+  onGuess: (point: Point, via?: 'pointer' | 'keyboard') => void;
   /** Null until the answer is scored. Surfaces must not show anything about the target before then. */
   reveal: SurfaceReveal | null;
   /** Keyboard players: Enter on the surface submits once a pin is placed. */
