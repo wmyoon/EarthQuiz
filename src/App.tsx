@@ -19,7 +19,7 @@ import {
 import { buildRoundQuestions, RoundQuestion, shuffled } from './engine/picker';
 import { buildDailyQuestions, dailyNumber, msUntilNextDaily, utcDay } from './engine/daily';
 import { dailyLabel, shareText } from './engine/share';
-import { buildPinpointRound, regionOptions, Tier, TIER_LABEL, TIER_RULE, TIERS } from './engine/pinpoint';
+import { buildPinpointRound, RegionId, regionLabel, regionOptions, Tier, TIER_LABEL, TIER_RULE, TIERS } from './engine/pinpoint';
 import { buildReviewQuestions, duePlaceCount, nextDue, REVIEW_SIZE, unitSrsWeight } from './engine/srs';
 import { BAND_GLYPH, ROUND_MAX, ScoreBand, scoreBand, scopeDiagonalKm, STRONG_SCORE } from './engine/scoring';
 import { loadRegistry } from './lib/registry';
@@ -700,7 +700,13 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       );
       setProgressByScope((previous) => ({ ...previous, [selectedScope]: updatedProgress }));
       saveProgress(selectedScope, updatedProgress);
-      setXpResult(awardXp(mergedResults.reduce((sum, result) => sum + result.finalScore, 0)));
+      const roundTotal = mergedResults.reduce((sum, result) => sum + result.finalScore, 0);
+      const note = isDaily
+        ? `Daily #${dailyNo}`
+        : isPinpoint
+          ? [TIER_LABEL[pinTier], pinRegion === 'all' ? '' : regionLabel(pinRegion as RegionId, selectedScope)].filter(Boolean).join(' · ')
+          : undefined;
+      setXpResult(awardXp(roundTotal, { scope: selectedScope, mode, score: roundTotal, max: roundQuestions.length * ROUND_MAX, ...(note ? { note } : {}) }));
       // Every scored round reschedules its cards (spaced repetition).
       const stamps = recordCards(selectedScope, roundQuestions, mergedResults);
       setNewStamps(stamps);

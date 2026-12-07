@@ -333,3 +333,25 @@
   flex: 1 1 140px;
   min-width: 0;
 }
+
+/* Home: the level bar and the streak chip open Results. */
+.progress-link {
+  min-height: var(--tap-min);
+  align-content: center;
+  color: inherit;
+  text-decoration: none;
+  display: grid;
+  border-radius: var(--radius-md);
+}
+.progress-link:hover .level-line strong,
+.streak-link:hover {
+  text-decoration: underline;
+}
+.progress-link .level-line::after {
+  content: '›';
+  margin-left: auto;
+  color: var(--color-ink-soft);
+}
+.streak-link {
+  text-decoration: none;
+}

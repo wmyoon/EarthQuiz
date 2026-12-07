@@ -1,0 +1,247 @@
+/* Results (play history and progress). Tokens only. */
+.results {
+  max-width: 560px;
+  gap: var(--space-3);
+}
+.results-card {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: var(--line-w) solid var(--color-line);
+  border-radius: var(--radius-md);
+  scroll-margin-top: var(--space-4);
+}
+/* The part opened from Home is marked by a stronger rule (not colour alone: it is also focused). */
+.results-card[data-focus] {
+  border-color: var(--color-line-strong);
+  box-shadow: inset 0 3px 0 var(--color-accent);
+}
+.results-card h2 {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-label);
+  color: var(--color-accent);
+}
+.results-card .level-line strong {
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+}
+.results-card h2:focus {
+  outline: none;
+}
+.results-card h2:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.results-card .meta {
+  margin: 0;
+}
+.results-note {
+  font-size: var(--text-sm);
+}
+
+.results-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-2);
+  margin: 0;
+}
+.results-stats div {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-2);
+  background: var(--color-bg);
+  border: var(--line-w) solid var(--color-line);
+  border-radius: var(--radius-sm);
+  min-width: 0;
+}
+.results-stats dt {
+  font-size: var(--text-xs);
+  color: var(--color-ink-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.results-stats dd {
+  margin: 0;
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.xp-chart {
+  margin: 0;
+  display: grid;
+  gap: var(--space-1);
+}
+.xp-chart svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.xp-chart-bar {
+  fill: var(--color-ink-soft);
+  opacity: 0.55;
+}
+.xp-chart-today {
+  fill: var(--color-accent);
+}
+.xp-chart-axis {
+  stroke: var(--color-line);
+}
+.xp-chart-label {
+  font-size: 10px;
+  fill: var(--color-ink-soft);
+  font-family: var(--font-body);
+}
+
+.streak-now {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+.streak-now strong {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-display);
+  font-family: var(--font-display);
+}
+.streak-today.done {
+  color: var(--color-band-great);
+  font-weight: var(--weight-strong);
+}
+
+.streak-calendar {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 4px;
+  table-layout: fixed;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.streak-calendar th {
+  font-size: var(--text-xs);
+  font-weight: normal;
+  color: var(--color-ink-soft);
+}
+.streak-calendar td {
+  height: 32px;
+  text-align: center;
+  border-radius: var(--radius-sm);
+  color: var(--color-ink-soft);
+}
+.cal-missed {
+  background: var(--color-bg);
+  border: var(--line-w) solid var(--color-line);
+}
+.cal-played {
+  background: var(--color-accent);
+  color: var(--color-accent-ink) !important;
+  font-weight: var(--weight-strong);
+}
+.cal-frozen {
+  background: var(--color-surface-2);
+  color: var(--color-link) !important;
+}
+.cal-today {
+  outline: 2px solid var(--color-line-strong);
+  outline-offset: 1px;
+}
+.legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  font-size: var(--text-xs);
+}
+.cal-key {
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 2px;
+  font-size: 9px;
+  margin-left: var(--space-2);
+}
+.cal-key:first-child {
+  margin-left: 0;
+}
+
+.skill-list,
+.history-list,
+.mode-counts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.skill-list {
+  display: grid;
+  gap: var(--space-2);
+}
+.skill-list li {
+  display: grid;
+  grid-template-columns: 6.5rem 1fr 5.5rem;
+  align-items: center;
+  gap: var(--space-2);
+}
+.skill-name {
+  font-size: var(--text-sm);
+}
+.skill-bar {
+  height: 8px;
+  background: var(--color-surface-2);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.skill-bar span {
+  display: block;
+  height: 100%;
+  background: var(--color-band-great);
+}
+.skill-figure {
+  text-align: right;
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+}
+.skill-figure .meta {
+  font-weight: normal;
+}
+.mode-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.mode-counts li {
+  padding: 2px var(--space-2);
+  border: var(--line-w) solid var(--color-line);
+  border-radius: 999px;
+  font-size: var(--text-sm);
+  background: var(--color-bg);
+}
+
+.history-day {
+  display: grid;
+  gap: var(--space-1);
+}
+.history-day h3 {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-label);
+  color: var(--color-ink-soft);
+}
+.history-list li {
+  display: grid;
+  grid-template-columns: 1fr auto 4.5rem;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-top: var(--line-w) solid var(--color-line);
+}
+.history-score {
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+}
+.history-xp {
+  text-align: right;
+  font-size: var(--text-sm);
+}

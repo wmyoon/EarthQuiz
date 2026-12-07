@@ -172,7 +172,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
     publishRun({ ...newest, v: newest.v + 1, recorded: true });
     play('round');
     const score = round.items.reduce((sum, it) => sum + itemScore(it), 0);
-    setXp(awardXp(score));
+    setXp(awardXp(score, { scope: 'china', mode: 'characters', score, max: round.items.length * ROUND_MAX }));
     const result = recordBest(BEST_KEY, score);
     setBest({ best: result.isNew ? score : result.previous, isNew: result.isNew && result.previous !== null });
     writeSaved(null);
