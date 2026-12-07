@@ -2,7 +2,8 @@
 // for how the four are chosen fairly. 5,000 for the right name, 0 otherwise; a pick is recognition, so
 // it schedules Review gently and earns no Passport stamp.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Route } from '../app/router';
+import { Route, routeHash } from '../app/router';
+import { placeToStudy } from '../engine/study';
 import { SpotMap } from '../components/SpotMap';
 import { buildChoiceRound, CHOICE_POINTS, ChoiceQuestion, choiceRoundSize } from '../engine/choice';
 import type { LevelInfo } from '../engine/levels';
@@ -227,7 +228,9 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
                 return (
                   <li key={q.unitId}>
                     <div className="result-main">
-                      <span className="result-title">{answer ? name(answer) : q.unitId}</span>
+                      <a className="result-title" href={routeHash({ name: 'learn', scope, place: q.unitId })}>
+                        {answer ? name(answer) : q.unitId}
+                      </a>
                       <span className="result-answers">{right ? '✓ Right' : `You picked ${guess ? name(guess) : '—'}`}</span>
                     </div>
                     <span className={`score-chip ${band}`}>
@@ -242,9 +245,15 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
               <button type="button" className="button primary" onClick={start}>
                 Play again
               </button>
-              <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'learn', scope, place: round[0]?.unitId })}>
-                Study these in Learn
-              </button>
+              {(() => {
+                const id = placeToStudy(round, (q) => q.unitId, (q, i) => (picks[i] === q.unitId ? CHOICE_POINTS : 0));
+                const unit = id ? byId.get(id) : undefined;
+                return unit ? (
+                  <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'learn', scope, place: unit.id })}>
+                    Study {name(unit)}
+                  </button>
+                ) : null;
+              })()}
             </div>
           </>
         ) : question && target ? (

@@ -1,7 +1,8 @@
 // Characters (China only): ten places to find on the map (two tries), each given by its Chinese name or by
 // its one-character short name (简称) alone. Rules and why there's no multiple choice: engine/characters.ts.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Route } from '../app/router';
+import { Route, routeHash } from '../app/router';
+import { placeToStudy } from '../engine/study';
 import { WorldMapPicker } from '../components/WorldMapPicker';
 import { describePosition } from '../surfaces/describe';
 import { abbreviationFor, buildCharacterRound, CharacterQuestion, CHARACTERS_SIZE, characterScore, MAP_TRIES } from '../engine/characters';
@@ -300,10 +301,12 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
                 const u = byId.get(it.unitId);
                 return (
                   <li key={it.unitId}>
-                    <span lang="zh-Hans" className="cjk">
-                      {zh(u)}
-                    </span>{' '}
-                    {en(u)}
+                    <a href={routeHash({ name: 'learn', scope: 'china', place: it.unitId })}>
+                      <span lang="zh-Hans" className="cjk">
+                        {zh(u)}
+                      </span>{' '}
+                      {en(u)}
+                    </a>
                     {abbreviationFor(it.unitId) ? (
                       <>
                         {' · '}
@@ -323,9 +326,15 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
               <button type="button" className="button primary" onClick={start}>
                 Play again
               </button>
-              <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'learn', scope: 'china' })}>
-                Study in Learn
-              </button>
+              {(() => {
+                const id = placeToStudy(round.items, (it) => it.unitId, itemScore);
+                const unit = id ? byId.get(id) : undefined;
+                return unit ? (
+                  <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'learn', scope: 'china', place: unit.id })}>
+                    Study {en(unit)}
+                  </button>
+                ) : null;
+              })()}
             </div>
           </>
         ) : item && target ? (

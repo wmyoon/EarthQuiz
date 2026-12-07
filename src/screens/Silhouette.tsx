@@ -1,7 +1,8 @@
 // Silhouette: five mystery outlines per round, up to six guesses each. Wrong guesses show distance, a
 // direction arrow and proximity; the reveal shows the place on a small globe.
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
-import { Route } from '../app/router';
+import { Route, routeHash } from '../app/router';
+import { placeToStudy } from '../engine/study';
 import { OutlinePreview } from '../components/OutlinePreview';
 import { buildRoundQuestions } from '../engine/picker';
 import { BAND_GLYPH, ROUND_MAX, scoreBand } from '../engine/scoring';
@@ -318,7 +319,9 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                 return (
                   <li key={it.unitId}>
                     <div className="result-main">
-                      <span className="result-title">{t ? label(t) : it.unitId}</span>
+                      <a className="result-title" href={routeHash({ name: 'learn', scope, place: it.unitId })}>
+                        {t ? label(t) : it.unitId}
+                      </a>
                       <span className="result-answers">{solvedAt ? `Solved in ${solvedAt} ${solvedAt === 1 ? 'guess' : 'guesses'}` : 'Not solved'}</span>
                     </div>
                     <span className={`score-chip ${scoreBand(score)}`}>
@@ -333,9 +336,15 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
               <button type="button" className="button primary" onClick={start}>
                 Play again
               </button>
-              <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'learn', scope, place: round.items[0]?.unitId })}>
-                Study these in Learn
-              </button>
+              {(() => {
+                const id = placeToStudy(round.items, (it) => it.unitId, itemScore);
+                const unit = id ? byId.get(id) : undefined;
+                return unit ? (
+                  <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'learn', scope, place: unit.id })}>
+                    Study {label(unit)}
+                  </button>
+                ) : null;
+              })()}
             </div>
           </>
         ) : target && item ? (
