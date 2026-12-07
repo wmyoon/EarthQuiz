@@ -16,6 +16,8 @@ import { LevelProgress } from '../ui/LevelProgress';
 import { latestRun, newRunId, publishRun, advanceRun, Versioned } from '../store/sharedRun';
 import { useInRound } from '../ui/AppShell';
 import { RoundBar } from '../ui/RoundBar';
+import { appWidth } from '../ui/column';
+import { SheetButton } from '../ui/Sheet';
 
 const SAVE_KEY = 'geofusion-characters-round';
 
@@ -148,8 +150,8 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
   // On a portrait phone the map frame grows taller (sea and neighbours above and below China) to use
   // the screen; China itself is never cropped (Gate 3, R2-4).
   const [phoneAspect] = useState(() =>
-    typeof window !== 'undefined' && window.matchMedia?.('(max-width: 520px)').matches
-      ? Math.min(1.3, Math.max(0, (window.innerHeight - 400) / Math.max(1, window.innerWidth - 40)))
+    typeof window !== 'undefined' && appWidth() <= 520
+      ? Math.min(1.3, Math.max(0, (window.innerHeight - 400) / Math.max(1, appWidth() - 40)))
       : 0,
   );
   const item = round && !finished ? round.items[round.index] : null;
@@ -235,7 +237,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
   const abbr = item ? abbreviationFor(item.unitId) : null;
 
   return (
-    <main className={round ? 'app-shell in-round' : 'app-shell'}>
+    <main className={finished ? 'app-shell in-round round-summary screen-fit' : round ? 'app-shell in-round' : 'app-shell'}>
       {round ? (
         <RoundBar scope="china" title="Characters">
           <span>
@@ -259,13 +261,18 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
             <p className="eyebrow">China · {CHARACTERS_SIZE} questions</p>
             <h2>Read the characters, find the place</h2>
             <p>
-              Each question gives a province-level division by its name in Chinese (吉林省) or by its one-character short
-              name alone (简称: 吉). Find it on the map: {formatNumber(ROUND_MAX)} points on the first try, 2,500 on the second.
+              {formatNumber(ROUND_MAX)} points on the first try, 2,500 on the second.
             </p>
-            <p className="meta">
-              Only 简称 confirmed by an official source are asked; places without one are asked by name. Macau is left out:
-              it’s too small to click fairly on this map.
-            </p>
+            <SheetButton label="How it works" title="How Characters works">
+              <p>
+                Each question gives a province-level division by its name in Chinese (吉林省) or by its one-character short
+                name alone (简称: 吉). Find it on the map: {formatNumber(ROUND_MAX)} points on the first try, 2,500 on the second.
+              </p>
+              <p>
+                Only 简称 confirmed by an official source are asked; places without one are asked by name. Macau is left out:
+                it’s too small to tap fairly on this map.
+              </p>
+            </SheetButton>
             {best.best !== null ? <p className="meta">Your best: {formatNumber(best.best)}</p> : null}
             <div className="actions-row">
               <button type="button" className="button primary" onClick={start}>
@@ -285,7 +292,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
               {formatNumber(total)} / {formatNumber(round.items.length * ROUND_MAX)}
             </h2>
             {best.isNew ? <p className="badge">New best!</p> : best.best !== null ? <p className="meta">Your best: {formatNumber(best.best)}</p> : null}
-            <ol className="characters-summary">
+            <ol className="characters-summary result-list" aria-label="Your answers: swipe for more" tabIndex={0}>
               {round.items.map((it) => {
                 const u = byId.get(it.unitId);
                 return (
@@ -315,9 +322,6 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
               </button>
               <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'learn', scope: 'china' })}>
                 Study in Learn
-              </button>
-              <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'home', scope: 'china' })}>
-                Home
               </button>
             </div>
           </>
@@ -362,8 +366,8 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
               }
               highlightUnitId={mapDone(item) ? item.unitId : undefined}
               interactive={!mapDone(item)}
-              ariaLabel="Map of China’s province-level divisions. Click the named place, or move the pin with the arrow keys and press Enter."
-              helpText="Click the named place. Zoom with +/−, pinch or Ctrl+scroll."
+              ariaLabel="Map of China’s province-level divisions. Tap the named place, or move the pin with the arrow keys and press Enter."
+              helpText="Tap the named place. Pinch or +/− to zoom."
             />
             <p className="characters-feedback" aria-hidden="true">
               {mapFeedback}

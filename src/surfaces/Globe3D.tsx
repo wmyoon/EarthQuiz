@@ -18,6 +18,7 @@ import { rewindForD3 } from './winding';
 import { describePosition } from './describe';
 import { token } from '../ui/theme';
 import { FallbackReason, SurfaceProps } from './types';
+import { appWidth } from '../ui/column';
 
 // Colours come from the design tokens (light or dark theme), read once per mount.
 const readColours = () => ({
@@ -61,7 +62,7 @@ const altitudeFor = (areaKm2: number): number => clamp(Math.sqrt(Math.max(areaKm
 
 type Props = SurfaceProps & { onFallback: (reason: FallbackReason) => void };
 
-const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitRequest, ariaLabel, pinDescription, helpText, browse = false, onFallback }: Props) => {
+const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitRequest, ariaLabel, pinDescription, helpText, browse = false, onFallback, maxHeight }: Props) => {
   const globeRef = useRef<GlobeMethods | undefined>(undefined);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const [shapes, setShapes] = useState<GlobeShapes | null>(null);
@@ -109,7 +110,9 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
-  const height = Math.round(clamp(Math.min(width, screenH - 390), 220, 560));
+  const height = Math.round(
+    maxHeight ? clamp(Math.min(width, maxHeight), 140, 560) : clamp(Math.min(width, screenH - 390), 220, 560),
+  );
 
   const polygons = useMemo<PolygonDatum[]>(
     () =>
@@ -417,13 +420,13 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
       </div>
       {crosshair && !reveal && !browse ? (
         // Folded away on phones, where it pushed Submit off a 667 px screen (Gate 3, R1-4).
-        <details className="map-help-fold" open={window.matchMedia?.('(min-width: 761px)').matches}>
+        <details className="map-help-fold" open={appWidth() >= 761}>
           <summary>How to use the globe</summary>
           <p className="map-help">Drag to turn the globe until the reticle is on the place, then drop the pin. Pinch to zoom.</p>
         </details>
       ) : helpText ? (
         // Folded away on phones, where it took a fifth of the screen (Phase 3d); open on larger screens.
-        <details className="map-help-fold" open={window.matchMedia?.('(min-width: 761px)').matches}>
+        <details className="map-help-fold" open={appWidth() >= 761}>
           <summary>How to use the globe</summary>
           <p className="map-help">{helpText}</p>
         </details>

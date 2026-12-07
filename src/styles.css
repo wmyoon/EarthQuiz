@@ -925,13 +925,16 @@ input[type='text']:focus, select:focus {
   border: none;
   padding: 0;
   background: none;
-  flex: 1;
+  flex: 1 1 10rem;
+  order: -1;
 }
 
 .map-controls {
   display: flex;
   gap: 6px;
   flex: 0 0 auto;
+  /* + − Reset sit at the right edge (WM, 6 Dec 2026); the help or legend takes the left. */
+  margin-left: auto;
 }
 
 .map-zoom {
@@ -1130,13 +1133,13 @@ input[type='text']:focus, select:focus {
   color: var(--ink-soft);
 }
 
-@media (max-width: 1060px) {
+@container app (max-width: 1060px) {
   .hero { grid-template-columns: minmax(0, 1fr); }
   .hero-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .layout-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
-@media (max-width: 760px) {
+@container app (max-width: 760px) {
   .app-shell { padding: 1rem; gap: 1rem; }
   .hero h1 { font-size: clamp(1.8rem, 8vw, 2.2rem); }
   .mode-grid, .option-grid, .stats-sort-row { grid-template-columns: minmax(0, 1fr); }
@@ -1151,7 +1154,7 @@ input[type='text']:focus, select:focus {
   .map-unit-label { font-size: 9px; }
 }
 
-@media (max-width: 520px) {
+@container app (max-width: 520px) {
   .hero-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .hero-stats div { border-bottom: none; border-right: var(--line-w) solid var(--color-line); padding: 0.6rem 0.7rem; }
   .hero-stats div:last-child { border-right: none; }
@@ -1168,7 +1171,6 @@ input[type='text']:focus, select:focus {
   .in-round .hero-stats-round div:last-child { border-right: none; }
   .feedback-answers { grid-template-columns: minmax(0, 1fr); }
   .map-footer { flex-wrap: wrap; }
-  .map-footer .map-help { flex-basis: 100%; }
   .button { width: 100%; }
   .local-name-text { min-height: 94px; }
 }
@@ -1487,7 +1489,7 @@ input[type='text']:focus, select:focus {
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;
 }
-@media (max-width: 480px) {
+@container app (max-width: 480px) {
   .place-body {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1687,7 +1689,7 @@ details > summary {
 
 /* Passport (2g) */
 .passport { display: grid; gap: 1.5rem; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); align-items: start; }
-@media (max-width: 720px) { .passport { grid-template-columns: minmax(0, 1fr); } }
+@container app (max-width: 720px) { .passport { grid-template-columns: minmax(0, 1fr); } }
 .passport-surface { display: grid; justify-items: center; gap: 0.5rem; min-width: 0; }
 .passport-surface .painted-map { width: 100%; max-width: 360px; }
 .passport-regions { list-style: none; padding: 0; margin: 0; display: grid; gap: 1rem; }
@@ -1771,7 +1773,7 @@ details > summary {
   margin-bottom: 0.4rem;
 }
 
-@media (max-width: 760px) {
+@container app (max-width: 760px) {
   /* The progress panel isn't needed to play: it waits until the round is over. */
   .in-round .side-card {
     display: none;
@@ -1781,7 +1783,7 @@ details > summary {
   }
 }
 
-@media (max-width: 520px) {
+@container app (max-width: 520px) {
   .in-round.app-shell {
     padding: 0.5rem;
     gap: 0.5rem;
@@ -1848,7 +1850,7 @@ details > summary {
   min-height: 32px;
   margin-top: 4px;
 }
-@media (max-width: 520px) {
+@container app (max-width: 520px) {
   /* One row of globe controls (was two). */
   .globe-controls {
     flex-wrap: nowrap;
@@ -1869,7 +1871,7 @@ details > summary {
 .guess-chips {
   display: none;
 }
-@media (max-width: 520px) {
+@container app (max-width: 520px) {
   .guess-chips {
     display: flex;
     flex-wrap: wrap;
@@ -1919,7 +1921,7 @@ details > summary {
     width: auto;
   }
 }
-@media (max-width: 520px) {
+@container app (max-width: 520px) {
   /* One line: a long title shrinks (and wraps inside itself) before the stats move down. */
   .round-bar {
     flex-wrap: nowrap;
@@ -1938,7 +1940,7 @@ details > summary {
 .learn-browse {
   display: none;
 }
-@media (max-width: 760px) {
+@container app (max-width: 760px) {
   .learn .page-head .meta {
     display: none;
   }
@@ -1967,7 +1969,7 @@ details > summary {
   font-size: var(--text-sm);
   color: var(--color-ink-soft);
 }
-@media (max-width: 520px) {
+@container app (max-width: 520px) {
   .neighbour-clues {
     font-size: var(--text-xs);
   }
@@ -2060,7 +2062,7 @@ details > summary {
   gap: 0.5rem;
 }
 /* One row of four on wide screens, so the names sit right under the map. */
-@media (min-width: 700px) {
+@container app (min-width: 700px) {
   .choice-options {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
@@ -2105,7 +2107,7 @@ details > summary {
   font-size: var(--text-xs);
   color: var(--color-ink-soft);
 }
-@media (max-width: 520px) {
+@container app (max-width: 520px) {
   /* Text kept for screen readers but not shown on phones (a shorter visible label). */
   .phone-sr-only {
     position: absolute;
@@ -2124,7 +2126,7 @@ details > summary {
    the answer area sits at the bottom; the middle (outline, map) takes what's left. China's map is wider
    than tall, so it keeps the full width rather than being cropped, sits still under a larger prompt,
    and the feedback goes below it. */
-@media (max-width: 520px) {
+@container app (max-width: 520px) {
   .in-round .quiz-card.silhouette,
   .in-round .quiz-card.characters,
   .in-round .quiz-card.spot {

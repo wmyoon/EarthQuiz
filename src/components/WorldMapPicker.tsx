@@ -1,6 +1,7 @@
 import { KeyboardEvent, PointerEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { GeoUnitRecord, Point, RegionGeometry } from '../types';
 import { chinaAlbers, equalEarth, Projection } from '../lib/projection';
+import { appWidth } from '../ui/column';
 
 /**
  * Projected drawing frame: width is fixed, height follows the projected shape of the data, so the
@@ -42,6 +43,8 @@ type WorldMapPickerProps = {
   fitWhole?: boolean;
   /** Smallest height/width ratio for the frame; pads above and below to reach it (Gate 3, R2-4). */
   minAspect?: number;
+  /** Caps the drawing's height; the map letterboxes inside it (taps use the screen transform, so they stay exact). */
+  maxHeight?: number;
   /** Non-quizzable land drawn for context so the map has no holes. */
   contextGeometries?: RegionGeometry[];
   /** Equal Earth for the world, Albers conic for China. */
@@ -333,7 +336,7 @@ export const WorldMapPicker = ({
   revealTarget = false,
   highlightUnitId,
   foundIds,
-  ariaLabel = 'Map picker. Click to place a pin. Arrow keys move the pin.',
+  ariaLabel = 'Map picker. Tap to place a pin. Arrow keys move the pin.',
   interactive = true,
   helpText = 'Tap map or use arrow keys to place your guess.',
   showUnitLabels = false,
@@ -345,6 +348,7 @@ export const WorldMapPicker = ({
   frameGeometries,
   fitWhole = false,
   minAspect = 0,
+  maxHeight,
 }: WorldMapPickerProps) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
 
@@ -383,7 +387,7 @@ export const WorldMapPicker = ({
   // On phones the true-proportion world map is short (~146 px at 390 px wide), so world questions
   // open at 1.4x around the map centre. The start view is the same for every question (no hint),
   // and Reset still shows the whole world.
-  const isNarrow = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(max-width: 600px)').matches);
+  const isNarrow = appWidth() <= 600;
   const startView = useMemo(
     () =>
       projection === 'world' && interactive && isNarrow && !fitWhole
@@ -593,6 +597,7 @@ export const WorldMapPicker = ({
       <svg
         ref={svgRef}
         className="world-map"
+        style={maxHeight ? { height: maxHeight } : undefined}
         viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
         role={interactive ? 'application' : 'img'}
         tabIndex={0}

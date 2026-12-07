@@ -14,6 +14,7 @@ export const Map2D = ({
   pinDescription,
   helpText,
   browse = false,
+  maxHeight,
 }: SurfaceProps) => (
   <WorldMapPicker
     units={units}
@@ -29,5 +30,6 @@ export const Map2D = ({
     helpText={helpText}
     onSubmitRequest={onSubmitRequest}
     pinDescription={pinDescription}
+    maxHeight={maxHeight}
   />
 );

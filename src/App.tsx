@@ -53,6 +53,7 @@ import { mergeForward, readSavedRound, SavedRound, writeSavedRound } from './sto
 import { newRunId, publishRun, readSharedRun, runGone } from './store/sharedRun';
 import { Route } from './app/router';
 import { LevelProgress } from './ui/LevelProgress';
+import { SheetButton } from './ui/Sheet';
 import type { LevelInfo } from './engine/levels';
 
 type RoundSummary = {
@@ -1026,8 +1027,9 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     );
   }
 
+  const modeTitle = isDaily ? `Daily ${dailyLabel(dailyNo, dailyDay)}` : isPinpoint ? `Pinpoint · ${TIER_LABEL[pinTier]}` : isReview ? 'Review' : 'Classic';
   return (
-    <main className={phase !== 'intro' ? 'app-shell in-round' : 'app-shell'}>
+    <main className={phase === 'summary' ? 'app-shell in-round round-summary screen-fit' : phase !== 'intro' ? 'app-shell in-round' : 'app-shell mode-intro'}>
       {phase !== 'intro' ? (
         // One line during a round and on its summary (Phase 3d, WM #3): the way home, what this is, where
         // you are and the running score. It replaces a card that took a quarter of a phone screen.
@@ -1046,26 +1048,20 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
           </p>
         </header>
       ) : (
-        <header className="hero card hero-compact">
-          <div>
-            <p className="eyebrow">{isDaily ? `Daily ${dailyLabel(dailyNo, dailyDay)}` : isPinpoint ? `Pinpoint · ${TIER_LABEL[pinTier]}` : isReview ? 'Review' : 'Classic'}</p>
-            <h1>{scopeLabel(selectedScope)}</h1>
-            {mode === 'classic' ? <p>{scopeDescription(selectedScope)}</p> : null}
-            {tabNotice ? (
-              <p className="notice" role="status">
-                {tabNotice}
-              </p>
-            ) : null}
-          </div>
-        </header>
+        // The top bar names the screen (Phase 4); the heading stays for screen readers.
+        <h1 className="sr-only">
+          {modeTitle} · {selectedScope === 'world' ? 'World' : 'China'}
+        </h1>
       )}
+      {phase === 'intro' && tabNotice ? (
+        <p className="notice" role="status">
+          {tabNotice}
+        </p>
+      ) : null}
       <section className="layout-grid">
         <article className="card quiz-card" ref={quizCardRef}>
           {phase === 'intro' && isDaily ? (
             <>
-              <p className="eyebrow">
-                Daily challenge · {scopeLabel(selectedScope)} {dailyLabel(dailyNo, dailyDay)}
-              </p>
               <h2 tabIndex={-1}>{dailyRecord ? 'Already played' : 'Five rounds, one attempt'}</h2>
               <p className="sr-only" role="status">
                 {rolloverNote}
@@ -1076,13 +1072,16 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                   : savedHere?.startedDay === dailyDay &&
                       dailyDay === new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)
                     ? `Yesterday’s Daily, started before midnight UTC: finish it now and it still counts towards your streak.`
-                    : `A past Daily: the five questions everyone had on ${dailyDay}. It doesn’t count towards your streak.`}{' '}
-                Up to{' '}
-                {formatScore(ROUND_MAX)} points each, {formatScore(ROUND_MAX * 5)} in all. Exact names score full marks and close
-                spellings get partial credit. Map pins score full marks inside the border, then less the further away they land.
-                Estimates score full marks within ×1.1 and fall smoothly to zero at ×4. A hint costs{' '}
-                {formatScore(HINT_PENALTY_POINTS)}. Untimed.
+                    : `A past Daily: the five questions everyone had on ${dailyDay}. It doesn’t count towards your streak.`}
               </p>
+              <SheetButton label="How scoring works" title="How the Daily is scored">
+                <p>
+                  Up to {formatScore(ROUND_MAX)} points each, {formatScore(ROUND_MAX * 5)} in all. Exact names score full marks and close
+                  spellings get partial credit. Map pins score full marks inside the border, then less the further away they land.
+                  Estimates score full marks within ×1.1 and fall smoothly to zero at ×4. A hint costs {formatScore(HINT_PENALTY_POINTS)}.
+                  Untimed.
+                </p>
+              </SheetButton>
               <div className="actions-row">
                 {savedHere ? (
                   <button type="button" className="button primary" onClick={() => resumeSavedRound()}>
@@ -1110,14 +1109,15 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
 
           {phase === 'intro' && isPinpoint && activeRegistry ? (
             <>
-              <p className="eyebrow">Pinpoint · {scopeLabel(selectedScope)}</p>
               <h2>Drop a pin on each place</h2>
-              <p>
-                {selectedScope === 'world' ? 'Turn the globe' : 'Use the map'} and drop a pin on the named place. Up to{' '}
-                {formatScore(ROUND_MAX)} points each: full marks anywhere inside the border, then less the further away the pin
-                lands (it halves about every {formatScore((scopeDiagonalKm(activeRegistry.units) * Math.LN2) / 10)} km). Untimed. A hint costs{' '}
-                {formatScore(HINT_PENALTY_POINTS)}.
-              </p>
+              <SheetButton label="How scoring works" title="How Pinpoint is scored">
+                <p>
+                  {selectedScope === 'world' ? 'Turn the globe' : 'Use the map'} and drop a pin on the named place. Up to{' '}
+                  {formatScore(ROUND_MAX)} points each: full marks anywhere inside the border, then less the further away the pin
+                  lands (it halves about every {formatScore((scopeDiagonalKm(activeRegistry.units) * Math.LN2) / 10)} km). Untimed. A
+                  hint costs {formatScore(HINT_PENALTY_POINTS)}.
+                </p>
+              </SheetButton>
               <fieldset className="setup-group">
                 <legend>Difficulty</legend>
                 <div className="setup-options">
@@ -1177,13 +1177,15 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
               const upcoming = nextDue(cards, selectedScope);
               return (
                 <>
-                  <p className="eyebrow">Review · {scopeLabel(selectedScope)}</p>
                   <h2>{due ? `${Math.min(due, REVIEW_SIZE)} ${Math.min(due, REVIEW_SIZE) === 1 ? 'place' : 'places'} to review` : 'Nothing to review right now'}</h2>
-                  <p>
-                    Places you found hard come back just before you’re likely to forget them; ones you know well come back less
-                    often (spaced repetition, FSRS). Same scoring as Classic: up to {formatScore(ROUND_MAX)} each. A finished
-                    Review session also keeps your day streak going.
-                  </p>
+                  <p>Places you found hard come back just before you’d forget them.</p>
+                  <SheetButton label="How Review works" title="How Review works">
+                    <p>
+                      Places you found hard come back just before you’re likely to forget them; ones you know well come back less
+                      often (spaced repetition, FSRS). Same scoring as Classic: up to {formatScore(ROUND_MAX)} each. A finished
+                      Review session also keeps your day streak going.
+                    </p>
+                  </SheetButton>
                   {due === 0 ? (
                     <p className="meta">
                       {upcoming
@@ -1213,15 +1215,17 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
 
           {phase === 'intro' && mode === 'classic' ? (
             <>
-              <p className="eyebrow">Ready when you are</p>
-              <h2>Start a round</h2>
-              <p>
-                {questionOrder.length} questions, each about a different {ROUND_LENGTH_LABEL[selectedScope]}, up to{' '}
-                {formatScore(ROUND_MAX)} points each. Exact names score full marks and close spellings get partial credit.
-                Estimates score full marks within ×1.1 and fall smoothly to zero at ×4. Map pins score full marks anywhere
-                inside the border, then less the further away they land. {formatScore(STRONG_SCORE)}+ counts as a strong
-                answer. A hint costs {formatScore(HINT_PENALTY_POINTS)} points.
-              </p>
+              <h2>{scopeLabel(selectedScope)}</h2>
+              <p>{scopeDescription(selectedScope)}</p>
+              <SheetButton label="How scoring works" title="How Classic is scored">
+                <p>
+                  {questionOrder.length} questions, each about a different {ROUND_LENGTH_LABEL[selectedScope]}, up to{' '}
+                  {formatScore(ROUND_MAX)} points each. Exact names score full marks and close spellings get partial credit.
+                  Estimates score full marks within ×1.1 and fall smoothly to zero at ×4. Map pins score full marks anywhere
+                  inside the border, then less the further away they land. {formatScore(STRONG_SCORE)}+ counts as a strong
+                  answer. A hint costs {formatScore(HINT_PENALTY_POINTS)} points.
+                </p>
+              </SheetButton>
               <div className="actions-row">
                 {savedHere ? (
                   <button type="button" className="button primary" onClick={() => resumeSavedRound()}>
@@ -1566,22 +1570,6 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                   <a href={`#/passport/${selectedScope}`}>See your Passport</a>
                 </p>
               ) : null}
-              {isDaily && dailyRecord && !summary.isRetry ? (
-                <section className="share-card" aria-labelledby="share-heading">
-                  <h3 id="share-heading">Share your result</h3>
-                  <pre className="share-text" aria-label="Share text: your score and one coloured square per round, no answers">
-                    {dailyShareText()}
-                  </pre>
-                  <div className="actions-row">
-                    <button type="button" className="button primary" onClick={() => void copyShare()}>
-                      Copy result
-                    </button>
-                    {typeof navigator !== 'undefined' && 'share' in navigator ? (
-                      <button type="button" className="button secondary" onClick={() => void nativeShare()}>
-                        Share…
-                      </button>
-                    ) : null}
-
               <p className="score-legend" aria-hidden="true">
                 <span className="score-chip great">{BAND_GLYPH.great}</span> 4,000+ great{' '}
                 <span className="score-chip good">{BAND_GLYPH.good}</span> 2,000+ good{' '}
@@ -1589,7 +1577,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                 <span className="score-chip miss">{BAND_GLYPH.miss}</span> under 500
               </p>
 
-              <ol className="result-list">
+              <ol className="result-list" aria-label="Your answers: swipe for more" tabIndex={0}>
                 {summary.results.map((item, index) => {
                   const question = summary.questions[index];
                   return (
@@ -1613,17 +1601,36 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                   );
                 })}
               </ol>
-
-                  </div>
-                  <p className="share-status" role="status">
-                    {shareStatus}
+              {isDaily && dailyRecord && !summary.isRetry ? (
+                <section className="share-card" aria-labelledby="share-heading">
+                  <h3 id="share-heading">Share your result</h3>
+                  <pre className="share-text" aria-label="Share text: your score and one coloured square per round, no answers">
+                    {dailyShareText()}
+                  </pre>
+                  {/* One line: what Copy or Share just did, otherwise when the next Daily opens (Phase 4). */}
+                  <p className="share-status meta" role="status">
+                    {shareStatus || `Next Daily in ${hoursMinutes(msUntilNextDaily())} (00:00 UTC).`}
                   </p>
-                  <p className="meta">Next Daily in {hoursMinutes(msUntilNextDaily())} (00:00 UTC).</p>
                 </section>
               ) : null}
 
               <div className="actions-row">
-                {isDaily ? (
+                {isDaily && dailyRecord && !summary.isRetry ? (
+                  // Copy and Share lead on the Daily: they're what the share card above is for (Phase 4).
+                  <>
+                    <button type="button" className="button primary" onClick={() => void copyShare()}>
+                      Copy result
+                    </button>
+                    {typeof navigator !== 'undefined' && 'share' in navigator ? (
+                      <button type="button" className="button secondary" onClick={() => void nativeShare()}>
+                        Share…
+                      </button>
+                    ) : null}
+                    <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'classic', scope: selectedScope, start: 'new' })}>
+                      Play a Classic round
+                    </button>
+                  </>
+                ) : isDaily ? (
                   <button type="button" className="button primary" onClick={() => onNavigate({ name: 'classic', scope: selectedScope, start: 'new' })}>
                     Play a Classic round
                   </button>
@@ -1656,19 +1663,15 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                     Practise {missCount(summary.results)} {missCount(summary.results) === 1 ? 'miss' : 'misses'} (unscored)
                   </button>
                 ) : null}
-                <button type="button" className="button secondary" onClick={() => switchScope(otherScope(selectedScope))}>
-                  Play {scopeLabel(otherScope(selectedScope))}
-                </button>
-                <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'home', scope: selectedScope })}>
-                  Home
-                </button>
               </div>
             </>
           ) : null}
         </article>
 
+        {/* On the Daily, Pinpoint and Review intros the panel (Classic's question types) waits for the summary (Phase 4). */}
+        {phase === 'intro' && mode !== 'classic' ? null : (
         <aside className="card side-card" aria-label="Your progress">
-          <h3>Your {scopeLabel(selectedScope)} progress</h3>
+          <h3>Your progress</h3>
           <p>
             {progress.roundsPlayed === 0
               ? 'Finish a round to start tracking your strengths.'
@@ -1677,7 +1680,8 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                 : `Play a few more rounds to see your strongest and weakest skills.`}
           </p>
 
-          <ul className="dimension-list">
+          {/* One sideways row of question types (Phase 4), not a column. */}
+          <ul className="dimension-list dimension-strip">
             {dimensionAverages.map((item) => (
               <li key={item.dimension}>
                 <div>
@@ -1696,55 +1700,55 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
             ))}
           </ul>
 
-          {progress.roundsPlayed > 0 && !inRound ? (
-            confirmReset ? (
-              <div className="actions-row">
-                <button
-                  type="button"
-                  className="button secondary danger"
-                  onClick={() => {
-                    clearProgress(selectedScope);
-                    setProgressByScope((previous) => ({ ...previous, [selectedScope]: loadProgress(selectedScope) }));
-                    setConfirmReset(false);
-                  }}
-                >
-                  Yes, reset
+          <SheetButton label="Progress and data" title="Your progress and the data">
+            {progress.roundsPlayed > 0 && !inRound ? (
+              confirmReset ? (
+                <div className="actions-row">
+                  <button
+                    type="button"
+                    className="button secondary danger"
+                    onClick={() => {
+                      clearProgress(selectedScope);
+                      setProgressByScope((previous) => ({ ...previous, [selectedScope]: loadProgress(selectedScope) }));
+                      setConfirmReset(false);
+                    }}
+                  >
+                    Yes, reset
+                  </button>
+                  <button type="button" className="button secondary" onClick={() => setConfirmReset(false)}>
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button type="button" className="text-button" onClick={() => setConfirmReset(true)}>
+                  Reset {scopeLabel(selectedScope)} progress
                 </button>
-                <button type="button" className="button secondary" onClick={() => setConfirmReset(false)}>
-                  Cancel
-                </button>
-              </div>
-            ) : (
-              <button type="button" className="text-button" onClick={() => setConfirmReset(true)}>
-                Reset {scopeLabel(selectedScope)} progress
+              )
+            ) : null}
+
+            <div className="actions-row progress-file">
+              <button type="button" className="text-button" onClick={downloadProgress}>
+                Export progress
               </button>
-            )
-          ) : null}
-
-          <div className="actions-row progress-file">
-            <button type="button" className="text-button" onClick={downloadProgress}>
-              Export progress
-            </button>
-            <label className="text-button">
-              Import progress
-              <input type="file" accept="application/json,.json" className="sr-only" onChange={uploadProgress} />
-            </label>
-          </div>
-          {fileMessage ? (
-            <p className="file-message" role="status">
-              {fileMessage}
-            </p>
-          ) : null}
-
-          <details className="data-note">
-            <summary>About the data</summary>
+              <label className="text-button">
+                Import progress
+                <input type="file" accept="application/json,.json" className="sr-only" onChange={uploadProgress} />
+              </label>
+            </div>
+            {fileMessage ? (
+              <p className="file-message" role="status">
+                {fileMessage}
+              </p>
+            ) : null}
+            <h3>About the data</h3>
             <p>{activeRegistry.dataNote}</p>
             <p>
               Boundaries: {activeRegistry.boundaryModel.replace(/\.+$/, '')}. {activeRegistry.units.length} units loaded. Map shapes are simplified for
               fast loading.
             </p>
-          </details>
+          </SheetButton>
         </aside>
+        )}
       </section>
     </main>
   );

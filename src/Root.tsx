@@ -2,7 +2,7 @@
 import { lazy, Suspense, useEffect, useRef } from 'react';
 import App from './App';
 import { navigate, Route, useRoute } from './app/router';
-import { SiteBar } from './ui/AppShell';
+import { SiteBar, TabBar } from './ui/AppShell';
 import { Home } from './screens/Home';
 // Mode screens load on demand, so first paint carries only Home and the core round (budget: 150 kB).
 const Learn = lazy(() => import('./screens/Learn').then((m) => ({ default: m.Learn })));
@@ -124,7 +124,10 @@ const Root = () => {
   return (
     <>
       <SiteBar route={route} onNavigate={navigate} />
-      <Screen route={route} first={firstRender.current} />
+      <div className="app-frame">
+        <Screen route={route} first={firstRender.current} />
+      </div>
+      <TabBar route={route} />
     </>
   );
 };

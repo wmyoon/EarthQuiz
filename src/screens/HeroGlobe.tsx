@@ -127,16 +127,14 @@ const StaticGlobe = ({ shapes, centre, ring, highlight, onPick }: GlobeProps & {
   );
 };
 
-/** The stage's side in px: as wide as it can be, but leaving room on the screen for what's below. */
+/** The stage's side in px: the globe fills the space the screen leaves it (Phase 4: Home never scrolls). */
 const useStageSize = (ref: RefObject<HTMLDivElement | null>): number => {
   const [size, setSize] = useState(240);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     const measure = (): void => {
-      const width = el.clientWidth;
-      const height = window.visualViewport?.height ?? window.innerHeight;
-      setSize(Math.round(Math.max(140, Math.min(width, height * 0.3, 400))));
+      setSize(Math.round(Math.max(100, Math.min(el.clientWidth, el.clientHeight, 400))));
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -174,7 +172,7 @@ export const HeroGlobe = ({ centre, ring = null, highlight = NO_HIGHLIGHT, chose
 
   const still = <StaticGlobe shapes={shapes} centre={centre} ring={ring} highlight={highlight} onPick={onPick} />;
   return (
-    <div className="hero-globe" aria-hidden="true" ref={stage} style={{ height: size }}>
+    <div className="hero-globe" aria-hidden="true" ref={stage}>
       <div className="hero-globe-box" style={{ width: size, height: size }}>
         {animated && shapes && !failed3d ? (
           <Suspense fallback={still}>
