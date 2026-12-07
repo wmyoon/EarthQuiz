@@ -89,6 +89,17 @@ export const stampedIds = (passport: Passport, scope: GeoScope): Set<string> =>
       .map(([key]) => key.slice(scope.length + 1)),
   );
 
+/** An average score as a share of full marks (5,000), rounded down so 89.98% never reads as gold's 90%. */
+export const percentOfFull = (average: number): number => Math.floor(average / 50);
+/** Each medal's threshold as a share of full marks: gold 90, silver 75, bronze 60. */
+export const MEDAL_PERCENT = Object.fromEntries(MEDALS.map((m) => [m.medal, m.min / 50])) as Record<Medal, number>;
+/** The next medal up from `medal` (null: none yet, so bronze), or null if it is gold. */
+export const nextMedal = (medal: Medal | null): Medal | null => {
+  if (medal === null) return 'bronze';
+  const i = MEDALS.findIndex((m) => m.medal === medal);
+  return i > 0 ? MEDALS[i - 1].medal : null;
+};
+
 export const medalFor = (average: number, answers: number): Medal | null =>
   answers < MEDAL_WINDOW ? null : (MEDALS.find((m) => average >= m.min)?.medal ?? null);
 

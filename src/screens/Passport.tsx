@@ -1,11 +1,17 @@
 // Passport: every stamped place, painted on the globe (World) or the map (China), and a medal per region
 // from the last 10 answers there. The region list carries everything in text; the picture is decorative.
+//
+// Progress design (WM, 7 Dec 2026: "What does 'gold' refer to?"): every region is in view at once, as a
+// row under labelled columns: stamps (for keeps) as "12/46" with a bar in the stamp colour, and the
+// last 10 answers as a share of full marks with the medal it earns. A key under the rows says what each
+// medal takes, and a row opens the region's details: its stamps, what the next medal needs, and a way to
+// play it. Stamps lead because they only grow; the medal follows recent answers, and says so.
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Route } from '../app/router';
 import { GlobeShapes, loadGlobe } from '../data/globe';
-import { MEDAL_WINDOW, MEDALS, regionStandings, stampedIds } from '../engine/passport';
+import { MEDAL_PERCENT, MEDAL_WINDOW, MEDALS, nextMedal, percentOfFull, RegionStanding, regionStandings, stampedIds } from '../engine/passport';
 import { loadRegistry } from '../lib/registry';
-import { formatNumber, shortEnglishName } from '../lib/strings';
+import { shortEnglishName } from '../lib/strings';
 import { hasWebGL, isLowPower, prefersReducedMotion } from '../surfaces/capability';
 import { loadPassport, loadSettings } from '../store/progress';
 import { GeoRegistryBundle, GeoScope } from '../types';
@@ -20,7 +26,38 @@ const MEDAL_LABEL = { gold: 'Gold', silver: 'Silver', bronze: 'Bronze' } as cons
 
 type Props = { scope: GeoScope; onNavigate: (route: Route) => void };
 
-export const Passport = ({ scope }: Props) => {
+/** A thin bar in the stamp colour: the share of a region's places stamped. */
+const Bar = ({ done, of }: { done: number; of: number }) => (
+  <span className="stamp-bar" aria-hidden="true">
+    <span style={{ width: `${of ? (100 * done) / of : 0}%` }} />
+  </span>
+);
+
+/** One row, read out whole: "Europe: 12 of 46 stamped. Gold medal: last 10 answers average 94%." */
+const rowLabel = (s: RegionStanding): string => {
+  const stamps = `${s.label}: ${s.stamps} of ${s.places} stamped.`;
+  if (s.answers < MEDAL_WINDOW || s.average === null) {
+    return `${stamps} ${s.answers ? `${s.answers} of the ${MEDAL_WINDOW} answers a medal needs so far.` : `No answers yet: a medal needs ${MEDAL_WINDOW}.`}`;
+  }
+  return `${stamps} ${s.medal ? `${MEDAL_LABEL[s.medal]} medal` : 'No medal'}: last ${MEDAL_WINDOW} answers average ${percentOfFull(s.average)}%.`;
+};
+
+/** Where the region's medal stands and what the next one takes. */
+const medalSentence = (s: RegionStanding): string => {
+  if (s.answers < MEDAL_WINDOW || s.average === null) {
+    const left = MEDAL_WINDOW - s.answers;
+    return `A medal comes from your last ${MEDAL_WINDOW} answers in a region. You have ${s.answers} here so far: ${left} more ${left === 1 ? 'answer' : 'answers'} for a medal.`;
+  }
+  const pct = percentOfFull(s.average);
+  const next = nextMedal(s.medal);
+  const now = s.medal
+    ? `${MEDAL_LABEL[s.medal]} medal: your last ${MEDAL_WINDOW} answers here average ${pct}% of full marks (${MEDAL_LABEL[s.medal].toLowerCase()} is ${MEDAL_PERCENT[s.medal]}% or more).`
+    : `No medal yet: your last ${MEDAL_WINDOW} answers here average ${pct}% of full marks.`;
+  const then = next ? ` ${MEDAL_LABEL[next]} needs ${MEDAL_PERCENT[next]}%.` : '';
+  return `${now}${then} It follows your recent answers, so it can go up or down.`;
+};
+
+export const Passport = ({ scope, onNavigate }: Props) => {
   const [registry, setRegistry] = useState<GeoRegistryBundle | null>(null);
   // The globe fills the space between the summary and the region cards (Phase 4: no page scroll).
   const stage = useRef<HTMLDivElement | null>(null);
@@ -58,10 +95,8 @@ export const Passport = ({ scope }: Props) => {
 
   const stamped = useMemo(() => stampedIds(passport, scope), [passport, scope]);
   const standings = useMemo(() => (registry ? regionStandings(passport, scope, registry.units) : []), [passport, scope, registry]);
-  const fills = useMemo(() => {
-    const colour = token('--color-stamp', '#0f5499');
-    return new Map([...stamped].map((id) => [id, colour]));
-  }, [stamped]);
+  const stampColour = useMemo(() => token('--color-stamp', '#0f5499'), []);
+  const fills = useMemo(() => new Map([...stamped].map((id) => [id, stampColour])), [stamped, stampColour]);
   const use3d = useMemo(() => scope === 'world' && !prefersReducedMotion() && hasWebGL() && !isLowPower() && loadSettings().surface !== 'flat', [scope]);
   // Face the stamps: the mean of their label points (on a unit vector, so it works across the date line).
   const centre = useMemo(() => {
@@ -81,26 +116,29 @@ export const Passport = ({ scope }: Props) => {
     return u ? shortEnglishName(u.name) : id;
   };
   const unitCount = registry?.units.length ?? 0;
-  const medals = standings.filter((s) => s.medal).length;
   const word = scope === 'world' ? 'countries and territories' : 'divisions';
 
   return (
     <main className="app-shell passport-screen screen-fit">
       <header className="page-head passport-head">
         <h1 className="page-title">{scope === 'world' ? 'World' : 'China'} Passport</h1>
+        {/* The swatch is the key for the painted places and the region bars alike. */}
         <p className="meta">
+          <span className="legend-swatch" aria-hidden="true" style={{ background: stampColour }} />
           {stamped.size}
-          {unitCount ? ` of ${unitCount}` : ''} stamped · {medals} {medals === 1 ? 'medal' : 'medals'}
+          {unitCount ? ` of ${unitCount}` : ''} stamped
         </p>
-        <SheetButton label="How stamps work" title="How stamps and medals work">
+        <SheetButton label="How it works" title="Stamps and medals">
           <p>
-            A place is stamped once you’ve answered it strongly (no hint, and right: the exact answer, or a pin inside or very
-            close to the border) in <strong>two different question types on two different days</strong>. Stamps stay.
+            <strong>Stamps</strong> are for keeps. A place is stamped once you’ve answered it well (right, with no hint: the
+            exact answer, or a pin inside or right by the border) in <strong>two kinds of question on two different days</strong>.
           </p>
           <p>
-            Each region earns a medal from your last {MEDAL_WINDOW} answers there: {MEDALS.map((m) => `${MEDAL_LABEL[m.medal].toLowerCase()} for an average of ${formatNumber(m.min)}+`).join(', ')}.
+            <strong>Medals</strong> show how you’re doing now. Each region’s medal comes from your last {MEDAL_WINDOW} answers
+            there, as a share of full marks: {MEDALS.map((m) => `${MEDAL_LABEL[m.medal].toLowerCase()} for ${MEDAL_PERCENT[m.medal]}% or more`).join(', ')}. It
+            follows your recent answers, so it can go up or down.
           </p>
-          <p>Play Classic, the Daily, Pinpoint, Review or Silhouette on different days to earn stamps.</p>
+          <p>Classic, the Daily, Pinpoint, Review and Silhouette all count. Spot it doesn’t: picking from four is easier than recalling.</p>
         </SheetButton>
       </header>
 
@@ -126,45 +164,94 @@ export const Passport = ({ scope }: Props) => {
             ) : (
               <AlbersPainted fills={fills} />
             )}
-            {stamped.size ? (
-              <p className="legend" aria-hidden="true">
-                <span className="legend-swatch" style={{ background: fills.values().next().value ?? token('--color-stamp', '#0f5499') }} /> stamped
-              </p>
-            ) : null}
           </div>
 
           <section aria-labelledby="regions-heading" className="passport-regions-wrap">
             <h2 id="regions-heading" className="sr-only">
               By region
             </h2>
-            {/* One card per region, side by side: swipe for the rest (Phase 4). */}
-            <ul className="passport-regions" aria-label="Regions: swipe for more">
-              {standings.map((s) => {
-                const ids = s.ids.filter((id) => stamped.has(id));
-                return (
-                  // Focusable: each card scrolls inside itself when its stamp list is long (and the row swipes).
-                  <li key={s.id} tabIndex={0}>
-                    <div className="passport-region-head">
-                      <h3>{s.label}</h3>
-                      {s.medal ? <span className={`medal medal-${s.medal}`}>{MEDAL_LABEL[s.medal]}</span> : null}
-                    </div>
-                    <p className="meta">
-                      {s.stamps} / {s.places} {word} stamped
-                    </p>
-                    <p className="meta">
-                      {s.medal
-                        ? s.average !== null
-                          ? `Last ${s.answers} answers average ${formatNumber(Math.round(s.average))}`
-                          : ''
-                        : s.answers < MEDAL_WINDOW
-                          ? `${s.answers} / ${MEDAL_WINDOW} answers for a medal`
-                          : `No medal yet${s.average !== null ? ` · average ${formatNumber(Math.round(s.average))}` : ''}`}
-                    </p>
-                    {ids.length ? <p className="passport-stamps">{ids.map(nameOf).sort().join(', ')}</p> : null}
-                  </li>
-                );
-              })}
+            <div className="region-row region-columns" aria-hidden="true">
+              <span>Region</span>
+              <span>Stamped</span>
+              <span>Last {MEDAL_WINDOW} answers</span>
+            </div>
+            <ul className="passport-regions">
+              {standings.map((s) => (
+                <li key={s.id}>
+                  <SheetButton
+                    className="region-row"
+                    title={s.label}
+                    // Read out as one sentence that starts with the region's name, so the name holds what's
+                    // on screen (WCAG 2.5.3): "Europe: 12 of 46 stamped. Gold medal: last 10 answers average
+                    // 94%." The cells are terse figures for the eye ("12/46", "3/10 so far").
+                    label={
+                      <>
+                        <span className="region-name" aria-hidden="true">
+                          {s.label}
+                        </span>
+                        <span className="region-stamps" aria-hidden="true">
+                          <Bar done={s.stamps} of={s.places} />
+                          <span className="region-count">
+                            {s.stamps}/{s.places}
+                          </span>
+                        </span>
+                        <span className="region-form" aria-hidden="true">
+                          {s.answers < MEDAL_WINDOW || s.average === null ? (
+                            <span className="region-pending">{s.answers ? `${s.answers}/${MEDAL_WINDOW} so far` : 'None yet'}</span>
+                          ) : (
+                            <>
+                              {s.medal ? <span className={`medal medal-compact medal-${s.medal}`}>{MEDAL_LABEL[s.medal]}</span> : null}
+                              <span>{percentOfFull(s.average)}%</span>
+                            </>
+                          )}
+                        </span>
+                        <span className="sr-only">{rowLabel(s)}</span>
+                      </>
+                    }
+                  >
+                    {(close) => (
+                      <div className="region-detail">
+                        <p>
+                          <strong>
+                            {s.stamps} of {s.places}
+                          </strong>{' '}
+                          {word} stamped
+                        </p>
+                        <Bar done={s.stamps} of={s.places} />
+                        <p>{medalSentence(s)}</p>
+                        {s.stamps ? (
+                          <>
+                            <h3>Stamped</h3>
+                            <p className="passport-stamps">{s.ids.filter((id) => stamped.has(id)).map(nameOf).sort().join(', ')}</p>
+                          </>
+                        ) : (
+                          <p className="meta">No stamps here yet.</p>
+                        )}
+                        <button
+                          type="button"
+                          className="button primary"
+                          onClick={() => {
+                            close();
+                            onNavigate({ name: 'pinpoint', scope, tier: 'easy', region: s.id });
+                          }}
+                        >
+                          Play Pinpoint: {s.label}
+                        </button>
+                      </div>
+                    )}
+                  </SheetButton>
+                </li>
+              ))}
             </ul>
+            {/* What a medal takes, in view: a medal's name alone doesn't say (WM, 7 Dec 2026). */}
+            <p className="medal-key">
+              Medals:{' '}
+              {MEDALS.map((m) => (
+                <span key={m.medal} className={`medal medal-compact medal-${m.medal}`}>
+                  {MEDAL_LABEL[m.medal]} {MEDAL_PERCENT[m.medal]}%+
+                </span>
+              ))}
+            </p>
           </section>
         </>
       )}

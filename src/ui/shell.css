@@ -680,47 +680,98 @@ main:not(.in-round) > .quiz-card > p {
   width: 100%;
   max-width: none;
 }
-.passport-screen .legend {
-  margin: 0;
-}
+/* The region rows (WM, 7 Dec 2026): all in view under labelled columns, in place of the swipe cards.
+   On a short screen the rows scroll inside themselves and the globe keeps at least 140px. */
 .passport-regions-wrap {
-  flex: none;
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.passport-screen .passport-surface {
+  min-height: 140px;
 }
 .passport-screen .passport-regions {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 70%;
-  gap: var(--space-2);
-  overflow-x: auto;
-  scroll-snap-type: x mandatory;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-}
-.passport-screen .passport-regions::-webkit-scrollbar {
-  display: none;
-}
-.passport-screen .passport-regions:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-top: var(--line-w) solid var(--color-line);
 }
 .passport-screen .passport-regions li {
-  scroll-snap-align: start;
-  height: 120px;
-  overflow-y: auto;
-  padding: var(--space-2) var(--space-3);
-  border: var(--line-w) solid var(--color-line);
-  border-radius: var(--radius-md);
+  border-bottom: var(--line-w) solid var(--color-line);
+}
+.region-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6.75rem 6.5rem;
+  align-items: center;
+  column-gap: var(--space-2);
+  width: 100%;
+  min-height: 36px;
+  padding: 2px var(--space-1);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  color: var(--color-ink);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.region-row:hover {
   background: var(--color-surface);
 }
-.passport-screen .passport-regions .meta,
-.passport-screen .passport-stamps {
-  margin: 2px 0 0;
-  font-size: var(--text-sm);
-}
-.learn-card:focus-visible,
-.passport-screen .passport-regions li:focus-visible {
+.region-row:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;
+}
+.region-columns {
+  flex: none;
+  min-height: 0;
+  padding-block: 0 2px;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+  letter-spacing: 0.02em;
+  color: var(--color-ink-soft);
+  cursor: default;
+}
+.region-name {
+  font-weight: var(--weight-strong);
+  overflow-wrap: anywhere;
+}
+.region-stamps {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.region-stamps .stamp-bar {
+  flex: 1;
+}
+.region-count {
+  min-width: 2.8rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.region-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.region-pending {
+  color: var(--color-ink-soft);
+}
+.medal-key {
+  margin: 4px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  font-size: var(--text-xs);
+  color: var(--color-ink-soft);
 }
 
 /* Round summaries (Phase 4): one screen between the top bar and the tab bar. The score and level stay
