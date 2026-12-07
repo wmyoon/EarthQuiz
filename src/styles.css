@@ -2133,6 +2133,9 @@ details > summary {
 .spot-stage > .answer-dock .feedback p {
   margin: 0;
 }
+.choice-option .long-name {
+  font-size: 0.8em;
+}
 /* A Chinese name wraps as one unit, never between its characters (Gate 3, R6-2). */
 .choice-option .cjk {
   white-space: nowrap;
@@ -2169,6 +2172,36 @@ details > summary {
 .spot-question {
   margin: 0;
 }
+/* The 20-second countdown: one fixed-height row, running or stopped, so nothing moves (WM, 7 Dec 2026). */
+.spot-timer {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 1.25rem;
+  flex: none;
+}
+.spot-timer-track {
+  flex: 1;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--color-line);
+  overflow: hidden;
+}
+.spot-timer-fill {
+  display: block;
+  height: 100%;
+  width: 100%;
+  transform-origin: left center;
+  will-change: transform;
+}
+.spot-timer-seconds {
+  flex: none;
+  width: 2.6rem;
+  text-align: right;
+  font-size: var(--text-sm, 0.875rem);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
 .choice-options {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2184,7 +2217,10 @@ details > summary {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  min-height: var(--tap-min);
+  /* Room for a two-line name on every question, so the map above keeps one size from question to
+     question (WM, 7 Dec 2026: nothing should move while playing). */
+  line-height: 1.25;
+  min-height: max(var(--tap-min), calc(2.7em + 1rem + 2 * var(--line-w)));
   padding: 0.5rem 0.75rem;
   text-align: left;
   font: inherit;
