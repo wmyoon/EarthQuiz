@@ -8,6 +8,7 @@ import { Route, routeHash } from '../app/router';
 import { GeoScope } from '../types';
 import './shell.css';
 import { SoundToggle } from './SoundToggle';
+import logoUrl from './logo.png';
 
 export type Tab = 'play' | 'learn' | 'tables' | 'passport';
 
@@ -84,13 +85,8 @@ export const useInRound = (inRound: boolean): void => {
   }, [inRound]);
 };
 
-export const Logo = () => (
-  <svg className="logo" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-    <circle cx="16" cy="16" r="14" className="logo-ocean" />
-    <circle cx="16" cy="16" r="8" className="logo-ring" />
-    <circle cx="16" cy="16" r="2.5" className="logo-dot" />
-  </svg>
-);
+// The globe-and-arrow logo (WM, 7 Dec 2026), cut to a circle. Decorative: the link around it is labelled.
+export const Logo = () => <img className="logo" src={logoUrl} alt="" width={28} height={28} decoding="async" />;
 
 const skipToContent = (): void => {
   const main = document.querySelector<HTMLElement>('main');

@@ -139,17 +139,8 @@ html[data-in-round] .tab-bar {
   width: 28px;
   height: 28px;
   flex: none;
-}
-.logo-ocean {
-  fill: var(--color-ocean);
-}
-.logo-ring {
-  fill: none;
-  stroke: var(--color-on-ocean);
-  stroke-width: 2.5;
-}
-.logo-dot {
-  fill: var(--color-accent);
+  border-radius: 50%;
+  display: block;
 }
 
 .scope-switch {
