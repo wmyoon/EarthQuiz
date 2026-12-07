@@ -20,6 +20,14 @@ import { readSavedRound } from '../store/round';
 import { GeoScope, Point } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
 import { HeroGlobe, heroShapes, HeroRing } from './HeroGlobe';
+import tileBigger from '../assets/tiles/bigger-192.webp';
+import tileCharacters from '../assets/tiles/characters-192.webp';
+import tileClassic from '../assets/tiles/classic-192.webp';
+import tileDaily from '../assets/tiles/daily-192.webp';
+import tileNameIt from '../assets/tiles/name-it-192.webp';
+import tilePinpoint from '../assets/tiles/pinpoint-192.webp';
+import tileReview from '../assets/tiles/review-192.webp';
+import tileSilhouette from '../assets/tiles/silhouette-192.webp';
 
 const CENTRE: Record<GeoScope, [number, number]> = { world: [15, 22], china: [104, 33] };
 const QUESTION_COUNT: Record<GeoScope, number> = { world: 5, china: 6 };
@@ -201,33 +209,44 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired }: HomeP
     onNavigate({ name: 'daily', scope, day: now, start: dailyInProgress ? 'resume' : 'new' });
   };
 
-  type Tile = { id: string; title: string; detail: string; go: () => void };
+  const classicDetail = resumable
+    ? `In progress: question ${Math.min(resumable.index + 1, resumable.questions.length)} of ${resumable.questions.length}`
+    : `${count} questions, one of each kind`;
+  const playClassic = (): void => onNavigate(resumable ? { name: 'classic', scope } : { name: 'classic', scope, start: 'new' });
+
+  // The other games: one row of picture tiles, no carousel (WM, 7 Dec 2026). The detail is read out, not shown.
+  type Tile = { id: string; title: string; detail: string; image: string; badge?: string; go: () => void };
   const tiles: Tile[] = [
-    {
-      id: 'classic',
-      title: 'Classic',
-      detail: resumable ? `In progress: question ${Math.min(resumable.index + 1, resumable.questions.length)} of ${resumable.questions.length}` : `${count} questions, one of each kind`,
-      go: () => onNavigate(resumable ? { name: 'classic', scope } : { name: 'classic', scope, start: 'new' }),
-    },
     {
       id: 'pinpoint',
       title: 'Pinpoint',
       detail: chosen ? `Find places in ${chosen.label}` : `Find ${place === 'country' ? 'countries' : 'provinces'} on the map`,
+      image: tilePinpoint,
       go: () => onNavigate({ name: 'pinpoint', scope, tier: 'easy', region: pinpointRegion }),
     },
     {
       id: 'choice',
       title: 'Name It',
       detail: chosen && scope === 'world' ? `Pick from four in ${chosen.label}` : 'Which place is it? Pick from four',
+      image: tileNameIt,
       go: () => onNavigate({ name: 'choice', scope, region: pinpointRegion, start: 'new' }),
     },
-    { id: 'silhouette', title: 'Silhouette', detail: 'Name the shape in six guesses', go: () => onNavigate({ name: 'silhouette', scope, start: 'new' }) },
-    { id: 'bigger', title: 'Bigger or Smaller', detail: 'Keep the chain going', go: () => onNavigate({ name: 'bigger', scope, start: 'new' }) },
+    { id: 'silhouette', title: 'Silhouette', detail: 'Name the shape in six guesses', image: tileSilhouette, go: () => onNavigate({ name: 'silhouette', scope, start: 'new' }) },
+    { id: 'bigger', title: 'Bigger or Smaller', detail: 'Keep the chain going', image: tileBigger, go: () => onNavigate({ name: 'bigger', scope, start: 'new' }) },
     ...(scope === 'china'
-      ? [{ id: 'characters', title: 'Characters', detail: 'Read 简称, find the place', go: () => onNavigate({ name: 'characters', scope: 'china', start: 'new' }) }]
+      ? [{ id: 'characters', title: 'Characters', detail: 'Read 简称, find the place', image: tileCharacters, go: () => onNavigate({ name: 'characters', scope: 'china', start: 'new' }) }]
       : []),
     ...(due
-      ? [{ id: 'review', title: 'Review', detail: `${Math.min(due, REVIEW_SIZE)} ${due === 1 ? 'place' : 'places'} due`, go: () => onNavigate({ name: 'review', scope, start: 'new' }) }]
+      ? [
+          {
+            id: 'review',
+            title: 'Review',
+            detail: `${Math.min(due, REVIEW_SIZE)} ${due === 1 ? 'place' : 'places'} due`,
+            image: tileReview,
+            badge: String(Math.min(due, REVIEW_SIZE)),
+            go: () => onNavigate({ name: 'review', scope, start: 'new' }),
+          },
+        ]
       : []),
   ];
 
@@ -283,54 +302,62 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired }: HomeP
         </section>
       ) : null}
 
-      <section className="play-card daily-strip daily-card" aria-labelledby="daily-heading">
-        <div>
-          <p className="eyebrow">
-            Daily · {scope === 'world' ? 'World' : 'China'} {dailyLabel(dailyNo, today)}
-          </p>
-          {dailyDone ? (
-            <>
-              <h2 id="daily-heading">
-                {formatNumber(dailyDone.scores.reduce((sum, v) => sum + v, 0))} <small>/ {formatNumber(dailyDone.max)}</small>
-              </h2>
-              <p className="daily-squares" role="img" aria-label={`Rounds: ${dailyDone.scores.map((v) => BAND_LABEL[scoreBand(v)]).join(', ')}`}>
-                {dailyDone.scores.map((v, i) => (
-                  <span key={i} className={`score-chip ${scoreBand(v)}`} aria-hidden="true">
-                    {BAND_GLYPH[scoreBand(v)]}
-                  </span>
-                ))}
-              </p>
-            </>
-          ) : (
-            <>
-              <h2 id="daily-heading">{dailyInProgress ? 'Pick up today’s challenge' : 'Five rounds, one attempt'}</h2>
-              {dailyInProgress ? (
-                <p className="meta">
-                  Question {Math.min(dailyInProgress.index + 1, dailyInProgress.questions.length)} of {dailyInProgress.questions.length}
-                </p>
-              ) : null}
-            </>
-          )}
-        </div>
-        {dailyDone ? (
-          <button type="button" className="button primary" onClick={() => onNavigate({ name: 'daily', scope, day: today })}>
-            See result and share
-          </button>
-        ) : (
-          <button type="button" className="button primary" onClick={playDaily}>
-            {dailyInProgress ? 'Resume today’s challenge' : 'Play today’s challenge'}
-          </button>
-        )}
+      {/* Classic and the Daily share one row (WM, 7 Dec 2026): the Daily is one tile, not a card of its own. */}
+      <section className="featured" aria-label="Classic and the Daily">
+        <button type="button" className="feature-tile mode-classic" onClick={playClassic}>
+          <img src={tileClassic} alt="" width={48} height={48} />
+          <span className="feature-text">
+            <span className="feature-title">Classic</span>
+            <span className="feature-detail">{classicDetail}</span>
+          </span>
+        </button>
+        <button
+          type="button"
+          className="feature-tile daily-card"
+          onClick={dailyDone ? () => onNavigate({ name: 'daily', scope, day: today }) : playDaily}
+        >
+          <img src={tileDaily} alt="" width={48} height={48} />
+          <span className="feature-text">
+            <span className="sr-only">{dailyDone ? 'See result and share: ' : dailyInProgress ? 'Resume today’s challenge: ' : 'Play today’s challenge: '}</span>
+            <span className="feature-title eyebrow">
+              Daily {dailyLabel(dailyNo, today)}
+            </span>
+            {dailyDone ? (
+              <span className="feature-detail daily-result">
+                <strong>{formatNumber(dailyDone.scores.reduce((sum, v) => sum + v, 0))}</strong>
+                <span className="sr-only"> of {formatNumber(dailyDone.max)}. Rounds: {dailyDone.scores.map((v) => BAND_LABEL[scoreBand(v)]).join(', ')}</span>
+                <span className="daily-squares" aria-hidden="true">
+                  {dailyDone.scores.map((v, i) => (
+                    <span key={i} className={`score-chip ${scoreBand(v)}`}>
+                      {BAND_GLYPH[scoreBand(v)]}
+                    </span>
+                  ))}
+                </span>
+              </span>
+            ) : (
+              <span className="feature-detail">
+                {dailyInProgress
+                  ? `Resume: question ${Math.min(dailyInProgress.index + 1, dailyInProgress.questions.length)} of ${dailyInProgress.questions.length}`
+                  : 'Five rounds, one attempt'}
+              </span>
+            )}
+          </span>
+        </button>
       </section>
 
-      {/* A sideways carousel (Phase 4): every game in one row, the next one peeking in. */}
-      <nav className="mode-tiles" aria-label="Games">
+      <nav className="mode-tiles" aria-label="Games" style={{ gridTemplateColumns: `repeat(${tiles.length}, minmax(0, 1fr))` }} data-count={tiles.length}>
         {tiles.map((tile) => (
           <button key={tile.id} type="button" className={`mode-tile mode-${tile.id}`} onClick={tile.go}>
-            <span className="mode-tile-title">{tile.title}</span>
-            <span className="mode-tile-detail">
-              {tile.detail}
+            <span className="mode-tile-art">
+              <img src={tile.image} alt="" width={64} height={64} />
+              {tile.badge ? (
+                <span className="mode-tile-badge" aria-hidden="true">
+                  {tile.badge}
+                </span>
+              ) : null}
             </span>
+            <span className="mode-tile-title">{tile.title}</span>
+            <span className="sr-only">{tile.detail}</span>
           </button>
         ))}
       </nav>
