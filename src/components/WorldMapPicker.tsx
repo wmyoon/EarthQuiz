@@ -336,7 +336,7 @@ export const WorldMapPicker = ({
   revealTarget = false,
   highlightUnitId,
   foundIds,
-  ariaLabel = 'Map picker. Click to place a pin. Arrow keys move the pin.',
+  ariaLabel = 'Map picker. Tap to place a pin. Arrow keys move the pin.',
   interactive = true,
   helpText = 'Tap map or use arrow keys to place your guess.',
   showUnitLabels = false,

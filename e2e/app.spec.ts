@@ -19,6 +19,25 @@ const expectNoAxeViolations = async (page: Page, label: string): Promise<void> =
   expect(summary, `axe violations on ${label}`).toEqual([]);
 };
 
+// Phase 4: a summary fits the smallest real phone frame (iPhone SE Safari, 375×548) without page scroll.
+const expectSummaryFits = async (page: Page, label: string): Promise<void> => {
+  if (test.info().project.name !== 'phone') return;
+  const before = page.viewportSize();
+  await page.setViewportSize({ width: 375, height: 548 });
+  await page.waitForTimeout(300);
+  const over = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+  if (process.env.SUMMARY_SHOTS) await page.screenshot({ path: `${process.env.SUMMARY_SHOTS}/${label.replace(/ /g, '-')}.png`, fullPage: true });
+  expect(over, `${label} scrolls by ${over}px at 375×548`).toBeLessThanOrEqual(0);
+  // …and its buttons are all in view above the tab bar, not scrolled away inside the card.
+  const hidden = await page.evaluate(() => {
+    const bar = document.querySelector('.tab-bar')?.getBoundingClientRect().top ?? window.innerHeight;
+    return [...document.querySelectorAll('.round-summary .quiz-card > .actions-row .button')]
+      .filter((b) => b.getBoundingClientRect().bottom > bar + 1)
+      .map((b) => b.textContent);
+  });
+  expect(hidden, `${label}: buttons below the fold`).toEqual([]);
+  if (before) await page.setViewportSize(before);
+};
 const questionHeading = (page: Page) => page.locator('.quiz-card h2').first();
 
 /** Answers the current question by keyboard only (or a click on touch profiles for the map). */
@@ -105,6 +124,7 @@ test.describe('classic', () => {
     // Level progress on every result screen.
     await expect(page.getByRole('progressbar', { name: /Progress to level/ })).toBeVisible();
     await expect(page.locator('.xp-gain')).toContainText('XP');
+    await expectSummaryFits(page, 'classic summary');
     await expectNoAxeViolations(page, 'classic summary');
     await page.screenshot({ path: `${SHOTS}/${info.project.name}-classic-summary.png`, fullPage: true });
   });
@@ -179,6 +199,7 @@ test.describe('daily', () => {
     }
     await page.getByRole('button', { name: 'Copy result' }).click();
     await expect(page.locator('.share-status')).toContainText(/Copied|copy it/);
+    await expectSummaryFits(page, 'daily summary');
     await expectNoAxeViolations(page, 'daily summary');
     await page.screenshot({ path: `${DAILY_SHOTS}/${info.project.name}-daily-summary.png`, fullPage: true });
 
@@ -216,10 +237,14 @@ test.describe('daily', () => {
   });
 
   test('a future or malformed date falls back to today', async ({ page }) => {
+    // Phase 4: the intro names the Daily in its (screen-reader) h1; the URL shows the day actually played.
+    const today = new Date().toISOString().slice(0, 10);
     await page.goto('/#/daily/world/2999-01-01');
-    await expect(page.locator('.quiz-card .eyebrow').first()).toContainText('Daily challenge');
+    await expect(page.getByRole('heading', { level: 1, name: /^Daily/ })).toBeAttached();
+    await expect(page).toHaveURL(new RegExp(`#/daily/world/${today}$`));
     await page.goto('/#/daily/world/not-a-date');
-    await expect(page.locator('.quiz-card .eyebrow').first()).toContainText('Daily challenge');
+    await expect(page.getByRole('heading', { level: 1, name: /^Daily/ })).toBeAttached();
+    await expect(page).toHaveURL(new RegExp(`#/daily/world/${today}$`));
   });
 });
 
@@ -246,6 +271,7 @@ test.describe('pinpoint', () => {
     await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
     await expect(page.locator('.quiz-card .eyebrow').first()).toContainText('Pinpoint · Medium complete');
     await expect(page.getByText(/Your best with this setup|New best for this setup/)).toBeVisible();
+    await expectSummaryFits(page, 'pinpoint summary');
     await expectNoAxeViolations(page, 'pinpoint summary');
     await page.screenshot({ path: `${PIN_SHOTS}/${info.project.name}-pinpoint-summary.png`, fullPage: true });
 
@@ -271,13 +297,14 @@ test.describe('learn', () => {
     await page.goto('/');
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Learn' }).click();
     await expect(page).toHaveURL(/#\/learn\/world$/);
-    await page.getByRole('searchbox', { name: 'Search' }).fill('vientiane');
+    await page.getByRole('searchbox', { name: /Search/ }).fill('vientiane');
     await expect(page.locator('.place-option')).toHaveCount(1);
     await page.locator('.place-option', { hasText: 'Laos' }).click();
     await expect(page).toHaveURL(/#\/learn\/world\/LAO$/);
-    const heading = page.getByRole('heading', { level: 2, name: 'Laos' });
+    // Tap to name (Phase 4): the heading under the map names the place and its capital.
+    const heading = page.getByRole('heading', { level: 2, name: /^Laos/ });
     await expect(heading).toBeFocused();
-    await expect(page.locator('.place-facts')).toContainText('Vientiane');
+    await expect(heading).toContainText('Vientiane');
     await expect(page.locator('.fact-lines')).toContainText('Landlocked');
     await expect(page.locator('.fact-lines .source').first()).not.toBeEmpty();
     await page.waitForTimeout(2500); // fly-to
@@ -286,7 +313,7 @@ test.describe('learn', () => {
 
     await page.locator('.neighbours').getByRole('button', { name: 'Thailand' }).click();
     await expect(page).toHaveURL(/#\/learn\/world\/THA$/);
-    await expect(page.getByRole('heading', { level: 2, name: 'Thailand' })).toBeFocused();
+    await expect(page.getByRole('heading', { level: 2, name: /^Thailand/ })).toBeFocused();
   });
 
   test('China: the Albers map, the Chinese name, neighbours including the SARs', async ({ page }, info) => {
@@ -333,6 +360,7 @@ test.describe('review', () => {
       await next(page);
     }
     await expect(page.locator('.quiz-card .eyebrow').first()).toContainText('Review');
+    await expectSummaryFits(page, 'review summary');
     await expectNoAxeViolations(page, 'review summary');
     await page.screenshot({ path: `${REVIEW_SHOTS}/${info.project.name}-review-summary.png`, fullPage: true });
     await page.goto('/');
@@ -386,6 +414,7 @@ test.describe('silhouette', () => {
     }
     await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
     await expect(page.getByRole('progressbar', { name: /Progress to level/ })).toBeVisible();
+    await expectSummaryFits(page, 'silhouette summary');
     await expectNoAxeViolations(page, 'silhouette summary');
     await page.screenshot({ path: `${SIL_SHOTS}/${info.project.name}-silhouette-summary.png`, fullPage: true });
   });
@@ -412,6 +441,7 @@ test.describe('bigger or smaller', () => {
     }
     await expect(page.getByRole('heading', { name: /Chain of \d+/ })).toBeVisible();
     await expect(page.getByRole('progressbar', { name: /Progress to level/ })).toBeVisible();
+    await expectSummaryFits(page, 'bigger summary');
     await expectNoAxeViolations(page, 'bigger summary');
     await page.screenshot({ path: `${BIG_SHOTS}/${info.project.name}-bigger-summary.png`, fullPage: true });
   });
@@ -443,6 +473,7 @@ test.describe('characters', () => {
     }
     await expect(page.getByText('Characters complete')).toBeVisible();
     await expect(page.locator('.characters-summary li')).toHaveCount(10);
+    await expectSummaryFits(page, 'characters summary');
     await expectNoAxeViolations(page, 'characters summary');
     await page.screenshot({ path: `${CHAR_SHOTS}/${info.project.name}-characters-summary.png`, fullPage: true });
   });
@@ -467,12 +498,12 @@ test.describe('passport', () => {
         }),
       );
     });
+    // Phase 4: the Passport is a tab on every screen; its count is on the Passport screen.
     await page.goto('/');
-    const link = page.locator('.progress-row').getByRole('link', { name: /Passport/ });
-    await expect(link).toContainText(/Passport\s*1/);
-    await link.click();
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Passport' }).click();
     await expect(page).toHaveURL(/#\/passport\/world$/);
-    await expect(page.getByRole('heading', { name: 'World Passport' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'World Passport' })).toBeAttached();
+    await expect(page.locator('.passport-head .meta')).toContainText('1 of');
     const europe = page.locator('.passport-regions li').filter({ has: page.getByRole('heading', { name: 'Europe' }) });
     await expect(europe).toContainText('Gold');
     await expect(europe).toContainText('France');
@@ -481,8 +512,12 @@ test.describe('passport', () => {
     await page.waitForTimeout(800); // let the globe draw
     await page.screenshot({ path: `${PASSPORT_SHOTS}/${info.project.name}-passport-world.png`, fullPage: true });
     await page.goto('/#/passport/china');
-    await expect(page.getByRole('heading', { name: 'China Passport' })).toBeVisible();
-    await expect(page.getByText('No stamps yet.')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'China Passport' })).toBeAttached();
+    await expect(page.locator('.passport-head .meta')).toContainText('0 of 34 stamped');
+    await page.getByRole('button', { name: 'How stamps work' }).click();
+    await expect(page.getByRole('dialog', { name: 'How stamps and medals work' })).toContainText('two different question types');
+    await page.getByRole('button', { name: 'Close' }).click();
+    await expect(page.getByRole('dialog')).toBeHidden();
     await expectNoAxeViolations(page, 'passport china');
   });
 });
@@ -763,10 +798,10 @@ test.describe('gate 1 fixes', () => {
     test.skip(info.project.name !== 'desktop', 'clock test, one profile');
     await page.clock.install({ time: new Date('2026-12-02T23:59:00Z') });
     await page.goto('/#/daily/world/2026-12-02');
-    await expect(page.locator('.quiz-card .eyebrow').first()).toContainText('#2');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('#2');
     await page.clock.fastForward('03:00');
     await expect(page).toHaveURL(/#\/daily\/world\/2026-12-03$/);
-    await expect(page.locator('.quiz-card .eyebrow').first()).toContainText('#3');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('#3');
     // P2-a / P2-c (round 7): focus lands on the new heading, and Back doesn't return to yesterday's intro.
     await expect(page.locator('.quiz-card h2').first()).toBeFocused();
     expect(await page.evaluate(() => history.length)).toBe(2);
@@ -777,7 +812,7 @@ test.describe('gate 1 fixes', () => {
     await page.goto('/#/learn/china/CN-GD');
     await expect(page.getByRole('heading', { level: 2, name: /Guangdong/ })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
-    const overflow = await page.locator('.place-detail').evaluate((el) => el.scrollWidth - el.clientWidth);
+    const overflow = await page.locator('.learn-panel').evaluate((el) => el.scrollWidth - el.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
   });
 
@@ -813,27 +848,51 @@ test.describe('gate 1 fixes', () => {
 });
 
 test.describe('phase 3b: site bar', () => {
-  test('Play | Learn mark the current section, and the scope switch keeps it', async ({ page }) => {
+  test('Phase 4: the tab bar marks the current tab on every screen, and the scope switch keeps it', async ({ page }) => {
     await page.goto('/#/learn/world/FRA');
     const main = page.getByRole('navigation', { name: 'Main' });
     await expect(main.getByRole('link', { name: 'Learn' })).toHaveAttribute('aria-current', 'page');
     await expect(main.getByRole('link', { name: 'Play' })).not.toHaveAttribute('aria-current', 'page');
     await page.getByRole('group', { name: 'World or China' }).getByRole('button', { name: /China/ }).click();
     await expect(page).toHaveURL(/#\/learn\/china$/);
-    await page.getByRole('navigation', { name: 'Learn' }).getByRole('link', { name: 'Tables' }).click();
+    await main.getByRole('link', { name: 'Tables' }).click();
     await expect(page).toHaveURL(/#\/learn\/china\/tables$/);
-    await expect(page.getByRole('heading', { name: 'China study tables' })).toBeVisible();
+    await expect(main.getByRole('link', { name: 'Tables' })).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('heading', { name: 'China study tables' })).toBeAttached();
     await expect(page.getByRole('cell', { name: /Guangzhou/ })).toBeVisible();
     await expectNoAxeViolations(page, 'study tables');
     await page.getByRole('button', { name: /Area and population/ }).click();
-    await expect(page.getByRole('columnheader', { name: 'Population' })).toBeVisible();
-    await page.getByRole('navigation', { name: 'Learn' }).getByRole('link', { name: 'Passport' }).click();
-    await expect(page.getByRole('heading', { name: 'China Passport' })).toBeVisible();
-    await expect(main.getByRole('link', { name: 'Learn' })).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('columnheader', { name: 'People' })).toBeVisible();
+    await main.getByRole('link', { name: 'Passport' }).click();
+    await expect(page.getByRole('heading', { name: 'China Passport' })).toBeAttached();
+    await expect(main.getByRole('link', { name: 'Passport' })).toHaveAttribute('aria-current', 'page');
     await page.getByRole('group', { name: 'World or China' }).getByRole('button', { name: /World/ }).click();
     await expect(page).toHaveURL(/#\/passport\/world$/);
     await main.getByRole('link', { name: 'Play' }).click();
     await expect(page).toHaveURL(/#\/$/);
+  });
+
+  test('Phase 4: tapping a column heading sorts the table, and tapping it again reverses it', async ({ page }) => {
+    await page.goto('/#/learn/world/tables');
+    await page.getByRole('button', { name: 'Area and population' }).click();
+    const area = page.getByRole('columnheader', { name: /Area/ });
+    const people = page.getByRole('columnheader', { name: 'People' });
+    const firstName = page.locator('.ranks-table tbody tr').first().locator('td').nth(1);
+    await expect(area).toHaveAttribute('aria-sort', 'descending');
+    await expect(firstName).toHaveText('Russia');
+    await people.getByRole('button').click();
+    await expect(people).toHaveAttribute('aria-sort', 'descending');
+    await expect(area).toHaveAttribute('aria-sort', 'none');
+    await expect(firstName).toHaveText(/China|India/);
+    await people.getByRole('button').click();
+    await expect(people).toHaveAttribute('aria-sort', 'ascending');
+    await expect(firstName).not.toHaveText(/China|India/);
+    // No sort buttons left over from before (WM: the headings do it).
+    await expect(page.getByRole('button', { name: /Largest area first|Most people first/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Labelled map' })).toHaveCount(0);
+    // A name links to the place in Learn.
+    await page.getByRole('link', { name: 'Russia' }).click();
+    await expect(page).toHaveURL(/#\/learn\/world\/RUS$/);
   });
 
   test('the site bar steps aside during a round and comes back after it', async ({ page }) => {
@@ -861,12 +920,37 @@ test.describe('phase 3c: play', () => {
         await expect(page.locator('.mode-tile').first()).toBeVisible();
         await page.waitForTimeout(500);
         const bottoms = await page.evaluate(() =>
-          [...document.querySelectorAll('.mode-tile, .daily-strip .button, .region-chips, .site-nav a')].map((el) => el.getBoundingClientRect().bottom),
+          [...document.querySelectorAll('.mode-tiles, .daily-strip .button, .region-chips, .tab-bar')].map((el) => el.getBoundingClientRect().bottom),
         );
         expect(Math.max(...bottoms), hash).toBeLessThanOrEqual(size.height);
         expect(await page.evaluate(() => window.scrollY)).toBe(0);
       }
       await expectNoAxeViolations(page, 'play china');
+    });
+  }
+
+  // Phase 4 (WM, 6 Dec 2026): phone only, no vertical scrolling. These are the sizes iPhone Safari
+  // actually leaves with its toolbars showing. Long lists (tables, A–Z) scroll inside their own panels.
+  for (const size of [{ width: 390, height: 664 }, { width: 375, height: 548 }]) {
+    test(`Phase 4: no screen scrolls, and the tab bar is on every one, at ${size.width}×${size.height}`, async ({ page }, info) => {
+      test.skip(info.project.name !== 'phone', 'phone layout');
+      test.setTimeout(180_000);
+      await page.setViewportSize(size);
+      const hashes = [
+        '#/', '#/china', '#/classic/world', '#/classic/china', '#/daily/world', '#/pinpoint/world', '#/pinpoint/china', '#/review/world',
+        '#/silhouette/world', '#/bigger/world', '#/characters', '#/choice/world/all',
+        '#/learn/world', '#/learn/world/FRA', '#/learn/china/CN-GD', '#/learn/world/tables', '#/learn/china/tables',
+        '#/passport/world', '#/passport/china',
+      ];
+      for (const hash of hashes) {
+        await page.goto(`/${hash}`);
+        await expect(page.getByRole('navigation', { name: 'Main' }), hash).toBeVisible();
+        await page.waitForTimeout(700);
+        const over = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+        expect(over, `${hash} scrolls by ${over}px`).toBeLessThanOrEqual(0);
+        const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        expect(wide, `${hash} scrolls sideways`).toBeLessThanOrEqual(0);
+      }
     });
   }
 
@@ -975,15 +1059,18 @@ test.describe('phase 3e: other modes in the round frame', () => {
     await expectNoAxeViolations(page, 'silhouette phone round');
   });
 
-  test('Learn on a phone: the A–Z list is folded until asked for', async ({ page }, info) => {
+  test('Learn on a phone: the A–Z list opens in a sheet, and a choice closes it', async ({ page }, info) => {
     test.skip(info.project.name !== 'phone', 'phone layout');
     await page.goto('/#/learn/world');
-    await expect(page.getByRole('button', { name: /Browse all \d+, A–Z/ })).toBeVisible();
-    await expect(page.locator('.place-option').first()).toBeHidden();
-    expect(await page.evaluate(() => document.documentElement.scrollHeight / window.innerHeight)).toBeLessThan(1.5);
-    await page.getByRole('button', { name: /Browse all/ }).click();
-    await expect(page.getByRole('button', { name: 'Hide the A–Z list' })).toHaveAttribute('aria-expanded', 'true');
-    await expect(page.locator('.place-option').first()).toBeVisible();
+    await expect(page.locator('.place-option')).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
+    await page.getByRole('button', { name: 'A–Z' }).click();
+    const sheet = page.getByRole('dialog', { name: /A–Z/ });
+    await expect(sheet.locator('.place-option').first()).toBeVisible();
+    await sheet.getByRole('button', { name: 'Japan' }).click();
+    await expect(sheet).toBeHidden();
+    await expect(page).toHaveURL(/#\/learn\/world\/JPN$/);
+    await expect(page.getByRole('heading', { level: 2, name: /Japan/ })).toBeVisible();
   });
 });
 
@@ -1072,6 +1159,7 @@ test.describe('phase 3g: Spot it', () => {
     }
     await expect(page.getByRole('heading', { name: /\/ 50,000/ })).toBeVisible();
     await expect(page.locator('.passport-new')).toHaveCount(0);
+    await expectSummaryFits(page, 'spot it summary');
     await expectNoAxeViolations(page, 'spot it summary');
     await page.screenshot({ path: `${SPOT_SHOTS}/${info.project.name}-spot-summary.png`, fullPage: true });
   });
@@ -1136,7 +1224,7 @@ test.describe('gate 3 fixes', () => {
   test('R1-2, R4-1: a Spot it region round says its region; the map text names none', async ({ page }) => {
     await page.goto('/#/choice/world/europe');
     await expect(page.getByText(/10 questions/)).toBeVisible();
-    await expect(page.getByText('Spot it · Europe')).toBeVisible();
+    await expect(page.locator('.quiz-card .eyebrow').first()).toHaveText(/Europe/);
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     // (Which places come up is unit-tested.) The map's text never names a region (R4-1).
     await expect(page.locator('.spot-map svg')).toHaveAttribute('aria-label', /^Map with one place filled in, centred near /);

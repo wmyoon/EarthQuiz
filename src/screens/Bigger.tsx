@@ -250,7 +250,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
     metric === 'population' ? `${formatNumber(metricValue(unit, metric))} people` : `${formatNumber(metricValue(unit, metric))} km²`;
 
   return (
-    <main className={pair ? 'app-shell in-round' : 'app-shell'}>
+    <main className={pair && over ? 'app-shell in-round round-summary screen-fit' : pair ? 'app-shell in-round' : 'app-shell'}>
       {pair ? (
         <RoundBar scope={scope} title="Bigger or Smaller">
           <span aria-label={`Chain ${chain}`}>Chain {chain}</span>
@@ -306,9 +306,6 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
               </button>
               <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'learn', scope, place: winner(pair).id })}>
                 Study in Learn
-              </button>
-              <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'home', scope })}>
-                Home
               </button>
             </div>
           </>

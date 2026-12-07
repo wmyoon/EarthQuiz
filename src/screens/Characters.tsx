@@ -237,7 +237,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
   const abbr = item ? abbreviationFor(item.unitId) : null;
 
   return (
-    <main className={round ? 'app-shell in-round' : 'app-shell'}>
+    <main className={finished ? 'app-shell in-round round-summary screen-fit' : round ? 'app-shell in-round' : 'app-shell'}>
       {round ? (
         <RoundBar scope="china" title="Characters">
           <span>
@@ -292,7 +292,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
               {formatNumber(total)} / {formatNumber(round.items.length * ROUND_MAX)}
             </h2>
             {best.isNew ? <p className="badge">New best!</p> : best.best !== null ? <p className="meta">Your best: {formatNumber(best.best)}</p> : null}
-            <ol className="characters-summary">
+            <ol className="characters-summary result-list" aria-label="Your answers: swipe for more" tabIndex={0}>
               {round.items.map((it) => {
                 const u = byId.get(it.unitId);
                 return (
@@ -322,9 +322,6 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
               </button>
               <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'learn', scope: 'china' })}>
                 Study in Learn
-              </button>
-              <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'home', scope: 'china' })}>
-                Home
               </button>
             </div>
           </>
@@ -369,8 +366,8 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
               }
               highlightUnitId={mapDone(item) ? item.unitId : undefined}
               interactive={!mapDone(item)}
-              ariaLabel="Map of China’s province-level divisions. Click the named place, or move the pin with the arrow keys and press Enter."
-              helpText="Click the named place. Zoom with +/−, pinch or Ctrl+scroll."
+              ariaLabel="Map of China’s province-level divisions. Tap the named place, or move the pin with the arrow keys and press Enter."
+              helpText="Tap the named place. Pinch or +/− to zoom."
             />
             <p className="characters-feedback" aria-hidden="true">
               {mapFeedback}

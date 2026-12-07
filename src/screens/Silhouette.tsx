@@ -241,7 +241,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   );
 
   return (
-    <main className={round ? 'app-shell in-round' : 'app-shell'}>
+    <main className={roundDone ? 'app-shell in-round round-summary screen-fit' : round ? 'app-shell in-round' : 'app-shell'}>
       {round ? (
         <RoundBar scope={scope} title="Silhouette">
           {roundDone ? (
@@ -296,7 +296,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                 {xp?.newStamps?.length && registry ? (
                   <NewStamps scope={scope} names={xp.newStamps.map((id) => shortEnglishName(registry.units.find((u) => u.id === id)?.name ?? id))} />
                 ) : null}
-            <ol className="result-list">
+            <ol className="result-list" aria-label="Your answers: swipe for more" tabIndex={0}>
               {round.items.map((it) => {
                 const t = byId.get(it.unitId);
                 const score = itemScore(it);
@@ -321,9 +321,6 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
               </button>
               <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'learn', scope, place: round.items[0]?.unitId })}>
                 Study these in Learn
-              </button>
-              <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'home', scope })}>
-                Home
               </button>
             </div>
           </>

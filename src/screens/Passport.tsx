@@ -138,11 +138,12 @@ export const Passport = ({ scope }: Props) => {
               By region
             </h2>
             {/* One card per region, side by side: swipe for the rest (Phase 4). */}
-            <ul className="passport-regions" tabIndex={0} aria-label="Regions: swipe for more">
+            <ul className="passport-regions" aria-label="Regions: swipe for more">
               {standings.map((s) => {
                 const ids = s.ids.filter((id) => stamped.has(id));
                 return (
-                  <li key={s.id}>
+                  // Focusable: each card scrolls inside itself when its stamp list is long (and the row swipes).
+                  <li key={s.id} tabIndex={0}>
                     <div className="passport-region-head">
                       <h3>{s.label}</h3>
                       {s.medal ? <span className={`medal medal-${s.medal}`}>{MEDAL_LABEL[s.medal]}</span> : null}

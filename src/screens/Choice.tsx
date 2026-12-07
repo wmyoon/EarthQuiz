@@ -151,7 +151,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
   const total = round ? round.length * CHOICE_POINTS : 0;
 
   return (
-    <main className={round ? 'app-shell in-round' : 'app-shell'}>
+    <main className={round && done ? 'app-shell in-round round-summary screen-fit' : round ? 'app-shell in-round' : 'app-shell'}>
       {round ? (
         <RoundBar scope={scope} title="Spot it">
           <span>{done ? 'Done' : `${index + 1}/${round.length}`}</span>
@@ -202,13 +202,19 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
             {xp ? <LevelProgress info={xp.after} gained={xp.gained} levelledUp={xp.after.level > xp.before.level} /> : null}
             {behind > 0 ? (
               // XP comes once the balance passes its best: more than `behind` right picks in a row (Gate 3, R4-4).
-              <p className="meta">
-                Spot it XP is for right picks beyond what guessing would get, counted over all your rounds: each wrong pick takes back
-                half a right one{xp && xp.gained > 0 ? ' (the XP above is from earlier right picks)' : ''}. From here, {formatNumber(Math.floor(behind) + 1)}{' '}
-                right {Math.floor(behind) + 1 === 1 ? 'pick' : 'picks'} in a row will start earning XP again.
-              </p>
+              <div className="meta xp-catch-up">
+                {formatNumber(Math.floor(behind) + 1)} right {Math.floor(behind) + 1 === 1 ? 'pick' : 'picks'} in a row to earn XP again.{' '}
+                <SheetButton label="Why?" title="How Spot it XP works">
+                  <p>
+                    Spot it XP is for right picks beyond what guessing would get, counted over all your rounds: each wrong pick takes
+                    back half a right one{xp && xp.gained > 0 ? ' (the XP on the summary is from earlier right picks)' : ''}. From here,{' '}
+                    {formatNumber(Math.floor(behind) + 1)} right {Math.floor(behind) + 1 === 1 ? 'pick' : 'picks'} in a row will start
+                    earning XP again.
+                  </p>
+                </SheetButton>
+              </div>
             ) : null}
-            <ol className="result-list">
+            <ol className="result-list" aria-label="Your answers: swipe for more" tabIndex={0}>
               {round.map((q, i) => {
                 const answer = byId.get(q.unitId);
                 const guess = byId.get(picks[i] ?? '');
@@ -234,9 +240,6 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
               </button>
               <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'learn', scope, place: round[0]?.unitId })}>
                 Study these in Learn
-              </button>
-              <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'home', scope })}>
-                Play
               </button>
             </div>
           </>

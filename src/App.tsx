@@ -1029,7 +1029,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
 
   const modeTitle = isDaily ? `Daily ${dailyLabel(dailyNo, dailyDay)}` : isPinpoint ? `Pinpoint · ${TIER_LABEL[pinTier]}` : isReview ? 'Review' : 'Classic';
   return (
-    <main className={phase !== 'intro' ? 'app-shell in-round' : 'app-shell mode-intro'}>
+    <main className={phase === 'summary' ? 'app-shell in-round round-summary screen-fit' : phase !== 'intro' ? 'app-shell in-round' : 'app-shell mode-intro'}>
       {phase !== 'intro' ? (
         // One line during a round and on its summary (Phase 3d, WM #3): the way home, what this is, where
         // you are and the running score. It replaces a card that took a quarter of a phone screen.
@@ -1570,22 +1570,6 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                   <a href={`#/passport/${selectedScope}`}>See your Passport</a>
                 </p>
               ) : null}
-              {isDaily && dailyRecord && !summary.isRetry ? (
-                <section className="share-card" aria-labelledby="share-heading">
-                  <h3 id="share-heading">Share your result</h3>
-                  <pre className="share-text" aria-label="Share text: your score and one coloured square per round, no answers">
-                    {dailyShareText()}
-                  </pre>
-                  <div className="actions-row">
-                    <button type="button" className="button primary" onClick={() => void copyShare()}>
-                      Copy result
-                    </button>
-                    {typeof navigator !== 'undefined' && 'share' in navigator ? (
-                      <button type="button" className="button secondary" onClick={() => void nativeShare()}>
-                        Share…
-                      </button>
-                    ) : null}
-
               <p className="score-legend" aria-hidden="true">
                 <span className="score-chip great">{BAND_GLYPH.great}</span> 4,000+ great{' '}
                 <span className="score-chip good">{BAND_GLYPH.good}</span> 2,000+ good{' '}
@@ -1593,7 +1577,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                 <span className="score-chip miss">{BAND_GLYPH.miss}</span> under 500
               </p>
 
-              <ol className="result-list">
+              <ol className="result-list" aria-label="Your answers: swipe for more" tabIndex={0}>
                 {summary.results.map((item, index) => {
                   const question = summary.questions[index];
                   return (
@@ -1617,17 +1601,36 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                   );
                 })}
               </ol>
-
-                  </div>
-                  <p className="share-status" role="status">
-                    {shareStatus}
+              {isDaily && dailyRecord && !summary.isRetry ? (
+                <section className="share-card" aria-labelledby="share-heading">
+                  <h3 id="share-heading">Share your result</h3>
+                  <pre className="share-text" aria-label="Share text: your score and one coloured square per round, no answers">
+                    {dailyShareText()}
+                  </pre>
+                  {/* One line: what Copy or Share just did, otherwise when the next Daily opens (Phase 4). */}
+                  <p className="share-status meta" role="status">
+                    {shareStatus || `Next Daily in ${hoursMinutes(msUntilNextDaily())} (00:00 UTC).`}
                   </p>
-                  <p className="meta">Next Daily in {hoursMinutes(msUntilNextDaily())} (00:00 UTC).</p>
                 </section>
               ) : null}
 
               <div className="actions-row">
-                {isDaily ? (
+                {isDaily && dailyRecord && !summary.isRetry ? (
+                  // Copy and Share lead on the Daily: they're what the share card above is for (Phase 4).
+                  <>
+                    <button type="button" className="button primary" onClick={() => void copyShare()}>
+                      Copy result
+                    </button>
+                    {typeof navigator !== 'undefined' && 'share' in navigator ? (
+                      <button type="button" className="button secondary" onClick={() => void nativeShare()}>
+                        Share…
+                      </button>
+                    ) : null}
+                    <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'classic', scope: selectedScope, start: 'new' })}>
+                      Play a Classic round
+                    </button>
+                  </>
+                ) : isDaily ? (
                   <button type="button" className="button primary" onClick={() => onNavigate({ name: 'classic', scope: selectedScope, start: 'new' })}>
                     Play a Classic round
                   </button>
@@ -1660,12 +1663,6 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                     Practise {missCount(summary.results)} {missCount(summary.results) === 1 ? 'miss' : 'misses'} (unscored)
                   </button>
                 ) : null}
-                <button type="button" className="button secondary" onClick={() => switchScope(otherScope(selectedScope))}>
-                  Play {scopeLabel(otherScope(selectedScope))}
-                </button>
-                <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'home', scope: selectedScope })}>
-                  Home
-                </button>
               </div>
             </>
           ) : null}

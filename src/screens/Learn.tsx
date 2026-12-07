@@ -212,8 +212,8 @@ export const Learn = ({ scope, place, onNavigate }: LearnProps) => {
                   ) : null}
                   <span className="learn-capital"> · {selected.capitalPrimary}</span>
                 </h2>
-                <div className="learn-cards" ref={cardsRef} tabIndex={0} role="region" aria-label={`About ${shortEnglishName(selected.name)}: swipe for more`}>
-                  <section className="learn-card" aria-label="Overview">
+                <div className="learn-cards" ref={cardsRef} role="group" aria-label={`About ${shortEnglishName(selected.name)}: swipe for more`}>
+                  <section className="learn-card" aria-label="Overview" tabIndex={0}>
                     <OutlinePreview geometry={selected.outlineGeometry ?? selected.geometry} label={`Outline of ${shortEnglishName(selected.name)}`} compact />
                     <dl className="place-facts">
                       <div>
@@ -233,7 +233,7 @@ export const Learn = ({ scope, place, onNavigate }: LearnProps) => {
                     </dl>
                   </section>
                   {neighbours.length ? (
-                    <section className="learn-card neighbours" aria-labelledby="neighbours-heading">
+                    <section className="learn-card neighbours" aria-labelledby="neighbours-heading" tabIndex={0}>
                       <h3 id="neighbours-heading">Neighbours</h3>
                       <ul>
                         {neighbours.map((n) => (
@@ -248,7 +248,7 @@ export const Learn = ({ scope, place, onNavigate }: LearnProps) => {
                     </section>
                   ) : null}
                   {lines.length ? (
-                    <section className="learn-card" aria-labelledby="facts-heading">
+                    <section className="learn-card" aria-labelledby="facts-heading" tabIndex={0}>
                       <h3 id="facts-heading">Facts</h3>
                       <ul className="fact-lines">
                         {lines.map((line) => (
