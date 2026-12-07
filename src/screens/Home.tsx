@@ -8,7 +8,7 @@ import { Route } from '../app/router';
 import { FactsFile, loadFacts } from '../data/facts';
 import { GlobeShapes, loadGlobe } from '../data/globe';
 import { buildDailyQuestions, dailyNumber, msUntilNextDaily, utcDay } from '../engine/daily';
-import { ALL_REGIONS, regionLabel, regionOf } from '../engine/pinpoint';
+import { ALL_REGIONS, regionLabel, regionsOf } from '../engine/pinpoint';
 import { BAND_GLYPH, BAND_LABEL, scoreBand } from '../engine/scoring';
 import { dailyLabel } from '../engine/share';
 import { duePlaceCount, REVIEW_SIZE } from '../engine/srs';
@@ -133,12 +133,14 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired }: HomeP
     if (!facts) return [];
     const members = new Map<string, { ids: Set<string>; points: Point[] }>();
     for (const unit of lightUnitsFromFacts(facts)) {
-      const id = regionOf(unit, scope);
-      if (NOT_A_CHIP.has(id)) continue;
-      const entry = members.get(id) ?? { ids: new Set<string>(), points: [] };
-      entry.ids.add(unit.id);
-      entry.points.push(unit.labelPoint);
-      members.set(id, entry);
+      // Russia is in both Europe and Asia.
+      for (const id of regionsOf(unit, scope)) {
+        if (NOT_A_CHIP.has(id)) continue;
+        const entry = members.get(id) ?? { ids: new Set<string>(), points: [] };
+        entry.ids.add(unit.id);
+        entry.points.push(unit.labelPoint);
+        members.set(id, entry);
+      }
     }
     return [...members.entries()]
       .map(([id, entry]) => ({ id, label: regionLabel(id, scope), ids: entry.ids, centre: middleOf(entry.points) }))

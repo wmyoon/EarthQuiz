@@ -48,6 +48,23 @@ export const regionOf = (unit: Pick<GeoUnitRecord, 'id' | 'regionHint'>, scope: 
   return unit.regionHint.toLowerCase().replace(/[^a-z]+/g, '-').replace(/^-|-$/g, '');
 };
 
+/**
+ * World places in more than one region: Russia spans Europe and Asia, so it's in both groups
+ * (WM, 7 Dec 2026). Its data region (Europe) stays its main one; this only adds the second.
+ */
+const ALSO_IN: Record<string, RegionId[]> = { RUS: ['asia'] };
+
+/** Every region a place belongs to, its main one first. */
+export const regionsOf = (unit: Pick<GeoUnitRecord, 'id' | 'regionHint'>, scope: GeoScope): RegionId[] => {
+  const main = regionOf(unit, scope);
+  const more = scope === 'world' ? (ALSO_IN[unit.id] ?? []).filter((id) => id !== main) : [];
+  return [main, ...more];
+};
+
+/** True if the place is in the region (or the region is "all"). */
+export const inRegion = (unit: Pick<GeoUnitRecord, 'id' | 'regionHint'>, scope: GeoScope, region: RegionId): boolean =>
+  region === ALL_REGIONS || regionsOf(unit, scope).includes(region);
+
 export const regionLabel = (id: RegionId, scope: GeoScope): string => {
   if (id === 'hk-macau-taiwan') return 'Hong Kong, Macau and Taiwan';
   if (id === 'seven-seas-open-ocean') return 'Open-ocean islands';
@@ -64,8 +81,7 @@ export const regionOptions = (scope: GeoScope, units: GeoUnitRecord[], tier: Tie
   for (const unit of units) {
     if (!inTier(unit, scope, tier)) continue;
     total += 1;
-    const id = regionOf(unit, scope);
-    counts.set(id, (counts.get(id) ?? 0) + 1);
+    for (const id of regionsOf(unit, scope)) counts.set(id, (counts.get(id) ?? 0) + 1);
   }
   const regions = [...counts.entries()]
     .map(([id, count]) => ({ id, label: regionLabel(id, scope), count, playable: count >= MIN_POOL }))
@@ -74,7 +90,7 @@ export const regionOptions = (scope: GeoScope, units: GeoUnitRecord[], tier: Tie
 };
 
 export const pinpointPool = (scope: GeoScope, units: GeoUnitRecord[], tier: Tier, region: RegionId): GeoUnitRecord[] =>
-  units.filter((unit) => inTier(unit, scope, tier) && (region === ALL_REGIONS || regionOf(unit, scope) === region));
+  units.filter((unit) => inTier(unit, scope, tier) && inRegion(unit, scope, region));
 
 /** Five location questions (fewer if the region is small), each about a different place. */
 export const buildPinpointRound = (

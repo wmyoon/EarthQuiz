@@ -15,7 +15,7 @@
 import { haversineDistanceKm } from '../lib/geo';
 import { mulberry32 } from '../lib/random';
 import { GeoScope, GeoUnitRecord } from '../types';
-import { ALL_REGIONS, inTier, regionOf } from './pinpoint';
+import { ALL_REGIONS, inRegion, inTier, regionOf } from './pinpoint';
 
 export const CHOICE_SIZE: Record<GeoScope, number> = { world: 10, china: 8 };
 export const CHOICE_POINTS = 5000;
@@ -39,13 +39,14 @@ const shuffle = <T,>(items: T[], rng: () => number): T[] => {
 const worldRound = (pool: GeoUnitRecord[], rng: () => number, region: string, size: number): ChoiceQuestion[] => {
   const used = new Set<string>();
   const questions: ChoiceQuestion[] = [];
-  const targets = shuffle(region === ALL_REGIONS ? pool : pool.filter((u) => regionOf(u, 'world') === region), rng);
+  const targets = shuffle(pool.filter((u) => inRegion(u, 'world', region)), rng);
   for (const target of targets) {
     if (questions.length >= size) break;
     if (used.has(target.id)) continue;
-    const home = regionOf(target, 'world');
+    // The other three come from the chosen region (Russia in an Asia round is among Asian places).
+    const home = region === ALL_REGIONS ? regionOf(target, 'world') : region;
     const list = pool
-      .filter((u) => regionOf(u, 'world') === home && (u.id === target.id || !used.has(u.id)))
+      .filter((u) => inRegion(u, 'world', home) && (u.id === target.id || !used.has(u.id)))
       .sort((a, b) => b.areaKm2.value - a.areaKm2.value || a.id.localeCompare(b.id));
     if (list.length < 4) continue;
     const w = Math.min(WINDOW, list.length);
@@ -109,7 +110,7 @@ export const settleSpotLedger = (ledger: SpotLedger, right: number, wrong: numbe
 /** Questions a region can fill without repeating a place (four per question), at most CHOICE_SIZE. */
 export const choiceRoundSize = (scope: GeoScope, units: GeoUnitRecord[], region: string): number => {
   if (region === ALL_REGIONS || scope === 'china') return CHOICE_SIZE[scope];
-  return Math.min(CHOICE_SIZE[scope], Math.floor(units.filter((u) => regionOf(u, scope) === region).length / 4));
+  return Math.min(CHOICE_SIZE[scope], Math.floor(units.filter((u) => inRegion(u, scope, region)).length / 4));
 };
 
 /** One round. `region` is the Play screen's region chip (a smaller region may give a shorter round). */
