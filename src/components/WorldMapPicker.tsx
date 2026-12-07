@@ -1,5 +1,5 @@
 import { markerRing, scopeMarkers } from '../lib/smallPlaces';
-import { KeyboardEvent, PointerEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { KeyboardEvent, PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { GeoUnitRecord, Point, RegionGeometry } from '../types';
 import { chinaAlbers, equalEarth, Projection } from '../lib/projection';
 import { appWidth } from '../ui/column';
@@ -12,6 +12,8 @@ import { appWidth } from '../ui/column';
 type MapBounds = {
   width: number;
   height: number;
+  /** The data's own height inside the frame (the frame may add sea above and below). */
+  dataHeight: number;
   project: (point: Point) => { x: number; y: number };
   inverse: (x: number, y: number) => Point | null;
   graticule: string;
@@ -44,6 +46,9 @@ type WorldMapPickerProps = {
   fitWhole?: boolean;
   /** Smallest height/width ratio for the frame; pads above and below to reach it (Gate 3, R2-4). */
   minAspect?: number;
+  /** On a phone, how tall the drawing should be (px): the frame gets sea above and below to reach it, and a
+   *  world map opens zoomed so its land fills that height (WM, 7 Dec 2026: “reclaim the wasted space”). */
+  fillHeight?: number;
   /** Caps the drawing's height; the map letterboxes inside it (taps use the screen transform, so they stay exact). */
   maxHeight?: number;
   /** Non-quizzable land drawn for context so the map has no holes. */
@@ -125,6 +130,7 @@ const buildFrame = (geometries: RegionGeometry[], kind: MapProjectionKind, minAs
   maxX += padX;
   minY -= padY;
   maxY += padY;
+  const dataSpanY = maxY - minY;
   // A taller frame (more sea and neighbouring land above and below) for a portrait phone screen.
   const extraY = minAspect * (maxX - minX) - (maxY - minY);
   if (extraY > 0) {
@@ -159,7 +165,7 @@ const buildFrame = (geometries: RegionGeometry[], kind: MapProjectionKind, minAs
     paths.push(line(Array.from({ length: 73 }, (_, i) => ({ lat, lng: lngMin + ((lngMax - lngMin) * i) / 72 }))));
   }
 
-  return { width: MAP_WIDTH, height, project, inverse, graticule: paths.join(' ') };
+  return { width: MAP_WIDTH, height, dataHeight: dataSpanY * scale, project, inverse, graticule: paths.join(' ') };
 };
 
 const project = (point: Point, frame: MapBounds): { x: number; y: number } => frame.project(point);
@@ -349,13 +355,26 @@ export const WorldMapPicker = ({
   frameGeometries,
   fitWhole = false,
   minAspect = 0,
+  fillHeight,
   maxHeight,
 }: WorldMapPickerProps) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+
+  // The drawing's width on screen, measured before the first paint, so a fill height becomes a ratio.
+  const [boxWidth, setBoxWidth] = useState(0);
+  useLayoutEffect(() => {
+    if (!fillHeight) return undefined;
+    const measure = (): void => setBoxWidth(wrapRef.current?.clientWidth ?? 0);
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [fillHeight]);
+  const aspect = fillHeight && boxWidth > 0 ? Math.max(minAspect, Math.min(1, fillHeight / boxWidth)) : minAspect;
 
   const bounds = useMemo(
-    () => buildFrame(frameGeometries?.length ? frameGeometries : units.map((item) => item.geometry), projection, minAspect),
-    [units, projection, frameGeometries, minAspect],
+    () => buildFrame(frameGeometries?.length ? frameGeometries : units.map((item) => item.geometry), projection, aspect),
+    [units, projection, frameGeometries, aspect],
   );
   const MAP_HEIGHT = bounds.height;
   const heightRef = useRef(MAP_HEIGHT);
@@ -403,16 +422,16 @@ export const WorldMapPicker = ({
   const targetXY = revealTarget && targetPoint ? project(targetPoint, bounds) : null;
 
   // On phones the true-proportion world map is short (~146 px at 390 px wide), so world questions
-  // open at 1.4x around the map centre. The start view is the same for every question (no hint),
-  // and Reset still shows the whole world.
+  // open zoomed around the map centre: at least 1.4x, and enough for the land to fill a taller frame.
+  // The start view is the same for every question (no hint), and Reset still shows the whole world.
   const isNarrow = appWidth() <= 600;
-  const startView = useMemo(
-    () =>
-      projection === 'world' && interactive && isNarrow && !fitWhole
-        ? zoomAround(fullView(MAP_HEIGHT), 1.4, MAP_WIDTH / 2, MAP_HEIGHT * 0.45, MAP_HEIGHT)
-        : fullView(MAP_HEIGHT),
-    [projection, interactive, isNarrow, fitWhole, MAP_HEIGHT],
-  );
+  const DATA_HEIGHT = bounds.dataHeight;
+  const startView = useMemo(() => {
+    const full = fullView(MAP_HEIGHT);
+    if (!(projection === 'world' && interactive && isNarrow && !fitWhole)) return full;
+    const factor = Math.max(1.4, MAP_HEIGHT / DATA_HEIGHT);
+    return zoomAround(full, factor, MAP_WIDTH / 2, (MAP_HEIGHT - DATA_HEIGHT) / 2 + DATA_HEIGHT * 0.45, MAP_HEIGHT);
+  }, [projection, interactive, isNarrow, fitWhole, MAP_HEIGHT, DATA_HEIGHT]);
   const [view, setView] = useState<View>(startView);
   const zoom = MAP_WIDTH / view.w;
   const pointers = useRef(new Map<number, { x: number; y: number }>());
@@ -422,8 +441,9 @@ export const WorldMapPicker = ({
     startY: 0,
   });
 
-  // New question (new target / cleared pin) -> back to the full map.
-  useEffect(() => {
+  // New question (new target / cleared pin) -> back to the full map. Before paint, so a new frame never
+  // shows for a moment through the old view.
+  useLayoutEffect(() => {
     if (!selectedPoint && !revealTarget) {
       setView(startView);
     }
@@ -611,7 +631,7 @@ export const WorldMapPicker = ({
   const markerScale = 1 / zoom;
 
   return (
-    <div className="world-map-wrap">
+    <div className="world-map-wrap" ref={wrapRef}>
       <svg
         ref={svgRef}
         className="world-map"

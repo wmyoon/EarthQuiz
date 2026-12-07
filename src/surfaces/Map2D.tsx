@@ -1,6 +1,23 @@
 // The flat map as a surface: Equal Earth for the World, Albers for China (WorldMapPicker does the work).
+import { useEffect, useState } from 'react';
 import { WorldMapPicker } from '../components/WorldMapPicker';
+import { appWidth } from '../ui/column';
 import { showGuessOnReveal, SurfaceProps } from './types';
+
+/** Room the round keeps around the drawing: the question above it, the help, note and Quit below. It matches
+ *  the globe's reserve (300 px) plus the flat map's taller footer, so both surfaces fill the same space. */
+const RESERVE = 353;
+
+const useScreenHeight = (): number => {
+  const read = (): number => window.visualViewport?.height ?? window.innerHeight;
+  const [height, setHeight] = useState(read);
+  useEffect(() => {
+    const onResize = (): void => setHeight(read());
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  return height;
+};
 
 export const Map2D = ({
   scope,
@@ -15,7 +32,11 @@ export const Map2D = ({
   helpText,
   browse = false,
   maxHeight,
-}: SurfaceProps) => (
+}: SurfaceProps) => {
+  const screenH = useScreenHeight();
+  // On a phone the flat map takes the height the screen has to spare, like the globe (WM, 7 Dec 2026).
+  const fillHeight = !browse && !maxHeight && appWidth() <= 600 ? Math.min(560, screenH - RESERVE) : undefined;
+  return (
   <WorldMapPicker
     units={units}
     projection={scope}
@@ -31,5 +52,7 @@ export const Map2D = ({
     onSubmitRequest={onSubmitRequest}
     pinDescription={pinDescription}
     maxHeight={maxHeight}
+    fillHeight={fillHeight}
   />
-);
+  );
+};
