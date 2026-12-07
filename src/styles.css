@@ -2072,6 +2072,10 @@ details > summary {
   stroke: var(--color-ink-soft);
   stroke-width: 1.5;
 }
+/* Rings the mystery shape when it is too small to see among its neighbours (a Pacific atoll). */
+.outline-marker {
+  stroke: var(--color-accent);
+}
 .neighbour-clues {
   margin: 0;
   padding-left: 1.4rem;

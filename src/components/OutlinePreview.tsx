@@ -32,6 +32,9 @@ export const OutlinePreview = ({ geometry, label = 'Outline shape', compact = fa
           <path key={i} d={d} className="outline-around" fill="none" stroke="currentColor" strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
         ))}
         <path d={scene.target} fill="currentColor" stroke="currentColor" strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
+        {'marker' in scene && scene.marker ? (
+          <circle className="outline-marker" cx={scene.marker.cx} cy={scene.marker.cy} r={scene.marker.r} fill="none" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+        ) : null}
       </svg>
     </figure>
   );

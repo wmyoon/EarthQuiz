@@ -71,7 +71,7 @@ import { describePosition } from '../src/surfaces/describe.ts';
 import { advanceRun, latestRun, newRunId, publishRun, readSharedRun, runGone } from '../src/store/sharedRun.ts';
 import { clickedPlace, resolveClick, unitAtPoint, unitNearPoint } from '../src/engine/questions.ts';
 import { sizeComparison } from '../src/engine/facts.ts';
-import { haversineDistanceKm, localScene, outlineSpan } from '../src/lib/geo.ts';
+import { fittedScene, haversineDistanceKm, localScene, outlineSpan } from '../src/lib/geo.ts';
 // @ts-expect-error d3-geo ships without types here; it is the library three-globe triangulates with
 import { geoArea } from 'd3-geo';
 // @ts-expect-error plain .mjs build script without types
@@ -1859,6 +1859,43 @@ const tests: TestCase[] = [
       const fra = realWorld.units.find((u) => u.id === 'FRA')!;
       const offFrance = evaluateLocationQuestion(fra, { lat: 47.3, lng: -2.75 }, false, context)!;
       assert(offFrance.rawScore < 5000, `off France: ${offFrance.rawScore} (${offFrance.guessLabel})`);
+    },
+  },
+  {
+    name: 'Silhouette clues: every neighbour is in the picture, small places are ringed (WM, 7 Dec 2026)',
+    run: () => {
+      // Tuvalu and French Polynesia showed nothing after a wrong guess: the frame stopped at four times the
+      // place's own size, and the neighbours were further. Now every clue, for every place, is in view.
+      const W = 280;
+      const H = 220;
+      const inView = (d: string): boolean => [...d.matchAll(/[ML](-?[\d.]+) (-?[\d.]+)/g)].some((m) => +m[1] >= 0 && +m[1] <= W && +m[2] >= 0 && +m[2] <= H);
+      for (const [file, reg] of [['world-facts.json', realWorld], ['china-facts.json', realChina]] as const) {
+        const facts = readData(file);
+        for (const t of reg.units) {
+          const order = neighbourOrder(t, facts.units.find((u: { id: string }) => u.id === t.id)?.neighbours ?? [], reg.units);
+          order.forEach((clue, i) => {
+            const scene = fittedScene(t.outlineGeometry ?? t.geometry, order.slice(0, i + 1).map((c) => c.unit.geometry), W, H, 18);
+            assert(inView(scene.others[i]), `${t.id}: clue ${i + 1} (${clue.unit.id}) is out of the picture`);
+          });
+        }
+      }
+      const facts = readData('world-facts.json');
+      const clues = (id: string) => {
+        const t = realWorld.units.find((u) => u.id === id)!;
+        return { t, order: neighbourOrder(t, facts.units.find((u: { id: string }) => u.id === id).neighbours, realWorld.units) };
+      };
+      const tuv = clues('TUV');
+      const scene = fittedScene(tuv.t.geometry, tuv.order.map((c) => c.unit.geometry), W, H, 18);
+      assert(scene.marker, 'Tuvalu is ringed among its neighbours');
+      assert(!fittedScene(realWorld.units.find((u) => u.id === 'DEU')!.geometry, clues('DEU').order.map((c) => c.unit.geometry), W, H, 18).marker, 'Germany is not ringed');
+      // Neighbours of the part shown: the Netherlands' are European, not Caribbean.
+      const nld = clues('NLD').order.map((c) => c.unit.id);
+      assert(!nld.some((id) => ['KNA', 'CUW', 'SXM', 'ABW'].includes(id)), `Netherlands clues: ${nld.join(', ')}`);
+      // An enclave still counts: Lesotho borders South Africa.
+      assert(clues('ZAF').order.some((c) => c.unit.id === 'LSO'), 'South Africa keeps Lesotho');
+      // The direction points at the near part: French Guiana is east of Suriname, not Paris to the north-east.
+      const sur = clues('SUR').order.find((c) => c.unit.id === 'FRA')!;
+      assert(/to the east,/.test(sur.text), sur.text);
     },
   },
   {

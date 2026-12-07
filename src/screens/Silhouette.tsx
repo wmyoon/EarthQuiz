@@ -137,7 +137,9 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
     return neighbourOrder(target, links, registry.units);
   }, [target, registry, facts]);
   const clues = revealedNeighbours(clueOrder, feedback.filter((f) => !f.correct).length);
-  const clueShapes = useMemo(() => clues.map((c) => c.unit.outlineGeometry ?? c.unit.geometry), [clues.length, clueOrder]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A neighbour is drawn whole, not as its outline frame (mainland France): the part that is near is what
+  // made it a neighbour (Martinique beside Dominica), and the frame clips the rest (WM, 7 Dec 2026).
+  const clueShapes = useMemo(() => clues.map((c) => c.unit.geometry), [clues.length, clueOrder]); // eslint-disable-line react-hooks/exhaustive-deps
   const finishedItem = Boolean(item?.done);
   // The summary waits for "See results", so the last outline gets its reveal too (Gate 2, R5-3).
   const [showSummary, setShowSummary] = useState(false);
