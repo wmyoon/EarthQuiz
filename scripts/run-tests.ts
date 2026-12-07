@@ -29,6 +29,7 @@ import { applyRoundToPassport, earnsStamp, medalFor, regionStandings, sanitizePa
 import { duePlaceCount } from '../src/engine/srs.ts';
 import { parseHash, routeHash } from '../src/app/router.ts';
 import { landShare, MAX_HALF_SPAN, MIN_LAND_SHARE, spotHalfSpan } from '../src/lib/spotFrame.ts';
+import { placeToStudy } from '../src/engine/study.ts';
 import { buildChoiceRound, CHOICE_SIZE, settleSpotLedger, SpotLedger } from '../src/engine/choice.ts';
 import { orthographic, orthographicInvert } from '../src/lib/projection.ts';
 import { buildCharacterRound, characterScore } from '../src/engine/characters.ts';
@@ -1875,6 +1876,15 @@ const tests: TestCase[] = [
       const facts = readData('world-facts.json') as { units: Array<{ id: string; landlocked?: boolean }> };
       for (const id of ['UGA', 'MWI', 'BDI', 'ZMB', 'BOL', 'ETH', 'KGZ']) assert(facts.units.find((u) => u.id === id)?.landlocked === true, `${id} is landlocked (lake shores aren't coast)`);
       assert(facts.units.find((u) => u.id === 'TZA')?.landlocked === false, 'Tanzania has a coast');
+    },
+  },
+  {
+    name: 'Study after a round opens the place you did worst on (the earliest on a tie), not the first place',
+    run: () => {
+      const items = [{ id: 'FRA', score: 5000 }, { id: 'BMU', score: 0 }, { id: 'JPN', score: 0 }, { id: 'PER', score: 2400 }];
+      assertEqual(placeToStudy(items, (i) => i.id, (i) => i.score), 'BMU', 'lowest score, earliest on a tie');
+      assertEqual(placeToStudy([{ id: 'FRA', score: 5000 }, { id: 'DEU', score: 5000 }], (i) => i.id, (i) => i.score), 'FRA', 'all right: the first');
+      assertEqual(placeToStudy([] as { id: string }[], (i) => i.id, () => 0), undefined, 'empty round');
     },
   },
 ];

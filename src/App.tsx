@@ -51,7 +51,7 @@ import { formatNumber, parseHumanNumber, shortChineseName, shortEnglishName } fr
 import { GeoRegistryBundle, GeoScope, GeoUnitRecord, Point, ProgressState, QuestionResult, QuizDimension } from './types';
 import { mergeForward, readSavedRound, SavedRound, writeSavedRound } from './store/round';
 import { newRunId, publishRun, readSharedRun, runGone } from './store/sharedRun';
-import { Route } from './app/router';
+import { Route, routeHash } from './app/router';
 import { LevelProgress } from './ui/LevelProgress';
 import { SheetButton } from './ui/Sheet';
 import { NamePicker, PickerOption } from './ui/NamePicker';
@@ -1615,7 +1615,12 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                     <li key={`${item.dimension}-${question?.unit.id ?? 'unknown'}-${index}`}>
                       <div className="result-main">
                         <span className="result-title">
-                          {dimensionLabel(item.dimension)} · {question ? shortEnglishName(question.unit.name) : 'Unknown'}
+                          {dimensionLabel(item.dimension)} ·{' '}
+                          {question ? (
+                            <a href={routeHash({ name: 'learn', scope: selectedScope, place: question.unit.id })}>{shortEnglishName(question.unit.name)}</a>
+                          ) : (
+                            'Unknown'
+                          )}
                         </span>
                         <span className="result-answers">
                           {item.finalScore >= ROUND_MAX ? (

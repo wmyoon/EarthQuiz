@@ -2303,3 +2303,9 @@ details > summary {
   margin: 0;
   font-size: var(--text-xs);
 }
+
+/* Each place in a round summary links to its Learn page (WM, 7 Dec 2026). */
+.result-list a {
+  color: var(--color-link);
+  text-underline-offset: 2px;
+}
