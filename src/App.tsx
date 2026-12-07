@@ -1318,7 +1318,6 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                   onClick={() => setHintUsed(true)}
                   disabled={hintUsed}
                   style={submittedResult ? { visibility: 'hidden' } : undefined}
-                  aria-label={hintUsed ? 'Hint shown' : `Hint, costs ${formatScore(HINT_PENALTY_POINTS)} points`}
                 >
                   Hint −{formatScore(HINT_PENALTY_POINTS)}
                 </button>
