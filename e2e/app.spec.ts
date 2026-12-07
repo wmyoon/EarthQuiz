@@ -449,6 +449,9 @@ test.describe('bigger or smaller', () => {
     await page.getByRole('button', { name: /^Bigger or Smaller/ }).click();
     await expect(page.getByRole('heading', { name: /Which has more people\?|Which has the larger area\?/ })).toBeVisible();
     await expect(page.locator('.pair-value')).toHaveCount(0); // no figures before choosing
+    // A picture says what is compared (WM, 7 Dec 2026): people or area, in the question and on each card.
+    await expect(page.locator('.pair-question .metric-icon')).toHaveCount(1);
+    await expect(page.locator('.pair-option .metric-icon')).toHaveCount(2);
     await expectNoAxeViolations(page, 'bigger question');
     if (info.project.name === 'phone') {
       // Phones (WM, 7 Dec 2026): the pair number sits beside the question, and each card has its outline
@@ -462,10 +465,19 @@ test.describe('bigger or smaller', () => {
       expect(outline.x + outline.width).toBeLessThanOrEqual(name.x + 1);
     }
     await page.screenshot({ path: `${BIG_SHOTS}/${info.project.name}-bigger-question.png`, fullPage: true });
+    // The question and the reveal share one layout: choosing moves and resizes nothing (WM, 7 Dec 2026).
+    const cardBoxes = (): Promise<string> =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('.pair-outline, .pair-name')]
+          .map((el) => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(','); })
+          .join(' '),
+      );
     for (let i = 0; i < 60; i += 1) {
       await page.waitForTimeout(450);
+      const before = await cardBoxes();
       await page.keyboard.press('1');
       await expect(page.locator('.pair-value')).toHaveCount(2);
+      expect(await cardBoxes()).toBe(before);
       if (i === 0) await page.screenshot({ path: `${BIG_SHOTS}/${info.project.name}-bigger-reveal.png`, fullPage: true });
       const over = (await page.locator('.feedback.miss').count()) > 0;
       await page.waitForTimeout(100);
