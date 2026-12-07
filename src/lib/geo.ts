@@ -270,9 +270,11 @@ export const geometryToFittedPath = (
 
 /**
  * A shape and the places around it in one frame, in the shape's own projection (Silhouette's neighbour
- * clues). The frame grows to take in the others, but never past `maxZoomOut` times the shape's own
- * extent: a huge neighbour (Russia beside Estonia) runs off the edge instead of shrinking the shape to
- * a dot. Paths beyond the frame are left for the SVG viewport to clip.
+ * clues). The frame grows to take in the others, but past `maxZoomOut` times the shape's own extent
+ * only as far as each one's nearest part (and a little of it beyond): a huge neighbour (Russia beside
+ * Estonia) runs off the edge instead of shrinking the shape to a dot, while a small island's neighbours
+ * across the sea (Tuvalu's, Bermuda's) are always in view (WM, 7 Dec 2026). When the shape ends up
+ * too small to see, `marker` rings it. Paths beyond the frame are left for the SVG viewport to clip.
  */
 export const fittedScene = (
   target: RegionGeometry,
@@ -281,11 +283,16 @@ export const fittedScene = (
   height: number,
   padding = 16,
   maxZoomOut = 4,
-): { target: string; others: string[] } => {
+): { target: string; others: string[]; marker?: { cx: number; cy: number; r: number } } => {
   const base = projectOutline(target);
-  const project = (geometry: RegionGeometry): Array<Array<[number, number]>> =>
-    outlinePolygons(geometry).flatMap((polygon) => polygon.map((ring) => ring.map(([lng, lat]) => base.project(lng, lat) as [number, number])));
-  const rings = others.map(project);
+  // Neighbours keep all their parts: the near one may be a far-flung part (French Guiana beside
+  // Suriname, Martinique beside Dominica), and the frame clips the rest.
+  const projectParts = (geometry: RegionGeometry): Array<Array<Array<[number, number]>>> =>
+    (geometry.type === 'Polygon' ? [geometry.coordinates as number[][][]] : (geometry.coordinates as number[][][][])).map((polygon) =>
+      polygon.map((ring) => ring.map(([lng, lat]) => base.project(lng, lat) as [number, number])),
+    );
+  const parts = others.map(projectParts);
+  const rings = parts.map((shape) => shape.flat());
   let { minX, maxX, minY, maxY } = base;
   for (const shape of rings) {
     for (const ring of shape) {
@@ -297,9 +304,24 @@ export const fittedScene = (
       }
     }
   }
-  const half = (Math.max(base.width, base.height) * maxZoomOut) / 2;
   const cx = (base.minX + base.maxX) / 2;
   const cy = (base.minY + base.maxY) / 2;
+  // How far the frame must reach for each neighbour: to its nearest sizeable part (Fiji's main islands,
+  // not its outlying Rotuma), or its nearest part if it has none (Kiribati's atolls); 1.4 times that,
+  // to show some of it rather than an edge.
+  const reach = parts.map((shape) => {
+    let nearest = Infinity;
+    let nearestSizeable = Infinity;
+    for (const polygon of shape) {
+      let d = Infinity;
+      for (const [x, y] of polygon[0] ?? []) d = Math.min(d, Math.max(Math.abs(x - cx), Math.abs(y - cy)));
+      nearest = Math.min(nearest, d);
+      if (Math.abs(ringArea(polygon[0] ?? [])) >= SIZEABLE_PART) nearestSizeable = Math.min(nearestSizeable, d);
+    }
+    const d = Number.isFinite(nearestSizeable) ? nearestSizeable : nearest;
+    return Number.isFinite(d) ? d * NEAREST_MARGIN : 0;
+  });
+  const half = Math.max((Math.max(base.width, base.height) * maxZoomOut) / 2, ...reach);
   minX = Math.max(minX, cx - half);
   maxX = Math.min(maxX, cx + half);
   minY = Math.max(minY, cy - half);
@@ -317,8 +339,24 @@ export const fittedScene = (
           ' Z',
       )
       .join(' ');
-  return { target: toPath(base.projected), others: rings.map(toPath) };
+  // A shape whose land would be a speck among its neighbours (a small island, or atolls scattered over a
+  // wide sea: Tuvalu, French Polynesia) is ringed, the ring taking in all of it.
+  const shown = Math.max(base.width, base.height) * fit;
+  const landSide = Math.sqrt(base.projected.reduce((sum, ring) => sum + Math.abs(ringArea(ring)), 0)) * fit;
+  const marker =
+    landSide < MARKER_BELOW ? { cx: xOffset + (cx - minX) * fit, cy: yOffset + (maxY - cy) * fit, r: Math.max(MARKER_RADIUS, (shown * Math.SQRT2) / 2 + 4) } : undefined;
+  return { target: toPath(base.projected), others: rings.map(toPath), ...(marker ? { marker } : {}) };
 };
+const ringArea = (ring: Array<[number, number]>): number => {
+  let a = 0;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) a += (ring[j][0] + ring[i][0]) * (ring[j][1] - ring[i][1]);
+  return a / 2;
+};
+const NEAREST_MARGIN = 1.4;
+/** 500 km², in the projection's units (radians on the unit sphere, squared). */
+const SIZEABLE_PART = 500 / (6371 * 6371);
+const MARKER_BELOW = 8;
+const MARKER_RADIUS = 9;
 
 /**
  * A local map: shapes in a Lambert azimuthal projection centred on `centre`, framed `halfSpan` (radians
