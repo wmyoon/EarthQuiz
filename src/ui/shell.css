@@ -1026,6 +1026,8 @@ main:not(.in-round) > .quiz-card > p {
 .name-picker-option:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;
+}
+
 /* The sound switch (top bar and round headers): a 44px icon button. Off shows the speaker crossed. */
 .sound-toggle {
   flex: none;

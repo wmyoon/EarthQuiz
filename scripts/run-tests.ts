@@ -1598,6 +1598,24 @@ const tests: TestCase[] = [
     },
   },
   {
+    name: 'Every stylesheet has balanced braces (a lost } silently drops the rules after it)',
+    run: () => {
+      const dir = new URL('../src/', import.meta.url);
+      const files = fs.readdirSync(dir, { recursive: true }).map(String).filter((f) => f.endsWith('.css') && !/ \d\.css$/.test(f));
+      assert(files.length >= 4, `found ${files.length} stylesheets`);
+      for (const file of files) {
+        const css = fs.readFileSync(new URL(file, dir), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+        let depth = 0;
+        for (const ch of css) {
+          if (ch === '{') depth += 1;
+          if (ch === '}') depth -= 1;
+          assert(depth >= 0, `${file}: a } with no {`);
+        }
+        assertEqual(depth, 0, `${file}: unclosed {`);
+      }
+    },
+  },
+  {
     name: 'Place picker search: word starts first, then anywhere; aliases and accents count',
     run: () => {
       const options = [

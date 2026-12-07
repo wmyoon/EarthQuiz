@@ -483,7 +483,11 @@ test.describe('sound', () => {
     });
     const tones = (): Promise<number> => page.evaluate(() => (window as unknown as { __tones: number }).__tones);
     await page.goto('/');
-    await expect(page.locator('.site-bar').getByRole('button', { name: 'Sound' })).toHaveAttribute('aria-pressed', 'true');
+    const siteToggle = page.locator('.site-bar').getByRole('button', { name: 'Sound' });
+    await expect(siteToggle).toHaveAttribute('aria-pressed', 'true');
+    // Styled: a 44px target with its speaker icon showing (a lost } in shell.css once left a blank box).
+    expect((await siteToggle.boundingBox())!.width).toBeGreaterThanOrEqual(44);
+    expect((await siteToggle.locator('svg').boundingBox())!.width).toBeGreaterThan(10);
     expect(await tones()).toBe(0); // nothing plays on load
     await page.getByRole('button', { name: /^Bigger or Smaller/ }).click();
     await expect(page.locator('.pair-option').first()).toBeVisible();
