@@ -36,7 +36,9 @@ const haversineKm = (a, b) => {
 };
 
 // Coarse tolerances for the globe set: ~25k points World. Small shapes keep proportionally finer detail.
-const WORLD_GLOBE_OPTS = { epsKm: 18, relEps: 0.02, minIslandKm2: 600, keepTop: 6, microStateKm2: 2_000, precision: 1e4 };
+// Islands under 750 km² (was 600) are left off the World globe, to pay for the lake shores within the
+// size budget (cut-major-lakes.mjs, 7 Dec 2026); the flat map and outlines keep them.
+const WORLD_GLOBE_OPTS = { epsKm: 18, relEps: 0.02, minIslandKm2: 750, keepTop: 6, microStateKm2: 2_000, precision: 1e4 };
 const CHINA_GLOBE_OPTS = { epsKm: 6, relEps: 0.015, minIslandKm2: 60, keepTop: 6, microStateKm2: 2_000, precision: 1e4 };
 
 /**
@@ -180,8 +182,22 @@ const decodeShape = (polygons, arcs, quant) => {
 
 // --- Adjacency ------------------------------------------------------------------------------------
 
+/**
+ * Lake shores (the major lakes cut out of the World shapes by cut-major-lakes.mjs) are edges no other
+ * shape shares, like a coast, but they aren't coast: Uganda and Malawi stay landlocked.
+ */
+const LAKES_FILE = { world: 'scripts/data/major-lakes-ne10m.geojson', china: null };
+const lakeShoreKeys = (scope) => {
+  const keys = new Set();
+  const file = LAKES_FILE[scope];
+  if (!file || !fs.existsSync(path.join(path.dirname(DATA_DIRECTORY), '..', file))) return keys;
+  for (const lake of JSON.parse(fs.readFileSync(path.join(path.dirname(DATA_DIRECTORY), '..', file), 'utf8')).features)
+    for (const poly of polysOf(lake.geometry)) for (const ring of poly) for (const v of ring) keys.add(keyOf([Math.round(v[0] * 1e6) / 1e6, Math.round(v[1] * 1e6) / 1e6]));
+  return keys;
+};
+
 /** Units are neighbours when they share at least one edge (two consecutive identical vertices). */
-const buildAdjacency = (shapes) => {
+const buildAdjacency = (shapes, lakeKeys = new Set()) => {
   const edgeOwners = new Map();
   shapes.forEach((shape, si) => {
     for (const poly of polysOf(shape.geometry)) {
@@ -191,7 +207,7 @@ const buildAdjacency = (shapes) => {
           const b = keyOf(ring[i]);
           if (a === b) continue;
           const key = a < b ? `${a}|${b}` : `${b}|${a}`;
-          if (!edgeOwners.has(key)) edgeOwners.set(key, { owners: new Set(), km: haversineKm(ring[i - 1], ring[i]) });
+          if (!edgeOwners.has(key)) edgeOwners.set(key, { owners: new Set(), km: haversineKm(ring[i - 1], ring[i]), lake: lakeKeys.has(a) || lakeKeys.has(b) });
           edgeOwners.get(key).owners.add(si);
         }
       }
@@ -199,10 +215,10 @@ const buildAdjacency = (shapes) => {
   });
   const pairs = new Map();
   const coastKm = new Array(shapes.length).fill(0);
-  for (const { owners, km } of edgeOwners.values()) {
+  for (const { owners, km, lake } of edgeOwners.values()) {
     const list = [...owners];
     if (list.length === 1) {
-      coastKm[list[0]] += km;
+      if (!lake) coastKm[list[0]] += km;
       continue;
     }
     for (let i = 0; i < list.length; i += 1) {
@@ -291,7 +307,7 @@ const build = (scope) => {
 
   // 2. Graph, from the detailed geometry.
   const allShapes = [...units, ...context];
-  const { pairs, coastKm } = buildAdjacency(allShapes);
+  const { pairs, coastKm } = buildAdjacency(allShapes, lakeShoreKeys(scope));
   const nodeId = (i) => (i < units.length ? idOf(units[i]) : `ctx:${context[i - units.length].name}`);
   const edges = [...pairs.entries()]
     .map(([key, km]) => {

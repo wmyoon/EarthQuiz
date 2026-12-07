@@ -1862,6 +1862,23 @@ const tests: TestCase[] = [
     },
   },
   {
+    name: 'Major lakes are water: Victoria, the Great Lakes, Tanganyika; lake borders aren\'t land borders; Uganda stays landlocked',
+    run: () => {
+      // WM, 7 Dec 2026: "Check the land borders of Uganda because it includes Lake Victoria".
+      const onLand = (lat: number, lng: number) => realWorld.units.filter((u) => isPointInsideGeometry({ lat, lng }, u.geometry)).map((u) => u.id);
+      for (const [name, lat, lng] of [['Lake Victoria (Uganda side)', 0.0, 33.0], ['Lake Victoria (Tanzania side)', -1.5, 32.8], ['Lake Superior', 47.7, -87.5], ['Lake Tanganyika', -6.0, 29.6], ['Lake Malawi', -12.0, 34.6], ['Lake Baikal', 53.5, 108.0], ['Lago Titicaca', -15.8, -69.4]] as const)
+        assertEqual(onLand(lat, lng).join(','), '', `${name} is water`);
+      assertEqual(onLand(0.35, 32.58).join(','), 'UGA', 'Kampala is still in Uganda');
+      const graph = graphFile('world');
+      const edge = (a: string, b: string) => graph.edges.find((e) => e.kind === 'land' && ((e.a === a && e.b === b) || (e.a === b && e.b === a)));
+      assert((edge('TZA', 'UGA')?.borderKm ?? 0) > 50 && (edge('TZA', 'UGA')?.borderKm ?? 999) < 250, `Uganda–Tanzania is the land stretch west of the lake: ${edge('TZA', 'UGA')?.borderKm} km`);
+      assertEqual(edge('COD', 'TZA'), undefined, 'DR Congo and Tanzania meet only in Lake Tanganyika');
+      const facts = readData('world-facts.json') as { units: Array<{ id: string; landlocked?: boolean }> };
+      for (const id of ['UGA', 'MWI', 'BDI', 'ZMB', 'BOL', 'ETH', 'KGZ']) assert(facts.units.find((u) => u.id === id)?.landlocked === true, `${id} is landlocked (lake shores aren't coast)`);
+      assert(facts.units.find((u) => u.id === 'TZA')?.landlocked === false, 'Tanzania has a coast');
+    },
+  },
+  {
     name: 'Study after a round opens the place you did worst on (the earliest on a tie), not the first place',
     run: () => {
       const items = [{ id: 'FRA', score: 5000 }, { id: 'BMU', score: 0 }, { id: 'JPN', score: 0 }, { id: 'PER', score: 2400 }];
