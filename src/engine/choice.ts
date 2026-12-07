@@ -21,10 +21,15 @@ export const CHOICE_SIZE: Record<GeoScope, number> = { world: 10, china: 8 };
 export const CHOICE_POINTS = 5000;
 /** Each question has 20 seconds (WM, 7 Dec 2026); a right pick scores for the time left. */
 export const SPOT_SECONDS = 20;
+/** A right pick within this many seconds earns full marks (WM, 7 Dec 2026). */
+export const SPOT_FULL_SECONDS = 1;
 
-/** A right pick's points: 5,000 for the whole 20 seconds left, falling evenly to 0, in steps of 50. */
-export const timedPoints = (ms: number): number =>
-  Math.round((CHOICE_POINTS * Math.max(0, 1 - ms / (SPOT_SECONDS * 1000))) / 50) * 50;
+/** A right pick's points: 5,000 within the first second, then falling evenly to 0 at 20 seconds, in steps of 50. */
+export const timedPoints = (ms: number): number => {
+  const grace = SPOT_FULL_SECONDS * 1000;
+  const left = 1 - Math.max(0, ms - grace) / (SPOT_SECONDS * 1000 - grace);
+  return Math.round((CHOICE_POINTS * Math.max(0, left)) / 50) * 50;
+};
 const WINDOW = 8;
 
 export type ChoiceQuestion = { unitId: string; options: string[] };
