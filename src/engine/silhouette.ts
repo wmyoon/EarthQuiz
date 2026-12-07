@@ -14,12 +14,19 @@ const PROXIMITY_ZERO_KM: Record<GeoScope, number> = { world: 20_015, china: 6_50
 const COMPASS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'] as const;
 const ARROWS = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'] as const;
 
-/** Initial great-circle bearing from a to b, degrees clockwise from north. */
+/**
+ * The compass direction from a to b as it looks on a world map, degrees clockwise from north: the
+ * constant heading (rhumb line) that leads from a to b, going the shorter way round in longitude.
+ * Not the great-circle start heading, which for far places points the "wrong" way on any map (from
+ * the UK, New Zealand would be north and Japan north-east; WM, 7 Dec 2026). Here they are south-east
+ * and east, and Japan from the USA is west, across the Pacific.
+ */
 export const bearingDeg = (a: Point, b: Point): number => {
   const rad = Math.PI / 180;
-  const y = Math.sin((b.lng - a.lng) * rad) * Math.cos(b.lat * rad);
-  const x = Math.cos(a.lat * rad) * Math.sin(b.lat * rad) - Math.sin(a.lat * rad) * Math.cos(b.lat * rad) * Math.cos((b.lng - a.lng) * rad);
-  return ((Math.atan2(y, x) / rad) + 360) % 360;
+  const dLng = ((((b.lng - a.lng) % 360) + 540) % 360) - 180; // the shorter way round, −180…180
+  // Latitudes stretched as on a Mercator map, the one map where a constant heading is a straight line.
+  const stretch = (lat: number): number => Math.log(Math.tan(Math.PI / 4 + (Math.max(-89.9, Math.min(89.9, lat)) * rad) / 2));
+  return ((Math.atan2(dLng * rad, stretch(b.lat) - stretch(a.lat)) / rad) + 360) % 360;
 };
 
 export type GuessFeedback = {

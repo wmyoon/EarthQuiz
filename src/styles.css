@@ -2297,3 +2297,9 @@ details > summary {
     font-size: 1.3rem;
   }
 }
+
+/* Silhouette: what the arrows mean (WM, 7 Dec 2026: far guesses' arrows were unclear). */
+.guess-key {
+  margin: 0;
+  font-size: var(--text-xs);
+}
