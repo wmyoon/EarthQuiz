@@ -1319,7 +1319,13 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                   disabled={hintUsed}
                   style={submittedResult ? { visibility: 'hidden' } : undefined}
                 >
-                  Hint −{formatScore(HINT_PENALTY_POINTS)}
+                  {/* Both labels share one cell, the unused one hidden, so the button keeps its width. */}
+                  <span className="hint-label" style={hintUsed ? { visibility: 'hidden' } : undefined}>
+                    Hint −{formatScore(HINT_PENALTY_POINTS)}
+                  </span>
+                  <span className="hint-label" style={hintUsed ? undefined : { visibility: 'hidden' }}>
+                    Hint shown
+                  </span>
                 </button>
               </div>
 
