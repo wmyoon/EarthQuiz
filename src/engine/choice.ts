@@ -1,4 +1,4 @@
-// Spot it (Phase 3g, WM #10): a map highlights one place; pick its name from four. 10 questions (World)
+// Name It (Phase 3g, WM #10): a map highlights one place; pick its name from four. 10 questions (World)
 // or 8 (China), 5,000 for the right name, 0 otherwise.
 //
 // Fairness by construction (PHASE3-PLAN decision 11, simulated in the unit tests): nothing visible
@@ -21,10 +21,15 @@ export const CHOICE_SIZE: Record<GeoScope, number> = { world: 10, china: 8 };
 export const CHOICE_POINTS = 5000;
 /** Each question has 20 seconds (WM, 7 Dec 2026); a right pick scores for the time left. */
 export const SPOT_SECONDS = 20;
+/** A right pick within this many seconds earns full marks (WM, 7 Dec 2026). */
+export const SPOT_FULL_SECONDS = 1;
 
-/** A right pick's points: 5,000 for the whole 20 seconds left, falling evenly to 0, in steps of 50. */
-export const timedPoints = (ms: number): number =>
-  Math.round((CHOICE_POINTS * Math.max(0, 1 - ms / (SPOT_SECONDS * 1000))) / 50) * 50;
+/** A right pick's points: 5,000 within the first second, then falling evenly to 0 at 20 seconds, in steps of 50. */
+export const timedPoints = (ms: number): number => {
+  const grace = SPOT_FULL_SECONDS * 1000;
+  const left = 1 - Math.max(0, ms - grace) / (SPOT_SECONDS * 1000 - grace);
+  return Math.round((CHOICE_POINTS * Math.max(0, left)) / 50) * 50;
+};
 const WINDOW = 8;
 
 export type ChoiceQuestion = { unitId: string; options: string[] };
@@ -98,7 +103,7 @@ const chinaRound = (pool: GeoUnitRecord[], rng: () => number, region: string, si
 };
 
 /**
- * Spot it XP (Gate 3, R1-6 then R2-3). A pick from four is right a quarter of the time by luck, so each
+ * Name It XP (Gate 3, R1-6 then R2-3). A pick from four is right a quarter of the time by luck, so each
  * answer moves a running balance: +1 right, -1/2 wrong (a little below zero on average when guessing, so
  * guessing drifts down). XP is paid only when the balance passes its best so far, so luck that is later
  * given back pays nothing, however short the rounds. The balance never sinks more than LEDGER_DEPTH below

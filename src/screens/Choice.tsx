@@ -1,12 +1,12 @@
-// Spot it (Phase 3g, WM #10): a map highlights one place; pick its name from four. See engine/choice.ts
+// Name It (Phase 3g, WM #10): a map highlights one place; pick its name from four. See engine/choice.ts
 // for how the four are chosen fairly. 20 seconds a question: a right name scores for the time left (5,000
-// at once, falling to 0), a wrong one or none scores 0 (WM, 7 Dec 2026). A pick is recognition, so it
+// within the first second, then falling to 0), a wrong one or none scores 0 (WM, 7 Dec 2026). A pick is recognition, so it
 // schedules Review gently and earns no Passport stamp.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Route, routeHash } from '../app/router';
 import { placeToStudy } from '../engine/study';
 import { SpotMap } from '../components/SpotMap';
-import { buildChoiceRound, CHOICE_POINTS, ChoiceQuestion, choiceRoundSize, SPOT_SECONDS, timedPoints } from '../engine/choice';
+import { buildChoiceRound, CHOICE_POINTS, ChoiceQuestion, choiceRoundSize, SPOT_FULL_SECONDS, SPOT_SECONDS, timedPoints } from '../engine/choice';
 import type { LevelInfo } from '../engine/levels';
 import { ALL_REGIONS, regionLabel } from '../engine/pinpoint';
 import { BAND_GLYPH, scoreBand } from '../engine/scoring';
@@ -184,14 +184,14 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
   return (
     <main className={round && done ? 'app-shell in-round round-summary screen-fit' : round ? 'app-shell in-round' : 'app-shell'}>
       {round ? (
-        <RoundBar scope={scope} title="Spot it">
+        <RoundBar scope={scope} title="Name It">
           <span>{done ? 'Done' : `${index + 1}/${round.length}`}</span>
           <span className="round-score" aria-label={`Score ${formatNumber(score)} of ${formatNumber(total)}`}>
             {formatNumber(score)}
           </span>
         </RoundBar>
       ) : (
-        <h1 className="page-title">Spot it · {scope === 'world' ? 'World' : 'China'}</h1>
+        <h1 className="page-title">Name It · {scope === 'world' ? 'World' : 'China'}</h1>
       )}
 
       <section className="card quiz-card spot">
@@ -204,14 +204,15 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
             <p className="eyebrow">{regionText}</p>
             <h2>Which place is filled in?</h2>
             <p>
-              Pick its name from four. {planned} questions, {SPOT_SECONDS} seconds each: up to {formatNumber(CHOICE_POINTS)} for a right name,
-              less the longer you take.
+              Pick its name from four. {planned} questions, {SPOT_SECONDS} seconds each: {formatNumber(CHOICE_POINTS)} for a right name
+              within {SPOT_FULL_SECONDS} second, less the longer you take after that.
             </p>
-            <SheetButton label="How it works" title="How Spot it works">
+            <SheetButton label="How it works" title="How Name It works">
               <p>
                 A map fills in one {scope === 'world' ? 'country or territory' : 'province-level division'}; pick its name from four.{' '}
-                {planned} questions, {SPOT_SECONDS} seconds each. A right name scores for the time left: {formatNumber(CHOICE_POINTS)} at
-                once, falling evenly to 0 at {SPOT_SECONDS} seconds (so 10 seconds earns {formatNumber(timedPoints(10_000))}). A wrong name,
+                {planned} questions, {SPOT_SECONDS} seconds each. A right name scores for the time left: {formatNumber(CHOICE_POINTS)} within{' '}
+                {SPOT_FULL_SECONDS} second, then falling evenly to 0 at {SPOT_SECONDS} seconds (so 10 seconds earns{' '}
+                {formatNumber(timedPoints(10_000))}). A wrong name,
                 or none in time, scores 0. The four come from the same part of the map, and the answer is drawn from among them, so the
                 odd one out is no more likely than the rest. Keys: 1 to 4.
               </p>
@@ -229,7 +230,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
           </>
         ) : done ? (
           <>
-            <p className="eyebrow">Spot it complete · {regionText}</p>
+            <p className="eyebrow">Name It complete · {regionText}</p>
             <h2 ref={headingRef} tabIndex={-1}>
               {formatNumber(score)} / {formatNumber(total)}
             </h2>
@@ -238,9 +239,9 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
               // XP comes once the balance passes its best: more than `behind` right picks in a row (Gate 3, R4-4).
               <div className="meta xp-catch-up">
                 {formatNumber(Math.floor(behind) + 1)} right {Math.floor(behind) + 1 === 1 ? 'pick' : 'picks'} in a row to earn XP again.{' '}
-                <SheetButton label="Why?" title="How Spot it XP works">
+                <SheetButton label="Why?" title="How Name It XP works">
                   <p>
-                    Spot it XP is for right picks beyond what guessing would get, counted over all your rounds: each wrong pick takes
+                    Name It XP is for right picks beyond what guessing would get, counted over all your rounds: each wrong pick takes
                     back half a right one{xp && xp.gained > 0 ? ' (the XP on the summary is from earlier right picks)' : ''}. From here,{' '}
                     {formatNumber(Math.floor(behind) + 1)} right {Math.floor(behind) + 1 === 1 ? 'pick' : 'picks'} in a row will start
                     earning XP again.

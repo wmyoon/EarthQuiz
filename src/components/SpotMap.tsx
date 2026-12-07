@@ -1,4 +1,4 @@
-// Spot it's map (Phase 3g): one place filled in, the land around it plain, nothing labelled. World maps
+// Name It's map (Phase 3g): one place filled in, the land around it plain, nothing labelled. World maps
 // are local (framed on the place, at least ~750 km either side, and wider until enough of the frame is
 // other land to tell where it is: lib/spotFrame.ts); China shows the whole country. A place too small
 // to see gets a ring. The text alternative gives what the picture shows (where and how big),

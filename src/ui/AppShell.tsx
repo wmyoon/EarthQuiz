@@ -106,7 +106,7 @@ const SCREEN_TITLE: Record<Route['name'], string> = {
   silhouette: 'Silhouette',
   bigger: 'Bigger or Smaller',
   characters: 'Characters',
-  choice: 'Spot it',
+  choice: 'Name It',
   learn: 'Learn',
   passport: 'Passport',
   results: 'Results',

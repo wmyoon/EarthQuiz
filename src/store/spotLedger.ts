@@ -1,4 +1,4 @@
-// Spot it's guess-corrected XP balance, kept on this device per scope (see settleSpotLedger). Each pick
+// Name It's guess-corrected XP balance, kept on this device per scope (see settleSpotLedger). Each pick
 // is settled the moment it is made, so leaving a round that is going badly can't dodge the wrong picks
 // (Gate 3, R3-1). XP a pick earns waits in `pending` and is paid when a round is finished, so leaving a
 // good round loses nothing either: the next finished round pays it.

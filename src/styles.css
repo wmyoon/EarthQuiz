@@ -2151,7 +2151,7 @@ details > summary {
   }
 }
 
-/* Spot it (Phase 3g) */
+/* Name It (Phase 3g) */
 .spot-map {
   margin: 0;
   border: var(--line-w) solid var(--color-line);
@@ -2349,7 +2349,7 @@ details > summary {
   .in-round .quiz-card.silhouette > .answer-dock {
     margin-top: auto;
   }
-  /* Spot it: the map takes whatever height is left; the four names sit under it at the bottom. */
+  /* Name It: the map takes whatever height is left; the four names sit under it at the bottom. */
   .in-round .quiz-card.spot .spot-stage {
     flex: 1 1 0;
     min-height: 180px;

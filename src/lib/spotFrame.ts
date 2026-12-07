@@ -1,4 +1,4 @@
-// How far Spot it's map reaches (WM, 7 Dec 2026: "When Bermuda is the question it is effectively
+// How far Name It's map reaches (WM, 7 Dec 2026: "When Bermuda is the question it is effectively
 // invisible, and because one cannot zoom out to see context, the question is impossible").
 //
 // The map is framed on the place, at least ~750 km either side of it. For a remote island that frame

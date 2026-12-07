@@ -1512,7 +1512,7 @@ const tests: TestCase[] = [
     },
   },
   {
-    name: 'Spot it (3g): fair fours (every knowledge-free rule at 25 ±2%), no repeats, uniform position; recognition never stamps',
+    name: 'Name It (3g): fair fours (every knowledge-free rule at 25 ±2%), no repeats, uniform position; recognition never stamps',
     run: () => {
       for (const reg of [realWorld, realChina]) {
         const byId = new Map(reg.units.map((u) => [u.id, u]));
@@ -1571,7 +1571,7 @@ const tests: TestCase[] = [
     },
   },
   {
-    name: 'Spot it map (Gate 3 R1-1): no scene is drawn inside out; land points are land under the nonzero fill rule',
+    name: 'Name It map (Gate 3 R1-1): no scene is drawn inside out; land points are land under the nonzero fill rule',
     run: () => {
       const rings = (d: string): Array<Array<[number, number]>> =>
         d
@@ -1616,7 +1616,7 @@ const tests: TestCase[] = [
     },
   },
   {
-    name: 'Spot it XP ledger (Gate 3 R2-3): guessing earns almost nothing, even in 3-question rounds; knowing pays',
+    name: 'Name It XP ledger (Gate 3 R2-3): guessing earns almost nothing, even in 3-question rounds; knowing pays',
     run: () => {
       let seed = 12345;
       const rand = (): number => {
@@ -1639,8 +1639,10 @@ const tests: TestCase[] = [
       assertEqual(settleSpotLedger({ balance: 0, best: 0 }, 10, 0).xpPoints / 100, 250, 'perfect round');
       // 20 seconds a question; a right pick scores for the time left, in steps of 50 (WM, 7 Dec 2026).
       assertEqual(timedPoints(0), 5000, 'at once');
-      assertEqual(timedPoints(1234), 4700, '1.2 s');
-      assertEqual(timedPoints(10_000), 2500, 'half the time');
+      assertEqual(timedPoints(1000), 5000, 'full marks within a second');
+      assertEqual(timedPoints(1234), 4950, '1.2 s');
+      assertEqual(timedPoints(3500), 4350, '3.5 s');
+      assertEqual(timedPoints(10_000), 2650, '10 s');
       assertEqual(timedPoints(20_000), 0, 'at the bell');
       assertEqual(timedPoints(30_000), 0, 'never below 0');
       assertEqual(settleSpotLedger({ balance: 0, best: 0 }, 7, 3).xpPoints / 100, 137.5, '7 of 10');
@@ -1809,7 +1811,7 @@ const tests: TestCase[] = [
     },
   },
   {
-    name: 'Spot it frames: every World place shows enough other land to place it (Bermuda, the Pacific)',
+    name: 'Name It frames: every World place shows enough other land to place it (Bermuda, the Pacific)',
     run: () => {
       // WM, 7 Dec 2026: Bermuda's map was open sea, so the question couldn't be answered.
       const context = (realWorld.contextLand ?? []).map((c) => c.geometry);
