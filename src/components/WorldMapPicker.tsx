@@ -1,3 +1,4 @@
+import { markerRing, scopeMarkers } from '../lib/smallPlaces';
 import { KeyboardEvent, PointerEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { GeoUnitRecord, Point, RegionGeometry } from '../types';
 import { chinaAlbers, equalEarth, Projection } from '../lib/projection';
@@ -368,6 +369,23 @@ export const WorldMapPicker = ({
       })),
     [units, bounds],
   );
+  // Circles around the small places (Maldives, Monaco…): every one, every question (lib/smallPlaces.ts).
+  const markerPaths = useMemo(() => {
+    const byUnit = new Map<string, string[]>();
+    for (const marker of scopeMarkers(units)) {
+      const parts = byUnit.get(marker.id) ?? [];
+      byUnit.set(marker.id, parts);
+      let previous: { x: number; y: number } | null = null;
+      for (const point of markerRing(marker, 48)) {
+        const xy = bounds.project(point);
+        // A ring across the 180° meridian is split, not drawn as a line across the map.
+        const jump = previous && Math.abs(xy.x - previous.x) > MAP_WIDTH / 2;
+        parts.push(`${!previous || jump ? 'M' : 'L'}${xy.x.toFixed(1)} ${xy.y.toFixed(1)}`);
+        previous = xy;
+      }
+    }
+    return [...byUnit].map(([unitId, parts]) => ({ unitId, d: parts.join(' ') }));
+  }, [units, bounds]);
   const contextPaths = useMemo(
     () => (contextGeometries ?? []).map((geometry) => geometryToPath(geometry, bounds)),
     [contextGeometries, bounds],
@@ -624,6 +642,15 @@ export const WorldMapPicker = ({
             />
           ))}
         </g>
+
+        {markerPaths.length ? (
+          <g aria-hidden="true">
+            {markerPaths.map((m) => (
+              // The answer's circle takes the answer colour on reveal: a tiny place can't show as a filled shape.
+              <path key={m.unitId} d={m.d} className={m.unitId === highlightUnitId ? 'small-place-ring highlight' : 'small-place-ring'} fill="none" />
+            ))}
+          </g>
+        ) : null}
 
         {mapLabels.length > 0 ? (
           <g className="map-label-layer" aria-hidden="true">

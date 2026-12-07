@@ -571,6 +571,19 @@ input[type='text']:focus, select:focus {
   transition: fill 150ms ease, stroke 150ms ease;
 }
 
+/* Small places (Maldives, Monaco…): a thin circle around the real islands, so they can be found. */
+.small-place-ring {
+  stroke: var(--color-on-ocean);
+  stroke-width: 1;
+  stroke-opacity: 0.7;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+.small-place-ring.highlight {
+  stroke: var(--color-target);
+  stroke-width: 2.5;
+  stroke-opacity: 1;
+}
 .context-shape {
   fill: var(--color-context-land);
   stroke: var(--color-land-line);
