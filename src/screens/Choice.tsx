@@ -1,11 +1,12 @@
 // Spot it (Phase 3g, WM #10): a map highlights one place; pick its name from four. See engine/choice.ts
-// for how the four are chosen fairly. 5,000 for the right name, 0 otherwise; a pick is recognition, so
-// it schedules Review gently and earns no Passport stamp.
+// for how the four are chosen fairly. 20 seconds a question: a right name scores for the time left (5,000
+// at once, falling to 0), a wrong one or none scores 0 (WM, 7 Dec 2026). A pick is recognition, so it
+// schedules Review gently and earns no Passport stamp.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Route, routeHash } from '../app/router';
 import { placeToStudy } from '../engine/study';
 import { SpotMap } from '../components/SpotMap';
-import { buildChoiceRound, CHOICE_POINTS, ChoiceQuestion, choiceRoundSize } from '../engine/choice';
+import { buildChoiceRound, CHOICE_POINTS, ChoiceQuestion, choiceRoundSize, SPOT_SECONDS, timedPoints } from '../engine/choice';
 import type { LevelInfo } from '../engine/levels';
 import { ALL_REGIONS, regionLabel } from '../engine/pinpoint';
 import { BAND_GLYPH, scoreBand } from '../engine/scoring';
@@ -19,10 +20,14 @@ import { LevelProgress } from '../ui/LevelProgress';
 import { RoundBar } from '../ui/RoundBar';
 import { play } from '../ui/sound';
 import { SheetButton } from '../ui/Sheet';
+import { SpotTimer } from '../ui/SpotTimer';
 
 type Props = { scope: GeoScope; region: string; autoStart?: 'new' | 'resume'; onNavigate: (route: Route) => void };
 
 const KEYS = ['1', '2', '3', '4'];
+/** The "pick" when the 20 seconds run out: matches no place. */
+const TIMED_OUT = '(time)';
+const seconds = (ms: number): string => `${(Math.min(ms, SPOT_SECONDS * 1000) / 1000).toFixed(1)} s`;
 
 export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
   const [registry, setRegistry] = useState<GeoRegistryBundle | null>(null);
@@ -30,6 +35,8 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
   const [round, setRound] = useState<ChoiceQuestion[] | null>(null);
   const [index, setIndex] = useState(0);
   const [picks, setPicks] = useState<string[]>([]);
+  // How long each pick took (ms), for its points.
+  const [times, setTimes] = useState<number[]>([]);
   const [done, setDone] = useState(false);
   const [xp, setXp] = useState<{ gained: number; before: LevelInfo; after: LevelInfo } | null>(null);
   const [behind, setBehind] = useState(0);
@@ -68,6 +75,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
     setRound(buildChoiceRound(scope, registry.units, seed + rounds.current * 7919, playRegion));
     setIndex(0);
     setPicks([]);
+    setTimes([]);
     setDone(false);
     setXp(null);
     shownAt.current = performance.now();
@@ -85,7 +93,8 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
   const question = round?.[index] ?? null;
   const target = question ? byId.get(question.unitId) ?? null : null;
   const picked = round ? picks[index] ?? null : null;
-  const score = round ? picks.reduce((sum, id, i) => sum + (id === round[i]?.unitId ? CHOICE_POINTS : 0), 0) : 0;
+  const pointsAt = (i: number): number => (round && picks[i] === round[i]?.unitId ? timedPoints(times[i] ?? Infinity) : 0);
+  const score = round ? picks.reduce((sum, _id, i) => sum + pointsAt(i), 0) : 0;
 
   useEffect(() => {
     if (done) headingRef.current?.focus();
@@ -93,8 +102,8 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
     else firstRef.current?.focus({ preventScroll: true });
   }, [round, index, picked, done]);
 
-  const pick = (id: string): void => {
-    if (!round || picked || performance.now() - shownAt.current < 350) return; // double-tap guard
+  const answer = (id: string, ms: number): void => {
+    if (!round) return;
     settleSpotPick(scope, id === round[index]?.unitId);
     play(id === round[index]?.unitId ? 'great' : 'miss');
     setPicks((list) => {
@@ -102,6 +111,23 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
       next[index] = id;
       return next;
     });
+    setTimes((list) => {
+      const next = [...list];
+      next[index] = ms;
+      return next;
+    });
+  };
+
+  const pick = (id: string): void => {
+    const ms = performance.now() - shownAt.current;
+    if (!round || picked || ms < 350 || ms >= SPOT_SECONDS * 1000) return; // double-tap guard; too late
+    answer(id, ms);
+  };
+
+  // Time's up: counted as a wrong pick, so waiting can't dodge one.
+  const expire = (): void => {
+    if (!round || picked || done) return;
+    answer(TIMED_OUT, SPOT_SECONDS * 1000);
   };
 
   const finish = (): void => {
@@ -113,11 +139,11 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
       const guess = byId.get(picks[i] ?? '');
       return {
         dimension: 'location',
-        rawScore: right ? CHOICE_POINTS : 0,
-        finalScore: right ? CHOICE_POINTS : 0,
+        rawScore: pointsAt(i),
+        finalScore: pointsAt(i),
         hintUsed: false,
         isCorrect: right,
-        guessLabel: guess ? name(guess) : '—',
+        guessLabel: guess ? name(guess) : picks[i] === TIMED_OUT ? 'No answer in time' : '—',
         answerLabel: answer ? name(answer) : q.unitId,
         feedback: right ? 'Right' : 'Not this one',
         recognition: true,
@@ -178,13 +204,16 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
             <p className="eyebrow">{regionText}</p>
             <h2>Which place is filled in?</h2>
             <p>
-              Pick its name from four. {planned} questions, {formatNumber(CHOICE_POINTS)} for each right name.
+              Pick its name from four. {planned} questions, {SPOT_SECONDS} seconds each: up to {formatNumber(CHOICE_POINTS)} for a right name,
+              less the longer you take.
             </p>
             <SheetButton label="How it works" title="How Spot it works">
               <p>
                 A map fills in one {scope === 'world' ? 'country or territory' : 'province-level division'}; pick its name from four.{' '}
-                {planned} questions, {formatNumber(CHOICE_POINTS)} for each right name. The four come from the same part of the map, and the
-                answer is drawn from among them, so the odd one out is no more likely than the rest. Keys: 1 to 4.
+                {planned} questions, {SPOT_SECONDS} seconds each. A right name scores for the time left: {formatNumber(CHOICE_POINTS)} at
+                once, falling evenly to 0 at {SPOT_SECONDS} seconds (so 10 seconds earns {formatNumber(timedPoints(10_000))}). A wrong name,
+                or none in time, scores 0. The four come from the same part of the map, and the answer is drawn from among them, so the
+                odd one out is no more likely than the rest. Keys: 1 to 4.
               </p>
               <p>
                 Picking from four helps you learn, so XP counts only right answers beyond what guessing would get, over all your
@@ -224,18 +253,21 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
                 const answer = byId.get(q.unitId);
                 const guess = byId.get(picks[i] ?? '');
                 const right = picks[i] === q.unitId;
-                const band = scoreBand(right ? CHOICE_POINTS : 0);
+                const points = pointsAt(i);
+                const band = scoreBand(points);
                 return (
                   <li key={q.unitId}>
                     <div className="result-main">
                       <a className="result-title" href={routeHash({ name: 'learn', scope, place: q.unitId })}>
                         {answer ? name(answer) : q.unitId}
                       </a>
-                      <span className="result-answers">{right ? '✓ Right' : `You picked ${guess ? name(guess) : '—'}`}</span>
+                      <span className="result-answers">
+                        {right ? `✓ Right in ${seconds(times[i] ?? 0)}` : picks[i] === TIMED_OUT ? 'Time ran out' : `You picked ${guess ? name(guess) : '—'}`}
+                      </span>
                     </div>
                     <span className={`score-chip ${band}`}>
                       <span aria-hidden="true">{BAND_GLYPH[band]} </span>
-                      {formatNumber(right ? CHOICE_POINTS : 0)}
+                      {formatNumber(points)}
                     </span>
                   </li>
                 );
@@ -246,7 +278,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
                 Play again
               </button>
               {(() => {
-                const id = placeToStudy(round, (q) => q.unitId, (q, i) => (picks[i] === q.unitId ? CHOICE_POINTS : 0));
+                const id = placeToStudy(round, (q) => q.unitId, (_q, i) => pointsAt(i));
                 const unit = id ? byId.get(id) : undefined;
                 return unit ? (
                   <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'learn', scope, place: unit.id })}>
@@ -259,6 +291,13 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
         ) : question && target ? (
           <>
             <h2 className="spot-question">Which {scope === 'world' ? 'place' : 'division'} is filled in?</h2>
+            <SpotTimer
+              key={`${rounds.current}-${index}`}
+              startedAt={shownAt.current}
+              seconds={SPOT_SECONDS}
+              stoppedAfter={picked ? (times[index] ?? SPOT_SECONDS * 1000) : null}
+              onExpire={expire}
+            />
             {/* On phones the feedback lies over the foot of the map, so nothing moves when it appears (Gate 3, R3-6). */}
             <div className="spot-stage">
               <SpotMap
@@ -271,8 +310,10 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
                 <div className={scope === 'china' && target.labelPoint.lat < 30 ? 'answer-dock top' : 'answer-dock'}>
                   <section className={`feedback ${picked === target.id ? 'great' : 'miss'}`}>
                     <p>
-                      <strong>{picked === target.id ? `Right: ${name(target)}.` : `It was ${name(target)}.`}</strong>{' '}
-                      {formatNumber(picked === target.id ? CHOICE_POINTS : 0)} points.
+                      <strong>
+                        {picked === target.id ? `Right: ${name(target)}.` : picked === TIMED_OUT ? `Time’s up: it was ${name(target)}.` : `It was ${name(target)}.`}
+                      </strong>{' '}
+                      {formatNumber(pointsAt(index))} points{picked === target.id ? ` in ${seconds(times[index] ?? 0)}` : ''}.
                     </p>
                     <button type="button" className="button primary" ref={nextRef} onClick={next}>
                       {index >= round.length - 1 ? 'See results' : 'Next →'}
@@ -283,7 +324,13 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
             </div>
             {/* Always mounted, so the result is announced when it appears. */}
             <p className="sr-only" role="status">
-              {picked ? (picked === target.id ? `Right: ${name(target)}.` : `Not this one: it was ${name(target)}.`) : ''}
+              {picked
+                ? picked === target.id
+                  ? `Right: ${name(target)}, ${formatNumber(pointsAt(index))} points.`
+                  : picked === TIMED_OUT
+                    ? `Time’s up: it was ${name(target)}.`
+                    : `Not this one: it was ${name(target)}.`
+                : ''}
             </p>
             <div className="choice-options" role="group" aria-label="Four names: pick one">
               {question.options.map((id, i) => {
@@ -303,7 +350,9 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
                     <span className="choice-key" aria-hidden="true">
                       {KEYS[i]}
                     </span>
-                    <span>
+                    {/* The longest names ("Central African Republic") are set smaller, so every name fits the
+                        two lines each button keeps (no button, and so no map, changes height). */}
+                    <span className={name(unit).length > 22 ? 'long-name' : undefined}>
                       {name(unit)}
                       {unit.nameLocal ? (
                         <span lang="zh-Hans" className="cjk">

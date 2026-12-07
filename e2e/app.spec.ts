@@ -1315,6 +1315,39 @@ test.describe('phase 3g: Spot it', () => {
   });
 });
 
+test.describe('Spot it countdown', () => {
+  test('20 seconds a question: the bar runs down, running out is a miss, and nothing moves', async ({ page }) => {
+    await page.clock.install();
+    await page.goto('/#/choice/world/all/play');
+    await expect(page.locator('.spot-timer')).toBeVisible();
+    const boxes = () =>
+      page.evaluate(() =>
+        ['.spot-timer', '.spot-map', '.choice-options'].flatMap((s) => {
+          const b = document.querySelector(s)!.getBoundingClientRect();
+          return [b.top, b.height];
+        }),
+      );
+    const before = await boxes();
+    // Within a pixel (sub-pixel layout rounds either way).
+    const unmoved = async () => (await boxes()).forEach((v, i) => expect(Math.abs(v - before[i]), `box value ${i}`).toBeLessThanOrEqual(1));
+    await page.clock.runFor(5_000);
+    await expect(page.locator('.spot-timer-seconds')).toHaveText('15 s');
+    await expect(page.locator('.spot-timer-seconds')).toHaveAccessibleName('15 seconds left');
+    await page.clock.runFor(16_000);
+    await expect(page.locator('.feedback')).toContainText('Time’s up: it was');
+    await expect(page.locator('.feedback')).toContainText('0 points');
+    await expect(page.locator('.choice-option.right')).toHaveCount(1);
+    await expect(page.locator('.spot-timer-seconds')).toHaveText('0 s');
+    await unmoved();
+    // A late key does nothing more; Next goes on, with a full 20 seconds.
+    await page.keyboard.press('1');
+    await expect(page.locator('.choice-option.wrong')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Next →' }).click();
+    await expect(page.locator('.spot-timer-seconds')).toHaveText('20 s');
+    await unmoved();
+  });
+});
+
 test.describe('gate 3 fixes', () => {
   test('R1-5: at 375×667 Spot it and Silhouette fit without scrolling; the Characters map stays put after a miss', async ({ page }, info) => {
     test.skip(info.project.name !== 'phone', 'phone layout');

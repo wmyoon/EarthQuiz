@@ -30,7 +30,7 @@ import { duePlaceCount } from '../src/engine/srs.ts';
 import { parseHash, routeHash } from '../src/app/router.ts';
 import { landShare, MAX_HALF_SPAN, MIN_LAND_SHARE, spotHalfSpan } from '../src/lib/spotFrame.ts';
 import { placeToStudy } from '../src/engine/study.ts';
-import { buildChoiceRound, CHOICE_SIZE, settleSpotLedger, SpotLedger } from '../src/engine/choice.ts';
+import { buildChoiceRound, CHOICE_SIZE, settleSpotLedger, SpotLedger, timedPoints } from '../src/engine/choice.ts';
 import { orthographic, orthographicInvert } from '../src/lib/projection.ts';
 import { buildCharacterRound, characterScore } from '../src/engine/characters.ts';
 import { CHINA_ABBREVIATIONS } from '../src/data/china-abbreviations.ts';
@@ -1637,6 +1637,12 @@ const tests: TestCase[] = [
       assert(xp < 200, `guessing earned ${xp.toFixed(0)} XP over 2,000 rounds`);
       // A perfect round from a fresh start pays 250 XP; 7 of 10 pays 137.5.
       assertEqual(settleSpotLedger({ balance: 0, best: 0 }, 10, 0).xpPoints / 100, 250, 'perfect round');
+      // 20 seconds a question; a right pick scores for the time left, in steps of 50 (WM, 7 Dec 2026).
+      assertEqual(timedPoints(0), 5000, 'at once');
+      assertEqual(timedPoints(1234), 4700, '1.2 s');
+      assertEqual(timedPoints(10_000), 2500, 'half the time');
+      assertEqual(timedPoints(20_000), 0, 'at the bell');
+      assertEqual(timedPoints(30_000), 0, 'never below 0');
       assertEqual(settleSpotLedger({ balance: 0, best: 0 }, 7, 3).xpPoints / 100, 137.5, '7 of 10');
       // After a long mash the balance is at most LEDGER_DEPTH under its best: good play earns again.
       assert(ledger.best - ledger.balance <= 50, 'deficit is capped');

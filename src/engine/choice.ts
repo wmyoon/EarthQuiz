@@ -19,6 +19,12 @@ import { ALL_REGIONS, inRegion, inTier, regionOf } from './pinpoint';
 
 export const CHOICE_SIZE: Record<GeoScope, number> = { world: 10, china: 8 };
 export const CHOICE_POINTS = 5000;
+/** Each question has 20 seconds (WM, 7 Dec 2026); a right pick scores for the time left. */
+export const SPOT_SECONDS = 20;
+
+/** A right pick's points: 5,000 for the whole 20 seconds left, falling evenly to 0, in steps of 50. */
+export const timedPoints = (ms: number): number =>
+  Math.round((CHOICE_POINTS * Math.max(0, 1 - ms / (SPOT_SECONDS * 1000))) / 50) * 50;
 const WINDOW = 8;
 
 export type ChoiceQuestion = { unitId: string; options: string[] };
