@@ -1,11 +1,13 @@
 // Spot it's map (Phase 3g): one place filled in, the land around it plain, nothing labelled. World maps
-// are local (framed on the place, at least ~750 km either side); China shows the whole country. A place
-// too small to see gets a ring. The text alternative gives what the picture shows (where and how big),
+// are local (framed on the place, at least ~750 km either side, and wider until enough of the frame is
+// other land to tell where it is: lib/spotFrame.ts); China shows the whole country. A place too small
+// to see gets a ring. The text alternative gives what the picture shows (where and how big),
 // never a name.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { localScene, outlineSpan } from '../lib/geo';
 import { formatNumber } from '../lib/strings';
 import { formatLatLng } from '../surfaces/describe';
+import { spotHalfSpan } from '../lib/spotFrame';
 import { GeoScope, GeoUnitRecord, RegionGeometry } from '../types';
 
 const W = 320;
@@ -62,11 +64,18 @@ export const SpotMap = ({
   const scene = useMemo(() => {
     const centre = scope === 'china' ? CHINA_CENTRE : target.labelPoint;
     const chinaScale = Math.min(W / (2 * CHINA_HALF.x), H / (2 * CHINA_HALF.y));
+    const others = units.filter((u) => u.id !== target.id);
+    // A remote island's own frame would be open sea (Bermuda, Kiribati: WM, 7 Dec 2026), so it widens
+    // until there is land to place it by.
     const halfSpan =
       scope === 'china'
         ? Math.min(W, H) / (2 * chinaScale)
-        : Math.min(0.9, Math.max(0.12, outlineSpan(target.outlineGeometry ?? target.geometry) * 1.5));
-    const others = units.filter((u) => u.id !== target.id);
+        : spotHalfSpan(
+            centre,
+            Math.min(0.9, Math.max(0.12, outlineSpan(target.outlineGeometry ?? target.geometry) * 1.5)),
+            W / H,
+            [...context, ...others.map((u) => u.geometry)],
+          );
     const { paths, toScreen } = localScene(centre, halfSpan, [target.geometry, ...context, ...others.map((u) => u.geometry)], W, H);
     const [targetPath, ...rest] = paths;
     const contextPaths = rest.slice(0, context.length).join('');
