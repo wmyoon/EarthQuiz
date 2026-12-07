@@ -16,6 +16,7 @@ import { LevelProgress } from '../ui/LevelProgress';
 import { advanceRun, latestRun, newRunId, publishRun, Versioned } from '../store/sharedRun';
 import { useInRound } from '../ui/AppShell';
 import { RoundBar } from '../ui/RoundBar';
+import { play } from '../ui/sound';
 import { SheetButton } from '../ui/Sheet';
 
 const BOX = 220;
@@ -197,6 +198,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
     // A wrong answer ends the chain: marked finished, so storage drops it before runs in progress.
     if (run.current) run.current = advanceRun(run.current, { choice: id, finished: !isRight(pair, id) });
     writeSaved(run.current);
+    play(isRight(pair, id) ? 'great' : 'miss');
     if (isRight(pair, id)) {
       setChain((value) => value + 1);
     } else {
@@ -213,6 +215,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
     if (behind()) return;
     if (!isRight(pair, choice)) {
       setOver(true);
+      play('round');
       return;
     }
     step.current += 1;

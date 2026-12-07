@@ -1,0 +1,143 @@
+// Sound effects. Short tones made in the browser with the Web Audio API: no audio files, no
+// downloads, nothing fetched. Each sound repeats something that is already shown on screen
+// (the score band, a finished round, a new stamp), so turning sound off loses nothing.
+//
+// Rules, from the research for this feature (WM, 7 Dec 2026):
+// - Sounds play only in answer to something the player did. Nothing plays on load, and there is no
+//   music, so WCAG 1.4.2 (audio that starts on its own) never applies.
+// - On iOS the audio session is "ambient": a podcast or music keeps playing, and the silent switch
+//   mutes the game. The app never overrides the switch.
+// - The audio context starts only on a tap or key press (browsers' autoplay rules). It is suspended
+//   while the page is hidden, to save battery.
+// - One on/off switch, kept on this device, and shown in the top bar and every round's header.
+// - Quiet and short: soft attack and release (no clicks), at most about half a second.
+import { useSyncExternalStore } from 'react';
+import { loadSettings, saveSettings } from '../store/progress';
+import { scoreBand, ScoreBand } from '../engine/scoring';
+
+export type Cue = ScoreBand | 'round' | 'stamp';
+
+type Note = { freq: number; at: number; length: number; type?: OscillatorType; level?: number; slideTo?: number };
+
+/** The sounds, as notes: frequency (Hz), start and length (seconds). */
+export const CUES: Record<Cue, Note[]> = {
+  // Great: a rising major third.
+  great: [
+    { freq: 659.25, at: 0, length: 0.12, type: 'triangle' },
+    { freq: 830.61, at: 0.09, length: 0.22, type: 'triangle' },
+  ],
+  // Good: a rising whole tone, a little quieter.
+  good: [
+    { freq: 587.33, at: 0, length: 0.1, type: 'triangle', level: 0.8 },
+    { freq: 659.25, at: 0.08, length: 0.18, type: 'triangle', level: 0.8 },
+  ],
+  // Close: one soft middle note.
+  close: [{ freq: 523.25, at: 0, length: 0.2, type: 'sine', level: 0.8 }],
+  // Miss: a low note that falls a little. Soft, not a buzzer.
+  miss: [{ freq: 220, at: 0, length: 0.26, type: 'sine', slideTo: 175 }],
+  // A finished round: a rising arpeggio.
+  round: [
+    { freq: 523.25, at: 0, length: 0.14, type: 'triangle' },
+    { freq: 659.25, at: 0.1, length: 0.14, type: 'triangle' },
+    { freq: 783.99, at: 0.2, length: 0.14, type: 'triangle' },
+    { freq: 1046.5, at: 0.3, length: 0.3, type: 'triangle' },
+  ],
+  // A new Passport stamp: a soft thump, then a bell.
+  stamp: [
+    { freq: 140, at: 0, length: 0.1, type: 'sine', slideTo: 70 },
+    { freq: 1567.98, at: 0.08, length: 0.45, type: 'sine', level: 0.5 },
+  ],
+};
+
+const MASTER = 0.2;
+
+let context: AudioContext | null = null;
+let primed = false;
+
+const enabled = (): boolean => loadSettings().sound !== 'off';
+
+/** Creates (or wakes) the audio context. Called from a tap or key press, so the browser allows it. */
+const unlock = (): void => {
+  if (!enabled()) return;
+  try {
+    if (!context) {
+      const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!Ctor) return;
+      // iOS: mix with other audio and obey the silent switch.
+      const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+      if (session) session.type = 'ambient';
+      context = new Ctor();
+    }
+    if (context.state !== 'running' && context.state !== 'closed') void context.resume();
+  } catch {
+    context = null;
+  }
+};
+
+/** Listens for the first gestures, so a sound triggered by one already has a running context. */
+export const primeSound = (): void => {
+  if (primed || typeof window === 'undefined') return;
+  primed = true;
+  for (const type of ['pointerdown', 'keydown', 'touchend'] as const) {
+    window.addEventListener(type, unlock, { capture: true, passive: true });
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && context?.state === 'running') void context.suspend();
+  });
+};
+
+/** Plays a cue now, or after `delay` seconds. Silent when sound is off, the page is hidden, or no
+ *  tap has unlocked audio yet (so nothing ever plays on load). */
+export const play = (cue: Cue, delay = 0): void => {
+  if (!enabled() || typeof document === 'undefined' || document.hidden) return;
+  unlock();
+  const ctx = context;
+  if (!ctx || ctx.state === 'closed') return;
+  try {
+    const start = ctx.currentTime + 0.01 + delay;
+    const out = ctx.createGain();
+    out.gain.value = MASTER;
+    out.connect(ctx.destination);
+    for (const note of CUES[cue]) {
+      const osc = ctx.createOscillator();
+      const env = ctx.createGain();
+      const t0 = start + note.at;
+      const t1 = t0 + note.length;
+      osc.type = note.type ?? 'sine';
+      osc.frequency.setValueAtTime(note.freq, t0);
+      if (note.slideTo) osc.frequency.exponentialRampToValueAtTime(note.slideTo, t1);
+      // A 10 ms attack and an exponential release: no clicks.
+      env.gain.setValueAtTime(0.0001, t0);
+      env.gain.exponentialRampToValueAtTime(note.level ?? 1, t0 + 0.01);
+      env.gain.exponentialRampToValueAtTime(0.0001, t1);
+      osc.connect(env).connect(out);
+      osc.start(t0);
+      osc.stop(t1 + 0.02);
+    }
+  } catch {
+    // Sound is extra: a failure never interrupts the game.
+  }
+};
+
+/** The cue for an answer's score: the same four bands the screen shows. */
+export const playScore = (score: number): void => play(scoreBand(score));
+
+// --- The on/off switch -------------------------------------------------------------------------
+
+const listeners = new Set<() => void>();
+const subscribe = (listener: () => void): (() => void) => {
+  listeners.add(listener);
+  window.addEventListener('storage', listener);
+  return () => {
+    listeners.delete(listener);
+    window.removeEventListener('storage', listener);
+  };
+};
+
+export const setSoundOn = (on: boolean): void => {
+  saveSettings({ sound: on ? 'on' : 'off' });
+  if (!on && context?.state === 'running') void context.suspend();
+  listeners.forEach((listener) => listener());
+};
+
+export const useSoundOn = (): boolean => useSyncExternalStore(subscribe, enabled, () => true);

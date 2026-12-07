@@ -2,6 +2,7 @@
 // Play, what this is, and where you are. Every game uses it, so a round looks the same in every mode.
 import { ReactNode } from 'react';
 import { GeoScope } from '../types';
+import { SoundToggle } from './SoundToggle';
 
 export const RoundBar = ({ scope, title, children }: { scope: GeoScope; title: ReactNode; children?: ReactNode }) => (
   <header className="round-bar">
@@ -12,5 +13,6 @@ export const RoundBar = ({ scope, title, children }: { scope: GeoScope; title: R
       {title} <span className="round-scope">· {scope === 'world' ? 'World' : 'China'}</span>
     </h1>
     {children ? <p className="round-stats">{children}</p> : null}
+    <SoundToggle />
   </header>
 );
