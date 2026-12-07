@@ -1,3 +1,4 @@
+import { closeEnoughToSmallPlace, NEAR_KM } from '../lib/smallPlaces';
 import { distanceToGeometryKm, haversineDistanceKm, isPointInsideGeometry } from '../lib/geo';
 import {
   applyHint,
@@ -385,8 +386,11 @@ export const evaluateLocationQuestion = (
     return null;
   }
 
-  const insideBoundary = isPointInsideGeometry(guess, unit.geometry);
+  const onLand = isPointInsideGeometry(guess, unit.geometry);
   const distanceToBoundaryKm = distanceToGeometryKm(guess, unit.geometry);
+  // A small place (the Maldives, Monaco): a pin within NEAR_KM of its real coast is on it (smallPlaces.ts).
+  const nearSmall = !onLand && Number.isFinite(distanceToBoundaryKm) && closeEnoughToSmallPlace(unit, distanceToBoundaryKm);
+  const insideBoundary = onLand || nearSmall;
   const distanceToCentroidKm = haversineDistanceKm(guess, unit.centroid);
   const scoredDistanceKm = Number.isFinite(distanceToBoundaryKm) ? distanceToBoundaryKm : distanceToCentroidKm;
 
@@ -399,7 +403,9 @@ export const evaluateLocationQuestion = (
   // Cyprus" or "Falkland Islands" in feedback would take a side (Gate 1, F4).
   const inContextLand = !tapped && Boolean(context?.contextLand?.some((land) => isPointInsideGeometry(guess, land.geometry)));
   const tappedName = tapped?.name ?? null;
-  const guessLabel = insideBoundary
+  const guessLabel = nearSmall
+    ? `${formatNumber(Math.max(1, Math.round(scoredDistanceKm)))} km off the coast of ${shortEnglishName(unit.name)}`
+    : insideBoundary
     ? `Inside ${shortEnglishName(unit.name)}`
     : tappedName
       ? `${shortEnglishName(tappedName)}, ${formatNumber(Math.round(scoredDistanceKm))} km from the border`
@@ -413,7 +419,9 @@ export const evaluateLocationQuestion = (
     hintUsed,
     guessLabel,
     shortEnglishName(unit.name),
-    insideBoundary
+    nearSmall
+      ? `Bullseye: right by its islands (within ${NEAR_KM} km counts for small places).`
+      : insideBoundary
       ? 'Bullseye: your pin is inside the boundary.'
       : bandFeedback(rawScore, 'Close: good map placement.', 'Right region, but some distance off.', 'Placement was far from the target.'),
     knewIt,

@@ -447,9 +447,20 @@ test.describe('bigger or smaller', () => {
     test.setTimeout(180_000);
     await page.goto('/');
     await page.getByRole('button', { name: /^Bigger or Smaller/ }).click();
-    await expect(page.getByRole('heading', { name: /Which has more people\?|Which is larger\?/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Which has more people\?|Which has the larger area\?/ })).toBeVisible();
     await expect(page.locator('.pair-value')).toHaveCount(0); // no figures before choosing
     await expectNoAxeViolations(page, 'bigger question');
+    if (info.project.name === 'phone') {
+      // Phones (WM, 7 Dec 2026): the pair number sits beside the question, and each card has its outline
+      // on the left and the name on the right.
+      const tag = (await page.locator('.pair-head .eyebrow').boundingBox())!;
+      const heading = (await page.locator('.pair-head h2').boundingBox())!;
+      expect(tag.x + tag.width).toBeLessThanOrEqual(heading.x);
+      expect(tag.y).toBeLessThan(heading.y + heading.height);
+      const outline = (await page.locator('.pair-outline').first().boundingBox())!;
+      const name = (await page.locator('.pair-name').first().boundingBox())!;
+      expect(outline.x + outline.width).toBeLessThanOrEqual(name.x + 1);
+    }
     await page.screenshot({ path: `${BIG_SHOTS}/${info.project.name}-bigger-question.png`, fullPage: true });
     for (let i = 0; i < 60; i += 1) {
       await page.waitForTimeout(450);
@@ -1211,11 +1222,11 @@ test.describe('phase 3e′: Silhouette neighbour clues', () => {
 });
 
 test.describe('phase 3f: Bigger or Smaller E3', () => {
-  test('after a right answer the question flips to fewer / smaller', async ({ page }) => {
+  test('after a right answer it still asks for the bigger one (WM, 7 Dec 2026)', async ({ page }) => {
     test.setTimeout(120_000);
     await page.goto('/#/bigger/world/play');
     for (let attempt = 0; attempt < 12; attempt += 1) {
-      await expect(page.getByRole('heading', { name: /^Which (has more people|is larger)\?$/ })).toBeVisible();
+      await expect(page.getByRole('heading', { name: /^Which (has more people|has the larger area)\?$/ })).toBeVisible();
       const first = (await page.locator('.pair-name').first().innerText()).trim();
       await page.waitForTimeout(450);
       await page.keyboard.press('1');
@@ -1224,7 +1235,7 @@ test.describe('phase 3f: Bigger or Smaller E3', () => {
       await page.waitForTimeout(500);
       await page.keyboard.press('Enter');
       if (right) {
-        await expect(page.getByRole('heading', { name: /^Which (has fewer people|is smaller)\?$/ })).toBeVisible();
+        await expect(page.getByRole('heading', { name: /^Which (has more people|has the larger area)\?$/ })).toBeVisible();
         // The picked place stays on unless no fair opponent fits the band (a giant like Canada): then a
         // fresh pair, by design. The stay rule itself is covered by the unit simulation.
         expect(await page.locator('.pair-name').filter({ hasText: first }).count()).toBeLessThanOrEqual(1);

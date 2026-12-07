@@ -571,6 +571,19 @@ input[type='text']:focus, select:focus {
   transition: fill 150ms ease, stroke 150ms ease;
 }
 
+/* Small places (Maldives, Monaco…): a thin circle around the real islands, so they can be found. */
+.small-place-ring {
+  stroke: var(--color-on-ocean);
+  stroke-width: 1;
+  stroke-opacity: 0.7;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+.small-place-ring.highlight {
+  stroke: var(--color-target);
+  stroke-width: 2.5;
+  stroke-opacity: 1;
+}
 .context-shape {
   fill: var(--color-context-land);
   stroke: var(--color-land-line);
@@ -1626,6 +1639,22 @@ details > summary {
   fill: var(--color-ink-soft);
   opacity: 0.35;
 }
+.pair-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: var(--space-3);
+}
+.pair-head .eyebrow,
+.pair-head h2 {
+  margin: 0;
+}
+.pair-text {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: center;
+  text-align: center;
+}
 .pair-name {
   font-weight: var(--weight-strong);
   font-size: var(--text-lg);
@@ -2165,14 +2194,27 @@ details > summary {
     grid-template-columns: minmax(0, 1fr);
     grid-auto-rows: minmax(0, 1fr);
   }
+  /* Each card is a row: the outline on the left, as tall as the card, and the name and figure on the
+     right (WM, 7 Dec 2026), so the outline gets the height rather than sharing it with the text. */
   .in-round .quiz-card.bigger .pair-option {
-    grid-template-rows: minmax(0, 1fr) auto auto;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    align-items: center;
+    justify-items: stretch;
+    column-gap: var(--space-3);
     min-height: 0;
+    padding: var(--space-2);
   }
   .in-round .quiz-card.bigger .pair-outline {
     height: 100%;
-    max-width: none;
+    width: auto;
+    aspect-ratio: 1 / 1;
+    max-width: 62vw;
     min-height: 0;
+  }
+  .in-round .quiz-card.bigger .pair-text {
+    justify-items: start;
+    text-align: left;
   }
   /* Characters: the answer and Next stay pinned to the bottom of the screen, like the other rounds'
      answer docks, so Next never needs scrolling on an iPhone (WM, 6 Dec 2026). */
@@ -2254,4 +2296,10 @@ details > summary {
   .in-round .characters-prompt {
     font-size: 1.3rem;
   }
+}
+
+/* Silhouette: what the arrows mean (WM, 7 Dec 2026: far guesses' arrows were unclear). */
+.guess-key {
+  margin: 0;
+  font-size: var(--text-xs);
 }

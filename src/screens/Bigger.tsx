@@ -59,6 +59,7 @@ const writeSaved = (saved: Saved | null): void => {
 // Phase 3f: a separate best-chain record, since the rules changed (the old one stays in storage).
 const BEST_KEY = (scope: GeoScope): string => `bigger2:${scope}`;
 
+// Always the bigger one (WM, 7 Dec 2026); old saved chains that asked for "less" still read right.
 const question = (pair: Pair): string =>
   pair.metric === 'population'
     ? pair.ask === 'less'
@@ -66,10 +67,10 @@ const question = (pair: Pair): string =>
       : 'Which has more people?'
     : pair.ask === 'less'
       ? 'Which is smaller?'
-      : 'Which is larger?';
+      : 'Which has the larger area?';
 /** Why the right answer is right: "has more people", "is smaller"… */
 const because = (pair: Pair): string =>
-  pair.metric === 'population' ? (pair.ask === 'less' ? 'has fewer people' : 'has more people') : pair.ask === 'less' ? 'is smaller' : 'is larger';
+  pair.metric === 'population' ? (pair.ask === 'less' ? 'has fewer people' : 'has more people') : pair.ask === 'less' ? 'is smaller' : 'has the larger area';
 
 type Props = { scope: GeoScope; autoStart?: 'new' | 'resume'; onNavigate: (route: Route) => void };
 
@@ -274,11 +275,11 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
           <>
             <h2>How long a chain can you build?</h2>
             <p>
-              More people, or larger? Each right answer is worth {formatNumber(PAIR_POINTS)}; one wrong answer ends the chain.
+              Which has more people, or the larger area? Each right answer is worth {formatNumber(PAIR_POINTS)}; one wrong answer ends the chain.
             </p>
             <SheetButton label="How it works" title="How Bigger or Smaller works">
               <p>
-                Two places, one question, and it alternates: more or fewer people, larger or smaller. Each right answer is worth{' '}
+                Two places, one question: which has more people, or which has the larger area. Each right answer is worth{' '}
                 {formatNumber(PAIR_POINTS)}, and the place you picked stays on for the next pair (three pairs at most). One wrong answer
                 ends the chain. Pairs get closer as the chain grows; near-ties (within 20%) are never asked. Keys: 1 or ← for the left place, 2 or → for the right.
               </p>
@@ -314,8 +315,11 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
           </>
         ) : (
           <>
-            <p className="eyebrow">Pair {chain + 1}</p>
-            <h2>{question(pair)}</h2>
+            {/* One line: the pair number beside the question, to leave the height to the outlines. */}
+            <div className="pair-head">
+              <p className="eyebrow">Pair {chain + 1}</p>
+              <h2>{question(pair)}</h2>
+            </div>
             {/* Always mounted, so the result is announced reliably when it appears. */}
             <p className="sr-only" role="status">
               {choice
@@ -347,6 +351,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
                         </text>
                       )}
                     </svg>
+                    <span className="pair-text">
                     <span className="pair-name">
                       {name(unit)}
                       {unit.nameLocal ? (
@@ -361,6 +366,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
                         {format(unit, pair.metric)} {right ? <span aria-label="the right answer">✓</span> : null}
                       </span>
                     ) : null}
+                    </span>
                   </button>
                 );
               })}

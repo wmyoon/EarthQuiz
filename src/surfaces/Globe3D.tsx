@@ -19,6 +19,7 @@ import { describePosition } from './describe';
 import { token } from '../ui/theme';
 import { FallbackReason, SurfaceProps } from './types';
 import { appWidth } from '../ui/column';
+import { markerRing, scopeMarkers } from '../lib/smallPlaces';
 
 // Colours come from the design tokens (light or dark theme), read once per mount.
 const readColours = () => ({
@@ -32,6 +33,7 @@ const readColours = () => ({
   pinHalo: token('--color-pin-halo', 'rgba(15, 24, 34, 0.9)'),
   pinHaloLight: token('--color-pin-halo-light', '#fff1e5'),
   arc: token('--color-on-ocean', '#fff1e5'),
+  marker: token('--color-small-place', 'rgba(255, 241, 229, 0.75)'),
 });
 const RING_RGB = '153, 15, 61';
 
@@ -49,13 +51,25 @@ const FPS_FLOOR = 30;
 type PolygonDatum = { id: string; geometry: RegionGeometry; context: boolean };
 
 // Shared across questions: the camera stays where the player left it, never jumps toward a target.
-let lastView = { lat: 20, lng: 10, altitude: 2.2 };
+// It starts close enough that the globe nearly fills the canvas's height, with the glow still showing
+// round it (WM, 7 Dec 2026: "the globe could be bigger"; it showed at the library's 2.5, about two
+// thirds of the height, because the first view change overwrote this before the globe was ready).
+export const START_ALTITUDE = 1.6;
+let lastView = { lat: 20, lng: 10, altitude: START_ALTITUDE };
 let shapesPromise: Promise<GlobeShapes> | null = null;
 const getShapes = (): Promise<GlobeShapes> => (shapesPromise ??= loadGlobe('world'));
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 const wrapLng = (lng: number): number => ((((lng + 180) % 360) + 360) % 360) - 180;
 const usesCoarsePointer = (): boolean => Boolean(window.matchMedia?.('(pointer: coarse)').matches);
+
+/**
+ * The pin is drawn in degrees on the globe, so a fixed size would cover a whole country once you zoom
+ * in (WM, 7 Dec 2026). Its size follows the camera instead: the same size on screen at every zoom, as
+ * at the starting view. Smallest at full zoom, where it is still a few pixels across.
+ */
+const PIN_REF_ALTITUDE = 2.2;
+const pinScaleFor = (altitude: number): number => clamp(altitude / PIN_REF_ALTITUDE, 0.04, 1.5);
 
 /** Altitude that frames a place of this area (km²) after the fly-to. */
 const altitudeFor = (areaKm2: number): number => clamp(Math.sqrt(Math.max(areaKm2, 1)) / 1800, 0.25, 1.6);
@@ -72,6 +86,9 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
   const [reticleText, setReticleText] = useState('');
   // Set once the globe has rendered, so a reveal that arrived earlier (Learn opened on a place) still plays.
   const [ready, setReady] = useState(false);
+  const [pinScale, setPinScale] = useState(() => pinScaleFor(lastView.altitude));
+  // Circles around the small places (all of them, every question), so the Maldives can be found.
+  const markers = useMemo(() => scopeMarkers(units).map((m) => ({ id: m.id, ring: markerRing(m) })), [units]);
   const flyingRef = useRef(false);
   const movedSinceDropRef = useRef(true);
   const reducedMotion = useMemo(prefersReducedMotion, []);
@@ -126,11 +143,14 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
   );
   const globeMaterial = useMemo(() => new MeshPhongMaterial({ color: COLOURS.ocean, shininess: 4 }), []);
 
-  // Restore the player's last view once the globe exists.
+  // Restore the player's last view once the globe exists. Until then, view changes are the library's own
+  // starting camera (altitude 2.5), not the player's, so they mustn't overwrite the saved view.
+  const readyRef = useRef(false);
   const onGlobeReady = useCallback(() => {
     const globe = globeRef.current;
     if (!globe) return;
     globe.pointOfView(lastView, 0);
+    readyRef.current = true;
     setReady(true);
     const controls = globe.controls();
     controls.enableDamping = !reducedMotion;
@@ -198,7 +218,10 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
   const describeTimer = useRef<number | undefined>(undefined);
   const onZoom = useCallback(
     (pov: { lat: number; lng: number; altitude: number }) => {
-      if (!flyingRef.current && !reveal) lastView = { lat: pov.lat, lng: wrapLng(pov.lng), altitude: pov.altitude };
+      if (readyRef.current && !flyingRef.current && !reveal) lastView = { lat: pov.lat, lng: wrapLng(pov.lng), altitude: pov.altitude };
+      // Resize the pin only on a real change of zoom (each resize rebuilds three small meshes).
+      const scale = pinScaleFor(pov.altitude);
+      setPinScale((current) => (Math.abs(scale / current - 1) > 0.06 ? scale : current));
       movedSinceDropRef.current = true;
       window.clearTimeout(describeTimer.current);
       describeTimer.current = window.setTimeout(describeCentre, 350);
@@ -370,13 +393,22 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
             }}
             pointAltitude={(d) => {
               const halo = (d as { halo?: string }).halo;
-              return halo === 'light' ? 0.03 : halo === 'dark' ? 0.034 : 0.04;
+              return (halo === 'light' ? 0.03 : halo === 'dark' ? 0.034 : 0.04) * pinScale;
             }}
             pointRadius={(d) => {
               const halo = (d as { halo?: string }).halo;
-              // Wide enough that perspective never uncovers the pin's rim (R15-3).
-              return halo === 'light' ? 1.45 : halo === 'dark' ? 1.1 : 0.6;
+              // Wide enough that perspective never uncovers the pin's rim (R15-3); scaled to the zoom.
+              return (halo === 'light' ? 1.45 : halo === 'dark' ? 1.1 : 0.6) * pinScale;
             }}
+            pathsData={markers}
+            pathPoints={(d) => (d as { ring: Point[] }).ring}
+            pathPointLat="lat"
+            pathPointLng="lng"
+            pathPointAlt={0.002}
+            // The answer's own circle turns the answer colour on reveal: a tiny place can't show as a filled shape.
+            pathColor={(d: object) => (reveal && (d as { id: string }).id === reveal.target.id ? COLOURS.target : COLOURS.marker)}
+            pathStroke={(d: object) => (reveal && (d as { id: string }).id === reveal.target.id ? 3 : null)}
+            pathTransitionDuration={0}
             pointsTransitionDuration={0}
             onPointClick={(_d, _e, coords) => onSurfaceClick(coords)}
             arcsData={reveal && guess ? [{ start: guess, end: reveal.targetPoint }] : []}
@@ -393,7 +425,7 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
             ringLat="lat"
             ringLng="lng"
             ringColor={() => (t: number) => `rgba(${RING_RGB}, ${1 - t})`}
-            ringMaxRadius={4}
+            ringMaxRadius={Math.max(0.4, 4 * pinScale)}
             ringPropagationSpeed={3}
             ringRepeatPeriod={900}
           />

@@ -36,6 +36,7 @@ import { CHINA_ABBREVIATIONS } from '../src/data/china-abbreviations.ts';
 import { filterOptions } from '../src/ui/NamePicker.tsx';
 import { inRegion, pinpointPool, regionOptions, regionsOf } from '../src/engine/pinpoint.ts';
 import { CUES } from '../src/ui/sound.ts';
+import { closeEnoughToSmallPlace, isSmallPlace, markerRing, markersFor, MIN_MARKER_KM, NEAR_KM, scopeMarkers } from '../src/lib/smallPlaces.ts';
 import { combinedHistory, nextFreezeIn, recentByDay, roundsByMode, roundsToNextLevel, streakCalendar, streakFacts, xpByDay } from '../src/engine/results.ts';
 import { HISTORY_LIMIT, loadHistory, recordScoredRound, sanitizeHistory } from '../src/store/progress.ts';
 import { loadSettings, saveSettings } from '../src/store/progress.ts';
@@ -959,10 +960,20 @@ const tests: TestCase[] = [
     },
   },
   {
-    name: 'Silhouette: bearings and compass words, proximity, alias matching, 5,000 − 800 per extra guess',
+    name: 'Silhouette: map directions and compass words, proximity, alias matching, 5,000 − 800 per extra guess',
     run: () => {
       assert(Math.abs(bearingDeg({ lat: 0, lng: 0 }, { lat: 10, lng: 0 }) - 0) < 1e-6, 'north');
       assert(Math.abs(bearingDeg({ lat: 0, lng: 0 }, { lat: 0, lng: 10 }) - 90) < 1e-6, 'east');
+      // Far places read as on a map, the shorter way round (WM, 7 Dec 2026), not the great circle's start heading.
+      const way = (from: string, to: string): string => {
+        const unit = (id: string) => realWorld.units.find((u) => u.id === id)!;
+        return evaluateSilhouetteGuess('world', unit(to), unit(from)).direction;
+      };
+      assertEqual(way('GBR', 'NZL'), 'south-east', 'UK -> New Zealand (great circle said north)');
+      assertEqual(way('GBR', 'JPN'), 'east', 'UK -> Japan (great circle said north-east)');
+      assertEqual(way('USA', 'CHN'), 'west', 'USA -> China, across the Pacific (great circle said north)');
+      assertEqual(way('JPN', 'USA'), 'east', 'Japan -> USA, across the Pacific');
+      assertEqual(way('NZL', 'FJI'), 'north', 'New Zealand -> Fiji, across 180°');
       const fra = realWorld.units.find((u) => u.id === 'FRA')!;
       const deu = realWorld.units.find((u) => u.id === 'DEU')!;
       const aus = realWorld.units.find((u) => u.id === 'AUS')!;
@@ -1453,7 +1464,8 @@ const tests: TestCase[] = [
           let carry: Carry = null;
           const used = new Set([pair.a.id, pair.b.id]);
           for (let chain = 0; chain < 25; chain += 1) {
-            assertEqual(pair.ask, askFor(chain), 'the question alternates');
+            assertEqual(pair.ask, askFor(chain), 'the question asks for the bigger one');
+            assertEqual(pair.ask, 'more', 'always more');
             const va = metricValue(pair.a, pair.metric);
             const vb = metricValue(pair.b, pair.metric);
             const ratio = Math.max(va, vb) / Math.min(va, vb);
@@ -1802,6 +1814,50 @@ const tests: TestCase[] = [
       assert(tuvalu.half > 3 * tuvalu.start && tuvalu.half <= MAX_HALF_SPAN, 'Tuvalu widens a lot, within the widest frame');
       const france = frameFor('FRA', 4 / 3);
       assertEqual(france.half, france.start, 'a mainland place keeps its own frame');
+    },
+  },
+  {
+    name: 'Small places: a circle around each island group; the land itself is unchanged',
+    run: () => {
+      const unit = (id: string) => realWorld.units.find((u) => u.id === id)!;
+      const mdv = unit('MDV');
+      assert(isSmallPlace(mdv) && !isSmallPlace(unit('FRA')), 'the Maldives is small, France is not');
+      const [ring] = markersFor(mdv);
+      assertEqual(markersFor(mdv).length, 1, 'the Maldives is one archipelago');
+      // Every island is inside its circle.
+      const islands = (mdv.geometry.coordinates as number[][][][]).flatMap((p) => p[0]);
+      assert(islands.every(([lng, lat]) => haversineDistanceKm(ring.center, { lat, lng }) < ring.radiusKm), 'all islands inside');
+      assertEqual(markersFor(unit('MCO'))[0].radiusKm, MIN_MARKER_KM, 'Monaco gets the smallest circle');
+      // Kiribati straddles the 180° meridian: several circles, none spanning the ocean.
+      const kir = markersFor(unit('KIR'));
+      assert(kir.length >= 3 && kir.every((m) => m.radiusKm < 700), `Kiribati: ${kir.map((m) => Math.round(m.radiusKm)).join('/')}`);
+      const pts = markerRing(kir[0]);
+      assert(pts.every((p) => Math.abs(haversineDistanceKm(kir[0].center, p) - kir[0].radiusKm) < 1), 'the ring is a true circle');
+      assertEqual(markersFor(unit('FRA')).length, 0, 'no circles for large places');
+      const all = scopeMarkers(realWorld.units);
+      assert(new Set(all.map((m) => m.id)).size >= 35, 'every small place in the World is marked');
+      assert(!closeEnoughToSmallPlace(unit('FRA'), 5), 'large places keep their exact border');
+      assert(closeEnoughToSmallPlace(mdv, NEAR_KM) && !closeEnoughToSmallPlace(mdv, NEAR_KM + 1), 'the near rule');
+    },
+  },
+  {
+    name: 'Small places: a pin just off the Maldives\' coast scores as on it; open sea in the circle does not',
+    run: () => {
+      const mdv = realWorld.units.find((u) => u.id === 'MDV')!;
+      const context = { scope: 'world' as const, units: realWorld.units };
+      // Malé is at about 4.18°N 73.51°E; 0.1° east is about 11 km out to sea.
+      const near = evaluateLocationQuestion(mdv, { lat: 4.18, lng: 73.62 }, false, context)!;
+      assertEqual(near.rawScore, 5000, 'full score just off the coast');
+      assert(/off the coast of Maldives/.test(near.guessLabel), near.guessLabel);
+      // In the circle, but 200 km from any island: scored by its real distance.
+      const [ring] = markersFor(mdv);
+      const far = evaluateLocationQuestion(mdv, { lat: 4.2, lng: 75.4 }, false, context)!;
+      assert(haversineDistanceKm(ring.center, { lat: 4.2, lng: 75.4 }) < ring.radiusKm, 'the test pin is inside the circle');
+      assert(far.rawScore < 5000 && far.rawScore > 4000, `open sea in the circle: ${far.rawScore}`);
+      // A large country is unchanged: 10 km off France's coast is not a bullseye.
+      const fra = realWorld.units.find((u) => u.id === 'FRA')!;
+      const offFrance = evaluateLocationQuestion(fra, { lat: 47.3, lng: -2.75 }, false, context)!;
+      assert(offFrance.rawScore < 5000, `off France: ${offFrance.rawScore} (${offFrance.guessLabel})`);
     },
   },
 ];

@@ -24,8 +24,12 @@ export const MAX_STAY = 3;
 /** The widest ratio allowed in a pair at this point of the chain: 5× at the start, down to 2.5×. */
 export const ratioBand = (chain: number): number => Math.max(2.5, 5 - 0.25 * chain);
 
-/** The question for the pair after `chain` right answers: it alternates. */
-export const askFor = (chain: number): Ask => (chain % 2 === 0 ? 'more' : 'less');
+/**
+ * The question for the pair after `chain` right answers. It used to alternate with "fewer / smaller";
+ * now it always asks for the bigger one (WM, 7 Dec 2026). The place you picked still leaves after
+ * MAX_STAY pairs, so a giant can't win every round.
+ */
+export const askFor = (_chain: number): Ask => 'more';
 
 export const metricValue = (unit: GeoUnitRecord, metric: Metric): number =>
   metric === 'population' ? unit.population.value : unit.areaKm2.value;

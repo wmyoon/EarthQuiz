@@ -282,8 +282,10 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
             <p>{`${formatNumber(ROUND_MAX)} for a first-guess solve, ${formatNumber(800)} less for each extra guess.`}</p>
             <SheetButton label="How it works" title="How Silhouette works">
               <p>
-                Five mystery outlines. Each wrong guess tells you how far away it is, which way to go and how close you are (%), and
-                reveals the outline of one more place nearby (unnamed).
+                Five mystery outlines. Each wrong guess tells you how far it is from the mystery place, how close you are (%),
+                and which way to go: the arrow points from your guess towards the mystery place, as on a world map, going the
+                shorter way round (from the USA, Japan is west, across the Pacific). It also reveals the outline of one more
+                place nearby (unnamed).
                 {` ${formatNumber(ROUND_MAX)} for a first-guess solve, ${formatNumber(800)} less for each extra guess; not solved in six scores 0.`}
               </p>
             </SheetButton>
@@ -361,7 +363,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                 const last = feedback[feedback.length - 1];
                 if (!last) return finishedItem ? `It was ${label(target)}.` : '';
                 if (last.correct) return `${label(last.unit)}: right. Solved in ${item.guesses.length} ${item.guesses.length === 1 ? 'guess' : 'guesses'}, ${formatNumber(itemScore(item))} points.`;
-                const clue = `${label(last.unit)}: ${formatNumber(Math.round(last.distanceKm))} km away, to the ${last.direction}, ${last.proximity}% proximity.`;
+                const clue = `${label(last.unit)}: the mystery place is ${formatNumber(Math.round(last.distanceKm))} km away, to the ${last.direction}, ${last.proximity}% proximity.`;
                 const shown = clues[clues.length - 1];
                 return finishedItem
                   ? `${clue} It was ${label(target)}.`
@@ -392,7 +394,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                   <tr>
                     <th scope="col">Guess</th>
                     <th scope="col">Distance</th>
-                    <th scope="col">Direction</th>
+                    <th scope="col">Way to go</th>
                     <th scope="col">Proximity</th>
                   </tr>
                 </thead>
@@ -416,6 +418,11 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                   ))}
                 </tbody>
               </table>
+            ) : null}
+            {feedback.some((f) => !f.correct) ? (
+              <p className="meta guess-key" aria-hidden="true">
+                Arrows point from your guess towards the mystery place, as on a world map.
+              </p>
             ) : null}
 
             <div className="answer-dock">
