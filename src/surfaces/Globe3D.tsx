@@ -97,6 +97,9 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
   const markers = useMemo(() => scopeMarkers(units).map((m) => ({ id: m.id, ring: markerRing(m) })), [units]);
   const flyingRef = useRef(false);
   const movedSinceDropRef = useRef(true);
+  // A finger or mouse is on the globe (between the controls' start and end). Only a move while it is, or
+  // a key, turns Submit back into Drop pin: the glide after a swipe never does (WM, 7 Dec 2026).
+  const touchingRef = useRef(false);
   // The pin is at the crosshair and the globe hasn't moved since: Drop pin becomes Submit (WM, 7 Dec 2026).
   const [atDrop, setAtDrop] = useState(false);
   const reducedMotion = useMemo(prefersReducedMotion, []);
@@ -163,6 +166,12 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
     setReady(true);
     const controls = globe.controls();
     controls.enableDamping = !reducedMotion;
+    controls.addEventListener('start', () => {
+      touchingRef.current = true;
+    });
+    controls.addEventListener('end', () => {
+      touchingRef.current = false;
+    });
     // three-globe: radius 100, camera distance = 100 × (1 + altitude).
     controls.minDistance = 100 * (1 + MIN_ALTITUDE);
     controls.maxDistance = 100 * (1 + MAX_ALTITUDE);
@@ -231,8 +240,10 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
       // Resize the pin only on a real change of zoom (each resize rebuilds three small meshes).
       const scale = pinScaleFor(pov.altitude);
       setPinScale((current) => (Math.abs(scale / current - 1) > 0.06 ? scale : current));
-      movedSinceDropRef.current = true;
-      setAtDrop(false);
+      if (touchingRef.current) {
+        movedSinceDropRef.current = true;
+        setAtDrop(false);
+      }
       window.clearTimeout(describeTimer.current);
       describeTimer.current = window.setTimeout(describeCentre, 350);
     },
@@ -245,7 +256,21 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
     onGuess({ lat: point.lat, lng: wrapLng(point.lng) }, via);
   };
 
+  // Ends the glide (damping) left over from a swipe or pinch, so the globe stands still under the pin.
+  // three's OrbitControls keeps the leftover motion in these fields; if a version renames them, the
+  // glide simply runs out as before, and still can't turn Submit back (see touchingRef).
+  const stopGlide = (): void => {
+    const controls = globeRef.current?.controls() as unknown as
+      | { _sphericalDelta?: { set: (a: number, b: number, c: number) => void }; _panOffset?: { set: (a: number, b: number, c: number) => void }; _scale?: number }
+      | undefined;
+    if (!controls) return;
+    controls._sphericalDelta?.set(0, 0, 0);
+    controls._panOffset?.set(0, 0, 0);
+    if (typeof controls._scale === 'number') controls._scale = 1;
+  };
+
   const dropAtCentre = (): void => {
+    stopGlide();
     pick(centre());
     movedSinceDropRef.current = false;
     setAtDrop(true);
@@ -348,6 +373,9 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
     }
     event.preventDefault();
     setKeyboardActive(true);
+    // A key turns the globe away from the pin: Submit becomes Drop pin again.
+    movedSinceDropRef.current = true;
+    setAtDrop(false);
     keyView.current = { lat: pov.lat, lng: pov.lng, altitude: pov.altitude, ...next };
     keyAt.current = now;
     globe.pointOfView(keyView.current, reducedMotion ? 0 : 200);

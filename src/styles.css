@@ -388,6 +388,13 @@ button, input, select {
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
+.hint-button {
+  display: inline-grid;
+  place-items: center;
+}
+.hint-label {
+  grid-area: 1 / 1;
+}
 .hint-button:disabled {
   opacity: 0.55;
   cursor: default;
