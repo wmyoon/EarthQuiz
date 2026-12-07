@@ -17,7 +17,7 @@ import { prefersReducedMotion } from './capability';
 import { rewindForD3 } from './winding';
 import { describePosition } from './describe';
 import { token } from '../ui/theme';
-import { FallbackReason, SurfaceProps } from './types';
+import { FallbackReason, showGuessOnReveal, SurfaceProps } from './types';
 import { appWidth } from '../ui/column';
 import { markerRing, scopeMarkers } from '../lib/smallPlaces';
 
@@ -384,7 +384,7 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
             onPolygonClick={(_d, _e, coords) => onSurfaceClick(coords)}
             // The pin over two wider, shorter halos, dark then light: one always stands out, on land or on
             // the ocean, in either theme (R13-2, R14-1).
-            pointsData={guess ? [{ ...guess, halo: 'light' }, { ...guess, halo: 'dark' }, guess] : []}
+            pointsData={guess && showGuessOnReveal(reveal, browse) ? [{ ...guess, halo: 'light' }, { ...guess, halo: 'dark' }, guess] : []}
             pointLat="lat"
             pointLng="lng"
             pointColor={(d) => {
@@ -411,7 +411,7 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
             pathTransitionDuration={0}
             pointsTransitionDuration={0}
             onPointClick={(_d, _e, coords) => onSurfaceClick(coords)}
-            arcsData={reveal && guess ? [{ start: guess, end: reveal.targetPoint }] : []}
+            arcsData={reveal && guess && showGuessOnReveal(reveal, browse) ? [{ start: guess, end: reveal.targetPoint }] : []}
             arcStartLat={(d) => (d as { start: Point }).start.lat}
             arcStartLng={(d) => (d as { start: Point }).start.lng}
             arcEndLat={(d) => (d as { end: Point }).end.lat}
