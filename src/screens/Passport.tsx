@@ -1,6 +1,6 @@
 // Passport: every stamped place, painted on the globe (World) or the map (China), and a medal per region
 // from the last 10 answers there. The region list carries everything in text; the picture is decorative.
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Route } from '../app/router';
 import { GlobeShapes, loadGlobe } from '../data/globe';
 import { MEDAL_WINDOW, MEDALS, regionStandings, stampedIds } from '../engine/passport';
@@ -12,7 +12,7 @@ import { GeoRegistryBundle, GeoScope } from '../types';
 import { token } from '../ui/theme';
 import { AlbersPainted } from './AlbersPainted';
 import { MiniGlobe } from './MiniGlobe';
-import { appWidth } from '../ui/column';
+import { SheetButton } from '../ui/Sheet';
 
 const PaintedGlobe3D = lazy(() => import('./PaintedGlobe3D'));
 const SIZE = 340;
@@ -20,10 +20,20 @@ const MEDAL_LABEL = { gold: 'Gold', silver: 'Silver', bronze: 'Bronze' } as cons
 
 type Props = { scope: GeoScope; onNavigate: (route: Route) => void };
 
-export const Passport = ({ scope, onNavigate }: Props) => {
+export const Passport = ({ scope }: Props) => {
   const [registry, setRegistry] = useState<GeoRegistryBundle | null>(null);
-  // Never wider than a phone screen less the page, card and panel padding (Gate 2, R1-4, R4-4).
-  const size = typeof window === 'undefined' ? SIZE : Math.max(220, Math.min(SIZE, appWidth() - 112));
+  // The globe fills the space between the summary and the region cards (Phase 4: no page scroll).
+  const stage = useRef<HTMLDivElement | null>(null);
+  const [size, setSize] = useState(220);
+  useLayoutEffect(() => {
+    const el = stage.current;
+    if (!el) return undefined;
+    const measure = (): void => setSize(Math.round(Math.max(120, Math.min(SIZE, el.clientWidth, el.clientHeight))));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  });
   const [shapes, setShapes] = useState<GlobeShapes | null>(null);
   const [failed, setFailed] = useState(false);
   const [passport, setPassport] = useState(() => loadPassport());
@@ -75,93 +85,88 @@ export const Passport = ({ scope, onNavigate }: Props) => {
   const word = scope === 'world' ? 'countries and territories' : 'divisions';
 
   return (
-    <main className="app-shell">
+    <main className="app-shell passport-screen screen-fit">
       <header className="page-head passport-head">
         <h1 className="page-title">{scope === 'world' ? 'World' : 'China'} Passport</h1>
         <p className="meta">
           {stamped.size}
           {unitCount ? ` of ${unitCount}` : ''} stamped · {medals} {medals === 1 ? 'medal' : 'medals'}
         </p>
+        <SheetButton label="How stamps work" title="How stamps and medals work">
+          <p>
+            A place is stamped once you’ve answered it strongly (no hint, and right: the exact answer, or a pin inside or very
+            close to the border) in <strong>two different question types on two different days</strong>. Stamps stay.
+          </p>
+          <p>
+            Each region earns a medal from your last {MEDAL_WINDOW} answers there: {MEDALS.map((m) => `${MEDAL_LABEL[m.medal].toLowerCase()} for an average of ${formatNumber(m.min)}+`).join(', ')}.
+          </p>
+          <p>Play Classic, the Daily, Pinpoint, Review or Silhouette on different days to earn stamps.</p>
+        </SheetButton>
       </header>
 
-      <section className="card passport">
-        {failed ? (
-          <p role="alert">Couldn’t load the maps. Check the connection and reload.</p>
-        ) : !registry ? (
-          <p aria-live="polite">Loading…</p>
-        ) : (
-          <>
-            <div className="passport-surface">
-              {scope === 'world' ? (
-                use3d && shapes ? (
-                  <Suspense fallback={<MiniGlobe scope="world" centre={centre} size={size} fills={fills} />}>
-                    <PaintedGlobe3D shapes={shapes} fills={fills} focus={centre} size={size} />
-                  </Suspense>
-                ) : (
-                  <MiniGlobe scope="world" centre={centre} size={size} fills={fills} />
-                )
+      {failed ? (
+        <p className="card" role="alert">
+          Couldn’t load the maps. Check the connection and reload.
+        </p>
+      ) : !registry ? (
+        <p className="card" aria-live="polite">
+          Loading…
+        </p>
+      ) : (
+        <>
+          <div className="passport-surface" ref={stage}>
+            {scope === 'world' ? (
+              use3d && shapes ? (
+                <Suspense fallback={<MiniGlobe scope="world" centre={centre} size={size} fills={fills} />}>
+                  <PaintedGlobe3D shapes={shapes} fills={fills} focus={centre} size={size} />
+                </Suspense>
               ) : (
-                <AlbersPainted fills={fills} />
-              )}
-              {stamped.size ? (
+                <MiniGlobe scope="world" centre={centre} size={size} fills={fills} />
+              )
+            ) : (
+              <AlbersPainted fills={fills} />
+            )}
+            {stamped.size ? (
               <p className="legend" aria-hidden="true">
                 <span className="legend-swatch" style={{ background: fills.values().next().value ?? token('--color-stamp', '#0f5499') }} /> stamped
               </p>
-              ) : null}
-            </div>
-            <div className="passport-text">
-              <h2>How stamps and medals work</h2>
-              <p>
-                A place is stamped once you’ve answered it strongly (no hint, and right: the exact answer, or a pin inside or
-                very close to the border) in <strong>two different question types on two different days</strong>. Stamps stay.
-              </p>
-              <p>
-                Each region earns a medal from your last {MEDAL_WINDOW} answers there: {MEDALS.map((m) => `${MEDAL_LABEL[m.medal].toLowerCase()} for an average of ${formatNumber(m.min)}+`).join(', ')}.
-              </p>
-              {stamped.size === 0 ? (
-                <p className="meta">
-                  No stamps yet. Play Classic, the Daily, Pinpoint, Review or Silhouette on different days to earn them.
-                </p>
-              ) : null}
-            </div>
-          </>
-        )}
-      </section>
-
-      {registry ? (
-        <section className="card" aria-labelledby="regions-heading">
-          <h2 id="regions-heading">By region</h2>
-          <ul className="passport-regions">
-            {standings.map((s) => {
-              const ids = s.ids.filter((id) => stamped.has(id));
-              return (
-                <li key={s.id}>
-                  <div className="passport-region-head">
-                    <h3>{s.label}</h3>
-                    {s.medal ? (
-                      <span className={`medal medal-${s.medal}`}>{MEDAL_LABEL[s.medal]}</span>
-                    ) : (
-                      <span className="meta">
-                        {s.answers < MEDAL_WINDOW ? `${s.answers} / ${MEDAL_WINDOW} answers for a medal` : 'No medal yet'}
-                      </span>
-                    )}
-                  </div>
-                  <p className="meta">
-                    {s.stamps} / {s.places} {word} stamped
-                    {s.average !== null ? ` · ${s.answers === 1 ? 'last answer' : `last ${s.answers} answers`} average ${formatNumber(Math.round(s.average))}` : ''}
-                  </p>
-                  {ids.length ? <p className="passport-stamps">{ids.map(nameOf).sort().join(', ')}</p> : null}
-                </li>
-              );
-            })}
-          </ul>
-          <div className="actions-row">
-            <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'home', scope })}>
-              Home
-            </button>
+            ) : null}
           </div>
-        </section>
-      ) : null}
+
+          <section aria-labelledby="regions-heading" className="passport-regions-wrap">
+            <h2 id="regions-heading" className="sr-only">
+              By region
+            </h2>
+            {/* One card per region, side by side: swipe for the rest (Phase 4). */}
+            <ul className="passport-regions" tabIndex={0} aria-label="Regions: swipe for more">
+              {standings.map((s) => {
+                const ids = s.ids.filter((id) => stamped.has(id));
+                return (
+                  <li key={s.id}>
+                    <div className="passport-region-head">
+                      <h3>{s.label}</h3>
+                      {s.medal ? <span className={`medal medal-${s.medal}`}>{MEDAL_LABEL[s.medal]}</span> : null}
+                    </div>
+                    <p className="meta">
+                      {s.stamps} / {s.places} {word} stamped
+                    </p>
+                    <p className="meta">
+                      {s.medal
+                        ? s.average !== null
+                          ? `Last ${s.answers} answers average ${formatNumber(Math.round(s.average))}`
+                          : ''
+                        : s.answers < MEDAL_WINDOW
+                          ? `${s.answers} / ${MEDAL_WINDOW} answers for a medal`
+                          : `No medal yet${s.average !== null ? ` · average ${formatNumber(Math.round(s.average))}` : ''}`}
+                    </p>
+                    {ids.length ? <p className="passport-stamps">{ids.map(nameOf).sort().join(', ')}</p> : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        </>
+      )}
     </main>
   );
 };

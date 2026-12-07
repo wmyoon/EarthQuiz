@@ -519,3 +519,210 @@ main:not(.in-round) > .quiz-card > p {
 .mode-intro .quiz-card .actions-row {
   margin-top: 0;
 }
+
+/* Learn (Phase 4): search row, the map filling the middle, the place panel at the foot. */
+.learn.screen-fit {
+  padding: var(--space-2) var(--space-3);
+  gap: var(--space-2);
+}
+.learn-search {
+  position: relative;
+  display: flex;
+  gap: var(--space-2);
+  flex: none;
+}
+.learn-search-field {
+  flex: 1;
+  min-width: 0;
+}
+.learn-search input[type='search'] {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--tap-min);
+  padding: 0 var(--space-3);
+  border: var(--line-w) solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: inherit;
+}
+.learn-search .button {
+  flex: none;
+  width: auto;
+  min-height: var(--tap-min);
+  min-width: var(--tap-min);
+  padding: 0 var(--space-3);
+}
+/* Search results drop over the map and scroll inside themselves. */
+.learn-results {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 4;
+  max-height: 50dvh;
+  overflow-y: auto;
+  padding: var(--space-2);
+  border: var(--line-w) solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+.learn-results .meta {
+  margin: 0 0 var(--space-1);
+}
+.learn-map {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.learn-map .map-help-fold {
+  display: none;
+}
+.learn-panel {
+  flex: none;
+  display: grid;
+  gap: var(--space-1);
+  position: relative;
+}
+.learn-panel .pick-note:empty {
+  display: none;
+}
+.learn-panel .pick-note {
+  margin: 0;
+}
+.learn-name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.learn-capital {
+  font-family: var(--font-body);
+  font-size: var(--text-md);
+  color: var(--color-ink-soft);
+}
+/* The place's details: three cards side by side, one in view at a time, swiped sideways. */
+.learn-cards {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 88%;
+  gap: var(--space-2);
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  height: 150px;
+}
+.learn-cards::-webkit-scrollbar {
+  display: none;
+}
+.learn-cards:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.learn-card {
+  scroll-snap-align: start;
+  overflow-y: auto;
+  padding: var(--space-2) var(--space-3);
+  border: var(--line-w) solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+.learn-card:first-child {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: center;
+}
+.learn-card .outline-preview,
+.learn-card .outline-preview.compact {
+  width: 110px;
+  max-width: none;
+  margin: 0;
+}
+.learn-card h3 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-md);
+}
+.learn-card .place-facts {
+  margin: 0;
+  gap: var(--space-1);
+}
+.learn-card .fact-lines {
+  font-size: var(--text-sm);
+}
+.learn .place-empty {
+  margin: 0;
+  min-height: 60px;
+  color: var(--color-ink-soft);
+}
+
+/* Passport (Phase 4): summary line, the globe filling the middle, region cards side by side. */
+.passport-screen.screen-fit {
+  padding: var(--space-2) var(--space-3);
+  gap: var(--space-2);
+}
+.passport-screen .passport-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+  flex: none;
+}
+.passport-screen .passport-surface {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.passport-screen .passport-surface .painted-map {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: none;
+}
+.passport-screen .legend {
+  margin: 0;
+}
+.passport-regions-wrap {
+  flex: none;
+}
+.passport-screen .passport-regions {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 70%;
+  gap: var(--space-2);
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.passport-screen .passport-regions::-webkit-scrollbar {
+  display: none;
+}
+.passport-screen .passport-regions:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.passport-screen .passport-regions li {
+  scroll-snap-align: start;
+  height: 120px;
+  overflow-y: auto;
+  padding: var(--space-2) var(--space-3);
+  border: var(--line-w) solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+.passport-screen .passport-regions .meta,
+.passport-screen .passport-stamps {
+  margin: 2px 0 0;
+  font-size: var(--text-sm);
+}

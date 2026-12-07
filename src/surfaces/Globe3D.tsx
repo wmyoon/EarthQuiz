@@ -62,7 +62,7 @@ const altitudeFor = (areaKm2: number): number => clamp(Math.sqrt(Math.max(areaKm
 
 type Props = SurfaceProps & { onFallback: (reason: FallbackReason) => void };
 
-const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitRequest, ariaLabel, pinDescription, helpText, browse = false, onFallback }: Props) => {
+const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitRequest, ariaLabel, pinDescription, helpText, browse = false, onFallback, maxHeight }: Props) => {
   const globeRef = useRef<GlobeMethods | undefined>(undefined);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const [shapes, setShapes] = useState<GlobeShapes | null>(null);
@@ -110,7 +110,9 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
-  const height = Math.round(clamp(Math.min(width, screenH - 390), 220, 560));
+  const height = Math.round(
+    maxHeight ? clamp(Math.min(width, maxHeight), 140, 560) : clamp(Math.min(width, screenH - 390), 220, 560),
+  );
 
   const polygons = useMemo<PolygonDatum[]>(
     () =>

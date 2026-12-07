@@ -43,6 +43,8 @@ type WorldMapPickerProps = {
   fitWhole?: boolean;
   /** Smallest height/width ratio for the frame; pads above and below to reach it (Gate 3, R2-4). */
   minAspect?: number;
+  /** Caps the drawing's height; the map letterboxes inside it (taps use the screen transform, so they stay exact). */
+  maxHeight?: number;
   /** Non-quizzable land drawn for context so the map has no holes. */
   contextGeometries?: RegionGeometry[];
   /** Equal Earth for the world, Albers conic for China. */
@@ -346,6 +348,7 @@ export const WorldMapPicker = ({
   frameGeometries,
   fitWhole = false,
   minAspect = 0,
+  maxHeight,
 }: WorldMapPickerProps) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
 
@@ -594,6 +597,7 @@ export const WorldMapPicker = ({
       <svg
         ref={svgRef}
         className="world-map"
+        style={maxHeight ? { height: maxHeight } : undefined}
         viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
         role={interactive ? 'application' : 'img'}
         tabIndex={0}

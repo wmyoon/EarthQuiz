@@ -3,7 +3,13 @@
 // Close button shut it, and focus returns to the button that opened it.
 import { ReactNode, useId, useRef } from 'react';
 
-type Props = { label: ReactNode; title: string; children: ReactNode; className?: string };
+type Props = {
+  label: ReactNode;
+  title: string;
+  /** Content, or a function given `close` (e.g. a list whose choice should shut the sheet). */
+  children: ReactNode | ((close: () => void) => ReactNode);
+  className?: string;
+};
 
 export const SheetButton = ({ label, title, children, className = 'text-button' }: Props) => {
   const dialog = useRef<HTMLDialogElement | null>(null);
@@ -29,7 +35,7 @@ export const SheetButton = ({ label, title, children, className = 'text-button' 
               Close
             </button>
           </div>
-          {children}
+          {typeof children === 'function' ? children(() => dialog.current?.close()) : children}
         </div>
       </dialog>
     </>

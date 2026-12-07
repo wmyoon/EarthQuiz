@@ -35,6 +35,8 @@ export type SurfaceProps = {
    * taps select directly (no crosshair by default).
    */
   browse?: boolean;
+  /** The most height the drawing may take (Phase 4: Learn fits the map to the space between its panels). */
+  maxHeight?: number;
 };
 
 export type FallbackReason = 'no-webgl' | 'low-power' | 'reduced-motion' | 'slow' | 'error' | 'user';

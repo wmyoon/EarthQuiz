@@ -1,7 +1,12 @@
-// Learn: browse without a score. Tap a place on the globe (World) or the Albers map (China), or pick it
-// from the searchable list (the keyboard and screen-reader path), to see its outline, capital, size,
+// Learn: browse without a score. Tap a place on the globe (World) or the Albers map (China), or search
+// or pick it from the A–Z list (the keyboard and screen-reader path), to see its outline, capital, size,
 // neighbours and a few sourced facts. Every place has its own link: #/learn/world/FRA.
-import { useEffect, useMemo, useRef, useState } from 'react';
+//
+// Phase 4 (WM, 6 Dec 2026: phone only, no vertical scrolling): search at the top, the map fills the
+// middle, and the chosen place is named in a strip under it (tap to name: this replaced the cluttered
+// labelled map), with its details as three cards side by side (Overview, Neighbours, Facts) that swipe.
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { SheetButton } from '../ui/Sheet';
 import { Route } from '../app/router';
 import { OutlinePreview } from '../components/OutlinePreview';
 import { FactsFile, loadFacts } from '../data/facts';
@@ -30,10 +35,8 @@ export const Learn = ({ scope, place, onNavigate }: LearnProps) => {
   const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState('');
   const [pickNote, setPickNote] = useState('');
-  const [browseAll, setBrowseAll] = useState(false);
   const detailHeading = useRef<HTMLHeadingElement | null>(null);
   const focusDetail = useRef(false);
-  const showDetail = useRef(false);
 
   useEffect(() => {
     let alive = true;
@@ -56,7 +59,6 @@ export const Learn = ({ scope, place, onNavigate }: LearnProps) => {
   const nameOf = (id: string): string => shortEnglishName(byId.get(id)?.name ?? id);
   const select = (id: string, fromList: boolean): void => {
     focusDetail.current = fromList;
-    showDetail.current = !fromList;
     onNavigate({ name: 'learn', scope, place: id });
   };
 
@@ -64,17 +66,36 @@ export const Learn = ({ scope, place, onNavigate }: LearnProps) => {
     if (selected && focusDetail.current) {
       focusDetail.current = false;
       detailHeading.current?.focus();
-    } else if (selected && showDetail.current) {
-      // A map tap on a phone: the details are below the map, so bring them up (Phase 3e: "a tap looked
-      // like it did nothing").
-      showDetail.current = false;
-      const box = detailHeading.current?.getBoundingClientRect();
-      if (box && box.top > window.innerHeight * 0.7) {
-        const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        detailHeading.current?.scrollIntoView({ block: 'start', behavior: smooth ? 'smooth' : 'auto' });
-      }
     }
+    // A new place starts on its Overview card.
+    cardsRef.current?.scrollTo({ left: 0 });
   }, [selected]);
+
+  // The map gets exactly the height left between the search row and the place panel.
+  const slotRef = useRef<HTMLDivElement | null>(null);
+  const cardsRef = useRef<HTMLDivElement | null>(null);
+  const [mapHeight, setMapHeight] = useState<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    const slot = slotRef.current;
+    if (!slot) return undefined;
+    const measure = (): void => {
+      const drawing = slot.querySelector<HTMLElement>('.globe-canvas, .world-map, .globe-placeholder');
+      const surface = slot.firstElementChild as HTMLElement | null;
+      if (!drawing || !surface) return;
+      const chrome = surface.offsetHeight - drawing.offsetHeight;
+      const next = Math.max(140, Math.floor(slot.clientHeight - chrome));
+      setMapHeight((prev) => (prev === next ? prev : next));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(slot);
+    const mo = new MutationObserver(measure);
+    mo.observe(slot, { childList: true, subtree: true });
+    return () => {
+      observer.disconnect();
+      mo.disconnect();
+    };
+  }, [registry]);
 
   const listed = useMemo(() => (registry ? registry.units.filter((unit) => matches(unit, query)) : []), [registry, query]);
   const placeFact = selected && facts ? facts.units.find((f) => f.id === selected.id) ?? null : null;
@@ -82,12 +103,36 @@ export const Learn = ({ scope, place, onNavigate }: LearnProps) => {
   const lines = placeFact && facts ? placeFacts(placeFact, facts, nameOf).filter((line) => !line.text.startsWith('Capital:')) : [];
   const neighbours = (placeFact?.neighbours ?? []).filter((n) => !n.id.startsWith('ctx:') && byId.has(n.id));
 
+  const placeList = (close: () => void) => (
+    <ul className="place-list">
+      {listed.map((unit) => (
+        <li key={unit.id}>
+          <button
+            type="button"
+            className={unit.id === selected?.id ? 'place-option active' : 'place-option'}
+            aria-current={unit.id === selected?.id ? 'true' : undefined}
+            onClick={() => {
+              close();
+              setQuery('');
+              select(unit.id, true);
+            }}
+          >
+            {shortEnglishName(unit.name)}
+            {unit.nameLocal ? (
+              <span lang="zh-Hans" className="cjk">
+                {' '}
+                {shortChineseName(unit.nameLocal)}
+              </span>
+            ) : null}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+
   return (
-    <main className="app-shell learn">
-      <header className="page-head">
-        <h1 className="page-title">{SCOPE_TITLE[scope]}</h1>
-        <p className="meta">No score here: tap any place, or search the list, to see its outline, capital, size and neighbours.</p>
-      </header>
+    <main className="app-shell learn screen-fit">
+      <h1 className="page-title">{SCOPE_TITLE[scope]}</h1>
 
       {failed ? (
         <section className="card" role="alert">
@@ -98,8 +143,34 @@ export const Learn = ({ scope, place, onNavigate }: LearnProps) => {
           <p>Loading {SCOPE_TITLE[scope].toLowerCase()}…</p>
         </section>
       ) : (
-        <section className="layout-grid learn-grid">
-          <article className="card quiz-card">
+        <>
+          <div className="learn-search">
+            <label className="learn-search-field">
+              <span className="sr-only">Search {SCOPE_TITLE[scope].toLowerCase()} by name or capital</span>
+              <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search name or capital" />
+            </label>
+            <SheetButton label="A–Z" title={`All ${registry.units.length}, A–Z`} className="button secondary learn-az">
+              {(close) => placeList(close)}
+            </SheetButton>
+            <SheetButton label="ⓘ" title="About the data" className="button secondary learn-about">
+              <p>
+                Boundaries: Natural Earth (World) and World Bank Official Boundaries (China). Monaco © OpenStreetMap contributors
+                (ODbL), via geoBoundaries. Macau’s outline © OpenStreetMap contributors (ODbL). Figures: World Bank, CIA World
+                Factbook corrections, and national statistics offices. Your progress stays on this device.
+              </p>
+              <p>{registry.dataNote}</p>
+            </SheetButton>
+            {query ? (
+              <div className="learn-results" role="region" aria-label="Search results">
+                <p className="meta" aria-live="polite">
+                  {listed.length} of {registry.units.length}
+                </p>
+                {placeList(() => undefined)}
+              </div>
+            ) : null}
+          </div>
+
+          <div className="learn-map" ref={slotRef}>
             <LocationSurface
               scope={scope}
               units={registry.units}
@@ -118,17 +189,20 @@ export const Learn = ({ scope, place, onNavigate }: LearnProps) => {
               }}
               reveal={reveal}
               browse
+              maxHeight={mapHeight}
               ariaLabel={`Map of ${SCOPE_TITLE[scope]}. Choose a place to learn about it.`}
-              helpText="Tap a place to learn about it. Pinch, Ctrl+scroll or +/− to zoom; drag to pan."
+              helpText="Tap a place to name it. Pinch or +/− to zoom; drag to pan."
             />
+          </div>
 
+          <section className="learn-panel" aria-labelledby={selected ? 'place-heading' : undefined}>
             <p className="pick-note" role="status">
               {pickNote}
             </p>
-
             {selected ? (
-              <section className="place-detail" aria-labelledby="place-heading">
-                <h2 id="place-heading" ref={detailHeading} tabIndex={-1}>
+              <>
+                {/* Tap to name: the place and its capital, right under the map. */}
+                <h2 id="place-heading" className="learn-name" ref={detailHeading} tabIndex={-1}>
                   {shortEnglishName(selected.name)}
                   {selected.nameLocal ? (
                     <span lang="zh-Hans" className="cjk place-local">
@@ -136,96 +210,62 @@ export const Learn = ({ scope, place, onNavigate }: LearnProps) => {
                       {shortChineseName(selected.nameLocal)}
                     </span>
                   ) : null}
+                  <span className="learn-capital"> · {selected.capitalPrimary}</span>
                 </h2>
-                <div className="place-body">
-                  <OutlinePreview geometry={selected.outlineGeometry ?? selected.geometry} label={`Outline of ${shortEnglishName(selected.name)}`} compact />
-                  <dl className="place-facts">
-                    <div>
-                      <dt>Capital</dt>
-                      <dd>{selected.capitalPrimary}</dd>
-                    </div>
-                    <div>
-                      <dt>Population</dt>
-                      <dd>
-                        {formatNumber(selected.population.value)} <small>({selected.population.refDate.slice(0, 4)})</small>
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Area</dt>
-                      <dd>{formatNumber(selected.areaKm2.value)} km²</dd>
-                    </div>
-                    <div>
-                      <dt>Region</dt>
-                      <dd>{scope === 'china' ? `${selected.regionHint} region` : selected.regionHint}</dd>
-                    </div>
-                  </dl>
+                <div className="learn-cards" ref={cardsRef} tabIndex={0} role="region" aria-label={`About ${shortEnglishName(selected.name)}: swipe for more`}>
+                  <section className="learn-card" aria-label="Overview">
+                    <OutlinePreview geometry={selected.outlineGeometry ?? selected.geometry} label={`Outline of ${shortEnglishName(selected.name)}`} compact />
+                    <dl className="place-facts">
+                      <div>
+                        <dt>Population</dt>
+                        <dd>
+                          {formatNumber(selected.population.value)} <small>({selected.population.refDate.slice(0, 4)})</small>
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Area</dt>
+                        <dd>{formatNumber(selected.areaKm2.value)} km²</dd>
+                      </div>
+                      <div>
+                        <dt>Region</dt>
+                        <dd>{scope === 'china' ? `${selected.regionHint} region` : selected.regionHint}</dd>
+                      </div>
+                    </dl>
+                  </section>
+                  {neighbours.length ? (
+                    <section className="learn-card neighbours" aria-labelledby="neighbours-heading">
+                      <h3 id="neighbours-heading">Neighbours</h3>
+                      <ul>
+                        {neighbours.map((n) => (
+                          <li key={n.id}>
+                            <button type="button" className="text-button" onClick={() => select(n.id, true)}>
+                              {nameOf(n.id)}
+                            </button>
+                            {n.kind !== 'land' && n.via ? <small> (by the {n.via})</small> : null}
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  ) : null}
+                  {lines.length ? (
+                    <section className="learn-card" aria-labelledby="facts-heading">
+                      <h3 id="facts-heading">Facts</h3>
+                      <ul className="fact-lines">
+                        {lines.map((line) => (
+                          <li key={line.text}>
+                            {line.text} <small className="source">Source: {line.source}</small>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  ) : null}
                 </div>
-                {neighbours.length ? (
-                  <div className="neighbours">
-                    <h3>Neighbours</h3>
-                    <ul>
-                      {neighbours.map((n) => (
-                        <li key={n.id}>
-                          <button type="button" className="text-button" onClick={() => select(n.id, true)}>
-                            {nameOf(n.id)}
-                          </button>
-                          {n.kind !== 'land' && n.via ? <small> (by the {n.via})</small> : null}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
-                {lines.length ? (
-                  <ul className="fact-lines">
-                    {lines.map((line) => (
-                      <li key={line.text}>
-                        {line.text} <small className="source">Source: {line.source}</small>
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-              </section>
+              </>
             ) : (
-              <p className="place-empty">Choose a place on the map or in the list.</p>
+              <p className="place-empty">Tap a place on the map to name it, or search.</p>
             )}
-          </article>
-
-          <aside className={`card side-card learn-list${query ? ' has-query' : ''}${browseAll ? ' show-all' : ''}`} aria-label={`All ${SCOPE_TITLE[scope].toLowerCase()}`}>
-            <label className="setup-group">
-              <span className="setup-label">Search</span>
-              <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name or capital" />
-            </label>
-            <p className="meta" aria-live="polite">
-              {listed.length} of {registry.units.length}
-            </p>
-            {/* Phones: the A–Z list stays folded until you search or ask for it (it was 13 screens long). */}
-            {!query ? (
-              <button type="button" className="text-button learn-browse" aria-expanded={browseAll} onClick={() => setBrowseAll((v) => !v)}>
-                {browseAll ? 'Hide the A–Z list' : `Browse all ${registry.units.length}, A–Z`}
-              </button>
-            ) : null}
-            <ul className="place-list">
-              {listed.map((unit) => (
-                <li key={unit.id}>
-                  <button
-                    type="button"
-                    className={unit.id === selected?.id ? 'place-option active' : 'place-option'}
-                    aria-current={unit.id === selected?.id ? 'true' : undefined}
-                    onClick={() => select(unit.id, true)}
-                  >
-                    {shortEnglishName(unit.name)}
-                    {unit.nameLocal ? (
-                      <span lang="zh-Hans" className="cjk">
-                        {' '}
-                        {shortChineseName(unit.nameLocal)}
-                      </span>
-                    ) : null}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </aside>
-        </section>
+          </section>
+        </>
       )}
     </main>
   );
