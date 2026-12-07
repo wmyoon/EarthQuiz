@@ -150,8 +150,12 @@ const boxDiagKm = (box: Box): number =>
  * The polygons that make up a shape's recognisable outline: the largest polygon plus every island
  * group that chains to it within a quarter of the growing group's size (Japan keeps Hokkaido, Kyushu
  * and Shikoku; the UK keeps Northern Ireland; Indonesia keeps its arc; France drops French Guiana).
+ * A big part far away is kept too: at least a quarter of the largest and over 10,000 km² (Malaysia's
+ * peninsula, 600 km across the South China Sea from Borneo). Remote atolls stay out: they're small.
  * Specks below 0.05% of the largest polygon are left out (they'd render as sub-pixel dust).
  */
+const BIG_PART_KM2 = 10_000;
+
 export const outlinePolygons = (geometry: RegionGeometry): number[][][][] => {
   const polygons = geometry.type === 'Polygon' ? [geometry.coordinates as number[][][]] : (geometry.coordinates as number[][][][]);
   if (polygons.length <= 1) {
@@ -161,6 +165,7 @@ export const outlinePolygons = (geometry: RegionGeometry): number[][][][] => {
   const items = polygons.map((polygon) => ({ polygon, area: sinusoidalAreaKm2(polygon[0] as Ring), box: ringBox(polygon[0] as Ring) }));
   items.sort((a, b) => b.area - a.area);
   const minArea = items[0].area * 0.0005;
+  const bigArea = Math.max(items[0].area * 0.25, BIG_PART_KM2);
   const chosen = [items[0]];
   const pending = items.slice(1).filter((item) => item.area >= minArea);
   const groupBox = { ...items[0].box };
@@ -170,7 +175,7 @@ export const outlinePolygons = (geometry: RegionGeometry): number[][][][] => {
     added = false;
     const reach = Math.max(150, boxDiagKm(groupBox) * 0.25);
     for (let i = 0; i < pending.length; i += 1) {
-      if (chosen.some((c) => boxGapKm(c.box, pending[i].box) <= reach)) {
+      if (pending[i].area >= bigArea || chosen.some((c) => boxGapKm(c.box, pending[i].box) <= reach)) {
         const [item] = pending.splice(i, 1);
         chosen.push(item);
         groupBox.minLng = Math.min(groupBox.minLng, item.box.minLng);

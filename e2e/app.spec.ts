@@ -469,6 +469,45 @@ test.describe('bigger or smaller', () => {
   });
 });
 
+test.describe('sound', () => {
+  test('an answer plays a tone; the speaker switch turns it off and stays off after a reload', async ({ page }) => {
+    // Count the tones the game makes (Web Audio oscillators): no audio files are ever fetched.
+    await page.addInitScript(() => {
+      const w = window as unknown as { __tones: number };
+      w.__tones = 0;
+      const original = AudioContext.prototype.createOscillator;
+      AudioContext.prototype.createOscillator = function (this: AudioContext) {
+        w.__tones += 1;
+        return original.call(this);
+      };
+    });
+    const tones = (): Promise<number> => page.evaluate(() => (window as unknown as { __tones: number }).__tones);
+    await page.goto('/');
+    await expect(page.locator('.site-bar').getByRole('button', { name: 'Sound' })).toHaveAttribute('aria-pressed', 'true');
+    expect(await tones()).toBe(0); // nothing plays on load
+    await page.getByRole('button', { name: /^Bigger or Smaller/ }).click();
+    await expect(page.locator('.pair-option').first()).toBeVisible();
+    await page.waitForTimeout(450);
+    await page.keyboard.press('1');
+    await expect(page.locator('.pair-value')).toHaveCount(2);
+    await expect.poll(tones).toBeGreaterThan(0);
+
+    const toggle = page.locator('.round-bar').getByRole('button', { name: 'Sound' });
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    // Play on with sound off (the next pair, or the end of the chain): no more tones.
+    const before = await tones();
+    await page.getByRole('button', { name: /^(Next pair →|See the result)$/ }).click();
+    await page.waitForTimeout(500);
+    await page.keyboard.press('1');
+    await page.waitForTimeout(300);
+    expect(await tones()).toBe(before);
+    // The choice is kept on this device.
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Sound' }).first()).toHaveAttribute('aria-pressed', 'false');
+  });
+});
+
 test.describe('characters', () => {
   test('China Home → Characters: two misses reveal the place, finish ten; name and 简称 questions', async ({ page }, info) => {
     await page.goto('/#/china');

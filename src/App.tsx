@@ -55,6 +55,8 @@ import { Route } from './app/router';
 import { LevelProgress } from './ui/LevelProgress';
 import { SheetButton } from './ui/Sheet';
 import { NamePicker, PickerOption } from './ui/NamePicker';
+import { SoundToggle } from './ui/SoundToggle';
+import { play, playScore } from './ui/sound';
 import type { LevelInfo } from './engine/levels';
 
 type RoundSummary = {
@@ -634,6 +636,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     setInputError('');
     submittedAtRef.current = performance.now();
     setSubmittedResult(next);
+    playScore(next.finalScore);
   };
 
   const proceed = (): void => {
@@ -662,6 +665,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
 
     const roundAverage = averageScore(mergedResults);
     setResults(mergedResults);
+    play('round');
     setSummary({
       scope: selectedScope,
       questions: roundQuestions,
@@ -698,7 +702,9 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       saveProgress(selectedScope, updatedProgress);
       setXpResult(awardXp(mergedResults.reduce((sum, result) => sum + result.finalScore, 0)));
       // Every scored round reschedules its cards (spaced repetition).
-      setNewStamps(recordCards(selectedScope, roundQuestions, mergedResults));
+      const stamps = recordCards(selectedScope, roundQuestions, mergedResults);
+      setNewStamps(stamps);
+      if (stamps.length) play('stamp', 0.65);
       if (isReview) setDayStreak(recordReviewSession(utcDay(), roundStartDay.current ?? undefined));
       setLastRoundUnitIds((previous) => ({ ...previous, [selectedScope]: roundQuestions.map((question) => question.unit.id) }));
       if (isPinpoint) {
@@ -1058,6 +1064,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
               {liveRoundScore === null ? '–' : formatScore(sumScores(liveRoundResults))}
             </span>
           </p>
+          <SoundToggle />
         </header>
       ) : (
         // The top bar names the screen (Phase 4); the heading stays for screen readers.

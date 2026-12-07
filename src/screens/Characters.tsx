@@ -16,6 +16,7 @@ import { LevelProgress } from '../ui/LevelProgress';
 import { latestRun, newRunId, publishRun, advanceRun, Versioned } from '../store/sharedRun';
 import { useInRound } from '../ui/AppShell';
 import { RoundBar } from '../ui/RoundBar';
+import { play } from '../ui/sound';
 import { appWidth } from '../ui/column';
 import { SheetButton } from '../ui/Sheet';
 
@@ -169,6 +170,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
       return;
     }
     publishRun({ ...newest, v: newest.v + 1, recorded: true });
+    play('round');
     const score = round.items.reduce((sum, it) => sum + itemScore(it), 0);
     setXp(awardXp(score));
     const result = recordBest(BEST_KEY, score);
@@ -204,6 +206,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
     const hit = clickedPlace(resolveClick(point, registry.units, (registry.contextLand ?? []).map((c) => c.geometry), registry.units));
     const nextItem: Item = hit?.id === item.unitId ? { ...item, found: true } : { ...item, misses: [...item.misses, hit?.id ?? null] };
     const items = round.items.map((it, i) => (i === round.index ? nextItem : it));
+    play(nextItem.found ? 'great' : 'miss');
     update({ items });
     setPin(null);
   };
