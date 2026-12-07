@@ -4,16 +4,14 @@
 import { useEffect, useMemo, useRef } from 'react';
 import Globe, { GlobeMethods } from 'react-globe.gl';
 import { MeshPhongMaterial } from 'three';
-import { GlobeShapes } from '../data/globe';
-import { rewindForD3 } from '../surfaces/winding';
+import type { LandBuffers } from '../surfaces/landBuild';
+import { LandLayer, useSceneObject } from '../surfaces/landMesh';
 import { token } from '../ui/theme';
-import { Point, RegionGeometry } from '../types';
+import { Point } from '../types';
 import type { HeroRing } from './HeroGlobe';
 
-type Datum = { id: string; geometry: RegionGeometry; context: boolean };
-
 const HeroGlobe3D = ({
-  shapes,
+  land: landBuffers,
   centre,
   ring,
   highlight,
@@ -22,7 +20,7 @@ const HeroGlobe3D = ({
   size,
   onError,
 }: {
-  shapes: GlobeShapes;
+  land: LandBuffers;
   centre: [number, number];
   ring: HeroRing | null;
   highlight: ReadonlySet<string>;
@@ -46,13 +44,13 @@ const HeroGlobe3D = ({
     [],
   );
   const material = useMemo(() => new MeshPhongMaterial({ color: colours.ocean, shininess: 4 }), [colours.ocean]);
-  const data = useMemo<Datum[]>(
-    () => [
-      ...[...shapes.units.entries()].map(([id, g]) => ({ id, geometry: rewindForD3(g), context: false })),
-      ...shapes.contextLand.map((c) => ({ id: '', geometry: rewindForD3(c.geometry), context: true })),
-    ],
-    [shapes],
-  );
+  // All the land as one mesh (shared with the other globes); only the colours are this globe's own.
+  const land = useMemo(() => new LandLayer(landBuffers, () => colours.land, colours.line), [landBuffers, colours]);
+  useEffect(() => () => land.dispose(), [land]);
+  useEffect(() => {
+    land.recolour((id, context) => (context ? colours.context : highlight.has(id) ? colours.lit : colours.land));
+  }, [land, highlight, colours]);
+  useSceneObject(globeRef, land.group);
 
   // Turn to the chosen region; stop the idle spin once something is chosen. The latest centre is read
   // through a ref, and the first setup doesn't wait for onGlobeReady: on a fresh load that callback could
@@ -140,13 +138,6 @@ const HeroGlobe3D = ({
         ready.current = true;
         apply(0);
       }}
-      polygonsData={data}
-      polygonGeoJsonGeometry={(d) => (d as Datum).geometry as never}
-      polygonCapColor={(d) => ((d as Datum).context ? colours.context : highlight.has((d as Datum).id) ? colours.lit : colours.land)}
-      polygonSideColor={() => 'rgba(0,0,0,0)'}
-      polygonStrokeColor={() => colours.line}
-      polygonAltitude={0.004}
-      polygonCapCurvatureResolution={5}
       ringsData={ring ? [ring.point] : []}
       ringLat="lat"
       ringLng="lng"

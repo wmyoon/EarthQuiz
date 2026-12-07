@@ -37,6 +37,9 @@ import { CHINA_ABBREVIATIONS } from '../src/data/china-abbreviations.ts';
 import { filterOptions } from '../src/ui/NamePicker.tsx';
 import { inRegion, pinpointPool, regionOptions, regionsOf } from '../src/engine/pinpoint.ts';
 import { CUES } from '../src/ui/sound.ts';
+import '../src/surfaces/workerWindow.ts';
+import { buildLandBuffers, GLOBE_RADIUS, landParts, toMessage } from '../src/surfaces/landBuild.ts';
+import { decodeGlobe, GlobeFile } from '../src/data/globe.ts';
 import { closeEnoughToSmallPlace, isSmallPlace, markerRing, markersFor, MIN_MARKER_KM, NEAR_KM, scopeMarkers } from '../src/lib/smallPlaces.ts';
 import { combinedHistory, nextFreezeIn, recentByDay, roundsByMode, roundsToNextLevel, streakCalendar, streakFacts, xpByDay } from '../src/engine/results.ts';
 import { HISTORY_LIMIT, loadHistory, recordScoredRound, sanitizeHistory } from '../src/store/progress.ts';
@@ -1941,6 +1944,31 @@ const tests: TestCase[] = [
       assertEqual(placeToStudy(items, (i) => i.id, (i) => i.score), 'BMU', 'lowest score, earliest on a tie');
       assertEqual(placeToStudy([{ id: 'FRA', score: 5000 }, { id: 'DEU', score: 5000 }], (i) => i.id, (i) => i.score), 'FRA', 'all right: the first');
       assertEqual(placeToStudy([] as { id: string }[], (i) => i.id, () => 0), undefined, 'empty round');
+    },
+  },
+  {
+    name: 'The globe land is one mesh: every place has its own vertices, all on the globe, with borders on the globe too',
+    run: () => {
+      const shapes = decodeGlobe(JSON.parse(fs.readFileSync('public/data/world-globe.json', 'utf8')) as GlobeFile);
+      const parts = landParts(shapes);
+      const land = buildLandBuffers(parts, 4);
+      const vertices = land.positions.length / 3;
+      let covered = 0;
+      for (const list of land.ranges.values()) for (const [, count] of list) covered += count;
+      assertEqual(covered, vertices, 'the ranges cover every vertex once');
+      for (const id of shapes.units.keys()) assert(land.ranges.has(id), `${id} has vertices`);
+      assertEqual(land.contextIds.size, shapes.contextLand.length, 'context land is marked');
+      assert(land.index.length % 3 === 0 && land.index.every((i) => i < vertices), 'indices are triangles of real vertices');
+      const onGlobe = (xyz: Float32Array): boolean => {
+        for (let i = 0; i < xyz.length; i += 3) if (Math.abs(Math.hypot(xyz[i], xyz[i + 1], xyz[i + 2]) - GLOBE_RADIUS) > 0.01) return false;
+        return true;
+      };
+      assert(onGlobe(land.positions), 'caps lie on the globe');
+      assert(land.lines.length % 6 === 0 && onGlobe(land.lines), 'border segments lie on the globe');
+      // One draw call instead of one per island: the world has over a thousand separate polygons.
+      assert(parts.length > 1000, `${parts.length} polygons`);
+      const message = toMessage(land);
+      assertEqual(message.ranges.length, land.ranges.size, 'ranges survive the trip from the worker');
     },
   },
 ];

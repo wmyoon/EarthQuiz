@@ -12,9 +12,11 @@ import { MeshPhongMaterial } from 'three';
 import { GlobeShapes, loadGlobe } from '../data/globe';
 import { unitAtPoint } from '../engine/questions';
 import { shortEnglishName } from '../lib/strings';
-import { Point, RegionGeometry } from '../types';
+import { Point } from '../types';
 import { prefersReducedMotion } from './capability';
-import { rewindForD3 } from './winding';
+import { buildLandBuffers, LandBuffers, landParts } from './landBuild';
+import { LAND_RESOLUTION, loadWorldLand } from './landLoader';
+import { LAND_ALTITUDE, LandLayer, RAISED_ALTITUDE, useSceneObject } from './landMesh';
 import { describePosition } from './describe';
 import { token } from '../ui/theme';
 import { FallbackReason, showGuessOnReveal, SurfaceProps } from './types';
@@ -40,15 +42,13 @@ const RING_RGB = '153, 15, 61';
 const MIN_ALTITUDE = 0.12;
 const MAX_ALTITUDE = 3.2;
 const FLY_MS = 1100; // brief: ≤ 1.2 s
-// Frame-rate watchdog: skip the warm-up (three-globe builds its polygon meshes in the first second or
-// two: measured 5 → 26 → 27 → 46 → 62 fps per half-second on an M1), then judge steady state on the
-// median of three one-second windows.
+// Frame-rate watchdog: skip the warm-up (shaders compile and buffers upload in the first frames; when
+// three-globe built a mesh per polygon here it was 5 → 26 → 27 → 46 → 62 fps per half-second on an M1),
+// then judge steady state on the median of three one-second windows.
 const FPS_WARMUP_MS = 2000;
 const FPS_WINDOW_MS = 1000;
 const FPS_WINDOWS = 3;
 const FPS_FLOOR = 30;
-
-type PolygonDatum = { id: string; geometry: RegionGeometry; context: boolean };
 
 // Shared across questions: the camera stays where the player left it, never jumps toward a target.
 // It starts close enough that the globe nearly fills the canvas's height, with the glow still showing
@@ -56,8 +56,6 @@ type PolygonDatum = { id: string; geometry: RegionGeometry; context: boolean };
 // thirds of the height, because the first view change overwrote this before the globe was ready).
 export const START_ALTITUDE = 1.6;
 let lastView = { lat: 20, lng: 10, altitude: START_ALTITUDE };
-let shapesPromise: Promise<GlobeShapes> | null = null;
-const getShapes = (): Promise<GlobeShapes> => (shapesPromise ??= loadGlobe('world'));
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 const wrapLng = (lng: number): number => ((((lng + 180) % 360) + 360) % 360) - 180;
@@ -80,6 +78,7 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
   const globeRef = useRef<GlobeMethods | undefined>(undefined);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const [shapes, setShapes] = useState<GlobeShapes | null>(null);
+  const [landBuffers, setLandBuffers] = useState<LandBuffers | null>(null);
   const [width, setWidth] = useState(0);
   const [crosshair, setCrosshair] = useState(() => !browse && usesCoarsePointer());
   // The page says how to place a pin when Submit comes first: with the crosshair, a tap on the globe does
@@ -114,8 +113,12 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
 
   useEffect(() => {
     let alive = true;
-    getShapes()
-      .then((loaded) => alive && setShapes(loaded))
+    Promise.all([loadGlobe('world'), loadWorldLand()])
+      .then(([loaded, built]) => {
+        if (!alive) return;
+        setShapes(loaded);
+        setLandBuffers(built);
+      })
       .catch(() => onFallback('error'));
     return () => {
       alive = false;
@@ -143,16 +146,25 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
     maxHeight ? clamp(Math.min(width, maxHeight), 140, 560) : clamp(Math.min(width, screenH - 300), 220, 560),
   );
 
-  const polygons = useMemo<PolygonDatum[]>(
-    () =>
-      shapes
-        ? [
-            ...[...shapes.units.entries()].map(([id, geometry]) => ({ id, geometry: rewindForD3(geometry), context: false })),
-            ...shapes.contextLand.map((land) => ({ id: `ctx:${land.name}`, geometry: rewindForD3(land.geometry), context: true })),
-          ]
-        : [],
-    [shapes],
-  );
+  // All the land as one mesh (built once, shared with the other globes); the answer, once revealed, is
+  // a second small mesh lifted out of the map in the answer colour.
+  const land = useMemo(() => (landBuffers ? new LandLayer(landBuffers, () => COLOURS.land, COLOURS.border) : null), [landBuffers, COLOURS]);
+  useEffect(() => () => land?.dispose(), [land]);
+  const targetId = reveal?.target.id;
+  useEffect(() => {
+    land?.recolour((id, context) => (id === targetId ? COLOURS.target : context ? COLOURS.context : COLOURS.land));
+  }, [land, targetId, COLOURS]);
+  const raised = useMemo(() => {
+    if (!shapes || !targetId) return null;
+    const parts = landParts(shapes).filter((part) => part.id === targetId);
+    return parts.length ? new LandLayer(buildLandBuffers(parts, LAND_RESOLUTION), () => COLOURS.target, COLOURS.border, LAND_ALTITUDE) : null;
+  }, [shapes, targetId, COLOURS]);
+  useEffect(() => {
+    raised?.raise(RAISED_ALTITUDE, reducedMotion ? 0 : 400);
+    return () => raised?.dispose();
+  }, [raised, reducedMotion]);
+  useSceneObject(globeRef, land?.group ?? null);
+  useSceneObject(globeRef, raised?.group ?? null);
   const globeMaterial = useMemo(() => new MeshPhongMaterial({ color: COLOURS.ocean, shininess: 4 }), []);
 
   // Restore the player's last view once the globe exists. Until then, view changes are the library's own
@@ -399,7 +411,7 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
         }}
         onBlur={() => setKeyboardActive(false)}
       >
-        {width > 0 && shapes ? (
+        {width > 0 && land ? (
           <Globe
             ref={globeRef}
             width={width}
@@ -412,19 +424,6 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
             onGlobeReady={onGlobeReady}
             onGlobeClick={(coords) => onSurfaceClick(coords)}
             onZoom={onZoom}
-            polygonsData={polygons}
-            polygonGeoJsonGeometry={(d) => (d as PolygonDatum).geometry as never}
-            polygonCapColor={(d) => {
-              const datum = d as PolygonDatum;
-              if (reveal && datum.id === reveal.target.id) return COLOURS.target;
-              return datum.context ? COLOURS.context : COLOURS.land;
-            }}
-            polygonSideColor={() => 'rgba(0,0,0,0)'}
-            polygonStrokeColor={() => COLOURS.border}
-            polygonAltitude={(d) => (reveal && (d as PolygonDatum).id === reveal.target.id ? 0.012 : 0.004)}
-            polygonCapCurvatureResolution={4}
-            polygonsTransitionDuration={reducedMotion ? 0 : 400}
-            onPolygonClick={(_d, _e, coords) => onSurfaceClick(coords)}
             // The pin over two wider, shorter halos, dark then light: one always stands out, on land or on
             // the ocean, in either theme (R13-2, R14-1).
             pointsData={guess && showGuessOnReveal(reveal, browse) ? [{ ...guess, halo: 'light' }, { ...guess, halo: 'dark' }, guess] : []}

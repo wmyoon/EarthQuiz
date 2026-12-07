@@ -1,6 +1,7 @@
 // Decides between the 3D globe and the flat map. The globe is only offered where it helps and the
 // device can run it; everything it does, the flat map does too, with the same scores.
 import { GeoScope } from '../types';
+import { loadWorldLand } from './landLoader';
 import { FallbackReason } from './types';
 
 export type SurfaceKind = 'globe' | 'map2d';
@@ -50,9 +51,12 @@ export const chooseSurface = (scope: GeoScope, preference: 'auto' | 'flat' = 'au
   return { kind: 'globe' };
 };
 
-/** Starts downloading the globe chunk early (idle time) so the first location question doesn't wait. */
+/**
+ * Starts downloading the globe chunk early (idle time), and building the land in its worker, so the
+ * first location question doesn't wait.
+ */
 let preload: Promise<unknown> | null = null;
 export const preloadGlobe = (): Promise<unknown> => {
-  preload ??= import('./Globe3D');
+  preload ??= Promise.all([import('./Globe3D'), loadWorldLand().catch(() => undefined)]);
   return preload;
 };

@@ -10,6 +10,8 @@ import { GlobeShapes, loadGlobe } from '../data/globe';
 import { orthographic, orthographicInvert } from '../lib/projection';
 import { loadSettings } from '../store/progress';
 import { hasWebGL, isLowPower, prefersReducedMotion } from '../surfaces/capability';
+import type { LandBuffers } from '../surfaces/landBuild';
+import { loadWorldLand } from '../surfaces/landLoader';
 import { Point, RegionGeometry } from '../types';
 
 /** A marked place on the hero globe (yesterday's Daily answer, or the chosen region's centre in China). */
@@ -153,6 +155,7 @@ const NO_HIGHLIGHT: ReadonlySet<string> = new Set();
 export const HeroGlobe = ({ centre, ring = null, highlight = NO_HIGHLIGHT, chosen = false, onPick }: Partial<GlobeProps> & { centre: [number, number] }) => {
   const [shapes, setShapes] = useState<GlobeShapes | null>(null);
   const [failed3d, setFailed3d] = useState(false);
+  const [land, setLand] = useState<LandBuffers | null>(null);
   const stage = useRef<HTMLDivElement | null>(null);
   const size = useStageSize(stage);
   const animated = useMemo(
@@ -169,14 +172,25 @@ export const HeroGlobe = ({ centre, ring = null, highlight = NO_HIGHLIGHT, chose
       alive = false;
     };
   }, []);
+  // The 3D globe's land is built in a worker; the drawn globe stays until it is ready.
+  useEffect(() => {
+    if (!animated) return undefined;
+    let alive = true;
+    loadWorldLand()
+      .then((built) => alive && setLand(built))
+      .catch(() => alive && setFailed3d(true));
+    return () => {
+      alive = false;
+    };
+  }, [animated]);
 
   const still = <StaticGlobe shapes={shapes} centre={centre} ring={ring} highlight={highlight} onPick={onPick} />;
   return (
     <div className="hero-globe" aria-hidden="true" ref={stage}>
       <div className="hero-globe-box" style={{ width: size, height: size }}>
-        {animated && shapes && !failed3d ? (
+        {animated && shapes && land && !failed3d ? (
           <Suspense fallback={still}>
-            <HeroGlobe3D shapes={shapes} centre={centre} ring={ring} highlight={highlight} chosen={chosen} onPick={onPick} size={size} onError={() => setFailed3d(true)} />
+            <HeroGlobe3D land={land} centre={centre} ring={ring} highlight={highlight} chosen={chosen} onPick={onPick} size={size} onError={() => setFailed3d(true)} />
           </Suspense>
         ) : (
           still

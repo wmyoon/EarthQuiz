@@ -61,10 +61,24 @@ const fileName = (scope: GeoScope, kind: 'globe' | 'graph' | 'facts'): string =>
 export const dataUrl = (scope: GeoScope, kind: 'globe' | 'graph' | 'facts'): string =>
   `${import.meta.env?.BASE_URL ?? '/'}data/${fileName(scope, kind)}`;
 
-export const loadGlobe = async (scope: GeoScope): Promise<GlobeShapes> => {
+const fetchGlobe = async (scope: GeoScope): Promise<GlobeShapes> => {
   const response = await fetch(dataUrl(scope, 'globe'));
   if (!response.ok) {
     throw new Error(`Could not load the ${scope} globe shapes`);
   }
   return decodeGlobe((await response.json()) as GlobeFile);
+};
+
+/** One download and decode per scope per page load, shared by every globe and map. Failures aren't kept. */
+const globeCache = new Map<GeoScope, Promise<GlobeShapes>>();
+export const loadGlobe = (scope: GeoScope): Promise<GlobeShapes> => {
+  let pending = globeCache.get(scope);
+  if (!pending) {
+    pending = fetchGlobe(scope).catch((error: unknown) => {
+      globeCache.delete(scope);
+      throw error;
+    });
+    globeCache.set(scope, pending);
+  }
+  return pending;
 };
