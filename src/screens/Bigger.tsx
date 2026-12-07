@@ -309,7 +309,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
                 Play again
               </button>
               <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'learn', scope, place: winner(pair).id })}>
-                Study in Learn
+                Study {name(winner(pair))}
               </button>
             </div>
           </>
