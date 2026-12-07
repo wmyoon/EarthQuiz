@@ -28,6 +28,7 @@ import { askFor, biggerPool, Carry, firstPair, MAX_STAY, MIN_RATIO, metricValue,
 import { applyRoundToPassport, earnsStamp, medalFor, regionStandings, sanitizePassport, stampedIds } from '../src/engine/passport.ts';
 import { duePlaceCount } from '../src/engine/srs.ts';
 import { parseHash, routeHash } from '../src/app/router.ts';
+import { landShare, MAX_HALF_SPAN, MIN_LAND_SHARE, spotHalfSpan } from '../src/lib/spotFrame.ts';
 import { buildChoiceRound, CHOICE_SIZE, settleSpotLedger, SpotLedger } from '../src/engine/choice.ts';
 import { orthographic, orthographicInvert } from '../src/lib/projection.ts';
 import { buildCharacterRound, characterScore } from '../src/engine/characters.ts';
@@ -1568,7 +1569,13 @@ const tests: TestCase[] = [
       const bad: string[] = [];
       for (const target of realWorld.units) {
         const others = realWorld.units.filter((u) => u.id !== target.id);
-        const halfSpan = Math.min(0.9, Math.max(0.12, outlineSpan(target.outlineGeometry ?? target.geometry) * 1.5));
+        // The frame the game draws, widened for remote islands (lib/spotFrame.ts).
+        const halfSpan = spotHalfSpan(
+          target.labelPoint,
+          Math.min(0.9, Math.max(0.12, outlineSpan(target.outlineGeometry ?? target.geometry) * 1.5)),
+          320 / 240,
+          [...(realWorld.contextLand ?? []).map((c) => c.geometry), ...others.map((u) => u.geometry)],
+        );
         const { paths, toScreen } = localScene(target.labelPoint, halfSpan, others.map((u) => u.geometry), 320, 240);
         const land = paths.flatMap(rings);
         let checked = 0;
@@ -1769,6 +1776,32 @@ const tests: TestCase[] = [
       assertEqual(JSON.stringify(parseHash('#/results/china')), JSON.stringify({ name: 'results', scope: 'china' }), 'no focus');
       assertEqual(JSON.stringify(parseHash('#/results/world/bogus')), JSON.stringify({ name: 'results', scope: 'world' }), 'unknown part ignored');
       for (const hash of ['#/results/world', '#/results/china/streak', '#/results/world/level']) assertEqual(routeHash(parseHash(hash)), hash, hash);
+    },
+  },
+  {
+    name: 'Spot it frames: every World place shows enough other land to place it (Bermuda, the Pacific)',
+    run: () => {
+      // WM, 7 Dec 2026: Bermuda's map was open sea, so the question couldn't be answered.
+      const context = (realWorld.contextLand ?? []).map((c) => c.geometry);
+      const frameFor = (id: string, aspect: number) => {
+        const unit = realWorld.units.find((u) => u.id === id)!;
+        const land = [...context, ...realWorld.units.filter((u) => u.id !== id).map((u) => u.geometry)];
+        const start = Math.min(0.9, Math.max(0.12, outlineSpan(unit.outlineGeometry ?? unit.geometry) * 1.5));
+        const half = spotHalfSpan(unit.labelPoint, start, aspect, land);
+        return { start, half, share: landShare(unit.labelPoint, half, aspect, land) };
+      };
+      const short: string[] = [];
+      for (const unit of realWorld.units) {
+        const { half, share } = frameFor(unit.id, 1);
+        if (share < MIN_LAND_SHARE) short.push(`${unit.id} ${(share * 100).toFixed(1)}% at ${half.toFixed(2)}`);
+      }
+      assertEqual(short.join(', '), '', 'places whose frame is still mostly open sea');
+      const bermuda = frameFor('BMU', 4 / 3);
+      assert(bermuda.half > bermuda.start && bermuda.half * 6371 > 1050, `Bermuda reaches the US coast: ${Math.round(bermuda.half * 6371)} km`);
+      const tuvalu = frameFor('TUV', 4 / 3);
+      assert(tuvalu.half > 3 * tuvalu.start && tuvalu.half <= MAX_HALF_SPAN, 'Tuvalu widens a lot, within the widest frame');
+      const france = frameFor('FRA', 4 / 3);
+      assertEqual(france.half, france.start, 'a mainland place keeps its own frame');
     },
   },
 ];
