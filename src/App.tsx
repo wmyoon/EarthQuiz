@@ -3,6 +3,7 @@ import { OutlinePreview } from './components/OutlinePreview';
 import { chooseSurface, preloadGlobe } from './surfaces/capability';
 import { useInRound } from './ui/AppShell';
 import { LocationSurface } from './surfaces/LocationSurface';
+import { PinMethod } from './surfaces/types';
 import { describePosition } from './surfaces/describe';
 import { mulberry32 } from './lib/random';
 import {
@@ -231,6 +232,20 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const [hintUsed, setHintUsed] = useState(false);
   const [submittedResult, setSubmittedResult] = useState<QuestionResult | null>(null);
   const [inputError, setInputError] = useState('');
+  // How the map takes a pin right now (the globe's crosshair, or a tap), for the "pin first" message.
+  const [pinMethod, setPinMethod] = useState<PinMethod>('tap');
+  // Set by a tap on the map: the pin is sent as soon as it is in state.
+  const submitOnPin = useRef(false);
+  useEffect(() => {
+    if (!submitOnPin.current || !locationGuess) return;
+    submitOnPin.current = false;
+    formRef.current?.requestSubmit();
+  }, [locationGuess]);
+  // On a short phone the message can land under the sticky answer dock: bring it into view (its scroll
+  // margin clears the dock). 'nearest' leaves the page alone when it's already in view.
+  useEffect(() => {
+    if (inputError) document.getElementById('answer-error')?.scrollIntoView({ block: 'nearest' });
+  }, [inputError]);
 
   const [summary, setSummary] = useState<RoundSummary | null>(null);
 
@@ -613,7 +628,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
         units: activeRegistry.units,
         contextLand: activeRegistry.contextLand,
       });
-      emptyMessage = 'Tap the map to drop your pin first.';
+      emptyMessage = pinMethod === 'crosshair' ? 'Put the crosshair on the place, then press Drop pin.' : 'Tap the map to drop your pin first.';
     } else if (currentDimension === 'chineseName') {
       const selectedUnit = choiceOptions.find((option) => option.id === choiceGuessId) ?? null;
       next = evaluateChineseNameChoiceQuestion(activeUnit, selectedUnit, hint);
@@ -1293,7 +1308,20 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                 </ol>
               </div>
 
-              <p className="prompt">{questionPrompt(currentDimension, activeUnit, selectedScope)}</p>
+              {/* The hint sits small beside the question, not in the answer dock, so the map gets the room
+                  (WM, 7 Dec 2026). It keeps its place once the answer is in, so the question never rewraps. */}
+              <div className="prompt-row">
+                <p className="prompt">{questionPrompt(currentDimension, activeUnit, selectedScope)}</p>
+                <button
+                  type="button"
+                  className="hint-button"
+                  onClick={() => setHintUsed(true)}
+                  disabled={hintUsed}
+                  style={submittedResult ? { visibility: 'hidden' } : undefined}
+                >
+                  Hint −{formatScore(HINT_PENALTY_POINTS)}
+                </button>
+              </div>
 
               {currentDimension === 'outline' ? (
                 <OutlinePreview geometry={activeUnit.outlineGeometry ?? activeUnit.geometry} label={`Outline of the mystery ${ROUND_LENGTH_LABEL[selectedScope]}`} />
@@ -1317,10 +1345,12 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                   units={activeRegistry.units}
                   contextGeometries={contextGeometries}
                   guess={locationGuess}
-                  onGuess={(point) => {
+                  onGuess={(point, via) => {
                     if (!submittedResult && !isGhostTap()) {
                       setLocationGuess(point);
                       setInputError('');
+                      // A tap or click on the place answers at once (WM, 7 Dec 2026); sent once the pin is in state.
+                      submitOnPin.current = via === 'pointer';
                     }
                   }}
                   reveal={locationReveal}
@@ -1329,11 +1359,12 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                     submittedResult
                       ? undefined
                       : locationGuess
-                        ? 'Pin placed. Tap elsewhere to move it, then Submit.'
-                        : 'Tap to drop a pin. Pinch, Ctrl+scroll or +/− to zoom; drag to pan.'
+                        ? 'Pin placed: press Enter to send it, or move it with the arrow keys.'
+                        : 'Tap the place to answer: your tap is your answer. Pinch, Ctrl+scroll or +/− to zoom; drag to pan.'
                   }
                   onSubmitRequest={() => formRef.current?.requestSubmit()}
                   pinDescription={pinDescription}
+                  onPinMethod={setPinMethod}
                 />
               ) : null}
 
@@ -1449,19 +1480,16 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
 
               {/* The answer dock: the next action and the feedback stay pinned to the bottom of a phone screen,
                   so Next never needs scrolling (Phase 3d, WM #1/#3). */}
-              <div className="answer-dock">
+              <div className={!submittedResult && currentDimension === 'location' ? 'answer-dock empty' : 'answer-dock'}>
                 {/* Next comes first, above the feedback: at the foot of an iPhone screen Safari's toolbar
                     can cover the bottom of the dock, and Next must never need scrolling (WM, 6 Dec 2026). */}
+                {/* A map question has no Submit here: a tap answers, or Drop pin turns into Submit. */}
+                {!submittedResult && currentDimension === 'location' ? null : (
                 <div className="actions-row">
                   {!submittedResult ? (
-                    <>
-                      <button key="submit" type="submit" className="button primary">
-                        Submit
-                      </button>
-                      <button key="hint" type="button" className="button secondary" onClick={() => setHintUsed(true)} disabled={hintUsed}>
-                        {hintUsed ? 'Hint shown' : `Hint (−${formatScore(HINT_PENALTY_POINTS)})`}
-                      </button>
-                    </>
+                    <button key="submit" type="submit" className="button primary">
+                      Submit
+                    </button>
                   ) : (
                     <button
                       key="next"
@@ -1480,6 +1508,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                     </button>
                   )}
                 </div>
+                )}
               <div aria-live="polite" className="feedback-slot">
                 {submittedResult ? (
                   <section className={`feedback ${bandClass(submittedResult.finalScore)}`}>

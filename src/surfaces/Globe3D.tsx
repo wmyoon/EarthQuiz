@@ -76,12 +76,18 @@ const altitudeFor = (areaKm2: number): number => clamp(Math.sqrt(Math.max(areaKm
 
 type Props = SurfaceProps & { onFallback: (reason: FallbackReason) => void };
 
-const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitRequest, ariaLabel, pinDescription, helpText, browse = false, onFallback, maxHeight }: Props) => {
+const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitRequest, ariaLabel, pinDescription, helpText, browse = false, onFallback, maxHeight, onPinMethod }: Props) => {
   const globeRef = useRef<GlobeMethods | undefined>(undefined);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const [shapes, setShapes] = useState<GlobeShapes | null>(null);
   const [width, setWidth] = useState(0);
   const [crosshair, setCrosshair] = useState(() => !browse && usesCoarsePointer());
+  // The page says how to place a pin when Submit comes first: with the crosshair, a tap on the globe does
+  // nothing and Drop pin is the way (WM, 7 Dec 2026). Back to 'tap' if the flat map takes over.
+  useEffect(() => {
+    onPinMethod?.(crosshair && !browse ? 'crosshair' : 'tap');
+    return () => onPinMethod?.('tap');
+  }, [crosshair, browse, onPinMethod]);
   const [keyboardActive, setKeyboardActive] = useState(false);
   const [reticleText, setReticleText] = useState('');
   // Set once the globe has rendered, so a reveal that arrived earlier (Learn opened on a place) still plays.
@@ -91,6 +97,8 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
   const markers = useMemo(() => scopeMarkers(units).map((m) => ({ id: m.id, ring: markerRing(m) })), [units]);
   const flyingRef = useRef(false);
   const movedSinceDropRef = useRef(true);
+  // The pin is at the crosshair and the globe hasn't moved since: Drop pin becomes Submit (WM, 7 Dec 2026).
+  const [atDrop, setAtDrop] = useState(false);
   const reducedMotion = useMemo(prefersReducedMotion, []);
   const COLOURS = useMemo(readColours, []);
   const watchdogAlive = useRef(true);
@@ -119,8 +127,9 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  // As tall as the screen allows with the question and the answer dock still in view (Phase 3d):
-  // about 370 px on a 390x844 phone (was 296), capped at 560 on large screens.
+  // As tall as the screen allows with the question and the controls under it still in view (Phase 3d).
+  // 300 px is kept for the bars, the question and the Drop pin row: there is no Submit row under a map
+  // question any more, and the hint sits beside the question (WM, 7 Dec 2026; was 390).
   const [screenH, setScreenH] = useState(() => window.visualViewport?.height ?? window.innerHeight);
   useEffect(() => {
     const onResize = (): void => setScreenH(window.visualViewport?.height ?? window.innerHeight);
@@ -128,7 +137,7 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
     return () => window.removeEventListener('resize', onResize);
   }, []);
   const height = Math.round(
-    maxHeight ? clamp(Math.min(width, maxHeight), 140, 560) : clamp(Math.min(width, screenH - 390), 220, 560),
+    maxHeight ? clamp(Math.min(width, maxHeight), 140, 560) : clamp(Math.min(width, screenH - 300), 220, 560),
   );
 
   const polygons = useMemo<PolygonDatum[]>(
@@ -223,6 +232,7 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
       const scale = pinScaleFor(pov.altitude);
       setPinScale((current) => (Math.abs(scale / current - 1) > 0.06 ? scale : current));
       movedSinceDropRef.current = true;
+      setAtDrop(false);
       window.clearTimeout(describeTimer.current);
       describeTimer.current = window.setTimeout(describeCentre, 350);
     },
@@ -230,22 +240,27 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
   );
   useEffect(() => () => window.clearTimeout(describeTimer.current), []);
 
-  const pick = (point: Point): void => {
+  const pick = (point: Point, via?: 'pointer'): void => {
     if (reveal && !browse) return;
-    onGuess({ lat: point.lat, lng: wrapLng(point.lng) });
+    onGuess({ lat: point.lat, lng: wrapLng(point.lng) }, via);
   };
 
   const dropAtCentre = (): void => {
     pick(centre());
     movedSinceDropRef.current = false;
+    setAtDrop(true);
   };
+  // A new question (no pin yet) starts with Drop pin again.
+  useEffect(() => {
+    if (!guess) setAtDrop(false);
+  }, [guess]);
 
   const onSurfaceClick = (coords: { lat: number; lng: number }): void => {
     if (flyingRef.current) {
       skipFlight();
       return;
     }
-    if (!crosshair) pick(coords);
+    if (!crosshair) pick(coords, 'pointer');
   };
 
   // --- Reveal: fly to the answer, draw the arc, burst a ring --------------------------------------
@@ -436,11 +451,26 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
       </div>
 
       <div className="globe-controls">
-        {crosshair && (!reveal || browse) ? (
-          <button type="button" className="button secondary" onClick={dropAtCentre}>
-            {/* Short on phones (it wrapped to three lines); the full name stays for screen readers. */}
-            {browse ? 'Choose the place' : 'Drop pin'}
-            <span className="phone-sr-only"> at the centre</span>
+        {crosshair ? (
+          // Drop pin, then the same button sends it: there is no separate Submit for a map question (WM,
+          // 7 Dec 2026). One button, so focus stays on it; turning the globe makes it Drop pin again.
+          <button
+            type="button"
+            className={`button ${!browse && guess && atDrop ? 'primary' : 'secondary'} drop-pin`}
+            // Kept in place (hidden) once the answer is in, so the row below the globe doesn't close up.
+            style={reveal && !browse ? { visibility: 'hidden' } : undefined}
+            onClick={() => (!browse && guess && atDrop ? onSubmitRequest?.() : dropAtCentre())}
+          >
+            {browse ? (
+              'Choose the place'
+            ) : guess && atDrop ? (
+              'Submit'
+            ) : (
+              <>
+                {/* Short on phones (it wrapped to three lines); the full name stays for screen readers. */}
+                Drop pin<span className="phone-sr-only"> at the centre</span>
+              </>
+            )}
           </button>
         ) : null}
         <button type="button" className="text-button" onClick={() => setCrosshair((value) => !value)} aria-pressed={crosshair}>
