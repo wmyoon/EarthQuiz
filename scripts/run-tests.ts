@@ -515,6 +515,19 @@ const tests: TestCase[] = [
     },
   },
   {
+    name: 'Globe set draws Antarctica as land (not quizzed, not on the flat map)',
+    run: () => {
+      const globe = decodeGlobe(globeFile('world'));
+      const ata = globe.contextLand.find((c) => c.name === 'Antarctica');
+      assert(ata, 'Antarctica is in the globe set');
+      const pts = (ata!.geometry.coordinates as number[][][][]).flat(2);
+      assert(Math.min(...pts.map((p) => p[1])) <= -89.9, 'it reaches the South Pole');
+      assert(Math.max(...pts.map((p) => p[1])) >= -64, 'and the Antarctic Peninsula');
+      assert(!realWorld.units.some((u) => u.id === 'ATA'), 'not a quiz place');
+      assert(!(realWorld.contextLand ?? []).some((c) => c.name === 'Antarctica'), 'not on the flat map (it would stretch its bounds)');
+    },
+  },
+  {
     name: 'Globe set keeps shared borders identical (France and Spain share the same vertices)',
     run: () => {
       const globe = decodeGlobe(globeFile('world'));
@@ -1614,6 +1627,24 @@ const tests: TestCase[] = [
       assertEqual(others.length, 0, 'no other place is in two regions');
       const chn = realChina.units[0];
       assertEqual(regionsOf(chn, 'china').length, 1, 'China divisions: one group each');
+    },
+  },
+  {
+    name: 'Every stylesheet has balanced braces (a lost } silently drops the rules after it)',
+    run: () => {
+      const dir = new URL('../src/', import.meta.url);
+      const files = fs.readdirSync(dir, { recursive: true }).map(String).filter((f) => f.endsWith('.css') && !/ \d\.css$/.test(f));
+      assert(files.length >= 4, `found ${files.length} stylesheets`);
+      for (const file of files) {
+        const css = fs.readFileSync(new URL(file, dir), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+        let depth = 0;
+        for (const ch of css) {
+          if (ch === '{') depth += 1;
+          if (ch === '}') depth -= 1;
+          assert(depth >= 0, `${file}: a } with no {`);
+        }
+        assertEqual(depth, 0, `${file}: unclosed {`);
+      }
     },
   },
   {

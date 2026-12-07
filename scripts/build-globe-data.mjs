@@ -227,6 +227,25 @@ const readBundle = (base) => {
 
 const round = (n, p = 1e4) => Math.round(n * p) / p;
 
+// Land drawn on the globe only (not in the registry, so not on the flat map or in the border graph):
+// Antarctica (WM, 7 Dec 2026). The flat map leaves it out because it would stretch the map's bounds.
+// Only its islands over 10,000 km² are kept (Alexander, Berkner, Thurston...): the globe's size budget.
+const GLOBE_ONLY_LAND = { world: [{ name: 'Antarctica', file: 'scripts/data/antarctica-ne10m.geojson', minKm2: 10_000 }], china: [] };
+const sphericalRingKm2 = (ring) => {
+  let a = 0;
+  for (let i = 0; i < ring.length - 1; i += 1) {
+    const [x1, y1] = ring[i];
+    const [x2, y2] = ring[i + 1];
+    a += rad(x2 - x1) * (2 + Math.sin(rad(y1)) + Math.sin(rad(y2)));
+  }
+  return Math.abs((a * 6371 * 6371) / 2);
+};
+const globeOnlyLand = (scope) =>
+  GLOBE_ONLY_LAND[scope].map(({ name, file, minKm2 }) => {
+    const geometry = JSON.parse(fs.readFileSync(path.join(path.dirname(DATA_DIRECTORY), '..', file), 'utf8')).features[0].geometry;
+    return { name, geometry: { type: 'MultiPolygon', coordinates: geometry.coordinates.filter((p) => sphericalRingKm2(p[0]) >= minKm2) } };
+  });
+
 const build = (scope) => {
   const isWorld = scope === 'world';
   const { bundle, file } = readBundle(isWorld ? 'country-registry' : 'prc-province-registry');
@@ -237,13 +256,14 @@ const build = (scope) => {
   const idOf = (u) => (isWorld ? u.iso3 : u.divisionId);
   const units = bundle[listKey];
   const context = Array.isArray(bundle.contextLand) ? bundle.contextLand : [];
+  const globeContext = [...context, ...globeOnlyLand(scope)];
   // From the source data, not the clock: rebuilding unchanged data gives byte-identical files.
   const generatedAt = minBundle.generatedAt ?? bundle.generatedAt ?? 'unknown';
 
   // 1. Globe set.
   const opts = isWorld ? WORLD_GLOBE_OPTS : CHINA_GLOBE_OPTS;
   const quant = opts.precision;
-  const simplified = simplifyWithRefinement(units, context, opts, (line) => console.log(`  ${scope}${line}`), { widen: true, maxPasses: 20 });
+  const simplified = simplifyWithRefinement(units, globeContext, opts, (line) => console.log(`  ${scope}${line}`), { widen: true, maxPasses: 20 });
   if (simplified.remaining) throw new Error(`${scope}: ${simplified.remaining} self-intersections remain in the globe set`);
   const topo = buildTopology(simplified.result, quant);
   const globe = {
@@ -254,7 +274,7 @@ const build = (scope) => {
     quantization: quant,
     arcs: topo.arcs,
     units: units.map((u, i) => ({ id: idOf(u), polygons: topo.shapes[i] })),
-    contextLand: context.map((c, i) => ({ name: c.name, polygons: topo.shapes[units.length + i] })),
+    contextLand: globeContext.map((c, i) => ({ name: c.name, polygons: topo.shapes[units.length + i] })),
   };
 
   // Audit the decoded globe set: closed rings, no self-intersections, shared borders identical.
