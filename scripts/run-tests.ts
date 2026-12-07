@@ -33,6 +33,7 @@ import { orthographic, orthographicInvert } from '../src/lib/projection.ts';
 import { buildCharacterRound, characterScore } from '../src/engine/characters.ts';
 import { CHINA_ABBREVIATIONS } from '../src/data/china-abbreviations.ts';
 import { filterOptions } from '../src/ui/NamePicker.tsx';
+import { inRegion, pinpointPool, regionOptions, regionsOf } from '../src/engine/pinpoint.ts';
 import { CUES } from '../src/ui/sound.ts';
 import { loadSettings, saveSettings } from '../src/store/progress.ts';
 import { formatTime, sprintFrame, sprintOrder, sprintPool, sprintRegions, sprintTime } from '../src/engine/sprint.ts';
@@ -1595,6 +1596,24 @@ const tests: TestCase[] = [
       assert(ledger.best - ledger.balance <= 50, 'deficit is capped');
       const after = settleSpotLedger({ balance: ledger.best - 50, best: ledger.best }, 10, 0);
       assertEqual(after.xpPoints, 0, 'a good round pays back the deficit first');
+    },
+  },
+  {
+    name: 'World regions: Russia is in both Europe and Asia; everything else in one',
+    run: () => {
+      const rus = realWorld.units.find((u) => u.id === 'RUS')!;
+      assertEqual(regionsOf(rus, 'world').join(), 'europe,asia', 'Russia');
+      assert(inRegion(rus, 'world', 'asia') && inRegion(rus, 'world', 'europe'), 'in both');
+      assert(pinpointPool('world', realWorld.units, 'easy', 'asia').some((u) => u.id === 'RUS'), 'Pinpoint Asia includes Russia');
+      assert(pinpointPool('world', realWorld.units, 'easy', 'europe').some((u) => u.id === 'RUS'), 'Pinpoint Europe still includes Russia');
+      const options = regionOptions('world', realWorld.units, 'hard');
+      const total = options.find((o) => o.id === 'all')!.count;
+      const sum = options.filter((o) => o.id !== 'all').reduce((s, o) => s + o.count, 0);
+      assertEqual(sum, total + 1, 'region counts add up to the whole world plus Russia counted twice');
+      const others = realWorld.units.filter((u) => u.id !== 'RUS' && regionsOf(u, 'world').length !== 1);
+      assertEqual(others.length, 0, 'no other place is in two regions');
+      const chn = realChina.units[0];
+      assertEqual(regionsOf(chn, 'china').length, 1, 'China divisions: one group each');
     },
   },
   {

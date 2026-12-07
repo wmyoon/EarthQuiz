@@ -17,6 +17,7 @@ import { loadRegistry } from '../lib/registry';
 import { equalsAlias, formatNumber, normalizeGuess, shortChineseName, shortEnglishName } from '../lib/strings';
 import { LocationSurface } from '../surfaces/LocationSurface';
 import { GeoRegistryBundle, GeoScope, GeoUnitRecord } from '../types';
+import { regionLabel, regionsOf } from '../engine/pinpoint';
 
 type LearnProps = { scope: GeoScope; place?: string; onNavigate: (route: Route) => void };
 
@@ -228,7 +229,11 @@ export const Learn = ({ scope, place, onNavigate }: LearnProps) => {
                       </div>
                       <div>
                         <dt>Region</dt>
-                        <dd>{scope === 'china' ? `${selected.regionHint} region` : selected.regionHint}</dd>
+                        <dd>
+                          {scope === 'china'
+                            ? `${selected.regionHint} region`
+                            : [selected.regionHint, ...regionsOf(selected, 'world').slice(1).map((id) => regionLabel(id, 'world'))].join(' and ')}
+                        </dd>
                       </div>
                     </dl>
                   </section>
