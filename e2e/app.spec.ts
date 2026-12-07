@@ -1112,7 +1112,7 @@ test.describe('phase 3c: play', () => {
     const chips = page.getByRole('group', { name: 'Region', exact: true });
     await chips.getByRole('button', { name: 'Europe', exact: true }).click();
     await expect(chips.getByRole('button', { name: 'Europe', exact: true })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('status').filter({ hasText: 'Europe: Pinpoint and Spot it play this region.' })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'Europe: Pinpoint and Name It play this region.' })).toBeVisible();
     await page.getByRole('button', { name: /^Pinpoint\s*Find places in Europe/ }).click();
     await expect(page).toHaveURL(/#\/pinpoint\/world\/easy\/europe$/);
     await page.goBack();
@@ -1280,11 +1280,11 @@ test.describe('phase 3f: Bigger or Smaller E3', () => {
 
 const SPOT_SHOTS = 'docs/screenshots/phase3g';
 
-test.describe('phase 3g: Spot it', () => {
+test.describe('phase 3g: Name It', () => {
   test('from Play: a highlighted place, four names, keys 1–4; no name on the map; summary without stamps', async ({ page }, info) => {
     test.setTimeout(120_000);
     await page.goto('/');
-    await page.getByRole('button', { name: /^Spot it/ }).click();
+    await page.getByRole('button', { name: /^Name It/ }).click();
     await expect(page).toHaveURL(/#\/choice\/world\/all$/);
     for (let i = 0; i < 10; i += 1) {
       await expect(page.locator('.choice-option')).toHaveCount(4);
@@ -1297,7 +1297,7 @@ test.describe('phase 3g: Spot it', () => {
         expect(description.includes(name), `map description names ${name}`).toBe(false);
       }
       if (i === 0) {
-        await expectNoAxeViolations(page, 'spot it question');
+        await expectNoAxeViolations(page, 'name it question');
         await page.screenshot({ path: `${SPOT_SHOTS}/${info.project.name}-spot-question.png`, fullPage: true });
       }
       await page.waitForTimeout(400);
@@ -1309,13 +1309,13 @@ test.describe('phase 3g: Spot it', () => {
     }
     await expect(page.getByRole('heading', { name: /\/ 50,000/ })).toBeVisible();
     await expect(page.locator('.passport-new')).toHaveCount(0);
-    await expectSummaryFits(page, 'spot it summary');
-    await expectNoAxeViolations(page, 'spot it summary');
+    await expectSummaryFits(page, 'name it summary');
+    await expectNoAxeViolations(page, 'name it summary');
     await page.screenshot({ path: `${SPOT_SHOTS}/${info.project.name}-spot-summary.png`, fullPage: true });
   });
 });
 
-test.describe('Spot it countdown', () => {
+test.describe('Name It countdown', () => {
   test('20 seconds a question: the bar runs down, running out is a miss, and nothing moves', async ({ page }) => {
     await page.clock.install();
     await page.goto('/#/choice/world/all/play');
@@ -1349,7 +1349,7 @@ test.describe('Spot it countdown', () => {
 });
 
 test.describe('gate 3 fixes', () => {
-  test('R1-5: at 375×667 Spot it and Silhouette fit without scrolling; the Characters map stays put after a miss', async ({ page }, info) => {
+  test('R1-5: at 375×667 Name It and Silhouette fit without scrolling; the Characters map stays put after a miss', async ({ page }, info) => {
     test.skip(info.project.name !== 'phone', 'phone layout');
     test.setTimeout(120_000);
     await page.setViewportSize({ width: 375, height: 667 });
@@ -1373,7 +1373,7 @@ test.describe('gate 3 fixes', () => {
     expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(1);
   });
 
-  test('R5-1, R5-2: the Spot it map is as wide as the names (2.2:1 at most); a pick changes no button size', async ({ page }) => {
+  test('R5-1, R5-2: the Name It map is as wide as the names (2.2:1 at most); a pick changes no button size', async ({ page }) => {
     await page.goto('/#/choice/china/all/play');
     await expect(page.locator('.choice-option')).toHaveCount(4);
     const width = async (selector: string): Promise<number> => (await page.locator(selector).boundingBox())!.width;
@@ -1390,7 +1390,7 @@ test.describe('gate 3 fixes', () => {
     expect(await heights()).toEqual(before);
   });
 
-  test('R3-1: a Spot it pick counts the moment it is made, so leaving the round can’t undo it', async ({ page }) => {
+  test('R3-1: a Name It pick counts the moment it is made, so leaving the round can’t undo it', async ({ page }) => {
     await page.goto('/#/choice/world/all/play');
     await expect(page.locator('.choice-option')).toHaveCount(4);
     await page.waitForTimeout(450);
@@ -1404,7 +1404,7 @@ test.describe('gate 3 fixes', () => {
     expect(after.world?.balance).toBe(ledger.world?.balance);
   });
 
-  test('R1-2, R4-1: a Spot it region round says its region; the map text names none', async ({ page }) => {
+  test('R1-2, R4-1: a Name It region round says its region; the map text names none', async ({ page }) => {
     await page.goto('/#/choice/world/europe');
     await expect(page.getByText(/10 questions/)).toBeVisible();
     await expect(page.locator('.quiz-card .eyebrow').first()).toHaveText(/Europe/);

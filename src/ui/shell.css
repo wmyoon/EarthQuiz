@@ -479,7 +479,7 @@ th[aria-sort='descending'] .sort-mark {
 .site-bar-row {
   flex-wrap: nowrap;
 }
-/* Game intros in their own screens (Silhouette, Bigger, Characters, Spot it): same compact card. */
+/* Game intros in their own screens (Silhouette, Bigger, Characters, Name It): same compact card. */
 main:not(.in-round) > .quiz-card {
   gap: var(--space-2);
 }

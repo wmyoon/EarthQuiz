@@ -1,4 +1,4 @@
-// Spot it (Phase 3g, WM #10): a map highlights one place; pick its name from four. 10 questions (World)
+// Name It (Phase 3g, WM #10): a map highlights one place; pick its name from four. 10 questions (World)
 // or 8 (China), 5,000 for the right name, 0 otherwise.
 //
 // Fairness by construction (PHASE3-PLAN decision 11, simulated in the unit tests): nothing visible
@@ -103,7 +103,7 @@ const chinaRound = (pool: GeoUnitRecord[], rng: () => number, region: string, si
 };
 
 /**
- * Spot it XP (Gate 3, R1-6 then R2-3). A pick from four is right a quarter of the time by luck, so each
+ * Name It XP (Gate 3, R1-6 then R2-3). A pick from four is right a quarter of the time by luck, so each
  * answer moves a running balance: +1 right, -1/2 wrong (a little below zero on average when guessing, so
  * guessing drifts down). XP is paid only when the balance passes its best so far, so luck that is later
  * given back pays nothing, however short the rounds. The balance never sinks more than LEDGER_DEPTH below

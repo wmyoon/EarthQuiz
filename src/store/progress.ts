@@ -429,7 +429,7 @@ export const recordScoredRound = (
   scope: GeoScope,
   questions: Array<{ dimension: QuizDimension; unit: { id: string } }>,
   results: QuestionResult[],
-  /** Points that count for XP, when not the round's score (Spot it: right answers above chance). */
+  /** Points that count for XP, when not the round's score (Name It: right answers above chance). */
   xpPoints?: number,
   /** The round, for the history. */
   log?: HistoryLog,
@@ -577,7 +577,7 @@ export const saveSettings = (settings: Settings): void => {
 };
 
 export const clearProgress = (scope: GeoScope): void => {
-  // The Spot it balance is kept: XP isn't reset, so forgiving a guessing deficit would pay for guessing
+  // The Name It balance is kept: XP isn't reset, so forgiving a guessing deficit would pay for guessing
   // (Gate 3, R4-3).
   saveProgress(scope, createEmptyProgress());
   try {

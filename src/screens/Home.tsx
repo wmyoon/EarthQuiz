@@ -1,7 +1,7 @@
 // Play (#/ and #/china), Phase 3c. One phone screen, no scrolling to reach anything (WM #1, #3):
 //   the globe, which picks a region (WM #2) · Today's Daily (WM #7) · a grid of mode tiles.
 // The globe is a shortcut: the region buttons under it do the same, for keyboards and screen readers.
-// A chosen region narrows the modes that can be narrowed (Pinpoint, Spot it); the rest play the whole scope.
+// A chosen region narrows the modes that can be narrowed (Pinpoint, Name It); the rest play the whole scope.
 // Loads only the light files (globe shapes, facts); the detailed map loads when a round starts.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Route, routeHash } from '../app/router';
@@ -217,7 +217,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired }: HomeP
     },
     {
       id: 'choice',
-      title: 'Spot it',
+      title: 'Name It',
       detail: chosen && scope === 'world' ? `Pick from four in ${chosen.label}` : 'Which place is it? Pick from four',
       go: () => onNavigate({ name: 'choice', scope, region: pinpointRegion, start: 'new' }),
     },
@@ -258,7 +258,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired }: HomeP
         <p className="hero-caption" role="status">
           {pickNote ||
             (chosen ? (
-              `${chosen.label}: ${scope === 'world' ? 'Pinpoint and Spot it play' : 'Pinpoint plays'} this region.`
+              `${chosen.label}: ${scope === 'world' ? 'Pinpoint and Name It play' : 'Pinpoint plays'} this region.`
             ) : ring ? (
               <>
                 <span aria-hidden="true">◎</span> Yesterday’s map answer: {ring.label}

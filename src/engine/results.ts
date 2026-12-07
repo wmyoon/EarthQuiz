@@ -12,7 +12,7 @@ export const MODE_LABEL: Record<PlayMode, string> = {
   silhouette: 'Silhouette',
   bigger: 'Bigger or Smaller',
   characters: 'Characters',
-  choice: 'Spot it',
+  choice: 'Name It',
 };
 
 const DAY_MS = 86_400_000;

@@ -1,4 +1,4 @@
-// Spot it's 20-second countdown (WM, 7 Dec 2026): a bar that empties and runs from cool to hot, with the
+// Name It's 20-second countdown (WM, 7 Dec 2026): a bar that empties and runs from cool to hot, with the
 // seconds beside it. Its own component, ticking on animation frames, so the map never re-renders for it.
 // It always takes the same room, running or stopped, so nothing on the page moves.
 import { useEffect, useRef, useState } from 'react';
