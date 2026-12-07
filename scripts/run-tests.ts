@@ -495,6 +495,19 @@ const tests: TestCase[] = [
     },
   },
   {
+    name: 'Globe set draws Antarctica as land (not quizzed, not on the flat map)',
+    run: () => {
+      const globe = decodeGlobe(globeFile('world'));
+      const ata = globe.contextLand.find((c) => c.name === 'Antarctica');
+      assert(ata, 'Antarctica is in the globe set');
+      const pts = (ata!.geometry.coordinates as number[][][][]).flat(2);
+      assert(Math.min(...pts.map((p) => p[1])) <= -89.9, 'it reaches the South Pole');
+      assert(Math.max(...pts.map((p) => p[1])) >= -64, 'and the Antarctic Peninsula');
+      assert(!realWorld.units.some((u) => u.id === 'ATA'), 'not a quiz place');
+      assert(!(realWorld.contextLand ?? []).some((c) => c.name === 'Antarctica'), 'not on the flat map (it would stretch its bounds)');
+    },
+  },
+  {
     name: 'Globe set keeps shared borders identical (France and Spain share the same vertices)',
     run: () => {
       const globe = decodeGlobe(globeFile('world'));
