@@ -958,10 +958,20 @@ const tests: TestCase[] = [
     },
   },
   {
-    name: 'Silhouette: bearings and compass words, proximity, alias matching, 5,000 − 800 per extra guess',
+    name: 'Silhouette: map directions and compass words, proximity, alias matching, 5,000 − 800 per extra guess',
     run: () => {
       assert(Math.abs(bearingDeg({ lat: 0, lng: 0 }, { lat: 10, lng: 0 }) - 0) < 1e-6, 'north');
       assert(Math.abs(bearingDeg({ lat: 0, lng: 0 }, { lat: 0, lng: 10 }) - 90) < 1e-6, 'east');
+      // Far places read as on a map, the shorter way round (WM, 7 Dec 2026), not the great circle's start heading.
+      const way = (from: string, to: string): string => {
+        const unit = (id: string) => realWorld.units.find((u) => u.id === id)!;
+        return evaluateSilhouetteGuess('world', unit(to), unit(from)).direction;
+      };
+      assertEqual(way('GBR', 'NZL'), 'south-east', 'UK -> New Zealand (great circle said north)');
+      assertEqual(way('GBR', 'JPN'), 'east', 'UK -> Japan (great circle said north-east)');
+      assertEqual(way('USA', 'CHN'), 'west', 'USA -> China, across the Pacific (great circle said north)');
+      assertEqual(way('JPN', 'USA'), 'east', 'Japan -> USA, across the Pacific');
+      assertEqual(way('NZL', 'FJI'), 'north', 'New Zealand -> Fiji, across 180°');
       const fra = realWorld.units.find((u) => u.id === 'FRA')!;
       const deu = realWorld.units.find((u) => u.id === 'DEU')!;
       const aus = realWorld.units.find((u) => u.id === 'AUS')!;
