@@ -617,6 +617,7 @@ test.describe('results', () => {
 
 test.describe('passport', () => {
   test('Home links to the Passport; stamps and a medal are listed in text', async ({ page }, info) => {
+    test.setTimeout(180_000); // the World Passport's 3D globe renders in software in headless Chromium: slow
     await page.addInitScript(() => {
       if (sessionStorage.getItem('seeded')) return;
       sessionStorage.setItem('seeded', '1');
@@ -640,18 +641,35 @@ test.describe('passport', () => {
     await expect(page).toHaveURL(/#\/passport\/world$/);
     await expect(page.getByRole('heading', { name: 'World Passport' })).toBeAttached();
     await expect(page.locator('.passport-head .meta')).toContainText('1 of');
-    const europe = page.locator('.passport-regions li').filter({ has: page.getByRole('heading', { name: 'Europe' }) });
+    // Every region is a row: stamps as "1/46", the last 10 answers as a medal and a share of full marks
+    // (WM, 7 Dec 2026), and the whole row is read out as one sentence.
+    const europe = page.getByRole('button', { name: /^Europe:/ });
+    await expect(europe).toHaveAccessibleName(/^Europe:\s*1 of \d+ stamped\.\s*Gold medal: last 10 answers average 96%\.$/);
     await expect(europe).toContainText('Gold');
-    await expect(europe).toContainText('France');
-    await expect(europe).not.toContainText('Germany');
+    await expect(europe).toContainText('96%');
+    await expect(page.getByRole('button', { name: /^Africa:/ })).toContainText('None yet');
+    await expect(page.locator('.medal-key')).toContainText('Gold 90%+');
+    await expect(page.locator('.medal-key')).toContainText('Bronze 60%+');
     await expectNoAxeViolations(page, 'passport world');
     await page.waitForTimeout(800); // let the globe draw
     await page.screenshot({ path: `${PASSPORT_SHOTS}/${info.project.name}-passport-world.png`, fullPage: true });
+    // A row opens the region: its stamps, its medal and what the next needs, and a way to play it. By
+    // keyboard (a click here waits on the software-drawn globe to scroll the row into view).
+    await europe.focus();
+    await page.keyboard.press('Enter');
+    const sheet = page.getByRole('dialog', { name: 'Europe' });
+    await expect(sheet).toContainText('France');
+    await expect(sheet).not.toContainText('Germany');
+    await expect(sheet).toContainText('Gold medal: your last 10 answers here average 96% of full marks');
+    await expectNoAxeViolations(page, 'passport region sheet');
+    await sheet.getByRole('button', { name: 'Play Pinpoint: Europe' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/#\/pinpoint\/world\/easy\/europe$/);
     await page.goto('/#/passport/china');
     await expect(page.getByRole('heading', { name: 'China Passport' })).toBeAttached();
     await expect(page.locator('.passport-head .meta')).toContainText('0 of 34 stamped');
-    await page.getByRole('button', { name: 'How stamps work' }).click();
-    await expect(page.getByRole('dialog', { name: 'How stamps and medals work' })).toContainText('two different question types');
+    await page.getByRole('button', { name: 'How it works' }).click();
+    await expect(page.getByRole('dialog', { name: 'Stamps and medals' })).toContainText('two kinds of question on two different days');
     await page.getByRole('button', { name: 'Close' }).click();
     await expect(page.getByRole('dialog')).toBeHidden();
     await expectNoAxeViolations(page, 'passport china');

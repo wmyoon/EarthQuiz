@@ -25,7 +25,7 @@ import { applyRoundToCards, buildReviewQuestions, dueItems, reviewCard, unitSrsW
 import { loadCards, recordCards, recordReviewSession } from '../src/store/progress.ts';
 import { bearingDeg, evaluateSilhouetteGuess, findPlace, MAX_NEIGHBOUR_CLUES, neighbourOrder, revealedNeighbours, silhouetteScore } from '../src/engine/silhouette.ts';
 import { askFor, biggerPool, Carry, firstPair, MAX_STAY, MIN_RATIO, metricValue, nextInChain, nextPair, Pair, winner } from '../src/engine/bigger.ts';
-import { applyRoundToPassport, earnsStamp, medalFor, regionStandings, sanitizePassport, stampedIds } from '../src/engine/passport.ts';
+import { applyRoundToPassport, earnsStamp, MEDAL_PERCENT, medalFor, nextMedal, percentOfFull, regionStandings, sanitizePassport, stampedIds } from '../src/engine/passport.ts';
 import { duePlaceCount } from '../src/engine/srs.ts';
 import { parseHash, routeHash } from '../src/app/router.ts';
 import { landShare, MAX_HALF_SPAN, MIN_LAND_SHARE, spotHalfSpan } from '../src/lib/spotFrame.ts';
@@ -1087,6 +1087,17 @@ const tests: TestCase[] = [
       assertEqual(medalFor(3800, 10), 'silver', 'silver');
       assertEqual(medalFor(3000, 10), 'bronze', 'bronze');
       assertEqual(medalFor(2999, 10), null, 'none');
+      // Shown as a share of full marks (WM, 7 Dec 2026: "What does gold refer to?"), never rounded up past a threshold.
+      assertEqual(percentOfFull(5000), 100, 'full marks');
+      assertEqual(percentOfFull(4499), 89, '4,499 is 89%, not 90%');
+      assertEqual(JSON.stringify(MEDAL_PERCENT), JSON.stringify({ gold: 90, silver: 75, bronze: 60 }), 'thresholds as percent');
+      for (const avg of [2999, 3000, 3749, 3750, 4499, 4500]) {
+        assertEqual(medalFor(avg, 10) === null ? 0 : MEDAL_PERCENT[medalFor(avg, 10)!], [0, 60, 75, 90].filter((t) => percentOfFull(avg) >= t).pop(), `percent and medal agree at ${avg}`);
+      }
+      assertEqual(nextMedal(null), 'bronze', 'next after none');
+      assertEqual(nextMedal('bronze'), 'silver', 'next after bronze');
+      assertEqual(nextMedal('silver'), 'gold', 'next after silver');
+      assertEqual(nextMedal('gold'), null, 'nothing after gold');
       let m = {};
       for (let i = 0; i < 12; i += 1) {
         m = applyRoundToPassport(m, 'world', [{ dimension: 'location', unit: { id: i % 2 ? 'FRA' : 'DEU' } }], [strong('location', i < 2 ? 0 : 4800)], new Date(d1.getTime() + i * 60_000)).passport;
