@@ -54,6 +54,7 @@ import { newRunId, publishRun, readSharedRun, runGone } from './store/sharedRun'
 import { Route } from './app/router';
 import { LevelProgress } from './ui/LevelProgress';
 import { SheetButton } from './ui/Sheet';
+import { NamePicker, PickerOption } from './ui/NamePicker';
 import type { LevelInfo } from './engine/levels';
 
 type RoundSummary = {
@@ -232,6 +233,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const [summary, setSummary] = useState<RoundSummary | null>(null);
 
   const answerInputRef = useRef<HTMLInputElement | null>(null);
+  const pickerButtonRef = useRef<HTMLButtonElement | null>(null);
   // Time of the last submit: a double click / double tap / held Enter must not skip the feedback.
   const submittedAtRef = useRef(0);
   // Time the current question appeared: the second tap of a fast double tap on "Next"
@@ -477,8 +479,9 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     if (card && card.getBoundingClientRect().top < 0) {
       card.scrollIntoView({ block: 'start', behavior: scrollBehavior() });
     }
-    if (answerInputRef.current) {
-      answerInputRef.current.focus({ preventScroll: true });
+    const field = answerInputRef.current ?? pickerButtonRef.current;
+    if (field) {
+      field.focus({ preventScroll: true });
     } else {
       // Map / multiple-choice: move focus off the stale button onto the question itself
       // (the option group, not an option, so Enter submits rather than re-picking option 1).
@@ -601,6 +604,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
 
     if (currentDimension === 'outline') {
       next = evaluateOutlineTextQuestion(activeUnit, textGuess, hint, activeRegistry.units);
+      emptyMessage = 'Choose a place first.';
     } else if (currentDimension === 'location') {
       next = evaluateLocationQuestion(activeUnit, locationGuess, hint, {
         scope: selectedScope,
@@ -999,6 +1003,14 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
 
   const chineseNameDisplay =
     currentDimension === 'chineseName' && activeUnit?.nameLocal ? shortChineseName(activeUnit.nameLocal) : '';
+  // Outline answers are picked from a list in a sheet (no keyboard over the round on an iPhone).
+  const pickerOptions = useMemo<PickerOption[]>(
+    () =>
+      [...(activeRegistry?.units ?? [])]
+        .map((u) => ({ label: u.name, keys: [shortEnglishName(u.name), ...(u.nameLocal ? [u.nameLocal] : []), ...u.aliases] }))
+        .sort((a, b) => a.label.localeCompare(b.label)),
+    [activeRegistry],
+  );
   const usesTextInput =
     currentDimension === 'outline' || currentDimension === 'capital' || currentDimension === 'population' || currentDimension === 'area';
   const showTargetOutline = currentDimension === 'capital' || currentDimension === 'population' || currentDimension === 'area';
@@ -1313,7 +1325,22 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
               ) : null}
 
               <form ref={formRef} className="answer-form" onSubmit={submitAnswer} noValidate>
-                {usesTextInput ? (
+                {currentDimension === 'outline' ? (
+                  <NamePicker
+                    fieldLabel={answerFieldLabel(currentDimension, selectedScope)}
+                    title={selectedScope === 'world' ? 'Which country or territory?' : 'Which division?'}
+                    options={pickerOptions}
+                    value={textGuess}
+                    disabled={Boolean(submittedResult)}
+                    buttonRef={pickerButtonRef}
+                    describedBy={inputError ? 'answer-error' : undefined}
+                    invalid={Boolean(inputError)}
+                    onPick={(name) => {
+                      setTextGuess(name);
+                      setInputError('');
+                    }}
+                  />
+                ) : usesTextInput ? (
                   <label className="field">
                     <span>{answerFieldLabel(currentDimension, selectedScope)}</span>
                     <input
@@ -1326,7 +1353,6 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                       spellCheck={false}
                       enterKeyHint="go"
                       value={textGuess}
-                      list={currentDimension === 'outline' ? 'unit-name-list' : undefined}
                       placeholder={answerPlaceholder(currentDimension)}
                       onChange={(event) => {
                         setTextGuess(event.target.value);
@@ -1394,14 +1420,6 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                       })}
                     </div>
                   </fieldset>
-                ) : null}
-
-                {currentDimension === 'outline' ? (
-                  <datalist id="unit-name-list">
-                    {activeRegistry.units.map((unit) => (
-                      <option key={unit.id} value={unit.name} />
-                    ))}
-                  </datalist>
                 ) : null}
 
                 {inputError ? (

@@ -37,14 +37,16 @@ test('phase 3 screens', async ({ page }, info) => {
   await shot(page, p, '3d-classic-question');
 
   await page.goto('/#/silhouette/world/play');
-  const input = page.getByLabel('Your guess');
-  await expect(input).toBeVisible();
+  const field = page.locator('.name-picker-field');
+  await expect(field).toBeVisible();
   for (const guess of ['Iceland', 'Chile']) {
-    if (!(await input.count())) break;
-    await input.fill(guess);
-    await input.press('Enter');
+    if (!(await page.locator('.guess-form').count())) break;
+    await page.waitForTimeout(400);
+    await field.click();
+    await page.getByRole('searchbox', { name: 'Search places' }).fill(guess);
+    await page.getByRole('dialog').locator('.name-picker-option').filter({ hasText: new RegExp(`^${guess}`) }).first().click();
+    await page.keyboard.press('Enter');
   }
-  await input.blur().catch(() => undefined);
   await shot(page, p, '3e-silhouette-clues');
 
   await page.goto('/#/learn/world');

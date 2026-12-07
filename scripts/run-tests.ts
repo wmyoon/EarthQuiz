@@ -32,6 +32,7 @@ import { buildChoiceRound, CHOICE_SIZE, settleSpotLedger, SpotLedger } from '../
 import { orthographic, orthographicInvert } from '../src/lib/projection.ts';
 import { buildCharacterRound, characterScore } from '../src/engine/characters.ts';
 import { CHINA_ABBREVIATIONS } from '../src/data/china-abbreviations.ts';
+import { filterOptions } from '../src/ui/NamePicker.tsx';
 import { formatTime, sprintFrame, sprintOrder, sprintPool, sprintRegions, sprintTime } from '../src/engine/sprint.ts';
 
 /** In-memory localStorage, so the real store code runs under Node. */
@@ -1576,6 +1577,23 @@ const tests: TestCase[] = [
       assert(ledger.best - ledger.balance <= 50, 'deficit is capped');
       const after = settleSpotLedger({ balance: ledger.best - 50, best: ledger.best }, 10, 0);
       assertEqual(after.xpPoints, 0, 'a good round pays back the deficit first');
+    },
+  },
+  {
+    name: 'Place picker search: word starts first, then anywhere; aliases and accents count',
+    run: () => {
+      const options = [
+        { label: 'Bhutan', keys: [] },
+        { label: 'Côte d’Ivoire', keys: ['Ivory Coast'] },
+        { label: 'Tanzania', keys: [] },
+        { label: 'United Kingdom', keys: ['UK', 'Britain'] },
+      ];
+      assertEqual(filterOptions(options, '').length, 4, 'empty search lists all');
+      assertEqual(filterOptions(options, 'tan').map((o) => o.label).join(), 'Tanzania,Bhutan', 'start of a word first');
+      assertEqual(filterOptions(options, 'ivory')[0]?.label, 'Côte d’Ivoire', 'alias');
+      assertEqual(filterOptions(options, 'cote')[0]?.label, 'Côte d’Ivoire', 'accents folded');
+      assertEqual(filterOptions(options, 'brit')[0]?.label, 'United Kingdom', 'alias word');
+      assertEqual(filterOptions(options, 'atlantis').length, 0, 'no match');
     },
   },
 ];
