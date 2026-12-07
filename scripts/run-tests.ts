@@ -355,8 +355,24 @@ const tests: TestCase[] = [
     name: 'Outline previews keep nearby islands and drop distant overseas territory',
     run: () => {
       const box = (x: number, y: number, s: number) => [[[x, y], [x + s, y], [x + s, y + s], [x, y + s], [x, y]]];
-      const g = { type: 'MultiPolygon' as const, coordinates: [box(0, 50, 5), box(5.2, 50, 1), box(60, 0, 2)] };
+      // The far territory is 15% of the main part, as French Guiana is of France.
+      const g = { type: 'MultiPolygon' as const, coordinates: [box(0, 50, 5), box(5.2, 50, 1), box(60, 0, 1.5)] };
       assertEqual(outlinePolygons(g).length, 2, 'main + near island, not the far territory');
+    },
+  },
+  {
+    name: 'Outline previews keep a big part far away: Malaysia shows the peninsula and Borneo',
+    run: () => {
+      const world = readData('country-registry.min.json');
+      const parts = (iso3: string) => {
+        const u = world.countries.find((c: { iso3: string }) => c.iso3 === iso3);
+        return outlinePolygons(u.geometry).map((p: number[][][]) => p[0][0]);
+      };
+      const mys = parts('MYS');
+      assert(mys.some(([lng]) => lng < 105), 'the peninsula (west of 105°E) is in the outline');
+      assert(mys.some(([lng]) => lng > 109), 'Borneo (east of 109°E) is in the outline');
+      assert(parts('FRA').every(([lng]) => lng > -20), 'France still drops French Guiana');
+      assertEqual(parts('SYC').length < world.countries.find((c: { iso3: string }) => c.iso3 === 'SYC').geometry.coordinates.length, true, 'remote atolls stay out');
     },
   },
   {
