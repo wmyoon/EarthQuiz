@@ -913,6 +913,15 @@ main:not(.in-round) > .quiz-card > p {
 .round-summary .quiz-card > .actions-row .button.secondary:last-child:nth-child(even) {
   grid-column: 1 / -1;
 }
+/* Where the browser can share (Safari on a phone), Copy and Share… share the first row, so the Daily's
+   buttons stay two rows and "Practise N misses" stays above the tab bar at 375×548. */
+.round-summary .quiz-card > .actions-row:has(> .share-button) > .button.primary,
+.round-summary .quiz-card > .actions-row:has(> .share-button) > .button.secondary:last-child:nth-child(even) {
+  grid-column: auto;
+}
+.round-summary .quiz-card > .actions-row:has(> .share-button) > .button.secondary:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
 .round-summary .xp-catch-up .text-button {
   display: inline;
 }
