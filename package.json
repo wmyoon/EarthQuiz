@@ -1,5 +1,5 @@
 {
-  "name": "geo-five-quiz",
+  "name": "geofusion",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -12,7 +12,6 @@
     "build:data:globe": "node scripts/build-globe-data.mjs",
     "build:data:prc": "node scripts/build-prc-registry.mjs",
     "build:data:countries": "node scripts/build-registry.mjs",
-    "test:10": "tsx scripts/run-tests.ts",
     "build:data:min": "node scripts/simplify-registries.mjs",
     "test": "tsx scripts/run-tests.ts",
     "test:e2e": "playwright test",

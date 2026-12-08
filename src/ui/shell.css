@@ -362,9 +362,6 @@ th[aria-sort='descending'] .sort-mark {
 .mode-intro .actions-row .button {
   min-height: 52px;
 }
-.intro-bar {
-  flex-wrap: nowrap;
-}
 
 /* Question types as one sideways strip of small cards. */
 .dimension-strip {
