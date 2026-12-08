@@ -7,7 +7,8 @@ import { Home } from './screens/Home';
 import { heroShapes } from './screens/HeroGlobe';
 import { primeSound } from './ui/sound';
 import { ErrorBoundary, SaveNote } from './ui/Recovery';
-import { betaStatus, LATER_KEY, leftBetaOnThisLoad, useBeta } from './beta/state';
+import { betaStatus, hasLeftMarker, LATER_KEY, useBeta, useLeftBeta } from './beta/state';
+import { LeftBeta } from './screens/LeftBeta';
 import { loadBeta } from './store/progress';
 
 // Wake audio on the first tap or key press, so the first answer's sound isn't lost (see ui/sound.ts).
@@ -233,7 +234,8 @@ const Root = () => {
   // WM's decision, 8 Dec 2026: opening Geofusion first from a link to a screen other than Home joins
   // the beta silently, with a made-up name, and shows that screen. If the server can't be reached, the
   // same join is tried on the next start (status `pending`); nothing else is sent meanwhile.
-  const [joiningFromLink] = useState(() => isDeepLink(route) && loadBeta() === undefined);
+  // A device that left the beta before is asked instead (WM, 8 Dec 2026).
+  const [joiningFromLink] = useState(() => isDeepLink(route) && loadBeta() === undefined && !hasLeftMarker());
   useEffect(() => {
     // Loaded only when needed (the made-up names stay out of the first-paint bundle).
     if (joiningFromLink || betaStatus(loadBeta()) === 'pending') {
@@ -262,6 +264,9 @@ const Root = () => {
       });
     }
   }, [showWelcome]);
+  // Left the beta: the final screen, and nothing else (no play continues).
+  const leftBeta = useLeftBeta();
+  if (leftBeta) return <LeftBeta onClose={() => window.location.replace(NOT_NOW_URL)} />;
   // While the prompt is open, Home is drawn behind it (inert): no game screen runs until it's answered.
   const shown: Route = showWelcome && route.name !== 'home' ? { name: 'home', scope: 'scope' in route ? route.scope : 'world' } : route;
   return (
@@ -283,7 +288,6 @@ const Root = () => {
           <Welcome
             changed={status === 'outdated'}
             beta={beta}
-            left={leftBetaOnThisLoad()}
             onNotNow={() => window.location.replace(NOT_NOW_URL)}
             onDone={(note) => setBetaNote(note ?? '')}
             onLater={() => {

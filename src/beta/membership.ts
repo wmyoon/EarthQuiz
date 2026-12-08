@@ -1,10 +1,11 @@
 // Joining, accepting a newer text, and checking membership after an Import: the beta calls that change
 // who the tester is. Each is made on the tester's own action, right after they imported a file, or (WM's
 // decision, 8 Dec 2026) when Geofusion is first opened from a link to a screen other than Home.
-import { BETA_TERMS_VERSION } from '../api/contract';
+import { BETA_TERMS_VERSION, NameKind } from '../api/contract';
 import { api, isApiError, makeDeviceKey } from '../api/client';
 import { madeUpName } from '../api/names';
 import { loadBeta, saveBeta } from '../store/progress';
+import { clearLeftMarker } from './state';
 
 /** Shown when joining finds the beta closed (no server yet, or it answers 503). */
 export const BETA_CLOSED_NOTE = 'The beta isn’t open yet — you can play as normal and join later from Results.';
@@ -12,10 +13,10 @@ export const BETA_CLOSED_NOTE = 'The beta isn’t open yet — you can play as n
 /** The server isn't there (offline, or the beta isn't open). */
 export const betaUnavailable = (error: unknown): boolean => isApiError(error) && (error.code === 'offline' || error.status === 503);
 
-/** Join the beta: a new device key and a made-up name. Throws an ApiError when the server says no. */
-export const joinBeta = async (): Promise<void> => {
+/** Join the beta with the name the tester chose. Throws an ApiError when the server says no (e.g. the name). */
+export const joinBeta = async (choice: { name: string; kind: NameKind }): Promise<void> => {
   const key = makeDeviceKey();
-  const me = await api.join(key, { name: madeUpName(), nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION });
+  const me = await api.join(key, { name: choice.name, nameKind: choice.kind, termsVersion: BETA_TERMS_VERSION });
   saveBeta({
     key,
     playerId: me.playerId,
@@ -24,6 +25,7 @@ export const joinBeta = async (): Promise<void> => {
     termsVersion: BETA_TERMS_VERSION,
     acceptedAt: new Date().toISOString(),
   });
+  clearLeftMarker();
 };
 
 /**
@@ -41,7 +43,7 @@ const runJoinFromLink = async (): Promise<void> => {
   if (stored?.playerId) return;
   const key = stored?.key ?? makeDeviceKey();
   const name = stored?.name ?? madeUpName();
-  saveBeta({ key, name, nameKind: 'madeup', joinedVia: 'deeplink' });
+  saveBeta({ key, name, nameKind: 'madeup', joinedVia: 'deeplink', nameUnchosen: true });
   try {
     const me = await api.join(key, { name, nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION });
     saveBeta({
@@ -52,6 +54,7 @@ const runJoinFromLink = async (): Promise<void> => {
       termsVersion: BETA_TERMS_VERSION,
       acceptedAt: new Date().toISOString(),
       joinedVia: 'deeplink',
+      nameUnchosen: true,
     });
   } catch (error) {
     if (betaUnavailable(error)) return; // tried again on the next start
@@ -66,11 +69,12 @@ const runJoinFromLink = async (): Promise<void> => {
         termsVersion: me.termsVersion,
         acceptedAt: new Date().toISOString(),
         joinedVia: 'deeplink',
+        nameUnchosen: true,
       });
     } catch (again) {
       if (betaUnavailable(again)) return;
       // Not known: a new key and name next time (e.g. the made-up name was refused).
-      saveBeta({ joinedVia: 'deeplink' });
+      saveBeta({ joinedVia: 'deeplink', nameUnchosen: true });
     }
   }
 };
@@ -105,4 +109,19 @@ export const checkMembership = async (): Promise<void> => {
   } catch (error) {
     if (isApiError(error) && (error.code === 'not_joined' || error.code === 'unauthorised') && loadBeta()?.key === beta.key) saveBeta(undefined);
   }
+};
+
+/**
+ * The name step for a tester who joined from a link: keep the made-up name (nothing sent) or choose
+ * another / their own (PATCH /api/player). Throws an ApiError when the server says no.
+ */
+export const chooseName = async (choice: { name: string; kind: NameKind }): Promise<void> => {
+  const beta = loadBeta();
+  if (!beta?.key) return;
+  if (choice.kind === beta.nameKind && choice.name === beta.name) {
+    saveBeta({ ...beta, nameUnchosen: undefined });
+    return;
+  }
+  const me = await api.rename(beta.key, choice.name, choice.kind);
+  saveBeta({ ...(loadBeta() ?? beta), name: me.name, nameKind: me.nameKind, nameUnchosen: undefined });
 };

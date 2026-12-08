@@ -11,6 +11,7 @@ import { loadBeta, saveBeta } from '../store/progress';
 import { Welcome } from '../screens/Welcome';
 import { BetaSheet } from './BetaSheet';
 import { LeaveBeta } from './LeaveBeta';
+import { NameGate } from './NameGate';
 import './beta.css';
 
 type Props = { scope: GeoScope; onNavigate: (route: Route) => void };
@@ -144,6 +145,7 @@ export const BetaSection = ({ scope, onNavigate }: Props) => {
       <h2 id="results-beta">The beta</h2>
       {status === 'joined' ? (
         <>
+          <NameGate />
           <p className="beta-you">
             You’re in the beta as <strong>{beta?.name}</strong>. <ChangeName name={beta?.name ?? ''} />
           </p>
@@ -199,7 +201,6 @@ export const BetaSection = ({ scope, onNavigate }: Props) => {
             <Welcome
               changed={false}
               beta={beta}
-              left={false}
               onNotNow={() => setJoining(false)}
               onDone={(note) => {
                 setJoining(false);

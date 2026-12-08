@@ -4,12 +4,13 @@
 import { FormEvent, useState } from 'react';
 import type { Board, DailyPostResponse } from '../api/contract';
 import { api, errorMessage } from '../api/client';
-import { madeUpName } from '../api/names';
 import { canPost, postDaily } from '../beta/daily';
 import { activeBeta, useBeta } from '../beta/state';
 import { boardScopeName, postSummary } from '../beta/text';
 import { formatNumber } from '../lib/strings';
-import { DailyRecord, hasPostedDaily, loadBeta, saveBeta } from '../store/progress';
+import { DailyRecord, hasPostedDaily } from '../store/progress';
+import { chooseName } from '../beta/membership';
+import { NameFields, useNamePick } from '../ui/NameChoice';
 import { BetaSheet } from '../ui/BetaSheet';
 import { BoardList } from '../ui/BoardList';
 import { Route } from './router';
@@ -25,10 +26,8 @@ export const PostScore = ({ record, onNavigate }: Props) => {
   const [boardOpen, setBoardOpen] = useState(false);
   const [board, setBoard] = useState<Board | null>(null);
   const [boardError, setBoardError] = useState('');
-  // The first post's name choice.
-  const [pending, setPending] = useState<{ name: string; kind: 'madeup' | 'own' }>(() => ({ name: beta?.name ?? '', kind: beta?.nameKind ?? 'madeup' }));
-  const [ownName, setOwnName] = useState('');
-  const [typing, setTyping] = useState(false);
+  // The first post's name choice (and the name step for a tester who joined from a link).
+  const pick = useNamePick(beta?.name);
 
   if (!activeBeta(beta)) return null;
   if (!result && !canPost(record)) return null;
@@ -64,33 +63,26 @@ export const PostScore = ({ record, onNavigate }: Props) => {
     }
   };
 
-  /** First post: change the name first if another was chosen, then post. */
+  /** First post: change the name first if another was chosen (or the name step is due), then post. */
   const postWithName = async (event?: FormEvent): Promise<void> => {
     event?.preventDefault();
-    const current = activeBeta();
-    if (!current) return;
-    const name = typing ? ownName.trim() : pending.name;
-    const kind = typing ? 'own' : pending.kind;
-    if (name !== current.name || kind !== current.nameKind) {
-      setBusy(true);
-      setError('');
-      try {
-        const me = await api.rename(current.key, name, kind);
-        saveBeta({ ...(loadBeta() ?? current), name: me.name, nameKind: me.nameKind });
-      } catch (e) {
-        setError(errorMessage(e));
-        setBusy(false);
-        return;
-      }
+    if (!activeBeta()) return;
+    setBusy(true);
+    setError('');
+    try {
+      await chooseName(pick.value());
+    } catch (e) {
+      setError(errorMessage(e));
+      setBusy(false);
+      return;
     }
     await post();
   };
 
   const start = (): void => {
-    if (hasPostedDaily()) void post();
+    if (hasPostedDaily() && !beta?.nameUnchosen) void post();
     else {
-      setPending({ name: beta?.name ?? '', kind: beta?.nameKind ?? 'madeup' });
-      setTyping(false);
+      pick.reset(beta?.name);
       setError('');
       setNameSheet(true);
     }
@@ -122,49 +114,14 @@ export const PostScore = ({ record, onNavigate }: Props) => {
       <BetaSheet open={nameSheet} title="Post my score" onClose={() => setNameSheet(false)}>
         <form className="beta-form" onSubmit={(event) => void postWithName(event)}>
           <p>Your score goes on today’s {scopeName} board under this name:</p>
-          {typing ? (
-            <label className="field">
-              <span>Your own name</span>
-              <input
-                type="text"
-                value={ownName}
-                onChange={(event) => setOwnName(event.target.value)}
-                minLength={2}
-                maxLength={20}
-                autoComplete="nickname"
-                data-autofocus
-                required
-              />
-              <span className="meta">2 to 20 letters, digits, spaces and - ’ . only.</span>
-            </label>
-          ) : (
-            <p className="beta-name">
-              <strong>{pending.name}</strong>
-            </p>
-          )}
-          <div className="beta-name-actions">
-            {typing ? (
-              <button type="button" className="text-button" onClick={() => setTyping(false)}>
-                Use a made-up name
-              </button>
-            ) : (
-              <>
-                <button type="button" className="text-button" onClick={() => setPending({ name: madeUpName(), kind: 'madeup' })}>
-                  Pick another
-                </button>
-                <button type="button" className="text-button" onClick={() => setTyping(true)}>
-                  Use my own name
-                </button>
-              </>
-            )}
-          </div>
+          <NameFields pick={pick} />
           {error ? (
             <p className="form-error" role="alert">
               {error}
             </p>
           ) : null}
           <div className="actions-row">
-            <button type="submit" className="button primary" disabled={busy} data-autofocus={typing ? undefined : true}>
+            <button type="submit" className="button primary" disabled={busy} data-autofocus={pick.typing ? undefined : true}>
               {busy ? 'Posting…' : 'Post'}
             </button>
             <button type="button" className="button secondary" onClick={() => setNameSheet(false)}>

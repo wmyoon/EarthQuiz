@@ -4,7 +4,7 @@
 // nothing is stored or sent. Never blocks the UI: sending happens later, and failures stay queued.
 import type { DeviceClass, ErrorEvent, PlayEvent, RoundEvent, Scope } from '../api/contract';
 import { api, isApiError } from '../api/client';
-import { saveBeta } from '../store/progress';
+import { saveBeta, savingIsStopped } from '../store/progress';
 import { activeBeta } from './state';
 
 declare const __APP_VERSION__: string | undefined;
@@ -58,6 +58,7 @@ export const readQueue = (): PlayEvent[] => {
 };
 
 const writeQueue = (queue: PlayEvent[]): void => {
+  if (savingIsStopped()) return; // left the beta: nothing is kept
   try {
     if (queue.length) localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
     else localStorage.removeItem(QUEUE_KEY);

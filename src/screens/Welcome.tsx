@@ -2,20 +2,25 @@
 // window over Home with the short text (version 3), "For adults (18+)" and the detail page link. Shown
 // before anything is sent, and again when what the beta records has changed. Joining is the agreement.
 // Not now: on first launch the app doesn't start (Root sends the tab away); from Results it just closes.
-import { useEffect, useRef, useState } from 'react';
-import { errorMessage } from '../api/client';
-import { acceptTerms, BETA_CLOSED_NOTE, betaUnavailable, joinBeta } from '../beta/membership';
-import { changesSince } from '../beta/state';
-import { BetaState, saveBeta } from '../store/progress';
-import { LeaveBeta } from '../ui/LeaveBeta';
-import '../ui/beta.css';
+import { FormEvent, useEffect, useRef, useState } from "react";
+import { errorMessage } from "../api/client";
+import {
+  acceptTerms,
+  BETA_CLOSED_NOTE,
+  betaUnavailable,
+  joinBeta,
+} from "../beta/membership";
+import { changesSince } from "../beta/state";
+import { BetaState, saveBeta } from "../store/progress";
+import { LeaveBeta } from "../ui/LeaveBeta";
+import { NameFields, useNamePick } from "../ui/NameChoice";
+import { NAME_STEP_TEXT, NAME_STEP_TITLE } from "../ui/NameGate";
+import "../ui/beta.css";
 
 type Props = {
   /** `outdated`: joined on an older text; asked again, with Leave offered. */
   changed: boolean;
   beta: BetaState | undefined;
-  /** The load right after leaving the beta: say that it worked. */
-  left: boolean;
   /** Not now, on the first question (nothing is stored). */
   onNotNow: () => void;
   /** Joined, or joining found the beta closed (`note`: the game goes on, with nothing sent). */
@@ -24,35 +29,47 @@ type Props = {
   onLater: () => void;
 };
 
-export const LEFT_NOTE = 'You’ve left the beta. Everything has been deleted, on the server and on this device.';
-
 /** Version 3 of the text (short), word for word, with the adults line. */
 const PromptText = () => (
   <>
     <p>
-      As a tester, the app records how you play (rounds, scores, your player name, errors and type of device) to help me
-      improve it. Never your email, location or IP address.
+      As a tester, the app records how you play (rounds, scores, your player
+      name, errors and type of device) to help me improve it. Never your email,
+      location or IP address.
     </p>
-    <p>It’s kept for 12 months. Leave any time in Results and it’s all deleted, here and on the server.</p>
+    <p>
+      It’s kept for 12 months. Leave any time in Results and it’s all deleted,
+      here and on the server.
+    </p>
     <p className="welcome-adults">For adults (18+).</p>
   </>
 );
 
-export const Welcome = ({ changed, beta, left, onNotNow, onDone, onLater }: Props) => {
+export const Welcome = ({
+  changed,
+  beta,
+  onNotNow,
+  onDone,
+  onLater,
+}: Props) => {
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const windowRef = useRef<HTMLDivElement | null>(null);
+  const [error, setError] = useState("");
+  // Joining asks for a name first (WM, 8 Dec 2026), then joins with it.
+  const [naming, setNaming] = useState(false);
+  const pick = useNamePick();
+  const windowRef = useRef<HTMLElement | null>(null);
   // A modal window: focus moves into it (everything behind it is inert); its name is read out.
   useEffect(() => {
     windowRef.current?.focus({ preventScroll: true });
-  }, []);
+  }, [naming]);
 
-  const join = async (): Promise<void> => {
+  const join = async (event?: FormEvent): Promise<void> => {
+    event?.preventDefault();
     setBusy(true);
-    setError('');
+    setError("");
     try {
       if (changed) await acceptTerms();
-      else await joinBeta();
+      else await joinBeta(pick.value());
       onDone();
     } catch (e) {
       if (!changed && betaUnavailable(e)) {
@@ -68,17 +85,69 @@ export const Welcome = ({ changed, beta, left, onNotNow, onDone, onLater }: Prop
   };
 
   const changes = changed ? changesSince(beta?.termsVersion ?? 0) : [];
+  if (naming) {
+    return (
+      <div className="join-overlay">
+        <form
+          className="join-card beta-form"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="join-title"
+          ref={(el) => {
+            windowRef.current = el;
+          }}
+          tabIndex={-1}
+          onSubmit={(event) => void join(event)}
+        >
+          <div className="welcome-text">
+            <h2 id="join-title">{NAME_STEP_TITLE}</h2>
+            <p>{NAME_STEP_TEXT}</p>
+            <NameFields pick={pick} />
+            {error ? (
+              <p className="form-error" role="alert">
+                {error}
+              </p>
+            ) : null}
+          </div>
+          <div className="welcome-actions">
+            <div className="welcome-buttons">
+              <button
+                type="button"
+                className="button secondary"
+                disabled={busy}
+                onClick={() => {
+                  setError("");
+                  setNaming(false);
+                }}
+              >
+                Back
+              </button>
+              <button type="submit" className="button primary" disabled={busy}>
+                {busy ? "Joining…" : "Join the beta"}
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    );
+  }
   return (
     <div className="join-overlay">
-      <div className="join-card" role="dialog" aria-modal="true" aria-labelledby="join-title" ref={windowRef} tabIndex={-1}>
+      <div
+        className="join-card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="join-title"
+        ref={(el) => {
+          windowRef.current = el;
+        }}
+        tabIndex={-1}
+      >
         <div className="welcome-text">
-          {left ? (
-            <p className="notice welcome-left" role="status">
-              {LEFT_NOTE}
-            </p>
-          ) : null}
           <h2 id="join-title">
-            {changed ? 'What the beta records has changed' : 'Welcome to the Geofusion beta'}
+            {changed
+              ? "What the beta records has changed"
+              : "Welcome to the Geofusion beta"}
           </h2>
           {changes.length ? (
             <>
@@ -102,19 +171,33 @@ export const Welcome = ({ changed, beta, left, onNotNow, onDone, onLater }: Prop
             {changed ? (
               <LeaveBeta className="button secondary" />
             ) : (
-              <button type="button" className="button secondary" disabled={busy} onClick={onNotNow}>
+              <button
+                type="button"
+                className="button secondary"
+                disabled={busy}
+                onClick={onNotNow}
+              >
                 Not now
               </button>
             )}
-            <button type="button" className="button primary" disabled={busy} onClick={() => void join()}>
-              {busy ? 'Joining…' : changed ? 'Stay in the beta' : 'Join the beta'}
+            <button
+              type="button"
+              className="button primary"
+              disabled={busy}
+              onClick={() => (changed ? void join() : setNaming(true))}
+            >
+              {busy
+                ? "Joining…"
+                : changed
+                  ? "Stay in the beta"
+                  : "Join the beta"}
             </button>
           </div>
           <p className="welcome-links">
             <a href="#/beta">What the beta collects</a>
             {changed ? (
               <>
-                {' · '}
+                {" · "}
                 <button type="button" className="text-button" onClick={onLater}>
                   Not now
                 </button>
