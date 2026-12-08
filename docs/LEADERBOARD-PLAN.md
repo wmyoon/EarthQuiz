@@ -7,7 +7,7 @@
 - **After a Daily:** the summary gets a **Post my score** button. Posting is never automatic, and the Daily works exactly as today without it.
 - **The first post** opens a short sheet:
   - It shows a made-up name, such as "Amber Heron 27", with a button to pick another. That name is the anonymous default.
-  - **Use my own name** (optional) lets the player type a name instead.
+  - **Use my own name** (optional) lets the player type a name instead. Doing so also turns on usage stats, and the sheet says so (see "Custom name and usage stats").
   - One sentence says what is sent: the Daily's answers, the name, and a random device key. Nothing else.
   - **Post** and **Not now**.
 - **After posting:** "You beat 64% of players today (World #12)", then the top 10, the player's own row and a link to the boards.
@@ -100,14 +100,13 @@ The Daily is deterministic: `buildDailyQuestions(scope, units, day)` uses a seed
 
 ### Custom name and usage stats
 
-Your brief ties the two together: choosing a custom name "allows the sending of the user's usage stats". **WM, recommendation:** keep them as two separate switches.
+**Decided (WM, 8 Dec 2026): a custom name requires the usage-stats opt-in.** The made-up name needs neither.
 
-- UK and EU privacy rules expect analytics consent to be freely given and specific. Making it the price of a custom name would bundle the two.
-- Separate switches are just as simple in the UI:
-  - **Use my own name** [text field]
-  - **Share anonymous usage stats to help improve Geofusion** [off by default]
-
-If you prefer to keep them tied, the sheet must say so plainly, and turning stats off must not take the name away.
+- **Choosing a name:** **Use my own name** shows, before the player confirms: "Using your own name also shares anonymous usage stats to help improve Geofusion." The player taps **Use my name and share stats** or **Keep my made-up name**.
+- **Turning stats off later** (in Results) asks first: "Turn off usage stats? Your name will go back to <made-up name>." On yes, the stats stop and the board shows the made-up name.
+- **Stored:** the server stores `stats_opt_in` with the time it was given. It rejects a custom name from a player whose opt-in is off.
+- **Players who keep the made-up name** send no usage stats at all.
+- **Risk noted:** UK and EU guidance expects analytics consent to be freely given, and tying it to a feature can be read as bundling. The plain wording above and the easy way back are the mitigation. The privacy note (build step 6) will say the same.
 
 **What usage stats would send** (Analytics Engine, one event per round finished):
 - the mode, the scope, the score band, the number of questions and the round time in seconds;
@@ -197,7 +196,7 @@ rate_counters(key TEXT, window TEXT, count INTEGER, PRIMARY KEY(key, window))  -
 
 ## Questions for WM
 
-1. Keep custom name and usage stats as two separate switches? (Recommended: yes.)
+1. ~~Keep custom name and usage stats as two separate switches?~~ Decided: a custom name requires the usage-stats opt-in.
 2. XP board: (a) self-reported, (b) replace with verified weekly Daily points (recommended), or (c) leagues only?
 3. Start token against slow or looked-up answers: add it, or not?
 4. Usage stats: send the public player id, or no id at all?
