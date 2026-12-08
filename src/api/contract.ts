@@ -114,7 +114,11 @@ export type DailyAnswer = {
 /** POST /api/daily/:scope/:day [key] */
 export type DailyPostRequest = {
   startId: string | null;
-  dataVersion: string; // hash of the registry file the app played with
+  /**
+   * The registry the app played with: the first 16 hex characters of SHA-256 over the exact bytes of
+   * /data/country-registry.min.json (world) or /data/prc-province-registry.min.json (china), as served.
+   */
+  dataVersion: string;
   answers: DailyAnswer[]; // exactly the Daily's 5, in order
 };
 
