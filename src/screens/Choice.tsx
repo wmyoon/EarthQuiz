@@ -1,5 +1,5 @@
 // Name It (Phase 3g, WM #10): a map highlights one place; pick its name from four. See engine/choice.ts
-// for how the four are chosen fairly. 20 seconds a question: a right name scores for the time left (5,000
+// for how the four are chosen fairly. 10 seconds a question (WM, 8 Dec 2026; was 20): a right name scores for the time left (5,000
 // within the first second, then falling to 0), a wrong one or none scores 0 (WM, 7 Dec 2026). A pick is recognition, so it
 // schedules Review gently and earns no Passport stamp.
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -25,7 +25,7 @@ import { SpotTimer } from '../ui/SpotTimer';
 type Props = { scope: GeoScope; region: string; autoStart?: 'new' | 'resume'; onNavigate: (route: Route) => void };
 
 const KEYS = ['1', '2', '3', '4'];
-/** The "pick" when the 20 seconds run out: matches no place. */
+/** The "pick" when the time runs out: matches no place. */
 const TIMED_OUT = '(time)';
 const seconds = (ms: number): string => `${(Math.min(ms, SPOT_SECONDS * 1000) / 1000).toFixed(1)} s`;
 
@@ -211,8 +211,8 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
               <p>
                 A map fills in one {scope === 'world' ? 'country or territory' : 'province-level division'}; pick its name from four.{' '}
                 {planned} questions, {SPOT_SECONDS} seconds each. A right name scores for the time left: {formatNumber(CHOICE_POINTS)} within{' '}
-                {SPOT_FULL_SECONDS} second, then falling evenly to 0 at {SPOT_SECONDS} seconds (so 10 seconds earns{' '}
-                {formatNumber(timedPoints(10_000))}). A wrong name,
+                {SPOT_FULL_SECONDS} second, then falling evenly to 0 at {SPOT_SECONDS} seconds (so {SPOT_SECONDS / 2} seconds earns{' '}
+                {formatNumber(timedPoints(SPOT_SECONDS * 500))}). A wrong name,
                 or none in time, scores 0. The four come from the same part of the map, and the answer is drawn from among them, so the
                 odd one out is no more likely than the rest. Keys: 1 to 4.
               </p>

@@ -19,12 +19,12 @@ import { ALL_REGIONS, inRegion, inTier, regionOf } from './pinpoint';
 
 export const CHOICE_SIZE: Record<GeoScope, number> = { world: 10, china: 8 };
 export const CHOICE_POINTS = 5000;
-/** Each question has 20 seconds (WM, 7 Dec 2026); a right pick scores for the time left. */
-export const SPOT_SECONDS = 20;
+/** Each question has 10 seconds (WM, 8 Dec 2026; was 20); a right pick scores for the time left. */
+export const SPOT_SECONDS = 10;
 /** A right pick within this many seconds earns full marks (WM, 7 Dec 2026). */
 export const SPOT_FULL_SECONDS = 1;
 
-/** A right pick's points: 5,000 within the first second, then falling evenly to 0 at 20 seconds, in steps of 50. */
+/** A right pick's points: 5,000 within the first second, then falling evenly to 0 when time runs out, in steps of 50. */
 export const timedPoints = (ms: number): number => {
   const grace = SPOT_FULL_SECONDS * 1000;
   const left = 1 - Math.max(0, ms - grace) / (SPOT_SECONDS * 1000 - grace);

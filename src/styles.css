@@ -1612,7 +1612,7 @@ details > summary {
 }
 .guess-table tr.correct td {
   font-weight: var(--weight-strong);
-  color: var(--color-band-great);
+  color: var(--color-correct);
 }
 .guess-table .arrow {
   font-size: var(--text-lg);
@@ -1668,7 +1668,7 @@ details > summary {
   outline-offset: 2px;
 }
 .pair-option.right {
-  border-color: var(--color-band-great);
+  border-color: var(--color-correct);
 }
 .pair-option.wrong {
   opacity: 0.8;
@@ -1856,9 +1856,9 @@ details > summary {
 .passport-new { font-weight: 600; }
 .medal { display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 700; color: var(--color-ink); border: 1px solid var(--color-line-strong); padding: 0.1rem 0.6rem; }
 .medal::before { content: ''; width: 0.8rem; height: 0.8rem; border-radius: 50%; border: 1px solid var(--color-line-strong); }
-.medal-gold::before { background: #d4a72c; }
-.medal-silver::before { background: #b9bec4; }
-.medal-bronze::before { background: #b0703a; }
+.medal-gold::before { background: var(--color-medal-gold); }
+.medal-silver::before { background: var(--color-medal-silver); }
+.medal-bronze::before { background: var(--color-medal-bronze); }
 /* In a row or the key: the dot and the word, no box. */
 .medal.medal-compact { border: 0; padding: 0; gap: 0.3rem; font-weight: var(--weight-strong); }
 .medal.medal-compact::before { width: 0.7rem; height: 0.7rem; flex: none; }
@@ -2060,7 +2060,7 @@ details > summary {
     background: var(--color-surface);
   }
   .guess-chip.correct {
-    border-color: var(--color-band-great);
+    border-color: var(--color-correct);
   }
   /* The table stays for screen readers. */
   .in-round .guess-table {
@@ -2235,7 +2235,7 @@ details > summary {
 .spot-question {
   margin: 0;
 }
-/* The 20-second countdown: one fixed-height row, running or stopped, so nothing moves (WM, 7 Dec 2026). */
+/* The Name It countdown: one fixed-height row, running or stopped, so nothing moves (WM, 7 Dec 2026). */
 .spot-timer {
   display: flex;
   align-items: center;
@@ -2300,8 +2300,8 @@ details > summary {
 .choice-option.right {
   /* State shows as a thicker edge drawn inside (inset shadow), so the button's size never changes and
      names never rewrap (Gate 3, R5-2). */
-  border-color: var(--color-band-great);
-  box-shadow: inset 0 0 0 1px var(--color-band-great);
+  border-color: var(--color-correct);
+  box-shadow: inset 0 0 0 1px var(--color-correct);
 }
 .choice-option.wrong {
   /* The claret band colour itself; its "-ink" twin is the text on it (white or near-black), which
