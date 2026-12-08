@@ -10,6 +10,9 @@ let problems: string[] = [];
 
 test.beforeEach(async ({ page }) => {
   problems = [];
+  // Cloudflare Web Analytics, injected by Cloudflare on deployed sites: not the app's to test, and its beacon
+  // fails CORS here because the Access headers go with every request. Answered empty instead.
+  await page.route(/cloudflareinsights\.com/, (route) => route.fulfill({ status: 204, body: '' }));
   page.on('console', (message) => {
     if (message.type() === 'error') problems.push(`console: ${message.text()}`);
   });
