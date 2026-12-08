@@ -71,7 +71,7 @@ export const latestRun = <T extends Versioned>(state: T): T => {
   if (shared) return shared.v > state.v ? shared : state;
   // Dropped from storage (other games pushed it out): its newest state is unknown, so the run is over;
   // otherwise a stale copy could replay what another tab revealed (Gate 2, R10-2).
-  let floor = 0;
+  let floor: number;
   try {
     floor = Number(localStorage.getItem(FLOOR)) || 0;
   } catch {

@@ -165,7 +165,7 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
   }, [raised, reducedMotion]);
   useSceneObject(globeRef, land?.group ?? null);
   useSceneObject(globeRef, raised?.group ?? null);
-  const globeMaterial = useMemo(() => new MeshPhongMaterial({ color: COLOURS.ocean, shininess: 4 }), []);
+  const globeMaterial = useMemo(() => new MeshPhongMaterial({ color: COLOURS.ocean, shininess: 4 }), [COLOURS]);
 
   // Restore the player's last view once the globe exists. Until then, view changes are the library's own
   // starting camera (altitude 2.5), not the player's, so they mustn't overwrite the saved view.
@@ -358,7 +358,7 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
     const now = performance.now();
     const pov = now - keyAt.current < 500 && keyView.current ? keyView.current : globe.pointOfView();
     const step = clamp(pov.altitude * 6, 0.4, 20);
-    let next: { lat?: number; lng?: number; altitude?: number } | null = null;
+    let next: { lat?: number; lng?: number; altitude?: number } | null;
     switch (event.key) {
       case 'ArrowUp':
         next = { lat: clamp(pov.lat + step, -85, 85) };

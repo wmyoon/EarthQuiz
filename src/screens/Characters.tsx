@@ -196,6 +196,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
       // The card, not the sticky prompt: scrolling the prompt to the top put it over the map (R7-5).
       cardRef.current?.scrollIntoView({ block: 'start' });
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per question: `round` changes on every answer and would refocus and scroll the prompt
   }, [round?.index, finished]);
 
   const clickMap = (point: Point | null): void => {

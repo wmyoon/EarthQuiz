@@ -639,7 +639,7 @@ const tests: TestCase[] = [
       const css = fs.readFileSync(new URL('../src/ui/tokens.css', import.meta.url), 'utf8');
       const block = (re: RegExp) => Object.fromEntries([...(css.match(re)?.[1] ?? '').matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
       const light = block(/^:root \{([\s\S]*?)\n\}/m);
-      const dark = { ...light, ...block(/prefers-color-scheme: dark\) \{\s*:root \{([\s\S]*?)\n  \}/) };
+      const dark = { ...light, ...block(/prefers-color-scheme: dark\) \{\s*:root \{([\s\S]*?)\n {2}\}/) };
       const resolve = (vars: Record<string, string>, name: string): string => {
         let v = vars[name];
         for (let i = 0; i < 5 && v?.startsWith('var('); i += 1) v = vars[v.slice(4, -1).trim()];
@@ -1258,7 +1258,7 @@ const tests: TestCase[] = [
           const ka = `${shortEnglishName(pair.a.name).length}|${[...shortChineseName(pair.a.nameLocal ?? '')].length}`;
           const kb = `${shortEnglishName(pair.b.name).length}|${[...shortChineseName(pair.b.nameLocal ?? '')].length}`;
           if (ka !== kb) {
-            const [lo, hi] = ka < kb ? [pair.a, pair.b] : [pair.b, pair.a];
+            const [lo] = ka < kb ? [pair.a, pair.b] : [pair.b, pair.a];
             const key = ka < kb ? `${ka}/${kb}` : `${kb}/${ka}`;
             cells[key] = cells[key] ?? [0, 0];
             cells[key][0] += winner(pair).id === lo.id ? 1 : 0;
