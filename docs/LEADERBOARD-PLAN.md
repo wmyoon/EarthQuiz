@@ -57,7 +57,7 @@
 
 A short page reached from the welcome screen and from Results. Sections:
 
-1. **Who runs the beta:** [your name] (**WM** to fill in). Name only, no email address on the page, because a published address would be scraped. "To ask about your data, contact me the way you received your invite."
+1. **Who runs the beta:** WM. Name only, no email address on the page, because a published address would be scraped. "To ask about your data, contact me the way you received your invite."
 2. **What's recorded and what isn't:** the table above, in plain words.
 3. **Why:** to find bugs and see which games work, so they can be improved. The legal basis in one sentence.
 4. **Where and for how long:** Cloudflare, Western Europe, 12 months, then deleted. Error reports included.
@@ -157,7 +157,7 @@ The Daily is deterministic: `buildDailyQuestions(scope, units, day)` uses a seed
   - **No start id** (for example, the start request failed while offline): the same as too slow, untimed.
 - **Limits:** a determined cheat can still look up answers quickly in another tab. The token raises the bar for slow look-ups, which is the common case.
 - **Cost on Workers Free:** one extra request per Daily per tester, well within 100,000 a day.
-- **WM:** are 10 minutes for the whole Daily and 90 seconds a question the right limits?
+- **Limits decided (WM, 8 Dec 2026):** under 10 seconds rejected; 10 minutes for the whole Daily; 90 seconds a question. Review them from two weeks of beta data: how many Dailies come out untimed, and the spread of per-question times. The limits are server constants, so changing them needs no app release.
 
 **Tests:**
 - A parity test scores 365 days × 2 scopes of recorded answers on both the client and the Functions build. Every total must match.
@@ -400,7 +400,6 @@ All five say that play is recorded, that leaving deletes the data, and where to 
 
 Decided on 8 Dec 2026: custom name is simply a choice; no invite gate; welcome text 2; 12 months; name only on the detail page; error reports yes; weekly Daily points instead of XP; start token yes; shared staging database; Workers Free; opt-in after the beta; no `noindex` on the live site; leaving resets the device.
 
-Still open:
+Also decided: start token limits 10 s / 10 min / 90 s, reviewed after two weeks of beta data; the detail page names WM.
 
-1. **Start token limits:** 10 minutes for the whole Daily, 90 seconds a question, under 10 seconds rejected. Right?
-2. **Your name** as it should appear on the detail page.
+No questions are open. The plan is ready for your approval.
