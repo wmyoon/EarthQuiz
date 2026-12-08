@@ -1,11 +1,10 @@
-import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { chooseSurface, preloadGlobe } from './surfaces/capability';
 import { useInRound } from './ui/AppShell';
 import { PinMethod } from './surfaces/types';
 import { describePosition } from './surfaces/describe';
 import { mulberry32 } from './lib/random';
 import {
-  dimensionLabel,
   evaluateChineseNameChoiceQuestion,
   evaluateLocationQuestion,
   evaluateOutlineTextQuestion,
@@ -35,10 +34,6 @@ import {
   loadDayStreak,
   recordDaily,
   loadSettings,
-  clearProgress,
-  exportFileName,
-  exportProgress,
-  importProgress,
   loadProgress,
   saveProgress,
 } from './store/progress';
@@ -47,9 +42,7 @@ import { GeoRegistryBundle, GeoScope, GeoUnitRecord, ProgressState, QuestionResu
 import { mergeForward, readSavedRound, SavedRound, writeSavedRound } from './store/round';
 import { newRunId, publishRun, readSharedRun, runGone } from './store/sharedRun';
 import { Route } from './app/router';
-import { SheetButton } from './ui/Sheet';
 import { PickerOption } from './ui/NamePicker';
-import { SoundToggle } from './ui/SoundToggle';
 import { play, playScore } from './ui/sound';
 import { initialRoundState, roundReducer } from './app/roundReducer';
 import { ClassicIntro } from './app/ClassicIntro';
@@ -58,21 +51,19 @@ import { PinpointIntro } from './app/PinpointIntro';
 import { ReviewIntro } from './app/ReviewIntro';
 import { QuestionRefs, QuestionView } from './app/QuestionView';
 import { RoundSummaryView, XpResult } from './app/RoundSummaryView';
+import { ProgressPanel } from './app/ProgressPanel';
+import { RoundHeader } from './app/RoundHeader';
+import { LoadingScreen } from './app/LoadingScreen';
 import type { SurfaceProps } from './surfaces/types';
 import {
   parseGuess,
   averageScore,
-  bandClass,
-  formatScore,
   loadAllProgress,
-  MIN_ATTEMPTS_FOR_STRONGEST,
   otherScope,
   resumable,
   ROLLOVER_FLAG,
   runEndedMessage,
-  scopeLabel,
   scrollBehavior,
-  sumScores,
   unitProgressKey,
 } from './app/roundHelpers';
 
@@ -852,25 +843,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     return () => window.removeEventListener('keydown', onKey);
   }, [currentDimension, submittedResult, choiceOptions]);
 
-  const scopeDimensions = questionOrder;
-
-  const dimensionAverages = scopeDimensions.map((dimension) => {
-    const stats = progress.dimensions[dimension];
-    return {
-      dimension,
-      average: stats.attempts ? stats.totalScore / stats.attempts : null,
-      attempts: stats.attempts,
-    };
-  });
-
-  const ranked = dimensionAverages
-    .filter((item): item is { dimension: QuizDimension; average: number; attempts: number } => item.average !== null && item.attempts >= MIN_ATTEMPTS_FOR_STRONGEST)
-    .sort((a, b) => b.average - a.average);
-  const strongest = ranked.length >= 2 ? ranked[0] : null;
-  const weakest = ranked.length >= 2 ? ranked[ranked.length - 1] : null;
-
   const liveRoundResults = submittedResult ? [...results, submittedResult] : results;
-  const liveRoundScore = liveRoundResults.length > 0 ? averageScore(liveRoundResults) : null;
 
   const dailyShareText = (): string =>
     dailyRecord
@@ -903,34 +876,6 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     }
   };
 
-  // Progress stays on the device; a file is the only way to move it to another one.
-  const downloadProgress = (): void => {
-    const url = URL.createObjectURL(new Blob([exportProgress()], { type: 'application/json' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = exportFileName();
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setFileMessage('Progress exported.');
-  };
-
-  const uploadProgress = (event: ChangeEvent<HTMLInputElement>): void => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) {
-      return;
-    }
-    file.text().then((text) => {
-      const result = importProgress(text);
-      if (result.ok) {
-        setProgressByScope(result.store.scopes);
-        setFileMessage('Progress imported.');
-      } else {
-        setFileMessage(result.error);
-      }
-    });
-  };
-
 
   // Outline answers are picked from a list in a sheet (no keyboard over the round on an iPhone).
   const pickerOptions = useMemo<PickerOption[]>(
@@ -950,26 +895,14 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   };
 
   if (!activeRegistry) {
-    const failed = loadError[selectedScope];
     return (
-      <main className="app-shell">
-        <section className="card center-card" aria-live="polite">
-          <p className="eyebrow">Geo Fusion Quiz</p>
-          <h1>{failed ? 'Couldn’t load the maps' : `Loading ${scopeLabel(selectedScope)}…`}</h1>
-          {failed ? (
-            <button type="button" className="button primary" onClick={() => ensureRegistry(selectedScope)}>
-              Try again
-            </button>
-          ) : (
-            <div className="loading-bar" role="progressbar" aria-label="Loading map data" />
-          )}
-          {registries[otherScope(selectedScope)] ? (
-            <button type="button" className="button secondary" onClick={() => switchScope(otherScope(selectedScope))}>
-              Back to {scopeLabel(otherScope(selectedScope))}
-            </button>
-          ) : null}
-        </section>
-      </main>
+      <LoadingScreen
+        scope={selectedScope}
+        failed={Boolean(loadError[selectedScope])}
+        otherLoaded={Boolean(registries[otherScope(selectedScope)])}
+        onRetry={() => ensureRegistry(selectedScope)}
+        onSwitch={() => switchScope(otherScope(selectedScope))}
+      />
     );
   }
 
@@ -979,21 +912,15 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       {phase !== 'intro' ? (
         // One line during a round and on its summary (Phase 3d, WM #3): the way home, what this is, where
         // you are and the running score. It replaces a card that took a quarter of a phone screen.
-        <header className="round-bar">
-          <a className="home-link" href={selectedScope === 'world' ? '#/' : '#/china'} aria-label="Geofusion: back to Play">
-            ←<span className="round-bar-home"> Geofusion</span>
-          </a>
-          <h1 className="round-title">
-            {isDaily ? `Daily ${dailyLabel(dailyNo, dailyDay)}` : isPinpoint ? `Pinpoint · ${TIER_LABEL[pinTier]}` : isReview ? 'Review' : 'Classic'} <span className="round-scope">· {selectedScope === 'world' ? 'World' : 'China'}</span>
-          </h1>
-          <p className="round-stats">
-            <span>{isRetryRound ? 'Practice ' : ''}{inRound ? `Q${questionIndex + 1}/${roundQuestions.length}` : 'Done'}</span>
-            <span className="round-score" aria-label={liveRoundScore === null ? 'No score yet' : `Score ${formatScore(sumScores(liveRoundResults))} of ${formatScore(roundQuestions.length * ROUND_MAX)}`}>
-              {liveRoundScore === null ? '–' : formatScore(sumScores(liveRoundResults))}
-            </span>
-          </p>
-          <SoundToggle />
-        </header>
+        <RoundHeader
+          scope={selectedScope}
+          title={modeTitle}
+          isRetry={isRetryRound}
+          inRound={inRound}
+          index={questionIndex}
+          total={roundQuestions.length}
+          liveRoundResults={liveRoundResults}
+        />
       ) : (
         // The top bar names the screen (Phase 4); the heading stays for screen readers.
         <h1 className="sr-only">
@@ -1098,84 +1025,18 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
 
         {/* On the Daily, Pinpoint and Review intros the panel (Classic's question types) waits for the summary (Phase 4). */}
         {phase === 'intro' && mode !== 'classic' ? null : (
-        <aside className="card side-card" aria-label="Your progress">
-          <h3>Your progress</h3>
-          <p>
-            {progress.roundsPlayed === 0
-              ? 'Finish a round to start tracking your strengths.'
-              : strongest && weakest
-                ? `Strongest: ${dimensionLabel(strongest.dimension)} (${formatScore(strongest.average)}). Work on: ${dimensionLabel(weakest.dimension)} (${formatScore(weakest.average)}).`
-                : `Play a few more rounds to see your strongest and weakest skills.`}
-          </p>
-
-          {/* One sideways row of question types (Phase 4), not a column. */}
-          <ul className="dimension-list dimension-strip">
-            {dimensionAverages.map((item) => (
-              <li key={item.dimension}>
-                <div>
-                  <strong>{dimensionLabel(item.dimension)}</strong>
-                  <span>
-                    {item.attempts} {item.attempts === 1 ? 'attempt' : 'attempts'}
-                  </span>
-                </div>
-                <div className="dimension-score">
-                  {item.average === null ? '–' : formatScore(item.average)}
-                  <span className="meter" aria-hidden="true">
-                    <span style={{ width: `${((item.average ?? 0) / ROUND_MAX) * 100}%` }} className={item.average === null ? '' : bandClass(item.average)} />
-                  </span>
-                </div>
-              </li>
-            ))}
-          </ul>
-
-          <SheetButton label="Progress and data" title="Your progress and the data">
-            {progress.roundsPlayed > 0 && !inRound ? (
-              confirmReset ? (
-                <div className="actions-row">
-                  <button
-                    type="button"
-                    className="button secondary danger"
-                    onClick={() => {
-                      clearProgress(selectedScope);
-                      setProgressByScope((previous) => ({ ...previous, [selectedScope]: loadProgress(selectedScope) }));
-                      setConfirmReset(false);
-                    }}
-                  >
-                    Yes, reset
-                  </button>
-                  <button type="button" className="button secondary" onClick={() => setConfirmReset(false)}>
-                    Cancel
-                  </button>
-                </div>
-              ) : (
-                <button type="button" className="text-button" onClick={() => setConfirmReset(true)}>
-                  Reset {scopeLabel(selectedScope)} progress
-                </button>
-              )
-            ) : null}
-
-            <div className="actions-row progress-file">
-              <button type="button" className="text-button" onClick={downloadProgress}>
-                Export progress
-              </button>
-              <label className="text-button">
-                Import progress
-                <input type="file" accept="application/json,.json" className="sr-only" onChange={uploadProgress} />
-              </label>
-            </div>
-            {fileMessage ? (
-              <p className="file-message" role="status">
-                {fileMessage}
-              </p>
-            ) : null}
-            <h3>About the data</h3>
-            <p>{activeRegistry.dataNote}</p>
-            <p>
-              Boundaries: {activeRegistry.boundaryModel.replace(/\.+$/, '')}. {activeRegistry.units.length} units loaded. Map shapes are simplified for
-              fast loading.
-            </p>
-          </SheetButton>
-        </aside>
+        <ProgressPanel
+          scope={selectedScope}
+          registry={activeRegistry}
+          progress={progress}
+          dimensions={questionOrder}
+          inRound={inRound}
+          confirmReset={confirmReset}
+          setConfirmReset={setConfirmReset}
+          fileMessage={fileMessage}
+          setFileMessage={setFileMessage}
+          setProgressByScope={setProgressByScope}
+        />
         )}
       </section>
     </main>
