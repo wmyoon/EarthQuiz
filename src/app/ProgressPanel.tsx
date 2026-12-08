@@ -4,6 +4,7 @@ import { ChangeEvent, Dispatch, SetStateAction } from 'react';
 import { dimensionLabel } from '../engine/questions';
 import { ROUND_MAX } from '../engine/scoring';
 import { clearProgress, exportFileName, exportProgress, importProgress, loadProgress } from '../store/progress';
+import { checkMembership } from '../beta/membership';
 import type { GeoRegistryBundle, GeoScope, ProgressState, QuizDimension } from '../types';
 import { SheetButton } from '../ui/Sheet';
 import { bandClass, formatScore, MIN_ATTEMPTS_FOR_STRONGEST, scopeLabel } from './roundHelpers';
@@ -73,6 +74,8 @@ export const ProgressPanel = ({
       if (result.ok) {
         setProgressByScope(result.store.scopes);
         setFileMessage('Progress imported.');
+        // Beta: an old backup may hold a device key the server no longer knows; it is dropped then.
+        void checkMembership();
       } else {
         setFileMessage(result.error);
       }

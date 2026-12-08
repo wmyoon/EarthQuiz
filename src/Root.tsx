@@ -7,6 +7,7 @@ import { Home } from './screens/Home';
 import { heroShapes } from './screens/HeroGlobe';
 import { primeSound } from './ui/sound';
 import { ErrorBoundary, SaveNote } from './ui/Recovery';
+import { betaStatus, LATER_KEY, leftBetaOnThisLoad, useBeta } from './beta/state';
 
 // Wake audio on the first tap or key press, so the first answer's sound isn't lost (see ui/sound.ts).
 primeSound();
@@ -42,6 +43,11 @@ const StudyTables = lazy(() => import('./screens/StudyTables').then((m) => ({ de
 const Silhouette = lazy(() => import('./screens/Silhouette').then((m) => ({ default: m.Silhouette })));
 const Results = lazy(() => import('./screens/Results').then((m) => ({ default: m.Results })));
 const Choice = lazy(() => import('./screens/Choice').then((m) => ({ default: m.Choice })));
+// The beta's welcome: only on a first launch (or a changed text), so it isn't in the first-paint bundle.
+const Welcome = lazy(() => import('./screens/Welcome').then((m) => ({ default: m.Welcome })));
+const BetaInfo = lazy(() => import('./screens/BetaInfo').then((m) => ({ default: m.BetaInfo })));
+const Boards = lazy(() => import('./screens/Boards').then((m) => ({ default: m.Boards })));
+const LeagueScreen = lazy(() => import('./screens/Boards').then((m) => ({ default: m.LeagueScreen })));
 const ScreenLoading = () => (
   <main className="app-shell">
     <p className="card" aria-live="polite">
@@ -114,6 +120,27 @@ const Screen = ({ route, first }: { route: Route; first: boolean }) => {
       </Suspense>
     );
   }
+  if (route.name === 'beta') {
+    return (
+      <Suspense fallback={<ScreenLoading />}>
+        <BetaInfo key="beta" onNavigate={navigate} />
+      </Suspense>
+    );
+  }
+  if (route.name === 'boards') {
+    return (
+      <Suspense fallback={<ScreenLoading />}>
+        <Boards key={`boards:${route.scope}`} scope={route.scope} onNavigate={navigate} />
+      </Suspense>
+    );
+  }
+  if (route.name === 'league') {
+    return (
+      <Suspense fallback={<ScreenLoading />}>
+        <LeagueScreen key={`league:${route.code}:${route.scope}`} scope={route.scope} code={route.code} onNavigate={navigate} />
+      </Suspense>
+    );
+  }
   if (route.name === 'characters') {
     return (
       <Suspense fallback={<ScreenLoading />}>
@@ -168,6 +195,25 @@ const Screen = ({ route, first }: { route: Route; first: boolean }) => {
   return <Home key={route.scope} scope={route.scope} retired={route.retired} onNavigate={navigate} focusOnMount={!first} />;
 };
 
+/** Asked again about a changed beta text, and chose Not now: not again in this visit (nothing is sent meanwhile). */
+const askedLater = (): boolean => {
+  try {
+    return sessionStorage.getItem(LATER_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+
+/** A one-off note about the beta (e.g. it isn't open yet), above the screen until dismissed. */
+const BetaNote = ({ note, onDismiss }: { note: string; onDismiss: () => void }) => (
+  <div className="notice save-note" role="status">
+    <span>{note}</span>{' '}
+    <button type="button" className="text-button" onClick={onDismiss}>
+      Dismiss
+    </button>
+  </div>
+);
+
 const Root = () => {
   const route = useRoute();
   // Move focus to the new screen's heading on navigation, but not on the first load.
@@ -175,11 +221,56 @@ const Root = () => {
   useEffect(() => {
     firstRender.current = false;
   }, []);
+  // The beta's welcome comes first, before anything is sent (its detail page can be read meanwhile).
+  const beta = useBeta();
+  const status = betaStatus(beta);
+  const [later, setLater] = useState(askedLater);
+  const [betaNote, setBetaNote] = useState('');
+  const welcomed = useRef(false);
+  const showWelcome = route.name !== 'beta' && (status === 'unasked' || (status === 'outdated' && !later));
+  useEffect(() => {
+    if (showWelcome) {
+      welcomed.current = true;
+      return;
+    }
+    // Just answered the welcome: focus moves to the screen it opens onto.
+    if (welcomed.current) {
+      welcomed.current = false;
+      requestAnimationFrame(() => {
+        const heading = document.querySelector<HTMLElement>('main h1, main h2');
+        if (!heading) return;
+        if (!heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1');
+        heading.focus({ preventScroll: true });
+      });
+    }
+  }, [showWelcome]);
+  if (showWelcome) {
+    return (
+      <Suspense fallback={null}>
+        <Welcome
+          changed={status === 'outdated'}
+          beta={beta}
+          left={leftBetaOnThisLoad()}
+          focusOnMount={!firstRender.current}
+          onPlayLocally={(note) => setBetaNote(note ?? '')}
+          onLater={() => {
+            try {
+              sessionStorage.setItem(LATER_KEY, '1');
+            } catch {
+              // asked again on the next screen
+            }
+            setLater(true);
+          }}
+        />
+      </Suspense>
+    );
+  }
   return (
     <>
       <SiteBar route={route} onNavigate={navigate} />
       <div className="app-frame">
         <SaveNote />
+        {betaNote ? <BetaNote note={betaNote} onDismiss={() => setBetaNote('')} /> : null}
         {/* A screen that fails (e.g. its file was removed by a deploy) never blanks the page; the bars stay. */}
         <ErrorBoundary resetKey={JSON.stringify(route)}>
           <Screen route={route} first={firstRender.current} />

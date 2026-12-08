@@ -2,7 +2,7 @@
 //   BASE_URL=https://staging.geofusion.pages.dev npx playwright test --project=smoke
 // (playwright.config.ts then starts no local server and sends the Cloudflare Access headers.)
 // SMOKE_BADGE is the badge text to expect (default "Staging").
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 const DIMENSIONS = /^(Outline|Location|Capital|Population|Area|Chinese Name)$/;
 

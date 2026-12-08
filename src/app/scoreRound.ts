@@ -19,6 +19,7 @@ import {
 } from '../store/progress';
 import type { SavedRound } from '../store/round';
 import { publishRun, readSharedRun } from '../store/sharedRun';
+import { recordRound } from '../beta/records';
 import type { GeoScope, ProgressState, QuestionResult } from '../types';
 import { AppMode, unitProgressKey } from './roundHelpers';
 import type { XpResult } from './RoundSummaryView';
@@ -81,6 +82,8 @@ export const scoreRound = (
       ? [TIER_LABEL[pinTier], pinRegion === 'all' ? '' : regionLabel(pinRegion as RegionId, scope)].filter(Boolean).join(' · ')
       : undefined;
   const xp = awardXp(roundTotal, { scope, mode, score: roundTotal, max: questions.length * ROUND_MAX, ...(note ? { note } : {}) });
+  // Beta: one record of play per finished round (nothing unless the tester has joined).
+  recordRound({ mode, scope, score: roundTotal, max: questions.length * ROUND_MAX, questions: questions.length });
   // Every scored round reschedules its cards (spaced repetition).
   const stamps = recordCards(scope, questions, results);
   let streak: number | null = null;
@@ -92,6 +95,9 @@ export const scoreRound = (
   }
   let dailyRecord: DailyRecord | null = null;
   if (isDaily) {
+    // Beta: the answers as given and the start id travel with the attempt; kept with the record for Post my score.
+    const attempt = loadDailyProgress(scope, dailyDay);
+    const answers = (attempt?.answers ?? []).filter((answer): answer is NonNullable<typeof answer> => Boolean(answer));
     const saved = recordDaily({
       scope,
       day: dailyDay,
@@ -102,7 +108,9 @@ export const scoreRound = (
       max: questions.length * ROUND_MAX,
       completedAt: new Date().toISOString(),
       results,
-    }, undefined, loadDailyProgress(scope, dailyDay)?.startedDay);
+      ...(answers.length === questions.length ? { answers } : {}),
+      ...(attempt?.startId ? { startId: attempt.startId } : {}),
+    }, undefined, attempt?.startedDay);
     dailyRecord = saved.record;
     streak = saved.streak;
     saveDailyProgress(scope, dailyDay, null);

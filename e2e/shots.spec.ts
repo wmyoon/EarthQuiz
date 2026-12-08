@@ -1,6 +1,6 @@
 // Phase 3 PR screenshots at 1280 px (desktop) and 390 px (phone). Not a check: runs only with SHOTS=1.
 //   SHOTS=1 npx playwright test e2e/shots.spec.ts --project=desktop --project=phone
-import { expect, Page, test } from '@playwright/test';
+import { expect, Page, test } from './fixtures';
 
 const DIR = 'docs/screenshots/phase3';
 

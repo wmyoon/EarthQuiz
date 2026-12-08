@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, Page, test } from '@playwright/test';
+import { expect, Page, test } from './fixtures';
 
 const SHOTS = 'docs/screenshots/phase1-4a';
 const DAILY_SHOTS = 'docs/screenshots/phase1-4b';

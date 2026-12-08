@@ -88,6 +88,7 @@ import { headersTests } from './tests/headers.test.ts';
 import { registryArcsTests } from './tests/registry-arcs.test.ts';
 import { roundReducerTests } from './tests/round-reducer.test.ts';
 import { stageTests } from './tests/stage.test.ts';
+import { betaTests } from './tests/beta.test.ts';
 import { decodeRegistryShapes } from '../src/lib/registryArcs.ts';
 
 type TestCase = {
@@ -1983,6 +1984,7 @@ const tests: TestCase[] = [
   ...registryArcsTests,
   ...stageTests,
   ...roundReducerTests,
+  ...betaTests,
 ];
 
 let passed = 0;

@@ -2,6 +2,7 @@
 // progress that can't be saved on this device.
 import { Component, ErrorInfo, ReactNode, useEffect, useState } from 'react';
 import { hasSaveFailed, onSaveFailure } from '../store/progress';
+import { recordError } from '../beta/records';
 
 const RELOAD_KEY = 'geofusion-reloaded-at';
 /** A second automatic reload within this time means reloading doesn't help: show the message instead. */
@@ -50,6 +51,8 @@ export class ErrorBoundary extends Component<BoundaryProps, BoundaryState> {
 
   componentDidCatch(error: unknown, info: ErrorInfo): void {
     console.error('Screen failed', error, info.componentStack);
+    // Beta: an error report (message and screen only), for joined testers.
+    recordError(error);
     if (isChunkError(error)) reloadOnce();
   }
 

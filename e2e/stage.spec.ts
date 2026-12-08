@@ -2,7 +2,7 @@
 // neither; the PR-preview build (project stage-build, PR #123) shows "PR #123" and says noindex.
 //   STAGE_SHOTS=1: also save the badge at 390×664 and 375×548 (for the PR).
 import AxeBuilder from '@axe-core/playwright';
-import { expect, Page, test } from '@playwright/test';
+import { expect, Page, test } from './fixtures';
 
 const SHOTS = 'docs/screenshots/infra-staging-previews';
 const SIZES = [

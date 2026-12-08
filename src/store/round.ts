@@ -1,6 +1,7 @@
 // The round in progress survives a refresh (per tab), so an accidental reload doesn't lose it.
 import { GeoScope, QuestionResult, QuizDimension } from '../types';
 import { HINT_COST as HINT_PENALTY } from '../engine/scoring';
+import type { DailyAnswer } from '../api/contract';
 
 export type SavedRound = {
   scope: GeoScope;
@@ -23,6 +24,12 @@ export type SavedRound = {
   runId?: string;
   /** Set in the shared copy when the round has been scored, so no other tab scores it again. */
   finished?: boolean;
+  /** Daily, beta testers only: each answer as given (for Post my score), by question. */
+  answers?: Array<DailyAnswer | null>;
+  /** Daily, beta testers only: the server's start id. */
+  startId?: string;
+  /** Daily, beta testers only: when the current question appeared (ms since 1970), so a reload keeps its clock. */
+  shownAt?: number;
 };
 
 export const ROUND_SESSION_KEY = 'geo-fusion-round-in-progress';
@@ -75,11 +82,29 @@ export const mergeForward = (stored: SavedRound | null, incoming: SavedRound): S
   if (submitted && hintUsed && !submitted.hintUsed) {
     submitted = { ...submitted, hintUsed: true, finalScore: Math.max(0, submitted.rawScore - HINT_PENALTY) };
   }
-  return {
+  const merged: SavedRound = {
     ...ahead,
     results: results.slice(0, Math.max(ahead.index, results.length)),
     submitted,
     hintUsed,
     startedDay: stored.startedDay ?? incoming.startedDay,
   };
+  // Beta: answers as given follow the same rule (the first one given for a question stands), the start
+  // id is never lost, and the question's clock keeps the time it first appeared.
+  if (stored.answers || incoming.answers) {
+    const answers = [...(ahead.answers ?? [])];
+    (behind.answers ?? []).forEach((answer, i) => {
+      if (!answers[i]) answers[i] = answer;
+    });
+    (stored.answers ?? []).forEach((answer, i) => {
+      if (answer) answers[i] = answer;
+    });
+    merged.answers = answers;
+  }
+  const startId = stored.startId ?? incoming.startId;
+  if (startId) merged.startId = startId;
+  const shownAt = sameQuestion ? stored.shownAt ?? incoming.shownAt : ahead.shownAt;
+  if (shownAt !== undefined) merged.shownAt = shownAt;
+  else delete merged.shownAt;
+  return merged;
 };

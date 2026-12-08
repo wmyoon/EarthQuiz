@@ -13,6 +13,7 @@ import type { LevelInfo } from '../engine/levels';
 import { loadRegistry } from '../lib/registry';
 import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
 import { loadCards, recordScoredRound } from '../store/progress';
+import { recordRound } from '../beta/records';
 import { GeoRegistryBundle, GeoScope, GeoUnitRecord, QuestionResult } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
 import { advanceRun, latestRun, newRunId, publishRun, Versioned } from '../store/sharedRun';
@@ -241,6 +242,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
     });
     const points = results.reduce((sum, r) => sum + r.finalScore, 0);
     setXp(recordScoredRound(scope, questions, results, undefined, { scope, mode: 'silhouette', score: points, max: results.length * ROUND_MAX }));
+    recordRound({ mode: 'silhouette', scope, score: points, max: results.length * ROUND_MAX, questions: results.length });
   };
 
   const total = round ? round.items.reduce((sum, it) => sum + (it.done ? itemScore(it) : 0), 0) : 0;
