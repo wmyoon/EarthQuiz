@@ -6,6 +6,12 @@ on:
       - master
   workflow_dispatch:
 
+# One deploy at a time, in push order: a newer commit waits for the running deploy instead of racing
+# it, so an older commit can never finish last (B2). Not cancelled: every merge still deploys.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest

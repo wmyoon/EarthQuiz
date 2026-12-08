@@ -5,6 +5,7 @@ import { navigate, Route, useRoute } from './app/router';
 import { SiteBar, TabBar } from './ui/AppShell';
 import { Home } from './screens/Home';
 import { primeSound } from './ui/sound';
+import { ErrorBoundary, SaveNote } from './ui/Recovery';
 
 // Wake audio on the first tap or key press, so the first answer's sound isn't lost (see ui/sound.ts).
 primeSound();
@@ -137,7 +138,11 @@ const Root = () => {
     <>
       <SiteBar route={route} onNavigate={navigate} />
       <div className="app-frame">
-        <Screen route={route} first={firstRender.current} />
+        <SaveNote />
+        {/* A screen that fails (e.g. its file was removed by a deploy) never blanks the page; the bars stay. */}
+        <ErrorBoundary resetKey={JSON.stringify(route)}>
+          <Screen route={route} first={firstRender.current} />
+        </ErrorBoundary>
       </div>
       <TabBar route={route} />
     </>
