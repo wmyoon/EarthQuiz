@@ -1,6 +1,6 @@
 // The end of a Classic, Daily, Pinpoint or Review round (or a practice pass): the score, best and level,
 // new Passport stamps, each answer, the Daily's share card, and what to play next.
-import { RefObject } from 'react';
+import { ReactNode, RefObject } from 'react';
 import { msUntilNextDaily } from '../engine/daily';
 import type { LevelInfo } from '../engine/levels';
 import type { RoundQuestion } from '../engine/picker';
@@ -31,7 +31,7 @@ type Props = {
   newStamps: string[];
   roundQuestions: RoundQuestion[];
   /** A played Daily: its share text, what Copy or Share just did, and those two actions. */
-  daily: { shareText: string; status: string; onCopy: () => void; onShare: () => void } | null;
+  daily: { shareText: string; status: string; onCopy: () => void; onShare: () => void; post?: ReactNode } | null;
   headingRef: RefObject<HTMLHeadingElement | null>;
   /** New Round, Play again or Review more. */
   onStart: () => void;
@@ -157,6 +157,8 @@ export const RoundSummaryView = ({
           <p className="share-status meta" role="status">
             {daily.status || `Next Daily in ${hoursMinutes(msUntilNextDaily())} (00:00 UTC).`}
           </p>
+          {/* Beta testers only: Post my score (renders nothing for anyone else). */}
+          {daily.post}
         </section>
       ) : null}
 

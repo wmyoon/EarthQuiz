@@ -24,6 +24,7 @@ import { formatNumber } from '../lib/strings';
 import { HistoryEntry, loadDayStreak, loadFreezes, loadResultsData } from '../store/progress';
 import { GeoScope, QuizDimension } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
+import { BetaSection } from '../ui/BetaSection';
 import './results.css';
 
 type Props = { scope: GeoScope; focus?: ResultsFocus; onNavigate: (route: Route) => void };
@@ -97,7 +98,7 @@ const XpChart = ({ days }: { days: Array<{ day: string; xp: number }> }) => {
   );
 };
 
-export const Results = ({ scope, focus }: Props) => {
+export const Results = ({ scope, focus, onNavigate }: Props) => {
   const [tick, setTick] = useState(0);
   useEffect(() => {
     // Another tab may finish a round while this one is open.
@@ -295,6 +296,8 @@ export const Results = ({ scope, focus }: Props) => {
           <p className="meta">No rounds yet. Rounds you finish from now on show here.</p>
         )}
       </section>
+
+      <BetaSection scope={scope} onNavigate={onNavigate} />
     </main>
   );
 };

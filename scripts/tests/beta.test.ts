@@ -1,0 +1,247 @@
+// The closed beta's pure parts: the device key, the records-of-play queue, the beta state in the v3
+// store (old stores still load; Export/Import carries it), Daily answers, and the beta's routes.
+import { ApiError, base64url, makeDeviceKey } from '../../src/api/client.ts';
+import { BETA_TERMS_VERSION, PlayEvent, RoundEvent } from '../../src/api/contract.ts';
+import { deviceClass, enqueue, errorText, QUEUE_CAP, QUEUE_KEY, readQueue, recordRound, screenOf, withoutSent } from '../../src/beta/records.ts';
+import { betaStatus, changesSince, wipeAppStorage } from '../../src/beta/state.ts';
+import { alreadyPosted, postableDay, rawAnswer } from '../../src/beta/daily.ts';
+import { normaliseCode, postSummary, UNTIMED_NOTE, weekStart } from '../../src/beta/text.ts';
+import { exportProgress, loadBeta, loadStore, parseProgressFile, saveBeta, sanitizeBeta, STORE_KEY } from '../../src/store/progress.ts';
+import { mergeForward, SavedRound } from '../../src/store/round.ts';
+import { parseHash, routeHash } from '../../src/app/router.ts';
+
+const check = (condition: boolean, message: string): void => {
+  if (!condition) throw new Error(message);
+};
+const same = (actual: unknown, expected: unknown, message: string): void =>
+  check(JSON.stringify(actual) === JSON.stringify(expected), `${message} (expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)})`);
+
+const memory = (): Storage => {
+  const data = new Map<string, string>();
+  return {
+    getItem: (k: string) => data.get(k) ?? null,
+    setItem: (k: string, v: string) => void data.set(k, String(v)),
+    removeItem: (k: string) => void data.delete(k),
+    clear: () => data.clear(),
+    key: (i: number) => [...data.keys()][i] ?? null,
+    get length() {
+      return data.size;
+    },
+  } as Storage;
+};
+const freshStorage = (): void => {
+  (globalThis as unknown as { localStorage: Storage }).localStorage = memory();
+};
+
+const KEY = 'A'.repeat(43);
+const round = (n: number): RoundEvent => ({
+  kind: 'round', at: `2026-12-08T10:00:${String(n).padStart(2, '0')}.000Z`, mode: 'classic', scope: 'world', score: n, max: 25000, questions: 5, seconds: 60, device: 'phone', appVersion: 'test',
+});
+
+export const betaTests = [
+  {
+    name: 'Beta: the device key is 32 random bytes as base64url (43 characters, no padding), different every time',
+    run: () => {
+      same(base64url(new Uint8Array([0xfb, 0xff])), '-_8', 'base64url uses - and _ and drops =');
+      same(base64url(new Uint8Array([102, 111, 111, 98, 97, 114])), 'Zm9vYmFy', 'RFC 4648 test vector');
+      const a = makeDeviceKey();
+      const b = makeDeviceKey();
+      check(/^[A-Za-z0-9_-]{43}$/.test(a), `key shape: ${a}`);
+      check(a !== b, 'two keys differ');
+    },
+  },
+  {
+    name: 'Beta: the events queue keeps at most 100, dropping the oldest; a sent batch is removed, later events stay',
+    run: () => {
+      let queue: PlayEvent[] = [];
+      for (let i = 0; i < QUEUE_CAP + 5; i += 1) queue = enqueue(queue, round(i % 60));
+      check(queue.length === QUEUE_CAP, `capped at ${QUEUE_CAP}, got ${queue.length}`);
+      same((queue[0] as RoundEvent).score, 5, 'the 5 oldest dropped');
+      const batch = queue.slice(0, 20);
+      const later = enqueue(queue, round(59));
+      const left = withoutSent(later, batch);
+      check(left.length === later.length - 20, 'exactly the batch removed');
+      same(left[left.length - 1], round(59), 'an event added while sending stays');
+      // Two identical events, one sent: one stays.
+      same(withoutSent([round(1), round(1)], [round(1)]).length, 1, 'duplicates removed one for one');
+    },
+  },
+  {
+    name: 'Beta: nothing is queued for a player who has not joined; a joined tester’s round is queued with its time',
+    run: () => {
+      freshStorage();
+      recordRound({ mode: 'classic', scope: 'world', score: 100, max: 25000, questions: 5 });
+      same(readQueue().length, 0, 'not asked: nothing');
+      saveBeta({ declined: true });
+      recordRound({ mode: 'classic', scope: 'world', score: 100, max: 25000, questions: 5 });
+      same(localStorage.getItem(QUEUE_KEY), null, 'declined: nothing stored');
+      saveBeta({ key: KEY, playerId: '42', name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: 0, acceptedAt: '2026-12-08T00:00:00Z' });
+      recordRound({ mode: 'classic', scope: 'world', score: 100, max: 25000, questions: 5 });
+      same(readQueue().length, 0, 'joined on an older text: nothing until accepted');
+      saveBeta({ ...loadBeta(), termsVersion: BETA_TERMS_VERSION });
+      recordRound({ mode: 'nameit', scope: 'china', score: 7, max: 10, questions: 10 });
+      const [event] = readQueue() as RoundEvent[];
+      check(event?.kind === 'round' && event.mode === 'nameit' && event.scope === 'china' && event.questions === 10, 'joined: the round is queued');
+      check(typeof event.seconds === 'number' && event.seconds >= 0 && typeof event.appVersion === 'string', 'seconds and app version');
+    },
+  },
+  {
+    name: 'Beta: error reports carry the message only, trimmed to 300 characters; the screen without places or days',
+    run: () => {
+      same(errorText(new TypeError('x is undefined')), 'TypeError: x is undefined', 'name and message');
+      same(errorText(new Error('a'.repeat(500))).length, 300, 'trimmed');
+      same(errorText({ secret: 'FRA' }), 'Unknown error', 'objects are not serialised');
+      same(screenOf('#/learn/world/FRA'), '#/learn/world', 'no place code');
+      same(screenOf('#/daily/world/2026-12-08/play'), '#/daily/world', 'no day');
+      same(screenOf(''), '#/', 'Home');
+    },
+  },
+  {
+    name: 'Beta: device class from the screen size (phone under 600 px on the short side, tablet if touch, else computer)',
+    run: () => {
+      same(deviceClass(390, 844, true), 'phone', 'iPhone');
+      same(deviceClass(820, 1180, true), 'tablet', 'iPad');
+      same(deviceClass(1440, 900, false), 'desktop', 'laptop');
+      same(deviceClass(1024, 768, false), 'desktop', 'small laptop, no touch');
+    },
+  },
+  {
+    name: 'Beta: status from the store — not asked, declined, joining from a link, joined, or joined on an older text',
+    run: () => {
+      same(betaStatus(undefined), 'unasked', 'absent');
+      same(betaStatus({ declined: true }), 'declined', 'Not now');
+      same(betaStatus({ key: KEY, playerId: '1', termsVersion: 1 }, 1), 'joined', 'current');
+      same(betaStatus({ key: KEY, playerId: '1', termsVersion: 1 }, 2), 'outdated', 'text bumped');
+      same(betaStatus({ key: KEY, name: 'Amber Heron 27', joinedVia: 'deeplink' }), 'pending', 'joined from a link, server not reached');
+      same(betaStatus({ key: KEY, playerId: '1', termsVersion: 1, joinedVia: 'deeplink' }, 1), 'joined', 'joined from a link');
+      same(sanitizeBeta({ key: KEY, name: 'Amber Heron 27', joinedVia: 'deeplink', playerId: '' }), { joinedVia: 'deeplink', key: KEY, name: 'Amber Heron 27' }, 'pending kept');
+      same(sanitizeBeta({ joinedVia: 'deeplink', key: 'short' }), { joinedVia: 'deeplink' }, 'a bad key is dropped');
+      same(
+        alreadyPosted(new ApiError('already_posted', 409, 'Posted', { error: 'already_posted', message: 'Posted', result: { score: 40, max: 50 } })),
+        { score: 40, max: 50 },
+        '409 already_posted carries the first result',
+      );
+      same(alreadyPosted(new ApiError('wrong_day', 409, 'No')), null, 'other 409s carry none');
+      check(changesSince(0, 1).length > 0, 'version 1 has a what-changed line');
+      same(changesSince(1, 1), [], 'nothing new since the current version');
+    },
+  },
+  {
+    name: 'Beta: a v3 store from before the beta still loads; the beta field is sanitised, and Export/Import carries it',
+    run: () => {
+      freshStorage();
+      localStorage.setItem(STORE_KEY, JSON.stringify({ version: 3, savedAt: '2026-12-01T00:00:00Z', scopes: { world: {}, china: {} }, xp: 120 }));
+      const old = loadStore();
+      same(old.xp, 120, 'old store loads');
+      same(old.beta, undefined, 'no beta: not asked yet');
+      saveBeta({ key: KEY, playerId: '42', name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: 1, acceptedAt: '2026-12-08T00:00:00Z' });
+      const file = exportProgress();
+      check(file.includes(KEY), 'the export holds the device key');
+      const parsed = parseProgressFile(file);
+      check(parsed.ok && parsed.store.beta?.key === KEY && parsed.store.beta.playerId === '42', 'import reads it back');
+      // Junk is dropped: a key of the wrong shape, unknown fields.
+      const junk = parseProgressFile(JSON.stringify({ app: 'geofusion', version: 3, scopes: {}, beta: { key: 'short', playerId: '1', extra: 1 } }));
+      check(junk.ok && junk.store.beta === undefined, 'a bad key is dropped');
+      const declined = parseProgressFile(JSON.stringify({ app: 'geofusion', version: 3, scopes: {}, beta: { declined: true, key: 1 } }));
+      check(declined.ok && JSON.stringify(declined.store.beta) === '{"declined":true}', 'declined kept');
+    },
+  },
+  {
+    name: 'Beta: a Daily record keeps its answers as given, start id and posted result through a reload',
+    run: () => {
+      freshStorage();
+      const answers = [
+        { dimension: 'location', input: { point: [2.35, 48.86] }, hintUsed: false, seconds: 7.25 },
+        { dimension: 'population', input: { number: 67000000 }, hintUsed: true, seconds: 12 },
+        { dimension: 'bogus', input: {}, hintUsed: false, seconds: 1 },
+      ];
+      const post = { score: 18000, max: 25000, perQuestion: [5000, 4000, 3000, 3000, 3000], untimed: false, rank: 12, of: 40, beatPercent: 64 };
+      localStorage.setItem(
+        STORE_KEY,
+        JSON.stringify({
+          version: 3, scopes: { world: {}, china: {} },
+          dailies: { 'world:2026-12-08': { scope: 'world', day: '2026-12-08', number: 1, dimensions: [], unitIds: [], scores: [1], max: 25000, completedAt: '2026-12-08T10:00:00Z', answers, startId: 'abc', post } },
+        }),
+      );
+      const record = loadStore().dailies?.['world:2026-12-08'];
+      same(record?.answers?.length, 2, 'the bad answer dropped');
+      same(record?.answers?.[0].input.point, [2.35, 48.86], 'point kept');
+      same(record?.answers?.[0].seconds, 7.3, 'seconds to a tenth');
+      same(record?.startId, 'abc', 'start id');
+      same(record?.post, post, 'posted result');
+    },
+  },
+  {
+    name: 'Beta: Daily answers merge like the round — the first answer stands, the start id is kept, the clock keeps its time',
+    run: () => {
+      const base: SavedRound = { scope: 'world', mode: 'daily', day: '2026-12-08', questions: [], index: 1, results: [], isRetry: false };
+      const a = { dimension: 'capital' as const, input: { text: 'Paris' }, hintUsed: false, seconds: 3 };
+      const b = { dimension: 'capital' as const, input: { text: 'Lyon' }, hintUsed: false, seconds: 4 };
+      const stored: SavedRound = { ...base, answers: [a], startId: 'S1', shownAt: 1000 };
+      const incoming: SavedRound = { ...base, answers: [b, null], shownAt: 2000 };
+      const merged = mergeForward(stored, incoming);
+      same(merged.answers?.[0], a, 'first answer stands');
+      same(merged.startId, 'S1', 'start id kept');
+      same(merged.shownAt, 1000, 'same question: the earlier time');
+      const ahead = mergeForward(stored, { ...incoming, index: 2, shownAt: 3000 });
+      same(ahead.shownAt, 3000, 'the next question: its own time');
+      same(mergeForward(null, base).answers, undefined, 'non-testers: no answers field');
+    },
+  },
+  {
+    name: 'Beta: an answer as given — a point as [lng, lat], the typed number and its value, a picked id, typed text',
+    run: () => {
+      const given = { text: '  Paris ', number: 1200000, point: { lat: 48.86, lng: 2.35 }, pickedId: 'CN-GD' };
+      same(rawAnswer('location', given, false, 4.04).input, { point: [2.35, 48.86] }, 'location');
+      same(rawAnswer('population', { ...given, text: ' 1.2m ' }, true, 4).input, { text: '1.2m', number: 1200000 }, 'population: text and number');
+      same(rawAnswer('area', { ...given, text: 'lots', number: null }, true, 4).input, { text: 'lots' }, 'area: text only when unread');
+      same(rawAnswer('chineseName', given, false, 4).input, { pickedId: 'CN-GD' }, 'Chinese name');
+      same(rawAnswer('capital', given, false, 4).input, { text: 'Paris' }, 'capital');
+      same(rawAnswer('outline', given, false, 4).input, { pickedId: 'CN-GD' }, 'outline picked');
+      same(rawAnswer('outline', { ...given, pickedId: null }, false, 4).input, { text: 'Paris' }, 'outline typed');
+      same(rawAnswer('capital', given, false, 4.04).seconds, 4, 'seconds to a tenth');
+      same(rawAnswer('area', { ...given, text: '', number: null }, false, 1).input, {}, 'nothing given');
+    },
+  },
+  {
+    name: 'Beta: post wording, the week’s Monday (UTC), league codes and which days can be posted',
+    run: () => {
+      same(postSummary({ score: 1, max: 1, perQuestion: [], untimed: false, rank: 12, of: 40, beatPercent: 64 }, 'world'), 'You beat 64% of players today (World #12)', 'beat');
+      same(postSummary({ score: 1, max: 1, perQuestion: [], untimed: false, rank: 1, of: 1, beatPercent: null }, 'china'), 'You’re the first on today’s board (中国 #1)', 'first');
+      same(postSummary({ score: 1, max: 1, perQuestion: [], untimed: true, rank: null, of: 1, beatPercent: null }, 'world'), UNTIMED_NOTE, 'untimed');
+      same(weekStart('2026-12-08'), '2026-12-07', 'Tuesday → Monday');
+      same(weekStart('2026-12-13'), '2026-12-07', 'Sunday → the Monday before');
+      same(weekStart('2026-12-07'), '2026-12-07', 'Monday');
+      same(normaliseCode(' k7qx-2m9 '), 'K7QX2M', 'code');
+      const now = Date.parse('2026-12-08T00:30:00Z');
+      check(postableDay('2026-12-08', now) && postableDay('2026-12-07', now), 'today, and yesterday in the first hour');
+      check(!postableDay('2026-12-07', Date.parse('2026-12-08T01:30:00Z')), 'not yesterday after 01:00');
+      check(!postableDay('2026-12-01', now), 'not an older Daily');
+    },
+  },
+  {
+    name: 'Beta: leaving wipes every geofusion* and geo-fusion* key from both storages, and nothing else',
+    run: () => {
+      const local = memory();
+      const session = memory();
+      for (const key of ['geofusion-v3', 'geofusion-beta-events', 'geofusion-spot-ledger-v1', 'geofusion-run:abc', 'geo-fusion-progress-v2-world', 'other-site']) local.setItem(key, '1');
+      for (const key of ['geo-fusion-round-in-progress', 'geofusion-reloaded-at', 'keep']) session.setItem(key, '1');
+      same(wipeAppStorage([local, session]), 7, 'seven removed');
+      same(local.length, 1, 'one other key left');
+      same(local.key(0), 'other-site', 'the other site’s key stays');
+      same(session.key(0), 'keep', 'session: unrelated key stays');
+    },
+  },
+  {
+    name: 'Beta: routes for the detail page, the boards and a league',
+    run: () => {
+      same(parseHash('#/beta'), { name: 'beta' }, 'detail page');
+      same(parseHash('#/boards/china'), { name: 'boards', scope: 'china' }, 'boards');
+      same(parseHash('#/boards'), { name: 'boards', scope: 'world' }, 'boards default');
+      same(parseHash('#/league/world/K7QX2M'), { name: 'league', scope: 'world', code: 'K7QX2M' }, 'league');
+      same(parseHash('#/league/world/bad'), { name: 'home', scope: 'world' }, 'bad code: Home');
+      same(parseHash('#/learn'), { name: 'learn', scope: 'world' }, 'a bare #/learn');
+      for (const hash of ['#/beta', '#/boards/china', '#/league/china/K7QX2M']) same(routeHash(parseHash(hash)), hash, `round trip ${hash}`);
+    },
+  },
+];

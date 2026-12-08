@@ -47,6 +47,10 @@ import { scoreRound } from './app/scoreRound';
 import { useRegistries } from './app/useRegistries';
 import { useDailyClock, useDailyRollover } from './app/useDaily';
 import type { SurfaceProps } from './surfaces/types';
+import type { DailyAnswer } from './api/contract';
+import { rawAnswer, startDaily } from './beta/daily';
+import { activeBeta } from './beta/state';
+import { PostScore } from './app/PostScore';
 import {
   parseGuess,
   averageScore,
@@ -98,6 +102,9 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const roundStartDay = useRef<string | null>(null);
   /** Classic, Pinpoint and Review: this round's id, shared with other tabs (Gate 2, R12-3). */
   const roundRunId = useRef<string | null>(null);
+  /** Beta, the Daily: each answer as given, and when the question on screen appeared (kept across a reload). */
+  const dailyAnswers = useRef<Array<DailyAnswer | null>>([]);
+  const questionShownAt = useRef<{ index: number; at: number } | null>(null);
   // Open on the scope of an interrupted round (if any) so the Resume button is right there.
   // The route owns the scope; switching scope navigates (and remounts this screen).
   const selectedScope = scope;
@@ -201,6 +208,8 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
 
   const beginRound = (questions: RoundQuestion[], retry = false): void => {
     roundRunId.current = retry ? null : newRunId();
+    dailyAnswers.current = [];
+    questionShownAt.current = null;
     setTabNotice('');
     dispatch({ type: 'begin', questions, retry });
   };
@@ -489,6 +498,16 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     }
 
     submittedAtRef.current = performance.now();
+    // Beta: the Daily's answer as given, for Post my score (testers only; the first answer stands).
+    if (isDaily && !isRetryRound && activeBeta() && !dailyAnswers.current[questionIndex]) {
+      const shownAt = questionShownAt.current?.index === questionIndex ? questionShownAt.current.at : Date.now();
+      dailyAnswers.current[questionIndex] = rawAnswer(
+        currentDimension,
+        { text: textGuess, number: parsedRaw, point: locationGuess, pickedId: choiceGuessId },
+        hint,
+        (Date.now() - shownAt) / 1000,
+      );
+    }
     dispatch({ type: 'answer', result: next });
     playScore(next.finalScore);
   };
@@ -567,10 +586,18 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     });
   };
 
+  // Beta: the Daily's clock on the server starts when question 1 appears (joined testers only, once).
+  useEffect(() => {
+    if (isDaily && phase === 'quiz' && !isRetryRound && questionIndex === 0) startDaily(selectedScope, dailyDay);
+  }, [isDaily, phase, isRetryRound, questionIndex, selectedScope, dailyDay]);
+
   useEffect(() => {
     if (phase !== 'quiz') {
       return;
     }
+    // Beta: when this question appeared (a resumed one keeps its time).
+    if (questionShownAt.current?.index !== questionIndex) questionShownAt.current = { index: questionIndex, at: Date.now() };
+    const betaDaily = isDaily && !isRetryRound && activeBeta() !== null;
     const snapshot: SavedRound = {
       scope: selectedScope,
       mode,
@@ -586,6 +613,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       submitted: submittedResult,
       hintUsed,
       runId: isDaily ? undefined : roundRunId.current ?? undefined,
+      ...(betaDaily ? { answers: [...dailyAnswers.current], shownAt: questionShownAt.current.at } : {}),
     };
     writeSavedRound(snapshot);
     // Classic, Pinpoint, Review: merged forward into the run's shared copy, like the Daily (R12-3).
@@ -616,6 +644,8 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       if (shared) round = { ...mergeForward(shared, round), runId: round.runId };
     }
     roundStartDay.current = round.startedDay ?? null;
+    dailyAnswers.current = [...(round.answers ?? [])];
+    questionShownAt.current = round.shownAt ? { index: round.index, at: round.shownAt } : null;
     const runId = round.runId ?? (round.mode === 'daily' || round.isRetry ? null : newRunId());
     const byId = new Map(activeRegistry.units.map((unit) => [unit.id, unit]));
     const questions = round.questions
@@ -899,7 +929,13 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
               roundQuestions={roundQuestions}
               daily={
                 isDaily && dailyRecord
-                  ? { shareText: dailyShareText(), status: shareStatus, onCopy: () => void copyShare(), onShare: () => void nativeShare() }
+                  ? {
+                      shareText: dailyShareText(),
+                      status: shareStatus,
+                      onCopy: () => void copyShare(),
+                      onShare: () => void nativeShare(),
+                      post: <PostScore key={`${dailyRecord.scope}:${dailyRecord.day}`} record={dailyRecord} onNavigate={onNavigate} />,
+                    }
                   : null
               }
               headingRef={summaryHeadingRef}

@@ -6,6 +6,7 @@
 import { ReactNode, useEffect } from 'react';
 import { Route, routeHash } from '../app/router';
 import { STAGE_LABEL } from '../app/stage';
+import { noteRoundStart } from '../beta/records';
 import { GeoScope } from '../types';
 import './shell.css';
 import { SoundToggle } from './SoundToggle';
@@ -44,6 +45,11 @@ export const inScope = (route: Route, scope: GeoScope): Route => {
       return { name: 'choice', scope, region: 'all' };
     case 'characters':
       return scope === 'china' ? route : { name: 'home', scope };
+    case 'boards':
+    case 'league':
+      return { ...route, scope };
+    case 'beta':
+      return route;
     default:
       return { name: 'home', scope };
   }
@@ -60,6 +66,8 @@ export const useInRound = (inRound: boolean): void => {
       return undefined;
     }
     root.dataset.inRound = 'true';
+    // The round's clock for the beta's records of play (how long it took).
+    noteRoundStart();
     // The on-screen keyboard covers the bottom of the page without resizing it (iOS): the pinned answer
     // dock rises by the covered height (--kb-inset), so the guess box and its button stay in view.
     const vv = window.visualViewport;
@@ -111,6 +119,9 @@ const SCREEN_TITLE: Record<Route['name'], string> = {
   learn: 'Learn',
   passport: 'Passport',
   results: 'Results',
+  beta: 'The beta',
+  boards: 'Boards',
+  league: 'League',
 };
 const screenTitle = (route: Route): string => (route.name === 'learn' && route.view === 'tables' ? 'Tables' : SCREEN_TITLE[route.name]);
 

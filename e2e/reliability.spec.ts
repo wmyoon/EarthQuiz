@@ -1,6 +1,6 @@
 // Reliability (Wave 2): a deploy while a tab is open (B1) and progress that can't be saved (B6).
 // Relative URLs only (baseURL from the config).
-import { expect, Page, test } from '@playwright/test';
+import { expect, Page, test } from './fixtures';
 
 const LEARN_CHUNK = /\/assets\/Learn-[\w-]+\.js$/;
 

@@ -188,13 +188,30 @@ export const normalizeChina = (bundle: ChinaBundleRaw): GeoRegistryBundle => {
   };
 };
 
-const fetchJson = async <T,>(paths: string[]): Promise<T | null> => {
+/**
+ * Beta: the registry each scope was played with, as the first 16 hex characters of SHA-256 over the file's
+ * exact bytes as served (api/contract.ts, DailyPostRequest.dataVersion). Null until loaded, or without Web Crypto.
+ */
+const dataVersions = new Map<GeoScope, Promise<string | null>>();
+export const registryDataVersion = (scope: GeoScope): Promise<string | null> => dataVersions.get(scope) ?? Promise.resolve(null);
+const hashBytes = async (bytes: ArrayBuffer): Promise<string | null> => {
+  try {
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+    return [...digest.slice(0, 8)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  } catch {
+    return null;
+  }
+};
+
+const fetchJson = async <T,>(paths: string[], scope?: GeoScope): Promise<T | null> => {
   for (const path of paths) {
     try {
       // Default HTTP caching: registries are versioned build artefacts, so revisits should be instant.
       const response = await fetch(path);
       if (response.ok) {
-        return (await response.json()) as T;
+        const bytes = await response.arrayBuffer();
+        if (scope) dataVersions.set(scope, hashBytes(bytes));
+        return JSON.parse(new TextDecoder().decode(bytes)) as T;
       }
     } catch {
       // try the next candidate
@@ -230,12 +247,12 @@ export const loadRegistry = (scope: GeoScope): Promise<GeoRegistryBundle> => {
 /** Loads one scope on demand so the first screen only waits for the scope the player picked. */
 const fetchRegistry = async (scope: GeoScope): Promise<GeoRegistryBundle> => {
   if (scope === 'world') {
-    const raw = await fetchJson<WorldBundleRaw>(registryUrls('world'));
+    const raw = await fetchJson<WorldBundleRaw>(registryUrls('world'), 'world');
     if (raw) {
       return normalizeWorld(decodeRegistryShapes(raw));
     }
   } else {
-    const raw = await fetchJson<ChinaBundleRaw>(registryUrls('china'));
+    const raw = await fetchJson<ChinaBundleRaw>(registryUrls('china'), 'china');
     if (raw) {
       return normalizeChina(decodeRegistryShapes(raw));
     }

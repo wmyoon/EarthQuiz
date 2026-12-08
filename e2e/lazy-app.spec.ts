@@ -1,6 +1,6 @@
 // Classic, the Daily, Pinpoint and Review load on demand (A6): Home doesn't wait for them, and every
 // route that needs them still works from a cold load.
-import { expect, Page, test } from '@playwright/test';
+import { expect, Page, test } from './fixtures';
 
 const DIMENSIONS = /^(Outline|Location|Capital|Population|Area|Chinese Name)$/;
 const questionHeading = (page: Page) => page.locator('.quiz-card h2').first();
