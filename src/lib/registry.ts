@@ -2,6 +2,7 @@ import { sampleChinaRegistry } from '../data/sample-china-registry';
 import { sampleWorldRegistry } from '../data/sample-world-registry';
 import { WORLD_ALIASES } from '../data/world-aliases';
 import { interiorPoint } from './geo';
+import { decodeRegistryShapes } from './registryArcs';
 import { FactsFile } from '../data/facts';
 import { GeoRegistryBundle, GeoScope, GeoUnitRecord, RegionGeometry } from '../types';
 
@@ -204,8 +205,8 @@ const fetchJson = async <T,>(paths: string[]): Promise<T | null> => {
 };
 
 const registryUrls = (scope: GeoScope): string[] => {
-  // The simplified browser bundles (~2 MB total). The full-resolution build outputs (~55 MB) are
-  // only tried in dev, so a failed fetch in production can never pull 44 MB onto a phone.
+  // The simplified browser bundles (~0.7 MB gzipped, shapes as shared arcs). The full-resolution build
+  // outputs (~55 MB) are only tried in dev, so a failed fetch in production can never pull 44 MB onto a phone.
   const base = import.meta.env.BASE_URL;
   const file = scope === 'world' ? 'country-registry' : 'prc-province-registry';
   const override = scope === 'world' ? import.meta.env.VITE_COUNTRY_REGISTRY_URL : import.meta.env.VITE_CHINA_REGISTRY_URL;
@@ -231,12 +232,12 @@ const fetchRegistry = async (scope: GeoScope): Promise<GeoRegistryBundle> => {
   if (scope === 'world') {
     const raw = await fetchJson<WorldBundleRaw>(registryUrls('world'));
     if (raw) {
-      return normalizeWorld(raw);
+      return normalizeWorld(decodeRegistryShapes(raw));
     }
   } else {
     const raw = await fetchJson<ChinaBundleRaw>(registryUrls('china'));
     if (raw) {
-      return normalizeChina(raw);
+      return normalizeChina(decodeRegistryShapes(raw));
     }
   }
 
@@ -258,7 +259,7 @@ export const loadRegistries = async (): Promise<Record<GeoScope, GeoRegistryBund
 const NO_GEOMETRY: RegionGeometry = { type: 'Polygon', coordinates: [] };
 
 /**
- * Units built from the facts file (≈19 kB) instead of the detailed registry (≈958 kB), for screens
+ * Units built from the facts file (≈19 kB) instead of the detailed registry (≈550 kB), for screens
  * that need names, figures and points but no shapes (Home's Daily card). Same ids, names and figures
  * as the registry, so the Daily built from either is identical (tested).
  */

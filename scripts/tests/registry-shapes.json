@@ -1,0 +1,14 @@
+{
+  "country-registry.min.json": {
+    "shapes": 257,
+    "rings": 4143,
+    "points": 149811,
+    "sha256": "9d6dd2866f693c5649f1fe0559c0e594fe79b35e4d25c21c3badca21fe1ecb4f"
+  },
+  "prc-province-registry.min.json": {
+    "shapes": 35,
+    "rings": 600,
+    "points": 38778,
+    "sha256": "5bfee8cfcf6c2d15d2ced69e69d1aa0e9776fabbcd3bb0938c417b066113b5a3"
+  }
+}
