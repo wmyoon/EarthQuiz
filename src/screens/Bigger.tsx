@@ -207,7 +207,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
     if (isRight(pair, id)) {
       setChain((value) => value + 1);
     } else {
-      // Chain over: record XP (1,000 a right answer → 10 XP) and the best chain.
+      // Chain over: record XP (practice XP when the chain scored; engine/levels.ts) and the best chain.
       writeSaved(null);
       setXp(awardXp(chain * PAIR_POINTS, { scope, mode: 'bigger', score: chain, note: `${chain} in a row` }));
       // The chain's length out of the pairs answered (the last one wrong).

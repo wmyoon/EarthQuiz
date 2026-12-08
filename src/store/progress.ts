@@ -2,7 +2,7 @@ import { GeoScope, ProgressState, QuestionResult, QuizDimension } from '../types
 import { mergeForward, SavedRound } from './round';
 import { applyRoundToCards, StoredCard } from '../engine/srs';
 import { applyRoundToPassport, Passport, sanitizePassport } from '../engine/passport';
-import { currentDayStreak, DayStreak, levelFromXp, LevelInfo, replayStreak, xpForScore } from '../engine/levels';
+import { convertOldXp, currentDayStreak, dailyXp, DayStreak, levelFromXp, LevelInfo, practiceXp, replayStreak, xpForScore } from '../engine/levels';
 import type { DailyAnswer, DailyPostResponse, NameKind } from '../api/contract';
 
 const LEGACY_STORAGE_KEY = 'geo-fusion-progress-v1';
@@ -119,8 +119,12 @@ export type ProgressStore = {
   streak?: DayStreak;
   /** Best round total per setup, e.g. "pinpoint:world:easy:africa". */
   bests?: Record<string, number>;
-  /** Experience points, all modes and scopes together (round score ÷ 100). */
+  /** Experience points, all modes and scopes together (rules in engine/levels.ts). */
   xp?: number;
+  /** 2 once `xp` is on the scoring-review 5.6 curve (older XP is converted once, keeping the level). */
+  xpCurve?: 2;
+  /** Practice XP earned today before the daily soft cap, per UTC day (engine/levels.ts practiceXp). */
+  practiceToday?: { day: string; earned: number };
   /**
    * Dailies started but not finished, per "scope:day". Kept in localStorage (all tabs, survives closing
    * the tab) from the first question on, so a Daily can only ever be resumed, never restarted (Gate 1, F2).
@@ -412,6 +416,10 @@ const parseStore = (input: unknown): ProgressStore | null => {
         .filter(([, value]) => Number.isFinite(value) && value >= 0),
     ),
     xp: Number.isFinite(Number(raw.xp)) && Number(raw.xp) >= 0 ? Math.floor(Number(raw.xp)) : undefined,
+    ...(raw.xpCurve === 2 ? { xpCurve: 2 as const } : {}),
+    ...(raw.practiceToday && typeof raw.practiceToday === 'object' && isDay(raw.practiceToday.day) && Number(raw.practiceToday.earned) >= 0
+      ? { practiceToday: { day: raw.practiceToday.day, earned: Math.floor(Number(raw.practiceToday.earned)) } }
+      : {}),
     streakBase: sanitizeStreak(raw.streakBase),
     srs: Object.fromEntries(
       Object.entries(raw.srs && typeof raw.srs === 'object' ? raw.srs : {}).filter(
@@ -545,6 +553,11 @@ export const loadStore = (): ProgressStore => {
     store.xp = legacyXp(store.scopes);
     changed = true;
   }
+  if (store.xpCurve !== 2) {
+    store.xp = convertOldXp(store.xp ?? 0);
+    store.xpCurve = 2;
+    changed = true;
+  }
   if (!store.streak) {
     store.streak = legacyStreak(store.scopes, new Date().toISOString().slice(0, 10));
     changed = true;
@@ -602,7 +615,7 @@ export const loadFreezes = (today = utcToday()): number => {
 };
 
 /**
- * XP before this feature existed: what past rounds would have earned (total score ÷ 100), so existing
+ * XP before this feature existed: what past rounds would have earned under the old rule (total score ÷ 100, then converted to the current curve), so existing
  * players don't start again at level 1.
  */
 export const legacyXp = (scopes: Record<GeoScope, ProgressState>): number =>
@@ -616,13 +629,29 @@ export const loadXp = (): number => loadStore().xp ?? 0;
 export const loadLevel = (): LevelInfo => levelFromXp(loadXp());
 
 /**
- * Adds a finished round's XP and, given `log`, adds the round to the history. Returns the level before
+ * Adds a finished round's XP and, given `log`, adds the round to the history. A Daily (log mode 'daily')
+ * earns Daily XP at `streakDays` (the streak including it); every other round is practice, soft-capped
+ * per UTC day. `points` is the round's score, or what counts for XP (Name It). Returns the level before
  * and after, for the result screen.
  */
-export const awardXp = (roundScore: number, log?: HistoryLog, now = new Date()): { gained: number; before: LevelInfo; after: LevelInfo } => {
+export const awardXp = (
+  points: number,
+  log?: HistoryLog,
+  now = new Date(),
+  streakDays = 0,
+): { gained: number; before: LevelInfo; after: LevelInfo } => {
   const store = loadStore();
   const start = store.xp ?? 0;
-  const gained = xpForScore(roundScore);
+  let gained: number;
+  if (log?.mode === 'daily') {
+    gained = dailyXp(points, streakDays);
+  } else {
+    const day = now.toISOString().slice(0, 10);
+    const earned = store.practiceToday?.day === day ? store.practiceToday.earned : 0;
+    const result = practiceXp(points, earned);
+    gained = result.xp;
+    store.practiceToday = { day, earned: result.earnedToday };
+  }
   store.xp = start + gained;
   if (log) store.history = [...(store.history ?? []), { ...log, at: now.toISOString(), xp: gained }].slice(-HISTORY_LIMIT);
   writeStore(store);

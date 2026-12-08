@@ -108,7 +108,7 @@ const chinaRound = (pool: GeoUnitRecord[], rng: () => number, region: string, si
  * guessing drifts down). XP is paid only when the balance passes its best so far, so luck that is later
  * given back pays nothing, however short the rounds. The balance never sinks more than LEDGER_DEPTH below
  * its best, so even after a long spell of guessing, good play earns again within a few rounds. 2,500
- * points (25 XP) per unit: a perfect first round of 10 is 250 XP.
+ * points per unit; a round whose points are above 0 earns practice XP (scoring review 5.6, engine/levels.ts).
  */
 export type SpotLedger = { balance: number; best: number };
 export const LEDGER_DEPTH = 50;
