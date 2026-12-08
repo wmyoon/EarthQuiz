@@ -40,6 +40,12 @@
 }
 .hero-globe-box {
   flex: none;
+  position: relative;
+}
+/* The still lies over the 3D globe until the 3D globe has drawn (Trial A), so the swap never shows a gap. */
+.hero-globe-still {
+  position: absolute;
+  inset: 0;
 }
 .hero-globe-svg {
   width: 100%;
@@ -66,6 +72,11 @@
   fill: var(--color-target);
   stroke: var(--color-target-edge);
   stroke-width: 0.8;
+}
+/* The still drawn as the 3D globe's first frame: its borders are the 3D globe's (one colour, thin). */
+.hero-globe-svg.as-3d .hero-lit {
+  stroke: var(--color-land-line);
+  stroke-width: 0.4;
 }
 
 .play-card h2 {

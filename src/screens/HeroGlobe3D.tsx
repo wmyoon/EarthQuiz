@@ -9,6 +9,7 @@ import { LandLayer, useSceneObject } from '../surfaces/landMesh';
 import { token } from '../ui/theme';
 import { Point } from '../types';
 import type { HeroRing } from './HeroGlobe';
+import { ALTITUDE } from './heroPerspective';
 
 const HeroGlobe3D = ({
   land: landBuffers,
@@ -19,6 +20,7 @@ const HeroGlobe3D = ({
   onPick,
   size,
   onError,
+  onShown,
 }: {
   land: LandBuffers;
   centre: [number, number];
@@ -29,6 +31,8 @@ const HeroGlobe3D = ({
   onPick?: (point: Point) => void;
   size: number;
   onError: () => void;
+  /** Called once the globe, its land included, is on screen (the still can go). */
+  onShown?: () => void;
 }) => {
   const globeRef = useRef<GlobeMethods | undefined>(undefined);
   const colours = useMemo(
@@ -63,7 +67,7 @@ const HeroGlobe3D = ({
     const globe = globeRef.current;
     if (!globe) return false;
     const { centre: [lng, lat], chosen: still } = latest.current;
-    globe.pointOfView({ lng, lat, altitude: 1.75 }, ms);
+    globe.pointOfView({ lng, lat, altitude: ALTITUDE }, ms);
     const controls = globe.controls();
     controls.autoRotate = !still;
     controls.autoRotateSpeed = 0.35;
@@ -72,11 +76,18 @@ const HeroGlobe3D = ({
     controls.enablePan = false;
     return true;
   };
+  const shownRef = useRef(onShown);
+  shownRef.current = onShown;
   useEffect(() => {
     let frame = 0;
     const tick = (): void => {
-      if (apply(0)) ready.current = true;
-      else frame = requestAnimationFrame(tick);
+      if (apply(0)) {
+        ready.current = true;
+        // The land is in the scene by now; two frames later it has been drawn.
+        frame = requestAnimationFrame(() => {
+          frame = requestAnimationFrame(() => shownRef.current?.());
+        });
+      } else frame = requestAnimationFrame(tick);
     };
     tick();
     return () => cancelAnimationFrame(frame);
@@ -130,6 +141,7 @@ const HeroGlobe3D = ({
       height={size}
       backgroundColor="rgba(0,0,0,0)"
       globeMaterial={material}
+      animateIn={false}
       showAtmosphere
       atmosphereColor={colours.atmosphere}
       atmosphereAltitude={0.14}
