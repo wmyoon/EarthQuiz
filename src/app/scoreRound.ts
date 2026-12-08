@@ -81,7 +81,9 @@ export const scoreRound = (
     : isPinpoint
       ? [TIER_LABEL[pinTier], pinRegion === 'all' ? '' : regionLabel(pinRegion as RegionId, scope)].filter(Boolean).join(' · ')
       : undefined;
-  const xp = awardXp(roundTotal, { scope, mode, score: roundTotal, max: questions.length * ROUND_MAX, ...(note ? { note } : {}) });
+  const log = { scope, mode, score: roundTotal, max: questions.length * ROUND_MAX, ...(note ? { note } : {}) };
+  // Practice XP now; the Daily's waits for its streak, below (scoring review 5.6).
+  let xp = isDaily ? null : awardXp(roundTotal, log);
   // Beta: one record of play per finished round (nothing unless the tester has joined).
   recordRound({ mode, scope, score: roundTotal, max: questions.length * ROUND_MAX, questions: questions.length });
   // Every scored round reschedules its cards (spaced repetition).
@@ -113,7 +115,8 @@ export const scoreRound = (
     }, undefined, attempt?.startedDay);
     dailyRecord = saved.record;
     streak = saved.streak;
+    xp = awardXp(roundTotal, log, new Date(), saved.streak);
     saveDailyProgress(scope, dailyDay, null);
   }
-  return { progress, xp, stamps, streak, pinBest, dailyRecord };
+  return { progress, xp: xp ?? awardXp(roundTotal, log), stamps, streak, pinBest, dailyRecord };
 };

@@ -166,7 +166,7 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
           </div>
         </dl>
         <XpChart days={xpByDay(history, CHART_DAYS, today)} />
-        <p className="meta results-note">Every round earns XP: its score ÷ 100. A perfect Classic round is 250 XP.</p>
+        <p className="meta results-note">The Daily earns the most XP: 100 for finishing plus 1 for every 250 points, times your streak bonus (+×0.25 for every full week of streak). Other rounds earn 18 XP each when they score, at full rate up to 60 XP a day, then a quarter.</p>
       </section>
 
       <section className="results-card" aria-labelledby="results-streak" data-focus={focus === 'streak' || undefined}>

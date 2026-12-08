@@ -132,7 +132,7 @@ export const betaTests = [
       freshStorage();
       localStorage.setItem(STORE_KEY, JSON.stringify({ version: 3, savedAt: '2026-12-01T00:00:00Z', scopes: { world: {}, china: {} }, xp: 120 }));
       const old = loadStore();
-      same(old.xp, 120, 'old store loads');
+      same(old.xp, 228, 'old store loads (120 old-curve XP: level 1, 60% through, kept on the new curve)');
       same(old.beta, undefined, 'no beta: not asked yet');
       saveBeta({ key: KEY, playerId: '42', name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: 1, acceptedAt: '2026-12-08T00:00:00Z' });
       const file = exportProgress();

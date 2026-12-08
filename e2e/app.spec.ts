@@ -622,6 +622,7 @@ test.describe('results', () => {
           savedAt: new Date().toISOString(),
           scopes: { world: { dimensions: { capital: { attempts: 4, totalScore: 16_000, bestScore: 5000 } }, bestRoundScore: 18_000 }, china: {} },
           xp: 450,
+          xpCurve: 2,
           streakBase: { days: 0, lastDay: null, freezes: 0 },
           streakDays: [yesterday, today],
           streak: { days: 2, lastDay: today, freezes: 0 },
