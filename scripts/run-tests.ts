@@ -635,7 +635,7 @@ const tests: TestCase[] = [
     },
   },
   {
-    name: 'Design tokens: every text/background pair meets WCAG AA (4.5:1) in light and dark themes',
+    name: 'Design tokens: every text/background pair meets WCAG AA (4.5:1), and stamps on land 3:1, in light and dark themes',
     run: () => {
       const css = fs.readFileSync(new URL('../src/ui/tokens.css', import.meta.url), 'utf8');
       const block = (re: RegExp) => Object.fromEntries([...(css.match(re)?.[1] ?? '').matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
@@ -664,11 +664,17 @@ const tests: TestCase[] = [
         ['--color-band-close-ink', '--color-band-close'], ['--color-band-miss-ink', '--color-band-miss'],
         ['--color-on-ocean', '--color-ocean'],
       ];
+      // Shapes, not text (WCAG 1.4.11, 3:1): Passport stamps painted on land.
+      const shapes: Array<[string, string]> = [['--color-stamp', '--color-land']];
       const failures: string[] = [];
       for (const [theme, vars] of [['light', light], ['dark', dark]] as const) {
         for (const [fg, bg] of pairs) {
           const r = ratio(resolve(vars, fg), resolve(vars, bg));
           if (!(r >= 4.5)) failures.push(`${theme}: ${fg} on ${bg} = ${r.toFixed(2)}:1`);
+        }
+        for (const [fg, bg] of shapes) {
+          const r = ratio(resolve(vars, fg), resolve(vars, bg));
+          if (!(r >= 3)) failures.push(`${theme}: ${fg} on ${bg} = ${r.toFixed(2)}:1 (shapes need 3:1)`);
         }
       }
       assert(failures.length === 0, failures.join('; '));
