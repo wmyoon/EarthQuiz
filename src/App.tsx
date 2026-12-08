@@ -16,8 +16,8 @@ import { buildRoundQuestions, RoundQuestion, shuffled } from './engine/picker';
 import { buildDailyQuestions, dailyNumber, msUntilNextDaily, utcDay } from './engine/daily';
 import { dailyLabel, shareText } from './engine/share';
 import { buildPinpointRound, RegionId, regionLabel, Tier, TIER_LABEL } from './engine/pinpoint';
-import { buildReviewQuestions, duePlaceCount, REVIEW_SIZE, unitSrsWeight } from './engine/srs';
-import { BAND_GLYPH, ROUND_MAX, STRONG_SCORE } from './engine/scoring';
+import { buildReviewQuestions, unitSrsWeight } from './engine/srs';
+import { ROUND_MAX, STRONG_SCORE } from './engine/scoring';
 import { loadRegistry } from './lib/registry';
 import {
   applyRoundToProgress,
@@ -27,7 +27,6 @@ import {
   recordCards,
   recordReviewSession,
   loadBest,
-  loadLevel,
   loadDaily,
   loadDailyProgress,
   saveDailyProgress,
@@ -47,35 +46,31 @@ import { shortEnglishName } from './lib/strings';
 import { GeoRegistryBundle, GeoScope, GeoUnitRecord, ProgressState, QuestionResult, QuizDimension } from './types';
 import { mergeForward, readSavedRound, SavedRound, writeSavedRound } from './store/round';
 import { newRunId, publishRun, readSharedRun, runGone } from './store/sharedRun';
-import { Route, routeHash } from './app/router';
-import { LevelProgress } from './ui/LevelProgress';
+import { Route } from './app/router';
 import { SheetButton } from './ui/Sheet';
 import { PickerOption } from './ui/NamePicker';
 import { SoundToggle } from './ui/SoundToggle';
 import { play, playScore } from './ui/sound';
-import type { LevelInfo } from './engine/levels';
 import { initialRoundState, roundReducer } from './app/roundReducer';
 import { ClassicIntro } from './app/ClassicIntro';
 import { DailyIntro } from './app/DailyIntro';
 import { PinpointIntro } from './app/PinpointIntro';
 import { ReviewIntro } from './app/ReviewIntro';
 import { QuestionRefs, QuestionView } from './app/QuestionView';
+import { RoundSummaryView, XpResult } from './app/RoundSummaryView';
 import type { SurfaceProps } from './surfaces/types';
 import {
   parseGuess,
   averageScore,
   bandClass,
   formatScore,
-  hoursMinutes,
   loadAllProgress,
   MIN_ATTEMPTS_FOR_STRONGEST,
-  missCount,
   otherScope,
   resumable,
   ROLLOVER_FLAG,
   runEndedMessage,
   scopeLabel,
-  scoreChipClass,
   scrollBehavior,
   sumScores,
   unitProgressKey,
@@ -125,7 +120,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       window.removeEventListener('focus', bump);
     };
   });
-  const [xpResult, setXpResult] = useState<{ gained: number; before: LevelInfo; after: LevelInfo } | null>(null);
+  const [xpResult, setXpResult] = useState<XpResult | null>(null);
   /** Places stamped in the Passport by the round just finished. */
   const [newStamps, setNewStamps] = useState<string[]>([]);
   /** UTC day the current round began (set on its first save; restored on resume). */
@@ -1078,157 +1073,26 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
           ) : null}
 
           {phase === 'summary' && summary ? (
-            <>
-              <p className="eyebrow">
-                {summary.isRetry
-                  ? 'Practice complete (not counted in stats)'
-                  : isDaily
-                    ? `Daily ${dailyLabel(dailyNo, dailyDay)} complete`
-                    : isPinpoint
-                      ? `Pinpoint · ${TIER_LABEL[pinTier]} complete`
-                      : isReview
-                        ? 'Review complete'
-                        : 'Round complete'}{' '}
-                · {scopeLabel(summary.scope)}
-              </p>
-              <h2 ref={summaryHeadingRef} tabIndex={-1}>
-                <span className="sr-only">{summary.isRetry ? 'Practice complete, score ' : 'Round complete, score '}</span>
-                {formatScore(sumScores(summary.results))} / {formatScore(summary.results.length * ROUND_MAX)}{' '}
-                <span className="summary-sub">
-                  {summary.results.filter((item) => item.finalScore >= STRONG_SCORE).length} of {summary.results.length} strong answers
-                </span>
-              </h2>
-              {isPinpoint && !summary.isRetry ? (
-                pinBest.isNew ? (
-                  <p className="badge">New best for this setup!</p>
-                ) : pinBest.best !== null ? (
-                  <p className="meta">Your best with this setup: {formatScore(pinBest.best)}</p>
-                ) : null
-              ) : summary.isNewBest ? (
-                <p className="badge">New best round!</p>
-              ) : null}
-              {!summary.isRetry ? (
-                xpResult ? (
-                  <LevelProgress
-                    info={xpResult.after}
-                    gained={xpResult.gained}
-                    levelledUp={xpResult.after.level > xpResult.before.level}
-                  />
-                ) : (
-                  <LevelProgress info={loadLevel()} />
-                )
-              ) : null}
-              {!summary.isRetry && newStamps.length > 0 ? (
-                <p className="passport-new">
-                  New Passport {newStamps.length === 1 ? 'stamp' : 'stamps'}:{' '}
-                  {newStamps
-                    .map((id) => roundQuestions.find((q) => q.unit.id === id)?.unit.name ?? id)
-                    .map((name) => shortEnglishName(name))
-                    .join(', ')}
-                  .{' '}
-                  <a href={`#/passport/${selectedScope}`}>See your Passport</a>
-                </p>
-              ) : null}
-              <p className="score-legend" aria-hidden="true">
-                <span className="score-chip great">{BAND_GLYPH.great}</span> 4,000+ great{' '}
-                <span className="score-chip good">{BAND_GLYPH.good}</span> 2,000+ good{' '}
-                <span className="score-chip close">{BAND_GLYPH.close}</span> 500+ close{' '}
-                <span className="score-chip miss">{BAND_GLYPH.miss}</span> under 500
-              </p>
-
-              <ol className="result-list" aria-label="Your answers: swipe for more" tabIndex={0}>
-                {summary.results.map((item, index) => {
-                  const question = summary.questions[index];
-                  return (
-                    <li key={`${item.dimension}-${question?.unit.id ?? 'unknown'}-${index}`}>
-                      <div className="result-main">
-                        <span className="result-title">
-                          {dimensionLabel(item.dimension)} ·{' '}
-                          {question ? (
-                            <a href={routeHash({ name: 'learn', scope: selectedScope, place: question.unit.id })}>{shortEnglishName(question.unit.name)}</a>
-                          ) : (
-                            'Unknown'
-                          )}
-                        </span>
-                        <span className="result-answers">
-                          {item.finalScore >= ROUND_MAX ? (
-                            <>✓ {item.answerLabel}</>
-                          ) : (
-                            <>
-                              {item.guessLabel} → <strong>{item.answerLabel}</strong>
-                            </>
-                          )}
-                        </span>
-                      </div>
-                      <span className={scoreChipClass(item.finalScore)}>{formatScore(item.finalScore)}</span>
-                    </li>
-                  );
-                })}
-              </ol>
-              {isDaily && dailyRecord && !summary.isRetry ? (
-                <section className="share-card" aria-labelledby="share-heading">
-                  <h3 id="share-heading">Share your result</h3>
-                  <pre className="share-text" aria-label="Share text: your score and one coloured square per round, no answers">
-                    {dailyShareText()}
-                  </pre>
-                  {/* One line: what Copy or Share just did, otherwise when the next Daily opens (Phase 4). */}
-                  <p className="share-status meta" role="status">
-                    {shareStatus || `Next Daily in ${hoursMinutes(msUntilNextDaily())} (00:00 UTC).`}
-                  </p>
-                </section>
-              ) : null}
-
-              <div className="actions-row">
-                {isDaily && dailyRecord && !summary.isRetry ? (
-                  // Copy and Share lead on the Daily: they're what the share card above is for (Phase 4).
-                  <>
-                    <button type="button" className="button primary" onClick={() => void copyShare()}>
-                      Copy result
-                    </button>
-                    {typeof navigator !== 'undefined' && 'share' in navigator ? (
-                      <button type="button" className="button secondary share-button" onClick={() => void nativeShare()}>
-                        Share…
-                      </button>
-                    ) : null}
-                    <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'classic', scope: selectedScope, start: 'new' })}>
-                      Play a Classic round
-                    </button>
-                  </>
-                ) : isDaily ? (
-                  <button type="button" className="button primary" onClick={() => onNavigate({ name: 'classic', scope: selectedScope, start: 'new' })}>
-                    Play a Classic round
-                  </button>
-                ) : isReview ? (
-                  duePlaceCount(loadCards(), selectedScope) ? (
-                    <button type="button" className="button primary" onClick={startRound}>
-                      Review more ({Math.min(duePlaceCount(loadCards(), selectedScope), REVIEW_SIZE)})
-                    </button>
-                  ) : (
-                    <button type="button" className="button primary" onClick={() => onNavigate({ name: 'classic', scope: selectedScope, start: 'new' })}>
-                      Play a Classic round
-                    </button>
-                  )
-                ) : isPinpoint ? (
-                  <>
-                    <button type="button" className="button primary" onClick={startRound}>
-                      Play again
-                    </button>
-                    <button type="button" className="button secondary" onClick={resetToIntro}>
-                      Change difficulty or region
-                    </button>
-                  </>
-                ) : (
-                  <button type="button" className="button primary" onClick={startRound}>
-                    New Round
-                  </button>
-                )}
-                {summary.results.some((item) => item.finalScore < STRONG_SCORE) ? (
-                  <button type="button" className="button secondary" onClick={retryMisses}>
-                    Practise {missCount(summary.results)} {missCount(summary.results) === 1 ? 'miss' : 'misses'} (unscored)
-                  </button>
-                ) : null}
-              </div>
-            </>
+            <RoundSummaryView
+              mode={mode}
+              modeTitle={modeTitle}
+              scope={selectedScope}
+              summary={summary}
+              pinBest={pinBest}
+              xpResult={xpResult}
+              newStamps={newStamps}
+              roundQuestions={roundQuestions}
+              daily={
+                isDaily && dailyRecord
+                  ? { shareText: dailyShareText(), status: shareStatus, onCopy: () => void copyShare(), onShare: () => void nativeShare() }
+                  : null
+              }
+              headingRef={summaryHeadingRef}
+              onStart={startRound}
+              onChangeSetup={resetToIntro}
+              onPractise={retryMisses}
+              onNavigate={onNavigate}
+            />
           ) : null}
         </article>
 
