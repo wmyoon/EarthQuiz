@@ -303,10 +303,14 @@ button, input, select {
   min-width: 7rem;
   white-space: nowrap;
 }
-/* Nothing in the dock until a map question is answered: no strip or shadow over the page. */
+/* Nothing in the dock until a map question is answered: no strip or shadow over the page, and out of
+   the flow, so it adds no gap under the map (it stays in the page for its live region). */
 .answer-dock.empty {
   padding: 0;
   box-shadow: none;
+}
+.in-round .answer-dock.empty {
+  position: absolute;
 }
 
 /* INPUTS */
@@ -1391,6 +1395,29 @@ details > summary {
   align-items: center;
   flex-wrap: wrap;
 }
+/* A Classic / Daily / Review outline question on a short phone: the outline gives up height so the
+   answer box sits above the pinned Submit, not under it (at 375×548 it was 28 px under; WM, 8 Dec 2026). */
+@container app (max-width: 520px) {
+  .in-round .quiz-card:not(.silhouette) > .outline-preview {
+    padding: 0.5rem;
+  }
+  .in-round .quiz-card:not(.silhouette) > .outline-preview svg {
+    max-height: max(110px, calc(100svh - 380px));
+  }
+}
+/* Silhouette's reveal on a phone: a small globe beside the facts, so the outline and the guesses stay
+   in view above it (WM, 8 Dec 2026). */
+@container app (max-width: 520px) {
+  .quiz-card.silhouette .reveal-row {
+    flex-wrap: nowrap;
+    gap: var(--space-3);
+  }
+  .quiz-card.silhouette .mini-globe {
+    flex: none;
+    width: 76px;
+    height: 76px;
+  }
+}
 .mini-target {
   fill: var(--color-target);
   stroke: var(--color-land-line);
@@ -1881,17 +1908,6 @@ details > summary {
 .outline-marker {
   stroke: var(--color-accent);
 }
-.neighbour-clues {
-  margin: 0;
-  padding-left: 1.4rem;
-  font-size: var(--text-sm);
-  color: var(--color-ink-soft);
-}
-@container app (max-width: 520px) {
-  .neighbour-clues {
-    font-size: var(--text-xs);
-  }
-}
 
 /* Name It (Phase 3g) */
 .spot-map {
@@ -2090,6 +2106,11 @@ details > summary {
   }
   .in-round .quiz-card.silhouette > .answer-dock {
     margin-top: auto;
+  }
+  /* The card's gap already spaces the prompt from the map: no margin as well (it made a 375×548
+     phone scroll by 5 px; WM, 8 Dec 2026). */
+  .in-round .quiz-card.characters .characters-prompt {
+    margin-bottom: 0;
   }
   /* Name It: the map takes whatever height is left; the four names sit under it at the bottom. */
   .in-round .quiz-card.spot .spot-stage {

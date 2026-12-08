@@ -260,7 +260,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
     metric === 'population' ? `${formatNumber(metricValue(unit, metric))} people` : `${formatNumber(metricValue(unit, metric))} km²`;
 
   return (
-    <main className={pair && over ? 'app-shell in-round round-summary screen-fit' : pair ? 'app-shell in-round' : 'app-shell'}>
+    <main className={pair && over ? 'app-shell in-round round-summary screen-fit' : pair ? 'app-shell in-round' : 'app-shell game-intro'}>
       {pair ? (
         <RoundBar scope={scope} title="Bigger or Smaller">
           <span aria-label={`Chain ${chain}`}>Chain {chain}</span>

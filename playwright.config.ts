@@ -32,12 +32,15 @@ const smoke: PlaywrightTestConfig = {
       name: 'smoke',
       testMatch: /smoke\.spec\.ts$/,
       grep: /@smoke/,
-      use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 900 } },
+      use: { ...devices['Desktop Chrome'], launchOptions: { args: ['--mute-audio'] }, viewport: { width: 1280, height: 900 } },
     },
   ],
 };
 
 // The smoke tests need a deployed site; the local projects never pick them up.
+// Every test is silent: e2e/fixtures.ts mutes the game's Web Audio in each page, and Chromium also runs
+// muted (WebKit has no such switch).
+const MUTED = { launchOptions: { args: ['--mute-audio'] } };
 const LOCAL_IGNORE = /smoke\.spec\.ts$/;
 
 const local: PlaywrightTestConfig = {
@@ -63,8 +66,8 @@ const local: PlaywrightTestConfig = {
     },
   ],
   projects: [
-    { name: 'desktop', testIgnore: LOCAL_IGNORE, use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 900 } } },
-    { name: 'phone', testIgnore: LOCAL_IGNORE, use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 } } },
+    { name: 'desktop', testIgnore: LOCAL_IGNORE, use: { ...devices['Desktop Chrome'], ...MUTED, viewport: { width: 1280, height: 900 } } },
+    { name: 'phone', testIgnore: LOCAL_IGNORE, use: { ...devices['Pixel 7'], ...MUTED, viewport: { width: 390, height: 844 } } },
     // Safari on an iPhone (WebKit): the same checks as `phone` (tests pick both up with isPhone). 390×664 is
     // what an iPhone 13 shows in Safari with its bars; several checks also resize to 375×548 (iPhone SE).
     { name: 'phone-webkit', testIgnore: LOCAL_IGNORE, use: { ...devices['iPhone 13'], viewport: { width: 390, height: 664 } } },
@@ -75,13 +78,13 @@ const local: PlaywrightTestConfig = {
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 1280, height: 900 },
-        launchOptions: { args: ['--disable-webgl', '--disable-webgl2', '--disable-3d-apis'] },
+        launchOptions: { args: ['--mute-audio', '--disable-webgl', '--disable-webgl2', '--disable-3d-apis'] },
       },
     },
     {
       name: 'stage-build',
       testMatch: /stage\.spec\.ts$/,
-      use: { ...devices['Pixel 7'], viewport: { width: 390, height: 664 }, baseURL: `http://localhost:${STAGE_PORT}` },
+      use: { ...devices['Pixel 7'], ...MUTED, viewport: { width: 390, height: 664 }, baseURL: `http://localhost:${STAGE_PORT}` },
     },
   ],
 };

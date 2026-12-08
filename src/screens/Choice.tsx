@@ -184,7 +184,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
   const total = round ? round.length * CHOICE_POINTS : 0;
 
   return (
-    <main className={round && done ? 'app-shell in-round round-summary screen-fit' : round ? 'app-shell in-round' : 'app-shell'}>
+    <main className={round && done ? 'app-shell in-round round-summary screen-fit' : round ? 'app-shell in-round' : 'app-shell game-intro'}>
       {round ? (
         <RoundBar scope={scope} title="Name It">
           <span>{done ? 'Done' : `${index + 1}/${round.length}`}</span>
