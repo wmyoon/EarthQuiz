@@ -11,7 +11,7 @@ import {
   questionOrderForScope,
 } from './engine/questions';
 import { buildRoundQuestions, RoundQuestion, shuffled } from './engine/picker';
-import { buildDailyQuestions, dailyNumber, msUntilNextDaily, utcDay } from './engine/daily';
+import { buildDailyQuestions, dailyNumber, utcDay } from './engine/daily';
 import { dailyLabel, shareText } from './engine/share';
 import { buildPinpointRound, Tier, TIER_LABEL } from './engine/pinpoint';
 import { buildReviewQuestions, unitSrsWeight } from './engine/srs';
@@ -45,6 +45,7 @@ import { RoundHeader } from './app/RoundHeader';
 import { LoadingScreen } from './app/LoadingScreen';
 import { scoreRound } from './app/scoreRound';
 import { useRegistries } from './app/useRegistries';
+import { useDailyClock, useDailyRollover } from './app/useDaily';
 import type { SurfaceProps } from './surfaces/types';
 import {
   parseGuess,
@@ -52,7 +53,6 @@ import {
   loadAllProgress,
   otherScope,
   resumable,
-  ROLLOVER_FLAG,
   runEndedMessage,
   scrollBehavior,
 } from './app/roundHelpers';
@@ -90,17 +90,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const [shareStatus, setShareStatus] = useState('');
   // The UTC day when this screen opened, and a tick at 00:00 UTC / focus so the Daily intro stays current.
   const [mountedDay] = useState(() => utcDay());
-  const [, setClockTick] = useState(0);
-  useEffect(() => {
-    if (!isDaily) return undefined;
-    const bump = (): void => setClockTick((value) => value + 1);
-    const id = window.setTimeout(bump, msUntilNextDaily() + 1000);
-    window.addEventListener('focus', bump);
-    return () => {
-      window.clearTimeout(id);
-      window.removeEventListener('focus', bump);
-    };
-  });
+  useDailyClock(isDaily);
   const [xpResult, setXpResult] = useState<XpResult | null>(null);
   /** Places stamped in the Passport by the round just finished. */
   const [newStamps, setNewStamps] = useState<string[]>([]);
@@ -685,34 +675,13 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     });
   }, [isDaily, dailyRecord, activeRegistry, phase, selectedScope]);
 
-  // A Daily screen opened as today's and not started rolls over to the new Daily at 00:00 UTC, as Home
-  // does (Gate 1, N14). Started or finished ones stay: a started one still counts until it is finished.
-  useEffect(() => {
-    if (isDaily && phase === 'intro' && !savedHere && !dailyRecord && dailyDay === mountedDay && utcDay() !== dailyDay) {
-      // Replace, not push: Back shouldn't return to yesterday's intro (P2-c). The new screen takes focus
-      // and announces itself (P2-a).
-      try {
-        sessionStorage.setItem(ROLLOVER_FLAG, '1');
-      } catch {
-        // focus just won't move
-      }
-      window.location.replace(`#/daily/${selectedScope}/${utcDay()}`);
-    }
-  });
-
-  // Arrived here by the midnight rollover: focus the heading and say what happened.
-  const [rolloverNote, setRolloverNote] = useState('');
-  useEffect(() => {
-    try {
-      if (isDaily && sessionStorage.getItem(ROLLOVER_FLAG)) {
-        sessionStorage.removeItem(ROLLOVER_FLAG);
-        setRolloverNote('A new Daily has started.');
-        window.requestAnimationFrame(() => document.querySelector<HTMLElement>('.quiz-card h2')?.focus());
-      }
-    } catch {
-      // storage unavailable
-    }
-  }, [isDaily]);
+  // A Daily intro opened as today's and not started moves to the new Daily at 00:00 UTC (Gate 1, N14).
+  const rolloverNote = useDailyRollover(
+    isDaily,
+    phase === 'intro' && !savedHere && !dailyRecord && dailyDay === mountedDay,
+    dailyDay,
+    selectedScope,
+  );
 
   // Play / Resume pressed on Home: begin as soon as the data is ready, so Home → first guess is two taps.
   const autoStarted = useRef(false);
