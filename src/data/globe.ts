@@ -61,23 +61,37 @@ const fileName = (scope: GeoScope, kind: 'globe' | 'graph' | 'facts'): string =>
 export const dataUrl = (scope: GeoScope, kind: 'globe' | 'graph' | 'facts'): string =>
   `${import.meta.env?.BASE_URL ?? '/'}data/${fileName(scope, kind)}`;
 
-const fetchGlobe = async (scope: GeoScope): Promise<GlobeShapes> => {
-  const response = await fetch(dataUrl(scope, 'globe'));
-  if (!response.ok) {
-    throw new Error(`Could not load the ${scope} globe shapes`);
+/** The raw file text, one download per scope per page load. The land worker gets this same text,
+ *  so the page and the worker share a single request. Failures aren't kept. */
+const textCache = new Map<GeoScope, Promise<string>>();
+export const loadGlobeText = (scope: GeoScope): Promise<string> => {
+  let pending = textCache.get(scope);
+  if (!pending) {
+    pending = fetch(dataUrl(scope, 'globe'))
+      .then((response) => {
+        if (!response.ok) throw new Error(`Could not load the ${scope} globe shapes`);
+        return response.text();
+      })
+      .catch((error: unknown) => {
+        textCache.delete(scope);
+        throw error;
+      });
+    textCache.set(scope, pending);
   }
-  return decodeGlobe((await response.json()) as GlobeFile);
+  return pending;
 };
 
-/** One download and decode per scope per page load, shared by every globe and map. Failures aren't kept. */
+/** One decode per scope per page load, shared by every globe and map. Failures aren't kept. */
 const globeCache = new Map<GeoScope, Promise<GlobeShapes>>();
 export const loadGlobe = (scope: GeoScope): Promise<GlobeShapes> => {
   let pending = globeCache.get(scope);
   if (!pending) {
-    pending = fetchGlobe(scope).catch((error: unknown) => {
-      globeCache.delete(scope);
-      throw error;
-    });
+    pending = loadGlobeText(scope)
+      .then((text) => decodeGlobe(JSON.parse(text) as GlobeFile))
+      .catch((error: unknown) => {
+        globeCache.delete(scope);
+        throw error;
+      });
     globeCache.set(scope, pending);
   }
   return pending;

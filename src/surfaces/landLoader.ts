@@ -1,6 +1,6 @@
 // The world's land for the 3D globes, built once per page load in a worker (landWorker.ts). Free of
 // three.js, so screens can start it before the globe chunk arrives. If workers fail, it builds here.
-import { loadGlobe } from '../data/globe';
+import { loadGlobe, loadGlobeText } from '../data/globe';
 import type { LandBuffers, LandMessage } from './landBuild';
 
 /** Curvature resolution (degrees) for every globe, so they all share one build. */
@@ -13,7 +13,8 @@ const buildHere = async (): Promise<LandBuffers> => {
   return buildLandBuffers(landParts(shapes), LAND_RESOLUTION);
 };
 
-const buildInWorker = (): Promise<LandBuffers> =>
+// The worker gets the file text from the page's own download, so world-globe.json is fetched once.
+const buildInWorker = (text: string): Promise<LandBuffers> =>
   new Promise((resolve, reject) => {
     const worker = new Worker(new URL('./landWorker.ts', import.meta.url), { type: 'module' });
     worker.onmessage = (event: MessageEvent<{ ok: boolean; message?: LandMessage; error?: string }>) => {
@@ -29,11 +30,11 @@ const buildInWorker = (): Promise<LandBuffers> =>
       worker.terminate();
       reject(new Error(event.message));
     };
-    worker.postMessage({ resolution: LAND_RESOLUTION });
+    worker.postMessage({ resolution: LAND_RESOLUTION, text });
   });
 
 export const loadWorldLand = (): Promise<LandBuffers> => {
-  pending ??= (typeof Worker === 'undefined' ? buildHere() : buildInWorker().catch(buildHere)).catch((error: unknown) => {
+  pending ??= (typeof Worker === 'undefined' ? buildHere() : loadGlobeText('world').then(buildInWorker).catch(buildHere)).catch((error: unknown) => {
     pending = null;
     throw error;
   });
