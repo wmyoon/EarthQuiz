@@ -84,6 +84,7 @@ import { findCrossings } from './simplify-registries.mjs';
 import { parseHumanNumber, shortChineseName, shortEnglishName } from '../src/lib/strings.ts';
 import { chinaAlbers, equalEarth, lambertAzimuthal } from '../src/lib/projection.ts';
 import { geometryToFittedPath, isPointInsideGeometry, outlinePolygons } from '../src/lib/geo.ts';
+import { headersTests } from './tests/headers.test.ts';
 
 type TestCase = {
   name: string;
@@ -1973,6 +1974,7 @@ const tests: TestCase[] = [
       assertEqual(message.ranges.length, land.ranges.size, 'ranges survive the trip from the worker');
     },
   },
+  ...headersTests,
 ];
 
 let passed = 0;

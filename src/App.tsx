@@ -295,15 +295,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     return () => globalThis.clearTimeout(id);
   }, [registries.world]);
 
-  // Once the chosen scope is ready, quietly fetch the other one so switching later is instant.
-  useEffect(() => {
-    if (registries[selectedScope]) {
-      const other = otherScope(selectedScope);
-      const id = window.setTimeout(() => ensureRegistry(other), 1500);
-      return () => window.clearTimeout(id);
-    }
-    return undefined;
-  }, [registries, selectedScope, ensureRegistry]);
+  // The other scope is not prefetched: China's data (~274 KB gz) loads only when 中国 is chosen.
 
   const activeRegistry = registries[selectedScope] ?? null;
   const progress = progressByScope[selectedScope];

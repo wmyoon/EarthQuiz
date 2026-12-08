@@ -1,0 +1,10 @@
+# Cloudflare Pages response headers (copied into dist/ by Vite).
+# Hashed build files never change under the same name, so browsers keep them for a year.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Data files keep their names between deploys: fresh for an hour, then served from cache while refetching.
+/data/*
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+
+# index.html has no rule here, so every visit checks for a new deploy.
