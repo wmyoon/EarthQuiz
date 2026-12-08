@@ -1,17 +1,18 @@
 // Slowly rotating 3D globe for the Play screen (lazy chunk). A tap on land picks a region (Phase 3c);
 // the globe never takes focus, drags or scroll gestures, so it can't trap a finger or a keyboard.
 // It stops turning once a region is chosen, and stops drawing while the page is hidden.
-import { useEffect, useMemo, useRef } from 'react';
-import Globe, { GlobeMethods } from 'react-globe.gl';
-import { MeshPhongMaterial } from 'three';
+// Drawn with three.js directly (heroGlobeScene.ts), so Home doesn't load the globe library.
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { LandBuffers } from '../surfaces/landBuild';
-import { LandLayer, useSceneObject } from '../surfaces/landMesh';
 import { token } from '../ui/theme';
 import { Point } from '../types';
 import type { HeroRing } from './HeroGlobe';
+import { ALTITUDE, HeroGlobeScene } from './heroGlobeScene';
+
+type View = { centre: [number, number]; chosen: boolean };
 
 const HeroGlobe3D = ({
-  land: landBuffers,
+  land,
   centre,
   ring,
   highlight,
@@ -30,7 +31,6 @@ const HeroGlobe3D = ({
   size: number;
   onError: () => void;
 }) => {
-  const globeRef = useRef<GlobeMethods | undefined>(undefined);
   const colours = useMemo(
     () => ({
       ocean: token('--color-ocean', '#1d2b3a'),
@@ -43,116 +43,86 @@ const HeroGlobe3D = ({
     }),
     [],
   );
-  const material = useMemo(() => new MeshPhongMaterial({ color: colours.ocean, shininess: 4 }), [colours.ocean]);
-  // All the land as one mesh (shared with the other globes); only the colours are this globe's own.
-  const land = useMemo(() => new LandLayer(landBuffers, () => colours.land, colours.line), [landBuffers, colours]);
-  useEffect(() => () => land.dispose(), [land]);
-  useEffect(() => {
-    land.recolour((id, context) => (context ? colours.context : highlight.has(id) ? colours.lit : colours.land));
-  }, [land, highlight, colours]);
-  useSceneObject(globeRef, land.group);
-
-  // Turn to the chosen region; stop the idle spin once something is chosen. The latest centre is read
-  // through a ref, and the first setup doesn't wait for onGlobeReady: on a fresh load that callback could
-  // run before the ref was attached (or with the first render's props), so the globe never spun or turned
-  // to a chip (Gate 3, R1-3).
-  const latest = useRef({ centre, chosen });
+  const host = useRef<HTMLDivElement | null>(null);
+  const [globe, setGlobe] = useState<HeroGlobeScene | null>(null);
+  const errorRef = useRef(onError);
+  errorRef.current = onError;
+  const latest = useRef<View>({ centre, chosen });
   latest.current = { centre, chosen };
-  const ready = useRef(false);
-  const apply = (ms: number): boolean => {
-    const globe = globeRef.current;
-    if (!globe) return false;
-    const { centre: [lng, lat], chosen: still } = latest.current;
-    globe.pointOfView({ lng, lat, altitude: 1.75 }, ms);
-    const controls = globe.controls();
-    controls.autoRotate = !still;
-    controls.autoRotateSpeed = 0.35;
-    controls.enableZoom = false;
-    controls.enableRotate = false;
-    controls.enablePan = false;
-    return true;
-  };
-  useEffect(() => {
-    let frame = 0;
-    const tick = (): void => {
-      if (apply(0)) ready.current = true;
-      else frame = requestAnimationFrame(tick);
-    };
-    tick();
-    return () => cancelAnimationFrame(frame);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  useEffect(() => {
-    if (ready.current) apply(900);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [centre, chosen]);
+  const sizeRef = useRef(size);
+  sizeRef.current = size;
+  /** The view the scene was last turned to. */
+  const shown = useRef<View | null>(null);
 
-  // No drawing while the page is hidden (battery).
+  // One scene per mount; it opens on the current centre, spinning unless a region is chosen.
   useEffect(() => {
+    let scene: HeroGlobeScene;
+    try {
+      scene = new HeroGlobeScene(land, colours);
+    } catch {
+      errorRef.current();
+      return undefined;
+    }
+    const canvas = scene.canvas;
+    const onContextLost = (): void => errorRef.current();
+    canvas.addEventListener('webglcontextlost', onContextLost);
+    host.current?.appendChild(canvas);
+    const view = latest.current;
+    scene.pointOfView({ lng: view.centre[0], lat: view.centre[1], altitude: ALTITUDE }, 0);
+    scene.setSpin(!view.chosen);
+    scene.setSize(sizeRef.current);
+    shown.current = view;
+    setGlobe(scene);
+    // No drawing while the page is hidden (battery).
     const onVisibility = (): void => {
-      const globe = globeRef.current;
-      if (!globe) return;
-      if (document.visibilityState === 'hidden') globe.pauseAnimation();
-      else globe.resumeAnimation();
+      if (document.visibilityState === 'hidden') scene.stop();
+      else scene.start();
     };
     document.addEventListener('visibilitychange', onVisibility);
-    return () => document.removeEventListener('visibilitychange', onVisibility);
-  }, []);
+    if (document.visibilityState !== 'hidden') scene.start();
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      canvas.removeEventListener('webglcontextlost', onContextLost);
+      canvas.remove();
+      scene.dispose();
+      setGlobe(null);
+    };
+  }, [land, colours]);
+
+  useEffect(() => globe?.setSize(size), [globe, size]);
+  useEffect(() => globe?.recolour(highlight), [globe, highlight]);
+  const ringLat = ring?.point.lat;
+  const ringLng = ring?.point.lng;
+  useEffect(() => globe?.setMarker(ringLat === undefined || ringLng === undefined ? null : { lat: ringLat, lng: ringLng }), [globe, ringLat, ringLng]);
+
+  // Turn to the chosen region (0.9 s); stop the idle spin once something is chosen.
+  useEffect(() => {
+    if (!globe) return;
+    const was = shown.current;
+    if (was && was.centre === centre && was.chosen === chosen) return;
+    shown.current = { centre, chosen };
+    globe.pointOfView({ lng: centre[0], lat: centre[1], altitude: ALTITUDE }, 900);
+    globe.setSpin(!chosen);
+  }, [globe, centre, chosen]);
 
   const down = useRef<{ x: number; y: number } | null>(null);
-
-  useEffect(() => {
-    const onContextLost = (): void => onError();
-    const canvas = globeRef.current?.renderer().domElement;
-    canvas?.addEventListener('webglcontextlost', onContextLost);
-    return () => canvas?.removeEventListener('webglcontextlost', onContextLost);
-  }, [onError]);
 
   return (
     <div
       className="hero-globe-3d"
+      ref={host}
       onPointerDown={(event) => {
         down.current = { x: event.clientX, y: event.clientY };
       }}
       onPointerUp={(event) => {
         const start = down.current;
         down.current = null;
-        const globe = globeRef.current;
         if (!onPick || !globe || !start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8) return;
         const box = event.currentTarget.getBoundingClientRect();
-        const hit = globe.toGlobeCoords(event.clientX - box.left, event.clientY - box.top);
-        if (hit) onPick({ lng: hit.lng, lat: hit.lat });
+        const hit = globe.pick(event.clientX - box.left, event.clientY - box.top, size, size);
+        if (hit) onPick(hit);
       }}
-    >
-    <Globe
-      ref={globeRef}
-      width={size}
-      height={size}
-      backgroundColor="rgba(0,0,0,0)"
-      globeMaterial={material}
-      showAtmosphere
-      atmosphereColor={colours.atmosphere}
-      atmosphereAltitude={0.14}
-      enablePointerInteraction={false}
-      onGlobeReady={() => {
-        ready.current = true;
-        apply(0);
-      }}
-      ringsData={ring ? [ring.point] : []}
-      ringLat="lat"
-      ringLng="lng"
-      ringColor={() => colours.ring}
-      ringMaxRadius={3.5}
-      ringPropagationSpeed={1.6}
-      ringRepeatPeriod={1400}
-      pointsData={ring ? [ring.point] : []}
-      pointLat="lat"
-      pointLng="lng"
-      pointColor={() => colours.ring}
-      pointRadius={0.5}
-      pointAltitude={0.01}
     />
-    </div>
   );
 };
 
