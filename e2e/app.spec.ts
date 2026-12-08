@@ -386,9 +386,19 @@ test.describe('learn', () => {
     await page.screenshot({ path: `${LEARN_SHOTS}/${info.project.name}-learn-china.png`, fullPage: true });
   });
 
-  test('Home shows the level', async ({ page }, info) => {
+  test('Home shows the level and all XP earned, on one line', async ({ page }, info) => {
+    // A long figure, so the line is tested at its widest likely length.
+    await page.addInitScript(() => {
+      if (!localStorage.getItem('geofusion-v3'))
+        localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, xp: 123456 }));
+    });
     await page.goto('/');
     await expect(page.locator('.level-cell').getByRole('progressbar')).toBeVisible();
+    await expect(page.locator('.level-cell .level-line')).toHaveText(/^Level \d+· 123,456 XP/);
+    if (isPhone(info)) await page.setViewportSize({ width: 375, height: 548 });
+    const line = page.locator('.level-cell .level-line');
+    const lineHeight = await line.evaluate((el) => parseFloat(getComputedStyle(el.querySelector('strong')!).lineHeight) || 30);
+    expect((await line.boundingBox())!.height).toBeLessThan(lineHeight * 1.6);
     await page.screenshot({ path: `${LEARN_SHOTS}/${info.project.name}-home.png`, fullPage: true });
   });
 });

@@ -1,13 +1,15 @@
-// "Level 7 · 120 / 302 XP to level 8", with a bar. Used on every result screen and on Home.
+// "Level 7 · 120 / 302 XP to level 8", with a bar. Used on every result screen and on Home, where the
+// compact form reads "Level 7 · 12,340 XP" (all XP earned; WM, 8 Dec 2026).
 import { LevelInfo } from '../engine/levels';
 import { formatNumber } from '../lib/strings';
 
-type Props = { info: LevelInfo; gained?: number; levelledUp?: boolean; compact?: boolean };
+type Props = { info: LevelInfo; gained?: number; levelledUp?: boolean; compact?: boolean; totalXp?: number };
 
-export const LevelProgress = ({ info, gained, levelledUp = false, compact = false }: Props) => (
+export const LevelProgress = ({ info, gained, levelledUp = false, compact = false, totalXp }: Props) => (
   <div className={compact ? 'level-progress compact' : 'level-progress'}>
     <p className="level-line">
       <strong>Level {info.level}</strong>
+      {totalXp !== undefined ? <span className="level-xp">· {formatNumber(totalXp)} XP</span> : null}
       {gained !== undefined ? <span className="xp-gain"> +{formatNumber(gained)} XP</span> : null}
       {levelledUp ? <span className="badge level-up">Level up!</span> : null}
     </p>

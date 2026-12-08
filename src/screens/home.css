@@ -133,6 +133,15 @@
 
 .level-cell .level-line strong {
   font-size: var(--text-lg);
+  white-space: nowrap;
+}
+/* "· 12,340 XP" beside the level: all XP earned, on the same line (WM, 8 Dec 2026). */
+.level-cell .level-xp {
+  font-size: var(--text-sm);
+  color: var(--color-ink-soft);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  margin-left: calc(-1 * var(--space-1));
 }
 .freezes {
   color: var(--color-link);
