@@ -88,11 +88,13 @@ import { headersTests } from './tests/headers.test.ts';
 import { registryArcsTests } from './tests/registry-arcs.test.ts';
 import { roundReducerTests } from './tests/round-reducer.test.ts';
 import { stageTests } from './tests/stage.test.ts';
+import { answerKeysTests } from './tests/answer-keys.test.ts';
+import { apiTests } from './tests/api.test.ts';
 import { decodeRegistryShapes } from '../src/lib/registryArcs.ts';
 
 type TestCase = {
   name: string;
-  run: () => void;
+  run: () => void | Promise<void>;
 };
 
 const assertEqual = <T>(actual: T, expected: T, message: string): void => {
@@ -1983,6 +1985,8 @@ const tests: TestCase[] = [
   ...registryArcsTests,
   ...stageTests,
   ...roundReducerTests,
+  ...answerKeysTests,
+  ...apiTests,
 ];
 
 let passed = 0;
@@ -2101,16 +2105,17 @@ tests.push(
   },
 );
 
-tests.forEach((test, index) => {
+// In order, one at a time; a test may be async (the beta API tests).
+for (const [index, test] of tests.entries()) {
   try {
-    test.run();
+    await test.run();
     passed += 1;
     console.log(`PASS ${index + 1}/${tests.length} - ${test.name}`);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     console.error(`FAIL ${index + 1}/${tests.length} - ${test.name}: ${reason}`);
   }
-});
+}
 
 console.log(`\nSummary: ${passed}/${tests.length} tests passed.`);
 if (passed !== tests.length) {

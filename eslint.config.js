@@ -16,12 +16,14 @@ export default tseslint.config(
       "scripts/data/**",
       "playwright-report/**",
       "test-results/**",
+      // Daily answer keys, generated at deploy time (scripts/build-answer-keys.ts).
+      "server/generated/**",
       // iCloud duplicates such as "App 2.tsx" or "registry 3.ts".
       "**/* [2-9].*",
     ],
   },
   {
-    files: ["src/**/*.{ts,tsx}", "scripts/**/*.ts", "e2e/**/*.ts"],
+    files: ["src/**/*.{ts,tsx}", "scripts/**/*.ts", "e2e/**/*.ts", "server/**/*.ts", "functions/**/*.ts"],
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     languageOptions: {
       ecmaVersion: 2022,

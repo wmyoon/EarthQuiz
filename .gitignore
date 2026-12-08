@@ -22,3 +22,9 @@ playwright-report/
 # iCloud Drive conflict copies ("App 2.tsx", "registry 3.ts", "x 2.png", "folder 2")
 * [2-9].*
 * [2-9]
+
+# Beta API: Daily answer keys (scripts/build-answer-keys.ts) and the wrangler.toml written at deploy
+# time (scripts/write-wrangler-config.mjs). Never commit either.
+server/generated/*.js
+wrangler.toml
+.wrangler/

@@ -148,3 +148,54 @@ The smoke tests reach staging with an Access service token in the secrets `CF_AC
 `CF_ACCESS_CLIENT_SECRET`; without them the smoke job is skipped.
 
 To check the badge locally: `npx playwright test --project=stage-build` (a preview build of "PR #123").
+
+## Beta API (Pages Functions + D1)
+
+The closed beta's server (plan: `docs/LEADERBOARD-PLAN.md`; contract: `src/api/contract.ts`). Same origin,
+JSON only, under `/api/*` (`public/_routes.json` keeps every other path static and free).
+
+- `functions/api/[[path]].ts` mounts `server/routes.ts`, which handles every route. Errors are always
+  `{ error, message }`. Requests with a key send `Authorization: Device <key>`; the server stores only
+  SHA-256 of the key. Bodies are capped at 4 KB and validated strictly (unknown fields are rejected).
+- **Database:** D1, binding `DB`; schema in `migrations/` (numbered, applied by the deploy workflows).
+  Production uses `geofusion`, staging and every PR preview share `geofusion-staging`.
+- **Daily re-scoring:** each deploy builds answer keys for yesterday to 60 days ahead
+  (`scripts/build-answer-keys.ts`, from the exact `dist/data/*.min.json` bytes) into
+  `server/generated/answer-keys.js`, which is bundled into the Function only and git-ignored. The server
+  scores with the app's own `src/engine/questions.ts`; the parity tests prove identical scores for a
+  year of Dailies. Parsing the full registry per request would take ~37 ms of CPU, over Workers Free's
+  10 ms; with the keys a post takes ~1–5 ms. A Daily past the last key day can't be posted until the
+  next deploy: the daily clean-up workflow warns two weeks ahead.
+- **Start token** limits (`DAILY_MIN_SECONDS`, `DAILY_MAX_SECONDS`, `QUESTION_MAX_SECONDS`) are server
+  constants in the contract.
+- **Rate limits** use the `rate_counters` table (`server/rateLimit.ts`). The IP address is never stored:
+  the counter key is an HMAC of the day and the address with the Pages secret `IP_HASH_SECRET`.
+- **Retention:** `.github/workflows/beta-retention.yml` runs `scripts/retention.sql` daily on both
+  databases (12 months), once the repository variable `BETA_API_ENABLED` is `true`.
+
+### Configuration
+
+`wrangler.toml` is never committed. The deploy workflows write it from `wrangler.template.toml` with
+`node scripts/write-wrangler-config.mjs`, using the repository variables `D1_PRODUCTION_ID` and
+`D1_STAGING_ID`. Without them nothing is written: the site deploys as before and every `/api` route
+answers 503 "The beta isn't open yet." Migrations run in `deploy.yml` (production) and
+`deploy-staging.yml` (staging) only; PR previews never run them.
+
+The API token in `CLOUDFLARE_API_TOKEN` needs **Account → D1 → Edit** as well as Pages edit.
+
+### Local testing
+
+`npm test` runs the handlers end to end in Node against `node:sqlite` (`scripts/tests/d1-shim.ts`), with
+no wrangler. With wrangler available, `npm run build`, `npx tsx scripts/build-answer-keys.ts`, write a
+`wrangler.toml`, then `npx wrangler d1 migrations apply geofusion --local` and
+`npx wrangler pages dev dist --port 4410`.
+
+### Reviewing reported names
+
+A reported own name shows as a made-up stand-in on boards until reviewed:
+
+```bash
+npx wrangler d1 execute geofusion --remote --command "SELECT p.id, p.name, COUNT(*) AS reports FROM name_reports r JOIN players p ON p.id = r.player_id WHERE p.reported = 1 GROUP BY p.id"
+# Keep the name:   UPDATE players SET reported = 0 WHERE id = '<id>'
+# Replace it:      UPDATE players SET name = '<a made-up name>', name_kind = 'madeup', reported = 0 WHERE id = '<id>'
+```

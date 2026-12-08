@@ -43,6 +43,31 @@ jobs:
           test -f dist/data/country-registry.min.json
           test ! -f dist/data/country-registry.json
 
+      # The beta API (functions/api, README "Beta API"). The Daily answer keys come from the exact
+      # registry files in dist/data and are bundled into the Function only, never into dist/.
+      - name: Build the Daily answer keys
+        run: |
+          npx tsx scripts/build-answer-keys.ts dist/data
+          test -f server/generated/answer-keys.js
+          if find dist -iname '*answer*key*' | grep -q .; then echo "::error::Answer keys must never be under dist/."; exit 1; fi
+
+      # wrangler.toml (the D1 binding) only when both database ids are set; otherwise nothing is written
+      # and the Functions deploy without a database, so every /api route answers 503.
+      - name: Write wrangler.toml
+        id: wrangler
+        env:
+          D1_PRODUCTION_ID: ${{ vars.D1_PRODUCTION_ID }}
+          D1_STAGING_ID: ${{ vars.D1_STAGING_ID }}
+        run: node scripts/write-wrangler-config.mjs
+
+      # Production database only. Migrations are numbered and applied once each, before the new code.
+      - name: Apply database migrations (production)
+        if: steps.wrangler.outputs.configured == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler d1 migrations apply geofusion --remote
+
       - name: Deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

@@ -111,6 +111,22 @@ jobs:
           grep -q 'X-Robots-Tag: noindex' dist/_headers
           grep -q '<meta name="robots" content="noindex">' dist/index.html
 
+      # The beta API: answer keys bundled into the Function only (see deploy.yml).
+      - name: Build the Daily answer keys
+        run: |
+          npx tsx scripts/build-answer-keys.ts dist/data
+          test -f server/generated/answer-keys.js
+          if find dist -iname '*answer*key*' | grep -q .; then echo "::error::Answer keys must never be under dist/."; exit 1; fi
+
+      # A preview deployment binds only the `preview` environment's database (geofusion-staging). No
+      # migrations here: they run only from deploy-staging.yml (staging) and deploy.yml (production),
+      # and nothing in a pull request touches the production database.
+      - name: Write wrangler.toml
+        env:
+          D1_PRODUCTION_ID: ${{ vars.D1_PRODUCTION_ID }}
+          D1_STAGING_ID: ${{ vars.D1_STAGING_ID }}
+        run: node scripts/write-wrangler-config.mjs
+
       - name: Deploy the preview
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

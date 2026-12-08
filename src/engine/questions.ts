@@ -381,7 +381,13 @@ export const evaluateLocationQuestion = (
   unit: GeoUnitRecord,
   guess: Point | null,
   hintUsed: boolean,
-  context?: { scope: GeoScope; units: GeoUnitRecord[]; contextLand?: Array<{ name: string; geometry: GeoUnitRecord['geometry'] }> },
+  context?: {
+    scope: GeoScope;
+    units: GeoUnitRecord[];
+    contextLand?: Array<{ name: string; geometry: GeoUnitRecord['geometry'] }>;
+    /** The scope's D, precomputed from the same registry (the server's Daily answer keys carry no shapes). */
+    diagonalKm?: number;
+  },
 ): QuestionResult | null => {
   if (!guess) {
     return null;
@@ -395,7 +401,7 @@ export const evaluateLocationQuestion = (
   const distanceToCentroidKm = haversineDistanceKm(guess, unit.centroid);
   const scoredDistanceKm = Number.isFinite(distanceToBoundaryKm) ? distanceToBoundaryKm : distanceToCentroidKm;
 
-  const diagonalKm = locationDiagonalKm(context);
+  const diagonalKm = context?.diagonalKm ?? locationDiagonalKm(context);
   const rawScore = scoreDistance(scoredDistanceKm, insideBoundary, diagonalKm);
   const knewIt = knewItLocation(scoredDistanceKm, insideBoundary, diagonalKm);
 
