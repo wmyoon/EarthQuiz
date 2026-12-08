@@ -20,9 +20,9 @@ import {
 import { buildRoundQuestions, RoundQuestion, shuffled } from './engine/picker';
 import { buildDailyQuestions, dailyNumber, msUntilNextDaily, utcDay } from './engine/daily';
 import { dailyLabel, shareText } from './engine/share';
-import { buildPinpointRound, RegionId, regionLabel, regionOptions, Tier, TIER_LABEL, TIER_RULE, TIERS } from './engine/pinpoint';
-import { buildReviewQuestions, duePlaceCount, nextDue, REVIEW_SIZE, unitSrsWeight } from './engine/srs';
-import { BAND_GLYPH, ROUND_MAX, scoreBand, scopeDiagonalKm, STRONG_SCORE } from './engine/scoring';
+import { buildPinpointRound, RegionId, regionLabel, Tier, TIER_LABEL } from './engine/pinpoint';
+import { buildReviewQuestions, duePlaceCount, REVIEW_SIZE, unitSrsWeight } from './engine/srs';
+import { BAND_GLYPH, ROUND_MAX, scoreBand, STRONG_SCORE } from './engine/scoring';
 import { loadRegistry } from './lib/registry';
 import {
   applyRoundToProgress,
@@ -60,6 +60,10 @@ import { SoundToggle } from './ui/SoundToggle';
 import { play, playScore } from './ui/sound';
 import type { LevelInfo } from './engine/levels';
 import { initialRoundState, roundReducer } from './app/roundReducer';
+import { ClassicIntro } from './app/ClassicIntro';
+import { DailyIntro } from './app/DailyIntro';
+import { PinpointIntro } from './app/PinpointIntro';
+import { ReviewIntro } from './app/ReviewIntro';
 import {
   answerFieldLabel,
   answerPlaceholder,
@@ -75,7 +79,6 @@ import {
   ROLLOVER_FLAG,
   ROUND_LENGTH_LABEL,
   runEndedMessage,
-  scopeDescription,
   scopeLabel,
   scoreChipClass,
   scrollBehavior,
@@ -351,6 +354,12 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     if (misses.length > 0) {
       beginRound(shuffled(misses, rng), true);
     }
+  };
+
+  /** Start, dropping any round saved on this screen (Classic and Pinpoint offer both). */
+  const startNewRound = (): void => {
+    setSavedRound(null);
+    startRound();
   };
 
   const currentQuestion = inRound ? roundQuestions[questionIndex] ?? null : null;
@@ -1009,189 +1018,44 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       <section className="layout-grid">
         <article className="card quiz-card" ref={quizCardRef}>
           {phase === 'intro' && isDaily ? (
-            <>
-              <h2 tabIndex={-1}>{dailyRecord ? 'Already played' : 'Five rounds, one attempt'}</h2>
-              <p className="sr-only" role="status">
-                {rolloverNote}
-              </p>
-              <p>
-                {dailyDay === utcDay()
-                  ? `The same five questions for everyone today (a new puzzle at 00:00 UTC, in ${hoursMinutes(msUntilNextDaily())}).`
-                  : savedHere?.startedDay === dailyDay &&
-                      dailyDay === new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)
-                    ? `Yesterday’s Daily, started before midnight UTC: finish it now and it still counts towards your streak.`
-                    : `A past Daily: the five questions everyone had on ${dailyDay}. It doesn’t count towards your streak.`}
-              </p>
-              <SheetButton label="How scoring works" title="How the Daily is scored">
-                <p>
-                  Up to {formatScore(ROUND_MAX)} points each, {formatScore(ROUND_MAX * 5)} in all. Exact names score full marks and close
-                  spellings get partial credit. Map pins score full marks inside the border, then less the further away they land.
-                  Estimates score full marks within ×1.1 and fall smoothly to zero at ×4. A hint costs {formatScore(HINT_PENALTY_POINTS)}.
-                  Untimed.
-                </p>
-              </SheetButton>
-              <div className="actions-row">
-                {savedHere ? (
-                  <button type="button" className="button primary" onClick={() => resumeSavedRound()}>
-                    Resume (Q{savedHere.index + 1} of {savedHere.questions.length})
-                  </button>
-                ) : (
-                  <>
-                    <button type="button" className="button primary" onClick={startRound} disabled={Boolean(dailyRecord)}>
-                      {dailyDay === utcDay() ? 'Play today’s challenge' : 'Play this past Daily'}
-                    </button>
-                    {dailyDay !== utcDay() ? (
-                      <button
-                        type="button"
-                        className="button secondary"
-                        onClick={() => onNavigate({ name: 'daily', scope: selectedScope, day: utcDay() })}
-                      >
-                        Go to today’s Daily
-                      </button>
-                    ) : null}
-                  </>
-                )}
-              </div>
-            </>
+            <DailyIntro
+              scope={selectedScope}
+              day={dailyDay}
+              record={dailyRecord}
+              rolloverNote={rolloverNote}
+              saved={savedHere}
+              onResume={resumeSavedRound}
+              onStart={startRound}
+              onNavigate={onNavigate}
+            />
           ) : null}
 
           {phase === 'intro' && isPinpoint && activeRegistry ? (
-            <>
-              <h2>Drop a pin on each place</h2>
-              <SheetButton label="How scoring works" title="How Pinpoint is scored">
-                <p>
-                  {selectedScope === 'world' ? 'Turn the globe' : 'Use the map'} and drop a pin on the named place. Up to{' '}
-                  {formatScore(ROUND_MAX)} points each: full marks anywhere inside the border, then less the further away the pin
-                  lands (it halves about every {formatScore((scopeDiagonalKm(activeRegistry.units) * Math.LN2) / 10)} km). Untimed. A
-                  hint costs {formatScore(HINT_PENALTY_POINTS)}.
-                </p>
-              </SheetButton>
-              <fieldset className="setup-group">
-                <legend>Difficulty</legend>
-                <div className="setup-options">
-                  {TIERS.map((option) => (
-                    <button
-                      key={option}
-                      type="button"
-                      className={option === pinTier ? 'mode-button active' : 'mode-button'}
-                      aria-pressed={option === pinTier}
-                      onClick={() => onNavigate({ name: 'pinpoint', scope: selectedScope, tier: option, region: pinRegion })}
-                    >
-                      {TIER_LABEL[option]}
-                    </button>
-                  ))}
-                </div>
-                <p className="setup-help">{TIER_RULE[selectedScope][pinTier]}</p>
-              </fieldset>
-              <label className="setup-group">
-                <span className="setup-label">Region</span>
-                <select
-                  value={pinRegion}
-                  onChange={(event) => onNavigate({ name: 'pinpoint', scope: selectedScope, tier: pinTier, region: event.target.value })}
-                >
-                  {regionOptions(selectedScope, activeRegistry.units, pinTier).map((option) => (
-                    <option key={option.id} value={option.id} disabled={!option.playable}>
-                      {option.label} ({option.count}
-                      {option.playable ? '' : ', too few to play'})
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {pinBest.best !== null ? <p className="meta">Your best with this setup: {formatScore(pinBest.best)}</p> : null}
-              <div className="actions-row">
-                {savedHere ? (
-                  <button type="button" className="button primary" onClick={() => resumeSavedRound()}>
-                    Resume (Q{savedHere.index + 1} of {savedHere.questions.length})
-                  </button>
-                ) : null}
-                <button
-                  type="button"
-                  className={savedHere ? 'button secondary' : 'button primary'}
-                  onClick={() => {
-                    setSavedRound(null);
-                    startRound();
-                  }}
-                >
-                  {savedHere ? 'Start a new round' : 'Play'}
-                </button>
-              </div>
-            </>
+            <PinpointIntro
+              scope={selectedScope}
+              units={activeRegistry.units}
+              tier={pinTier}
+              region={pinRegion}
+              best={pinBest.best}
+              saved={savedHere}
+              onResume={resumeSavedRound}
+              onStart={startNewRound}
+              onNavigate={onNavigate}
+            />
           ) : null}
 
           {phase === 'intro' && isReview ? (
-            (() => {
-              const cards = loadCards();
-              const due = duePlaceCount(cards, selectedScope);
-              const upcoming = nextDue(cards, selectedScope);
-              return (
-                <>
-                  <h2>{due ? `${Math.min(due, REVIEW_SIZE)} ${Math.min(due, REVIEW_SIZE) === 1 ? 'place' : 'places'} to review` : 'Nothing to review right now'}</h2>
-                  <p>Places you found hard come back just before you’d forget them.</p>
-                  <SheetButton label="How Review works" title="How Review works">
-                    <p>
-                      Places you found hard come back just before you’re likely to forget them; ones you know well come back less
-                      often (spaced repetition, FSRS). Same scoring as Classic: up to {formatScore(ROUND_MAX)} each. A finished
-                      Review session also keeps your day streak going.
-                    </p>
-                  </SheetButton>
-                  {due === 0 ? (
-                    <p className="meta">
-                      {upcoming
-                        ? `The next one is due ${upcoming.toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.`
-                        : 'Play a few rounds first: anything you answer is scheduled for review.'}
-                    </p>
-                  ) : null}
-                  <div className="actions-row">
-                    {savedHere ? (
-                      <button type="button" className="button primary" onClick={() => resumeSavedRound()}>
-                        Resume (Q{savedHere.index + 1} of {savedHere.questions.length})
-                      </button>
-                    ) : due ? (
-                      <button type="button" className="button primary" onClick={startRound}>
-                        Start reviewing
-                      </button>
-                    ) : (
-                      <button type="button" className="button primary" onClick={() => onNavigate({ name: 'classic', scope: selectedScope, start: 'new' })}>
-                        Play a Classic round
-                      </button>
-                    )}
-                  </div>
-                </>
-              );
-            })()
+            <ReviewIntro scope={selectedScope} saved={savedHere} onResume={resumeSavedRound} onStart={startRound} onNavigate={onNavigate} />
           ) : null}
 
           {phase === 'intro' && mode === 'classic' ? (
-            <>
-              <h2>{scopeLabel(selectedScope)}</h2>
-              <p>{scopeDescription(selectedScope)}</p>
-              <SheetButton label="How scoring works" title="How Classic is scored">
-                <p>
-                  {questionOrder.length} questions, each about a different {ROUND_LENGTH_LABEL[selectedScope]}, up to{' '}
-                  {formatScore(ROUND_MAX)} points each. Exact names score full marks and close spellings get partial credit.
-                  Estimates score full marks within ×1.1 and fall smoothly to zero at ×4. Map pins score full marks anywhere
-                  inside the border, then less the further away they land. {formatScore(STRONG_SCORE)}+ counts as a strong
-                  answer. A hint costs {formatScore(HINT_PENALTY_POINTS)} points.
-                </p>
-              </SheetButton>
-              <div className="actions-row">
-                {savedHere ? (
-                  <button type="button" className="button primary" onClick={() => resumeSavedRound()}>
-                    Resume round (Q{savedHere.index + 1} of {savedHere.questions.length})
-                  </button>
-                ) : null}
-                <button
-                  type="button"
-                  className={savedHere ? 'button secondary' : 'button primary'}
-                  onClick={() => {
-                    setSavedRound(null);
-                    startRound();
-                  }}
-                >
-                  {savedHere ? 'Start new round' : 'Start Round'}
-                </button>
-              </div>
-            </>
+            <ClassicIntro
+              scope={selectedScope}
+              questionCount={questionOrder.length}
+              saved={savedHere}
+              onResume={resumeSavedRound}
+              onStart={startNewRound}
+            />
           ) : null}
 
           {inRound && activeUnit && currentQuestion && currentDimension ? (
