@@ -115,6 +115,7 @@ export const parseHash = (hash: string): Route => {
     const place = parts[2] && /^[A-Z]{3}$|^CN-[A-Z]{2}$/.test(parts[2]) ? parts[2] : undefined;
     return place ? { name: 'learn', scope: parts[1], place } : { name: 'learn', scope: parts[1] };
   }
+  if (parts[0] === 'learn' && parts.length === 1) return { name: 'learn', scope: 'world' }; // a bare #/learn
   if (isScope(parts[0])) return { name: 'home', scope: parts[0] };
   return { name: 'home', scope: 'world' };
 };

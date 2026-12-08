@@ -1,5 +1,6 @@
 // The beta's part of Results: the tester's name (and changing it), the Boards, the detail page, and
-// Leave the beta; or Join the beta for anyone who hasn't joined. Only a joined tester's actions call /api.
+// Leave the beta; or Join the beta for anyone who couldn't join when they first tried (the beta wasn't
+// open), which opens the same prompt as first launch. Only a joined tester's actions call /api.
 import { FormEvent, useState } from 'react';
 import { api, errorMessage } from '../api/client';
 import { madeUpName } from '../api/names';
@@ -7,6 +8,7 @@ import { Route } from '../app/router';
 import { activeBeta, betaStatus, LATER_KEY, useBeta } from '../beta/state';
 import { GeoScope } from '../types';
 import { loadBeta, saveBeta } from '../store/progress';
+import { Welcome } from '../screens/Welcome';
 import { BetaSheet } from './BetaSheet';
 import { LeaveBeta } from './LeaveBeta';
 import './beta.css';
@@ -124,6 +126,8 @@ const ChangeName = ({ name }: { name: string }) => {
 export const BetaSection = ({ scope, onNavigate }: Props) => {
   const beta = useBeta();
   const status = betaStatus(beta);
+  const [joining, setJoining] = useState(false);
+  const [note, setNote] = useState('');
   const detail = (
     <a
       href="#/beta"
@@ -174,15 +178,41 @@ export const BetaSection = ({ scope, onNavigate }: Props) => {
             <LeaveBeta />
           </div>
         </>
+      ) : status === 'pending' ? (
+        <>
+          <p>You’re joining the beta, but Geofusion couldn’t be reached yet. It tries again next time you open it; nothing is sent until then.</p>
+          <div className="actions-row">
+            <LeaveBeta />
+          </div>
+          <p className="meta results-note">{detail}</p>
+        </>
       ) : (
         <>
           <p>Join the beta to post your Daily score, see the boards and play in leagues with friends.</p>
           <div className="actions-row">
-            <button type="button" className="button primary" onClick={() => saveBeta(undefined)}>
+            <button type="button" className="button primary" onClick={() => setJoining(true)}>
               Join the beta
             </button>
           </div>
           <p className="meta results-note">{detail}</p>
+          {joining ? (
+            <Welcome
+              changed={false}
+              beta={beta}
+              left={false}
+              onNotNow={() => setJoining(false)}
+              onDone={(note) => {
+                setJoining(false);
+                setNote(note ?? '');
+              }}
+              onLater={() => setJoining(false)}
+            />
+          ) : null}
+          {note ? (
+            <p className="meta" role="status">
+              {note}
+            </p>
+          ) : null}
         </>
       )}
     </section>

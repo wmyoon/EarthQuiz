@@ -1,12 +1,12 @@
-// The beta's welcome screen (docs/LEADERBOARD-PLAN.md, welcome text version 2, chosen by WM): shown on
-// first launch before anything is sent, and again when what the beta records has changed. Joining is
-// the agreement; Not now plays on this device only, with nothing sent. Buttons stay pinned at the foot.
+// The beta's join prompt (docs/LEADERBOARD-PLAN.md, changed by WM on 8 Dec 2026): a small see-through
+// window over Home with the short text (version 3), "For adults (18+)" and the detail page link. Shown
+// before anything is sent, and again when what the beta records has changed. Joining is the agreement.
+// Not now: on first launch the app doesn't start (Root sends the tab away); from Results it just closes.
 import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
 import { acceptTerms, BETA_CLOSED_NOTE, betaUnavailable, joinBeta } from '../beta/membership';
 import { changesSince } from '../beta/state';
 import { BetaState, saveBeta } from '../store/progress';
-import { Logo } from '../ui/AppShell';
 import { LeaveBeta } from '../ui/LeaveBeta';
 import '../ui/beta.css';
 
@@ -16,46 +16,36 @@ type Props = {
   beta: BetaState | undefined;
   /** The load right after leaving the beta: say that it worked. */
   left: boolean;
-  /** Not now (nothing is sent), or joining found the beta closed (`note`). */
-  onPlayLocally: (note?: string) => void;
+  /** Not now, on the first question (nothing is stored). */
+  onNotNow: () => void;
+  /** Joined, or joining found the beta closed (`note`: the game goes on, with nothing sent). */
+  onDone: (note?: string) => void;
   /** Asked again: not now, for this visit (nothing is sent meanwhile). */
   onLater: () => void;
-  /** Move focus to the heading (not on the page's first load). */
-  focusOnMount: boolean;
 };
 
 export const LEFT_NOTE = 'You’ve left the beta. Everything has been deleted, on the server and on this device.';
 
-/** Version 2 of the text, word for word. */
-const WelcomeText = () => (
+/** Version 3 of the text (short), word for word, with the adults line. */
+const PromptText = () => (
   <>
-    <p>Taking part means the app records how you play, so I can make it better.</p>
-    <ul className="welcome-list">
-      <li>
-        <strong>Recorded:</strong> rounds you finish (game, score, time), Daily posts, your player name, errors, device type.
-      </li>
-      <li>
-        <strong>Never recorded:</strong> your email, location, IP address or contacts. No ads, no third parties.
-      </li>
-      <li>
-        <strong>Kept</strong> for 12 months on Geofusion’s Cloudflare storage.
-      </li>
-      <li>
-        <strong>Leave any time</strong> in Results: everything is deleted at once, on the server and on this device.
-      </li>
-    </ul>
+    <p>
+      As a tester, the app records how you play (rounds, scores, your player name, errors and type of device) to help me
+      improve it. Never your email, location or IP address.
+    </p>
+    <p>It’s kept for 12 months. Leave any time in Results and it’s all deleted, here and on the server.</p>
     <p className="welcome-adults">For adults (18+).</p>
   </>
 );
 
-export const Welcome = ({ changed, beta, left, onPlayLocally, onLater, focusOnMount }: Props) => {
+export const Welcome = ({ changed, beta, left, onNotNow, onDone, onLater }: Props) => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const headingRef = useRef<HTMLHeadingElement | null>(null);
-  // Not on the page's first load, but when it opens from Results (Join the beta).
+  const windowRef = useRef<HTMLDivElement | null>(null);
+  // A modal window: focus moves into it (everything behind it is inert); its name is read out.
   useEffect(() => {
-    if (focusOnMount) headingRef.current?.focus();
-  }, [focusOnMount]);
+    windowRef.current?.focus({ preventScroll: true });
+  }, []);
 
   const join = async (): Promise<void> => {
     setBusy(true);
@@ -63,11 +53,12 @@ export const Welcome = ({ changed, beta, left, onPlayLocally, onLater, focusOnMo
     try {
       if (changed) await acceptTerms();
       else await joinBeta();
+      onDone();
     } catch (e) {
       if (!changed && betaUnavailable(e)) {
-        // No server (yet): play on this device; Join the beta stays in Results.
+        // No server (yet): play on this device, nothing sent; Join the beta stays in Results.
         saveBeta({ declined: true });
-        onPlayLocally(BETA_CLOSED_NOTE);
+        onDone(BETA_CLOSED_NOTE);
         return;
       }
       setError(errorMessage(e));
@@ -78,25 +69,20 @@ export const Welcome = ({ changed, beta, left, onPlayLocally, onLater, focusOnMo
 
   const changes = changed ? changesSince(beta?.termsVersion ?? 0) : [];
   return (
-    <div className="welcome">
-      <header className="welcome-bar">
-        <Logo />
-        <span className="welcome-wordmark">Geofusion</span>
-        <span className="welcome-tag">Beta</span>
-      </header>
-      <main className="welcome-main">
+    <div className="join-overlay">
+      <div className="join-card" role="dialog" aria-modal="true" aria-labelledby="join-title" ref={windowRef} tabIndex={-1}>
         <div className="welcome-text">
           {left ? (
             <p className="notice welcome-left" role="status">
               {LEFT_NOTE}
             </p>
           ) : null}
-          <h1 ref={headingRef} tabIndex={-1}>
+          <h2 id="join-title">
             {changed ? 'What the beta records has changed' : 'Welcome to the Geofusion beta'}
-          </h1>
+          </h2>
           {changes.length ? (
             <>
-              <h2 className="welcome-sub">What’s new</h2>
+              <h3 className="welcome-sub">What’s new</h3>
               <ul className="welcome-list">
                 {changes.map((line) => (
                   <li key={line}>{line}</li>
@@ -104,7 +90,7 @@ export const Welcome = ({ changed, beta, left, onPlayLocally, onLater, focusOnMo
               </ul>
             </>
           ) : null}
-          <WelcomeText />
+          <PromptText />
           {error ? (
             <p className="form-error" role="alert">
               {error}
@@ -116,15 +102,7 @@ export const Welcome = ({ changed, beta, left, onPlayLocally, onLater, focusOnMo
             {changed ? (
               <LeaveBeta className="button secondary" />
             ) : (
-              <button
-                type="button"
-                className="button secondary"
-                disabled={busy}
-                onClick={() => {
-                  saveBeta({ declined: true });
-                  onPlayLocally();
-                }}
-              >
+              <button type="button" className="button secondary" disabled={busy} onClick={onNotNow}>
                 Not now
               </button>
             )}
@@ -144,7 +122,7 @@ export const Welcome = ({ changed, beta, left, onPlayLocally, onLater, focusOnMo
             ) : null}
           </p>
         </div>
-      </main>
+      </div>
     </div>
   );
 };

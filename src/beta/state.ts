@@ -4,11 +4,15 @@ import { useEffect, useState } from 'react';
 import { BETA_TERMS_VERSION } from '../api/contract';
 import { BetaState, loadBeta, onBetaChange } from '../store/progress';
 
-/** `unasked`: show the welcome. `outdated`: joined on an older text, ask again (nothing is sent meanwhile). */
-export type BetaStatus = 'unasked' | 'declined' | 'joined' | 'outdated';
+/**
+ * `unasked`: show the join prompt. `outdated`: joined on an older text, ask again (nothing is sent
+ * meanwhile). `pending`: joined by opening a link, but the server hasn't been reached yet.
+ */
+export type BetaStatus = 'unasked' | 'declined' | 'pending' | 'joined' | 'outdated';
 
 export const betaStatus = (beta: BetaState | undefined, current = BETA_TERMS_VERSION): BetaStatus => {
   if (beta?.key && beta.playerId) return (beta.termsVersion ?? 0) < current ? 'outdated' : 'joined';
+  if (beta?.joinedVia === 'deeplink') return 'pending';
   return beta?.declined ? 'declined' : 'unasked';
 };
 

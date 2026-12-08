@@ -1,5 +1,6 @@
 // Joining, accepting a newer text, and checking membership after an Import: the beta calls that change
-// who the tester is. Each is made only on the tester's own action (or right after they imported a file).
+// who the tester is. Each is made on the tester's own action, right after they imported a file, or (WM's
+// decision, 8 Dec 2026) when Geofusion is first opened from a link to a screen other than Home.
 import { BETA_TERMS_VERSION } from '../api/contract';
 import { api, isApiError, makeDeviceKey } from '../api/client';
 import { madeUpName } from '../api/names';
@@ -23,6 +24,55 @@ export const joinBeta = async (): Promise<void> => {
     termsVersion: BETA_TERMS_VERSION,
     acceptedAt: new Date().toISOString(),
   });
+};
+
+/**
+ * Opening Geofusion from a link to any screen but Home joins the beta, silently, with a made-up name
+ * (WM's decision, 8 Dec 2026). The key and name are stored first (`joinedVia: 'deeplink'`, no player
+ * id) so that when the server can't be reached the same join is tried again on the next start; nothing
+ * else is sent until the server has answered.
+ */
+let deepJoin: Promise<void> | null = null;
+export const joinFromLink = (): Promise<void> => (deepJoin ??= runJoinFromLink().finally(() => (deepJoin = null)));
+
+const runJoinFromLink = async (): Promise<void> => {
+  const stored = loadBeta();
+  if (stored && stored.joinedVia !== 'deeplink') return; // joined, declined or asked meanwhile
+  if (stored?.playerId) return;
+  const key = stored?.key ?? makeDeviceKey();
+  const name = stored?.name ?? madeUpName();
+  saveBeta({ key, name, nameKind: 'madeup', joinedVia: 'deeplink' });
+  try {
+    const me = await api.join(key, { name, nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION });
+    saveBeta({
+      key,
+      playerId: me.playerId,
+      name: me.name,
+      nameKind: me.nameKind,
+      termsVersion: BETA_TERMS_VERSION,
+      acceptedAt: new Date().toISOString(),
+      joinedVia: 'deeplink',
+    });
+  } catch (error) {
+    if (betaUnavailable(error)) return; // tried again on the next start
+    // Refused: perhaps this key already joined (the answer was lost), so ask who it is.
+    try {
+      const me = await api.me(key);
+      saveBeta({
+        key,
+        playerId: me.playerId,
+        name: me.name,
+        nameKind: me.nameKind,
+        termsVersion: me.termsVersion,
+        acceptedAt: new Date().toISOString(),
+        joinedVia: 'deeplink',
+      });
+    } catch (again) {
+      if (betaUnavailable(again)) return;
+      // Not known: a new key and name next time (e.g. the made-up name was refused).
+      saveBeta({ joinedVia: 'deeplink' });
+    }
+  }
 };
 
 /** Accept the current text (the tester was asked again). A key the server no longer knows is dropped. */

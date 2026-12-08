@@ -28,11 +28,14 @@ const FALLBACK_MESSAGE = 'Something went wrong on Geofusion’s side. Try again 
 export class ApiError extends Error {
   readonly code: ApiErrorCode | 'offline';
   readonly status: number;
-  constructor(code: ApiErrorCode | 'offline', status: number, message: string) {
+  /** The whole error answer, for codes that carry more (409 already_posted carries `result`). */
+  readonly body: unknown;
+  constructor(code: ApiErrorCode | 'offline', status: number, message: string, body: unknown = null) {
     super(message);
     this.name = 'ApiError';
     this.code = code;
     this.status = status;
+    this.body = body;
   }
 }
 
@@ -94,7 +97,7 @@ const request = async <T>(path: string, { method = 'GET', key, body }: Options =
     const error = data as Partial<ApiErrorBody> | null;
     const code = error && typeof error.error === 'string' && KNOWN_CODES.has(error.error) ? (error.error as ApiErrorCode) : 'server_error';
     const message = error && typeof error.message === 'string' && error.message ? error.message : FALLBACK_MESSAGE;
-    throw new ApiError(code, response.status, message);
+    throw new ApiError(code, response.status, message, data);
   }
   return data as T;
 };

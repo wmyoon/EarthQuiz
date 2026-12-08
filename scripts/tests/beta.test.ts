@@ -1,12 +1,12 @@
 // The closed beta's pure parts: the device key, the records-of-play queue, the beta state in the v3
 // store (old stores still load; Export/Import carries it), Daily answers, and the beta's routes.
-import { base64url, makeDeviceKey } from '../../src/api/client.ts';
+import { ApiError, base64url, makeDeviceKey } from '../../src/api/client.ts';
 import { BETA_TERMS_VERSION, PlayEvent, RoundEvent } from '../../src/api/contract.ts';
 import { deviceClass, enqueue, errorText, QUEUE_CAP, QUEUE_KEY, readQueue, recordRound, screenOf, withoutSent } from '../../src/beta/records.ts';
 import { betaStatus, changesSince, wipeAppStorage } from '../../src/beta/state.ts';
-import { postableDay, rawAnswer } from '../../src/beta/daily.ts';
+import { alreadyPosted, postableDay, rawAnswer } from '../../src/beta/daily.ts';
 import { normaliseCode, postSummary, UNTIMED_NOTE, weekStart } from '../../src/beta/text.ts';
-import { exportProgress, loadBeta, loadStore, parseProgressFile, saveBeta, STORE_KEY } from '../../src/store/progress.ts';
+import { exportProgress, loadBeta, loadStore, parseProgressFile, saveBeta, sanitizeBeta, STORE_KEY } from '../../src/store/progress.ts';
 import { mergeForward, SavedRound } from '../../src/store/round.ts';
 import { parseHash, routeHash } from '../../src/app/router.ts';
 
@@ -106,12 +106,22 @@ export const betaTests = [
     },
   },
   {
-    name: 'Beta: status from the store — not asked, declined, joined, or joined on an older text',
+    name: 'Beta: status from the store — not asked, declined, joining from a link, joined, or joined on an older text',
     run: () => {
       same(betaStatus(undefined), 'unasked', 'absent');
       same(betaStatus({ declined: true }), 'declined', 'Not now');
       same(betaStatus({ key: KEY, playerId: '1', termsVersion: 1 }, 1), 'joined', 'current');
       same(betaStatus({ key: KEY, playerId: '1', termsVersion: 1 }, 2), 'outdated', 'text bumped');
+      same(betaStatus({ key: KEY, name: 'Amber Heron 27', joinedVia: 'deeplink' }), 'pending', 'joined from a link, server not reached');
+      same(betaStatus({ key: KEY, playerId: '1', termsVersion: 1, joinedVia: 'deeplink' }, 1), 'joined', 'joined from a link');
+      same(sanitizeBeta({ key: KEY, name: 'Amber Heron 27', joinedVia: 'deeplink', playerId: '' }), { joinedVia: 'deeplink', key: KEY, name: 'Amber Heron 27' }, 'pending kept');
+      same(sanitizeBeta({ joinedVia: 'deeplink', key: 'short' }), { joinedVia: 'deeplink' }, 'a bad key is dropped');
+      same(
+        alreadyPosted(new ApiError('already_posted', 409, 'Posted', { error: 'already_posted', message: 'Posted', result: { score: 40, max: 50 } })),
+        { score: 40, max: 50 },
+        '409 already_posted carries the first result',
+      );
+      same(alreadyPosted(new ApiError('wrong_day', 409, 'No')), null, 'other 409s carry none');
       check(changesSince(0, 1).length > 0, 'version 1 has a what-changed line');
       same(changesSince(1, 1), [], 'nothing new since the current version');
     },
@@ -179,16 +189,18 @@ export const betaTests = [
     },
   },
   {
-    name: 'Beta: an answer as given — a point as [lng, lat], a number, a picked id, typed text',
+    name: 'Beta: an answer as given — a point as [lng, lat], the typed number and its value, a picked id, typed text',
     run: () => {
       const given = { text: '  Paris ', number: 1200000, point: { lat: 48.86, lng: 2.35 }, pickedId: 'CN-GD' };
       same(rawAnswer('location', given, false, 4.04).input, { point: [2.35, 48.86] }, 'location');
-      same(rawAnswer('population', given, true, 4).input, { number: 1200000 }, 'population');
+      same(rawAnswer('population', { ...given, text: ' 1.2m ' }, true, 4).input, { text: '1.2m', number: 1200000 }, 'population: text and number');
+      same(rawAnswer('area', { ...given, text: 'lots', number: null }, true, 4).input, { text: 'lots' }, 'area: text only when unread');
       same(rawAnswer('chineseName', given, false, 4).input, { pickedId: 'CN-GD' }, 'Chinese name');
       same(rawAnswer('capital', given, false, 4).input, { text: 'Paris' }, 'capital');
-      same(rawAnswer('outline', given, false, 4).input, { text: 'Paris' }, 'outline (typed or picked name)');
+      same(rawAnswer('outline', given, false, 4).input, { pickedId: 'CN-GD' }, 'outline picked');
+      same(rawAnswer('outline', { ...given, pickedId: null }, false, 4).input, { text: 'Paris' }, 'outline typed');
       same(rawAnswer('capital', given, false, 4.04).seconds, 4, 'seconds to a tenth');
-      same(rawAnswer('area', { ...given, number: null }, false, 1).input, {}, 'nothing given');
+      same(rawAnswer('area', { ...given, text: '', number: null }, false, 1).input, {}, 'nothing given');
     },
   },
   {
@@ -228,6 +240,7 @@ export const betaTests = [
       same(parseHash('#/boards'), { name: 'boards', scope: 'world' }, 'boards default');
       same(parseHash('#/league/world/K7QX2M'), { name: 'league', scope: 'world', code: 'K7QX2M' }, 'league');
       same(parseHash('#/league/world/bad'), { name: 'home', scope: 'world' }, 'bad code: Home');
+      same(parseHash('#/learn'), { name: 'learn', scope: 'world' }, 'a bare #/learn');
       for (const hash of ['#/beta', '#/boards/china', '#/league/china/K7QX2M']) same(routeHash(parseHash(hash)), hash, `round trip ${hash}`);
     },
   },

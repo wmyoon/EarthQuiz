@@ -1,9 +1,10 @@
 // Shared test fixture for the specs written before the beta (docs/LEADERBOARD-PLAN.md): every page in
-// the test's browser context starts with the beta declined ("Not now"), so the first-launch welcome
-// screen doesn't stand in front of the screens those specs check. Nothing about the app changes: the
-// store is read exactly as the app stores it, with `beta: { declined: true }` added when it is missing
-// (and an empty store with only that when there is none yet). e2e/beta.spec.ts uses @playwright/test
-// directly and sees the real first launch.
+// the test's browser context starts as a player who isn't in the beta and has been asked (the state left
+// when the beta wasn't open: `beta: { declined: true }`). So the join prompt doesn't stand over Home, a
+// deep link doesn't join the beta, and nothing is sent. Nothing about the app changes: the store is read
+// exactly as the app stores it, with `beta: { declined: true }` added when it is missing (and an empty
+// store with only that when there is none yet). e2e/beta.spec.ts uses @playwright/test directly and sees
+// the real first launch.
 import { test as base } from '@playwright/test';
 
 export { expect } from '@playwright/test';

@@ -1,7 +1,7 @@
 // The Daily for beta testers: the start token when question 1 appears, each answer as given (so the
 // server can re-score it), and Post my score. Players who haven't joined send nothing (see activeBeta).
 import type { DailyAnswer, DailyPostResponse, Scope } from '../api/contract';
-import { api } from '../api/client';
+import { api, isApiError } from '../api/client';
 import { registryDataVersion } from '../lib/registry';
 import { DailyRecord, loadDaily, loadDailyProgress, rememberDailyStart, saveDailyPost } from '../store/progress';
 import type { Point, QuizDimension } from '../types';
@@ -24,10 +24,13 @@ export const rawAnswer = (
   if (dimension === 'location') {
     if (given.point) input.point = [given.point.lng, given.point.lat];
   } else if (dimension === 'population' || dimension === 'area') {
+    // The text as typed (the server scores it as the game does) and the number read from it.
+    const text = given.text.trim().slice(0, 200);
+    if (text) input.text = text;
     if (given.number !== null) input.number = given.number;
-  } else if (dimension === 'chineseName') {
-    if (given.pickedId) input.pickedId = given.pickedId;
-  } else {
+  } else if ((dimension === 'chineseName' || dimension === 'outline') && given.pickedId) {
+    input.pickedId = given.pickedId; // picked from options (the Chinese name, or the outline's picker)
+  } else if (dimension !== 'chineseName') {
     input.text = given.text.trim().slice(0, 200);
   }
   return { dimension, input, hintUsed, seconds: Math.max(0, Math.round(seconds * 10) / 10) };
@@ -60,16 +63,31 @@ export const startDaily = (scope: Scope, day: string): void => {
 export const canPost = (record: DailyRecord | null): boolean =>
   Boolean(record && activeBeta() && postableDay(record.day) && record.answers?.length === record.dimensions.length && record.answers.length > 0);
 
+/** The first result carried by a 409 already_posted answer, or null. */
+export const alreadyPosted = (error: unknown): DailyPostResponse | null => {
+  if (!isApiError(error) || error.code !== 'already_posted') return null;
+  const result = (error.body as { result?: Partial<DailyPostResponse> } | null)?.result;
+  return result && typeof result.score === 'number' && typeof result.max === 'number' ? (result as DailyPostResponse) : null;
+};
+
 /** Posts the Daily's answers; the server's answer is kept with the Daily. Throws an ApiError on failure. */
 export const postDaily = async (record: DailyRecord): Promise<DailyPostResponse> => {
   const beta = activeBeta();
   if (!beta || !record.answers) throw new Error('Not in the beta');
   const dataVersion = (await registryDataVersion(record.scope)) ?? '';
-  const result = await api.dailyPost(beta.key, record.scope, record.day, {
-    startId: loadDaily(record.scope, record.day)?.startId ?? record.startId ?? null,
-    dataVersion,
-    answers: record.answers,
-  });
+  let result: DailyPostResponse;
+  try {
+    result = await api.dailyPost(beta.key, record.scope, record.day, {
+      startId: loadDaily(record.scope, record.day)?.startId ?? record.startId ?? null,
+      dataVersion,
+      answers: record.answers,
+    });
+  } catch (error) {
+    // Posted before (e.g. from another device): the server answers 409 with the first result.
+    const first = alreadyPosted(error);
+    if (!first) throw error;
+    result = first;
+  }
   saveDailyPost(record.scope, record.day, result);
   return result;
 };
