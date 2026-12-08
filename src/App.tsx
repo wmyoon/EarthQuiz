@@ -1,5 +1,4 @@
-import { FormEvent, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { chooseSurface, preloadGlobe } from './surfaces/capability';
+import { FormEvent, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useInRound } from './ui/AppShell';
 import { PinMethod } from './surfaces/types';
 import { describePosition } from './surfaces/describe';
@@ -14,31 +13,21 @@ import {
 import { buildRoundQuestions, RoundQuestion, shuffled } from './engine/picker';
 import { buildDailyQuestions, dailyNumber, msUntilNextDaily, utcDay } from './engine/daily';
 import { dailyLabel, shareText } from './engine/share';
-import { buildPinpointRound, RegionId, regionLabel, Tier, TIER_LABEL } from './engine/pinpoint';
+import { buildPinpointRound, Tier, TIER_LABEL } from './engine/pinpoint';
 import { buildReviewQuestions, unitSrsWeight } from './engine/srs';
-import { ROUND_MAX, STRONG_SCORE } from './engine/scoring';
-import { loadRegistry } from './lib/registry';
+import { STRONG_SCORE } from './engine/scoring';
 import {
-  applyRoundToProgress,
   DailyRecord,
-  awardXp,
   loadCards,
-  recordCards,
-  recordReviewSession,
   loadBest,
   loadDaily,
   loadDailyProgress,
   saveDailyProgress,
   STORE_KEY,
-  recordBest,
   loadDayStreak,
-  recordDaily,
-  loadSettings,
-  loadProgress,
-  saveProgress,
 } from './store/progress';
 import { shortEnglishName } from './lib/strings';
-import { GeoRegistryBundle, GeoScope, GeoUnitRecord, ProgressState, QuestionResult, QuizDimension } from './types';
+import { GeoScope, GeoUnitRecord, ProgressState, QuestionResult, QuizDimension } from './types';
 import { mergeForward, readSavedRound, SavedRound, writeSavedRound } from './store/round';
 import { newRunId, publishRun, readSharedRun, runGone } from './store/sharedRun';
 import { Route } from './app/router';
@@ -54,6 +43,8 @@ import { RoundSummaryView, XpResult } from './app/RoundSummaryView';
 import { ProgressPanel } from './app/ProgressPanel';
 import { RoundHeader } from './app/RoundHeader';
 import { LoadingScreen } from './app/LoadingScreen';
+import { scoreRound } from './app/scoreRound';
+import { useRegistries } from './app/useRegistries';
 import type { SurfaceProps } from './surfaces/types';
 import {
   parseGuess,
@@ -64,7 +55,6 @@ import {
   ROLLOVER_FLAG,
   runEndedMessage,
   scrollBehavior,
-  unitProgressKey,
 } from './app/roundHelpers';
 
 export type ClassicProps = {
@@ -118,8 +108,6 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const roundStartDay = useRef<string | null>(null);
   /** Classic, Pinpoint and Review: this round's id, shared with other tabs (Gate 2, R12-3). */
   const roundRunId = useRef<string | null>(null);
-  const [registries, setRegistries] = useState<Partial<Record<GeoScope, GeoRegistryBundle>>>({});
-  const [loadError, setLoadError] = useState<Partial<Record<GeoScope, boolean>>>({});
   // Open on the scope of an interrupted round (if any) so the Resume button is right there.
   // The route owns the scope; switching scope navigates (and remounts this screen).
   const selectedScope = scope;
@@ -188,41 +176,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const quizCardRef = useRef<HTMLElement | null>(null);
   const summaryHeadingRef = useRef<HTMLHeadingElement | null>(null);
 
-  // Load only the scope being played; the other one loads the first time it's selected.
-  const inFlight = useRef(new Set<GeoScope>());
-  const ensureRegistry = useCallback(
-    (scope: GeoScope) => {
-      if (registries[scope] || inFlight.current.has(scope)) {
-        return;
-      }
-      inFlight.current.add(scope);
-      setLoadError((previous) => ({ ...previous, [scope]: false }));
-      loadRegistry(scope)
-        .then((bundle) => setRegistries((previous) => ({ ...previous, [scope]: bundle })))
-        .catch(() => setLoadError((previous) => ({ ...previous, [scope]: true })))
-        .finally(() => inFlight.current.delete(scope));
-    },
-    [registries],
-  );
-
-  useEffect(() => {
-    ensureRegistry(selectedScope);
-  }, [ensureRegistry, selectedScope]);
-
-  // Fetch the globe chunk in idle time once the World data is in, so the first map question doesn't wait.
-  useEffect(() => {
-    if (!registries.world || chooseSurface('world', loadSettings().surface).kind !== 'globe') {
-      return undefined;
-    }
-    if ('requestIdleCallback' in window) {
-      const id = window.requestIdleCallback(() => void preloadGlobe());
-      return () => window.cancelIdleCallback(id);
-    }
-    const id = globalThis.setTimeout(() => void preloadGlobe(), 2000);
-    return () => globalThis.clearTimeout(id);
-  }, [registries.world]);
-
-  // The other scope is not prefetched: China's data (~274 KB gz) loads only when 中国 is chosen.
+  const { registries, loadError, ensureRegistry } = useRegistries(selectedScope);
 
   const activeRegistry = registries[selectedScope] ?? null;
   const progress = progressByScope[selectedScope];
@@ -585,54 +539,21 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       setDayStreak(loadDayStreak());
       saveDailyProgress(selectedScope, dailyDay, null);
     } else if (!isRetryRound) {
-      // Mark the shared run scored, so no other tab with it can score it again (R12-3).
-      if (!isDaily && roundRunId.current) {
-        const runId = roundRunId.current;
-        const merged = { ...(readSharedRun<SavedRound>(runId) ?? { scope: selectedScope, questions: [], index: 0, results: [], isRetry: false }), finished: true };
-        publishRun({ ...merged, runId, v: Number.MAX_SAFE_INTEGER });
-      }
-      // Re-read before saving: another tab may have saved progress since this screen loaded (Gate 1, F8).
-      const updatedProgress = applyRoundToProgress(
-        loadProgress(selectedScope),
-        roundQuestions.map((question) => unitProgressKey(selectedScope, question.unit.id)),
+      const scored = scoreRound(
+        { scope: selectedScope, mode, dailyDay, dailyNo, pinTier, pinRegion, bestKey },
+        roundQuestions,
         mergedResults,
+        isDaily ? null : roundRunId.current,
+        roundStartDay.current,
       );
-      setProgressByScope((previous) => ({ ...previous, [selectedScope]: updatedProgress }));
-      saveProgress(selectedScope, updatedProgress);
-      const roundTotal = mergedResults.reduce((sum, result) => sum + result.finalScore, 0);
-      const note = isDaily
-        ? `Daily #${dailyNo}`
-        : isPinpoint
-          ? [TIER_LABEL[pinTier], pinRegion === 'all' ? '' : regionLabel(pinRegion as RegionId, selectedScope)].filter(Boolean).join(' · ')
-          : undefined;
-      setXpResult(awardXp(roundTotal, { scope: selectedScope, mode, score: roundTotal, max: roundQuestions.length * ROUND_MAX, ...(note ? { note } : {}) }));
-      // Every scored round reschedules its cards (spaced repetition).
-      const stamps = recordCards(selectedScope, roundQuestions, mergedResults);
-      setNewStamps(stamps);
-      if (stamps.length) play('stamp', 0.65);
-      if (isReview) setDayStreak(recordReviewSession(utcDay(), roundStartDay.current ?? undefined));
+      setProgressByScope((previous) => ({ ...previous, [selectedScope]: scored.progress }));
+      setXpResult(scored.xp);
+      setNewStamps(scored.stamps);
+      if (scored.stamps.length) play('stamp', 0.65);
       setLastRoundUnitIds((previous) => ({ ...previous, [selectedScope]: roundQuestions.map((question) => question.unit.id) }));
-      if (isPinpoint) {
-        const total = mergedResults.reduce((sum, result) => sum + result.finalScore, 0);
-        const { previous, isNew } = recordBest(bestKey, total);
-        setPinBest({ best: isNew ? total : previous, isNew: isNew && previous !== null });
-      }
-      if (isDaily) {
-        const saved = recordDaily({
-          scope: selectedScope,
-          day: dailyDay,
-          number: dailyNo,
-          dimensions: roundQuestions.map((question) => question.dimension),
-          unitIds: roundQuestions.map((question) => question.unit.id),
-          scores: mergedResults.map((result) => result.finalScore),
-          max: roundQuestions.length * ROUND_MAX,
-          completedAt: new Date().toISOString(),
-          results: mergedResults,
-        }, undefined, loadDailyProgress(selectedScope, dailyDay)?.startedDay);
-        setDailyRecord(saved.record);
-        setDayStreak(saved.streak);
-        saveDailyProgress(selectedScope, dailyDay, null);
-      }
+      if (scored.pinBest) setPinBest(scored.pinBest);
+      if (scored.dailyRecord) setDailyRecord(scored.dailyRecord);
+      if (scored.streak !== null) setDayStreak(scored.streak);
     }
 
     dispatch({
@@ -910,8 +831,6 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   return (
     <main className={phase === 'summary' ? 'app-shell in-round round-summary screen-fit' : phase !== 'intro' ? 'app-shell in-round' : 'app-shell mode-intro'}>
       {phase !== 'intro' ? (
-        // One line during a round and on its summary (Phase 3d, WM #3): the way home, what this is, where
-        // you are and the running score. It replaces a card that took a quarter of a phone screen.
         <RoundHeader
           scope={selectedScope}
           title={modeTitle}
@@ -1025,18 +944,18 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
 
         {/* On the Daily, Pinpoint and Review intros the panel (Classic's question types) waits for the summary (Phase 4). */}
         {phase === 'intro' && mode !== 'classic' ? null : (
-        <ProgressPanel
-          scope={selectedScope}
-          registry={activeRegistry}
-          progress={progress}
-          dimensions={questionOrder}
-          inRound={inRound}
-          confirmReset={confirmReset}
-          setConfirmReset={setConfirmReset}
-          fileMessage={fileMessage}
-          setFileMessage={setFileMessage}
-          setProgressByScope={setProgressByScope}
-        />
+          <ProgressPanel
+            scope={selectedScope}
+            registry={activeRegistry}
+            progress={progress}
+            dimensions={questionOrder}
+            inRound={inRound}
+            confirmReset={confirmReset}
+            setConfirmReset={setConfirmReset}
+            fileMessage={fileMessage}
+            setFileMessage={setFileMessage}
+            setProgressByScope={setProgressByScope}
+          />
         )}
       </section>
     </main>
