@@ -110,7 +110,7 @@ test.describe('home', () => {
     await expectNoAxeViolations(page, 'home');
     await page.screenshot({ path: `${SHOTS}/${info.project.name}-home.png`, fullPage: true });
 
-    await page.getByRole('button', { name: 'Play today’s challenge' }).click(); // tap 1
+    await page.getByRole('button', { name: /^Play today’s challenge/ }).click(); // tap 1
     await expect(questionHeading(page)).toHaveText(DIMENSIONS); // the first question is on screen: tap 2 is the guess
     expect([...foreign]).toEqual([]);
   });
@@ -200,8 +200,8 @@ test.describe('daily', () => {
   test('one shared puzzle, one attempt, a spoiler-free share card, and Home shows the result', async ({ page, context }, info) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => undefined);
     await page.goto('/');
-    await expect(page.getByRole('heading', { name: 'Five rounds, one attempt' })).toBeVisible();
-    await page.getByRole('button', { name: 'Play today’s challenge' }).click();
+    await expect(page.locator('.daily-card')).toContainText('Five rounds, one attempt');
+    await page.getByRole('button', { name: /^Play today’s challenge/ }).click();
     await expect(page).toHaveURL(/#\/daily\/world\/\d{4}-\d{2}-\d{2}$/);
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
     expect(new Set(await playFive(page)).size).toBe(5);
@@ -229,7 +229,7 @@ test.describe('daily', () => {
 
     // Home shows today's score and offers the result, not another go.
     await page.goto('/');
-    await expect(page.getByRole('button', { name: 'See result and share' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^See result and share/ })).toBeVisible();
     await expect(page.locator('.daily-squares .score-chip')).toHaveCount(5);
     await expectNoAxeViolations(page, 'home after the daily');
     await page.screenshot({ path: `${DAILY_SHOTS}/${info.project.name}-home-daily-done.png`, fullPage: true });
@@ -238,19 +238,19 @@ test.describe('daily', () => {
   test('leaving mid-Daily keeps it: Home offers to resume at the same question', async ({ page }, info) => {
     await page.goto('/');
     await page.screenshot({ path: `${DAILY_SHOTS}/${info.project.name}-home.png`, fullPage: true });
-    await page.getByRole('button', { name: 'Play today’s challenge' }).click();
+    await page.getByRole('button', { name: /^Play today’s challenge/ }).click();
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
     await answerByKeyboard(page);
     await next(page);
     const label = await page.locator('.progress-pill').getAttribute('aria-label');
     await page.getByRole('button', { name: /Leave for now/ }).click();
-    await page.getByRole('button', { name: 'Resume today’s challenge' }).click();
+    await page.getByRole('button', { name: /^Resume today’s challenge/ }).click();
     await expect(page.locator('.progress-pill')).toHaveAttribute('aria-label', label ?? '');
   });
 
   test('the China Daily is a different puzzle with its own link', async ({ page }) => {
     await page.goto('/#/china');
-    await page.getByRole('button', { name: 'Play today’s challenge' }).click();
+    await page.getByRole('button', { name: /^Play today’s challenge/ }).click();
     await expect(page).toHaveURL(/#\/daily\/china\//);
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
   });
@@ -831,7 +831,7 @@ test.describe('gate 2 fixes', () => {
 test.describe('gate 1 fixes', () => {
   test('F2: a started Daily can only be resumed, even from another tab', async ({ page, context }) => {
     await page.goto('/');
-    await page.getByRole('button', { name: 'Play today’s challenge' }).click();
+    await page.getByRole('button', { name: /^Play today’s challenge/ }).click();
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
     await answerByKeyboard(page);
     await next(page);
@@ -839,7 +839,7 @@ test.describe('gate 1 fixes', () => {
 
     const second = await context.newPage();
     await second.goto('/');
-    await expect(second.getByRole('button', { name: 'Resume today’s challenge' })).toBeVisible();
+    await expect(second.getByRole('button', { name: /^Resume today’s challenge/ })).toBeVisible();
     await second.goto(`/#/daily/world/${new Date().toISOString().slice(0, 10)}/play`);
     await expect(second.locator('.progress-pill')).toHaveAttribute('aria-label', label ?? '');
     await expect(second.locator('.progress-pill li').first()).toHaveClass(/done/); // the answered question stays answered
@@ -920,7 +920,7 @@ test.describe('gate 1 fixes', () => {
     await expect(page.locator('.daily-card .eyebrow')).toContainText('#4');
     await page.clock.fastForward('05:00');
     await expect(page.locator('.daily-card .eyebrow')).toContainText('#5');
-    await page.getByRole('button', { name: 'Play today’s challenge' }).click();
+    await page.getByRole('button', { name: /^Play today’s challenge/ }).click();
     await expect(page).toHaveURL(/#\/daily\/world\/2026-12-05/);
   });
 
@@ -929,7 +929,7 @@ test.describe('gate 1 fixes', () => {
     test.setTimeout(240_000);
     await page.clock.install({ time: new Date('2026-12-01T23:57:00Z') });
     await page.goto('/');
-    await page.getByRole('button', { name: 'Play today’s challenge' }).click();
+    await page.getByRole('button', { name: /^Play today’s challenge/ }).click();
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
     await answerByKeyboard(page);
     await next(page);
@@ -1073,10 +1073,24 @@ test.describe('phase 3c: play', () => {
         await expect(page.locator('.mode-tile').first()).toBeVisible();
         await page.waitForTimeout(500);
         const bottoms = await page.evaluate(() =>
-          [...document.querySelectorAll('.mode-tiles, .daily-strip .button, .region-chips, .tab-bar')].map((el) => el.getBoundingClientRect().bottom),
+          [...document.querySelectorAll('.mode-tiles, .featured, .region-chips, .tab-bar')].map((el) => el.getBoundingClientRect().bottom),
         );
         expect(Math.max(...bottoms), hash).toBeLessThanOrEqual(size.height);
         expect(await page.evaluate(() => window.scrollY)).toBe(0);
+        // One row of games, all in view: no sideways scrolling (WM, 7 Dec 2026).
+        const row = await page.evaluate(() => {
+          const nav = document.querySelector('.mode-tiles')!;
+          const box = nav.getBoundingClientRect();
+          const tiles = [...nav.querySelectorAll('.mode-tile')].map((el) => el.getBoundingClientRect());
+          return { overflow: nav.scrollWidth - nav.clientWidth, tops: new Set(tiles.map((t) => Math.round(t.top))).size, right: Math.max(...tiles.map((t) => t.right)) - box.right };
+        });
+        expect(row, hash).toEqual({ overflow: 0, tops: 1, right: 0 });
+        // The tab bar is bottom-justified: each label ends within 4 px of the bar's foot.
+        const gaps = await page.evaluate(() => {
+          const bar = document.querySelector('.tab-bar')!.getBoundingClientRect();
+          return [...document.querySelectorAll('.tab-bar a span')].map((el) => bar.bottom - el.getBoundingClientRect().bottom);
+        });
+        for (const gap of gaps) expect(gap, hash).toBeLessThanOrEqual(4);
       }
       await expectNoAxeViolations(page, 'play china');
     });

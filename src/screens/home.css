@@ -270,34 +270,18 @@
   font-size: var(--text-sm);
 }
 
-/* Games: one sideways row with the next game peeking in, snapping a tile at a time (Phase 4). */
-.mode-tiles {
+/* Classic and the Daily: one row of two tiles (WM, 7 Dec 2026). */
+.featured {
   display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 42%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2);
-  overflow-x: auto;
-  scroll-snap-type: x mandatory;
-  scroll-padding-inline: var(--space-1);
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-  padding: 2px;
-  margin: -2px;
 }
-.mode-tiles::-webkit-scrollbar {
-  display: none;
-}
-.mode-tiles .mode-tile {
-  scroll-snap-align: start;
-  min-height: 72px;
-  align-content: start;
-}
-.mode-tile {
-  display: grid;
-  align-content: center;
-  gap: 2px;
-  min-height: 56px;
-  padding: var(--space-2) var(--space-3);
+.feature-tile {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 60px;
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-1);
   text-align: left;
   font: inherit;
   color: var(--color-ink);
@@ -306,21 +290,122 @@
   border-radius: var(--radius-md);
   cursor: pointer;
 }
+.feature-tile img {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
+}
+.feature-text {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.feature-title {
+  font-weight: var(--weight-strong);
+  font-size: var(--text-md);
+  line-height: 1.2;
+}
+/* The Daily's title is the eyebrow (its number), shown as a plain title here. */
+.feature-tile .feature-title.eyebrow {
+  margin: 0;
+  color: var(--color-accent);
+  letter-spacing: normal;
+  text-transform: none;
+  font-size: var(--text-md);
+}
+.feature-detail {
+  font-size: var(--text-xs);
+  color: var(--color-ink-soft);
+  line-height: 1.25;
+}
+.daily-result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--space-1);
+  color: var(--color-ink);
+}
+.daily-result .daily-squares {
+  margin: 0;
+  gap: 2px;
+}
+.daily-result .score-chip {
+  min-width: 0;
+  padding: 0 3px;
+  font-size: 0.65rem;
+  line-height: 1.3;
+}
+
+/* The other games: one row of picture tiles, every game in view, no carousel (WM, 7 Dec 2026). */
+.mode-tiles {
+  display: grid;
+  grid-auto-flow: column;
+  gap: var(--space-1);
+}
+.mode-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  padding: var(--space-1) 2px 6px;
+  font: inherit;
+  color: var(--color-ink);
+  background: var(--color-surface);
+  border: var(--line-w) solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+.feature-tile:hover,
 .mode-tile:hover {
   border-color: var(--color-ink);
 }
+.feature-tile:focus-visible,
 .mode-tile:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
-.mode-tile-title {
-  font-weight: var(--weight-strong);
-  font-size: var(--text-md);
+.mode-tile-art {
+  position: relative;
+  width: 100%;
+  max-width: 64px;
 }
-.mode-tile-detail {
-  font-size: var(--text-xs);
-  color: var(--color-ink-soft);
-  line-height: 1.3;
+.mode-tile-art img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 8px;
+}
+/* Review: how many places are due, on the tile's corner. */
+.mode-tile-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--color-accent);
+  color: var(--color-accent-ink, #fff);
+  font-size: 0.7rem;
+  font-weight: 800;
+  line-height: 18px;
+  text-align: center;
+}
+.mode-tile-title {
+  font-size: 0.75rem;
+  font-weight: var(--weight-strong);
+  line-height: 1.15;
+  text-align: center;
+  hyphens: auto;
+}
+/* Six games (China with Review due) in 351 px: a little smaller so "Silhouette" stays on one line. */
+.mode-tiles[data-count='6'] .mode-tile {
+  padding-inline: 0;
+}
+.mode-tiles[data-count='6'] .mode-tile-title {
+  font-size: 0.6rem;
 }
 
 .progress-row {
@@ -354,4 +439,18 @@
 }
 .streak-link {
   text-decoration: none;
+}
+
+/* A short phone (375×548): smaller game pictures, so the globe keeps some height. */
+@media (max-height: 600px) {
+  .mode-tile-art {
+    max-width: 50px;
+  }
+  .feature-tile img {
+    width: 40px;
+    height: 40px;
+  }
+  .feature-tile {
+    min-height: 52px;
+  }
 }
