@@ -17,3 +17,7 @@ vite.config.d.ts
 # Playwright
 test-results/
 playwright-report/
+
+# iCloud Drive conflict copies ("App 2.tsx", "registry 3.ts", "x 2.png", "folder 2")
+* [2-9].*
+* [2-9]

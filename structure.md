@@ -1,47 +1,89 @@
-# Geo Fusion Quiz Sequence
+# Geofusion source map
+
+```
+index.html                 entry page
+src/
+  main.tsx                 mounts <Root>; loads fonts and the global CSS (tokens, styles, home)
+  Root.tsx                 one screen per route; lazy-loads every screen except Home and the core round
+  App.tsx                  the round screen for Classic, Daily, Pinpoint and Review (intro, questions, summary)
+  types.ts                 shared types: GeoScope, QuizDimension, registry records, QuestionResult
+  styles.css               global styles (rounds, cards, maps, Learn, Passport, Characters…)
+  app/router.ts            hash routes (#/classic/world, #/learn/china/CN-GD…): parseHash / routeHash
+  screens/                 one file per page or mode
+    Home.tsx, home.css     Play: hero globe, Daily card, mode tiles
+    HeroGlobe.tsx          Home's globe: static SVG first, then HeroGlobe3D.tsx where the device can run it
+    Choice.tsx             Name It
+    Silhouette.tsx         Silhouette
+    Bigger.tsx             Bigger or Smaller
+    Characters.tsx         Characters (China only)
+    Learn.tsx              Learn: a page per place
+    StudyTables.tsx        Learn › Tables
+    Passport.tsx           Passport: stamps and medals (PaintedGlobe3D.tsx, AlbersPainted.tsx)
+    Results.tsx, results.css   Results: history, level, streak
+    MiniGlobe.tsx          small static globe for reveals
+  engine/                  pure game rules, no DOM (covered by `npm test`)
+    scoring.ts             every scoring curve
+    questions.ts           answer checking for each question type
+    picker.ts              which places a round asks about
+    daily.ts, share.ts     the Daily puzzle and its share text
+    pinpoint.ts, choice.ts, silhouette.ts, bigger.ts, characters.ts   one per mode
+    srs.ts                 spaced repetition (FSRS) for Review
+    passport.ts            stamps and medals
+    levels.ts, results.ts  XP, levels and streaks; Results figures
+    facts.ts, study.ts     reveal facts; which place "Study" opens
+    sprint.ts              parked mode, kept type-checked and tested
+  store/                   everything kept on the device
+    progress.ts            the geofusion-v3 localStorage record (progress, settings, dailies, XP, streak…)
+    round.ts               the round in progress (survives a refresh)
+    sharedRun.ts           one run shared across tabs
+    spotLedger.ts          Name It's XP balance
+  surfaces/                where a location answer is given
+    LocationSurface.tsx    picks the 3D globe or the flat map (capability.ts)
+    Globe3D.tsx            3D globe (lazy; land built by landWorker.ts, landBuild.ts, landMesh.ts)
+    Map2D.tsx              flat map (Equal Earth / Albers, drawn by components/WorldMapPicker.tsx)
+    describe.ts            screen-reader text for the pin
+    stubs/                 empty modules for three.js entry points the app never uses (see vite.config.ts)
+  components/              WorldMapPicker.tsx (flat map), SpotMap.tsx (Name It map), OutlinePreview.tsx
+  ui/                      the app frame and shared widgets
+    AppShell.tsx           top bar and tab bar
+    tokens.css, shell.css  design tokens (light and dark) and the shared layout
+    RoundBar.tsx, Sheet.tsx, NamePicker.tsx, LevelProgress.tsx, NewStamps.tsx, SpotTimer.tsx,
+    SoundToggle.tsx, sound.ts, MetricIcon.tsx, people.tsx, column.ts, theme.ts
+  lib/
+    registry.ts            loads and normalises the place registries from public/data
+    geo.ts                 point-in-polygon, distances, bounds, fitted outlines
+    projection.ts          Equal Earth, Albers, Lambert and orthographic projections
+    random.ts, strings.ts, smallPlaces.ts, spotFrame.ts
+  data/                    decoders for public/data (facts.ts, globe.ts, graph.ts), answer aliases,
+                           China 简称, and small sample registries for tests and dev
+  assets/tiles/            mode tile pictures
+public/data/               generated JSON: *-registry(.min).json, *-facts.json, *-globe.json, *-graph.json
+scripts/                   data build scripts (npm run build:data*) and run-tests.ts (the unit tests)
+e2e/                       Playwright tests (app.spec.ts); shots.spec.ts takes PR screenshots on request
+docs/                      redesign plans, gate reports and PR screenshots
+.github/workflows/deploy.yml   tests, builds and deploys to Cloudflare Pages on push to master
+```
+
+## A round, in brief
 
 ```mermaid
 sequenceDiagram
-  autonumber
-  actor User
-  participant App as React App (App.tsx)
-  participant Registry as Registry Loader (lib/registry.ts)
-  participant Data as Static JSON (/public/data)
-  participant Quiz as Quiz Engine (lib/quiz.ts)
-  participant Geo as Geo + Scoring (lib/geo.ts, lib/scoring.ts)
-  participant Store as Progress Store (lib/storage.ts + localStorage)
+  actor Player
+  participant Root as Root.tsx + router
+  participant Screen as Mode screen (App.tsx, Choice.tsx…)
+  participant Registry as lib/registry.ts
+  participant Engine as engine/*
+  participant Store as store/progress.ts (localStorage)
 
-  User->>App: Open app
-  App->>Store: loadProgress()
-  Store-->>App: Existing progress or empty defaults
-  App->>Registry: loadRegistries()
-  Registry->>Data: fetch country + China registries
-  alt fetch succeeds
-    Data-->>Registry: Registry JSON
-    Registry-->>App: Normalized registry bundles
-  else fetch fails
-    Registry-->>App: Built-in sample registries
+  Player->>Root: open a route (#/classic/world/play)
+  Root->>Screen: render the screen for the route
+  Screen->>Registry: load the scope's registry (public/data/*.min.json)
+  Screen->>Engine: build the round (picker.ts or the mode's engine)
+  loop each question
+    Player->>Screen: answer
+    Screen->>Engine: check and score (questions.ts, scoring.ts)
+    Screen-->>Player: reveal and score
   end
-  App-->>User: Show intro screen
-
-  User->>App: Start round
-  App->>App: buildRoundQuestions(seed, scope, dimensions)
-
-  loop For each question
-    App-->>User: Render prompt (outline/location/text/choice)
-    User->>App: Enter answer and submit
-    App->>Quiz: evaluate*Question(...)
-    opt location question
-      Quiz->>Geo: isPointInsideGeometry + distance calculations
-    end
-    Quiz->>Geo: scoreLocation/scorePopulation/scoreArea
-    Geo-->>Quiz: Raw score
-    Quiz-->>App: QuestionResult (penalty if hint used)
-    App-->>User: Show feedback and score
-  end
-
-  App->>Store: applyRoundToProgress(results)
-  App->>Store: saveProgress(updatedProgress)
-  Store-->>App: Persisted
-  App-->>User: Show round summary + updated stats
+  Screen->>Store: save progress, XP, streak, SRS cards, passport, history
+  Screen-->>Player: summary
 ```
