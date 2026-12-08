@@ -106,7 +106,7 @@ const touch = (ctx: Ctx, playerId: string) =>
 
 const termsVersionOf = (value: unknown): number => {
   const version = integer(value, 'termsVersion', 0, 1000);
-  if (version < BETA_TERMS_VERSION) fail('terms_outdated', 'What the beta records has changed. Please reload Geofusion.');
+  if (version < BETA_TERMS_VERSION) fail('terms_outdated', 'What the beta records has changed. Please reload EarthQuiz.');
   if (version > BETA_TERMS_VERSION) fail('bad_request', 'Unknown version of the welcome text.');
   return version;
 };
@@ -336,7 +336,7 @@ const post = async (ctx: Ctx, scope: Scope, day: string): Promise<Response> => {
   const answers = (body.answers as unknown[]).map(parseAnswer);
 
   const keys = ctx.deps.keys.scopes[scope];
-  if (dataVersion !== keys.dataVersion) fail('stale_data', 'Geofusion has new data. Please reload the page and try again.');
+  if (dataVersion !== keys.dataVersion) fail('stale_data', 'EarthQuiz has new data. Please reload the page and try again.');
   const posted = await ctx.db.prepare('SELECT 1 AS posted FROM daily_scores WHERE player_id = ? AND scope = ? AND day = ?').bind(player.id, scope, day).first();
   if (posted) fail('already_posted', "You've already posted this Daily.", { result: await resultOf(ctx, player.id, scope, day) });
 

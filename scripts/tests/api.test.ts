@@ -189,6 +189,7 @@ export const apiTests = [
       no('你妈的');
       no('admin');
       no('Geofusion');
+      no('EarthQuiz');
       no('big cock');
       no('Zalgo ź́');
       equal(checkPlayerName('Amber Heron 27', 'own'), { name: 'Amber Heron 27', kind: 'madeup' }, 'an own name that is a made-up name');
