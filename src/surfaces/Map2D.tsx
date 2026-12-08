@@ -5,8 +5,8 @@ import { appWidth } from '../ui/column';
 import { showGuessOnReveal, SurfaceProps } from './types';
 
 /** Room the round keeps around the drawing: the question above it, the help, note and Quit below. It matches
- *  the globe's reserve (300 px) plus the flat map's taller footer, so both surfaces fill the same space. */
-const RESERVE = 353;
+ *  the globe's reserve (315 px) plus the flat map's taller footer, so both surfaces fill the same space. */
+const RESERVE = 368;
 
 const useScreenHeight = (): number => {
   const read = (): number => window.visualViewport?.height ?? window.innerHeight;

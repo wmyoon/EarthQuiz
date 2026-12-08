@@ -219,10 +219,49 @@ html[data-in-round] .site-bar {
 .page-title:focus {
   outline: none;
 }
-.segmented {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
+/* A segmented switch (Learn's Map / Tables, the choice of table): one box with dividers, the chosen
+   part filled in ink, like Pinpoint's difficulty; links (aria-current) or buttons (aria-pressed). */
+.seg {
+  display: inline-flex;
+  flex: none;
+  border: var(--line-w) solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--color-surface);
+}
+.seg > a,
+.seg > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--tap-min);
+  padding: 0 var(--space-2);
+  border: 0;
+  background: none;
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.seg > * + * {
+  border-left: var(--line-w) solid var(--color-line-strong);
+}
+.seg > a:not([aria-current='page']):hover,
+.seg > button:not([aria-pressed='true']):hover {
+  background: var(--color-surface-2);
+}
+.seg > [aria-current='page'],
+.seg > [aria-pressed='true'] {
+  background: var(--color-ink);
+  color: var(--color-bg);
+}
+.seg > a:focus-visible,
+.seg > button:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -4px;
 }
 .page-head {
   display: grid;
@@ -231,34 +270,6 @@ html[data-in-round] .site-bar {
 .page-head .meta {
   margin: 0;
 }
-/* Toggle chips (pressed = filled, plus a tick: not colour alone). */
-.chip-toggle {
-  min-height: var(--tap-min);
-  padding: 0 var(--space-3);
-  border: var(--line-w) solid var(--color-line-strong);
-  border-radius: 999px;
-  background: var(--color-surface);
-  color: var(--color-ink);
-  font: inherit;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-strong);
-  cursor: pointer;
-}
-.chip-toggle[aria-pressed='true'] {
-  background: var(--color-ink);
-  color: var(--color-bg);
-  border-color: var(--color-ink);
-}
-.chip-toggle[aria-pressed='true']::before {
-  /* Decorative: the empty alt text keeps the tick out of the button's name (aria-pressed says it). */
-  content: '✓ ';
-  content: '✓ ' / '';
-}
-.chip-toggle:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
-}
-
 /* Tables (Phase 4): the panel takes what's left of the screen; the table scrolls inside it. */
 .stats-panel {
   flex: 1;
@@ -530,16 +541,48 @@ main:not(.in-round) > .quiz-card > p {
   margin-top: 0;
 }
 
+/* The other games' intros (Silhouette, Bigger or Smaller, Characters, Name It) and the loading screen:
+   the same frame as the mode intros above, so a card starts at the same height on every intro and the
+   page doesn't jump when a screen arrives (WM, 8 Dec 2026). */
+.game-intro.app-shell,
+.screen-loading.app-shell {
+  padding: var(--space-2) var(--space-3) var(--space-1);
+  gap: var(--space-2);
+}
+.game-intro > .quiz-card,
+.screen-loading > .card {
+  padding: var(--space-3);
+}
+.game-intro .quiz-card .actions-row {
+  margin-top: 0;
+}
+.game-intro .actions-row .button {
+  min-height: 52px;
+}
+
 /* Learn (Phase 4): search row, the map filling the middle, the place panel at the foot. */
 .learn.screen-fit {
   padding: var(--space-2) var(--space-3);
   gap: var(--space-2);
 }
-.learn-search {
+/* One row: Map / Tables, then the search (Map) or the choice of table (Tables). */
+.learn-bar {
   position: relative;
   display: flex;
   gap: var(--space-2);
   flex: none;
+}
+.learn-views > a {
+  min-width: 3.25rem;
+}
+.learn-table-choice {
+  min-width: 0;
+}
+.learn-search {
+  display: flex;
+  gap: var(--space-2);
+  flex: 1;
+  min-width: 0;
 }
 .learn-search-field {
   flex: 1;
@@ -561,7 +604,7 @@ main:not(.in-round) > .quiz-card > p {
   width: auto;
   min-height: var(--tap-min);
   min-width: var(--tap-min);
-  padding: 0 var(--space-3);
+  padding: 0 var(--space-2);
 }
 /* Search results drop over the map and scroll inside themselves. */
 .learn-results {

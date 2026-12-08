@@ -244,7 +244,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
   const abbr = item ? abbreviationFor(item.unitId) : null;
 
   return (
-    <main className={finished ? 'app-shell in-round round-summary screen-fit' : round ? 'app-shell in-round' : 'app-shell'}>
+    <main className={finished ? 'app-shell in-round round-summary screen-fit' : round ? 'app-shell in-round' : 'app-shell game-intro'}>
       {round ? (
         <RoundBar scope="china" title="Characters">
           <span>

@@ -4,7 +4,8 @@
 // changed text, and a beta that isn't open yet. There is no server here: /api/* is answered by a mock
 // (page.route) that follows src/api/contract.ts and counts every request; google.com is answered locally.
 import AxeBuilder from '@axe-core/playwright';
-import { expect, Page, Request, Route, test } from '@playwright/test';
+import type { Page, Request, Route } from '@playwright/test';
+import { expect, mutedTest as test } from './fixtures';
 
 const SHOTS = 'docs/screenshots/feature-beta-ui';
 const DIMENSIONS = /^(Outline|Location|Capital|Population|Area|Chinese Name)$/;

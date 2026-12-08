@@ -15,7 +15,7 @@ import { duePlaceCount, REVIEW_SIZE } from '../engine/srs';
 import { isPointInsideGeometry } from '../lib/geo';
 import { lightUnitsFromFacts } from '../lib/registry';
 import { formatNumber, shortEnglishName } from '../lib/strings';
-import { loadCards, loadDaily, loadDailyProgress, loadDayStreak, loadFreezes, loadLevel, pendingYesterdayDaily } from '../store/progress';
+import { loadCards, loadDaily, loadDailyProgress, loadDayStreak, loadFreezes, loadLevel, loadXp, pendingYesterdayDaily } from '../store/progress';
 import { readSavedRound } from '../store/round';
 import { GeoScope, Point } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
@@ -100,6 +100,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired }: HomeP
   const streak = useMemo(() => loadDayStreak(today), [today, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const freezes = useMemo(() => loadFreezes(today), [today, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const level = useMemo(() => loadLevel(), [tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const totalXp = useMemo(() => loadXp(), [tick]); // eslint-disable-line react-hooks/exhaustive-deps
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const due = useMemo(() => duePlaceCount(loadCards(), scope), [scope, tick]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -260,9 +261,9 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired }: HomeP
         <a
           className="level-cell progress-link"
           href={routeHash({ name: 'results', scope, focus: 'level' })}
-          aria-label={`Level ${level.level}, ${formatNumber(level.into)} of ${formatNumber(level.needed)} XP to level ${level.level + 1}. See your results`}
+          aria-label={`Level ${level.level}, ${formatNumber(totalXp)} XP in all, ${formatNumber(level.into)} of ${formatNumber(level.needed)} XP to level ${level.level + 1}. See your results`}
         >
-          <LevelProgress info={level} compact />
+          <LevelProgress info={level} compact totalXp={totalXp} />
         </a>
         {streak > 0 ? (
           <a
@@ -289,12 +290,13 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired }: HomeP
       <section className="play-stage" aria-label="Choose a region">
         <HeroGlobe centre={centre} ring={marker} highlight={highlight} chosen={Boolean(chosen)} onPick={(point) => void pick(point)} />
         <div className="region-chips" role="group" aria-label={scope === 'world' ? 'Region' : 'Region of China'}>
-          <button type="button" className="chip-toggle" aria-pressed={!chosen} onClick={() => choose(ALL_REGIONS)}>
-            {scope === 'world' ? 'Whole world' : 'All of China'}
+          {/* Tile-shaped chips (WM, 8 Dec 2026): a small face inside a 40 px tall target. */}
+          <button type="button" className="region-chip" aria-pressed={!chosen} onClick={() => choose(ALL_REGIONS)}>
+            <span className="region-chip-face">{scope === 'world' ? 'Whole world' : 'All of China'}</span>
           </button>
           {regions.map((r) => (
-            <button key={r.id} type="button" className="chip-toggle" aria-pressed={chosen?.id === r.id} onClick={() => choose(r.id)}>
-              {r.label}
+            <button key={r.id} type="button" className="region-chip" aria-pressed={chosen?.id === r.id} onClick={() => choose(r.id)}>
+              <span className="region-chip-face">{r.label}</span>
             </button>
           ))}
         </div>

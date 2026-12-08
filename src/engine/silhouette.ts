@@ -1,7 +1,9 @@
 // Silhouette: name the outline in up to six guesses. Each wrong guess shows how far it is (km between the
-// two places' label points, which lie inside each place), which way to go (an arrow and a compass word) and a proximity percentage.
+// two places' label points, which lie inside each place), where the guess lies from the mystery place (an
+// arrow and a compass word: "Japan 1,200 km ↗" reads "Japan is 1,200 km north-east of it"; WM, 8 Dec 2026)
+// and a proximity percentage.
 // Scoring: 5,000 for a first-guess solve, −800 per extra guess (scoreByGuesses in scoring.ts).
-import { haversineDistanceKm, isPointInsideGeometry, outlinePolygons } from '../lib/geo';
+import { haversineDistanceKm, outlinePolygons } from '../lib/geo';
 import { equalsAlias, shortEnglishName } from '../lib/strings';
 import { GeoScope, GeoUnitRecord, Point, RegionGeometry } from '../types';
 import { scoreByGuesses } from './scoring';
@@ -45,7 +47,8 @@ export const evaluateSilhouetteGuess = (scope: GeoScope, target: GeoUnitRecord, 
   }
   // Label points, not `centroid`: the World data stores the capital there (Gate 2, R3-5).
   const distanceKm = haversineDistanceKm(guess.labelPoint, target.labelPoint);
-  const sector = Math.round(bearingDeg(guess.labelPoint, target.labelPoint) / 45) % 8;
+  // From the mystery place to the guess: the arrow shows where the guess lies (WM, 8 Dec 2026).
+  const sector = Math.round(bearingDeg(target.labelPoint, guess.labelPoint) / 45) % 8;
   return {
     unit: guess,
     correct: false,
@@ -71,7 +74,8 @@ export const silhouetteScore = (guessesUsed: number, solved: boolean): number =>
 
 // --- Neighbour clues (Phase 3e′) ----------------------------------------------------------------------
 // Each wrong guess reveals one more place around the mystery shape, as an outline only: never named,
-// in the picture or in the page. Land neighbours come first, the shortest shared border first (the long
+// and with no words about it (WM, 8 Dec 2026: the lines "to the north", "about 3 times the size",
+// "shares a border" are gone). Land neighbours come first, the shortest shared border first (the long
 // borders give most away, so they come last); an island, or a place whose land neighbours have all been
 // shown, gets the nearest places instead. Context land (disputed, or not in the quiz) is never revealed.
 
@@ -81,33 +85,15 @@ export type NeighbourClue = {
   unit: GeoUnitRecord;
   /** Shares a land border, or is near across the sea (or by a bridge or tunnel). */
   relation: 'border' | 'sea';
-  /** e.g. "Neighbour 2: to the north-east, about 3 times the size, shares a border". */
-  text: string;
 };
 
 /** Revealed after the first wrong guess, one more after each: five at most (six guesses). */
 export const MAX_NEIGHBOUR_CLUES = MAX_GUESSES - 1;
 
-const sizePhrase = (ratio: number): string => {
-  const round = (v: number): string => String(v < 10 ? Math.round(v) : Math.round(v / 10) * 10);
-  if (ratio >= 1.5) return `about ${round(ratio)} times the size`;
-  if (ratio <= 1 / 1.5) return `about 1/${round(1 / ratio)} the size`;
-  return 'about the same size';
-};
-
 /**
  * The places to reveal around `target`, in order. `links` are the target's edges from the facts file;
  * `units` are the quiz's places (anything else, context land included, can't be revealed).
  */
-/** True if the point lies inside the shape's outer boundary, holes included (an enclave sits in a hole). */
-const surrounds = (geometry: RegionGeometry, point: Point): boolean => {
-  const outer: RegionGeometry =
-    geometry.type === 'Polygon'
-      ? { type: 'Polygon', coordinates: [(geometry.coordinates as number[][][])[0]] }
-      : { type: 'MultiPolygon', coordinates: (geometry.coordinates as number[][][][]).map((polygon) => [polygon[0]]) };
-  return isPointInsideGeometry(point, outer);
-};
-
 export const neighbourOrder = (target: GeoUnitRecord, links: NeighbourLink[], units: GeoUnitRecord[]): NeighbourClue[] => {
   const byId = new Map(units.map((u) => [u.id, u]));
   // Neighbours of the shape the player sees: a place shown by its outline frame (the European
@@ -130,47 +116,7 @@ export const neighbourOrder = (target: GeoUnitRecord, links: NeighbourLink[], un
     units.filter((u) => !taken.has(u.id)),
     Math.max(0, MAX_NEIGHBOUR_CLUES - land.length),
   );
-  return [...land.slice(0, MAX_NEIGHBOUR_CLUES), ...nearest].map((unit, index) => {
-    const relation = index < land.length ? 'border' : 'sea';
-    // A neighbour that surrounds the place (Italy around San Marino, South Africa around Lesotho) has no
-    // one direction: its label point can lie anywhere (Gate 3, R3-5).
-    const where =
-      relation === 'border' && surrounds(unit.geometry, target.labelPoint)
-        ? 'all around'
-        : `to the ${COMPASS[Math.round(bearingDeg(target.labelPoint, nearPart(unit, target.labelPoint)) / 45) % 8]}`;
-    const size = sizePhrase(unit.areaKm2.value / Math.max(1, target.areaKm2.value));
-    return {
-      unit,
-      relation,
-      text: `Neighbour ${index + 1}: ${where}, ${size}, ${relation === 'border' ? 'shares a border' : 'nearby, no shared border'}`,
-    };
-  });
-};
-
-/**
- * Where a neighbour is, seen from the place: the middle of its part nearest the place, so the direction
- * points at what is near (Martinique, south of Dominica), not at a far mainland (Paris). A one-part
- * neighbour, or one whose nearest part is its largest, keeps its label point.
- */
-const nearPart = (unit: GeoUnitRecord, from: Point): Point => {
-  const g = unit.geometry;
-  if (g.type === 'Polygon' || g.coordinates.length < 2) return unit.labelPoint;
-  const polygons = g.coordinates as number[][][][];
-  let best = { index: 0, km: Infinity };
-  polygons.forEach((polygon, index) => {
-    const ring = polygon[0];
-    const step = Math.max(1, Math.ceil(ring.length / 60));
-    for (let i = 0; i < ring.length; i += step) {
-      const km = haversineDistanceKm(from, { lng: ring[i][0], lat: ring[i][1] });
-      if (km < best.km) best = { index, km };
-    }
-  });
-  const largest = polygons.reduce((top, polygon, index) => (polygon[0].length > polygons[top][0].length ? index : top), 0);
-  if (best.index === largest) return unit.labelPoint;
-  const ring = polygons[best.index][0];
-  const lngs = ring.map((p) => p[0]);
-  const lats = ring.map((p) => p[1]);
-  return { lng: (Math.min(...lngs) + Math.max(...lngs)) / 2, lat: (Math.min(...lats) + Math.max(...lats)) / 2 };
+  return [...land.slice(0, MAX_NEIGHBOUR_CLUES), ...nearest].map((unit, index) => ({ unit, relation: index < land.length ? 'border' : 'sea' }));
 };
 
 /** A land neighbour counts for an outline frame if it comes this close to the part shown (vertices are sampled, so not 0). */
