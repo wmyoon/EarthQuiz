@@ -541,6 +541,25 @@ main:not(.in-round) > .quiz-card > p {
   margin-top: 0;
 }
 
+/* The other games' intros (Silhouette, Bigger or Smaller, Characters, Name It) and the loading screen:
+   the same frame as the mode intros above, so a card starts at the same height on every intro and the
+   page doesn't jump when a screen arrives (WM, 8 Dec 2026). */
+.game-intro.app-shell,
+.screen-loading.app-shell {
+  padding: var(--space-2) var(--space-3) var(--space-1);
+  gap: var(--space-2);
+}
+.game-intro > .quiz-card,
+.screen-loading > .card {
+  padding: var(--space-3);
+}
+.game-intro .quiz-card .actions-row {
+  margin-top: 0;
+}
+.game-intro .actions-row .button {
+  min-height: 52px;
+}
+
 /* Learn (Phase 4): search row, the map filling the middle, the place panel at the foot. */
 .learn.screen-fit {
   padding: var(--space-2) var(--space-3);

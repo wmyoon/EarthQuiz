@@ -42,7 +42,7 @@ const Silhouette = lazy(() => import('./screens/Silhouette').then((m) => ({ defa
 const Results = lazy(() => import('./screens/Results').then((m) => ({ default: m.Results })));
 const Choice = lazy(() => import('./screens/Choice').then((m) => ({ default: m.Choice })));
 const ScreenLoading = () => (
-  <main className="app-shell">
+  <main className="app-shell screen-loading">
     <p className="card" aria-live="polite">
       Loading…
     </p>

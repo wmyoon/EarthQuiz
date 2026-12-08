@@ -1259,6 +1259,17 @@ test.describe('phase 3c: play', () => {
     }
   });
 
+  test('a map question fits a 375×548 phone, Quit round included (WM, 8 Dec 2026)', async ({ page }, info) => {
+    test.skip(!isPhone(info), 'phone layout');
+    await page.setViewportSize({ width: 375, height: 548 });
+    await page.goto('/#/pinpoint/world/easy/all/play');
+    await expect(questionHeading(page)).toHaveText('Location');
+    await page.waitForTimeout(800);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
+    const quit = (await page.getByRole('button', { name: 'Quit round' }).boundingBox())!;
+    expect(quit.y + quit.height).toBeLessThanOrEqual(548);
+  });
+
   test('a region button narrows Pinpoint, and says so', async ({ page }) => {
     await page.goto('/');
     const chips = page.getByRole('group', { name: 'Region', exact: true });
