@@ -23,7 +23,7 @@ test.afterEach(() => {
 test.describe('smoke', () => {
   test('@smoke Home loads with the globe (or its flat fallback) and the stage badge', async ({ page }) => {
     await page.goto('./');
-    await expect(page.getByRole('link', { name: 'Geofusion, Play' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'EarthQuiz, Play' })).toBeVisible();
     await expect(page.getByRole('heading', { name: /^Play/ })).toBeVisible();
     await expect(page.locator('.hero-globe canvas, .hero-globe-svg').first()).toBeVisible({ timeout: 30_000 });
     await expect(page.locator('.stage-badge')).toHaveText(process.env.SMOKE_BADGE ?? 'Staging');
