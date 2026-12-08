@@ -167,7 +167,7 @@ const fakeGoogle = async (page: Page): Promise<string[]> => {
   return visits;
 };
 
-const prompt = (page: Page) => page.getByRole('dialog', { name: 'Welcome to the Geofusion beta' });
+const prompt = (page: Page) => page.getByRole('dialog', { name: 'Welcome to the EarthQuiz beta' });
 const nameStep = (page: Page) => page.getByRole('dialog', { name: 'Choose your player name' });
 
 /** Join the beta from the prompt: the name step comes next, then the join (with the suggested name). */
@@ -268,11 +268,11 @@ test.describe('beta', () => {
     const dialog = prompt(page);
     await expect(dialog).toBeVisible();
     await expect(dialog).toBeFocused();
-    await expect(dialog.getByRole('heading', { level: 2, name: 'Welcome to the Geofusion beta' })).toBeVisible();
+    await expect(dialog.getByRole('heading', { level: 2, name: 'Welcome to the EarthQuiz beta' })).toBeVisible();
     // Version 3 (short), word for word, with the adults line.
     await expect(dialog.locator('.welcome-text')).toHaveText(
       [
-        'Welcome to the Geofusion beta',
+        'Welcome to the EarthQuiz beta',
         'As a tester, the app records how you play (rounds, scores, your player name, errors and type of device) to help me improve it. Never your email, location or IP address.',
         'It’s kept for 12 months. Leave any time in Results and it’s all deleted, here and on the server.',
         'For adults (18+).',
@@ -790,7 +790,7 @@ test.describe('beta', () => {
     // The final screen, alone: no bars, no game, no join prompt, one button.
     await expect(page.getByRole('heading', { level: 1, name: 'You’ve left the beta' })).toBeVisible();
     await expect(page.locator('main.left-beta')).toHaveText(
-      'You’ve left the beta' + 'Everything has been deleted, on the server and on this device. Thanks for testing Geofusion.' + 'Close',
+      'You’ve left the beta' + 'Everything has been deleted, on the server and on this device. Thanks for testing EarthQuiz.' + 'Close',
     );
     await expect(page.locator('nav.tab-bar, .site-bar, .quiz-card, nav.mode-tiles')).toHaveCount(0);
     await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -845,7 +845,7 @@ test.describe('beta', () => {
     await page.locator('.beta-card').getByRole('button', { name: 'Leave the beta' }).click();
     const confirm = page.getByRole('alertdialog', { name: 'Leave the beta?' });
     await confirm.getByRole('button', { name: 'Leave and delete everything' }).click();
-    await expect(confirm.getByRole('alert')).toHaveText('Couldn’t reach Geofusion. Nothing has been deleted; try again when you’re online.');
+    await expect(confirm.getByRole('alert')).toHaveText('Couldn’t reach EarthQuiz. Nothing has been deleted; try again when you’re online.');
     expect(api.count('DELETE', '/api/player')).toBe(1);
     expect(await page.evaluate(() => localStorage.getItem('geofusion-v3'))).toBe(before);
     await confirm.getByRole('button', { name: 'Stay' }).click();

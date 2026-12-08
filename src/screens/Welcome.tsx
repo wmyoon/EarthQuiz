@@ -147,7 +147,7 @@ export const Welcome = ({
           <h2 id="join-title">
             {changed
               ? "What the beta records has changed"
-              : "Welcome to the Geofusion beta"}
+              : "Welcome to the EarthQuiz beta"}
           </h2>
           {changes.length ? (
             <>

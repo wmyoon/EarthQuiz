@@ -1,6 +1,6 @@
 // Joining, accepting a newer text, and checking membership after an Import: the beta calls that change
 // who the tester is. Each is made on the tester's own action, right after they imported a file, or (WM's
-// decision, 8 Dec 2026) when Geofusion is first opened from a link to a screen other than Home.
+// decision, 8 Dec 2026) when EarthQuiz is first opened from a link to a screen other than Home.
 import { BETA_TERMS_VERSION, NameKind } from '../api/contract';
 import { api, isApiError, makeDeviceKey } from '../api/client';
 import { madeUpName } from '../api/names';
@@ -29,7 +29,7 @@ export const joinBeta = async (choice: { name: string; kind: NameKind }): Promis
 };
 
 /**
- * Opening Geofusion from a link to any screen but Home joins the beta, silently, with a made-up name
+ * Opening EarthQuiz from a link to any screen but Home joins the beta, silently, with a made-up name
  * (WM's decision, 8 Dec 2026). The key and name are stored first (`joinedVia: 'deeplink'`, no player
  * id) so that when the server can't be reached the same join is tried again on the next start; nothing
  * else is sent until the server has answered.

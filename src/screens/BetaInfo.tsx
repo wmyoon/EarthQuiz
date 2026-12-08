@@ -29,7 +29,7 @@ export const BetaInfo = ({ onNavigate }: Props) => {
       <section aria-labelledby="beta-who">
         <h2 id="beta-who">Who runs the beta</h2>
         <p>
-          {BETA_RUN_BY}, who makes Geofusion. To ask about your data, contact me the way you received your invite.
+          {BETA_RUN_BY}, who makes EarthQuiz. To ask about your data, contact me the way you received your invite.
         </p>
       </section>
 
@@ -64,7 +64,7 @@ export const BetaInfo = ({ onNavigate }: Props) => {
       <section aria-labelledby="beta-where">
         <h2 id="beta-where">Where, and for how long</h2>
         <p>
-          On Geofusion’s own Cloudflare account, in a database in Western Europe. No other company receives it. Everything, error reports included, is
+          On EarthQuiz’s own Cloudflare account, in a database in Western Europe. No other company receives it. Everything, error reports included, is
           kept for 12 months from when it was recorded, then deleted automatically.
         </p>
       </section>

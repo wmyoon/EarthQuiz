@@ -116,7 +116,7 @@ const WeekBoard = ({ keyValue }: { keyValue: string }) => {
 /** Copy and (where the browser can) Share for a league's code. */
 const ShareCode = ({ league }: { league: LeagueSummary }) => {
   const [status, setStatus] = useState('');
-  const text = `Join my Geofusion league “${league.name}” with the code ${league.code}.`;
+  const text = `Join my EarthQuiz league “${league.name}” with the code ${league.code}.`;
   return (
     <div className="league-code">
       <p>
