@@ -391,7 +391,7 @@ test.describe('learn', () => {
     // Checks the length, not getItem: the shared fixture answers getItem for an empty store.
     await page.addInitScript(() => {
       if (localStorage.length === 0)
-        localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, xp: 123456 }));
+        localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, xp: 123456, xpCurve: 2 }));
     });
     await page.goto('/');
     await expect(page.locator('.level-cell').getByRole('progressbar')).toBeVisible();
