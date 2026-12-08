@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, Page, test } from '@playwright/test';
+import { expect, Page, test } from './fixtures';
 
 const SHOTS = 'docs/screenshots/phase1-4a';
 const DAILY_SHOTS = 'docs/screenshots/phase1-4b';
@@ -573,6 +573,29 @@ test.describe('sound', () => {
     // The choice is kept on this device.
     await page.reload();
     await expect(page.getByRole('button', { name: 'Sound' }).first()).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('e2e runs are silent: with the switch on, every tone reaches the speakers through a muted gain', async ({ page }) => {
+    // e2e/fixtures.ts mutes every page; this checks it on the loud path (the player's setting untouched).
+    type Audio = { oscillators: number; connections: number; muted: number; gains: number[] };
+    const audio = (): Promise<Audio> =>
+      page.evaluate(() => {
+        const a = (window as unknown as { __audio: Omit<Audio, 'gains'> & { gates: GainNode[] } }).__audio;
+        return { oscillators: a.oscillators, connections: a.connections, muted: a.muted, gains: a.gates.map((g) => g.gain.value) };
+      });
+    await page.goto('/');
+    await expect(page.locator('.site-bar').getByRole('button', { name: 'Sound' })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: /^Bigger or Smaller/ }).click();
+    await expect(page.locator('.pair-option').first()).toBeVisible();
+    await page.waitForTimeout(450);
+    await page.keyboard.press('1');
+    await expect.poll(async () => (await audio()).oscillators).toBeGreaterThan(0); // a tone was played…
+    const after = await audio();
+    // …but every connection to the speakers went through a gate, and every gate is silent.
+    expect(after.connections).toBeGreaterThan(0);
+    expect(after.muted).toBe(after.connections);
+    expect(after.gains.length).toBeGreaterThan(0);
+    expect(after.gains.every((g) => g === 0)).toBe(true);
   });
 });
 

@@ -1,5 +1,5 @@
 // Home's 3D globe: a tap picks the region under the finger; a drag picks nothing and moves nothing.
-import { expect, Page, test } from '@playwright/test';
+import { expect, Page, test } from './fixtures';
 
 /** Waits for the 3D globe to draw; skips where this browser can't draw it (no WebGL). */
 const globeUp = async (page: Page): Promise<void> => {
