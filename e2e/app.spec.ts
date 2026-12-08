@@ -129,7 +129,7 @@ test.describe('home', () => {
       if (host && host !== 'localhost:4173') foreign.add(host);
     });
     await page.goto('/');
-    await expect(page.getByRole('link', { name: 'Geofusion, Play' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'EarthQuiz, Play' })).toBeVisible();
     await expect(page.getByRole('heading', { name: /^Play/ })).toBeVisible();
     await expect(page.locator('.daily-card')).toBeVisible();
     await page.waitForTimeout(1500);
@@ -243,7 +243,7 @@ test.describe('daily', () => {
     // Summary with the share card.
     await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
     const share = (await page.locator('.share-text').innerText()).trim();
-    expect(share).toMatch(/^Geofusion World (#\d+|preview \d+ \w+) • [\d,]+\/25,000( • 🔥\d+)?\n[🟩🟨🟧⬛]{5}\nhttp:\/\/localhost:4173\/#\/daily\/world\/\d{4}-\d{2}-\d{2}$/u);
+    expect(share).toMatch(/^EarthQuiz World (#\d+|preview \d+ \w+) • [\d,]+\/25,000( • 🔥\d+)?\n[🟩🟨🟧⬛]{5}\nhttp:\/\/localhost:4173\/#\/daily\/world\/\d{4}-\d{2}-\d{2}$/u);
     // No answer from the round may appear in it.
     for (const answer of await page.locator('.result-answers strong, .result-title').allInnerTexts()) {
       for (const word of answer.split(/[·→,]/).map((w) => w.trim()).filter((w) => w.length > 3 && !/^(Outline|Location|Capital|Population|Area)$/.test(w))) {
@@ -1572,7 +1572,7 @@ test.describe('gate 3 fixes', () => {
     const ledger = await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-spot-ledger-v1') ?? '{}'));
     expect([1, -0.5]).toContain(ledger.world?.balance);
     // Leave without finishing: the pick stays counted.
-    await page.getByRole('link', { name: 'Geofusion: back to Play' }).click();
+    await page.getByRole('link', { name: 'EarthQuiz: back to Play' }).click();
     const after = await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-spot-ledger-v1') ?? '{}'));
     expect(after.world?.balance).toBe(ledger.world?.balance);
   });

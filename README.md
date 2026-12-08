@@ -1,4 +1,8 @@
-# Geofusion
+# EarthQuiz
+
+Live at **https://earthquiz.org** (formerly Geofusion, on `geofusion.pages.dev`; the Cloudflare project and
+database names, storage keys and Daily seeds keep the old name on purpose: docs/RENAME-EARTHQUIZ.md).
+
 
 A geography quiz for the browser: World countries and China's provinces (PRC ADM1), on a 3D globe
 (with a flat-map fallback) or equal-area maps. Static site, no accounts: progress stays in the browser

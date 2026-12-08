@@ -512,6 +512,10 @@ const tests: TestCase[] = [
       assert(!parseProgressFile('not json').ok, 'bad json');
       assert(!parseProgressFile('{"app":"other","version":3}').ok, 'other app');
       assert(!parseProgressFile('{"app":"geofusion","version":2,"scopes":{}}').ok, 'old version');
+      assert(exportProgress(store).includes('"app": "earthquiz"'), 'exported as EarthQuiz');
+      const before = JSON.parse(exportProgress(store));
+      const old = parseProgressFile(JSON.stringify({ ...before, app: 'geofusion' }));
+      assert(old.ok && old.store.scopes.world.roundsPlayed === 7, 'a file from before the rename still imports');
     },
   },
   {
@@ -700,7 +704,7 @@ const tests: TestCase[] = [
     name: 'Share text: scope, number, total, streak, one square per round, a link, and never an answer',
     run: () => {
       const text = shareText({ scope: 'world', day: '2026-12-12', number: 12, scores: [5000, 5000, 4132, 3750, 1100], max: 25000, streak: 13, url: 'https://example.test/#/daily/world/2026-12-12' });
-      assertEqual(text, 'Geofusion World #12 • 18,982/25,000 • 🔥13\n🟩🟩🟩🟨🟧\nhttps://example.test/#/daily/world/2026-12-12', 'format');
+      assertEqual(text, 'EarthQuiz World #12 • 18,982/25,000 • 🔥13\n🟩🟩🟩🟨🟧\nhttps://example.test/#/daily/world/2026-12-12', 'format');
       assert(!text.includes('🔥0'), 'no zero streak');
       assertEqual(shareText({ scope: 'china', day: '2026-12-12', number: 12, scores: [0, 499, 500, 2000, 4000], max: 25000, streak: 0, url: 'u' }).split('\n')[1], '⬛⬛🟧🟨🟩', 'band squares');
       assertEqual(dailyLabel(0, '2026-11-30'), 'preview 30 Nov', 'before Daily #1');

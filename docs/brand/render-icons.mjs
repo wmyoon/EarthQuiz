@@ -1,0 +1,63 @@
+// Renders the EarthQuiz icon sizes from the master JPEG in headless Chromium (no image tools needed).
+// node docs/brand/render-icons.mjs docs/brand/earthquiz-logo-master.jpg <outDir> 1010 1000 880
+// (centre x, centre y, radius of the circle cut, in master pixels). Copy logo.png to src/ui/, the rest to public/.
+import { chromium } from 'playwright';
+import fs from 'node:fs';
+const [, , src, outDir, cx, cy, r] = process.argv;
+const img = 'data:image/jpeg;base64,' + fs.readFileSync(src).toString('base64');
+const font = 'data:font/woff2;base64,' + fs.readFileSync(new URL('../../node_modules/@fontsource-variable/source-serif-4/files/source-serif-4-latin-wght-normal.woff2', import.meta.url)).toString('base64');
+const browser = await chromium.launch();
+const page = await browser.newPage();
+await page.setContent(`<style>@font-face{font-family:SS4;src:url(${font}) format('woff2');font-weight:200 900}</style><div style="font-family:SS4">x</div>`);
+const out = await page.evaluate(async ({ img, cx, cy, r }) => {
+  await document.fonts.load('600 100px SS4');
+  const im = new Image(); im.src = img; await im.decode();
+  const probe = document.createElement('canvas'); probe.width = probe.height = 1;
+  probe.getContext('2d').drawImage(im, 20, 20, 1, 1, 0, 0, 1, 1);
+  const [pr, pg, pb] = probe.getContext('2d').getImageData(0, 0, 1, 1).data;
+  const PAPER = `rgb(${pr},${pg},${pb})`; // the master's own paper tone, so no seam shows
+  // Progressive halving for a clean downscale.
+  const scaled = (sx, sy, sw, sh, size) => {
+    let c = document.createElement('canvas'); c.width = sw; c.height = sh;
+    c.getContext('2d').drawImage(im, sx, sy, sw, sh, 0, 0, sw, sh);
+    while (c.width / 2 >= size) {
+      const n = document.createElement('canvas'); n.width = Math.round(c.width / 2); n.height = Math.round(c.height / 2);
+      const g = n.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, n.width, n.height); c = n;
+    }
+    const f = document.createElement('canvas'); f.width = size; f.height = size;
+    const g = f.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, size, size);
+    return f;
+  };
+  const crop = (pad = 1) => [cx - r * pad, cy - r * pad, 2 * r * pad, 2 * r * pad];
+  const circle = (size) => {
+    const s = scaled(...crop(), size);
+    const c = document.createElement('canvas'); c.width = size; c.height = size;
+    const g = c.getContext('2d');
+    g.beginPath(); g.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2); g.clip();
+    g.fillStyle = PAPER; g.fillRect(0, 0, size, size); g.drawImage(s, 0, 0);
+    return c.toDataURL('image/png');
+  };
+  const square = (size, pad) => {
+    const c = document.createElement('canvas'); c.width = size; c.height = size;
+    const g = c.getContext('2d'); g.fillStyle = PAPER; g.fillRect(0, 0, size, size);
+    const inner = Math.round(size * pad);
+    g.drawImage(scaled(...crop(), inner), (size - inner) / 2, (size - inner) / 2);
+    return c.toDataURL('image/png');
+  };
+  const og = () => {
+    const c = document.createElement('canvas'); c.width = 1200; c.height = 630;
+    const g = c.getContext('2d'); g.fillStyle = PAPER; g.fillRect(0, 0, 1200, 630);
+    g.drawImage(scaled(...crop(), 400), 80, 115);
+    g.fillStyle = '#33302e'; g.font = '600 112px SS4'; g.textBaseline = 'middle';
+    g.fillText('EarthQuiz', 530, 280);
+    g.fillStyle = '#66605c'; g.font = '400 44px SS4';
+    g.fillText('Daily geography quizzes', 536, 385);
+    return c.toDataURL('image/png');
+  };
+  return { logo: circle(56), fav32: circle(32), fav64: circle(192), apple: square(180, 0.86), og: og(), preview: circle(512) };
+}, { img, cx: +cx, cy: +cy, r: +r });
+await browser.close();
+const save = (name, url) => fs.writeFileSync(`${outDir}/${name}`, Buffer.from(url.split(',')[1], 'base64'));
+save('logo.png', out.logo); save('favicon-32.png', out.fav32); save('favicon.png', out.fav64);
+save('apple-touch-icon.png', out.apple); save('og-image.png', out.og); save('preview-512.png', out.preview);
+console.log('done');

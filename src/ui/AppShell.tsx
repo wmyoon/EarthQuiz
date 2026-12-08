@@ -107,7 +107,7 @@ const skipToContent = (): void => {
 
 /** What the top bar calls each screen. Visual only: each screen's own h1 names it for screen readers. */
 const SCREEN_TITLE: Record<Route['name'], string> = {
-  home: 'Geofusion',
+  home: 'EarthQuiz',
   classic: 'Classic',
   daily: 'Daily',
   pinpoint: 'Pinpoint',
@@ -135,7 +135,7 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
         Skip to content
       </button>
       <div className="site-bar-row">
-        <a className="site-wordmark" href={routeHash({ name: 'home', scope })} aria-label="Geofusion, Play">
+        <a className="site-wordmark" href={routeHash({ name: 'home', scope })} aria-label="EarthQuiz, Play">
           <Logo />
         </a>
         <p className="site-title" aria-hidden="true">

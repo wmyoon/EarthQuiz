@@ -881,12 +881,14 @@ export const clearProgress = (scope: GeoScope): void => {
 
 // --- Export / import as a file --------------------------------------------------------------------
 
-export const EXPORT_APP_ID = 'geofusion';
+export const EXPORT_APP_ID = 'earthquiz';
+/** Files exported before the rename to EarthQuiz (8 Dec 2026) still import. */
+const EXPORT_APP_IDS: readonly unknown[] = [EXPORT_APP_ID, 'geofusion'];
 
 export const exportProgress = (store: ProgressStore = loadStore()): string =>
   JSON.stringify({ app: EXPORT_APP_ID, ...store, exportedAt: new Date().toISOString() }, null, 2);
 
-export const exportFileName = (date = new Date()): string => `geofusion-progress-${date.toISOString().slice(0, 10)}.json`;
+export const exportFileName = (date = new Date()): string => `earthquiz-progress-${date.toISOString().slice(0, 10)}.json`;
 
 /** Reads an exported file. Nothing is written unless the whole file is valid. */
 export const parseProgressFile = (text: string): { ok: true; store: ProgressStore } | { ok: false; error: string } => {
@@ -897,8 +899,8 @@ export const parseProgressFile = (text: string): { ok: true; store: ProgressStor
     return { ok: false, error: 'That file isn’t valid JSON.' };
   }
   const record = parsed as { app?: unknown; version?: unknown } | null;
-  if (!record || record.app !== EXPORT_APP_ID) {
-    return { ok: false, error: 'That isn’t a Geofusion progress file.' };
+  if (!record || !EXPORT_APP_IDS.includes(record.app)) {
+    return { ok: false, error: 'That isn’t an EarthQuiz progress file.' };
   }
   if (record.version !== STORE_VERSION) {
     return { ok: false, error: `This file is from a different version (${String(record.version)}).` };

@@ -1215,3 +1215,57 @@ main:not(.in-round) > .quiz-card > p {
   align-self: flex-start;
   min-width: 8rem;
 }
+
+/* --- Geofusion → EarthQuiz move (src/app/move.tsx; remove with it) ---------------------------------- */
+.move-screen {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: var(--space-4);
+}
+.move-card {
+  max-width: 30rem;
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+}
+.move-card h1 {
+  font-family: var(--font-display);
+  margin: 0;
+}
+.move-card .logo {
+  width: 56px;
+  height: 56px;
+}
+.move-small {
+  font-size: var(--text-sm, 0.875rem);
+  color: var(--color-ink-soft);
+}
+.move-note {
+  position: fixed;
+  inset-inline: var(--space-3);
+  bottom: calc(var(--space-3) + 64px + env(safe-area-inset-bottom));
+  z-index: 50;
+  max-width: 32rem;
+  margin-inline: auto;
+  padding: var(--space-3);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 18%);
+  display: grid;
+  gap: var(--space-2);
+}
+.move-note p {
+  margin: 0;
+}
+.move-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.move-small a,
+.move-note p {
+  color: var(--color-ink);
+}
