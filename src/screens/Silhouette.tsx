@@ -1,5 +1,6 @@
-// Silhouette: five mystery outlines per round, up to six guesses each. Wrong guesses show distance, a
-// direction arrow and proximity; the reveal shows the place on a small globe.
+// Silhouette: five mystery outlines per round, up to six guesses each. Wrong guesses show distance, an
+// arrow from the mystery place towards the guess, and proximity; each also outlines one more place nearby
+// (unnamed, with no words about it). The reveal shows the place on a small globe.
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Route, routeHash } from '../app/router';
 import { placeToStudy } from '../engine/study';
@@ -256,7 +257,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   const used = useMemo(() => new Set((item?.guesses ?? []).map((id) => (byId.get(id) ? label(byId.get(id)!) : id))), [item, byId]);
 
   return (
-    <main className={roundDone ? 'app-shell in-round round-summary screen-fit' : round ? 'app-shell in-round' : 'app-shell'}>
+    <main className={roundDone ? 'app-shell in-round round-summary screen-fit' : round ? 'app-shell in-round' : 'app-shell game-intro'}>
       {round ? (
         <RoundBar scope={scope} title="Silhouette">
           {roundDone ? (
@@ -286,9 +287,9 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
             <SheetButton label="How it works" title="How Silhouette works">
               <p>
                 Five mystery outlines. Each wrong guess tells you how far it is from the mystery place, how close you are (%),
-                and which way to go: the arrow points from your guess towards the mystery place, as on a world map, going the
-                shorter way round (from the USA, Japan is west, across the Pacific). It also reveals the outline of one more
-                place nearby (unnamed).
+                and where your guess lies from it: the arrow points from the mystery place towards your guess, as on a world
+                map, going the shorter way round (from the USA, Japan is west, across the Pacific). It also reveals the outline
+                of one more place nearby (unnamed).
                 {` ${formatNumber(ROUND_MAX)} for a first-guess solve, ${formatNumber(800)} less for each extra guess; not solved in six scores 0.`}
               </p>
             </SheetButton>
@@ -360,13 +361,6 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
               around={clueShapes}
               label={`Outline of the mystery ${unitWord(scope)}${clues.length ? `, filled, with ${clues.length} unnamed ${clues.length === 1 ? 'neighbour' : 'neighbours'} in outline` : ''}`}
             />
-            {clues.length ? (
-              <ol className="neighbour-clues" aria-label="Neighbour clues">
-                {clues.map((c) => (
-                  <li key={c.text}>{c.text.replace(/^Neighbour \d+: /, '')}</li>
-                ))}
-              </ol>
-            ) : null}
 
             {/* Always mounted, so each clue (or the result) is announced as it changes. */}
             <p className="sr-only" role="status">
@@ -374,11 +368,10 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                 const last = feedback[feedback.length - 1];
                 if (!last) return finishedItem ? `It was ${label(target)}.` : '';
                 if (last.correct) return `${label(last.unit)}: right. Solved in ${item.guesses.length} ${item.guesses.length === 1 ? 'guess' : 'guesses'}, ${formatNumber(itemScore(item))} points.`;
-                const clue = `${label(last.unit)}: the mystery place is ${formatNumber(Math.round(last.distanceKm))} km away, to the ${last.direction}, ${last.proximity}% proximity.`;
-                const shown = clues[clues.length - 1];
+                const clue = `${label(last.unit)} is ${formatNumber(Math.round(last.distanceKm))} km to the ${last.direction} of the mystery place, ${last.proximity}% proximity.`;
                 return finishedItem
                   ? `${clue} It was ${label(target)}.`
-                  : `${clue}${shown ? ` New clue. ${shown.text}.` : ''} Guess ${item.guesses.length + 1} of ${MAX_GUESSES}.`;
+                  : `${clue}${clues.length ? ' One more place nearby is outlined.' : ''} Guess ${item.guesses.length + 1} of ${MAX_GUESSES}.`;
               })()}
             </p>
             {feedback.length ? (
@@ -405,7 +398,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                   <tr>
                     <th scope="col">Guess</th>
                     <th scope="col">Distance</th>
-                    <th scope="col">Way to go</th>
+                    <th scope="col">Direction</th>
                     <th scope="col">Proximity</th>
                   </tr>
                 </thead>
@@ -432,7 +425,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
             ) : null}
             {feedback.some((f) => !f.correct) ? (
               <p className="meta guess-key" aria-hidden="true">
-                Arrows point from your guess towards the mystery place, as on a world map.
+                Arrows point from the mystery place towards your guess, as on a world map.
               </p>
             ) : null}
 

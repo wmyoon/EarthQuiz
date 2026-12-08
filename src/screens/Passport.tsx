@@ -95,7 +95,7 @@ export const Passport = ({ scope, onNavigate }: Props) => {
 
   const stamped = useMemo(() => stampedIds(passport, scope), [passport, scope]);
   const standings = useMemo(() => (registry ? regionStandings(passport, scope, registry.units) : []), [passport, scope, registry]);
-  const stampColour = useMemo(() => token('--color-stamp', '#0f5499'), []);
+  const stampColour = useMemo(() => token('--color-stamp', '#990f3d'), []);
   const fills = useMemo(() => new Map([...stamped].map((id) => [id, stampColour])), [stamped, stampColour]);
   const use3d = useMemo(() => scope === 'world' && !prefersReducedMotion() && hasWebGL() && !isLowPower() && loadSettings().surface !== 'flat', [scope]);
   // Face the stamps: the mean of their label points (on a unit vector, so it works across the date line).

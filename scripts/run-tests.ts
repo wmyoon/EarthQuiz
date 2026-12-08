@@ -635,7 +635,7 @@ const tests: TestCase[] = [
     },
   },
   {
-    name: 'Design tokens: every text/background pair meets WCAG AA (4.5:1) in light and dark themes',
+    name: 'Design tokens: every text/background pair meets WCAG AA (4.5:1), and stamps on land 3:1, in light and dark themes',
     run: () => {
       const css = fs.readFileSync(new URL('../src/ui/tokens.css', import.meta.url), 'utf8');
       const block = (re: RegExp) => Object.fromEntries([...(css.match(re)?.[1] ?? '').matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
@@ -664,11 +664,17 @@ const tests: TestCase[] = [
         ['--color-band-close-ink', '--color-band-close'], ['--color-band-miss-ink', '--color-band-miss'],
         ['--color-on-ocean', '--color-ocean'],
       ];
+      // Shapes, not text (WCAG 1.4.11, 3:1): Passport stamps painted on land.
+      const shapes: Array<[string, string]> = [['--color-stamp', '--color-land']];
       const failures: string[] = [];
       for (const [theme, vars] of [['light', light], ['dark', dark]] as const) {
         for (const [fg, bg] of pairs) {
           const r = ratio(resolve(vars, fg), resolve(vars, bg));
           if (!(r >= 4.5)) failures.push(`${theme}: ${fg} on ${bg} = ${r.toFixed(2)}:1`);
+        }
+        for (const [fg, bg] of shapes) {
+          const r = ratio(resolve(vars, fg), resolve(vars, bg));
+          if (!(r >= 3)) failures.push(`${theme}: ${fg} on ${bg} = ${r.toFixed(2)}:1 (shapes need 3:1)`);
         }
       }
       assert(failures.length === 0, failures.join('; '));
@@ -972,14 +978,16 @@ const tests: TestCase[] = [
     },
   },
   {
-    name: 'Silhouette: map directions and compass words, proximity, alias matching, 5,000 − 800 per extra guess',
+    name: 'Silhouette: map directions (from the mystery place to the guess) and compass words, proximity, alias matching, 5,000 − 800 per extra guess',
     run: () => {
       assert(Math.abs(bearingDeg({ lat: 0, lng: 0 }, { lat: 10, lng: 0 }) - 0) < 1e-6, 'north');
       assert(Math.abs(bearingDeg({ lat: 0, lng: 0 }, { lat: 0, lng: 10 }) - 90) < 1e-6, 'east');
       // Far places read as on a map, the shorter way round (WM, 7 Dec 2026), not the great circle's start heading.
+      // The direction is where the guess lies, seen from the mystery place (WM, 8 Dec 2026): way(A, B) is the
+      // direction for a guess of B when the mystery place is A.
       const way = (from: string, to: string): string => {
         const unit = (id: string) => realWorld.units.find((u) => u.id === id)!;
-        return evaluateSilhouetteGuess('world', unit(to), unit(from)).direction;
+        return evaluateSilhouetteGuess('world', unit(from), unit(to)).direction;
       };
       assertEqual(way('GBR', 'NZL'), 'south-east', 'UK -> New Zealand (great circle said north)');
       assertEqual(way('GBR', 'JPN'), 'east', 'UK -> Japan (great circle said north-east)');
@@ -989,8 +997,9 @@ const tests: TestCase[] = [
       const fra = realWorld.units.find((u) => u.id === 'FRA')!;
       const deu = realWorld.units.find((u) => u.id === 'DEU')!;
       const aus = realWorld.units.find((u) => u.id === 'AUS')!;
+      // Mystery Germany, guess France: France lies to the west, and the arrow says so.
       const near = evaluateSilhouetteGuess('world', deu, fra);
-      assert(!near.correct && near.direction.includes('east') && near.distanceKm > 300 && near.distanceKm < 1200, `France -> Germany: ${near.direction} ${near.distanceKm}`);
+      assert(!near.correct && near.direction.includes('west') && ['←', '↙', '↖'].includes(near.arrow) && near.distanceKm > 300 && near.distanceKm < 1200, `Germany -> France: ${near.direction} ${near.arrow} ${near.distanceKm}`);
       const far = evaluateSilhouetteGuess('world', deu, aus);
       assert(far.proximity < near.proximity && near.proximity <= 100 && far.proximity >= 0, 'proximity falls with distance');
       assertEqual(evaluateSilhouetteGuess('world', fra, fra).proximity, 100, 'solved');
@@ -1419,7 +1428,7 @@ const tests: TestCase[] = [
     },
   },
   {
-    name: 'Silhouette neighbour clues (3e′): land first, shortest border first; islands get the nearest; never context land; unnamed text',
+    name: 'Silhouette neighbour clues (3e′): land first, shortest border first; islands get the nearest; never context land; outlines only, no text',
     run: () => {
       const order = (scope: 'world' | 'china', id: string) => {
         const reg = scope === 'world' ? realWorld : realChina;
@@ -1445,14 +1454,12 @@ const tests: TestCase[] = [
       assert(order('china', 'CN-HI').every((c) => c.relation === 'sea'), 'Hainan');
       const hk = order('china', 'CN-HK');
       assertEqual(hk[0].unit.id, 'CN-GD', 'Hong Kong: Guangdong');
-      // Enclaves (Gate 3, R3-5): the surrounding neighbour is "all around", not a compass point; and
-      // only enclaves get it.
-      assert(order('world', 'SMR')[0].text.includes('all around'), `San Marino: ${order('world', 'SMR')[0].text}`);
-      assert(order('world', 'LSO')[0].text.includes('all around'), `Lesotho: ${order('world', 'LSO')[0].text}`);
-      const around = realWorld.units.filter((u) => order('world', u.id).some((c) => c.text.includes('all around'))).map((u) => u.id);
-      assert(around.length <= 6, `too many "all around": ${around.join(',')}`);
-      console.log(`  "all around" for: ${around.join(', ')}`);
-      // Never context land, never named in the text, never the target itself.
+      // Enclaves: the surrounding place is the first clue (San Marino: Italy; Lesotho: South Africa).
+      assertEqual(order('world', 'SMR')[0].unit.id, 'ITA', 'San Marino: Italy');
+      assertEqual(order('world', 'LSO')[0].unit.id, 'ZAF', 'Lesotho: South Africa');
+      // No words about a clue (WM, 8 Dec 2026): a clue is a place and how it relates, nothing to show.
+      assertEqual(Object.keys(order('world', 'FRA')[0]).sort().join(), 'relation,unit', 'no clue text');
+      // Never context land, never the target itself.
       for (const scope of ['world', 'china'] as const) {
         const reg = scope === 'world' ? realWorld : realChina;
         for (const unit of reg.units) {
@@ -1460,7 +1467,6 @@ const tests: TestCase[] = [
           const ids = new Set(reg.units.map((u) => u.id));
           for (const c of clues) {
             assert(ids.has(c.unit.id) && c.unit.id !== unit.id, `${unit.id}: bad clue ${c.unit.id}`);
-            assert(!c.text.includes(c.unit.name) && /^Neighbour \d: (to the [a-z-]+|all around), (about .+ the size|about the same size), (shares a border|nearby, no shared border)$/.test(c.text), `${unit.id}: ${c.text}`);
           }
           assertEqual(new Set(clues.map((c) => c.unit.id)).size, clues.length, `${unit.id}: no repeats`);
         }
@@ -1822,6 +1828,14 @@ const tests: TestCase[] = [
     },
   },
   {
+    name: 'Tables live in Learn (WM, 8 Dec 2026): #/learn/<scope>/tables round-trips; a bare #/tables link lands there',
+    run: () => {
+      for (const hash of ['#/learn/world/tables', '#/learn/china/tables', '#/learn/world/FRA', '#/learn/china']) assertEqual(routeHash(parseHash(hash)), hash, hash);
+      assertEqual(routeHash(parseHash('#/tables')), '#/learn/world/tables', 'bare');
+      assertEqual(routeHash(parseHash('#/tables/china')), '#/learn/china/tables', 'scoped');
+    },
+  },
+  {
     name: 'Name It frames: every World place shows enough other land to place it (Bermuda, the Pacific)',
     run: () => {
       // WM, 7 Dec 2026: Bermuda's map was open sea, so the question couldn't be answered.
@@ -1923,9 +1937,8 @@ const tests: TestCase[] = [
       assert(!nld.some((id) => ['KNA', 'CUW', 'SXM', 'ABW'].includes(id)), `Netherlands clues: ${nld.join(', ')}`);
       // An enclave still counts: Lesotho borders South Africa.
       assert(clues('ZAF').order.some((c) => c.unit.id === 'LSO'), 'South Africa keeps Lesotho');
-      // The direction points at the near part: French Guiana is east of Suriname, not Paris to the north-east.
-      const sur = clues('SUR').order.find((c) => c.unit.id === 'FRA')!;
-      assert(/to the east,/.test(sur.text), sur.text);
+      // France is a clue for Suriname through French Guiana, its near part.
+      assert(clues('SUR').order.some((c) => c.unit.id === 'FRA'), 'Suriname keeps France (French Guiana)');
     },
   },
   {

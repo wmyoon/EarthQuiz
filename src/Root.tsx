@@ -1,7 +1,7 @@
 // Top level: one screen per route. Screens share the cached registries and the v3 store.
 import { ComponentProps, lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type AppType from './App';
-import { navigate, Route, useRoute } from './app/router';
+import { navigate, Route, routeHash, useRoute } from './app/router';
 import { SiteBar, TabBar } from './ui/AppShell';
 import { Home } from './screens/Home';
 import { heroShapes } from './screens/HeroGlobe';
@@ -38,12 +38,11 @@ const Learn = lazy(() => import('./screens/Learn').then((m) => ({ default: m.Lea
 const Passport = lazy(() => import('./screens/Passport').then((m) => ({ default: m.Passport })));
 const Characters = lazy(() => import('./screens/Characters').then((m) => ({ default: m.Characters })));
 const Bigger = lazy(() => import('./screens/Bigger').then((m) => ({ default: m.Bigger })));
-const StudyTables = lazy(() => import('./screens/StudyTables').then((m) => ({ default: m.StudyTables })));
 const Silhouette = lazy(() => import('./screens/Silhouette').then((m) => ({ default: m.Silhouette })));
 const Results = lazy(() => import('./screens/Results').then((m) => ({ default: m.Results })));
 const Choice = lazy(() => import('./screens/Choice').then((m) => ({ default: m.Choice })));
 const ScreenLoading = () => (
-  <main className="app-shell">
+  <main className="app-shell screen-loading">
     <p className="card" aria-live="polite">
       Loading…
     </p>
@@ -145,18 +144,13 @@ const Screen = ({ route, first }: { route: Route; first: boolean }) => {
   if (route.name === 'review') {
     return <App key={`review:${route.scope}`} mode="review" scope={route.scope} autoStart={route.start} onNavigate={navigate} />;
   }
-  if (route.name === 'learn' && route.view === 'tables') {
-    return (
-      <Suspense fallback={<ScreenLoading />}>
-        <StudyTables key={`tables:${route.scope}`} scope={route.scope} focusOnMount={!first} />
-      </Suspense>
-    );
-  }
   if (route.name === 'learn') {
-    // Keyed by scope only: choosing another place keeps the globe and its camera.
+    // An old-style #/tables link shows Learn's own address.
+    if (window.location.hash.startsWith('#/tables')) window.history.replaceState(null, '', routeHash(route));
+    // Keyed by scope only: choosing another place, or Map / Tables, keeps the screen (and the globe's camera).
     return (
       <Suspense fallback={<ScreenLoading />}>
-        <Learn key={`learn:${route.scope}`} scope={route.scope} place={route.place} onNavigate={navigate} />
+        <Learn key={`learn:${route.scope}`} scope={route.scope} place={route.place} view={route.view} onNavigate={navigate} />
       </Suspense>
     );
   }

@@ -134,8 +134,9 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
     return () => observer.disconnect();
   }, []);
   // As tall as the screen allows with the question and the controls under it still in view (Phase 3d).
-  // 300 px is kept for the bars, the question and the Drop pin row: there is no Submit row under a map
-  // question any more, and the hint sits beside the question (WM, 7 Dec 2026; was 390).
+  // 315 px is kept for the round bar, the question, the Drop pin row, the help fold and Quit round, so
+  // the whole question fits a 375×548 phone without scrolling (WM, 8 Dec 2026; was 300, and Quit round
+  // sat 25 px below the screen; before that 390).
   const [screenH, setScreenH] = useState(() => window.visualViewport?.height ?? window.innerHeight);
   useEffect(() => {
     const onResize = (): void => setScreenH(window.visualViewport?.height ?? window.innerHeight);
@@ -143,7 +144,7 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
     return () => window.removeEventListener('resize', onResize);
   }, []);
   const height = Math.round(
-    maxHeight ? clamp(Math.min(width, maxHeight), 140, 560) : clamp(Math.min(width, screenH - 300), 220, 560),
+    maxHeight ? clamp(Math.min(width, maxHeight), 140, 560) : clamp(Math.min(width, screenH - 315), 220, 560),
   );
 
   // All the land as one mesh (built once, shared with the other globes); the answer, once revealed, is

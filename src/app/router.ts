@@ -6,7 +6,8 @@
 //   #/classic/world/play  (start a round at once)   #/classic/world/resume  (resume the saved one)
 //   #/daily/world/2026-12-01[/play|/resume]           #/daily/world  (today, UTC)
 //   #/pinpoint/world/easy/all[/play|/resume]          #/pinpoint/world  (Easy, whole scope)
-//   #/learn/world[/FRA]                               #/learn/china/CN-GD    #/learn/world/tables
+//   #/learn/world[/FRA]                               #/learn/china/CN-GD    #/learn/world/tables (Learn › Tables)
+//   #/tables[/world|/china]  (an old-style link)      → #/learn/{scope}/tables
 //   #/review/world[/play]                             #/review/china
 //   #/characters[/play|/resume]                        (China only)
 //   #/passport/world                                  #/passport/china
@@ -101,6 +102,8 @@ export const parseHash = (hash: string): Route => {
     const start = parseStart(parts[2]);
     return start ? { name: 'review', scope: parts[1], start } : { name: 'review', scope: parts[1] };
   }
+  // Tables live in Learn (WM, 8 Dec 2026): a bare #/tables link lands there.
+  if (parts[0] === 'tables') return { name: 'learn', scope: isScope(parts[1]) ? parts[1] : 'world', view: 'tables' };
   if (parts[0] === 'learn' && isScope(parts[1])) {
     // Learn › Tables (Phase 3b). Lower case, so it can't clash with a place code.
     if (parts[2] === 'tables') return { name: 'learn', scope: parts[1], view: 'tables' };
