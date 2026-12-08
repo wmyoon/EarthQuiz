@@ -22,7 +22,7 @@ import { buildDailyQuestions, dailyNumber, msUntilNextDaily, utcDay } from './en
 import { dailyLabel, shareText } from './engine/share';
 import { buildPinpointRound, RegionId, regionLabel, regionOptions, Tier, TIER_LABEL, TIER_RULE, TIERS } from './engine/pinpoint';
 import { buildReviewQuestions, duePlaceCount, nextDue, REVIEW_SIZE, unitSrsWeight } from './engine/srs';
-import { BAND_GLYPH, ROUND_MAX, ScoreBand, scoreBand, scopeDiagonalKm, STRONG_SCORE } from './engine/scoring';
+import { BAND_GLYPH, ROUND_MAX, scoreBand, scopeDiagonalKm, STRONG_SCORE } from './engine/scoring';
 import { loadRegistry } from './lib/registry';
 import {
   applyRoundToProgress,
@@ -59,6 +59,28 @@ import { NamePicker, PickerOption } from './ui/NamePicker';
 import { SoundToggle } from './ui/SoundToggle';
 import { play, playScore } from './ui/sound';
 import type { LevelInfo } from './engine/levels';
+import {
+  answerFieldLabel,
+  answerPlaceholder,
+  averageScore,
+  bandClass,
+  formatScore,
+  hoursMinutes,
+  loadAllProgress,
+  MIN_ATTEMPTS_FOR_STRONGEST,
+  missCount,
+  otherScope,
+  resumable,
+  ROLLOVER_FLAG,
+  ROUND_LENGTH_LABEL,
+  runEndedMessage,
+  scopeDescription,
+  scopeLabel,
+  scoreChipClass,
+  scrollBehavior,
+  sumScores,
+  unitProgressKey,
+} from './app/roundHelpers';
 
 type RoundSummary = {
   scope: GeoScope;
@@ -70,75 +92,6 @@ type RoundSummary = {
 };
 
 type QuizPhase = 'intro' | 'quiz' | 'summary';
-
-/** A saved Classic/Pinpoint/Review round that can still be resumed here (not scored or dropped elsewhere). */
-const resumable = (round: SavedRound | null): SavedRound | null => {
-  if (!round?.runId || round.mode === 'daily' || round.isRetry) return round;
-  return runGone(round.runId) || readSharedRun<SavedRound>(round.runId)?.finished ? null : round;
-};
-
-const runEndedMessage = (runId: string): string =>
-  runGone(runId)
-    ? 'That round can’t be continued here: too many games have been played since, in this or another tab. Start a new one.'
-    : 'That round was finished in another tab, and its score counted there.';
-
-const ROUND_LENGTH_LABEL: Record<GeoScope, string> = { world: 'country', china: 'province' };
-const MIN_ATTEMPTS_FOR_STRONGEST = 3;
-
-// CSS classes are the band names (great / good / close / miss); see the band tokens in tokens.css.
-const bandClass = (score: number): ScoreBand => scoreBand(score);
-const scoreChipClass = (score: number): string => `score-chip ${bandClass(score)}`;
-
-const averageScore = (results: QuestionResult[]): number =>
-  results.reduce((sum, item) => sum + item.finalScore, 0) / Math.max(1, results.length);
-
-const ROLLOVER_FLAG = 'geofusion-daily-rolled-over';
-const missCount = (results: QuestionResult[]): number => results.filter((item) => item.finalScore < STRONG_SCORE).length;
-const formatScore = (value: number): string => formatNumber(Math.round(value));
-const sumScores = (results: QuestionResult[]): number => results.reduce((sum, item) => sum + item.finalScore, 0);
-
-const scopeLabel = (scope: GeoScope): string => (scope === 'world' ? 'World Countries' : 'China Provinces');
-
-const otherScope = (scope: GeoScope): GeoScope => (scope === 'world' ? 'china' : 'world');
-
-const scopeDescription = (scope: GeoScope): string =>
-  scope === 'world'
-    ? 'Five quick questions per round: spot the outline, place it on the map, name the capital, and estimate population and area.'
-    : 'Six questions per round on China’s province-level divisions: outline, map, capital, population, area and Chinese name.';
-
-const unitProgressKey = (scope: GeoScope, unitId: string): string => `${scope}:${unitId}`;
-
-const answerFieldLabel = (dimension: QuizDimension, scope: GeoScope): string => {
-  if (dimension === 'outline') {
-    return scope === 'world' ? 'Country name' : 'Province name';
-  }
-  if (dimension === 'capital') {
-    return 'Capital city';
-  }
-  if (dimension === 'population') {
-    return 'Population';
-  }
-  return 'Area in km²';
-};
-
-const answerPlaceholder = (dimension: QuizDimension): string => {
-  if (dimension === 'population') {
-    return 'e.g. 45m, 8.2 million, 1.4b';
-  }
-  if (dimension === 'area') {
-    return 'e.g. 650k, 1.2m, 30000';
-  }
-  return 'Start typing…';
-};
-
-const scrollBehavior = (): ScrollBehavior =>
-  window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
-
-
-const loadAllProgress = (): Record<GeoScope, ProgressState> => ({
-  world: loadProgress('world'),
-  china: loadProgress('china'),
-});
 
 export type ClassicProps = {
   scope: GeoScope;
@@ -984,11 +937,6 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     } catch {
       // Cancelled or unsupported: nothing to report.
     }
-  };
-
-  const hoursMinutes = (ms: number): string => {
-    const minutes = Math.max(0, Math.round(ms / 60_000));
-    return `${Math.floor(minutes / 60)} h ${minutes % 60} m`;
   };
 
   // Progress stays on the device; a file is the only way to move it to another one.
