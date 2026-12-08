@@ -460,7 +460,18 @@ const copyStore = (store: ProgressStore): ProgressStore => ({ ...store, scopes: 
 /** For tests and the benchmark: how many times the store string has been parsed. */
 export const storeParseCount = { value: 0 };
 
+/**
+ * After Leave the beta has deleted everything, nothing is saved again in this page (a screen being
+ * closed, or a late timer, would otherwise write a fresh store back). A new visit starts as usual.
+ */
+let savingStopped = false;
+export const stopSaving = (): void => {
+  savingStopped = true;
+};
+export const savingIsStopped = (): boolean => savingStopped;
+
 const writeStore = (store: ProgressStore): void => {
+  if (savingStopped) return;
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify({ ...store, savedAt: new Date().toISOString() }));
     // Saved: the next read parses the new string once (sanitised exactly as on a fresh load).

@@ -75,9 +75,6 @@
   font-size: var(--text-sm);
   color: var(--color-ink-soft);
 }
-.welcome-left {
-  margin-top: 0;
-}
 .welcome-actions {
   padding: var(--space-3) var(--space-4);
   border-top: var(--line-w) solid var(--color-line);

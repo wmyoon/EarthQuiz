@@ -14,8 +14,6 @@ type Props = {
   /** `outdated`: joined on an older text; asked again, with Leave offered. */
   changed: boolean;
   beta: BetaState | undefined;
-  /** The load right after leaving the beta: say that it worked. */
-  left: boolean;
   /** Not now, on the first question (nothing is stored). */
   onNotNow: () => void;
   /** Joined, or joining found the beta closed (`note`: the game goes on, with nothing sent). */
@@ -23,8 +21,6 @@ type Props = {
   /** Asked again: not now, for this visit (nothing is sent meanwhile). */
   onLater: () => void;
 };
-
-export const LEFT_NOTE = 'You’ve left the beta. Everything has been deleted, on the server and on this device.';
 
 /** Version 3 of the text (short), word for word, with the adults line. */
 const PromptText = () => (
@@ -38,7 +34,7 @@ const PromptText = () => (
   </>
 );
 
-export const Welcome = ({ changed, beta, left, onNotNow, onDone, onLater }: Props) => {
+export const Welcome = ({ changed, beta, onNotNow, onDone, onLater }: Props) => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const windowRef = useRef<HTMLDivElement | null>(null);
@@ -72,11 +68,6 @@ export const Welcome = ({ changed, beta, left, onNotNow, onDone, onLater }: Prop
     <div className="join-overlay">
       <div className="join-card" role="dialog" aria-modal="true" aria-labelledby="join-title" ref={windowRef} tabIndex={-1}>
         <div className="welcome-text">
-          {left ? (
-            <p className="notice welcome-left" role="status">
-              {LEFT_NOTE}
-            </p>
-          ) : null}
           <h2 id="join-title">
             {changed ? 'What the beta records has changed' : 'Welcome to the Geofusion beta'}
           </h2>

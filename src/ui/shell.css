@@ -1141,3 +1141,34 @@ main:not(.in-round) > .quiz-card > p {
 .round-summary .round-bar .sound-toggle {
   display: none;
 }
+
+/* Left the beta: a plain final screen, nothing else on the page. */
+.left-beta {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-3);
+  min-height: 100dvh;
+  max-width: 30rem;
+  margin: 0 auto;
+  padding: var(--space-4);
+  color: var(--color-ink);
+}
+.left-beta h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: var(--weight-display);
+  font-size: var(--text-xl);
+  line-height: 1.15;
+}
+.left-beta h1:focus {
+  outline: none;
+}
+.left-beta p {
+  margin: 0;
+  line-height: 1.5;
+}
+.left-beta .button {
+  align-self: flex-start;
+  min-width: 8rem;
+}

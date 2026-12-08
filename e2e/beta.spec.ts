@@ -683,17 +683,19 @@ test.describe('beta', () => {
     expect(suggested).toMatch(/^[A-Z][a-z]+ [A-Z][a-z]+ \d\d$/);
   });
 
-  test('Leave the beta: once the server confirms, everything on this device goes and a fresh first launch says so', async ({ page }) => {
+  test('Leave the beta: once the server confirms, everything on this device goes and play ends on a final screen', async ({ page }) => {
     await seedJoined(page, { xp: 900, history: [{ at: new Date().toISOString(), scope: 'world', mode: 'classic', score: 18000, max: 25000, xp: 180 }] });
     await page.addInitScript(() => {
       if (sessionStorage.getItem('seeded-extra')) return;
       sessionStorage.setItem('seeded-extra', '1');
+      sessionStorage.setItem('geofusion-beta-later', '1');
       localStorage.setItem('geofusion-spot-ledger-v1', '{"world":{"balance":3}}');
       localStorage.setItem('geofusion-beta-events', '[]');
       localStorage.setItem('geo-fusion-progress-v2-world', '{"roundsPlayed":3}');
       localStorage.setItem('another-site', 'stays');
     });
     const api = await mockApi(page);
+    const google = await fakeGoogle(page);
     await page.goto('/#/results/world');
     await page.locator('.beta-card').getByRole('button', { name: 'Leave the beta' }).click();
     const confirm = page.getByRole('alertdialog', { name: 'Leave the beta?' });
@@ -704,23 +706,40 @@ test.describe('beta', () => {
     expect(await axeViolations(page)).toEqual([]);
     await shoot(page, 'leave-confirmation');
     await confirm.getByRole('button', { name: 'Leave and delete everything' }).click();
-    await expect(page.getByRole('status').filter({ hasText: 'You’ve left the beta. Everything has been deleted, on the server and on this device.' })).toBeVisible();
-    await expect(prompt(page)).toBeVisible();
-    await expect(page).toHaveURL(/#\/$/);
+
+    // The final screen, alone: no bars, no game, no join prompt, one button.
+    await expect(page.getByRole('heading', { level: 1, name: 'You’ve left the beta' })).toBeVisible();
+    await expect(page.locator('main.left-beta')).toHaveText(
+      'You’ve left the beta' + 'Everything has been deleted, on the server and on this device. Thanks for testing Geofusion.' + 'Close',
+    );
+    await expect(page.locator('nav.tab-bar, .site-bar, .quiz-card, nav.mode-tiles')).toHaveCount(0);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('button, a, input, select, textarea, [tabindex]:not([tabindex="-1"])')).toHaveCount(1);
     expect(api.count('DELETE', '/api/player')).toBe(1);
     expect(api.calls.find((c) => c.method === 'DELETE')?.auth).toBe(`Device ${KEY}`);
-    const left = await page.evaluate(() => {
-      const keys = Object.keys(localStorage);
-      const store = JSON.parse(localStorage.getItem('geofusion-v3') ?? 'null') as { beta?: unknown; xp?: number; history?: unknown[] } | null;
-      return { keys: keys.filter((k) => k !== 'geofusion-v3').sort(), beta: store?.beta ?? null, xp: store?.xp ?? 0, history: store?.history?.length ?? 0 };
-    });
-    expect(left).toEqual({ keys: ['another-site'], beta: null, xp: 0, history: 0 });
+    const storage = () =>
+      page.evaluate(() => ({
+        local: Object.keys(localStorage).sort(),
+        session: Object.keys(sessionStorage).filter((k) => /^geo-?fusion/i.test(k)),
+      }));
+    expect(await storage()).toEqual({ local: ['another-site'], session: [] });
+    expect(await axeViolations(page)).toEqual([]);
     await shoot(page, 'after-leaving');
-    // The note is for that one load.
-    await page.reload();
+    // No game is reachable from here, and nothing is saved again.
+    await page.evaluate(() => (window.location.hash = '#/classic/world/play'));
+    await page.waitForTimeout(500);
+    await expect(page.getByRole('heading', { level: 1, name: 'You’ve left the beta' })).toBeVisible();
+    await expect(page.locator('.quiz-card, nav.tab-bar')).toHaveCount(0);
+    expect(await storage()).toEqual({ local: ['another-site'], session: [] });
+    // Close: the tab leaves (answered locally, never the real site).
+    await page.getByRole('button', { name: 'Close' }).click();
+    await page.waitForURL(GOOGLE);
+    expect(google).toHaveLength(1);
+    // A later visit is like any first visit: the prompt, nothing joined.
+    await page.goto('/');
     await expect(prompt(page)).toBeVisible();
-    await expect(page.getByText('You’ve left the beta.')).toHaveCount(0);
-    expect(api.count('POST', '/api/beta/join')).toBe(0); // Home after leaving: asked, not joined
+    await expect(page.getByText('You’ve left the beta')).toHaveCount(0);
+    expect(api.count('POST', '/api/beta/join')).toBe(0);
   });
 
   test('Leave the beta while offline: nothing is deleted anywhere, and it says so', async ({ page }) => {

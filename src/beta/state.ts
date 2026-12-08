@@ -1,8 +1,8 @@
 // The closed beta on this device (docs/LEADERBOARD-PLAN.md): whether the tester has joined, declined or
 // not been asked, and the one-tap reset that follows Leave the beta. Nothing here talks to the server.
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { BETA_TERMS_VERSION } from '../api/contract';
-import { BetaState, loadBeta, onBetaChange } from '../store/progress';
+import { BetaState, loadBeta, onBetaChange, stopSaving } from '../store/progress';
 
 /**
  * `unasked`: show the join prompt. `outdated`: joined on an older text, ask again (nothing is sent
@@ -78,31 +78,25 @@ export const wipeAppStorage = (stores: Storage[] = [localStorage, sessionStorage
   return removed;
 };
 
-/** Set (after the wipe) for the next load only: the welcome says that leaving worked. */
-export const LEFT_FLAG = 'geofusion-left-beta';
+// WM, 8 Dec 2026: leaving doesn't let play continue. Once the server has deleted everything, the app
+// stops saving, the screens close, this device's storage is wiped, and a final screen is all that's left
+// (Root). Its state is in memory only, so a later visit starts like any first visit.
+let left = false;
+const leftListeners = new Set<() => void>();
 
-/** After the server has deleted everything: wipe this device and start again from a fresh first launch. */
-export const resetDeviceAfterLeaving = (): void => {
-  wipeAppStorage();
-  try {
-    sessionStorage.setItem(LEFT_FLAG, '1');
-  } catch {
-    // the note just won't show
-  }
-  window.location.replace(`${window.location.pathname}${window.location.search}#/`);
-  window.location.reload();
+/** After the server has deleted everything: stop saving and show the final screen (which wipes the device). */
+export const finishLeaving = (): void => {
+  stopSaving();
+  left = true;
+  leftListeners.forEach((listener) => listener());
 };
 
-/** The flag, read (and removed) once per page load: true on the load right after leaving. */
-let leftMemo: boolean | null = null;
-export const leftBetaOnThisLoad = (): boolean => (leftMemo ??= takeLeftFlag());
-
-const takeLeftFlag = (): boolean => {
-  try {
-    const left = sessionStorage.getItem(LEFT_FLAG) === '1';
-    sessionStorage.removeItem(LEFT_FLAG);
-    return left;
-  } catch {
-    return false;
-  }
-};
+/** True once this page has left the beta. */
+export const useLeftBeta = (): boolean =>
+  useSyncExternalStore(
+    (listener) => {
+      leftListeners.add(listener);
+      return () => leftListeners.delete(listener);
+    },
+    () => left,
+  );

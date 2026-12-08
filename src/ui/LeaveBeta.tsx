@@ -1,10 +1,10 @@
 // Leave the beta (docs/LEADERBOARD-PLAN.md, "Leaving the beta"): a confirmation, then the server
 // deletes everything for this device key, and only once it has confirmed does the app wipe this device
-// and start again from a fresh first launch. If the server can't be reached, nothing is deleted anywhere.
+// and end on a final screen (no more play). If the server can't be reached, nothing is deleted anywhere.
 import { useState } from 'react';
 import { api, isApiError } from '../api/client';
 import { loadBeta } from '../store/progress';
-import { resetDeviceAfterLeaving } from '../beta/state';
+import { finishLeaving } from '../beta/state';
 import { BetaSheet } from './BetaSheet';
 
 export const LEAVE_FAILED = 'Couldn’t reach Geofusion. Nothing has been deleted; try again when you’re online.';
@@ -29,7 +29,7 @@ export const LeaveBeta = ({ className = 'button secondary' }: { className?: stri
         return;
       }
     }
-    resetDeviceAfterLeaving();
+    finishLeaving();
   };
 
   return (

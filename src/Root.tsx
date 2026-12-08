@@ -7,7 +7,8 @@ import { Home } from './screens/Home';
 import { heroShapes } from './screens/HeroGlobe';
 import { primeSound } from './ui/sound';
 import { ErrorBoundary, SaveNote } from './ui/Recovery';
-import { betaStatus, LATER_KEY, leftBetaOnThisLoad, useBeta } from './beta/state';
+import { betaStatus, LATER_KEY, useBeta, useLeftBeta } from './beta/state';
+import { LeftBeta } from './screens/LeftBeta';
 import { loadBeta } from './store/progress';
 
 // Wake audio on the first tap or key press, so the first answer's sound isn't lost (see ui/sound.ts).
@@ -262,6 +263,9 @@ const Root = () => {
       });
     }
   }, [showWelcome]);
+  // Left the beta: the final screen, and nothing else (no play continues).
+  const leftBeta = useLeftBeta();
+  if (leftBeta) return <LeftBeta onClose={() => window.location.replace(NOT_NOW_URL)} />;
   // While the prompt is open, Home is drawn behind it (inert): no game screen runs until it's answered.
   const shown: Route = showWelcome && route.name !== 'home' ? { name: 'home', scope: 'scope' in route ? route.scope : 'world' } : route;
   return (
@@ -283,7 +287,6 @@ const Root = () => {
           <Welcome
             changed={status === 'outdated'}
             beta={beta}
-            left={leftBetaOnThisLoad()}
             onNotNow={() => window.location.replace(NOT_NOW_URL)}
             onDone={(note) => setBetaNote(note ?? '')}
             onLater={() => {

@@ -199,7 +199,6 @@ export const BetaSection = ({ scope, onNavigate }: Props) => {
             <Welcome
               changed={false}
               beta={beta}
-              left={false}
               onNotNow={() => setJoining(false)}
               onDone={(note) => {
                 setJoining(false);
