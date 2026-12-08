@@ -1685,7 +1685,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                       Copy result
                     </button>
                     {typeof navigator !== 'undefined' && 'share' in navigator ? (
-                      <button type="button" className="button secondary" onClick={() => void nativeShare()}>
+                      <button type="button" className="button secondary share-button" onClick={() => void nativeShare()}>
                         Share…
                       </button>
                     ) : null}
