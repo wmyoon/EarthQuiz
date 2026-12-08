@@ -1,5 +1,5 @@
 /*
- * Geofusion design tokens: identity B ("paper & serif"), light and dark.
+ * EarthQuiz design tokens: identity B ("paper & serif"), light and dark.
  * Every colour, type, spacing, radius and motion value lives here; components use the semantic
  * tokens (--color-*, --font-*, --space-*, --radius-*, --motion-*), never raw values.
  * Contrast of every text/background pair is checked in `npm test` (WCAG 2.2 AA, 4.5:1).

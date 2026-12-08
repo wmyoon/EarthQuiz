@@ -59,7 +59,7 @@ export class ErrorBoundary extends Component<BoundaryProps, BoundaryState> {
       <main className="app-shell">
         <section className="card" role="alert">
           <h1>This screen didn’t load</h1>
-          <p>Geofusion may have just been updated. Reload to carry on; your progress is kept.</p>
+          <p>EarthQuiz may have just been updated. Reload to carry on; your progress is kept.</p>
           <button type="button" className="button primary" onClick={() => window.location.reload()}>
             Reload
           </button>
