@@ -19,7 +19,7 @@
 
 | Recorded | Not recorded |
 |---|---|
-| Each round finished: game, World or 中国, score, number of questions, time taken | Email address (see "Invites" for Cloudflare Access) |
+| Each round finished: game, World or 中国, score, number of questions, time taken | Email address |
 | Daily answers and score, when the tester posts them | Location, contacts, photos, anything from other apps or sites |
 | Player name (made-up or own) and leagues joined | IP address (rate limits use a hash kept in memory only, never stored) |
 | Errors the app runs into (message and screen, no personal data) | Advertising ids, fingerprints; nothing goes to third parties or advertisers |
@@ -43,7 +43,6 @@
 - The server deletes the player row and everything linked to it in one transaction (scores, events, league memberships, reports). The device forgets its key. A short note confirms: "You've left the beta. Your beta data has been deleted."
 - A tester can rejoin later from Results as a new player.
 - **This replaces the usage-stats switch** from the earlier draft.
-- If invites use Cloudflare Access, leaving doesn't remove the tester's email from the invite list; the detail page says to email WM for that.
 
 ### Detail page: "What the beta collects"
 
@@ -60,30 +59,19 @@ A short page reached from the welcome screen and from Results. Sections:
 ### Adults only
 
 - The invite says: "The Geofusion beta is for adults (18+)."
-- The welcome screen repeats it in one short line (variants 1 and 2) or on the detail page (variants 3 to 5).
-- No age gate in the app; the invite is the check.
+- The welcome screen repeats it in one short line (variants 1 and 2) or on the detail page (variants 3 to 5). Because the address isn't gated, people who weren't invited see only the welcome screen, so keeping the line on it matters more.
+- No age gate in the app.
 
-## Invites: codes or Cloudflare Access
+## Invites: no gate
 
-| | Invite codes | Cloudflare Access, invited emails only |
-|---|---|---|
-| How it works | The site stays public. **Join the beta** asks for a code; the server checks it and marks it used. Without a code the app works on the device only, nothing sent. | The whole site (geofusion.pages.dev) asks for an email and a one-time PIN. Only emails on WM's list get in. |
-| Keeps the app itself private | No | **Yes** |
-| Code in the app | An invite step, an `invites` table, a script to make codes, rate limits on guesses | **None** |
-| Personal data | None beyond the beta data | Cloudflare sees each tester's email at sign-in and keeps it in Access logs. The game never reads it and doesn't link it to beta data. The detail page must say so, and "Not recorded: email" becomes "The game doesn't record your email; signing in through Cloudflare Access uses it". |
-| Removing a tester | Revoke their code (their data stays until they leave or WM deletes it) | Remove the email |
-| Codes passed on | Possible; single-use codes limit it | Not possible without the email inbox |
-| Tester friction | One code, once | Email + PIN; then a session that can last up to 1 month |
-| iPhone Home Screen app | No change | Needs testing: the Access sign-in can be awkward in a Home Screen web app, which has its own cookies |
-| Cost | Free | Free for up to 50 users (Zero Trust Free) |
-| Search engines and strangers | Can still see and play the public site | Can't |
-| Cloudflare changes | None in Access. One more D1 table. | Zero Trust → Access → Applications → **Add an application → Self-hosted**: domain `geofusion.pages.dev`; policy **Allow**, Include **Emails** (the testers); login method **One-time PIN**; session duration 1 month. The preview/staging policy stays as it is (only your email). |
+**Decided (WM, 8 Dec 2026):** no invite codes and no Cloudflare Access on the live site. WM shares the address with testers directly.
 
-**Recommendation: Cloudflare Access with invited emails.** It matches "invited testers only": the app is private, there is nothing to build, and removing someone is one click. The cost is that Cloudflare handles testers' emails at sign-in, which the welcome text and detail page must say. Test sign-in in the iPhone Home Screen app in the first week; if it's awkward, or the beta grows past 50, switch to invite codes.
-
-**Watch out:** with Access in front of production, the live site is private for everyone, including you on any device you haven't signed in on.
-
-
+- **Anyone who opens the address,** invited or not, sees the same welcome screen and joins on the same terms. Nothing is recorded for anyone who taps **Not now**.
+- **Leakage** to people who weren't invited is expected to be very limited.
+- **Adults only** rests on the invite message and the line on the welcome screen. Someone who wasn't invited won't have seen the invite, so the welcome text should keep the "For adults (18+)" line (versions 1 and 2 have it on screen).
+- **Nothing changes in Cloudflare** for invites. Staging and PR previews stay behind Access (only your email).
+- **Optional, to keep the beta out of search results:** send `X-Robots-Tag: noindex` from the live site too while the beta runs, and remove it at public launch. It is one line in `public/_headers`. **WM:** add it?
+- **Removing a tester:** there is no list to remove them from; they leave the beta in Results, or ask WM to delete their data.
 
 ## The leaderboard: what the tester sees
 
@@ -209,7 +197,6 @@ daily_scores(player_id, scope, day, score INTEGER, max INTEGER, per_question TEX
 leagues(id INTEGER PK, code TEXT UNIQUE, name TEXT, owner_id, created_at)
 league_members(league_id, player_id, joined_at, PRIMARY KEY(league_id, player_id))
 rate_counters(key TEXT, window TEXT, count INTEGER, PRIMARY KEY(key, window))  -- only if needed
-invites(code TEXT PK, label TEXT, used_by, used_at)                -- only with invite codes
 ```
 
 - **Retention:**
@@ -221,7 +208,7 @@ invites(code TEXT PK, label TEXT, used_by, used_at)                -- only with 
 
 | Method and path | Purpose |
 |---|---|
-| `POST /api/beta/join` | Join: device key hash, name, accepted text version (+ invite code if codes are used); returns the public id |
+| `POST /api/beta/join` | Join: device key hash, name and accepted text version; returns the public id |
 | `POST /api/beta/accept` | Accept a newer text version |
 | `PATCH /api/player` | Change name (authenticated by the device key) |
 | `DELETE /api/player` | Leave the beta: delete all data for this key |
@@ -255,13 +242,12 @@ invites(code TEXT PK, label TEXT, used_by, used_at)                -- only with 
 2. **Analytics Engine:** no step in the dashboard. A dataset is created on its first write once it is bound (`geofusion_usage`, `geofusion_usage_staging`). Check that your plan includes Analytics Engine; it is on Workers Paid, and I couldn't confirm the free allowance.
 3. **API token:** edit the token behind the `CLOUDFLARE_API_TOKEN` secret and add **Account → D1 → Edit**, so CI can run migrations. It already has Pages edit.
 4. **Reading the anonymous counts:** a separate read-only token with **Account → Account Analytics → Read**, for the Analytics Engine SQL API. It is kept only on your machine, not in GitHub. Records of play are read from D1 with `wrangler d1 execute`.
-5. **Invites:** if you choose Cloudflare Access, the self-hosted application for `geofusion.pages.dev` described in "Invites". Nothing for codes.
-6. **Plan limits to check:**
+5. **Plan limits to check:**
    - Workers Free gives 100,000 Function requests a day, and only `/api/*` counts.
    - D1 Free gives 5 GB and 5 million row reads a day.
    - Both are ample at first. Workers Paid ($5 a month) lifts them and includes Analytics Engine.
-7. **Rate limiting:** if you want the rate-limiting binding rather than D1 counters, check that it is available for Pages Functions on your plan (Workers → Rate limiting).
-8. **Access:** the existing preview protection also covers `/api/*` on staging and previews. Nothing extra is needed.
+6. **Rate limiting:** if you want the rate-limiting binding rather than D1 counters, check that it is available for Pages Functions on your plan (Workers → Rate limiting).
+7. **Access:** the existing preview protection also covers `/api/*` on staging and previews. Nothing extra is needed.
 
 ## Before public launch
 
@@ -273,7 +259,7 @@ When the beta ends and the site opens to everyone, joining is no longer a choice
 - **Do Not Track and Global Privacy Control:** if the browser sends `Sec-GPC: 1` (or `navigator.globalPrivacyControl` is true) or `DNT: 1`, treat it as "no" to records of play and don't ask. Show "Your browser asks sites not to track you, so Geofusion doesn't record how you play" in Results.
 - **Children:** a public geography game will attract under-18s. The UK Children's Code (Age Appropriate Design Code) then applies: high-privacy defaults, no nudges to share, and care with names on public boards (for example made-up names only for anyone who doesn't confirm they're an adult). Plan this before launch.
 - **Beta data:** delete all beta data at launch, or ask testers whether to keep their scores. Default: delete.
-- **Access or invite codes come off** production; staging and previews stay behind Access.
+- **The beta's `noindex`** (if added) comes off production; staging and previews keep theirs and stay behind Access.
 - **Name moderation** needs to scale: the blocklist and report flow, plus a way for WM to review reports.
 - **Analytics Engine** could take over aggregate stats for players who haven't opted in, only if events carry no id.
 
@@ -376,7 +362,7 @@ All five say that play is recorded, that leaving deletes the data, and where to 
 - Being specific is what makes "joining is the agreement" fair. Versions 4 and 5 put all of that behind a link, so a tester joins without seeing what is recorded.
 - Version 3 is a good fallback if the screen feels busy; it drops "where" and the adults line (both stay on the detail page).
 - Version 1 needs scrolling on an iPhone SE, so it belongs on the detail page rather than the welcome screen.
-- **If invites use Cloudflare Access,** change "Never recorded: your email" to "The game never records your email (Cloudflare uses it only to sign you in)".
+- **With no invite gate,** version 2 also keeps the "For adults (18+)" line on screen for anyone who finds the address.
 
 ## Build order (each a PR, nothing merged without your OK)
 
@@ -389,7 +375,7 @@ All five say that play is recorded, that leaving deletes the data, and where to 
 ## Questions for WM
 
 1. ~~Keep custom name and usage stats as two separate switches?~~ ~~A custom name requires the usage-stats opt-in.~~ Superseded: in the beta the name is simply a choice.
-2. **Invites:** Cloudflare Access with invited emails (recommended) or invite codes?
+2. ~~Invites: Cloudflare Access or invite codes?~~ Decided: no gate; WM shares the address.
 3. **Welcome text:** which version? (Recommended: 2.)
 4. **Retention:** 12 months for everything, as proposed?
 5. **Detail page:** the name and contact address to show as the person running the beta.
@@ -399,3 +385,4 @@ All five say that play is recorded, that leaving deletes the data, and where to 
 9. Is one shared staging database for staging and all PR previews good enough?
 10. Which plan is the account on, Workers Free or Paid?
 11. **After the beta:** records of play as opt-in (recommended) or on with an opt-out?
+12. **Search engines:** send `noindex` from the live site during the beta? (Recommended: yes.)
