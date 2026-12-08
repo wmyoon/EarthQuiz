@@ -5,6 +5,7 @@
 // and the screen's own header has the way out.
 import { ReactNode, useEffect } from 'react';
 import { Route, routeHash } from '../app/router';
+import { STAGE_LABEL } from '../app/stage';
 import { GeoScope } from '../types';
 import './shell.css';
 import { SoundToggle } from './SoundToggle';
@@ -129,6 +130,8 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
         <p className="site-title" aria-hidden="true">
           {screenTitle(route)}
         </p>
+        {/* Staging site and PR previews only (never in the live build): which copy of the site this is. */}
+        {STAGE_LABEL && <span className="stage-badge">{STAGE_LABEL}</span>}
         <SoundToggle />
         <div className="scope-switch" role="group" aria-label="World or China">
           {SCOPES.map((item) => (

@@ -129,3 +129,22 @@ Required GitHub repository secrets:
 2. `CLOUDFLARE_ACCOUNT_ID`
 
 Token scope should include Cloudflare Pages edit permissions for the target account.
+
+## Releasing
+
+1. **Pull request → preview.** Each pull request from this repository is built (`VITE_STAGE=preview`) and
+   deployed to `https://pr-<number>.geofusion.pages.dev`. A comment on the pull request gives the address,
+   commit and time. The preview carries a "PR #n" badge in the top bar and is not indexed by search engines.
+   It is deleted when the pull request closes (merged or not).
+2. **Merge into `staging`.** `.github/workflows/deploy-staging.yml` deploys it to
+   `https://staging.geofusion.pages.dev` (with a "Staging" badge) and runs the `@smoke` tests there
+   (`e2e/smoke.spec.ts`).
+3. **Test by hand** on the staging address.
+4. **Merge `staging` into `master`** for production.
+
+Previews and staging sit behind Cloudflare Access (Pages → Settings → access policy for preview
+deployments). Nothing is deployed to them until the repository variable `PREVIEWS_ENABLED` is `true`.
+The smoke tests reach staging with an Access service token in the secrets `CF_ACCESS_CLIENT_ID` and
+`CF_ACCESS_CLIENT_SECRET`; without them the smoke job is skipped.
+
+To check the badge locally: `npx playwright test --project=stage-build` (a preview build of "PR #123").
