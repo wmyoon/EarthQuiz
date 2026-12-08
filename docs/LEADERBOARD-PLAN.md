@@ -10,6 +10,12 @@
 
 ### Welcome screen on first launch
 
+> **Changed by WM, 8 Dec 2026 (after review of PR #76); this replaces the bullets below where they differ:**
+> - Home loads first. The join prompt is a smaller, see-through window over the Home globe, with the **short text (version 3)**, "For adults (18+)" and the "What the beta collects" link.
+> - **Not now** sends the tab to google.com and the app doesn't start. Nothing is stored, so the prompt shows again next time.
+> - **Opening a deep link directly** (any screen but Home, such as a shared Daily link) **joins the beta automatically and silently**, with a made-up name. I flagged that this records people, possibly including uninvited people or under-18s who receive a shared link, without telling them at the time; WM decided to go ahead for the closed beta. Leave the beta and the detail page stay available in Results.
+
+
 - **Shown once, before anything is sent,** on a tester's first visit (and again when what the beta records changes, see "Versions of the text").
 - **Title:** "Welcome to the Geofusion beta". The text says what the beta records, what it doesn't, where it's kept, for how long, and how to leave. Five versions of the text are compared below; the recommended one fits on a 375×548 screen without scrolling.
 - **Buttons:** **Join the beta** and **Not now**, with a **What the beta collects** link to the detail page.
@@ -275,6 +281,7 @@ rate_counters(key TEXT, window TEXT, count INTEGER, PRIMARY KEY(key, window))  -
 
 When the beta ends and the site opens to everyone, joining is no longer a choice someone made by accepting an invite, so the beta's approach has to change:
 
+- **Undo the beta's entry rules:** no redirect away for people who decline, and no silent joining from deep links; everyone who is recorded must have been told first.
 - **Consent can't be bundled any more.** Using the app, or choosing a name, must not be conditional on sharing records of play. Records of play become their own choice, **opt-in** (decided): off until the player turns it on.
 - **The leaderboard stays opt-in** through **Post my score**, as in the beta.
 - **A proper privacy note:** who runs Geofusion, what is collected and why, legal basis for each item, retention, rights (access, deletion, objection), contact, and the date. Linked from the first-launch screen, Results and the leaderboard sheet.
