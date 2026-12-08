@@ -1,8 +1,6 @@
 import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { OutlinePreview } from './components/OutlinePreview';
 import { chooseSurface, preloadGlobe } from './surfaces/capability';
 import { useInRound } from './ui/AppShell';
-import { LocationSurface } from './surfaces/LocationSurface';
 import { PinMethod } from './surfaces/types';
 import { describePosition } from './surfaces/describe';
 import { mulberry32 } from './lib/random';
@@ -12,17 +10,14 @@ import {
   evaluateLocationQuestion,
   evaluateOutlineTextQuestion,
   evaluateTextQuestion,
-  HINT_PENALTY_POINTS,
-  questionHint,
   questionOrderForScope,
-  questionPrompt,
 } from './engine/questions';
 import { buildRoundQuestions, RoundQuestion, shuffled } from './engine/picker';
 import { buildDailyQuestions, dailyNumber, msUntilNextDaily, utcDay } from './engine/daily';
 import { dailyLabel, shareText } from './engine/share';
 import { buildPinpointRound, RegionId, regionLabel, Tier, TIER_LABEL } from './engine/pinpoint';
 import { buildReviewQuestions, duePlaceCount, REVIEW_SIZE, unitSrsWeight } from './engine/srs';
-import { BAND_GLYPH, ROUND_MAX, scoreBand, STRONG_SCORE } from './engine/scoring';
+import { BAND_GLYPH, ROUND_MAX, STRONG_SCORE } from './engine/scoring';
 import { loadRegistry } from './lib/registry';
 import {
   applyRoundToProgress,
@@ -48,14 +43,14 @@ import {
   loadProgress,
   saveProgress,
 } from './store/progress';
-import { formatNumber, parseHumanNumber, shortChineseName, shortEnglishName } from './lib/strings';
+import { shortEnglishName } from './lib/strings';
 import { GeoRegistryBundle, GeoScope, GeoUnitRecord, ProgressState, QuestionResult, QuizDimension } from './types';
 import { mergeForward, readSavedRound, SavedRound, writeSavedRound } from './store/round';
 import { newRunId, publishRun, readSharedRun, runGone } from './store/sharedRun';
 import { Route, routeHash } from './app/router';
 import { LevelProgress } from './ui/LevelProgress';
 import { SheetButton } from './ui/Sheet';
-import { NamePicker, PickerOption } from './ui/NamePicker';
+import { PickerOption } from './ui/NamePicker';
 import { SoundToggle } from './ui/SoundToggle';
 import { play, playScore } from './ui/sound';
 import type { LevelInfo } from './engine/levels';
@@ -64,9 +59,10 @@ import { ClassicIntro } from './app/ClassicIntro';
 import { DailyIntro } from './app/DailyIntro';
 import { PinpointIntro } from './app/PinpointIntro';
 import { ReviewIntro } from './app/ReviewIntro';
+import { QuestionRefs, QuestionView } from './app/QuestionView';
+import type { SurfaceProps } from './surfaces/types';
 import {
-  answerFieldLabel,
-  answerPlaceholder,
+  parseGuess,
   averageScore,
   bandClass,
   formatScore,
@@ -77,7 +73,6 @@ import {
   otherScope,
   resumable,
   ROLLOVER_FLAG,
-  ROUND_LENGTH_LABEL,
   runEndedMessage,
   scopeLabel,
   scoreChipClass,
@@ -169,7 +164,6 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const {
     phase,
     isRetry: isRetryRound,
-    confirmQuit,
     questions: roundQuestions,
     index: questionIndex,
     results,
@@ -396,9 +390,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     [activeRegistry],
   );
 
-  const isNumericQuestion = currentDimension === 'population' || currentDimension === 'area';
-  const parsedRaw = isNumericQuestion && textGuess.trim() ? parseHumanNumber(textGuess) : null;
-  const parsedPreview = parsedRaw !== null && parsedRaw > 0 ? parsedRaw : null;
+  const { isNumeric: isNumericQuestion, parsedRaw } = parseGuess(currentDimension, textGuess);
 
   // Keyboard flow: focus the answer on each new question, then "Next" once feedback shows,
   // so a desktop player can type → Enter → Enter. On phones, bring the question card into view.
@@ -945,8 +937,6 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   };
 
 
-  const chineseNameDisplay =
-    currentDimension === 'chineseName' && activeUnit?.nameLocal ? shortChineseName(activeUnit.nameLocal) : '';
   // Outline answers are picked from a list in a sheet (no keyboard over the round on an iPhone).
   const pickerOptions = useMemo<PickerOption[]>(
     () =>
@@ -955,9 +945,14 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
         .sort((a, b) => a.label.localeCompare(b.label)),
     [activeRegistry],
   );
-  const usesTextInput =
-    currentDimension === 'outline' || currentDimension === 'capital' || currentDimension === 'population' || currentDimension === 'area';
-  const showTargetOutline = currentDimension === 'capital' || currentDimension === 'population' || currentDimension === 'area';
+  const questionRefs: QuestionRefs = { form: formRef, answerInput: answerInputRef, pickerButton: pickerButtonRef, nextButton: nextButtonRef };
+  const onPin: SurfaceProps['onGuess'] = (point, via) => {
+    if (!submittedResult && !isGhostTap()) {
+      dispatch({ type: 'pin', point });
+      // A tap or click on the place answers at once (WM, 7 Dec 2026); sent once the pin is in state.
+      submitOnPin.current = via === 'pointer';
+    }
+  };
 
   if (!activeRegistry) {
     const failed = loadError[selectedScope];
@@ -1059,297 +1054,27 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
           ) : null}
 
           {inRound && activeUnit && currentQuestion && currentDimension ? (
-            <>
-              <div className="quiz-head">
-                <h2>{dimensionLabel(currentDimension)}</h2>
-                <ol className="progress-pill" aria-label={`Question ${questionIndex + 1} of ${roundQuestions.length}`}>
-                  {roundQuestions.map((question, index) => {
-                    const result = liveRoundResults[index];
-                    const band = result ? scoreBand(result.finalScore) : null;
-                    const cls = band ? `dot done ${band}` : index === questionIndex ? 'dot current' : 'dot';
-                    return (
-                      <li
-                        key={`${question.dimension}-${question.unit.id}-${index}`}
-                        className={cls}
-                        aria-label={result ? `${dimensionLabel(question.dimension)}: ${formatScore(result.finalScore)}` : dimensionLabel(question.dimension)}
-                      >
-                        {band ? <span aria-hidden="true">{BAND_GLYPH[band]}</span> : null}
-                      </li>
-                    );
-                  })}
-                </ol>
-              </div>
-
-              {/* The hint sits small beside the question, not in the answer dock, so the map gets the room
-                  (WM, 7 Dec 2026). It keeps its place once the answer is in, so the question never rewraps. */}
-              <div className="prompt-row">
-                <p className="prompt">{questionPrompt(currentDimension, activeUnit, selectedScope)}</p>
-                <button
-                  type="button"
-                  className="hint-button"
-                  onClick={() => dispatch({ type: 'hint' })}
-                  disabled={hintUsed}
-                  style={submittedResult ? { visibility: 'hidden' } : undefined}
-                >
-                  {/* Both labels share one cell, the unused one hidden, so the button keeps its width. */}
-                  <span className="hint-label" style={hintUsed ? { visibility: 'hidden' } : undefined}>
-                    Hint −{formatScore(HINT_PENALTY_POINTS)}
-                  </span>
-                  <span className="hint-label" style={hintUsed ? undefined : { visibility: 'hidden' }}>
-                    Hint shown
-                  </span>
-                </button>
-              </div>
-
-              {currentDimension === 'outline' ? (
-                <OutlinePreview geometry={activeUnit.outlineGeometry ?? activeUnit.geometry} label={`Outline of the mystery ${ROUND_LENGTH_LABEL[selectedScope]}`} />
-              ) : null}
-
-              {showTargetOutline ? (
-                <OutlinePreview geometry={activeUnit.outlineGeometry ?? activeUnit.geometry} label={`Outline of ${activeUnit.name}`} compact />
-              ) : null}
-
-              {currentDimension === 'chineseName' ? (
-                <section className="local-name-card" aria-label="Chinese name">
-                  <p className="local-name-text" lang="zh-Hans">
-                    {chineseNameDisplay || 'N/A'}
-                  </p>
-                </section>
-              ) : null}
-
-              {currentDimension === 'location' ? (
-                <LocationSurface
-                  scope={selectedScope}
-                  units={activeRegistry.units}
-                  contextGeometries={contextGeometries}
-                  guess={locationGuess}
-                  onGuess={(point, via) => {
-                    if (!submittedResult && !isGhostTap()) {
-                      dispatch({ type: 'pin', point });
-                      // A tap or click on the place answers at once (WM, 7 Dec 2026); sent once the pin is in state.
-                      submitOnPin.current = via === 'pointer';
-                    }
-                  }}
-                  reveal={locationReveal}
-                  ariaLabel={`Map of ${scopeLabel(selectedScope)}.`}
-                  helpText={
-                    submittedResult
-                      ? undefined
-                      : locationGuess
-                        ? 'Pin placed: press Enter to send it, or move it with the arrow keys.'
-                        : 'Tap the place to answer: your tap is your answer. Pinch, Ctrl+scroll or +/− to zoom; drag to pan.'
-                  }
-                  onSubmitRequest={() => formRef.current?.requestSubmit()}
-                  pinDescription={pinDescription}
-                  onPinMethod={setPinMethod}
-                />
-              ) : null}
-
-              <form ref={formRef} className="answer-form" onSubmit={submitAnswer} noValidate>
-                {currentDimension === 'outline' ? (
-                  <NamePicker
-                    fieldLabel={answerFieldLabel(currentDimension, selectedScope)}
-                    title={selectedScope === 'world' ? 'Which country or territory?' : 'Which division?'}
-                    options={pickerOptions}
-                    value={textGuess}
-                    disabled={Boolean(submittedResult)}
-                    buttonRef={pickerButtonRef}
-                    describedBy={inputError ? 'answer-error' : undefined}
-                    invalid={Boolean(inputError)}
-                    onPick={(name) => {
-                      dispatch({ type: 'text', value: name });
-                    }}
-                  />
-                ) : usesTextInput ? (
-                  <label className="field">
-                    <span>{answerFieldLabel(currentDimension, selectedScope)}</span>
-                    <input
-                      ref={answerInputRef}
-                      type="text"
-                      inputMode={isNumericQuestion ? 'decimal' : 'text'}
-                      autoComplete="off"
-                      autoCorrect="off"
-                      autoCapitalize={isNumericQuestion ? 'none' : 'words'}
-                      spellCheck={false}
-                      enterKeyHint="go"
-                      value={textGuess}
-                      placeholder={answerPlaceholder(currentDimension)}
-                      onChange={(event) => {
-                        dispatch({ type: 'text', value: event.target.value });
-                      }}
-                      disabled={Boolean(submittedResult)}
-                      aria-invalid={Boolean(inputError)}
-                      aria-describedby={inputError ? 'answer-error' : isNumericQuestion ? 'parsed-preview' : undefined}
-                    />
-                    {isNumericQuestion && !submittedResult ? (
-                      <small id="parsed-preview" className="parsed-preview" aria-live="polite">
-                        {parsedPreview !== null
-                          ? `= ${formatNumber(parsedPreview)}${currentDimension === 'area' ? ' km²' : ' people'}`
-                          : parsedRaw !== null
-                            ? 'Must be more than 0.'
-                            : textGuess.trim()
-                              ? 'Not a number yet. Try 45m, 1.2 million or 650000.'
-                              : 'Use k, m or b (or bn, mn) for thousand, million, billion.'}
-                      </small>
-                    ) : null}
-                  </label>
-                ) : null}
-
-                {currentDimension === 'chineseName' ? (
-                  <fieldset className="dimension-picker" tabIndex={-1}>
-                    <legend>Choose one (keys 1–{choiceOptions.length})</legend>
-                    <div className="option-grid">
-                      {choiceOptions.map((option, index) => {
-                        const isAnswer = submittedResult && option.id === activeUnit.id;
-                        const isWrongPick = submittedResult && option.id === choiceGuessId && option.id !== activeUnit.id;
-                        return (
-                          <button
-                            key={option.id}
-                            type="button"
-                            className={[
-                              'option-button',
-                              choiceGuessId === option.id ? 'selected' : '',
-                              isAnswer ? 'correct' : '',
-                              isWrongPick ? 'wrong' : '',
-                            ]
-                              .filter(Boolean)
-                              .join(' ')}
-                            onClick={() => {
-                              if (!submittedResult && !isGhostTap()) {
-                                dispatch({ type: 'choose', id: option.id });
-                              }
-                            }}
-                            onKeyDown={(event) => {
-                              // Enter on the already-chosen option submits instead of re-picking it.
-                              if (event.key === 'Enter' && choiceGuessId === option.id) {
-                                event.preventDefault();
-                                formRef.current?.requestSubmit();
-                              }
-                            }}
-                            disabled={Boolean(submittedResult)}
-                            aria-pressed={choiceGuessId === option.id}
-                          >
-                            <span className="option-key" aria-hidden="true">
-                              {index + 1}
-                            </span>
-                            {shortEnglishName(option.name)}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </fieldset>
-                ) : null}
-
-                {inputError ? (
-                  <p id="answer-error" className="error-text" role="alert">
-                    {inputError}
-                  </p>
-                ) : null}
-
-                {hintUsed && !submittedResult ? (
-                  <p className="hint" role="status">
-                    Hint: {questionHint(currentDimension, activeUnit)}
-                  </p>
-                ) : null}
-
-              {/* The answer dock: the next action and the feedback stay pinned to the bottom of a phone screen,
-                  so Next never needs scrolling (Phase 3d, WM #1/#3). */}
-              <div className={!submittedResult && currentDimension === 'location' ? 'answer-dock empty' : 'answer-dock'}>
-                {/* Next comes first, above the feedback: at the foot of an iPhone screen Safari's toolbar
-                    can cover the bottom of the dock, and Next must never need scrolling (WM, 6 Dec 2026). */}
-                {/* A map question has no Submit here: a tap answers, or Drop pin turns into Submit. */}
-                {!submittedResult && currentDimension === 'location' ? null : (
-                <div className="actions-row">
-                  {!submittedResult ? (
-                    <button key="submit" type="submit" className="button primary">
-                      Submit
-                    </button>
-                  ) : (
-                    <button
-                      key="next"
-                      ref={nextButtonRef}
-                      type="button"
-                      className="button primary"
-                      onClick={proceed}
-                      onKeyDown={(event) => {
-                        // A held-down Enter from the submit keypress auto-repeats; ignore repeats.
-                        if (event.repeat) {
-                          event.preventDefault();
-                        }
-                      }}
-                    >
-                      {questionIndex === roundQuestions.length - 1 ? 'See Results' : 'Next Question →'}
-                    </button>
-                  )}
-                </div>
-                )}
-              <div aria-live="polite" className="feedback-slot">
-                {submittedResult ? (
-                  <section className={`feedback ${bandClass(submittedResult.finalScore)}`}>
-                    <div className="feedback-row">
-                      <span className={scoreChipClass(submittedResult.finalScore)}>{formatScore(submittedResult.finalScore)}</span>
-                      <p>
-                        <strong>{submittedResult.feedback}</strong>
-                      </p>
-                    </div>
-                    {submittedResult.rawScore === ROUND_MAX && submittedResult.dimension !== 'population' && submittedResult.dimension !== 'area' ? (
-                      <p className="feedback-correct">✓ {submittedResult.answerLabel}</p>
-                    ) : (
-                      <dl className="feedback-answers">
-                        <div>
-                          <dt>You said</dt>
-                          <dd>{submittedResult.guessLabel}</dd>
-                        </div>
-                        <div>
-                          <dt>Answer</dt>
-                          <dd>{submittedResult.answerLabel}</dd>
-                        </div>
-                      </dl>
-                    )}
-                    <details className="feedback-more">
-                      <summary>About this answer</summary>
-                    {submittedResult.detail ? <p className="feedback-detail">{submittedResult.detail}</p> : null}
-                    <p className="feedback-facts">
-                      {shortEnglishName(activeUnit.name)}
-                      {activeUnit.nameLocal && activeUnit.nameLocal !== activeUnit.name ? ` (${activeUnit.nameLocal})` : ''} · capital{' '}
-                      {activeUnit.capitalPrimary} · {formatNumber(activeUnit.population.value)} people ({activeUnit.population.refDate}) ·{' '}
-                      {formatNumber(activeUnit.areaKm2.value)} km²
-                    </p>
-                    </details>
-                    {submittedResult.hintUsed ? (
-                      <p className="penalty-note">Hint used: −{formatScore(HINT_PENALTY_POINTS)} points.</p>
-                    ) : null}
-                  </section>
-                ) : null}
-              </div>
-
-              </div>
-              </form>
-
-              {isDaily && !isRetryRound ? (
-                <button type="button" className="text-button quit-button" onClick={() => onNavigate({ name: 'home', scope: selectedScope })}>
-                  Leave for now (you can resume)
-                </button>
-              ) : confirmQuit ? (
-                <p className="quit-confirm">
-                  Quit and lose this round’s answers?{' '}
-                  <button type="button" className="text-button" onClick={resetToIntro}>
-                    Yes, quit
-                  </button>{' '}
-                  <button type="button" className="text-button" onClick={() => dispatch({ type: 'confirmQuit', value: false })}>
-                    Keep playing
-                  </button>
-                </p>
-              ) : (
-                <button
-                  type="button"
-                  className="text-button quit-button"
-                  onClick={() => (results.length > 0 || submittedResult ? dispatch({ type: 'confirmQuit', value: true }) : resetToIntro())}
-                >
-                  Quit round
-                </button>
-              )}
-            </>
+            <QuestionView
+              scope={selectedScope}
+              units={activeRegistry.units}
+              round={roundState}
+              dispatch={dispatch}
+              question={currentQuestion}
+              liveRoundResults={liveRoundResults}
+              choiceOptions={choiceOptions}
+              pickerOptions={pickerOptions}
+              contextGeometries={contextGeometries}
+              locationReveal={locationReveal}
+              pinDescription={pinDescription}
+              refs={questionRefs}
+              isGhostTap={isGhostTap}
+              onPin={onPin}
+              onPinMethod={setPinMethod}
+              onSubmit={submitAnswer}
+              onNext={proceed}
+              onLeave={isDaily && !isRetryRound ? () => onNavigate({ name: 'home', scope: selectedScope }) : null}
+              onQuit={resetToIntro}
+            />
           ) : null}
 
           {phase === 'summary' && summary ? (
