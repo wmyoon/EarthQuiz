@@ -456,7 +456,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       return;
     }
 
-    let next: QuestionResult | null = null;
+    let next: QuestionResult | null;
     let emptyMessage = 'Type an answer first.';
 
     if (currentDimension === 'outline') {

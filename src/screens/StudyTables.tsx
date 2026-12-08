@@ -82,7 +82,7 @@ export const StudyTables = ({ scope, focusOnMount = false }: { scope: GeoScope; 
     if (focusOnMount) heading.current?.focus({ preventScroll: true });
   }, [focusOnMount]);
 
-  const units = registry?.units ?? [];
+  const units = useMemo(() => registry?.units ?? [], [registry]);
   const rows = useMemo(() => sortUnits(units, sort), [units, sort]);
   const placeLink = (unit: GeoUnitRecord) => (
     <a href={routeHash({ name: 'learn', scope, place: unit.id })}>

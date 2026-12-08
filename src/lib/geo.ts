@@ -89,7 +89,7 @@ export const geometriesBounds = (geometries: RegionGeometry[]): { minLng: number
   return { minLng, maxLng, minLat, maxLat };
 };
 
-const useWrappedLongitudeFit = (geometry: RegionGeometry): boolean => {
+const shouldWrapLongitudeFit = (geometry: RegionGeometry): boolean => {
   const raw = geometryBounds(geometry);
   const rawSpan = raw.maxLng - raw.minLng;
 
@@ -199,7 +199,7 @@ export const outlinePolygons = (geometry: RegionGeometry): number[][][][] => {
 const projectOutline = (geometry: RegionGeometry) => {
   const polygons = outlinePolygons(geometry);
   const preview: RegionGeometry = { type: 'MultiPolygon', coordinates: polygons };
-  const wrap = useWrappedLongitudeFit(preview);
+  const wrap = shouldWrapLongitudeFit(preview);
 
   let minLng = Infinity;
   let maxLng = -Infinity;
