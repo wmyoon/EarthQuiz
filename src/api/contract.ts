@@ -1,0 +1,157 @@
+// The beta and leaderboard API, shared by the app and the Pages Functions under functions/api/.
+// Plan: docs/LEADERBOARD-PLAN.md (PR #73). Same origin only; every request is JSON.
+//
+// Authentication: `Authorization: Device <key>`, where <key> is the device key, 32 random bytes as
+// base64url (43 characters). The server stores only SHA-256(key). Endpoints marked [key] need it.
+//
+// Errors: a non-2xx status with `{ error: ApiErrorCode, message: string }`. `message` is plain English
+// that the app may show as is.
+import { QuizDimension } from '../types';
+
+export type Scope = 'world' | 'china';
+
+/** Bump when what the beta records changes; testers on an older version are asked again. */
+export const BETA_TERMS_VERSION = 1;
+
+/** Start-token limits (WM, 8 Dec 2026). Server constants; review after two weeks of beta data. */
+export const DAILY_MIN_SECONDS = 10;
+export const DAILY_MAX_SECONDS = 600;
+export const QUESTION_MAX_SECONDS = 90;
+
+/** Retention (WM): everything is deleted 12 months after it was recorded. */
+export const RETENTION_DAYS = 365;
+
+export type ApiErrorCode =
+  | 'bad_request'
+  | 'unauthorised' // no or unknown device key
+  | 'not_joined' // key unknown: the app should treat the player as not in the beta
+  | 'terms_outdated' // accepted terms version is older than BETA_TERMS_VERSION
+  | 'wrong_day' // not today's Daily (UTC, 1 hour grace)
+  | 'stale_data' // registry version differs from the deployed one: reload
+  | 'already_posted'
+  | 'name_rejected'
+  | 'rate_limited'
+  | 'not_found'
+  | 'league_full'
+  | 'too_many_leagues'
+  | 'server_error';
+
+export type ApiError = { error: ApiErrorCode; message: string };
+
+export type NameKind = 'madeup' | 'own';
+
+// ---- Beta membership -------------------------------------------------------------------------
+
+/** POST /api/beta/join [key] */
+export type JoinRequest = { name: string; nameKind: NameKind; termsVersion: number };
+export type Me = { playerId: string; name: string; nameKind: NameKind; termsVersion: number };
+export type JoinResponse = Me;
+
+/** GET /api/beta/me [key] → Me, or 401 not_joined (e.g. after importing an old backup). */
+export type MeResponse = Me;
+
+/** POST /api/beta/accept [key] */
+export type AcceptRequest = { termsVersion: number };
+
+/** PATCH /api/player [key] → Me. At most one name change per day. */
+export type RenameRequest = { name: string; nameKind: NameKind };
+
+/** DELETE /api/player [key] → { deleted: true }. Leave the beta: everything for this key, at once. */
+export type LeaveResponse = { deleted: true };
+
+// ---- Records of play -------------------------------------------------------------------------
+
+export type DeviceClass = 'phone' | 'tablet' | 'desktop';
+
+export type RoundEvent = {
+  kind: 'round';
+  at: string; // ISO time on the device
+  mode: string; // 'classic' | 'daily' | 'pinpoint' | 'review' | 'nameit' | 'silhouette' | 'bigger' | 'characters' | …
+  scope: Scope;
+  score: number;
+  max: number;
+  questions: number;
+  seconds: number;
+  device: DeviceClass;
+  appVersion: string;
+};
+
+export type ErrorEvent = {
+  kind: 'error';
+  at: string;
+  message: string; // at most 300 characters; never answers or personal data
+  screen: string; // route, e.g. '#/learn'
+  device: DeviceClass;
+  appVersion: string;
+};
+
+export type PlayEvent = RoundEvent | ErrorEvent;
+
+/** POST /api/events [key] → { stored: number }. At most 20 events per request. */
+export type EventsRequest = { events: PlayEvent[] };
+
+// ---- The Daily ---------------------------------------------------------------------------------
+
+/** POST /api/daily/:scope/:day/start [key] → same start for the same player, scope and day. */
+export type StartResponse = { startId: string; startedAt: string };
+
+/**
+ * One Daily answer as the player gave it, before any scoring. The server rebuilds the question from
+ * (scope, day, index) and scores `input` with the same engine code the app uses.
+ */
+export type DailyAnswer = {
+  dimension: QuizDimension;
+  input: {
+    text?: string; // typed answers (capital, name, Chinese name, outline if typed)
+    number?: number; // population, area
+    point?: [number, number]; // [lng, lat] for location
+    pickedId?: string; // a unit id picked from options
+  };
+  hintUsed: boolean;
+  seconds: number; // from the question appearing to the answer, measured on the device
+};
+
+/** POST /api/daily/:scope/:day [key] */
+export type DailyPostRequest = {
+  startId: string | null;
+  dataVersion: string; // hash of the registry file the app played with
+  answers: DailyAnswer[]; // exactly the Daily's 5, in order
+};
+
+export type DailyPostResponse = {
+  score: number; // the server's score, never the client's total
+  max: number;
+  perQuestion: number[];
+  untimed: boolean; // kept for the player, left off public boards
+  rank: number | null; // null when untimed
+  of: number; // timed scores on today's board
+  beatPercent: number | null; // "you beat N% today"; null when untimed or first
+};
+
+// ---- Boards ------------------------------------------------------------------------------------
+
+export type BoardRow = { rank: number; playerId: string; name: string; score: number; untimed?: boolean };
+export type Board = { rows: BoardRow[]; me: BoardRow | null; count: number };
+
+/** GET /api/board/daily/:scope/:day → Board (top 100; `me` when a key is sent). */
+/** GET /api/board/week/:kind?week=YYYY-MM-DD (the Monday, UTC) → Board. kind: 'points' | 'streak'. */
+export type WeekBoardKind = 'points' | 'streak';
+
+// ---- Leagues -----------------------------------------------------------------------------------
+
+export const LEAGUE_MAX_MEMBERS = 50;
+export const LEAGUES_PER_PLAYER = 10;
+
+/** POST /api/league [key] { name } → League. POST /api/league/join [key] { code } → League. */
+export type CreateLeagueRequest = { name: string };
+export type JoinLeagueRequest = { code: string };
+/** DELETE /api/league/:code/me [key] → { left: true }. GET /api/leagues/me [key] → { leagues: LeagueSummary[] }. */
+export type LeagueSummary = { code: string; name: string; members: number };
+/** GET /api/league/:code [key, member only] → League. */
+export type League = LeagueSummary & {
+  daily: Record<Scope, Board>; // today's
+  week: Record<WeekBoardKind, Board>; // this week's
+};
+
+/** POST /api/report-name [key] { playerId } → { reported: true }. */
+export type ReportNameRequest = { playerId: string };
