@@ -27,7 +27,7 @@ const BLOCKED_PARTS = [
 // Whole words only, because they are also parts of ordinary names (Essex, Hancock, Dickens, Pakistan…).
 const BLOCKED_WORDS = ['sex', 'anal', 'cock', 'dick', 'ass', 'arse', 'rape', 'chink', 'spic', 'paki', 'cum', 'tits', 'piss', 'fag', 'nig', 'jap', 'gook'];
 // Names that would pass for the app itself.
-const RESERVED = ['geofusion', 'admin', 'administrator', 'moderator', 'official', 'system'];
+const RESERVED = ['earthquiz', 'geofusion', 'admin', 'administrator', 'moderator', 'official', 'system'];
 
 const LOOK_ALIKES: Record<string, string> = { '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't', '8': 'b', '@': 'a', '$': 's' };
 const fold = (value: string): string => value.toLowerCase().replace(/[0134578@$]/g, (c) => LOOK_ALIKES[c] ?? c);
