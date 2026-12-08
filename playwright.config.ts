@@ -1,31 +1,76 @@
-import { defineConfig, devices } from '@playwright/test';
+import { defineConfig, devices, PlaywrightTestConfig } from '@playwright/test';
 
 // End-to-end checks against the production build (`vite preview`), on a desktop profile and a phone profile
 // in Chromium and in WebKit (iPhone), plus a desktop profile with WebGL switched off to exercise the 2D fallback.
-export default defineConfig({
+// `stage-build` runs e2e/stage.spec.ts against a PR-preview build (VITE_STAGE=preview, PR #123) on the next port.
+//
+// With BASE_URL set (the smoke job after a staging deploy), no local server is started and only the @smoke
+// tests in e2e/smoke.spec.ts run against that address, sending the Cloudflare Access service-token headers
+// from CF_ACCESS_CLIENT_ID / CF_ACCESS_CLIENT_SECRET when both are set.
+const PORT = 4173;
+const STAGE_PORT = PORT + 1;
+const BASE_URL = process.env.BASE_URL;
+
+const accessHeaders: Record<string, string> | undefined =
+  process.env.CF_ACCESS_CLIENT_ID && process.env.CF_ACCESS_CLIENT_SECRET
+    ? { 'CF-Access-Client-Id': process.env.CF_ACCESS_CLIENT_ID, 'CF-Access-Client-Secret': process.env.CF_ACCESS_CLIENT_SECRET }
+    : undefined;
+
+const shared: PlaywrightTestConfig = {
   testDir: 'e2e',
   timeout: 90_000,
   expect: { timeout: 15_000 },
   fullyParallel: false,
   reporter: [['list']],
+};
+
+const smoke: PlaywrightTestConfig = {
+  ...shared,
+  use: { baseURL: BASE_URL, trace: 'retain-on-failure', extraHTTPHeaders: accessHeaders },
+  projects: [
+    {
+      name: 'smoke',
+      testMatch: /smoke\.spec\.ts$/,
+      grep: /@smoke/,
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 900 } },
+    },
+  ],
+};
+
+// The smoke tests need a deployed site; the local projects never pick them up.
+const LOCAL_IGNORE = /smoke\.spec\.ts$/;
+
+const local: PlaywrightTestConfig = {
+  ...shared,
   use: {
-    baseURL: 'http://localhost:4173',
+    baseURL: `http://localhost:${PORT}`,
     trace: 'retain-on-failure',
   },
-  webServer: {
-    command: 'npm run build && npx vite preview --port 4173 --strictPort',
-    url: 'http://localhost:4173',
-    reuseExistingServer: true,
-    timeout: 180_000,
-  },
+  webServer: [
+    {
+      command: `npm run build && npx vite preview --port ${PORT} --strictPort`,
+      url: `http://localhost:${PORT}`,
+      reuseExistingServer: true,
+      timeout: 180_000,
+    },
+    {
+      // A PR-preview build in its own folder, for the badge and noindex checks (project stage-build).
+      command: `npx vite build --outDir dist-stage && npx vite preview --outDir dist-stage --port ${STAGE_PORT} --strictPort`,
+      env: { VITE_STAGE: 'preview', VITE_PR_NUMBER: '123', VITE_COMMIT: '0123456789abcdef0123456789abcdef01234567' },
+      url: `http://localhost:${STAGE_PORT}`,
+      reuseExistingServer: true,
+      timeout: 180_000,
+    },
+  ],
   projects: [
-    { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 900 } } },
-    { name: 'phone', use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 } } },
+    { name: 'desktop', testIgnore: LOCAL_IGNORE, use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 900 } } },
+    { name: 'phone', testIgnore: LOCAL_IGNORE, use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 } } },
     // Safari on an iPhone (WebKit): the same checks as `phone` (tests pick both up with isPhone). 390×664 is
     // what an iPhone 13 shows in Safari with its bars; several checks also resize to 375×548 (iPhone SE).
-    { name: 'phone-webkit', use: { ...devices['iPhone 13'], viewport: { width: 390, height: 664 } } },
+    { name: 'phone-webkit', testIgnore: LOCAL_IGNORE, use: { ...devices['iPhone 13'], viewport: { width: 390, height: 664 } } },
     {
       name: 'no-webgl',
+      testIgnore: LOCAL_IGNORE,
       grep: /@fallback/,
       use: {
         ...devices['Desktop Chrome'],
@@ -33,5 +78,12 @@ export default defineConfig({
         launchOptions: { args: ['--disable-webgl', '--disable-webgl2', '--disable-3d-apis'] },
       },
     },
+    {
+      name: 'stage-build',
+      testMatch: /stage\.spec\.ts$/,
+      use: { ...devices['Pixel 7'], viewport: { width: 390, height: 664 }, baseURL: `http://localhost:${STAGE_PORT}` },
+    },
   ],
-});
+};
+
+export default defineConfig(BASE_URL ? smoke : local);

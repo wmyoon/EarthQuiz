@@ -9,6 +9,7 @@ export default tseslint.config(
   {
     ignores: [
       "dist/**",
+      "dist-stage/**",
       "public/**",
       "docs/**",
       "node_modules/**",
