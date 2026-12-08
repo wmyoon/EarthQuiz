@@ -12,6 +12,7 @@
 //
 // Reads  public/data/country-registry.json, public/data/prc-province-registry.json
 // Writes public/data/country-registry.min.json, public/data/prc-province-registry.min.json
+// (plain GeoJSON shapes; encode-registries.mjs then stores them as shared arcs, see build:data:min)
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';

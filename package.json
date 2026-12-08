@@ -12,7 +12,7 @@
     "build:data:globe": "node scripts/build-globe-data.mjs",
     "build:data:prc": "node scripts/build-prc-registry.mjs",
     "build:data:countries": "node scripts/build-registry.mjs",
-    "build:data:min": "node scripts/simplify-registries.mjs",
+    "build:data:min": "node scripts/simplify-registries.mjs && node scripts/encode-registries.mjs",
     "test": "tsx scripts/run-tests.ts",
     "test:e2e": "playwright test",
     "build:data:patch": "node scripts/patch-missing-countries.mjs",

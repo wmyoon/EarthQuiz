@@ -85,6 +85,8 @@ import { parseHumanNumber, shortChineseName, shortEnglishName } from '../src/lib
 import { chinaAlbers, equalEarth, lambertAzimuthal } from '../src/lib/projection.ts';
 import { geometryToFittedPath, isPointInsideGeometry, outlinePolygons } from '../src/lib/geo.ts';
 import { headersTests } from './tests/headers.test.ts';
+import { registryArcsTests } from './tests/registry-arcs.test.ts';
+import { decodeRegistryShapes } from '../src/lib/registryArcs.ts';
 
 type TestCase = {
   name: string;
@@ -112,7 +114,8 @@ if (!usa || !palau || !guangdong) {
 }
 
 // The shipped browser data, so determinism and distance tests run on what players actually get.
-const readData = (file: string) => JSON.parse(fs.readFileSync(new URL(`../public/data/${file}`, import.meta.url), 'utf8'));
+// Registries are arc-encoded on disk (A4); decodeRegistryShapes leaves other files as they are.
+const readData = (file: string) => decodeRegistryShapes(JSON.parse(fs.readFileSync(new URL(`../public/data/${file}`, import.meta.url), 'utf8')));
 const realWorld = normalizeWorld(readData('country-registry.min.json'));
 const realChina = normalizeChina(readData('prc-province-registry.min.json'));
 const globeFile = (scope: string) => readData(`${scope}-globe.json`) as GlobeFile;
@@ -1975,6 +1978,7 @@ const tests: TestCase[] = [
     },
   },
   ...headersTests,
+  ...registryArcsTests,
 ];
 
 let passed = 0;
