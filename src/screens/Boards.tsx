@@ -9,6 +9,7 @@ import { utcDay } from '../engine/daily';
 import { activeBeta, useBeta } from '../beta/state';
 import { boardScopeName, normaliseCode, weekStart } from '../beta/text';
 import { GeoScope } from '../types';
+import { NameGate } from '../ui/NameGate';
 import { BetaSheet } from '../ui/BetaSheet';
 import { BoardList } from '../ui/BoardList';
 import '../ui/beta.css';
@@ -211,13 +212,11 @@ const Leagues = ({ scope, keyValue, onNavigate }: { scope: GeoScope; keyValue: s
       <form className="beta-form league-form" onSubmit={(event) => void create(event)}>
         <label className="field">
           <span>Start a league</span>
-          <span className="field-row">
-            <input type="text" value={name} onChange={(event) => setName(event.target.value)} placeholder="League name" minLength={2} maxLength={30} required />
-            <button type="submit" className="button primary" disabled={busy !== null}>
-              {busy === 'create' ? 'Creating…' : 'Create'}
-            </button>
-          </span>
+          <input type="text" value={name} onChange={(event) => setName(event.target.value)} placeholder="League name" minLength={2} maxLength={30} required />
         </label>
+        <button type="submit" className="button primary" disabled={busy !== null}>
+          {busy === 'create' ? 'Creating…' : 'Create'}
+        </button>
         {error?.form === 'create' ? (
           <p className="form-error" role="alert">
             {error.message}
@@ -236,23 +235,21 @@ const Leagues = ({ scope, keyValue, onNavigate }: { scope: GeoScope; keyValue: s
       <form className="beta-form league-form" onSubmit={(event) => void join(event)}>
         <label className="field">
           <span>Join a league</span>
-          <span className="field-row">
-            <input
-              type="text"
-              value={code}
-              onChange={(event) => setCode(normaliseCode(event.target.value))}
-              placeholder="6-letter code"
-              autoCapitalize="characters"
-              autoComplete="off"
-              spellCheck={false}
-              pattern="[A-Z0-9]{6}"
-              required
-            />
-            <button type="submit" className="button secondary" disabled={busy !== null}>
-              {busy === 'join' ? 'Joining…' : 'Join'}
-            </button>
-          </span>
+          <input
+            type="text"
+            value={code}
+            onChange={(event) => setCode(normaliseCode(event.target.value))}
+            placeholder="6-letter code"
+            autoCapitalize="characters"
+            autoComplete="off"
+            spellCheck={false}
+            pattern="[A-Z0-9]{6}"
+            required
+          />
         </label>
+        <button type="submit" className="button secondary" disabled={busy !== null}>
+          {busy === 'join' ? 'Joining…' : 'Join'}
+        </button>
         {error?.form === 'join' ? (
           <p className="form-error" role="alert">
             {error.message}
@@ -275,6 +272,7 @@ export const Boards = ({ scope, onNavigate }: { scope: GeoScope; onNavigate: (ro
   }, []);
   return (
     <main className="app-shell boards">
+      <NameGate />
       <h1 className="page-title" tabIndex={-1} ref={headingRef}>
         Boards
       </h1>
@@ -332,6 +330,7 @@ export const LeagueScreen = ({ scope, code, onNavigate }: { scope: GeoScope; cod
   const title = load.state === 'ok' ? load.data.name : 'League';
   return (
     <main className="app-shell boards league">
+      <NameGate />
       <h1 className="page-title" tabIndex={-1} ref={headingRef}>
         {title}
       </h1>

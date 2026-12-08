@@ -84,6 +84,38 @@ export const wipeAppStorage = (stores: Storage[] = [localStorage, sessionStorage
 let left = false;
 const leftListeners = new Set<() => void>();
 
+/**
+ * The one thing kept after leaving (WM, 8 Dec 2026): a note that this device left, so a shared link
+ * opened later asks first instead of joining silently. Just '1': no date, no id. Removed on joining.
+ */
+export const LEFT_MARKER = 'geofusion-left-beta';
+
+export const hasLeftMarker = (): boolean => {
+  try {
+    return localStorage.getItem(LEFT_MARKER) === '1';
+  } catch {
+    return false;
+  }
+};
+
+export const clearLeftMarker = (): void => {
+  try {
+    localStorage.removeItem(LEFT_MARKER);
+  } catch {
+    // nothing to clear
+  }
+};
+
+/** Every geofusion* key goes, then only the marker is written. */
+export const wipeAfterLeaving = (): void => {
+  wipeAppStorage();
+  try {
+    localStorage.setItem(LEFT_MARKER, '1');
+  } catch {
+    // storage unavailable: a later link may join silently
+  }
+};
+
 /** After the server has deleted everything: stop saving and show the final screen (which wipes the device). */
 export const finishLeaving = (): void => {
   stopSaving();

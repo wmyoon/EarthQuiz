@@ -102,6 +102,8 @@ export type BetaState = {
   declined?: true;
   /** Joined by opening a link to a screen other than Home (WM's decision, 8 Dec 2026). */
   joinedVia?: 'deeplink';
+  /** Joined from a link with a made-up name it couldn't ask about: the name step comes first in Results, Boards and Post my score. */
+  nameUnchosen?: true;
 };
 
 // One streak for the player (not per scope), counted in UTC days like the Daily, with freezes.
@@ -278,6 +280,7 @@ export const sanitizeBeta = (input: unknown): BetaState | undefined => {
       acceptedAt: typeof raw.acceptedAt === 'string' ? raw.acceptedAt : new Date(0).toISOString(),
     };
     if (raw.joinedVia === 'deeplink') beta.joinedVia = 'deeplink';
+    if (raw.nameUnchosen === true) beta.nameUnchosen = true;
     return beta;
   }
   // Joining from a link, not reached the server yet: the key and name to try again with.
@@ -285,6 +288,7 @@ export const sanitizeBeta = (input: unknown): BetaState | undefined => {
     const pending: BetaState = { joinedVia: 'deeplink' };
     if (typeof raw.key === 'string' && /^[A-Za-z0-9_-]{43}$/.test(raw.key)) pending.key = raw.key;
     if (typeof raw.name === 'string' && raw.name) pending.name = raw.name.slice(0, 40);
+    if (raw.nameUnchosen === true) pending.nameUnchosen = true;
     return pending;
   }
   return raw.declined === true ? { declined: true } : undefined;

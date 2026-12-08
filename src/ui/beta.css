@@ -189,21 +189,6 @@
   font-size: var(--text-md);
   min-height: var(--tap-min);
 }
-.field-row {
-  display: flex;
-  gap: var(--space-2);
-}
-.field .field-row {
-  text-transform: none;
-  font-weight: normal;
-}
-.field-row input {
-  flex: 1;
-  min-width: 0;
-}
-.field-row .button {
-  padding-inline: var(--space-4);
-}
 
 /* Post my score, inside the Daily's share card. */
 .post-score {
@@ -355,7 +340,29 @@
 }
 .league-form {
   display: grid;
-  gap: var(--space-1);
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-2);
+}
+.league-form .field,
+.league-form .form-error {
+  min-width: 0;
+}
+.league-form .form-error {
+  grid-column: 1 / -1;
+}
+/* Name and code boxes: as wide as the form allows, 16 px text (no zoom on iOS), ink on the surface in both themes. */
+.beta-form input[type='text'] {
+  width: 100%;
+  min-width: 0;
+  font-size: max(1rem, 16px);
+  color: var(--color-ink);
+  background: var(--color-surface);
+  border-color: var(--color-line-strong);
+}
+.beta-form input[type='text']::placeholder {
+  color: var(--color-ink-soft);
+  opacity: 1;
 }
 .league-code p {
   margin: 0;

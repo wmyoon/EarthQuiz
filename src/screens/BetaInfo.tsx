@@ -73,7 +73,7 @@ export const BetaInfo = ({ onNavigate }: Props) => {
         <h2 id="beta-leave">Leaving, and deleting it all</h2>
         <p>
           Results → Leave the beta deletes everything at once: your scores, name, leagues and records of play on the server, and all your progress on this
-          device. Anything else can be asked the way you received your invite.
+          device, except a note that you left, so a shared link doesn’t sign you up again. Anything else can be asked the way you received your invite.
         </p>
       </section>
 

@@ -1,16 +1,16 @@
 // The end of Leave the beta (WM, 8 Dec 2026: leaving doesn't let play continue). Shown alone, with no bars
 // and no game, once the server has deleted everything. It wipes this device's storage as it opens (after
-// every other screen has closed, so none can save again), and Close sends the tab away. Nothing is kept,
-// so a later visit starts like any first visit.
+// every other screen has closed, so none can save again), keeping only the note that this device left
+// (so a shared link asks before joining), and Close sends the tab away.
 import { useEffect, useRef } from 'react';
-import { wipeAppStorage } from '../beta/state';
+import { wipeAfterLeaving } from '../beta/state';
 
 export const LEFT_TEXT = 'Everything has been deleted, on the server and on this device. Thanks for testing Geofusion.';
 
 export const LeftBeta = ({ onClose }: { onClose: () => void }) => {
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   useEffect(() => {
-    wipeAppStorage();
+    wipeAfterLeaving();
     headingRef.current?.focus({ preventScroll: true });
   }, []);
   return (
@@ -23,7 +23,7 @@ export const LeftBeta = ({ onClose }: { onClose: () => void }) => {
         type="button"
         className="button primary"
         onClick={() => {
-          wipeAppStorage();
+          wipeAfterLeaving();
           onClose();
         }}
       >
