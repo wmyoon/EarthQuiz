@@ -1,4 +1,4 @@
-import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { OutlinePreview } from './components/OutlinePreview';
 import { chooseSurface, preloadGlobe } from './surfaces/capability';
 import { useInRound } from './ui/AppShell';
@@ -49,7 +49,7 @@ import {
   saveProgress,
 } from './store/progress';
 import { formatNumber, parseHumanNumber, shortChineseName, shortEnglishName } from './lib/strings';
-import { GeoRegistryBundle, GeoScope, GeoUnitRecord, Point, ProgressState, QuestionResult, QuizDimension } from './types';
+import { GeoRegistryBundle, GeoScope, GeoUnitRecord, ProgressState, QuestionResult, QuizDimension } from './types';
 import { mergeForward, readSavedRound, SavedRound, writeSavedRound } from './store/round';
 import { newRunId, publishRun, readSharedRun, runGone } from './store/sharedRun';
 import { Route, routeHash } from './app/router';
@@ -59,6 +59,7 @@ import { NamePicker, PickerOption } from './ui/NamePicker';
 import { SoundToggle } from './ui/SoundToggle';
 import { play, playScore } from './ui/sound';
 import type { LevelInfo } from './engine/levels';
+import { initialRoundState, roundReducer } from './app/roundReducer';
 import {
   answerFieldLabel,
   answerPlaceholder,
@@ -81,17 +82,6 @@ import {
   sumScores,
   unitProgressKey,
 } from './app/roundHelpers';
-
-type RoundSummary = {
-  scope: GeoScope;
-  questions: RoundQuestion[];
-  results: QuestionResult[];
-  averageScore: number;
-  isRetry: boolean;
-  isNewBest: boolean;
-};
-
-type QuizPhase = 'intro' | 'quiz' | 'summary';
 
 export type ClassicProps = {
   scope: GeoScope;
@@ -172,19 +162,22 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const [roundCount, setRoundCount] = useState(0);
   const [lastRoundUnitIds, setLastRoundUnitIds] = useState<Record<GeoScope, string[]>>({ world: [], china: [] });
 
-  const [phase, setPhase] = useState<QuizPhase>('intro');
-  const [isRetryRound, setIsRetryRound] = useState(false);
-  const [confirmQuit, setConfirmQuit] = useState(false);
-  const [roundQuestions, setRoundQuestions] = useState<RoundQuestion[]>([]);
-  const [questionIndex, setQuestionIndex] = useState(0);
-  const [results, setResults] = useState<QuestionResult[]>([]);
-
-  const [textGuess, setTextGuess] = useState('');
-  const [choiceGuessId, setChoiceGuessId] = useState<string | null>(null);
-  const [locationGuess, setLocationGuess] = useState<Point | null>(null);
-  const [hintUsed, setHintUsed] = useState(false);
-  const [submittedResult, setSubmittedResult] = useState<QuestionResult | null>(null);
-  const [inputError, setInputError] = useState('');
+  const [roundState, dispatch] = useReducer(roundReducer, initialRoundState);
+  const {
+    phase,
+    isRetry: isRetryRound,
+    confirmQuit,
+    questions: roundQuestions,
+    index: questionIndex,
+    results,
+    summary,
+    textGuess,
+    choiceGuessId,
+    locationGuess,
+    hintUsed,
+    submitted: submittedResult,
+    inputError,
+  } = roundState;
   // How the map takes a pin right now (the globe's crosshair, or a tap), for the "pin first" message.
   const [pinMethod, setPinMethod] = useState<PinMethod>('tap');
   // Set by a tap on the map: the pin is sent as soon as it is in state.
@@ -199,8 +192,6 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   useEffect(() => {
     if (inputError) document.getElementById('answer-error')?.scrollIntoView({ block: 'nearest' });
   }, [inputError]);
-
-  const [summary, setSummary] = useState<RoundSummary | null>(null);
 
   const answerInputRef = useRef<HTMLInputElement | null>(null);
   const pickerButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -260,26 +251,10 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     [activeRegistry, selectedScope],
   );
 
-  const resetQuestionState = (): void => {
-    setTextGuess('');
-    setChoiceGuessId(null);
-    setLocationGuess(null);
-    setHintUsed(false);
-    setSubmittedResult(null);
-    setInputError('');
-  };
-
   const resetToIntro = (): void => {
-    setRoundQuestions([]);
-    setQuestionIndex(0);
-    setResults([]);
-    setSummary(null);
-    resetQuestionState();
-    setIsRetryRound(false);
-    setConfirmQuit(false);
+    dispatch({ type: 'reset' });
     writeSavedRound(null);
     roundStartDay.current = null;
-    setPhase('intro');
   };
 
   const switchScope = (next: GeoScope): void => {
@@ -300,14 +275,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const beginRound = (questions: RoundQuestion[], retry = false): void => {
     roundRunId.current = retry ? null : newRunId();
     setTabNotice('');
-    setIsRetryRound(retry);
-    setConfirmQuit(false);
-    setRoundQuestions(questions);
-    setQuestionIndex(0);
-    setResults([]);
-    setSummary(null);
-    resetQuestionState();
-    setPhase('quiz');
+    dispatch({ type: 'begin', questions, retry });
   };
 
   const startRound = (): void => {
@@ -481,10 +449,9 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       // Scored in another tab, or pushed out of storage: this copy can't score it (Gate 2, R12-3).
       if (runGone(roundRunId.current) || sharedRound()?.finished) {
         setTabNotice(runEndedMessage(roundRunId.current));
-        setSubmittedResult(null);
+        dispatch({ type: 'ended' });
         writeSavedRound(null);
         roundRunId.current = null;
-        setPhase('intro');
         return true;
       }
     } else if (phase !== 'quiz') {
@@ -499,33 +466,30 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     if (finished) {
       setDailyRecord(finished);
       setDayStreak(loadDayStreak());
-      setSubmittedResult(null);
+      dispatch({ type: 'ended' });
       writeSavedRound(null);
-      setPhase('intro');
       return true;
     }
     const stored = sharedRound();
     if (!stored) return false;
     // A hint seen in another tab on this question applies here too (Gate 1, N6).
-    if (stored.index === questionIndex && stored.hintUsed && !hintUsed && !submittedResult) setHintUsed(true);
+    if (stored.index === questionIndex && stored.hintUsed && !hintUsed && !submittedResult) dispatch({ type: 'hint' });
     // This tab scored without a hint that another tab took at the same moment: take the penalised result (N13).
     if (stored.index === questionIndex && submittedResult && !submittedResult.hintUsed && stored.submitted?.hintUsed) {
-      setHintUsed(true);
-      setSubmittedResult(stored.submitted);
+      dispatch({ type: 'adoptAnswer', result: stored.submitted });
       return true;
     }
     const ahead = stored.index > questionIndex || (stored.index === questionIndex && Boolean(stored.submitted) && !submittedResult);
     if (!ahead) return false;
-    setQuestionIndex(Math.min(stored.index, roundQuestions.length - 1));
-    setResults(stored.results.slice(0, stored.index));
-    setTextGuess('');
-    setChoiceGuessId(null);
-    setLocationGuess(null);
-    setInputError('');
-    setHintUsed(Boolean(stored.hintUsed || stored.submitted?.hintUsed));
+    dispatch({
+      type: 'adopt',
+      index: Math.min(stored.index, roundQuestions.length - 1),
+      results: stored.results.slice(0, stored.index),
+      hintUsed: Boolean(stored.hintUsed || stored.submitted?.hintUsed),
+      submitted: stored.submitted ?? null,
+    });
     submittedAtRef.current = 0;
     questionShownAtRef.current = performance.now();
-    setSubmittedResult(stored.submitted ?? null);
     return true;
   };
   const adoptRef = useRef(adoptSharedDaily);
@@ -589,13 +553,12 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     }
 
     if (!next) {
-      setInputError(emptyMessage);
+      dispatch({ type: 'error', message: emptyMessage });
       return;
     }
 
-    setInputError('');
     submittedAtRef.current = performance.now();
-    setSubmittedResult(next);
+    dispatch({ type: 'answer', result: next });
     playScore(next.finalScore);
   };
 
@@ -616,32 +579,21 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     );
 
     if (questionIndex < roundQuestions.length - 1) {
-      setResults(mergedResults);
       questionShownAtRef.current = performance.now();
-      setQuestionIndex((value) => value + 1);
-      resetQuestionState();
+      dispatch({ type: 'next', results: mergedResults });
       return;
     }
 
     const roundAverage = averageScore(mergedResults);
-    setResults(mergedResults);
     play('round');
-    setSummary({
-      scope: selectedScope,
-      questions: roundQuestions,
-      results: mergedResults,
-      averageScore: roundAverage,
-      isRetry: isRetryRound,
-      isNewBest: !isRetryRound && progress.roundsPlayed > 0 && roundAverage > progress.bestRoundScore,
-    });
 
     setNewStamps([]);
     // A Daily finished first in another tab stands; this attempt neither scores nor earns XP.
     const finishedElsewhere = isDaily && !isRetryRound ? loadDaily(selectedScope, dailyDay) : null;
+    // The results shown: this tab's, or (finished elsewhere) the ones that counted.
+    let shown = mergedResults;
     if (finishedElsewhere) {
-      const shown = finishedElsewhere.results ?? mergedResults;
-      setResults(shown);
-      setSummary((previous) => (previous ? { ...previous, results: shown } : previous));
+      shown = finishedElsewhere.results ?? mergedResults;
       setDailyRecord(finishedElsewhere);
       setDayStreak(loadDayStreak());
       saveDailyProgress(selectedScope, dailyDay, null);
@@ -696,11 +648,21 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       }
     }
 
-    setSubmittedResult(null);
+    dispatch({
+      type: 'finish',
+      results: shown,
+      summary: {
+        scope: selectedScope,
+        questions: roundQuestions,
+        results: shown,
+        averageScore: roundAverage,
+        isRetry: isRetryRound,
+        isNewBest: !isRetryRound && progress.roundsPlayed > 0 && roundAverage > progress.bestRoundScore,
+      },
+    });
     writeSavedRound(null);
     roundStartDay.current = null;
     setRoundCount((value) => value + 1);
-    setPhase('summary');
     window.requestAnimationFrame(() => {
       quizCardRef.current?.scrollIntoView({ block: 'start', behavior: scrollBehavior() });
       summaryHeadingRef.current?.focus({ preventScroll: true });
@@ -768,15 +730,20 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     if (questions.length !== round.questions.length) {
       return;
     }
-    beginRound(questions, round.isRetry);
-    roundRunId.current = runId; // beginRound gave it a new id: keep the resumed run's
-    setQuestionIndex(Math.min(round.index, questions.length - 1));
-    setResults(round.results.slice(0, round.index));
+    roundRunId.current = runId;
+    setTabNotice('');
     // Come back exactly as it was: an answered question stays answered, a used hint stays used.
-    setHintUsed(Boolean(round.hintUsed || round.submitted?.hintUsed));
+    dispatch({
+      type: 'resume',
+      questions,
+      retry: round.isRetry,
+      index: round.index,
+      results: round.results,
+      hintUsed: Boolean(round.hintUsed || round.submitted?.hintUsed),
+      submitted: round.submitted ?? null,
+    });
     if (round.submitted) {
       submittedAtRef.current = 0;
-      setSubmittedResult(round.submitted);
     }
   };
 
@@ -795,17 +762,19 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     if (questions.length !== dailyRecord.results.length) {
       return;
     }
-    setRoundQuestions(questions);
-    setResults(dailyRecord.results);
-    setSummary({
-      scope: selectedScope,
+    dispatch({
+      type: 'showSummary',
       questions,
       results: dailyRecord.results,
-      averageScore: averageScore(dailyRecord.results),
-      isRetry: false,
-      isNewBest: false,
+      summary: {
+        scope: selectedScope,
+        questions,
+        results: dailyRecord.results,
+        averageScore: averageScore(dailyRecord.results),
+        isRetry: false,
+        isNewBest: false,
+      },
     });
-    setPhase('summary');
   }, [isDaily, dailyRecord, activeRegistry, phase, selectedScope]);
 
   // A Daily screen opened as today's and not started rolls over to the new Daily at 00:00 UTC, as Home
@@ -873,8 +842,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     const onKey = (event: KeyboardEvent): void => {
       const index = Number(event.key) - 1;
       if (Number.isInteger(index) && index >= 0 && index < choiceOptions.length) {
-        setChoiceGuessId(choiceOptions[index].id);
-        setInputError('');
+        dispatch({ type: 'choose', id: choiceOptions[index].id });
         return;
       }
       // Enter submits, unless a button has focus (then the button's own click wins).
@@ -1255,7 +1223,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                 <button
                   type="button"
                   className="hint-button"
-                  onClick={() => setHintUsed(true)}
+                  onClick={() => dispatch({ type: 'hint' })}
                   disabled={hintUsed}
                   style={submittedResult ? { visibility: 'hidden' } : undefined}
                 >
@@ -1293,8 +1261,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                   guess={locationGuess}
                   onGuess={(point, via) => {
                     if (!submittedResult && !isGhostTap()) {
-                      setLocationGuess(point);
-                      setInputError('');
+                      dispatch({ type: 'pin', point });
                       // A tap or click on the place answers at once (WM, 7 Dec 2026); sent once the pin is in state.
                       submitOnPin.current = via === 'pointer';
                     }
@@ -1326,8 +1293,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                     describedBy={inputError ? 'answer-error' : undefined}
                     invalid={Boolean(inputError)}
                     onPick={(name) => {
-                      setTextGuess(name);
-                      setInputError('');
+                      dispatch({ type: 'text', value: name });
                     }}
                   />
                 ) : usesTextInput ? (
@@ -1345,8 +1311,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                       value={textGuess}
                       placeholder={answerPlaceholder(currentDimension)}
                       onChange={(event) => {
-                        setTextGuess(event.target.value);
-                        setInputError('');
+                        dispatch({ type: 'text', value: event.target.value });
                       }}
                       disabled={Boolean(submittedResult)}
                       aria-invalid={Boolean(inputError)}
@@ -1387,8 +1352,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                               .join(' ')}
                             onClick={() => {
                               if (!submittedResult && !isGhostTap()) {
-                                setChoiceGuessId(option.id);
-                                setInputError('');
+                                dispatch({ type: 'choose', id: option.id });
                               }
                             }}
                             onKeyDown={(event) => {
@@ -1508,7 +1472,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                   <button type="button" className="text-button" onClick={resetToIntro}>
                     Yes, quit
                   </button>{' '}
-                  <button type="button" className="text-button" onClick={() => setConfirmQuit(false)}>
+                  <button type="button" className="text-button" onClick={() => dispatch({ type: 'confirmQuit', value: false })}>
                     Keep playing
                   </button>
                 </p>
@@ -1516,7 +1480,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                 <button
                   type="button"
                   className="text-button quit-button"
-                  onClick={() => (results.length > 0 || submittedResult ? setConfirmQuit(true) : resetToIntro())}
+                  onClick={() => (results.length > 0 || submittedResult ? dispatch({ type: 'confirmQuit', value: true }) : resetToIntro())}
                 >
                   Quit round
                 </button>
