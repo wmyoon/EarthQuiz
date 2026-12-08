@@ -1881,17 +1881,6 @@ details > summary {
 .outline-marker {
   stroke: var(--color-accent);
 }
-.neighbour-clues {
-  margin: 0;
-  padding-left: 1.4rem;
-  font-size: var(--text-sm);
-  color: var(--color-ink-soft);
-}
-@container app (max-width: 520px) {
-  .neighbour-clues {
-    font-size: var(--text-xs);
-  }
-}
 
 /* Name It (Phase 3g) */
 .spot-map {

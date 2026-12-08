@@ -760,7 +760,8 @@ test.describe('gate 2 fixes', () => {
       await page.waitForTimeout(300);
       await pickPlace(page, name);
     }
-    await expect(status.first()).toContainText(/(km away, to the .*% proximity|right\. Solved)/);
+    // Where the guess lies, seen from the mystery place (WM, 8 Dec 2026).
+    await expect(status.first()).toContainText(/( is [\d,]+ km to the [a-z-]+ of the mystery place, \d+% proximity|right\. Solved)/);
   });
 
   test('R1-3: each mode states its scoring before you play (moved from Home to the intros in 3c)', async ({ page }) => {
@@ -1319,7 +1320,7 @@ test.describe('phase 3e: other modes in the round frame', () => {
 });
 
 test.describe('phase 3e′: Silhouette neighbour clues', () => {
-  test('each wrong guess adds one unnamed neighbour outline and a text clue', async ({ page }) => {
+  test('each wrong guess adds one unnamed neighbour outline, with no words about it', async ({ page }) => {
     await page.goto('/#/silhouette/world');
     await page.getByRole('button', { name: /^(Play|Start a new round)$/ }).click();
     await expect(page.locator('.outline-around')).toHaveCount(0);
@@ -1331,14 +1332,21 @@ test.describe('phase 3e′: Silhouette neighbour clues', () => {
       if ((await page.locator('.guess-table tr.correct').count()) > 0) break;
       wrong += 1;
       await expect(page.locator('.outline-around')).toHaveCount(wrong);
-      await expect(page.locator('.neighbour-clues li')).toHaveCount(wrong);
     }
     // Outlines only: no name, title or id anywhere on them.
     const named = await page.locator('.outline-preview svg').evaluate((svg) => svg.querySelectorAll('title, text, [id], .outline-around[aria-label]').length);
     expect(named).toBe(0);
-    for (const line of await page.locator('.neighbour-clues li').allInnerTexts()) {
-      expect(line).toMatch(/^(to the [a-z-]+|all around), (about .+ the size|about the same size), (shares a border|nearby, no shared border)$/);
-    }
+    // No hint lines (WM, 8 Dec 2026): nothing says which way a neighbour is, its size or a shared border.
+    // (The status line for screen readers names the guess's own direction: left out here.)
+    const text = await page.locator('main').evaluate((main) => {
+      const copy = main.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll('[role="status"]').forEach((el) => el.remove());
+      return copy.textContent ?? '';
+    });
+    expect(text).not.toMatch(/to the (north|south|east|west)|all around|times the size|the same size|the size|shares a border|no shared border/i);
+    await expect(page.locator('.neighbour-clues')).toHaveCount(0);
+    // The arrows' key says which way they point: from the mystery place towards the guess.
+    if (wrong) await expect(page.locator('.guess-key')).toHaveText('Arrows point from the mystery place towards your guess, as on a world map.');
     await expectNoAxeViolations(page, 'silhouette clues');
   });
 });
