@@ -21,7 +21,9 @@ const serveBoth = async (context: BrowserContext, base: string): Promise<void> =
 const seed = async (context: BrowserContext, host: string, xp: number): Promise<void> => {
   await context.addInitScript(
     ({ host, xp }) => {
-      if (window.location.host !== host || localStorage.getItem('geofusion-v3')) return;
+      // A flag, not getItem('geofusion-v3'): on the beta branches the shared fixture answers that for an empty store.
+      if (window.location.host !== host || localStorage.getItem('test-seeded')) return;
+      localStorage.setItem('test-seeded', '1');
       localStorage.setItem(
         'geofusion-v3',
         JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: { roundsPlayed: 3 }, china: {} }, xp, xpCurve: 2 }),
