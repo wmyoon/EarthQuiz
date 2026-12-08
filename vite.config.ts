@@ -44,5 +44,11 @@ export default defineConfig({
     // Don't force three.js into a named manualChunk: Rollup then moves shared modules (React) into it
     // and the main bundle imports the whole globe chunk eagerly.
     chunkSizeWarningLimit: 1200,
+    // A screen's own file is fetched by its import() only, not also by a <link rel="modulepreload">
+    // (its shared files still are). Safari keeps a preloaded file across a reload even when it failed,
+    // so the reload after a missing file (B1) would hit the same failure again.
+    modulePreload: {
+      resolveDependencies: (filename, deps) => deps.filter((dep) => dep !== filename),
+    },
   },
 });
