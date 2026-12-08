@@ -45,6 +45,8 @@ import { combinedHistory, nextFreezeIn, recentByDay, roundsByMode, roundsToNextL
 import { HISTORY_LIMIT, loadHistory, recordScoredRound, sanitizeHistory } from '../src/store/progress.ts';
 import { loadSettings, saveSettings } from '../src/store/progress.ts';
 import { formatTime, sprintFrame, sprintOrder, sprintPool, sprintRegions, sprintTime } from '../src/engine/sprint.ts';
+import { DAILY_DETAIL_DAYS, loadResultsData, loadXp, onSaveFailure, pruneDailies, STORE_KEY, storeParseCount } from '../src/store/progress.ts';
+import { combinedHistory } from '../src/engine/results.ts';
 
 /** In-memory localStorage, so the real store code runs under Node. */
 const memoryStorage = (): void => {
@@ -1974,6 +1976,120 @@ const tests: TestCase[] = [
 ];
 
 let passed = 0;
+
+// Wave 2 reliability: the parsed-store cache (D4b), the save-failure note (B6) and pruning old Dailies (D4c).
+const heavyDailies = (days: number, today: string): Record<string, unknown> => {
+  const out: Record<string, unknown> = {};
+  const base = Date.parse(`${today}T00:00:00Z`);
+  for (let i = 0; i < days; i++) {
+    const day = new Date(base - i * 86_400_000).toISOString().slice(0, 10);
+    for (const scope of ['world', 'china'] as const) {
+      const scores = [5000, 4250, 3000, 1500, 0].map((n) => Math.max(0, n - (i % 7) * 100));
+      out[`${scope}:${day}`] = {
+        scope, day, number: days - i, dimensions: ['outline', 'capital', 'area', 'population', 'location'], unitIds: ['A', 'B', 'C', 'D', 'E'],
+        scores, max: 25000, completedAt: `${day}T08:10:00.000Z`,
+        results: scores.map((score) => ({ dimension: 'capital', rawScore: score, finalScore: score, hintUsed: false, isCorrect: score > 0, guessLabel: 'Guess', answerLabel: 'Answer', feedback: 'A sentence of feedback about the answer.', detail: 'A longer explanation of how the score was worked out, kept for the summary.' })),
+      };
+    }
+  }
+  return out;
+};
+tests.push(
+  {
+    name: 'D4b: loadStore parses the stored string once, and callers changing their copy never change the cache',
+    run: () => {
+      memoryStorage();
+      awardXp(900);
+      const before = storeParseCount.value;
+      const a = loadStore();
+      const b = loadStore();
+      loadXp();
+      loadCards();
+      assertEqual(storeParseCount.value - before, 1, 'one parse for four reads of the same string');
+      a.xp = 123456;
+      a.scopes.world = createEmptyProgress();
+      a.scopes.world.roundsPlayed = 99;
+      assertEqual(loadStore().xp, 9, 'cached xp untouched');
+      assertEqual(loadStore().scopes.world.roundsPlayed, 0, 'cached scopes untouched');
+      assert(b !== loadStore(), 'each read gets its own copy');
+      awardXp(900);
+      assertEqual(loadXp(), 18, 'a save is seen by the next read');
+    },
+  },
+  {
+    name: 'D4b: another tab writing the store (a storage event) is seen by the next read',
+    run: () => {
+      memoryStorage();
+      awardXp(900);
+      assertEqual(loadXp(), 9, 'this tab');
+      // Another tab saves: the string changes under us (the storage event carries no data we need).
+      const other = JSON.parse(localStorage.getItem(STORE_KEY)!);
+      other.xp = 4321;
+      localStorage.setItem(STORE_KEY, JSON.stringify(other));
+      assertEqual(loadXp(), 4321, 'new string, new data');
+      assertEqual(loadStore().xp, 4321, 'and cached from then on');
+    },
+  },
+  {
+    name: 'B6: a failing save is reported once, and reads still show what is really stored',
+    run: () => {
+      memoryStorage();
+      awardXp(900);
+      let calls = 0;
+      const stop = onSaveFailure(() => (calls += 1));
+      const storage = localStorage as Storage;
+      const setItem = storage.setItem;
+      storage.setItem = () => {
+        throw new Error('QuotaExceededError');
+      };
+      awardXp(900);
+      awardXp(900);
+      saveSettings({ sound: 'off' });
+      storage.setItem = setItem;
+      stop();
+      assertEqual(calls, 1, 'one note for three failed saves');
+      assertEqual(loadXp(), 9, 'unsaved XP is not shown as saved');
+      assertEqual(loadSettings().sound, undefined, 'unsaved setting not cached');
+    },
+  },
+  {
+    name: 'D4c: Dailies older than 60 days drop their per-question details; Results, streak and XP are unchanged',
+    run: () => {
+      const today = '2026-12-08';
+      memoryStorage();
+      awardXp(900);
+      const raw = JSON.parse(localStorage.getItem(STORE_KEY)!);
+      raw.dailies = heavyDailies(3 * 365, today);
+      raw.streakDays = Object.values(raw.dailies as Record<string, { day: string }>).map((d) => d.day).filter((d, i, all) => all.indexOf(d) === i).sort();
+      const heavy = JSON.stringify(raw);
+      const historyBefore = JSON.stringify(combinedHistory(raw.history ?? [], raw.dailies));
+      // Streak and XP never read the Dailies: the same with no Dailies at all.
+      localStorage.setItem(STORE_KEY, JSON.stringify({ ...raw, dailies: {} }));
+      const streakBefore = loadDayStreak();
+      const xpBefore = loadXp();
+      const store = { ...raw, dailies: structuredClone(raw.dailies) } as ReturnType<typeof loadStore>;
+      assert(pruneDailies(store, today), 'something pruned');
+      assert(!pruneDailies(store, today), 'idempotent');
+      const cutoff = new Date(Date.parse(`${today}T00:00:00Z`) - DAILY_DETAIL_DAYS * 86_400_000).toISOString().slice(0, 10);
+      for (const d of Object.values(store.dailies!)) {
+        assertEqual(Boolean(d.results), d.day >= cutoff, `details kept only for recent days (${d.day})`);
+        assertEqual(d.scores.length, 5, 'scores kept');
+      }
+      assertEqual(JSON.stringify(combinedHistory(store.history ?? [], store.dailies ?? {})), historyBefore, 'Results history identical');
+      // At load (by the real date): pruned and saved once, then left alone.
+      memoryStorage();
+      localStorage.setItem(STORE_KEY, heavy);
+      const loaded = loadResultsData();
+      const after = localStorage.getItem(STORE_KEY)!;
+      assert(after.length < heavy.length / 2, `store shrinks (${heavy.length} -> ${after.length})`);
+      assertEqual(JSON.stringify(combinedHistory(loaded.history, loaded.dailies)), historyBefore, 'Results history identical after load');
+      assertEqual(loadDayStreak(), streakBefore, 'streak identical');
+      assertEqual(loadXp(), xpBefore, 'XP identical');
+      loadStore();
+      assertEqual(localStorage.getItem(STORE_KEY), after, 'no further writes');
+    },
+  },
+);
 
 tests.forEach((test, index) => {
   try {

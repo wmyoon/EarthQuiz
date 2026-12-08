@@ -323,16 +323,102 @@ const parseStore = (input: unknown): ProgressStore | null => {
   };
 };
 
+// --- Saving, and noticing when it fails ------------------------------------------------------------
+
+let saveFailed = false;
+const saveFailureListeners = new Set<() => void>();
+
+/** True once a save has failed in this page's lifetime (private browsing, storage full). */
+export const hasSaveFailed = (): boolean => saveFailed;
+
+/** Called once, the first time a save fails; returns an unsubscribe. */
+export const onSaveFailure = (listener: () => void): (() => void) => {
+  saveFailureListeners.add(listener);
+  return () => saveFailureListeners.delete(listener);
+};
+
+const settingsListeners = new Set<() => void>();
+/** Called after the settings may have changed in this tab (saved, or a progress file imported). */
+export const onSettingsChange = (listener: () => void): (() => void) => {
+  settingsListeners.add(listener);
+  return () => settingsListeners.delete(listener);
+};
+const settingsChanged = (): void => settingsListeners.forEach((listener) => listener());
+
+/**
+ * The last parsed store, keyed by the exact string it was parsed from. Another tab's write changes the
+ * string, so it is re-read then; nothing else needs to invalidate it. Callers get a copy of the top
+ * level (and of `scopes`), so replacing a field never touches the cached object. Nested records are
+ * shared: callers replace them (`{ ...store.dailies, ... }`), never change them in place.
+ */
+let cache: { raw: string; store: ProgressStore } | null = null;
+const copyStore = (store: ProgressStore): ProgressStore => ({ ...store, scopes: { ...store.scopes } });
+
+/** For tests and the benchmark: how many times the store string has been parsed. */
+export const storeParseCount = { value: 0 };
+
 const writeStore = (store: ProgressStore): void => {
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify({ ...store, savedAt: new Date().toISOString() }));
+    // Saved: the next read parses the new string once (sanitised exactly as on a fresh load).
+    cache = null;
   } catch {
-    // Private browsing / storage full: progress just won't persist.
+    // Private browsing / storage full: progress won't persist. Say so once (B6); the cache is left
+    // as it was, so reads still show what is really stored.
+    if (!saveFailed) {
+      saveFailed = true;
+      saveFailureListeners.forEach((listener) => listener());
+    }
+  }
+};
+
+/** Dailies older than this keep their scores but drop the per-question details (D4c). */
+export const DAILY_DETAIL_DAYS = 60;
+
+/**
+ * Drops the per-question `results` of Dailies more than DAILY_DETAIL_DAYS before `today` (UTC). Their
+ * scores, max, number and date stay, which is all Results, Home, streaks, XP and the history use.
+ * Idempotent; returns whether anything was dropped.
+ */
+export const pruneDailies = (store: ProgressStore, today = new Date().toISOString().slice(0, 10)): boolean => {
+  const cutoff = shiftDay(today, -DAILY_DETAIL_DAYS);
+  let pruned = false;
+  const next: Record<string, DailyRecord> = {};
+  for (const [key, record] of Object.entries(store.dailies ?? {})) {
+    if (record.results && record.day < cutoff) {
+      const { results: _dropped, ...rest } = record;
+      next[key] = rest;
+      pruned = true;
+    } else {
+      next[key] = record;
+    }
+  }
+  if (pruned) store.dailies = next;
+  return pruned;
+};
+
+const readRaw = (): string | null => {
+  try {
+    return localStorage.getItem(STORE_KEY);
+  } catch {
+    return null;
+  }
+};
+
+const parseRaw = (raw: string | null): ProgressStore | null => {
+  if (!raw) return null;
+  try {
+    storeParseCount.value += 1;
+    return parseStore(JSON.parse(raw));
+  } catch {
+    return null;
   }
 };
 
 export const loadStore = (): ProgressStore => {
-  const existing = parseStore(readJson(STORE_KEY));
+  const raw = readRaw();
+  if (raw !== null && cache && cache.raw === raw) return copyStore(cache.store);
+  const existing = parseRaw(raw);
   const store = existing ?? migrateLegacy(readJson);
   // One-time conversions, done at load so they can never include a round saved later (Gate 1, N1/N5):
   // XP from past play, and an unbroken old-style streak.
@@ -350,8 +436,14 @@ export const loadStore = (): ProgressStore => {
     store.streakDays = [];
     changed = true;
   }
-  if (changed) writeStore(store);
-  return store;
+  if (pruneDailies(store)) changed = true;
+  if (changed) {
+    writeStore(store);
+    return store;
+  }
+  // Unchanged and parsed from `raw`: keep it for the next read.
+  cache = { raw: raw!, store };
+  return copyStore(store);
 };
 
 export const loadProgress = (scope: GeoScope): ProgressState => loadStore().scopes[scope];
@@ -574,6 +666,7 @@ export const saveSettings = (settings: Settings): void => {
   const store = loadStore();
   store.settings = { ...store.settings, ...sanitizeSettings(settings) };
   writeStore(store);
+  settingsChanged();
 };
 
 export const clearProgress = (scope: GeoScope): void => {
@@ -622,6 +715,7 @@ export const importProgress = (text: string): { ok: true; store: ProgressStore }
   const result = parseProgressFile(text);
   if (result.ok) {
     writeStore(result.store);
+    settingsChanged();
   }
   return result;
 };

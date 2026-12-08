@@ -12,7 +12,7 @@
 // - One on/off switch, kept on this device, and shown in the top bar and every round's header.
 // - Quiet and short: soft attack and release (no clicks), at most about half a second.
 import { useSyncExternalStore } from 'react';
-import { loadSettings, saveSettings } from '../store/progress';
+import { loadSettings, onSettingsChange, saveSettings, STORE_KEY } from '../store/progress';
 import { scoreBand, ScoreBand } from '../engine/scoring';
 
 export type Cue = ScoreBand | 'round' | 'stamp';
@@ -54,7 +54,29 @@ const MASTER = 0.2;
 let context: AudioContext | null = null;
 let primed = false;
 
-const enabled = (): boolean => loadSettings().sound !== 'off';
+// The setting, read once and kept (D4a): it was re-read from the whole store on every tap. It is read
+// again after a settings save or import here, or another tab's write.
+let soundOn: boolean | null = null;
+const enabled = (): boolean => {
+  if (soundOn === null) soundOn = loadSettings().sound !== 'off';
+  return soundOn;
+};
+const forgetSetting = (): void => {
+  soundOn = null;
+};
+if (typeof window !== 'undefined') {
+  onSettingsChange(forgetSetting);
+  window.addEventListener('storage', (event) => {
+    if (event.key === null || event.key === STORE_KEY) forgetSetting();
+  });
+}
+
+const GESTURES = ['pointerdown', 'keydown', 'touchend'] as const;
+const GESTURE_OPTIONS = { capture: true, passive: true } as const;
+/** Once audio is running, the first-gesture listeners have done their job. */
+const stopListening = (): void => {
+  for (const type of GESTURES) window.removeEventListener(type, unlock, GESTURE_OPTIONS);
+};
 
 /** Creates (or wakes) the audio context. Called from a tap or key press, so the browser allows it. */
 const unlock = (): void => {
@@ -68,7 +90,13 @@ const unlock = (): void => {
       if (session) session.type = 'ambient';
       context = new Ctor();
     }
-    if (context.state !== 'running' && context.state !== 'closed') void context.resume();
+    if (context.state === 'running') stopListening();
+    else if (context.state !== 'closed') {
+      const ctx = context;
+      void ctx.resume().then(() => {
+        if (ctx.state === 'running') stopListening();
+      }, () => undefined);
+    }
   } catch {
     context = null;
   }
@@ -78,9 +106,7 @@ const unlock = (): void => {
 export const primeSound = (): void => {
   if (primed || typeof window === 'undefined') return;
   primed = true;
-  for (const type of ['pointerdown', 'keydown', 'touchend'] as const) {
-    window.addEventListener(type, unlock, { capture: true, passive: true });
-  }
+  for (const type of GESTURES) window.addEventListener(type, unlock, GESTURE_OPTIONS);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && context?.state === 'running') void context.suspend();
   });
@@ -136,6 +162,8 @@ const subscribe = (listener: () => void): (() => void) => {
 
 export const setSoundOn = (on: boolean): void => {
   saveSettings({ sound: on ? 'on' : 'off' });
+  // Kept even if saving failed, so the switch still works for this visit.
+  soundOn = on;
   if (!on && context?.state === 'running') void context.suspend();
   listeners.forEach((listener) => listener());
 };
