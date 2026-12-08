@@ -357,6 +357,66 @@ Early levels still come fast (a first-week player sees 3–6 level-ups), the mid
 
 Also: a one-off "Founding tester" badge for beta players makes the change feel like a reward, not a reset. Leaving the beta wipes everything anyway (decided), so migration only matters for players who stay.
 
+### 5.6 Alternative calibration: Daily-led XP with an uncapped weekly streak (WM, 8 Dec)
+
+WM's targets: level 2 after two average days; streak multiplier **+×0.25 for every full 7-day streak, no cap**; level 20 in about a year for a regular player; level 30 in a year only for avid players who play a lot within the rules.
+
+**Rules modelled**
+
+| Item | Value |
+|---|---|
+| Daily XP (each scope) | `(100 + score/250) × streak multiplier`; a typical Daily is 160–170 before the multiplier |
+| Streak multiplier | `1 + 0.25 × floor(streak days / 7)`: ×1.25 after a week, ×1.5 after two, **×14 after a year, ×27 after two**. Read as adding 0.25 a week; multiplying by 1.25 each week would be ~×110,000 after a year |
+| Practice XP | 18 a round, full rate up to 60 a UTC day, then 25%; no multiplier |
+| Streak freezes | Unchanged: one earned per 7 streak days, hold at most 2; a missed day with no freeze resets the streak |
+| Level curve | **Linear steps:** `levelStep(L) = 380 + 2,580 × (L − 1)` |
+
+| Level | Step to next | Total to reach |
+|---|---|---|
+| 2 | 2,960 | 380 |
+| 3 | 5,540 | 3,340 |
+| 5 | 10,700 | 17,000 |
+| 10 | 23,600 | 96,300 |
+| 15 | 36,500 | 240,100 |
+| 20 | 49,400 | 448,400 |
+| 25 | 62,300 | 721,200 |
+| 30 | 75,200 | 1,058,500 |
+
+Because the multiplier grows without limit, XP per day keeps rising, so the curve only needs linear steps to slow progress.
+
+**Players modelled**
+
+- **Casual:** Daily 3 days a week (~12,000) plus 1 practice round.
+- **Regular:** Daily every day (~15,000) plus 2 rounds.
+- **Lapsing:** Regular, but misses 3 days in a row each month.
+- **Avid:** both Dailies every day (~18,000) plus 20 practice rounds.
+
+| Player | Level 2 | Level 10 | Level 20 | Level 30 | Level after 1 year | Level after 2 years |
+|---|---|---|---|---|---|---|
+| Casual | day 5 | >2 years | — | — | 5 | 7 |
+| Regular | **day 2** | 5 months | **1 year** | 19 months | 20 | 37 |
+| Lapsing | day 2 | 14 months | >2 years | — | 9 | 12 |
+| Avid | day 1 | 3 months | 8 months | **~1 year (day 380)** | 28 | 54 |
+
+All four targets are met.
+
+**Effects**
+
+- ✅ **Habit:** strongest possible pull to play the Daily every day. About 80–95% of XP comes from the Daily.
+- ✅ **XP is nearly verifiable:** the Daily is re-scored on the server, and farming practice can't buy levels.
+- ⚠️ **Breaks are very costly:** the lapsing player misses a few more days than freezes cover and ends a year with about **5× less XP** than the regular player.
+- ⚠️ **Casual players never build a multiplier:** at 3 days a week their gaps use freezes faster than they earn them, so the streak keeps resetting. They stay below level 10 for years.
+- ⚠️ **XP per day keeps growing:** a Daily is worth ~2,300 XP after a year and ~4,400 after two, so levels come steadily faster over time. Level 50 and beyond need a steeper curve past level 30 (for example, quadratic steps from L30) or prestige.
+- ⚠️ **Leagues must not use the multiplier:** a veteran at ×14 would beat any newcomer whatever their skill. **The league board ranks on the re-scored Daily score (time as the tie-breaker), without the multiplier.** This changes open question 3.
+
+**Softeners worth considering** (targets unchanged)
+
+- On a break, **halve the multiplier** instead of resetting it to ×1.
+- **One extra freeze a month,** so a single missed day doesn't cost months of play.
+- **Practice:** keep the first round of each game each day at full rate, so players who prefer other games still feel rewarded.
+
+Method: day-by-day simulation over 730 days, with freezes; the step size was fitted so Regular reaches level 20 on day 365.
+
 ---
 
 ## 6. League design
@@ -423,10 +483,10 @@ Simulation thresholds (commit the simulation as a test with a fixed seed, using 
 1. **Estimate curve:** full marks within ×1.03 (recommended) or keep ×1.1? It is the single biggest cause of tied first places.
 2. **Daily speed:** time as tie-breaker only (recommended), or also a visible speed bonus?
 3. **League metric:** replace the decided "weekly Daily points" with **League XP** (points + completion bonus + streak multiplier), or keep plain points and show League XP only on the device?
-4. **Daily XP numbers:** ×2 score, +100 completion, streak ×1.05 a day capped at ×1.5 — happy with these, or a lower cap (×1.25) so streaks matter less than skill?
+4. **Daily XP numbers:** (5.6 adds WM's alternative: Daily-led XP, +×0.25 a week with no cap; choose 5.2 or 5.6.) ×2 score, +100 completion, streak ×1.05 a day capped at ×1.5 — happy with these, or a lower cap (×1.25) so streaks matter less than skill?
 5. **Practice cap:** 600 XP a day at full rate, then 25%. Too tight, too loose?
 6. **Server streak:** count finished-but-not-posted Dailies (via the start token), and should Review count on the server as it does on the device?
-7. **Level curve:** `100 + 40·L²` (recommended), or steeper still (`+50·L²`)? And a cap or prestige past 50?
+7. **Level curve:** (with 5.6, linear steps `380 + 2,580·(L−1)`, steeper past level 30.) `100 + 40·L²` (recommended), or steeper still (`+50·L²`)? And a cap or prestige past 50?
 8. **Migration:** keep level and progress (recommended), with a "Founding tester" badge?
 9. **Name It:** move full marks to 2 s and floor a right pick at 1,000?
 10. **Ratings:** worth a Glicko-style skill rating from daily percentiles after the beta, or keep boards simple?
@@ -434,6 +494,7 @@ Simulation thresholds (commit the simulation as a test with a fixed seed, using 
 12. **Weekly reset:** Monday 00:00 UTC (recommended; matches UTC Dailies), or Sunday?
 13. **Bigger or Smaller:** soft 10 s ring per pair, and a 300-XP cap per chain?
 14. **Tiers for Silhouette and Characters,** with XP multipliers like Pinpoint?
+15. **5.6 softeners:** halve the multiplier on a break instead of resetting it, and/or an extra freeze each month?
 
 ---
 
