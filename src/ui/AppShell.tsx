@@ -3,16 +3,12 @@
 // Learn, Tables and Passport. The scope switch is a two-button group with aria-pressed. During a round
 // the screen sets data-in-round on <html> and both bars step aside (CSS): the question gets the space,
 // and the screen's own header has the way out.
-import { useEffect } from 'react';
+import { ReactNode, useEffect } from 'react';
 import { Route, routeHash } from '../app/router';
 import { GeoScope } from '../types';
 import './shell.css';
 import { SoundToggle } from './SoundToggle';
 import logoUrl from './logo.png';
-import tabPlay from '../assets/tiles/classic-96.webp';
-import tabLearn from '../assets/tiles/learn-96.webp';
-import tabPassport from '../assets/tiles/passport-96.webp';
-import tabTables from '../assets/tiles/tables-96.webp';
 
 export type Tab = 'play' | 'learn' | 'tables' | 'passport';
 
@@ -162,9 +158,23 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
   );
 };
 
-/** The tab pictures are the game tiles (WM, 7 Dec 2026): Play is Classic's hand of cards, Learn the book,
- *  Tables the book's table page, Passport the passport. */
-const TAB_ICONS: Record<Tab, string> = { play: tabPlay, learn: tabLearn, tables: tabTables, passport: tabPassport };
+const TAB_ICONS: Record<Tab, ReactNode> = {
+  play: <path d="M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19Zm-2 6 6 3.5-6 3.5Z" />,
+  learn: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M3 12h18M12 3c2.6 2.6 2.6 15.4 0 18M12 3c-2.6 2.6-2.6 15.4 0 18" />
+    </>
+  ),
+  tables: <path d="M4 4h16v16H4ZM4 9.5h16M4 15h16M10 4v16" />,
+  passport: (
+    <>
+      <rect x="5" y="2.5" width="14" height="19" rx="2" />
+      <circle cx="12" cy="10.5" r="3.5" />
+      <path d="M8.5 17h7" />
+    </>
+  ),
+};
 
 const TABS: Array<{ tab: Tab; label: string }> = [
   { tab: 'play', label: 'Play' },
@@ -189,7 +199,9 @@ export const TabBar = ({ route }: { route: Route }) => {
     <nav className="tab-bar" aria-label="Main">
       {TABS.map(({ tab, label }) => (
         <a key={tab} href={routeHash(tabRoute(tab, scope))} aria-current={tab === current ? 'page' : undefined}>
-          <img src={TAB_ICONS[tab]} alt="" width={28} height={28} />
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            {TAB_ICONS[tab]}
+          </svg>
           <span>{label}</span>
         </a>
       ))}
