@@ -255,6 +255,31 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired }: HomeP
       <h1 className="sr-only" ref={headingRef} tabIndex={-1}>
         Play: {scope === 'world' ? 'World' : 'China'}
       </h1>
+      <section className="progress-row" aria-label="Your progress">
+        {/* Just under the top bar (WM, 8 Dec 2026). Both open Results (WM, 7 Dec 2026): the level bar at Level, the streak chip at Streak. */}
+        <a
+          className="level-cell progress-link"
+          href={routeHash({ name: 'results', scope, focus: 'level' })}
+          aria-label={`Level ${level.level}, ${formatNumber(level.into)} of ${formatNumber(level.needed)} XP to level ${level.level + 1}. See your results`}
+        >
+          <LevelProgress info={level} compact />
+        </a>
+        {streak > 0 ? (
+          <a
+            className="streak-chip streak-link"
+            href={routeHash({ name: 'results', scope, focus: 'streak' })}
+            aria-label={`${streak}-day streak${freezes ? `, ${freezes} streak ${freezes === 1 ? 'freeze' : 'freezes'} saved` : ''}. See your streak`}
+          >
+            <span aria-hidden="true">🔥</span> {streak}
+            {freezes ? (
+              <span className="freezes" aria-hidden="true">
+                {' '}
+                ❄{freezes}
+              </span>
+            ) : null}
+          </a>
+        ) : null}
+      </section>
       {retired ? (
         <p className="notice" role="status">
           {retired} isn't available any more. Pick another game below.
@@ -361,32 +386,6 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired }: HomeP
           </button>
         ))}
       </nav>
-
-      <section className="progress-row" aria-label="Your progress">
-        {/* Both open Results (WM, 7 Dec 2026): the level bar at Level, the streak chip at Streak. */}
-        <a
-          className="level-cell progress-link"
-          href={routeHash({ name: 'results', scope, focus: 'level' })}
-          aria-label={`Level ${level.level}, ${formatNumber(level.into)} of ${formatNumber(level.needed)} XP to level ${level.level + 1}. See your results`}
-        >
-          <LevelProgress info={level} compact />
-        </a>
-        {streak > 0 ? (
-          <a
-            className="streak-chip streak-link"
-            href={routeHash({ name: 'results', scope, focus: 'streak' })}
-            aria-label={`${streak}-day streak${freezes ? `, ${freezes} streak ${freezes === 1 ? 'freeze' : 'freezes'} saved` : ''}. See your streak`}
-          >
-            <span aria-hidden="true">🔥</span> {streak}
-            {freezes ? (
-              <span className="freezes" aria-hidden="true">
-                {' '}
-                ❄{freezes}
-              </span>
-            ) : null}
-          </a>
-        ) : null}
-      </section>
 
     </main>
   );
