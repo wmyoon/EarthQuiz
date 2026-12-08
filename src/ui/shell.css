@@ -7,21 +7,25 @@
 /* Layout follows the column, not the window: the screens' width rules are container queries on this. */
 .app-frame {
   container: app / inline-size;
-  padding-bottom: calc(var(--tab-bar-h) + env(safe-area-inset-bottom));
+  padding-bottom: calc(var(--tab-bar-h) + var(--tab-bar-foot));
 }
 html[data-in-round] .app-frame {
   padding-bottom: 0;
 }
 :root {
-  /* As short as the tile pictures and labels allow (WM, 7 Dec 2026). */
+  /* As short as the icons and labels allow (WM, 7 Dec 2026). */
   --tab-bar-h: 48px;
+  /* Below the tab bar on phones with a home indicator: only as much as keeps the labels clear of the
+     indicator line, not the full inset (WM, 8 Dec 2026: no extra space under the tab bar). The page
+     reaches the screen's foot (viewport-fit=cover in index.html), so this is the only gap left. */
+  --tab-bar-foot: max(0px, calc(env(safe-area-inset-bottom) - 20px));
   --site-bar-h: 56px;
 }
 /* A screen that fits exactly between the top bar and the tab bar: its own lists scroll inside it,
    the page never does (Phase 4). */
 .screen-fit {
   box-sizing: border-box;
-  height: calc(100dvh - var(--site-bar-h) - env(safe-area-inset-top) - var(--tab-bar-h) - env(safe-area-inset-bottom));
+  height: calc(100dvh - var(--site-bar-h) - env(safe-area-inset-top) - var(--tab-bar-h) - var(--tab-bar-foot));
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -37,7 +41,7 @@ html[data-in-round] .app-frame {
   max-width: 480px;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  padding: 0 env(safe-area-inset-right) var(--tab-bar-foot) env(safe-area-inset-left);
   border-top: var(--line-w) solid var(--color-line);
   background: var(--color-surface);
 }
@@ -46,11 +50,11 @@ html[data-in-round] .app-frame {
   display: flex;
   flex-direction: column;
   align-items: center;
-  /* Bottom-justified: picture and label sit at the foot of the bar, with no gap under the label. */
+  /* Bottom-justified: icon and label sit at the foot of the bar, with no gap under the label. */
   justify-content: flex-end;
-  gap: 1px;
+  gap: 2px;
   min-height: var(--tab-bar-h);
-  padding: 4px 0 2px;
+  padding: 5px 0 3px;
   box-sizing: border-box;
   color: var(--color-ink-soft);
   font-size: var(--text-xs);
@@ -58,14 +62,14 @@ html[data-in-round] .app-frame {
   line-height: 1.2;
   text-decoration: none;
 }
-.tab-bar img {
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
-}
-/* The other tabs' pictures are a little paler, so the current one stands out (as well as its bar and label). */
-.tab-bar a:not([aria-current='page']) img {
-  opacity: 0.7;
+.tab-bar svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
 }
 /* The current tab: ink colour plus a bar along its top edge (not colour alone: 1.4.1). */
 .tab-bar a[aria-current='page'] {
