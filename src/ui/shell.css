@@ -62,7 +62,14 @@ html[data-in-round] .app-frame {
   line-height: 1.2;
   text-decoration: none;
 }
+/* Labels never wrap or shrink, so a long one (Achievements) keeps the same line box as the rest. */
+.tab-bar span {
+  display: block;
+  max-width: 100%;
+  white-space: nowrap;
+}
 .tab-bar svg {
+  flex: none;
   width: 24px;
   height: 24px;
   fill: none;

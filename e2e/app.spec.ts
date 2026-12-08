@@ -1179,7 +1179,7 @@ test.describe('phase 3b: site bar', () => {
     await expect(tab).toHaveAttribute('aria-current', 'page');
     await expect(tab).toHaveAttribute('href', '#/results/world');
     // The trophy (cup, handles, stem, foot), not the old table grid.
-    await expect(tab.locator('svg path')).toHaveAttribute('d', /^M7 3\.5h10V9a5 5 0 0 1-10 0Z/);
+    await expect(tab.locator('svg path')).toHaveAttribute('d', /^M6\.5 3h11v6\.5a5\.5 5\.5 0 0 1-11 0Z/);
     await expect(page.getByRole('heading', { name: 'Achievements', level: 1 })).toBeAttached();
     await expect(page.locator('.site-title')).toHaveText('Achievements');
     await expect(main.getByRole('link', { name: 'Results' })).toHaveCount(0);
@@ -1190,6 +1190,42 @@ test.describe('phase 3b: site bar', () => {
     }));
     expect(fits).toEqual({ lines: 1, clipped: false });
   });
+
+  for (const [width, height] of [[375, 548], [390, 664], [1280, 900]]) {
+    test(`the four tab icons are one size and every label sits on one line, centred under its icon, at ${width}×${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto('/#/results/world');
+      const tabs = await page.getByRole('navigation', { name: 'Main' }).locator('a').evaluateAll((links) =>
+        links.map((a) => {
+          const svg = a.querySelector('svg')!;
+          const icon = svg.getBoundingClientRect();
+          const ink = svg.getBBox();
+          const label = a.querySelector('span')!;
+          const text = label.getBoundingClientRect();
+          return {
+            name: label.textContent,
+            icon: { w: icon.width, h: icon.height, top: icon.top, cx: icon.left + icon.width / 2 },
+            // The drawn shape inside the viewBox: every icon fills the same 18-unit height, centred on 12.
+            ink: { h: ink.height, cy: ink.y + ink.height / 2 },
+            label: { top: text.top, h: text.height, cx: text.left + text.width / 2, lines: Math.round(text.height / parseFloat(getComputedStyle(label).lineHeight)) },
+          };
+        }),
+      );
+      expect(tabs.map((t) => t.name)).toEqual(['Play', 'Learn', 'Achievements', 'Passport']);
+      const [first] = tabs;
+      for (const t of tabs) {
+        expect(Math.abs(t.icon.w - first.icon.w), t.name!).toBeLessThanOrEqual(1);
+        expect(Math.abs(t.icon.h - first.icon.h), t.name!).toBeLessThanOrEqual(1);
+        expect(Math.abs(t.icon.top - first.icon.top), t.name!).toBeLessThanOrEqual(1);
+        expect(t.ink.h, t.name!).toBeCloseTo(18, 0);
+        expect(t.ink.cy, t.name!).toBeCloseTo(12, 0);
+        expect(Math.abs(t.label.top - first.label.top), t.name!).toBeLessThanOrEqual(1);
+        expect(Math.abs(t.label.h - first.label.h), t.name!).toBeLessThanOrEqual(1);
+        expect(t.label.lines, t.name!).toBe(1);
+        expect(Math.abs(t.label.cx - t.icon.cx), t.name!).toBeLessThanOrEqual(1);
+      }
+    });
+  }
 
   test('the World study tables fit a phone without sideways scrolling', async ({ page }) => {
     await page.goto('/#/learn/world/tables');
