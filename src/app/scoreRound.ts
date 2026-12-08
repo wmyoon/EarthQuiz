@@ -1,0 +1,111 @@
+// Records a finished, scored Classic, Daily, Pinpoint or Review round everywhere it counts, and returns
+// what the summary shows. Not for practice passes or a Daily already finished in another tab.
+import { regionLabel, RegionId, Tier, TIER_LABEL } from '../engine/pinpoint';
+import type { RoundQuestion } from '../engine/picker';
+import { utcDay } from '../engine/daily';
+import { ROUND_MAX } from '../engine/scoring';
+import {
+  applyRoundToProgress,
+  awardXp,
+  DailyRecord,
+  loadDailyProgress,
+  loadProgress,
+  recordBest,
+  recordCards,
+  recordDaily,
+  recordReviewSession,
+  saveDailyProgress,
+  saveProgress,
+} from '../store/progress';
+import type { SavedRound } from '../store/round';
+import { publishRun, readSharedRun } from '../store/sharedRun';
+import type { GeoScope, ProgressState, QuestionResult } from '../types';
+import { AppMode, unitProgressKey } from './roundHelpers';
+import type { XpResult } from './RoundSummaryView';
+
+export type RoundSetup = {
+  scope: GeoScope;
+  mode: AppMode;
+  /** The Daily's UTC day and number. */
+  dailyDay: string;
+  dailyNo: number;
+  /** Pinpoint's difficulty, region, and the key its best score is kept under. */
+  pinTier: Tier;
+  pinRegion: string;
+  bestKey: string;
+};
+
+export type ScoredRound = {
+  /** This scope's progress, as saved. */
+  progress: ProgressState;
+  xp: XpResult;
+  /** Places newly stamped in the Passport. */
+  stamps: string[];
+  /** Review and the Daily: the day streak now. */
+  streak: number | null;
+  /** Pinpoint: the best with this setup, and whether this round set it. */
+  pinBest: { best: number | null; isNew: boolean } | null;
+  /** The Daily: its record, as saved. */
+  dailyRecord: DailyRecord | null;
+};
+
+/**
+ * `runId`: the shared run of a Classic, Pinpoint or Review round, marked scored so no other tab with it
+ * can score it again (R12-3). `startedDay`: the UTC day the round began.
+ */
+export const scoreRound = (
+  setup: RoundSetup,
+  questions: RoundQuestion[],
+  results: QuestionResult[],
+  runId: string | null,
+  startedDay: string | null,
+): ScoredRound => {
+  const { scope, mode, dailyDay, dailyNo, pinTier, pinRegion, bestKey } = setup;
+  const isDaily = mode === 'daily';
+  const isPinpoint = mode === 'pinpoint';
+  if (runId) {
+    const merged = { ...(readSharedRun<SavedRound>(runId) ?? { scope, questions: [], index: 0, results: [], isRetry: false }), finished: true };
+    publishRun({ ...merged, runId, v: Number.MAX_SAFE_INTEGER });
+  }
+  // Re-read before saving: another tab may have saved progress since this screen loaded (Gate 1, F8).
+  const progress = applyRoundToProgress(
+    loadProgress(scope),
+    questions.map((question) => unitProgressKey(scope, question.unit.id)),
+    results,
+  );
+  saveProgress(scope, progress);
+  const roundTotal = results.reduce((sum, result) => sum + result.finalScore, 0);
+  const note = isDaily
+    ? `Daily #${dailyNo}`
+    : isPinpoint
+      ? [TIER_LABEL[pinTier], pinRegion === 'all' ? '' : regionLabel(pinRegion as RegionId, scope)].filter(Boolean).join(' · ')
+      : undefined;
+  const xp = awardXp(roundTotal, { scope, mode, score: roundTotal, max: questions.length * ROUND_MAX, ...(note ? { note } : {}) });
+  // Every scored round reschedules its cards (spaced repetition).
+  const stamps = recordCards(scope, questions, results);
+  let streak: number | null = null;
+  if (mode === 'review') streak = recordReviewSession(utcDay(), startedDay ?? undefined);
+  let pinBest: ScoredRound['pinBest'] = null;
+  if (isPinpoint) {
+    const { previous, isNew } = recordBest(bestKey, roundTotal);
+    pinBest = { best: isNew ? roundTotal : previous, isNew: isNew && previous !== null };
+  }
+  let dailyRecord: DailyRecord | null = null;
+  if (isDaily) {
+    const saved = recordDaily({
+      scope,
+      day: dailyDay,
+      number: dailyNo,
+      dimensions: questions.map((question) => question.dimension),
+      unitIds: questions.map((question) => question.unit.id),
+      scores: results.map((result) => result.finalScore),
+      max: questions.length * ROUND_MAX,
+      completedAt: new Date().toISOString(),
+      results,
+    }, undefined, loadDailyProgress(scope, dailyDay)?.startedDay);
+    dailyRecord = saved.record;
+    streak = saved.streak;
+    saveDailyProgress(scope, dailyDay, null);
+  }
+  return { progress, xp, stamps, streak, pinBest, dailyRecord };
+};

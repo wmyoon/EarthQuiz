@@ -86,6 +86,7 @@ import { chinaAlbers, equalEarth, lambertAzimuthal } from '../src/lib/projection
 import { geometryToFittedPath, isPointInsideGeometry, outlinePolygons } from '../src/lib/geo.ts';
 import { headersTests } from './tests/headers.test.ts';
 import { registryArcsTests } from './tests/registry-arcs.test.ts';
+import { roundReducerTests } from './tests/round-reducer.test.ts';
 import { decodeRegistryShapes } from '../src/lib/registryArcs.ts';
 
 type TestCase = {
@@ -1979,6 +1980,7 @@ const tests: TestCase[] = [
   },
   ...headersTests,
   ...registryArcsTests,
+  ...roundReducerTests,
 ];
 
 let passed = 0;

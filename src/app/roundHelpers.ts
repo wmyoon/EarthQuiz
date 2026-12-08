@@ -1,0 +1,93 @@
+// Small helpers shared by the App screen (Classic, Daily, Pinpoint, Review) and its parts.
+import { ScoreBand, scoreBand, STRONG_SCORE } from '../engine/scoring';
+import { formatNumber, parseHumanNumber } from '../lib/strings';
+import { loadProgress } from '../store/progress';
+import { SavedRound } from '../store/round';
+import { readSharedRun, runGone } from '../store/sharedRun';
+import { GeoScope, ProgressState, QuestionResult, QuizDimension } from '../types';
+
+export type AppMode = 'classic' | 'daily' | 'pinpoint' | 'review';
+
+/** A saved Classic/Pinpoint/Review round that can still be resumed here (not scored or dropped elsewhere). */
+export const resumable = (round: SavedRound | null): SavedRound | null => {
+  if (!round?.runId || round.mode === 'daily' || round.isRetry) return round;
+  return runGone(round.runId) || readSharedRun<SavedRound>(round.runId)?.finished ? null : round;
+};
+
+export const runEndedMessage = (runId: string): string =>
+  runGone(runId)
+    ? 'That round can’t be continued here: too many games have been played since, in this or another tab. Start a new one.'
+    : 'That round was finished in another tab, and its score counted there.';
+
+export const ROUND_LENGTH_LABEL: Record<GeoScope, string> = { world: 'country', china: 'province' };
+export const MIN_ATTEMPTS_FOR_STRONGEST = 3;
+
+// CSS classes are the band names (great / good / close / miss); see the band tokens in tokens.css.
+export const bandClass = (score: number): ScoreBand => scoreBand(score);
+export const scoreChipClass = (score: number): string => `score-chip ${bandClass(score)}`;
+
+export const averageScore = (results: QuestionResult[]): number =>
+  results.reduce((sum, item) => sum + item.finalScore, 0) / Math.max(1, results.length);
+
+export const ROLLOVER_FLAG = 'geofusion-daily-rolled-over';
+export const missCount = (results: QuestionResult[]): number => results.filter((item) => item.finalScore < STRONG_SCORE).length;
+export const formatScore = (value: number): string => formatNumber(Math.round(value));
+export const sumScores = (results: QuestionResult[]): number => results.reduce((sum, item) => sum + item.finalScore, 0);
+
+export const scopeLabel = (scope: GeoScope): string => (scope === 'world' ? 'World Countries' : 'China Provinces');
+
+export const otherScope = (scope: GeoScope): GeoScope => (scope === 'world' ? 'china' : 'world');
+
+export const scopeDescription = (scope: GeoScope): string =>
+  scope === 'world'
+    ? 'Five quick questions per round: spot the outline, place it on the map, name the capital, and estimate population and area.'
+    : 'Six questions per round on China’s province-level divisions: outline, map, capital, population, area and Chinese name.';
+
+export const unitProgressKey = (scope: GeoScope, unitId: string): string => `${scope}:${unitId}`;
+
+export const answerFieldLabel = (dimension: QuizDimension, scope: GeoScope): string => {
+  if (dimension === 'outline') {
+    return scope === 'world' ? 'Country name' : 'Province name';
+  }
+  if (dimension === 'capital') {
+    return 'Capital city';
+  }
+  if (dimension === 'population') {
+    return 'Population';
+  }
+  return 'Area in km²';
+};
+
+export const answerPlaceholder = (dimension: QuizDimension): string => {
+  if (dimension === 'population') {
+    return 'e.g. 45m, 8.2 million, 1.4b';
+  }
+  if (dimension === 'area') {
+    return 'e.g. 650k, 1.2m, 30000';
+  }
+  return 'Start typing…';
+};
+
+/** What's typed for a population or area estimate, read as a number (null when it isn't one yet). */
+export const parseGuess = (
+  dimension: QuizDimension | null,
+  textGuess: string,
+): { isNumeric: boolean; parsedRaw: number | null; parsedPreview: number | null } => {
+  const isNumeric = dimension === 'population' || dimension === 'area';
+  const parsedRaw = isNumeric && textGuess.trim() ? parseHumanNumber(textGuess) : null;
+  const parsedPreview = parsedRaw !== null && parsedRaw > 0 ? parsedRaw : null;
+  return { isNumeric, parsedRaw, parsedPreview };
+};
+
+export const scrollBehavior = (): ScrollBehavior =>
+  window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+
+export const loadAllProgress = (): Record<GeoScope, ProgressState> => ({
+  world: loadProgress('world'),
+  china: loadProgress('china'),
+});
+
+export const hoursMinutes = (ms: number): string => {
+  const minutes = Math.max(0, Math.round(ms / 60_000));
+  return `${Math.floor(minutes / 60)} h ${minutes % 60} m`;
+};
