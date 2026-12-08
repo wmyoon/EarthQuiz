@@ -106,7 +106,7 @@
   font-family: var(--font-display);
 }
 .streak-today.done {
-  color: var(--color-band-great);
+  color: var(--color-correct);
   font-weight: var(--weight-strong);
 }
 

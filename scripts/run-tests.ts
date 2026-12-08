@@ -1640,13 +1640,13 @@ const tests: TestCase[] = [
       assert(xp < 200, `guessing earned ${xp.toFixed(0)} XP over 2,000 rounds`);
       // A perfect round from a fresh start pays 250 XP; 7 of 10 pays 137.5.
       assertEqual(settleSpotLedger({ balance: 0, best: 0 }, 10, 0).xpPoints / 100, 250, 'perfect round');
-      // 20 seconds a question; a right pick scores for the time left, in steps of 50 (WM, 7 Dec 2026).
+      // 10 seconds a question (WM, 8 Dec 2026; was 20); a right pick scores for the time left, in steps of 50.
       assertEqual(timedPoints(0), 5000, 'at once');
       assertEqual(timedPoints(1000), 5000, 'full marks within a second');
-      assertEqual(timedPoints(1234), 4950, '1.2 s');
-      assertEqual(timedPoints(3500), 4350, '3.5 s');
-      assertEqual(timedPoints(10_000), 2650, '10 s');
-      assertEqual(timedPoints(20_000), 0, 'at the bell');
+      assertEqual(timedPoints(1234), 4850, '1.2 s');
+      assertEqual(timedPoints(3500), 3600, '3.5 s');
+      assertEqual(timedPoints(5000), 2800, '5 s');
+      assertEqual(timedPoints(10_000), 0, 'at the bell');
       assertEqual(timedPoints(30_000), 0, 'never below 0');
       assertEqual(settleSpotLedger({ balance: 0, best: 0 }, 7, 3).xpPoints / 100, 137.5, '7 of 10');
       // After a long mash the balance is at most LEDGER_DEPTH under its best: good play earns again.

@@ -1330,7 +1330,7 @@ test.describe('phase 3g: Name It', () => {
 });
 
 test.describe('Name It countdown', () => {
-  test('20 seconds a question: the bar runs down, running out is a miss, and nothing moves', async ({ page }) => {
+  test('10 seconds a question: the bar runs down, running out is a miss, and nothing moves', async ({ page }) => {
     await page.clock.install();
     await page.goto('/#/choice/world/all/play');
     await expect(page.locator('.spot-timer')).toBeVisible();
@@ -1345,19 +1345,19 @@ test.describe('Name It countdown', () => {
     // Within a pixel (sub-pixel layout rounds either way).
     const unmoved = async () => (await boxes()).forEach((v, i) => expect(Math.abs(v - before[i]), `box value ${i}`).toBeLessThanOrEqual(1));
     await page.clock.runFor(5_000);
-    await expect(page.locator('.spot-timer-seconds')).toHaveText('15 s');
-    await expect(page.locator('.spot-timer-seconds')).toHaveAccessibleName('15 seconds left');
-    await page.clock.runFor(16_000);
+    await expect(page.locator('.spot-timer-seconds')).toHaveText('5 s');
+    await expect(page.locator('.spot-timer-seconds')).toHaveAccessibleName('5 seconds left');
+    await page.clock.runFor(6_000);
     await expect(page.locator('.feedback')).toContainText('Time’s up: it was');
     await expect(page.locator('.feedback')).toContainText('0 points');
     await expect(page.locator('.choice-option.right')).toHaveCount(1);
     await expect(page.locator('.spot-timer-seconds')).toHaveText('0 s');
     await unmoved();
-    // A late key does nothing more; Next goes on, with a full 20 seconds.
+    // A late key does nothing more; Next goes on, with a full 10 seconds.
     await page.keyboard.press('1');
     await expect(page.locator('.choice-option.wrong')).toHaveCount(0);
     await page.getByRole('button', { name: 'Next →' }).click();
-    await expect(page.locator('.spot-timer-seconds')).toHaveText('20 s');
+    await expect(page.locator('.spot-timer-seconds')).toHaveText('10 s');
     await unmoved();
   });
 });

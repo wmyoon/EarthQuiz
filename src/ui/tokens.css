@@ -38,12 +38,19 @@
   --color-accent-ink: #ffffff;
   --color-link: var(--oxford);
   --color-focus: var(--oxford);
-  --color-band-great: var(--teal);
-  --color-band-great-ink: #ffffff;
-  --color-band-good: var(--amber);
+  /* Medals (Passport) and score bands share gold, silver and bronze: Great is gold, Good silver, Close
+     bronze (WM, 8 Dec 2026). The same in both themes. Each ink meets 4.5:1 on its colour. */
+  --color-medal-gold: #d4a72c;
+  --color-medal-silver: #b9bec4;
+  --color-medal-bronze: #b0703a;
+  --color-band-great: var(--color-medal-gold);
+  --color-band-great-ink: var(--ink-900);
+  --color-band-good: var(--color-medal-silver);
   --color-band-good-ink: var(--ink-900);
-  --color-band-close: var(--mandarin);
-  --color-band-close-ink: var(--ink-900);
+  --color-band-close: var(--color-medal-bronze);
+  --color-band-close-ink: #1a0e05;
+  /* A right answer (correct guess rows, right options): teal, not gold, so it reads on paper. */
+  --color-correct: var(--teal);
   --color-band-miss: var(--claret);
   --color-band-miss-ink: #ffffff;
   /* Maps and globe. */
@@ -61,7 +68,7 @@
   --color-pin-halo: rgba(15, 24, 34, 0.95);
   --color-pin-halo-light: var(--paper);
   /* Found places (parked Sprint): 3:1+ against unfound land in both themes (R14-3). */
-  --color-found: var(--color-band-great);
+  --color-found: var(--color-correct);
   --color-atmosphere: var(--peach);
   --color-on-ocean: var(--paper);
   /* The edge of a highlighted place on a map: light against the ocean here, dark against land in dark
@@ -122,12 +129,7 @@
     --color-accent-ink: #2a0a15;
     --color-link: #9cc8ff;
     --color-focus: #9cc8ff;
-    --color-band-great: #5cc8cf;
-    --color-band-great-ink: #0b2326;
-    --color-band-good: #f0c64a;
-    --color-band-good-ink: #2a2206;
-    --color-band-close: #f29b63;
-    --color-band-close-ink: #2b1607;
+    --color-correct: #5cc8cf;
     --color-band-miss: #f2a0bb;
     --color-band-miss-ink: #2a0a15;
     --color-ocean: #0f1822;
