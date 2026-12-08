@@ -10,7 +10,7 @@ import '../ui/beta.css';
 type Props = { onNavigate: (route: Route) => void };
 
 /** Who runs the beta: a name only, no email address (a published address would be scraped). */
-export const BETA_RUN_BY = 'EarthQuiz';
+export const BETA_RUN_BY = 'WM';
 
 export const BetaInfo = ({ onNavigate }: Props) => {
   const beta = useBeta();
