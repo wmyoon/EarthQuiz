@@ -12,7 +12,7 @@
 //   #/characters[/play|/resume]                        (China only)
 //   #/passport/world                                  #/passport/china
 //   #/choice/world/all[/play]                          Name It (#/choice/world/europe: one region)
-//   #/results/world[/level|/streak]                    Results (opened at the level or streak part)
+//   #/results/world[/level|/streak]                    Achievements (opened at the level or streak part)
 import { useEffect, useState } from 'react';
 import { DAILY_EPOCH, utcDay } from '../engine/daily';
 import { isTier, Tier } from '../engine/pinpoint';

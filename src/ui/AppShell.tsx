@@ -1,6 +1,6 @@
 // The app frame (Phase 4, WM 6 Dec 2026: phone only, permanent navigation on every screen):
 // a top bar with the wordmark and the one World / 中国 switch, and a tab bar at the foot with Play,
-// Learn, Results and Passport (WM, 8 Dec 2026: Tables moved into Learn; Results took its place). The scope switch is a two-button group with aria-pressed. During a round
+// Learn, Achievements and Passport (WM, 8 Dec 2026: Tables moved into Learn; Results took its place, then was renamed Achievements). The scope switch is a two-button group with aria-pressed. During a round
 // the screen sets data-in-round on <html> and both bars step aside (CSS): the question gets the space,
 // and the screen's own header has the way out.
 import { ReactNode, useEffect } from 'react';
@@ -110,7 +110,7 @@ const SCREEN_TITLE: Record<Route['name'], string> = {
   choice: 'Name It',
   learn: 'Learn',
   passport: 'Passport',
-  results: 'Results',
+  results: 'Achievements',
 };
 const screenTitle = (route: Route): string => SCREEN_TITLE[route.name];
 
@@ -169,8 +169,8 @@ const TAB_ICONS: Record<Tab, ReactNode> = {
       <path d="M3 12h18M12 3c2.6 2.6 2.6 15.4 0 18M12 3c-2.6 2.6-2.6 15.4 0 18" />
     </>
   ),
-  // The table icon (Tables used it before they moved into Learn).
-  results: <path d="M4 4h16v16H4ZM4 9.5h16M4 15h16M10 4v16" />,
+  // A trophy (WM, 8 Dec 2026: Achievements, the #/results page): cup, two handles, stem and foot.
+  results: <path d="M7 3.5h10V9a5 5 0 0 1-10 0ZM7 5.5H4.5V7A3.5 3.5 0 0 0 7.6 10.5M17 5.5h2.5V7a3.5 3.5 0 0 1-3.1 3.5M12 14v3.5M8.5 20.5h7l-1-3h-5Z" />,
   passport: (
     <>
       <rect x="5" y="2.5" width="14" height="19" rx="2" />
@@ -183,7 +183,7 @@ const TAB_ICONS: Record<Tab, ReactNode> = {
 const TABS: Array<{ tab: Tab; label: string }> = [
   { tab: 'play', label: 'Play' },
   { tab: 'learn', label: 'Learn' },
-  { tab: 'results', label: 'Results' },
+  { tab: 'results', label: 'Achievements' },
   { tab: 'passport', label: 'Passport' },
 ];
 
