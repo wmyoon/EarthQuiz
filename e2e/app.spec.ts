@@ -1087,14 +1087,27 @@ test.describe('phase 3b: site bar', () => {
     await expect(main.getByRole('link', { name: 'Play' })).not.toHaveAttribute('aria-current', 'page');
     await page.getByRole('group', { name: 'World or China' }).getByRole('button', { name: /China/ }).click();
     await expect(page).toHaveURL(/#\/learn\/china$/);
-    await main.getByRole('link', { name: 'Tables' }).click();
+    // The tables live in Learn, behind its Map / Tables switch (WM, 8 Dec 2026); the Learn tab stays current.
+    await expect(main.getByRole('link', { name: 'Tables' })).toHaveCount(0);
+    const views = page.getByRole('navigation', { name: 'Learn' });
+    await expect(views.getByRole('link', { name: 'Map' })).toHaveAttribute('aria-current', 'page');
+    await views.getByRole('link', { name: 'Tables' }).click();
     await expect(page).toHaveURL(/#\/learn\/china\/tables$/);
-    await expect(main.getByRole('link', { name: 'Tables' })).toHaveAttribute('aria-current', 'page');
+    await expect(views.getByRole('link', { name: 'Tables' })).toHaveAttribute('aria-current', 'page');
+    await expect(main.getByRole('link', { name: 'Learn' })).toHaveAttribute('aria-current', 'page');
     await expect(page.getByRole('heading', { name: 'China study tables' })).toBeAttached();
     await expect(page.getByRole('cell', { name: /Guangzhou/ })).toBeVisible();
     await expectNoAxeViolations(page, 'study tables');
-    await page.getByRole('button', { name: /Area and population/ }).click();
+    await page.getByRole('button', { name: /Area & population/ }).click();
     await expect(page.getByRole('columnheader', { name: 'People' })).toBeVisible();
+    // Map goes back to the map.
+    await views.getByRole('link', { name: 'Map' }).click();
+    await expect(page).toHaveURL(/#\/learn\/china$/);
+    await expect(page.getByRole('searchbox')).toBeVisible();
+    // Results took the Tables tab's place.
+    await main.getByRole('link', { name: 'Results' }).click();
+    await expect(page).toHaveURL(/#\/results\/china$/);
+    await expect(main.getByRole('link', { name: 'Results' })).toHaveAttribute('aria-current', 'page');
     await main.getByRole('link', { name: 'Passport' }).click();
     await expect(page.getByRole('heading', { name: 'China Passport' })).toBeAttached();
     await expect(main.getByRole('link', { name: 'Passport' })).toHaveAttribute('aria-current', 'page');
@@ -1106,7 +1119,7 @@ test.describe('phase 3b: site bar', () => {
 
   test('Phase 4: tapping a column heading sorts the table, and tapping it again reverses it', async ({ page }) => {
     await page.goto('/#/learn/world/tables');
-    await page.getByRole('button', { name: 'Area and population' }).click();
+    await page.getByRole('button', { name: 'Area & population' }).click();
     const area = page.getByRole('columnheader', { name: /Area/ });
     const people = page.getByRole('columnheader', { name: 'People' });
     const firstName = page.locator('.ranks-table tbody tr').first().locator('td').nth(1);
@@ -1134,6 +1147,28 @@ test.describe('phase 3b: site bar', () => {
     await expect(questionHeading(page)).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Main' })).toBeHidden();
     await expect(page.locator('a.home-link').first()).toBeVisible();
+  });
+
+  test('every route lights the right tab; an old #/tables link lands in Learn › Tables', async ({ page }) => {
+    const main = page.getByRole('navigation', { name: 'Main' });
+    const cases: Array<[string, string]> = [
+      ['#/', 'Play'], ['#/china', 'Play'], ['#/classic/world', 'Play'], ['#/daily/world', 'Play'], ['#/pinpoint/world', 'Play'],
+      ['#/review/world', 'Play'], ['#/silhouette/world', 'Play'], ['#/bigger/world', 'Play'], ['#/characters', 'Play'], ['#/choice/world/all', 'Play'],
+      ['#/learn/world', 'Learn'], ['#/learn/world/FRA', 'Learn'], ['#/learn/china/tables', 'Learn'],
+      ['#/results/world', 'Results'], ['#/results/china/level', 'Results'], ['#/passport/world', 'Passport'],
+    ];
+    for (const [hash, tab] of cases) {
+      await page.goto(`/${hash}`);
+      await expect(main.locator('a[aria-current="page"]'), hash).toHaveText(tab);
+      await expect(main.locator('a[aria-current="page"]'), hash).toHaveCount(1);
+    }
+    await page.goto('/#/tables');
+    await expect(page).toHaveURL(/#\/learn\/world\/tables$/);
+    await expect(page.getByRole('cell', { name: 'Kabul' })).toBeVisible();
+    // Home's level row still opens Results too.
+    await page.goto('/');
+    await page.getByRole('link', { name: /^Level \d+, .*See your results/ }).click();
+    await expect(page).toHaveURL(/#\/results\/world\/level$/);
   });
 
   test('the World study tables fit a phone without sideways scrolling', async ({ page }) => {

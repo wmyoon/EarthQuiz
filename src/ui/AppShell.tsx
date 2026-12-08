@@ -1,6 +1,6 @@
 // The app frame (Phase 4, WM 6 Dec 2026: phone only, permanent navigation on every screen):
 // a top bar with the wordmark and the one World / 中国 switch, and a tab bar at the foot with Play,
-// Learn, Tables and Passport. The scope switch is a two-button group with aria-pressed. During a round
+// Learn, Results and Passport (WM, 8 Dec 2026: Tables moved into Learn; Results took its place). The scope switch is a two-button group with aria-pressed. During a round
 // the screen sets data-in-round on <html> and both bars step aside (CSS): the question gets the space,
 // and the screen's own header has the way out.
 import { ReactNode, useEffect } from 'react';
@@ -11,11 +11,11 @@ import './shell.css';
 import { SoundToggle } from './SoundToggle';
 import logoUrl from './logo.png';
 
-export type Tab = 'play' | 'learn' | 'tables' | 'passport';
+export type Tab = 'play' | 'learn' | 'results' | 'passport';
 
-/** Which tab a screen belongs to: every game screen is under Play. */
+/** Which tab a screen belongs to: Learn includes its tables; every game screen is under Play. */
 export const tabOf = (route: Route): Tab =>
-  route.name === 'passport' ? 'passport' : route.name === 'learn' ? (route.view === 'tables' ? 'tables' : 'learn') : 'play';
+  route.name === 'passport' ? 'passport' : route.name === 'learn' ? 'learn' : route.name === 'results' ? 'results' : 'play';
 
 const SCOPES: Array<{ scope: GeoScope; label: string; local?: string }> = [
   { scope: 'world', label: 'World' },
@@ -112,7 +112,7 @@ const SCREEN_TITLE: Record<Route['name'], string> = {
   passport: 'Passport',
   results: 'Results',
 };
-const screenTitle = (route: Route): string => (route.name === 'learn' && route.view === 'tables' ? 'Tables' : SCREEN_TITLE[route.name]);
+const screenTitle = (route: Route): string => SCREEN_TITLE[route.name];
 
 /** The top bar: the logo, the screen's name and the one World / 中国 switch. Mid-round it steps aside (shell.css). */
 export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (route: Route) => void }) => {
@@ -169,7 +169,8 @@ const TAB_ICONS: Record<Tab, ReactNode> = {
       <path d="M3 12h18M12 3c2.6 2.6 2.6 15.4 0 18M12 3c-2.6 2.6-2.6 15.4 0 18" />
     </>
   ),
-  tables: <path d="M4 4h16v16H4ZM4 9.5h16M4 15h16M10 4v16" />,
+  // The table icon (Tables used it before they moved into Learn).
+  results: <path d="M4 4h16v16H4ZM4 9.5h16M4 15h16M10 4v16" />,
   passport: (
     <>
       <rect x="5" y="2.5" width="14" height="19" rx="2" />
@@ -182,12 +183,12 @@ const TAB_ICONS: Record<Tab, ReactNode> = {
 const TABS: Array<{ tab: Tab; label: string }> = [
   { tab: 'play', label: 'Play' },
   { tab: 'learn', label: 'Learn' },
-  { tab: 'tables', label: 'Tables' },
+  { tab: 'results', label: 'Results' },
   { tab: 'passport', label: 'Passport' },
 ];
 
 const tabRoute = (tab: Tab, scope: GeoScope): Route =>
-  tab === 'play' ? { name: 'home', scope } : tab === 'learn' ? { name: 'learn', scope } : tab === 'tables' ? { name: 'learn', scope, view: 'tables' } : { name: 'passport', scope };
+  tab === 'play' ? { name: 'home', scope } : tab === 'learn' ? { name: 'learn', scope } : tab === 'results' ? { name: 'results', scope } : { name: 'passport', scope };
 
 /**
  * The permanent tab bar at the foot of every screen (Phase 4, WM 6 Dec 2026): the same four places

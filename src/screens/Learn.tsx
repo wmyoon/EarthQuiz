@@ -5,9 +5,12 @@
 // Phase 4 (WM, 6 Dec 2026: phone only, no vertical scrolling): search at the top, the map fills the
 // middle, and the chosen place is named in a strip under it (tap to name: this replaced the cluttered
 // labelled map), with its details as three cards side by side (Overview, Neighbours, Facts) that swipe.
+//
+// Learn › Tables (WM, 8 Dec 2026: Tables was a tab of its own): a Map / Tables switch heads the screen,
+// and #/learn/{scope}/tables shows the study tables in the space the map uses.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { SheetButton } from '../ui/Sheet';
-import { Route } from '../app/router';
+import { Route, routeHash } from '../app/router';
 import { OutlinePreview } from '../components/OutlinePreview';
 import { FactsFile, loadFacts } from '../data/facts';
 import { placeFacts } from '../engine/facts';
@@ -18,8 +21,9 @@ import { equalsAlias, formatNumber, normalizeGuess, shortChineseName, shortEngli
 import { LocationSurface } from '../surfaces/LocationSurface';
 import { GeoRegistryBundle, GeoScope, GeoUnitRecord } from '../types';
 import { regionLabel, regionsOf } from '../engine/pinpoint';
+import { StudyTables, Table, TABLES, TABLES_TITLE } from './StudyTables';
 
-type LearnProps = { scope: GeoScope; place?: string; onNavigate: (route: Route) => void };
+type LearnProps = { scope: GeoScope; place?: string; view?: 'tables'; onNavigate: (route: Route) => void };
 
 const SCOPE_TITLE: Record<GeoScope, string> = { world: 'World countries', china: 'China’s provinces' };
 
@@ -30,7 +34,12 @@ const matches = (unit: GeoUnitRecord, query: string): boolean => {
   return names.some((name) => normalizeGuess(name).includes(q)) || equalsAlias(query, names);
 };
 
-export const Learn = ({ scope, place, onNavigate }: LearnProps) => {
+export const Learn = ({ scope, place, view, onNavigate }: LearnProps) => {
+  const tables = view === 'tables';
+  const [table, setTable] = useState<Table>('capitals');
+  // The Map side of the switch goes back to the place last shown.
+  const [lastPlace, setLastPlace] = useState(place);
+  if (place && place !== lastPlace) setLastPlace(place);
   const [registry, setRegistry] = useState<GeoRegistryBundle | null>(null);
   const [facts, setFacts] = useState<FactsFile | null>(null);
   const [failed, setFailed] = useState(false);
@@ -96,7 +105,7 @@ export const Learn = ({ scope, place, onNavigate }: LearnProps) => {
       observer.disconnect();
       mo.disconnect();
     };
-  }, [registry]);
+  }, [registry, tables]);
 
   const listed = useMemo(() => (registry ? registry.units.filter((unit) => matches(unit, query)) : []), [registry, query]);
   const placeFact = selected && facts ? facts.units.find((f) => f.id === selected.id) ?? null : null;
@@ -131,46 +140,73 @@ export const Learn = ({ scope, place, onNavigate }: LearnProps) => {
     </ul>
   );
 
+  // One row for both views, so switching never moves what is under it: Map / Tables, then the search
+  // (Map) or the choice of table (Tables).
+  const bar = (
+    <div className="learn-bar">
+      <nav className="seg learn-views" aria-label="Learn">
+        <a href={routeHash({ name: 'learn', scope, place: lastPlace })} aria-current={tables ? undefined : 'page'}>
+          Map
+        </a>
+        <a href={routeHash({ name: 'learn', scope, view: 'tables' })} aria-current={tables ? 'page' : undefined}>
+          Tables
+        </a>
+      </nav>
+      {!registry ? null : tables ? (
+        <div className="seg learn-table-choice" role="group" aria-label="Which table">
+          {TABLES.map((item) => (
+            <button key={item.id} type="button" aria-pressed={table === item.id} onClick={() => setTable(item.id)}>
+              {item.label}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="learn-search">
+          <label className="learn-search-field">
+            <span className="sr-only">Search {SCOPE_TITLE[scope].toLowerCase()} by name or capital</span>
+            <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search" />
+          </label>
+          <SheetButton label="A–Z" title={`All ${registry.units.length}, A–Z`} className="button secondary learn-az">
+            {(close) => placeList(close)}
+          </SheetButton>
+          <SheetButton label="ⓘ" title="About the data" className="button secondary learn-about">
+            <p>
+              Boundaries: Natural Earth (World) and World Bank Official Boundaries (China). Monaco © OpenStreetMap contributors
+              (ODbL), via geoBoundaries. Macau’s outline © OpenStreetMap contributors (ODbL). Figures: World Bank, CIA World
+              Factbook corrections, and national statistics offices. Your progress stays on this device.
+            </p>
+            <p>{registry.dataNote}</p>
+          </SheetButton>
+        </div>
+      )}
+      {query && !tables && registry ? (
+        <div className="learn-results" role="region" aria-label="Search results">
+          <p className="meta" aria-live="polite">
+            {listed.length} of {registry.units.length}
+          </p>
+          {placeList(() => undefined)}
+        </div>
+      ) : null}
+    </div>
+  );
+
   return (
-    <main className="app-shell learn screen-fit">
-      <h1 className="page-title">{SCOPE_TITLE[scope]}</h1>
+    <main className={tables ? 'app-shell learn study-tables screen-fit' : 'app-shell learn screen-fit'}>
+      <h1 className="page-title">{tables ? TABLES_TITLE[scope] : SCOPE_TITLE[scope]}</h1>
+      {bar}
 
       {failed ? (
         <section className="card" role="alert">
           <p>Couldn’t load the maps. Check the connection and reload.</p>
         </section>
       ) : !registry ? (
-        <section className="card" aria-live="polite">
-          <p>Loading {SCOPE_TITLE[scope].toLowerCase()}…</p>
+        <section className="card learn-loading" aria-live="polite">
+          <p>Loading {(tables ? TABLES_TITLE[scope] : SCOPE_TITLE[scope]).toLowerCase()}…</p>
         </section>
+      ) : tables ? (
+        <StudyTables scope={scope} units={registry.units} table={table} />
       ) : (
         <>
-          <div className="learn-search">
-            <label className="learn-search-field">
-              <span className="sr-only">Search {SCOPE_TITLE[scope].toLowerCase()} by name or capital</span>
-              <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search name or capital" />
-            </label>
-            <SheetButton label="A–Z" title={`All ${registry.units.length}, A–Z`} className="button secondary learn-az">
-              {(close) => placeList(close)}
-            </SheetButton>
-            <SheetButton label="ⓘ" title="About the data" className="button secondary learn-about">
-              <p>
-                Boundaries: Natural Earth (World) and World Bank Official Boundaries (China). Monaco © OpenStreetMap contributors
-                (ODbL), via geoBoundaries. Macau’s outline © OpenStreetMap contributors (ODbL). Figures: World Bank, CIA World
-                Factbook corrections, and national statistics offices. Your progress stays on this device.
-              </p>
-              <p>{registry.dataNote}</p>
-            </SheetButton>
-            {query ? (
-              <div className="learn-results" role="region" aria-label="Search results">
-                <p className="meta" aria-live="polite">
-                  {listed.length} of {registry.units.length}
-                </p>
-                {placeList(() => undefined)}
-              </div>
-            ) : null}
-          </div>
-
           <div className="learn-map" ref={slotRef}>
             <LocationSurface
               scope={scope}

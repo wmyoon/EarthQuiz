@@ -1828,6 +1828,14 @@ const tests: TestCase[] = [
     },
   },
   {
+    name: 'Tables live in Learn (WM, 8 Dec 2026): #/learn/<scope>/tables round-trips; a bare #/tables link lands there',
+    run: () => {
+      for (const hash of ['#/learn/world/tables', '#/learn/china/tables', '#/learn/world/FRA', '#/learn/china']) assertEqual(routeHash(parseHash(hash)), hash, hash);
+      assertEqual(routeHash(parseHash('#/tables')), '#/learn/world/tables', 'bare');
+      assertEqual(routeHash(parseHash('#/tables/china')), '#/learn/china/tables', 'scoped');
+    },
+  },
+  {
     name: 'Name It frames: every World place shows enough other land to place it (Bermuda, the Pacific)',
     run: () => {
       // WM, 7 Dec 2026: Bermuda's map was open sea, so the question couldn't be answered.
