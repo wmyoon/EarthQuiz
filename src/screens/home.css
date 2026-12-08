@@ -168,17 +168,65 @@
 .play.screen-fit > .play-stage {
   flex: 1;
 }
-/* One row of region buttons; it scrolls sideways if it must, the page doesn't. */
+/* One row of region buttons; it scrolls sideways if it must, the page doesn't. They share the game
+   tiles' shape (WM, 8 Dec 2026): the tiles' corner, border and surface, the chosen one filled in ink
+   with a tick (not colour alone). The face is small; each button is a 40 px tall target round it. */
 .region-chips {
   display: flex;
-  gap: var(--space-2);
   overflow-x: auto;
-  padding: 2px 2px 4px;
-  scrollbar-width: thin;
+  scrollbar-width: none;
+  /* Each button's side padding holds the focus ring; the faces line up with the tiles' edges. */
+  margin-inline: -3px;
 }
-.region-chips .chip-toggle {
+.region-chips::-webkit-scrollbar {
+  display: none;
+}
+.region-chip {
   flex: none;
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 3px;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+.region-chip-face {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 0 var(--space-2);
+  box-sizing: border-box;
+  border: var(--line-w) solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+  line-height: 1;
   white-space: nowrap;
+}
+.region-chip:hover .region-chip-face {
+  border-color: var(--color-ink);
+}
+.region-chip[aria-pressed='true'] .region-chip-face {
+  background: var(--color-ink);
+  border-color: var(--color-ink);
+  color: var(--color-bg);
+}
+.region-chip[aria-pressed='true'] .region-chip-face::before {
+  /* Decorative: the empty alt text keeps the tick out of the button's name (aria-pressed says it). */
+  content: '✓ ';
+  content: '✓ ' / '';
+  white-space: pre;
+}
+.region-chip:focus-visible {
+  outline: none;
+}
+.region-chip:focus-visible .region-chip-face {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
 }
 
 .daily-strip {

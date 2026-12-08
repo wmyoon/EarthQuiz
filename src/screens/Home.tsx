@@ -290,12 +290,13 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired }: HomeP
       <section className="play-stage" aria-label="Choose a region">
         <HeroGlobe centre={centre} ring={marker} highlight={highlight} chosen={Boolean(chosen)} onPick={(point) => void pick(point)} />
         <div className="region-chips" role="group" aria-label={scope === 'world' ? 'Region' : 'Region of China'}>
-          <button type="button" className="chip-toggle" aria-pressed={!chosen} onClick={() => choose(ALL_REGIONS)}>
-            {scope === 'world' ? 'Whole world' : 'All of China'}
+          {/* Tile-shaped chips (WM, 8 Dec 2026): a small face inside a 40 px tall target. */}
+          <button type="button" className="region-chip" aria-pressed={!chosen} onClick={() => choose(ALL_REGIONS)}>
+            <span className="region-chip-face">{scope === 'world' ? 'Whole world' : 'All of China'}</span>
           </button>
           {regions.map((r) => (
-            <button key={r.id} type="button" className="chip-toggle" aria-pressed={chosen?.id === r.id} onClick={() => choose(r.id)}>
-              {r.label}
+            <button key={r.id} type="button" className="region-chip" aria-pressed={chosen?.id === r.id} onClick={() => choose(r.id)}>
+              <span className="region-chip-face">{r.label}</span>
             </button>
           ))}
         </div>

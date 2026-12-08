@@ -270,34 +270,6 @@ html[data-in-round] .site-bar {
 .page-head .meta {
   margin: 0;
 }
-/* Toggle chips (pressed = filled, plus a tick: not colour alone). */
-.chip-toggle {
-  min-height: var(--tap-min);
-  padding: 0 var(--space-3);
-  border: var(--line-w) solid var(--color-line-strong);
-  border-radius: 999px;
-  background: var(--color-surface);
-  color: var(--color-ink);
-  font: inherit;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-strong);
-  cursor: pointer;
-}
-.chip-toggle[aria-pressed='true'] {
-  background: var(--color-ink);
-  color: var(--color-bg);
-  border-color: var(--color-ink);
-}
-.chip-toggle[aria-pressed='true']::before {
-  /* Decorative: the empty alt text keeps the tick out of the button's name (aria-pressed says it). */
-  content: '✓ ';
-  content: '✓ ' / '';
-}
-.chip-toggle:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
-}
-
 /* Tables (Phase 4): the panel takes what's left of the screen; the table scrolls inside it. */
 .stats-panel {
   flex: 1;

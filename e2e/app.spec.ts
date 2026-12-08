@@ -1235,6 +1235,30 @@ test.describe('phase 3c: play', () => {
     });
   }
 
+  test('region buttons share the tiles\' shape and keep a 40 px target (WM, 8 Dec 2026)', async ({ page }) => {
+    for (const hash of ['#/', '#/china']) {
+      await page.goto(`/${hash}`);
+      await expect(page.locator('.region-chip').nth(1)).toBeVisible();
+      const look = await page.evaluate(() => {
+        const tile = getComputedStyle(document.querySelector('.mode-tile')!);
+        const faces = [...document.querySelectorAll('.region-chip-face')].map((f) => getComputedStyle(f));
+        const buttons = [...document.querySelectorAll('.region-chip')].map((b) => b.getBoundingClientRect());
+        return {
+          radius: faces.every((f) => f.borderTopLeftRadius === tile.borderTopLeftRadius),
+          border: faces.every((f) => f.borderTopWidth === tile.borderTopWidth),
+          minHeight: Math.min(...buttons.map((b) => b.height)),
+          minWidth: Math.min(...buttons.map((b) => b.width)),
+          row: document.querySelector('.region-chips')!.getBoundingClientRect().height,
+          scrolls: getComputedStyle(document.querySelector('.region-chips')!).overflowX,
+        };
+      });
+      expect(look, hash).toEqual({ radius: true, border: true, minHeight: look.minHeight, minWidth: look.minWidth, row: look.row, scrolls: 'auto' });
+      expect(look.minHeight, hash).toBeGreaterThanOrEqual(40);
+      expect(look.minWidth, hash).toBeGreaterThanOrEqual(24);
+      expect(look.row, hash).toBeLessThanOrEqual(41);
+    }
+  });
+
   test('a region button narrows Pinpoint, and says so', async ({ page }) => {
     await page.goto('/');
     const chips = page.getByRole('group', { name: 'Region', exact: true });
