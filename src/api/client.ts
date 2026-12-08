@@ -1,4 +1,4 @@
-// Typed calls to Geofusion's own beta API (same origin, /api/*; the contract is in ./contract.ts).
+// Typed calls to EarthQuiz's own beta API (same origin, /api/*; the contract is in ./contract.ts).
 // Every call is made only for a tester who has joined the beta; the screens check that before calling.
 // Failures become an ApiError: the server's own code and plain-English message, or `offline` when the
 // request never got an answer.
@@ -21,8 +21,8 @@ import type {
   WeekBoardKind,
 } from './contract';
 
-export const OFFLINE_MESSAGE = 'Couldn’t reach Geofusion. Check your connection and try again.';
-const FALLBACK_MESSAGE = 'Something went wrong on Geofusion’s side. Try again later.';
+export const OFFLINE_MESSAGE = 'Couldn’t reach EarthQuiz. Check your connection and try again.';
+const FALLBACK_MESSAGE = 'Something went wrong on EarthQuiz’s side. Try again later.';
 
 /** A failed API call. `code` is the server's, or `offline` when there was no answer at all. */
 export class ApiError extends Error {

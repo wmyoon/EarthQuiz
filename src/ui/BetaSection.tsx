@@ -182,7 +182,7 @@ export const BetaSection = ({ scope, onNavigate }: Props) => {
         </>
       ) : status === 'pending' ? (
         <>
-          <p>You’re joining the beta, but Geofusion couldn’t be reached yet. It tries again next time you open it; nothing is sent until then.</p>
+          <p>You’re joining the beta, but EarthQuiz couldn’t be reached yet. It tries again next time you open it; nothing is sent until then.</p>
           <div className="actions-row">
             <LeaveBeta />
           </div>

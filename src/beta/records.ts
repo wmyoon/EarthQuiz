@@ -1,5 +1,5 @@
 // Records of play for the closed beta (docs/LEADERBOARD-PLAN.md, "Records of play"): one event per
-// finished round and one per error, sent in small batches to Geofusion's own /api/events. Only for a
+// finished round and one per error, sent in small batches to EarthQuiz's own /api/events. Only for a
 // tester who has joined on the current text; for anyone else every function here returns at once and
 // nothing is stored or sent. Never blocks the UI: sending happens later, and failures stay queued.
 import type { DeviceClass, ErrorEvent, PlayEvent, RoundEvent, Scope } from '../api/contract';

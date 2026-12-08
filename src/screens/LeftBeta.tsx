@@ -5,7 +5,7 @@
 import { useEffect, useRef } from 'react';
 import { wipeAfterLeaving } from '../beta/state';
 
-export const LEFT_TEXT = 'Everything has been deleted, on the server and on this device. Thanks for testing Geofusion.';
+export const LEFT_TEXT = 'Everything has been deleted, on the server and on this device. Thanks for testing EarthQuiz.';
 
 export const LeftBeta = ({ onClose }: { onClose: () => void }) => {
   const headingRef = useRef<HTMLHeadingElement | null>(null);

@@ -7,7 +7,7 @@ import { loadBeta } from '../store/progress';
 import { finishLeaving } from '../beta/state';
 import { BetaSheet } from './BetaSheet';
 
-export const LEAVE_FAILED = 'Couldn’t reach Geofusion. Nothing has been deleted; try again when you’re online.';
+export const LEAVE_FAILED = 'Couldn’t reach EarthQuiz. Nothing has been deleted; try again when you’re online.';
 
 export const LeaveBeta = ({ className = 'button secondary' }: { className?: string }) => {
   const [open, setOpen] = useState(false);
