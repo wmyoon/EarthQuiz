@@ -18,6 +18,7 @@
 import { useEffect, useState } from 'react';
 import { DAILY_EPOCH, utcDay } from '../engine/daily';
 import { isTier, Tier } from '../engine/pinpoint';
+import { BETA_ON } from '../beta/switch';
 import { GeoScope } from '../types';
 
 export type Start = 'new' | 'resume';
@@ -78,9 +79,10 @@ export const parseHash = (hash: string): Route => {
     return start ? { name: 'pinpoint', scope: parts[1], tier, region, start } : { name: 'pinpoint', scope: parts[1], tier, region };
   }
   if (parts[0] === 'passport' && isScope(parts[1])) return { name: 'passport', scope: parts[1] };
-  if (parts[0] === 'beta') return { name: 'beta' };
-  if (parts[0] === 'boards') return { name: 'boards', scope: isScope(parts[1]) ? parts[1] : 'world' };
-  if (parts[0] === 'league' && isScope(parts[1]) && /^[A-Z0-9]{6}$/.test(parts[2] ?? '')) return { name: 'league', scope: parts[1], code: parts[2] };
+  // With the beta off (src/beta/switch.ts) its screens aren't routes: they fall through to Home.
+  if (BETA_ON && parts[0] === 'beta') return { name: 'beta' };
+  if (BETA_ON && parts[0] === 'boards') return { name: 'boards', scope: isScope(parts[1]) ? parts[1] : 'world' };
+  if (BETA_ON && parts[0] === 'league' && isScope(parts[1]) && /^[A-Z0-9]{6}$/.test(parts[2] ?? '')) return { name: 'league', scope: parts[1], code: parts[2] };
   if (parts[0] === 'results' && isScope(parts[1])) {
     return parts[2] === 'level' || parts[2] === 'streak' ? { name: 'results', scope: parts[1], focus: parts[2] } : { name: 'results', scope: parts[1] };
   }

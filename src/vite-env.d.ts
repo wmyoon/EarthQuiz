@@ -8,6 +8,8 @@ interface ImportMetaEnv {
   readonly VITE_PR_NUMBER?: string;
   /** The commit a staging or preview build was made from (a meta tag in index.html, read by the smoke tests). */
   readonly VITE_COMMIT?: string;
+  /** 'off' hides the beta (the live site until BETA_LIVE is 'true'); anything else shows it (src/beta/switch.ts). */
+  readonly VITE_BETA?: string;
   /** Overrides for the registry files (development). */
   readonly VITE_COUNTRY_REGISTRY_URL?: string;
   readonly VITE_CHINA_REGISTRY_URL?: string;

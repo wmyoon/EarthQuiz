@@ -73,6 +73,8 @@ export default defineConfig(({ mode }) => {
     // Fixed at build time, so the live bundle has no staging badge code or text (src/app/stage.ts).
     define: {
       'import.meta.env.VITE_STAGE': JSON.stringify(stage ?? ''),
+      // The beta switch (src/beta/switch.ts): 'off' only when asked for (the live deploy, until BETA_LIVE).
+      'import.meta.env.VITE_BETA': JSON.stringify(env.VITE_BETA === 'off' ? 'off' : 'on'),
       __APP_VERSION__: JSON.stringify(appVersion(env.VITE_COMMIT)),
       'import.meta.env.VITE_PR_NUMBER': JSON.stringify(stage === 'preview' && /^\d+$/.test(env.VITE_PR_NUMBER ?? '') ? env.VITE_PR_NUMBER : ''),
     },

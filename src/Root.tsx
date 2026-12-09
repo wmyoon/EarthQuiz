@@ -8,6 +8,7 @@ import { heroShapes } from './screens/HeroGlobe';
 import { primeSound } from './ui/sound';
 import { ErrorBoundary, SaveNote } from './ui/Recovery';
 import { betaStatus, hasLeftMarker, LATER_KEY, useBeta, useLeftBeta } from './beta/state';
+import { BETA_ON } from './beta/switch';
 import { LeftBeta } from './screens/LeftBeta';
 import { loadBeta } from './store/progress';
 
@@ -229,10 +230,10 @@ const Root = () => {
   // the beta silently, with a made-up name, and shows that screen. If the server can't be reached, the
   // same join is tried on the next start (status `pending`); nothing else is sent meanwhile.
   // A device that left the beta before is asked instead (WM, 8 Dec 2026).
-  const [joiningFromLink] = useState(() => isDeepLink(route) && loadBeta() === undefined && !hasLeftMarker());
+  const [joiningFromLink] = useState(() => BETA_ON && isDeepLink(route) && loadBeta() === undefined && !hasLeftMarker());
   useEffect(() => {
     // Loaded only when needed (the made-up names stay out of the first-paint bundle).
-    if (joiningFromLink || betaStatus(loadBeta()) === 'pending') {
+    if (BETA_ON && (joiningFromLink || betaStatus(loadBeta()) === 'pending')) {
       void import('./beta/membership').then((m) => m.joinFromLink()).catch(() => undefined);
     }
   }, [joiningFromLink]);
@@ -241,6 +242,7 @@ const Root = () => {
   const welcomed = useRef(false);
   // The join prompt comes first, over Home, before anything is sent (the detail page can be read meanwhile).
   const showWelcome =
+    BETA_ON &&
     route.name !== 'beta' && ((status === 'unasked' && !joiningFromLink) || (status === 'outdated' && !later));
   useEffect(() => {
     if (showWelcome) {
