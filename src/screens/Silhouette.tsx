@@ -1,6 +1,6 @@
 // Silhouette: five mystery outlines per round, up to six guesses each. Wrong guesses show distance, an
-// arrow from the mystery place towards the guess, and proximity; each also outlines one more place nearby
-// (unnamed, with no words about it). The reveal shows the place on a small globe.
+// arrow from the mystery place towards the guess, and proximity; each also outlines one more neighbour that
+// shares a land border with it, while there are any (unnamed, with no words about it). The reveal shows the place on a small globe.
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Route, routeHash } from '../app/router';
 import { placeToStudy } from '../engine/study';
@@ -291,7 +291,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                 Five mystery outlines. Each wrong guess tells you how far it is from the mystery place, how close you are (%),
                 and where your guess lies from it: the arrow points from the mystery place towards your guess, as on a world
                 map, going the shorter way round (from the USA, Japan is west, across the Pacific). It also reveals the outline
-                of one more place nearby (unnamed).
+                of one more place that shares a land border with the mystery place (unnamed), while there are any: islands have none.
                 {` ${formatNumber(ROUND_MAX)} for a first-guess solve, ${formatNumber(800)} less for each extra guess; not solved in six scores 0.`}
               </p>
             </SheetButton>
@@ -373,7 +373,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                 const clue = `${label(last.unit)} is ${formatNumber(Math.round(last.distanceKm))} km to the ${last.direction} of the mystery place, ${last.proximity}% proximity.`;
                 return finishedItem
                   ? `${clue} It was ${label(target)}.`
-                  : `${clue}${clues.length ? ' One more place nearby is outlined.' : ''} Guess ${item.guesses.length + 1} of ${MAX_GUESSES}.`;
+                  : `${clue}${clues.length && clues.length === feedback.length ? ' One more neighbour is outlined.' : ''} Guess ${item.guesses.length + 1} of ${MAX_GUESSES}.`;
               })()}
             </p>
             {feedback.length ? (

@@ -154,9 +154,17 @@
 .beta-you .text-button {
   color: var(--color-link);
 }
-.beta-you .text-button {
+.beta-you .text-button,
+.beta-card .inline-link {
   font-size: inherit;
   padding: 0;
+}
+.beta-card .inline-link {
+  color: var(--color-link);
+  display: inline;
+  /* A link inside a sentence: the text buttons' tap height would open a gap between the lines (inline
+     targets are exempt from the target-size rule). */
+  min-height: 0;
 }
 
 /* Sheets: a name to choose, a confirmation. */

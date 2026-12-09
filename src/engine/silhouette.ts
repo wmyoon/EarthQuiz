@@ -75,19 +75,20 @@ export const silhouetteScore = (guessesUsed: number, solved: boolean): number =>
 // --- Neighbour clues (Phase 3e′) ----------------------------------------------------------------------
 // Each wrong guess reveals one more place around the mystery shape, as an outline only: never named,
 // and with no words about it (WM, 8 Dec 2026: the lines "to the north", "about 3 times the size",
-// "shares a border" are gone). Land neighbours come first, the shortest shared border first (the long
-// borders give most away, so they come last); an island, or a place whose land neighbours have all been
-// shown, gets the nearest places instead. Context land (disputed, or not in the quiz) is never revealed.
+// "shares a border" are gone). Only places that share a land border with the answer are revealed, the
+// shortest shared border first (the long borders give most away, so they come last). An island gets no
+// clues, and a place runs out of them when its land neighbours have all been shown: a place across the
+// sea is never shown (WM, 9 Dec 2026). Context land (disputed, or not in the quiz) is never revealed.
 
 export type NeighbourLink = { id: string; kind: string; borderKm?: number };
 
 export type NeighbourClue = {
   unit: GeoUnitRecord;
-  /** Shares a land border, or is near across the sea (or by a bridge or tunnel). */
-  relation: 'border' | 'sea';
+  /** Shares a land border with the answer (the only kind of clue now). */
+  relation: 'border';
 };
 
-/** Revealed after the first wrong guess, one more after each: five at most (six guesses). */
+/** Revealed after the first wrong guess, one more after each: five at most (six guesses), fewer when the answer has fewer land neighbours. */
 export const MAX_NEIGHBOUR_CLUES = MAX_GUESSES - 1;
 
 /**
@@ -110,13 +111,7 @@ export const neighbourOrder = (target: GeoUnitRecord, links: NeighbourLink[], un
     .filter((l) => !partial || gapKm(seenSample, sampleVertices(byId.get(l.id)!.geometry, 400)) <= OUTLINE_BORDER_KM)
     .sort((a, b) => (a.borderKm ?? 0) - (b.borderKm ?? 0) || a.id.localeCompare(b.id))
     .map((l) => byId.get(l.id)!);
-  const taken = new Set([target.id, ...land.map((u) => u.id)]);
-  const nearest = nearestPlaces(
-    seen,
-    units.filter((u) => !taken.has(u.id)),
-    Math.max(0, MAX_NEIGHBOUR_CLUES - land.length),
-  );
-  return [...land.slice(0, MAX_NEIGHBOUR_CLUES), ...nearest].map((unit, index) => ({ unit, relation: index < land.length ? 'border' : 'sea' }));
+  return land.slice(0, MAX_NEIGHBOUR_CLUES).map((unit) => ({ unit, relation: 'border' }));
 };
 
 /** A land neighbour counts for an outline frame if it comes this close to the part shown (vertices are sampled, so not 0). */
@@ -137,25 +132,6 @@ const gapKm = (a: Point[], b: Point[]): number => {
   let best = Infinity;
   for (const p of a) for (const q of b) best = Math.min(best, haversineDistanceKm(p, q));
   return best;
-};
-
-/**
- * The places closest to `target`, coast to coast (not centre to centre: Japan's nearest are Russia and
- * the Koreas, not Guam). A coarse pass over every place, then a finer one over the closest few.
- */
-const nearestPlaces = (target: RegionGeometry, candidates: GeoUnitRecord[], limit: number): GeoUnitRecord[] => {
-  if (limit <= 0) return [];
-  const coarseTarget = sampleVertices(target, 60);
-  const shortlist = candidates
-    .map((u) => ({ u, km: gapKm(coarseTarget, sampleVertices(u.geometry, 60)) }))
-    .sort((a, b) => a.km - b.km)
-    .slice(0, limit + 8);
-  const fineTarget = sampleVertices(target, 400);
-  return shortlist
-    .map(({ u }) => ({ u, km: gapKm(fineTarget, sampleVertices(u.geometry, 400)) }))
-    .sort((a, b) => a.km - b.km || a.u.id.localeCompare(b.u.id))
-    .slice(0, limit)
-    .map((x) => x.u);
 };
 
 /** The clues showing after `wrongGuesses` wrong guesses. */

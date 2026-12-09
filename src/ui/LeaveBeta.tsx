@@ -9,7 +9,14 @@ import { BetaSheet } from './BetaSheet';
 
 export const LEAVE_FAILED = 'Couldn’t reach EarthQuiz. Nothing has been deleted; try again when you’re online.';
 
-export const LeaveBeta = ({ className = 'button secondary' }: { className?: string }) => {
+type Props = {
+  /** 'button' (the join prompt) or a link in a sentence (Achievements, WM, 9 Dec 2026). */
+  variant?: 'button' | 'link';
+  className?: string;
+};
+
+export const LeaveBeta = ({ variant = 'button', className = 'button secondary' }: Props) => {
+  const link = variant === 'link';
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -36,15 +43,15 @@ export const LeaveBeta = ({ className = 'button secondary' }: { className?: stri
     <>
       <button
         type="button"
-        className={className}
+        className={link ? 'text-button inline-link' : className}
         onClick={() => {
           setError('');
           setOpen(true);
         }}
       >
-        Leave the beta
+        {link ? 'leave the beta test' : 'Leave the beta'}
       </button>
-      <BetaSheet open={open} title="Leave the beta?" onClose={() => !busy && setOpen(false)} noClose role="alertdialog">
+      <BetaSheet open={open} title={link ? 'Leave the beta test?' : 'Leave the beta?'} onClose={() => !busy && setOpen(false)} noClose role="alertdialog">
         <p>
           This deletes everything: your scores, name, leagues and records of play on the server, and all your progress on this device. You’ll start
           again from the beginning. This can’t be undone.
