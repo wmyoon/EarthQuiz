@@ -1,0 +1,30 @@
+{
+  // The beta API: Pages Functions (functions/), the shared server code (server/), and its build
+  // script and tests. Checked by `npm run typecheck` next to the app's tsconfig.json.
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "forceConsistentCasingInFileNames": true,
+    "types": ["node", "vite/client"]
+  },
+  "include": [
+    "functions",
+    "server",
+    "scripts/answer-keys.ts",
+    "scripts/build-answer-keys.ts",
+    "scripts/tests/api*.ts",
+    "scripts/tests/d1-shim.ts",
+    "scripts/tests/answer-keys.test.ts"
+  ]
+}

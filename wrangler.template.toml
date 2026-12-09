@@ -1,0 +1,25 @@
+# Template for wrangler.toml, the Pages project's Functions configuration. scripts/write-wrangler-config.mjs
+# writes wrangler.toml from it at deploy time, filling in the repository variables D1_PRODUCTION_ID and
+# D1_STAGING_ID; when either is missing it writes nothing, and every /api route answers 503.
+# wrangler.toml itself is git-ignored: never commit it.
+#
+# Pages format (wrangler 4): top-level `name` and `pages_build_output_dir` are required; the only
+# environments are `production` (the top level) and `preview` (every other branch: staging and pr-N).
+# Bindings are not inherited, so the preview environment lists its own database.
+name = "geofusion"
+pages_build_output_dir = "./dist"
+compatibility_date = "2026-03-01"
+
+# Production (branch master): the `geofusion` database.
+[[d1_databases]]
+binding = "DB"
+database_name = "geofusion"
+database_id = "${D1_PRODUCTION_ID}"
+migrations_dir = "migrations"
+
+# Staging and every PR preview share `geofusion-staging`.
+[[env.preview.d1_databases]]
+binding = "DB"
+database_name = "geofusion-staging"
+database_id = "${D1_STAGING_ID}"
+migrations_dir = "migrations"

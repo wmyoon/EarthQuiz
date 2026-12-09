@@ -1,0 +1,624 @@
+// The beta API end to end in Node: real Request/Response objects through server/routes.ts, against
+// the migrations applied to node:sqlite (scripts/tests/d1-shim.ts). Run by scripts/run-tests.ts.
+import { execFileSync } from 'node:child_process';
+import { createHash, randomBytes } from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { BETA_TERMS_VERSION, RETENTION_DAYS, type DailyAnswer, type Scope } from '../../src/api/contract.ts';
+import { isMadeUpName, madeUpName } from '../../src/api/names.ts';
+import type { AnswerKeys } from '../../server/answerKeys.ts';
+import { scoreDaily } from '../../server/answerKeys.ts';
+import { checkPlayerName, standInName } from '../../server/names.ts';
+import { ipCounterId } from '../../server/rateLimit.ts';
+import { handleApi, normaliseCode } from '../../server/routes.ts';
+import type { Env } from '../../server/types.ts';
+import { buildAnswerKeys, REGISTRY_FILES } from '../answer-keys.ts';
+import { NodeD1 } from './d1-shim.ts';
+
+const check = (condition: boolean, message: string): void => {
+  if (!condition) throw new Error(message);
+};
+const equal = <T>(actual: T, expected: T, message: string): void => {
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error(`${message} (expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)})`);
+};
+
+const DAY = '2026-12-08';
+const NOON = Date.parse(`${DAY}T12:00:00Z`);
+const bytes = (scope: Scope) => fs.readFileSync(new URL(`../../public/data/${REGISTRY_FILES[scope]}`, import.meta.url));
+let keysCache: AnswerKeys | null = null;
+const keys = (): AnswerKeys => (keysCache ??= buildAnswerKeys({ world: bytes('world'), china: bytes('china') }, '2026-12-01', '2026-12-31', 'test'));
+
+type Reply = { status: number; body: Record<string, unknown>; headers: Headers };
+type CallOptions = { key?: string | null; body?: unknown; raw?: string; ip?: string; headers?: Record<string, string> };
+
+/** One API, one in-memory database, and a clock the test moves. */
+const harness = (withDb = true) => {
+  const db = NodeD1.migrated();
+  let now = NOON;
+  const env: Env = withDb ? { DB: db, IP_HASH_SECRET: 'test-secret' } : {};
+  let ipCount = 0;
+  const call = async (method: string, route: string, options: CallOptions = {}): Promise<Reply> => {
+    const headers: Record<string, string> = { 'CF-Connecting-IP': options.ip ?? `198.51.100.${(ipCount += 1) % 250}`, ...options.headers };
+    if (options.key) headers.Authorization = `Device ${options.key}`;
+    if (options.body !== undefined || options.raw !== undefined) headers['Content-Type'] = 'application/json';
+    const request = new Request(`https://geofusion.pages.dev/api/${route}`, {
+      method,
+      headers,
+      body: options.raw ?? (options.body !== undefined ? JSON.stringify(options.body) : undefined),
+    });
+    const response = await handleApi(request, env, { keys: keys(), now: () => now });
+    const text = await response.text();
+    return { status: response.status, body: text ? JSON.parse(text) : {}, headers: response.headers };
+  };
+  const newKey = () => randomBytes(32).toString('base64url');
+  const join = async (name = madeUpName(), nameKind: 'madeup' | 'own' = 'madeup') => {
+    const key = newKey();
+    const reply = await call('POST', 'beta/join', { key, body: { name, nameKind, termsVersion: BETA_TERMS_VERSION } });
+    check(reply.status === 200, `join: ${reply.status} ${JSON.stringify(reply.body)}`);
+    return { key, id: reply.body.playerId as string };
+  };
+  const count = (sql: string, ...values: Array<string | number>): number =>
+    Number((db.sqlite.prepare(sql).get(...values) as { n: number }).n);
+  return {
+    db,
+    env,
+    call,
+    join,
+    newKey,
+    count,
+    get now() {
+      return now;
+    },
+    set now(value: number) {
+      now = value;
+    },
+  };
+};
+
+/** The Daily's right answers (outline by name, pin on the centroid, figures exact), 20 s each. */
+const rightAnswers = (scope: Scope, day = DAY, seconds = 20): DailyAnswer[] => {
+  const k = keys().scopes[scope];
+  const units = new Map((JSON.parse(k.units) as Array<[string, string, string, string | null, string[], string, string[], [number, number], number, number]>).map((u) => [u[0], u]));
+  return k.days[day].map(([dimension, id]) => {
+    const u = units.get(id)!;
+    const input: DailyAnswer['input'] =
+      dimension === 'outline' ? { text: u[2] }
+      : dimension === 'capital' ? { text: u[5] }
+      : dimension === 'population' ? { number: u[8] }
+      : dimension === 'area' ? { number: u[9] }
+      : dimension === 'location' ? { point: u[7] }
+      : { pickedId: id };
+    return { dimension, input, hintUsed: false, seconds };
+  });
+};
+
+/** Right answers with `misses` of them made wrong (for a lower score). */
+const answersScoring = (scope: Scope, misses: number, day = DAY): DailyAnswer[] =>
+  rightAnswers(scope, day).map((a, i) => {
+    if (i >= misses) return a;
+    if (a.input.text !== undefined) return { ...a, input: { text: 'Atlantis' } };
+    if (a.input.number !== undefined) return { ...a, input: { number: a.input.number * 10 } };
+    if (a.input.point) return { ...a, input: { point: [a.input.point[0] + 60 > 180 ? a.input.point[0] - 60 : a.input.point[0] + 60, 0] as [number, number] } };
+    const k = keys().scopes[scope].days[day][i];
+    return { ...a, input: { pickedId: k[2]!.find((o) => o !== k[1])! } };
+  });
+
+const dataVersion = (scope: Scope) => keys().scopes[scope].dataVersion;
+
+type H = ReturnType<typeof harness>;
+/** Start, wait `seconds`, post. */
+const play = async (h: H, key: string, scope: Scope, answers: DailyAnswer[], seconds = 60, day = DAY): Promise<Reply> => {
+  const started = await h.call('POST', `daily/${scope}/${day}/start`, { key });
+  check(started.status === 200, `start ${started.status} ${JSON.stringify(started.body)}`);
+  h.now += seconds * 1000;
+  return h.call('POST', `daily/${scope}/${day}`, { key, body: { startId: started.body.startId, dataVersion: dataVersion(scope), answers } });
+};
+
+export const apiTests = [
+  {
+    name: 'Beta API: without a database every route answers 503 "The beta isn\'t open yet."',
+    run: async () => {
+      const h = harness(false);
+      for (const [method, route] of [['POST', 'beta/join'], ['GET', 'beta/me'], ['GET', `board/daily/world/${DAY}`], ['DELETE', 'player'], ['GET', 'nothing/here']]) {
+        const reply = await h.call(method, route, { key: h.newKey(), body: method === 'POST' ? {} : undefined });
+        equal([reply.status, reply.body.error, reply.body.message], [503, 'server_error', "The beta isn't open yet."], `${method} ${route}`);
+      }
+    },
+  },
+  {
+    name: 'Beta API: join stores only the key hash, returns a public id; me, retries and bad requests',
+    run: async () => {
+      const h = harness();
+      equal((await h.call('POST', 'beta/join', { body: { name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: 1 } })).body.error, 'unauthorised', 'no key');
+      equal((await h.call('POST', 'beta/join', { key: 'short', body: {} })).body.error, 'unauthorised', 'bad key');
+      const key = h.newKey();
+      const bad = async (body: unknown, error: string, what: string) => equal((await h.call('POST', 'beta/join', { key, body })).body.error, error, what);
+      await bad({ name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: 0 }, 'terms_outdated', 'old terms');
+      await bad({ name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: 99 }, 'bad_request', 'future terms');
+      await bad({ name: 'Amber Unicorn 27', nameKind: 'madeup', termsVersion: 1 }, 'name_rejected', 'not a made-up name');
+      await bad({ name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: 1, email: 'x' }, 'bad_request', 'unknown field');
+      equal((await h.call('POST', 'beta/join', { key, raw: '{"name":' })).body.error, 'bad_request', 'broken JSON');
+      equal((await h.call('POST', 'beta/join', { key, raw: JSON.stringify({ name: 'x'.repeat(5000) }) })).body.message, 'The request is too large.', '4 KB cap');
+      const joined = await h.call('POST', 'beta/join', { key, body: { name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: 1 } });
+      equal(joined.status, 200, 'joined');
+      check(/^[0-9a-f]{16}$/.test(joined.body.playerId as string), 'public id: 16 hex characters');
+      equal(joined.body, { playerId: joined.body.playerId, name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: 1 }, 'Me');
+      equal(joined.headers.get('Cache-Control'), 'private, no-store', 'keyed answers are never cached');
+      const stored = h.db.sqlite.prepare('SELECT * FROM players').all() as Array<Record<string, unknown>>;
+      equal(stored.length, 1, 'one player');
+      equal(stored[0].key_hash, createHash('sha256').update(key).digest('hex'), 'SHA-256 of the key');
+      check(!JSON.stringify(stored).includes(key), 'the key itself is never stored');
+      equal((await h.call('POST', 'beta/join', { key, body: { name: 'Bold Fox 11', nameKind: 'madeup', termsVersion: 1 } })).body.playerId, joined.body.playerId, 'joining again: same player');
+      equal((await h.call('GET', 'beta/me', { key })).body.name, 'Amber Heron 27', 'me');
+      equal((await h.call('GET', 'beta/me', { key: h.newKey() })).body.error, 'not_joined', 'unknown key: not joined');
+      equal((await h.call('GET', 'beta/me', { key: h.newKey() })).status, 401, '401');
+    },
+  },
+  {
+    name: 'Beta API: custom names: 2–20 characters, Latin/CJK/digits/- \' ., NFKC, blocklist',
+    run: async () => {
+      const ok = (raw: string, name = raw) => equal(checkPlayerName(raw, 'own'), { name, kind: 'own' }, raw);
+      const no = (raw: string) => {
+        let rejected = false;
+        try {
+          checkPlayerName(raw, 'own');
+        } catch {
+          rejected = true;
+        }
+        check(rejected, `${raw} should be rejected`);
+      };
+      ok("Zoë O'Neill");
+      ok('李小龙');
+      ok('Jean-Luc 2');
+      ok('Dr. Who');
+      ok('ＡＢＣ  Mapper', 'ABC Mapper');
+      ok('  José  ', 'José');
+      ok('Essex Hancock');
+      ok('Dickens');
+      ok('さくら');
+      ok('김민준');
+      no('a');
+      no('x'.repeat(21));
+      no('emoji 😀');
+      no('<script>');
+      no('12345');
+      no('f u c k');
+      no('Sh1tty');
+      no('傻逼');
+      no('你妈的');
+      no('admin');
+      no('Geofusion');
+      no('EarthQuiz');
+      no('big cock');
+      no('Zalgo ź́');
+      equal(checkPlayerName('Amber Heron 27', 'own'), { name: 'Amber Heron 27', kind: 'madeup' }, 'an own name that is a made-up name');
+      check(isMadeUpName(standInName('0123456789abcdef')), 'stand-in names are made-up names');
+      equal(standInName('0123456789abcdef'), standInName('0123456789abcdef'), 'stand-in is fixed per player');
+    },
+  },
+  {
+    name: 'Beta API: accept a newer text; outdated terms block posting; one rename a day',
+    run: async () => {
+      const h = harness();
+      const p = await h.join();
+      h.db.exec('UPDATE players SET terms_version = 0');
+      equal((await h.call('POST', 'events', { key: p.key, body: { events: [] } })).body.error, 'terms_outdated', 'outdated');
+      equal((await h.call('POST', `daily/world/${DAY}/start`, { key: p.key })).status, 403, 'start blocked');
+      equal((await h.call('GET', 'beta/me', { key: p.key })).body.termsVersion, 0, 'me still works');
+      equal((await h.call('POST', 'beta/accept', { key: p.key, body: { termsVersion: 2 } })).body.error, 'bad_request', 'unknown version');
+      equal((await h.call('POST', 'beta/accept', { key: p.key, body: { termsVersion: 1 } })).body.termsVersion, 1, 'accepted');
+      equal((await h.call('POST', 'events', { key: p.key, body: { events: [] } })).body.stored, 0, 'unblocked');
+
+      const renamed = await h.call('PATCH', 'player', { key: p.key, body: { name: 'Zoë', nameKind: 'own' } });
+      equal([renamed.status, renamed.body.name, renamed.body.nameKind], [200, 'Zoë', 'own'], 'renamed');
+      equal((await h.call('PATCH', 'player', { key: p.key, body: { name: 'Zoë', nameKind: 'own' } })).status, 200, 'same name: no change');
+      const again = await h.call('PATCH', 'player', { key: p.key, body: { name: 'Zed', nameKind: 'own' } });
+      equal([again.status, again.body.error], [429, 'rate_limited'], 'second rename today');
+      equal((await h.call('PATCH', 'player', { key: p.key, body: { name: 'f.u.c.k', nameKind: 'own' } })).body.error, 'name_rejected', 'blocked');
+      h.now += 86_400_000;
+      equal((await h.call('PATCH', 'player', { key: p.key, body: { name: 'Zed', nameKind: 'own' } })).body.name, 'Zed', 'next day');
+    },
+  },
+  {
+    name: 'Beta API: records of play: up to 20 validated events stored per request',
+    run: async () => {
+      const h = harness();
+      const p = await h.join();
+      const round = { kind: 'round', at: new Date(h.now - 60_000).toISOString(), mode: 'classic', scope: 'world', score: 18000, max: 25000, questions: 5, seconds: 95.5, device: 'phone', appVersion: '0.1.0+abc' };
+      const error = { kind: 'error', at: new Date(h.now).toISOString(), message: 'TypeError: x is undefined', screen: '#/learn', device: 'desktop', appVersion: '0.1.0' };
+      equal((await h.call('POST', 'events', { key: p.key, body: { events: [round, error] } })).body, { stored: 2 }, 'stored');
+      const rows = h.db.sqlite.prepare('SELECT kind, app_version, data FROM events ORDER BY id').all() as Array<{ kind: string; app_version: string; data: string }>;
+      equal(rows.map((r) => r.kind), ['round', 'error'], 'kinds');
+      equal(JSON.parse(rows[0].data), { mode: 'classic', scope: 'world', score: 18000, max: 25000, questions: 5, seconds: 95.5, device: 'phone' }, 'round data');
+      const rejects: Array<[unknown, string]> = [
+        [{ events: Array(21).fill(round) }, '21 events'],
+        [{ events: [{ ...error, message: 'x'.repeat(301) }] }, 'message over 300'],
+        [{ events: [{ ...round, ip: '1.2.3.4' }] }, 'unknown field'],
+        [{ events: [{ ...round, device: 'watch' }] }, 'device'],
+        [{ events: [{ ...round, at: 'yesterday' }] }, 'time'],
+        [{ events: [{ ...round, at: '2020-01-01T00:00:00Z' }] }, 'older than a year'],
+        [{ events: [{ ...round, kind: 'click' }] }, 'kind'],
+        [{ events: [{ ...round, score: -1 }] }, 'score'],
+      ];
+      for (const [body, what] of rejects) equal((await h.call('POST', 'events', { key: p.key, body })).status, 400, what);
+      equal(h.count('SELECT COUNT(*) AS n FROM events'), 2, 'nothing else stored');
+    },
+  },
+  {
+    name: 'Beta API: Daily start token and post: re-scored, timed, ranked; a second post returns the first',
+    run: async () => {
+      const h = harness();
+      const p = await h.join();
+      const first = await h.call('POST', `daily/world/${DAY}/start`, { key: p.key });
+      h.now += 30_000;
+      const again = await h.call('POST', `daily/world/${DAY}/start`, { key: p.key });
+      equal(again.body, first.body, 'a second start returns the first');
+      equal(first.body.startedAt, new Date(NOON).toISOString(), 'server time');
+      h.now += 60_000;
+      const answers = rightAnswers('world');
+      const posted = await h.call('POST', `daily/world/${DAY}`, { key: p.key, body: { startId: first.body.startId, dataVersion: dataVersion('world'), answers } });
+      const expected = scoreDaily(keys().scopes.world, DAY, answers);
+      equal(posted.status, 200, `posted ${JSON.stringify(posted.body)}`);
+      equal(posted.body, { score: expected.score, max: 25000, perQuestion: expected.perQuestion, untimed: false, rank: 1, of: 1, beatPercent: null }, 'result');
+      check(expected.score > 20000, `right answers score high (${expected.score})`);
+      const second = await h.call('POST', `daily/world/${DAY}`, { key: p.key, body: { startId: first.body.startId, dataVersion: dataVersion('world'), answers: answersScoring('world', 5) } });
+      equal([second.status, second.body.error], [409, 'already_posted'], 'second post');
+      equal((second.body.result as Record<string, unknown>).score, expected.score, 'the first result stands');
+      const row = h.db.sqlite.prepare('SELECT * FROM daily_scores').get() as Record<string, unknown>;
+      equal([row.untimed, row.seconds, row.streak, row.data_version], [0, 90, 1, dataVersion('world')], 'stored row');
+      equal(JSON.parse(row.answers as string), answers, 'answers stored as sent');
+    },
+  },
+  {
+    name: 'Beta API: Daily too fast is rejected; slow, no start or a 90 s question is untimed and off the public board',
+    run: async () => {
+      const h = harness();
+      const fast = await h.join();
+      const tooFast = await play(h, fast.key, 'world', rightAnswers('world', DAY, 1), 5);
+      equal([tooFast.status, tooFast.body.error], [400, 'bad_request'], 'under 10 s (server clock)');
+      check(String(tooFast.body.message).includes('too quick'), 'message');
+      const noStartFast = await h.call('POST', `daily/china/${DAY}`, { key: fast.key, body: { startId: null, dataVersion: dataVersion('china'), answers: rightAnswers('china', DAY, 1) } });
+      equal(noStartFast.status, 400, 'under 10 s (device times), no start');
+      equal(h.count('SELECT COUNT(*) AS n FROM daily_scores'), 0, 'nothing stored');
+
+      const timed = await h.join();
+      equal((await play(h, timed.key, 'world', answersScoring('world', 4), 120)).body.untimed, false, 'timed');
+      const slow = await h.join();
+      const slowPost = await play(h, slow.key, 'world', rightAnswers('world'), 601);
+      equal([slowPost.body.untimed, slowPost.body.rank, slowPost.body.beatPercent, slowPost.body.of], [true, null, null, 1], 'over 10 minutes: untimed');
+      const longQuestion = await h.join();
+      const answers = rightAnswers('world');
+      answers[2] = { ...answers[2], seconds: 91 };
+      equal((await play(h, longQuestion.key, 'world', answers, 200)).body.untimed, true, 'a question over 90 s: untimed');
+      const noStart = await h.join();
+      equal(
+        (await h.call('POST', `daily/world/${DAY}`, { key: noStart.key, body: { startId: null, dataVersion: dataVersion('world'), answers: rightAnswers('world') } })).body.untimed,
+        true,
+        'no start id: untimed',
+      );
+      const wrongStart = await h.join();
+      equal(
+        (await h.call('POST', `daily/world/${DAY}`, { key: wrongStart.key, body: { startId: 'abc', dataVersion: dataVersion('world'), answers: rightAnswers('world') } })).body.untimed,
+        true,
+        'unknown start id: untimed',
+      );
+      const board = await h.call('GET', `board/daily/world/${DAY}`, { key: slow.key });
+      equal([board.body.count, (board.body.rows as unknown[]).length], [1, 1], 'public board: the timed post only');
+      equal((board.body.me as Record<string, unknown>).untimed, true, 'own untimed row, flagged');
+      equal((board.body.me as Record<string, unknown>).rank, 1, 'its rank among timed scores');
+    },
+  },
+  {
+    name: 'Beta API: Daily day, data version and answers are checked (wrong day, 1 hour grace, stale data, bad answers)',
+    run: async () => {
+      const h = harness();
+      const p = await h.join();
+      const post = (day: string, body: Record<string, unknown>) => h.call('POST', `daily/world/${day}`, { key: p.key, body: { startId: null, dataVersion: dataVersion('world'), answers: rightAnswers('world', day), ...body } });
+      equal((await post('2026-12-07', {})).body.error, 'wrong_day', 'yesterday');
+      equal((await post('2026-12-09', {})).body.error, 'wrong_day', 'tomorrow');
+      equal((await h.call('POST', 'daily/world/2026-13-01', { key: p.key, body: {} })).body.error, 'bad_request', 'not a date');
+      equal((await h.call('POST', `daily/mars/${DAY}`, { key: p.key, body: {} })).body.error, 'not_found', 'unknown scope');
+      equal((await post(DAY, { dataVersion: '0000000000000000' })).body.error, 'stale_data', 'stale data');
+      equal((await post(DAY, { answers: rightAnswers('world').slice(0, 4) })).body.error, 'bad_request', 'four answers');
+      equal((await post(DAY, { answers: rightAnswers('world').reverse() })).body.error, 'bad_request', 'wrong order');
+      const missing = rightAnswers('world').map((a) => (a.dimension === 'capital' ? { ...a, input: { text: '  ' } } : a));
+      equal((await post(DAY, { answers: missing })).body.error, 'bad_request', 'empty answer');
+      const extra = rightAnswers('world').map((a, i) => (i === 0 ? { ...a, score: 5000 } : a));
+      equal((await post(DAY, { answers: extra })).body.error, 'bad_request', 'a client score is not accepted');
+      const china = rightAnswers('china').map((a) => (a.dimension === 'chineseName' ? { ...a, input: { pickedId: 'CN-XX' } } : a));
+      if (keys().scopes.china.days[DAY].some(([d]) => d === 'chineseName')) {
+        equal((await h.call('POST', `daily/china/${DAY}`, { key: p.key, body: { startId: null, dataVersion: dataVersion('china'), answers: china } })).body.error, 'bad_request', 'a pick outside the options');
+      }
+      equal(h.count('SELECT COUNT(*) AS n FROM daily_scores'), 0, 'nothing stored');
+      // Grace: at 00:30 UTC yesterday's Daily can still be posted; at 01:30 it can't.
+      h.now = Date.parse('2026-12-09T00:30:00Z');
+      equal((await post(DAY, {})).status, 200, 'grace hour');
+      const q = await h.join();
+      h.now = Date.parse('2026-12-09T01:30:00Z');
+      equal((await h.call('POST', `daily/world/${DAY}`, { key: q.key, body: { startId: null, dataVersion: dataVersion('world'), answers: rightAnswers('world') } })).body.error, 'wrong_day', 'after the grace hour');
+    },
+  },
+  {
+    name: 'Beta API: daily boards: top rows, ties, count, "you beat N%", own row, 30 s cache only without a key',
+    run: async () => {
+      const h = harness();
+      const players = [];
+      for (const misses of [0, 1, 1, 3, 5]) {
+        const p = await h.join();
+        const reply = await play(h, p.key, 'world', answersScoring('world', misses));
+        players.push({ ...p, score: reply.body.score as number, reply });
+      }
+      const scores = players.map((p) => p.score);
+      check(scores[0] > scores[1] && scores[1] === scores[2] && scores[2] > scores[3] && scores[3] >= scores[4], `scores ${scores}`);
+      const last = players[4].reply.body;
+      equal([last.of, last.rank], [5, 5], 'last poster sees 5 players');
+      equal(players[3].reply.body.beatPercent, 0, 'the 4th poster beat nobody yet');
+      const top = await h.call('GET', `board/daily/world/${DAY}`);
+      equal(top.headers.get('Cache-Control'), 'public, max-age=30', 'public board cached 30 s');
+      equal(top.body.count, 5, 'count');
+      equal((top.body.rows as Array<{ rank: number }>).map((r) => r.rank), [1, 2, 2, 4, 5], 'ties share a rank');
+      equal(top.body.me, null, 'no key, no me');
+      const mine = await h.call('GET', `board/daily/world/${DAY}`, { key: players[3].key });
+      equal(mine.headers.get('Cache-Control'), 'private, no-store', 'keyed: not cached');
+      equal((mine.body.me as { rank: number; playerId: string }).playerId, players[3].id, 'me');
+      // "You beat N%": others with a lower score / other timed players.
+      const china = await h.join();
+      const chinaPost = await play(h, china.key, 'china', rightAnswers('china'));
+      equal([chinaPost.body.rank, chinaPost.body.of, chinaPost.body.beatPercent], [1, 1, null], 'separate board per scope');
+      const late = await h.join();
+      const latePost = await play(h, late.key, 'world', answersScoring('world', 1));
+      equal([latePost.body.rank, latePost.body.of, latePost.body.beatPercent], [2, 6, 40], 'beat 2 of the 5 others');
+      equal((await h.call('GET', 'board/daily/world/2026-12-01')).body, { rows: [], me: null, count: 0 }, 'an empty day');
+    },
+  },
+  {
+    name: 'Beta API: weekly boards: points from timed Dailies (both scopes), streaks counted on the server',
+    run: async () => {
+      const h = harness();
+      const a = await h.join();
+      const b = await h.join();
+      let pointsA = 0;
+      const start = Date.parse('2026-12-07T10:00:00Z'); // Monday
+      for (let d = 0; d < 3; d += 1) {
+        const day = new Date(start + d * 86_400_000).toISOString().slice(0, 10);
+        h.now = start + d * 86_400_000;
+        pointsA += (await play(h, a.key, 'world', answersScoring('world', 1, day), 60, day)).body.score as number;
+        pointsA += (await play(h, a.key, 'china', answersScoring('china', 2, day), 60, day)).body.score as number;
+        if (d !== 1) await play(h, b.key, 'world', rightAnswers('world', day), 60, day);
+      }
+      // An untimed post counts for the streak, not for points.
+      h.now = Date.parse('2026-12-10T10:00:00Z');
+      await h.call('POST', 'daily/world/2026-12-10', { key: a.key, body: { startId: null, dataVersion: dataVersion('world'), answers: rightAnswers('world', '2026-12-10') } });
+      const points = await h.call('GET', 'board/week/points', { key: a.key });
+      const rowA = (points.body.rows as Array<{ playerId: string; score: number }>).find((r) => r.playerId === a.id)!;
+      equal(rowA.score, pointsA, 'points: the week\'s timed scores, both scopes');
+      equal(points.body.count, 2, 'two players');
+      const streak = await h.call('GET', 'board/week/streak', { key: a.key });
+      equal((streak.body.me as { score: number }).score, 4, 'A: 4 days in a row');
+      equal((streak.body.rows as Array<{ playerId: string; score: number }>).map((r) => [r.playerId, r.score]), [[a.id, 4], [b.id, 1]], 'B broke the streak on Tuesday');
+      h.now = Date.parse('2026-12-12T10:00:00Z');
+      equal((await h.call('GET', 'board/week/streak')).body.count, 0, 'no post yesterday or today: no live streak');
+      equal((await h.call('GET', 'board/week/points?week=2026-11-30')).body.count, 0, 'last week');
+      equal((await h.call('GET', 'board/week/points?week=2026-12-08')).body.error, 'bad_request', 'week must be a Monday');
+      equal((await h.call('GET', 'board/week/xp')).body.error, 'bad_request', 'unknown board');
+    },
+  },
+  {
+    name: 'Beta API: leagues: create, join by code, boards with untimed flagged, full at 50, at most 10, leave',
+    run: async () => {
+      const h = harness();
+      const owner = await h.join();
+      const created = await h.call('POST', 'league', { key: owner.key, body: { name: 'Map Club' } });
+      equal(created.status, 200, `create ${JSON.stringify(created.body)}`);
+      const code = created.body.code as string;
+      check(/^[0-9A-HJKMNP-TV-Z]{6}$/.test(code), `Crockford code ${code}`);
+      equal([created.body.name, created.body.members], ['Map Club', 1], 'league');
+      const friend = await h.join();
+      const typed = `${code.slice(0, 3).toLowerCase()}-${code.slice(3)}`.replace(/0/g, 'o').replace(/1/g, 'l');
+      equal(normaliseCode(typed), code, 'codes as typed');
+      const joined = await h.call('POST', 'league/join', { key: friend.key, body: { code: typed } });
+      equal(joined.body.members, 2, 'joined');
+      equal((await h.call('POST', 'league/join', { key: friend.key, body: { code } })).body.members, 2, 'joining twice changes nothing');
+      await play(h, owner.key, 'world', rightAnswers('world'));
+      await h.call('POST', `daily/world/${DAY}`, { key: friend.key, body: { startId: null, dataVersion: dataVersion('world'), answers: answersScoring('world', 2) } });
+      const outsider = await h.join();
+      await play(h, outsider.key, 'world', rightAnswers('world'));
+      const league = await h.call('GET', `league/${code}`, { key: friend.key });
+      const world = (league.body.daily as Record<string, { rows: Array<{ playerId: string; untimed?: boolean }>; count: number }>).world;
+      equal(world.rows.map((r) => [r.playerId, Boolean(r.untimed)]), [[owner.id, false], [friend.id, true]], 'members only, untimed flagged');
+      equal(world.count, 2, 'count');
+      equal(Object.keys(league.body.week as object), ['points', 'streak'], 'week boards');
+      equal((await h.call('GET', `league/${code}`, { key: outsider.key })).body.error, 'not_found', 'members only');
+      equal((await h.call('GET', 'league/ZZZZZZ', { key: owner.key })).body.error, 'not_found', 'unknown code');
+      equal((await h.call('POST', 'league/join', { key: owner.key, body: { code: 'nope' } })).body.error, 'not_found', 'bad code');
+      equal((await h.call('GET', 'leagues/me', { key: friend.key })).body, { leagues: [{ code, name: 'Map Club', members: 2 }] }, 'my leagues');
+      equal((await h.call('POST', 'league', { key: owner.key, body: { name: 'f u c k' } })).body.error, 'name_rejected', 'league names are checked');
+
+      // Full at 50.
+      const leagueId = (h.db.sqlite.prepare('SELECT id FROM leagues WHERE code = ?').get(code) as { id: number }).id;
+      for (let i = 0; i < 48; i += 1) h.db.sqlite.prepare("INSERT INTO league_members VALUES (?, ?, '2026-12-08')").run(leagueId, `f${String(i).padStart(15, '0')}`);
+      const full = await h.call('POST', 'league/join', { key: outsider.key, body: { code } });
+      equal([full.status, full.body.error], [409, 'league_full'], 'full');
+      // At most 10 leagues per player (5 creations a day, so over two days).
+      const busy = await h.join();
+      for (let i = 0; i < 10; i += 1) {
+        if (i === 5) h.now += 86_400_000;
+        equal((await h.call('POST', 'league', { key: busy.key, body: { name: `League ${i}` } })).status, 200, `league ${i}`);
+      }
+      h.now += 86_400_000;
+      equal((await h.call('POST', 'league', { key: busy.key, body: { name: 'One more' } })).body.error, 'too_many_leagues', 'eleventh');
+      // Leaving; the last member leaving deletes the league.
+      equal((await h.call('DELETE', `league/${code}/me`, { key: friend.key })).body, { left: true }, 'left');
+      equal((await h.call('GET', 'leagues/me', { key: friend.key })).body, { leagues: [] }, 'no leagues');
+      const lonely = (await h.call('POST', 'league', { key: friend.key, body: { name: 'Solo' } })).body.code as string;
+      await h.call('DELETE', `league/${lonely}/me`, { key: friend.key });
+      equal(h.count('SELECT COUNT(*) AS n FROM leagues WHERE code = ?', lonely), 0, 'empty league deleted');
+    },
+  },
+  {
+    name: 'Beta API: a reported own name shows as a made-up stand-in until reviewed',
+    run: async () => {
+      const h = harness();
+      const named = await h.join('Captain Maps', 'own');
+      const madeUp = await h.join('Quiet Otter 42');
+      const reporter = await h.join();
+      await play(h, named.key, 'world', rightAnswers('world'));
+      await play(h, madeUp.key, 'world', answersScoring('world', 1));
+      const names = async () => ((await h.call('GET', `board/daily/world/${DAY}`)).body.rows as Array<{ name: string }>).map((r) => r.name);
+      equal(await names(), ['Captain Maps', 'Quiet Otter 42'], 'before');
+      equal((await h.call('POST', 'report-name', { key: reporter.key, body: { playerId: named.id } })).body, { reported: true }, 'reported');
+      equal((await h.call('POST', 'report-name', { key: reporter.key, body: { playerId: named.id } })).status, 200, 'reporting twice is fine');
+      equal((await h.call('POST', 'report-name', { key: reporter.key, body: { playerId: madeUp.id } })).status, 200, 'made-up names can be reported');
+      equal((await h.call('POST', 'report-name', { key: reporter.key, body: { playerId: 'ffffffffffffffff' } })).body.error, 'not_found', 'unknown player');
+      equal(await names(), [standInName(named.id), 'Quiet Otter 42'], 'after: stand-in for the own name only');
+      equal(h.count('SELECT COUNT(*) AS n FROM name_reports'), 2, 'reports kept for review');
+      equal((await h.call('GET', 'beta/me', { key: named.key })).body.name, 'Captain Maps', 'the player still sees their own name');
+      h.db.exec('UPDATE players SET reported = 0'); // WM reviewed it
+      equal((await names())[0], 'Captain Maps', 'after review');
+    },
+  },
+  {
+    name: 'Beta API: leaving the beta deletes every row for the player in one go',
+    run: async () => {
+      const h = harness();
+      const p = await h.join('Leaving Soon', 'own');
+      const other = await h.join();
+      await h.call('POST', 'events', { key: p.key, body: { events: [{ kind: 'error', at: new Date(h.now).toISOString(), message: 'x', screen: '#/', device: 'phone', appVersion: '1' }] } });
+      await play(h, p.key, 'world', rightAnswers('world'));
+      await h.call('POST', `daily/china/${DAY}/start`, { key: p.key });
+      const shared = (await h.call('POST', 'league', { key: p.key, body: { name: 'Shared' } })).body.code as string;
+      await h.call('POST', 'league/join', { key: other.key, body: { code: shared } });
+      const own = (await h.call('POST', 'league', { key: p.key, body: { name: 'Mine' } })).body.code as string;
+      await h.call('POST', 'report-name', { key: p.key, body: { playerId: other.id } });
+      await h.call('POST', 'report-name', { key: other.key, body: { playerId: p.id } });
+      await play(h, other.key, 'world', rightAnswers('world'));
+      const left = await h.call('DELETE', 'player', { key: p.key });
+      equal([left.status, left.body], [200, { deleted: true }], 'deleted');
+      for (const [table, column] of [['players', 'id'], ['events', 'player_id'], ['daily_starts', 'player_id'], ['daily_scores', 'player_id'], ['league_members', 'player_id'], ['name_reports', 'player_id'], ['name_reports', 'reporter_id'], ['leagues', 'owner_id']]) {
+        equal(h.count(`SELECT COUNT(*) AS n FROM ${table} WHERE ${column} = ?`, p.id), 0, `${table}.${column}`);
+      }
+      const keyHash = createHash('sha256').update(p.key).digest('hex');
+      equal(h.count('SELECT COUNT(*) AS n FROM rate_counters WHERE key LIKE ?', `%${keyHash}%`), 0, 'rate counters for the key');
+      equal(h.count('SELECT COUNT(*) AS n FROM leagues WHERE code = ?', own), 0, 'a league with no one left is deleted');
+      equal(h.count('SELECT COUNT(*) AS n FROM leagues WHERE code = ?', shared), 1, "a league with others stays (without an owner)");
+      equal(h.count('SELECT COUNT(*) AS n FROM daily_scores'), 1, "the other player's score stays");
+      equal((await h.call('GET', 'beta/me', { key: p.key })).body.error, 'not_joined', 'the key is unknown now');
+      equal((await h.call('DELETE', 'player', { key: p.key })).body.error, 'not_joined', 'leaving twice');
+    },
+  },
+  {
+    name: 'Beta API: rate limits per key and per hashed IP (the address is never stored)',
+    run: async () => {
+      const h = harness();
+      const p = await h.join();
+      const statuses: number[] = [];
+      for (let i = 0; i < 11; i += 1) statuses.push((await h.call('POST', 'daily/world/2026-12-01', { key: p.key, body: {} })).status);
+      equal(statuses, [...Array(10).fill(409), 429], '10 posts a minute, then rate_limited (before any other check)');
+      h.now += 60_000;
+      equal((await h.call('POST', 'daily/world/2026-12-01', { key: p.key, body: {} })).status, 409, 'next minute');
+      const ip = '203.0.113.77';
+      const joins: number[] = [];
+      for (let i = 0; i < 21; i += 1) {
+        joins.push((await h.call('POST', 'beta/join', { key: h.newKey(), ip, body: { name: 'Bold Fox 11', nameKind: 'madeup', termsVersion: 1 } })).status);
+      }
+      equal(joins.slice(-2), [200, 429], '20 joins an hour from one address');
+      equal((await h.call('POST', 'beta/join', { key: h.newKey(), ip: '203.0.113.78', body: { name: 'Bold Fox 11', nameKind: 'madeup', termsVersion: 1 } })).status, 200, 'another address');
+      const counters = JSON.stringify(h.db.sqlite.prepare('SELECT * FROM rate_counters').all());
+      check(!counters.includes('203.0.113') && !counters.includes('198.51.100'), 'no IP address in the counters');
+      const id = await ipCounterId(h.env, ip, '2026-12-08');
+      check(counters.includes(id), 'counter key is the HMAC');
+      check(id !== (await ipCounterId(h.env, ip, '2026-12-09')), 'a new key each day');
+      check(id !== (await ipCounterId({ IP_HASH_SECRET: 'other' }, ip, '2026-12-08')), 'depends on the secret');
+      // Five league creations a day.
+      const creator = await h.join();
+      const created: number[] = [];
+      for (let i = 0; i < 6; i += 1) created.push((await h.call('POST', 'league', { key: creator.key, body: { name: `L ${i}x` } })).status);
+      equal(created, [200, 200, 200, 200, 200, 429], '5 leagues a day');
+    },
+  },
+  {
+    name: 'Beta API: routing, methods, health and public/_routes.json',
+    run: async () => {
+      const h = harness();
+      equal((await h.call('GET', 'nope')).status, 404, 'unknown route');
+      equal((await h.call('GET', 'league/%E0%A4%A')).status, 404, 'broken URL encoding');
+      equal((await h.call('PUT', 'player', { key: h.newKey() })).status, 405, 'wrong method');
+      equal((await h.call('GET', 'health')).body, { ok: true, dailyKeys: { from: '2026-12-01', to: '2026-12-31' } }, 'health');
+      equal((await h.call('GET', 'beta/me', { headers: { Authorization: 'Bearer x' } })).body.error, 'unauthorised', 'other schemes');
+      const routes = JSON.parse(fs.readFileSync(new URL('../../public/_routes.json', import.meta.url), 'utf8'));
+      equal(routes, { version: 1, include: ['/api/*'], exclude: [] }, 'Functions run for /api/* only');
+    },
+  },
+  {
+    name: 'Beta API: the retention clean-up deletes rows older than 12 months and idle players',
+    run: async () => {
+      const db = NodeD1.migrated().sqlite;
+      const sql = fs.readFileSync(new URL('../retention.sql', import.meta.url), 'utf8');
+      const intervals = [...sql.matchAll(/'-(\d+) days'/g)].map((m) => Number(m[1]));
+      check(intervals.filter((d) => d > 2).every((d) => d === RETENTION_DAYS), `every long interval is RETENTION_DAYS (${intervals})`);
+      const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
+      const insertPlayer = db.prepare("INSERT INTO players VALUES (?, ?, 'N', 'own', 1, 'x', 'x', NULL, 0, ?)");
+      insertPlayer.run('idle', 'h1', daysAgo(400).slice(0, 10));
+      insertPlayer.run('active', 'h2', daysAgo(1).slice(0, 10));
+      const insertEvent = db.prepare("INSERT INTO events (player_id, at, received_at, kind, app_version, data) VALUES (?, ?, ?, 'round', '1', '{}')");
+      insertEvent.run('active', daysAgo(370), daysAgo(370));
+      insertEvent.run('active', daysAgo(10), daysAgo(10));
+      insertEvent.run('idle', daysAgo(10), daysAgo(10));
+      const insertScore = db.prepare("INSERT INTO daily_scores VALUES (?, 'world', ?, 1, 25000, '[]', '[]', 'v', 60, 'x', 0, 1)");
+      insertScore.run('active', daysAgo(366).slice(0, 10));
+      insertScore.run('active', daysAgo(3).slice(0, 10));
+      db.prepare("INSERT INTO daily_starts VALUES ('active', 'world', ?, 's1', 0)").run(daysAgo(5).slice(0, 10));
+      db.prepare("INSERT INTO daily_starts VALUES ('active', 'china', ?, 's2', 0)").run(daysAgo(0).slice(0, 10));
+      db.prepare("INSERT INTO rate_counters VALUES ('a', ?, 1)").run(daysAgo(3).slice(0, 13));
+      db.prepare("INSERT INTO rate_counters VALUES ('b', ?, 1)").run(daysAgo(0).slice(0, 13));
+      db.prepare("INSERT INTO leagues (code, name, owner_id, created_at) VALUES ('AAAAAA', 'L', 'idle', 'x')").run();
+      db.prepare("INSERT INTO league_members VALUES (1, 'idle', 'x')").run();
+      db.exec(sql);
+      db.exec(sql); // idempotent
+      const n = (q: string) => Number((db.prepare(q).get() as { n: number }).n);
+      equal(n("SELECT COUNT(*) AS n FROM players WHERE id = 'idle'"), 0, 'idle player deleted');
+      equal(n("SELECT COUNT(*) AS n FROM events WHERE player_id = 'idle'"), 0, "idle player's events deleted");
+      equal(n('SELECT COUNT(*) AS n FROM events'), 1, 'old event deleted, recent kept');
+      equal(n('SELECT COUNT(*) AS n FROM daily_scores'), 1, 'old score deleted');
+      equal(n('SELECT COUNT(*) AS n FROM daily_starts'), 1, 'old start token deleted');
+      equal(n('SELECT COUNT(*) AS n FROM rate_counters'), 1, 'old counter deleted');
+      equal(n('SELECT COUNT(*) AS n FROM leagues'), 0, 'empty league deleted');
+    },
+  },
+  {
+    name: 'Beta API: wrangler.toml is written only when both D1 ids are set',
+    run: async () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'geofusion-wrangler-'));
+      const out = path.join(dir, 'wrangler.toml');
+      const script = new URL('../write-wrangler-config.mjs', import.meta.url).pathname;
+      const run = (env: Record<string, string>) => execFileSync(process.execPath, [script], { env: { ...process.env, D1_PRODUCTION_ID: '', D1_STAGING_ID: '', ...env, WRANGLER_CONFIG_OUT: out }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+      const prod = '11111111-2222-3333-4444-555555555555';
+      const staging = '66666666-7777-8888-9999-000000000000';
+      try {
+        run({});
+        check(!fs.existsSync(out), 'no ids: no file');
+        run({ D1_PRODUCTION_ID: prod });
+        check(!fs.existsSync(out), 'one id: no file');
+        run({ D1_PRODUCTION_ID: prod, D1_STAGING_ID: staging });
+        const text = fs.readFileSync(out, 'utf8');
+        check(text.includes('pages_build_output_dir = "./dist"') && text.includes('name = "geofusion"'), 'Pages config');
+        const [top, preview] = text.split('[[env.preview.d1_databases]]');
+        check(top.includes(`database_id = "${prod}"`) && top.includes('database_name = "geofusion"'), 'production database at the top level');
+        check(preview.includes(`database_id = "${staging}"`) && preview.includes('database_name = "geofusion-staging"'), 'staging for previews');
+        check(!text.includes('${'), 'no placeholders left');
+        run({});
+        check(!fs.existsSync(out), 'ids removed: stale file removed');
+        let failed = false;
+        try {
+          run({ D1_PRODUCTION_ID: 'not-an-id', D1_STAGING_ID: staging });
+        } catch {
+          failed = true;
+        }
+        check(failed && !fs.existsSync(out), 'a bad id stops the deploy');
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  },
+];

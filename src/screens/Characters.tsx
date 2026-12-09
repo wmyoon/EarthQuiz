@@ -12,6 +12,7 @@ import { ROUND_MAX } from '../engine/scoring';
 import { loadRegistry } from '../lib/registry';
 import { formatNumber, shortEnglishName } from '../lib/strings';
 import { awardXp, loadBest, recordBest } from '../store/progress';
+import { recordRound } from '../beta/records';
 import { GeoRegistryBundle, GeoUnitRecord, Point } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
 import { latestRun, newRunId, publishRun, advanceRun, Versioned } from '../store/sharedRun';
@@ -174,6 +175,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
     play('round');
     const score = round.items.reduce((sum, it) => sum + itemScore(it), 0);
     setXp(awardXp(score, { scope: 'china', mode: 'characters', score, max: round.items.length * ROUND_MAX }));
+    recordRound({ mode: 'characters', scope: 'china', score, max: round.items.length * ROUND_MAX, questions: round.items.length });
     const result = recordBest(BEST_KEY, score);
     setBest({ best: result.isNew ? score : result.previous, isNew: result.isNew && result.previous !== null });
     writeSaved(null);

@@ -13,6 +13,7 @@ import { BAND_GLYPH, scoreBand } from '../engine/scoring';
 import { loadRegistry } from '../lib/registry';
 import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
 import { recordScoredRound } from '../store/progress';
+import { recordRound } from '../beta/records';
 import { collectSpotXp, settleSpotPick } from '../store/spotLedger';
 import { GeoRegistryBundle, GeoScope, GeoUnitRecord, QuestionResult } from '../types';
 import { useInRound } from '../ui/AppShell';
@@ -153,6 +154,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
     const right = results.filter((r) => r.isCorrect).length;
     const recorded = recordScoredRound(scope, questions, results, collected.xpPoints, { scope, mode: 'choice', score: right, max: results.length, note: `${right} of ${results.length} right` });
     setXp(recorded);
+    recordRound({ mode: 'nameit', scope, score: right, max: results.length, questions: results.length });
     setBehind(collected.behind);
     setDone(true);
     play('round');

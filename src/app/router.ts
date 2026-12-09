@@ -13,9 +13,12 @@
 //   #/passport/world                                  #/passport/china
 //   #/choice/world/all[/play]                          Name It (#/choice/world/europe: one region)
 //   #/results/world[/level|/streak]                    Achievements (opened at the level or streak part)
+//   #/beta                                             What the beta collects (the beta's detail page)
+//   #/boards/world                                     Boards (beta testers)   #/league/world/K7QX2M  a league
 import { useEffect, useState } from 'react';
 import { DAILY_EPOCH, utcDay } from '../engine/daily';
 import { isTier, Tier } from '../engine/pinpoint';
+import { BETA_ON } from '../beta/switch';
 import { GeoScope } from '../types';
 
 export type Start = 'new' | 'resume';
@@ -32,7 +35,10 @@ export type Route =
   | { name: 'characters'; scope: 'china'; start?: Start }
   | { name: 'passport'; scope: GeoScope }
   | { name: 'results'; scope: GeoScope; focus?: ResultsFocus }
-  | { name: 'choice'; scope: GeoScope; region: string; start?: Start };
+  | { name: 'choice'; scope: GeoScope; region: string; start?: Start }
+  | { name: 'beta' }
+  | { name: 'boards'; scope: GeoScope }
+  | { name: 'league'; scope: GeoScope; code: string };
 
 const parseStart = (value: string | undefined): Start | undefined =>
   value === 'play' ? 'new' : value === 'resume' ? 'resume' : undefined;
@@ -73,6 +79,10 @@ export const parseHash = (hash: string): Route => {
     return start ? { name: 'pinpoint', scope: parts[1], tier, region, start } : { name: 'pinpoint', scope: parts[1], tier, region };
   }
   if (parts[0] === 'passport' && isScope(parts[1])) return { name: 'passport', scope: parts[1] };
+  // With the beta off (src/beta/switch.ts) its screens aren't routes: they fall through to Home.
+  if (BETA_ON && parts[0] === 'beta') return { name: 'beta' };
+  if (BETA_ON && parts[0] === 'boards') return { name: 'boards', scope: isScope(parts[1]) ? parts[1] : 'world' };
+  if (BETA_ON && parts[0] === 'league' && isScope(parts[1]) && /^[A-Z0-9]{6}$/.test(parts[2] ?? '')) return { name: 'league', scope: parts[1], code: parts[2] };
   if (parts[0] === 'results' && isScope(parts[1])) {
     return parts[2] === 'level' || parts[2] === 'streak' ? { name: 'results', scope: parts[1], focus: parts[2] } : { name: 'results', scope: parts[1] };
   }
@@ -110,6 +120,7 @@ export const parseHash = (hash: string): Route => {
     const place = parts[2] && /^[A-Z]{3}$|^CN-[A-Z]{2}$/.test(parts[2]) ? parts[2] : undefined;
     return place ? { name: 'learn', scope: parts[1], place } : { name: 'learn', scope: parts[1] };
   }
+  if (parts[0] === 'learn' && parts.length === 1) return { name: 'learn', scope: 'world' }; // a bare #/learn
   if (isScope(parts[0])) return { name: 'home', scope: parts[0] };
   return { name: 'home', scope: 'world' };
 };
@@ -118,6 +129,9 @@ export const routeHash = (route: Route): string => {
   if (route.name === 'classic') return `#/classic/${route.scope}${startSuffix(route.start)}`;
   if (route.name === 'daily') return `#/daily/${route.scope}/${route.day}${startSuffix(route.start)}`;
   if (route.name === 'passport') return `#/passport/${route.scope}`;
+  if (route.name === 'beta') return '#/beta';
+  if (route.name === 'boards') return `#/boards/${route.scope}`;
+  if (route.name === 'league') return `#/league/${route.scope}/${route.code}`;
   if (route.name === 'results') return `#/results/${route.scope}${route.focus ? `/${route.focus}` : ''}`;
   if (route.name === 'choice') return `#/choice/${route.scope}/${route.region}${startSuffix(route.start)}`;
   if (route.name === 'characters') return `#/characters${startSuffix(route.start)}`;

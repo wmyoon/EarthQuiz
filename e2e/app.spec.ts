@@ -388,9 +388,10 @@ test.describe('learn', () => {
 
   test('Home shows the level and all XP earned, on one line', async ({ page }, info) => {
     // A long figure, so the line is tested at its widest likely length.
+    // Checks the length, not getItem: the shared fixture answers getItem for an empty store.
     await page.addInitScript(() => {
-      if (!localStorage.getItem('geofusion-v3'))
-        localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, xp: 123456 }));
+      if (localStorage.length === 0)
+        localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, xp: 123456, xpCurve: 2 }));
     });
     await page.goto('/');
     await expect(page.locator('.level-cell').getByRole('progressbar')).toBeVisible();
@@ -655,6 +656,7 @@ test.describe('results', () => {
           savedAt: new Date().toISOString(),
           scopes: { world: { dimensions: { capital: { attempts: 4, totalScore: 16_000, bestScore: 5000 } }, bestRoundScore: 18_000 }, china: {} },
           xp: 450,
+          xpCurve: 2,
           streakBase: { days: 0, lastDay: null, freezes: 0 },
           streakDays: [yesterday, today],
           streak: { days: 2, lastDay: today, freezes: 0 },

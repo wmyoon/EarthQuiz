@@ -13,6 +13,7 @@ import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings
 import { MetricIcon } from '../ui/MetricIcon';
 import { PeoplePattern } from '../ui/people';
 import { awardXp, loadBest, recordBest } from '../store/progress';
+import { recordRound } from '../beta/records';
 import { GeoRegistryBundle, GeoScope, GeoUnitRecord } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
 import { advanceRun, latestRun, newRunId, publishRun, Versioned } from '../store/sharedRun';
@@ -206,9 +207,11 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
     if (isRight(pair, id)) {
       setChain((value) => value + 1);
     } else {
-      // Chain over: record XP (1,000 a right answer → 10 XP) and the best chain.
+      // Chain over: record XP (practice XP when the chain scored; engine/levels.ts) and the best chain.
       writeSaved(null);
       setXp(awardXp(chain * PAIR_POINTS, { scope, mode: 'bigger', score: chain, note: `${chain} in a row` }));
+      // The chain's length out of the pairs answered (the last one wrong).
+      recordRound({ mode: 'bigger', scope, score: chain, max: chain + 1, questions: chain + 1 });
       const result = recordBest(BEST_KEY(scope), chain);
       setBest({ best: result.isNew ? chain : result.previous, isNew: result.isNew && result.previous !== null && chain > 0 });
     }

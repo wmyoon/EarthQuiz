@@ -18,7 +18,7 @@ import {
 import { buildDailyQuestions, dailyNumber, msUntilNextDaily, utcDay } from '../src/engine/daily.ts';
 import { currentDayStreak, exportProgress, extendStreak, legacyStreak, migrateLegacy, parseProgressFile, STORE_VERSION } from '../src/store/progress.ts';
 import { dailyLabel, shareText } from '../src/engine/share.ts';
-import { levelFromXp, levelStep, replayStreak, xpForScore } from '../src/engine/levels.ts';
+import { convertOldXp, dailyXp, levelFromXp, levelStep, practiceXp, replayStreak, streakMultiplier, xpForScore, xpToReach } from '../src/engine/levels.ts';
 import { awardXp, legacyXp, loadDailyProgress, loadDayStreak, loadStore, pendingYesterdayDaily, recordDaily, saveDailyProgress, saveProgress, applyRoundToProgress, createEmptyProgress } from '../src/store/progress.ts';
 import { mergeForward, SavedRound } from '../src/store/round.ts';
 import { applyRoundToCards, buildReviewQuestions, dueItems, reviewCard, unitSrsWeight } from '../src/engine/srs.ts';
@@ -88,11 +88,14 @@ import { headersTests } from './tests/headers.test.ts';
 import { registryArcsTests } from './tests/registry-arcs.test.ts';
 import { roundReducerTests } from './tests/round-reducer.test.ts';
 import { stageTests } from './tests/stage.test.ts';
+import { answerKeysTests } from './tests/answer-keys.test.ts';
+import { apiTests } from './tests/api.test.ts';
+import { betaTests } from './tests/beta.test.ts';
 import { decodeRegistryShapes } from '../src/lib/registryArcs.ts';
 
 type TestCase = {
   name: string;
-  run: () => void;
+  run: () => void | Promise<void>;
 };
 
 const assertEqual = <T>(actual: T, expected: T, message: string): void => {
@@ -771,17 +774,36 @@ const tests: TestCase[] = [
     },
   },
   {
-    name: 'XP and levels: XP = score ÷ 100; each level needs ~15% more than the last',
+    name: 'XP and levels (scoring review 5.6): Daily XP with a weekly streak multiplier, capped practice, linear level steps',
     run: () => {
-      assertEqual(xpForScore(25_000), 250, 'perfect round');
-      assertEqual(xpForScore(18_982), 190, 'rounded');
-      assertEqual(levelStep(1), 200, 'first step');
-      assertEqual(levelStep(2), 230, '+15%');
-      for (let l = 2; l < 40; l += 1) assert(Math.abs(levelStep(l) / levelStep(l - 1) - 1.15) < 0.01, `growth at ${l}`);
+      assertEqual(xpForScore(25_000), 250, 'old rule kept for converting past play');
+      assertEqual(streakMultiplier(0), 1, 'no streak');
+      assertEqual(streakMultiplier(6), 1, 'under a week');
+      assertEqual(streakMultiplier(7), 1.25, 'a week');
+      assertEqual(streakMultiplier(14), 1.5, 'two weeks');
+      assertEqual(streakMultiplier(365), 14, 'a year: no cap');
+      assertEqual(dailyXp(15_000, 1), 160, 'typical Daily, day 1');
+      assertEqual(dailyXp(25_000, 7), 250, 'perfect Daily at a week');
+      assertEqual(dailyXp(-5, 0), 100, 'never below the completion XP');
+      const day = [0, 0, 0, 0].reduce<{ xps: number[]; earned: number }>((acc) => {
+        const r = practiceXp(1000, acc.earned);
+        return { xps: [...acc.xps, r.xp], earned: r.earnedToday };
+      }, { xps: [], earned: 0 });
+      assertEqual(day.xps.join(), '18,18,18,9', 'practice: full rate to 60, then a quarter');
+      assertEqual(practiceXp(0, 0).xp, 0, 'a round with no points earns nothing');
+      assertEqual(levelStep(1), 380, 'first step');
+      assertEqual(levelStep(2), 2960, '+2,580');
+      for (let l = 2; l < 40; l += 1) assertEqual(levelStep(l) - levelStep(l - 1), 2580, `linear at ${l}`);
+      assertEqual(xpToReach(20), 448_400, 'level 20');
       assertEqual(levelFromXp(0).level, 1, 'start');
-      assertEqual(levelFromXp(199).level, 1, 'just below');
-      assertEqual(levelFromXp(200).level, 2, 'level 2');
-      assertEqual(JSON.stringify(levelFromXp(230 + 200)), JSON.stringify({ level: 3, into: 0, needed: levelStep(3), progress: 0 }), 'level 3 exactly');
+      assertEqual(levelFromXp(379).level, 1, 'just below');
+      assertEqual(levelFromXp(380).level, 2, 'level 2');
+      assertEqual(JSON.stringify(levelFromXp(380 + 2960)), JSON.stringify({ level: 3, into: 0, needed: levelStep(3), progress: 0 }), 'level 3 exactly');
+      // Old XP keeps its level and progress: 200 + 230 + 132 (half of level 3's 264) was level 3, halfway.
+      const converted = levelFromXp(convertOldXp(200 + 230 + 132));
+      assertEqual(converted.level, 3, 'same level');
+      assert(Math.abs(converted.progress - 0.5) < 0.001, 'same progress');
+      assertEqual(convertOldXp(0), 0, 'nothing stays nothing');
       const store = migrateLegacy(() => null);
       store.scopes.world.dimensions.location.totalScore = 12_345;
       store.scopes.china.dimensions.capital.totalScore = 5_000;
@@ -895,9 +917,9 @@ const tests: TestCase[] = [
       loadStore(); // first load: migration runs now, before any round is saved
       saveProgress('world', progress);
       const { gained, after } = awardXp(900);
-      assertEqual(gained, 9, 'gained');
-      assertEqual(after.into, 9, 'bar shows 9, not 18');
-      assertEqual(loadStore().xp, 9, 'stored');
+      assertEqual(gained, 18, 'gained');
+      assertEqual(after.into, 18, 'bar shows 18, not 36');
+      assertEqual(loadStore().xp, 18, 'stored');
     },
   },
   {
@@ -1755,14 +1777,18 @@ const tests: TestCase[] = [
       const at = new Date('2026-12-07T10:00:00Z');
       awardXp(12_000, { scope: 'world', mode: 'classic', score: 12_000, max: 25_000 }, at);
       awardXp(700, { scope: 'world', mode: 'bigger', score: 7, note: '7 in a row' }, at);
-      awardXp(5_000); // no log: XP only
+      awardXp(5_000, undefined, at); // no log: XP only
       const log = loadHistory();
       assertEqual(log.length, 2, 'two rounds logged');
-      assertEqual(log[0].xp, 120, 'XP recorded with the round');
+      assertEqual(log[0].xp, 18, 'XP recorded with the round');
       assertEqual(log[1].note, '7 in a row', 'note kept');
-      assertEqual(loadStore().xp, 120 + 7 + 50, 'XP counts every round');
+      assertEqual(loadStore().xp, 18 * 3, 'XP counts every round');
+      assertEqual(awardXp(5_000, undefined, at).gained, 9, 'past 60 practice XP today, a quarter');
+      assertEqual(awardXp(5_000, undefined, new Date('2026-12-08T00:00:01Z')).gained, 18, 'full rate again the next UTC day');
+      const daily = awardXp(15_000, { scope: 'world', mode: 'daily', score: 15_000, max: 25_000 }, at, 14);
+      assertEqual(daily.gained, 240, 'Daily: 160 × 1.5 at a two-week streak, outside the practice cap');
       recordScoredRound('china', [], [], 0, { scope: 'china', mode: 'choice', score: 0, max: 0 });
-      assertEqual(loadHistory().length, 3, 'recordScoredRound passes the log on');
+      assertEqual(loadHistory().length, 4, 'recordScoredRound passes the log on (after the Daily above)');
       const clean = sanitizeHistory([
         { at: 'nope', scope: 'world', mode: 'classic', score: 1, xp: 1 },
         { at: at.toISOString(), scope: 'mars', mode: 'classic', score: 1, xp: 1 },
@@ -1794,7 +1820,7 @@ const tests: TestCase[] = [
       assertEqual(roundsByMode(all, 'china').length, 0, 'none in China');
       assertEqual(recentByDay(all, 'world')[0].rounds[0].note, 'Daily #3', 'newest first');
       assertEqual(roundsToNextLevel(levelFromXp(0), []), null, 'no rounds, no estimate');
-      assertEqual(roundsToNextLevel(levelFromXp(0), [logged, { ...logged, xp: 90 }]), 4, '200 XP at 50 a round');
+      assertEqual(roundsToNextLevel(levelFromXp(0), [logged, { ...logged, xp: 90 }]), 8, '380 XP at 50 a round');
     },
   },
   {
@@ -2000,6 +2026,9 @@ const tests: TestCase[] = [
   ...registryArcsTests,
   ...stageTests,
   ...roundReducerTests,
+  ...answerKeysTests,
+  ...apiTests,
+  ...betaTests,
 ];
 
 let passed = 0;
@@ -2036,11 +2065,11 @@ tests.push(
       a.xp = 123456;
       a.scopes.world = createEmptyProgress();
       a.scopes.world.roundsPlayed = 99;
-      assertEqual(loadStore().xp, 9, 'cached xp untouched');
+      assertEqual(loadStore().xp, 18, 'cached xp untouched');
       assertEqual(loadStore().scopes.world.roundsPlayed, 0, 'cached scopes untouched');
       assert(b !== loadStore(), 'each read gets its own copy');
       awardXp(900);
-      assertEqual(loadXp(), 18, 'a save is seen by the next read');
+      assertEqual(loadXp(), 36, 'a save is seen by the next read');
     },
   },
   {
@@ -2048,7 +2077,7 @@ tests.push(
     run: () => {
       memoryStorage();
       awardXp(900);
-      assertEqual(loadXp(), 9, 'this tab');
+      assertEqual(loadXp(), 18, 'this tab');
       // Another tab saves: the string changes under us (the storage event carries no data we need).
       const other = JSON.parse(localStorage.getItem(STORE_KEY)!);
       other.xp = 4321;
@@ -2075,7 +2104,7 @@ tests.push(
       storage.setItem = setItem;
       stop();
       assertEqual(calls, 1, 'one note for three failed saves');
-      assertEqual(loadXp(), 9, 'unsaved XP is not shown as saved');
+      assertEqual(loadXp(), 18, 'unsaved XP is not shown as saved');
       assertEqual(loadSettings().sound, undefined, 'unsaved setting not cached');
     },
   },
@@ -2118,16 +2147,17 @@ tests.push(
   },
 );
 
-tests.forEach((test, index) => {
+// In order, one at a time; a test may be async (the beta API tests).
+for (const [index, test] of tests.entries()) {
   try {
-    test.run();
+    await test.run();
     passed += 1;
     console.log(`PASS ${index + 1}/${tests.length} - ${test.name}`);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     console.error(`FAIL ${index + 1}/${tests.length} - ${test.name}: ${reason}`);
   }
-});
+}
 
 console.log(`\nSummary: ${passed}/${tests.length} tests passed.`);
 if (passed !== tests.length) {

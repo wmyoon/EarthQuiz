@@ -24,6 +24,8 @@ import { formatNumber } from '../lib/strings';
 import { HistoryEntry, loadDayStreak, loadFreezes, loadResultsData } from '../store/progress';
 import { GeoScope, QuizDimension } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
+import { BetaSection } from '../ui/BetaSection';
+import { BETA_ON } from '../beta/switch';
 import './results.css';
 
 type Props = { scope: GeoScope; focus?: ResultsFocus; onNavigate: (route: Route) => void };
@@ -97,7 +99,7 @@ const XpChart = ({ days }: { days: Array<{ day: string; xp: number }> }) => {
   );
 };
 
-export const Results = ({ scope, focus }: Props) => {
+export const Results = ({ scope, focus, onNavigate }: Props) => {
   const [tick, setTick] = useState(0);
   useEffect(() => {
     // Another tab may finish a round while this one is open.
@@ -165,7 +167,7 @@ export const Results = ({ scope, focus }: Props) => {
           </div>
         </dl>
         <XpChart days={xpByDay(history, CHART_DAYS, today)} />
-        <p className="meta results-note">Every round earns XP: its score ÷ 100. A perfect Classic round is 250 XP.</p>
+        <p className="meta results-note">The Daily earns the most XP: 100 for finishing plus 1 for every 250 points, times your streak bonus (+×0.25 for every full week of streak). Other rounds earn 18 XP each when they score, at full rate up to 60 XP a day, then a quarter.</p>
       </section>
 
       <section className="results-card" aria-labelledby="results-streak" data-focus={focus === 'streak' || undefined}>
@@ -295,6 +297,8 @@ export const Results = ({ scope, focus }: Props) => {
           <p className="meta">No rounds yet. Rounds you finish from now on show here.</p>
         )}
       </section>
+
+      {BETA_ON ? <BetaSection scope={scope} onNavigate={onNavigate} /> : null}
     </main>
   );
 };

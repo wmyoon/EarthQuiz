@@ -1,3 +1,4 @@
+import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -50,6 +51,20 @@ const stageBuild = (stage: string | undefined, commit: string | undefined): Plug
   };
 };
 
+/** The app version for the beta's records of play: package version and short commit, e.g. "0.1.0+1a2b3c4". */
+const appVersion = (commit: string | undefined): string => {
+  const { version } = JSON.parse(fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
+  let sha = commit ?? '';
+  if (!sha) {
+    try {
+      sha = execSync('git rev-parse HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+    } catch {
+      // not a git checkout: the version alone
+    }
+  }
+  return /^[0-9a-f]{7,40}$/.test(sha) ? `${version}+${sha.slice(0, 7)}` : version;
+};
+
 export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), 'VITE_'), ...process.env };
   const stage = parseStage(env.VITE_STAGE);
@@ -58,6 +73,9 @@ export default defineConfig(({ mode }) => {
     // Fixed at build time, so the live bundle has no staging badge code or text (src/app/stage.ts).
     define: {
       'import.meta.env.VITE_STAGE': JSON.stringify(stage ?? ''),
+      // The beta switch (src/beta/switch.ts): 'off' only when asked for (the live deploy, until BETA_LIVE).
+      'import.meta.env.VITE_BETA': JSON.stringify(env.VITE_BETA === 'off' ? 'off' : 'on'),
+      __APP_VERSION__: JSON.stringify(appVersion(env.VITE_COMMIT)),
       'import.meta.env.VITE_PR_NUMBER': JSON.stringify(stage === 'preview' && /^\d+$/.test(env.VITE_PR_NUMBER ?? '') ? env.VITE_PR_NUMBER : ''),
     },
     server: {

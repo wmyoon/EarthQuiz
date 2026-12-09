@@ -6,8 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:answer-keys": "tsx scripts/build-answer-keys.ts",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.server.json",
     "build:data": "npm run build:data:countries && npm run build:data:prc && npm run build:data:patch && npm run build:data:areas && npm run build:data:min && npm run build:data:globe",
     "build:data:globe": "node scripts/build-globe-data.mjs",
     "build:data:prc": "node scripts/build-prc-registry.mjs",

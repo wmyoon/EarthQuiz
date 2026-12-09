@@ -1,15 +1,63 @@
 // XP, levels and streak freezes: pure rules, tested without a browser.
 //
-// XP = round score ÷ 100 (a perfect 25,000 round is 250 XP). Each level needs about 15% more XP than
-// the one before, starting at 200 XP for level 1 → 2.
+// Scoring review 5.6 (WM, 8 Dec 2026): the Daily carries most XP and grows with the streak; practice
+// earns a flat amount with a daily soft cap; each level costs a fixed amount more than the one before.
+//
+// - Daily (each scope): (100 + score ÷ 250) × streak multiplier. A perfect Daily (25,000) is 200 × it.
+// - Streak multiplier: ×1 plus 0.25 for every full 7 days of streak, no cap (×1.25 on day 7, ×14 after
+//   a year). Freezes work as before.
+// - Practice (every other mode): 18 XP a round that earned points, full rate up to 60 XP a UTC day,
+//   then 25%.
+// - Levels: level 1 → 2 costs 380 XP, and each level after costs 2,580 more than the one before.
 
+/** The old rule (score ÷ 100): still used to convert play from before XP existed. */
 export const xpForScore = (score: number): number => Math.max(0, Math.round(score / 100));
 
-const FIRST_STEP = 200;
-const GROWTH = 1.15;
+export const DAILY_BASE_XP = 100;
+export const DAILY_SCORE_PER_XP = 250;
+export const STREAK_WEEK = 7;
+export const STREAK_STEP = 0.25;
+
+/** The Daily's multiplier for a streak of `days` (counting today's Daily). */
+export const streakMultiplier = (days: number): number => 1 + STREAK_STEP * Math.floor(Math.max(0, days) / STREAK_WEEK);
+
+/** XP for a finished Daily, given the streak including it. */
+export const dailyXp = (score: number, streakDays: number): number =>
+  Math.round((DAILY_BASE_XP + Math.max(0, score) / DAILY_SCORE_PER_XP) * streakMultiplier(streakDays));
+
+export const PRACTICE_ROUND_XP = 18;
+export const PRACTICE_FULL_RATE_XP = 60;
+export const PRACTICE_OVER_RATE = 0.25;
+
+/** Practice XP counted at full rate up to the day's limit, then at a quarter. */
+const practiceCurve = (raw: number): number =>
+  raw <= PRACTICE_FULL_RATE_XP ? raw : PRACTICE_FULL_RATE_XP + (raw - PRACTICE_FULL_RATE_XP) * PRACTICE_OVER_RATE;
+
+/**
+ * XP for one practice round, given the full-rate XP already earned in practice today (`earnedToday`, before
+ * the cap is applied). A round with no points earns nothing. Returns the XP and the new day total.
+ */
+export const practiceXp = (points: number, earnedToday: number): { xp: number; earnedToday: number } => {
+  if (!(points > 0)) return { xp: 0, earnedToday };
+  const after = earnedToday + PRACTICE_ROUND_XP;
+  return { xp: Math.round(practiceCurve(after)) - Math.round(practiceCurve(earnedToday)), earnedToday: after };
+};
+
+const FIRST_STEP = 380;
+const STEP_GROWTH = 2580;
 
 /** XP needed to go from `level` to `level + 1`. */
-export const levelStep = (level: number): number => Math.round(FIRST_STEP * GROWTH ** (level - 1));
+export const levelStep = (level: number): number => FIRST_STEP + STEP_GROWTH * (level - 1);
+
+/** The curve before 5.6 (200 XP, then +15% a level): only for converting stored XP. */
+const oldLevelStep = (level: number): number => Math.round(200 * 1.15 ** (level - 1));
+
+/** XP needed in all to reach `level` on the current curve. */
+export const xpToReach = (level: number): number => {
+  let total = 0;
+  for (let l = 1; l < level; l += 1) total += levelStep(l);
+  return total;
+};
 
 export type LevelInfo = {
   level: number;
@@ -21,15 +69,26 @@ export type LevelInfo = {
   progress: number;
 };
 
-export const levelFromXp = (xp: number): LevelInfo => {
+const levelOn = (xp: number, step: (level: number) => number): LevelInfo => {
   let level = 1;
   let remaining = Math.max(0, Math.floor(xp));
-  while (remaining >= levelStep(level)) {
-    remaining -= levelStep(level);
+  while (remaining >= step(level)) {
+    remaining -= step(level);
     level += 1;
   }
-  const needed = levelStep(level);
+  const needed = step(level);
   return { level, into: remaining, needed, progress: remaining / needed };
+};
+
+export const levelFromXp = (xp: number): LevelInfo => levelOn(xp, levelStep);
+
+/**
+ * Stored XP from the old curve, converted so the player keeps their level and how far through it they
+ * are (scoring review 5.5, option A). Done once per store.
+ */
+export const convertOldXp = (oldXp: number): number => {
+  const { level, progress } = levelOn(oldXp, oldLevelStep);
+  return xpToReach(level) + Math.floor(progress * levelStep(level));
 };
 
 // --- Day streak with freezes ---------------------------------------------------------------------

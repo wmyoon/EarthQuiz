@@ -2,7 +2,8 @@ import { GeoScope, ProgressState, QuestionResult, QuizDimension } from '../types
 import { mergeForward, SavedRound } from './round';
 import { applyRoundToCards, StoredCard } from '../engine/srs';
 import { applyRoundToPassport, Passport, sanitizePassport } from '../engine/passport';
-import { currentDayStreak, DayStreak, levelFromXp, LevelInfo, replayStreak, xpForScore } from '../engine/levels';
+import { convertOldXp, currentDayStreak, dailyXp, DayStreak, levelFromXp, LevelInfo, practiceXp, replayStreak, xpForScore } from '../engine/levels';
+import type { DailyAnswer, DailyPostResponse, NameKind } from '../api/contract';
 
 const LEGACY_STORAGE_KEY = 'geo-fusion-progress-v1';
 const storageKey = (scope: GeoScope): string => `geo-fusion-progress-v2-${scope}`;
@@ -76,6 +77,33 @@ export type DailyRecord = {
   completedAt: string;
   /** Per-question feedback for the summary (guess, answer, score); stays on this device. */
   results?: QuestionResult[];
+  /** Beta: each answer as given, for Post my score (the server re-scores them). */
+  answers?: DailyAnswer[];
+  /** Beta: the server's start id for this Daily (null or absent: none, so a post is untimed). */
+  startId?: string;
+  /** Beta: what the server answered to Post my score. */
+  post?: DailyPostResponse;
+};
+
+/**
+ * The closed beta (docs/LEADERBOARD-PLAN.md). Absent: never asked. `declined`: the beta wasn't open
+ * when they tried to join (nothing sent; Join the beta stays in Results). `joinedVia: 'deeplink'`
+ * without a player id: joined by opening a link, but the server wasn't reached yet (retried on the next
+ * start, nothing else sent meanwhile). Joined: the device key (a secret, sent only to Geofusion's own /api), the public player id and name,
+ * and which version of the beta text was accepted, and when. Kept here so Export/Import carries it.
+ */
+export type BetaState = {
+  key?: string;
+  playerId?: string;
+  name?: string;
+  nameKind?: NameKind;
+  termsVersion?: number;
+  acceptedAt?: string;
+  declined?: true;
+  /** Joined by opening a link to a screen other than Home (WM's decision, 8 Dec 2026). */
+  joinedVia?: 'deeplink';
+  /** Joined from a link with a made-up name it couldn't ask about: the name step comes first in Results, Boards and Post my score. */
+  nameUnchosen?: true;
 };
 
 // One streak for the player (not per scope), counted in UTC days like the Daily, with freezes.
@@ -91,8 +119,12 @@ export type ProgressStore = {
   streak?: DayStreak;
   /** Best round total per setup, e.g. "pinpoint:world:easy:africa". */
   bests?: Record<string, number>;
-  /** Experience points, all modes and scopes together (round score ÷ 100). */
+  /** Experience points, all modes and scopes together (rules in engine/levels.ts). */
   xp?: number;
+  /** 2 once `xp` is on the scoring-review 5.6 curve (older XP is converted once, keeping the level). */
+  xpCurve?: 2;
+  /** Practice XP earned today before the daily soft cap, per UTC day (engine/levels.ts practiceXp). */
+  practiceToday?: { day: string; earned: number };
   /**
    * Dailies started but not finished, per "scope:day". Kept in localStorage (all tabs, survives closing
    * the tab) from the first question on, so a Daily can only ever be resumed, never restarted (Gate 1, F2).
@@ -108,6 +140,8 @@ export type ProgressStore = {
   passport?: Passport;
   /** Finished rounds, newest last, for the Results page (WM, 7 Dec 2026). Kept on this device only. */
   history?: HistoryEntry[];
+  /** The closed beta: joined, declined, or (absent) not asked yet. */
+  beta?: BetaState;
 };
 
 export const PLAY_MODES = ['classic', 'daily', 'pinpoint', 'review', 'silhouette', 'bigger', 'characters', 'choice'] as const;
@@ -183,9 +217,85 @@ const sanitizeDailies = (input: unknown): Record<string, DailyRecord> => {
               detail: r.detail === undefined ? undefined : String(r.detail),
             }))
         : undefined,
+      ...dailyExtras(value),
     };
   }
   return out;
+};
+
+const DAILY_DIMENSIONS = new Set<string>(['outline', 'location', 'capital', 'population', 'area', 'chineseName']);
+
+/** One raw Daily answer from untrusted JSON, or null. */
+export const sanitizeDailyAnswer = (input: unknown): DailyAnswer | null => {
+  const raw = input as Partial<DailyAnswer> | null;
+  if (!raw || typeof raw !== 'object' || !DAILY_DIMENSIONS.has(String(raw.dimension))) return null;
+  const given = (raw.input && typeof raw.input === 'object' ? raw.input : {}) as DailyAnswer['input'];
+  const answer: DailyAnswer['input'] = {};
+  if (typeof given.text === 'string') answer.text = given.text.slice(0, 200);
+  if (typeof given.number === 'number' && Number.isFinite(given.number)) answer.number = given.number;
+  if (Array.isArray(given.point) && given.point.length === 2 && given.point.every((n) => typeof n === 'number' && Number.isFinite(n))) {
+    answer.point = [given.point[0], given.point[1]];
+  }
+  if (typeof given.pickedId === 'string') answer.pickedId = given.pickedId.slice(0, 40);
+  return {
+    dimension: raw.dimension as QuizDimension,
+    input: answer,
+    hintUsed: Boolean(raw.hintUsed),
+    seconds: Math.max(0, Math.round((Number(raw.seconds) || 0) * 10) / 10),
+  };
+};
+
+const sanitizePost = (input: unknown): DailyPostResponse | undefined => {
+  const raw = input as Partial<DailyPostResponse> | null;
+  if (!raw || typeof raw !== 'object' || !Number.isFinite(Number(raw.score))) return undefined;
+  const nullableNumber = (value: unknown): number | null => (value === null || value === undefined || !Number.isFinite(Number(value)) ? null : Number(value));
+  return {
+    score: Number(raw.score),
+    max: Number(raw.max) || 0,
+    perQuestion: Array.isArray(raw.perQuestion) ? raw.perQuestion.map((n) => Number(n) || 0) : [],
+    untimed: Boolean(raw.untimed),
+    rank: nullableNumber(raw.rank),
+    of: Number(raw.of) || 0,
+    beatPercent: nullableNumber(raw.beatPercent),
+  };
+};
+
+/** The beta's fields of a Daily record (answers as given, start id, the server's answer to a post). */
+const dailyExtras = (value: Partial<DailyRecord>): Pick<DailyRecord, 'answers' | 'startId' | 'post'> => {
+  const out: Pick<DailyRecord, 'answers' | 'startId' | 'post'> = {};
+  if (Array.isArray(value.answers)) out.answers = value.answers.map(sanitizeDailyAnswer).filter((a): a is DailyAnswer => a !== null);
+  if (typeof value.startId === 'string' && value.startId) out.startId = value.startId.slice(0, 100);
+  const post = sanitizePost(value.post);
+  if (post) out.post = post;
+  return out;
+};
+
+/** The beta state from untrusted JSON (a stored store or an imported file); undefined when absent or empty. */
+export const sanitizeBeta = (input: unknown): BetaState | undefined => {
+  const raw = input as Partial<BetaState> | null;
+  if (!raw || typeof raw !== 'object') return undefined;
+  if (typeof raw.key === 'string' && /^[A-Za-z0-9_-]{43}$/.test(raw.key) && typeof raw.playerId === 'string' && raw.playerId) {
+    const beta: BetaState = {
+      key: raw.key,
+      playerId: raw.playerId.slice(0, 40),
+      name: typeof raw.name === 'string' ? raw.name.slice(0, 40) : '',
+      nameKind: raw.nameKind === 'own' ? 'own' : 'madeup',
+      termsVersion: Math.max(0, Math.floor(Number(raw.termsVersion) || 0)),
+      acceptedAt: typeof raw.acceptedAt === 'string' ? raw.acceptedAt : new Date(0).toISOString(),
+    };
+    if (raw.joinedVia === 'deeplink') beta.joinedVia = 'deeplink';
+    if (raw.nameUnchosen === true) beta.nameUnchosen = true;
+    return beta;
+  }
+  // Joining from a link, not reached the server yet: the key and name to try again with.
+  if (raw.joinedVia === 'deeplink') {
+    const pending: BetaState = { joinedVia: 'deeplink' };
+    if (typeof raw.key === 'string' && /^[A-Za-z0-9_-]{43}$/.test(raw.key)) pending.key = raw.key;
+    if (typeof raw.name === 'string' && raw.name) pending.name = raw.name.slice(0, 40);
+    if (raw.nameUnchosen === true) pending.nameUnchosen = true;
+    return pending;
+  }
+  return raw.declined === true ? { declined: true } : undefined;
 };
 
 const sanitizeStreak = (input: unknown): DayStreak | undefined => {
@@ -306,6 +416,10 @@ const parseStore = (input: unknown): ProgressStore | null => {
         .filter(([, value]) => Number.isFinite(value) && value >= 0),
     ),
     xp: Number.isFinite(Number(raw.xp)) && Number(raw.xp) >= 0 ? Math.floor(Number(raw.xp)) : undefined,
+    ...(raw.xpCurve === 2 ? { xpCurve: 2 as const } : {}),
+    ...(raw.practiceToday && typeof raw.practiceToday === 'object' && isDay(raw.practiceToday.day) && Number(raw.practiceToday.earned) >= 0
+      ? { practiceToday: { day: raw.practiceToday.day, earned: Math.floor(Number(raw.practiceToday.earned)) } }
+      : {}),
     streakBase: sanitizeStreak(raw.streakBase),
     srs: Object.fromEntries(
       Object.entries(raw.srs && typeof raw.srs === 'object' ? raw.srs : {}).filter(
@@ -315,6 +429,7 @@ const parseStore = (input: unknown): ProgressStore | null => {
     streakDays: Array.isArray(raw.streakDays) ? raw.streakDays.filter(isDay) : undefined,
     passport: sanitizePassport(raw.passport),
     history: sanitizeHistory(raw.history),
+    beta: sanitizeBeta(raw.beta),
     dailyProgress: Object.fromEntries(
       Object.entries(raw.dailyProgress && typeof raw.dailyProgress === 'object' ? raw.dailyProgress : {}).filter(
         ([, round]) => round && typeof round === 'object' && Array.isArray(round.questions) && Array.isArray(round.results),
@@ -357,7 +472,18 @@ const copyStore = (store: ProgressStore): ProgressStore => ({ ...store, scopes: 
 /** For tests and the benchmark: how many times the store string has been parsed. */
 export const storeParseCount = { value: 0 };
 
+/**
+ * After Leave the beta has deleted everything, nothing is saved again in this page (a screen being
+ * closed, or a late timer, would otherwise write a fresh store back). A new visit starts as usual.
+ */
+let savingStopped = false;
+export const stopSaving = (): void => {
+  savingStopped = true;
+};
+export const savingIsStopped = (): boolean => savingStopped;
+
 const writeStore = (store: ProgressStore): void => {
+  if (savingStopped) return;
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify({ ...store, savedAt: new Date().toISOString() }));
     // Saved: the next read parses the new string once (sanitised exactly as on a fresh load).
@@ -427,6 +553,11 @@ export const loadStore = (): ProgressStore => {
     store.xp = legacyXp(store.scopes);
     changed = true;
   }
+  if (store.xpCurve !== 2) {
+    store.xp = convertOldXp(store.xp ?? 0);
+    store.xpCurve = 2;
+    changed = true;
+  }
   if (!store.streak) {
     store.streak = legacyStreak(store.scopes, new Date().toISOString().slice(0, 10));
     changed = true;
@@ -484,7 +615,7 @@ export const loadFreezes = (today = utcToday()): number => {
 };
 
 /**
- * XP before this feature existed: what past rounds would have earned (total score ÷ 100), so existing
+ * XP before this feature existed: what past rounds would have earned under the old rule (total score ÷ 100, then converted to the current curve), so existing
  * players don't start again at level 1.
  */
 export const legacyXp = (scopes: Record<GeoScope, ProgressState>): number =>
@@ -498,13 +629,29 @@ export const loadXp = (): number => loadStore().xp ?? 0;
 export const loadLevel = (): LevelInfo => levelFromXp(loadXp());
 
 /**
- * Adds a finished round's XP and, given `log`, adds the round to the history. Returns the level before
+ * Adds a finished round's XP and, given `log`, adds the round to the history. A Daily (log mode 'daily')
+ * earns Daily XP at `streakDays` (the streak including it); every other round is practice, soft-capped
+ * per UTC day. `points` is the round's score, or what counts for XP (Name It). Returns the level before
  * and after, for the result screen.
  */
-export const awardXp = (roundScore: number, log?: HistoryLog, now = new Date()): { gained: number; before: LevelInfo; after: LevelInfo } => {
+export const awardXp = (
+  points: number,
+  log?: HistoryLog,
+  now = new Date(),
+  streakDays = 0,
+): { gained: number; before: LevelInfo; after: LevelInfo } => {
   const store = loadStore();
   const start = store.xp ?? 0;
-  const gained = xpForScore(roundScore);
+  let gained: number;
+  if (log?.mode === 'daily') {
+    gained = dailyXp(points, streakDays);
+  } else {
+    const day = now.toISOString().slice(0, 10);
+    const earned = store.practiceToday?.day === day ? store.practiceToday.earned : 0;
+    const result = practiceXp(points, earned);
+    gained = result.xp;
+    store.practiceToday = { day, earned: result.earnedToday };
+  }
   store.xp = start + gained;
   if (log) store.history = [...(store.history ?? []), { ...log, at: now.toISOString(), xp: gained }].slice(-HISTORY_LIMIT);
   writeStore(store);
@@ -662,6 +809,55 @@ export const recordDaily = (
   return { record, streak: currentDayStreak(store.streak, today) };
 };
 
+// --- The closed beta ---------------------------------------------------------------------------------
+
+const betaListeners = new Set<() => void>();
+/** Called after the beta state may have changed in this tab (joined, declined, renamed, imported). */
+export const onBetaChange = (listener: () => void): (() => void) => {
+  betaListeners.add(listener);
+  return () => betaListeners.delete(listener);
+};
+const betaChanged = (): void => betaListeners.forEach((listener) => listener());
+
+export const loadBeta = (): BetaState | undefined => loadStore().beta;
+
+/** Replaces the beta state (undefined: never asked, so the welcome screen shows again). */
+export const saveBeta = (beta: BetaState | undefined): void => {
+  const store = loadStore();
+  store.beta = beta ? sanitizeBeta(beta) : undefined;
+  writeStore(store);
+  betaChanged();
+};
+
+/** Stores the Daily's start id with the attempt in progress, or with the finished Daily if it is already done. */
+export const rememberDailyStart = (scope: GeoScope, day: string, startId: string): void => {
+  const store = loadStore();
+  const key = `${scope}:${day}`;
+  const done = store.dailies?.[key];
+  if (done) {
+    if (done.startId) return;
+    store.dailies = { ...store.dailies, [key]: { ...done, startId } };
+  } else {
+    const round = store.dailyProgress?.[key];
+    if (!round || round.startId) return;
+    store.dailyProgress = { ...store.dailyProgress, [key]: { ...round, startId } };
+  }
+  writeStore(store);
+};
+
+/** Keeps the server's answer to Post my score with the Daily, so it is shown again rather than re-posted. */
+export const saveDailyPost = (scope: GeoScope, day: string, post: DailyPostResponse): void => {
+  const store = loadStore();
+  const key = `${scope}:${day}`;
+  const done = store.dailies?.[key];
+  if (!done) return;
+  store.dailies = { ...store.dailies, [key]: { ...done, post } };
+  writeStore(store);
+};
+
+/** True once any Daily has been posted from this device (the first post asks about the name). */
+export const hasPostedDaily = (): boolean => Object.values(loadStore().dailies ?? {}).some((record) => record.post);
+
 export const saveSettings = (settings: Settings): void => {
   const store = loadStore();
   store.settings = { ...store.settings, ...sanitizeSettings(settings) };
@@ -718,6 +914,7 @@ export const importProgress = (text: string): { ok: true; store: ProgressStore }
   if (result.ok) {
     writeStore(result.store);
     settingsChanged();
+    betaChanged();
   }
   return result;
 };

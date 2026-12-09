@@ -8,6 +8,8 @@ import './styles.css';
 import './screens/home.css';
 import Root from './Root';
 import { ErrorBoundary, reloadOnce } from './ui/Recovery';
+import { installRecords } from './beta/records';
+import { BETA_ON } from './beta/switch';
 import { isOldHost, MoveArrival, MoveAway, redirectFromOldHost, takeMoveData } from './app/move';
 
 // After a deploy, an open tab asks for screen files that no longer exist. Reload once to get the new
@@ -21,6 +23,10 @@ window.addEventListener('vite:preloadError', (event) => {
 const oldHost = isOldHost();
 const leaving = oldHost && redirectFromOldHost();
 const moveData = oldHost ? null : takeMoveData();
+
+// Beta records of play: uncaught errors, and sending what's queued (nothing at all unless joined; never
+// from the old address, which only moves progress).
+if (!oldHost && BETA_ON) installRecords();
 
 if (!leaving) {
   ReactDOM.createRoot(document.getElementById('root')!).render(

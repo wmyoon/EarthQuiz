@@ -1,0 +1,26 @@
+-- Daily clean-up of the beta database (.github/workflows/beta-retention.yml runs it with
+-- `wrangler d1 execute --remote --file`). Keeps 12 months: RETENTION_DAYS = 365 in src/api/contract.ts
+-- (a unit test checks that every interval below matches it). Safe to run any number of times.
+
+-- Players with no join, post or records of play for 12 months, and everything linked to them.
+DELETE FROM events WHERE player_id IN (SELECT id FROM players WHERE last_seen_day < date('now', '-365 days'));
+DELETE FROM daily_starts WHERE player_id IN (SELECT id FROM players WHERE last_seen_day < date('now', '-365 days'));
+DELETE FROM daily_scores WHERE player_id IN (SELECT id FROM players WHERE last_seen_day < date('now', '-365 days'));
+DELETE FROM league_members WHERE player_id IN (SELECT id FROM players WHERE last_seen_day < date('now', '-365 days'));
+DELETE FROM name_reports WHERE player_id IN (SELECT id FROM players WHERE last_seen_day < date('now', '-365 days'))
+  OR reporter_id IN (SELECT id FROM players WHERE last_seen_day < date('now', '-365 days'));
+UPDATE leagues SET owner_id = NULL WHERE owner_id IN (SELECT id FROM players WHERE last_seen_day < date('now', '-365 days'));
+DELETE FROM players WHERE last_seen_day < date('now', '-365 days');
+
+-- Rows recorded more than 12 months ago.
+DELETE FROM events WHERE received_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-365 days');
+DELETE FROM daily_scores WHERE day < date('now', '-365 days');
+DELETE FROM name_reports WHERE at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-365 days');
+
+-- Short-lived rows: start tokens are only needed until the Daily is posted (1 hour grace),
+-- rate-limit counters for at most a day.
+DELETE FROM daily_starts WHERE day < date('now', '-2 days');
+DELETE FROM rate_counters WHERE window_start < date('now', '-1 days');
+
+-- Leagues left with no members.
+DELETE FROM leagues WHERE NOT EXISTS (SELECT 1 FROM league_members WHERE league_members.league_id = leagues.id);
