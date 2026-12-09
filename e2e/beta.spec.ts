@@ -626,7 +626,7 @@ test.describe('beta', () => {
   });
 
   for (const [why, startId, note, short] of [
-    ['took too long', 'S1', 'Took a while? Scores over 10 minutes don’t go on the board, so everyone’s playing the same game.', 'Took a while?'],
+    ['took too long', 'S1', 'Took a while? Games that take too long don’t go on the board, so everyone’s playing the same game.', 'Took a while?'],
     ['started offline', undefined, 'No connection when you started, so this one’s off the board. Your score still counts on your Results.', 'No connection when you started'],
   ] as const) {
   test(`an untimed Daily says why it isn’t on the board (${why})`, async ({ page }) => {
@@ -689,6 +689,9 @@ test.describe('beta', () => {
     await expect(page.locator('#results-beta').locator('xpath=ancestor::section').getByRole('button', { name: 'Leaderboards' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Leaderboards' }).click();
     await expect(page).toHaveURL(/#\/boards\/world$/);
+    // Called Leaderboards, as the button says (WM, 9 Dec 2026; was Boards).
+    await expect(page.getByRole('heading', { name: 'Leaderboards', level: 1 })).toBeAttached();
+    await expect(page.locator('.site-title')).toHaveText('Leaderboards');
     const today = page.getByRole('list', { name: 'Today’s Daily, World' });
     await expect(today.locator('li')).toHaveCount(12);
     await expect(today.locator('.board-me')).toContainText('Amber Heron 27');

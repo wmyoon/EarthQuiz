@@ -274,7 +274,7 @@ export const Boards = ({ scope, onNavigate }: { scope: GeoScope; onNavigate: (ro
     <main className="app-shell boards">
       <NameGate />
       <h1 className="page-title" tabIndex={-1} ref={headingRef}>
-        Boards
+        Leaderboards
       </h1>
       {active ? (
         <>

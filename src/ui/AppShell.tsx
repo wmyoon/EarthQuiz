@@ -121,7 +121,7 @@ const SCREEN_TITLE: Record<Route['name'], string> = {
   passport: 'Passport',
   results: 'Awards',
   beta: 'The beta',
-  boards: 'Boards',
+  boards: 'Leaderboards',
   league: 'League',
 };
 const screenTitle = (route: Route): string => SCREEN_TITLE[route.name];
