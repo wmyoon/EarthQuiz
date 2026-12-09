@@ -155,11 +155,11 @@ export const Passport = ({ scope, onNavigate }: Props) => {
           <div className="passport-surface" ref={stage}>
             {scope === 'world' ? (
               use3d && shapes ? (
-                <Suspense fallback={<MiniGlobe scope="world" centre={centre} size={size} fills={fills} />}>
+                <Suspense fallback={<MiniGlobe scope="world" centre={centre} size={size} fills={fills} draggable />}>
                   <PaintedGlobe3D shapes={shapes} fills={fills} focus={centre} size={size} />
                 </Suspense>
               ) : (
-                <MiniGlobe scope="world" centre={centre} size={size} fills={fills} />
+                <MiniGlobe scope="world" centre={centre} size={size} fills={fills} draggable />
               )
             ) : (
               <AlbersPainted fills={fills} />

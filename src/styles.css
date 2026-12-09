@@ -1658,6 +1658,9 @@ details > summary {
 @container app (max-width: 720px) { .passport { grid-template-columns: minmax(0, 1fr); } }
 .passport-surface { display: grid; justify-items: center; gap: 0.5rem; min-width: 0; }
 .passport-surface .painted-map { width: 100%; max-width: 360px; }
+/* The fallback globe turns with a drag: no page scroll or zoom from a finger on it. */
+.mini-globe.draggable { touch-action: none; cursor: grab; }
+.mini-globe.draggable:active { cursor: grabbing; }
 .passport-stamps { margin: 0.25rem 0 0; }
 .passport-new { font-weight: 600; }
 .medal { display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 700; color: var(--color-ink); border: 1px solid var(--color-line-strong); padding: 0.1rem 0.6rem; }

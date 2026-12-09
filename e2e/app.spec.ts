@@ -692,6 +692,31 @@ test.describe('results', () => {
 });
 
 test.describe('passport', () => {
+  test('the globe turns with a drag even where the 3D globe is off (flat map chosen, or Reduce Motion) (WM, 9 Dec 2026)', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        'geofusion-v3',
+        JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, settings: { muted: true, surface: 'flat' }, beta: { declined: true } }),
+      );
+    });
+    await page.goto('/#/passport/world');
+    const globe = page.locator('.passport-surface svg.mini-globe.draggable');
+    const land = globe.locator('.hero-land');
+    await expect(land).toHaveAttribute('d', /M/);
+    const before = await land.getAttribute('d');
+    const box = (await globe.boundingBox())!;
+    const cx = box.x + box.width / 2;
+    const cy = box.y + box.height / 2;
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    await page.mouse.move(cx - 80, cy + 20, { steps: 8 });
+    await page.mouse.up();
+    await expect.poll(() => land.getAttribute('d')).not.toBe(before);
+    // It stays where it was left.
+    const turned = await land.getAttribute('d');
+    await page.mouse.move(cx + 40, cy);
+    expect(await land.getAttribute('d')).toBe(turned);
+  });
   test('Home links to the Passport; stamps and a medal are listed in text', async ({ page }, info) => {
     test.setTimeout(180_000); // the World Passport's 3D globe renders in software in headless Chromium: slow
     await page.addInitScript(() => {
