@@ -182,7 +182,13 @@ JSON only, under `/api/*` (`public/_routes.json` keeps every other path static a
 `wrangler.toml` is never committed. The deploy workflows write it from `wrangler.template.toml` with
 `node scripts/write-wrangler-config.mjs`, using the repository variables `D1_PRODUCTION_ID` and
 `D1_STAGING_ID`. Without them nothing is written: the site deploys as before and every `/api` route
-answers 503 "The beta isn't open yet." Migrations run in `deploy.yml` (production) and
+answers 503 "The beta isn't open yet."
+
+**The live site's beta switch:** until the repository variable `BETA_LIVE` is `true`, the production
+deploy builds the app with `VITE_BETA=off` (no join prompt, no beta section, the beta's screens open
+Home, nothing sent), writes no `wrangler.toml` and runs no production migration, so the live `/api`
+answers 503. Staging and PR previews always have the beta. Set `BETA_LIVE` to `true` and redeploy
+(Actions → Deploy to Cloudflare Pages → Run workflow) to open it on the live site. Migrations run in `deploy.yml` (production) and
 `deploy-staging.yml` (staging) only; PR previews never run them.
 
 The API token in `CLOUDFLARE_API_TOKEN` needs **Account → D1 → Edit** as well as Pages edit.

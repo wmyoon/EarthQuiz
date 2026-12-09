@@ -4,7 +4,8 @@ name: Beta clean-up
 # more than 12 months ago (RETENTION_DAYS in src/api/contract.ts), players idle for 12 months, old
 # start tokens and rate-limit counters, in production (geofusion) and staging (geofusion-staging),
 # with scripts/retention.sql. Then checks that the live API's Daily answer keys don't run out.
-# Runs only once the repository variable BETA_API_ENABLED is 'true'.
+# Runs only once the repository variable BETA_API_ENABLED is 'true'; the production steps also need
+# BETA_LIVE 'true' (until then the live site has no beta and its database no tables).
 on:
   schedule:
     - cron: "17 3 * * *"
@@ -46,6 +47,7 @@ jobs:
           fi
 
       - name: Clean up production (geofusion)
+        if: vars.BETA_LIVE == 'true'
         run: npx wrangler d1 execute geofusion --remote --file scripts/retention.sql
 
       - name: Clean up staging (geofusion-staging)
@@ -54,9 +56,10 @@ jobs:
       # The API can re-score a Daily only for the days in its answer keys, which each deploy builds for
       # the next 60 days. Warn two weeks before they run out; fail in the last three days.
       - name: Check the live API's Daily answer keys
+        if: vars.BETA_LIVE == 'true'
         run: |
           set -euo pipefail
-          to=$(curl -fsS https://geofusion.pages.dev/api/health | jq -r '.dailyKeys.to')
+          to=$(curl -fsS https://earthquiz.org/api/health | jq -r '.dailyKeys.to')
           left=$(( ( $(date -u -d "$to" +%s) - $(date -u -d "$(date -u +%F)" +%s) ) / 86400 ))
           echo "Daily answer keys run to $to ($left days from today)."
           if [ "$left" -lt 3 ]; then

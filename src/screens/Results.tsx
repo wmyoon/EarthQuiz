@@ -25,6 +25,7 @@ import { HistoryEntry, loadDayStreak, loadFreezes, loadResultsData } from '../st
 import { GeoScope, QuizDimension } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
 import { BetaSection } from '../ui/BetaSection';
+import { BETA_ON } from '../beta/switch';
 import './results.css';
 
 type Props = { scope: GeoScope; focus?: ResultsFocus; onNavigate: (route: Route) => void };
@@ -297,7 +298,7 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
         )}
       </section>
 
-      <BetaSection scope={scope} onNavigate={onNavigate} />
+      {BETA_ON ? <BetaSection scope={scope} onNavigate={onNavigate} /> : null}
     </main>
   );
 };
