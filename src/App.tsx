@@ -851,7 +851,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
         </p>
       ) : null}
       <section className="layout-grid">
-        <article className="card quiz-card" ref={quizCardRef}>
+        <article className={phase === 'intro' && isPinpoint ? 'card quiz-card intro-cards' : 'card quiz-card'} ref={quizCardRef}>
           {phase === 'intro' && isDaily ? (
             <DailyIntro
               scope={selectedScope}

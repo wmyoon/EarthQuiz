@@ -123,7 +123,7 @@ export const Welcome = ({
                 Back
               </button>
               <button type="submit" className="button primary" disabled={busy}>
-                {busy ? "Joining…" : "Join the beta"}
+                {busy ? "Joining…" : "Confirm"}
               </button>
             </div>
           </div>

@@ -316,6 +316,12 @@ test.describe('pinpoint', () => {
     await expect(page.locator('.setup-help')).toContainText('micro-states');
     await page.getByRole('combobox', { name: 'Region' }).selectOption('africa');
     await expect(page).toHaveURL(/#\/pinpoint\/world\/medium\/africa$/);
+    // Laid out like Awards (WM, 9 Dec 2026): a card per part, and this setup's figures as tiles.
+    await expect(page.locator('.pinpoint-intro .results-label')).toHaveText(['Difficulty', 'Region']);
+    const tiles = page.locator('.pinpoint-intro .results-stats');
+    await expect(tiles.locator('dt')).toHaveText(['Your best', 'Places', 'Questions']);
+    await expect(tiles.locator('dd').nth(2)).toHaveText('5');
+    expect(Number(await tiles.locator('dd').nth(1).textContent())).toBeGreaterThan(5);
     await expectNoAxeViolations(page, 'pinpoint setup');
     await page.screenshot({ path: `${PIN_SHOTS}/${info.project.name}-pinpoint-setup.png`, fullPage: true });
 
