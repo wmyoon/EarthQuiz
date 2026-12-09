@@ -578,6 +578,11 @@ test.describe('beta', () => {
     await postButton.click();
     const sheet = page.getByRole('dialog', { name: 'Post your score to the Leaderboard' });
     await expect(sheet).toContainText('Amber Heron 27');
+    // The two name links stand apart (WM, 9 Dec 2026: they ran together, "Pick anotherUse my own name",
+    // because the Daily page didn't load the beta styles).
+    const another = await sheet.getByRole('button', { name: 'Pick another' }).boundingBox();
+    const own = await sheet.getByRole('button', { name: 'Use my own name' }).boundingBox();
+    expect(own!.y >= another!.y + another!.height || own!.x - (another!.x + another!.width) >= 12).toBe(true);
     await sheet.getByRole('button', { name: 'Use my own name' }).click();
     await sheet.getByRole('textbox', { name: /Your own name/ }).fill('Rude Name');
     await sheet.getByRole('button', { name: 'Post', exact: true }).click();

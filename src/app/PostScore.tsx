@@ -14,6 +14,8 @@ import { NameFields, useNamePick } from '../ui/NameChoice';
 import { BetaSheet } from '../ui/BetaSheet';
 import { BoardList } from '../ui/BoardList';
 import { Route } from './router';
+// Its own styles (the name links' spacing, the result line): the Daily page doesn't load them otherwise.
+import '../ui/beta.css';
 
 type Props = { record: DailyRecord; onNavigate: (route: Route) => void };
 
