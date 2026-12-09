@@ -490,7 +490,11 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
             onClick={() => (!browse && guess && atDrop ? onSubmitRequest?.() : dropAtCentre())}
           >
             {browse ? (
-              'Choose the place'
+              <>
+                {/* The same short label as Drop pin on phones (the long one ran over the links beside it);
+                    the full words stay for screen readers. */}
+                Choose<span className="phone-sr-only"> the place</span>
+              </>
             ) : guess && atDrop ? (
               'Submit'
             ) : (

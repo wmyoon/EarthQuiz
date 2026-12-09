@@ -157,8 +157,8 @@ html[data-in-round] .tab-bar {
   text-decoration: none;
 }
 .logo {
-  width: 28px;
-  height: 28px;
+  width: 40px;
+  height: 40px;
   flex: none;
   border-radius: 50%;
   display: block;
@@ -507,6 +507,16 @@ th[aria-sort='descending'] .sort-mark {
 }
 .site-bar-row {
   flex-wrap: nowrap;
+}
+/* The 40 px logo (WM, 9 Dec 2026) takes more of a phone's bar: closer gaps and a title a size smaller, so
+   "Awards" still shows whole at 375 px. */
+@media (max-width: 420px) {
+  .site-bar-row {
+    gap: var(--space-2);
+  }
+  .site-title-long {
+    font-size: var(--text-md);
+  }
 }
 /* The "beta" mark after EarthQuiz on Play (builds with the beta test only): a superscript link. Top-aligned
    rather than vertical-align: super, so it stays inside the title's line box (the title clips overflow). */

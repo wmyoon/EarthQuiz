@@ -147,7 +147,8 @@
 }
 
 /* Results › The beta. */
-.beta-card p {
+.beta-card p,
+.boards-card p {
   margin: 0;
 }
 .beta-card a,

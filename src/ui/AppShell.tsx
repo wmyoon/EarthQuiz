@@ -1,6 +1,6 @@
 // The app frame (Phase 4, WM 6 Dec 2026: phone only, permanent navigation on every screen):
 // a top bar with the wordmark and the one World / 中国 switch, and a tab bar at the foot with Play,
-// Learn, Achievements and Passport (WM, 8 Dec 2026: Tables moved into Learn; Results took its place, then was renamed Achievements). The scope switch is a two-button group with aria-pressed. During a round
+// Learn, Achievements and Passport (WM, 8 Dec 2026: Tables moved into Learn; Results took its place, then was renamed Achievements, then Awards on 9 Dec 2026). The scope switch is a two-button group with aria-pressed. During a round
 // the screen sets data-in-round on <html> and both bars step aside (CSS): the question gets the space,
 // and the screen's own header has the way out.
 import { ReactNode, useEffect } from 'react';
@@ -95,8 +95,8 @@ export const useInRound = (inRound: boolean): void => {
   }, [inRound]);
 };
 
-// The globe-and-arrow logo (WM, 7 Dec 2026), cut to a circle. Decorative: the link around it is labelled.
-export const Logo = () => <img className="logo" src={logoUrl} alt="" width={28} height={28} decoding="async" />;
+// The globe-and-arrow logo (WM, 7 Dec 2026), cut to a circle; 40 px since WM, 9 Dec 2026 (was 28). Decorative: the link around it is labelled.
+export const Logo = () => <img className="logo" src={logoUrl} alt="" width={40} height={40} decoding="async" />;
 
 const skipToContent = (): void => {
   const main = document.querySelector<HTMLElement>('main');
@@ -119,7 +119,7 @@ const SCREEN_TITLE: Record<Route['name'], string> = {
   choice: 'Name It',
   learn: 'Learn',
   passport: 'Passport',
-  results: 'Achievements',
+  results: 'Awards',
   beta: 'The beta',
   boards: 'Boards',
   league: 'League',
@@ -139,7 +139,9 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
         <a className="site-wordmark" href={routeHash({ name: 'home', scope })} aria-label="EarthQuiz, Play">
           <Logo />
         </a>
-        <p className="site-title">
+        {/* Long titles (Bigger or Smaller) step down a size on narrow phones so they aren't cut off; the rest
+            keep the full size (WM, 9 Dec 2026). */}
+        <p className={screenTitle(route).length > 12 ? 'site-title site-title-long' : 'site-title'}>
           <span aria-hidden="true">{screenTitle(route)}</span>
           {/* Play only, in builds with the beta test (WM, 9 Dec 2026): a "beta" mark that opens its part of Achievements. */}
           {route.name === 'home' && BETA_ON ? (
@@ -204,7 +206,7 @@ const TAB_ICONS: Record<Tab, ReactNode> = {
 const TABS: Array<{ tab: Tab; label: string }> = [
   { tab: 'play', label: 'Play' },
   { tab: 'learn', label: 'Learn' },
-  { tab: 'results', label: 'Achievements' },
+  { tab: 'results', label: 'Awards' },
   { tab: 'passport', label: 'Passport' },
 ];
 

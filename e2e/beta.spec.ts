@@ -274,7 +274,7 @@ test.describe('beta', () => {
       [
         'Welcome to the EarthQuiz beta',
         'As a tester, the app records how you play (rounds, scores, your player name, errors and type of device) to help me improve it. Never your email, location or IP address.',
-        'It’s kept for 12 months. Leave any time in Achievements and it’s all deleted, here and on the server.',
+        'It’s kept for 12 months. Leave any time in Awards and it’s all deleted, here and on the server.',
         'For adults (18+).',
       ].join(''),
     );
@@ -370,7 +370,8 @@ test.describe('beta', () => {
     await page.waitForTimeout(2000); // past the records' batching delay
     await page.goto('/#/results/world');
     await expect(page.getByRole('button', { name: 'Join the beta' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Boards' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Leaderboards' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Leaderboards' })).toHaveCount(0);
     await page.goto('/#/boards/world');
     await expect(page.getByText('The boards are for beta testers.')).toBeVisible();
     await page.reload();
@@ -472,7 +473,7 @@ test.describe('beta', () => {
     // Choosing a name comes before joining: nothing is sent until then.
     const step = nameStep(page);
     await expect(step).toBeFocused();
-    await expect(step).toContainText('It’s shown on the boards and in leagues. You can change it later in Achievements.');
+    await expect(step).toContainText('It’s shown on the boards and in leagues. You can change it later in Awards.');
     expect(api.calls).toEqual([]);
     expect(await axeViolations(page)).toEqual([]);
     await page.setViewportSize({ width: 375, height: 548 });
@@ -577,6 +578,11 @@ test.describe('beta', () => {
     await postButton.click();
     const sheet = page.getByRole('dialog', { name: 'Post your score to the Leaderboard' });
     await expect(sheet).toContainText('Amber Heron 27');
+    // The two name links stand apart (WM, 9 Dec 2026: they ran together, "Pick anotherUse my own name",
+    // because the Daily page didn't load the beta styles).
+    const another = await sheet.getByRole('button', { name: 'Pick another' }).boundingBox();
+    const own = await sheet.getByRole('button', { name: 'Use my own name' }).boundingBox();
+    expect(own!.y >= another!.y + another!.height || own!.x - (another!.x + another!.width) >= 12).toBe(true);
     await sheet.getByRole('button', { name: 'Use my own name' }).click();
     await sheet.getByRole('textbox', { name: /Your own name/ }).fill('Rude Name');
     await sheet.getByRole('button', { name: 'Post', exact: true }).click();
@@ -675,7 +681,13 @@ test.describe('beta', () => {
     await seedJoined(page);
     const api = await mockApi(page);
     await page.goto('/#/results/world');
-    await page.getByRole('button', { name: 'Boards' }).click();
+    // The Boards have a section of their own at the top of Achievements, above Level (WM, 9 Dec 2026).
+    await expect(page.getByRole('heading', { level: 2, name: 'This beta test' })).toBeVisible();
+    const order = await page.evaluate(() => [...document.querySelectorAll('main h2')].map((h) => h.textContent));
+    expect(order[0]).toBe('Leaderboards');
+    expect(order.indexOf('This beta test')).toBeGreaterThan(order.indexOf('Leaderboards'));
+    await expect(page.locator('#results-beta').locator('xpath=ancestor::section').getByRole('button', { name: 'Leaderboards' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Leaderboards' }).click();
     await expect(page).toHaveURL(/#\/boards\/world$/);
     const today = page.getByRole('list', { name: 'Today’s Daily, World' });
     await expect(today.locator('li')).toHaveCount(12);
@@ -768,7 +780,7 @@ test.describe('beta', () => {
     expect(suggested).toMatch(/^[A-Z][a-z]+ [A-Z][a-z]+ \d\d$/);
   });
 
-  test('the "beta" mark beside EarthQuiz: on Play only, and it opens the beta test part of Achievements', async ({ page }) => {
+  test('the "beta" mark beside EarthQuiz: on Play only, and it opens the beta test part of Awards', async ({ page }) => {
     await seedJoined(page);
     await mockApi(page);
     await page.goto('/');
@@ -777,7 +789,7 @@ test.describe('beta', () => {
     await shoot(page, 'home-beta-mark');
     await mark.click();
     await expect(page).toHaveURL(/#\/results\/world\/beta$/);
-    const heading = page.getByRole('heading', { level: 2, name: 'The beta test' });
+    const heading = page.getByRole('heading', { level: 2, name: 'This beta test' });
     await expect(heading).toBeFocused();
     await expect(heading).toBeInViewport();
     // Not on any other screen, Achievements included.
@@ -902,7 +914,7 @@ test.describe('beta', () => {
     const google = await fakeGoogle(page);
     await page.goto('/');
     await joinFromPrompt(page);
-    await expect(page.getByRole('status').filter({ hasText: 'The beta isn’t open yet — you can play as normal and join later from Achievements.' })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'The beta isn’t open yet — you can play as normal and join later from Awards.' })).toBeVisible();
     await expect(page.locator('nav.mode-tiles')).toBeVisible();
     await page.locator('.feature-tile.mode-classic').click();
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);

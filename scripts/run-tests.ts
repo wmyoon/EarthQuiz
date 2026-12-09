@@ -15,7 +15,7 @@ import {
   speedBonus,
   srsRating,
 } from '../src/engine/scoring.ts';
-import { buildDailyQuestions, dailyNumber, msUntilNextDaily, utcDay } from '../src/engine/daily.ts';
+import { buildDailyQuestions, dailyNumber, formatCountdown, msUntilNextDaily, utcDay } from '../src/engine/daily.ts';
 import { currentDayStreak, exportProgress, extendStreak, legacyStreak, migrateLegacy, parseProgressFile, STORE_VERSION } from '../src/store/progress.ts';
 import { dailyLabel, shareText } from '../src/engine/share.ts';
 import { chainRecordXp, convertOldXp, dailyXp, levelFromXp, levelStep, practiceXp, replayStreak, streakMultiplier, xpForScore, xpToReach } from '../src/engine/levels.ts';
@@ -23,7 +23,7 @@ import { awardXp, legacyXp, loadDailyProgress, loadDayStreak, loadStore, pending
 import { mergeForward, SavedRound } from '../src/store/round.ts';
 import { applyRoundToCards, buildReviewQuestions, dueItems, reviewCard, unitSrsWeight } from '../src/engine/srs.ts';
 import { loadCards, recordCards, recordReviewSession } from '../src/store/progress.ts';
-import { bearingDeg, evaluateSilhouetteGuess, findPlace, MAX_NEIGHBOUR_CLUES, neighbourOrder, revealedNeighbours, silhouetteScore } from '../src/engine/silhouette.ts';
+import { bearingDeg, evaluateSilhouetteGuess, findPlace, guessedNeighbours, landNeighbours, MAX_GUESSES, silhouetteScore } from '../src/engine/silhouette.ts';
 import { askFor, biggerPool, Carry, firstPair, MAX_STAY, MIN_RATIO, metricValue, nextInChain, nextPair, Pair, winner } from '../src/engine/bigger.ts';
 import { applyRoundToPassport, earnsStamp, MEDAL_PERCENT, medalFor, nextMedal, percentOfFull, regionStandings, sanitizePassport, stampedIds } from '../src/engine/passport.ts';
 import { duePlaceCount } from '../src/engine/srs.ts';
@@ -844,6 +844,16 @@ const tests: TestCase[] = [
     },
   },
   {
+    name: 'The Daily tile countdown: H:MM:SS, rounded down, never negative (WM, 9 Dec 2026)',
+    run: () => {
+      assertEqual(formatCountdown(msUntilNextDaily(new Date('2026-12-04T21:57:30Z'))), '2:02:30', 'evening');
+      assertEqual(formatCountdown(msUntilNextDaily(new Date('2026-12-04T00:00:00Z'))), '24:00:00', 'just after midnight');
+      assertEqual(formatCountdown(59_999), '0:00:59', 'rounded down');
+      assertEqual(formatCountdown(3_600_000 + 5 * 60_000 + 9_000), '1:05:09', 'padded minutes and seconds');
+      assertEqual(formatCountdown(-5), '0:00:00', 'never negative');
+    },
+  },
+  {
     name: 'Streak freezes: one per 7 days (max 2); a missed day is covered automatically; too many missed days reset',
     run: () => {
       const day = (n: number) => new Date(Date.UTC(2026, 11, 1) + n * 86_400_000).toISOString().slice(0, 10);
@@ -1487,17 +1497,17 @@ const tests: TestCase[] = [
     },
   },
   {
-    name: 'Silhouette neighbour clues: land neighbours only, shortest border first; islands get none; never context land; outlines only, no text',
+    name: 'Silhouette neighbour clues: only a wrong guess that shares a land border is outlined; never context land; outlines only, no text',
     run: () => {
       const order = (scope: 'world' | 'china', id: string) => {
         const reg = scope === 'world' ? realWorld : realChina;
         const target = reg.units.find((u) => u.id === id)!;
         const links = factsFile(scope).units.find((u) => u.id === id)!.neighbours;
-        return neighbourOrder(target, links, reg.units);
+        return landNeighbours(target, links, reg.units);
       };
       const fra = order('world', 'FRA');
-      assertEqual(fra.length, MAX_NEIGHBOUR_CLUES, 'five clues');
-      assert(fra.every((c) => c.relation === 'border'), 'France has 5+ land neighbours');
+      assert(fra.length >= 5, 'France has 5+ land neighbours');
+      assert(fra.every((c) => c.relation === 'border'), 'land borders only');
       const fraLinks = factsFile('world').units.find((u) => u.id === 'FRA')!.neighbours.filter((n) => n.kind === 'land');
       const km = (id: string) => fraLinks.find((n) => n.id === id)?.borderKm ?? 0;
       for (let i = 1; i < fra.length; i += 1) assert(km(fra[i - 1].unit.id) <= km(fra[i].unit.id), 'shortest border first');
@@ -1535,9 +1545,16 @@ const tests: TestCase[] = [
           assertEqual(new Set(clues.map((c) => c.unit.id)).size, clues.length, `${unit.id}: no repeats`);
         }
       }
-      assertEqual(revealedNeighbours(fra, 0).length, 0, 'none before a wrong guess');
-      assertEqual(revealedNeighbours(fra, 2).length, 2, 'one per wrong guess');
-      assertEqual(revealedNeighbours(fra, 9).length, MAX_NEIGHBOUR_CLUES, 'capped');
+      // Only what was guessed, and only if it borders the answer (WM, 9 Dec 2026): South Korea for South
+      // Africa adds nothing (it had revealed Zimbabwe); Zimbabwe, once guessed, is outlined.
+      const zaf = order('world', 'ZAF');
+      assertEqual(guessedNeighbours(zaf, []).length, 0, 'none before a guess');
+      assertEqual(guessedNeighbours(zaf, ['KOR']).length, 0, 'South Korea: not a neighbour, no outline');
+      assertEqual(guessedNeighbours(zaf, ['KOR', 'ZWE']).map((c) => c.unit.id).join(), 'ZWE', 'Zimbabwe guessed: outlined');
+      assertEqual(guessedNeighbours(zaf, ['KOR', 'ZWE', 'ISL', 'NAM']).map((c) => c.unit.id).join(), 'ZWE,NAM', 'in the order guessed');
+      assertEqual(guessedNeighbours(zaf, ['ZWE', 'ZWE']).length, 1, 'no repeats');
+      assertEqual(guessedNeighbours(zaf, ['ZAF']).length, 0, 'the answer itself is never a clue');
+      assertEqual(guessedNeighbours(order('world', 'ISL'), ['NOR', 'GBR', 'DNK']).length, 0, 'an island: no guess is outlined');
     },
   },
   {
@@ -1986,7 +2003,8 @@ const tests: TestCase[] = [
       for (const [file, reg] of [['world-facts.json', realWorld], ['china-facts.json', realChina]] as const) {
         const facts = readData(file);
         for (const t of reg.units) {
-          const order = neighbourOrder(t, facts.units.find((u: { id: string }) => u.id === t.id)?.neighbours ?? [], reg.units);
+          // Any wrong guesses that border it can be shown together: five at most (six guesses).
+          const order = landNeighbours(t, facts.units.find((u: { id: string }) => u.id === t.id)?.neighbours ?? [], reg.units).slice(0, MAX_GUESSES - 1);
           order.forEach((clue, i) => {
             const scene = fittedScene(t.outlineGeometry ?? t.geometry, order.slice(0, i + 1).map((c) => c.unit.geometry), W, H, 18);
             assert(inView(scene.others[i]), `${t.id}: clue ${i + 1} (${clue.unit.id}) is out of the picture`);
@@ -1996,7 +2014,7 @@ const tests: TestCase[] = [
       const facts = readData('world-facts.json');
       const clues = (id: string) => {
         const t = realWorld.units.find((u) => u.id === id)!;
-        return { t, order: neighbourOrder(t, facts.units.find((u: { id: string }) => u.id === id).neighbours, realWorld.units) };
+        return { t, order: landNeighbours(t, facts.units.find((u: { id: string }) => u.id === id).neighbours, realWorld.units) };
       };
       const tuv = clues('TUV');
       const scene = fittedScene(tuv.t.geometry, tuv.order.map((c) => c.unit.geometry), W, H, 18);

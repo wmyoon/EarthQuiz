@@ -1,13 +1,13 @@
 // Silhouette: five mystery outlines per round, up to six guesses each. Wrong guesses show distance, an
-// arrow from the mystery place towards the guess, and proximity; each also outlines one more neighbour that
-// shares a land border with it, while there are any (unnamed, with no words about it). The reveal shows the place on a small globe.
+// arrow from the mystery place towards the guess, and proximity. A wrong guess that shares a land border with
+// the mystery place is also outlined beside it (unnamed); any other guess adds no outline. The reveal shows the place on a small globe.
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Route, routeHash } from '../app/router';
 import { placeToStudy } from '../engine/study';
 import { OutlinePreview } from '../components/OutlinePreview';
 import { buildRoundQuestions } from '../engine/picker';
 import { BAND_GLYPH, ROUND_MAX, scoreBand } from '../engine/scoring';
-import { evaluateSilhouetteGuess, findPlace, GuessFeedback, MAX_GUESSES, neighbourOrder, revealedNeighbours, silhouetteScore } from '../engine/silhouette';
+import { evaluateSilhouetteGuess, findPlace, GuessFeedback, MAX_GUESSES, guessedNeighbours, landNeighbours, silhouetteScore } from '../engine/silhouette';
 import { FactsFile, loadFacts } from '../data/facts';
 import { unitSrsWeight } from '../engine/srs';
 import type { LevelInfo } from '../engine/levels';
@@ -132,16 +132,16 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
     [item, target, byId, scope],
   );
   const solved = feedback.some((f) => f.correct);
-  // Phase 3e′: each wrong guess reveals one more place around the shape, as an unnamed outline.
-  const clueOrder = useMemo(() => {
+  // Phase 3e′: a wrong guess that borders the mystery place is outlined beside it (unnamed); nothing else is.
+  const neighbours = useMemo(() => {
     if (!target || !registry || !facts) return [];
     const links = facts.units.find((u) => u.id === target.id)?.neighbours ?? [];
-    return neighbourOrder(target, links, registry.units);
+    return landNeighbours(target, links, registry.units);
   }, [target, registry, facts]);
-  const clues = revealedNeighbours(clueOrder, feedback.filter((f) => !f.correct).length);
+  const clues = useMemo(() => guessedNeighbours(neighbours, item?.guesses ?? []), [neighbours, item]);
   // A neighbour is drawn whole, not as its outline frame (mainland France): the part that is near is what
   // made it a neighbour (Martinique beside Dominica), and the frame clips the rest (WM, 7 Dec 2026).
-  const clueShapes = useMemo(() => clues.map((c) => c.unit.geometry), [clues.length, clueOrder]); // eslint-disable-line react-hooks/exhaustive-deps
+  const clueShapes = useMemo(() => clues.map((c) => c.unit.geometry), [clues]);
   const finishedItem = Boolean(item?.done);
   // The summary waits for "See results", so the last outline gets its reveal too (Gate 2, R5-3).
   const [showSummary, setShowSummary] = useState(false);
@@ -290,8 +290,9 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
               <p>
                 Five mystery outlines. Each wrong guess tells you how far it is from the mystery place, how close you are (%),
                 and where your guess lies from it: the arrow points from the mystery place towards your guess, as on a world
-                map, going the shorter way round (from the USA, Japan is west, across the Pacific). It also reveals the outline
-                of one more place that shares a land border with the mystery place (unnamed), while there are any: islands have none.
+                map, going the shorter way round (from the USA, Japan is west, across the Pacific). If your guess shares a land
+                border with the mystery place, its outline is added beside the shape (unnamed); a guess that doesn’t border it
+                adds no outline, so islands never get any.
                 {` ${formatNumber(ROUND_MAX)} for a first-guess solve, ${formatNumber(800)} less for each extra guess; not solved in six scores 0.`}
               </p>
             </SheetButton>
@@ -373,7 +374,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                 const clue = `${label(last.unit)} is ${formatNumber(Math.round(last.distanceKm))} km to the ${last.direction} of the mystery place, ${last.proximity}% proximity.`;
                 return finishedItem
                   ? `${clue} It was ${label(target)}.`
-                  : `${clue}${clues.length && clues.length === feedback.length ? ' One more neighbour is outlined.' : ''} Guess ${item.guesses.length + 1} of ${MAX_GUESSES}.`;
+                  : `${clue}${clues.some((c) => c.unit.id === last.unit.id) ? ' It borders the mystery place: its outline is shown beside it.' : ''} Guess ${item.guesses.length + 1} of ${MAX_GUESSES}.`;
               })()}
             </p>
             {feedback.length ? (

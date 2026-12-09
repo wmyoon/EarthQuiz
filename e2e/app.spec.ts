@@ -234,7 +234,7 @@ test.describe('daily', () => {
       });
     }
     await page.goto('/');
-    await expect(page.locator('.daily-card')).toContainText('Five rounds, one attempt');
+    await expect(page.locator('.daily-card .daily-countdown')).toHaveText(/^\d{1,2}:\d{2}:\d{2} left$/);
     await page.getByRole('button', { name: /^Play today’s challenge/ }).click();
     await expect(page).toHaveURL(/#\/daily\/world\/\d{4}-\d{2}-\d{2}$/);
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
@@ -643,7 +643,7 @@ test.describe('characters', () => {
 });
 
 test.describe('results', () => {
-  test('the level bar opens Achievements at Level, the streak chip at Streak; history and skills in text', async ({ page }) => {
+  test('the level bar opens Awards at Level, the streak chip at Streak; history and skills in text', async ({ page }) => {
     await page.addInitScript(() => {
       if (sessionStorage.getItem('seeded')) return;
       sessionStorage.setItem('seeded', '1');
@@ -668,7 +668,7 @@ test.describe('results', () => {
       );
     });
     await page.goto('/');
-    await page.getByRole('link', { name: /^Level \d+, .*See your achievements/ }).click();
+    await page.getByRole('link', { name: /^Level \d+, .*See your awards/ }).click();
     await expect(page).toHaveURL(/#\/results\/world\/level$/);
     await expect(page.getByRole('heading', { name: 'Level', level: 2 })).toBeFocused();
     await expect(page.locator('.results-stats').first()).toContainText('450');
@@ -994,6 +994,44 @@ test.describe('gate 1 fixes', () => {
     await expect(page.locator('.hero-caption')).toContainText('Yesterday’s map answer');
   });
 
+  test('the Daily tile: a countdown to the second, a red border until played, black once done (WM, 9 Dec 2026)', async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop', 'clock test, one profile');
+    await page.clock.install({ time: new Date('2026-12-04T21:57:00Z') });
+    await page.clock.pauseAt(new Date('2026-12-04T21:57:30Z')); // time stands still until runFor
+    await page.goto('/');
+    const tile = page.locator('.daily-card');
+    await expect(tile.locator('.daily-countdown')).toHaveText('2:02:30 left');
+    await page.clock.runFor(1000);
+    await expect(tile.locator('.daily-countdown')).toHaveText('2:02:29 left');
+    const border = () => tile.evaluate((el) => getComputedStyle(el).borderTopColor);
+    const accent = await page.evaluate(() => {
+      const probe = document.createElement('span');
+      probe.style.color = 'var(--color-accent)';
+      document.body.append(probe);
+      const colour = getComputedStyle(probe).color;
+      probe.remove();
+      return colour;
+    });
+    expect(await border()).toBe(accent);
+    expect(await tile.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe('3px');
+    // Today's Daily done: the result in place of the clock, and a black border.
+    const results = ['outline', 'capital', 'area', 'population', 'location'].map((dimension) => ({
+      dimension, rawScore: 3000, finalScore: 3000, hintUsed: false, isCorrect: true, guessLabel: 'Guess', answerLabel: 'Answer', feedback: 'Close',
+    }));
+    await page.evaluate((record) => {
+      localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, dailies: { 'world:2026-12-04': record } }));
+    }, {
+      scope: 'world', day: '2026-12-04', number: 4, dimensions: ['outline', 'capital', 'area', 'population', 'location'], unitIds: ['CHE', 'THA', 'SVK', 'SRB', 'MAR'],
+      scores: [3000, 3000, 3000, 3000, 3000], max: 25000, completedAt: '2026-12-04T21:00:00.000Z', results,
+    });
+    await page.reload();
+    await expect(tile).toHaveClass(/daily-done/);
+    await expect(tile.locator('.daily-countdown')).toHaveCount(0);
+    const ink = await page.evaluate(() => getComputedStyle(document.body).color);
+    expect(await border()).not.toBe(accent);
+    expect(await border()).toBe(ink);
+  });
+
   test('Round 5: a Home tab left open across 00:00 UTC rolls over to the new Daily', async ({ page }, info) => {
     test.skip(info.project.name !== 'desktop', 'clock test, one profile');
     await page.clock.install({ time: new Date('2026-12-04T23:58:00Z') });
@@ -1107,9 +1145,9 @@ test.describe('phase 3b: site bar', () => {
     await expect(page).toHaveURL(/#\/learn\/china$/);
     await expect(page.getByRole('searchbox')).toBeVisible();
     // Achievements (once Results) took the Tables tab's place.
-    await main.getByRole('link', { name: 'Achievements' }).click();
+    await main.getByRole('link', { name: 'Awards' }).click();
     await expect(page).toHaveURL(/#\/results\/china$/);
-    await expect(main.getByRole('link', { name: 'Achievements' })).toHaveAttribute('aria-current', 'page');
+    await expect(main.getByRole('link', { name: 'Awards' })).toHaveAttribute('aria-current', 'page');
     await main.getByRole('link', { name: 'Passport' }).click();
     await expect(page.getByRole('heading', { name: 'China Passport' })).toBeAttached();
     await expect(main.getByRole('link', { name: 'Passport' })).toHaveAttribute('aria-current', 'page');
@@ -1157,7 +1195,7 @@ test.describe('phase 3b: site bar', () => {
       ['#/', 'Play'], ['#/china', 'Play'], ['#/classic/world', 'Play'], ['#/daily/world', 'Play'], ['#/pinpoint/world', 'Play'],
       ['#/review/world', 'Play'], ['#/silhouette/world', 'Play'], ['#/bigger/world', 'Play'], ['#/characters', 'Play'], ['#/choice/world/all', 'Play'],
       ['#/learn/world', 'Learn'], ['#/learn/world/FRA', 'Learn'], ['#/learn/china/tables', 'Learn'],
-      ['#/results/world', 'Achievements'], ['#/results/china/level', 'Achievements'], ['#/passport/world', 'Passport'],
+      ['#/results/world', 'Awards'], ['#/results/china/level', 'Awards'], ['#/passport/world', 'Passport'],
     ];
     for (const [hash, tab] of cases) {
       await page.goto(`/${hash}`);
@@ -1169,21 +1207,21 @@ test.describe('phase 3b: site bar', () => {
     await expect(page.getByRole('cell', { name: 'Kabul' })).toBeVisible();
     // Home's level row still opens Achievements too.
     await page.goto('/');
-    await page.getByRole('link', { name: /^Level \d+, .*See your achievements/ }).click();
+    await page.getByRole('link', { name: /^Level \d+, .*See your awards/ }).click();
     await expect(page).toHaveURL(/#\/results\/world\/level$/);
   });
 
-  test('the fourth tab reads Achievements with a trophy, lights on #/results and fits a 375 px phone', async ({ page }) => {
+  test('the fourth tab reads Awards with a trophy, lights on #/results and fits a 375 px phone', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 548 });
     await page.goto('/#/results/world');
     const main = page.getByRole('navigation', { name: 'Main' });
-    const tab = main.getByRole('link', { name: 'Achievements' });
+    const tab = main.getByRole('link', { name: 'Awards' });
     await expect(tab).toHaveAttribute('aria-current', 'page');
     await expect(tab).toHaveAttribute('href', '#/results/world');
     // The trophy (cup, handles, stem, foot), not the old table grid.
     await expect(tab.locator('svg path')).toHaveAttribute('d', /^M6\.5 3h11v6\.5a5\.5 5\.5 0 0 1-11 0Z/);
-    await expect(page.getByRole('heading', { name: 'Achievements', level: 1 })).toBeAttached();
-    await expect(page.locator('.site-title')).toHaveText('Achievements');
+    await expect(page.getByRole('heading', { name: 'Awards', level: 1 })).toBeAttached();
+    await expect(page.locator('.site-title')).toHaveText('Awards');
     await expect(main.getByRole('link', { name: 'Results' })).toHaveCount(0);
     // One line, not cut off: the label fits its quarter of the bar.
     const fits = await tab.locator('span').evaluate((el) => ({
@@ -1213,7 +1251,7 @@ test.describe('phase 3b: site bar', () => {
           };
         }),
       );
-      expect(tabs.map((t) => t.name)).toEqual(['Play', 'Learn', 'Achievements', 'Passport']);
+      expect(tabs.map((t) => t.name)).toEqual(['Play', 'Learn', 'Awards', 'Passport']);
       const [first] = tabs;
       for (const t of tabs) {
         expect(Math.abs(t.icon.w - first.icon.w), t.name!).toBeLessThanOrEqual(1);
@@ -1445,27 +1483,69 @@ test.describe('phase 3e: other modes in the round frame', () => {
     await expect(page).toHaveURL(/#\/learn\/world\/JPN$/);
     await expect(page.getByRole('heading', { level: 2, name: /Japan/ })).toBeVisible();
   });
+
+  test('Learn with the crosshair: "Choose" fits its button and the links beside it stay whole (WM, 9 Dec 2026)', async ({ page }, info) => {
+    test.skip(!isPhone(info), 'phone layout');
+    await page.goto('/#/learn/world');
+    const crosshair = page.getByRole('button', { name: 'Use the crosshair' });
+    // The globe is needed (the flat map has no crosshair): with WebGL off there is nothing to check.
+    if (!(await crosshair.isVisible().catch(() => false))) test.skip(true, 'no globe in this browser');
+    await crosshair.click();
+    const choose = page.getByRole('button', { name: 'Choose the place' });
+    await expect(choose).toBeVisible();
+    const fit = await page.evaluate(() => {
+      const button = document.querySelector('.globe-controls .drop-pin') as HTMLElement;
+      const box = button.getBoundingClientRect();
+      const text = [...button.childNodes].filter((n) => n.nodeType === 3 || (n as HTMLElement).className !== 'phone-sr-only');
+      const range = document.createRange();
+      const widths = text.map((n) => {
+        range.selectNodeContents(n);
+        return range.getBoundingClientRect();
+      });
+      const links = [...document.querySelectorAll('.globe-controls .text-button')].map((l) => l.getBoundingClientRect());
+      return {
+        textInside: widths.every((w) => w.left >= box.left - 0.5 && w.right <= box.right + 0.5),
+        noOverlap: links.every((l) => l.left >= box.right - 0.5),
+        linksInView: links.every((l) => l.right <= window.innerWidth + 0.5),
+      };
+    });
+    expect(fit).toEqual({ textInside: true, noOverlap: true, linksInView: true });
+  });
+
+  test('the logo in the top bar is 40 px (WM, 9 Dec 2026)', async ({ page }) => {
+    await page.goto('/');
+    const box = await page.locator('.site-bar .logo').boundingBox();
+    expect(Math.round(box!.width)).toBe(40);
+    expect(Math.round(box!.height)).toBe(40);
+    // It must not squeeze the screen's name: the longest one shows whole.
+    await page.goto('/#/results/world');
+    const clipped = await page.locator('.site-title').evaluate((el) => el.scrollWidth > el.clientWidth);
+    expect(clipped).toBe(false);
+  });
 });
 
 test.describe('phase 3e′: Silhouette neighbour clues', () => {
-  test('each wrong guess adds one unnamed neighbour outline while there are any, with no words about it', async ({ page }) => {
-    await page.goto('/#/silhouette/world');
-    await page.getByRole('button', { name: /^(Play|Start a new round)$/ }).click();
+  test('only a wrong guess that borders the answer is outlined; any other guess adds nothing (WM, 9 Dec 2026)', async ({ page }) => {
+    // A fixed round: South Africa first. Guessing South Korea once showed Zimbabwe's outline.
+    await page.goto('/');
+    await page.evaluate(() => {
+      const run = { runId: 'e2e-sil', v: 1, scope: 'world', index: 0, items: ['ZAF', 'FRA', 'BRA', 'IND', 'EGY'].map((unitId) => ({ unitId, guesses: [], done: false })) };
+      sessionStorage.setItem('geofusion-silhouette-round', JSON.stringify(run));
+      localStorage.setItem('geofusion-run:e2e-sil', JSON.stringify(run));
+    });
+    await page.goto('/#/silhouette/world/resume');
+    await expect(page.locator('.guess-form')).toBeVisible();
     await expect(page.locator('.outline-around')).toHaveCount(0);
-    let wrong = 0;
-    let shown = 0;
-    for (const guess of ['Iceland', 'Chile']) {
-      if (await page.locator('.guess-form').count() === 0) break; // solved by chance
-      await pickPlace(page, guess);
-      await expect(page.locator('.guess-table tbody tr')).toHaveCount(wrong + 1);
-      if ((await page.locator('.guess-table tr.correct').count()) > 0) break;
-      wrong += 1;
-      // One more, or none when the mystery place has no land neighbours left (an island has none: WM,
-      // 9 Dec 2026). Which neighbours they are is checked for every place in the unit tests.
-      const now = await page.locator('.outline-around').count();
-      expect([shown, shown + 1]).toContain(now);
-      shown = now;
-    }
+    await pickPlace(page, 'South Korea');
+    await expect(page.locator('.guess-table tbody tr')).toHaveCount(1);
+    await expect(page.locator('.outline-around')).toHaveCount(0);
+    await pickPlace(page, 'Zimbabwe');
+    await expect(page.locator('.guess-table tbody tr')).toHaveCount(2);
+    await expect(page.locator('.outline-around')).toHaveCount(1);
+    await expect(page.locator('[role="status"]').filter({ hasText: 'Zimbabwe' })).toContainText('It borders the mystery place');
+    await pickPlace(page, 'Iceland');
+    await expect(page.locator('.guess-table tbody tr')).toHaveCount(3);
+    await expect(page.locator('.outline-around')).toHaveCount(1);
     // Outlines only: no name, title or id anywhere on them.
     const named = await page.locator('.outline-preview svg').evaluate((svg) => svg.querySelectorAll('title, text, [id], .outline-around[aria-label]').length);
     expect(named).toBe(0);
@@ -1479,7 +1559,7 @@ test.describe('phase 3e′: Silhouette neighbour clues', () => {
     expect(text).not.toMatch(/to the (north|south|east|west)|all around|times the size|the same size|the size|shares a border|no shared border/i);
     await expect(page.locator('.neighbour-clues')).toHaveCount(0);
     // The arrows' key says which way they point: from the mystery place towards the guess.
-    if (wrong) await expect(page.locator('.guess-key')).toHaveText('Arrows point from the mystery place towards your guess, as on a world map.');
+    await expect(page.locator('.guess-key')).toHaveText('Arrows point from the mystery place towards your guess, as on a world map.');
     await expectNoAxeViolations(page, 'silhouette clues');
   });
 });

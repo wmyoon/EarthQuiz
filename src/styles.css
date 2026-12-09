@@ -953,8 +953,9 @@ input[type='text']:focus, select:focus {
   text-transform: none;
   font-size: 0.8rem;
 }
-/* A new record: gold, not the silver of a Good band, and only as wide as its words (WM, 9 Dec 2026). */
-.badge.badge-record {
+/* A new record or a level up: gold, not the silver of a Good band, and only as wide as its words (WM, 9 Dec 2026). */
+.badge.badge-record,
+.badge.level-up {
   width: fit-content;
   max-width: 100%;
   background: var(--color-band-great);
@@ -1829,9 +1830,14 @@ details > summary {
   /* One row of globe controls (was two). */
   .globe-controls {
     flex-wrap: nowrap;
-    gap: 4px 12px;
+    gap: 4px 8px;
     margin-top: 4px;
     font-size: var(--text-sm);
+  }
+  /* Learn clips what runs past its map's edge, so its row wraps on a narrower phone rather than lose the
+     last link (WM, 9 Dec 2026). */
+  .learn-map .globe-controls {
+    flex-wrap: wrap;
   }
   .globe-controls .button {
     width: auto;

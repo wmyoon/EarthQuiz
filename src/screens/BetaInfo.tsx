@@ -19,7 +19,7 @@ export const BetaInfo = ({ onNavigate }: Props) => {
   useEffect(() => {
     headingRef.current?.focus({ preventScroll: true });
   }, []);
-  const back = status === 'unasked' ? 'Back to the welcome' : 'Back to Achievements';
+  const back = status === 'unasked' ? 'Back to the welcome' : 'Back to Awards';
   return (
     <main className="app-shell beta-info">
       <h1 className="beta-title" tabIndex={-1} ref={headingRef}>
@@ -72,7 +72,7 @@ export const BetaInfo = ({ onNavigate }: Props) => {
       <section aria-labelledby="beta-leave">
         <h2 id="beta-leave">Leaving, and deleting it all</h2>
         <p>
-          Achievements → Leave the beta deletes everything at once: your scores, name, leagues and records of play on the server, and all your progress on this
+          Awards → Leave the beta deletes everything at once: your scores, name, leagues and records of play on the server, and all your progress on this
           device, except a note that you left, so a shared link doesn’t sign you up again. Anything else can be asked the way you received your invite.
         </p>
       </section>

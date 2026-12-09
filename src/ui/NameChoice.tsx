@@ -5,6 +5,7 @@
 import { useState } from "react";
 import type { NameKind } from "../api/contract";
 import { madeUpName } from "../api/names";
+import "./beta.css";
 
 export type NamePick = { name: string; kind: NameKind };
 
