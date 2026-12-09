@@ -11,7 +11,7 @@ import "./beta.css";
 
 export const NAME_STEP_TITLE = "Choose your player name";
 export const NAME_STEP_TEXT =
-  "It’s shown on the boards and in leagues. You can change it later in Results.";
+  "It’s shown on the boards and in leagues. You can change it later in Achievements.";
 
 export const NameGate = () => {
   const beta = useBeta();

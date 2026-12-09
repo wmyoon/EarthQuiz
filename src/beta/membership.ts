@@ -8,7 +8,7 @@ import { loadBeta, saveBeta } from '../store/progress';
 import { clearLeftMarker } from './state';
 
 /** Shown when joining finds the beta closed (no server yet, or it answers 503). */
-export const BETA_CLOSED_NOTE = 'The beta isn’t open yet — you can play as normal and join later from Results.';
+export const BETA_CLOSED_NOTE = 'The beta isn’t open yet — you can play as normal and join later from Achievements.';
 
 /** The server isn't there (offline, or the beta isn't open). */
 export const betaUnavailable = (error: unknown): boolean => isApiError(error) && (error.code === 'offline' || error.status === 503);

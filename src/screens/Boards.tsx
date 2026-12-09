@@ -74,7 +74,7 @@ const NotJoined = ({ scope, onNavigate }: { scope: GeoScope; onNavigate: (route:
         onNavigate({ name: 'results', scope });
       }}
     >
-      Join the beta in Results
+      Join the beta in Achievements
     </a>
     .
   </p>
