@@ -148,7 +148,8 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
             </a>
           ) : null}
         </p>
-        {/* Staging site and PR previews only (never in the live build): which copy of the site this is. */}
+        {/* Staging site and PR previews only (never in the live build): which copy of the site this is. It
+            floats over the top left corner (shell.css), so it takes no room from the title. */}
         {STAGE_LABEL && <span className="stage-badge">{STAGE_LABEL}</span>}
         <SoundToggle />
         <div className="scope-switch" role="group" aria-label="World or China">
