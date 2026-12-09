@@ -10,7 +10,7 @@ export const MODE_LABEL: Record<PlayMode, string> = {
   pinpoint: 'Pinpoint',
   review: 'Review',
   silhouette: 'Silhouette',
-  bigger: 'Bigger or Smaller',
+  bigger: 'Size Off',
   characters: 'Characters',
   choice: 'Name It',
 };

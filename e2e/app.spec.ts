@@ -498,7 +498,7 @@ test.describe('bigger or smaller', () => {
   test('keyboard chain until the first wrong answer; values and true scale only after choosing', async ({ page }, info) => {
     test.setTimeout(180_000);
     await page.goto('/');
-    await page.getByRole('button', { name: /^Bigger or Smaller/ }).click();
+    await page.getByRole('button', { name: /^Size Off/ }).click();
     await expect(page.getByRole('heading', { name: /Which has more people\?|Which has the larger area\?/ })).toBeVisible();
     await expect(page.locator('.pair-value')).toHaveCount(0); // no figures before choosing
     // A picture says what is compared (WM, 7 Dec 2026): people or area, in the question and on each card.
@@ -564,7 +564,7 @@ test.describe('sound', () => {
     expect((await siteToggle.boundingBox())!.width).toBeGreaterThanOrEqual(44);
     expect((await siteToggle.locator('svg').boundingBox())!.width).toBeGreaterThan(10);
     expect(await tones()).toBe(0); // nothing plays on load
-    await page.getByRole('button', { name: /^Bigger or Smaller/ }).click();
+    await page.getByRole('button', { name: /^Size Off/ }).click();
     await expect(page.locator('.pair-option').first()).toBeVisible();
     await page.waitForTimeout(450);
     await page.keyboard.press('1');
@@ -596,7 +596,7 @@ test.describe('sound', () => {
       });
     await page.goto('/');
     await expect(page.locator('.site-bar').getByRole('button', { name: 'Sound' })).toHaveAttribute('aria-pressed', 'true');
-    await page.getByRole('button', { name: /^Bigger or Smaller/ }).click();
+    await page.getByRole('button', { name: /^Size Off/ }).click();
     await expect(page.locator('.pair-option').first()).toBeVisible();
     await page.waitForTimeout(450);
     await page.keyboard.press('1');
@@ -672,6 +672,13 @@ test.describe('results', () => {
     await expect(page).toHaveURL(/#\/results\/world\/level$/);
     await expect(page.getByRole('heading', { name: 'Level', level: 2 })).toBeFocused();
     await expect(page.locator('.results-stats').first()).toContainText('450');
+    // Total XP, the last 7 and 30 days; no "to level" box and no XP rules (WM, 9 Dec 2026).
+    const stats = page.locator('.results-stats').first();
+    await expect(stats.locator('dt')).toHaveText(['Total XP', 'Last 7 days', 'Last 30 days']);
+    await expect(stats.locator('dd').nth(2)).toHaveText('+250');
+    await expect(page.locator('main')).not.toContainText('The Daily earns the most XP');
+    await expect(page.locator('main')).toContainText('A 7-day streak earns a Freeze that covers a missing day (excludes Leaderboard stats)');
+    await expect(page.locator('main')).not.toContainText('Best round');
     await expect(page.locator('.history-list').first()).toContainText('18,000 / 25,000');
     await expect(page.locator('.skill-list')).toContainText('80%');
     await expectNoAxeViolations(page, 'results');
@@ -1051,7 +1058,7 @@ test.describe('gate 1 fixes', () => {
     }
     await expect(page.locator('.share-text')).toBeVisible();
     await page.goto('/');
-    await expect(page.locator('.hero-caption')).toContainText('Yesterday’s map answer');
+    await expect(page.locator('.hero-caption')).toContainText(/^Yesterday’s map answer/);
   });
 
   test('the Daily tile: a countdown to the second, a red border until played, black once done (WM, 9 Dec 2026)', async ({ page }, info) => {
@@ -1425,6 +1432,29 @@ test.describe('phase 3c: play', () => {
     const quit = (await page.getByRole('button', { name: 'Quit round' }).boundingBox())!;
     expect(quit.y + quit.height).toBeLessThanOrEqual(548);
   });
+
+  for (const surface of ['globe', 'flat map'] as const) {
+    test(`a long place name (two-line question) still fits a 375×548 phone: ${surface} (WM, 9 Dec 2026)`, async ({ page }, info) => {
+      test.skip(!isPhone(info), 'phone layout');
+      await page.setViewportSize({ width: 375, height: 548 });
+      if (surface === 'flat map') {
+        await page.addInitScript(() => {
+          if (sessionStorage.getItem('seeded')) return;
+          sessionStorage.setItem('seeded', '1');
+          localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, settings: { muted: true, surfaces: { pinpoint: 'flat' } }, beta: { declined: true } }));
+        });
+      }
+      await page.goto('/#/pinpoint/world/easy/all/play');
+      await expect(questionHeading(page)).toHaveText('Location');
+      await page.locator(surface === 'globe' ? '.globe-canvas' : '.world-map').first().waitFor();
+      // CI drew such a name and the page scrolled by the second line (21 px): any long name does it.
+      await page.locator('.prompt').evaluate((p) => (p.textContent = 'Put your pin on South Georgia and the South Sandwich Islands.'));
+      await expect.poll(() => page.locator('.prompt').evaluate((p) => Math.round(p.getBoundingClientRect().height))).toBeGreaterThan(30);
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
+      const quit = (await page.getByRole('button', { name: 'Quit round' }).boundingBox())!;
+      expect(quit.y + quit.height).toBeLessThanOrEqual(548);
+    });
+  }
 
   test('a region button narrows Pinpoint, and says so', async ({ page }) => {
     await page.goto('/');
