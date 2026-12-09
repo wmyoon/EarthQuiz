@@ -14,6 +14,7 @@ import { unitAtPoint } from '../engine/questions';
 import { shortEnglishName } from '../lib/strings';
 import { Point } from '../types';
 import { prefersReducedMotion } from './capability';
+import { useOverflowTrim } from './fitScreen';
 import { buildLandBuffers, LandBuffers, landParts } from './landBuild';
 import { LAND_RESOLUTION, loadWorldLand } from './landLoader';
 import { LAND_ALTITUDE, LandLayer, RAISED_ALTITUDE, useSceneObject } from './landMesh';
@@ -143,8 +144,10 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
+  // Less any overflow a two-line question causes (fitScreen.ts); held still once the answer shows.
+  const trim = useOverflowTrim(!maxHeight && !browse && !reveal && appWidth() <= 600);
   const height = Math.round(
-    maxHeight ? clamp(Math.min(width, maxHeight), 140, 560) : clamp(Math.min(width, screenH - 315), 220, 560),
+    maxHeight ? clamp(Math.min(width, maxHeight), 140, 560) : clamp(Math.min(width, screenH - 315 - trim), Math.max(180, 220 - trim), 560),
   );
 
   // All the land as one mesh (built once, shared with the other globes); the answer, once revealed, is
