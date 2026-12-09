@@ -75,6 +75,8 @@ const altitudeFor = (areaKm2: number): number => clamp(Math.sqrt(Math.max(areaKm
 
 type Props = SurfaceProps & { onFallback: (reason: FallbackReason) => void };
 
+const NO_MARKERS: object[] = [];
+
 const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitRequest, ariaLabel, pinDescription, helpText, browse = false, onFallback, maxHeight, onPinMethod }: Props) => {
   const globeRef = useRef<GlobeMethods | undefined>(undefined);
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -446,7 +448,12 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
               // Wide enough that perspective never uncovers the pin's rim (R15-3); scaled to the zoom.
               return (halo === 'light' ? 1.45 : halo === 'dark' ? 1.1 : 0.6) * pinScale;
             }}
-            pathsData={markers}
+            // No draw-in (WM, 9 Dec 2026): three-globe grows each new circle over pathTransitionDuration
+            // (1 s by default), and on opening the circles drew themselves in, distracting in Learn. The
+            // durations come first and the circles only once the globe is ready, so they're never tweened.
+            pathTransitionDuration={0}
+            pointsTransitionDuration={0}
+            pathsData={ready ? markers : NO_MARKERS}
             pathPoints={(d) => (d as { ring: Point[] }).ring}
             pathPointLat="lat"
             pathPointLng="lng"
@@ -454,8 +461,6 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
             // The answer's own circle turns the answer colour on reveal: a tiny place can't show as a filled shape.
             pathColor={(d: object) => (reveal && (d as { id: string }).id === reveal.target.id ? COLOURS.target : COLOURS.marker)}
             pathStroke={(d: object) => (reveal && (d as { id: string }).id === reveal.target.id ? 3 : null)}
-            pathTransitionDuration={0}
-            pointsTransitionDuration={0}
             onPointClick={(_d, _e, coords) => onSurfaceClick(coords)}
             arcsData={reveal && guess && showGuessOnReveal(reveal, browse) ? [{ start: guess, end: reveal.targetPoint }] : []}
             arcStartLat={(d) => (d as { start: Point }).start.lat}

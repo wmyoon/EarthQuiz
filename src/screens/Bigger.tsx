@@ -315,14 +315,14 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
   return (
     <main className={pair && over ? 'app-shell in-round round-summary screen-fit' : pair ? 'app-shell in-round' : 'app-shell game-intro'}>
       {pair ? (
-        <RoundBar scope={scope} title="Bigger or Smaller">
+        <RoundBar scope={scope} title="Size Off">
           <span aria-label={`Chain ${chain}`}>Chain {chain}</span>
           <span className="round-score" aria-label={`Best ${best.best ?? 'none yet'}`}>
             Best {best.best ?? '–'}
           </span>
         </RoundBar>
       ) : (
-        <h1 className="page-title">Bigger or Smaller · {scope === 'world' ? 'World' : 'China'}</h1>
+        <h1 className="page-title">Size Off · {scope === 'world' ? 'World' : 'China'}</h1>
       )}
 
       <section className="card quiz-card bigger">
@@ -336,7 +336,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
             <p>
               Which has more people, or the larger area? Each right answer is worth {formatNumber(PAIR_POINTS)}; one wrong answer ends the chain.
             </p>
-            <SheetButton label="How it works" title="How Bigger or Smaller works">
+            <SheetButton label="How it works" title="How Size Off works">
               <p>
                 Two places, one question: which has more people, or which has the larger area. Each right answer is worth{' '}
                 {formatNumber(PAIR_POINTS)}, and the place you picked stays on for the next pair (three pairs at most). One wrong answer

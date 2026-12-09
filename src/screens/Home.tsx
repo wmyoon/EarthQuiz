@@ -254,7 +254,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired }: HomeP
       image: tileNameIt,
       go: () => onNavigate({ name: 'choice', scope, region: pinpointRegion, start: 'new' }),
     },
-    { id: 'bigger', title: 'Bigger or Smaller', detail: 'Keep the chain going', image: tileBigger, go: () => onNavigate({ name: 'bigger', scope, start: 'new' }) },
+    { id: 'bigger', title: 'Size Off', detail: 'Keep the chain going', image: tileBigger, go: () => onNavigate({ name: 'bigger', scope, start: 'new' }) },
     { id: 'silhouette', title: 'Silhouette', detail: 'Name the shape in six guesses', image: tileSilhouette, go: () => onNavigate({ name: 'silhouette', scope, start: 'new' }) },
     ...(scope === 'china'
       ? [{ id: 'characters', title: 'Characters', detail: 'Read 简称, find the place', image: tileCharacters, go: () => onNavigate({ name: 'characters', scope: 'china', start: 'new' }) }]
@@ -329,7 +329,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired }: HomeP
               `${chosen.label}: ${scope === 'world' ? 'Pinpoint and Name It play' : 'Pinpoint plays'} this region.`
             ) : ring ? (
               <>
-                <span aria-hidden="true">◎</span> Yesterday’s map answer: {ring.label}
+                Yesterday’s map answer: {ring.label}
               </>
             ) : null)}
         </p>

@@ -13,7 +13,6 @@ import {
   nextFreezeIn,
   recentByDay,
   roundsByMode,
-  roundsToNextLevel,
   streakCalendar,
   StreakDay,
   streakFacts,
@@ -119,8 +118,8 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
   const freezes = useMemo(() => loadFreezes(), [tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const history = useMemo(() => combinedHistory(data.history, data.dailies), [data]);
   const level = levelFromXp(data.xp);
-  const toNext = roundsToNextLevel(level, history);
   const week = xpByDay(history, 7, today).reduce((sum, d) => sum + d.xp, 0);
+  const month = xpByDay(history, 30, today).reduce((sum, d) => sum + d.xp, 0);
   const facts = useMemo(() => streakFacts(data.streakBase, data.streakDays), [data]);
   const calendar = useMemo(() => streakCalendar(data.streakDays, facts.frozen, utcToday), [data, facts, utcToday]);
   const playedToday = data.streakDays.includes(utcToday);
@@ -157,7 +156,7 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
         <LevelProgress info={level} />
         <dl className="results-stats">
           <div>
-            <dt>XP in all</dt>
+            <dt>Total XP</dt>
             <dd>{formatNumber(data.xp)}</dd>
           </div>
           <div>
@@ -165,12 +164,11 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
             <dd>+{formatNumber(week)}</dd>
           </div>
           <div>
-            <dt>To level {level.level + 1}</dt>
-            <dd>{toNext === null ? `${formatNumber(level.needed - level.into)} XP` : `~${toNext} ${toNext === 1 ? 'round' : 'rounds'}`}</dd>
+            <dt>Last 30 days</dt>
+            <dd>+{formatNumber(month)}</dd>
           </div>
         </dl>
         <XpChart days={xpByDay(history, CHART_DAYS, today)} />
-        <p className="meta results-note">The Daily earns the most XP: 600 for finishing plus 1 for every 40 points, times your streak bonus (+×0.25 for every full week of streak). Other rounds earn 18 XP each when they score, at full rate up to 600 XP a day, then a quarter. A new best chain in Bigger or Smaller earns a bonus that grows with every link: 5 × n² XP for each link n beyond your old best.</p>
       </section>
 
       <section className="results-card" aria-labelledby="results-streak" data-focus={focus === 'streak' || undefined}>
@@ -236,7 +234,7 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
           <span className="cal-key cal-played" /> played <span className="cal-key cal-frozen">❄</span> freeze <span className="cal-key cal-missed" /> missed
         </p>
         <p className="meta results-note">
-          The Daily or a Review keeps the streak going, counted in UTC days ({facts.daysPlayed} so far). Every 7 days earns a freeze (up to 2) that covers a missed day.
+          A 7-day streak earns a Freeze that covers a missing day (excludes Leaderboard stats)
         </p>
       </section>
 
@@ -264,7 +262,7 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
         ) : (
           <p className="meta">Play a Classic round or the Daily to see how you do in each kind of question.</p>
         )}
-        {skills.length ? <p className="meta results-note">Average score per question, and how many you’ve answered. Best round: {formatNumber(progress.bestRoundScore)}.</p> : null}
+        {skills.length ? <p className="meta results-note">Average score per question.</p> : null}
         {modes.length ? (
           <ul className="mode-counts" aria-label="Rounds per game">
             {modes.map((m) => (
