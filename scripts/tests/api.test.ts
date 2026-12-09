@@ -285,8 +285,10 @@ export const apiTests = [
       const timed = await h.join();
       equal((await play(h, timed.key, 'world', answersScoring('world', 4), 120)).body.untimed, false, 'timed');
       const slow = await h.join();
-      const slowPost = await play(h, slow.key, 'world', rightAnswers('world'), 601);
-      equal([slowPost.body.untimed, slowPost.body.rank, slowPost.body.beatPercent, slowPost.body.of], [true, null, null, 1], 'over 10 minutes: untimed');
+      const slowPost = await play(h, slow.key, 'world', rightAnswers('world'), 301);
+      equal([slowPost.body.untimed, slowPost.body.rank, slowPost.body.beatPercent, slowPost.body.of], [true, null, null, 1], 'over 5 minutes: untimed');
+      const justInTime = await h.join();
+      equal((await play(h, justInTime.key, 'china', answersScoring('china', 3), 300)).body.untimed, false, 'exactly 5 minutes: timed (China board)');
       const longQuestion = await h.join();
       const answers = rightAnswers('world');
       answers[2] = { ...answers[2], seconds: 91 };

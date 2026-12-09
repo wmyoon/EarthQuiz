@@ -4,7 +4,7 @@ import type { DailyPostResponse, Scope } from '../api/contract';
 /** World or 中国, as the boards name them. */
 export const boardScopeName = (scope: Scope): string => (scope === 'world' ? 'World' : '中国');
 
-export const UNTIMED_NOTE = 'Took a while? Scores over 10 minutes don’t go on the board, so everyone’s playing the same game.';
+export const UNTIMED_NOTE = 'Took a while? Games that take too long don’t go on the board, so everyone’s playing the same game.';
 /** Untimed because the Daily's clock never started on the server: the device was offline at question 1. */
 export const OFFLINE_START_NOTE = 'No connection when you started, so this one’s off the board. Your score still counts on your Results.';
 

@@ -13,9 +13,9 @@ export type Scope = 'world' | 'china';
 /** Bump when what the beta records changes; testers on an older version are asked again. */
 export const BETA_TERMS_VERSION = 1;
 
-/** Start-token limits (WM, 8 Dec 2026). Server constants; review after two weeks of beta data. */
+/** Start-token limits (WM, 8 Dec 2026; the Daily's limit cut from 10 to 5 minutes, 9 Dec 2026). Server constants. */
 export const DAILY_MIN_SECONDS = 10;
-export const DAILY_MAX_SECONDS = 600;
+export const DAILY_MAX_SECONDS = 300;
 export const QUESTION_MAX_SECONDS = 90;
 
 /** Retention (WM): everything is deleted 12 months after it was recorded. */

@@ -626,7 +626,7 @@ test.describe('beta', () => {
   });
 
   for (const [why, startId, note, short] of [
-    ['took too long', 'S1', 'Took a while? Scores over 10 minutes don’t go on the board, so everyone’s playing the same game.', 'Took a while?'],
+    ['took too long', 'S1', 'Took a while? Games that take too long don’t go on the board, so everyone’s playing the same game.', 'Took a while?'],
     ['started offline', undefined, 'No connection when you started, so this one’s off the board. Your score still counts on your Results.', 'No connection when you started'],
   ] as const) {
   test(`an untimed Daily says why it isn’t on the board (${why})`, async ({ page }) => {
