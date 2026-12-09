@@ -7,6 +7,7 @@ import type { RoundQuestion } from '../engine/picker';
 import { BAND_GLYPH, ROUND_MAX, scoreBand } from '../engine/scoring';
 import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
 import { LocationSurface } from '../surfaces/LocationSurface';
+import type { MapGame } from '../store/progress';
 import type { PinMethod, SurfaceProps, SurfaceReveal } from '../surfaces/types';
 import type { GeoScope, GeoUnitRecord, QuestionResult } from '../types';
 import { NamePicker, PickerOption } from '../ui/NamePicker';
@@ -32,6 +33,8 @@ export type QuestionRefs = {
 
 type Props = {
   scope: GeoScope;
+  /** Which game this is: its own globe / flat map choice. */
+  game: MapGame;
   units: GeoUnitRecord[];
   round: RoundState;
   dispatch: Dispatch<RoundAction>;
@@ -58,6 +61,7 @@ type Props = {
 };
 
 export const QuestionView = ({
+  game,
   scope,
   units,
   round,
@@ -152,6 +156,7 @@ export const QuestionView = ({
 
       {currentDimension === 'location' ? (
         <LocationSurface
+          game={game}
           scope={scope}
           units={units}
           contextGeometries={contextGeometries}

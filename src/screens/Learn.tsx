@@ -211,6 +211,7 @@ export const Learn = ({ scope, place, view, onNavigate }: LearnProps) => {
         <>
           <div className="learn-map" ref={slotRef}>
             <LocationSurface
+              game="learn"
               scope={scope}
               units={registry.units}
               contextGeometries={registry.contextLand?.map((land) => land.geometry)}

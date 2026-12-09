@@ -1,7 +1,7 @@
 // Picks the surface for a location question: the 3D globe where it helps and the device can run it,
 // otherwise the flat map. Either way the round sees the same props and the same scores.
 import { Component, lazy, ReactNode, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { loadSettings, saveSettings } from '../store/progress';
+import { MapGame, mapChoice, saveMapChoice } from '../store/progress';
 import { chooseSurface, clearGlobeUnfit, markGlobeUnfit } from './capability';
 import { Map2D } from './Map2D';
 import { FALLBACK_MESSAGE, FallbackReason, SurfaceProps } from './types';
@@ -22,12 +22,13 @@ class GlobeBoundary extends Component<{ onError: () => void; children: ReactNode
   }
 }
 
-export const LocationSurface = (props: SurfaceProps) => {
-  const [choice, setChoice] = useState(() => chooseSurface(props.scope, loadSettings().surface));
+/** `game`: whose globe / flat map choice this is (each game keeps its own, WM 9 Dec 2026). */
+export const LocationSurface = ({ game, ...props }: SurfaceProps & { game: MapGame }) => {
+  const [choice, setChoice] = useState(() => chooseSurface(props.scope, mapChoice(game)));
   const [lastScope, setLastScope] = useState(props.scope);
   if (lastScope !== props.scope) {
     setLastScope(props.scope);
-    setChoice(chooseSurface(props.scope, loadSettings().surface));
+    setChoice(chooseSurface(props.scope, mapChoice(game)));
   }
 
   // If the globe is swapped out while it has keyboard focus (e.g. the frame-rate check fires
@@ -35,11 +36,11 @@ export const LocationSurface = (props: SurfaceProps) => {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const refocus = useRef(false);
   const fallBack = useCallback((reason: FallbackReason) => {
-    if (reason === 'user') saveSettings({ surface: 'flat' });
+    if (reason === 'user') saveMapChoice(game, 'flat');
     markGlobeUnfit(reason);
     refocus.current = Boolean(wrapRef.current?.contains(document.activeElement));
     setChoice({ kind: 'map2d', reason });
-  }, []);
+  }, [game]);
   useEffect(() => {
     if (!refocus.current) return;
     refocus.current = false;
@@ -47,7 +48,7 @@ export const LocationSurface = (props: SurfaceProps) => {
   }, [choice]);
 
   const useGlobe = (): void => {
-    saveSettings({ surface: 'auto' });
+    saveMapChoice(game, 'auto');
     clearGlobeUnfit();
     setChoice(chooseSurface(props.scope, 'auto'));
   };

@@ -57,10 +57,20 @@ export const STORE_KEY = 'geofusion-v3';
 export const STORE_VERSION = 3;
 const LEGACY_SCALE = 50;
 
+/** The games and screens that answer or pick on a map; each keeps its own globe / flat map choice. */
+export type MapGame = 'classic' | 'daily' | 'pinpoint' | 'review' | 'learn';
+export const MAP_GAMES: MapGame[] = ['classic', 'daily', 'pinpoint', 'review', 'learn'];
+export type MapChoice = 'auto' | 'flat';
+
 /** Device preferences. Optional fields, so adding one never needs a migration. */
 export type Settings = {
-  /** 'flat' always uses the 2D map; 'auto' uses the globe where the device can run it. */
-  surface?: 'auto' | 'flat';
+  /**
+   * Per game (WM, 9 Dec 2026: a choice in one game never changes another, and stays for that game):
+   * 'flat' always uses the 2D map; 'auto' uses the globe where the device can run it.
+   */
+  surfaces?: Partial<Record<MapGame, MapChoice>>;
+  /** Before 9 Dec 2026: one choice for every game. Read once into `surfaces` (each game keeps it). */
+  surface?: MapChoice;
   /** Sound effects; on unless turned off. */
   sound?: 'on' | 'off';
 };
@@ -327,7 +337,13 @@ export const legacyStreak = (scopes: Record<GeoScope, ProgressState>, today: str
 const sanitizeSettings = (input: unknown): Settings => {
   const raw = (input && typeof input === 'object' ? input : {}) as Settings;
   const out: Settings = {};
-  if (raw.surface === 'flat' || raw.surface === 'auto') out.surface = raw.surface;
+  const surfaces: Partial<Record<MapGame, MapChoice>> = {};
+  const legacy = raw.surface === 'flat' || raw.surface === 'auto' ? raw.surface : undefined;
+  for (const game of MAP_GAMES) {
+    const value = raw.surfaces?.[game] ?? legacy;
+    if (value === 'flat' || value === 'auto') surfaces[game] = value;
+  }
+  if (Object.keys(surfaces).length) out.surfaces = surfaces;
   if (raw.sound === 'on' || raw.sound === 'off') out.sound = raw.sound;
   return out;
 };
@@ -586,6 +602,9 @@ export const saveProgress = (scope: GeoScope, progress: ProgressState): void => 
 };
 
 export const loadSettings = (): Settings => loadStore().settings ?? {};
+
+/** This game's globe / flat map choice ('auto' unless the player chose the flat map here). */
+export const mapChoice = (game: MapGame): MapChoice => loadSettings().surfaces?.[game] ?? 'auto';
 
 const utcToday = (): string => new Date().toISOString().slice(0, 10);
 
@@ -863,10 +882,15 @@ export const hasPostedDaily = (): boolean => Object.values(loadStore().dailies ?
 
 export const saveSettings = (settings: Settings): void => {
   const store = loadStore();
-  store.settings = { ...store.settings, ...sanitizeSettings(settings) };
+  const clean = sanitizeSettings(settings);
+  store.settings = { ...store.settings, ...clean, surfaces: { ...store.settings?.surfaces, ...clean.surfaces } };
+  if (!Object.keys(store.settings.surfaces ?? {}).length) delete store.settings.surfaces;
   writeStore(store);
   settingsChanged();
 };
+
+/** Save one game's globe / flat map choice; the others keep theirs. */
+export const saveMapChoice = (game: MapGame, choice: MapChoice): void => saveSettings({ surfaces: { [game]: choice } });
 
 export const clearProgress = (scope: GeoScope): void => {
   // The Name It balance is kept: XP isn't reset, so forgiving a guessing deficit would pay for guessing
