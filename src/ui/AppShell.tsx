@@ -95,8 +95,8 @@ export const useInRound = (inRound: boolean): void => {
   }, [inRound]);
 };
 
-// The globe-and-arrow logo (WM, 7 Dec 2026), cut to a circle. Decorative: the link around it is labelled.
-export const Logo = () => <img className="logo" src={logoUrl} alt="" width={28} height={28} decoding="async" />;
+// The globe-and-arrow logo (WM, 7 Dec 2026), cut to a circle; 40 px since WM, 9 Dec 2026 (was 28). Decorative: the link around it is labelled.
+export const Logo = () => <img className="logo" src={logoUrl} alt="" width={40} height={40} decoding="async" />;
 
 const skipToContent = (): void => {
   const main = document.querySelector<HTMLElement>('main');

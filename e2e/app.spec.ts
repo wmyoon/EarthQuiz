@@ -1445,6 +1445,45 @@ test.describe('phase 3e: other modes in the round frame', () => {
     await expect(page).toHaveURL(/#\/learn\/world\/JPN$/);
     await expect(page.getByRole('heading', { level: 2, name: /Japan/ })).toBeVisible();
   });
+
+  test('Learn with the crosshair: "Choose" fits its button and the links beside it stay whole (WM, 9 Dec 2026)', async ({ page }, info) => {
+    test.skip(!isPhone(info), 'phone layout');
+    await page.goto('/#/learn/world');
+    const crosshair = page.getByRole('button', { name: 'Use the crosshair' });
+    // The globe is needed (the flat map has no crosshair): with WebGL off there is nothing to check.
+    if (!(await crosshair.isVisible().catch(() => false))) test.skip(true, 'no globe in this browser');
+    await crosshair.click();
+    const choose = page.getByRole('button', { name: 'Choose the place' });
+    await expect(choose).toBeVisible();
+    const fit = await page.evaluate(() => {
+      const button = document.querySelector('.globe-controls .drop-pin') as HTMLElement;
+      const box = button.getBoundingClientRect();
+      const text = [...button.childNodes].filter((n) => n.nodeType === 3 || (n as HTMLElement).className !== 'phone-sr-only');
+      const range = document.createRange();
+      const widths = text.map((n) => {
+        range.selectNodeContents(n);
+        return range.getBoundingClientRect();
+      });
+      const links = [...document.querySelectorAll('.globe-controls .text-button')].map((l) => l.getBoundingClientRect());
+      return {
+        textInside: widths.every((w) => w.left >= box.left - 0.5 && w.right <= box.right + 0.5),
+        noOverlap: links.every((l) => l.left >= box.right - 0.5),
+        linksInView: links.every((l) => l.right <= window.innerWidth + 0.5),
+      };
+    });
+    expect(fit).toEqual({ textInside: true, noOverlap: true, linksInView: true });
+  });
+
+  test('the logo in the top bar is 40 px (WM, 9 Dec 2026)', async ({ page }) => {
+    await page.goto('/');
+    const box = await page.locator('.site-bar .logo').boundingBox();
+    expect(Math.round(box!.width)).toBe(40);
+    expect(Math.round(box!.height)).toBe(40);
+    // It must not squeeze the screen's name: the longest one shows whole.
+    await page.goto('/#/results/world');
+    const clipped = await page.locator('.site-title').evaluate((el) => el.scrollWidth > el.clientWidth);
+    expect(clipped).toBe(false);
+  });
 });
 
 test.describe('phase 3e′: Silhouette neighbour clues', () => {
