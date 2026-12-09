@@ -12,7 +12,7 @@
 //   #/characters[/play|/resume]                        (China only)
 //   #/passport/world                                  #/passport/china
 //   #/choice/world/all[/play]                          Name It (#/choice/world/europe: one region)
-//   #/results/world[/level|/streak]                    Achievements (opened at the level or streak part)
+//   #/results/world[/level|/streak|/beta]              Achievements (opened at the level, streak or beta test part)
 //   #/beta                                             What the beta collects (the beta's detail page)
 //   #/boards/world                                     Boards (beta testers)   #/league/world/K7QX2M  a league
 import { useEffect, useState } from 'react';
@@ -22,7 +22,7 @@ import { BETA_ON } from '../beta/switch';
 import { GeoScope } from '../types';
 
 export type Start = 'new' | 'resume';
-export type ResultsFocus = 'level' | 'streak';
+export type ResultsFocus = 'level' | 'streak' | 'beta';
 export type Route =
   | { name: 'home'; scope: GeoScope; retired?: string }
   | { name: 'classic'; scope: GeoScope; start?: Start }
@@ -84,7 +84,9 @@ export const parseHash = (hash: string): Route => {
   if (BETA_ON && parts[0] === 'boards') return { name: 'boards', scope: isScope(parts[1]) ? parts[1] : 'world' };
   if (BETA_ON && parts[0] === 'league' && isScope(parts[1]) && /^[A-Z0-9]{6}$/.test(parts[2] ?? '')) return { name: 'league', scope: parts[1], code: parts[2] };
   if (parts[0] === 'results' && isScope(parts[1])) {
-    return parts[2] === 'level' || parts[2] === 'streak' ? { name: 'results', scope: parts[1], focus: parts[2] } : { name: 'results', scope: parts[1] };
+    return parts[2] === 'level' || parts[2] === 'streak' || (parts[2] === 'beta' && BETA_ON)
+      ? { name: 'results', scope: parts[1], focus: parts[2] }
+      : { name: 'results', scope: parts[1] };
   }
   if (parts[0] === 'choice' && isScope(parts[1])) {
     const region = parts[2] && /^[a-z-]+$/.test(parts[2]) && parts[2] !== 'play' ? parts[2] : 'all';

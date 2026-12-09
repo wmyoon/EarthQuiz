@@ -763,6 +763,27 @@ test.describe('beta', () => {
     expect(suggested).toMatch(/^[A-Z][a-z]+ [A-Z][a-z]+ \d\d$/);
   });
 
+  test('the "beta" mark beside EarthQuiz: on Play only, and it opens the beta test part of Achievements', async ({ page }) => {
+    await seedJoined(page);
+    await mockApi(page);
+    await page.goto('/');
+    const mark = page.locator('.site-bar').getByRole('link', { name: 'The beta test' });
+    await expect(mark).toHaveText('beta');
+    await shoot(page, 'home-beta-mark');
+    await mark.click();
+    await expect(page).toHaveURL(/#\/results\/world\/beta$/);
+    const heading = page.getByRole('heading', { level: 2, name: 'The beta test' });
+    await expect(heading).toBeFocused();
+    await expect(heading).toBeInViewport();
+    // Not on any other screen, Achievements included.
+    await expect(page.locator('.beta-mark')).toHaveCount(0);
+    await page.goto('/#/learn/world');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.locator('.beta-mark')).toHaveCount(0);
+    await page.goto('/#/china');
+    await expect(page.locator('.site-bar').getByRole('link', { name: 'The beta test' })).toHaveAttribute('href', '#/results/china/beta');
+  });
+
   test('Leave the beta: once the server confirms, everything on this device goes and play ends on a final screen', async ({ page }) => {
     await seedJoined(page, { xp: 900, history: [{ at: new Date().toISOString(), scope: 'world', mode: 'classic', score: 18000, max: 25000, xp: 180 }] });
     await page.addInitScript(() => {

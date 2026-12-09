@@ -142,7 +142,9 @@ export const BetaSection = ({ scope, onNavigate }: Props) => {
   );
   return (
     <section className="results-card beta-card" aria-labelledby="results-beta">
-      <h2 id="results-beta">The beta test</h2>
+      <h2 id="results-beta" tabIndex={-1}>
+        The beta test
+      </h2>
       {status === 'joined' ? (
         <>
           <NameGate />

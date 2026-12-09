@@ -135,10 +135,11 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
   const levelRef = useRef<HTMLHeadingElement | null>(null);
   const streakRef = useRef<HTMLHeadingElement | null>(null);
   useEffect(() => {
-    const target = focus === 'level' ? levelRef.current : focus === 'streak' ? streakRef.current : headingRef.current;
+    const beta = focus === 'beta' ? document.getElementById('results-beta') : null;
+    const target = focus === 'level' ? levelRef.current : focus === 'streak' ? streakRef.current : (beta ?? headingRef.current);
     target?.focus({ preventScroll: true });
-    // Level is at the top already; Streak is scrolled to.
-    if (focus === 'streak') target?.closest('section')?.scrollIntoView({ block: 'start' });
+    // Level is at the top already; Streak and the beta test (from the "beta" mark on Play) are scrolled to.
+    if (focus === 'streak' || beta) target?.closest('section')?.scrollIntoView({ block: 'start' });
   }, [focus]);
 
   return (
