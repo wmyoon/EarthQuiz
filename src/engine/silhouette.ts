@@ -73,29 +73,26 @@ export const findPlace = (text: string, units: GeoUnitRecord[]): GeoUnitRecord |
 export const silhouetteScore = (guessesUsed: number, solved: boolean): number => scoreByGuesses(guessesUsed, solved);
 
 // --- Neighbour clues (Phase 3e′) ----------------------------------------------------------------------
-// Each wrong guess reveals one more place around the mystery shape, as an outline only: never named,
-// and with no words about it (WM, 8 Dec 2026: the lines "to the north", "about 3 times the size",
-// "shares a border" are gone). Only places that share a land border with the answer are revealed, the
-// shortest shared border first (the long borders give most away, so they come last). An island gets no
-// clues, and a place runs out of them when its land neighbours have all been shown: a place across the
-// sea is never shown (WM, 9 Dec 2026). Context land (disputed, or not in the quiz) is never revealed.
+// A wrong guess that shares a land border with the answer is drawn beside the mystery shape, as an outline
+// only: never named, and with no words about it. A wrong guess that doesn't border it adds nothing, and
+// no place is ever shown that the player didn't guess (WM, 9 Dec 2026: guessing South Korea for South
+// Africa had revealed Zimbabwe). Islands have no land neighbours, so no guess outlines anything beside
+// them. Context land (disputed, or not in the quiz) is never shown.
 
 export type NeighbourLink = { id: string; kind: string; borderKm?: number };
 
 export type NeighbourClue = {
   unit: GeoUnitRecord;
-  /** Shares a land border with the answer (the only kind of clue now). */
+  /** Shares a land border with the answer (the only kind of clue). */
   relation: 'border';
 };
 
-/** Revealed after the first wrong guess, one more after each: five at most (six guesses), fewer when the answer has fewer land neighbours. */
-export const MAX_NEIGHBOUR_CLUES = MAX_GUESSES - 1;
-
 /**
- * The places to reveal around `target`, in order. `links` are the target's edges from the facts file;
- * `units` are the quiz's places (anything else, context land included, can't be revealed).
+ * Every quiz place that shares a land border with `target`, shortest border first. `links` are the target's
+ * edges from the facts file; `units` are the quiz's places (anything else, context land included, can't be
+ * shown).
  */
-export const neighbourOrder = (target: GeoUnitRecord, links: NeighbourLink[], units: GeoUnitRecord[]): NeighbourClue[] => {
+export const landNeighbours = (target: GeoUnitRecord, links: NeighbourLink[], units: GeoUnitRecord[]): NeighbourClue[] => {
   const byId = new Map(units.map((u) => [u.id, u]));
   // Neighbours of the shape the player sees: a place shown by its outline frame (the European
   // Netherlands, mainland France) gets the neighbours of that part, not of overseas parts far off the
@@ -111,7 +108,7 @@ export const neighbourOrder = (target: GeoUnitRecord, links: NeighbourLink[], un
     .filter((l) => !partial || gapKm(seenSample, sampleVertices(byId.get(l.id)!.geometry, 400)) <= OUTLINE_BORDER_KM)
     .sort((a, b) => (a.borderKm ?? 0) - (b.borderKm ?? 0) || a.id.localeCompare(b.id))
     .map((l) => byId.get(l.id)!);
-  return land.slice(0, MAX_NEIGHBOUR_CLUES).map((unit) => ({ unit, relation: 'border' }));
+  return land.map((unit) => ({ unit, relation: 'border' }));
 };
 
 /** A land neighbour counts for an outline frame if it comes this close to the part shown (vertices are sampled, so not 0). */
@@ -134,6 +131,8 @@ const gapKm = (a: Point[], b: Point[]): number => {
   return best;
 };
 
-/** The clues showing after `wrongGuesses` wrong guesses. */
-export const revealedNeighbours = (order: NeighbourClue[], wrongGuesses: number): NeighbourClue[] =>
-  order.slice(0, Math.max(0, Math.min(wrongGuesses, MAX_NEIGHBOUR_CLUES)));
+/** The outlines to show: the guesses (in the order made) that are among the answer's land neighbours. */
+export const guessedNeighbours = (neighbours: NeighbourClue[], guesses: string[]): NeighbourClue[] => {
+  const byId = new Map(neighbours.map((n) => [n.unit.id, n]));
+  return [...new Set(guesses)].map((id) => byId.get(id)).filter((n): n is NeighbourClue => Boolean(n));
+};
