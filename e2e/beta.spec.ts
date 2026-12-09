@@ -274,7 +274,7 @@ test.describe('beta', () => {
       [
         'Welcome to the EarthQuiz beta',
         'As a tester, the app records how you play (rounds, scores, your player name, errors and type of device) to help me improve it. Never your email, location or IP address.',
-        'It’s kept for 12 months. Leave any time in Results and it’s all deleted, here and on the server.',
+        'It’s kept for 12 months. Leave any time in Achievements and it’s all deleted, here and on the server.',
         'For adults (18+).',
       ].join(''),
     );
@@ -472,7 +472,7 @@ test.describe('beta', () => {
     // Choosing a name comes before joining: nothing is sent until then.
     const step = nameStep(page);
     await expect(step).toBeFocused();
-    await expect(step).toContainText('It’s shown on the boards and in leagues. You can change it later in Results.');
+    await expect(step).toContainText('It’s shown on the boards and in leagues. You can change it later in Achievements.');
     expect(api.calls).toEqual([]);
     expect(await axeViolations(page)).toEqual([]);
     await page.setViewportSize({ width: 375, height: 548 });
@@ -876,7 +876,7 @@ test.describe('beta', () => {
     const google = await fakeGoogle(page);
     await page.goto('/');
     await joinFromPrompt(page);
-    await expect(page.getByRole('status').filter({ hasText: 'The beta isn’t open yet — you can play as normal and join later from Results.' })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'The beta isn’t open yet — you can play as normal and join later from Achievements.' })).toBeVisible();
     await expect(page.locator('nav.mode-tiles')).toBeVisible();
     await page.locator('.feature-tile.mode-classic').click();
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);

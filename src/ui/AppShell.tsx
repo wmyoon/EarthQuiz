@@ -1,6 +1,6 @@
 // The app frame (Phase 4, WM 6 Dec 2026: phone only, permanent navigation on every screen):
 // a top bar with the wordmark and the one World / 中国 switch, and a tab bar at the foot with Play,
-// Learn, Results and Passport (WM, 8 Dec 2026: Tables moved into Learn; Results took its place). The scope switch is a two-button group with aria-pressed. During a round
+// Learn, Achievements and Passport (WM, 8 Dec 2026: Tables moved into Learn; Results took its place, then was renamed Achievements). The scope switch is a two-button group with aria-pressed. During a round
 // the screen sets data-in-round on <html> and both bars step aside (CSS): the question gets the space,
 // and the screen's own header has the way out.
 import { ReactNode, useEffect } from 'react';
@@ -107,7 +107,7 @@ const skipToContent = (): void => {
 
 /** What the top bar calls each screen. Visual only: each screen's own h1 names it for screen readers. */
 const SCREEN_TITLE: Record<Route['name'], string> = {
-  home: 'Geofusion',
+  home: 'EarthQuiz',
   classic: 'Classic',
   daily: 'Daily',
   pinpoint: 'Pinpoint',
@@ -118,7 +118,7 @@ const SCREEN_TITLE: Record<Route['name'], string> = {
   choice: 'Name It',
   learn: 'Learn',
   passport: 'Passport',
-  results: 'Results',
+  results: 'Achievements',
   beta: 'The beta',
   boards: 'Boards',
   league: 'League',
@@ -135,7 +135,7 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
         Skip to content
       </button>
       <div className="site-bar-row">
-        <a className="site-wordmark" href={routeHash({ name: 'home', scope })} aria-label="Geofusion, Play">
+        <a className="site-wordmark" href={routeHash({ name: 'home', scope })} aria-label="EarthQuiz, Play">
           <Logo />
         </a>
         <p className="site-title" aria-hidden="true">
@@ -172,21 +172,23 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
   );
 };
 
+// One set (WM, 8 Dec 2026): every icon's ink fills the same 18-unit box (3 to 21) in the 24-unit
+// viewBox, centred on 12,12, with the stroke from shell.css. Keep new icons to that box.
 const TAB_ICONS: Record<Tab, ReactNode> = {
-  play: <path d="M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19Zm-2 6 6 3.5-6 3.5Z" />,
+  play: <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm-2 5.5 6 3.5-6 3.5Z" />,
   learn: (
     <>
       <circle cx="12" cy="12" r="9" />
       <path d="M3 12h18M12 3c2.6 2.6 2.6 15.4 0 18M12 3c-2.6 2.6-2.6 15.4 0 18" />
     </>
   ),
-  // The table icon (Tables used it before they moved into Learn).
-  results: <path d="M4 4h16v16H4ZM4 9.5h16M4 15h16M10 4v16" />,
+  // A trophy: cup, two handles, stem and foot.
+  results: <path d="M6.5 3h11v6.5a5.5 5.5 0 0 1-11 0ZM6.5 5H3v2a4 4 0 0 0 3.8 4.2M17.5 5H21v2a4 4 0 0 1-3.8 4.2M12 15v3M8 21h8l-1-3H9Z" />,
   passport: (
     <>
-      <rect x="5" y="2.5" width="14" height="19" rx="2" />
+      <rect x="5" y="3" width="14" height="18" rx="2" />
       <circle cx="12" cy="10.5" r="3.5" />
-      <path d="M8.5 17h7" />
+      <path d="M9 17h6" />
     </>
   ),
 };
@@ -194,7 +196,7 @@ const TAB_ICONS: Record<Tab, ReactNode> = {
 const TABS: Array<{ tab: Tab; label: string }> = [
   { tab: 'play', label: 'Play' },
   { tab: 'learn', label: 'Learn' },
-  { tab: 'results', label: 'Results' },
+  { tab: 'results', label: 'Achievements' },
   { tab: 'passport', label: 'Passport' },
 ];
 

@@ -38,7 +38,7 @@ const PromptText = () => (
       location or IP address.
     </p>
     <p>
-      It’s kept for 12 months. Leave any time in Results and it’s all deleted,
+      It’s kept for 12 months. Leave any time in Achievements and it’s all deleted,
       here and on the server.
     </p>
     <p className="welcome-adults">For adults (18+).</p>

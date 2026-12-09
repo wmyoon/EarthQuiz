@@ -257,11 +257,11 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired }: HomeP
         Play: {scope === 'world' ? 'World' : 'China'}
       </h1>
       <section className="progress-row" aria-label="Your progress">
-        {/* Just under the top bar (WM, 8 Dec 2026). Both open Results (WM, 7 Dec 2026): the level bar at Level, the streak chip at Streak. */}
+        {/* Just under the top bar (WM, 8 Dec 2026). Both open Achievements (WM, 7 Dec 2026): the level bar at Level, the streak chip at Streak. */}
         <a
           className="level-cell progress-link"
           href={routeHash({ name: 'results', scope, focus: 'level' })}
-          aria-label={`Level ${level.level}, ${formatNumber(totalXp)} XP in all, ${formatNumber(level.into)} of ${formatNumber(level.needed)} XP to level ${level.level + 1}. See your results`}
+          aria-label={`Level ${level.level}, ${formatNumber(totalXp)} XP in all, ${formatNumber(level.into)} of ${formatNumber(level.needed)} XP to level ${level.level + 1}. See your achievements`}
         >
           <LevelProgress info={level} compact totalXp={totalXp} />
         </a>

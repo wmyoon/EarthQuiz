@@ -1,4 +1,4 @@
-// Results (WM, 7 Dec 2026): play history and progress. Opened from Home: the level bar opens it at
+// Achievements (WM, 7 Dec 2026; called Results until 8 Dec, still at #/results): play history and progress. Opened from Home: the level bar opens it at
 // Level, the streak chip at Streak. Level and streak are one for the player; skills and the history
 // follow the World / China switch. Everything here is read from this device's own store.
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -143,7 +143,7 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
   return (
     <main className="app-shell results">
       <h1 className="page-title" tabIndex={-1} ref={headingRef}>
-        Results
+        Achievements
       </h1>
 
       <section className="results-card" aria-labelledby="results-level" data-focus={focus === 'level' || undefined}>

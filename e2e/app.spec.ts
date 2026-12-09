@@ -129,7 +129,7 @@ test.describe('home', () => {
       if (host && host !== 'localhost:4173') foreign.add(host);
     });
     await page.goto('/');
-    await expect(page.getByRole('link', { name: 'Geofusion, Play' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'EarthQuiz, Play' })).toBeVisible();
     await expect(page.getByRole('heading', { name: /^Play/ })).toBeVisible();
     await expect(page.locator('.daily-card')).toBeVisible();
     await page.waitForTimeout(1500);
@@ -243,7 +243,7 @@ test.describe('daily', () => {
     // Summary with the share card.
     await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
     const share = (await page.locator('.share-text').innerText()).trim();
-    expect(share).toMatch(/^Geofusion World (#\d+|preview \d+ \w+) • [\d,]+\/25,000( • 🔥\d+)?\n[🟩🟨🟧⬛]{5}\nhttp:\/\/localhost:4173\/#\/daily\/world\/\d{4}-\d{2}-\d{2}$/u);
+    expect(share).toMatch(/^EarthQuiz World (#\d+|preview \d+ \w+) • [\d,]+\/25,000( • 🔥\d+)?\n[🟩🟨🟧⬛]{5}\nhttp:\/\/localhost:4173\/#\/daily\/world\/\d{4}-\d{2}-\d{2}$/u);
     // No answer from the round may appear in it.
     for (const answer of await page.locator('.result-answers strong, .result-title').allInnerTexts()) {
       for (const word of answer.split(/[·→,]/).map((w) => w.trim()).filter((w) => w.length > 3 && !/^(Outline|Location|Capital|Population|Area)$/.test(w))) {
@@ -643,7 +643,7 @@ test.describe('characters', () => {
 });
 
 test.describe('results', () => {
-  test('the level bar opens Results at Level, the streak chip at Streak; history and skills in text', async ({ page }) => {
+  test('the level bar opens Achievements at Level, the streak chip at Streak; history and skills in text', async ({ page }) => {
     await page.addInitScript(() => {
       if (sessionStorage.getItem('seeded')) return;
       sessionStorage.setItem('seeded', '1');
@@ -668,7 +668,7 @@ test.describe('results', () => {
       );
     });
     await page.goto('/');
-    await page.getByRole('link', { name: /^Level \d+, .*See your results/ }).click();
+    await page.getByRole('link', { name: /^Level \d+, .*See your achievements/ }).click();
     await expect(page).toHaveURL(/#\/results\/world\/level$/);
     await expect(page.getByRole('heading', { name: 'Level', level: 2 })).toBeFocused();
     await expect(page.locator('.results-stats').first()).toContainText('450');
@@ -1106,10 +1106,10 @@ test.describe('phase 3b: site bar', () => {
     await views.getByRole('link', { name: 'Map' }).click();
     await expect(page).toHaveURL(/#\/learn\/china$/);
     await expect(page.getByRole('searchbox')).toBeVisible();
-    // Results took the Tables tab's place.
-    await main.getByRole('link', { name: 'Results' }).click();
+    // Achievements (once Results) took the Tables tab's place.
+    await main.getByRole('link', { name: 'Achievements' }).click();
     await expect(page).toHaveURL(/#\/results\/china$/);
-    await expect(main.getByRole('link', { name: 'Results' })).toHaveAttribute('aria-current', 'page');
+    await expect(main.getByRole('link', { name: 'Achievements' })).toHaveAttribute('aria-current', 'page');
     await main.getByRole('link', { name: 'Passport' }).click();
     await expect(page.getByRole('heading', { name: 'China Passport' })).toBeAttached();
     await expect(main.getByRole('link', { name: 'Passport' })).toHaveAttribute('aria-current', 'page');
@@ -1157,7 +1157,7 @@ test.describe('phase 3b: site bar', () => {
       ['#/', 'Play'], ['#/china', 'Play'], ['#/classic/world', 'Play'], ['#/daily/world', 'Play'], ['#/pinpoint/world', 'Play'],
       ['#/review/world', 'Play'], ['#/silhouette/world', 'Play'], ['#/bigger/world', 'Play'], ['#/characters', 'Play'], ['#/choice/world/all', 'Play'],
       ['#/learn/world', 'Learn'], ['#/learn/world/FRA', 'Learn'], ['#/learn/china/tables', 'Learn'],
-      ['#/results/world', 'Results'], ['#/results/china/level', 'Results'], ['#/passport/world', 'Passport'],
+      ['#/results/world', 'Achievements'], ['#/results/china/level', 'Achievements'], ['#/passport/world', 'Passport'],
     ];
     for (const [hash, tab] of cases) {
       await page.goto(`/${hash}`);
@@ -1167,11 +1167,67 @@ test.describe('phase 3b: site bar', () => {
     await page.goto('/#/tables');
     await expect(page).toHaveURL(/#\/learn\/world\/tables$/);
     await expect(page.getByRole('cell', { name: 'Kabul' })).toBeVisible();
-    // Home's level row still opens Results too.
+    // Home's level row still opens Achievements too.
     await page.goto('/');
-    await page.getByRole('link', { name: /^Level \d+, .*See your results/ }).click();
+    await page.getByRole('link', { name: /^Level \d+, .*See your achievements/ }).click();
     await expect(page).toHaveURL(/#\/results\/world\/level$/);
   });
+
+  test('the fourth tab reads Achievements with a trophy, lights on #/results and fits a 375 px phone', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 548 });
+    await page.goto('/#/results/world');
+    const main = page.getByRole('navigation', { name: 'Main' });
+    const tab = main.getByRole('link', { name: 'Achievements' });
+    await expect(tab).toHaveAttribute('aria-current', 'page');
+    await expect(tab).toHaveAttribute('href', '#/results/world');
+    // The trophy (cup, handles, stem, foot), not the old table grid.
+    await expect(tab.locator('svg path')).toHaveAttribute('d', /^M6\.5 3h11v6\.5a5\.5 5\.5 0 0 1-11 0Z/);
+    await expect(page.getByRole('heading', { name: 'Achievements', level: 1 })).toBeAttached();
+    await expect(page.locator('.site-title')).toHaveText('Achievements');
+    await expect(main.getByRole('link', { name: 'Results' })).toHaveCount(0);
+    // One line, not cut off: the label fits its quarter of the bar.
+    const fits = await tab.locator('span').evaluate((el) => ({
+      lines: Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)),
+      clipped: el.scrollWidth > el.clientWidth || el.getBoundingClientRect().width > el.parentElement!.getBoundingClientRect().width,
+    }));
+    expect(fits).toEqual({ lines: 1, clipped: false });
+  });
+
+  for (const [width, height] of [[375, 548], [390, 664], [1280, 900]]) {
+    test(`the four tab icons are one size and every label sits on one line, centred under its icon, at ${width}×${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto('/#/results/world');
+      const tabs = await page.getByRole('navigation', { name: 'Main' }).locator('a').evaluateAll((links) =>
+        links.map((a) => {
+          const svg = a.querySelector('svg')!;
+          const icon = svg.getBoundingClientRect();
+          const ink = svg.getBBox();
+          const label = a.querySelector('span')!;
+          const text = label.getBoundingClientRect();
+          return {
+            name: label.textContent,
+            icon: { w: icon.width, h: icon.height, top: icon.top, cx: icon.left + icon.width / 2 },
+            // The drawn shape inside the viewBox: every icon fills the same 18-unit height, centred on 12.
+            ink: { h: ink.height, cy: ink.y + ink.height / 2 },
+            label: { top: text.top, h: text.height, cx: text.left + text.width / 2, lines: Math.round(text.height / parseFloat(getComputedStyle(label).lineHeight)) },
+          };
+        }),
+      );
+      expect(tabs.map((t) => t.name)).toEqual(['Play', 'Learn', 'Achievements', 'Passport']);
+      const [first] = tabs;
+      for (const t of tabs) {
+        expect(Math.abs(t.icon.w - first.icon.w), t.name!).toBeLessThanOrEqual(1);
+        expect(Math.abs(t.icon.h - first.icon.h), t.name!).toBeLessThanOrEqual(1);
+        expect(Math.abs(t.icon.top - first.icon.top), t.name!).toBeLessThanOrEqual(1);
+        expect(t.ink.h, t.name!).toBeCloseTo(18, 0);
+        expect(t.ink.cy, t.name!).toBeCloseTo(12, 0);
+        expect(Math.abs(t.label.top - first.label.top), t.name!).toBeLessThanOrEqual(1);
+        expect(Math.abs(t.label.h - first.label.h), t.name!).toBeLessThanOrEqual(1);
+        expect(t.label.lines, t.name!).toBe(1);
+        expect(Math.abs(t.label.cx - t.icon.cx), t.name!).toBeLessThanOrEqual(1);
+      }
+    });
+  }
 
   test('the World study tables fit a phone without sideways scrolling', async ({ page }) => {
     await page.goto('/#/learn/world/tables');
@@ -1572,7 +1628,7 @@ test.describe('gate 3 fixes', () => {
     const ledger = await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-spot-ledger-v1') ?? '{}'));
     expect([1, -0.5]).toContain(ledger.world?.balance);
     // Leave without finishing: the pick stays counted.
-    await page.getByRole('link', { name: 'Geofusion: back to Play' }).click();
+    await page.getByRole('link', { name: 'EarthQuiz: back to Play' }).click();
     const after = await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-spot-ledger-v1') ?? '{}'));
     expect(after.world?.balance).toBe(ledger.world?.balance);
   });

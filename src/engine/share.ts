@@ -26,7 +26,7 @@ export const dailyLabel = (number: number, day: string): string => {
 
 export const shareText = ({ scope, day, number, scores, max, streak, url }: ShareInput): string => {
   const total = scores.reduce((sum, s) => sum + s, 0);
-  const head = [`Geofusion ${SCOPE_NAME[scope]} ${dailyLabel(number, day)}`, `${formatNumber(total)}/${formatNumber(max)}`];
+  const head = [`EarthQuiz ${SCOPE_NAME[scope]} ${dailyLabel(number, day)}`, `${formatNumber(total)}/${formatNumber(max)}`];
   if (streak > 0) head.push(`🔥${streak}`);
   return [head.join(' • '), scores.map((s) => BAND_SQUARE[scoreBand(s)]).join(''), url].join('\n');
 };
