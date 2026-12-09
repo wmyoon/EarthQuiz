@@ -370,7 +370,8 @@ test.describe('beta', () => {
     await page.waitForTimeout(2000); // past the records' batching delay
     await page.goto('/#/results/world');
     await expect(page.getByRole('button', { name: 'Join the beta' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Boards' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Leaderboards' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Leaderboards' })).toHaveCount(0);
     await page.goto('/#/boards/world');
     await expect(page.getByText('The boards are for beta testers.')).toBeVisible();
     await page.reload();
@@ -675,7 +676,13 @@ test.describe('beta', () => {
     await seedJoined(page);
     const api = await mockApi(page);
     await page.goto('/#/results/world');
-    await page.getByRole('button', { name: 'Boards' }).click();
+    // The Boards have a section of their own at the top of Achievements, above Level (WM, 9 Dec 2026).
+    await expect(page.getByRole('heading', { level: 2, name: 'This beta test' })).toBeVisible();
+    const order = await page.evaluate(() => [...document.querySelectorAll('main h2')].map((h) => h.textContent));
+    expect(order[0]).toBe('Leaderboards');
+    expect(order.indexOf('This beta test')).toBeGreaterThan(order.indexOf('Leaderboards'));
+    await expect(page.locator('#results-beta').locator('xpath=ancestor::section').getByRole('button', { name: 'Leaderboards' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Leaderboards' }).click();
     await expect(page).toHaveURL(/#\/boards\/world$/);
     const today = page.getByRole('list', { name: 'Today’s Daily, World' });
     await expect(today.locator('li')).toHaveCount(12);
@@ -777,7 +784,7 @@ test.describe('beta', () => {
     await shoot(page, 'home-beta-mark');
     await mark.click();
     await expect(page).toHaveURL(/#\/results\/world\/beta$/);
-    const heading = page.getByRole('heading', { level: 2, name: 'The beta test' });
+    const heading = page.getByRole('heading', { level: 2, name: 'This beta test' });
     await expect(heading).toBeFocused();
     await expect(heading).toBeInViewport();
     // Not on any other screen, Achievements included.

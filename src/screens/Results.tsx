@@ -24,7 +24,7 @@ import { formatNumber } from '../lib/strings';
 import { HistoryEntry, loadDayStreak, loadFreezes, loadResultsData } from '../store/progress';
 import { GeoScope, QuizDimension } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
-import { BetaSection } from '../ui/BetaSection';
+import { BetaSection, BoardsSection } from '../ui/BetaSection';
 import { BETA_ON } from '../beta/switch';
 import './results.css';
 
@@ -147,6 +147,8 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
       <h1 className="page-title" tabIndex={-1} ref={headingRef}>
         Achievements
       </h1>
+
+      {BETA_ON ? <BoardsSection scope={scope} onNavigate={onNavigate} /> : null}
 
       <section className="results-card" aria-labelledby="results-level" data-focus={focus === 'level' || undefined}>
         <h2 id="results-level" tabIndex={-1} ref={levelRef}>
@@ -299,7 +301,7 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
         )}
       </section>
 
-      {BETA_ON ? <BetaSection scope={scope} onNavigate={onNavigate} /> : null}
+      {BETA_ON ? <BetaSection onNavigate={onNavigate} /> : null}
     </main>
   );
 };

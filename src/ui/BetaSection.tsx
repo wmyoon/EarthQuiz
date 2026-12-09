@@ -1,4 +1,4 @@
-// The beta test's part of Achievements: the tester's name (and changing it), the Boards, the detail page,
+// The beta test's part of Achievements: the tester's name (and changing it), the detail page,
 // and a "leave the beta test" link in the note below (WM, 9 Dec 2026: a link, not a button); or Join the beta test for anyone who couldn't join when they first tried (the beta wasn't
 // open), which opens the same prompt as first launch. Only a joined tester's actions call /api.
 import { FormEvent, useState } from 'react';
@@ -124,7 +124,27 @@ const ChangeName = ({ name }: { name: string }) => {
   );
 };
 
-export const BetaSection = ({ scope, onNavigate }: Props) => {
+/**
+ * The Boards, in their own section at the top of Achievements (WM, 9 Dec 2026: moved out of the beta test's
+ * section). For a joined tester only; anyone else sees nothing, as before.
+ */
+export const BoardsSection = ({ scope, onNavigate }: Props) => {
+  const status = betaStatus(useBeta());
+  if (status !== 'joined') return null;
+  return (
+    <section className="results-card boards-card" aria-labelledby="results-boards">
+      <h2 id="results-boards">Leaderboards</h2>
+      <p>Today’s Daily, this week’s scores and leagues with friends.</p>
+      <div className="actions-row">
+        <button type="button" className="button primary" onClick={() => onNavigate({ name: 'boards', scope })}>
+          Leaderboards
+        </button>
+      </div>
+    </section>
+  );
+};
+
+export const BetaSection = ({ onNavigate }: Pick<Props, 'onNavigate'>) => {
   const beta = useBeta();
   const status = betaStatus(beta);
   const [joining, setJoining] = useState(false);
@@ -143,7 +163,7 @@ export const BetaSection = ({ scope, onNavigate }: Props) => {
   return (
     <section className="results-card beta-card" aria-labelledby="results-beta">
       <h2 id="results-beta" tabIndex={-1}>
-        The beta test
+        This beta test
       </h2>
       {status === 'joined' ? (
         <>
@@ -151,11 +171,6 @@ export const BetaSection = ({ scope, onNavigate }: Props) => {
           <p className="beta-you">
             You’re in the beta test as <strong>{beta?.name}</strong>. <ChangeName name={beta?.name ?? ''} />
           </p>
-          <div className="actions-row">
-            <button type="button" className="button primary" onClick={() => onNavigate({ name: 'boards', scope })}>
-              Boards
-            </button>
-          </div>
           <p className="meta results-note">
             You can <LeaveBeta variant="link" /> at any time: leaving deletes everything at once, on the server and on this device. {detail}
           </p>
