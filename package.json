@@ -16,6 +16,7 @@
     "build:data:min": "node scripts/simplify-registries.mjs && node scripts/encode-registries.mjs",
     "test": "tsx scripts/run-tests.ts",
     "test:e2e": "playwright test",
+    "test:ios": "tsx scripts/ios-safari/run.ts",
     "build:data:patch": "node scripts/patch-missing-countries.mjs",
     "build:data:areas": "node scripts/apply-area-corrections.mjs",
     "lint": "eslint ."

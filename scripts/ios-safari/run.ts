@@ -1,0 +1,115 @@
+// Runs the app in real Safari on iOS simulators, driven by safaridriver (Safari's own WebDriver), on a Mac
+// with Xcode. Builds the app as the live site is built (beta off), serves it, and runs tests.ts on each
+// simulator upright, with a screenshot per test in test-results/ios-safari/.
+//
+//   npm run test:ios                           the default devices (devices.ts)
+//   npm run test:ios -- --device "iPad (A16)"  one device (repeat for more)
+//   npm run test:ios -- --no-build             use the dist/ already built
+//
+// The simulators can't be turned sideways from the command line, so the sideways checks stay in
+// e2e/tablet.spec.ts (Playwright) and the manual simulator checks.
+import { execFileSync, spawn, ChildProcess } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { boot, DEFAULT_DEVICES, findDevice, iosVersion } from './devices.ts';
+import { TESTS } from './tests.ts';
+import { Session } from './webdriver.ts';
+
+const APP_PORT = 4480;
+const DRIVER_PORT = 4481;
+const BASE = `http://127.0.0.1:${APP_PORT}`;
+const DRIVER = `http://127.0.0.1:${DRIVER_PORT}`;
+const OUT = path.resolve('test-results/ios-safari');
+
+const args = process.argv.slice(2);
+const devices = args.flatMap((arg, i) => (arg === '--device' && args[i + 1] ? [args[i + 1]] : []));
+const build = !args.includes('--no-build');
+
+const slug = (text: string): string => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const waitForUrl = async (url: string, what: string, timeoutMs = 30_000): Promise<void> => {
+  const end = Date.now() + timeoutMs;
+  while (Date.now() < end) {
+    if (await fetch(url).then((r) => r.ok, () => false)) return;
+    await sleep(300);
+  }
+  throw new Error(`${what} didn't start (${url})`);
+};
+
+const children: ChildProcess[] = [];
+const start = (command: string, commandArgs: string[], env?: NodeJS.ProcessEnv): void => {
+  const child = spawn(command, commandArgs, { stdio: 'ignore', env: { ...process.env, ...env } });
+  children.push(child);
+};
+const stopAll = (): void => {
+  for (const child of children) child.kill();
+};
+process.on('exit', stopAll);
+process.on('SIGINT', () => process.exit(130));
+
+const main = async (): Promise<number> => {
+  if (process.platform !== 'darwin') throw new Error('The iOS Safari tests need a Mac with Xcode.');
+  execFileSync('xcrun', ['simctl', 'help'], { stdio: 'ignore' });
+
+  if (build) {
+    console.log('Building the app (beta off, as on the live site)…');
+    execFileSync('npm', ['run', 'build'], { stdio: 'inherit', env: { ...process.env, VITE_BETA: 'off' } });
+  }
+  start('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', String(APP_PORT), '--strictPort']);
+  start('safaridriver', ['-p', String(DRIVER_PORT)]);
+  await waitForUrl(BASE, 'The app server');
+  await waitForUrl(`${DRIVER}/status`, 'safaridriver');
+
+  fs.rmSync(OUT, { recursive: true, force: true });
+  let failures = 0;
+  for (const name of devices.length ? devices : DEFAULT_DEVICES) {
+    const device = findDevice(name);
+    if (!device) {
+      console.log(`\n${name}: not installed, skipped. Add it in Xcode (Window → Devices and Simulators) or with\n  xcrun simctl create "${name}" <device type> <iOS runtime>`);
+      continue;
+    }
+    console.log(`\n${name} (iOS ${iosVersion(device)})`);
+    boot(device);
+    const session = await Session.start(DRIVER, device.udid).catch((error: Error) => {
+      // safaridriver 27 drops the connection on iOS 17 simulators: use iOS 18 or later.
+      console.log(`  FAIL couldn't start Safari: ${error.message}`);
+      return null;
+    });
+    if (!session) {
+      failures += 1;
+      continue;
+    }
+    const isTablet = String(session.capabilities['safari:deviceType']) === 'iPad';
+    const dir = path.join(OUT, slug(name));
+    fs.mkdirSync(dir, { recursive: true });
+    try {
+      for (const [index, test] of TESTS.entries()) {
+        // Each test starts from nothing stored.
+        await session.go(`${BASE}/`);
+        await session.run('localStorage.clear(); sessionStorage.clear();');
+        const started = Date.now();
+        try {
+          const note = await test.run({ session, base: BASE, isTablet });
+          console.log(`  PASS ${test.name}${note ? ` (${note})` : ''} ${Date.now() - started} ms`);
+        } catch (error) {
+          failures += 1;
+          console.log(`  FAIL ${test.name}\n       ${(error as Error).message}`);
+        }
+        fs.writeFileSync(path.join(dir, `${index + 1}-${slug(test.name)}.png`), await session.screenshot().catch(() => Buffer.alloc(0)));
+      }
+    } finally {
+      await session.close();
+    }
+  }
+  console.log(failures ? `\n${failures} failed. Screenshots: ${OUT}` : `\nAll passed. Screenshots: ${OUT}`);
+  return failures ? 1 : 0;
+};
+
+main().then(
+  (code) => process.exit(code),
+  (error: Error) => {
+    console.error(error.message);
+    process.exit(1);
+  },
+);
