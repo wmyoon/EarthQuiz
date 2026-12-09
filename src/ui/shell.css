@@ -509,7 +509,7 @@ th[aria-sort='descending'] .sort-mark {
   flex-wrap: nowrap;
 }
 /* The 40 px logo (WM, 9 Dec 2026) takes more of a phone's bar: closer gaps and a title a size smaller, so
-   "Achievements" still shows whole at 375 px. */
+   "Awards" still shows whole at 375 px. */
 @media (max-width: 420px) {
   .site-bar-row {
     gap: var(--space-2);

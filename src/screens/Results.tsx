@@ -145,7 +145,7 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
   return (
     <main className="app-shell results">
       <h1 className="page-title" tabIndex={-1} ref={headingRef}>
-        Achievements
+        Awards
       </h1>
 
       {BETA_ON ? <BoardsSection scope={scope} onNavigate={onNavigate} /> : null}

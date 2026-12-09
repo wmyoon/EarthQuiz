@@ -274,7 +274,7 @@ test.describe('beta', () => {
       [
         'Welcome to the EarthQuiz beta',
         'As a tester, the app records how you play (rounds, scores, your player name, errors and type of device) to help me improve it. Never your email, location or IP address.',
-        'It’s kept for 12 months. Leave any time in Achievements and it’s all deleted, here and on the server.',
+        'It’s kept for 12 months. Leave any time in Awards and it’s all deleted, here and on the server.',
         'For adults (18+).',
       ].join(''),
     );
@@ -473,7 +473,7 @@ test.describe('beta', () => {
     // Choosing a name comes before joining: nothing is sent until then.
     const step = nameStep(page);
     await expect(step).toBeFocused();
-    await expect(step).toContainText('It’s shown on the boards and in leagues. You can change it later in Achievements.');
+    await expect(step).toContainText('It’s shown on the boards and in leagues. You can change it later in Awards.');
     expect(api.calls).toEqual([]);
     expect(await axeViolations(page)).toEqual([]);
     await page.setViewportSize({ width: 375, height: 548 });
@@ -775,7 +775,7 @@ test.describe('beta', () => {
     expect(suggested).toMatch(/^[A-Z][a-z]+ [A-Z][a-z]+ \d\d$/);
   });
 
-  test('the "beta" mark beside EarthQuiz: on Play only, and it opens the beta test part of Achievements', async ({ page }) => {
+  test('the "beta" mark beside EarthQuiz: on Play only, and it opens the beta test part of Awards', async ({ page }) => {
     await seedJoined(page);
     await mockApi(page);
     await page.goto('/');
@@ -909,7 +909,7 @@ test.describe('beta', () => {
     const google = await fakeGoogle(page);
     await page.goto('/');
     await joinFromPrompt(page);
-    await expect(page.getByRole('status').filter({ hasText: 'The beta isn’t open yet — you can play as normal and join later from Achievements.' })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'The beta isn’t open yet — you can play as normal and join later from Awards.' })).toBeVisible();
     await expect(page.locator('nav.mode-tiles')).toBeVisible();
     await page.locator('.feature-tile.mode-classic').click();
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);

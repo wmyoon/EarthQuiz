@@ -262,7 +262,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired }: HomeP
         <a
           className="level-cell progress-link"
           href={routeHash({ name: 'results', scope, focus: 'level' })}
-          aria-label={`Level ${level.level}, ${formatNumber(totalXp)} XP in all, ${formatNumber(level.into)} of ${formatNumber(level.needed)} XP to level ${level.level + 1}. See your achievements`}
+          aria-label={`Level ${level.level}, ${formatNumber(totalXp)} XP in all, ${formatNumber(level.into)} of ${formatNumber(level.needed)} XP to level ${level.level + 1}. See your awards`}
         >
           <LevelProgress info={level} compact totalXp={totalXp} />
         </a>

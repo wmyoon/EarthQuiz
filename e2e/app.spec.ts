@@ -643,7 +643,7 @@ test.describe('characters', () => {
 });
 
 test.describe('results', () => {
-  test('the level bar opens Achievements at Level, the streak chip at Streak; history and skills in text', async ({ page }) => {
+  test('the level bar opens Awards at Level, the streak chip at Streak; history and skills in text', async ({ page }) => {
     await page.addInitScript(() => {
       if (sessionStorage.getItem('seeded')) return;
       sessionStorage.setItem('seeded', '1');
@@ -668,7 +668,7 @@ test.describe('results', () => {
       );
     });
     await page.goto('/');
-    await page.getByRole('link', { name: /^Level \d+, .*See your achievements/ }).click();
+    await page.getByRole('link', { name: /^Level \d+, .*See your awards/ }).click();
     await expect(page).toHaveURL(/#\/results\/world\/level$/);
     await expect(page.getByRole('heading', { name: 'Level', level: 2 })).toBeFocused();
     await expect(page.locator('.results-stats').first()).toContainText('450');
@@ -1107,9 +1107,9 @@ test.describe('phase 3b: site bar', () => {
     await expect(page).toHaveURL(/#\/learn\/china$/);
     await expect(page.getByRole('searchbox')).toBeVisible();
     // Achievements (once Results) took the Tables tab's place.
-    await main.getByRole('link', { name: 'Achievements' }).click();
+    await main.getByRole('link', { name: 'Awards' }).click();
     await expect(page).toHaveURL(/#\/results\/china$/);
-    await expect(main.getByRole('link', { name: 'Achievements' })).toHaveAttribute('aria-current', 'page');
+    await expect(main.getByRole('link', { name: 'Awards' })).toHaveAttribute('aria-current', 'page');
     await main.getByRole('link', { name: 'Passport' }).click();
     await expect(page.getByRole('heading', { name: 'China Passport' })).toBeAttached();
     await expect(main.getByRole('link', { name: 'Passport' })).toHaveAttribute('aria-current', 'page');
@@ -1157,7 +1157,7 @@ test.describe('phase 3b: site bar', () => {
       ['#/', 'Play'], ['#/china', 'Play'], ['#/classic/world', 'Play'], ['#/daily/world', 'Play'], ['#/pinpoint/world', 'Play'],
       ['#/review/world', 'Play'], ['#/silhouette/world', 'Play'], ['#/bigger/world', 'Play'], ['#/characters', 'Play'], ['#/choice/world/all', 'Play'],
       ['#/learn/world', 'Learn'], ['#/learn/world/FRA', 'Learn'], ['#/learn/china/tables', 'Learn'],
-      ['#/results/world', 'Achievements'], ['#/results/china/level', 'Achievements'], ['#/passport/world', 'Passport'],
+      ['#/results/world', 'Awards'], ['#/results/china/level', 'Awards'], ['#/passport/world', 'Passport'],
     ];
     for (const [hash, tab] of cases) {
       await page.goto(`/${hash}`);
@@ -1169,21 +1169,21 @@ test.describe('phase 3b: site bar', () => {
     await expect(page.getByRole('cell', { name: 'Kabul' })).toBeVisible();
     // Home's level row still opens Achievements too.
     await page.goto('/');
-    await page.getByRole('link', { name: /^Level \d+, .*See your achievements/ }).click();
+    await page.getByRole('link', { name: /^Level \d+, .*See your awards/ }).click();
     await expect(page).toHaveURL(/#\/results\/world\/level$/);
   });
 
-  test('the fourth tab reads Achievements with a trophy, lights on #/results and fits a 375 px phone', async ({ page }) => {
+  test('the fourth tab reads Awards with a trophy, lights on #/results and fits a 375 px phone', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 548 });
     await page.goto('/#/results/world');
     const main = page.getByRole('navigation', { name: 'Main' });
-    const tab = main.getByRole('link', { name: 'Achievements' });
+    const tab = main.getByRole('link', { name: 'Awards' });
     await expect(tab).toHaveAttribute('aria-current', 'page');
     await expect(tab).toHaveAttribute('href', '#/results/world');
     // The trophy (cup, handles, stem, foot), not the old table grid.
     await expect(tab.locator('svg path')).toHaveAttribute('d', /^M6\.5 3h11v6\.5a5\.5 5\.5 0 0 1-11 0Z/);
-    await expect(page.getByRole('heading', { name: 'Achievements', level: 1 })).toBeAttached();
-    await expect(page.locator('.site-title')).toHaveText('Achievements');
+    await expect(page.getByRole('heading', { name: 'Awards', level: 1 })).toBeAttached();
+    await expect(page.locator('.site-title')).toHaveText('Awards');
     await expect(main.getByRole('link', { name: 'Results' })).toHaveCount(0);
     // One line, not cut off: the label fits its quarter of the bar.
     const fits = await tab.locator('span').evaluate((el) => ({
@@ -1213,7 +1213,7 @@ test.describe('phase 3b: site bar', () => {
           };
         }),
       );
-      expect(tabs.map((t) => t.name)).toEqual(['Play', 'Learn', 'Achievements', 'Passport']);
+      expect(tabs.map((t) => t.name)).toEqual(['Play', 'Learn', 'Awards', 'Passport']);
       const [first] = tabs;
       for (const t of tabs) {
         expect(Math.abs(t.icon.w - first.icon.w), t.name!).toBeLessThanOrEqual(1);
