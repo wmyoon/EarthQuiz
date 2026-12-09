@@ -782,9 +782,9 @@ const tests: TestCase[] = [
       assertEqual(streakMultiplier(7), 1.25, 'a week');
       assertEqual(streakMultiplier(14), 1.5, 'two weeks');
       assertEqual(streakMultiplier(365), 14, 'a year: no cap');
-      assertEqual(dailyXp(15_000, 1), 1025, 'typical Daily, day 1');
-      assertEqual(dailyXp(25_000, 7), 1594, 'perfect Daily at a week');
-      assertEqual(dailyXp(-5, 0), 650, 'never below the completion XP');
+      assertEqual(dailyXp(15_000, 1), 975, 'typical Daily, day 1');
+      assertEqual(dailyXp(25_000, 7), 1531, 'perfect Daily at a week');
+      assertEqual(dailyXp(-5, 0), 600, 'never below the completion XP');
       const day = Array.from({ length: 35 }).reduce<{ xps: number[]; earned: number }>((acc) => {
         const r = practiceXp(1000, acc.earned);
         return { xps: [...acc.xps, r.xp], earned: r.earnedToday };
@@ -1826,7 +1826,7 @@ const tests: TestCase[] = [
       assertEqual(awardXp(5_000, undefined, new Date('2026-12-08T00:00:01Z')).gained, 18, 'full rate again the next UTC day');
       assertEqual(awardXp(5_000, undefined, new Date('2026-12-08T00:00:02Z'), 0, 1925).gained, 18 + 1925, 'a chain record bonus comes on top, uncapped');
       const daily = awardXp(15_000, { scope: 'world', mode: 'daily', score: 15_000, max: 25_000 }, at, 14);
-      assertEqual(daily.gained, 1538, 'Daily: 1,025 × 1.5 at a two-week streak, outside the practice cap');
+      assertEqual(daily.gained, 1463, 'Daily: 975 × 1.5 at a two-week streak, outside the practice cap');
       recordScoredRound('china', [], [], 0, { scope: 'china', mode: 'choice', score: 0, max: 0 });
       assertEqual(loadHistory().length, 4, 'recordScoredRound passes the log on (after the Daily above)');
       const clean = sanitizeHistory([

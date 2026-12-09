@@ -3,10 +3,10 @@
 // Scoring review 5.6 (WM, 8 Dec 2026): the Daily carries most XP and grows with the streak; practice
 // earns a flat amount with a daily soft cap; each level costs a fixed amount more than the one before.
 //
-// - Daily (each scope): (650 + score ÷ 40) × streak multiplier. A perfect Daily (25,000) is 1,275 × it.
+// - Daily (each scope): (600 + score ÷ 40) × streak multiplier. A perfect Daily (25,000) is 1,225 × it.
 //   Set (WM, 9 Dec 2026) so an avid player reaches level 50 in about a year: one Daily a day at about
 //   70% (17,500) with an unbroken streak, plus 30 practice rounds a day (all at full rate) and a few chain records
-//   (tested in scripts/run-tests.ts, "an avid player's year"). Was (100 + score ÷ 250): level ~20.
+//   (tested in scripts/run-tests.ts, "an avid player's year"). Was (100 + score ÷ 250): level ~20. Day 362 in the test.
 // - Streak multiplier: ×1 plus 0.25 for every full 7 days of streak, no cap (×1.25 on day 7, ×14 after
 //   a year). Freezes work as before.
 // - Practice (every other mode): 18 XP a round that earned points, full rate up to 600 XP a UTC day
@@ -19,7 +19,7 @@
 /** The old rule (score ÷ 100): still used to convert play from before XP existed. */
 export const xpForScore = (score: number): number => Math.max(0, Math.round(score / 100));
 
-export const DAILY_BASE_XP = 650;
+export const DAILY_BASE_XP = 600;
 export const DAILY_SCORE_PER_XP = 40;
 export const STREAK_WEEK = 7;
 export const STREAK_STEP = 0.25;
