@@ -316,6 +316,12 @@ test.describe('pinpoint', () => {
     await expect(page.locator('.setup-help')).toContainText('micro-states');
     await page.getByRole('combobox', { name: 'Region' }).selectOption('africa');
     await expect(page).toHaveURL(/#\/pinpoint\/world\/medium\/africa$/);
+    // Laid out like Awards (WM, 9 Dec 2026): a card per part, and this setup's figures as tiles.
+    await expect(page.locator('.pinpoint-intro .results-label')).toHaveText(['Difficulty', 'Region']);
+    const tiles = page.locator('.pinpoint-intro .results-stats');
+    await expect(tiles.locator('dt')).toHaveText(['Your best', 'Places', 'Questions']);
+    await expect(tiles.locator('dd').nth(2)).toHaveText('5');
+    expect(Number(await tiles.locator('dd').nth(1).textContent())).toBeGreaterThan(5);
     await expectNoAxeViolations(page, 'pinpoint setup');
     await page.screenshot({ path: `${PIN_SHOTS}/${info.project.name}-pinpoint-setup.png`, fullPage: true });
 
@@ -1816,5 +1822,29 @@ test.describe('gate 3 fixes', () => {
     // (Which places come up is unit-tested.) The map's text never names a region (R4-1).
     await expect(page.locator('.spot-map svg')).toHaveAttribute('aria-label', /^Map with one place filled in, centred near /);
     expect(await page.locator('.spot-map svg').getAttribute('aria-label')).not.toContain('Europe');
+  });
+});
+
+test.describe('area question', () => {
+  test('the km² answer box comes above the outline, and both fit above Submit', async ({ page }, info) => {
+    test.setTimeout(180_000);
+    await page.goto('/#/classic/world');
+    await page.getByRole('button', { name: /^(Play|Start)/ }).first().click();
+    for (let i = 0; i < 5; i += 1) {
+      await page.waitForTimeout(500);
+      if ((await questionHeading(page).innerText()).trim() === 'Area') break;
+      await answerByKeyboard(page);
+      await next(page);
+    }
+    await expect(questionHeading(page)).toHaveText('Area');
+    // Answer box first, then the outline (WM, 9 Dec 2026).
+    const input = page.getByRole('textbox');
+    const outline = page.locator('.outline-preview');
+    const inputBox = (await input.boundingBox())!;
+    const outlineBox = (await outline.boundingBox())!;
+    expect(inputBox.y + inputBox.height).toBeLessThanOrEqual(outlineBox.y);
+    await expect(input).toBeInViewport();
+    await page.screenshot({ path: `docs/screenshots/${info.project.name}-area-question.png` });
+    await answerByKeyboard(page);
   });
 });

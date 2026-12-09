@@ -1346,3 +1346,81 @@ main:not(.in-round) > .quiz-card > p {
     visibility: hidden;
   }
 }
+
+/* Pinpoint's intro, laid out like Awards (WM, 9 Dec 2026): the article loses its own card, and each part is
+   a results-card (results.css) under a small red label. */
+.mode-intro .quiz-card.intro-cards {
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+.pinpoint-intro {
+  display: grid;
+  gap: var(--space-3);
+}
+.pinpoint-intro-head {
+  display: grid;
+  gap: var(--space-1);
+}
+.mode-intro .quiz-card .pinpoint-intro-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+}
+.results-card .results-label {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-label);
+  color: var(--color-accent);
+}
+.pinpoint-intro .segmented {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0;
+  border: var(--line-w) solid var(--color-line);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.pinpoint-intro .segmented .mode-button {
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+}
+.pinpoint-intro .segmented .mode-button + .mode-button {
+  border-left: var(--line-w) solid var(--color-line);
+}
+.pinpoint-region-select {
+  min-height: var(--tap-min);
+  width: 100%;
+  padding: 0 var(--space-3);
+  font: inherit;
+  color: var(--color-ink);
+  background: var(--color-bg);
+  border: var(--line-w) solid var(--color-line);
+  border-radius: var(--radius-sm);
+}
+/* A short phone (375×548): the whole intro, Play included, fits without scrolling. */
+@media (max-height: 700px) {
+  .pinpoint-intro {
+    gap: var(--space-2);
+  }
+  .pinpoint-intro-head {
+    gap: 0;
+  }
+  .mode-intro .quiz-card .pinpoint-intro-title {
+    font-size: var(--text-lg);
+  }
+  .pinpoint-intro .results-card {
+    padding: var(--space-3);
+  }
+  .pinpoint-intro .results-stats div {
+    padding: var(--space-1) var(--space-2);
+  }
+  .mode-intro .pinpoint-intro .actions-row .button {
+    min-height: 48px;
+  }
+}

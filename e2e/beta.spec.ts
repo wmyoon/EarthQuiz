@@ -175,7 +175,7 @@ const joinFromPrompt = async (page: Page): Promise<string> => {
   await prompt(page).getByRole('button', { name: 'Join the beta' }).click();
   const step = nameStep(page);
   const name = (await step.locator('.beta-name').innerText()).trim();
-  await step.getByRole('button', { name: 'Join the beta' }).click();
+  await step.getByRole('button', { name: 'Confirm' }).click();
   return name;
 };
 
@@ -489,11 +489,11 @@ test.describe('beta', () => {
     // Own name: the server's rules are shown when it says no.
     await step.getByRole('button', { name: 'Use my own name' }).click();
     await step.getByRole('textbox', { name: /Your own name/ }).fill('Rude Name');
-    await step.getByRole('button', { name: 'Join the beta' }).click();
+    await step.getByRole('button', { name: 'Confirm' }).click();
     await expect(step.getByRole('alert')).toHaveText('That name can’t be used. Try another.');
     await step.getByRole('button', { name: 'Use a made-up name' }).click();
     const chosen = (await step.locator('.beta-name').innerText()).trim();
-    await step.getByRole('button', { name: 'Join the beta' }).click();
+    await step.getByRole('button', { name: 'Confirm' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.locator('nav.mode-tiles')).toBeVisible();
     expect(api.count('POST', '/api/beta/join')).toBe(2);
@@ -574,6 +574,9 @@ test.describe('beta', () => {
     expect(api.count('POST', `/api/daily/world/${TODAY}`)).toBe(0);
     const postButton = page.getByRole('button', { name: 'Post your score to the Leaderboard' });
     await expect(postButton).toBeVisible();
+    // Post is the one highlighted; Copy result is plain (WM, 9 Dec 2026).
+    await expect(postButton).toHaveClass(/\bprimary\b/);
+    await expect(page.getByRole('button', { name: 'Copy result' })).toHaveClass(/\bsecondary\b/);
     await shoot(page, 'daily-summary-post');
     await postButton.click();
     const sheet = page.getByRole('dialog', { name: 'Post your score to the Leaderboard' });
@@ -626,7 +629,7 @@ test.describe('beta', () => {
   });
 
   for (const [why, startId, note, short] of [
-    ['took too long', 'S1', 'Took a while? Scores over 10 minutes don’t go on the board, so everyone’s playing the same game.', 'Took a while?'],
+    ['took too long', 'S1', 'Took a while? Games that take too long don’t go on the board, so everyone’s playing the same game.', 'Took a while?'],
     ['started offline', undefined, 'No connection when you started, so this one’s off the board. Your score still counts on your Results.', 'No connection when you started'],
   ] as const) {
   test(`an untimed Daily says why it isn’t on the board (${why})`, async ({ page }) => {
@@ -689,6 +692,9 @@ test.describe('beta', () => {
     await expect(page.locator('#results-beta').locator('xpath=ancestor::section').getByRole('button', { name: 'Leaderboards' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Leaderboards' }).click();
     await expect(page).toHaveURL(/#\/boards\/world$/);
+    // Called Leaderboards, as the button says (WM, 9 Dec 2026; was Boards).
+    await expect(page.getByRole('heading', { name: 'Leaderboards', level: 1 })).toBeAttached();
+    await expect(page.locator('.site-title')).toHaveText('Leaderboards');
     const today = page.getByRole('list', { name: 'Today’s Daily, World' });
     await expect(today.locator('li')).toHaveCount(12);
     await expect(today.locator('.board-me')).toContainText('Amber Heron 27');

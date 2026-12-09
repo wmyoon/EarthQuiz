@@ -11,7 +11,7 @@ import { noteRoundStart } from '../beta/records';
 import { GeoScope } from '../types';
 import './shell.css';
 import { SoundToggle } from './SoundToggle';
-import logoUrl from './logo.png';
+import logoUrl from './logo.webp';
 
 export type Tab = 'play' | 'learn' | 'results' | 'passport';
 
@@ -95,7 +95,7 @@ export const useInRound = (inRound: boolean): void => {
   }, [inRound]);
 };
 
-// The globe-and-arrow logo (WM, 7 Dec 2026), cut to a circle; 40 px since WM, 9 Dec 2026 (was 28). Decorative: the link around it is labelled.
+// The globe-and-arrow logo (WM, 7 Dec 2026), cut to a circle; 40 px since WM, 9 Dec 2026 (was 28), drawn from the 2000 px master at 192 px so it is sharp on 3× screens. Decorative: the link around it is labelled.
 export const Logo = () => <img className="logo" src={logoUrl} alt="" width={40} height={40} decoding="async" />;
 
 const skipToContent = (): void => {
@@ -121,7 +121,7 @@ const SCREEN_TITLE: Record<Route['name'], string> = {
   passport: 'Passport',
   results: 'Awards',
   beta: 'The beta',
-  boards: 'Boards',
+  boards: 'Leaderboards',
   league: 'League',
 };
 const screenTitle = (route: Route): string => SCREEN_TITLE[route.name];
