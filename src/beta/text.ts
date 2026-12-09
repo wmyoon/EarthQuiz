@@ -5,10 +5,15 @@ import type { DailyPostResponse, Scope } from '../api/contract';
 export const boardScopeName = (scope: Scope): string => (scope === 'world' ? 'World' : '中国');
 
 export const UNTIMED_NOTE = 'Took a while? Scores over 10 minutes don’t go on the board, so everyone’s playing the same game.';
+/** Untimed because the Daily's clock never started on the server: the device was offline at question 1. */
+export const OFFLINE_START_NOTE = 'No connection when you started, so this one’s off the board. Your score still counts on your Results.';
 
-/** The line shown after Post my score. */
-export const postSummary = (result: DailyPostResponse, scope: Scope): string => {
-  if (result.untimed) return UNTIMED_NOTE;
+/**
+ * The line shown after posting. `noStart`: this device never got a start id for the Daily (offline when
+ * question 1 appeared), so an untimed result is down to that, not to taking too long.
+ */
+export const postSummary = (result: DailyPostResponse, scope: Scope, noStart = false): string => {
+  if (result.untimed) return noStart ? OFFLINE_START_NOTE : UNTIMED_NOTE;
   const where = `${boardScopeName(scope)} #${result.rank ?? '?'}`;
   if (result.beatPercent !== null) return `You beat ${Math.round(result.beatPercent)}% of players today (${where})`;
   return `You’re the first on today’s board (${where})`;

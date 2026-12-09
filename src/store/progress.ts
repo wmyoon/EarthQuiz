@@ -639,6 +639,8 @@ export const awardXp = (
   log?: HistoryLog,
   now = new Date(),
   streakDays = 0,
+  /** Extra XP on top of the round's (a chain record's bonus), never capped. */
+  bonus = 0,
 ): { gained: number; before: LevelInfo; after: LevelInfo } => {
   const store = loadStore();
   const start = store.xp ?? 0;
@@ -652,6 +654,7 @@ export const awardXp = (
     gained = result.xp;
     store.practiceToday = { day, earned: result.earnedToday };
   }
+  gained += Math.max(0, Math.round(bonus));
   store.xp = start + gained;
   if (log) store.history = [...(store.history ?? []), { ...log, at: now.toISOString(), xp: gained }].slice(-HISTORY_LIMIT);
   writeStore(store);

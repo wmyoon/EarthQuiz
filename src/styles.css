@@ -953,6 +953,11 @@ input[type='text']:focus, select:focus {
   text-transform: none;
   font-size: 0.8rem;
 }
+/* A new record: gold, not the silver of a Good band (WM, 9 Dec 2026). */
+.badge.badge-record {
+  background: var(--color-band-great);
+  color: var(--color-band-great-ink);
+}
 
 .result-list {
   padding-left: 0;
@@ -1476,6 +1481,19 @@ details > summary {
   stroke: var(--color-ink);
   stroke-width: 1.5;
   stroke-linejoin: round;
+}
+/* The reveal scales the smaller shape down; its edge keeps its width while it does. */
+.pair-outline > .pair-shape {
+  vector-effect: non-scaling-stroke;
+}
+/* After the answer the population shape is a pale ground under the row of people. */
+.pair-outline.population.to-scale > path {
+  fill: color-mix(in srgb, var(--color-ink) 14%, transparent);
+}
+.pair-outline .people-row path {
+  stroke: var(--color-surface);
+  stroke-width: 1;
+  paint-order: stroke;
 }
 
 /* The pair number stays beside the question; the question wraps within its own column. */

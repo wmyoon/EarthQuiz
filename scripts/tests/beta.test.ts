@@ -5,7 +5,7 @@ import { BETA_TERMS_VERSION, PlayEvent, RoundEvent } from '../../src/api/contrac
 import { deviceClass, enqueue, errorText, QUEUE_CAP, QUEUE_KEY, readQueue, recordRound, screenOf, withoutSent } from '../../src/beta/records.ts';
 import { betaStatus, changesSince, wipeAppStorage } from '../../src/beta/state.ts';
 import { alreadyPosted, postableDay, rawAnswer } from '../../src/beta/daily.ts';
-import { normaliseCode, postSummary, UNTIMED_NOTE, weekStart } from '../../src/beta/text.ts';
+import { normaliseCode, OFFLINE_START_NOTE, postSummary, UNTIMED_NOTE, weekStart } from '../../src/beta/text.ts';
 import { exportProgress, loadBeta, loadStore, parseProgressFile, saveBeta, sanitizeBeta, STORE_KEY } from '../../src/store/progress.ts';
 import { mergeForward, SavedRound } from '../../src/store/round.ts';
 import { parseHash, routeHash } from '../../src/app/router.ts';
@@ -209,6 +209,8 @@ export const betaTests = [
       same(postSummary({ score: 1, max: 1, perQuestion: [], untimed: false, rank: 12, of: 40, beatPercent: 64 }, 'world'), 'You beat 64% of players today (World #12)', 'beat');
       same(postSummary({ score: 1, max: 1, perQuestion: [], untimed: false, rank: 1, of: 1, beatPercent: null }, 'china'), 'You’re the first on today’s board (中国 #1)', 'first');
       same(postSummary({ score: 1, max: 1, perQuestion: [], untimed: true, rank: null, of: 1, beatPercent: null }, 'world'), UNTIMED_NOTE, 'untimed');
+      same(postSummary({ score: 1, max: 1, perQuestion: [], untimed: true, rank: null, of: 1, beatPercent: null }, 'world', true), OFFLINE_START_NOTE, 'untimed, started offline');
+      same(postSummary({ score: 1, max: 1, perQuestion: [], untimed: false, rank: 3, of: 9, beatPercent: 75 }, 'world', true), 'You beat 75% of players today (World #3)', 'timed despite no local start id');
       same(weekStart('2026-12-08'), '2026-12-07', 'Tuesday → Monday');
       same(weekStart('2026-12-13'), '2026-12-07', 'Sunday → the Monday before');
       same(weekStart('2026-12-07'), '2026-12-07', 'Monday');

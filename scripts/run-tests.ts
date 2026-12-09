@@ -18,7 +18,7 @@ import {
 import { buildDailyQuestions, dailyNumber, msUntilNextDaily, utcDay } from '../src/engine/daily.ts';
 import { currentDayStreak, exportProgress, extendStreak, legacyStreak, migrateLegacy, parseProgressFile, STORE_VERSION } from '../src/store/progress.ts';
 import { dailyLabel, shareText } from '../src/engine/share.ts';
-import { convertOldXp, dailyXp, levelFromXp, levelStep, practiceXp, replayStreak, streakMultiplier, xpForScore, xpToReach } from '../src/engine/levels.ts';
+import { chainRecordXp, convertOldXp, dailyXp, levelFromXp, levelStep, practiceXp, replayStreak, streakMultiplier, xpForScore, xpToReach } from '../src/engine/levels.ts';
 import { awardXp, legacyXp, loadDailyProgress, loadDayStreak, loadStore, pendingYesterdayDaily, recordDaily, saveDailyProgress, saveProgress, applyRoundToProgress, createEmptyProgress } from '../src/store/progress.ts';
 import { mergeForward, SavedRound } from '../src/store/round.ts';
 import { applyRoundToCards, buildReviewQuestions, dueItems, reviewCard, unitSrsWeight } from '../src/engine/srs.ts';
@@ -782,9 +782,9 @@ const tests: TestCase[] = [
       assertEqual(streakMultiplier(7), 1.25, 'a week');
       assertEqual(streakMultiplier(14), 1.5, 'two weeks');
       assertEqual(streakMultiplier(365), 14, 'a year: no cap');
-      assertEqual(dailyXp(15_000, 1), 160, 'typical Daily, day 1');
-      assertEqual(dailyXp(25_000, 7), 250, 'perfect Daily at a week');
-      assertEqual(dailyXp(-5, 0), 100, 'never below the completion XP');
+      assertEqual(dailyXp(15_000, 1), 1025, 'typical Daily, day 1');
+      assertEqual(dailyXp(25_000, 7), 1594, 'perfect Daily at a week');
+      assertEqual(dailyXp(-5, 0), 650, 'never below the completion XP');
       const day = [0, 0, 0, 0].reduce<{ xps: number[]; earned: number }>((acc) => {
         const r = practiceXp(1000, acc.earned);
         return { xps: [...acc.xps, r.xp], earned: r.earnedToday };
@@ -808,6 +808,38 @@ const tests: TestCase[] = [
       store.scopes.world.dimensions.location.totalScore = 12_345;
       store.scopes.china.dimensions.capital.totalScore = 5_000;
       assertEqual(legacyXp(store.scopes), 123 + 50, 'existing play becomes XP');
+    },
+  },
+  {
+    name: 'Chain records earn 5 × n² XP per new link; an avid player reaches level 50 in about a year (WM, 9 Dec 2026)',
+    run: () => {
+      assertEqual(chainRecordXp(null, 0), 0, 'no chain, no record');
+      assertEqual(chainRecordXp(null, 1), 5, 'first link');
+      assertEqual(chainRecordXp(null, 10), 1925, 'first record of 10');
+      assertEqual(chainRecordXp(10, 10), 0, 'equalling the record earns nothing');
+      assertEqual(chainRecordXp(12, 9), 0, 'below the record earns nothing');
+      assertEqual(chainRecordXp(20, 21), 2205, 'one more link at 21');
+      assertEqual(chainRecordXp(30, 31), 4805, 'one more link at 31');
+      assertEqual(chainRecordXp(10, 12), 5 * (121 + 144), 'two links');
+      // One Daily a day at 70% with an unbroken streak, 30 practice rounds a day, and chain records in
+      // both scopes growing to 30 over the year: level 50 within a few weeks of a year.
+      let xp = 0;
+      let reached = 0;
+      let best = 0;
+      for (let d = 1; d <= 400 && !reached; d += 1) {
+        xp += dailyXp(17_500, d);
+        let earned = 0;
+        for (let r = 0; r < 30; r += 1) {
+          const p = practiceXp(1000, earned);
+          xp += p.xp;
+          earned = p.earnedToday;
+        }
+        const next = Math.floor(Math.min(30, 8 + 6 * Math.log2(d)));
+        xp += 2 * chainRecordXp(d === 1 ? null : best, next);
+        best = next;
+        if (levelFromXp(xp).level >= 50) reached = d;
+      }
+      assert(reached >= 335 && reached <= 395, `level 50 on day ${reached}`);
     },
   },
   {
@@ -1790,8 +1822,9 @@ const tests: TestCase[] = [
       assertEqual(loadStore().xp, 18 * 3, 'XP counts every round');
       assertEqual(awardXp(5_000, undefined, at).gained, 9, 'past 60 practice XP today, a quarter');
       assertEqual(awardXp(5_000, undefined, new Date('2026-12-08T00:00:01Z')).gained, 18, 'full rate again the next UTC day');
+      assertEqual(awardXp(5_000, undefined, new Date('2026-12-08T00:00:02Z'), 0, 1925).gained, 18 + 1925, 'a chain record bonus comes on top, uncapped');
       const daily = awardXp(15_000, { scope: 'world', mode: 'daily', score: 15_000, max: 25_000 }, at, 14);
-      assertEqual(daily.gained, 240, 'Daily: 160 × 1.5 at a two-week streak, outside the practice cap');
+      assertEqual(daily.gained, 1538, 'Daily: 1,025 × 1.5 at a two-week streak, outside the practice cap');
       recordScoredRound('china', [], [], 0, { scope: 'china', mode: 'choice', score: 0, max: 0 });
       assertEqual(loadHistory().length, 4, 'recordScoredRound passes the log on (after the Daily above)');
       const clean = sanitizeHistory([
