@@ -1824,3 +1824,27 @@ test.describe('gate 3 fixes', () => {
     expect(await page.locator('.spot-map svg').getAttribute('aria-label')).not.toContain('Europe');
   });
 });
+
+test.describe('area question', () => {
+  test('the km² answer box comes above the outline, and both fit above Submit', async ({ page }, info) => {
+    test.setTimeout(180_000);
+    await page.goto('/#/classic/world');
+    await page.getByRole('button', { name: /^(Play|Start)/ }).first().click();
+    for (let i = 0; i < 5; i += 1) {
+      await page.waitForTimeout(500);
+      if ((await questionHeading(page).innerText()).trim() === 'Area') break;
+      await answerByKeyboard(page);
+      await next(page);
+    }
+    await expect(questionHeading(page)).toHaveText('Area');
+    // Answer box first, then the outline (WM, 9 Dec 2026).
+    const input = page.getByRole('textbox');
+    const outline = page.locator('.outline-preview');
+    const inputBox = (await input.boundingBox())!;
+    const outlineBox = (await outline.boundingBox())!;
+    expect(inputBox.y + inputBox.height).toBeLessThanOrEqual(outlineBox.y);
+    await expect(input).toBeInViewport();
+    await page.screenshot({ path: `docs/screenshots/${info.project.name}-area-question.png` });
+    await answerByKeyboard(page);
+  });
+});

@@ -1406,10 +1406,12 @@ details > summary {
 /* A Classic / Daily / Review outline question on a short phone: the outline gives up height so the
    answer box sits above the pinned Submit, not under it (at 375×548 it was 28 px under; WM, 8 Dec 2026). */
 @container app (max-width: 520px) {
-  .in-round .quiz-card:not(.silhouette) > .outline-preview {
+  .in-round .quiz-card:not(.silhouette) > .outline-preview,
+  .in-round .quiz-card:not(.silhouette) > .answer-form > .outline-preview {
     padding: 0.5rem;
   }
-  .in-round .quiz-card:not(.silhouette) > .outline-preview svg {
+  .in-round .quiz-card:not(.silhouette) > .outline-preview svg,
+  .in-round .quiz-card:not(.silhouette) > .answer-form > .outline-preview svg {
     max-height: max(110px, calc(100svh - 380px));
   }
 }
