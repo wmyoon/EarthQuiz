@@ -135,10 +135,11 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
   const levelRef = useRef<HTMLHeadingElement | null>(null);
   const streakRef = useRef<HTMLHeadingElement | null>(null);
   useEffect(() => {
-    const target = focus === 'level' ? levelRef.current : focus === 'streak' ? streakRef.current : headingRef.current;
+    const beta = focus === 'beta' ? document.getElementById('results-beta') : null;
+    const target = focus === 'level' ? levelRef.current : focus === 'streak' ? streakRef.current : (beta ?? headingRef.current);
     target?.focus({ preventScroll: true });
-    // Level is at the top already; Streak is scrolled to.
-    if (focus === 'streak') target?.closest('section')?.scrollIntoView({ block: 'start' });
+    // Level is at the top already; Streak and the beta test (from the "beta" mark on Play) are scrolled to.
+    if (focus === 'streak' || beta) target?.closest('section')?.scrollIntoView({ block: 'start' });
   }, [focus]);
 
   return (
@@ -167,7 +168,7 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
           </div>
         </dl>
         <XpChart days={xpByDay(history, CHART_DAYS, today)} />
-        <p className="meta results-note">The Daily earns the most XP: 100 for finishing plus 1 for every 250 points, times your streak bonus (+×0.25 for every full week of streak). Other rounds earn 18 XP each when they score, at full rate up to 60 XP a day, then a quarter.</p>
+        <p className="meta results-note">The Daily earns the most XP: 600 for finishing plus 1 for every 40 points, times your streak bonus (+×0.25 for every full week of streak). Other rounds earn 18 XP each when they score, at full rate up to 600 XP a day, then a quarter. A new best chain in Bigger or Smaller earns a bonus that grows with every link: 5 × n² XP for each link n beyond your old best.</p>
       </section>
 
       <section className="results-card" aria-labelledby="results-streak" data-focus={focus === 'streak' || undefined}>

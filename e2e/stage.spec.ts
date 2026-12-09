@@ -41,7 +41,8 @@ test.describe('stage badge', () => {
     for (const size of SIZES) {
       await page.setViewportSize(size);
       await page.waitForTimeout(300);
-      // One row: the badge sits beside the title, clear of the sound button and the World / 中国 switch.
+      // The badge floats over the top left corner (WM, 9 Dec 2026): it takes no room from the title, and
+      // taps go through it.
       const boxes = await page.evaluate(() =>
         Object.fromEntries(
           ['.stage-badge', '.site-title', '.sound-toggle', '.scope-switch', '.site-bar'].map((sel) => {
@@ -52,11 +53,17 @@ test.describe('stage badge', () => {
       );
       const label = `${size.width}x${size.height}`;
       const badge = boxes['.stage-badge'];
-      expect(badge.right, `${label}: badge overlaps the sound button`).toBeLessThanOrEqual(boxes['.sound-toggle'].left);
+      expect(badge.left, `${label}: badge not at the left edge`).toBeLessThanOrEqual(1);
+      expect(badge.top, `${label}: badge not at the top`).toBeLessThanOrEqual(1);
+      expect(badge.right, `${label}: badge reaches the title`).toBeLessThanOrEqual(boxes['.site-title'].left + 8);
+      expect(await page.locator('.stage-badge').evaluate((el) => getComputedStyle(el).pointerEvents), `${label}: badge blocks taps`).toBe('none');
       expect(boxes['.sound-toggle'].right, `${label}: sound button overlaps the switch`).toBeLessThanOrEqual(boxes['.scope-switch'].left);
       expect(boxes['.scope-switch'].right, `${label}: switch off screen`).toBeLessThanOrEqual(size.width);
       expect(badge.bottom, `${label}: badge below the bar`).toBeLessThanOrEqual(boxes['.site-bar'].bottom);
       expect(boxes['.site-title'].width, `${label}: no room left for the title`).toBeGreaterThan(40);
+      // The "beta" mark after EarthQuiz shows whole: the title isn't cut short (WM, 9 Dec 2026).
+      const clipped = await page.locator('.site-title').evaluate((el) => el.scrollWidth > el.clientWidth);
+      expect(clipped, `${label}: the title (and its beta mark) is cut short`).toBe(false);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `${label}: sideways scroll`).toBeLessThanOrEqual(0);
       if (process.env.STAGE_SHOTS) await page.screenshot({ path: `${SHOTS}/badge-${label}.png` });
     }

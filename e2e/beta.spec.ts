@@ -430,12 +430,12 @@ test.describe('beta', () => {
         expect(api.bodies('PATCH', '/api/player')).toEqual([{ name: 'Mei', nameKind: 'own' }]);
       }
       expect(await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta.nameUnchosen ?? null)).toBeNull();
-      // Results: Leave the beta and the detail page, as for any tester.
+      // Achievements: the leave link and the detail page, as for any tester.
       await page.goto('/#/results/world');
       await expect(nameStep(page)).toHaveCount(0);
       const card = page.locator('.beta-card');
-      await expect(card.getByRole('button', { name: 'Leave the beta' })).toBeVisible();
-      await expect(card.getByRole('link', { name: 'What the beta collects' })).toBeVisible();
+      await expect(card.getByRole('button', { name: 'leave the beta test', exact: true })).toBeVisible();
+      await expect(card.getByRole('link', { name: 'What the beta test collects' })).toBeVisible();
     });
   }
 
@@ -571,11 +571,11 @@ test.describe('beta', () => {
 
     // Never automatic.
     expect(api.count('POST', `/api/daily/world/${TODAY}`)).toBe(0);
-    const postButton = page.getByRole('button', { name: 'Post my score' });
+    const postButton = page.getByRole('button', { name: 'Post your score to the Leaderboard' });
     await expect(postButton).toBeVisible();
     await shoot(page, 'daily-summary-post');
     await postButton.click();
-    const sheet = page.getByRole('dialog', { name: 'Post my score' });
+    const sheet = page.getByRole('dialog', { name: 'Post your score to the Leaderboard' });
     await expect(sheet).toContainText('Amber Heron 27');
     await sheet.getByRole('button', { name: 'Use my own name' }).click();
     await sheet.getByRole('textbox', { name: /Your own name/ }).fill('Rude Name');
@@ -615,11 +615,15 @@ test.describe('beta', () => {
     // Already posted: the stored result, no second post.
     await page.reload();
     await expect(page.locator('.post-result')).toContainText('You beat 64% of players today (World #12)');
-    await expect(page.getByRole('button', { name: 'Post my score' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Post your score to the Leaderboard' })).toHaveCount(0);
     expect(api.count('POST', `/api/daily/world/${TODAY}`)).toBe(1);
   });
 
-  test('an untimed Daily says why it isn’t on the board', async ({ page }) => {
+  for (const [why, startId, note, short] of [
+    ['took too long', 'S1', 'Took a while? Scores over 10 minutes don’t go on the board, so everyone’s playing the same game.', 'Took a while?'],
+    ['started offline', undefined, 'No connection when you started, so this one’s off the board. Your score still counts on your Results.', 'No connection when you started'],
+  ] as const) {
+  test(`an untimed Daily says why it isn’t on the board (${why})`, async ({ page }) => {
     // Daily #1 (1 Dec 2026), finished and posted earlier: the stored result is shown.
     const results = ['outline', 'capital', 'area', 'population', 'location'].map((dimension) => ({
       dimension, rawScore: 3000, finalScore: 3000, hintUsed: false, isCorrect: true, guessLabel: 'Guess', answerLabel: 'Answer', feedback: 'Close',
@@ -629,18 +633,19 @@ test.describe('beta', () => {
         'world:2026-12-01': {
           scope: 'world', day: '2026-12-01', number: 1,
           dimensions: ['outline', 'capital', 'area', 'population', 'location'], unitIds: ['CHE', 'THA', 'SVK', 'SRB', 'MAR'],
-          scores: [3000, 3000, 3000, 3000, 3000], max: 25000, completedAt: '2026-12-01T10:00:00.000Z', results,
+          scores: [3000, 3000, 3000, 3000, 3000], max: 25000, completedAt: '2026-12-01T10:00:00.000Z', results, ...(startId ? { startId } : {}),
           post: { score: 15000, max: 25000, perQuestion: [3000, 3000, 3000, 3000, 3000], untimed: true, rank: null, of: 12, beatPercent: null },
         },
       },
     });
     const api = await mockApi(page);
     await page.goto('/#/daily/world/2026-12-01');
-    await expect(page.locator('.post-result')).toContainText('Took a while? Scores over 10 minutes don’t go on the board, so everyone’s playing the same game.');
+    await expect(page.locator('.post-result')).toContainText(note);
     await page.getByRole('button', { name: 'Today’s board' }).click();
-    await expect(page.getByRole('dialog')).toContainText('Took a while?');
+    await expect(page.getByRole('dialog')).toContainText(short);
     expect(api.count('POST', /\/api\/daily\//)).toBe(0);
   });
+  }
 
   test('a Daily posted before (409 already_posted): the first result is shown and kept', async ({ page }) => {
     const results = ['outline', 'capital', 'area', 'population', 'location'].map((dimension) => ({
@@ -658,8 +663,8 @@ test.describe('beta', () => {
     });
     const api = await mockApi(page, { post: { already: { score: 21000, max: 25000, perQuestion: [5000, 4000, 4000, 4000, 4000], untimed: false, rank: 3, of: 40, beatPercent: 93 } } });
     await page.goto(`/#/daily/world/${TODAY}`);
-    await page.getByRole('button', { name: 'Post my score' }).click();
-    await page.getByRole('dialog', { name: 'Post my score' }).getByRole('button', { name: 'Post', exact: true }).click();
+    await page.getByRole('button', { name: 'Post your score to the Leaderboard' }).click();
+    await page.getByRole('dialog', { name: 'Post your score to the Leaderboard' }).getByRole('button', { name: 'Post', exact: true }).click();
     await expect(page.locator('.post-result')).toContainText('You beat 93% of players today (World #3)');
     expect(api.count('POST', `/api/daily/world/${TODAY}`)).toBe(1);
     expect(await page.evaluate((day) => JSON.parse(localStorage.getItem('geofusion-v3')!).dailies[`world:${day}`].post.score, TODAY)).toBe(21000);
@@ -746,7 +751,7 @@ test.describe('beta', () => {
     const api = await mockApi(page);
     await page.goto('/#/results/world');
     const card = page.locator('.beta-card');
-    await expect(card).toContainText('You’re in the beta as Amber Heron 27.');
+    await expect(card).toContainText('You’re in the beta test as Amber Heron 27.');
     await shoot(page, 'results-beta', () => card.evaluate((el) => el.scrollIntoView({ block: 'center' })));
     await card.getByRole('button', { name: 'Change name' }).click();
     const sheet = page.getByRole('dialog', { name: 'Change your name' });
@@ -758,9 +763,30 @@ test.describe('beta', () => {
     await expect(sheet.getByRole('alert')).toHaveText('That name can’t be used. Try another.');
     await sheet.getByRole('textbox', { name: /Your own name/ }).fill('Mei');
     await sheet.getByRole('button', { name: 'Save' }).click();
-    await expect(card).toContainText('You’re in the beta as Mei.');
+    await expect(card).toContainText('You’re in the beta test as Mei.');
     expect(api.bodies('PATCH', '/api/player').at(-1)).toEqual({ name: 'Mei', nameKind: 'own' });
     expect(suggested).toMatch(/^[A-Z][a-z]+ [A-Z][a-z]+ \d\d$/);
+  });
+
+  test('the "beta" mark beside EarthQuiz: on Play only, and it opens the beta test part of Achievements', async ({ page }) => {
+    await seedJoined(page);
+    await mockApi(page);
+    await page.goto('/');
+    const mark = page.locator('.site-bar').getByRole('link', { name: 'The beta test' });
+    await expect(mark).toHaveText('beta');
+    await shoot(page, 'home-beta-mark');
+    await mark.click();
+    await expect(page).toHaveURL(/#\/results\/world\/beta$/);
+    const heading = page.getByRole('heading', { level: 2, name: 'The beta test' });
+    await expect(heading).toBeFocused();
+    await expect(heading).toBeInViewport();
+    // Not on any other screen, Achievements included.
+    await expect(page.locator('.beta-mark')).toHaveCount(0);
+    await page.goto('/#/learn/world');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.locator('.beta-mark')).toHaveCount(0);
+    await page.goto('/#/china');
+    await expect(page.locator('.site-bar').getByRole('link', { name: 'The beta test' })).toHaveAttribute('href', '#/results/china/beta');
   });
 
   test('Leave the beta: once the server confirms, everything on this device goes and play ends on a final screen', async ({ page }) => {
@@ -777,8 +803,8 @@ test.describe('beta', () => {
     const api = await mockApi(page);
     const google = await fakeGoogle(page);
     await page.goto('/#/results/world');
-    await page.locator('.beta-card').getByRole('button', { name: 'Leave the beta' }).click();
-    const confirm = page.getByRole('alertdialog', { name: 'Leave the beta?' });
+    await page.locator('.beta-card').getByRole('button', { name: 'leave the beta test', exact: true }).click();
+    const confirm = page.getByRole('alertdialog', { name: 'Leave the beta test?' });
     await expect(confirm).toContainText(
       'This deletes everything: your scores, name, leagues and records of play on the server, and all your progress on this device. You’ll start again from the beginning. This can’t be undone.',
     );
@@ -842,14 +868,14 @@ test.describe('beta', () => {
     const api = await mockApi(page, { leave: 'offline' });
     await page.goto('/#/results/world');
     const before = await page.evaluate(() => localStorage.getItem('geofusion-v3'));
-    await page.locator('.beta-card').getByRole('button', { name: 'Leave the beta' }).click();
-    const confirm = page.getByRole('alertdialog', { name: 'Leave the beta?' });
+    await page.locator('.beta-card').getByRole('button', { name: 'leave the beta test', exact: true }).click();
+    const confirm = page.getByRole('alertdialog', { name: 'Leave the beta test?' });
     await confirm.getByRole('button', { name: 'Leave and delete everything' }).click();
     await expect(confirm.getByRole('alert')).toHaveText('Couldn’t reach EarthQuiz. Nothing has been deleted; try again when you’re online.');
     expect(api.count('DELETE', '/api/player')).toBe(1);
     expect(await page.evaluate(() => localStorage.getItem('geofusion-v3'))).toBe(before);
     await confirm.getByRole('button', { name: 'Stay' }).click();
-    await expect(page.locator('.beta-card')).toContainText('You’re in the beta as Amber Heron 27.');
+    await expect(page.locator('.beta-card')).toContainText('You’re in the beta test as Amber Heron 27.');
   });
 
   test('a newer beta text: asked again (with Leave offered), nothing sent until accepted', async ({ page }) => {
@@ -885,7 +911,7 @@ test.describe('beta', () => {
     expect(api.calls).toHaveLength(1);
     // Join stays in Results: the same prompt, where Not now just closes it.
     await page.goto('/#/results/world');
-    await page.locator('.beta-card').getByRole('button', { name: 'Join the beta' }).click();
+    await page.locator('.beta-card').getByRole('button', { name: 'Join the beta test' }).click();
     await expect(prompt(page)).toBeVisible();
     await prompt(page).getByRole('button', { name: 'Not now' }).click();
     await expect(prompt(page)).toHaveCount(0);

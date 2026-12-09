@@ -6,6 +6,7 @@
 import { ReactNode, useEffect } from 'react';
 import { Route, routeHash } from '../app/router';
 import { STAGE_LABEL } from '../app/stage';
+import { BETA_ON } from '../beta/switch';
 import { noteRoundStart } from '../beta/records';
 import { GeoScope } from '../types';
 import './shell.css';
@@ -138,10 +139,17 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
         <a className="site-wordmark" href={routeHash({ name: 'home', scope })} aria-label="EarthQuiz, Play">
           <Logo />
         </a>
-        <p className="site-title" aria-hidden="true">
-          {screenTitle(route)}
+        <p className="site-title">
+          <span aria-hidden="true">{screenTitle(route)}</span>
+          {/* Play only, in builds with the beta test (WM, 9 Dec 2026): a "beta" mark that opens its part of Achievements. */}
+          {route.name === 'home' && BETA_ON ? (
+            <a className="beta-mark" href={routeHash({ name: 'results', scope, focus: 'beta' })} aria-label="The beta test">
+              beta
+            </a>
+          ) : null}
         </p>
-        {/* Staging site and PR previews only (never in the live build): which copy of the site this is. */}
+        {/* Staging site and PR previews only (never in the live build): which copy of the site this is. It
+            floats over the top left corner (shell.css), so it takes no room from the title. */}
         {STAGE_LABEL && <span className="stage-badge">{STAGE_LABEL}</span>}
         <SoundToggle />
         <div className="scope-switch" role="group" aria-label="World or China">

@@ -508,15 +508,39 @@ th[aria-sort='descending'] .sort-mark {
 .site-bar-row {
   flex-wrap: nowrap;
 }
-/* Staging site and PR previews only (src/app/stage.ts): a small tag beside the screen's name. */
-.stage-badge {
-  flex: none;
-  padding: 0.125rem var(--space-2);
-  border-radius: var(--radius-sm);
-  background: var(--color-accent);
-  color: var(--color-accent-ink);
+/* The "beta" mark after EarthQuiz on Play (builds with the beta test only): a superscript link. Top-aligned
+   rather than vertical-align: super, so it stays inside the title's line box (the title clips overflow). */
+.beta-mark {
+  display: inline-block;
+  vertical-align: top;
+  margin-left: 0.15em;
+  padding: 0 0.2em;
+  min-height: 24px;
   font-family: var(--font-body);
   font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+  line-height: 1.4;
+  color: var(--color-accent);
+  text-decoration: none;
+}
+.beta-mark:hover {
+  text-decoration: underline;
+}
+/* Staging site and PR previews only (src/app/stage.ts): a small see-through tag floating over the top left
+   corner (WM, 9 Dec 2026: beside the title it squeezed the title, and the "beta" mark was cut off). It takes
+   no room in the bar, and taps go through it to the logo. */
+.stage-badge {
+  position: fixed;
+  top: env(safe-area-inset-top);
+  left: env(safe-area-inset-left);
+  z-index: 50;
+  pointer-events: none;
+  padding: 0.0625rem var(--space-1);
+  border-bottom-right-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--color-accent) 80%, transparent);
+  color: var(--color-accent-ink);
+  font-family: var(--font-body);
+  font-size: 0.6875rem;
   font-weight: var(--weight-strong);
   line-height: 1.4;
   white-space: nowrap;

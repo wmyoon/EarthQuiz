@@ -35,7 +35,8 @@ export const Map2D = ({
 }: SurfaceProps) => {
   const screenH = useScreenHeight();
   // On a phone the flat map takes the height the screen has to spare, like the globe (WM, 7 Dec 2026).
-  const fillHeight = !browse && !maxHeight && appWidth() <= 600 ? Math.min(560, screenH - RESERVE) : undefined;
+  // Learn hands over the height it has free (maxHeight): the map fills all of it (WM, 9 Dec 2026).
+  const fillHeight = browse && maxHeight ? maxHeight : !browse && !maxHeight && appWidth() <= 600 ? Math.min(560, screenH - RESERVE) : undefined;
   return (
   <WorldMapPicker
     units={units}
