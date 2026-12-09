@@ -1,5 +1,5 @@
-// The beta's part of Results: the tester's name (and changing it), the Boards, the detail page, and
-// Leave the beta; or Join the beta for anyone who couldn't join when they first tried (the beta wasn't
+// The beta test's part of Achievements: the tester's name (and changing it), the Boards, the detail page,
+// and a "leave the beta test" link in the note below (WM, 9 Dec 2026: a link, not a button); or Join the beta test for anyone who couldn't join when they first tried (the beta wasn't
 // open), which opens the same prompt as first launch. Only a joined tester's actions call /api.
 import { FormEvent, useState } from 'react';
 import { api, errorMessage } from '../api/client';
@@ -137,31 +137,30 @@ export const BetaSection = ({ scope, onNavigate }: Props) => {
         onNavigate({ name: 'beta' });
       }}
     >
-      What the beta collects
+      What the beta test collects
     </a>
   );
   return (
     <section className="results-card beta-card" aria-labelledby="results-beta">
-      <h2 id="results-beta">The beta</h2>
+      <h2 id="results-beta">The beta test</h2>
       {status === 'joined' ? (
         <>
           <NameGate />
           <p className="beta-you">
-            You’re in the beta as <strong>{beta?.name}</strong>. <ChangeName name={beta?.name ?? ''} />
+            You’re in the beta test as <strong>{beta?.name}</strong>. <ChangeName name={beta?.name ?? ''} />
           </p>
           <div className="actions-row">
             <button type="button" className="button primary" onClick={() => onNavigate({ name: 'boards', scope })}>
               Boards
             </button>
-            <LeaveBeta />
           </div>
           <p className="meta results-note">
-            Leaving deletes everything at once, on the server and on this device. {detail}
+            You can <LeaveBeta variant="link" /> at any time: leaving deletes everything at once, on the server and on this device. {detail}
           </p>
         </>
       ) : status === 'outdated' ? (
         <>
-          <p>What the beta records has changed. Nothing is sent until you’ve read it.</p>
+          <p>What the beta test records has changed. Nothing is sent until you’ve read it.</p>
           <div className="actions-row">
             <button
               type="button"
@@ -177,23 +176,24 @@ export const BetaSection = ({ scope, onNavigate }: Props) => {
             >
               Read what’s changed
             </button>
-            <LeaveBeta />
           </div>
+          <p className="meta results-note">
+            Or <LeaveBeta variant="link" />: leaving deletes everything at once, on the server and on this device.
+          </p>
         </>
       ) : status === 'pending' ? (
         <>
-          <p>You’re joining the beta, but EarthQuiz couldn’t be reached yet. It tries again next time you open it; nothing is sent until then.</p>
-          <div className="actions-row">
-            <LeaveBeta />
-          </div>
-          <p className="meta results-note">{detail}</p>
+          <p>You’re joining the beta test, but EarthQuiz couldn’t be reached yet. It tries again next time you open it; nothing is sent until then.</p>
+          <p className="meta results-note">
+            You can <LeaveBeta variant="link" /> at any time: leaving deletes everything at once, on the server and on this device. {detail}
+          </p>
         </>
       ) : (
         <>
-          <p>Join the beta to post your Daily score, see the boards and play in leagues with friends.</p>
+          <p>Join the beta test to post your Daily score, see the boards and play in leagues with friends.</p>
           <div className="actions-row">
             <button type="button" className="button primary" onClick={() => setJoining(true)}>
-              Join the beta
+              Join the beta test
             </button>
           </div>
           <p className="meta results-note">{detail}</p>

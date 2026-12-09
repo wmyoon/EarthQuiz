@@ -1454,7 +1454,7 @@ const tests: TestCase[] = [
     },
   },
   {
-    name: 'Silhouette neighbour clues (3e′): land first, shortest border first; islands get the nearest; never context land; outlines only, no text',
+    name: 'Silhouette neighbour clues: land neighbours only, shortest border first; islands get none; never context land; outlines only, no text',
     run: () => {
       const order = (scope: 'world' | 'china', id: string) => {
         const reg = scope === 'world' ? realWorld : realChina;
@@ -1468,16 +1468,21 @@ const tests: TestCase[] = [
       const fraLinks = factsFile('world').units.find((u) => u.id === 'FRA')!.neighbours.filter((n) => n.kind === 'land');
       const km = (id: string) => fraLinks.find((n) => n.id === id)?.borderKm ?? 0;
       for (let i = 1; i < fra.length; i += 1) assert(km(fra[i - 1].unit.id) <= km(fra[i].unit.id), 'shortest border first');
-      // An island: nearest places, none sharing a border.
-      const isl = order('world', 'ISL');
-      assert(isl.length === MAX_NEIGHBOUR_CLUES && isl.every((c) => c.relation === 'sea'), 'Iceland: nearest places');
-      assert(isl.some((c) => ['GBR', 'NOR', 'IRL', 'FRO', 'GRL'].includes(c.unit.id)), `Iceland near: ${isl.map((c) => c.unit.id).join(',')}`);
-      // Exhausted land neighbours are topped up with the nearest.
-      const prt = order('world', 'PRT');
-      assertEqual(prt[0].unit.id, 'ESP', 'Portugal: Spain first');
-      assert(prt.slice(1).every((c) => c.relation === 'sea'), 'then nearest');
-      // China: Hainan is an island; Hong Kong borders Guangdong.
-      assert(order('china', 'CN-HI').every((c) => c.relation === 'sea'), 'Hainan');
+      // Only places that share a land border with the answer (WM, 9 Dec 2026): an island gets none, and a
+      // place with fewer than five land neighbours gets just those, never a place across the sea.
+      assertEqual(order('world', 'ISL').length, 0, 'Iceland: no clues');
+      assertEqual(order('world', 'JPN').length, 0, 'Japan: no clues');
+      assertEqual(order('world', 'PRT').map((c) => c.unit.id).join(), 'ESP', 'Portugal: Spain only');
+      assertEqual(order('world', 'GBR').map((c) => c.unit.id).join(), 'IRL', 'United Kingdom: Ireland only');
+      assertEqual(order('world', 'DNK').map((c) => c.unit.id).join(), 'DEU', 'Denmark: Germany only, not Sweden across the bridge');
+      assertEqual(order('china', 'CN-HI').length, 0, 'Hainan: no clues');
+      for (const scope of ['world', 'china'] as const) {
+        const reg = scope === 'world' ? realWorld : realChina;
+        for (const unit of reg.units) {
+          const land = new Set(factsFile(scope).units.find((u) => u.id === unit.id)?.neighbours.filter((n) => n.kind === 'land').map((n) => n.id) ?? []);
+          for (const c of order(scope, unit.id)) assert(c.relation === 'border' && land.has(c.unit.id), `${unit.id}: ${c.unit.id} doesn't share a land border`);
+        }
+      }
       const hk = order('china', 'CN-HK');
       assertEqual(hk[0].unit.id, 'CN-GD', 'Hong Kong: Guangdong');
       // Enclaves: the surrounding place is the first clue (San Marino: Italy; Lesotho: South Africa).

@@ -430,12 +430,12 @@ test.describe('beta', () => {
         expect(api.bodies('PATCH', '/api/player')).toEqual([{ name: 'Mei', nameKind: 'own' }]);
       }
       expect(await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta.nameUnchosen ?? null)).toBeNull();
-      // Results: Leave the beta and the detail page, as for any tester.
+      // Achievements: the leave link and the detail page, as for any tester.
       await page.goto('/#/results/world');
       await expect(nameStep(page)).toHaveCount(0);
       const card = page.locator('.beta-card');
-      await expect(card.getByRole('button', { name: 'Leave the beta' })).toBeVisible();
-      await expect(card.getByRole('link', { name: 'What the beta collects' })).toBeVisible();
+      await expect(card.getByRole('button', { name: 'leave the beta test', exact: true })).toBeVisible();
+      await expect(card.getByRole('link', { name: 'What the beta test collects' })).toBeVisible();
     });
   }
 
@@ -746,7 +746,7 @@ test.describe('beta', () => {
     const api = await mockApi(page);
     await page.goto('/#/results/world');
     const card = page.locator('.beta-card');
-    await expect(card).toContainText('You’re in the beta as Amber Heron 27.');
+    await expect(card).toContainText('You’re in the beta test as Amber Heron 27.');
     await shoot(page, 'results-beta', () => card.evaluate((el) => el.scrollIntoView({ block: 'center' })));
     await card.getByRole('button', { name: 'Change name' }).click();
     const sheet = page.getByRole('dialog', { name: 'Change your name' });
@@ -758,7 +758,7 @@ test.describe('beta', () => {
     await expect(sheet.getByRole('alert')).toHaveText('That name can’t be used. Try another.');
     await sheet.getByRole('textbox', { name: /Your own name/ }).fill('Mei');
     await sheet.getByRole('button', { name: 'Save' }).click();
-    await expect(card).toContainText('You’re in the beta as Mei.');
+    await expect(card).toContainText('You’re in the beta test as Mei.');
     expect(api.bodies('PATCH', '/api/player').at(-1)).toEqual({ name: 'Mei', nameKind: 'own' });
     expect(suggested).toMatch(/^[A-Z][a-z]+ [A-Z][a-z]+ \d\d$/);
   });
@@ -777,8 +777,8 @@ test.describe('beta', () => {
     const api = await mockApi(page);
     const google = await fakeGoogle(page);
     await page.goto('/#/results/world');
-    await page.locator('.beta-card').getByRole('button', { name: 'Leave the beta' }).click();
-    const confirm = page.getByRole('alertdialog', { name: 'Leave the beta?' });
+    await page.locator('.beta-card').getByRole('button', { name: 'leave the beta test', exact: true }).click();
+    const confirm = page.getByRole('alertdialog', { name: 'Leave the beta test?' });
     await expect(confirm).toContainText(
       'This deletes everything: your scores, name, leagues and records of play on the server, and all your progress on this device. You’ll start again from the beginning. This can’t be undone.',
     );
@@ -842,14 +842,14 @@ test.describe('beta', () => {
     const api = await mockApi(page, { leave: 'offline' });
     await page.goto('/#/results/world');
     const before = await page.evaluate(() => localStorage.getItem('geofusion-v3'));
-    await page.locator('.beta-card').getByRole('button', { name: 'Leave the beta' }).click();
-    const confirm = page.getByRole('alertdialog', { name: 'Leave the beta?' });
+    await page.locator('.beta-card').getByRole('button', { name: 'leave the beta test', exact: true }).click();
+    const confirm = page.getByRole('alertdialog', { name: 'Leave the beta test?' });
     await confirm.getByRole('button', { name: 'Leave and delete everything' }).click();
     await expect(confirm.getByRole('alert')).toHaveText('Couldn’t reach EarthQuiz. Nothing has been deleted; try again when you’re online.');
     expect(api.count('DELETE', '/api/player')).toBe(1);
     expect(await page.evaluate(() => localStorage.getItem('geofusion-v3'))).toBe(before);
     await confirm.getByRole('button', { name: 'Stay' }).click();
-    await expect(page.locator('.beta-card')).toContainText('You’re in the beta as Amber Heron 27.');
+    await expect(page.locator('.beta-card')).toContainText('You’re in the beta test as Amber Heron 27.');
   });
 
   test('a newer beta text: asked again (with Leave offered), nothing sent until accepted', async ({ page }) => {
@@ -885,7 +885,7 @@ test.describe('beta', () => {
     expect(api.calls).toHaveLength(1);
     // Join stays in Results: the same prompt, where Not now just closes it.
     await page.goto('/#/results/world');
-    await page.locator('.beta-card').getByRole('button', { name: 'Join the beta' }).click();
+    await page.locator('.beta-card').getByRole('button', { name: 'Join the beta test' }).click();
     await expect(prompt(page)).toBeVisible();
     await prompt(page).getByRole('button', { name: 'Not now' }).click();
     await expect(prompt(page)).toHaveCount(0);

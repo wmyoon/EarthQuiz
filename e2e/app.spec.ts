@@ -1448,18 +1448,23 @@ test.describe('phase 3e: other modes in the round frame', () => {
 });
 
 test.describe('phase 3e′: Silhouette neighbour clues', () => {
-  test('each wrong guess adds one unnamed neighbour outline, with no words about it', async ({ page }) => {
+  test('each wrong guess adds one unnamed neighbour outline while there are any, with no words about it', async ({ page }) => {
     await page.goto('/#/silhouette/world');
     await page.getByRole('button', { name: /^(Play|Start a new round)$/ }).click();
     await expect(page.locator('.outline-around')).toHaveCount(0);
     let wrong = 0;
+    let shown = 0;
     for (const guess of ['Iceland', 'Chile']) {
       if (await page.locator('.guess-form').count() === 0) break; // solved by chance
       await pickPlace(page, guess);
       await expect(page.locator('.guess-table tbody tr')).toHaveCount(wrong + 1);
       if ((await page.locator('.guess-table tr.correct').count()) > 0) break;
       wrong += 1;
-      await expect(page.locator('.outline-around')).toHaveCount(wrong);
+      // One more, or none when the mystery place has no land neighbours left (an island has none: WM,
+      // 9 Dec 2026). Which neighbours they are is checked for every place in the unit tests.
+      const now = await page.locator('.outline-around').count();
+      expect([shown, shown + 1]).toContain(now);
+      shown = now;
     }
     // Outlines only: no name, title or id anywhere on them.
     const named = await page.locator('.outline-preview svg').evaluate((svg) => svg.querySelectorAll('title, text, [id], .outline-around[aria-label]').length);
