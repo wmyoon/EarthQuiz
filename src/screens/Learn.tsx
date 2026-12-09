@@ -92,7 +92,9 @@ export const Learn = ({ scope, place, view, onNavigate }: LearnProps) => {
       const drawing = slot.querySelector<HTMLElement>('.globe-canvas, .world-map, .globe-placeholder');
       const surface = slot.firstElementChild as HTMLElement | null;
       if (!drawing || !surface) return;
-      const chrome = surface.offsetHeight - drawing.offsetHeight;
+      // getBoundingClientRect, not offsetHeight: the flat map is an <svg>, which has no offsetHeight (it
+      // came out NaN, so the flat map never got the height and stayed a short 2:1 strip).
+      const chrome = surface.getBoundingClientRect().height - drawing.getBoundingClientRect().height;
       const next = Math.max(140, Math.floor(slot.clientHeight - chrome));
       setMapHeight((prev) => (prev === next ? prev : next));
     };
