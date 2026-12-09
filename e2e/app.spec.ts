@@ -1426,6 +1426,29 @@ test.describe('phase 3c: play', () => {
     expect(quit.y + quit.height).toBeLessThanOrEqual(548);
   });
 
+  for (const surface of ['globe', 'flat map'] as const) {
+    test(`a long place name (two-line question) still fits a 375×548 phone: ${surface} (WM, 9 Dec 2026)`, async ({ page }, info) => {
+      test.skip(!isPhone(info), 'phone layout');
+      await page.setViewportSize({ width: 375, height: 548 });
+      if (surface === 'flat map') {
+        await page.addInitScript(() => {
+          if (sessionStorage.getItem('seeded')) return;
+          sessionStorage.setItem('seeded', '1');
+          localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, settings: { muted: true, surfaces: { pinpoint: 'flat' } }, beta: { declined: true } }));
+        });
+      }
+      await page.goto('/#/pinpoint/world/easy/all/play');
+      await expect(questionHeading(page)).toHaveText('Location');
+      await page.locator(surface === 'globe' ? '.globe-canvas' : '.world-map').first().waitFor();
+      // CI drew such a name and the page scrolled by the second line (21 px): any long name does it.
+      await page.locator('.prompt').evaluate((p) => (p.textContent = 'Put your pin on South Georgia and the South Sandwich Islands.'));
+      await expect.poll(() => page.locator('.prompt').evaluate((p) => Math.round(p.getBoundingClientRect().height))).toBeGreaterThan(30);
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
+      const quit = (await page.getByRole('button', { name: 'Quit round' }).boundingBox())!;
+      expect(quit.y + quit.height).toBeLessThanOrEqual(548);
+    });
+  }
+
   test('a region button narrows Pinpoint, and says so', async ({ page }) => {
     await page.goto('/');
     const chips = page.getByRole('group', { name: 'Region', exact: true });

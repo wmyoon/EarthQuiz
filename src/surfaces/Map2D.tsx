@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { WorldMapPicker } from '../components/WorldMapPicker';
 import { appWidth } from '../ui/column';
+import { useOverflowTrim } from './fitScreen';
 import { showGuessOnReveal, SurfaceProps } from './types';
 
 /** Room the round keeps around the drawing: the question above it, the help, note and Quit below. It matches
@@ -34,9 +35,12 @@ export const Map2D = ({
   maxHeight,
 }: SurfaceProps) => {
   const screenH = useScreenHeight();
+  // Less any overflow a two-line question causes (fitScreen.ts); held still once the answer shows.
+  const phoneFill = !browse && !maxHeight && appWidth() <= 600;
+  const trim = useOverflowTrim(phoneFill && !reveal);
   // On a phone the flat map takes the height the screen has to spare, like the globe (WM, 7 Dec 2026).
   // Learn hands over the height it has free (maxHeight): the map fills all of it (WM, 9 Dec 2026).
-  const fillHeight = browse && maxHeight ? maxHeight : !browse && !maxHeight && appWidth() <= 600 ? Math.min(560, screenH - RESERVE) : undefined;
+  const fillHeight = browse && maxHeight ? maxHeight : phoneFill ? Math.min(560, screenH - RESERVE - trim) : undefined;
   return (
   <WorldMapPicker
     units={units}
