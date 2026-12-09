@@ -785,11 +785,12 @@ const tests: TestCase[] = [
       assertEqual(dailyXp(15_000, 1), 1025, 'typical Daily, day 1');
       assertEqual(dailyXp(25_000, 7), 1594, 'perfect Daily at a week');
       assertEqual(dailyXp(-5, 0), 650, 'never below the completion XP');
-      const day = [0, 0, 0, 0].reduce<{ xps: number[]; earned: number }>((acc) => {
+      const day = Array.from({ length: 35 }).reduce<{ xps: number[]; earned: number }>((acc) => {
         const r = practiceXp(1000, acc.earned);
         return { xps: [...acc.xps, r.xp], earned: r.earnedToday };
       }, { xps: [], earned: 0 });
-      assertEqual(day.xps.join(), '18,18,18,9', 'practice: full rate to 60, then a quarter');
+      assertEqual(day.xps.slice(0, 33).every((xp) => xp === 18), true, 'practice: full rate for 33 rounds (594 XP)');
+      assertEqual(day.xps.slice(33).join(), '9,5', 'practice: past 600 XP a day, a quarter');
       assertEqual(practiceXp(0, 0).xp, 0, 'a round with no points earns nothing');
       assertEqual(levelStep(1), 380, 'first step');
       assertEqual(levelStep(2), 2960, '+2,580');
@@ -1820,7 +1821,8 @@ const tests: TestCase[] = [
       assertEqual(log[0].xp, 18, 'XP recorded with the round');
       assertEqual(log[1].note, '7 in a row', 'note kept');
       assertEqual(loadStore().xp, 18 * 3, 'XP counts every round');
-      assertEqual(awardXp(5_000, undefined, at).gained, 9, 'past 60 practice XP today, a quarter');
+      for (let i = 0; i < 30; i += 1) awardXp(5_000, undefined, at); // 33 rounds today: 594 XP
+      assertEqual(awardXp(5_000, undefined, at).gained, 9, 'past 600 practice XP today, a quarter');
       assertEqual(awardXp(5_000, undefined, new Date('2026-12-08T00:00:01Z')).gained, 18, 'full rate again the next UTC day');
       assertEqual(awardXp(5_000, undefined, new Date('2026-12-08T00:00:02Z'), 0, 1925).gained, 18 + 1925, 'a chain record bonus comes on top, uncapped');
       const daily = awardXp(15_000, { scope: 'world', mode: 'daily', score: 15_000, max: 25_000 }, at, 14);

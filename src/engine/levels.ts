@@ -5,12 +5,12 @@
 //
 // - Daily (each scope): (650 + score ÷ 40) × streak multiplier. A perfect Daily (25,000) is 1,275 × it.
 //   Set (WM, 9 Dec 2026) so an avid player reaches level 50 in about a year: one Daily a day at about
-//   70% (17,500) with an unbroken streak, plus 30 practice rounds a day and a few chain records
+//   70% (17,500) with an unbroken streak, plus 30 practice rounds a day (all at full rate) and a few chain records
 //   (tested in scripts/run-tests.ts, "an avid player's year"). Was (100 + score ÷ 250): level ~20.
 // - Streak multiplier: ×1 plus 0.25 for every full 7 days of streak, no cap (×1.25 on day 7, ×14 after
 //   a year). Freezes work as before.
-// - Practice (every other mode): 18 XP a round that earned points, full rate up to 60 XP a UTC day,
-//   then 25%.
+// - Practice (every other mode): 18 XP a round that earned points, full rate up to 600 XP a UTC day
+//   (about 33 rounds; was 60 until WM, 9 Dec 2026), then 25%.
 // - Chain records (Bigger or Smaller, each scope): every new best chain earns 5 × n² XP for each link n
 //   it adds beyond the old best (WM, 9 Dec 2026). Longer records are much rarer, so each link is worth
 //   more than the one before: 1 → 10 is 1,925 XP, 20 → 21 is 2,205, 30 → 31 is 4,805.
@@ -32,7 +32,7 @@ export const dailyXp = (score: number, streakDays: number): number =>
   Math.round((DAILY_BASE_XP + Math.max(0, score) / DAILY_SCORE_PER_XP) * streakMultiplier(streakDays));
 
 export const PRACTICE_ROUND_XP = 18;
-export const PRACTICE_FULL_RATE_XP = 60;
+export const PRACTICE_FULL_RATE_XP = 600;
 export const PRACTICE_OVER_RATE = 0.25;
 
 /** Practice XP counted at full rate up to the day's limit, then at a quarter. */
