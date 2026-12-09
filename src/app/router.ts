@@ -12,7 +12,7 @@
 //   #/characters[/play|/resume]                        (China only)
 //   #/passport/world                                  #/passport/china
 //   #/choice/world/all[/play]                          Name It (#/choice/world/europe: one region)
-//   #/results/world[/level|/streak]                    Results (opened at the level or streak part)
+//   #/results/world[/level|/streak]                    Achievements (opened at the level or streak part)
 //   #/beta                                             What the beta collects (the beta's detail page)
 //   #/boards/world                                     Boards (beta testers)   #/league/world/K7QX2M  a league
 import { useEffect, useState } from 'react';
