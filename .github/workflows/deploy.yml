@@ -36,7 +36,11 @@ jobs:
       - name: Build simplified registries
         run: npm run build:data:min
 
+      # The beta stays hidden on the live site (src/beta/switch.ts) until the repository variable
+      # BETA_LIVE is 'true'.
       - name: Build (ship only the simplified registries)
+        env:
+          VITE_BETA: ${{ vars.BETA_LIVE == 'true' && 'on' || 'off' }}
         run: |
           rm public/data/country-registry.json public/data/prc-province-registry.json
           npm run build
@@ -51,10 +55,12 @@ jobs:
           test -f server/generated/answer-keys.js
           if find dist -iname '*answer*key*' | grep -q .; then echo "::error::Answer keys must never be under dist/."; exit 1; fi
 
-      # wrangler.toml (the D1 binding) only when both database ids are set; otherwise nothing is written
-      # and the Functions deploy without a database, so every /api route answers 503.
+      # wrangler.toml (the D1 binding) only when both database ids are set and the beta is live
+      # (BETA_LIVE); otherwise nothing is written, no migration runs, and the Functions deploy without a
+      # database, so every /api route answers 503.
       - name: Write wrangler.toml
         id: wrangler
+        if: vars.BETA_LIVE == 'true'
         env:
           D1_PRODUCTION_ID: ${{ vars.D1_PRODUCTION_ID }}
           D1_STAGING_ID: ${{ vars.D1_STAGING_ID }}
