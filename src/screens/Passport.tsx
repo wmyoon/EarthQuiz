@@ -13,7 +13,7 @@ import { MEDAL_PERCENT, MEDAL_WINDOW, MEDALS, nextMedal, percentOfFull, RegionSt
 import { loadRegistry } from '../lib/registry';
 import { shortEnglishName } from '../lib/strings';
 import { hasWebGL, isLowPower, prefersReducedMotion } from '../surfaces/capability';
-import { loadPassport, loadSettings } from '../store/progress';
+import { loadPassport } from '../store/progress';
 import { GeoRegistryBundle, GeoScope } from '../types';
 import { token } from '../ui/theme';
 import { AlbersPainted } from './AlbersPainted';
@@ -97,7 +97,9 @@ export const Passport = ({ scope, onNavigate }: Props) => {
   const standings = useMemo(() => (registry ? regionStandings(passport, scope, registry.units) : []), [passport, scope, registry]);
   const stampColour = useMemo(() => token('--color-stamp', '#990f3d'), []);
   const fills = useMemo(() => new Map([...stamped].map((id) => [id, stampColour])), [stamped, stampColour]);
-  const use3d = useMemo(() => scope === 'world' && !prefersReducedMotion() && hasWebGL() && !isLowPower() && loadSettings().surface !== 'flat', [scope]);
+  // Not the Pinpoint flat-map choice (WM, 9 Dec 2026): that's where you answer, and Passport has no flat map of
+  // the world, so choosing it to find Tajikistan left Passport a still picture until "Use the globe" in Pinpoint.
+  const use3d = useMemo(() => scope === 'world' && !prefersReducedMotion() && hasWebGL() && !isLowPower(), [scope]);
   // Face the stamps: the mean of their label points (on a unit vector, so it works across the date line).
   const centre = useMemo(() => {
     const pts = (registry?.units ?? []).filter((u) => stamped.has(u.id)).map((u) => u.labelPoint);

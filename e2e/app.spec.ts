@@ -692,11 +692,25 @@ test.describe('results', () => {
 });
 
 test.describe('passport', () => {
-  test('the globe turns with a drag even where the 3D globe is off (flat map chosen, or Reduce Motion) (WM, 9 Dec 2026)', async ({ page }) => {
+  test('the 3D globe stays after the flat map is chosen in Pinpoint (WM, 9 Dec 2026)', async ({ page }) => {
+    test.setTimeout(180_000);
     await page.addInitScript(() => {
       localStorage.setItem(
         'geofusion-v3',
         JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, settings: { muted: true, surface: 'flat' }, beta: { declined: true } }),
+      );
+    });
+    await page.goto('/#/passport/world');
+    await expect(page.locator('.passport-surface canvas')).toBeVisible({ timeout: 60_000 });
+    await expect(page.locator('.passport-surface svg.mini-globe')).toHaveCount(0);
+  });
+
+  test('where the 3D globe is off (Reduce Motion), the still globe turns with a drag (WM, 9 Dec 2026)', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        'geofusion-v3',
+        JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, settings: { muted: true }, beta: { declined: true } }),
       );
     });
     await page.goto('/#/passport/world');
