@@ -571,11 +571,11 @@ test.describe('beta', () => {
 
     // Never automatic.
     expect(api.count('POST', `/api/daily/world/${TODAY}`)).toBe(0);
-    const postButton = page.getByRole('button', { name: 'Post my score' });
+    const postButton = page.getByRole('button', { name: 'Post your score to the Leaderboard' });
     await expect(postButton).toBeVisible();
     await shoot(page, 'daily-summary-post');
     await postButton.click();
-    const sheet = page.getByRole('dialog', { name: 'Post my score' });
+    const sheet = page.getByRole('dialog', { name: 'Post your score to the Leaderboard' });
     await expect(sheet).toContainText('Amber Heron 27');
     await sheet.getByRole('button', { name: 'Use my own name' }).click();
     await sheet.getByRole('textbox', { name: /Your own name/ }).fill('Rude Name');
@@ -615,11 +615,15 @@ test.describe('beta', () => {
     // Already posted: the stored result, no second post.
     await page.reload();
     await expect(page.locator('.post-result')).toContainText('You beat 64% of players today (World #12)');
-    await expect(page.getByRole('button', { name: 'Post my score' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Post your score to the Leaderboard' })).toHaveCount(0);
     expect(api.count('POST', `/api/daily/world/${TODAY}`)).toBe(1);
   });
 
-  test('an untimed Daily says why it isn’t on the board', async ({ page }) => {
+  for (const [why, startId, note, short] of [
+    ['took too long', 'S1', 'Took a while? Scores over 10 minutes don’t go on the board, so everyone’s playing the same game.', 'Took a while?'],
+    ['started offline', undefined, 'No connection when you started, so this one’s off the board. Your score still counts on your Results.', 'No connection when you started'],
+  ] as const) {
+  test(`an untimed Daily says why it isn’t on the board (${why})`, async ({ page }) => {
     // Daily #1 (1 Dec 2026), finished and posted earlier: the stored result is shown.
     const results = ['outline', 'capital', 'area', 'population', 'location'].map((dimension) => ({
       dimension, rawScore: 3000, finalScore: 3000, hintUsed: false, isCorrect: true, guessLabel: 'Guess', answerLabel: 'Answer', feedback: 'Close',
@@ -629,18 +633,19 @@ test.describe('beta', () => {
         'world:2026-12-01': {
           scope: 'world', day: '2026-12-01', number: 1,
           dimensions: ['outline', 'capital', 'area', 'population', 'location'], unitIds: ['CHE', 'THA', 'SVK', 'SRB', 'MAR'],
-          scores: [3000, 3000, 3000, 3000, 3000], max: 25000, completedAt: '2026-12-01T10:00:00.000Z', results,
+          scores: [3000, 3000, 3000, 3000, 3000], max: 25000, completedAt: '2026-12-01T10:00:00.000Z', results, ...(startId ? { startId } : {}),
           post: { score: 15000, max: 25000, perQuestion: [3000, 3000, 3000, 3000, 3000], untimed: true, rank: null, of: 12, beatPercent: null },
         },
       },
     });
     const api = await mockApi(page);
     await page.goto('/#/daily/world/2026-12-01');
-    await expect(page.locator('.post-result')).toContainText('Took a while? Scores over 10 minutes don’t go on the board, so everyone’s playing the same game.');
+    await expect(page.locator('.post-result')).toContainText(note);
     await page.getByRole('button', { name: 'Today’s board' }).click();
-    await expect(page.getByRole('dialog')).toContainText('Took a while?');
+    await expect(page.getByRole('dialog')).toContainText(short);
     expect(api.count('POST', /\/api\/daily\//)).toBe(0);
   });
+  }
 
   test('a Daily posted before (409 already_posted): the first result is shown and kept', async ({ page }) => {
     const results = ['outline', 'capital', 'area', 'population', 'location'].map((dimension) => ({
@@ -658,8 +663,8 @@ test.describe('beta', () => {
     });
     const api = await mockApi(page, { post: { already: { score: 21000, max: 25000, perQuestion: [5000, 4000, 4000, 4000, 4000], untimed: false, rank: 3, of: 40, beatPercent: 93 } } });
     await page.goto(`/#/daily/world/${TODAY}`);
-    await page.getByRole('button', { name: 'Post my score' }).click();
-    await page.getByRole('dialog', { name: 'Post my score' }).getByRole('button', { name: 'Post', exact: true }).click();
+    await page.getByRole('button', { name: 'Post your score to the Leaderboard' }).click();
+    await page.getByRole('dialog', { name: 'Post your score to the Leaderboard' }).getByRole('button', { name: 'Post', exact: true }).click();
     await expect(page.locator('.post-result')).toContainText('You beat 93% of players today (World #3)');
     expect(api.count('POST', `/api/daily/world/${TODAY}`)).toBe(1);
     expect(await page.evaluate((day) => JSON.parse(localStorage.getItem('geofusion-v3')!).dailies[`world:${day}`].post.score, TODAY)).toBe(21000);

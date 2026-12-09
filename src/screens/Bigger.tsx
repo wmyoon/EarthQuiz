@@ -3,15 +3,15 @@
 // Before answering only the names are shown: any outline drawn beforehand (even each fitted to its own
 // box, even at equal detail) let "pick the more intricate shape" beat chance with no knowledge, because
 // big countries tend to have more irregular outlines (Gate 2, R7-3, R8-3).
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Route } from '../app/router';
 import { askFor, Carry, firstPair, isRight, metricValue, nextInChain, Pair, PAIR_POINTS, biggerPool, winner } from '../engine/bigger';
-import type { LevelInfo } from '../engine/levels';
+import { chainRecordXp, LevelInfo } from '../engine/levels';
 import { geometryToFittedPath, outlineSpan } from '../lib/geo';
 import { loadRegistry } from '../lib/registry';
 import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
 import { MetricIcon } from '../ui/MetricIcon';
-import { PeoplePattern } from '../ui/people';
+import { FIGURE, PeoplePattern, PEOPLE_COLOURS } from '../ui/people';
 import { awardXp, loadBest, recordBest } from '../store/progress';
 import { recordRound } from '../beta/records';
 import { GeoRegistryBundle, GeoScope, GeoUnitRecord } from '../types';
@@ -23,6 +23,14 @@ import { play } from '../ui/sound';
 import { SheetButton } from '../ui/Sheet';
 
 const BOX = 220;
+/** The reveal (WM, 9 Dec 2026): the smaller shape shrinks to true scale; population rows shrink to size. */
+const REVEAL_MS = 900;
+const ease = (t: number): number => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+/** The population row: figures 1.2× the pattern's, spread across the whole box. */
+const ROW_FIGURES = 16;
+const ROW_SCALE = 1.2;
+const ROW_STEP = BOX / ROW_FIGURES;
+const ROW_Y = BOX / 2 - 10 * ROW_SCALE;
 const SAVE_KEY = 'geofusion-bigger-chain';
 
 /** The current pair (and its answer once given), shared with other tabs through sharedRun (R9-2). */
@@ -88,6 +96,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
   const [carry, setCarry] = useState<Carry>(null);
   useInRound(Boolean(pair) && !over);
   const [xp, setXp] = useState<{ gained: number; before: LevelInfo; after: LevelInfo } | null>(null);
+  const [recordBonus, setRecordBonus] = useState(0);
   const [best, setBest] = useState<{ best: number | null; isNew: boolean }>(() => ({ best: loadBest(BEST_KEY(scope)), isNew: false }));
   const [seed] = useState(() => Date.now() % 2_147_483_647);
   const patternId = `people${useId().replace(/:/g, '')}`;
@@ -167,6 +176,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
     setChain(0);
     setOver(false);
     setXp(null);
+    setRecordBonus(0);
     const first = firstPair(pool, seed + step.current * 7919);
     const usedNow = [first.a.id, first.b.id];
     setUsed(usedNow);
@@ -209,10 +219,13 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
     } else {
       // Chain over: record XP (practice XP when the chain scored; engine/levels.ts) and the best chain.
       writeSaved(null);
-      setXp(awardXp(chain * PAIR_POINTS, { scope, mode: 'bigger', score: chain, note: `${chain} in a row` }));
+      const result = recordBest(BEST_KEY(scope), chain);
+      // A new best chain earns bonus XP for every link beyond the old best (engine/levels.ts chainRecordXp).
+      const bonus = result.isNew ? chainRecordXp(result.previous, chain) : 0;
+      setXp(awardXp(chain * PAIR_POINTS, { scope, mode: 'bigger', score: chain, note: `${chain} in a row` }, new Date(), 0, bonus));
+      setRecordBonus(bonus);
       // The chain's length out of the pairs answered (the last one wrong).
       recordRound({ mode: 'bigger', scope, score: chain, max: chain + 1, questions: chain + 1 });
-      const result = recordBest(BEST_KEY(scope), chain);
       setBest({ best: result.isNew ? chain : result.previous, isNew: result.isNew && result.previous !== null && chain > 0 });
     }
   };
@@ -255,6 +268,46 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
 
   // Before the answer each shape fills its box; after it, both at true relative scale.
   const outline = (unit: GeoUnitRecord): string => geometryToFittedPath(unit.outlineGeometry ?? unit.geometry, BOX, BOX, 12, trueScale);
+
+  // The reveal's progress, 0 → 1 over REVEAL_MS once answered (at once with reduced motion).
+  const [reveal, setReveal] = useState(1);
+  // A layout effect, so the first frame after answering is already the start of the reveal.
+  useLayoutEffect(() => {
+    if (!choice) return undefined;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      setReveal(1);
+      return undefined;
+    }
+    let frame = 0;
+    const begin = performance.now();
+    const tick = (now: number): void => {
+      const t = Math.min(1, (now - begin) / REVEAL_MS);
+      setReveal(t);
+      if (t < 1) frame = requestAnimationFrame(tick);
+    };
+    setReveal(0);
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [pair, choice]);
+  const eased = ease(reveal);
+
+  /** The shape's scale during the reveal: from filling its box (as before the answer) down to true scale. */
+  const revealTransform = (unit: GeoUnitRecord): string | undefined => {
+    if (!pair || !choice || eased >= 1) return undefined;
+    const own = outlineSpan(unit.outlineGeometry ?? unit.geometry);
+    const most = Math.max(outlineSpan(pair.a.outlineGeometry ?? pair.a.geometry), outlineSpan(pair.b.outlineGeometry ?? pair.b.geometry));
+    const from = own > 0 ? most / own : 1;
+    const scale = from + (1 - from) * eased;
+    return Math.abs(scale - 1) < 0.001 ? undefined : `translate(${BOX / 2} ${BOX / 2}) scale(${scale.toFixed(4)}) translate(${-BOX / 2} ${-BOX / 2})`;
+  };
+
+  /** The population row's width: the whole box for the larger population, shrinking to its share for the other. */
+  const rowWidth = (unit: GeoUnitRecord): number => {
+    if (!pair) return BOX;
+    const most = Math.max(metricValue(pair.a, 'population'), metricValue(pair.b, 'population'));
+    const share = most > 0 ? metricValue(unit, 'population') / most : 1;
+    return Math.max(2, BOX * (1 + (share - 1) * eased));
+  };
 
   const format = (unit: GeoUnitRecord, metric: 'population' | 'area'): string =>
     metric === 'population' ? `${formatNumber(metricValue(unit, metric))} people` : `${formatNumber(metricValue(unit, metric))} km²`;
@@ -308,7 +361,15 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
             <h2 ref={headingRef} tabIndex={-1}>
               Chain of {chain}
             </h2>
-            {best.isNew ? <p className="badge">New best chain!</p> : best.best !== null ? <p className="meta">Your best chain: {best.best}</p> : null}
+            {/* A record is gold (WM, 9 Dec 2026), with the bonus XP it earned; a first chain sets the record quietly. */}
+            {best.isNew ? (
+              <p className="badge badge-record">New best chain!{recordBonus ? ` +${formatNumber(recordBonus)} XP bonus` : ''}</p>
+            ) : (
+              <>
+                {best.best !== null ? <p className="meta">Your best chain: {best.best}</p> : null}
+                {recordBonus ? <p className="meta">First best chain: +{formatNumber(recordBonus)} XP bonus</p> : null}
+              </>
+            )}
             {xp ? <LevelProgress info={xp.after} gained={xp.gained} levelledUp={xp.after.level > xp.before.level} /> : null}
             <div className="actions-row">
               <button type="button" className="button primary" onClick={start}>
@@ -362,9 +423,33 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
                       {pair.metric === 'population' ? (
                         <defs>
                           <PeoplePattern id={`${patternId}-${index}`} offset={index * 3} />
+                          {choice ? (
+                            <clipPath id={`${patternId}-row-${index}`}>
+                              <rect x={(BOX - rowWidth(unit)) / 2} y={0} width={rowWidth(unit)} height={BOX} />
+                            </clipPath>
+                          ) : null}
                         </defs>
                       ) : null}
-                      <path d={outline(unit)} style={pair.metric === 'population' ? { fill: `url(#${patternId}-${index})` } : undefined} />
+                      <path
+                        className="pair-shape"
+                        d={outline(unit)}
+                        transform={revealTransform(unit)}
+                        style={pair.metric === 'population' && !choice ? { fill: `url(#${patternId}-${index})` } : undefined}
+                      />
+                      {/* After the answer, population is a row of people across the whole box, as long as its
+                          share of the larger population (WM, 9 Dec 2026). */}
+                      {pair.metric === 'population' && choice ? (
+                        <g className="people-row" clipPath={`url(#${patternId}-row-${index})`}>
+                          {Array.from({ length: ROW_FIGURES }, (_, i) => (
+                            <path
+                              key={i}
+                              d={FIGURE}
+                              transform={`translate(${(i * ROW_STEP + (ROW_STEP - 10 * ROW_SCALE) / 2).toFixed(2)} ${ROW_Y}) scale(${ROW_SCALE})`}
+                              fill={PEOPLE_COLOURS[(i + index * 3) % PEOPLE_COLOURS.length]}
+                            />
+                          ))}
+                        </g>
+                      ) : null}
                     </svg>
                     <span className="pair-text">
                     <span className="pair-name">

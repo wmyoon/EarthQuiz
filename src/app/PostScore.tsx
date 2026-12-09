@@ -8,7 +8,7 @@ import { canPost, postDaily } from '../beta/daily';
 import { activeBeta, useBeta } from '../beta/state';
 import { boardScopeName, postSummary } from '../beta/text';
 import { formatNumber } from '../lib/strings';
-import { DailyRecord, hasPostedDaily } from '../store/progress';
+import { DailyRecord, hasPostedDaily, loadDaily } from '../store/progress';
 import { chooseName } from '../beta/membership';
 import { NameFields, useNamePick } from '../ui/NameChoice';
 import { BetaSheet } from '../ui/BetaSheet';
@@ -89,11 +89,13 @@ export const PostScore = ({ record, onNavigate }: Props) => {
   };
 
   const scopeName = boardScopeName(record.scope);
+  // No start id on this device: the Daily began offline, so an untimed post says so (not "took a while").
+  const noStart = !(loadDaily(record.scope, record.day)?.startId ?? record.startId);
   return (
     <div className="post-score">
       {result ? (
         <p className="post-result" role="status">
-          {postSummary(result, record.scope)}{' '}
+          {postSummary(result, record.scope, noStart)}{' '}
           <button type="button" className="text-button" onClick={openBoard}>
             Today’s board
           </button>
@@ -101,7 +103,7 @@ export const PostScore = ({ record, onNavigate }: Props) => {
       ) : (
         <>
           <button type="button" className="button secondary post-button" onClick={start} disabled={busy}>
-            {busy ? 'Posting…' : 'Post my score'}
+            {busy ? 'Posting…' : 'Post your score to the Leaderboard'}
           </button>
           {error && !nameSheet ? (
             <p className="form-error" role="alert">
@@ -111,7 +113,7 @@ export const PostScore = ({ record, onNavigate }: Props) => {
         </>
       )}
 
-      <BetaSheet open={nameSheet} title="Post my score" onClose={() => setNameSheet(false)}>
+      <BetaSheet open={nameSheet} title="Post your score to the Leaderboard" onClose={() => setNameSheet(false)}>
         <form className="beta-form" onSubmit={(event) => void postWithName(event)}>
           <p>Your score goes on today’s {scopeName} board under this name:</p>
           <NameFields pick={pick} />
@@ -134,7 +136,7 @@ export const PostScore = ({ record, onNavigate }: Props) => {
       <BetaSheet open={boardOpen} title={`Today’s Daily · ${scopeName}`} onClose={() => setBoardOpen(false)}>
         {result ? (
           <p className="post-result-detail">
-            {postSummary(result, record.scope)}
+            {postSummary(result, record.scope, noStart)}
             <span className="meta">
               {' '}
               Your score: {formatNumber(result.score)} / {formatNumber(result.max)}.

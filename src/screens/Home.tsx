@@ -216,6 +216,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired }: HomeP
   const playClassic = (): void => onNavigate(resumable ? { name: 'classic', scope } : { name: 'classic', scope, start: 'new' });
 
   // The other games: one row of picture tiles, no carousel (WM, 7 Dec 2026). The detail is read out, not shown.
+  // Order (WM, 9 Dec 2026): Pinpoint, Name It, Bigger or Smaller, Silhouette, then Characters and Review.
   type Tile = { id: string; title: string; detail: string; image: string; badge?: string; go: () => void };
   const tiles: Tile[] = [
     {
@@ -232,8 +233,8 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired }: HomeP
       image: tileNameIt,
       go: () => onNavigate({ name: 'choice', scope, region: pinpointRegion, start: 'new' }),
     },
-    { id: 'silhouette', title: 'Silhouette', detail: 'Name the shape in six guesses', image: tileSilhouette, go: () => onNavigate({ name: 'silhouette', scope, start: 'new' }) },
     { id: 'bigger', title: 'Bigger or Smaller', detail: 'Keep the chain going', image: tileBigger, go: () => onNavigate({ name: 'bigger', scope, start: 'new' }) },
+    { id: 'silhouette', title: 'Silhouette', detail: 'Name the shape in six guesses', image: tileSilhouette, go: () => onNavigate({ name: 'silhouette', scope, start: 'new' }) },
     ...(scope === 'china'
       ? [{ id: 'characters', title: 'Characters', detail: 'Read 简称, find the place', image: tileCharacters, go: () => onNavigate({ name: 'characters', scope: 'china', start: 'new' }) }]
       : []),
