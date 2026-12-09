@@ -243,7 +243,7 @@ export const betaTests = [
       same(parseHash('#/league/world/K7QX2M'), { name: 'league', scope: 'world', code: 'K7QX2M' }, 'league');
       same(parseHash('#/league/world/bad'), { name: 'home', scope: 'world' }, 'bad code: Home');
       same(parseHash('#/learn'), { name: 'learn', scope: 'world' }, 'a bare #/learn');
-      same(parseHash('#/results/china/beta'), { name: 'results', scope: 'china', focus: 'beta' }, 'Achievements at the beta test');
+      same(parseHash('#/results/china/beta'), { name: 'results', scope: 'china', focus: 'beta' }, 'Awards at the beta test');
       for (const hash of ['#/beta', '#/boards/china', '#/league/china/K7QX2M', '#/results/world/beta']) same(routeHash(parseHash(hash)), hash, `round trip ${hash}`);
     },
   },

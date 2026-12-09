@@ -953,8 +953,9 @@ input[type='text']:focus, select:focus {
   text-transform: none;
   font-size: 0.8rem;
 }
-/* A new record: gold, not the silver of a Good band, and only as wide as its words (WM, 9 Dec 2026). */
-.badge.badge-record {
+/* A new record or a level up: gold, not the silver of a Good band, and only as wide as its words (WM, 9 Dec 2026). */
+.badge.badge-record,
+.badge.level-up {
   width: fit-content;
   max-width: 100%;
   background: var(--color-band-great);

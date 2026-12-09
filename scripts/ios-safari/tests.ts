@@ -60,7 +60,7 @@ export const TESTS: Test[] = [
       const l = await layout(context.session);
       check(l.scrollWidth <= l.innerWidth + 1, `the page scrolls sideways (${l.scrollWidth} > ${l.innerWidth})`);
       check(l.tabBar, 'no tab bar');
-      check(l.tabBar!.labels.join('|') === 'Play|Learn|Achievements|Passport', `tab labels: ${l.tabBar!.labels.join('|')}`);
+      check(l.tabBar!.labels.join('|') === 'Play|Learn|Awards|Passport', `tab labels: ${l.tabBar!.labels.join('|')}`);
       check(l.tabBar!.bottom <= l.innerHeight + 1, `tab bar runs off the screen (${l.tabBar!.bottom} > ${l.innerHeight})`);
       return `${l.innerWidth}×${l.innerHeight} CSS px, home-indicator inset ${l.inset}`;
     },
@@ -86,12 +86,12 @@ export const TESTS: Test[] = [
     },
   },
   {
-    name: 'The tabs open Learn, Achievements and Passport',
+    name: 'The tabs open Learn, Awards and Passport',
     run: async (context) => {
       await openHome(context);
       for (const [label, hash] of [
         ['Learn', '#/learn'],
-        ['Achievements', '#/results'],
+        ['Awards', '#/results'],
         ['Passport', '#/passport'],
         ['Play', '#/'],
       ] as const) {
