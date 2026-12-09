@@ -10,6 +10,7 @@ import Root from './Root';
 import { ErrorBoundary, reloadOnce } from './ui/Recovery';
 import { installRecords } from './beta/records';
 import { BETA_ON } from './beta/switch';
+import { installTabletFit } from './app/tabletFit';
 import { isOldHost, MoveArrival, MoveAway, redirectFromOldHost, takeMoveData } from './app/move';
 
 // After a deploy, an open tab asks for screen files that no longer exist. Reload once to get the new
@@ -17,6 +18,9 @@ import { isOldHost, MoveArrival, MoveAway, redirectFromOldHost, takeMoveData } f
 window.addEventListener('vite:preloadError', (event) => {
   if (reloadOnce()) event.preventDefault();
 });
+
+// On a tablet held upright, the column is drawn larger to fill the screen (src/app/tabletFit.ts).
+installTabletFit();
 
 // The rename to EarthQuiz (docs/RENAME-EARTHQUIZ.md): the old address only moves progress, and the new
 // one takes it in. Read before anything renders.

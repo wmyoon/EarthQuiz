@@ -21,6 +21,11 @@ html[data-in-round] .app-frame {
   --tab-bar-foot: max(0px, calc(env(safe-area-inset-bottom) - 20px));
   --site-bar-h: 56px;
 }
+/* A tablet's home indicator is lower and thinner than a phone's, and its inset (20px) is all of it: the
+   whole inset is kept, so the labels aren't drawn under the indicator line (src/app/tabletFit.ts). */
+.tablet {
+  --tab-bar-foot: env(safe-area-inset-bottom);
+}
 /* A screen that fits exactly between the top bar and the tab bar: its own lists scroll inside it,
    the page never does (Phase 4). */
 .screen-fit {
@@ -1275,4 +1280,35 @@ main:not(.in-round) > .quiz-card > p {
 .move-small a,
 .move-note p {
   color: var(--color-ink);
+}
+
+/* A phone held sideways (index.html): the app is made for upright phones and a web page can't lock the
+   orientation, so the screen asks for the phone to be turned back. Tablets and computers are taller. */
+.turn-upright {
+  display: none;
+}
+@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+  .turn-upright {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-3);
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    background: var(--color-bg);
+    color: var(--color-ink);
+    font-family: var(--font-body, inherit);
+    font-size: var(--text-lg, 1.1rem);
+    text-align: center;
+  }
+  .turn-upright p {
+    margin: 0;
+    max-width: 22em;
+  }
+  #root {
+    visibility: hidden;
+  }
 }
