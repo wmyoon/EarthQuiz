@@ -1,5 +1,6 @@
 // Tablets and phones held sideways (src/app/tabletFit.ts, the .turn-upright screen in index.html).
-// The real check is Safari in the iOS Simulator (an iPad and an iPad mini, upright and sideways); these
+// The real check is Safari in the iOS Simulator (iPad A16, iPad mini 6th gen and iPhone 13 mini, upright
+// and sideways); these
 // guard the rules in a test browser. Playwright's WebKit reports no touch points, so the tablet test
 // sets navigator.maxTouchPoints the way iPadOS Safari does.
 import { expect, test } from './fixtures';
@@ -38,15 +39,18 @@ test('an iPad draws the column larger to fill the screen: upright up to the widt
 
 test('a phone held sideways asks to be turned upright; upright, the app shows', async ({ browser }, testInfo) => {
   test.skip(testInfo.project.name !== 'phone', 'pointer: coarse needs Chromium mobile emulation; once is enough');
-  const context = await browser.newContext({ baseURL: test.info().project.use.baseURL, viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
-  const page = await context.newPage();
-  await page.goto('/');
-  await expect(page.getByText('Turn your phone upright to play EarthQuiz.')).toBeVisible();
-  await expect(page.locator('#root')).toHaveCSS('visibility', 'hidden');
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.getByText('Turn your phone upright to play EarthQuiz.')).toBeHidden();
-  await expect(page.locator('#root')).toHaveCSS('visibility', 'visible');
-  await context.close();
+  // iPhone 15 and iPhone 13 mini, sideways then upright.
+  for (const [width, height] of [[844, 390], [812, 375]] as const) {
+    const context = await browser.newContext({ baseURL: test.info().project.use.baseURL, viewport: { width, height }, hasTouch: true, isMobile: true });
+    const page = await context.newPage();
+    await page.goto('/');
+    await expect(page.getByText('Turn your phone upright to play EarthQuiz.')).toBeVisible();
+    await expect(page.locator('#root')).toHaveCSS('visibility', 'hidden');
+    await page.setViewportSize({ width: height, height: width });
+    await expect(page.getByText('Turn your phone upright to play EarthQuiz.')).toBeHidden();
+    await expect(page.locator('#root')).toHaveCSS('visibility', 'visible');
+    await context.close();
+  }
 });
 
 test('a computer with a short window never sees the turn-upright screen', async ({ browser }, testInfo) => {
