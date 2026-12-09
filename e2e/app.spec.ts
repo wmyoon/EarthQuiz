@@ -1525,24 +1525,27 @@ test.describe('phase 3e: other modes in the round frame', () => {
 });
 
 test.describe('phase 3e′: Silhouette neighbour clues', () => {
-  test('each wrong guess adds one unnamed neighbour outline while there are any, with no words about it', async ({ page }) => {
-    await page.goto('/#/silhouette/world');
-    await page.getByRole('button', { name: /^(Play|Start a new round)$/ }).click();
+  test('only a wrong guess that borders the answer is outlined; any other guess adds nothing (WM, 9 Dec 2026)', async ({ page }) => {
+    // A fixed round: South Africa first. Guessing South Korea once showed Zimbabwe's outline.
+    await page.goto('/');
+    await page.evaluate(() => {
+      const run = { runId: 'e2e-sil', v: 1, scope: 'world', index: 0, items: ['ZAF', 'FRA', 'BRA', 'IND', 'EGY'].map((unitId) => ({ unitId, guesses: [], done: false })) };
+      sessionStorage.setItem('geofusion-silhouette-round', JSON.stringify(run));
+      localStorage.setItem('geofusion-run:e2e-sil', JSON.stringify(run));
+    });
+    await page.goto('/#/silhouette/world/resume');
+    await expect(page.locator('.guess-form')).toBeVisible();
     await expect(page.locator('.outline-around')).toHaveCount(0);
-    let wrong = 0;
-    let shown = 0;
-    for (const guess of ['Iceland', 'Chile']) {
-      if (await page.locator('.guess-form').count() === 0) break; // solved by chance
-      await pickPlace(page, guess);
-      await expect(page.locator('.guess-table tbody tr')).toHaveCount(wrong + 1);
-      if ((await page.locator('.guess-table tr.correct').count()) > 0) break;
-      wrong += 1;
-      // One more, or none when the mystery place has no land neighbours left (an island has none: WM,
-      // 9 Dec 2026). Which neighbours they are is checked for every place in the unit tests.
-      const now = await page.locator('.outline-around').count();
-      expect([shown, shown + 1]).toContain(now);
-      shown = now;
-    }
+    await pickPlace(page, 'South Korea');
+    await expect(page.locator('.guess-table tbody tr')).toHaveCount(1);
+    await expect(page.locator('.outline-around')).toHaveCount(0);
+    await pickPlace(page, 'Zimbabwe');
+    await expect(page.locator('.guess-table tbody tr')).toHaveCount(2);
+    await expect(page.locator('.outline-around')).toHaveCount(1);
+    await expect(page.locator('[role="status"]').filter({ hasText: 'Zimbabwe' })).toContainText('It borders the mystery place');
+    await pickPlace(page, 'Iceland');
+    await expect(page.locator('.guess-table tbody tr')).toHaveCount(3);
+    await expect(page.locator('.outline-around')).toHaveCount(1);
     // Outlines only: no name, title or id anywhere on them.
     const named = await page.locator('.outline-preview svg').evaluate((svg) => svg.querySelectorAll('title, text, [id], .outline-around[aria-label]').length);
     expect(named).toBe(0);
@@ -1556,7 +1559,7 @@ test.describe('phase 3e′: Silhouette neighbour clues', () => {
     expect(text).not.toMatch(/to the (north|south|east|west)|all around|times the size|the same size|the size|shares a border|no shared border/i);
     await expect(page.locator('.neighbour-clues')).toHaveCount(0);
     // The arrows' key says which way they point: from the mystery place towards the guess.
-    if (wrong) await expect(page.locator('.guess-key')).toHaveText('Arrows point from the mystery place towards your guess, as on a world map.');
+    await expect(page.locator('.guess-key')).toHaveText('Arrows point from the mystery place towards your guess, as on a world map.');
     await expectNoAxeViolations(page, 'silhouette clues');
   });
 });
