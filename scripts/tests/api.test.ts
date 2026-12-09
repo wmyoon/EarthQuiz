@@ -271,7 +271,7 @@ export const apiTests = [
     },
   },
   {
-    name: 'Beta API: Daily too fast is rejected; slow, no start or a 90 s question is untimed and off the public board',
+    name: 'Beta API: Daily too fast is rejected; slow, no start or a question over 60 s is untimed and off the public board',
     run: async () => {
       const h = harness();
       const fast = await h.join();
@@ -291,8 +291,8 @@ export const apiTests = [
       equal((await play(h, justInTime.key, 'china', answersScoring('china', 3), 300)).body.untimed, false, 'exactly 5 minutes: timed (China board)');
       const longQuestion = await h.join();
       const answers = rightAnswers('world');
-      answers[2] = { ...answers[2], seconds: 91 };
-      equal((await play(h, longQuestion.key, 'world', answers, 200)).body.untimed, true, 'a question over 90 s: untimed');
+      answers[2] = { ...answers[2], seconds: 61 };
+      equal((await play(h, longQuestion.key, 'world', answers, 200)).body.untimed, true, 'a question over 60 s: untimed');
       const noStart = await h.join();
       equal(
         (await h.call('POST', `daily/world/${DAY}`, { key: noStart.key, body: { startId: null, dataVersion: dataVersion('world'), answers: rightAnswers('world') } })).body.untimed,

@@ -689,6 +689,9 @@ test.describe('beta', () => {
     await expect(page.locator('#results-beta').locator('xpath=ancestor::section').getByRole('button', { name: 'Leaderboards' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Leaderboards' }).click();
     await expect(page).toHaveURL(/#\/boards\/world$/);
+    // Called Leaderboards, as the button says (WM, 9 Dec 2026; was Boards).
+    await expect(page.getByRole('heading', { name: 'Leaderboards', level: 1 })).toBeAttached();
+    await expect(page.locator('.site-title')).toHaveText('Leaderboards');
     const today = page.getByRole('list', { name: 'Today’s Daily, World' });
     await expect(today.locator('li')).toHaveCount(12);
     await expect(today.locator('.board-me')).toContainText('Amber Heron 27');
