@@ -697,12 +697,33 @@ test.describe('passport', () => {
     await page.addInitScript(() => {
       localStorage.setItem(
         'geofusion-v3',
-        JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, settings: { muted: true, surface: 'flat' }, beta: { declined: true } }),
+        JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, settings: { muted: true, surfaces: { pinpoint: 'flat' } }, beta: { declined: true } }),
       );
     });
     await page.goto('/#/passport/world');
     await expect(page.locator('.passport-surface canvas')).toBeVisible({ timeout: 60_000 });
     await expect(page.locator('.passport-surface svg.mini-globe')).toHaveCount(0);
+  });
+
+  test('the flat map chosen in Pinpoint stays in Pinpoint; Learn keeps the globe (WM, 9 Dec 2026)', async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem('seeded')) return;
+      sessionStorage.setItem('seeded', '1');
+      localStorage.setItem(
+        'geofusion-v3',
+        JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, settings: { muted: true }, beta: { declined: true } }),
+      );
+    });
+    await page.goto('/#/pinpoint/world/easy/all/play');
+    await page.locator('.globe-canvas, .world-map').first().waitFor({ timeout: 60_000 });
+    await page.getByRole('button', { name: 'Use the flat map' }).click();
+    await expect(page.locator('.world-map').first()).toBeVisible();
+    await page.goto('/#/learn/world');
+    await expect(page.locator('.globe-canvas').first()).toBeVisible({ timeout: 60_000 });
+    await page.goto('/#/pinpoint/world/easy/all/play');
+    await expect(page.locator('.world-map').first()).toBeVisible();
+    await expect(page.locator('.globe-canvas')).toHaveCount(0);
   });
 
   test('where the 3D globe is off (Reduce Motion), the still globe turns with a drag (WM, 9 Dec 2026)', async ({ page }) => {
