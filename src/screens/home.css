@@ -283,12 +283,21 @@
   border-radius: var(--radius-md);
   cursor: pointer;
 }
-/* The Daily stands out from Classic beside it (WM, 9 Dec 2026): a thicker border in the accent colour. */
+/* The Daily stands out from Classic beside it: a thicker border, red until today's is done, then black
+   (WM, 9 Dec 2026). */
 .feature-tile.daily-card {
   border: 3px solid var(--color-accent);
 }
-.feature-tile.daily-card:hover {
+.feature-tile.daily-card.daily-done {
   border-color: var(--color-ink);
+}
+.feature-tile.daily-card:not(.daily-done):hover {
+  /* Stays red on hover: black means done. */
+  border-color: var(--color-accent);
+}
+/* Time left: figures of one width, so the clock doesn't jiggle as it ticks. */
+.daily-countdown {
+  font-variant-numeric: tabular-nums;
 }
 .feature-tile img {
   flex: none;

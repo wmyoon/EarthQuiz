@@ -15,7 +15,7 @@ import {
   speedBonus,
   srsRating,
 } from '../src/engine/scoring.ts';
-import { buildDailyQuestions, dailyNumber, msUntilNextDaily, utcDay } from '../src/engine/daily.ts';
+import { buildDailyQuestions, dailyNumber, formatCountdown, msUntilNextDaily, utcDay } from '../src/engine/daily.ts';
 import { currentDayStreak, exportProgress, extendStreak, legacyStreak, migrateLegacy, parseProgressFile, STORE_VERSION } from '../src/store/progress.ts';
 import { dailyLabel, shareText } from '../src/engine/share.ts';
 import { chainRecordXp, convertOldXp, dailyXp, levelFromXp, levelStep, practiceXp, replayStreak, streakMultiplier, xpForScore, xpToReach } from '../src/engine/levels.ts';
@@ -841,6 +841,16 @@ const tests: TestCase[] = [
         if (levelFromXp(xp).level >= 50) reached = d;
       }
       assert(reached >= 335 && reached <= 395, `level 50 on day ${reached}`);
+    },
+  },
+  {
+    name: 'The Daily tile countdown: H:MM:SS, rounded down, never negative (WM, 9 Dec 2026)',
+    run: () => {
+      assertEqual(formatCountdown(msUntilNextDaily(new Date('2026-12-04T21:57:30Z'))), '2:02:30', 'evening');
+      assertEqual(formatCountdown(msUntilNextDaily(new Date('2026-12-04T00:00:00Z'))), '24:00:00', 'just after midnight');
+      assertEqual(formatCountdown(59_999), '0:00:59', 'rounded down');
+      assertEqual(formatCountdown(3_600_000 + 5 * 60_000 + 9_000), '1:05:09', 'padded minutes and seconds');
+      assertEqual(formatCountdown(-5), '0:00:00', 'never negative');
     },
   },
   {
