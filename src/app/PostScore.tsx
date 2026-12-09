@@ -104,7 +104,7 @@ export const PostScore = ({ record, onNavigate }: Props) => {
         </p>
       ) : (
         <>
-          <button type="button" className="button secondary post-button" onClick={start} disabled={busy}>
+          <button type="button" className="button primary post-button" onClick={start} disabled={busy}>
             {busy ? 'Posting…' : 'Post your score to the Leaderboard'}
           </button>
           {error && !nameSheet ? (

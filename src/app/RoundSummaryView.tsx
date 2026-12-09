@@ -164,9 +164,9 @@ export const RoundSummaryView = ({
 
       <div className="actions-row">
         {daily && !summary.isRetry ? (
-          // Copy and Share lead on the Daily: they're what the share card above is for (Phase 4).
+          // Copy and Share sit below the share card, not highlighted: Post your score is the one to press (WM, 9 Dec 2026).
           <>
-            <button type="button" className="button primary" onClick={daily.onCopy}>
+            <button type="button" className="button secondary" onClick={daily.onCopy}>
               Copy result
             </button>
             {typeof navigator !== 'undefined' && 'share' in navigator ? (

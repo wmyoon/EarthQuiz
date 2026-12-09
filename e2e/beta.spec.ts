@@ -175,7 +175,7 @@ const joinFromPrompt = async (page: Page): Promise<string> => {
   await prompt(page).getByRole('button', { name: 'Join the beta' }).click();
   const step = nameStep(page);
   const name = (await step.locator('.beta-name').innerText()).trim();
-  await step.getByRole('button', { name: 'Join the beta' }).click();
+  await step.getByRole('button', { name: 'Confirm' }).click();
   return name;
 };
 
@@ -489,11 +489,11 @@ test.describe('beta', () => {
     // Own name: the server's rules are shown when it says no.
     await step.getByRole('button', { name: 'Use my own name' }).click();
     await step.getByRole('textbox', { name: /Your own name/ }).fill('Rude Name');
-    await step.getByRole('button', { name: 'Join the beta' }).click();
+    await step.getByRole('button', { name: 'Confirm' }).click();
     await expect(step.getByRole('alert')).toHaveText('That name can’t be used. Try another.');
     await step.getByRole('button', { name: 'Use a made-up name' }).click();
     const chosen = (await step.locator('.beta-name').innerText()).trim();
-    await step.getByRole('button', { name: 'Join the beta' }).click();
+    await step.getByRole('button', { name: 'Confirm' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.locator('nav.mode-tiles')).toBeVisible();
     expect(api.count('POST', '/api/beta/join')).toBe(2);
@@ -574,6 +574,9 @@ test.describe('beta', () => {
     expect(api.count('POST', `/api/daily/world/${TODAY}`)).toBe(0);
     const postButton = page.getByRole('button', { name: 'Post your score to the Leaderboard' });
     await expect(postButton).toBeVisible();
+    // Post is the one highlighted; Copy result is plain (WM, 9 Dec 2026).
+    await expect(postButton).toHaveClass(/\bprimary\b/);
+    await expect(page.getByRole('button', { name: 'Copy result' })).toHaveClass(/\bsecondary\b/);
     await shoot(page, 'daily-summary-post');
     await postButton.click();
     const sheet = page.getByRole('dialog', { name: 'Post your score to the Leaderboard' });
