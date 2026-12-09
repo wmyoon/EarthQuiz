@@ -57,6 +57,23 @@ npm run test:e2e     # Playwright: builds, serves on port 4173, runs e2e/ on des
 
 The first e2e run needs browsers: `npx playwright install chromium`.
 
+### iOS Safari tests (Mac with Xcode only)
+
+```bash
+npm run test:ios                                   # iPhone 13 mini, iPhone 16 Pro, iPad (A16), iPad mini (6th gen)
+npm run test:ios -- --device "iPhone 16 Pro"       # one simulator (repeat --device for more)
+npm run test:ios -- --no-build                     # reuse dist/
+```
+
+`scripts/ios-safari/` drives real Safari in the iOS Simulator through `safaridriver`, Safari's own WebDriver
+(it ships with macOS, nothing to install). It builds with the beta off, serves `dist/` on 127.0.0.1:4480,
+boots each simulator and checks that home fits the screen, that tablets get the larger column (`tabletFit`),
+that the tabs navigate and that a Classic round starts. Screenshots go to `test-results/ios-safari/`.
+
+- Needs Xcode with an iOS 18 or later simulator of each device; safaridriver can't start a session on iOS 17.
+- The Linux CI doesn't run it. Sideways phones stay in Playwright: the simulator can't be rotated from a script.
+- Buttons are pressed from inside the page: safaridriver's taps never lift the finger in the simulator.
+
 ## Build data bundles
 
 Generate both registries:
