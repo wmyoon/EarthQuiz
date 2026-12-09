@@ -1,6 +1,6 @@
 // Renders the EarthQuiz icon sizes from the master JPEG in headless Chromium (no image tools needed).
 // node docs/brand/render-icons.mjs docs/brand/earthquiz-logo-master.jpg <outDir> 1010 1000 880
-// (centre x, centre y, radius of the circle cut, in master pixels). Copy logo.png to src/ui/, the rest to public/.
+// (centre x, centre y, radius of the circle cut, in master pixels). Copy logo.webp (192 px, shown at 40–56 CSS px, sharp on 3× screens) to src/ui/, the rest to public/.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 const [, , src, outDir, cx, cy, r] = process.argv;
@@ -29,13 +29,13 @@ const out = await page.evaluate(async ({ img, cx, cy, r }) => {
     return f;
   };
   const crop = (pad = 1) => [cx - r * pad, cy - r * pad, 2 * r * pad, 2 * r * pad];
-  const circle = (size) => {
+  const circle = (size, type = 'image/png') => {
     const s = scaled(...crop(), size);
     const c = document.createElement('canvas'); c.width = size; c.height = size;
     const g = c.getContext('2d');
     g.beginPath(); g.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2); g.clip();
     g.fillStyle = PAPER; g.fillRect(0, 0, size, size); g.drawImage(s, 0, 0);
-    return c.toDataURL('image/png');
+    return c.toDataURL(type, 0.9);
   };
   const square = (size, pad) => {
     const c = document.createElement('canvas'); c.width = size; c.height = size;
@@ -54,10 +54,10 @@ const out = await page.evaluate(async ({ img, cx, cy, r }) => {
     g.fillText('Daily geography quizzes', 536, 385);
     return c.toDataURL('image/png');
   };
-  return { logo: circle(56), fav32: circle(32), fav64: circle(192), apple: square(180, 0.86), og: og(), preview: circle(512) };
+  return { logo: circle(192, 'image/webp'), fav32: circle(32), fav64: circle(192), apple: square(180, 0.86), og: og(), preview: circle(512) };
 }, { img, cx: +cx, cy: +cy, r: +r });
 await browser.close();
 const save = (name, url) => fs.writeFileSync(`${outDir}/${name}`, Buffer.from(url.split(',')[1], 'base64'));
-save('logo.png', out.logo); save('favicon-32.png', out.fav32); save('favicon.png', out.fav64);
+save('logo.webp', out.logo); save('favicon-32.png', out.fav32); save('favicon.png', out.fav64);
 save('apple-touch-icon.png', out.apple); save('og-image.png', out.og); save('preview-512.png', out.preview);
 console.log('done');
