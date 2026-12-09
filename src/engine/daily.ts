@@ -23,6 +23,15 @@ export const dailyNumber = (day: string): number => Math.round((dayMs(day) - day
 
 export const msUntilNextDaily = (now = new Date()): number => dayMs(utcDay(now)) + DAY_MS - now.getTime();
 
+/** Time left as H:MM:SS ("4:05:09"), rounded down to the second; never negative. */
+export const formatCountdown = (ms: number): string => {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const sec = total % 60;
+  return `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+};
+
 /** FNV-1a, 32-bit: a stable string hash that gives the same seed in every JS engine. */
 export const hashString = (value: string): number => {
   let hash = 0x811c9dc5;

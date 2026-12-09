@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Route, routeHash } from '../app/router';
 import { FactsFile, loadFacts } from '../data/facts';
 import { GlobeShapes, loadGlobe } from '../data/globe';
-import { buildDailyQuestions, dailyNumber, msUntilNextDaily, utcDay } from '../engine/daily';
+import { buildDailyQuestions, dailyNumber, formatCountdown, msUntilNextDaily, utcDay } from '../engine/daily';
 import { ALL_REGIONS, regionLabel, regionsOf } from '../engine/pinpoint';
 import { BAND_GLYPH, BAND_LABEL, scoreBand } from '../engine/scoring';
 import { dailyLabel } from '../engine/share';
@@ -59,6 +59,27 @@ const readRegion = (scope: GeoScope): string => {
 };
 
 let chinaShapes: Promise<GlobeShapes> | null = null;
+
+/**
+ * Time left to play today's Daily, to the second (WM, 9 Dec 2026: in place of the tile's description). Ticks
+ * on its own, so Home doesn't re-render every second. Shown, not read out each second: screen readers get
+ * a fixed line instead.
+ */
+const DailyCountdown = () => {
+  const [left, setLeft] = useState(() => msUntilNextDaily());
+  useEffect(() => {
+    const id = window.setInterval(() => setLeft(msUntilNextDaily()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+  return (
+    <>
+      <span className="daily-countdown" aria-hidden="true">
+        {formatCountdown(left)} left
+      </span>
+      <span className="sr-only">Ends at midnight UTC</span>
+    </>
+  );
+};
 
 export const Home = ({ scope, onNavigate, focusOnMount = false, retired }: HomeProps) => {
   // Bumped when another tab changes progress or this tab becomes visible, so Play never goes stale (N11).
@@ -341,7 +362,8 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired }: HomeP
         </button>
         <button
           type="button"
-          className="feature-tile daily-card"
+          // Red border until today's Daily is done, then black (WM, 9 Dec 2026).
+          className={`feature-tile daily-card${dailyDone ? ' daily-done' : ''}`}
           onClick={dailyDone ? () => onNavigate({ name: 'daily', scope, day: today }) : playDaily}
         >
           <img src={tileDaily} alt="" width={48} height={48} />
@@ -364,9 +386,8 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired }: HomeP
               </span>
             ) : (
               <span className="feature-detail">
-                {dailyInProgress
-                  ? `Resume: question ${Math.min(dailyInProgress.index + 1, dailyInProgress.questions.length)} of ${dailyInProgress.questions.length}`
-                  : 'Five rounds, one attempt'}
+                {dailyInProgress ? `Q${Math.min(dailyInProgress.index + 1, dailyInProgress.questions.length)} of ${dailyInProgress.questions.length} · ` : null}
+                <DailyCountdown />
               </span>
             )}
           </span>

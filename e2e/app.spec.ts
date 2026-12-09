@@ -234,7 +234,7 @@ test.describe('daily', () => {
       });
     }
     await page.goto('/');
-    await expect(page.locator('.daily-card')).toContainText('Five rounds, one attempt');
+    await expect(page.locator('.daily-card .daily-countdown')).toHaveText(/^\d{1,2}:\d{2}:\d{2} left$/);
     await page.getByRole('button', { name: /^Play today’s challenge/ }).click();
     await expect(page).toHaveURL(/#\/daily\/world\/\d{4}-\d{2}-\d{2}$/);
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
@@ -992,6 +992,44 @@ test.describe('gate 1 fixes', () => {
     await expect(page.locator('.share-text')).toBeVisible();
     await page.goto('/');
     await expect(page.locator('.hero-caption')).toContainText('Yesterday’s map answer');
+  });
+
+  test('the Daily tile: a countdown to the second, a red border until played, black once done (WM, 9 Dec 2026)', async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop', 'clock test, one profile');
+    await page.clock.install({ time: new Date('2026-12-04T21:57:00Z') });
+    await page.clock.pauseAt(new Date('2026-12-04T21:57:30Z')); // time stands still until runFor
+    await page.goto('/');
+    const tile = page.locator('.daily-card');
+    await expect(tile.locator('.daily-countdown')).toHaveText('2:02:30 left');
+    await page.clock.runFor(1000);
+    await expect(tile.locator('.daily-countdown')).toHaveText('2:02:29 left');
+    const border = () => tile.evaluate((el) => getComputedStyle(el).borderTopColor);
+    const accent = await page.evaluate(() => {
+      const probe = document.createElement('span');
+      probe.style.color = 'var(--color-accent)';
+      document.body.append(probe);
+      const colour = getComputedStyle(probe).color;
+      probe.remove();
+      return colour;
+    });
+    expect(await border()).toBe(accent);
+    expect(await tile.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe('3px');
+    // Today's Daily done: the result in place of the clock, and a black border.
+    const results = ['outline', 'capital', 'area', 'population', 'location'].map((dimension) => ({
+      dimension, rawScore: 3000, finalScore: 3000, hintUsed: false, isCorrect: true, guessLabel: 'Guess', answerLabel: 'Answer', feedback: 'Close',
+    }));
+    await page.evaluate((record) => {
+      localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, dailies: { 'world:2026-12-04': record } }));
+    }, {
+      scope: 'world', day: '2026-12-04', number: 4, dimensions: ['outline', 'capital', 'area', 'population', 'location'], unitIds: ['CHE', 'THA', 'SVK', 'SRB', 'MAR'],
+      scores: [3000, 3000, 3000, 3000, 3000], max: 25000, completedAt: '2026-12-04T21:00:00.000Z', results,
+    });
+    await page.reload();
+    await expect(tile).toHaveClass(/daily-done/);
+    await expect(tile.locator('.daily-countdown')).toHaveCount(0);
+    const ink = await page.evaluate(() => getComputedStyle(document.body).color);
+    expect(await border()).not.toBe(accent);
+    expect(await border()).toBe(ink);
   });
 
   test('Round 5: a Home tab left open across 00:00 UTC rolls over to the new Daily', async ({ page }, info) => {
