@@ -139,7 +139,9 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
         <a className="site-wordmark" href={routeHash({ name: 'home', scope })} aria-label="EarthQuiz, Play">
           <Logo />
         </a>
-        <p className="site-title">
+        {/* Long titles (Bigger or Smaller) step down a size on narrow phones so they aren't cut off; the rest
+            keep the full size (WM, 9 Dec 2026). */}
+        <p className={screenTitle(route).length > 12 ? 'site-title site-title-long' : 'site-title'}>
           <span aria-hidden="true">{screenTitle(route)}</span>
           {/* Play only, in builds with the beta test (WM, 9 Dec 2026): a "beta" mark that opens its part of Achievements. */}
           {route.name === 'home' && BETA_ON ? (
