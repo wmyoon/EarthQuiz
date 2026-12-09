@@ -43,7 +43,7 @@ import { decodeGlobe, GlobeFile } from '../src/data/globe.ts';
 import { closeEnoughToSmallPlace, isSmallPlace, markerRing, markersFor, MIN_MARKER_KM, NEAR_KM, scopeMarkers } from '../src/lib/smallPlaces.ts';
 import { combinedHistory, nextFreezeIn, recentByDay, roundsByMode, roundsToNextLevel, streakCalendar, streakFacts, xpByDay } from '../src/engine/results.ts';
 import { HISTORY_LIMIT, loadHistory, recordScoredRound, sanitizeHistory } from '../src/store/progress.ts';
-import { loadSettings, saveSettings } from '../src/store/progress.ts';
+import { loadSettings, mapChoice, saveMapChoice, saveSettings } from '../src/store/progress.ts';
 import { formatTime, sprintFrame, sprintOrder, sprintPool, sprintRegions, sprintTime } from '../src/engine/sprint.ts';
 import { DAILY_DETAIL_DAYS, loadResultsData, loadXp, onSaveFailure, pruneDailies, STORE_KEY, storeParseCount } from '../src/store/progress.ts';
 import { combinedHistory } from '../src/engine/results.ts';
@@ -1804,13 +1804,37 @@ const tests: TestCase[] = [
     },
   },
   {
+    name: 'Map choice: each game keeps its own globe / flat map choice; one game never changes another (WM, 9 Dec 2026)',
+    run: () => {
+      memoryStorage();
+      for (const game of ['classic', 'daily', 'pinpoint', 'review', 'learn'] as const) assertEqual(mapChoice(game), 'auto', `${game}: globe by default`);
+      saveMapChoice('pinpoint', 'flat');
+      assertEqual(mapChoice('pinpoint'), 'flat', 'Pinpoint keeps the flat map');
+      for (const game of ['classic', 'daily', 'review', 'learn'] as const) assertEqual(mapChoice(game), 'auto', `${game} is untouched`);
+      saveMapChoice('learn', 'flat');
+      saveMapChoice('pinpoint', 'auto');
+      assertEqual(mapChoice('pinpoint'), 'auto', 'Pinpoint back to the globe');
+      assertEqual(mapChoice('learn'), 'flat', 'Learn still flat');
+      saveSettings({ sound: 'off' });
+      assertEqual(mapChoice('learn'), 'flat', 'sound leaves map choices alone');
+      // Before 9 Dec 2026 one choice served every game: each game starts from it.
+      memoryStorage();
+      localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, settings: { surface: 'flat' } }));
+      assertEqual(mapChoice('classic'), 'flat', 'old choice carried to Classic');
+      saveMapChoice('pinpoint', 'auto');
+      assertEqual(mapChoice('pinpoint'), 'auto', 'then Pinpoint changes alone');
+      assertEqual(mapChoice('classic'), 'flat', 'Classic keeps it');
+      assertEqual(loadSettings().surface, undefined, 'the old field is gone once saved');
+    },
+  },
+  {
     name: 'Sound: on by default, the switch is kept, and every cue is short and audible',
     run: () => {
       memoryStorage();
       assertEqual(loadSettings().sound, undefined, 'no choice yet means on');
       saveSettings({ sound: 'off' });
       assertEqual(loadSettings().sound, 'off', 'off is kept');
-      saveSettings({ surface: 'flat' });
+      saveMapChoice('pinpoint', 'flat');
       assertEqual(loadSettings().sound, 'off', 'another setting leaves it alone');
       saveSettings({ sound: 'loud' as never });
       assertEqual(loadSettings().sound, 'off', 'junk is ignored');

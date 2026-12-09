@@ -8,7 +8,6 @@
 import { lazy, RefObject, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { GlobeShapes, loadGlobe } from '../data/globe';
 import { orthographic, orthographicInvert } from '../lib/projection';
-import { loadSettings } from '../store/progress';
 import { hasWebGL, isLowPower, prefersReducedMotion } from '../surfaces/capability';
 import type { LandBuffers } from '../surfaces/landBuild';
 import { loadWorldLand } from '../surfaces/landLoader';
@@ -159,7 +158,8 @@ export const HeroGlobe = ({ centre, ring = null, highlight = NO_HIGHLIGHT, chose
   const stage = useRef<HTMLDivElement | null>(null);
   const size = useStageSize(stage);
   const animated = useMemo(
-    () => !prefersReducedMotion() && hasWebGL() && !isLowPower() && loadSettings().surface !== 'flat',
+    // Not a game's flat-map choice (WM, 9 Dec 2026: one game's settings never change another screen).
+    () => !prefersReducedMotion() && hasWebGL() && !isLowPower(),
     [],
   );
 

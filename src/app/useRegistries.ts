@@ -2,7 +2,7 @@
 // it's chosen), and fetches the globe chunk in idle time once the World data is in.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { loadRegistry } from '../lib/registry';
-import { loadSettings } from '../store/progress';
+import { MAP_GAMES, mapChoice } from '../store/progress';
 import { chooseSurface, preloadGlobe } from '../surfaces/capability';
 import type { GeoRegistryBundle, GeoScope } from '../types';
 
@@ -33,7 +33,8 @@ export const useRegistries = (selectedScope: GeoScope) => {
 
   // Fetch the globe chunk in idle time once the World data is in, so the first map question doesn't wait.
   useEffect(() => {
-    if (!registries.world || chooseSurface('world', loadSettings().surface).kind !== 'globe') {
+    // Unless every game has chosen the flat map.
+    if (!registries.world || MAP_GAMES.every((game) => chooseSurface('world', mapChoice(game)).kind !== 'globe')) {
       return undefined;
     }
     if ('requestIdleCallback' in window) {

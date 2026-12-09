@@ -1,6 +1,7 @@
 // A small static globe centred on a place, with that place highlighted: the reveal for outline modes.
 // Orthographic projection from lib/projection.ts; decorative (the answer is also given in text).
-import { useEffect, useMemo, useState } from 'react';
+// With `draggable` (Passport's fallback when the 3D globe can't run, WM, 9 Dec 2026) a drag turns it.
+import { PointerEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { GlobeShapes, loadGlobe } from '../data/globe';
 import { orthographic } from '../lib/projection';
 import { GeoScope, Point, RegionGeometry } from '../types';
@@ -31,6 +32,7 @@ export const MiniGlobe = ({
   centre,
   size = 180,
   fills,
+  draggable = false,
 }: {
   scope: GeoScope;
   targetId?: string;
@@ -38,7 +40,35 @@ export const MiniGlobe = ({
   size?: number;
   /** Per-place fill colours (e.g. Passport stamps). */
   fills?: Map<string, string>;
+  /** A drag turns the globe (one finger or the mouse). */
+  draggable?: boolean;
 }) => {
+  // Where the player has turned it to; a new `centre` from the parent starts again from there.
+  const [view, setView] = useState<Point>(centre);
+  useEffect(() => setView(centre), [centre.lat, centre.lng]); // eslint-disable-line react-hooks/exhaustive-deps
+  const drag = useRef<{ id: number; x: number; y: number; from: Point } | null>(null);
+  const onPointerDown = (e: PointerEvent<SVGSVGElement>) => {
+    if (!draggable) return;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId); // keeps the drag when the finger leaves the globe
+    } catch {
+      // not a live pointer: the drag still works while over the globe
+    }
+    drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, from: view };
+  };
+  const onPointerMove = (e: PointerEvent<SVGSVGElement>) => {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    // A drag across the globe's width turns it about 180°.
+    const perPx = 180 / size;
+    const lat = Math.max(-85, Math.min(85, d.from.lat + (e.clientY - d.y) * perPx));
+    let lng = d.from.lng - (e.clientX - d.x) * perPx;
+    lng = ((((lng + 180) % 360) + 360) % 360) - 180;
+    setView({ lat, lng });
+  };
+  const onPointerEnd = (e: PointerEvent<SVGSVGElement>) => {
+    if (drag.current?.id === e.pointerId) drag.current = null;
+  };
   const [shapes, setShapes] = useState<GlobeShapes | null>(null);
   useEffect(() => {
     let alive = true;
@@ -52,7 +82,7 @@ export const MiniGlobe = ({
   const r = size / 2 - 4;
   const drawn = useMemo(() => {
     if (!shapes) return null;
-    const project = orthographic(centre.lng, centre.lat);
+    const project = orthographic(view.lng, view.lat);
     let land = '';
     let target = '';
     const painted: Array<{ id: string; d: string; fill: string }> = [];
@@ -63,9 +93,20 @@ export const MiniGlobe = ({
     }
     const context = shapes.contextLand.map((c) => path(c.geometry, project, size, r)).join('');
     return { land, target, context, painted };
-  }, [shapes, centre, targetId, size, r, fills]);
+  }, [shapes, view, targetId, size, r, fills]);
   return (
-    <svg className="mini-globe" viewBox={`0 0 ${size} ${size}`} width={size} height={size} aria-hidden="true" focusable="false">
+    <svg
+      className={draggable ? 'mini-globe draggable' : 'mini-globe'}
+      viewBox={`0 0 ${size} ${size}`}
+      width={size}
+      height={size}
+      aria-hidden="true"
+      focusable="false"
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerEnd}
+      onPointerCancel={onPointerEnd}
+    >
       <circle cx={size / 2} cy={size / 2} r={r} className="hero-ocean" />
       {drawn ? (
         <>

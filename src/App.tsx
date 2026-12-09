@@ -895,6 +895,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
 
           {inRound && activeUnit && currentQuestion && currentDimension ? (
             <QuestionView
+              game={mode}
               scope={selectedScope}
               units={activeRegistry.units}
               round={roundState}
