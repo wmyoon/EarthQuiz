@@ -114,7 +114,7 @@ const SCREEN_TITLE: Record<Route['name'], string> = {
   pinpoint: 'Pinpoint',
   review: 'Review',
   silhouette: 'Silhouette',
-  bigger: 'Bigger or Smaller',
+  bigger: 'Size Off',
   characters: 'Characters',
   choice: 'Name It',
   learn: 'Learn',
@@ -139,7 +139,7 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
         <a className="site-wordmark" href={routeHash({ name: 'home', scope })} aria-label="EarthQuiz, Play">
           <Logo />
         </a>
-        {/* Long titles (Bigger or Smaller) step down a size on narrow phones so they aren't cut off; the rest
+        {/* Long titles step down a size on narrow phones so they aren't cut off; the rest
             keep the full size (WM, 9 Dec 2026). */}
         <p className={screenTitle(route).length > 12 ? 'site-title site-title-long' : 'site-title'}>
           <span aria-hidden="true">{screenTitle(route)}</span>
