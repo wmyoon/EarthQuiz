@@ -1,0 +1,72 @@
+// Every request to the reports site. `allowed` decides who gets in (src/access.ts on the real site); only GET
+// is answered, so in this stage nothing here can change anything.
+import type { D1Database } from '../../server/types';
+import { utcDay } from '../../server/time';
+import { CSS, JS } from './assets';
+import { account, accounts, errorsReport, overview, overviewMark, Reader } from './data';
+import type { Raw } from './html';
+import { accountPage, accountsPage, errorsPage, messagePage, overviewLive, overviewPage, page } from './pages';
+
+export type Site = { db?: D1Database; staging: boolean; own: ReadonlySet<string>; now: number; allowed: (request: Request) => Promise<boolean> };
+
+const SECURITY: Record<string, string> = {
+  'Cache-Control': 'private, no-store',
+  'Content-Security-Policy': "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+  'Referrer-Policy': 'no-referrer',
+  'X-Content-Type-Options': 'nosniff',
+  'X-Robots-Tag': 'noindex',
+};
+const reply = (body: string | null, status: number, type: string, extra: Record<string, string> = {}): Response =>
+  new Response(body, { status, headers: { ...SECURITY, 'Content-Type': `${type}; charset=utf-8`, ...extra } });
+
+const daysOf = (url: URL): number => (url.searchParams.get('days') === '90' ? 90 : 28);
+
+export const handleReports = async (request: Request, site: Site): Promise<Response> => {
+  try {
+    if (!(await site.allowed(request))) return reply('This site is private.', 403, 'text/plain');
+    if (request.method !== 'GET') return reply('Not allowed.', 405, 'text/plain', { Allow: 'GET' });
+    const url = new URL(request.url);
+    const path = url.pathname;
+    if (path === '/style.css') return reply(CSS, 200, 'text/css');
+    if (path === '/app.js') return reply(JS, 200, 'text/javascript');
+    if (!site.db) return reply('The database isn’t connected.', 503, 'text/plain');
+
+    const reader = new Reader(site.db, site.now, site.own);
+    const today = utcDay(site.now);
+    const send = (title: string, current: string, body: Raw, status = 200): Response =>
+      reply(page(title, current, body, { staging: site.staging, rows: reader.rows, now: site.now }), status, 'text/html');
+
+    if (path === '/') {
+      const mark = await overviewMark(reader);
+      const report = await overview(reader);
+      return send('Overview', '/', overviewPage(report, mark, site.own.size));
+    }
+    if (path === '/live') {
+      const mark = await overviewMark(reader);
+      if (url.searchParams.get('seen') === mark) return new Response(null, { status: 204, headers: SECURITY });
+      return reply(overviewLive(await overview(reader)).text, 200, 'text/html', { 'X-Mark': mark });
+    }
+    if (path === '/accounts') {
+      const days = daysOf(url);
+      const search = (url.searchParams.get('q') ?? '').trim().slice(0, 40);
+      return send('Accounts', '/accounts', accountsPage(await accounts(reader, days), days, search, url.searchParams.get('sort') || '-seen'));
+    }
+    if (path === '/errors') {
+      const days = daysOf(url);
+      const { groups, names } = await errorsReport(reader, days);
+      return send('Errors', '/errors', errorsPage(groups, names, days));
+    }
+    const id = /^\/account\/([0-9a-f]{16})$/.exec(path)?.[1];
+    if (id) {
+      const found = await account(reader, id);
+      if (!found) return send('No such account', '/accounts', messagePage('No such account', 'It may have left the beta: everything about it is deleted when it does.'), 404);
+      const get = (key: string): string => url.searchParams.get(key) ?? '';
+      const filter = { type: get('type'), game: get('game'), scope: get('scope'), page: Math.max(1, Math.floor(Number(get('page'))) || 1) };
+      return send(found.player.name, '/accounts', accountPage(found, filter, today));
+    }
+    return send('Not found', '', messagePage('Not found', 'There’s no report at this address.'), 404);
+  } catch (error) {
+    console.error('reports error:', String(error instanceof Error ? error.message : error).slice(0, 200));
+    return reply('Something went wrong. Please try again.', 500, 'text/plain');
+  }
+};

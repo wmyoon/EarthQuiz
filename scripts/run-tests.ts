@@ -90,6 +90,7 @@ import { roundReducerTests } from './tests/round-reducer.test.ts';
 import { stageTests } from './tests/stage.test.ts';
 import { answerKeysTests } from './tests/answer-keys.test.ts';
 import { apiTests } from './tests/api.test.ts';
+import { reportsTests } from './tests/reports.test.ts';
 import { betaTests } from './tests/beta.test.ts';
 import { decodeRegistryShapes } from '../src/lib/registryArcs.ts';
 
@@ -2109,7 +2110,7 @@ const tests: TestCase[] = [
   ...stageTests,
   ...roundReducerTests,
   ...answerKeysTests,
-  ...apiTests,
+  ...apiTests, ...reportsTests,
   ...betaTests,
 ];
 

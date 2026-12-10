@@ -21,6 +21,8 @@
   "include": [
     "functions",
     "server",
+    "reports",
+    "scripts/tests/reports.test.ts",
     "scripts/answer-keys.ts",
     "scripts/build-answer-keys.ts",
     "scripts/tests/api*.ts",
