@@ -22,6 +22,8 @@ import type {
 } from './contract';
 
 export const OFFLINE_MESSAGE = 'Couldn’t reach EarthQuiz. Check your connection and try again.';
+/** The site's own sign-in has run out (staging and previews only: Cloudflare Access). */
+export const SIGNED_OUT_MESSAGE = 'Couldn’t reach EarthQuiz. Reload the page and try again.';
 const FALLBACK_MESSAGE = 'Something went wrong on EarthQuiz’s side. Try again later.';
 
 /** A failed API call. `code` is the server's, or `offline` when there was no answer at all. */
@@ -83,10 +85,12 @@ const request = async <T>(path: string, { method = 'GET', key, body }: Options =
       body: body === undefined ? undefined : JSON.stringify(body),
       credentials: 'same-origin',
       cache: 'no-store',
+      redirect: 'manual', // the API never redirects; Cloudflare Access does, to its sign-in page
     });
   } catch {
     throw new ApiError('offline', 0, OFFLINE_MESSAGE);
   }
+  if (response.type === 'opaqueredirect') throw new ApiError('offline', 0, SIGNED_OUT_MESSAGE);
   let data: unknown = null;
   try {
     data = await response.json();

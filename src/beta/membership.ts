@@ -5,15 +5,18 @@ import { api, isApiError, makeDeviceKey } from '../api/client';
 import { loadBeta, saveBeta } from '../store/progress';
 import { recordPolicyReadBefore } from './policy';
 
-/** Shown when joining finds the beta closed (no server yet, or it answers 503). */
+/** Shown when joining finds the beta closed (the server answers 503). */
 export const BETA_CLOSED_NOTE = 'The beta isn’t open yet — you can play as normal and join later from Awards.';
 
-/** The server isn't there (offline, or the beta isn't open). */
-export const betaUnavailable = (error: unknown): boolean => isApiError(error) && (error.code === 'offline' || error.status === 503);
+/** The server says the beta isn't open. Not being able to reach it is something else: that can be tried again. */
+export const betaClosed = (error: unknown): boolean => isApiError(error) && error.status === 503;
+
+/** Kept while joining is retried: if an answer was lost, the same key finds the account just made, not a second one. */
+let joinKey: string | null = null;
 
 /** Join the beta with the name the tester chose. Throws an ApiError when the server says no (e.g. the name). */
 export const joinBeta = async (choice: { name: string; kind: NameKind }): Promise<void> => {
-  const key = makeDeviceKey();
+  const key = (joinKey ??= makeDeviceKey());
   const me = await api.join(key, { name: choice.name, nameKind: choice.kind, termsVersion: BETA_TERMS_VERSION });
   saveBeta({
     key,
@@ -23,6 +26,7 @@ export const joinBeta = async (choice: { name: string; kind: NameKind }): Promis
     termsVersion: BETA_TERMS_VERSION,
     acceptedAt: new Date().toISOString(),
   });
+  joinKey = null;
   recordPolicyReadBefore();
 };
 

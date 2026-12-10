@@ -1,6 +1,6 @@
 // The closed beta's pure parts: the device key, the records-of-play queue, the beta state in the v3
 // store (old stores still load; Export/Import carries it), Daily answers, and the beta's routes.
-import { ApiError, base64url, makeDeviceKey } from '../../src/api/client.ts';
+import { api, ApiError, base64url, makeDeviceKey, SIGNED_OUT_MESSAGE } from '../../src/api/client.ts';
 import { BETA_TERMS_VERSION, PlayEvent, RoundEvent } from '../../src/api/contract.ts';
 import {
   BATCH_BYTES, dailyRoundId, deviceClass, enqueue, errorText, nextBatch, QUEUE_CAP, QUEUE_KEY, readQueue, recordInRound, recordOpen, recordRound, screenOf, withoutSent,
@@ -294,6 +294,27 @@ export const betaTests = [
       same(local.length, 1, 'one other key left');
       same(local.key(0), 'other-site', 'the other site’s key stays');
       same(session.key(0), 'keep', 'session: unrelated key stays');
+    },
+  },
+  {
+    name: 'Beta: an API call sent to a sign-in page (staging, when Cloudflare Access has run out) asks for a reload; nothing is followed',
+    run: async () => {
+      const real = globalThis.fetch;
+      let asked: RequestInit | undefined;
+      globalThis.fetch = (async (_: unknown, init?: RequestInit) => {
+        asked = init;
+        return { type: 'opaqueredirect', ok: false, status: 0 } as Response;
+      }) as typeof fetch;
+      try {
+        const error = await api.me(KEY).then(
+          () => null,
+          (e: unknown) => e,
+        );
+        check(error instanceof ApiError && error.code === 'offline' && error.message === SIGNED_OUT_MESSAGE, 'not reached, with a reload');
+        same(asked?.redirect, 'manual', 'the redirect is not followed');
+      } finally {
+        globalThis.fetch = real;
+      }
     },
   },
   {

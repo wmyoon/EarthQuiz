@@ -8,7 +8,7 @@ import { errorMessage } from "../api/client";
 import {
   acceptTerms,
   BETA_CLOSED_NOTE,
-  betaUnavailable,
+  betaClosed,
   joinBeta,
 } from "../beta/membership";
 import { policyLink } from "../beta/policy";
@@ -100,8 +100,8 @@ export const Welcome = ({
       else await joinBeta(pick.value());
       onDone();
     } catch (e) {
-      if (!changed && betaUnavailable(e)) {
-        // No server (yet): play on this device, nothing sent; Join the beta stays in Results.
+      if (!changed && betaClosed(e)) {
+        // The beta isn't open: play on this device, nothing sent; Join the beta stays in Results.
         saveBeta({ declined: true });
         onDone(BETA_CLOSED_NOTE);
         return;
