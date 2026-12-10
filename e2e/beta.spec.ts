@@ -336,11 +336,11 @@ test.describe('beta', () => {
     await expect(detail).not.toContainText('@'); // no email address on the page
     expect(await axeViolations(page)).toEqual([]);
     await shoot(page, 'detail-page');
-    await page.getByRole('link', { name: 'Back to the welcome' }).click();
+    await page.getByRole('link', { name: 'Back', exact: true }).click();
     await expect(prompt(page)).toBeVisible();
     // Only that the policy was read is counted: once a visit, with no key and nothing about them.
     await dialog.getByRole('link', { name: 'Data policy' }).click();
-    await page.getByRole('link', { name: 'Back to the welcome' }).click();
+    await page.getByRole('link', { name: 'Back', exact: true }).click();
     await expect(prompt(page)).toBeVisible();
     expect(api.calls).toEqual([{ method: 'POST', path: '/api/count/policy', auth: null, body: null }]);
     expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => /policy|count/i.test(k)))).toEqual([]);
@@ -348,6 +348,37 @@ test.describe('beta', () => {
     await joinFromPrompt(page);
     await expect.poll(() => api.stored.map((e) => [e.kind, e.what, e.screen, e.beforeJoining])).toEqual([['open', 'policy', 'welcome', true]]);
     expect(api.count('POST', '/api/count/policy')).toBe(1);
+  });
+
+  test('the data policy’s Back: to wherever it was opened from, or Home', async ({ page }) => {
+    await seedJoined(page);
+    await mockApi(page);
+    const heading = page.getByRole('heading', { level: 1, name: 'Data policy' });
+    const back = page.getByRole('link', { name: 'Back', exact: true });
+    // Its own address, opened first: Home.
+    await page.goto('/#/beta');
+    await expect(heading).toBeVisible();
+    await back.click();
+    await expect(page).toHaveURL(/\/#\/$/);
+    await expect(page.locator('nav.mode-tiles')).toBeVisible();
+    // Awards, for China: back to it.
+    await page.goto('/#/results/china');
+    await page.locator('.beta-card').getByRole('link', { name: 'Data policy' }).click();
+    await expect(heading).toBeVisible();
+    await back.click();
+    await expect(page).toHaveURL(/#\/results\/china$/);
+    await expect(page.locator('.beta-card')).toBeVisible();
+  });
+
+  test('a link opened first, then the data policy and Back: the linked screen still shows after joining', async ({ page }) => {
+    await mockApi(page);
+    await page.goto('/#/learn/world');
+    await prompt(page).getByRole('link', { name: 'Data policy' }).click();
+    await page.getByRole('link', { name: 'Back', exact: true }).click();
+    await expect(prompt(page)).toBeVisible();
+    await joinFromPrompt(page);
+    await expect(page).toHaveURL(/#\/learn\/world$/);
+    await expect(page.getByRole('searchbox', { name: /Search/ })).toBeVisible();
   });
 
   test('help pages and the data policy: each open is recorded for a tester, with the screen it was on', async ({ page }) => {
@@ -954,7 +985,7 @@ test.describe('beta', () => {
     await seedJoined(page, {}, 1);
     const api = await mockApi(page);
     await page.goto('/');
-    const dialog = page.getByRole('dialog', { name: 'What the beta records has changed' });
+    const dialog = page.getByRole('dialog', { name: 'EarthQuiz beta update' });
     await expect(dialog).toBeVisible();
     await expect(dialog.locator('.welcome-text')).toContainText('What’s new');
     await expect(dialog.getByRole('listitem')).toHaveCount(3);
@@ -965,8 +996,9 @@ test.describe('beta', () => {
     // Reading the data policy first sends nothing either (they're in the beta, so it isn't counted as a visitor's).
     await dialog.getByRole('link', { name: 'Data policy' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Data policy' })).toBeVisible();
-    await page.goBack();
+    await page.getByRole('link', { name: 'Back', exact: true }).click();
     await expect(dialog).toBeVisible();
+    await expect(page).toHaveURL(/\/#\/$/); // where they were, not Awards
     expect(api.calls).toEqual([]);
     await page.getByRole('button', { name: 'Stay in the beta' }).click();
     // Accepted: that they read it is now in their history.

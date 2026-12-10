@@ -1,22 +1,19 @@
 // The data policy (WM, 10 Dec 2026; first written as "What the beta collects", docs/LEADERBOARD-PLAN.md): what
 // is recorded and what isn't, what others see, device storage, how long it's kept, and leaving.
 // Must match the server: migrations/0001_init.sql, server/rateLimit.ts and scripts/retention.sql.
-// Reached from the welcome and from Awards.
-import { useEffect, useRef } from 'react';
-import { Route } from '../app/router';
-import { betaStatus, TERMS_DATE, useBeta } from '../beta/state';
+// Reached from the welcome, the beta update window and Awards, or by its own address. Back (WM, 10 Dec 2026)
+// returns to wherever it was opened from, or Home.
+import { useEffect, useRef, useState } from 'react';
+import { hashBeforePolicy } from '../app/router';
+import { TERMS_DATE } from '../beta/state';
 import '../ui/beta.css';
 
-type Props = { onNavigate: (route: Route) => void };
-
-export const BetaInfo = ({ onNavigate }: Props) => {
-  const beta = useBeta();
-  const status = betaStatus(beta);
+export const BetaInfo = () => {
+  const [back] = useState(hashBeforePolicy);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   useEffect(() => {
     headingRef.current?.focus({ preventScroll: true });
   }, []);
-  const back = status === 'unasked' ? 'Back to the welcome' : 'Back to Awards';
   return (
     <main className="app-shell beta-info">
       <h1 className="beta-title" tabIndex={-1} ref={headingRef}>
@@ -91,15 +88,7 @@ export const BetaInfo = ({ onNavigate }: Props) => {
 
       <p className="meta beta-version">Last updated {TERMS_DATE}.</p>
       <p>
-        <a
-          href={status === 'unasked' ? '#/' : '#/results/world'}
-          onClick={(event) => {
-            event.preventDefault();
-            onNavigate(status === 'unasked' ? { name: 'home', scope: 'world' } : { name: 'results', scope: 'world' });
-          }}
-        >
-          {back}
-        </a>
+        <a href={back}>Back</a>
       </p>
     </main>
   );
