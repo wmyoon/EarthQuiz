@@ -152,10 +152,16 @@ export const navigate = (route: Route): void => {
   }
 };
 
+/** The address of the screen the data policy was opened from, in this page load; Home's if it was opened directly. */
+let beforePolicy = '#/';
+export const hashBeforePolicy = (): string => beforePolicy;
+
 export const useRoute = (): Route => {
   const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash));
   useEffect(() => {
-    const onChange = (): void => {
+    const onChange = (event: HashChangeEvent): void => {
+      const from = new URL(event.oldURL).hash || '#/';
+      if (parseHash(from).name !== 'beta') beforePolicy = from;
       setRoute(parseHash(window.location.hash));
       // A new screen starts at the top, and focus moves to its heading (set by the screen).
       window.scrollTo({ top: 0 });
