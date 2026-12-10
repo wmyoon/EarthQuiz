@@ -1,6 +1,7 @@
 // The beta's join prompt (docs/LEADERBOARD-PLAN.md, changed by WM on 8 Dec 2026): a small see-through
-// window over Home with the short text (version 3), "For adults (18+)" and the detail page link. Shown
-// before anything is sent, and again when what the beta records has changed. Joining is the agreement.
+// window over Home. First launch is a welcome: what the app offers, then one small line with the agreement,
+// "For adults (18+)" and the data policy link (WM, 10 Dec 2026). Shown before anything is sent. When what
+// the beta records has changed, it asks again with the privacy text instead. Joining is the agreement.
 // Not now: on first launch the app doesn't start (Root sends the tab away); from Results it just closes.
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { errorMessage } from "../api/client";
@@ -29,7 +30,33 @@ type Props = {
   onLater: () => void;
 };
 
-/** Version 3 of the text (short), word for word, with the adults line. */
+/** The welcome's overview of the app (WM, 10 Dec 2026), word for word. */
+const FEATURES = [
+  ["🌍", "Play", "quick geography games, from pinning places on a map to naming them by shape"],
+  ["📅", "The Daily", "five new questions every day, the same for everyone"],
+  ["🏆", "Compete", "climb the leaderboards or start a league with friends"],
+  ["📖", "Explore", "read up on places and fill your passport with stamps"],
+] as const;
+
+const WelcomeText = () => (
+  <>
+    <ul className="welcome-features" role="list">
+      {FEATURES.map(([icon, title, text]) => (
+        <li key={title}>
+          <span className="welcome-icon" aria-hidden="true">
+            {icon}
+          </span>
+          <span>
+            <strong>{title}:</strong> {text}
+          </span>
+        </li>
+      ))}
+    </ul>
+    <p>You’re one of the first to play, so tell me what you think!</p>
+  </>
+);
+
+/** Asked again, when what the beta records has changed: the privacy text in full. */
 const PromptText = () => (
   <>
     <p>
@@ -145,9 +172,13 @@ export const Welcome = ({
       >
         <div className="welcome-text">
           <h2 id="join-title">
-            {changed
-              ? "What the beta records has changed"
-              : "Welcome to the EarthQuiz beta"}
+            {changed ? (
+              "What the beta records has changed"
+            ) : (
+              <>
+                Welcome to EarthQuiz! <sup className="welcome-beta">beta</sup>
+              </>
+            )}
           </h2>
           {changes.length ? (
             <>
@@ -159,7 +190,7 @@ export const Welcome = ({
               </ul>
             </>
           ) : null}
-          <PromptText />
+          {changed ? <PromptText /> : <WelcomeText />}
           {error ? (
             <p className="form-error" role="alert">
               {error}
@@ -193,17 +224,20 @@ export const Welcome = ({
                   : "Join the beta"}
             </button>
           </div>
-          <p className="welcome-links">
-            <a href="#/beta">What the beta collects</a>
-            {changed ? (
-              <>
-                {" · "}
-                <button type="button" className="text-button" onClick={onLater}>
-                  Not now
-                </button>
-              </>
-            ) : null}
-          </p>
+          {changed ? (
+            <p className="welcome-links">
+              <a href="#/beta">Data policy</a>
+              {" · "}
+              <button type="button" className="text-button" onClick={onLater}>
+                Not now
+              </button>
+            </p>
+          ) : (
+            <p className="welcome-terms">
+              For adults (18+). By joining the beta test, you agree to the app
+              collecting data on how you play. <a href="#/beta">Data policy</a>
+            </p>
+          )}
         </div>
       </div>
     </div>

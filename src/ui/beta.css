@@ -71,6 +71,26 @@
 .welcome-list li {
   margin: 2px 0;
 }
+/* The welcome: what the app offers, one line each, with the emoji in their own column. */
+.welcome-beta {
+  font-family: var(--font-body);
+  font-size: 0.6em;
+  font-weight: var(--weight-strong);
+  line-height: 0; /* a superscript never pushes the line apart */
+  color: var(--color-accent);
+}
+.welcome-features {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+.welcome-features li {
+  display: grid;
+  grid-template-columns: 1.5rem 1fr;
+  gap: var(--space-2);
+}
 .welcome-text .welcome-adults {
   font-size: var(--text-sm);
   color: var(--color-ink-soft);
@@ -90,6 +110,16 @@
 }
 .welcome-buttons .button.secondary {
   border-color: var(--color-line-strong);
+}
+.welcome-terms {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-sm);
+  font-style: italic;
+  line-height: 1.35;
+  color: var(--color-ink-soft);
+}
+.welcome-terms a {
+  color: var(--color-link);
 }
 .welcome-links {
   margin: var(--space-2) 0 0;
@@ -138,6 +168,9 @@
 .beta-info p,
 .beta-info ul {
   margin: 0 0 var(--space-2);
+}
+.beta-info p:not(.meta) {
+  color: var(--color-ink); /* the same as the lists */
 }
 .beta-info ul {
   padding-left: 1.25rem;

@@ -13,7 +13,7 @@
 //   #/passport/world                                  #/passport/china
 //   #/choice/world/all[/play]                          Name It (#/choice/world/europe: one region)
 //   #/results/world[/level|/streak|/beta]              Achievements (opened at the level, streak or beta test part)
-//   #/beta                                             What the beta collects (the beta's detail page)
+//   #/beta                                             The data policy
 //   #/boards/world                                     Boards (beta testers)   #/league/world/K7QX2M  a league
 import { useEffect, useState } from 'react';
 import { DAILY_EPOCH, utcDay } from '../engine/daily';
