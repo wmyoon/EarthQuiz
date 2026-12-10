@@ -323,6 +323,8 @@ test.describe('beta', () => {
       'Your player name and posted Daily scores appear on leaderboards and in your leagues.',
       'a scrambled version of your IP address is kept for up to 3 days',
       'EarthQuiz doesn’t use cookies. All your progress is stored on your device, along with a key that connects you to your scores. Clearing your browser’s data for this site erases both, so your progress is lost and you can’t get back to your scores.',
+      'Your email, exact location, contacts or photos.',
+      'Cloudflare counts visits and measures how fast EarthQuiz loads, without cookies.',
       'Western Europe',
       'Game records are deleted after 12 months',
       'leave the beta test',

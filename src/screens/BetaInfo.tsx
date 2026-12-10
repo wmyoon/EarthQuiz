@@ -52,7 +52,7 @@ export const BetaInfo = ({ onNavigate }: Props) => {
       <section aria-labelledby="beta-not">
         <h2 id="beta-not">What’s not collected</h2>
         <p>
-          Your email, location, contacts or photos. Your passport, level and awards stay on your device. To prevent abuse, a scrambled version of your
+          Your email, exact location, contacts or photos. Your passport, level and awards stay on your device. To prevent abuse, a scrambled version of your
           IP address is kept for up to 3 days.
         </p>
       </section>
@@ -62,6 +62,14 @@ export const BetaInfo = ({ onNavigate }: Props) => {
         <p>
           EarthQuiz doesn’t use cookies. All your progress is stored on your device, along with a key that connects you to your scores. Clearing your
           browser’s data for this site erases both, so your progress is lost and you can’t get back to your scores.
+        </p>
+      </section>
+
+      <section aria-labelledby="beta-visits">
+        <h2 id="beta-visits">Visitor statistics</h2>
+        <p>
+          Cloudflare counts visits and measures how fast EarthQuiz loads, without cookies. For every visitor, it sees the site they came from, their
+          browser and type of device, and their country.
         </p>
       </section>
 
