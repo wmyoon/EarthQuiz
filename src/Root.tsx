@@ -216,16 +216,6 @@ const askedLater = (): boolean => {
   }
 };
 
-/** A one-off note about the beta (e.g. it isn't open yet), above the screen until dismissed. */
-const BetaNote = ({ note, onDismiss }: { note: string; onDismiss: () => void }) => (
-  <div className="notice save-note" role="status">
-    <span>{note}</span>{' '}
-    <button type="button" className="text-button" onClick={onDismiss}>
-      Dismiss
-    </button>
-  </div>
-);
-
 /** Where the tab goes when Not now is chosen on the first question: the app doesn't start (WM, 8 Dec 2026). */
 export const NOT_NOW_URL = 'https://www.google.com';
 
@@ -246,7 +236,6 @@ const Root = () => {
     policyNoted.current = policyOpen;
   }, [policyOpen]);
   const [later, setLater] = useState(askedLater);
-  const [betaNote, setBetaNote] = useState('');
   const welcomed = useRef(false);
   // The join prompt comes first, over Home, before anything is sent (the detail page can be read meanwhile).
   // Everyone sees it, whichever link they opened (WM, 10 Dec 2026: a link used to join silently); the
@@ -284,7 +273,6 @@ const Root = () => {
         <SiteBar route={bars} onNavigate={navigate} />
         <div className="app-frame">
           <SaveNote />
-          {betaNote ? <BetaNote note={betaNote} onDismiss={() => setBetaNote('')} /> : null}
           {/* A screen that fails (e.g. its file was removed by a deploy) never blanks the page; the bars stay. */}
           <ErrorBoundary resetKey={JSON.stringify(shown)}>
             <Screen route={shown} first={firstRender.current} />
@@ -298,7 +286,7 @@ const Root = () => {
             changed={status === 'outdated'}
             beta={beta}
             onNotNow={() => window.location.replace(NOT_NOW_URL)}
-            onDone={(note) => setBetaNote(note ?? '')}
+            onDone={() => undefined}
             onLater={() => {
               try {
                 sessionStorage.setItem(LATER_KEY, '1');

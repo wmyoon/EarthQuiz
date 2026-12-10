@@ -9,14 +9,13 @@
 // Each page counts what it made, for checks: window.__audio = { oscillators, connections, muted, gates },
 // where `gates` are the silent gain nodes in front of the speakers.
 //
-// Shared test fixture for the specs written before the beta (docs/LEADERBOARD-PLAN.md): every page in
-// the test's browser context starts as a player who isn't in the beta and has been asked (the state left
-// when the beta wasn't open: `beta: { declined: true }`). So the join prompt doesn't stand over Home, a
-// deep link doesn't join the beta, and nothing is sent. Nothing about the app changes: the store is read
-// exactly as the app stores it, with `beta: { declined: true }` added when it is missing (and an empty
-// store with only that when there is none yet). e2e/beta.spec.ts uses `mutedTest` (sound muted
-// only) and sees the real first launch.
-import { test as base } from '@playwright/test';
+// Shared test fixture for every spec but the beta's: the app can't be played without joining the beta (WM,
+// 10 Dec 2026), so every page in the test's browser context starts as a tester who has joined, and the
+// beta's API is answered here (nothing is sent to a server, the deployed one the smoke tests open included).
+// Nothing about the app changes: the store is read exactly as the app stores it, with `beta` added when it
+// is missing. e2e/beta.spec.ts uses `mutedTest` (sound muted only) and sees the real first launch.
+import { BrowserContext, test as base } from '@playwright/test';
+import { BETA_TERMS_VERSION } from '../src/api/contract';
 
 export { expect } from '@playwright/test';
 export type { Page } from '@playwright/test';
@@ -67,25 +66,52 @@ export const muteAudio = (): void => {
   }
 };
 
-/** Runs in the page before its scripts: the v3 store, as read by the app, always has a beta answer. */
-const declineBeta = (): void => {
+/** The tester every spec but the beta's plays as. */
+const TESTER = {
+  key: 'T'.repeat(43),
+  playerId: '42',
+  name: 'Amber Heron 27',
+  nameKind: 'madeup',
+  termsVersion: BETA_TERMS_VERSION,
+  acceptedAt: '2026-01-01T00:00:00.000Z',
+};
+
+/** Runs in the page before its scripts: the v3 store, as read by the app, always has a joined tester. */
+const joinBeta = (tester: typeof TESTER): void => {
   const KEY = 'geofusion-v3';
   const getItem = Storage.prototype.getItem;
   Storage.prototype.getItem = function (this: Storage, key: string): string | null {
     const value = getItem.call(this, key);
     if (key !== KEY || this !== window.localStorage) return value;
     if (value === null) {
-      return JSON.stringify({ version: 3, savedAt: '2026-01-01T00:00:00.000Z', scopes: { world: {}, china: {} }, beta: { declined: true } });
+      return JSON.stringify({ version: 3, savedAt: '2026-01-01T00:00:00.000Z', scopes: { world: {}, china: {} }, beta: tester });
     }
     try {
       const store = JSON.parse(value) as { beta?: unknown } | null;
-      if (store && typeof store === 'object' && !store.beta) return JSON.stringify({ ...store, beta: { declined: true } });
+      if (store && typeof store === 'object' && !store.beta) return JSON.stringify({ ...store, beta: tester });
     } catch {
       // not JSON: the app handles it as it always has
     }
     return value;
   };
 };
+
+/** The beta's API: every call succeeds, the boards are empty, and nothing is kept. */
+const answerApi = (context: BrowserContext): Promise<unknown> =>
+  context.route('**/api/**', async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const board = { rows: [], me: null, count: 0 };
+    const body = path.endsWith('/events')
+      ? { stored: 0 }
+      : path.endsWith('/start')
+        ? { startId: 'test-start', startedAt: new Date().toISOString() }
+        : path.startsWith('/api/board')
+          ? board
+          : path === '/api/leagues/me'
+            ? { leagues: [] }
+            : { playerId: TESTER.playerId, name: TESTER.name, nameKind: TESTER.nameKind, termsVersion: TESTER.termsVersion };
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) }).catch(() => undefined); // the page has gone
+  });
 
 /** Sound muted only: for e2e/beta.spec.ts, which needs the real first launch. */
 export const mutedTest = base.extend({
@@ -95,11 +121,12 @@ export const mutedTest = base.extend({
   },
 });
 
-/** Sound muted, and the player has already declined the beta. */
+/** Sound muted, and the player has joined the beta. */
 export const test = base.extend({
   context: async ({ context }, provide) => {
     await context.addInitScript(muteAudio);
-    await context.addInitScript(declineBeta);
+    await context.addInitScript(joinBeta, TESTER);
+    await answerApi(context);
     await provide(context);
   },
 });

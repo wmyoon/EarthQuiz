@@ -182,15 +182,6 @@ const joinFromPrompt = async (page: Page): Promise<string> => {
   return name;
 };
 
-/** A player who tried to join while the beta wasn't open (nothing sent; Join stays in Results). */
-const seedDeclined = async (page: Page): Promise<void> => {
-  await page.addInitScript(() => {
-    if (sessionStorage.getItem('seeded')) return;
-    sessionStorage.setItem('seeded', '1');
-    localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, beta: { declined: true } }));
-  });
-};
-
 /** A tester who has already joined (current text), plus anything else in the store. */
 const seedJoined = async (page: Page, extra: Record<string, unknown> = {}, termsVersion = 2): Promise<void> => {
   await page.addInitScript(
@@ -438,35 +429,6 @@ test.describe('beta', () => {
     await expect(prompt(page)).toBeVisible();
     await expect(page.locator('.quiz-card')).toHaveCount(0);
     expect(api.calls).toEqual([]);
-  });
-
-  test('a player who couldn’t join (the beta wasn’t open) plays as before and never calls /api', async ({ page }) => {
-    test.setTimeout(150_000);
-    await seedDeclined(page);
-    const api = await mockApi(page);
-    const apiRequests: string[] = [];
-    page.on('request', (request) => {
-      if (new URL(request.url()).pathname.startsWith('/api/')) apiRequests.push(request.url());
-    });
-    await page.goto('/');
-    await expect(page.locator('nav.mode-tiles')).toBeVisible();
-    await expect(prompt(page)).toHaveCount(0);
-    await page.goto('/#/classic/world/play');
-    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
-    await playRound(page);
-    await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
-    await page.waitForTimeout(2000); // past the records' batching delay
-    await page.goto('/#/results/world');
-    await expect(page.getByRole('button', { name: 'Join the beta' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Leaderboards' })).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: 'Leaderboards' })).toHaveCount(0);
-    await page.goto('/#/boards/world');
-    await expect(page.getByText('The boards are for beta testers.')).toBeVisible();
-    await page.reload();
-    await expect(page.getByText('The boards are for beta testers.')).toBeVisible();
-    expect(api.calls).toEqual([]);
-    expect(apiRequests).toEqual([]);
-    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta)).toEqual({ declined: true });
   });
 
   for (const [label, hash] of [
@@ -1014,49 +976,30 @@ test.describe('beta', () => {
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta.termsVersion)).toBe(2);
   });
 
-  test('the beta isn’t open yet (503 on join): a friendly note, and the game works', async ({ page }) => {
-    const api = await mockApi(page, { join: 503 });
-    const google = await fakeGoogle(page);
-    await page.goto('/');
-    await joinFromPrompt(page);
-    await expect(page.getByRole('status').filter({ hasText: 'The beta isn’t open yet — you can play as normal and join later from Awards.' })).toBeVisible();
-    await expect(page.locator('nav.mode-tiles')).toBeVisible();
-    await page.locator('.feature-tile.mode-classic').click();
-    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
-    await answerByKeyboard(page);
-    expect(api.count('POST', '/api/beta/join')).toBe(1);
-    expect(api.calls).toHaveLength(1);
-    // Join stays in Results: the same prompt, where Not now just closes it.
-    await page.goto('/#/results/world');
-    await page.locator('.beta-card').getByRole('button', { name: 'Join the beta test' }).click();
-    await expect(prompt(page)).toBeVisible();
-    await prompt(page).getByRole('button', { name: 'Not now' }).click();
-    await expect(prompt(page)).toHaveCount(0);
-    await expect(page).toHaveURL(/#\/results\/world$/);
-    expect(google).toEqual([]);
-    expect(api.calls).toHaveLength(1);
-  });
-
-  for (const [label, failure, message] of [
-    ['without a connection', 'offline', 'Couldn’t reach EarthQuiz. Check your connection and try again.'],
-    ['while Cloudflare is failing', 'cloudflare-503', 'Something went wrong on EarthQuiz’s side. Try again later.'],
+  for (const [label, failure, message, tries] of [
+    ['without a connection', 'offline', 'Couldn’t reach EarthQuiz. Check your connection and try again.', 2],
+    ['while Cloudflare is failing', 'cloudflare-503', 'Something went wrong on EarthQuiz’s side. Try again later.', 2],
+    ['while the beta is closed', 503, 'The beta is closed.', 1],
   ] as const) {
-    test(`joining ${label}: tried twice, says so, stays on the name step, and works later with the same key`, async ({ page }) => {
+    test(`joining ${label}: says so, lets nobody in, and works later with the same key`, async ({ page }) => {
       const options: Parameters<typeof mockApi>[1] = { join: failure };
       const api = await mockApi(page, options);
       await page.goto('/');
       await joinFromPrompt(page);
       const step = nameStep(page);
       await expect(step.getByRole('alert')).toHaveText(message);
-      await expect(page.getByText('The beta isn’t open yet')).toHaveCount(0);
       expect(await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3') ?? '{}').beta ?? null)).toBeNull();
-      expect(api.count('POST', '/api/beta/join')).toBe(2);
+      expect(api.count('POST', '/api/beta/join')).toBe(tries);
+      // Still outside: nothing behind can be reached, whatever address is tried.
+      await page.evaluate(() => (window.location.hash = '#/classic/world/play'));
+      await expect(page.locator('.beta-behind')).toHaveAttribute('inert', '');
+      await expect(page.locator('.quiz-card')).toHaveCount(0);
       options.join = 'ok';
       await step.getByRole('button', { name: 'Confirm' }).click();
-      await expect(page.getByRole('dialog')).toHaveCount(0);
       await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta?.playerId)).toBe('42');
+      await expect(page.locator('.join-overlay')).toHaveCount(0);
       const joins = api.calls.filter((call) => call.path === '/api/beta/join');
-      expect(joins).toHaveLength(3);
+      expect(joins).toHaveLength(tries + 1);
       expect(new Set(joins.map((call) => call.auth)).size).toBe(1);
     });
   }
@@ -1070,9 +1013,42 @@ test.describe('beta', () => {
     await page.goto('/');
     await joinFromPrompt(page);
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(page.getByText('The beta isn’t open yet')).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta?.playerId)).toBe('42');
     expect(api.count('POST', '/api/beta/join')).toBe(2);
+  });
+
+  test('someone let in without joining before 10 Dec 2026 is asked to join, with their progress kept', async ({ page }) => {
+    await page.addInitScript(() => {
+      if (localStorage.getItem('geofusion-v3')) return;
+      localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, xp: 500, beta: { declined: true } }));
+    });
+    const api = await mockApi(page);
+    for (const hash of ['#/', '#/classic/world/play', `#/daily/world/${TODAY}/play`, '#/results/world']) {
+      await page.goto(`/${hash}`);
+      await page.reload();
+      await expect(prompt(page)).toBeVisible();
+      await expect(page.locator('.beta-behind')).toHaveAttribute('inert', '');
+      await expect(page.locator('.quiz-card')).toHaveCount(0);
+    }
+    expect(api.calls).toEqual([]);
+    await joinFromPrompt(page);
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta?.playerId)).toBe('42');
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).xp)).toBeGreaterThanOrEqual(500);
+  });
+
+  test('a tester the server no longer knows is asked to join again, not left playing', async ({ page }) => {
+    await seedJoined(page);
+    await page.addInitScript(() => {
+      const event = { kind: 'error', at: new Date().toISOString(), message: 'x', screen: '#/', device: 'phone', appVersion: 'test' };
+      if (!sessionStorage.getItem('queued')) localStorage.setItem('geofusion-beta-events', JSON.stringify([event]));
+      sessionStorage.setItem('queued', '1');
+    });
+    await page.context().route('**/api/**', (route) =>
+      route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'not_joined', message: 'Not in the beta.' }) }),
+    );
+    await page.goto('/');
+    await expect(prompt(page)).toBeVisible();
+    await expect(page.locator('.beta-behind')).toHaveAttribute('inert', '');
   });
 
   test('an imported backup whose key the server no longer knows drops the beta', async ({ page }, info) => {
