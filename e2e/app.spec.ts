@@ -291,13 +291,13 @@ test.describe('daily', () => {
   });
 
   test('a future or malformed date falls back to today', async ({ page }) => {
-    // Phase 4: the intro names the Daily in its (screen-reader) h1; the URL shows the day actually played.
+    // The link's dialog offers today's Daily (WM, 10 Dec 2026: no intro screen); the URL shows the day actually played.
     const today = new Date().toISOString().slice(0, 10);
     await page.goto('/#/daily/world/2999-01-01');
-    await expect(page.getByRole('heading', { level: 1, name: /^Daily/ })).toBeAttached();
+    await expect(page.getByRole('dialog', { name: 'Today’s Daily' })).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`#/daily/world/${today}$`));
     await page.goto('/#/daily/world/not-a-date');
-    await expect(page.getByRole('heading', { level: 1, name: /^Daily/ })).toBeAttached();
+    await expect(page.getByRole('dialog', { name: 'Today’s Daily' })).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`#/daily/world/${today}$`));
   });
 });
@@ -1139,18 +1139,8 @@ test.describe('gate 1 fixes', () => {
     await expect(page.locator('.streak-chip')).toContainText('1');
   });
 
-  test('N14 (round 6): an unstarted Daily screen left open over midnight rolls over to the new Daily', async ({ page }, info) => {
-    test.skip(info.project.name !== 'desktop', 'clock test, one profile');
-    await page.clock.install({ time: new Date('2026-12-02T23:59:00Z') });
-    await page.goto('/#/daily/world/2026-12-02');
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('#2');
-    await page.clock.fastForward('03:00');
-    await expect(page).toHaveURL(/#\/daily\/world\/2026-12-03$/);
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('#3');
-    // P2-a / P2-c (round 7): focus lands on the new heading, and Back doesn't return to yesterday's intro.
-    await expect(page.locator('.quiz-card h2').first()).toBeFocused();
-    expect(await page.evaluate(() => history.length)).toBe(2);
-  });
+  // N14's rollover of an unstarted Daily screen went with that screen (WM, 10 Dec 2026): Home's tile moves
+  // to the new Daily by itself (Gate 1, round 5).
 
   test('F7 (round 2): Learn China place pages fit a phone (long source links wrap)', async ({ page }, info) => {
     test.skip(!isPhone(info), 'phone layout');
@@ -1859,5 +1849,106 @@ test.describe('area and population questions', () => {
     await expect(input).toBeInViewport();
     await page.screenshot({ path: `docs/screenshots/${info.project.name}-${kind.toLowerCase()}-question.png` });
     await answerByKeyboard(page);
+  });
+});
+
+// The Daily's full-screen intro is gone (WM, 10 Dec 2026, option D): a link opens Home with a small
+// dialog, a refresh mid-Daily goes back to the question, World / 中国 never shows an intro, and the tile
+// says "Resume · Q2 of 5" (and "New" on a first visit only).
+test.describe('daily links', () => {
+  const todayIso = () => new Date().toISOString().slice(0, 10);
+  const dialog = (page: Page) => page.getByRole('dialog', { name: /Daily/ });
+
+  test('a link opens Home with a dialog: Not now (or Escape) closes it, Play now starts, and it comes back next time', async ({ page }, info) => {
+    await page.goto(`/#/daily/world/${todayIso()}`);
+    await expect(dialog(page)).toBeVisible();
+    await expect(dialog(page).getByRole('heading')).toHaveText('Today’s Daily');
+    await expect(dialog(page)).toContainText('Five questions, the same for everyone today. You get one go.');
+    // Home is behind it: the tiles a new player can see.
+    await expect(page.locator('.daily-card')).toBeAttached();
+    await expectNoAxeViolations(page, 'daily link dialog');
+    await page.screenshot({ path: `docs/screenshots/${info.project.name}-daily-link-dialog.png` });
+    await dialog(page).getByRole('button', { name: 'Not now' }).click();
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(page).toHaveURL(/#\/$/);
+    // Not stopped from coming back: the same link shows it again.
+    await page.goto(`/#/daily/world/${todayIso()}`);
+    await expect(dialog(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog(page)).toHaveCount(0);
+    await page.goto(`/#/daily/world/${todayIso()}`);
+    await dialog(page).getByRole('button', { name: 'Play now' }).click();
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+  });
+
+  test('partway through: the tile says Resume, a refresh goes back to the question, a link in a new tab asks', async ({ page, context }) => {
+    test.setTimeout(120_000);
+    await page.goto('/');
+    await page.locator('.daily-card').click();
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await answerByKeyboard(page);
+    await next(page);
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    // A refresh in this tab: straight back to question 2, no dialog.
+    await page.reload();
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await expect(page.locator('.progress-pill .dot.current')).toHaveCount(1);
+    await expect(dialog(page)).toHaveCount(0);
+    // Home: the tile says so plainly.
+    await page.goto('/');
+    await expect(page.locator('.daily-card .daily-resume')).toHaveText('Resume · Q2 of 5');
+    await expect(page.locator('.daily-card')).toHaveClass(/daily-in-progress/);
+    // The link opened in another tab: a reminder, with Resume and Later.
+    const other = await context.newPage();
+    await other.goto(`/#/daily/world/${todayIso()}`);
+    await expect(dialog(other)).toContainText('You’re partway through today’s Daily: question 2 of 5.');
+    await dialog(other).getByRole('button', { name: 'Resume' }).click();
+    await expect(questionHeading(other)).toHaveText(DIMENSIONS);
+  });
+
+  test('World / 中国 on a finished Daily: the other region’s Home when it isn’t played there, never an intro', async ({ page }) => {
+    const day = todayIso();
+    const results = ['outline', 'capital', 'area', 'population', 'location'].map((dimension) => ({
+      dimension, rawScore: 3000, finalScore: 3000, hintUsed: false, isCorrect: true, guessLabel: 'Guess', answerLabel: 'Answer', feedback: 'Close',
+    }));
+    await page.addInitScript(([d, r]) => {
+      if (sessionStorage.getItem('seeded')) return;
+      sessionStorage.setItem('seeded', '1');
+      localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, dailies: { [`world:${d}`]: {
+        scope: 'world', day: d, number: 9, dimensions: ['outline', 'capital', 'area', 'population', 'location'], unitIds: ['CHE', 'THA', 'SVK', 'SRB', 'MAR'],
+        scores: [3000, 3000, 3000, 3000, 3000], max: 25000, completedAt: new Date().toISOString(), results: r } } }));
+    }, [day, results] as const);
+    await page.goto(`/#/daily/world/${day}`);
+    await expect(page.locator('main.round-summary')).toBeVisible(); // the summary
+    await page.getByRole('group', { name: 'World or China' }).getByRole('button', { name: /China|中国/ }).click();
+    await expect(page).toHaveURL(/#\/china$/);
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(page.locator('.daily-card')).toBeVisible();
+    // And back from China's Home: World's Home, its tile showing the score.
+    await page.getByRole('group', { name: 'World or China' }).getByRole('button', { name: /World/ }).click();
+    await expect(page).toHaveURL(/#\/$/);
+    await expect(page.locator('.daily-card.daily-done')).toContainText('15,000');
+  });
+
+  test('a past Daily’s link: Play this past Daily, or Go to today’s (Home)', async ({ page }) => {
+    await page.goto('/#/daily/world/2026-12-02');
+    await expect(dialog(page).getByRole('heading')).toHaveText(/^Daily #2 · 2 Dec$/);
+    await expect(dialog(page)).toContainText('It doesn’t count for your streak.');
+    await dialog(page).getByRole('button', { name: 'Go to today’s' }).click();
+    await expect(page).toHaveURL(/#\/$/);
+    await page.goto('/#/daily/world/2026-12-02');
+    await dialog(page).getByRole('button', { name: 'Play this past Daily' }).click();
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+  });
+
+  test('"New" on the Daily tile: a first visit only', async ({ page, context }) => {
+    await page.goto('/');
+    await expect(page.locator('.daily-card .daily-new')).toContainText('New');
+    await page.reload(); // the same visit
+    await expect(page.locator('.daily-card .daily-new')).toContainText('New');
+    const later = await context.newPage(); // another visit: the device has been here
+    await later.goto('/');
+    await expect(later.locator('.daily-card')).toBeVisible();
+    await expect(later.locator('.daily-card .daily-new')).toHaveCount(0);
   });
 });

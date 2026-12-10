@@ -35,7 +35,7 @@ import { PickerOption } from './ui/NamePicker';
 import { play, playScore } from './ui/sound';
 import { initialRoundState, roundReducer } from './app/roundReducer';
 import { ClassicIntro } from './app/ClassicIntro';
-import { DailyIntro } from './app/DailyIntro';
+import { dailyInScope, markDailyPlaying } from './app/dailyLink';
 import { PinpointIntro } from './app/PinpointIntro';
 import { ReviewIntro } from './app/ReviewIntro';
 import { QuestionRefs, QuestionView } from './app/QuestionView';
@@ -45,7 +45,7 @@ import { RoundHeader } from './app/RoundHeader';
 import { LoadingScreen } from './app/LoadingScreen';
 import { scoreRound } from './app/scoreRound';
 import { useRegistries } from './app/useRegistries';
-import { useDailyClock, useDailyRollover } from './app/useDaily';
+import { useDailyClock } from './app/useDaily';
 import type { SurfaceProps } from './surfaces/types';
 import type { DailyAnswer } from './api/contract';
 import { rawAnswer, startDaily } from './beta/daily';
@@ -197,7 +197,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     }
     onNavigate(
       isDaily
-        ? { name: 'daily', scope: next, day: dailyDay }
+        ? dailyInScope(next, dailyDay)
         : isPinpoint
           ? { name: 'pinpoint', scope: next, tier: pinTier, region: 'all' }
           : isReview
@@ -589,6 +589,8 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   // Beta: the Daily's clock on the server starts when question 1 appears (joined testers only, once).
   useEffect(() => {
     if (isDaily && phase === 'quiz' && !isRetryRound && questionIndex === 0) startDaily(selectedScope, dailyDay);
+    // This tab is playing it: a refresh goes straight back to the question, not to Home's dialog.
+    if (isDaily && phase === 'quiz' && !isRetryRound) markDailyPlaying(selectedScope, dailyDay);
   }, [isDaily, phase, isRetryRound, questionIndex, selectedScope, dailyDay]);
 
   useEffect(() => {
@@ -705,13 +707,6 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     });
   }, [isDaily, dailyRecord, activeRegistry, phase, selectedScope]);
 
-  // A Daily intro opened as today's and not started moves to the new Daily at 00:00 UTC (Gate 1, N14).
-  const rolloverNote = useDailyRollover(
-    isDaily,
-    phase === 'intro' && !savedHere && !dailyRecord && dailyDay === mountedDay,
-    dailyDay,
-    selectedScope,
-  );
 
   // Play / Resume pressed on Home: begin as soon as the data is ready, so Home → first guess is two taps.
   const autoStarted = useRef(false);
@@ -852,18 +847,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       ) : null}
       <section className="layout-grid">
         <article className={phase === 'intro' && isPinpoint ? 'card quiz-card intro-cards' : 'card quiz-card'} ref={quizCardRef}>
-          {phase === 'intro' && isDaily ? (
-            <DailyIntro
-              scope={selectedScope}
-              day={dailyDay}
-              record={dailyRecord}
-              rolloverNote={rolloverNote}
-              saved={savedHere}
-              onResume={resumeSavedRound}
-              onStart={startRound}
-              onNavigate={onNavigate}
-            />
-          ) : null}
+          {/* The Daily has no intro screen (WM, 10 Dec 2026): links open Home with a dialog (dailyLink.ts). */}
 
           {phase === 'intro' && isPinpoint && activeRegistry ? (
             <PinpointIntro
