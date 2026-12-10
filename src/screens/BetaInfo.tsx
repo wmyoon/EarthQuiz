@@ -74,7 +74,7 @@ export const BetaInfo = () => {
         <h2 id="beta-visits">Visitor statistics</h2>
         <p>
           Cloudflare counts visits and measures how fast EarthQuiz loads, without cookies. For every visitor, it sees the site they came from, their
-          browser and type of device, and their country. EarthQuiz also counts how many people open this page each day before joining, with nothing about who they are.
+          browser and type of device, and their country. Each day, EarthQuiz also counts how many people who haven’t joined see the welcome window, choose Not now or open this page, with nothing about who they are.
         </p>
       </section>
 

@@ -7,7 +7,6 @@ import {
   HELP_PAGES,
   LEAGUE_MAX_MEMBERS,
   LEAGUES_PER_PLAYER,
-  POLICY_COUNT_MAX,
   QUESTION_MAX_SECONDS,
   RETENTION_DAYS,
   type DailyAnswer,
@@ -17,6 +16,8 @@ import {
   type Me,
   type NameKind,
   type Scope,
+  VISIT_COUNT_MAX,
+  type VisitCount,
 } from '../src/api/contract';
 import type { QuizDimension } from '../src/types';
 import { dailyQuestions, scoreDaily, type AnswerKeys } from './answerKeys';
@@ -106,7 +107,7 @@ const touch = (ctx: Ctx, playerId: string) =>
   ctx.db.prepare('UPDATE players SET last_seen_day = ?1 WHERE id = ?2 AND last_seen_day <> ?1').bind(utcDay(ctx.now), playerId);
 
 /** One more in today's total of `what` (daily_counts): a plain number, with nothing about anyone. */
-const countToday = (ctx: Ctx, what: 'joined' | 'left' | 'policy', max = 1_000_000) =>
+const countToday = (ctx: Ctx, what: 'joined' | 'left' | VisitCount, max = 1_000_000) =>
   ctx.db
     .prepare('INSERT INTO daily_counts (day, what, count) VALUES (?1, ?2, 1) ON CONFLICT (day, what) DO UPDATE SET count = count + 1 WHERE count < ?3')
     .bind(utcDay(ctx.now), what, max);
@@ -213,13 +214,21 @@ const leave = async (ctx: Ctx): Promise<Response> => {
 };
 
 /**
- * The data policy was opened by someone not in the beta (WM, 10 Dec 2026): one more in the day's total.
- * No key, and deliberately no rate limit by address, as that would keep a scrambled address for a
- * reader who hasn't joined; the day's total just stops at POLICY_COUNT_MAX.
+ * Someone not in the beta opened the data policy, saw the join window, or chose Not now (WM, 10 Dec 2026):
+ * one more in the day's total. No key, and deliberately no rate limit by address, as that would keep a
+ * scrambled address for someone who hasn't joined; the day's total just stops at VISIT_COUNT_MAX.
  */
-const countPolicy = async (ctx: Ctx): Promise<Response> => {
-  const { meta } = await countToday(ctx, 'policy', POLICY_COUNT_MAX).run();
-  return json({ counted: meta.changes > 0 });
+const countVisit = async (ctx: Ctx, what: string): Promise<Response> => {
+  if (!Object.hasOwn(VISIT_COUNT_MAX, what)) fail('not_found', 'No such API route.');
+  const kind = what as VisitCount;
+  try {
+    const { meta } = await countToday(ctx, kind, VISIT_COUNT_MAX[kind]).run();
+    return json({ counted: meta.changes > 0 });
+  } catch (error) {
+    // Nobody is shown an error over a count (a preview can be ahead of its database).
+    console.error('Not counted:', error);
+    return json({ counted: false });
+  }
 };
 
 // ---- Records of play -----------------------------------------------------------------------------
@@ -670,7 +679,7 @@ const ROUTES: Route[] = [
   { method: 'PATCH', pattern: ['player'], run: rename },
   { method: 'DELETE', pattern: ['player'], run: leave },
   { method: 'POST', pattern: ['events'], run: events },
-  { method: 'POST', pattern: ['count', 'policy'], run: countPolicy },
+  { method: 'POST', pattern: ['count', ':'], run: (ctx, [what]) => countVisit(ctx, what) },
   { method: 'POST', pattern: ['daily', ':', ':', 'start'], run: (ctx, [scope, day]) => start(ctx, scopeOf(scope), dayOf(day)) },
   { method: 'POST', pattern: ['daily', ':', ':'], run: (ctx, [scope, day]) => post(ctx, scopeOf(scope), dayOf(day)) },
   { method: 'GET', pattern: ['board', 'daily', ':', ':'], run: (ctx, [scope, day]) => dailyBoardRoute(ctx, scopeOf(scope), dayOf(day)) },

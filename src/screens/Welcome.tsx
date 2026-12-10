@@ -11,6 +11,7 @@ import {
 } from "../beta/membership";
 import { policyLink } from "../beta/policy";
 import { changesSince } from "../beta/state";
+import { joinWindowDeclined, joinWindowShown } from "../beta/visits";
 import { BetaState } from "../store/progress";
 import { LeaveBeta } from "../ui/LeaveBeta";
 import { NameFields, useNamePick } from "../ui/NameChoice";
@@ -88,6 +89,10 @@ export const Welcome = ({
   useEffect(() => {
     windowRef.current?.focus({ preventScroll: true });
   }, [naming]);
+
+  useEffect(() => {
+    if (!changed) joinWindowShown();
+  }, [changed]);
 
   const join = async (event?: FormEvent): Promise<void> => {
     event?.preventDefault();
@@ -199,7 +204,10 @@ export const Welcome = ({
                 type="button"
                 className="button secondary"
                 disabled={busy}
-                onClick={onNotNow}
+                onClick={() => {
+                  joinWindowDeclined();
+                  onNotNow();
+                }}
               >
                 Not now
               </button>

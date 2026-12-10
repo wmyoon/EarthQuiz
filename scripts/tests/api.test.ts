@@ -5,7 +5,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { BETA_TERMS_VERSION, HELP_PAGES, POLICY_COUNT_MAX, RETENTION_DAYS, type DailyAnswer, type Scope } from '../../src/api/contract.ts';
+import { BETA_TERMS_VERSION, HELP_PAGES, RETENTION_DAYS, VISIT_COUNT_MAX, type DailyAnswer, type Scope } from '../../src/api/contract.ts';
 import { isMadeUpName, madeUpName } from '../../src/api/names.ts';
 import type { AnswerKeys } from '../../server/answerKeys.ts';
 import { scoreDaily } from '../../server/answerKeys.ts';
@@ -316,15 +316,41 @@ export const apiTests = [
 
       const counters = h.count('SELECT COUNT(*) AS n FROM rate_counters');
       equal((await h.call('POST', 'count/policy')).body, { counted: true }, 'counted, with no key');
-      for (let i = 1; i < POLICY_COUNT_MAX; i += 1) await h.call('POST', 'count/policy', { ip: '203.0.113.9' });
+      for (let i = 1; i < VISIT_COUNT_MAX.policy; i += 1) await h.call('POST', 'count/policy', { ip: '203.0.113.9' });
       equal((await h.call('POST', 'count/policy')).body, { counted: false }, 'the day is full');
-      equal(total('policy'), POLICY_COUNT_MAX, 'capped');
+      equal(total('policy'), VISIT_COUNT_MAX.policy, 'capped');
       equal(h.count('SELECT COUNT(*) AS n FROM rate_counters'), counters, 'no address kept, not even scrambled');
       const rows = h.db.sqlite.prepare('SELECT * FROM daily_counts').all();
       equal(Object.keys(rows[0]).sort(), ['count', 'day', 'what'], 'a day, what, and a number');
       h.now += 86_400_000;
       equal((await h.call('POST', 'count/policy')).body, { counted: true }, 'a new day');
       equal((await h.call('GET', 'count/policy')).status, 405, 'POST only');
+      for (const what of ['shown', 'shown', 'notnow']) equal((await h.call('POST', `count/${what}`)).body, { counted: true }, what);
+      const all = Object.fromEntries(h.db.sqlite.prepare('SELECT what, SUM(count) AS n FROM daily_counts GROUP BY what').all().map((r) => [r.what, r.n]));
+      equal([all.shown, all.notnow], [2, 1], 'the join window, and Not now');
+      for (const what of ['joined', 'left', 'constructor', 'other']) equal((await h.call('POST', `count/${what}`)).status, 404, `${what} can't be counted from outside`);
+      equal(Number(all.joined), 2, 'joined is unchanged');
+      const error = console.error;
+      console.error = () => undefined;
+      try {
+        h.db.exec('DROP TABLE daily_counts;');
+        equal(await h.call('POST', 'count/shown').then((r) => [r.status, r.body]), [200, { counted: false }], 'a count that fails is never an error');
+      } finally {
+        console.error = error;
+      }
+    },
+  },
+  {
+    name: 'Beta API: the new daily totals keep every total counted before them',
+    run: () => {
+      const db = new NodeD1();
+      const sql = (file: string): string => fs.readFileSync(new URL(`../../migrations/${file}`, import.meta.url), 'utf8');
+      db.exec(sql('0001_init.sql'));
+      db.exec(sql('0002_counting.sql'));
+      db.exec("INSERT INTO daily_counts VALUES ('2026-12-10', 'joined', 5), ('2026-12-10', 'policy', 2), ('2026-12-11', 'left', 1)");
+      const before = db.sqlite.prepare('SELECT * FROM daily_counts').all();
+      db.exec(sql('0003_visits.sql'));
+      equal(db.sqlite.prepare('SELECT * FROM daily_counts').all(), before, 'the same rows');
     },
   },
   {
