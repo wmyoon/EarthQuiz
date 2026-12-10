@@ -1,16 +1,13 @@
-// "What the beta collects" (docs/LEADERBOARD-PLAN.md, "Detail page"): who runs the beta, what it
-// records and what it doesn't, why, where and for how long, leaving, adults only, and the text's version.
-// Reached from the welcome screen and from Results.
+// The data policy (WM, 10 Dec 2026; first written as "What the beta collects", docs/LEADERBOARD-PLAN.md): what
+// is recorded and what isn't, what others see, device storage, how long it's kept, and leaving.
+// Must match the server: migrations/0001_init.sql, server/rateLimit.ts and scripts/retention.sql.
+// Reached from the welcome and from Awards.
 import { useEffect, useRef } from 'react';
-import { BETA_TERMS_VERSION } from '../api/contract';
 import { Route } from '../app/router';
 import { betaStatus, TERMS_DATE, useBeta } from '../beta/state';
 import '../ui/beta.css';
 
 type Props = { onNavigate: (route: Route) => void };
-
-/** Who runs the beta: a name only, no email address (a published address would be scraped). */
-export const BETA_RUN_BY = 'WM';
 
 export const BetaInfo = ({ onNavigate }: Props) => {
   const beta = useBeta();
@@ -23,68 +20,68 @@ export const BetaInfo = ({ onNavigate }: Props) => {
   return (
     <main className="app-shell beta-info">
       <h1 className="beta-title" tabIndex={-1} ref={headingRef}>
-        What the beta collects
+        Data policy
       </h1>
+      <p>EarthQuiz records how you play so I can fix problems and make the games better. There are no ads, and your data is never sold.</p>
 
-      <section aria-labelledby="beta-who">
-        <h2 id="beta-who">Who runs the beta</h2>
+      <section aria-labelledby="beta-what">
+        <h2 id="beta-what">What’s collected</h2>
+        <ul>
+          <li>
+            <strong>Your games:</strong> what you played, your score, how long it took and when
+          </li>
+          <li>
+            <strong>Your Daily:</strong> when you start, plus your answers and score if you post them
+          </li>
+          <li>
+            <strong>Your player details:</strong> your name, your leagues, when you joined and last played, and any names you report
+          </li>
+          <li>
+            <strong>Technical details:</strong> phone, tablet or computer, the app version, and any errors
+          </li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="beta-seen">
+        <h2 id="beta-seen">What others can see</h2>
         <p>
-          {BETA_RUN_BY}, who makes EarthQuiz. To ask about your data, contact me the way you received your invite.
+          Your player name and posted Daily scores appear on leaderboards and in your leagues. Pick a made-up name if you’d rather not use your own.
         </p>
       </section>
 
-      <section aria-labelledby="beta-what">
-        <h2 id="beta-what">What’s recorded</h2>
-        <ul>
-          <li>Each round you finish: the game, World or 中国, your score, the number of questions and how long it took.</li>
-          <li>Your Daily answers and score, when you post them.</li>
-          <li>Your player name (made-up or your own) and the leagues you join.</li>
-          <li>Errors the app runs into: the message and the screen, no personal data.</li>
-          <li>Your type of device (phone, tablet or computer, from the screen size) and the app version.</li>
-          <li>Which version of this text you accepted, and when.</li>
-        </ul>
-        <h2 id="beta-not">What isn’t</h2>
-        <ul aria-labelledby="beta-not">
-          <li>Your email address.</li>
-          <li>Your location, contacts, photos, or anything from other apps or sites.</li>
-          <li>Your IP address (rate limits use a scrambled copy kept in memory only, never stored).</li>
-          <li>Advertising ids or fingerprints. Nothing goes to third parties or advertisers.</li>
-          <li>Your progress on this device: it is never uploaded.</li>
-        </ul>
+      <section aria-labelledby="beta-not">
+        <h2 id="beta-not">What’s not collected</h2>
+        <p>
+          Your email, location, contacts or photos. Your passport, level and awards stay on your device. To prevent abuse, a scrambled version of your
+          IP address is kept for up to 3 days.
+        </p>
       </section>
 
-      <section aria-labelledby="beta-why">
-        <h2 id="beta-why">Why</h2>
+      <section aria-labelledby="beta-cookies">
+        <h2 id="beta-cookies">Cookies and storage</h2>
         <p>
-          To find bugs and see which games work, so they can be made better. The legal basis is that the records are part of the beta you chose to join,
-          and the legitimate interest of improving the app with people who chose to test it.
+          EarthQuiz doesn’t use cookies. All your progress is stored on your device, along with a key that connects you to your scores. Clearing your
+          browser’s data for this site erases both, so your progress is lost and you can’t get back to your scores.
         </p>
       </section>
 
       <section aria-labelledby="beta-where">
-        <h2 id="beta-where">Where, and for how long</h2>
+        <h2 id="beta-where">Where it’s kept, and for how long</h2>
         <p>
-          On EarthQuiz’s own Cloudflare account, in a database in Western Europe. No other company receives it. Everything, error reports included, is
-          kept for 12 months from when it was recorded, then deleted automatically.
+          With Cloudflare, which hosts EarthQuiz, in Western Europe. Game records are deleted after 12 months. Your name and leagues are deleted after
+          12 months without playing.
         </p>
       </section>
 
       <section aria-labelledby="beta-leave">
-        <h2 id="beta-leave">Leaving, and deleting it all</h2>
+        <h2 id="beta-leave">Leaving</h2>
         <p>
-          Awards → Leave the beta deletes everything at once: your scores, name, leagues and records of play on the server, and all your progress on this
-          device, except a note that you left. Anything else can be asked the way you received your invite.
+          Go to Awards → This beta test → leave the beta test. This deletes your data from the server and your progress on this device. A league you
+          started carries on for its other members.
         </p>
       </section>
 
-      <section aria-labelledby="beta-adults">
-        <h2 id="beta-adults">Adults only</h2>
-        <p>The beta is for people aged 18 or over.</p>
-      </section>
-
-      <p className="meta beta-version">
-        Version {BETA_TERMS_VERSION} of this text, {TERMS_DATE}.
-      </p>
+      <p className="meta beta-version">Last updated {TERMS_DATE}.</p>
       <p>
         <a
           href={status === 'unasked' ? '#/' : '#/results/world'}

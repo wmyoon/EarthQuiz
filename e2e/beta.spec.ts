@@ -168,7 +168,7 @@ const fakeGoogle = async (page: Page): Promise<string[]> => {
   return visits;
 };
 
-const prompt = (page: Page) => page.getByRole('dialog', { name: 'Welcome to the EarthQuiz beta' });
+const prompt = (page: Page) => page.getByRole('dialog', { name: 'Welcome to EarthQuiz! beta' });
 const nameStep = (page: Page) => page.getByRole('dialog', { name: 'Choose your player name' });
 
 /** Join the beta from the prompt: the name step comes next, then the join (with the suggested name). */
@@ -263,22 +263,26 @@ const playRound = async (page: Page, questions = 5): Promise<void> => {
 // ---- Tests --------------------------------------------------------------------------------------
 
 test.describe('beta', () => {
-  test('first launch on Home: Home loads behind a see-through prompt (version 3) that fits 375×548, passes axe, and links to the detail page', async ({ page }) => {
+  test('first launch on Home: Home loads behind a see-through welcome that fits 375×548, passes axe, and links to the detail page', async ({ page }) => {
     const api = await mockApi(page);
     await page.goto('/');
     const dialog = prompt(page);
     await expect(dialog).toBeVisible();
     await expect(dialog).toBeFocused();
-    await expect(dialog.getByRole('heading', { level: 2, name: 'Welcome to the EarthQuiz beta' })).toBeVisible();
-    // Version 3 (short), word for word, with the adults line.
-    await expect(dialog.locator('.welcome-text')).toHaveText(
-      [
-        'Welcome to the EarthQuiz beta',
-        'As a tester, the app records how you play (rounds, scores, your player name, errors and type of device) to help me improve it. Never your email, location or IP address.',
-        'It’s kept for 12 months. Leave any time in Awards and it’s all deleted, here and on the server.',
-        'For adults (18+).',
-      ].join(''),
+    await expect(dialog.getByRole('heading', { level: 2, name: 'Welcome to EarthQuiz! beta' })).toBeVisible();
+    // The welcome (WM, 10 Dec 2026), word for word, with the agreement in one line under the buttons.
+    await expect(dialog.getByRole('heading', { level: 2 })).toHaveText('Welcome to EarthQuiz! beta');
+    await expect(dialog.getByRole('listitem')).toHaveText([
+      '🌍Play: quick geography games, from pinning places on a map to naming them by shape',
+      '📅The Daily: five new questions every day, the same for everyone',
+      '🏆Compete: climb the leaderboards or start a league with friends',
+      '📖Explore: read up on places and fill your passport with stamps',
+    ]);
+    await expect(dialog.locator('.welcome-text > p')).toHaveText('You’re one of the first to play, so tell me what you think!');
+    await expect(dialog.locator('.welcome-terms')).toHaveText(
+      'For adults (18+). By joining the beta test, you agree to the app collecting data on how you play. Data policy',
     );
+    await expect(dialog.locator('.welcome-text')).not.toContainText('As a tester');
     await expect(dialog.getByRole('button', { name: 'Not now' })).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Join the beta' })).toBeVisible();
     // Home is drawn behind it, visible but inert: nothing behind can be reached until it's answered.
@@ -310,21 +314,19 @@ test.describe('beta', () => {
     await shoot(page, 'welcome');
 
     // The detail page, then back to the prompt.
-    await dialog.getByRole('link', { name: 'What the beta collects' }).click();
+    await dialog.getByRole('link', { name: 'Data policy' }).click();
     await expect(page).toHaveURL(/#\/beta$/);
     const detail = page.locator('main.beta-info');
-    await expect(page.getByRole('heading', { level: 1, name: 'What the beta collects' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Data policy' })).toBeVisible();
     for (const text of [
-      'contact me the way you received your invite',
+      'when you start, plus your answers and score if you post them',
+      'Your player name and posted Daily scores appear on leaderboards and in your leagues.',
+      'a scrambled version of your IP address is kept for up to 3 days',
+      'EarthQuiz doesn’t use cookies. All your progress is stored on your device, along with a key that connects you to your scores. Clearing your browser’s data for this site erases both, so your progress is lost and you can’t get back to your scores.',
       'Western Europe',
-      '12 months',
-      'error reports included',
-      'Your email address.',
-      'Your IP address',
-      'The legal basis is',
-      'on the server, and all your progress on this device',
-      'aged 18 or over',
-      'Version 1 of this text, 8 December 2026.',
+      'Game records are deleted after 12 months',
+      'leave the beta test',
+      'Last updated 10 December 2026.',
     ]) {
       await expect(detail).toContainText(text);
     }
@@ -409,7 +411,8 @@ test.describe('beta', () => {
       await page.reload();
       await shown();
       await page.waitForLoadState('load');
-      await page.goto('/');
+      // WebKit can still be finishing the reload here, which interrupts the next navigation: try it again.
+      await page.goto('/').catch(() => page.goto('/'));
       await expect(page.locator('nav.mode-tiles')).toBeVisible();
       await expect(page.getByRole('dialog')).toHaveCount(0);
       expect(api.count('POST', '/api/beta/join')).toBe(1);
@@ -439,7 +442,7 @@ test.describe('beta', () => {
       await expect(nameStep(page)).toHaveCount(0);
       const card = page.locator('.beta-card');
       await expect(card.getByRole('button', { name: 'leave the beta test', exact: true })).toBeVisible();
-      await expect(card.getByRole('link', { name: 'What the beta test collects' })).toBeVisible();
+      await expect(card.getByRole('link', { name: 'Data policy' })).toBeVisible();
     });
   }
 
