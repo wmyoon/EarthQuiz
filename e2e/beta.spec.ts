@@ -326,9 +326,6 @@ test.describe('beta', () => {
       'Western Europe',
       'Game records are deleted after 12 months',
       'leave the beta test',
-      'for adults (18+)',
-      'The legal basis is',
-      'contact me the way you received your invite',
       'Last updated 10 December 2026.',
     ]) {
       await expect(detail).toContainText(text);

@@ -1,5 +1,5 @@
 // The data policy (WM, 10 Dec 2026; first written as "What the beta collects", docs/LEADERBOARD-PLAN.md): what
-// is recorded and what isn't, what others see, device storage, how long it's kept, leaving, and who runs it.
+// is recorded and what isn't, what others see, device storage, how long it's kept, and leaving.
 // Must match the server: migrations/0001_init.sql, server/rateLimit.ts and scripts/retention.sql.
 // Reached from the welcome and from Awards.
 import { useEffect, useRef } from 'react';
@@ -8,9 +8,6 @@ import { betaStatus, TERMS_DATE, useBeta } from '../beta/state';
 import '../ui/beta.css';
 
 type Props = { onNavigate: (route: Route) => void };
-
-/** Who runs the beta: a name only, no email address (a published address would be scraped). */
-export const BETA_RUN_BY = 'WM';
 
 export const BetaInfo = ({ onNavigate }: Props) => {
   const beta = useBeta();
@@ -81,15 +78,6 @@ export const BetaInfo = ({ onNavigate }: Props) => {
         <p>
           Go to Awards → This beta test → leave the beta test. This deletes your data from the server and your progress on this device. A league you
           started carries on for its other members.
-        </p>
-      </section>
-
-      <section aria-labelledby="beta-about">
-        <h2 id="beta-about">About the beta</h2>
-        <p>
-          Run by {BETA_RUN_BY}, for adults (18+). The legal basis is that recording is part of the beta you joined, and the legitimate interest of
-          improving the app. To see, correct or delete your data, contact me the way you received your invite. You can also complain to your data
-          protection authority.
         </p>
       </section>
 
