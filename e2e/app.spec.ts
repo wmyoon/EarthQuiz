@@ -1876,6 +1876,7 @@ test.describe('daily links', () => {
     await expect(dialog(page)).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(dialog(page)).toHaveCount(0);
+    await expect(page).toHaveURL(/#\/$/); // closed and left, or the next goto is to the page it is already on
     await page.goto(`/#/daily/world/${todayIso()}`);
     await dialog(page).getByRole('button', { name: 'Play now' }).click();
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
