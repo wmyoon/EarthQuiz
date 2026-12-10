@@ -8,8 +8,16 @@ import { recordPolicyReadBefore } from './policy';
 /** Shown when joining finds the beta closed (the server answers 503). */
 export const BETA_CLOSED_NOTE = 'The beta isn’t open yet — you can play as normal and join later from Awards.';
 
-/** The server says the beta isn't open. Not being able to reach it is something else: that can be tried again. */
-export const betaClosed = (error: unknown): boolean => isApiError(error) && error.status === 503;
+/**
+ * The server itself says the beta isn't open: a 503 with our own error in it. Not being able to reach it, or a
+ * 503 page from Cloudflare (a brief failure), is something else: that can be tried again.
+ */
+export const betaClosed = (error: unknown): boolean =>
+  isApiError(error) && error.status === 503 && typeof (error.body as { error?: unknown } | null)?.error === 'string';
+
+/** A failure that may well be over in a moment: no connection (a phone just woken), or a 503 from Cloudflare. */
+const passing = (error: unknown): boolean => isApiError(error) && (error.code === 'offline' || error.status === 503) && !betaClosed(error);
+const RETRY_AFTER_MS = 1000;
 
 /** Kept while joining is retried: if an answer was lost, the same key finds the account just made, not a second one. */
 let joinKey: string | null = null;
@@ -17,7 +25,12 @@ let joinKey: string | null = null;
 /** Join the beta with the name the tester chose. Throws an ApiError when the server says no (e.g. the name). */
 export const joinBeta = async (choice: { name: string; kind: NameKind }): Promise<void> => {
   const key = (joinKey ??= makeDeviceKey());
-  const me = await api.join(key, { name: choice.name, nameKind: choice.kind, termsVersion: BETA_TERMS_VERSION });
+  const ask = () => api.join(key, { name: choice.name, nameKind: choice.kind, termsVersion: BETA_TERMS_VERSION });
+  const me = await ask().catch(async (error: unknown) => {
+    if (!passing(error)) throw error;
+    await new Promise((resolve) => setTimeout(resolve, RETRY_AFTER_MS));
+    return ask();
+  });
   saveBeta({
     key,
     playerId: me.playerId,

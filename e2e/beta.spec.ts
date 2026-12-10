@@ -60,7 +60,7 @@ type Mock = {
 
 type MockOptions = {
   /** Read on each request, so a test can change it between loads. */
-  join?: 'ok' | 503 | 'offline';
+  join?: 'ok' | 503 | 'offline' | 'cloudflare-503';
   leave?: 'ok' | 'offline';
   post?: Record<string, unknown>;
 };
@@ -94,6 +94,7 @@ const mockApi = async (page: Page, options: MockOptions = {}): Promise<Mock> => 
     calls.push({ method, path, auth: request.headers().authorization ?? null, body });
     if (method === 'POST' && path === '/api/beta/join') {
       if (options.join === 'offline') return route.abort('failed');
+      if (options.join === 'cloudflare-503') return route.fulfill({ status: 503, contentType: 'text/html', body: '<!doctype html><title>Error 1102</title>' });
       if (options.join === 503) return json(route, 503, { error: 'server_error', message: 'The beta is closed.' });
       const join = body as { name: string; nameKind: string; termsVersion: number };
       if (join.name.toLowerCase().includes('rude')) return json(route, 422, { error: 'name_rejected', message: 'That name can’t be used. Try another.' });
@@ -1036,26 +1037,42 @@ test.describe('beta', () => {
     expect(api.calls).toHaveLength(1);
   });
 
-  test('joining without a connection: says so, stays on the name step, and works when tried again with the same key', async ({ page }) => {
+  for (const [label, failure, message] of [
+    ['without a connection', 'offline', 'Couldn’t reach EarthQuiz. Check your connection and try again.'],
+    ['while Cloudflare is failing', 'cloudflare-503', 'Something went wrong on EarthQuiz’s side. Try again later.'],
+  ] as const) {
+    test(`joining ${label}: tried twice, says so, stays on the name step, and works later with the same key`, async ({ page }) => {
+      const options: Parameters<typeof mockApi>[1] = { join: failure };
+      const api = await mockApi(page, options);
+      await page.goto('/');
+      await joinFromPrompt(page);
+      const step = nameStep(page);
+      await expect(step.getByRole('alert')).toHaveText(message);
+      await expect(page.getByText('The beta isn’t open yet')).toHaveCount(0);
+      expect(await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3') ?? '{}').beta ?? null)).toBeNull();
+      expect(api.count('POST', '/api/beta/join')).toBe(2);
+      options.join = 'ok';
+      await step.getByRole('button', { name: 'Confirm' }).click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta?.playerId)).toBe('42');
+      const joins = api.calls.filter((call) => call.path === '/api/beta/join');
+      expect(joins).toHaveLength(3);
+      expect(new Set(joins.map((call) => call.auth)).size).toBe(1);
+    });
+  }
+
+  test('joining after a moment’s lost connection: the second try works, and nothing is said', async ({ page }) => {
     const options: Parameters<typeof mockApi>[1] = { join: 'offline' };
     const api = await mockApi(page, options);
-    const keys: (string | null)[] = [];
-    page.on('request', (request) => {
-      if (new URL(request.url()).pathname === '/api/beta/join') keys.push(request.headers().authorization ?? null);
+    page.on('requestfailed', (request) => {
+      if (new URL(request.url()).pathname === '/api/beta/join') options.join = 'ok';
     });
     await page.goto('/');
     await joinFromPrompt(page);
-    const step = nameStep(page);
-    await expect(step.getByRole('alert')).toHaveText('Couldn’t reach EarthQuiz. Check your connection and try again.');
-    await expect(page.getByText('The beta isn’t open yet')).toHaveCount(0);
-    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3') ?? '{}').beta ?? null)).toBeNull();
-    options.join = 'ok';
-    await step.getByRole('button', { name: 'Confirm' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByText('The beta isn’t open yet')).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta?.playerId)).toBe('42');
     expect(api.count('POST', '/api/beta/join')).toBe(2);
-    expect(keys).toHaveLength(2);
-    expect(keys[0]).toBe(keys[1]);
   });
 
   test('an imported backup whose key the server no longer knows drops the beta', async ({ page }, info) => {
