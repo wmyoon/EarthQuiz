@@ -5,7 +5,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { BETA_TERMS_VERSION, RETENTION_DAYS, type DailyAnswer, type Scope } from '../../src/api/contract.ts';
+import { BETA_TERMS_VERSION, HELP_PAGES, POLICY_COUNT_MAX, RETENTION_DAYS, type DailyAnswer, type Scope } from '../../src/api/contract.ts';
 import { isMadeUpName, madeUpName } from '../../src/api/names.ts';
 import type { AnswerKeys } from '../../server/answerKeys.ts';
 import { scoreDaily } from '../../server/answerKeys.ts';
@@ -130,26 +130,26 @@ export const apiTests = [
     name: 'Beta API: join stores only the key hash, returns a public id; me, retries and bad requests',
     run: async () => {
       const h = harness();
-      equal((await h.call('POST', 'beta/join', { body: { name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: 1 } })).body.error, 'unauthorised', 'no key');
+      equal((await h.call('POST', 'beta/join', { body: { name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION } })).body.error, 'unauthorised', 'no key');
       equal((await h.call('POST', 'beta/join', { key: 'short', body: {} })).body.error, 'unauthorised', 'bad key');
       const key = h.newKey();
       const bad = async (body: unknown, error: string, what: string) => equal((await h.call('POST', 'beta/join', { key, body })).body.error, error, what);
       await bad({ name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: 0 }, 'terms_outdated', 'old terms');
       await bad({ name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: 99 }, 'bad_request', 'future terms');
-      await bad({ name: 'x', nameKind: 'madeup', termsVersion: 1 }, 'name_rejected', 'not a made-up name: checked as an own name');
-      await bad({ name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: 1, email: 'x' }, 'bad_request', 'unknown field');
+      await bad({ name: 'x', nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION }, 'name_rejected', 'not a made-up name: checked as an own name');
+      await bad({ name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION, email: 'x' }, 'bad_request', 'unknown field');
       equal((await h.call('POST', 'beta/join', { key, raw: '{"name":' })).body.error, 'bad_request', 'broken JSON');
       equal((await h.call('POST', 'beta/join', { key, raw: JSON.stringify({ name: 'x'.repeat(5000) }) })).body.message, 'The request is too large.', '4 KB cap');
-      const joined = await h.call('POST', 'beta/join', { key, body: { name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: 1 } });
+      const joined = await h.call('POST', 'beta/join', { key, body: { name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION } });
       equal(joined.status, 200, 'joined');
       check(/^[0-9a-f]{16}$/.test(joined.body.playerId as string), 'public id: 16 hex characters');
-      equal(joined.body, { playerId: joined.body.playerId, name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: 1 }, 'Me');
+      equal(joined.body, { playerId: joined.body.playerId, name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION }, 'Me');
       equal(joined.headers.get('Cache-Control'), 'private, no-store', 'keyed answers are never cached');
       const stored = h.db.sqlite.prepare('SELECT * FROM players').all() as Array<Record<string, unknown>>;
       equal(stored.length, 1, 'one player');
       equal(stored[0].key_hash, createHash('sha256').update(key).digest('hex'), 'SHA-256 of the key');
       check(!JSON.stringify(stored).includes(key), 'the key itself is never stored');
-      equal((await h.call('POST', 'beta/join', { key, body: { name: 'Bold Fox 11', nameKind: 'madeup', termsVersion: 1 } })).body.playerId, joined.body.playerId, 'joining again: same player');
+      equal((await h.call('POST', 'beta/join', { key, body: { name: 'Bold Fox 11', nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION } })).body.playerId, joined.body.playerId, 'joining again: same player');
       equal((await h.call('GET', 'beta/me', { key })).body.name, 'Amber Heron 27', 'me');
       equal((await h.call('GET', 'beta/me', { key: h.newKey() })).body.error, 'not_joined', 'unknown key: not joined');
       equal((await h.call('GET', 'beta/me', { key: h.newKey() })).status, 401, '401');
@@ -206,8 +206,8 @@ export const apiTests = [
       equal((await h.call('POST', 'events', { key: p.key, body: { events: [] } })).body.error, 'terms_outdated', 'outdated');
       equal((await h.call('POST', `daily/world/${DAY}/start`, { key: p.key })).status, 403, 'start blocked');
       equal((await h.call('GET', 'beta/me', { key: p.key })).body.termsVersion, 0, 'me still works');
-      equal((await h.call('POST', 'beta/accept', { key: p.key, body: { termsVersion: 2 } })).body.error, 'bad_request', 'unknown version');
-      equal((await h.call('POST', 'beta/accept', { key: p.key, body: { termsVersion: 1 } })).body.termsVersion, 1, 'accepted');
+      equal((await h.call('POST', 'beta/accept', { key: p.key, body: { termsVersion: BETA_TERMS_VERSION + 1 } })).body.error, 'bad_request', 'unknown version');
+      equal((await h.call('POST', 'beta/accept', { key: p.key, body: { termsVersion: BETA_TERMS_VERSION } })).body.termsVersion, BETA_TERMS_VERSION, 'accepted');
       equal((await h.call('POST', 'events', { key: p.key, body: { events: [] } })).body.stored, 0, 'unblocked');
 
       const renamed = await h.call('PATCH', 'player', { key: p.key, body: { name: 'Zoë', nameKind: 'own' } });
@@ -248,6 +248,108 @@ export const apiTests = [
       ];
       for (const [body, what] of rejects) equal((await h.call('POST', 'events', { key: p.key, body })).status, 400, what);
       equal(h.count('SELECT COUNT(*) AS n FROM events'), 2, 'nothing else stored');
+    },
+  },
+  {
+    name: 'Beta API: rounds started, how far they got, and finished: one row while unfinished, none once done, each round stored once',
+    run: async () => {
+      const h = harness();
+      const p = await h.join();
+      const at = (minutes: number) => new Date(h.now + minutes * 60_000).toISOString();
+      const send = (...events: unknown[]) => h.call('POST', 'events', { key: p.key, body: { events } });
+      const start = (roundId: string, minutes = -60) => ({ kind: 'start', at: at(minutes), roundId, mode: 'classic', scope: 'world', questions: 5, device: 'phone', appVersion: '1' });
+      const progress = (roundId: string, answered: number, minutes = -50) => ({ kind: 'progress', at: at(minutes), roundId, answered });
+      const finish = (roundId: string) => ({ kind: 'round', at: at(-40), roundId, mode: 'classic', scope: 'world', score: 18000, max: 25000, questions: 5, seconds: 95, device: 'phone', appVersion: '1' });
+      const open = () => h.db.sqlite.prepare('SELECT round_id, answered, questions, started_at, updated_at FROM unfinished_rounds ORDER BY round_id').all().map((r) => ({ ...r }));
+      equal((await send(start('r1'), start('r2'), progress('r1', 1), progress('r1', 3, -45), progress('r1', 2, -46))).body, { stored: 5 }, 'stored');
+      equal(open(), [
+        { round_id: 'r1', answered: 3, questions: 5, started_at: at(-60), updated_at: at(-45) },
+        { round_id: 'r2', answered: 0, questions: 5, started_at: at(-60), updated_at: at(-60) },
+      ], 'two unfinished; the count and time only go up');
+      await send(start('r1', -5));
+      equal([open()[0].started_at, open()[0].answered, open()[0].updated_at], [at(-60), 3, at(-5)], 'taken up again after a reload: its first start and count stand');
+      // Finished, and the same batch sent again (its answer was lost): one round, nothing unfinished.
+      await send(finish('r1'));
+      await send(finish('r1'));
+      await send(start('r1', -1), progress('r1', 5, -1));
+      equal(open().map((r) => r.round_id), ['r2'], 'only the other one is left');
+      equal(h.count("SELECT COUNT(*) AS n FROM events WHERE kind = 'round' AND round_id = 'r1'"), 1, 'stored once');
+      // Another tester's round with the same id is their own.
+      const other = await h.join();
+      await h.call('POST', 'events', { key: other.key, body: { events: [start('r2')] } });
+      await h.call('POST', 'events', { key: other.key, body: { events: [finish('r2')] } });
+      equal(open().map((r) => r.round_id), ['r2'], 'left alone');
+      // A whole batch is checked before any of it is stored.
+      const before = h.count('SELECT COUNT(*) AS n FROM unfinished_rounds');
+      for (const bad of [{ ...start('r9'), answers: ['Paris'] }, { ...start('r9'), roundId: 'a b' }, { ...start('r9'), questions: -1 }, { ...progress('r9', 1), score: 5 }, { ...progress('r9', 1.5) }, { ...start('r9'), scope: 'mars' }]) {
+        equal((await send(start('r8'), bad)).status, 400, JSON.stringify(bad));
+      }
+      equal(h.count('SELECT COUNT(*) AS n FROM unfinished_rounds'), before, 'nothing stored');
+    },
+  },
+  {
+    name: 'Beta API: help pages and the data policy opened by a tester',
+    run: async () => {
+      const h = harness();
+      const p = await h.join();
+      const open = (what: string, extra = {}) => ({ kind: 'open', at: new Date(h.now).toISOString(), what, screen: '#/classic/world', device: 'phone', appVersion: '1', ...extra });
+      equal((await h.call('POST', 'events', { key: p.key, body: { events: HELP_PAGES.map((what) => open(what)) } })).body, { stored: HELP_PAGES.length }, 'every page');
+      await h.call('POST', 'events', { key: p.key, body: { events: [open('policy', { screen: 'welcome', beforeJoining: true })] } });
+      equal(h.count('SELECT COUNT(*) AS n FROM opens WHERE player_id = ?', p.id), HELP_PAGES.length + 1, 'stored');
+      equal(h.count("SELECT COUNT(*) AS n FROM opens WHERE before_joining = 1 AND what = 'policy' AND screen = 'welcome'"), 1, 'read before joining');
+      for (const bad of [open('secrets'), open('classic', { text: 'x' }), open('classic', { beforeJoining: 'yes' })]) {
+        equal((await h.call('POST', 'events', { key: p.key, body: { events: [bad] } })).status, 400, JSON.stringify(bad));
+      }
+    },
+  },
+  {
+    name: 'Beta API: daily totals: joined, left, and the data policy read without joining (a number only, capped)',
+    run: async () => {
+      const h = harness();
+      const total = (what: string) => h.count('SELECT COALESCE(SUM(count), 0) AS n FROM daily_counts WHERE day = ? AND what = ?', DAY, what);
+      const p = await h.join();
+      await h.join();
+      await h.call('POST', 'beta/join', { key: p.key, body: { name: 'Bold Fox 11', nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION } });
+      equal(total('joined'), 2, 'joining again is not another account');
+      await h.call('DELETE', 'player', { key: p.key });
+      equal([total('joined'), total('left')], [2, 1], 'one left');
+
+      const counters = h.count('SELECT COUNT(*) AS n FROM rate_counters');
+      equal((await h.call('POST', 'count/policy')).body, { counted: true }, 'counted, with no key');
+      for (let i = 1; i < POLICY_COUNT_MAX; i += 1) await h.call('POST', 'count/policy', { ip: '203.0.113.9' });
+      equal((await h.call('POST', 'count/policy')).body, { counted: false }, 'the day is full');
+      equal(total('policy'), POLICY_COUNT_MAX, 'capped');
+      equal(h.count('SELECT COUNT(*) AS n FROM rate_counters'), counters, 'no address kept, not even scrambled');
+      const rows = h.db.sqlite.prepare('SELECT * FROM daily_counts').all();
+      equal(Object.keys(rows[0]).sort(), ['count', 'day', 'what'], 'a day, what, and a number');
+      h.now += 86_400_000;
+      equal((await h.call('POST', 'count/policy')).body, { counted: true }, 'a new day');
+      equal((await h.call('GET', 'count/policy')).status, 405, 'POST only');
+    },
+  },
+  {
+    name: 'Beta API: the places a posted Daily asked are kept, once; counting that fails never stops a player',
+    run: async () => {
+      const h = harness();
+      const p = await h.join();
+      const q = await h.join();
+      await play(h, p.key, 'world', rightAnswers('world'));
+      await play(h, q.key, 'world', answersScoring('world', 2));
+      const rows = h.db.sqlite.prepare('SELECT * FROM daily_questions').all() as Array<Record<string, string>>;
+      equal([rows.length, rows[0].scope, rows[0].day, rows[0].data_version], [1, 'world', DAY, dataVersion('world')], 'one row per Daily');
+      const asked = JSON.parse(rows[0].questions) as Array<{ dimension: string; id: string; name: string }>;
+      equal(asked.map((a) => [a.dimension, a.id]), keys().scopes.world.days[DAY].map(([dimension, id]) => [dimension, id]), 'as the Daily asked them');
+      check(asked.every((a) => a.name.length > 1 && a.name !== a.id), 'with their names');
+      // The counting tables missing (a preview's database, before its migration): joining and posting still work.
+      h.db.exec('DROP TABLE daily_counts; DROP TABLE daily_questions;');
+      const error = console.error;
+      console.error = () => undefined;
+      try {
+        const late = await h.join();
+        equal((await play(h, late.key, 'china', rightAnswers('china'))).status, 200, 'posted');
+      } finally {
+        console.error = error;
+      }
     },
   },
   {
@@ -492,6 +594,12 @@ export const apiTests = [
       const p = await h.join('Leaving Soon', 'own');
       const other = await h.join();
       await h.call('POST', 'events', { key: p.key, body: { events: [{ kind: 'error', at: new Date(h.now).toISOString(), message: 'x', screen: '#/', device: 'phone', appVersion: '1' }] } });
+      for (const key of [p.key, other.key]) {
+        await h.call('POST', 'events', { key, body: { events: [
+          { kind: 'start', at: new Date(h.now).toISOString(), roundId: 'r1', mode: 'classic', scope: 'world', questions: 5, device: 'phone', appVersion: '1' },
+          { kind: 'open', at: new Date(h.now).toISOString(), what: 'classic', screen: '#/', device: 'phone', appVersion: '1' },
+        ] } });
+      }
       await play(h, p.key, 'world', rightAnswers('world'));
       await h.call('POST', `daily/china/${DAY}/start`, { key: p.key });
       const shared = (await h.call('POST', 'league', { key: p.key, body: { name: 'Shared' } })).body.code as string;
@@ -502,7 +610,7 @@ export const apiTests = [
       await play(h, other.key, 'world', rightAnswers('world'));
       const left = await h.call('DELETE', 'player', { key: p.key });
       equal([left.status, left.body], [200, { deleted: true }], 'deleted');
-      for (const [table, column] of [['players', 'id'], ['events', 'player_id'], ['daily_starts', 'player_id'], ['daily_scores', 'player_id'], ['league_members', 'player_id'], ['name_reports', 'player_id'], ['name_reports', 'reporter_id'], ['leagues', 'owner_id']]) {
+      for (const [table, column] of [['players', 'id'], ['events', 'player_id'], ['unfinished_rounds', 'player_id'], ['opens', 'player_id'], ['daily_starts', 'player_id'], ['daily_scores', 'player_id'], ['league_members', 'player_id'], ['name_reports', 'player_id'], ['name_reports', 'reporter_id'], ['leagues', 'owner_id']]) {
         equal(h.count(`SELECT COUNT(*) AS n FROM ${table} WHERE ${column} = ?`, p.id), 0, `${table}.${column}`);
       }
       const keyHash = createHash('sha256').update(p.key).digest('hex');
@@ -510,6 +618,12 @@ export const apiTests = [
       equal(h.count('SELECT COUNT(*) AS n FROM leagues WHERE code = ?', own), 0, 'a league with no one left is deleted');
       equal(h.count('SELECT COUNT(*) AS n FROM leagues WHERE code = ?', shared), 1, "a league with others stays (without an owner)");
       equal(h.count('SELECT COUNT(*) AS n FROM daily_scores'), 1, "the other player's score stays");
+      equal([h.count('SELECT COUNT(*) AS n FROM unfinished_rounds'), h.count('SELECT COUNT(*) AS n FROM opens')], [1, 1], "the other player's stay");
+      // Every table that holds a player's id is cleared: one added later without it fails here.
+      const tables = h.db.sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as Array<{ name: string }>;
+      for (const { name } of tables) {
+        check(!JSON.stringify(h.db.sqlite.prepare(`SELECT * FROM ${name}`).all()).includes(p.id), `${name} holds nothing of theirs`);
+      }
       equal((await h.call('GET', 'beta/me', { key: p.key })).body.error, 'not_joined', 'the key is unknown now');
       equal((await h.call('DELETE', 'player', { key: p.key })).body.error, 'not_joined', 'leaving twice');
     },
@@ -527,10 +641,10 @@ export const apiTests = [
       const ip = '203.0.113.77';
       const joins: number[] = [];
       for (let i = 0; i < 21; i += 1) {
-        joins.push((await h.call('POST', 'beta/join', { key: h.newKey(), ip, body: { name: 'Bold Fox 11', nameKind: 'madeup', termsVersion: 1 } })).status);
+        joins.push((await h.call('POST', 'beta/join', { key: h.newKey(), ip, body: { name: 'Bold Fox 11', nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION } })).status);
       }
       equal(joins.slice(-2), [200, 429], '20 joins an hour from one address');
-      equal((await h.call('POST', 'beta/join', { key: h.newKey(), ip: '203.0.113.78', body: { name: 'Bold Fox 11', nameKind: 'madeup', termsVersion: 1 } })).status, 200, 'another address');
+      equal((await h.call('POST', 'beta/join', { key: h.newKey(), ip: '203.0.113.78', body: { name: 'Bold Fox 11', nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION } })).status, 200, 'another address');
       const counters = JSON.stringify(h.db.sqlite.prepare('SELECT * FROM rate_counters').all());
       check(!counters.includes('203.0.113') && !counters.includes('198.51.100'), 'no IP address in the counters');
       const id = await ipCounterId(h.env, ip, '2026-12-08');
@@ -577,6 +691,18 @@ export const apiTests = [
       insertScore.run('active', daysAgo(3).slice(0, 10));
       db.prepare("INSERT INTO daily_starts VALUES ('active', 'world', ?, 's1', 0)").run(daysAgo(5).slice(0, 10));
       db.prepare("INSERT INTO daily_starts VALUES ('active', 'china', ?, 's2', 0)").run(daysAgo(0).slice(0, 10));
+      const insertUnfinished = db.prepare("INSERT INTO unfinished_rounds VALUES (?, ?, 'classic', 'world', 5, 1, ?, ?, 'phone', '1')");
+      insertUnfinished.run('active', 'old', daysAgo(370), daysAgo(370));
+      insertUnfinished.run('active', 'new', daysAgo(9), daysAgo(9));
+      insertUnfinished.run('idle', 'new', daysAgo(9), daysAgo(9));
+      const insertOpen = db.prepare("INSERT INTO opens (player_id, at, received_at, what, screen, device, app_version) VALUES (?, ?, ?, 'classic', '#/', 'phone', '1')");
+      insertOpen.run('active', daysAgo(370), daysAgo(370));
+      insertOpen.run('active', daysAgo(9), daysAgo(9));
+      insertOpen.run('idle', daysAgo(9), daysAgo(9));
+      for (const n of [370, 9]) {
+        db.prepare("INSERT INTO daily_questions VALUES ('world', ?, 'v', '[]')").run(daysAgo(n).slice(0, 10));
+        db.prepare("INSERT INTO daily_counts VALUES (?, 'joined', 1)").run(daysAgo(n).slice(0, 10));
+      }
       db.prepare("INSERT INTO rate_counters VALUES ('a', ?, 1)").run(daysAgo(3).slice(0, 13));
       db.prepare("INSERT INTO rate_counters VALUES ('b', ?, 1)").run(daysAgo(0).slice(0, 13));
       db.prepare("INSERT INTO leagues (code, name, owner_id, created_at) VALUES ('AAAAAA', 'L', 'idle', 'x')").run();
@@ -591,6 +717,7 @@ export const apiTests = [
       equal(n('SELECT COUNT(*) AS n FROM daily_starts'), 1, 'old start token deleted');
       equal(n('SELECT COUNT(*) AS n FROM rate_counters'), 1, 'old counter deleted');
       equal(n('SELECT COUNT(*) AS n FROM leagues'), 0, 'empty league deleted');
+      for (const table of ['unfinished_rounds', 'opens', 'daily_questions', 'daily_counts']) equal(n(`SELECT COUNT(*) AS n FROM ${table}`), 1, `${table}: only the recent one, of a player still here`);
     },
   },
   {

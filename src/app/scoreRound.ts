@@ -19,7 +19,7 @@ import {
 } from '../store/progress';
 import type { SavedRound } from '../store/round';
 import { publishRun, readSharedRun } from '../store/sharedRun';
-import { recordRound } from '../beta/records';
+import { dailyRoundId, recordRound } from '../beta/records';
 import type { GeoScope, ProgressState, QuestionResult } from '../types';
 import { AppMode, unitProgressKey } from './roundHelpers';
 import type { XpResult } from './RoundSummaryView';
@@ -85,7 +85,7 @@ export const scoreRound = (
   // Practice XP now; the Daily's waits for its streak, below (scoring review 5.6).
   let xp = isDaily ? null : awardXp(roundTotal, log);
   // Beta: one record of play per finished round (nothing unless the tester has joined).
-  recordRound({ mode, scope, score: roundTotal, max: questions.length * ROUND_MAX, questions: questions.length });
+  recordRound({ roundId: isDaily ? dailyRoundId(scope, dailyDay) : runId ?? undefined, mode, scope, score: roundTotal, max: questions.length * ROUND_MAX, questions: questions.length });
   // Every scored round reschedules its cards (spaced repetition).
   const stamps = recordCards(scope, questions, results);
   let streak: number | null = null;

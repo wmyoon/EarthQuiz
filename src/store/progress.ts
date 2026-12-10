@@ -97,9 +97,7 @@ export type DailyRecord = {
 
 /**
  * The closed beta (docs/LEADERBOARD-PLAN.md). Absent: never asked. `declined`: the beta wasn't open
- * when they tried to join (nothing sent; Join the beta stays in Results). `joinedVia: 'deeplink'`
- * without a player id: joined by opening a link, but the server wasn't reached yet (retried on the next
- * start, nothing else sent meanwhile). Joined: the device key (a secret, sent only to Geofusion's own /api), the public player id and name,
+ * when they tried to join (nothing sent; Join the beta stays in Results). Joined: the device key (a secret, sent only to Geofusion's own /api), the public player id and name,
  * and which version of the beta text was accepted, and when. Kept here so Export/Import carries it.
  */
 export type BetaState = {
@@ -110,9 +108,7 @@ export type BetaState = {
   termsVersion?: number;
   acceptedAt?: string;
   declined?: true;
-  /** Joined by opening a link to a screen other than Home (WM's decision, 8 Dec 2026). */
-  joinedVia?: 'deeplink';
-  /** Joined from a link with a made-up name it couldn't ask about: the name step comes first in Results, Boards and Post my score. */
+  /** Joined from a link (possible until 10 Dec 2026) with a made-up name it couldn't ask about: the name step comes first in Results, Boards and Post my score. */
   nameUnchosen?: true;
 };
 
@@ -293,17 +289,8 @@ export const sanitizeBeta = (input: unknown): BetaState | undefined => {
       termsVersion: Math.max(0, Math.floor(Number(raw.termsVersion) || 0)),
       acceptedAt: typeof raw.acceptedAt === 'string' ? raw.acceptedAt : new Date(0).toISOString(),
     };
-    if (raw.joinedVia === 'deeplink') beta.joinedVia = 'deeplink';
     if (raw.nameUnchosen === true) beta.nameUnchosen = true;
     return beta;
-  }
-  // Joining from a link, not reached the server yet: the key and name to try again with.
-  if (raw.joinedVia === 'deeplink') {
-    const pending: BetaState = { joinedVia: 'deeplink' };
-    if (typeof raw.key === 'string' && /^[A-Za-z0-9_-]{43}$/.test(raw.key)) pending.key = raw.key;
-    if (typeof raw.name === 'string' && raw.name) pending.name = raw.name.slice(0, 40);
-    if (raw.nameUnchosen === true) pending.nameUnchosen = true;
-    return pending;
   }
   return raw.declined === true ? { declined: true } : undefined;
 };

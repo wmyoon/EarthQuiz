@@ -4,6 +4,8 @@
 
 -- Players with no join, post or records of play for 12 months, and everything linked to them.
 DELETE FROM events WHERE player_id IN (SELECT id FROM players WHERE last_seen_day < date('now', '-365 days'));
+DELETE FROM unfinished_rounds WHERE player_id IN (SELECT id FROM players WHERE last_seen_day < date('now', '-365 days'));
+DELETE FROM opens WHERE player_id IN (SELECT id FROM players WHERE last_seen_day < date('now', '-365 days'));
 DELETE FROM daily_starts WHERE player_id IN (SELECT id FROM players WHERE last_seen_day < date('now', '-365 days'));
 DELETE FROM daily_scores WHERE player_id IN (SELECT id FROM players WHERE last_seen_day < date('now', '-365 days'));
 DELETE FROM league_members WHERE player_id IN (SELECT id FROM players WHERE last_seen_day < date('now', '-365 days'));
@@ -14,7 +16,11 @@ DELETE FROM players WHERE last_seen_day < date('now', '-365 days');
 
 -- Rows recorded more than 12 months ago.
 DELETE FROM events WHERE received_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-365 days');
+DELETE FROM unfinished_rounds WHERE updated_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-365 days');
+DELETE FROM opens WHERE received_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-365 days');
 DELETE FROM daily_scores WHERE day < date('now', '-365 days');
+DELETE FROM daily_questions WHERE day < date('now', '-365 days');
+DELETE FROM daily_counts WHERE day < date('now', '-365 days');
 DELETE FROM name_reports WHERE at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-365 days');
 
 -- Short-lived rows: start tokens are only needed until the Daily is posted (1 hour grace),

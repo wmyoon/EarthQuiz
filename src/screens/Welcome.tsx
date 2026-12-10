@@ -11,6 +11,7 @@ import {
   betaUnavailable,
   joinBeta,
 } from "../beta/membership";
+import { policyLink } from "../beta/policy";
 import { changesSince } from "../beta/state";
 import { BetaState, saveBeta } from "../store/progress";
 import { LeaveBeta } from "../ui/LeaveBeta";
@@ -60,9 +61,9 @@ const WelcomeText = () => (
 const PromptText = () => (
   <>
     <p>
-      As a tester, the app records how you play (rounds, scores, your player
-      name, errors and type of device) to help me improve it. Never your email,
-      location or IP address.
+      As a tester, the app records how you play (rounds, scores, help pages, your
+      player name, errors and type of device) to help me improve it. Never your
+      email, location or IP address.
     </p>
     <p>
       It’s kept for 12 months. Leave any time in Awards and it’s all deleted,
@@ -226,7 +227,9 @@ export const Welcome = ({
           </div>
           {changed ? (
             <p className="welcome-links">
-              <a href="#/beta">Data policy</a>
+              <a href="#/beta" onClick={() => policyLink("changed")}>
+                Data policy
+              </a>
               {" · "}
               <button type="button" className="text-button" onClick={onLater}>
                 Not now
@@ -235,7 +238,10 @@ export const Welcome = ({
           ) : (
             <p className="welcome-terms">
               For adults (18+). By joining the beta test, you agree to the app
-              collecting data on how you play. <a href="#/beta">Data policy</a>
+              collecting data on how you play.{" "}
+              <a href="#/beta" onClick={() => policyLink("welcome")}>
+                Data policy
+              </a>
             </p>
           )}
         </div>

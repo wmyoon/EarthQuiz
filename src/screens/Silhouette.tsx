@@ -15,6 +15,7 @@ import { loadRegistry } from '../lib/registry';
 import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
 import { loadCards, recordScoredRound } from '../store/progress';
 import { recordRound } from '../beta/records';
+import { useRoundRecord } from '../beta/roundRecord';
 import { GeoRegistryBundle, GeoScope, GeoUnitRecord, QuestionResult } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
 import { advanceRun, latestRun, newRunId, publishRun, Versioned } from '../store/sharedRun';
@@ -147,6 +148,8 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   const [showSummary, setShowSummary] = useState(false);
   const roundDone = Boolean(round && round.items.every((i) => i.done)) && showSummary;
   useInRound(Boolean(round) && !roundDone);
+  const answered = round ? round.items.filter((i) => i.done).length : 0;
+  useRoundRecord(round && answered < round.items.length ? { roundId: round.runId, mode: 'silhouette', scope, questions: round.items.length, answered } : null);
 
   const itemScore = (it: Item): number => {
     const t = byId.get(it.unitId);
@@ -243,7 +246,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
     });
     const points = results.reduce((sum, r) => sum + r.finalScore, 0);
     setXp(recordScoredRound(scope, questions, results, undefined, { scope, mode: 'silhouette', score: points, max: results.length * ROUND_MAX }));
-    recordRound({ mode: 'silhouette', scope, score: points, max: results.length * ROUND_MAX, questions: results.length });
+    recordRound({ roundId: finished.runId, mode: 'silhouette', scope, score: points, max: results.length * ROUND_MAX, questions: results.length });
   };
 
   const total = round ? round.items.reduce((sum, it) => sum + (it.done ? itemScore(it) : 0), 0) : 0;
@@ -286,7 +289,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
           <>
             <h2>Name the shape in six guesses</h2>
             <p>{`${formatNumber(ROUND_MAX)} for a first-guess solve, ${formatNumber(800)} less for each extra guess.`}</p>
-            <SheetButton label="How it works" title="How Silhouette works">
+            <SheetButton label="How it works" title="How Silhouette works" help="silhouette">
               <p>
                 Five mystery outlines. Each wrong guess tells you how far it is from the mystery place, how close you are (%),
                 and where your guess lies from it: the arrow points from the mystery place towards your guess, as on a world

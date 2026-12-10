@@ -6,7 +6,7 @@
 // - nothing about the target is drawn until `reveal` is set;
 // - on touch screens the default is a crosshair: rotate the globe under a fixed reticle and press
 //   "Drop pin", so small countries don't depend on finger size.
-import { KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { KeyboardEvent, MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Globe, { GlobeMethods } from 'react-globe.gl';
 import { MeshPhongMaterial } from 'three';
 import { GlobeShapes, loadGlobe } from '../data/globe';
@@ -22,6 +22,7 @@ import { describePosition } from './describe';
 import { token } from '../ui/theme';
 import { FallbackReason, showGuessOnReveal, SurfaceProps } from './types';
 import { appWidth } from '../ui/column';
+import { recordOpen } from '../beta/records';
 import { markerRing, scopeMarkers } from '../lib/smallPlaces';
 
 // Colours come from the design tokens (light or dark theme), read once per mount.
@@ -76,6 +77,11 @@ const altitudeFor = (areaKm2: number): number => clamp(Math.sqrt(Math.max(areaKm
 type Props = SurfaceProps & { onFallback: (reason: FallbackReason) => void };
 
 const NO_MARKERS: object[] = [];
+
+/** The help fold, opened by hand (on a larger screen it starts open, which isn't recorded). Before the fold toggles. */
+const globeHelp = (event: MouseEvent<HTMLElement>): void => {
+  if (!event.currentTarget.closest('details')?.open) recordOpen('globe');
+};
 
 const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitRequest, ariaLabel, pinDescription, helpText, browse = false, onFallback, maxHeight, onPinMethod }: Props) => {
   const globeRef = useRef<GlobeMethods | undefined>(undefined);
@@ -523,13 +529,13 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
       {crosshair && !reveal && !browse ? (
         // Folded away on phones, where it pushed Submit off a 667 px screen (Gate 3, R1-4).
         <details className="map-help-fold" open={appWidth() >= 761}>
-          <summary>How to use the globe</summary>
+          <summary onClick={globeHelp}>How to use the globe</summary>
           <p className="map-help">Drag to turn the globe until the reticle is on the place, then drop the pin. Pinch to zoom.</p>
         </details>
       ) : helpText ? (
         // Folded away on phones, where it took a fifth of the screen (Phase 3d); open on larger screens.
         <details className="map-help-fold" open={appWidth() >= 761}>
-          <summary>How to use the globe</summary>
+          <summary onClick={globeHelp}>How to use the globe</summary>
           <p className="map-help">{helpText}</p>
         </details>
       ) : null}

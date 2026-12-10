@@ -35,7 +35,7 @@ export const PinpointIntro = ({ scope, units, tier, region, best, saved, onResum
     <div className="pinpoint-intro">
       <header className="pinpoint-intro-head">
         <h2 className="pinpoint-intro-title">Drop a pin on each place</h2>
-        <SheetButton label="How scoring works" title="How Pinpoint is scored">
+        <SheetButton label="How scoring works" title="How Pinpoint is scored" help="pinpoint">
           <p>
             {scope === 'world' ? 'Turn the globe' : 'Use the map'} and drop a pin on the named place. Up to{' '}
             {formatScore(ROUND_MAX)} points each: full marks anywhere inside the border, then less the further away the pin

@@ -8,10 +8,10 @@ import { Home } from './screens/Home';
 import { heroShapes } from './screens/HeroGlobe';
 import { primeSound } from './ui/sound';
 import { ErrorBoundary, SaveNote } from './ui/Recovery';
-import { betaStatus, hasLeftMarker, LATER_KEY, useBeta, useLeftBeta } from './beta/state';
+import { policyOpened } from './beta/policy';
+import { betaStatus, LATER_KEY, useBeta, useLeftBeta } from './beta/state';
 import { BETA_ON } from './beta/switch';
 import { LeftBeta } from './screens/LeftBeta';
-import { loadBeta } from './store/progress';
 
 // Wake audio on the first tap or key press, so the first answer's sound isn't lost (see ui/sound.ts).
 primeSound();
@@ -229,9 +229,6 @@ const BetaNote = ({ note, onDismiss }: { note: string; onDismiss: () => void }) 
 /** Where the tab goes when Not now is chosen on the first question: the app doesn't start (WM, 8 Dec 2026). */
 export const NOT_NOW_URL = 'https://www.google.com';
 
-/** Any screen but Home and the beta's own detail page: opening one of these first joins the beta. */
-const isDeepLink = (route: Route): boolean => route.name !== 'home' && route.name !== 'beta';
-
 const Root = () => {
   const route = useRoute();
   // Move focus to the new screen's heading on navigation, but not on the first load.
@@ -241,24 +238,20 @@ const Root = () => {
   }, []);
   const beta = useBeta();
   const status = betaStatus(beta);
-  // WM's decision, 8 Dec 2026: opening Geofusion first from a link to a screen other than Home joins
-  // the beta silently, with a made-up name, and shows that screen. If the server can't be reached, the
-  // same join is tried on the next start (status `pending`); nothing else is sent meanwhile.
-  // A device that left the beta before is asked instead (WM, 8 Dec 2026).
-  const [joiningFromLink] = useState(() => BETA_ON && isDeepLink(route) && loadBeta() === undefined && !hasLeftMarker());
+  // Each time the data policy opens (beta/policy.ts): once per opening, however often this effect runs.
+  const policyOpen = BETA_ON && route.name === 'beta';
+  const policyNoted = useRef(false);
   useEffect(() => {
-    // Loaded only when needed (the made-up names stay out of the first-paint bundle).
-    if (BETA_ON && (joiningFromLink || betaStatus(loadBeta()) === 'pending')) {
-      void import('./beta/membership').then((m) => m.joinFromLink()).catch(() => undefined);
-    }
-  }, [joiningFromLink]);
+    if (policyOpen && !policyNoted.current) policyOpened();
+    policyNoted.current = policyOpen;
+  }, [policyOpen]);
   const [later, setLater] = useState(askedLater);
   const [betaNote, setBetaNote] = useState('');
   const welcomed = useRef(false);
   // The join prompt comes first, over Home, before anything is sent (the detail page can be read meanwhile).
-  const showWelcome =
-    BETA_ON &&
-    route.name !== 'beta' && ((status === 'unasked' && !joiningFromLink) || (status === 'outdated' && !later));
+  // Everyone sees it, whichever link they opened (WM, 10 Dec 2026: a link used to join silently); the
+  // linked screen appears once they've joined.
+  const showWelcome = BETA_ON && route.name !== 'beta' && (status === 'unasked' || (status === 'outdated' && !later));
   useEffect(() => {
     if (showWelcome) {
       welcomed.current = true;
