@@ -8,11 +8,24 @@ const RELOAD_KEY = 'geofusion-reloaded-at';
 /** A second automatic reload within this time means reloading doesn't help: show the message instead. */
 const RELOAD_GUARD_MS = 10_000;
 
+let leftAt = -Infinity;
+
+/**
+ * Leaves EarthQuiz for another site. Leaving cancels any screen file still loading, which looks like a
+ * failed one: reloading for it would stop the tab from leaving, so for a few seconds nothing reloads.
+ */
+export const leaveFor = (url: string): void => {
+  leftAt = Date.now();
+  window.location.replace(url);
+};
+
 /**
  * Reloads the page once, to pick up the files of a new deploy. Returns false (and does nothing) if the
  * page already reloaded itself in the last few seconds, or if it can't keep track, so it can never loop.
+ * While the tab is leaving for another site it does nothing either, and there's nothing to recover.
  */
 export const reloadOnce = (): boolean => {
+  if (Date.now() - leftAt < RELOAD_GUARD_MS) return true;
   try {
     const last = Number(sessionStorage.getItem(RELOAD_KEY)) || 0;
     if (Date.now() - last < RELOAD_GUARD_MS) return false;
