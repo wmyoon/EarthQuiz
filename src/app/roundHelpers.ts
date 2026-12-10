@@ -29,7 +29,6 @@ export const scoreChipClass = (score: number): string => `score-chip ${bandClass
 export const averageScore = (results: QuestionResult[]): number =>
   results.reduce((sum, item) => sum + item.finalScore, 0) / Math.max(1, results.length);
 
-export const ROLLOVER_FLAG = 'geofusion-daily-rolled-over';
 export const missCount = (results: QuestionResult[]): number => results.filter((item) => item.finalScore < STRONG_SCORE).length;
 export const formatScore = (value: number): string => formatNumber(Math.round(value));
 export const sumScores = (results: QuestionResult[]): number => results.reduce((sum, item) => sum + item.finalScore, 0);
