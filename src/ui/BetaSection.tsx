@@ -1,6 +1,6 @@
-// The beta test's part of Achievements: the tester's name (and changing it), the detail page,
-// and a "leave the beta test" link in the note below (WM, 9 Dec 2026: a link, not a button); or Join the beta test for anyone who couldn't join when they first tried (the beta wasn't
-// open), which opens the same prompt as first launch. Only a joined tester's actions call /api.
+// The beta test's part of Achievements: the tester's name (and changing it), the detail page, and a "leave
+// the beta test" link in the note below (WM, 9 Dec 2026: a link, not a button). Nobody gets here without
+// joining (Root's welcome stands over everything), so there is no Join here.
 import { FormEvent, useState } from 'react';
 import { api, errorMessage } from '../api/client';
 import { madeUpName } from '../api/names';
@@ -9,7 +9,6 @@ import { policyLink } from '../beta/policy';
 import { activeBeta, betaStatus, LATER_KEY, useBeta } from '../beta/state';
 import { GeoScope } from '../types';
 import { loadBeta, saveBeta } from '../store/progress';
-import { Welcome } from '../screens/Welcome';
 import { BetaSheet } from './BetaSheet';
 import { LeaveBeta } from './LeaveBeta';
 import { NameGate } from './NameGate';
@@ -148,8 +147,7 @@ export const BoardsSection = ({ scope, onNavigate }: Props) => {
 export const BetaSection = ({ onNavigate }: Pick<Props, 'onNavigate'>) => {
   const beta = useBeta();
   const status = betaStatus(beta);
-  const [joining, setJoining] = useState(false);
-  const [note, setNote] = useState('');
+  if (status === 'unasked') return null; // can't happen: the welcome stands over everything
   const detail = (
     <a
       href="#/beta"
@@ -177,7 +175,7 @@ export const BetaSection = ({ onNavigate }: Pick<Props, 'onNavigate'>) => {
             You can <LeaveBeta variant="link" /> at any time: leaving deletes everything at once, on the server and on this device. {detail}
           </p>
         </>
-      ) : status === 'outdated' ? (
+      ) : (
         <>
           <p>What the beta test records has changed. Nothing is sent until you’ve read it.</p>
           <div className="actions-row">
@@ -199,33 +197,6 @@ export const BetaSection = ({ onNavigate }: Pick<Props, 'onNavigate'>) => {
           <p className="meta results-note">
             Or <LeaveBeta variant="link" />: leaving deletes everything at once, on the server and on this device.
           </p>
-        </>
-      ) : (
-        <>
-          <p>Join the beta test to post your Daily score, see the boards and play in leagues with friends.</p>
-          <div className="actions-row">
-            <button type="button" className="button primary" onClick={() => setJoining(true)}>
-              Join the beta test
-            </button>
-          </div>
-          <p className="meta results-note">{detail}</p>
-          {joining ? (
-            <Welcome
-              changed={false}
-              beta={beta}
-              onNotNow={() => setJoining(false)}
-              onDone={(note) => {
-                setJoining(false);
-                setNote(note ?? '');
-              }}
-              onLater={() => setJoining(false)}
-            />
-          ) : null}
-          {note ? (
-            <p className="meta" role="status">
-              {note}
-            </p>
-          ) : null}
         </>
       )}
     </section>

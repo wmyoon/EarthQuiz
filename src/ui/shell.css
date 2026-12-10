@@ -1066,6 +1066,20 @@ main:not(.in-round) > .quiz-card > p {
   .round-summary .share-card .share-text {
     font-size: 0.68rem;
   }
+  /* A Daily with Post your score in it (every tester's): the line the top bar already says, and the gaps, make room. */
+  .round-summary .quiz-card:has(.post-score) > .eyebrow {
+    display: none;
+  }
+  .round-summary .share-card .post-score {
+    margin-top: 0;
+  }
+  .round-summary .share-card:has(.post-score) {
+    padding-block: 0.35rem;
+    gap: 0.25rem;
+  }
+  .round-summary .quiz-card:has(.post-score) .result-list li {
+    padding-block: 0.15rem;
+  }
   .round-summary .share-card h3 {
     position: absolute;
     width: 1px;

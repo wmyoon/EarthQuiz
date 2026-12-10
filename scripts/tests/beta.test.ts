@@ -1,9 +1,9 @@
 // The closed beta's pure parts: the device key, the records-of-play queue, the beta state in the v3
 // store (old stores still load; Export/Import carries it), Daily answers, and the beta's routes.
-import { ApiError, base64url, makeDeviceKey } from '../../src/api/client.ts';
+import { api, ApiError, base64url, makeDeviceKey, SIGNED_OUT_MESSAGE } from '../../src/api/client.ts';
 import { BETA_TERMS_VERSION, PlayEvent, RoundEvent } from '../../src/api/contract.ts';
 import {
-  BATCH_BYTES, dailyRoundId, deviceClass, enqueue, errorText, nextBatch, QUEUE_CAP, QUEUE_KEY, readQueue, recordInRound, recordOpen, recordRound, screenOf, withoutSent,
+  BATCH_BYTES, dailyRoundId, deviceClass, enqueue, errorText, nextBatch, QUEUE_CAP, readQueue, recordInRound, recordOpen, recordRound, screenOf, withoutSent,
 } from '../../src/beta/records.ts';
 import { betaStatus, changesSince, wipeAppStorage } from '../../src/beta/state.ts';
 import { alreadyPosted, postableDay, rawAnswer } from '../../src/beta/daily.ts';
@@ -74,9 +74,6 @@ export const betaTests = [
       freshStorage();
       recordRound({ mode: 'classic', scope: 'world', score: 100, max: 25000, questions: 5 });
       same(readQueue().length, 0, 'not asked: nothing');
-      saveBeta({ declined: true });
-      recordRound({ mode: 'classic', scope: 'world', score: 100, max: 25000, questions: 5 });
-      same(localStorage.getItem(QUEUE_KEY), null, 'declined: nothing stored');
       saveBeta({ key: KEY, playerId: '42', name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: 0, acceptedAt: '2026-12-08T00:00:00Z' });
       recordRound({ mode: 'classic', scope: 'world', score: 100, max: 25000, questions: 5 });
       same(readQueue().length, 0, 'joined on an older text: nothing until accepted');
@@ -119,8 +116,6 @@ export const betaTests = [
     name: 'Beta: help pages opened are recorded for joined testers only',
     run: () => {
       freshStorage();
-      recordOpen('classic', '#/classic/world');
-      saveBeta({ declined: true });
       recordOpen('classic', '#/classic/world');
       same(readQueue().length, 0, 'not joined: nothing');
       saveBeta({ key: KEY, playerId: '42', name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: 1, acceptedAt: '2026-12-10T00:00:00Z' });
@@ -168,10 +163,10 @@ export const betaTests = [
     },
   },
   {
-    name: 'Beta: status from the store — not asked, declined, joined, or joined on an older text',
+    name: 'Beta: status from the store — not asked, joined, or joined on an older text',
     run: () => {
       same(betaStatus(undefined), 'unasked', 'absent');
-      same(betaStatus({ declined: true }), 'declined', 'Not now');
+      same(betaStatus(sanitizeBeta({ declined: true })), 'unasked', 'declined before 10 Dec 2026, when that let people play: asked again');
       same(betaStatus({ key: KEY, playerId: '1', termsVersion: 1 }, 1), 'joined', 'current');
       same(betaStatus({ key: KEY, playerId: '1', termsVersion: 1 }, 2), 'outdated', 'text bumped');
       // Joining silently from a link ended on 10 Dec 2026: one the server never answered is asked instead.
@@ -204,8 +199,6 @@ export const betaTests = [
       // Junk is dropped: a key of the wrong shape, unknown fields.
       const junk = parseProgressFile(JSON.stringify({ app: 'geofusion', version: 3, scopes: {}, beta: { key: 'short', playerId: '1', extra: 1 } }));
       check(junk.ok && junk.store.beta === undefined, 'a bad key is dropped');
-      const declined = parseProgressFile(JSON.stringify({ app: 'geofusion', version: 3, scopes: {}, beta: { declined: true, key: 1 } }));
-      check(declined.ok && JSON.stringify(declined.store.beta) === '{"declined":true}', 'declined kept');
     },
   },
   {
@@ -294,6 +287,27 @@ export const betaTests = [
       same(local.length, 1, 'one other key left');
       same(local.key(0), 'other-site', 'the other site’s key stays');
       same(session.key(0), 'keep', 'session: unrelated key stays');
+    },
+  },
+  {
+    name: 'Beta: an API call sent to a sign-in page (staging, when Cloudflare Access has run out) asks for a reload; nothing is followed',
+    run: async () => {
+      const real = globalThis.fetch;
+      let asked: RequestInit | undefined;
+      globalThis.fetch = (async (_: unknown, init?: RequestInit) => {
+        asked = init;
+        return { type: 'opaqueredirect', ok: false, status: 0 } as Response;
+      }) as typeof fetch;
+      try {
+        const error = await api.me(KEY).then(
+          () => null,
+          (e: unknown) => e,
+        );
+        check(error instanceof ApiError && error.code === 'offline' && error.message === SIGNED_OUT_MESSAGE, 'not reached, with a reload');
+        same(asked?.redirect, 'manual', 'the redirect is not followed');
+      } finally {
+        globalThis.fetch = real;
+      }
     },
   },
   {

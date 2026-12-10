@@ -1,4 +1,4 @@
-// The closed beta on this device (docs/LEADERBOARD-PLAN.md): whether the tester has joined, declined or
+// The closed beta on this device (docs/LEADERBOARD-PLAN.md): whether the tester has joined or
 // not been asked, and the one-tap reset that follows Leave the beta. Nothing here talks to the server.
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { BETA_TERMS_VERSION } from '../api/contract';
@@ -8,11 +8,11 @@ import { BetaState, loadBeta, onBetaChange, stopSaving } from '../store/progress
  * `unasked`: show the join prompt. `outdated`: joined on an older text, ask again (nothing is sent
  * meanwhile).
  */
-export type BetaStatus = 'unasked' | 'declined' | 'joined' | 'outdated';
+export type BetaStatus = 'unasked' | 'joined' | 'outdated';
 
 export const betaStatus = (beta: BetaState | undefined, current = BETA_TERMS_VERSION): BetaStatus => {
   if (beta?.key && beta.playerId) return (beta.termsVersion ?? 0) < current ? 'outdated' : 'joined';
-  return beta?.declined ? 'declined' : 'unasked';
+  return 'unasked';
 };
 
 /** A joined tester on the current text: the only case in which anything is sent. */
@@ -28,6 +28,7 @@ export const useBeta = (): BetaState | undefined => {
     const refresh = (): void => setBeta(loadBeta());
     const off = onBetaChange(refresh);
     window.addEventListener('storage', refresh);
+    refresh(); // it may have changed between the first render and now (the server refusing the key, say)
     return () => {
       off();
       window.removeEventListener('storage', refresh);
