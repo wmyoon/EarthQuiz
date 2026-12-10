@@ -954,7 +954,7 @@ test.describe('beta', () => {
     await seedJoined(page, {}, 1);
     const api = await mockApi(page);
     await page.goto('/');
-    const dialog = page.getByRole('dialog', { name: 'What the beta records has changed' });
+    const dialog = page.getByRole('dialog', { name: 'EarthQuiz beta update' });
     await expect(dialog).toBeVisible();
     await expect(dialog.locator('.welcome-text')).toContainText('What’s new');
     await expect(dialog.getByRole('listitem')).toHaveCount(3);

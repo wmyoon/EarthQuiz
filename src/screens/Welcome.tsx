@@ -174,7 +174,7 @@ export const Welcome = ({
         <div className="welcome-text">
           <h2 id="join-title">
             {changed ? (
-              "What the beta records has changed"
+              "EarthQuiz beta update"
             ) : (
               <>
                 Welcome to EarthQuiz! <sup className="welcome-beta">beta</sup>
