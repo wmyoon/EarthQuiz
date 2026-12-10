@@ -2,7 +2,9 @@
 // store (old stores still load; Export/Import carries it), Daily answers, and the beta's routes.
 import { ApiError, base64url, makeDeviceKey } from '../../src/api/client.ts';
 import { BETA_TERMS_VERSION, PlayEvent, RoundEvent } from '../../src/api/contract.ts';
-import { deviceClass, enqueue, errorText, QUEUE_CAP, QUEUE_KEY, readQueue, recordRound, screenOf, withoutSent } from '../../src/beta/records.ts';
+import {
+  BATCH_BYTES, dailyRoundId, deviceClass, enqueue, errorText, nextBatch, QUEUE_CAP, QUEUE_KEY, readQueue, recordInRound, recordOpen, recordRound, screenOf, withoutSent,
+} from '../../src/beta/records.ts';
 import { betaStatus, changesSince, wipeAppStorage } from '../../src/beta/state.ts';
 import { alreadyPosted, postableDay, rawAnswer } from '../../src/beta/daily.ts';
 import { normaliseCode, OFFLINE_START_NOTE, postSummary, UNTIMED_NOTE, weekStart } from '../../src/beta/text.ts';
@@ -86,6 +88,66 @@ export const betaTests = [
     },
   },
   {
+    name: 'Beta: a round records its start once, then how many questions are answered (newest only), then its end under the same id',
+    run: () => {
+      freshStorage();
+      const at = (answered: number, roundId = 'r-1') => recordInRound({ roundId, mode: 'classic', scope: 'world', questions: 5, answered });
+      at(0);
+      same(readQueue().length, 0, 'not joined: nothing');
+      saveBeta({ key: KEY, playerId: '42', name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION, acceptedAt: '2026-12-10T00:00:00Z' });
+      at(0);
+      at(0);
+      same(readQueue().map((e) => e.kind), ['start'], 'one start');
+      check(!('answered' in readQueue()[0]), 'a start says nothing about answers');
+      at(1);
+      at(2);
+      at(2);
+      const [, progress] = readQueue();
+      same([readQueue().length, progress.kind === 'progress' && progress.answered], [2, 2], 'only the newest count is kept');
+      same(Object.keys(progress).sort(), ['answered', 'at', 'kind', 'roundId'], 'a count, never the answers');
+      recordRound({ roundId: 'r-1', mode: 'classic', scope: 'world', score: 100, max: 25000, questions: 5 });
+      at(5);
+      const kinds = readQueue();
+      same(kinds.map((e) => e.kind), ['start', 'progress', 'round'], 'finished: nothing more for it');
+      check(kinds.every((e) => 'roundId' in e && e.roundId === 'r-1'), 'one id throughout');
+      at(3, 'r-2'); // a round taken up again after a reload
+      same(readQueue().slice(3).map((e) => e.kind), ['start', 'progress'], 'resumed: its start and where it had got to');
+      same(dailyRoundId('china', '2026-12-10'), 'daily-china-2026-12-10', 'a Daily is one round');
+    },
+  },
+  {
+    name: 'Beta: help pages opened are recorded for joined testers only',
+    run: () => {
+      freshStorage();
+      recordOpen('classic', '#/classic/world');
+      saveBeta({ declined: true });
+      recordOpen('classic', '#/classic/world');
+      same(readQueue().length, 0, 'not joined: nothing');
+      saveBeta({ key: KEY, playerId: '42', name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: 1, acceptedAt: '2026-12-10T00:00:00Z' });
+      recordOpen('classic', '#/classic/world');
+      same(readQueue().length, 0, 'joined on the old text: nothing until they accept the new one');
+      saveBeta({ ...loadBeta(), termsVersion: BETA_TERMS_VERSION });
+      recordOpen('classic', '#/classic/world');
+      recordOpen('policy', 'welcome', true);
+      const [help, policy] = readQueue();
+      check(help.kind === 'open' && help.what === 'classic' && help.screen === '#/classic/world' && help.beforeJoining === undefined, 'a help page');
+      check(policy.kind === 'open' && policy.what === 'policy' && policy.screen === 'welcome' && policy.beforeJoining === true, 'the policy, read before joining');
+    },
+  },
+  {
+    name: 'Beta: a batch is at most 20 events and fits the server’s 4 KB request',
+    run: () => {
+      const size = (events: PlayEvent[]) => new TextEncoder().encode(JSON.stringify({ events })).length;
+      const many = Array.from({ length: 60 }, (_, i) => round(i));
+      const batch = nextBatch(many);
+      check(batch.length > 5 && batch.length <= 20 && size(batch) <= BATCH_BYTES, `${batch.length} events, ${size(batch)} bytes`);
+      same(batch, many.slice(0, batch.length), 'oldest first');
+      const errors: PlayEvent[] = Array.from({ length: 20 }, () => ({ kind: 'error', at: round(1).at, message: '—'.repeat(300), screen: '#/', device: 'phone', appVersion: 'test' }));
+      check(size(nextBatch(errors)) <= BATCH_BYTES && nextBatch(errors).length >= 1, 'long messages: fewer at a time');
+      same(nextBatch([]), [], 'empty');
+    },
+  },
+  {
     name: 'Beta: error reports carry the message only, trimmed to 300 characters; the screen without places or days',
     run: () => {
       same(errorText(new TypeError('x is undefined')), 'TypeError: x is undefined', 'name and message');
@@ -106,16 +168,15 @@ export const betaTests = [
     },
   },
   {
-    name: 'Beta: status from the store — not asked, declined, joining from a link, joined, or joined on an older text',
+    name: 'Beta: status from the store — not asked, declined, joined, or joined on an older text',
     run: () => {
       same(betaStatus(undefined), 'unasked', 'absent');
       same(betaStatus({ declined: true }), 'declined', 'Not now');
       same(betaStatus({ key: KEY, playerId: '1', termsVersion: 1 }, 1), 'joined', 'current');
       same(betaStatus({ key: KEY, playerId: '1', termsVersion: 1 }, 2), 'outdated', 'text bumped');
-      same(betaStatus({ key: KEY, name: 'Amber Heron 27', joinedVia: 'deeplink' }), 'pending', 'joined from a link, server not reached');
-      same(betaStatus({ key: KEY, playerId: '1', termsVersion: 1, joinedVia: 'deeplink' }, 1), 'joined', 'joined from a link');
-      same(sanitizeBeta({ key: KEY, name: 'Amber Heron 27', joinedVia: 'deeplink', playerId: '' }), { joinedVia: 'deeplink', key: KEY, name: 'Amber Heron 27' }, 'pending kept');
-      same(sanitizeBeta({ joinedVia: 'deeplink', key: 'short' }), { joinedVia: 'deeplink' }, 'a bad key is dropped');
+      // Joining silently from a link ended on 10 Dec 2026: one the server never answered is asked instead.
+      same(sanitizeBeta({ key: KEY, name: 'Amber Heron 27', joinedVia: 'deeplink', nameUnchosen: true }), undefined, 'a link join never finished: not asked yet');
+      check(sanitizeBeta({ key: KEY, playerId: '1', termsVersion: 1, joinedVia: 'deeplink', nameUnchosen: true })?.nameUnchosen === true, 'one that did still picks a name');
       same(
         alreadyPosted(new ApiError('already_posted', 409, 'Posted', { error: 'already_posted', message: 'Posted', result: { score: 40, max: 50 } })),
         { score: 40, max: 50 },
@@ -124,6 +185,7 @@ export const betaTests = [
       same(alreadyPosted(new ApiError('wrong_day', 409, 'No')), null, 'other 409s carry none');
       check(changesSince(0, 1).length > 0, 'version 1 has a what-changed line');
       same(changesSince(1, 1), [], 'nothing new since the current version');
+      check(changesSince(1).length > 0, 'someone on the last version is told what changed');
     },
   },
   {

@@ -25,7 +25,7 @@ export const ReviewIntro = ({ scope, saved, onResume, onStart, onNavigate }: Pro
     <>
       <h2>{due ? `${Math.min(due, REVIEW_SIZE)} ${Math.min(due, REVIEW_SIZE) === 1 ? 'place' : 'places'} to review` : 'Nothing to review right now'}</h2>
       <p>Places you found hard come back just before you’d forget them.</p>
-      <SheetButton label="How Review works" title="How Review works">
+      <SheetButton label="How Review works" title="How Review works" help="review">
         <p>
           Places you found hard come back just before you’re likely to forget them; ones you know well come back less
           often (spaced repetition, FSRS). Same scoring as Classic: up to {formatScore(ROUND_MAX)} each. A finished

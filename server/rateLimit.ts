@@ -27,8 +27,9 @@ export const LIMITS = {
   ],
   join: [{ who: 'ip', max: 20, per: 'hour' }],
   events: [
-    { who: 'key', max: 60, per: 'hour' },
-    { who: 'ip', max: 300, per: 'hour' },
+    // A round sends its start, how far it has got (at most every 20 s) and its end.
+    { who: 'key', max: 240, per: 'hour' },
+    { who: 'ip', max: 1000, per: 'hour' },
   ],
   leagueCreate: [{ who: 'key', max: 5, per: 'day' }],
   leagueJoin: [{ who: 'key', max: 20, per: 'day' }],

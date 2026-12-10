@@ -11,7 +11,7 @@ import { QuizDimension } from '../types';
 export type Scope = 'world' | 'china';
 
 /** Bump when what the beta records changes; testers on an older version are asked again. */
-export const BETA_TERMS_VERSION = 1;
+export const BETA_TERMS_VERSION = 2;
 
 /** Start-token limits (WM, 8 Dec 2026; 9 Dec 2026: the Daily 10 → 5 minutes, a question 90 → 60 s). Server constants. */
 export const DAILY_MIN_SECONDS = 10;
@@ -65,6 +65,8 @@ export type DeviceClass = 'phone' | 'tablet' | 'desktop';
 
 export type RoundEvent = {
   kind: 'round';
+  /** The round's own id, as in its StartEvent: stored once however often it is sent. Absent in old queues. */
+  roundId?: string;
   at: string; // ISO time on the device
   mode: string; // 'classic' | 'daily' | 'pinpoint' | 'review' | 'nameit' | 'silhouette' | 'bigger' | 'characters' | …
   scope: Scope;
@@ -85,7 +87,54 @@ export type ErrorEvent = {
   appVersion: string;
 };
 
-export type PlayEvent = RoundEvent | ErrorEvent;
+/** A round has begun (or been taken up again: the first start stands). Unfinished for 24 hours: abandoned. */
+export type StartEvent = {
+  kind: 'start';
+  at: string;
+  roundId: string;
+  mode: string;
+  scope: Scope;
+  questions: number; // 0: no fixed length (Size Off)
+  device: DeviceClass;
+  appVersion: string;
+};
+
+/** How many of a started round's questions have been answered so far; never the answers. */
+export type ProgressEvent = { kind: 'progress'; at: string; roundId: string; answered: number };
+
+/** The data policy and the app's help panels: each is recorded when it's opened. */
+export const HELP_PAGES = [
+  'policy',
+  'classic',
+  'pinpoint',
+  'silhouette',
+  'bigger',
+  'nameit',
+  'nameit-xp',
+  'characters',
+  'review',
+  'passport',
+  'progress',
+  'learn',
+  'globe',
+] as const;
+export type HelpPage = (typeof HELP_PAGES)[number];
+
+export type OpenEvent = {
+  kind: 'open';
+  at: string;
+  what: HelpPage;
+  screen: string; // where it was opened from: a route, or for the policy 'welcome' | 'changed' | 'awards' | 'link'
+  beforeJoining?: true; // the data policy, read in the same visit before joining
+  device: DeviceClass;
+  appVersion: string;
+};
+
+export type PlayEvent = RoundEvent | ErrorEvent | StartEvent | ProgressEvent | OpenEvent;
+
+/** POST /api/count/policy (no key) → { counted: boolean }. Someone not in the beta opened the data policy: one
+ * more in that day's total, with nothing about them kept (no id, no address), up to this many a day. */
+export const POLICY_COUNT_MAX = 200;
 
 /** POST /api/events [key] → { stored: number }. At most 20 events per request. */
 export type EventsRequest = { events: PlayEvent[] };

@@ -4,6 +4,8 @@
 // while it's open, so a closed sheet adds nothing to the page (no hidden duplicates of visible text).
 import { ReactNode, Ref, useEffect, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import type { HelpPage } from '../api/contract';
+import { recordOpen } from '../beta/records';
 
 type Props = {
   label: ReactNode;
@@ -11,6 +13,8 @@ type Props = {
   /** Content, or a function given `close` (e.g. a list whose choice should shut the sheet). */
   children: ReactNode | ((close: () => void) => ReactNode);
   className?: string;
+  /** A help panel: opening it is one of the beta's records of play (joined testers only). */
+  help?: HelpPage;
   /** Extra class for the dialog (e.g. a full-height sheet). */
   dialogClassName?: string;
   /** Called once the sheet has closed. */
@@ -20,7 +24,7 @@ type Props = {
   buttonRef?: Ref<HTMLButtonElement>;
 };
 
-export const SheetButton = ({ label, title, children, className = 'text-button', dialogClassName, onClosed, buttonProps, buttonRef }: Props) => {
+export const SheetButton = ({ label, title, children, className = 'text-button', help, dialogClassName, onClosed, buttonProps, buttonRef }: Props) => {
   const dialog = useRef<HTMLDialogElement | null>(null);
   const [open, setOpen] = useState(false);
   const titleId = useId();
@@ -35,6 +39,7 @@ export const SheetButton = ({ label, title, children, className = 'text-button',
     const el = dialog.current;
     if (el && !el.open) el.showModal();
     el?.querySelector<HTMLElement>('[data-autofocus]')?.focus();
+    if (help) recordOpen(help);
   };
   return (
     <>

@@ -14,6 +14,7 @@ import { MetricIcon } from '../ui/MetricIcon';
 import { FIGURE, PeoplePattern, PEOPLE_COLOURS } from '../ui/people';
 import { awardXp, loadBest, recordBest } from '../store/progress';
 import { recordRound } from '../beta/records';
+import { useRoundRecord } from '../beta/roundRecord';
 import { GeoRegistryBundle, GeoScope, GeoUnitRecord } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
 import { advanceRun, latestRun, newRunId, publishRun, Versioned } from '../store/sharedRun';
@@ -106,6 +107,11 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const shownAt = useRef(0);
   const run = useRef<Saved | null>(null);
+  // A wrong pick ends the chain, and records it: nothing is left to finish.
+  const chainRight = !pair || !choice || isRight(pair, choice);
+  useRoundRecord(
+    pair && !over && chainRight && run.current ? { roundId: run.current.runId, mode: 'bigger', scope, questions: 0, answered: chain } : null,
+  );
 
   useEffect(() => {
     let alive = true;
@@ -225,7 +231,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
       setXp(awardXp(chain * PAIR_POINTS, { scope, mode: 'bigger', score: chain, note: `${chain} in a row` }, new Date(), 0, bonus));
       setRecordBonus(bonus);
       // The chain's length out of the pairs answered (the last one wrong).
-      recordRound({ mode: 'bigger', scope, score: chain, max: chain + 1, questions: chain + 1 });
+      recordRound({ roundId: run.current?.runId, mode: 'bigger', scope, score: chain, max: chain + 1, questions: chain + 1 });
       setBest({ best: result.isNew ? chain : result.previous, isNew: result.isNew && result.previous !== null && chain > 0 });
     }
   };
@@ -336,7 +342,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
             <p>
               Which has more people, or the larger area? Each right answer is worth {formatNumber(PAIR_POINTS)}; one wrong answer ends the chain.
             </p>
-            <SheetButton label="How it works" title="How Size Off works">
+            <SheetButton label="How it works" title="How Size Off works" help="bigger">
               <p>
                 Two places, one question: which has more people, or which has the larger area. Each right answer is worth{' '}
                 {formatNumber(PAIR_POINTS)}, and the place you picked stays on for the next pair (three pairs at most). One wrong answer

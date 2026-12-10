@@ -49,6 +49,8 @@ import { useDailyClock } from './app/useDaily';
 import type { SurfaceProps } from './surfaces/types';
 import type { DailyAnswer } from './api/contract';
 import { rawAnswer, startDaily } from './beta/daily';
+import { dailyRoundId } from './beta/records';
+import { useRoundRecord } from './beta/roundRecord';
 import { activeBeta } from './beta/state';
 import { PostScore } from './app/PostScore';
 import {
@@ -179,6 +181,13 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const progress = progressByScope[selectedScope];
   const inRound = phase === 'quiz';
   useInRound(inRound);
+  // Beta: this round, from its start to each answer. Not "practise my misses", which repeats a round just played.
+  const recordId = isDaily ? dailyRoundId(scope, dailyDay) : roundRunId.current;
+  useRoundRecord(
+    inRound && !isRetryRound && recordId
+      ? { roundId: recordId, mode, scope, questions: roundQuestions.length, answered: questionIndex + (submittedResult ? 1 : 0) }
+      : null,
+  );
 
   const questionOrder = useMemo<QuizDimension[]>(
     () => questionOrderForScope(selectedScope, activeRegistry?.units ?? []),

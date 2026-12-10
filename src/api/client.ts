@@ -1,5 +1,5 @@
 // Typed calls to EarthQuiz's own beta API (same origin, /api/*; the contract is in ./contract.ts).
-// Every call is made only for a tester who has joined the beta; the screens check that before calling.
+// Every call but countPolicy is made only for a tester who has joined the beta; the screens check that first.
 // Failures become an ApiError: the server's own code and plain-English message, or `offline` when the
 // request never got an answer.
 import type {
@@ -111,6 +111,8 @@ export const api = {
   rename: (key: string, name: string, nameKind: NameKind) => request<Me>('/api/player', { method: 'PATCH', key, body: { name, nameKind } }),
   leave: (key: string) => request<LeaveResponse>('/api/player', { method: 'DELETE', key }),
   events: (key: string, body: EventsRequest) => request<{ stored: number }>('/api/events', { method: 'POST', key, body }),
+  /** Someone not in the beta opened the data policy: one more in the day's total. No key, nothing about them. */
+  countPolicy: () => request<{ counted: boolean }>('/api/count/policy', { method: 'POST' }),
   dailyStart: (key: string, scope: Scope, day: string) => request<StartResponse>(`/api/daily/${scopeDay(scope, day)}/start`, { method: 'POST', key }),
   dailyPost: (key: string, scope: Scope, day: string, body: DailyPostRequest) =>
     request<DailyPostResponse>(`/api/daily/${scopeDay(scope, day)}`, { method: 'POST', key, body }),

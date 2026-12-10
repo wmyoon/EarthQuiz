@@ -4,8 +4,10 @@ import {
   BETA_TERMS_VERSION,
   DAILY_MAX_SECONDS,
   DAILY_MIN_SECONDS,
+  HELP_PAGES,
   LEAGUE_MAX_MEMBERS,
   LEAGUES_PER_PLAYER,
+  POLICY_COUNT_MAX,
   QUESTION_MAX_SECONDS,
   RETENTION_DAYS,
   type DailyAnswer,
@@ -14,17 +16,16 @@ import {
   type LeagueSummary,
   type Me,
   type NameKind,
-  type PlayEvent,
   type Scope,
 } from '../src/api/contract';
 import type { QuizDimension } from '../src/types';
-import { scoreDaily, type AnswerKeys } from './answerKeys';
+import { dailyQuestions, scoreDaily, type AnswerKeys } from './answerKeys';
 import { dailyBoard, weekBoard } from './boards';
 import { ApiFailure, errorResponse, fail, json, readJson } from './http';
 import { checkCustomName, checkPlayerName, LEAGUE_NAME_MAX } from './names';
 import { checkLimits, type LimitName } from './rateLimit';
 import { addDays, DAY_MS, mondayOf, openDays, utcDay } from './time';
-import type { D1Database, Env } from './types';
+import type { D1Database, D1PreparedStatement, Env } from './types';
 import { boolean, integer, isDay, number, object, oneOf, onlyKeys, string } from './validate';
 
 export type Deps = { keys: AnswerKeys; now?: () => number };
@@ -104,6 +105,21 @@ const iso = (ms: number): string => new Date(ms).toISOString();
 const touch = (ctx: Ctx, playerId: string) =>
   ctx.db.prepare('UPDATE players SET last_seen_day = ?1 WHERE id = ?2 AND last_seen_day <> ?1').bind(utcDay(ctx.now), playerId);
 
+/** One more in today's total of `what` (daily_counts): a plain number, with nothing about anyone. */
+const countToday = (ctx: Ctx, what: 'joined' | 'left' | 'policy', max = 1_000_000) =>
+  ctx.db
+    .prepare('INSERT INTO daily_counts (day, what, count) VALUES (?1, ?2, 1) ON CONFLICT (day, what) DO UPDATE SET count = count + 1 WHERE count < ?3')
+    .bind(utcDay(ctx.now), what, max);
+
+/** Counting never gets in a player's way: if it fails, what they were doing still goes ahead. */
+const bestEffort = async (statement: D1PreparedStatement): Promise<void> => {
+  try {
+    await statement.run();
+  } catch (error) {
+    console.error('Not counted:', error);
+  }
+};
+
 const termsVersionOf = (value: unknown): number => {
   const version = integer(value, 'termsVersion', 0, 1000);
   if (version < BETA_TERMS_VERSION) fail('terms_outdated', 'What the beta records has changed. Please reload EarthQuiz.');
@@ -131,6 +147,7 @@ const join = async (ctx: Ctx): Promise<Response> => {
     )
     .bind(id, keyHash, name, kind, termsVersion, now, now, utcDay(ctx.now))
     .run();
+  await bestEffort(countToday(ctx, 'joined'));
   return json(meOf({ id, name, name_kind: kind, terms_version: termsVersion }));
 };
 
@@ -181,6 +198,8 @@ const leave = async (ctx: Ctx): Promise<Response> => {
     db.prepare('UPDATE leagues SET owner_id = NULL WHERE owner_id = ?').bind(id),
     db.prepare('DELETE FROM league_members WHERE player_id = ?').bind(id),
     db.prepare('DELETE FROM events WHERE player_id = ?').bind(id),
+    db.prepare('DELETE FROM unfinished_rounds WHERE player_id = ?').bind(id),
+    db.prepare('DELETE FROM opens WHERE player_id = ?').bind(id),
     db.prepare('DELETE FROM daily_starts WHERE player_id = ?').bind(id),
     db.prepare('DELETE FROM daily_scores WHERE player_id = ?').bind(id),
     db.prepare('DELETE FROM name_reports WHERE player_id = ?1 OR reporter_id = ?1').bind(id),
@@ -188,7 +207,19 @@ const leave = async (ctx: Ctx): Promise<Response> => {
     db.prepare('DELETE FROM rate_counters WHERE instr(key, ?) > 0').bind(`:k:${player.keyHash}`),
     db.prepare('DELETE FROM players WHERE id = ?').bind(id),
   ]);
+  // That someone left, not who: a plain total for the day.
+  await bestEffort(countToday(ctx, 'left'));
   return json({ deleted: true });
+};
+
+/**
+ * The data policy was opened by someone not in the beta (WM, 10 Dec 2026): one more in the day's total.
+ * No key, and deliberately no rate limit by address, as that would keep a scrambled address for a
+ * reader who hasn't joined; the day's total just stops at POLICY_COUNT_MAX.
+ */
+const countPolicy = async (ctx: Ctx): Promise<Response> => {
+  const { meta } = await countToday(ctx, 'policy', POLICY_COUNT_MAX).run();
+  return json({ counted: meta.changes > 0 });
 };
 
 // ---- Records of play -----------------------------------------------------------------------------
@@ -208,15 +239,28 @@ const appVersionOf = (value: unknown): string => {
   return /^[\w.+-]+$/.test(version) ? version : fail('bad_request', 'appVersion is not valid.');
 };
 
-const parseEvent = (value: unknown, now: number): { at: string; kind: PlayEvent['kind']; appVersion: string; data: string } => {
+const roundIdOf = (value: unknown): string => {
+  const id = string(value, 'roundId', 40, 1);
+  return /^[\w-]+$/.test(id) ? id : fail('bad_request', 'roundId is not valid.');
+};
+
+const modeOf = (value: unknown): string => {
+  const mode = string(value, 'mode', 20, 1);
+  return /^[a-z]+$/.test(mode) ? mode : fail('bad_request', 'mode is not valid.');
+};
+
+/** Checks one event and returns the statements that store it for a player. */
+const parseEvent = (ctx: Ctx, value: unknown): ((playerId: string) => D1PreparedStatement[]) => {
+  const { db, now } = ctx;
+  const received = iso(now);
   const event = object(value, 'An event');
-  const kind = oneOf(event.kind, ['round', 'error'] as const, 'kind');
+  const kind = oneOf(event.kind, ['round', 'error', 'start', 'progress', 'open'] as const, 'kind');
+
   if (kind === 'round') {
-    onlyKeys(event, ['kind', 'at', 'mode', 'scope', 'score', 'max', 'questions', 'seconds', 'device', 'appVersion'], 'a round event');
-    const mode = string(event.mode, 'mode', 20, 1);
-    if (!/^[a-z]+$/.test(mode)) fail('bad_request', 'mode is not valid.');
+    onlyKeys(event, ['kind', 'at', 'roundId', 'mode', 'scope', 'score', 'max', 'questions', 'seconds', 'device', 'appVersion'], 'a round event');
+    const roundId = event.roundId === undefined ? null : roundIdOf(event.roundId);
     const data = {
-      mode,
+      mode: modeOf(event.mode),
       scope: oneOf(event.scope, SCOPES, 'scope'),
       score: integer(event.score, 'score', 0, 10_000_000),
       max: integer(event.max, 'max', 0, 10_000_000),
@@ -224,15 +268,79 @@ const parseEvent = (value: unknown, now: number): { at: string; kind: PlayEvent[
       seconds: number(event.seconds, 'seconds', 0, 86_400),
       device: oneOf(event.device, DEVICES, 'device'),
     };
-    return { at: eventTime(event.at, now), kind, appVersion: appVersionOf(event.appVersion), data: JSON.stringify(data) };
+    const at = eventTime(event.at, now);
+    const appVersion = appVersionOf(event.appVersion);
+    return (playerId) => [
+      // The same round sent again (a retry after a lost answer) is stored once.
+      db
+        .prepare('INSERT INTO events (player_id, at, received_at, kind, app_version, data, round_id) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING')
+        .bind(playerId, at, received, kind, appVersion, JSON.stringify(data), roundId),
+      ...(roundId ? [db.prepare('DELETE FROM unfinished_rounds WHERE player_id = ? AND round_id = ?').bind(playerId, roundId)] : []),
+    ];
   }
+
+  if (kind === 'start') {
+    onlyKeys(event, ['kind', 'at', 'roundId', 'mode', 'scope', 'questions', 'device', 'appVersion'], 'a start event');
+    const at = eventTime(event.at, now);
+    const roundId = roundIdOf(event.roundId);
+    const mode = modeOf(event.mode);
+    const scope = oneOf(event.scope, SCOPES, 'scope');
+    const questions = integer(event.questions, 'questions', 0, 10_000);
+    const device = oneOf(event.device, DEVICES, 'device');
+    const appVersion = appVersionOf(event.appVersion);
+    return (playerId) => [
+      // Taken up again: the first start stands, and the round isn't left alone any more. Already finished
+      // (in another tab, say): nothing.
+      db
+        .prepare(
+          'INSERT INTO unfinished_rounds (player_id, round_id, mode, scope, questions, answered, started_at, updated_at, device, app_version) ' +
+            'SELECT ?1, ?2, ?3, ?4, ?5, 0, ?6, ?6, ?7, ?8 WHERE NOT EXISTS (SELECT 1 FROM events WHERE player_id = ?1 AND round_id = ?2) ' +
+            'ON CONFLICT (player_id, round_id) DO UPDATE SET updated_at = MAX(updated_at, excluded.updated_at)',
+        )
+        .bind(playerId, roundId, mode, scope, questions, at, device, appVersion),
+    ];
+  }
+
+  if (kind === 'progress') {
+    onlyKeys(event, ['kind', 'at', 'roundId', 'answered'], 'a progress event');
+    const at = eventTime(event.at, now);
+    const roundId = roundIdOf(event.roundId);
+    const answered = integer(event.answered, 'answered', 0, 10_000);
+    return (playerId) => [
+      db
+        .prepare('UPDATE unfinished_rounds SET answered = MAX(answered, ?1), updated_at = MAX(updated_at, ?2) WHERE player_id = ?3 AND round_id = ?4')
+        .bind(answered, at, playerId, roundId),
+    ];
+  }
+
+  if (kind === 'open') {
+    onlyKeys(event, ['kind', 'at', 'what', 'screen', 'beforeJoining', 'device', 'appVersion'], 'an open event');
+    const at = eventTime(event.at, now);
+    const what = oneOf(event.what, HELP_PAGES, 'what');
+    const screen = string(event.screen, 'screen', 100);
+    const before = event.beforeJoining === undefined ? false : boolean(event.beforeJoining, 'beforeJoining');
+    const device = oneOf(event.device, DEVICES, 'device');
+    const appVersion = appVersionOf(event.appVersion);
+    return (playerId) => [
+      db
+        .prepare('INSERT INTO opens (player_id, at, received_at, what, screen, before_joining, device, app_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind(playerId, at, received, what, screen, before ? 1 : 0, device, appVersion),
+    ];
+  }
+
   onlyKeys(event, ['kind', 'at', 'message', 'screen', 'device', 'appVersion'], 'an error event');
   const data = {
     message: string(event.message, 'message', 300),
     screen: string(event.screen, 'screen', 100),
     device: oneOf(event.device, DEVICES, 'device'),
   };
-  return { at: eventTime(event.at, now), kind, appVersion: appVersionOf(event.appVersion), data: JSON.stringify(data) };
+  const at = eventTime(event.at, now);
+  const appVersion = appVersionOf(event.appVersion);
+  return (playerId) => [
+    db
+      .prepare('INSERT INTO events (player_id, at, received_at, kind, app_version, data) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(playerId, at, received, kind, appVersion, JSON.stringify(data)),
+  ];
 };
 
 const events = async (ctx: Ctx): Promise<Response> => {
@@ -241,16 +349,9 @@ const events = async (ctx: Ctx): Promise<Response> => {
   const body = await readJson(ctx.request);
   onlyKeys(body, ['events'], 'the request');
   if (!Array.isArray(body.events) || body.events.length > MAX_EVENTS) fail('bad_request', `Send a list of at most ${MAX_EVENTS} events.`);
-  const parsed = (body.events as unknown[]).map((event) => parseEvent(event, ctx.now));
-  const received = iso(ctx.now);
-  await ctx.db.batch([
-    ...parsed.map((e) =>
-      ctx.db
-        .prepare('INSERT INTO events (player_id, at, received_at, kind, app_version, data) VALUES (?, ?, ?, ?, ?, ?)')
-        .bind(player.id, e.at, received, e.kind, e.appVersion, e.data),
-    ),
-    touch(ctx, player.id),
-  ]);
+  // All are checked before any is stored, and they are stored in the order they happened.
+  const parsed = (body.events as unknown[]).map((event) => parseEvent(ctx, event));
+  await ctx.db.batch([...parsed.flatMap((store) => store(player.id)), touch(ctx, player.id)]);
   return json({ stored: parsed.length });
 };
 
@@ -386,6 +487,12 @@ const post = async (ctx: Ctx, scope: Scope, day: string): Promise<Response> => {
       ),
     touch(ctx, player.id),
   ]);
+  // Which places this Daily asked, once per Daily, so its answers can be read later.
+  await bestEffort(
+    ctx.db
+      .prepare('INSERT INTO daily_questions (scope, day, data_version, questions) VALUES (?, ?, ?, ?) ON CONFLICT (scope, day) DO NOTHING')
+      .bind(scope, day, dataVersion, JSON.stringify(dailyQuestions(keys, day))),
+  );
   if (!inserted.meta.changes) fail('already_posted', "You've already posted this Daily.", { result: await resultOf(ctx, player.id, scope, day) });
   return json(await resultOf(ctx, player.id, scope, day));
 };
@@ -563,6 +670,7 @@ const ROUTES: Route[] = [
   { method: 'PATCH', pattern: ['player'], run: rename },
   { method: 'DELETE', pattern: ['player'], run: leave },
   { method: 'POST', pattern: ['events'], run: events },
+  { method: 'POST', pattern: ['count', 'policy'], run: countPolicy },
   { method: 'POST', pattern: ['daily', ':', ':', 'start'], run: (ctx, [scope, day]) => start(ctx, scopeOf(scope), dayOf(day)) },
   { method: 'POST', pattern: ['daily', ':', ':'], run: (ctx, [scope, day]) => post(ctx, scopeOf(scope), dayOf(day)) },
   { method: 'GET', pattern: ['board', 'daily', ':', ':'], run: (ctx, [scope, day]) => dailyBoardRoute(ctx, scopeOf(scope), dayOf(day)) },
