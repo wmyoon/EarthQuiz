@@ -136,7 +136,7 @@ export const apiTests = [
       const bad = async (body: unknown, error: string, what: string) => equal((await h.call('POST', 'beta/join', { key, body })).body.error, error, what);
       await bad({ name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: 0 }, 'terms_outdated', 'old terms');
       await bad({ name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: 99 }, 'bad_request', 'future terms');
-      await bad({ name: 'Amber Unicorn 27', nameKind: 'madeup', termsVersion: 1 }, 'name_rejected', 'not a made-up name');
+      await bad({ name: 'x', nameKind: 'madeup', termsVersion: 1 }, 'name_rejected', 'not a made-up name: checked as an own name');
       await bad({ name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: 1, email: 'x' }, 'bad_request', 'unknown field');
       equal((await h.call('POST', 'beta/join', { key, raw: '{"name":' })).body.error, 'bad_request', 'broken JSON');
       equal((await h.call('POST', 'beta/join', { key, raw: JSON.stringify({ name: 'x'.repeat(5000) }) })).body.message, 'The request is too large.', '4 KB cap');
@@ -215,6 +215,11 @@ export const apiTests = [
       equal((await h.call('PATCH', 'player', { key: p.key, body: { name: 'Zoë', nameKind: 'own' } })).status, 200, 'same name: no change');
       const again = await h.call('PATCH', 'player', { key: p.key, body: { name: 'Zed', nameKind: 'own' } });
       equal([again.status, again.body.error], [429, 'rate_limited'], 'second rename today');
+      // The bug (WM, 10 Dec 2026): after the refused change, the app sent the own name back as made-up and
+      // got "That is not one of the made-up names.", so the Daily couldn't be posted. Now it is the same
+      // own name: no change, no error.
+      const back = await h.call('PATCH', 'player', { key: p.key, body: { name: 'Zoë', nameKind: 'madeup' } });
+      equal([back.status, back.body.name, back.body.nameKind], [200, 'Zoë', 'own'], 'own name sent as made-up: unchanged, not refused');
       equal((await h.call('PATCH', 'player', { key: p.key, body: { name: 'f.u.c.k', nameKind: 'own' } })).body.error, 'name_rejected', 'blocked');
       h.now += 86_400_000;
       equal((await h.call('PATCH', 'player', { key: p.key, body: { name: 'Zed', nameKind: 'own' } })).body.name, 'Zed', 'next day');

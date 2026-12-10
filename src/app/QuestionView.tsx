@@ -94,6 +94,7 @@ export const QuestionView = ({
   const usesTextInput =
     currentDimension === 'outline' || currentDimension === 'capital' || currentDimension === 'population' || currentDimension === 'area';
   const showTargetOutline = currentDimension === 'capital' || currentDimension === 'population' || currentDimension === 'area';
+  const boxFirst = currentDimension === 'area' || currentDimension === 'population';
   const targetOutline = showTargetOutline ? (
     <OutlinePreview geometry={activeUnit.outlineGeometry ?? activeUnit.geometry} label={`Outline of ${activeUnit.name}`} compact />
   ) : null;
@@ -145,8 +146,8 @@ export const QuestionView = ({
         <OutlinePreview geometry={activeUnit.outlineGeometry ?? activeUnit.geometry} label={`Outline of the mystery ${ROUND_LENGTH_LABEL[scope]}`} />
       ) : null}
 
-      {/* Area puts its answer box first and the outline under it (WM, 9 Dec 2026). */}
-      {showTargetOutline && currentDimension !== 'area' ? targetOutline : null}
+      {/* Area and Population put their answer box first and the outline under it (WM, 9 and 10 Dec 2026). */}
+      {showTargetOutline && !boxFirst ? targetOutline : null}
 
       {currentDimension === 'chineseName' ? (
         <section className="local-name-card" aria-label="Chinese name">
@@ -229,7 +230,7 @@ export const QuestionView = ({
           </label>
         ) : null}
 
-        {currentDimension === 'area' ? targetOutline : null}
+        {boxFirst ? targetOutline : null}
 
         {currentDimension === 'chineseName' ? (
           <fieldset className="dimension-picker" tabIndex={-1}>

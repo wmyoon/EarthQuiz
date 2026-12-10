@@ -104,6 +104,7 @@ const mockApi = async (page: Page, options: MockOptions = {}): Promise<Mock> => 
     if (method === 'PATCH' && path === '/api/player') {
       const rename = body as { name: string; nameKind: string };
       if (rename.name.toLowerCase().includes('rude')) return json(route, 400, { error: 'name_rejected', message: 'That name can’t be used. Try another.' });
+      if (rename.name.toLowerCase().includes('tomorrow')) return json(route, 429, { error: 'rate_limited', message: 'You can change your name once a day. Try again tomorrow.' });
       return json(route, 200, { playerId: '42', name: rename.name, nameKind: rename.nameKind, termsVersion: 1 });
     }
     if (method === 'DELETE' && path === '/api/player') {
@@ -540,6 +541,30 @@ test.describe('beta', () => {
     await expect.poll(() => api.stored.length).toBe(1);
     expect(api.stored[0]).toMatchObject({ kind: 'round', mode: 'classic' });
     await expect.poll(() => page.evaluate(() => localStorage.getItem('geofusion-beta-events'))).toBeNull();
+  });
+
+  test('own name: a refused change, then back to the own name, still posts (no "not one of the made-up names")', async ({ page }) => {
+    // The bug (WM, 10 Dec 2026): a tester who joined with their own name tried another when posting, got
+    // "once a day", went back to their name and was told it wasn't a made-up name, so couldn't post.
+    test.setTimeout(180_000);
+    await seedJoined(page, { beta: { key: KEY, playerId: '42', name: 'Mei', nameKind: 'own', termsVersion: 1, acceptedAt: '2026-12-08T09:00:00.000Z' } });
+    const api = await mockApi(page);
+    await page.goto(`/#/daily/world/${TODAY}/play`);
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await playRound(page);
+    await page.getByRole('button', { name: 'Post your score to the Leaderboard' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Post your score to the Leaderboard' });
+    await expect(sheet.locator('.beta-name')).toHaveText('Mei');
+    await sheet.getByRole('button', { name: 'Use my own name' }).click();
+    await sheet.getByRole('textbox', { name: /Your own name/ }).fill('Mei Tomorrow');
+    await sheet.getByRole('button', { name: 'Post', exact: true }).click();
+    await expect(sheet.getByRole('alert')).toHaveText('You can change your name once a day. Try again tomorrow.');
+    await sheet.getByRole('button', { name: 'Use a made-up name' }).click();
+    await expect(sheet.locator('.beta-name')).toHaveText('Mei');
+    await sheet.getByRole('button', { name: 'Post', exact: true }).click();
+    await expect.poll(() => api.count('POST', `/api/daily/world/${TODAY}`)).toBe(1);
+    // Mei is still an own name: nothing more to send, and never as a made-up name.
+    expect(api.bodies('PATCH', '/api/player')).toEqual([{ name: 'Mei Tomorrow', nameKind: 'own' }]);
   });
 
   test('the Daily: the clock starts once at question 1 (kept over a reload), five answers are posted, and the result shows', async ({ page }) => {

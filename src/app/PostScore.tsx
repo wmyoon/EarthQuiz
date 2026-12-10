@@ -29,7 +29,7 @@ export const PostScore = ({ record, onNavigate }: Props) => {
   const [board, setBoard] = useState<Board | null>(null);
   const [boardError, setBoardError] = useState('');
   // The first post's name choice (and the name step for a tester who joined from a link).
-  const pick = useNamePick(beta?.name);
+  const pick = useNamePick(beta?.name, beta?.nameKind);
 
   if (!activeBeta(beta)) return null;
   if (!result && !canPost(record)) return null;
@@ -84,7 +84,7 @@ export const PostScore = ({ record, onNavigate }: Props) => {
   const start = (): void => {
     if (hasPostedDaily() && !beta?.nameUnchosen) void post();
     else {
-      pick.reset(beta?.name);
+      pick.reset(beta?.name, beta?.nameKind);
       setError('');
       setNameSheet(true);
     }
