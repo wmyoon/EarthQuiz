@@ -7,13 +7,11 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { errorMessage } from "../api/client";
 import {
   acceptTerms,
-  BETA_CLOSED_NOTE,
-  betaUnavailable,
   joinBeta,
 } from "../beta/membership";
 import { policyLink } from "../beta/policy";
 import { changesSince } from "../beta/state";
-import { BetaState, saveBeta } from "../store/progress";
+import { BetaState } from "../store/progress";
 import { LeaveBeta } from "../ui/LeaveBeta";
 import { NameFields, useNamePick } from "../ui/NameChoice";
 import { NAME_STEP_TEXT, NAME_STEP_TITLE } from "../ui/NameGate";
@@ -25,8 +23,8 @@ type Props = {
   beta: BetaState | undefined;
   /** Not now, on the first question (nothing is stored). */
   onNotNow: () => void;
-  /** Joined, or joining found the beta closed (`note`: the game goes on, with nothing sent). */
-  onDone: (note?: string) => void;
+  /** Joined, or accepted the changed text. If that fails, the window stays: no playing without joining. */
+  onDone: () => void;
   /** Asked again: not now, for this visit (nothing is sent meanwhile). */
   onLater: () => void;
 };
@@ -100,12 +98,6 @@ export const Welcome = ({
       else await joinBeta(pick.value());
       onDone();
     } catch (e) {
-      if (!changed && betaUnavailable(e)) {
-        // No server (yet): play on this device, nothing sent; Join the beta stays in Results.
-        saveBeta({ declined: true });
-        onDone(BETA_CLOSED_NOTE);
-        return;
-      }
       setError(errorMessage(e));
     } finally {
       setBusy(false);

@@ -5,16 +5,27 @@ import { api, isApiError, makeDeviceKey } from '../api/client';
 import { loadBeta, saveBeta } from '../store/progress';
 import { recordPolicyReadBefore } from './policy';
 
-/** Shown when joining finds the beta closed (no server yet, or it answers 503). */
-export const BETA_CLOSED_NOTE = 'The beta isn’t open yet — you can play as normal and join later from Awards.';
+/**
+ * A failure that may well be over in a moment: no connection (a phone just woken), or a 503 page from Cloudflare.
+ * A 503 with our own error in it is the server saying the beta isn't open.
+ */
+const passing = (error: unknown): boolean =>
+  isApiError(error) &&
+  (error.code === 'offline' || (error.status === 503 && typeof (error.body as { error?: unknown } | null)?.error !== 'string'));
+const RETRY_AFTER_MS = 1000;
 
-/** The server isn't there (offline, or the beta isn't open). */
-export const betaUnavailable = (error: unknown): boolean => isApiError(error) && (error.code === 'offline' || error.status === 503);
+/** Kept while joining is retried: if an answer was lost, the same key finds the account just made, not a second one. */
+let joinKey: string | null = null;
 
 /** Join the beta with the name the tester chose. Throws an ApiError when the server says no (e.g. the name). */
 export const joinBeta = async (choice: { name: string; kind: NameKind }): Promise<void> => {
-  const key = makeDeviceKey();
-  const me = await api.join(key, { name: choice.name, nameKind: choice.kind, termsVersion: BETA_TERMS_VERSION });
+  const key = (joinKey ??= makeDeviceKey());
+  const ask = () => api.join(key, { name: choice.name, nameKind: choice.kind, termsVersion: BETA_TERMS_VERSION });
+  const me = await ask().catch(async (error: unknown) => {
+    if (!passing(error)) throw error;
+    await new Promise((resolve) => setTimeout(resolve, RETRY_AFTER_MS));
+    return ask();
+  });
   saveBeta({
     key,
     playerId: me.playerId,
@@ -23,6 +34,7 @@ export const joinBeta = async (choice: { name: string; kind: NameKind }): Promis
     termsVersion: BETA_TERMS_VERSION,
     acceptedAt: new Date().toISOString(),
   });
+  joinKey = null;
   recordPolicyReadBefore();
 };
 

@@ -710,7 +710,7 @@ test.describe('passport', () => {
     await page.addInitScript(() => {
       localStorage.setItem(
         'geofusion-v3',
-        JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, settings: { muted: true, surfaces: { pinpoint: 'flat' } }, beta: { declined: true } }),
+        JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, settings: { muted: true, surfaces: { pinpoint: 'flat' } } }),
       );
     });
     await page.goto('/#/passport/world');
@@ -725,7 +725,7 @@ test.describe('passport', () => {
       sessionStorage.setItem('seeded', '1');
       localStorage.setItem(
         'geofusion-v3',
-        JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, settings: { muted: true }, beta: { declined: true } }),
+        JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, settings: { muted: true } }),
       );
     });
     await page.goto('/#/pinpoint/world/easy/all/play');
@@ -744,7 +744,7 @@ test.describe('passport', () => {
     await page.addInitScript(() => {
       localStorage.setItem(
         'geofusion-v3',
-        JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, settings: { muted: true }, beta: { declined: true } }),
+        JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, settings: { muted: true } }),
       );
     });
     await page.goto('/#/passport/world');
@@ -1437,7 +1437,7 @@ test.describe('phase 3c: play', () => {
         await page.addInitScript(() => {
           if (sessionStorage.getItem('seeded')) return;
           sessionStorage.setItem('seeded', '1');
-          localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, settings: { muted: true, surfaces: { pinpoint: 'flat' } }, beta: { declined: true } }));
+          localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, settings: { muted: true, surfaces: { pinpoint: 'flat' } } }));
         });
       }
       await page.goto('/#/pinpoint/world/easy/all/play');
@@ -1876,6 +1876,7 @@ test.describe('daily links', () => {
     await expect(dialog(page)).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(dialog(page)).toHaveCount(0);
+    await expect(page).toHaveURL(/#\/$/); // closed and left, or the next goto is to the page it is already on
     await page.goto(`/#/daily/world/${todayIso()}`);
     await dialog(page).getByRole('button', { name: 'Play now' }).click();
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);

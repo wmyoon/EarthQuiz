@@ -96,8 +96,8 @@ export type DailyRecord = {
 };
 
 /**
- * The closed beta (docs/LEADERBOARD-PLAN.md). Absent: never asked. `declined`: the beta wasn't open
- * when they tried to join (nothing sent; Join the beta stays in Results). Joined: the device key (a secret, sent only to Geofusion's own /api), the public player id and name,
+ * The beta (docs/LEADERBOARD-PLAN.md). Absent: not joined, so nothing can be played (Root shows the welcome).
+ * Joined: the device key (a secret, sent only to Geofusion's own /api), the public player id and name,
  * and which version of the beta text was accepted, and when. Kept here so Export/Import carries it.
  */
 export type BetaState = {
@@ -107,7 +107,6 @@ export type BetaState = {
   nameKind?: NameKind;
   termsVersion?: number;
   acceptedAt?: string;
-  declined?: true;
   /** Joined from a link (possible until 10 Dec 2026) with a made-up name it couldn't ask about: the name step comes first in Results, Boards and Post my score. */
   nameUnchosen?: true;
 };
@@ -146,7 +145,7 @@ export type ProgressStore = {
   passport?: Passport;
   /** Finished rounds, newest last, for the Results page (WM, 7 Dec 2026). Kept on this device only. */
   history?: HistoryEntry[];
-  /** The closed beta: joined, declined, or (absent) not asked yet. */
+  /** The beta: joined, or (absent) not. */
   beta?: BetaState;
 };
 
@@ -292,7 +291,7 @@ export const sanitizeBeta = (input: unknown): BetaState | undefined => {
     if (raw.nameUnchosen === true) beta.nameUnchosen = true;
     return beta;
   }
-  return raw.declined === true ? { declined: true } : undefined;
+  return undefined; // not joined, or a "declined" from before 10 Dec 2026, which let people play without joining
 };
 
 const sanitizeStreak = (input: unknown): DayStreak | undefined => {

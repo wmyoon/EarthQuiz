@@ -105,7 +105,7 @@ export const flushEvents = (): Promise<void> => {
         if (isApiError(error) && (error.code === 'not_joined' || error.code === 'unauthorised')) {
           // The server doesn't know this key (deleted elsewhere): not in the beta any more, nothing more is sent.
           writeQueue([]);
-          saveBeta({ declined: true });
+          saveBeta(undefined); // so the welcome comes back: no playing without joining
           return;
         }
         return; // offline, rate limited, terms outdated or a server error: kept for the next try
