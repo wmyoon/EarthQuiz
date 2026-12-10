@@ -1,0 +1,314 @@
+// What the reports read from the beta's database. Only ever SELECT (checked by scripts/tests/reports.test.ts).
+// Days are UTC. A record's time is the device's, but never later than when the server received it.
+import { addDays, DAY_MS, utcDay } from '../../server/time';
+import type { D1Database, D1Value } from '../../server/types';
+
+/** When the live site began counting joins, leaving and unfinished rounds: nothing is known from before. */
+export const COUNTING_SINCE = '2026-12-10';
+export const ABANDONED_MS = DAY_MS;
+
+export class Reader {
+  rows = 0;
+  constructor(
+    private readonly db: D1Database,
+    readonly now: number,
+    /** WM's own accounts: left out of every total. */
+    readonly own: ReadonlySet<string>,
+  ) {}
+  async all<T>(sql: string, ...values: D1Value[]): Promise<T[]> {
+    const result = await this.db.prepare(sql).bind(...values).all<T>();
+    this.rows += (result.meta as { rows_read?: number } | undefined)?.rows_read ?? 0;
+    return result.results;
+  }
+  get today(): string {
+    return utcDay(this.now);
+  }
+}
+
+export type Player = {
+  id: string;
+  name: string;
+  name_kind: 'madeup' | 'own';
+  terms_version: number;
+  terms_accepted_at: string;
+  created_at: string;
+  name_changed_at: string | null;
+  reported: number;
+  last_seen_day: string;
+};
+
+export const players = (r: Reader): Promise<Player[]> =>
+  r.all<Player>(
+    'SELECT id, name, name_kind, terms_version, terms_accepted_at, created_at, name_changed_at, reported, last_seen_day FROM players ORDER BY created_at, id',
+  );
+
+type EventRow = { id: number; player_id: string; at: string; kind: 'round' | 'error'; app_version: string; data: string };
+export type EventData = { mode?: string; scope?: string; score?: number; max?: number; questions?: number; seconds?: number; device?: string; message?: string; screen?: string };
+export type PlayEvent = Omit<EventRow, 'data'> & { data: EventData };
+
+const parsed = (row: EventRow): PlayEvent => {
+  let data: EventData = {};
+  try {
+    data = JSON.parse(row.data) as EventData;
+  } catch {
+    // unreadable: shown with nothing known
+  }
+  return { ...row, data };
+};
+
+const EVENT = 'SELECT id, player_id, MIN(at, received_at) AS at, kind, app_version, data FROM events';
+const eventsSince = async (r: Reader, day: string): Promise<PlayEvent[]> =>
+  (await r.all<EventRow>(`${EVENT} WHERE received_at >= ?`, `${day}T00:00:00.000Z`)).map(parsed).filter((e) => e.at.slice(0, 10) >= day);
+
+type DailyDay = { player_id: string; day: string };
+type Unfinished = { player_id: string; round_id: string; mode: string; scope: string; questions: number; answered: number; started_at: string; updated_at: string; device: string; app_version: string };
+export const isAbandoned = (u: Pick<Unfinished, 'updated_at'>, now: number): boolean => now - Date.parse(u.updated_at) >= ABANDONED_MS;
+
+const said = (day: string): string => new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+
+export const daysBack = (today: string, count: number): string[] => Array.from({ length: count }, (_, i) => addDays(today, i - count + 1));
+
+// ---- Overview ------------------------------------------------------------------------------------
+
+export type Measure = { label: string; now: number | null; before: number | null; bad?: boolean };
+export type Attention = { text: string; href: string | null };
+export type Overview = { accounts: number; measures: Measure[]; chart: Array<{ day: string; active: number }>; attention: Attention[] };
+
+/** Cheap to read: changes whenever Overview would. */
+export const overviewMark = async (r: Reader): Promise<string> => {
+  const [row] = await r.all<Record<string, unknown>>(
+    'SELECT (SELECT MAX(id) FROM events) AS e, (SELECT MAX(updated_at) FROM unfinished_rounds) AS u, ' +
+      '(SELECT COUNT(*) FROM daily_scores WHERE day >= ?1) AS d, (SELECT SUM(count) FROM daily_counts WHERE day >= ?1) AS c, (SELECT SUM(reported) FROM players) AS p',
+    addDays(r.today, -1),
+  );
+  // Rounds become abandoned, and days pass, with nothing new recorded: so it changes each hour too.
+  return [new Date(r.now).toISOString().slice(0, 13), row.e, row.u, row.d, row.c, row.p].join('|').replace(/[^\w|:.-]/g, '');
+};
+
+export const overview = async (r: Reader): Promise<Overview> => {
+  const { today, own, now } = r;
+  const start = addDays(today, -27);
+  const [everyone, events, dailies, unfinished, counts] = await Promise.all([
+    players(r),
+    eventsSince(r, start),
+    r.all<DailyDay>('SELECT player_id, day FROM daily_scores WHERE day >= ?', start),
+    r.all<{ player_id: string; updated_at: string }>('SELECT player_id, updated_at FROM unfinished_rounds WHERE updated_at >= ?', start),
+    r.all<{ day: string; what: string; count: number }>('SELECT day, what, count FROM daily_counts WHERE day >= ?', start),
+  ]);
+  const not = <T extends { player_id: string }>(rows: T[]): T[] => rows.filter((x) => !own.has(x.player_id));
+  const accounts = everyone.filter((p) => !own.has(p.id));
+  const rounds = not(events).filter((e) => e.kind === 'round');
+  const errors = not(events).filter((e) => e.kind === 'error');
+  const posted = not(dailies);
+  const abandoned = not(unfinished).filter((u) => isAbandoned(u, now));
+
+  const activeOn = new Map<string, Set<string>>();
+  for (const [player, day] of [...rounds.map((e) => [e.player_id, e.at.slice(0, 10)]), ...posted.map((d) => [d.player_id, d.day])]) {
+    const set = activeOn.get(day) ?? new Set<string>();
+    activeOn.set(day, set.add(player));
+  }
+  const weeks = [0, 7].map((ago) => ({ from: addDays(today, -6 - ago), to: addDays(today, -ago) }));
+  const measure = (label: string, count: (from: string, to: string) => number, options: { bad?: boolean; sinceCounting?: boolean } = {}): Measure => {
+    const [a, b] = weeks.map(({ from, to }) => (options.sinceCounting && to < COUNTING_SINCE ? null : count(from, to)));
+    return { label, now: a, before: b, bad: options.bad };
+  };
+  const within = (days: string[]) => (from: string, to: string) => days.filter((d) => d >= from && d <= to).length;
+  const counted = (what: string) => (from: string, to: string) => counts.filter((c) => c.what === what && c.day >= from && c.day <= to).reduce((n, c) => n + Number(c.count), 0);
+  const active = (from: string, to: string) => new Set([...activeOn].filter(([d]) => d >= from && d <= to).flatMap(([, set]) => [...set])).size;
+
+  const attention: Attention[] = [];
+  const reported = accounts.filter((p) => p.reported);
+  for (const p of reported) attention.push({ text: `The name “${p.name}” has been reported, and is hidden on the boards.`, href: `/account/${p.id}` });
+  const earlier = new Set(errors.filter((e) => e.at.slice(0, 10) < weeks[0].from).map((e) => e.data.message));
+  for (const g of groupErrors(errors.filter((e) => e.at.slice(0, 10) >= weeks[0].from)).slice(0, 3)) {
+    attention.push({ text: `${earlier.has(g.message) ? 'Error' : 'New error'} this week, ${times(g.count)}: ${g.message}`, href: '/errors' });
+  }
+  const lastActive = [...activeOn].filter(([, set]) => set.size).map(([d]) => d).sort().at(-1);
+  if (accounts.length && (!lastActive || lastActive < addDays(today, -1))) {
+    attention.push({ text: lastActive ? `Nobody has played since ${said(lastActive)}.` : 'Nobody has played in the last 28 days.', href: null });
+  }
+  // Played on three days or more, then nothing for a week.
+  for (const p of accounts) {
+    const days = [...activeOn].filter(([, set]) => set.has(p.id)).map(([d]) => d).sort();
+    if (days.length >= 3 && days[days.length - 1] < weeks[0].from) attention.push({ text: `${p.name} played on ${days.length} days, but not since ${said(days[days.length - 1])}.`, href: `/account/${p.id}` });
+  }
+
+  return {
+    accounts: accounts.length,
+    measures: [
+      measure('Active accounts', active),
+      measure('Rounds finished', within(rounds.map((e) => e.at.slice(0, 10)))),
+      measure('Rounds abandoned', within(abandoned.map((u) => u.updated_at.slice(0, 10))), { bad: true, sinceCounting: true }),
+      measure('Dailies posted', within(posted.map((d) => d.day))),
+      measure('Joined', counted('joined'), { sinceCounting: true }),
+      measure('Left', counted('left'), { bad: true, sinceCounting: true }),
+      measure('Errors', within(errors.map((e) => e.at.slice(0, 10))), { bad: true }),
+    ],
+    chart: daysBack(today, 28).map((day) => ({ day, active: activeOn.get(day)?.size ?? 0 })),
+    attention,
+  };
+};
+
+export const times = (n: number): string => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
+
+// ---- Errors --------------------------------------------------------------------------------------
+
+export type ErrorGroup = { message: string; screen: string; count: number; players: string[]; versions: string[]; devices: string[]; first: string; last: string };
+
+export const groupErrors = (errors: PlayEvent[]): ErrorGroup[] => {
+  const groups = new Map<string, PlayEvent[]>();
+  for (const e of errors) {
+    const key = JSON.stringify([e.data.message, e.data.screen]);
+    groups.set(key, [...(groups.get(key) ?? []), e]);
+  }
+  const unique = (values: Array<string | undefined>): string[] => [...new Set(values.filter((v): v is string => Boolean(v)))].sort();
+  return [...groups.values()]
+    .map((list) => ({
+      message: list[0].data.message || '(no message)',
+      screen: list[0].data.screen || '(unknown)',
+      count: list.length,
+      players: unique(list.map((e) => e.player_id)),
+      versions: unique(list.map((e) => e.app_version)),
+      devices: unique(list.map((e) => e.data.device)),
+      first: list.map((e) => e.at).sort()[0],
+      last: list.map((e) => e.at).sort().at(-1)!,
+    }))
+    .sort((a, b) => b.players.length - a.players.length || b.count - a.count || b.last.localeCompare(a.last));
+};
+
+export const errorsReport = async (r: Reader, days: number): Promise<{ groups: ErrorGroup[]; names: Map<string, string> }> => {
+  const [everyone, events] = await Promise.all([players(r), eventsSince(r, addDays(r.today, 1 - days))]);
+  return {
+    groups: groupErrors(events.filter((e) => e.kind === 'error' && !r.own.has(e.player_id))),
+    names: new Map(everyone.map((p) => [p.id, p.name])),
+  };
+};
+
+// ---- Accounts ------------------------------------------------------------------------------------
+
+export type AccountRow = Player & { own: boolean; rounds: number; dailies: number; streak: number; leagues: number; device: string; version: string };
+
+export const accounts = async (r: Reader, days: number): Promise<AccountRow[]> => {
+  const from = addDays(r.today, 1 - days);
+  const [everyone, events, dailies, leagues] = await Promise.all([
+    players(r),
+    eventsSince(r, from),
+    r.all<DailyDay & { streak: number }>('SELECT player_id, day, streak FROM daily_scores WHERE day >= ? ORDER BY day', from),
+    r.all<{ player_id: string; n: number }>('SELECT player_id, COUNT(*) AS n FROM league_members GROUP BY player_id'),
+  ]);
+  return everyone.map((p) => {
+    const mine = events.filter((e) => e.player_id === p.id).sort((a, b) => a.at.localeCompare(b.at));
+    const posts = dailies.filter((d) => d.player_id === p.id);
+    const latest = posts.at(-1);
+    return {
+      ...p,
+      own: r.own.has(p.id),
+      rounds: mine.filter((e) => e.kind === 'round').length,
+      dailies: posts.length,
+      // A streak stands until a whole day is missed.
+      streak: latest && latest.day >= addDays(r.today, -1) ? latest.streak : 0,
+      leagues: Number(leagues.find((l) => l.player_id === p.id)?.n ?? 0),
+      device: mine.at(-1)?.data.device ?? '',
+      version: mine.at(-1)?.app_version ?? '',
+    };
+  });
+};
+
+// ---- One account ---------------------------------------------------------------------------------
+
+export type DailyQuestionRow = { asked: string; kind: string; answer: string; points: number | null; hint: boolean; seconds: number | null };
+export type Entry =
+  | { type: 'round'; at: string; mode: string; scope: string; score: number; max: number; questions: number; seconds: number; device: string; version: string }
+  | { type: 'unfinished'; at: string; mode: string; scope: string; answered: number; questions: number; abandoned: boolean; device: string; version: string }
+  | { type: 'daily'; at: string; day: string; scope: string; score: number; max: number; seconds: number | null; untimed: boolean; rows: DailyQuestionRow[] }
+  | { type: 'error'; at: string; message: string; screen: string; device: string; version: string }
+  | { type: 'open'; at: string; what: string; screen: string; before: boolean }
+  | { type: 'account'; at: string; text: string };
+
+export type Account = { player: Player; own: boolean; previous: Player | null; next: Player | null; entries: Entry[]; activeDays: Set<string>; reports: number };
+
+type Answer = { dimension: string; input?: { text?: string; number?: number; point?: [number, number]; pickedId?: string }; hintUsed?: boolean; seconds?: number };
+type Question = { dimension: string; id: string; name: string };
+
+const list = <T>(text: string | null): T[] => {
+  try {
+    const value: unknown = JSON.parse(text ?? '[]');
+    return Array.isArray(value) ? (value as T[]) : [];
+  } catch {
+    return [];
+  }
+};
+
+const answerText = (answer: Answer | undefined, question: Question | undefined): string => {
+  const input = answer?.input ?? {};
+  if (typeof input.text === 'string') return input.text.trim() ? `“${input.text}”` : '(blank)';
+  if (typeof input.number === 'number') return input.number.toLocaleString('en-GB');
+  if (Array.isArray(input.point)) {
+    const [lng, lat] = input.point;
+    return `pin at ${Math.abs(lat).toFixed(1)}°${lat < 0 ? 'S' : 'N'} ${Math.abs(lng).toFixed(1)}°${lng < 0 ? 'W' : 'E'}`;
+  }
+  if (input.pickedId) return input.pickedId === question?.id ? 'picked the right one' : `picked ${input.pickedId}`;
+  return '(no answer)';
+};
+
+type DailyRow = { scope: string; day: string; score: number; max: number; per_question: string; answers: string; seconds: number | null; posted_at: string; untimed: number; questions: string | null };
+
+const dailyEntry = (d: DailyRow): Entry => {
+  const questions = list<Question>(d.questions);
+  const points = list<number>(d.per_question);
+  return {
+    type: 'daily',
+    at: d.posted_at,
+    day: d.day,
+    scope: d.scope,
+    score: d.score,
+    max: d.max,
+    seconds: d.seconds,
+    untimed: Boolean(d.untimed),
+    rows: list<Answer>(d.answers).map((a, i) => ({
+      asked: questions[i]?.name ?? '(not recorded)',
+      kind: a.dimension,
+      answer: answerText(a, questions[i]),
+      points: points[i] ?? null,
+      hint: Boolean(a.hintUsed),
+      seconds: a.seconds ?? null,
+    })),
+  };
+};
+
+export const account = async (r: Reader, id: string): Promise<Account | null> => {
+  const everyone = await players(r);
+  const index = everyone.findIndex((p) => p.id === id);
+  if (index < 0) return null;
+  const player = everyone[index];
+  const [events, dailies, unfinished, opens, leagues, [reports]] = await Promise.all([
+    r.all<EventRow>(`${EVENT} WHERE player_id = ?`, id),
+    r.all<DailyRow>(
+      'SELECT s.scope, s.day, s.score, s.max, s.per_question, s.answers, s.seconds, s.posted_at, s.untimed, q.questions FROM daily_scores s ' +
+        'LEFT JOIN daily_questions q ON q.scope = s.scope AND q.day = s.day WHERE s.player_id = ?',
+      id,
+    ),
+    r.all<Unfinished>('SELECT * FROM unfinished_rounds WHERE player_id = ?', id),
+    r.all<{ at: string; what: string; screen: string; before_joining: number }>('SELECT MIN(at, received_at) AS at, what, screen, before_joining FROM opens WHERE player_id = ?', id),
+    r.all<{ name: string; joined_at: string; owner_id: string | null }>('SELECT l.name, m.joined_at, l.owner_id FROM league_members m JOIN leagues l ON l.id = m.league_id WHERE m.player_id = ?', id),
+    r.all<{ n: number }>('SELECT COUNT(*) AS n FROM name_reports WHERE player_id = ?', id),
+  ]);
+  const entries: Entry[] = [
+    ...events.map(parsed).map((e): Entry => {
+      const common = { at: e.at, device: e.data.device ?? '', version: e.app_version };
+      return e.kind === 'error'
+        ? { type: 'error', ...common, message: e.data.message || '(no message)', screen: e.data.screen ?? '' }
+        : { type: 'round', ...common, mode: e.data.mode ?? '', scope: e.data.scope ?? '', score: e.data.score ?? 0, max: e.data.max ?? 0, questions: e.data.questions ?? 0, seconds: e.data.seconds ?? 0 };
+    }),
+    ...dailies.map(dailyEntry),
+    ...unfinished.map((u): Entry => ({ type: 'unfinished', at: u.started_at, mode: u.mode, scope: u.scope, answered: u.answered, questions: u.questions, abandoned: isAbandoned(u, r.now), device: u.device, version: u.app_version })),
+    ...opens.map((o): Entry => ({ type: 'open', at: o.at, what: o.what, screen: o.screen, before: Boolean(o.before_joining) })),
+    ...leagues.map((l): Entry => ({ type: 'account', at: l.joined_at, text: l.owner_id === id ? `Started the league “${l.name}”` : `Joined the league “${l.name}”` })),
+    { type: 'account', at: player.created_at, text: 'Joined the beta' },
+  ];
+  if (player.terms_accepted_at > player.created_at) entries.push({ type: 'account', at: player.terms_accepted_at, text: `Accepted version ${player.terms_version} of the beta text` });
+  if (player.name_changed_at) entries.push({ type: 'account', at: player.name_changed_at, text: 'Last changed their name' });
+  entries.sort((a, b) => b.at.localeCompare(a.at));
+  const activeDays = new Set(entries.flatMap((e) => (e.type === 'round' ? [e.at.slice(0, 10)] : e.type === 'daily' ? [e.day] : [])));
+  return { player, own: r.own.has(id), previous: everyone[index - 1] ?? null, next: everyone[index + 1] ?? null, entries, activeDays, reports: Number(reports?.n ?? 0) };
+};

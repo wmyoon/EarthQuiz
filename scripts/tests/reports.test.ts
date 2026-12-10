@@ -1,0 +1,205 @@
+// The reports site (reports/): who it lets in, that it only reads, that testers' text is only ever text, and
+// that its figures are right. Run by scripts/run-tests.ts.
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { isAllowed, keyStore } from '../../reports/src/access.ts';
+import { handleReports, type Site } from '../../reports/src/app.ts';
+import { accounts, account, overview, Reader } from '../../reports/src/data.ts';
+import { sampleDb, sampleId, SAMPLE_OWN } from '../../reports/sample.ts';
+import { NodeD1 } from './d1-shim.ts';
+
+const check = (condition: boolean, message: string): void => {
+  if (!condition) throw new Error(message);
+};
+const equal = <T>(actual: T, expected: T, message: string): void => {
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error(`${message} (expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)})`);
+};
+
+const NOW = Date.parse('2027-01-20T12:00:00Z');
+const SITE = 'https://reports.example.com';
+const site = (db: NodeD1 | undefined, more: Partial<Site> = {}): Site => ({ db, staging: false, own: new Set([SAMPLE_OWN]), now: NOW, allowed: async () => true, ...more });
+const get = (where: string, s: Site, method = 'GET') => handleReports(new Request(SITE + where, { method }), s);
+const PAGES = ['/', '/live', '/accounts', '/accounts?sort=-rounds&q=a&days=90', '/errors', ...[...Array(8).keys()].map((i) => `/account/${sampleId(i)}`), `/account/${sampleId(1)}?type=daily&game=daily&scope=world&page=9`, '/account/ffffffffffffffff', '/nothing'];
+
+/** A small database, every figure known. */
+const small = (): { db: NodeD1; reader: Reader } => {
+  const db = NodeD1.migrated();
+  const player = (id: string, name: string): void => void db.sqlite.prepare('INSERT INTO players VALUES (?,?,?,?,2,?,?,NULL,0,?)').run(id, id, name, 'madeup', '2027-01-01T00:00:00.000Z', '2027-01-01T00:00:00.000Z', '2027-01-20');
+  for (const [id, name] of [['a', 'Ann'], ['b', 'Bob'], ['m', 'Mine']]) player(id.repeat(16), name);
+  const event = (id: string, at: string, kind: string, data: unknown, received = at): void => void db.sqlite.prepare('INSERT INTO events (player_id, at, received_at, kind, app_version, data) VALUES (?,?,?,?,?,?)').run(id.repeat(16), at, received, kind, 'v1', JSON.stringify(data));
+  const round = { mode: 'classic', scope: 'world', score: 10, max: 50, questions: 5, seconds: 9, device: 'phone' };
+  event('a', '2027-01-20T08:00:00.000Z', 'round', round);
+  event('a', '2027-01-14T08:00:00.000Z', 'round', round); // the first of the last 7 days
+  event('b', '2027-01-13T08:00:00.000Z', 'round', round); // the last of the week before
+  event('b', '2027-01-21T08:00:00.000Z', 'round', round, '2027-01-20T09:00:00.000Z'); // a device whose clock is a day ahead: today
+  event('m', '2027-01-20T08:00:00.000Z', 'round', round);
+  event('a', '2027-01-20T08:30:00.000Z', 'error', { message: 'Oops', screen: '#/learn', device: 'phone' });
+  const unfinished = (id: string, round: string, at: string): void => void db.sqlite.prepare("INSERT INTO unfinished_rounds VALUES (?,?,'classic','world',5,2,?,?,'phone','v1')").run(id.repeat(16), round, at, at);
+  unfinished('a', 'r1', '2027-01-19T11:00:00.000Z'); // 25 hours ago: abandoned
+  unfinished('a', 'r2', '2027-01-19T13:00:00.000Z'); // 23 hours ago: still in progress
+  db.sqlite.prepare("INSERT INTO daily_scores VALUES (?, 'world', '2027-01-19', 4000, 5000, '[]', '[]', 'v', 60, '2027-01-19T10:00:00.000Z', 0, 3)").run('b'.repeat(16));
+  db.sqlite.exec("INSERT INTO daily_counts VALUES ('2027-01-20','joined',2), ('2027-01-13','joined',1), ('2027-01-20','left',1), ('2027-01-20','policy',9)");
+  return { db, reader: new Reader(db, NOW, new Set(['m'.repeat(16)])) };
+};
+
+const encode = (value: unknown): string => Buffer.from(JSON.stringify(value)).toString('base64url');
+
+export const reportsTests = [
+  {
+    name: 'Reports: refused, every page is the same plain 403, and the database is never read',
+    run: async () => {
+      const db = sampleDb(NOW);
+      db.log.length = 0;
+      for (const where of [...PAGES, '/style.css', '/app.js']) {
+        const response = await get(where, site(db, { allowed: async () => false }));
+        equal([response.status, await response.text()], [403, 'This site is private.'], where);
+      }
+      equal(db.log, [], 'no queries');
+    },
+  },
+  {
+    name: 'Reports: only a token Access signed, for this site and WM, in date, is let in; unset settings refuse everyone',
+    run: async () => {
+      const algorithm = { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' };
+      const pair = await crypto.subtle.generateKey(algorithm, true, ['sign', 'verify']);
+      const stranger = await crypto.subtle.generateKey(algorithm, true, ['sign', 'verify']);
+      const jwk = { ...(await crypto.subtle.exportKey('jwk', pair.publicKey)), kid: 'k1' };
+      const settings = { team: 'team.cloudflareaccess.com', aud: 'f'.repeat(64), email: 'Someone@example.com' };
+      const claims = { iss: 'https://team.cloudflareaccess.com', aud: [settings.aud], email: 'someone@example.com', exp: NOW / 1000 + 60, nbf: NOW / 1000 - 60 };
+      const token = async (c: object = claims, header: object = { alg: 'RS256', kid: 'k1' }, key = pair.privateKey): Promise<string> => {
+        const text = `${encode(header)}.${encode(c)}`;
+        return `${text}.${Buffer.from(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(text))).toString('base64url')}`;
+      };
+      const ask = (jwt: string | null, s: object = settings, fetcher = async () => [jwk]) =>
+        isAllowed(new Request(SITE, { headers: jwt === null ? {} : { 'Cf-Access-Jwt-Assertion': jwt } }), s, keyStore(fetcher), NOW);
+      const good = await token();
+      equal(await ask(good), true, 'the right token');
+      const refused: Array<[string, Promise<boolean>]> = [
+        ['no token', ask(null)],
+        ['nonsense', ask('a.b.c')],
+        ['another email', ask(await token({ ...claims, email: 'other@example.com' }))],
+        ['no email (a service token)', ask(await token({ ...claims, email: undefined }))],
+        ['another site', ask(await token({ ...claims, aud: ['0'.repeat(64)] }))],
+        ['another team', ask(await token({ ...claims, iss: 'https://evil.cloudflareaccess.com' }))],
+        ['out of date', ask(await token({ ...claims, exp: NOW / 1000 - 1 }))],
+        ['no end date', ask(await token({ ...claims, exp: undefined }))],
+        ['not yet', ask(await token({ ...claims, nbf: NOW / 1000 + 600 }))],
+        ['signed by someone else', ask(await token(claims, undefined, stranger.privateKey))],
+        ['unsigned', ask(`${encode({ alg: 'none', kid: 'k1' })}.${encode(claims)}.`)],
+        ['an unknown key', ask(await token(claims, { alg: 'RS256', kid: 'k2' }))],
+        ['changed after signing', ask(good.replace(good.split('.')[1], encode({ ...claims, exp: NOW })))],
+        ['Access unreachable', ask(good, settings, async () => { throw new Error('down'); })],
+        ['nothing set', ask(good, {})],
+        ...(['team', 'aud', 'email'] as const).map((k): [string, Promise<boolean>] => [`${k} empty`, ask(good, { ...settings, [k]: '' })]),
+        ['team not an Access address', ask(good, { ...settings, team: 'evil.example.com/x.cloudflareaccess.com' })],
+      ];
+      for (const [what, answer] of refused) equal(await answer, false, what);
+    },
+  },
+  {
+    name: 'Reports: every page loads, only reads the database, and allows no script but its own; only GET is answered',
+    run: async () => {
+      const db = sampleDb(NOW);
+      db.log.length = 0;
+      for (const where of PAGES) {
+        const response = await get(where, site(db));
+        equal(response.status, where === '/nothing' || where.includes('ffff') ? 404 : 200, where);
+        const csp = response.headers.get('Content-Security-Policy') ?? '';
+        check(csp.includes("default-src 'none'") && !csp.includes('unsafe'), `${where}: its policy`);
+        equal(response.headers.get('Cache-Control'), 'private, no-store', where);
+      }
+      check(db.log.length > 20 && db.log.every((sql) => sql.startsWith('SELECT ')), 'only SELECT');
+      for (const method of ['POST', 'PUT', 'DELETE']) equal((await get('/', site(db), method)).status, 405, method);
+      equal((await get('/', site(undefined))).status, 503, 'no database');
+      equal((await get('/', site(new NodeD1()))).status, 500, 'a broken database says nothing more');
+    },
+  },
+  {
+    name: 'Reports: names, answers, leagues and errors typed by testers are shown as text, never run',
+    run: async () => {
+      const s = site(sampleDb(NOW));
+      const everything = (await Promise.all(PAGES.map(async (where) => (await get(where, s)).text()))).join('');
+      for (const bad of ['<b>Sly', '<script>alert', '<img src=x', '<i>nerds']) check(!everything.includes(bad), `${bad} is escaped`);
+      for (const shown of ['&lt;b&gt;Sly&lt;/b&gt; &amp; &quot;Co&quot;', '&lt;script&gt;alert(1)', '&lt;img src=x', '&lt;i&gt;nerds', '小熊猫']) check(everything.includes(shown), `${shown} is shown`);
+      const search = await (await get(`/accounts?${new URLSearchParams({ q: '"><script>x', sort: '"><script>y' })}`, s)).text();
+      check(!search.includes('<script>x') && !search.includes('<script>y'), 'what is in the address is escaped');
+    },
+  },
+  {
+    name: 'Reports: Overview counts the right weeks, clock-ahead devices and abandoned rounds, and leaves WM’s own out',
+    run: async () => {
+      const { reader } = small();
+      const report = await overview(reader);
+      equal(report.accounts, 2, 'accounts');
+      equal(
+        Object.fromEntries(report.measures.map((m) => [m.label, [m.now, m.before]])),
+        { 'Active accounts': [2, 1], 'Rounds finished': [3, 1], 'Rounds abandoned': [1, 0], 'Dailies posted': [1, 0], Joined: [2, 1], Left: [1, 0], Errors: [1, 0] },
+        'this week and the one before',
+      );
+      equal(report.chart.length, 28, '28 days');
+      equal([report.chart.at(-1), report.chart.at(-2)], [{ day: '2027-01-20', active: 2 }, { day: '2027-01-19', active: 1 }], 'today and yesterday');
+      equal(report.attention.map((a) => a.text), ['New error this week, once: Oops'], 'needs attention');
+      const early = await overview(new Reader(small().db, Date.parse('2026-12-12T12:00:00Z'), new Set()));
+      equal(early.measures.filter((m) => m.before === null).map((m) => m.label), ['Rounds abandoned', 'Joined', 'Left'], 'not counted before 10 December 2026');
+    },
+  },
+  {
+    name: 'Reports: live updates send nothing until something is new, then the new figures',
+    run: async () => {
+      const { db } = small();
+      const s = site(db);
+      const mark = /data-live="([^"]+)"/.exec(await (await get('/', s)).text())![1];
+      const ask = () => get(`/live?seen=${encodeURIComponent(mark)}`, s);
+      equal((await ask()).status, 204, 'nothing new');
+      db.sqlite.prepare('INSERT INTO events (player_id, at, received_at, kind, app_version, data) VALUES (?,?,?,?,?,?)').run('a'.repeat(16), '2027-01-20T11:59:00.000Z', '2027-01-20T11:59:00.000Z', 'round', 'v1', '{}');
+      const fresh = await ask();
+      equal(fresh.status, 200, 'something new');
+      check(Boolean(fresh.headers.get('X-Mark')) && fresh.headers.get('X-Mark') !== mark, 'a new mark');
+      check((await fresh.text()).includes('<h2 id="week">'), 'the figures');
+    },
+  },
+  {
+    name: 'Reports: Accounts and one account’s history: every kind of entry, newest first, with Previous and Next',
+    run: async () => {
+      const { reader } = small();
+      const rows = await accounts(reader, 28);
+      equal(rows.map((a) => [a.name, a.own, a.rounds, a.dailies, a.streak, a.device]), [['Ann', false, 2, 0, 0, 'phone'], ['Bob', false, 2, 1, 3, 'phone'], ['Mine', true, 1, 0, 0, 'phone']], 'accounts');
+      const ann = (await account(reader, 'a'.repeat(16)))!;
+      equal(ann.entries.map((e) => e.type), ['error', 'round', 'unfinished', 'unfinished', 'round', 'account'], 'newest first');
+      equal(ann.entries.flatMap((e) => (e.type === 'unfinished' ? [e.abandoned] : [])), [false, true], 'in progress, abandoned');
+      equal([ann.previous?.name ?? null, ann.next?.name], [null, 'Bob'], 'neighbours');
+      equal(await account(reader, 'f'.repeat(16)), null, 'someone who left');
+      const db = sampleDb(NOW);
+      const shown = await (await get(`/account/${sampleId(1)}?type=daily`, site(db))).text();
+      for (const text of ['Posted Daily', 'Iceland', 'pin at 18.2°N 102.4°E', '(blank)', '120,000,000', '(no answer)']) check(shown.includes(text), text);
+      check(!shown.includes('Opened <strong>'), 'only what was asked for');
+      equal((await (await get(`/account/${sampleId(1)}?type=open`, site(db))).text()).includes('Opened <strong>Data policy'), true, 'help and data policy');
+    },
+  },
+  {
+    name: 'Reports: deploy settings: right for each copy, empty Access allowed, wrong ones stopped without being printed',
+    run: () => {
+      const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'reports-')), 'wrangler.toml');
+      const script = new URL('../write-reports-config.mjs', import.meta.url).pathname;
+      const write = (stage: string, more: Record<string, string> = {}): string => {
+        execFileSync(process.execPath, [script, stage], { stdio: 'pipe', env: { PATH: process.env.PATH, WRANGLER_CONFIG_OUT: out, DATABASE_ID: '01234567-89ab-cdef-0123-456789abcdef', ...more } });
+        return fs.readFileSync(out, 'utf8');
+      };
+      const real = write('production', { ACCESS_TEAM: 'team.cloudflareaccess.com', ACCESS_AUD: 'a'.repeat(64), REPORTS_EMAIL: 'x@example.com', OWN_ACCOUNTS: `${sampleId(0)}, ${sampleId(1)}` });
+      for (const line of ['name = "earthquiz-reports"', 'workers_dev = false', 'database_name = "geofusion"', 'REPORTS_EMAIL = "x@example.com"', `OWN_ACCOUNTS = "${sampleId(0)},${sampleId(1)}"`]) check(real.includes(`${line}\n`), line);
+      const test = write('staging');
+      for (const line of ['name = "earthquiz-reports-staging"', 'workers_dev = true', 'database_name = "geofusion-staging"', 'ACCESS_AUD = ""']) check(test.includes(`${line}\n`), line);
+      for (const [name, value] of [['DATABASE_ID', 'wrong'], ['ACCESS_TEAM', 'evil.example.com'], ['ACCESS_AUD', 'short'], ['REPORTS_EMAIL', 'a"b@example.com'], ['OWN_ACCOUNTS', 'Ann']]) {
+        let said = '';
+        try {
+          write('staging', { [name]: value });
+        } catch (error) {
+          said = String((error as { stderr: Buffer }).stderr);
+        }
+        check(said.includes(name) && !said.includes(value), `${name}: stopped, and its value not printed (${said})`);
+      }
+    },
+  },
+];
