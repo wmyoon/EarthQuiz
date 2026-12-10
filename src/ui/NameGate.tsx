@@ -16,7 +16,7 @@ export const NAME_STEP_TEXT =
 export const NameGate = () => {
   const beta = useBeta();
   const needed = Boolean(activeBeta(beta) && beta?.nameUnchosen);
-  const pick = useNamePick(beta?.name);
+  const pick = useNamePick(beta?.name, beta?.nameKind);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 

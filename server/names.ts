@@ -54,12 +54,14 @@ export const checkCustomName = (raw: string, max = NAME_MAX): string => {
   return name;
 };
 
-/** A player name as sent with a kind: a made-up name must be one from the list; an own name follows the rules. */
+/**
+ * A player name as sent with a kind. A name from the made-up list is stored as made-up whichever kind was
+ * sent; anything else follows the own-name rules. A name sent as made-up that isn't on the list (an older
+ * app sent the tester's own name that way after a refused change) is checked as an own name, not refused:
+ * "That is not one of the made-up names." stopped testers posting their Daily (WM, 10 Dec 2026).
+ */
 export const checkPlayerName = (raw: string, kind: NameKind): { name: string; kind: NameKind } => {
-  if (kind === 'madeup') {
-    if (!isMadeUpName(raw)) fail('name_rejected', 'That is not one of the made-up names.');
-    return { name: raw, kind };
-  }
+  if (kind === 'madeup' && isMadeUpName(raw)) return { name: raw, kind };
   const name = checkCustomName(raw);
   // An own name that is exactly a made-up name is stored as one.
   return { name, kind: isMadeUpName(name) ? 'madeup' : 'own' };
