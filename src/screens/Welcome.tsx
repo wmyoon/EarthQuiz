@@ -199,7 +199,18 @@ export const Welcome = ({
         </div>
         <div className="welcome-actions">
           <div className="welcome-buttons">
-            {changed ? <LeaveBeta className="button secondary" /> : null}
+            {changed ? (
+              <LeaveBeta className="button secondary" />
+            ) : (
+              <button
+                type="button"
+                className="button secondary"
+                disabled={busy}
+                onClick={onNotNow}
+              >
+                Not now
+              </button>
+            )}
             <button
               type="button"
               className="button primary"
@@ -212,16 +223,6 @@ export const Welcome = ({
                   ? "Stay in the beta"
                   : "Join the beta"}
             </button>
-            {changed ? null : (
-              <button
-                type="button"
-                className="button secondary"
-                disabled={busy}
-                onClick={onNotNow}
-              >
-                Not now
-              </button>
-            )}
           </div>
           {changed ? (
             <p className="welcome-links">
