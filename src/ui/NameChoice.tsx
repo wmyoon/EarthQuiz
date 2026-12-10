@@ -10,8 +10,13 @@ import "./beta.css";
 export type NamePick = { name: string; kind: NameKind };
 
 /** The choice so far: the suggested name (or `initial`), or the own name being typed. */
-export const useNamePick = (initial?: string) => {
+/**
+ * `initialKind` says whether `initial` is the tester's own name: then it is sent back as an own name,
+ * not as made-up (sent as made-up, the server refused it and the Daily couldn't be posted; WM, 10 Dec 2026).
+ */
+export const useNamePick = (initial?: string, initialKind?: NameKind) => {
   const [suggested, setSuggested] = useState(() => initial || madeUpName());
+  const [suggestedKind, setSuggestedKind] = useState<NameKind>(initial && initialKind === "own" ? "own" : "madeup");
   const [own, setOwn] = useState("");
   const [typing, setTyping] = useState(false);
   return {
@@ -20,16 +25,20 @@ export const useNamePick = (initial?: string) => {
     typing,
     setOwn,
     setTyping,
-    another: () => setSuggested(madeUpName()),
-    reset: (name?: string) => {
+    another: () => {
+      setSuggested(madeUpName());
+      setSuggestedKind("madeup");
+    },
+    reset: (name?: string, kind?: NameKind) => {
       setSuggested(name || madeUpName());
+      setSuggestedKind(name && kind === "own" ? "own" : "madeup");
       setOwn("");
       setTyping(false);
     },
     value: (): NamePick =>
       typing
         ? { name: own.trim(), kind: "own" }
-        : { name: suggested, kind: "madeup" },
+        : { name: suggested, kind: suggestedKind },
   };
 };
 
