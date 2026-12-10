@@ -11,8 +11,14 @@ const serveBoth = async (context: BrowserContext, base: string): Promise<void> =
   for (const origin of [OLD, NEW]) {
     await context.route(`${origin}/**`, async (route) => {
       const url = new URL(route.request().url());
-      const response = await route.fetch({ url: `${base}${url.pathname}${url.search}` });
-      await route.fulfill({ response });
+      // A request the page dropped meanwhile (the move redirects at once) or one still open as the test ends
+      // throws "Fetch response has been disposed" / "Test ended": nothing to answer then, so not a failure.
+      try {
+        const response = await route.fetch({ url: `${base}${url.pathname}${url.search}` });
+        await route.fulfill({ response });
+      } catch {
+        // dropped
+      }
     });
   }
 };
@@ -49,8 +55,10 @@ test.describe('move to earthquiz.org', () => {
     await expect(page.getByRole('link', { name: 'EarthQuiz, Play' })).toBeVisible();
     await page.screenshot({ path: `docs/screenshots/earthquiz/${info.project.name}-move-arrived.png` });
 
-    // Back on the old address, a shared link goes straight to the same screen on the new one.
-    await page.goto(`${OLD}/#/learn/world`);
+    // Back on the old address, a shared link goes straight to the same screen on the new one. The move's own
+    // last step (cleaning the address) can still be landing: let it settle, and try again if it cut in.
+    await page.waitForLoadState('networkidle');
+    await page.goto(`${OLD}/#/learn/world`).catch(() => page.goto(`${OLD}/#/learn/world`));
     await page.waitForURL(`${NEW}/#/learn/world`);
   });
 

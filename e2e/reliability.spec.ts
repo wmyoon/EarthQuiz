@@ -7,7 +7,8 @@ const LEARN_CHUNK = /\/assets\/Learn-[\w-]+\.js$/;
 /** Answers a screen's code file the way Cloudflare Pages does after a deploy removed it: index.html, 200, text/html. */
 const serveIndexFor = async (page: Page, pattern: RegExp, times?: number): Promise<void> => {
   const html = await (await page.request.get('/')).text();
-  await page.route(pattern, (route) => route.fulfill({ status: 200, contentType: 'text/html', body: html }), times ? { times } : undefined);
+  // A request dropped by the reload (or still open as the test ends) can't be answered: ignored, not a failure.
+  await page.route(pattern, (route) => route.fulfill({ status: 200, contentType: 'text/html', body: html }).catch(() => undefined), times ? { times } : undefined);
 };
 
 const countLoads = (page: Page): { value: number } => {

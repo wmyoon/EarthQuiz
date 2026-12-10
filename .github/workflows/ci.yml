@@ -25,6 +25,31 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # The pull request's merge commit and its first parent (the base), to see what changed.
+          fetch-depth: 2
+
+      # What this run needs to test (WM, 10 Dec 2026: faster releases).
+      # - A release (staging → master) carries only code already tested on its own pull request and smoke
+      #   tested on staging after the deploy: lint, typecheck, unit tests and the build, not the browser suite.
+      # - A pull request that changes only docs (docs/, *.md) skips the browser suite too.
+      - name: What to test
+        id: scope
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          e2e=true
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            if [ "$BASE_REF" = "master" ] && [ "$HEAD_REF" = "staging" ]; then
+              e2e=false
+              echo "A release (staging → master): already tested on its pull requests and on staging; no browser suite."
+            elif ! git diff --name-only HEAD^1 HEAD | grep -qvE '^docs/|\.md$'; then
+              e2e=false
+              echo "Docs only: no browser suite."
+            fi
+          fi
+          echo "e2e=$e2e" >> "$GITHUB_OUTPUT"
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -41,16 +66,44 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Unit tests
-        run: npx tsx scripts/run-tests.ts
+      # Side by side: the unit tests don't need the build. `vite build` alone, as Typecheck has just run tsc.
+      - name: Unit tests and build
+        run: |
+          set +e
+          npx tsx scripts/run-tests.ts > unit-tests.log 2>&1 &
+          unit=$!
+          npx vite build
+          build=$?
+          wait "$unit"
+          tests=$?
+          echo "::group::Unit tests"; cat unit-tests.log; echo "::endgroup::"
+          tail -3 unit-tests.log
+          [ "$build" -eq 0 ] && [ "$tests" -eq 0 ]
 
-      - name: Build
-        run: npm run build
+      # The browser download is cached by Playwright version; the system libraries are installed each time.
+      - name: Playwright version
+        if: steps.scope.outputs.e2e == 'true'
+        id: pw
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright's Chromium
+        if: steps.scope.outputs.e2e == 'true'
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
 
       - name: Install Chromium for Playwright
+        if: steps.scope.outputs.e2e == 'true' && steps.pw-cache.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps chromium
 
+      - name: Install Chromium's system libraries
+        if: steps.scope.outputs.e2e == 'true' && steps.pw-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+
       - name: End-to-end tests (desktop, phone, no WebGL, PR-preview badge)
+        if: steps.scope.outputs.e2e == 'true'
         run: npx playwright test --project=desktop --project=phone --project=no-webgl --project=stage-build --reporter=list,html
 
       - name: Upload Playwright report

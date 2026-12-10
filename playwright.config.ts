@@ -18,6 +18,9 @@ const accessHeaders: Record<string, string> | undefined =
 
 const shared: PlaywrightTestConfig = {
   testDir: 'e2e',
+  // On CI a failed test gets one more try in the same run (seconds, not a 16-minute re-run of the job). A
+  // pass on the retry is reported as flaky, so flaky tests stay visible (WM, 10 Dec 2026).
+  retries: process.env.CI ? 1 : 0,
   timeout: 90_000,
   expect: { timeout: 15_000 },
   fullyParallel: false,
@@ -51,7 +54,8 @@ const local: PlaywrightTestConfig = {
   },
   webServer: [
     {
-      command: `npm run build && npx vite preview --port ${PORT} --strictPort`,
+      // On CI the Build step has just made dist/: serve it rather than build it again (about a minute).
+      command: process.env.CI ? `npx vite preview --port ${PORT} --strictPort` : `npm run build && npx vite preview --port ${PORT} --strictPort`,
       url: `http://localhost:${PORT}`,
       reuseExistingServer: true,
       timeout: 180_000,

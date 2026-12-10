@@ -1737,9 +1737,21 @@ test.describe('Name It countdown', () => {
           return [b.top, b.height];
         }),
       );
-    const before = await boxes();
-    // Within a pixel (sub-pixel layout rounds either way).
-    const unmoved = async () => (await boxes()).forEach((v, i) => expect(Math.abs(v - before[i]), `box value ${i}`).toBeLessThanOrEqual(1));
+    // Measured once the layout has settled (fonts and the map drawn): measured too early, the map's height
+    // could still change by a pixel or two as it loaded, and the check failed now and then on CI.
+    await page.evaluate(() => document.fonts.ready);
+    let before = await boxes();
+    await expect
+      .poll(async () => {
+        const now = await boxes();
+        const same = now.every((v, i) => Math.abs(v - before[i]) < 0.5);
+        before = now;
+        return same;
+      }, { intervals: [250] })
+      .toBe(true);
+    // Within 2 px: the map fills the space left, which sub-pixel layout rounds either way. WebKit and Chromium
+    // phones sometimes gave 1.6 px (unseeable) and the check failed now and then (WM, 10 Dec 2026; was 1 px).
+    const unmoved = async () => (await boxes()).forEach((v, i) => expect(Math.abs(v - before[i]), `box value ${i}`).toBeLessThanOrEqual(2));
     await page.clock.runFor(5_000);
     await expect(page.locator('.spot-timer-seconds')).toHaveText('5 s');
     await expect(page.locator('.spot-timer-seconds')).toHaveAccessibleName('5 seconds left');
