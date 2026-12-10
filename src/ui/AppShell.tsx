@@ -11,6 +11,7 @@ import { noteRoundStart } from '../beta/records';
 import { GeoScope } from '../types';
 import './shell.css';
 import { SoundToggle } from './SoundToggle';
+import { dailyInScope } from '../app/dailyLink';
 import logoUrl from './logo.webp';
 
 export type Tab = 'play' | 'learn' | 'results' | 'passport';
@@ -39,7 +40,8 @@ export const inScope = (route: Route, scope: GeoScope): Route => {
     case 'bigger':
       return { name: route.name, scope };
     case 'daily':
-      return { name: 'daily', scope, day: route.day };
+      // The other region's summary if it's finished there, else its Home: never a Daily intro (WM, 10 Dec 2026).
+      return dailyInScope(scope, route.day);
     case 'pinpoint':
       return { name: 'pinpoint', scope, tier: route.tier, region: 'all' };
     case 'choice':

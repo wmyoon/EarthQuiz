@@ -20,6 +20,7 @@ import { readSavedRound } from '../store/round';
 import { GeoScope, Point } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
 import { HeroGlobe, heroShapes, HeroRing } from './HeroGlobe';
+import { DailyLinkDialog } from './DailyLinkDialog';
 import tileBigger from '../assets/tiles/bigger-192.webp';
 import tileCharacters from '../assets/tiles/characters-192.webp';
 import tileClassic from '../assets/tiles/classic-192.webp';
@@ -35,7 +36,31 @@ const QUESTION_COUNT: Record<GeoScope, number> = { world: 5, china: 6 };
 const NOT_A_CHIP = new Set(['seven-seas-open-ocean']);
 const REGION_KEY = (scope: GeoScope): string => `geofusion-play-region:${scope}`;
 
-type HomeProps = { scope: GeoScope; onNavigate: (route: Route) => void; focusOnMount?: boolean; retired?: string };
+type HomeProps = {
+  scope: GeoScope;
+  onNavigate: (route: Route) => void;
+  focusOnMount?: boolean;
+  retired?: string;
+  /** Opened from a link to this Daily (a day): a small dialog over Home offers it (WM, 10 Dec 2026). */
+  dailyLink?: string;
+};
+
+/**
+ * A first visit on this device: the Daily tile wears a "New" dot for this visit only (WM, 10 Dec 2026).
+ * Worked out once per page load: the first load marks the device, and the mark lasts this tab's session.
+ */
+const FIRST_VISIT_KEY = 'geofusion-first-visit';
+const firstVisit: boolean = (() => {
+  try {
+    if (sessionStorage.getItem(FIRST_VISIT_KEY) === '1') return true;
+    if (localStorage.getItem(FIRST_VISIT_KEY)) return false;
+    localStorage.setItem(FIRST_VISIT_KEY, new Date().toISOString());
+    sessionStorage.setItem(FIRST_VISIT_KEY, '1');
+    return true;
+  } catch {
+    return false;
+  }
+})();
 
 /** Mean position of a set of points (longitudes averaged on the circle, so Oceania isn't pulled to 0°). */
 const middleOf = (points: Point[]): [number, number] => {
@@ -81,7 +106,7 @@ const DailyCountdown = () => {
   );
 };
 
-export const Home = ({ scope, onNavigate, focusOnMount = false, retired }: HomeProps) => {
+export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLink }: HomeProps) => {
   // Bumped when another tab changes progress or this tab becomes visible, so Play never goes stale (N11).
   const [tick, setTick] = useState(0);
   useEffect(() => {
@@ -221,6 +246,9 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired }: HomeP
   const pinpointRegion = chosen ? chosen.id : ALL_REGIONS;
   const count = QUESTION_COUNT[scope];
   const place = scope === 'world' ? 'country' : 'province';
+  // "New" on the Daily tile: a first visit only, and only until a Daily is started or done.
+  const showNew = firstVisit && !dailyDone && !dailyInProgress;
+  const closeDailyLink = (): void => window.location.replace(scope === 'world' ? '#/' : `#/${scope}`);
   const playDaily = (): void => {
     // The day when tapped, not when Play was drawn (a tab left open past 00:00 UTC).
     const now = utcDay();
@@ -363,12 +391,17 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired }: HomeP
         <button
           type="button"
           // Red border until today's Daily is done, then black (WM, 9 Dec 2026).
-          className={`feature-tile daily-card${dailyDone ? ' daily-done' : ''}`}
+          className={`feature-tile daily-card${dailyDone ? ' daily-done' : dailyInProgress ? ' daily-in-progress' : ''}`}
           onClick={dailyDone ? () => onNavigate({ name: 'daily', scope, day: today }) : playDaily}
         >
           <img src={tileDaily} alt="" width={48} height={48} />
           <span className="feature-text">
             <span className="sr-only">{dailyDone ? 'See result and share: ' : dailyInProgress ? 'Resume today’s challenge: ' : 'Play today’s challenge: '}</span>
+            {showNew ? (
+              <span className="daily-new">
+                <span className="sr-only">(</span>New<span className="sr-only">)</span>
+              </span>
+            ) : null}
             <span className="feature-title eyebrow">
               Daily {dailyLabel(dailyNo, today)}
             </span>
@@ -386,8 +419,14 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired }: HomeP
               </span>
             ) : (
               <span className="feature-detail">
-                {dailyInProgress ? `Q${Math.min(dailyInProgress.index + 1, dailyInProgress.questions.length)} of ${dailyInProgress.questions.length} · ` : null}
-                <DailyCountdown />
+                {/* Unfinished: say so plainly, in place of the clock (WM, 10 Dec 2026). */}
+                {dailyInProgress ? (
+                  <strong className="daily-resume">
+                    Resume · Q{Math.min(dailyInProgress.index + 1, dailyInProgress.questions.length)} of {dailyInProgress.questions.length}
+                  </strong>
+                ) : (
+                  <DailyCountdown />
+                )}
               </span>
             )}
           </span>
@@ -411,6 +450,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired }: HomeP
         ))}
       </nav>
 
+      {dailyLink ? <DailyLinkDialog scope={scope} day={dailyLink} onClose={closeDailyLink} onNavigate={onNavigate} /> : null}
     </main>
   );
 };
