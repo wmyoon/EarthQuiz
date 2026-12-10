@@ -47,6 +47,7 @@ export const sampleDb = (now: number): NodeD1 => {
     if (joined >= '2026-12-10') run('INSERT INTO daily_counts VALUES (?,?,1) ON CONFLICT DO UPDATE SET count = count + 1', joined, 'joined');
     run('INSERT INTO opens (player_id, at, received_at, what, screen, before_joining, device, app_version) VALUES (?,?,?,?,?,?,?,?)', id, `${joined}T00:30:00.000Z`, `${joined}T00:30:00.000Z`, 'policy', 'welcome', 1, devices[i % 3], 'abc1234');
   });
+  for (let day = addDays(today, -6); day <= today; day = addDays(day, 1)) run("INSERT INTO daily_counts VALUES (?,'shown',9), (?,'notnow',4), (?,'joined',3) ON CONFLICT DO UPDATE SET count = excluded.count", day, day, day);
   const fault = (i: number, day: string, message: string): void => run('INSERT INTO events (player_id, at, received_at, kind, app_version, data) VALUES (?,?,?,?,?,?)', sampleId(i), `${day}T09:00:00.000Z`, `${day}T09:00:00.000Z`, 'error', 'abc1234', JSON.stringify({ message, screen: '#/learn/world', device: devices[i % 3] }));
   for (const i of [1, 2, 2]) fault(i, addDays(today, -1), 'undefined is not an object (evaluating <img src=x onerror=alert(1)>)');
   fault(5, addDays(today, -12), 'Failed to fetch');

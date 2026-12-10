@@ -40,7 +40,7 @@ const small = (): { db: NodeD1; reader: Reader } => {
   unfinished('a', 'r1', '2027-01-19T11:00:00.000Z'); // 25 hours ago: abandoned
   unfinished('a', 'r2', '2027-01-19T13:00:00.000Z'); // 23 hours ago: still in progress
   db.sqlite.prepare("INSERT INTO daily_scores VALUES (?, 'world', '2027-01-19', 4000, 5000, '[]', '[]', 'v', 60, '2027-01-19T10:00:00.000Z', 0, 3)").run('b'.repeat(16));
-  db.sqlite.exec("INSERT INTO daily_counts VALUES ('2027-01-20','joined',2), ('2027-01-13','joined',1), ('2027-01-20','left',1), ('2027-01-20','policy',9)");
+  db.sqlite.exec("INSERT INTO daily_counts VALUES ('2027-01-20','joined',2), ('2027-01-13','joined',1), ('2027-01-20','left',1), ('2027-01-20','policy',9), ('2027-01-19','shown',4), ('2027-01-20','shown',6), ('2027-01-20','notnow',3)");
   return { db, reader: new Reader(db, NOW, new Set(['m'.repeat(16)])) };
 };
 
@@ -138,9 +138,13 @@ export const reportsTests = [
         { 'Active accounts': [2, 1], 'Rounds finished': [3, 1], 'Rounds abandoned': [1, 0], 'Dailies posted': [1, 0], Joined: [2, 1], Left: [1, 0], Errors: [1, 0] },
         'this week and the one before',
       );
+      equal(report.signUps, { from: '2027-01-20', shown: 6, joined: 2, notNow: 3, leftUnanswered: 1 }, 'sign-ups, from the day after counting began');
       equal(report.chart.length, 28, '28 days');
       equal([report.chart.at(-1), report.chart.at(-2)], [{ day: '2027-01-20', active: 2 }, { day: '2027-01-19', active: 1 }], 'today and yesterday');
       equal(report.attention.map((a) => a.text), ['New error this week, once: Oops'], 'needs attention');
+      const uncounted = small();
+      uncounted.db.sqlite.exec("DELETE FROM daily_counts WHERE what = 'shown'");
+      equal((await overview(uncounted.reader)).signUps.from, null, 'no sign-up figures before counting');
       const early = await overview(new Reader(small().db, Date.parse('2026-12-12T12:00:00Z'), new Set()));
       equal(early.measures.filter((m) => m.before === null).map((m) => m.label), ['Rounds abandoned', 'Joined', 'Left'], 'not counted before 10 December 2026');
     },

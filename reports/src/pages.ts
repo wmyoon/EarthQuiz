@@ -1,7 +1,7 @@
 // The pages, as HTML. Plain links and forms: they work without the script, which only adds live updates and
 // the chart's read-out.
 import { addDays, mondayOf } from '../../server/time';
-import type { Account, AccountRow, Entry, ErrorGroup, Measure, Overview } from './data';
+import type { Account, AccountRow, Entry, ErrorGroup, Measure, Overview, SignUps } from './data';
 import { daysBack, times } from './data';
 import { html, Raw, type Content } from './html';
 
@@ -94,6 +94,15 @@ ${days.map((d, i) => {
 </figure>`;
 };
 
+const signUps = (s: SignUps): Raw => {
+  if (!s.from) return html`<p>The first full day of counting isn’t over yet: figures start the day after it begins.</p>`;
+  // Percentages only from 20 visits: below that, one person moves them too much.
+  const share = (n: number): string => (s.shown >= 20 ? `${Math.round((n / s.shown) * 100)}% of visits` : `of ${plural(s.shown, 'visit')}`);
+  const part = (name: string, n: number): Raw => html`<div class="tile"><dt>${name}</dt><dd><span class="figure">${num(n)}</span> <span class="meta">${share(n)}</span></dd></div>`;
+  return html`<dl class="tiles"><div class="tile"><dt>Saw the join window</dt><dd><span class="figure">${num(s.shown)}</span> <span class="meta">visits</span></dd></div>${part('Joined', s.joined)}${part('Not now', s.notNow)}${part('Left without choosing', s.leftUnanswered)}</dl>
+<p class="meta">Since ${date(s.from)}. Approximate: these are visits, not people, and yours count too. Someone who visits twice before joining counts twice.</p>`;
+};
+
 export const overviewLive = (o: Overview): Raw => html`<section aria-labelledby="attention">
 <h2 id="attention">Needs attention</h2>
 ${o.attention.length ? html`<ul class="attention">${o.attention.map((a) => html`<li>${a.href ? html`<a href="${a.href}">${a.text}</a>` : a.text}</li>`)}</ul>` : html`<p>Nothing at the moment.</p>`}
@@ -101,6 +110,10 @@ ${o.attention.length ? html`<ul class="attention">${o.attention.map((a) => html`
 <section aria-labelledby="week">
 <h2 id="week">Last 7 days</h2>
 <dl class="tiles"><div class="tile"><dt>Accounts in the beta</dt><dd><span class="figure">${num(o.accounts)}</span> <span class="meta">now</span></dd></div>${o.measures.map(tile)}</dl>
+</section>
+<section aria-labelledby="signups">
+<h2 id="signups">Sign-ups, last 28 days</h2>
+${signUps(o.signUps)}
 </section>
 <section aria-labelledby="active">
 <h2 id="active">Active accounts, last 28 days</h2>
@@ -124,7 +137,7 @@ const COLUMNS: Column[] = [
   { key: 'streak', name: 'Streak', number: true, value: (a) => a.streak, show: (a) => num(a.streak) },
   { key: 'leagues', name: 'Leagues', number: true, value: (a) => a.leagues, show: (a) => num(a.leagues) },
   { key: 'device', name: 'Device', value: (a) => a.device, show: (a) => a.device || '–' },
-  { key: 'version', name: 'App', value: (a) => a.version, show: (a) => a.version.slice(0, 7) || '–' },
+  { key: 'version', name: 'App', value: (a) => a.version, show: (a) => a.version || '–' },
 ];
 
 export const accountsPage = (all: AccountRow[], days: number, search: string, sort: string): Raw => {
@@ -166,7 +179,7 @@ const matches = (e: Entry, f: Filter): boolean => {
 };
 
 const entryView = (e: Entry): Raw => {
-  const on = 'device' in e ? html`<span class="meta">${[e.device, e.version.slice(0, 7)].filter(Boolean).join(' · ')}</span>` : null;
+  const on = 'device' in e ? html`<span class="meta">${[e.device, e.version].filter(Boolean).join(' · ')}</span>` : null;
   const body = ((): Raw => {
     switch (e.type) {
       case 'round':
@@ -251,7 +264,7 @@ ${period('/errors', days)}
 ${groups.length ? html`<ul class="errors">${groups.slice(0, 100).map((g) => html`<li>
 <p><code>${g.message}</code></p>
 <p>${plural(g.count, 'time')}, ${plural(g.players.length, 'account')}, on <code>${g.screen}</code></p>
-<p class="meta">First ${date(g.first)} ${clock(g.first)}, last ${date(g.last)} ${clock(g.last)} · ${g.devices.join(', ') || 'device unknown'} · app ${g.versions.map((v) => v.slice(0, 7)).join(', ')}</p>
+<p class="meta">First ${date(g.first)} ${clock(g.first)}, last ${date(g.last)} ${clock(g.last)} · ${g.devices.join(', ') || 'device unknown'} · app ${g.versions.join(', ')}</p>
 <p class="meta">Seen by ${g.players.slice(0, 5).map((id, i) => html`${i ? ', ' : ''}<a href="/account/${id}">${person(names.get(id) ?? 'someone who left')}</a>`)}${g.players.length > 5 ? ` and ${g.players.length - 5} more` : ''}</p>
 </li>`)}</ul>` : html`<p>No errors in the last ${days} days.</p>`}`;
 

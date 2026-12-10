@@ -1,5 +1,5 @@
 // Typed calls to EarthQuiz's own beta API (same origin, /api/*; the contract is in ./contract.ts).
-// Every call but countPolicy is made only for a tester who has joined the beta; the screens check that first.
+// Every call but count is made only for a tester who has joined the beta; the screens check that first.
 // Failures become an ApiError: the server's own code and plain-English message, or `offline` when the
 // request never got an answer.
 import type {
@@ -18,6 +18,7 @@ import type {
   NameKind,
   Scope,
   StartResponse,
+  VisitCount,
   WeekBoardKind,
 } from './contract';
 
@@ -66,14 +67,14 @@ export const makeDeviceKey = (): string => {
 
 // ---- Requests ----------------------------------------------------------------------------------
 
-type Options = { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; key?: string | null; body?: unknown };
+type Options = { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; key?: string | null; body?: unknown; keepalive?: boolean };
 
 const KNOWN_CODES = new Set<string>([
   'bad_request', 'unauthorised', 'not_joined', 'terms_outdated', 'wrong_day', 'stale_data', 'already_posted',
   'name_rejected', 'rate_limited', 'not_found', 'league_full', 'too_many_leagues', 'server_error',
 ]);
 
-const request = async <T>(path: string, { method = 'GET', key, body }: Options = {}): Promise<T> => {
+const request = async <T>(path: string, { method = 'GET', key, body, keepalive }: Options = {}): Promise<T> => {
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (key) headers.Authorization = `Device ${key}`;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -84,6 +85,7 @@ const request = async <T>(path: string, { method = 'GET', key, body }: Options =
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
       credentials: 'same-origin',
+      keepalive, // still sent if the tab is leaving
       cache: 'no-store',
       redirect: 'manual', // the API never redirects; Cloudflare Access does, to its sign-in page
     });
@@ -115,8 +117,8 @@ export const api = {
   rename: (key: string, name: string, nameKind: NameKind) => request<Me>('/api/player', { method: 'PATCH', key, body: { name, nameKind } }),
   leave: (key: string) => request<LeaveResponse>('/api/player', { method: 'DELETE', key }),
   events: (key: string, body: EventsRequest) => request<{ stored: number }>('/api/events', { method: 'POST', key, body }),
-  /** Someone not in the beta opened the data policy: one more in the day's total. No key, nothing about them. */
-  countPolicy: () => request<{ counted: boolean }>('/api/count/policy', { method: 'POST' }),
+  /** Something done by someone not in the beta: one more in the day's total. No key, nothing about them. */
+  count: (what: VisitCount) => request<{ counted: boolean }>(`/api/count/${what}`, { method: 'POST', keepalive: true }),
   dailyStart: (key: string, scope: Scope, day: string) => request<StartResponse>(`/api/daily/${scopeDay(scope, day)}/start`, { method: 'POST', key }),
   dailyPost: (key: string, scope: Scope, day: string, body: DailyPostRequest) =>
     request<DailyPostResponse>(`/api/daily/${scopeDay(scope, day)}`, { method: 'POST', key, body }),

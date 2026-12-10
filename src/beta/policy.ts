@@ -33,7 +33,7 @@ export const policyOpened = (): void => {
   // Asked again about a changed text: they're in the beta, and nothing is sent until they accept it.
   if (status === 'outdated' || counted) return;
   counted = true;
-  api.countPolicy().catch(() => undefined);
+  api.count('policy').catch(() => undefined);
 };
 
 /** Just joined, or accepted a changed text: what they read first goes into their history. */

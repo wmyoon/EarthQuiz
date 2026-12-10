@@ -51,6 +51,8 @@ const board = (me = true): Board => ({
 
 type Mock = {
   calls: Array<{ method: string; path: string; auth: string | null; body: unknown }>;
+  /** What was added to the visit totals: the join window shown, Not now. */
+  visits: string[];
   /** While true, POST /api/events fails as if offline. */
   eventsOffline: { value: boolean };
   /** Events the mock server has stored. */
@@ -68,6 +70,7 @@ type MockOptions = {
 
 const mockApi = async (page: Page, options: MockOptions = {}): Promise<Mock> => {
   const calls: Mock['calls'] = [];
+  const visits: string[] = [];
   const eventsOffline = { value: false };
   const stored: Mock['stored'] = [];
   const leagues: Array<{ code: string; name: string; members: number }> = [];
@@ -91,6 +94,13 @@ const mockApi = async (page: Page, options: MockOptions = {}): Promise<Mock> => 
       body = request.postDataJSON();
     } catch {
       body = request.postData();
+    }
+    // The visit totals are kept apart from `calls`: the window sends one before anyone joins.
+    const visit = /^\/api\/count\/(shown|notnow)$/.exec(path);
+    if (visit && method === 'POST') {
+      expect([request.headers().authorization ?? null, request.postData()]).toEqual([null, null]); // a count, and nothing else
+      visits.push(visit[1]);
+      return json(route, 200, { counted: true });
     }
     calls.push({ method, path, auth: request.headers().authorization ?? null, body });
     if (method === 'POST' && path === '/api/beta/join') {
@@ -153,6 +163,7 @@ const mockApi = async (page: Page, options: MockOptions = {}): Promise<Mock> => 
     call.method === method && (typeof path === 'string' ? call.path === path : path.test(call.path));
   return {
     calls,
+    visits,
     eventsOffline,
     stored,
     count: (method, path) => calls.filter((c) => matches(c, method, path)).length,
@@ -322,7 +333,7 @@ test.describe('beta', () => {
       'including games you start but don’t finish and how far you got',
       'when you open a help page or this data policy',
       'Me, and an AI that runs on my own computer to help me spot problems. The AI isn’t given names.',
-      'EarthQuiz also counts how many people open this page each day before joining, with nothing about who they are.',
+      'Each day, EarthQuiz also counts how many people who haven’t joined see the welcome window, choose Not now or open this page, with nothing about who they are.',
       'Western Europe',
       'Game records are deleted after 12 months',
       'leave the beta test',
@@ -340,6 +351,7 @@ test.describe('beta', () => {
     await page.getByRole('link', { name: 'Back', exact: true }).click();
     await expect(prompt(page)).toBeVisible();
     expect(api.calls).toEqual([{ method: 'POST', path: '/api/count/policy', auth: null, body: null }]);
+    expect(api.visits).toEqual(['shown']); // once, though the window opened three times
     expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => /policy|count/i.test(k)))).toEqual([]);
     // Joining in the same visit: their own history says they read it first.
     await joinFromPrompt(page);
@@ -392,6 +404,7 @@ test.describe('beta', () => {
       ['open', 'policy', 'awards'],
     ]);
     expect(api.count('POST', '/api/count/policy')).toBe(0); // a tester is never counted as a visitor
+    expect(api.visits).toEqual([]);
   });
 
   test('a round left unfinished: its start and how many questions were answered are sent, never the answers', async ({ page }) => {
@@ -415,15 +428,17 @@ test.describe('beta', () => {
     expect([...fields].sort()).toEqual(['answered', 'appVersion', 'at', 'device', 'kind', 'mode', 'questions', 'roundId', 'scope']);
   });
 
-  test('Not now: the tab goes to wikipedia.org, nothing is sent or stored, and the prompt shows again next time', async ({ page }) => {
+  test('Not now: the tab goes to wikipedia.org, only the visit totals are sent and nothing is stored, and the prompt shows again next time', async ({ page }) => {
     const api = await mockApi(page);
-    const visits = await fakeWikipedia(page);
+    const wikipedia = await fakeWikipedia(page);
     await page.goto('/');
     await prompt(page).getByRole('button', { name: 'Not now' }).click();
     await page.waitForURL(WIKIPEDIA);
-    expect(visits).toHaveLength(1);
+    expect(wikipedia).toHaveLength(1);
+    await expect.poll(() => api.visits).toEqual(['shown', 'notnow']); // two daily totals, nothing about them
     await page.goto('/');
     await expect(prompt(page)).toBeVisible();
+    await expect.poll(() => api.visits).toEqual(['shown', 'notnow', 'shown']);
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3') ?? '{}').beta ?? null)).toBeNull();
     // A screen opened by hand from Home while unanswered stays behind the prompt (Home is drawn instead).
     await page.evaluate(() => (window.location.hash = '#/classic/world/play'));
@@ -977,13 +992,14 @@ test.describe('beta', () => {
     await expect(dialog.locator('.welcome-text')).toContainText('As a tester, the app records how you play');
     await expect(page.getByRole('button', { name: 'Leave the beta' })).toBeVisible();
     expect(await axeViolations(page)).toEqual([]);
-    // Reading the data policy first sends nothing either (they're in the beta, so it isn't counted as a visitor's).
+    // Reading the data policy first sends nothing either (they're in the beta, so nothing is counted as a visitor's).
     await dialog.getByRole('link', { name: 'Data policy' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Data policy' })).toBeVisible();
     await page.getByRole('link', { name: 'Back', exact: true }).click();
     await expect(dialog).toBeVisible();
     await expect(page).toHaveURL(/\/#\/$/); // where they were, not Awards
     expect(api.calls).toEqual([]);
+    expect(api.visits).toEqual([]);
     await page.getByRole('button', { name: 'Stay in the beta' }).click();
     // Accepted: that they read it is now in their history.
     await expect.poll(() => api.stored.map((e) => [e.kind, e.what, e.screen, e.beforeJoining ?? false])).toEqual([['open', 'policy', 'changed', false]]);

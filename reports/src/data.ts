@@ -72,7 +72,9 @@ export const daysBack = (today: string, count: number): string[] => Array.from({
 
 export type Measure = { label: string; now: number | null; before: number | null; bad?: boolean };
 export type Attention = { text: string; href: string | null };
-export type Overview = { accounts: number; measures: Measure[]; chart: Array<{ day: string; active: number }>; attention: Attention[] };
+/** What became of the join window (visits, not people). `from` is null until a full day has been counted. */
+export type SignUps = { from: string | null; shown: number; joined: number; notNow: number; leftUnanswered: number };
+export type Overview = { signUps: SignUps; accounts: number; measures: Measure[]; chart: Array<{ day: string; active: number }>; attention: Attention[] };
 
 /** Cheap to read: changes whenever Overview would. */
 export const overviewMark = async (r: Reader): Promise<string> => {
@@ -88,12 +90,13 @@ export const overviewMark = async (r: Reader): Promise<string> => {
 export const overview = async (r: Reader): Promise<Overview> => {
   const { today, own, now } = r;
   const start = addDays(today, -27);
-  const [everyone, events, dailies, unfinished, counts] = await Promise.all([
+  const [everyone, events, dailies, unfinished, counts, [first]] = await Promise.all([
     players(r),
     eventsSince(r, start),
     r.all<DailyDay>('SELECT player_id, day FROM daily_scores WHERE day >= ?', start),
     r.all<{ player_id: string; updated_at: string }>('SELECT player_id, updated_at FROM unfinished_rounds WHERE updated_at >= ?', start),
     r.all<{ day: string; what: string; count: number }>('SELECT day, what, count FROM daily_counts WHERE day >= ?', start),
+    r.all<{ day: string | null }>("SELECT MIN(day) AS day FROM daily_counts WHERE what = 'shown'"),
   ]);
   const not = <T extends { player_id: string }>(rows: T[]): T[] => rows.filter((x) => !own.has(x.player_id));
   const accounts = everyone.filter((p) => !own.has(p.id));
@@ -133,7 +136,14 @@ export const overview = async (r: Reader): Promise<Overview> => {
     if (days.length >= 3 && days[days.length - 1] < weeks[0].from) attention.push({ text: `${p.name} played on ${days.length} days, but not since ${said(days[days.length - 1])}.`, href: `/account/${p.id}` });
   }
 
+  // From the day after counting began: that day's joins may be from before it.
+  const since = first?.day ? [addDays(first.day, 1), start].sort()[1] : null;
+  const from = since && since <= today ? since : null;
+  const sum = (what: string): number => (from ? counted(what)(from, today) : 0);
+  const [shown, joined, notNow] = [sum('shown'), sum('joined'), sum('notnow')];
+
   return {
+    signUps: { from, shown, joined, notNow, leftUnanswered: Math.max(0, shown - joined - notNow) },
     accounts: accounts.length,
     measures: [
       measure('Active accounts', active),

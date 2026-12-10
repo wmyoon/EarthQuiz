@@ -132,9 +132,11 @@ export type OpenEvent = {
 
 export type PlayEvent = RoundEvent | ErrorEvent | StartEvent | ProgressEvent | OpenEvent;
 
-/** POST /api/count/policy (no key) → { counted: boolean }. Someone not in the beta opened the data policy: one
- * more in that day's total, with nothing about them kept (no id, no address), up to this many a day. */
-export const POLICY_COUNT_MAX = 200;
+/** POST /api/count/:what (no key) → { counted: boolean }. Someone not in the beta opened the data policy, saw
+ * the join window, or chose Not now on it: one more in that day's total, with nothing about them kept (no id,
+ * no address), up to this many a day. */
+export const VISIT_COUNT_MAX = { policy: 200, shown: 1000, notnow: 1000 } as const;
+export type VisitCount = keyof typeof VISIT_COUNT_MAX;
 
 /** POST /api/events [key] → { stored: number }. At most 20 events per request. */
 export type EventsRequest = { events: PlayEvent[] };
