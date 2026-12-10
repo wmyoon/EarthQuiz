@@ -51,8 +51,8 @@ export const changesSince = (accepted: number, current = BETA_TERMS_VERSION): st
 /** Asked again about a changed text, and chose Not now: not again in this visit (sessionStorage). */
 export const LATER_KEY = 'geofusion-beta-later';
 
-/** The text's version and date, shown on the detail page. */
-export const TERMS_DATE = '8 December 2026';
+/** When the data policy was last changed, shown on its page. (BETA_TERMS_VERSION goes up, and testers are asked again, only when what's recorded changes.) */
+export const TERMS_DATE = '10 December 2026';
 
 // ---- Leaving: everything on this device goes -----------------------------------------------------
 

@@ -169,6 +169,9 @@
 .beta-info ul {
   margin: 0 0 var(--space-2);
 }
+.beta-info p:not(.meta) {
+  color: var(--color-ink); /* the same as the lists */
+}
 .beta-info ul {
   padding-left: 1.25rem;
 }

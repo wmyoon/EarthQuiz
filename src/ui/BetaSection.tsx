@@ -157,7 +157,7 @@ export const BetaSection = ({ onNavigate }: Pick<Props, 'onNavigate'>) => {
         onNavigate({ name: 'beta' });
       }}
     >
-      What the beta test collects
+      Data policy
     </a>
   );
   return (

@@ -317,18 +317,19 @@ test.describe('beta', () => {
     await dialog.getByRole('link', { name: 'Data policy' }).click();
     await expect(page).toHaveURL(/#\/beta$/);
     const detail = page.locator('main.beta-info');
-    await expect(page.getByRole('heading', { level: 1, name: 'What the beta collects' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Data policy' })).toBeVisible();
     for (const text of [
-      'contact me the way you received your invite',
+      'when you start, plus your answers and score if you post them',
+      'Your player name and posted Daily scores appear on leaderboards and in your leagues.',
+      'a scrambled version of your IP address is kept for up to 3 days',
+      'EarthQuiz doesn’t use cookies. All your progress is stored on your device, along with a key that connects you to your scores. Clearing your browser’s data for this site erases both, so your progress is lost and you can’t get back to your scores.',
       'Western Europe',
-      '12 months',
-      'error reports included',
-      'Your email address.',
-      'Your IP address',
+      'Game records are deleted after 12 months',
+      'leave the beta test',
+      'for adults (18+)',
       'The legal basis is',
-      'on the server, and all your progress on this device',
-      'aged 18 or over',
-      'Version 1 of this text, 8 December 2026.',
+      'contact me the way you received your invite',
+      'Last updated 10 December 2026.',
     ]) {
       await expect(detail).toContainText(text);
     }
@@ -413,7 +414,8 @@ test.describe('beta', () => {
       await page.reload();
       await shown();
       await page.waitForLoadState('load');
-      await page.goto('/');
+      // WebKit can still be finishing the reload here, which interrupts the next navigation: try it again.
+      await page.goto('/').catch(() => page.goto('/'));
       await expect(page.locator('nav.mode-tiles')).toBeVisible();
       await expect(page.getByRole('dialog')).toHaveCount(0);
       expect(api.count('POST', '/api/beta/join')).toBe(1);
@@ -443,7 +445,7 @@ test.describe('beta', () => {
       await expect(nameStep(page)).toHaveCount(0);
       const card = page.locator('.beta-card');
       await expect(card.getByRole('button', { name: 'leave the beta test', exact: true })).toBeVisible();
-      await expect(card.getByRole('link', { name: 'What the beta test collects' })).toBeVisible();
+      await expect(card.getByRole('link', { name: 'Data policy' })).toBeVisible();
     });
   }
 

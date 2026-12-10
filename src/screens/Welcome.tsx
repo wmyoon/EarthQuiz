@@ -226,7 +226,7 @@ export const Welcome = ({
           </div>
           {changed ? (
             <p className="welcome-links">
-              <a href="#/beta">What the beta collects</a>
+              <a href="#/beta">Data policy</a>
               {" · "}
               <button type="button" className="text-button" onClick={onLater}>
                 Not now
