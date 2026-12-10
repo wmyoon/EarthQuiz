@@ -1,8 +1,8 @@
-// Records of play for the closed beta (docs/LEADERBOARD-PLAN.md, "Records of play"): one event per
-// finished round and one per error, sent in small batches to EarthQuiz's own /api/events. Only for a
+// Records of play for the closed beta (docs/LEADERBOARD-PLAN.md, "Records of play"): rounds started, how
+// far they've got and finished, help pages opened, and errors, sent in small batches to EarthQuiz's own /api/events. Only for a
 // tester who has joined on the current text; for anyone else every function here returns at once and
 // nothing is stored or sent. Never blocks the UI: sending happens later, and failures stay queued.
-import type { DeviceClass, ErrorEvent, PlayEvent, RoundEvent, Scope } from '../api/contract';
+import type { DeviceClass, ErrorEvent, HelpPage, PlayEvent, RoundEvent, Scope } from '../api/contract';
 import { api, isApiError } from '../api/client';
 import { saveBeta, savingIsStopped } from '../store/progress';
 import { activeBeta } from './state';
@@ -28,6 +28,21 @@ export const deviceClass = (
 export const QUEUE_KEY = 'geofusion-beta-events';
 export const QUEUE_CAP = 100;
 export const BATCH_SIZE = 20;
+/** The server takes requests of up to 4 KB (server/http.ts MAX_BODY_BYTES); this leaves some room. */
+export const BATCH_BYTES = 3800;
+const KINDS: ReadonlyArray<PlayEvent['kind']> = ['round', 'error', 'start', 'progress', 'open'];
+
+/** The events to send next: the oldest, as many as the server takes in one request (always at least one). Pure. */
+export const nextBatch = (queue: PlayEvent[]): PlayEvent[] => {
+  const batch: PlayEvent[] = [];
+  let bytes = JSON.stringify({ events: [] }).length;
+  for (const event of queue.slice(0, BATCH_SIZE)) {
+    bytes += new TextEncoder().encode(JSON.stringify(event)).length + 1;
+    if (batch.length && bytes > BATCH_BYTES) break;
+    batch.push(event);
+  }
+  return batch;
+};
 
 /** Adds an event, dropping the oldest beyond `cap`. Pure. */
 export const enqueue = (queue: PlayEvent[], event: PlayEvent, cap = QUEUE_CAP): PlayEvent[] => [...queue, event].slice(-cap);
@@ -51,7 +66,7 @@ export const withoutSent = (queue: PlayEvent[], sent: PlayEvent[]): PlayEvent[] 
 export const readQueue = (): PlayEvent[] => {
   try {
     const parsed = JSON.parse(localStorage.getItem(QUEUE_KEY) ?? '[]') as unknown;
-    return Array.isArray(parsed) ? (parsed.filter((e) => e && typeof e === 'object' && (e.kind === 'round' || e.kind === 'error')) as PlayEvent[]) : [];
+    return Array.isArray(parsed) ? (parsed.filter((e) => e && typeof e === 'object' && KINDS.includes(e.kind)) as PlayEvent[]) : [];
   } catch {
     return [];
   }
@@ -70,14 +85,14 @@ const writeQueue = (queue: PlayEvent[]): void => {
 let flushing: Promise<void> | null = null;
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 
-/** Sends what is queued, BATCH_SIZE at a time. Offline or a server error: kept for the next try. */
+/** Sends what is queued, a batch at a time. Offline or a server error: kept for the next try. */
 export const flushEvents = (): Promise<void> => {
   if (flushing) return flushing;
   const beta = activeBeta();
   if (!beta) return Promise.resolve();
   flushing = (async () => {
-    for (let guard = 0; guard < QUEUE_CAP / BATCH_SIZE + 1; guard += 1) {
-      const batch = readQueue().slice(0, BATCH_SIZE);
+    for (let guard = 0; guard < QUEUE_CAP; guard += 1) {
+      const batch = nextBatch(readQueue());
       if (!batch.length) return;
       try {
         await api.events(beta.key, { events: batch });
@@ -103,13 +118,20 @@ export const flushEvents = (): Promise<void> => {
   return flushing;
 };
 
-/** Sends soon, so a few events go in one request. */
-const scheduleFlush = (): void => {
-  if (flushTimer) return;
+/** Sends soon, so a few events go in one request. Anything sooner than what's planned goes first. */
+const SOON_MS = 1500;
+let flushAt = 0;
+const scheduleFlush = (ms = SOON_MS): void => {
+  const at = Date.now() + ms;
+  if (flushTimer) {
+    if (at >= flushAt) return;
+    clearTimeout(flushTimer);
+  }
+  flushAt = at;
   flushTimer = setTimeout(() => {
     flushTimer = null;
     void flushEvents();
-  }, 1500);
+  }, ms);
 };
 
 const record = (event: PlayEvent): void => {
@@ -125,15 +147,48 @@ export const noteRoundStart = (now = Date.now()): void => {
   roundStartedAt = now;
 };
 
-export type RoundRecord = Pick<RoundEvent, 'mode' | 'scope' | 'score' | 'max' | 'questions'>;
+export type RoundRecord = Pick<RoundEvent, 'mode' | 'scope' | 'score' | 'max' | 'questions' | 'roundId'>;
+
+/** A round on screen (beta/roundRecord.ts): which it is, and how many questions have been answered. */
+export type RoundInProgress = Pick<RoundEvent, 'mode' | 'scope' | 'questions'> & { roundId: string; answered: number };
+
+/** A Daily has one attempt, so its round is the Daily itself. */
+export const dailyRoundId = (scope: Scope, day: string): string => `daily-${scope}-${day}`;
+
+/** How far each round seen in this page load had got when last recorded; Infinity once it's over. */
+const recorded = new Map<string, number>();
+/** Progress waits this long, so a quick player's answers go in one request. */
+const PROGRESS_MS = 10_000;
+
+/**
+ * A round has begun, or got further: its start once per page load, then the number of questions answered
+ * (never the answers). A round that is started and never finished is an abandoned one.
+ */
+export const recordInRound = ({ roundId, mode, scope, questions, answered }: RoundInProgress, now = Date.now()): void => {
+  if (!activeBeta()) return;
+  const at = new Date(now).toISOString();
+  const before = recorded.get(roundId);
+  if (before === undefined) {
+    recorded.set(roundId, 0);
+    record({ kind: 'start', at, roundId, mode, scope, questions, device: deviceClass(), appVersion: APP_VERSION });
+  }
+  if (answered > (before ?? 0)) {
+    recorded.set(roundId, answered);
+    // Only the newest count matters: it takes the place of one still waiting to go.
+    writeQueue(enqueue(readQueue().filter((e) => !(e.kind === 'progress' && e.roundId === roundId)), { kind: 'progress', at, roundId, answered }));
+    scheduleFlush(PROGRESS_MS);
+  }
+};
 
 /** One finished round, from any mode. Nothing happens unless the tester has joined (current text). */
 export const recordRound = (round: RoundRecord, now = Date.now()): void => {
   if (!activeBeta()) return;
+  if (round.roundId) recorded.set(round.roundId, Infinity);
   const seconds = roundStartedAt === null ? 0 : Math.max(0, Math.round((now - roundStartedAt) / 1000));
   record({
     kind: 'round',
     at: new Date(now).toISOString(),
+    ...(round.roundId ? { roundId: round.roundId } : {}),
     mode: round.mode,
     scope: round.scope as Scope,
     score: Math.round(round.score),
@@ -175,6 +230,22 @@ export const recordError = (error: unknown): void => {
     appVersion: APP_VERSION,
   };
   record(event);
+};
+
+// ---- Help pages and the data policy ---------------------------------------------------------------
+
+/** A help panel, or the data policy, was opened (joined testers only). */
+export const recordOpen = (what: HelpPage, screen = screenOf(window.location.hash), beforeJoining = false, now = Date.now()): void => {
+  if (!activeBeta()) return;
+  record({
+    kind: 'open',
+    at: new Date(now).toISOString(),
+    what,
+    screen,
+    ...(beforeJoining ? { beforeJoining: true as const } : {}),
+    device: deviceClass(),
+    appVersion: APP_VERSION,
+  });
 };
 
 let installed = false;

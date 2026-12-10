@@ -130,7 +130,7 @@ export const Passport = ({ scope, onNavigate }: Props) => {
           {stamped.size}
           {unitCount ? ` of ${unitCount}` : ''} stamped
         </p>
-        <SheetButton label="How it works" title="Stamps and medals">
+        <SheetButton label="How it works" title="Stamps and medals" help="passport">
           <p>
             <strong>Stamps</strong> are for keeps. A place is stamped once you’ve answered it well (right, with no hint: the
             exact answer, or a pin inside or right by the border) in <strong>two kinds of question on two different days</strong>.

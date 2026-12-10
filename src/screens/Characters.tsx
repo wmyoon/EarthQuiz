@@ -13,6 +13,7 @@ import { loadRegistry } from '../lib/registry';
 import { formatNumber, shortEnglishName } from '../lib/strings';
 import { awardXp, loadBest, recordBest } from '../store/progress';
 import { recordRound } from '../beta/records';
+import { useRoundRecord } from '../beta/roundRecord';
 import { GeoRegistryBundle, GeoUnitRecord, Point } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
 import { latestRun, newRunId, publishRun, advanceRun, Versioned } from '../store/sharedRun';
@@ -150,6 +151,11 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
 
   const finished = round !== null && round.index >= round.items.length;
   useInRound(round !== null && !finished);
+  useRoundRecord(
+    round && !finished
+      ? { roundId: round.runId, mode: 'characters', scope: 'china', questions: round.items.length, answered: round.items.filter(itemDone).length }
+      : null,
+  );
   // On a portrait phone the map frame grows taller (sea and neighbours above and below China) to use
   // the screen; China itself is never cropped (Gate 3, R2-4).
   const [phoneAspect] = useState(() =>
@@ -175,7 +181,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
     play('round');
     const score = round.items.reduce((sum, it) => sum + itemScore(it), 0);
     setXp(awardXp(score, { scope: 'china', mode: 'characters', score, max: round.items.length * ROUND_MAX }));
-    recordRound({ mode: 'characters', scope: 'china', score, max: round.items.length * ROUND_MAX, questions: round.items.length });
+    recordRound({ roundId: round.runId, mode: 'characters', scope: 'china', score, max: round.items.length * ROUND_MAX, questions: round.items.length });
     const result = recordBest(BEST_KEY, score);
     setBest({ best: result.isNew ? score : result.previous, isNew: result.isNew && result.previous !== null });
     writeSaved(null);
@@ -270,7 +276,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
             <p>
               {formatNumber(ROUND_MAX)} points on the first try, 2,500 on the second.
             </p>
-            <SheetButton label="How it works" title="How Characters works">
+            <SheetButton label="How it works" title="How Characters works" help="characters">
               <p>
                 Each question gives a province-level division by its name in Chinese (吉林省) or by its one-character short
                 name alone (简称: 吉). Find it on the map: {formatNumber(ROUND_MAX)} points on the first try, 2,500 on the second.

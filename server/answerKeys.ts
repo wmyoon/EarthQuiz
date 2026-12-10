@@ -137,6 +137,10 @@ export const scoreAnswer = (keys: ScopeKeys, question: KeyQuestion, answer: Dail
   return text === null ? null : evaluateTextQuestion(dimension, unitFromKey(key), text, hint, list);
 };
 
+/** The places a Daily asked about, in order (kept with its posted scores, so they can be read later). */
+export const dailyQuestions = (keys: ScopeKeys, day: string): Array<{ dimension: QuizDimension; id: string; name: string }> =>
+  (keys.days[day] ?? []).map(([dimension, id]) => ({ dimension, id, name: unitsOf(keys).byId.get(id)?.[2] ?? id }));
+
 export type DailyScore = { score: number; max: number; perQuestion: number[] };
 
 /** Re-scores a whole Daily. The answers' count and dimensions must match the day's questions. */

@@ -171,7 +171,7 @@ export const Learn = ({ scope, place, view, onNavigate }: LearnProps) => {
           <SheetButton label="A–Z" title={`All ${registry.units.length}, A–Z`} className="button secondary learn-az">
             {(close) => placeList(close)}
           </SheetButton>
-          <SheetButton label="ⓘ" title="About the data" className="button secondary learn-about">
+          <SheetButton label="ⓘ" title="About the data" help="learn" className="button secondary learn-about">
             <p>
               Boundaries: Natural Earth (World) and World Bank Official Boundaries (China). Monaco © OpenStreetMap contributors
               (ODbL), via geoBoundaries. Macau’s outline © OpenStreetMap contributors (ODbL). Figures: World Bank, CIA World

@@ -14,12 +14,14 @@ import { loadRegistry } from '../lib/registry';
 import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
 import { recordScoredRound } from '../store/progress';
 import { recordRound } from '../beta/records';
+import { useRoundRecord } from '../beta/roundRecord';
 import { collectSpotXp, settleSpotPick } from '../store/spotLedger';
 import { GeoRegistryBundle, GeoScope, GeoUnitRecord, QuestionResult } from '../types';
 import { useInRound } from '../ui/AppShell';
 import { LevelProgress } from '../ui/LevelProgress';
 import { RoundBar } from '../ui/RoundBar';
 import { play } from '../ui/sound';
+import { newRunId } from '../store/sharedRun';
 import { SheetButton } from '../ui/Sheet';
 import { SpotTimer } from '../ui/SpotTimer';
 
@@ -48,6 +50,9 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
   const nextRef = useRef<HTMLButtonElement | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   useInRound(Boolean(round) && !done);
+  // For the beta's records of play: a new id each round (a round here isn't kept over a reload).
+  const [roundId, setRoundId] = useState('');
+  useRoundRecord(round && !done ? { roundId, mode: 'nameit', scope, questions: round.length, answered: picks.length } : null);
 
   useEffect(() => {
     let alive = true;
@@ -73,6 +78,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
   const start = (): void => {
     if (!registry) return;
     rounds.current += 1;
+    setRoundId(newRunId());
     setRound(buildChoiceRound(scope, registry.units, seed + rounds.current * 7919, playRegion));
     setIndex(0);
     setPicks([]);
@@ -154,7 +160,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
     const right = results.filter((r) => r.isCorrect).length;
     const recorded = recordScoredRound(scope, questions, results, collected.xpPoints, { scope, mode: 'choice', score: right, max: results.length, note: `${right} of ${results.length} right` });
     setXp(recorded);
-    recordRound({ mode: 'nameit', scope, score: right, max: results.length, questions: results.length });
+    recordRound({ roundId, mode: 'nameit', scope, score: right, max: results.length, questions: results.length });
     setBehind(collected.behind);
     setDone(true);
     play('round');
@@ -209,7 +215,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
               Pick its name from four. {planned} questions, {SPOT_SECONDS} seconds each: {formatNumber(CHOICE_POINTS)} for a right name
               within {SPOT_FULL_SECONDS} second, less the longer you take after that.
             </p>
-            <SheetButton label="How it works" title="How Name It works">
+            <SheetButton label="How it works" title="How Name It works" help="nameit">
               <p>
                 A map fills in one {scope === 'world' ? 'country or territory' : 'province-level division'}; pick its name from four.{' '}
                 {planned} questions, {SPOT_SECONDS} seconds each. A right name scores for the time left: {formatNumber(CHOICE_POINTS)} within{' '}
@@ -241,7 +247,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
               // XP comes once the balance passes its best: more than `behind` right picks in a row (Gate 3, R4-4).
               <div className="meta xp-catch-up">
                 {formatNumber(Math.floor(behind) + 1)} right {Math.floor(behind) + 1 === 1 ? 'pick' : 'picks'} in a row to earn XP again.{' '}
-                <SheetButton label="Why?" title="How Name It XP works">
+                <SheetButton label="Why?" title="How Name It XP works" help="nameit-xp">
                   <p>
                     Name It XP is for right picks beyond what guessing would get, counted over all your rounds: each wrong pick takes
                     back half a right one{xp && xp.gained > 0 ? ' (the XP on the summary is from earlier right picks)' : ''}. From here,{' '}

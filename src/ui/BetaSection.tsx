@@ -5,6 +5,7 @@ import { FormEvent, useState } from 'react';
 import { api, errorMessage } from '../api/client';
 import { madeUpName } from '../api/names';
 import { Route } from '../app/router';
+import { policyLink } from '../beta/policy';
 import { activeBeta, betaStatus, LATER_KEY, useBeta } from '../beta/state';
 import { GeoScope } from '../types';
 import { loadBeta, saveBeta } from '../store/progress';
@@ -154,6 +155,7 @@ export const BetaSection = ({ onNavigate }: Pick<Props, 'onNavigate'>) => {
       href="#/beta"
       onClick={(event) => {
         event.preventDefault();
+        policyLink('awards');
         onNavigate({ name: 'beta' });
       }}
     >
@@ -196,13 +198,6 @@ export const BetaSection = ({ onNavigate }: Pick<Props, 'onNavigate'>) => {
           </div>
           <p className="meta results-note">
             Or <LeaveBeta variant="link" />: leaving deletes everything at once, on the server and on this device.
-          </p>
-        </>
-      ) : status === 'pending' ? (
-        <>
-          <p>You’re joining the beta test, but EarthQuiz couldn’t be reached yet. It tries again next time you open it; nothing is sent until then.</p>
-          <p className="meta results-note">
-            You can <LeaveBeta variant="link" /> at any time: leaving deletes everything at once, on the server and on this device. {detail}
           </p>
         </>
       ) : (
