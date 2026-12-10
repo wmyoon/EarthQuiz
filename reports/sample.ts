@@ -1,0 +1,58 @@
+// Made-up accounts, for the tests and for looking at the site on this computer (reports/dev.ts). Never real ones.
+import { NodeD1 } from '../scripts/tests/d1-shim.ts';
+import { addDays, utcDay } from '../server/time.ts';
+
+export const SAMPLE_OWN = 'a'.repeat(15) + '0';
+const NAMES = ['Your Own Phone', 'Amber Heron 27', 'Coral Lynx 8', '<b>Sly</b> & "Co"', 'Jade Otter 51', 'Misty Falcon 3', 'Quiet Ibex 90', '小熊猫'];
+export const sampleId = (i: number): string => 'a'.repeat(15) + i.toString(16);
+
+export const sampleDb = (now: number): NodeD1 => {
+  const db = NodeD1.migrated();
+  let seed = 7;
+  const random = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)];
+  const today = utcDay(now);
+  const run = (sql: string, ...values: Array<string | number | null>): void => void db.sqlite.prepare(sql).run(...values);
+  const questions = JSON.stringify([['outline', 'PER', 'Peru'], ['location', 'LAO', 'Laos'], ['capital', 'KEN', 'Kenya'], ['population', 'JPN', 'Japan'], ['area', 'ISL', 'Iceland']].map(([dimension, id, name]) => ({ dimension, id, name })));
+  const devices = ['phone', 'desktop', 'tablet'];
+
+  NAMES.forEach((name, i) => {
+    const id = sampleId(i);
+    const joined = addDays(today, -26 + i * 3);
+    // The fifth stops after ten days; the others play on, some more than others.
+    const stops = i === 4 ? addDays(joined, 5) : today;
+    let last = joined;
+    let streak = 0;
+    for (let day = joined; day <= stops; day = addDays(day, 1)) {
+      if (random() < 0.25 && day !== joined) {
+        streak = 0;
+        continue;
+      }
+      last = day;
+      for (let n = 0; n < 1 + Math.floor(random() * 4); n += 1) {
+        const at = `${day}T${String(n + 1).padStart(2, '0')}:${String(Math.floor(random() * 60)).padStart(2, '0')}:00.000Z`;
+        const mode = pick(['classic', 'pinpoint', 'silhouette', 'bigger', 'choice']);
+        const data = { mode, scope: random() < 0.8 ? 'world' : 'china', score: mode === 'bigger' ? Math.floor(random() * 15) : 1000 + Math.floor(random() * 4000), max: mode === 'bigger' ? 0 : 5000, questions: 5, seconds: 40 + Math.floor(random() * 90), device: devices[i % 3] };
+        if (random() < 0.12) run('INSERT INTO unfinished_rounds VALUES (?,?,?,?,?,?,?,?,?,?)', id, `u-${i}-${day}-${n}`, mode, data.scope, mode === 'bigger' ? 0 : 5, Math.floor(random() * 4), at, at, data.device, 'abc1234');
+        else run('INSERT INTO events (player_id, at, received_at, kind, app_version, data, round_id) VALUES (?,?,?,?,?,?,?)', id, at, at, 'round', 'abc1234', JSON.stringify(data), `r-${i}-${day}-${n}`);
+      }
+      if (random() < 0.7) {
+        streak += 1;
+        const answers = [{ dimension: 'outline', input: { text: i === 3 ? '<script>alert(1)</script>' : 'Peru' }, hintUsed: false, seconds: 9 }, { dimension: 'location', input: { point: [102.4, 18.2] }, hintUsed: true, seconds: 14 }, { dimension: 'capital', input: { text: '' }, hintUsed: false, seconds: 60 }, { dimension: 'population', input: { number: 120000000 }, hintUsed: false, seconds: 12 }, { dimension: 'area', input: {}, hintUsed: false, seconds: 8 }];
+        run('INSERT INTO daily_scores VALUES (?,?,?,?,?,?,?,?,?,?,?,?)', id, 'world', day, 3150, 5000, JSON.stringify([1000, 850, 0, 900, 400]), JSON.stringify(answers), 'v', 103, `${day}T06:00:00.000Z`, random() < 0.2 ? 1 : 0, streak);
+        run('INSERT OR IGNORE INTO daily_questions VALUES (?,?,?,?)', 'world', day, 'v', questions);
+      } else streak = 0;
+    }
+    run('INSERT INTO players VALUES (?,?,?,?,?,?,?,?,?,?)', id, `hash${i}`, name, i === 3 ? 'own' : 'madeup', 2, `${joined}T00:30:00.000Z`, `${joined}T00:30:00.000Z`, null, i === 3 ? 1 : 0, last);
+    if (joined >= '2026-12-10') run('INSERT INTO daily_counts VALUES (?,?,1) ON CONFLICT DO UPDATE SET count = count + 1', joined, 'joined');
+    run('INSERT INTO opens (player_id, at, received_at, what, screen, before_joining, device, app_version) VALUES (?,?,?,?,?,?,?,?)', id, `${joined}T00:30:00.000Z`, `${joined}T00:30:00.000Z`, 'policy', 'welcome', 1, devices[i % 3], 'abc1234');
+  });
+  for (let day = addDays(today, -6); day <= today; day = addDays(day, 1)) run("INSERT INTO daily_counts VALUES (?,'shown',9), (?,'notnow',4), (?,'joined',3) ON CONFLICT DO UPDATE SET count = excluded.count", day, day, day);
+  const fault = (i: number, day: string, message: string): void => run('INSERT INTO events (player_id, at, received_at, kind, app_version, data) VALUES (?,?,?,?,?,?)', sampleId(i), `${day}T09:00:00.000Z`, `${day}T09:00:00.000Z`, 'error', 'abc1234', JSON.stringify({ message, screen: '#/learn/world', device: devices[i % 3] }));
+  for (const i of [1, 2, 2]) fault(i, addDays(today, -1), 'undefined is not an object (evaluating <img src=x onerror=alert(1)>)');
+  fault(5, addDays(today, -12), 'Failed to fetch');
+  fault(5, addDays(today, -2), 'Failed to fetch');
+  run('INSERT INTO leagues VALUES (1, ?, ?, ?, ?)', 'ABC123', 'Map <i>nerds</i>', sampleId(1), `${addDays(today, -15)}T10:00:00.000Z`);
+  for (const i of [1, 2]) run('INSERT INTO league_members VALUES (1, ?, ?)', sampleId(i), `${addDays(today, -15 + i)}T10:00:00.000Z`);
+  return db;
+};
