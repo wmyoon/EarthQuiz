@@ -1,8 +1,8 @@
 // The closed beta (docs/LEADERBOARD-PLAN.md, with WM's changes of 8 Dec 2026): the join prompt over Home,
-// Not now (the tab leaves for google.com, nothing stored), joining, links (which ask like any first launch),
+// Not now (the tab leaves for wikipedia.org, nothing stored), joining, links (which ask like any first launch),
 // records of play, the Daily's start token and Post my score, Boards and leagues, Leave the beta, a
 // changed text, and a beta that isn't open yet. There is no server here: /api/* is answered by a mock
-// (page.route) that follows src/api/contract.ts and counts every request; google.com is answered locally.
+// (page.route) that follows src/api/contract.ts and counts every request; wikipedia.org is answered locally.
 import AxeBuilder from '@axe-core/playwright';
 import type { Page, Request, Route } from '@playwright/test';
 import { expect, mutedTest as test } from './fixtures';
@@ -159,13 +159,13 @@ const mockApi = async (page: Page, options: MockOptions = {}): Promise<Mock> => 
   };
 };
 
-/** Not now sends the tab to google.com: answered here, so no test ever loads the real site. */
-const GOOGLE = /^https:\/\/www\.google\.com\/?$/;
-const fakeGoogle = async (page: Page): Promise<string[]> => {
+/** Not now sends the tab to wikipedia.org: answered here, so no test ever loads the real site. */
+const WIKIPEDIA = /^https:\/\/www\.wikipedia\.org\/?$/;
+const fakeWikipedia = async (page: Page): Promise<string[]> => {
   const visits: string[] = [];
-  await page.context().route('https://www.google.com/**', (route) => {
+  await page.context().route('https://www.wikipedia.org/**', (route) => {
     visits.push(route.request().url());
-    return route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>Search</title><p>Somewhere else</p>' });
+    return route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>Wikipedia</title><p>Somewhere else</p>' });
   });
   return visits;
 };
@@ -414,13 +414,13 @@ test.describe('beta', () => {
     expect([...fields].sort()).toEqual(['answered', 'appVersion', 'at', 'device', 'kind', 'mode', 'questions', 'roundId', 'scope']);
   });
 
-  test('Not now: the tab goes to google.com, nothing is sent or stored, and the prompt shows again next time', async ({ page }) => {
+  test('Not now: the tab goes to wikipedia.org, nothing is sent or stored, and the prompt shows again next time', async ({ page }) => {
     const api = await mockApi(page);
-    const google = await fakeGoogle(page);
+    const visits = await fakeWikipedia(page);
     await page.goto('/');
     await prompt(page).getByRole('button', { name: 'Not now' }).click();
-    await page.waitForURL(GOOGLE);
-    expect(google).toHaveLength(1);
+    await page.waitForURL(WIKIPEDIA);
+    expect(visits).toHaveLength(1);
     await page.goto('/');
     await expect(prompt(page)).toBeVisible();
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3') ?? '{}').beta ?? null)).toBeNull();
@@ -461,12 +461,28 @@ test.describe('beta', () => {
     });
   }
 
-  test('a link opened first, then Not now: the tab goes to google.com, nothing sent or stored', async ({ page }) => {
+  test('Not now while the app is still loading: a file cut off by leaving doesn’t reload the app instead', async ({ page }) => {
     const api = await mockApi(page);
-    await fakeGoogle(page);
+    await fakeWikipedia(page);
+    await page.goto('/');
+    await expect(prompt(page)).toBeVisible();
+    // Leaving cancels files still on their way: to the app that looks like one it couldn't load.
+    await prompt(page)
+      .getByRole('button', { name: 'Not now' })
+      .evaluate((button: HTMLButtonElement) => {
+        button.click();
+        window.dispatchEvent(new Event('vite:preloadError', { cancelable: true }));
+      });
+    await page.waitForURL(WIKIPEDIA);
+    expect(api.calls).toEqual([]);
+  });
+
+  test('a link opened first, then Not now: the tab goes to wikipedia.org, nothing sent or stored', async ({ page }) => {
+    const api = await mockApi(page);
+    await fakeWikipedia(page);
     await page.goto(`/#/daily/world/${TODAY}`);
     await prompt(page).getByRole('button', { name: 'Not now' }).click();
-    await page.waitForURL(GOOGLE);
+    await page.waitForURL(WIKIPEDIA);
     expect(api.calls).toEqual([]);
   });
 
@@ -870,7 +886,7 @@ test.describe('beta', () => {
       localStorage.setItem('another-site', 'stays');
     });
     const api = await mockApi(page);
-    const google = await fakeGoogle(page);
+    const visits = await fakeWikipedia(page);
     await page.goto('/#/results/world');
     await page.locator('.beta-card').getByRole('button', { name: 'leave the beta test', exact: true }).click();
     const confirm = page.getByRole('alertdialog', { name: 'Leave the beta test?' });
@@ -909,8 +925,8 @@ test.describe('beta', () => {
     expect(await storage()).toEqual({ local: ['another-site'], session: [] });
     // Close: the tab leaves (answered locally, never the real site).
     await page.getByRole('button', { name: 'Close' }).click();
-    await page.waitForURL(GOOGLE);
-    expect(google).toHaveLength(1);
+    await page.waitForURL(WIKIPEDIA);
+    expect(visits).toHaveLength(1);
     // A later visit is like any first visit: the prompt, nothing joined.
     await page.goto('/');
     await expect(prompt(page)).toBeVisible();
