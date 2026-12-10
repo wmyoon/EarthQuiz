@@ -63,7 +63,7 @@ const PromptText = () => (
     <p>
       As a tester, the app records how you play (rounds, scores, help pages, your
       player name, errors and type of device) to help me improve it. Never your
-      email, location or IP address.
+      email or exact location.
     </p>
     <p>
       It’s kept for 12 months. Leave any time in Awards and it’s all deleted,
@@ -174,7 +174,7 @@ export const Welcome = ({
         <div className="welcome-text">
           <h2 id="join-title">
             {changed ? (
-              "What the beta records has changed"
+              "EarthQuiz beta update"
             ) : (
               <>
                 Welcome to EarthQuiz! <sup className="welcome-beta">beta</sup>

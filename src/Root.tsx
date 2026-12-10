@@ -140,7 +140,7 @@ const Screen = ({ route, first }: { route: Route; first: boolean }) => {
   if (route.name === 'beta') {
     return (
       <Suspense fallback={<ScreenLoading />}>
-        <BetaInfo key="beta" onNavigate={navigate} />
+        <BetaInfo key="beta" />
       </Suspense>
     );
   }
