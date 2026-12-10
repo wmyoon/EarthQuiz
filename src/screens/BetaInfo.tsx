@@ -25,7 +25,7 @@ export const BetaInfo = () => {
         <h2 id="beta-what">What’s collected</h2>
         <ul>
           <li>
-            <strong>Your games:</strong> what you played, your score, how long it took and when
+            <strong>Your games:</strong> what you played, your score, how long it took and when, including games you start but don’t finish and how far you got
           </li>
           <li>
             <strong>Your Daily:</strong> when you start, plus your answers and score if you post them
@@ -34,9 +34,17 @@ export const BetaInfo = () => {
             <strong>Your player details:</strong> your name, your leagues, when you joined and last played, and any names you report
           </li>
           <li>
+            <strong>Help pages:</strong> when you open a help page or this data policy
+          </li>
+          <li>
             <strong>Technical details:</strong> phone, tablet or computer, the app version, and any errors
           </li>
         </ul>
+      </section>
+
+      <section aria-labelledby="beta-ai">
+        <h2 id="beta-ai">Who reads it</h2>
+        <p>Me, and an AI that runs on my own computer to help me spot problems. The AI isn’t given names.</p>
       </section>
 
       <section aria-labelledby="beta-seen">
@@ -66,7 +74,7 @@ export const BetaInfo = () => {
         <h2 id="beta-visits">Visitor statistics</h2>
         <p>
           Cloudflare counts visits and measures how fast EarthQuiz loads, without cookies. For every visitor, it sees the site they came from, their
-          browser and type of device, and their country.
+          browser and type of device, and their country. EarthQuiz also counts how many people open this page each day before joining, with nothing about who they are.
         </p>
       </section>
 
