@@ -2,6 +2,7 @@
 import { ComponentProps, lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type AppType from './App';
 import { navigate, Route, routeHash, useRoute } from './app/router';
+import { dailyLinkTarget } from './app/dailyLink';
 import { SiteBar, TabBar } from './ui/AppShell';
 import { Home } from './screens/Home';
 import { heroShapes } from './screens/HeroGlobe';
@@ -84,13 +85,27 @@ const Screen = ({ route, first }: { route: Route; first: boolean }) => {
     const canonical = `#/daily/${route.scope}/${route.day}`;
     const suffix = route.start === 'new' ? '/play' : route.start === 'resume' ? '/resume' : '';
     if (window.location.hash !== canonical + suffix) window.history.replaceState(null, '', canonical + suffix);
+    // No /play or /resume (a link, a bookmark, a refresh): no full-screen intro any more (WM, 10 Dec 2026).
+    const target = route.start ? null : dailyLinkTarget(route.scope, route.day);
+    if (target === 'dialog' || target === 'home') {
+      prefetchApp();
+      return (
+        <Home
+          key={route.scope}
+          scope={route.scope}
+          onNavigate={navigate}
+          focusOnMount={!first}
+          dailyLink={target === 'dialog' ? route.day : undefined}
+        />
+      );
+    }
     return (
       <App
         key={`daily:${route.scope}:${route.day}`}
         mode="daily"
         day={route.day}
         scope={route.scope}
-        autoStart={route.start}
+        autoStart={route.start ?? (target === 'resume' ? 'resume' : undefined)}
         onNavigate={navigate}
       />
     );
@@ -265,10 +280,15 @@ const Root = () => {
   if (leftBeta) return <LeftBeta onClose={() => window.location.replace(NOT_NOW_URL)} />;
   // While the prompt is open, Home is drawn behind it (inert): no game screen runs until it's answered.
   const shown: Route = showWelcome && route.name !== 'home' ? { name: 'home', scope: 'scope' in route ? route.scope : 'world' } : route;
+  // A Daily link shows Home with a dialog (WM, 10 Dec 2026): the bars say Play, as on Home.
+  const bars: Route =
+    shown.name === 'daily' && !shown.start && ['dialog', 'home'].includes(dailyLinkTarget(shown.scope, shown.day))
+      ? { name: 'home', scope: shown.scope }
+      : shown;
   return (
     <>
       <div className="beta-behind" inert={showWelcome}>
-        <SiteBar route={shown} onNavigate={navigate} />
+        <SiteBar route={bars} onNavigate={navigate} />
         <div className="app-frame">
           <SaveNote />
           {betaNote ? <BetaNote note={betaNote} onDismiss={() => setBetaNote('')} /> : null}
@@ -277,7 +297,7 @@ const Root = () => {
             <Screen route={shown} first={firstRender.current} />
           </ErrorBoundary>
         </div>
-        <TabBar route={shown} />
+        <TabBar route={bars} />
       </div>
       {showWelcome ? (
         <Suspense fallback={null}>

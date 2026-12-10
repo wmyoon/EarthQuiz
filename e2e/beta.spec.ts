@@ -388,13 +388,15 @@ test.describe('beta', () => {
     test(`a deep link to ${label}, opened first: joins silently (one join, no prompt) and shows the screen`, async ({ page }) => {
       const api = await mockApi(page);
       const shown = async (): Promise<void> => {
-        if (hash.startsWith('#/daily')) await expect(page.getByRole('heading', { level: 1, name: /^Daily/ })).toBeAttached();
+        // A Daily link shows Home with the Daily's own dialog (WM, 10 Dec 2026), not a screen of its own.
+        if (hash.startsWith('#/daily')) await expect(page.getByRole('dialog', { name: 'Today’s Daily' })).toBeVisible();
         else await expect(page.getByRole('searchbox', { name: /Search/ })).toBeVisible();
       };
       await page.goto(`/${hash}`);
       await shown();
       await expect.poll(() => api.count('POST', '/api/beta/join')).toBe(1);
-      await expect(page.getByRole('dialog')).toHaveCount(0);
+      // No join prompt: the only dialog, if any, is the Daily's own.
+      await expect(page.getByRole('dialog')).toHaveCount(hash.startsWith('#/daily') ? 1 : 0);
       await expect(page.getByRole('status').filter({ hasText: /beta/i })).toHaveCount(0); // no notice either
       const [join] = api.bodies('POST', '/api/beta/join') as Array<{ name: string; nameKind: string; termsVersion: number }>;
       expect(join).toMatchObject({ nameKind: 'madeup', termsVersion: 1 });
@@ -559,7 +561,7 @@ test.describe('beta', () => {
     const saved = await page.evaluate((day) => JSON.parse(localStorage.getItem('geofusion-v3')!).dailyProgress[`world:${day}`], TODAY);
     expect(saved.startId).toBe('S1');
     expect(saved.answers.filter(Boolean)).toHaveLength(2);
-    await page.getByRole('button', { name: /^Resume/ }).first().click();
+    // A reload goes straight back to the question, no screen between (WM, 10 Dec 2026).
     await expect(page.locator('.feedback')).toBeVisible(); // question 2, answered, as it was
     await next(page);
     await playRound(page, 3);
@@ -876,7 +878,9 @@ test.describe('beta', () => {
     expect(api.count('POST', '/api/beta/join')).toBe(0);
     // Join works as usual, and the note goes.
     await joinFromPrompt(page);
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+    // Then the link's own dialog, offering the Daily (WM, 10 Dec 2026): the only one left.
+    await expect(page.getByRole('dialog')).toHaveCount(1);
+    await expect(page.getByRole('dialog', { name: 'Today’s Daily' })).toBeVisible();
     expect(api.count('POST', '/api/beta/join')).toBe(1);
     expect(await page.evaluate(() => localStorage.getItem('geofusion-left-beta'))).toBeNull();
   });
