@@ -1123,9 +1123,10 @@ test.describe('beta', () => {
     await page.goto('/#/results/world');
     const file = JSON.stringify({ app: 'geofusion', version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, beta: { key: 'o'.repeat(43), playerId: '9', name: 'Old Name 10', nameKind: 'madeup', termsVersion: 2, acceptedAt: '2026-12-01T00:00:00Z' } });
     await page.locator('input[type="file"]').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(file) });
-    await expect.poll(() => calls).toEqual(['/api/beta/me']);
+    await expect.poll(() => calls[0]).toBe('/api/beta/me');
     await expect(prompt(page)).toBeVisible();
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta ?? null)).toBeNull();
-    expect(calls).toEqual(['/api/beta/me']); // dropped, not joined again from the screen it was on
+    // Dropped, not joined again from the screen it was on: only the join window's anonymous total is added to.
+    await expect.poll(() => calls).toEqual(['/api/beta/me', '/api/count/shown']);
   });
 });
