@@ -7,7 +7,7 @@ import { SiteBar, TabBar } from './ui/AppShell';
 import { Home } from './screens/Home';
 import { heroShapes } from './screens/HeroGlobe';
 import { primeSound } from './ui/sound';
-import { ErrorBoundary, SaveNote } from './ui/Recovery';
+import { ErrorBoundary, leaveFor, SaveNote } from './ui/Recovery';
 import { policyOpened } from './beta/policy';
 import { betaStatus, LATER_KEY, useBeta, useLeftBeta } from './beta/state';
 import { BETA_ON } from './beta/switch';
@@ -226,8 +226,8 @@ const BetaNote = ({ note, onDismiss }: { note: string; onDismiss: () => void }) 
   </div>
 );
 
-/** Where the tab goes when Not now is chosen on the first question: the app doesn't start (WM, 8 Dec 2026). */
-export const NOT_NOW_URL = 'https://www.google.com';
+/** Where the tab goes when Not now is chosen on the first question: the app doesn't start (WM, 8 Dec 2026; Wikipedia, 10 Dec 2026). */
+export const NOT_NOW_URL = 'https://www.wikipedia.org';
 
 const Root = () => {
   const route = useRoute();
@@ -270,7 +270,7 @@ const Root = () => {
   }, [showWelcome]);
   // Left the beta: the final screen, and nothing else (no play continues).
   const leftBeta = useLeftBeta();
-  if (leftBeta) return <LeftBeta onClose={() => window.location.replace(NOT_NOW_URL)} />;
+  if (leftBeta) return <LeftBeta onClose={() => leaveFor(NOT_NOW_URL)} />;
   // While the prompt is open, Home is drawn behind it (inert): no game screen runs until it's answered.
   const shown: Route = showWelcome && route.name !== 'home' ? { name: 'home', scope: 'scope' in route ? route.scope : 'world' } : route;
   // A Daily link shows Home with a dialog (WM, 10 Dec 2026): the bars say Play, as on Home.
@@ -297,7 +297,7 @@ const Root = () => {
           <Welcome
             changed={status === 'outdated'}
             beta={beta}
-            onNotNow={() => window.location.replace(NOT_NOW_URL)}
+            onNotNow={() => leaveFor(NOT_NOW_URL)}
             onDone={(note) => setBetaNote(note ?? '')}
             onLater={() => {
               try {
