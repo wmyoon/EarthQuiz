@@ -1825,26 +1825,27 @@ test.describe('gate 3 fixes', () => {
   });
 });
 
-test.describe('area question', () => {
-  test('the km² answer box comes above the outline, and both fit above Submit', async ({ page }, info) => {
+test.describe('area and population questions', () => {
+  for (const kind of ['Area', 'Population'] as const)
+  test(`${kind}: the answer box comes above the outline, and both fit above Submit`, async ({ page }, info) => {
     test.setTimeout(180_000);
     await page.goto('/#/classic/world');
     await page.getByRole('button', { name: /^(Play|Start)/ }).first().click();
     for (let i = 0; i < 5; i += 1) {
       await page.waitForTimeout(500);
-      if ((await questionHeading(page).innerText()).trim() === 'Area') break;
+      if ((await questionHeading(page).innerText()).trim() === kind) break;
       await answerByKeyboard(page);
       await next(page);
     }
-    await expect(questionHeading(page)).toHaveText('Area');
-    // Answer box first, then the outline (WM, 9 Dec 2026).
+    await expect(questionHeading(page)).toHaveText(kind);
+    // Answer box first, then the outline (WM, 9 Dec 2026 for Area; 10 Dec 2026 for Population).
     const input = page.getByRole('textbox');
     const outline = page.locator('.outline-preview');
     const inputBox = (await input.boundingBox())!;
     const outlineBox = (await outline.boundingBox())!;
     expect(inputBox.y + inputBox.height).toBeLessThanOrEqual(outlineBox.y);
     await expect(input).toBeInViewport();
-    await page.screenshot({ path: `docs/screenshots/${info.project.name}-area-question.png` });
+    await page.screenshot({ path: `docs/screenshots/${info.project.name}-${kind.toLowerCase()}-question.png` });
     await answerByKeyboard(page);
   });
 });
