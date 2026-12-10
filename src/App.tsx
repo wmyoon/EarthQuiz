@@ -112,7 +112,6 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const selectedScope = scope;
   const [progressByScope, setProgressByScope] = useState<Record<GeoScope, ProgressState>>(loadAllProgress);
   const [confirmReset, setConfirmReset] = useState(false);
-  const [fileMessage, setFileMessage] = useState('');
   const [savedRound, setSavedRound] = useState<SavedRound | null>(() =>
     // A started Daily lives in localStorage (all tabs); other rounds in this tab's sessionStorage.
     isDaily ? (loadDaily(scope, dailyDay) ? null : loadDailyProgress(scope, dailyDay)) : resumable(readSavedRound()),
@@ -951,8 +950,6 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
             inRound={inRound}
             confirmReset={confirmReset}
             setConfirmReset={setConfirmReset}
-            fileMessage={fileMessage}
-            setFileMessage={setFileMessage}
             setProgressByScope={setProgressByScope}
           />
         )}

@@ -24,6 +24,7 @@ import { HistoryEntry, loadDayStreak, loadFreezes, loadResultsData } from '../st
 import { GeoScope, QuizDimension } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
 import { BetaSection, BoardsSection } from '../ui/BetaSection';
+import { ProgressFile } from '../ui/ProgressFile';
 import { BETA_ON } from '../beta/switch';
 import './results.css';
 
@@ -300,6 +301,8 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
       </section>
 
       {BETA_ON ? <BetaSection onNavigate={onNavigate} /> : null}
+
+      <ProgressFile onImported={() => setTick((n) => n + 1)} />
     </main>
   );
 };

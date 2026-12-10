@@ -3,6 +3,7 @@
 // records of play, the Daily's start token and Post my score, Boards and leagues, Leave the beta, a
 // changed text, and a beta that isn't open yet. There is no server here: /api/* is answered by a mock
 // (page.route) that follows src/api/contract.ts and counts every request; wikipedia.org is answered locally.
+import { readFile } from 'node:fs/promises';
 import AxeBuilder from '@axe-core/playwright';
 import type { Page, Request, Route } from '@playwright/test';
 import { expect, mutedTest as test } from './fixtures';
@@ -1067,6 +1068,34 @@ test.describe('beta', () => {
     await expect(page.locator('.beta-behind')).toHaveAttribute('inert', '');
   });
 
+  test('export and import: at the bottom of Awards, and no longer in Classic', async ({ page }) => {
+    await seedJoined(page);
+    await mockApi(page);
+    await page.goto('/#/results/world');
+    const card = page.locator('main.results > section').last();
+    await expect(card.getByRole('heading', { name: 'Back up your progress' })).toBeVisible();
+    // Export: the file holds this device's progress.
+    const [download] = await Promise.all([page.waitForEvent('download'), card.getByRole('button', { name: 'Export progress' }).click()]);
+    expect(download.suggestedFilename()).toMatch(/^earthquiz-progress-\d{4}-\d\d-\d\d\.json$/);
+    const saved = JSON.parse(await readFile((await download.path())!, 'utf8'));
+    await expect(card.getByRole('status')).toHaveText('Progress exported.');
+    // A file that isn't one of ours: says so, and nothing changes.
+    const choose = (text: string) => card.locator('input[type="file"]').setInputFiles({ name: 'p.json', mimeType: 'application/json', buffer: Buffer.from(text) });
+    await choose('{}');
+    await expect(card.getByRole('status')).toHaveText('That isn’t an EarthQuiz progress file.');
+    // Import: Awards shows the imported progress straight away.
+    const totalXp = page.locator('.results-stats').first().locator('dd').first();
+    await expect(totalXp).not.toHaveText('4,321');
+    await choose(JSON.stringify({ ...saved, xp: 4321 }));
+    await expect(card.getByRole('status')).toHaveText('Progress imported.');
+    await expect(totalXp).toHaveText('4,321');
+    expect(await axeViolations(page)).toEqual([]);
+    await page.goto('/#/classic/world');
+    await page.getByRole('button', { name: 'Progress and data' }).click();
+    await expect(page.getByRole('dialog').getByRole('heading', { name: 'About the data' })).toBeVisible();
+    await expect(page.getByText('Export progress')).toHaveCount(0);
+  });
+
   test('an imported backup whose key the server no longer knows drops the beta', async ({ page }, info) => {
     test.skip(isPhone(info), 'the import control is the same on every profile; desktop is enough');
     await seedJoined(page);
@@ -1075,8 +1104,7 @@ test.describe('beta', () => {
       calls.push(new URL(route.request().url()).pathname);
       return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'not_joined', message: 'Not in the beta.' }) });
     });
-    await page.goto('/#/classic/world');
-    await page.getByRole('button', { name: 'Progress and data' }).click();
+    await page.goto('/#/results/world');
     const file = JSON.stringify({ app: 'geofusion', version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, beta: { key: 'o'.repeat(43), playerId: '9', name: 'Old Name 10', nameKind: 'madeup', termsVersion: 2, acceptedAt: '2026-12-01T00:00:00Z' } });
     await page.locator('input[type="file"]').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(file) });
     await expect.poll(() => calls).toEqual(['/api/beta/me']);

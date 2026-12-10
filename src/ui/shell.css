@@ -419,8 +419,16 @@ th[aria-sort='descending'] .sort-mark {
   gap: var(--space-1);
 }
 .progress-file {
+  display: flex;
   flex-wrap: wrap;
-  gap: 0 var(--space-3);
+  gap: 0 var(--space-4);
+}
+.progress-file .text-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-min);
+  color: var(--color-link);
+  font-size: inherit;
 }
 
 /* Bottom sheet. */
