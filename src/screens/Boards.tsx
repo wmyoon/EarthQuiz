@@ -19,7 +19,7 @@ import { BetaSheet } from '../ui/BetaSheet';
 import { BoardList } from '../ui/BoardList';
 import { useFocused } from '../ui/AppShell';
 import { Confetti } from '../ui/Confetti';
-import { LeagueRules } from '../ui/LeagueHelp';
+import { LeagueHelp, LeagueRules } from '../ui/LeagueHelp';
 import { LeagueCard } from '../ui/LeagueCard';
 import { play } from '../ui/sound';
 import { Trophy } from '../ui/Trophy';
@@ -287,6 +287,55 @@ const StartOrJoin = ({ scope, keyValue, quiet, onNavigate }: { scope: GeoScope; 
   );
 };
 
+/**
+ * The leagues' card: the emblem, a line, Start and Join (WM, 11 Dec 2026: on the Leagues page until there's a
+ * league, and at the top of Awards). In Awards, a ? in its corner for how they work, and a way to the Leagues page
+ * once there's one to see.
+ */
+const LeaguesBox = ({
+  scope,
+  keyValue,
+  onNavigate,
+  help,
+  leagues,
+}: {
+  scope: GeoScope;
+  keyValue: string;
+  onNavigate: (route: Route) => void;
+  help?: boolean;
+  leagues?: number;
+}) => (
+  <section className={`results-card league-welcome${help ? ' leagues-box' : ''}`} aria-labelledby="league-welcome">
+    {help ? <LeagueHelp /> : null}
+    <Trophy />
+    <h2 id="league-welcome" className="league-name">
+      Leagues
+    </h2>
+    <p className="league-line">{LEAGUE_HELP.about}</p>
+    <StartOrJoin scope={scope} keyValue={keyValue} quiet={false} onNavigate={onNavigate} />
+    {leagues ? (
+      <ul className="board-list league-list">
+        <li>
+          <a href={routeHash({ name: 'boards', scope })}>
+            <span className="board-name">Your leagues</span>
+            <span className="meta">
+              {leagues} <span aria-hidden="true">›</span>
+            </span>
+          </a>
+        </li>
+      </ul>
+    ) : null}
+  </section>
+);
+
+/** The top of Awards, for a joined tester; anyone else sees nothing. */
+export const LeaguesSection = ({ scope, onNavigate }: { scope: GeoScope; onNavigate: (route: Route) => void }) => {
+  const active = activeBeta(useBeta());
+  const [load] = useLoad<{ leagues: LeagueSummary[] }>(active ? 'leagues' : null, () => api.myLeagues(active!.key));
+  if (!active) return null;
+  return <LeaguesBox scope={scope} keyValue={active.key} onNavigate={onNavigate} help leagues={load.state === 'ok' ? load.data.leagues.length : 0} />;
+};
+
 const Leagues = ({ scope, keyValue, onNavigate }: { scope: GeoScope; keyValue: string; onNavigate: (route: Route) => void }) => {
   const [load, retry] = useLoad<{ leagues: LeagueSummary[] }>('leagues', () => api.myLeagues(keyValue));
   const startOrJoin = (quiet = false) => <StartOrJoin scope={scope} keyValue={keyValue} quiet={quiet} onNavigate={onNavigate} />;
@@ -312,14 +361,7 @@ const Leagues = ({ scope, keyValue, onNavigate }: { scope: GeoScope; keyValue: s
           </section>
         ) : (
           <>
-            <section className="results-card league-welcome" aria-labelledby="league-welcome">
-              <Trophy />
-              <h2 id="league-welcome" className="league-name">
-                Leagues
-              </h2>
-              <p className="league-line">{LEAGUE_HELP.about}</p>
-              {startOrJoin()}
-            </section>
+            <LeaguesBox scope={scope} keyValue={keyValue} onNavigate={onNavigate} />
             <section className="results-card" aria-labelledby="league-how">
               <h2 id="league-how">{LEAGUE_HELP.title}</h2>
               <LeagueRules />

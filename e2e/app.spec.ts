@@ -674,7 +674,7 @@ test.describe('characters', () => {
     await expect(page.locator('.capitals-table thead th')).toHaveCount(2);
   });
 
-  test('China Home → Characters: Easy asks names, two misses reveal the place, finish five; Advanced asks 简称', async ({ page }, info) => {
+  test('China Home → Characters: Easy asks names, two misses reveal the place, finish ten; Advanced asks 简称', async ({ page }, info) => {
     await page.goto('/#/china');
     await page.getByRole('button', { name: /^Characters/ }).click();
     await expect(page).toHaveURL(/#\/characters$/);
@@ -684,7 +684,7 @@ test.describe('characters', () => {
     await expect(page.locator('.characters-name')).toBeVisible();
     await expectNoAxeViolations(page, 'characters map step');
     const map = page.locator('.world-map').first();
-    for (let q = 0; q < 5; q += 1) {
+    for (let q = 0; q < 10; q += 1) {
       const box = (await map.boundingBox())!;
       for (let t = 0; t < 2; t += 1) {
         await page.waitForTimeout(300); // past the double-click guard
@@ -693,10 +693,10 @@ test.describe('characters', () => {
       }
       await expect(page.locator('.characters-feedback')).toContainText('The answer was');
       if (q === 0) await page.screenshot({ path: `${CHAR_SHOTS}/${info.project.name}-characters-answer.png`, fullPage: true });
-      await page.getByRole('button', { name: q < 4 ? 'Next' : 'See results' }).click();
+      await page.getByRole('button', { name: q < 9 ? 'Next' : 'See results' }).click();
     }
     await expect(page.getByText('Characters complete')).toBeVisible();
-    await expect(page.locator('.characters-summary li')).toHaveCount(5);
+    await expect(page.locator('.characters-summary li')).toHaveCount(10);
     await expectSummaryFits(page, 'characters summary');
     await expectNoAxeViolations(page, 'characters summary');
     await page.screenshot({ path: `${CHAR_SHOTS}/${info.project.name}-characters-summary.png`, fullPage: true });

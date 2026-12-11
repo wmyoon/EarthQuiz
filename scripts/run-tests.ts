@@ -1170,7 +1170,7 @@ const tests: TestCase[] = [
     },
   },
   {
-    name: 'Characters: five map questions, by name (Easy) or 简称 (Advanced); 5,000 / 2,500 / 0',
+    name: 'Characters: ten map questions, by name (Easy) or 简称 (Advanced); 5,000 / 2,500 / 0',
     run: () => {
       const ids = new Set(realChina.units.map((u) => u.id));
       for (const [id, a] of Object.entries(CHINA_ABBREVIATIONS)) {
@@ -1184,8 +1184,8 @@ const tests: TestCase[] = [
       for (let seed = 1; seed <= 400; seed += 1) {
         for (const level of ['easy', 'advanced'] as const) {
           const round = buildCharacterRound(realChina.units, seed, level);
-          assertEqual(round.length, 5, 'five questions');
-          assertEqual(new Set(round.map((q) => q.unitId)).size, 5, 'distinct places');
+          assertEqual(round.length, 10, 'ten questions');
+          assertEqual(new Set(round.map((q) => q.unitId)).size, 10, 'distinct places');
           assert(!round.some((q) => q.unitId === 'CN-MO'), 'no Macau');
           for (const q of round) {
             if (level === 'easy') assert(q.char === undefined, 'Easy never asks a 简称');

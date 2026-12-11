@@ -490,8 +490,9 @@ test.describe('beta', () => {
       expect(await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3') ?? '{}').beta ?? null)).toBeNull();
       await joinFromPrompt(page);
       await expect(prompt(page)).toHaveCount(0);
-      // A Daily link shows Home with the Daily's own dialog (WM, 10 Dec 2026), not a screen of its own.
-      if (hash.startsWith('#/daily')) await expect(page.getByRole('dialog', { name: 'Today’s Daily' })).toBeVisible();
+      // A Daily link shows Home with a window over it, not a screen of its own: for someone new, how to play
+      // (WM, 11 Dec 2026), in place of the window asking to play it (10 Dec 2026).
+      if (hash.startsWith('#/daily')) await expect(page.getByRole('dialog', { name: 'How to play' })).toBeVisible();
       else if (hash.startsWith('#/learn')) await expect(page.getByRole('searchbox', { name: /Search/ })).toBeVisible();
       else if (hash.startsWith('#/league')) await expect(page.getByRole('table', { name: 'Friday quiz: scores' })).toBeVisible();
       else if (hash.startsWith('#/boards')) await expect(page.getByRole('button', { name: 'Join a league' })).toBeVisible();
@@ -810,8 +811,8 @@ test.describe('beta', () => {
     for (const [width, height] of [[390, 664], [375, 548]]) {
       await page.setViewportSize({ width, height });
       // All of it on one screen, nothing under the button or scrolled out of sight.
-      expect(await page.locator('.daily-intro-text').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
-      const [last, buttons] = await Promise.all([page.locator('.how-steps').boundingBox(), page.locator('.daily-intro-go').boundingBox()]);
+      expect(await page.locator('.glass-body').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
+      const [last, buttons] = await Promise.all([page.locator('.how-steps').boundingBox(), page.locator('.glass-foot').boundingBox()]);
       expect(last!.y + last!.height).toBeLessThanOrEqual(buttons!.y + 1);
       expect(buttons!.y + buttons!.height).toBeLessThanOrEqual(height + 1);
     }
@@ -864,7 +865,7 @@ test.describe('beta', () => {
     await page.setViewportSize({ width: 375, height: 548 });
     await page.goto(`/#/daily/china/${TODAY}/play`);
     await expect(page.getByRole('dialog', { name: 'How to play' }).locator('.how-kinds li')).toHaveCount(6);
-    expect(await page.locator('.daily-intro-text').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
+    expect(await page.locator('.glass-body').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
     expect(await axeViolations(page)).toEqual([]);
     await page.mouse.click(4, 4);
     await expect(page).toHaveURL(/#\/china$/);
@@ -969,20 +970,35 @@ test.describe('beta', () => {
     expect(order[0]).toBe('Leagues');
     expect(order.indexOf('This beta test')).toBeGreaterThan(order.indexOf('Leagues'));
     await expect(page.locator('main')).not.toContainText(/leaderboard/i);
-    // How it works, from here too.
-    const leaguesCard = page.locator('.boards-card');
-    await shoot(page, 'awards-leagues');
-    await expect(leaguesCard.getByRole('button')).toHaveText(['Your leagues']);
-    await leaguesCard.getByRole('button', { name: 'Your leagues' }).click();
-    // The top bar's ?, out of the way.
-    await page.getByRole('button', { name: 'How leagues work' }).click();
+    // The leagues' card (WM, 11 Dec 2026): Start and Join, and how they work behind the ? in its corner. No
+    // league yet, so no way to a list of them.
+    const leaguesCard = page.locator('.leagues-box');
+    await expect(leaguesCard.getByRole('heading', { level: 2 })).toHaveText('Leagues');
+    await expect(leaguesCard.getByRole('button')).toHaveText(['?', 'Start a league', 'Join a league']);
+    await expect(leaguesCard.getByRole('link')).toHaveCount(0);
+    const help = leaguesCard.getByRole('button', { name: 'How leagues work' });
+    const [card, mark] = await Promise.all([leaguesCard.boundingBox(), help.boundingBox()]);
+    expect(mark!.x + mark!.width).toBeGreaterThan(card!.x + card!.width - 16); // top right
+    expect(mark!.y).toBeLessThan(card!.y + 16);
+    await help.click();
+    // A see-through window: the page behind still shows; Close or a click anywhere else puts it away.
     const how = page.getByRole('dialog', { name: 'How leagues work' });
     await expect(how.locator('.league-steps li')).toHaveCount(3);
     await expect(how.locator('.league-table tbody tr')).toHaveCount(3);
     await expect(how).toContainText('Only people in your leagues can see your player name');
+    await expect(how.getByRole('button')).toHaveText(['Close']);
     expect(await axeViolations(page)).toEqual([]);
     await shoot(page, 'leagues-how');
+    await page.mouse.click(4, 4);
+    await expect(how).toHaveCount(0);
+    if (browserName !== 'webkit') await expect(help).toBeFocused(); // Safari doesn't focus a button on a click
+    await help.click();
     await how.getByRole('button', { name: 'Close' }).click();
+    await expect(how).toHaveCount(0);
+    // The Leagues page, and its top bar's ? too.
+    await page.goto('/#/boards/world');
+    await page.locator('.site-bar').getByRole('button', { name: 'How leagues work' }).click();
+    await how.getByText('Example', { exact: true }).click();
     await expect(how).toHaveCount(0);
     await expect(page).toHaveURL(/#\/boards\/world$/);
     await expect(page.getByRole('heading', { name: 'Leagues', level: 1 })).toBeAttached();
@@ -991,10 +1007,12 @@ test.describe('beta', () => {
     await expect(page.locator('.tab-bar a[aria-current="page"]')).toHaveText('Awards');
     await expect(page.getByRole('group', { name: 'Which boards' })).toHaveCount(0);
     // 中国 from the top bar's switch.
+    await expect(page.locator('.board-list, .league-welcome').first()).toBeVisible();
+    const loads = api.count('GET', '/api/leagues/me');
     await page.getByRole('group', { name: 'World or China' }).getByRole('button', { name: /China/ }).click();
     await expect(page).toHaveURL(/#\/boards\/china$/);
     // Its own load, so the screen measured below is the new one.
-    await expect.poll(() => api.count('GET', '/api/leagues/me')).toBe(2);
+    await expect.poll(() => api.count('GET', '/api/leagues/me')).toBe(loads + 1);
     // No leagues yet: the three steps, on the page itself.
     await expect(page.getByRole('heading', { level: 2, name: 'How leagues work' })).toBeVisible();
     await expect(page.locator('.league-steps li')).toHaveCount(3);
@@ -1247,12 +1265,41 @@ test.describe('beta', () => {
     await expect(page.locator('.tab-bar')).toBeVisible();
   });
 
-  test('Home: the way to the leagues, once joined', async ({ page }) => {
+  test('the way to the leagues is the card at the top of Awards: not Home (WM, 11 Dec 2026)', async ({ page }) => {
     await seedJoined(page);
-    await mockApi(page);
+    await mockApi(page, { leagues: [FRIDAY, OFFICE] });
     await page.goto('/');
-    await page.getByRole('link', { name: 'Leagues' }).click();
+    await expect(page.locator('.hero, main').first()).toBeVisible();
+    await expect(page.getByRole('link', { name: /Leagues/ })).toHaveCount(0);
+    await page.locator('.tab-bar').getByRole('link', { name: 'Awards' }).click();
+    const card = page.locator('.leagues-box');
+    const yours = card.getByRole('link', { name: /^Your leagues/ });
+    await expect(yours).toContainText('2');
+    expect(await axeViolations(page)).toEqual([]);
+    await shoot(page, 'awards-leagues');
+    await yours.click();
     await expect(page).toHaveURL(/#\/boards\/world$/);
+    await expect(page.getByRole('link', { name: /^Friday quiz/ })).toBeVisible();
+  });
+
+  test('a first-timer’s link to today’s Daily opens how to play, not the window asking to play', async ({ page }) => {
+    await seedJoined(page, { settings: {} });
+    const api = await mockApi(page);
+    await page.goto(`/#/daily/world/${TODAY}`);
+    const how = page.getByRole('dialog', { name: 'How to play' });
+    await expect(how).toBeVisible();
+    await expect(page.getByRole('dialog', { name: /Today’s Daily/ })).toHaveCount(0);
+    await page.mouse.click(4, 4);
+    await expect(how).toHaveCount(0);
+    await expect(page).toHaveURL(/#\/$/);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.goto(`/#/daily/world/${TODAY}`);
+    await how.getByRole('button', { name: 'Play' }).click();
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await expect.poll(() => api.count('POST', /\/start$/)).toBe(1);
+    // Read once: the next link asks as before.
+    await page.goto(`/#/daily/china/${TODAY}`);
+    await expect(page.getByRole('dialog', { name: /Today’s Daily/ })).toBeVisible();
   });
 
   test('Results: the tester’s name and changing it; the server’s rules are shown on error', async ({ page }) => {
@@ -1366,9 +1413,9 @@ test.describe('beta', () => {
     expect(api.count('POST', '/api/beta/join')).toBe(0);
     // Join works as usual.
     await joinFromPrompt(page);
-    // Then the link's own dialog, offering the Daily (WM, 10 Dec 2026): the only one left.
+    // Then the link's own window (WM, 10 Dec 2026), for someone new how to play (11 Dec 2026): the only one left.
     await expect(page.getByRole('dialog')).toHaveCount(1);
-    await expect(page.getByRole('dialog', { name: 'Today’s Daily' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'How to play' })).toBeVisible();
     expect(api.count('POST', '/api/beta/join')).toBe(1);
   });
 
@@ -1525,7 +1572,10 @@ test.describe('beta', () => {
     await seedJoined(page);
     const calls: string[] = [];
     await page.context().route('**/api/**', (route) => {
-      calls.push(new URL(route.request().url()).pathname);
+      const path = new URL(route.request().url()).pathname;
+      // Awards' leagues card loads them first, with the key this device still has.
+      if (path === '/api/leagues/me') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ leagues: [] }) });
+      calls.push(path);
       return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'not_joined', message: 'Not in the beta.' }) });
     });
     await page.goto('/#/results/world');

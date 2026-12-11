@@ -784,3 +784,75 @@
     max-height: 96dvh;
   }
 }
+/* A see-through window (GlassDialog): the welcome's card, as a modal <dialog> that fills the screen. */
+dialog.glass-dialog {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  cursor: default;
+}
+dialog.glass-dialog::backdrop {
+  background: none; /* the window's own overlay dims the screen behind */
+}
+.glass-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4) var(--space-2);
+  line-height: 1.35;
+  color: var(--color-ink);
+}
+.glass-body:focus {
+  outline: none;
+}
+.glass-body:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+.glass-body > h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-display);
+  line-height: 1.15;
+  color: var(--color-ink);
+}
+.glass-body p {
+  margin: 0;
+}
+.glass-foot {
+  padding: var(--space-3) var(--space-4);
+  border-top: var(--line-w) solid var(--color-line);
+}
+.glass-foot .button {
+  width: 100%;
+  border-radius: var(--radius-lg);
+}
+/* How leagues work, in it. */
+.glass-dialog .league-line {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  line-height: 1.3;
+  color: var(--color-ink);
+}
+/* Awards: the leagues' card, with how they work behind the ? in its corner (WM, 11 Dec 2026). */
+.leagues-box {
+  position: relative;
+}
+.leagues-box > .help-toggle {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+  margin: 0;
+}
+.leagues-box .league-list {
+  width: 100%;
+  text-align: left;
+}

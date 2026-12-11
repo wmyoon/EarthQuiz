@@ -1,4 +1,4 @@
-// Characters (China only): five places to find on the map. Two levels (WM, 11 Dec 2026):
+// Characters (China only): ten places to find on the map (WM, 11 Dec 2026: back to ten from five). Two levels:
 //   Easy      each question gives the place's Chinese name (吉林省)
 //   Advanced  each gives a one-character short name alone (简称: "吉"), variants included (川 or 蜀)
 //
@@ -16,7 +16,7 @@ import { GeoUnitRecord } from '../types';
 import { shuffled } from './picker';
 import { ROUND_MAX } from './scoring';
 
-export const CHARACTERS_SIZE = 5;
+export const CHARACTERS_SIZE = 10;
 export const MAP_TRIES = 2;
 /** Places smaller than this can't be clicked fairly on the whole-China map. */
 export const MIN_CHARACTERS_AREA_KM2 = 1_000;
@@ -34,7 +34,7 @@ export const abbreviationFor = (unitId: string) => CHINA_ABBREVIATIONS[unitId] ?
 export const characterScore = (triesUsed: number, found: boolean): number =>
   !found ? 0 : triesUsed <= 1 ? ROUND_MAX : Math.round(ROUND_MAX / 2);
 
-/** Five different places, by Chinese name (easy) or by one of their 简称 (advanced). */
+/** Ten different places, by Chinese name (easy) or by one of their 简称 (advanced). */
 export const buildCharacterRound = (
   units: readonly GeoUnitRecord[],
   seed: number,

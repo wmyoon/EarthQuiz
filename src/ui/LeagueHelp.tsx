@@ -1,11 +1,11 @@
 // How leagues work, in one place (WM, 11 Dec 2026: leagues were confusing). In the manner of NYT Games'
 // How To Play (WM, 11 Dec 2026): a sentence, three short steps, then an example: a league's own table. On
-// the Leagues page itself until the player has a league; behind the top bar's ? on every league page, where it
-// doesn't compete with the scores.
+// the Leagues page itself until the player has a league; behind a ? on every league page and in Awards' leagues
+// card, where it doesn't compete with the scores.
 import { useState } from 'react';
 import { LEAGUE_HELP } from '../beta/text';
 import type { LeagueRow } from '../beta/league';
-import { BetaSheet } from './BetaSheet';
+import { closeGlass, GlassDialog } from './GlassDialog';
 import { LeagueTable } from './LeagueTable';
 import './beta.css';
 
@@ -38,7 +38,7 @@ export const LeagueRules = () => (
   </>
 );
 
-/** The top bar's ?, and the sheet it opens. */
+/** A ?, and the see-through window it opens: in the top bar of league pages, and in Awards' leagues card. */
 export const LeagueHelp = () => {
   const [open, setOpen] = useState(false);
   return (
@@ -46,10 +46,20 @@ export const LeagueHelp = () => {
       <button type="button" className="help-toggle" aria-label={LEAGUE_HELP.title} aria-haspopup="dialog" onClick={() => setOpen(true)}>
         ?
       </button>
-      <BetaSheet open={open} title={LEAGUE_HELP.title} onClose={() => setOpen(false)}>
-        <p className="league-line">{LEAGUE_HELP.about}</p>
-        <LeagueRules />
-      </BetaSheet>
+      {open ? (
+        <GlassDialog
+          title={LEAGUE_HELP.title}
+          onClose={() => setOpen(false)}
+          foot={
+            <button type="button" className="button secondary" onClick={closeGlass}>
+              Close
+            </button>
+          }
+        >
+          <p className="league-line">{LEAGUE_HELP.about}</p>
+          <LeagueRules />
+        </GlassDialog>
+      ) : null}
     </>
   );
 };

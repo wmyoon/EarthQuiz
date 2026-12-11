@@ -7,7 +7,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Route, routeHash } from '../app/router';
 import { FactsFile, loadFacts } from '../data/facts';
 import { GlobeShapes, loadGlobe } from '../data/globe';
-import { betaStatus, useBeta } from '../beta/state';
 import { buildDailyQuestions, dailyNumber, formatCountdown, msUntilNextDaily, utcDay } from '../engine/daily';
 import { ALL_REGIONS, regionLabel, regionsOf, OPEN_OCEAN } from '../engine/pinpoint';
 import { BAND_GLYPH, BAND_LABEL, scoreBand } from '../engine/scoring';
@@ -186,7 +185,6 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
       .sort((a, b) => a.label.localeCompare(b.label));
   }, [facts, scope]);
   const chosen = regions.find((r) => r.id === region) ?? null;
-  const joined = betaStatus(useBeta()) === 'joined';
 
   const choose = (id: string): void => {
     setRegion(id);
@@ -323,12 +321,6 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
       ) : null}
 
       <section className="play-stage" aria-label="Choose a region">
-        {joined ? (
-          // In the globe's empty corner, so it takes no room (WM, 11 Dec 2026: a new player couldn't find leagues).
-          <a className="mini-button leagues-link" href={routeHash({ name: 'boards', scope })}>
-            <span aria-hidden="true">🏆&nbsp;</span>Leagues
-          </a>
-        ) : null}
         <HeroGlobe centre={centre} ring={marker} highlight={highlight} chosen={Boolean(chosen)} onPick={(point) => void pick(point)} />
         <div className="region-chips" role="group" aria-label={scope === 'world' ? 'Region' : 'Region of China'}>
           {/* Tile-shaped chips (WM, 8 Dec 2026): a small face inside a 40 px tall target. */}

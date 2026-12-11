@@ -3,6 +3,7 @@ import { ComponentProps, lazy, Suspense, useEffect, useRef, useState } from 'rea
 import type AppType from './App';
 import { navigate, Route, routeHash, useRoute } from './app/router';
 import { dailyLinkTarget } from './app/dailyLink';
+import { utcDay } from './engine/daily';
 import { SiteBar, TabBar } from './ui/AppShell';
 import { Home } from './screens/Home';
 import { heroShapes } from './screens/HeroGlobe';
@@ -81,11 +82,12 @@ const DailyIntro = lazy(() => import('./app/DailyIntro').then((m) => ({ default:
 
 /**
  * How to play comes up before someone's first Daily, however they came to it (WM, 11 Dec 2026), and never
- * over one under way. Not on an old Daily's address without /play: that shows its result, or asks first.
+ * over one under way. A link to today's (shared, say) shows it in place of the window that asks "Play now?";
+ * a link to a past one still asks, as that window says it won't count.
  */
 const needsHowTo = (route: Route): route is Route & { name: 'daily' } =>
   route.name === 'daily' &&
-  route.start === 'new' &&
+  (route.start === 'new' || (!route.start && route.day === utcDay())) &&
   !loadSettings().dailyHelp &&
   !loadDaily(route.scope, route.day) &&
   !loadDailyProgress(route.scope, route.day);
@@ -284,7 +286,13 @@ const Root = () => {
     }
   }, [showWelcome]);
   const [howToRead, setHowToRead] = useState(false);
-  const howTo = !showWelcome && !howToRead && needsHowTo(route) ? route : null;
+  // Play from a link: the window stays until the address says /play, or the link's own window would show meanwhile.
+  const [starting, setStarting] = useState<string | null>(null);
+  const waiting = route.name === 'daily' && route.start !== 'new' && starting === routeHash({ ...route, start: 'new' });
+  useEffect(() => {
+    if (route.name === 'daily' && route.start === 'new') setStarting(null);
+  }, [route]);
+  const howTo = !showWelcome && route.name === 'daily' && (waiting || (!howToRead && needsHowTo(route))) ? route : null;
   // A ref, so that noting it never redraws: a screen's redraw can put its own address back over a new one.
   const cameFrom = useRef<Route | null>(null);
   useEffect(() => {
@@ -326,6 +334,10 @@ const Root = () => {
             onPlay={() => {
               saveSettings({ dailyHelp: 'seen' });
               setHowToRead(true);
+              if (howTo.start === 'new') return;
+              const play = routeHash({ ...howTo, start: 'new' });
+              setStarting(play);
+              window.location.replace(play);
             }}
             onLeave={() => (cameFrom.current ? window.history.back() : window.location.replace(routeHash({ name: 'home', scope: howTo.scope })))}
           />

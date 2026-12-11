@@ -6,7 +6,6 @@ import { api, errorMessage } from '../api/client';
 import { Route } from '../app/router';
 import { policyLink } from '../beta/policy';
 import { activeBeta, betaStatus, LATER_KEY, useBeta } from '../beta/state';
-import { boardWords } from '../beta/text';
 import { GeoScope } from '../types';
 import { loadBeta, saveBeta } from '../store/progress';
 import { BetaSheet } from './BetaSheet';
@@ -86,27 +85,6 @@ const ChangeName = ({ name }: { name: string }) => {
         </form>
       </BetaSheet>
     </>
-  );
-};
-
-/**
- * The Boards, in their own section at the top of Achievements (WM, 9 Dec 2026: moved out of the beta test's
- * section); leagues only while the public ones are hidden. For a joined tester only; anyone else sees nothing.
- */
-export const BoardsSection = ({ scope, onNavigate }: Props) => {
-  const status = betaStatus(useBeta());
-  if (status !== 'joined') return null;
-  const words = boardWords();
-  return (
-    <section className="results-card boards-card" aria-labelledby="results-boards">
-      <h2 id="results-boards">{words.title}</h2>
-      <p>{words.about}</p>
-      <div className="actions-row">
-        <button type="button" className="button primary" onClick={() => onNavigate({ name: 'boards', scope })}>
-          {words.open}
-        </button>
-      </div>
-    </section>
   );
 };
 
