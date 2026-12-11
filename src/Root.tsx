@@ -1,5 +1,5 @@
 // Top level: one screen per route. Screens share the cached registries and the v3 store.
-import { ComponentProps, lazy, ReactNode, Suspense, useEffect, useRef, useState } from 'react';
+import { ComponentProps, lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type AppType from './App';
 import { navigate, Route, routeHash, useRoute } from './app/router';
 import { dailyLinkTarget } from './app/dailyLink';
@@ -13,7 +13,6 @@ import { betaStatus, LATER_KEY, useBeta, useLeftBeta } from './beta/state';
 import { BETA_ON } from './beta/switch';
 import { LeftBeta } from './screens/LeftBeta';
 import { loadDaily, loadDailyProgress, loadSettings, saveSettings } from './store/progress';
-import type { GeoScope } from './types';
 
 // Wake audio on the first tap or key press, so the first answer's sound isn't lost (see ui/sound.ts).
 primeSound();
@@ -80,24 +79,20 @@ const prefetchApp = (): void => {
 
 const DailyIntro = lazy(() => import('./app/DailyIntro').then((m) => ({ default: m.DailyIntro })));
 
-/** How to play comes before someone's first Daily, however they came to it (WM, 11 Dec 2026), and never over one under way. */
-const DailyStart = ({ scope, day, starting, children }: { scope: GeoScope; day: string; starting: boolean; children: ReactNode }) => {
-  const [intro, setIntro] = useState(() => starting && !loadSettings().dailyHelp && !loadDaily(scope, day) && !loadDailyProgress(scope, day));
-  if (!intro) return children;
-  prefetchApp();
-  return (
-    <Suspense fallback={<ScreenLoading />}>
-      <DailyIntro
-        scope={scope}
-        onPlay={() => {
-          saveSettings({ dailyHelp: 'seen' });
-          setIntro(false);
-        }}
-        onLeave={() => window.location.replace(routeHash({ name: 'home', scope }))}
-      />
-    </Suspense>
-  );
-};
+/**
+ * How to play comes up before someone's first Daily, however they came to it (WM, 11 Dec 2026), and never
+ * over one under way. Not on an old Daily's address without /play: that shows its result, or asks first.
+ */
+const needsHowTo = (route: Route): route is Route & { name: 'daily' } =>
+  route.name === 'daily' &&
+  route.start === 'new' &&
+  !loadSettings().dailyHelp &&
+  !loadDaily(route.scope, route.day) &&
+  !loadDailyProgress(route.scope, route.day);
+
+/** The screen to leave behind that window: the one they were on, if a Daily can be started from it. */
+const behindHowTo = (route: Route): Route | null =>
+  route.name === 'home' ? { name: 'home', scope: route.scope } : route.name === 'boards' || route.name === 'league' ? route : null;
 
 const Screen = ({ route, first }: { route: Route; first: boolean }) => {
 
@@ -123,7 +118,7 @@ const Screen = ({ route, first }: { route: Route; first: boolean }) => {
         />
       );
     }
-    const daily = (
+    return (
       <App
         key={`daily:${route.scope}:${route.day}`}
         mode="daily"
@@ -132,11 +127,6 @@ const Screen = ({ route, first }: { route: Route; first: boolean }) => {
         autoStart={route.start ?? (target === 'resume' ? 'resume' : undefined)}
         onNavigate={navigate}
       />
-    );
-    return (
-      <DailyStart key={`daily:${route.scope}:${route.day}`} scope={route.scope} day={route.day} starting={route.start === 'new'}>
-        {daily}
-      </DailyStart>
     );
   }
   if (route.name === 'pinpoint') {
@@ -293,11 +283,24 @@ const Root = () => {
       });
     }
   }, [showWelcome]);
+  const [howToRead, setHowToRead] = useState(false);
+  const howTo = !showWelcome && !howToRead && needsHowTo(route) ? route : null;
+  // A ref, so that noting it never redraws: a screen's redraw can put its own address back over a new one.
+  const cameFrom = useRef<Route | null>(null);
+  useEffect(() => {
+    if (!howTo) cameFrom.current = behindHowTo(route);
+  }, [howTo, route]);
   // Left the beta: the final screen, and nothing else (no play continues).
   const leftBeta = useLeftBeta();
   if (leftBeta) return <LeftBeta onClose={() => leaveFor(NOT_NOW_URL)} />;
   // While the prompt is open, Home is drawn behind it (inert): no game screen runs until it's answered.
-  const shown: Route = showWelcome && route.name !== 'home' ? { name: 'home', scope: 'scope' in route ? route.scope : 'world' } : route;
+  // Likewise how to play, before a first Daily: the screen they came from stays behind it, or Home.
+  const shown: Route =
+    showWelcome && route.name !== 'home'
+      ? { name: 'home', scope: 'scope' in route ? route.scope : 'world' }
+      : howTo
+        ? (cameFrom.current ?? { name: 'home', scope: howTo.scope })
+        : route;
   // A Daily link shows Home with a dialog (WM, 10 Dec 2026): the bars say Play, as on Home.
   const bars: Route =
     shown.name === 'daily' && !shown.start && ['dialog', 'home'].includes(dailyLinkTarget(shown.scope, shown.day))
@@ -316,6 +319,18 @@ const Root = () => {
         </div>
         <TabBar route={bars} />
       </div>
+      {howTo ? (
+        <Suspense fallback={null}>
+          <DailyIntro
+            scope={howTo.scope}
+            onPlay={() => {
+              saveSettings({ dailyHelp: 'seen' });
+              setHowToRead(true);
+            }}
+            onLeave={() => (cameFrom.current ? window.history.back() : window.location.replace(routeHash({ name: 'home', scope: howTo.scope })))}
+          />
+        </Suspense>
+      ) : null}
       {showWelcome ? (
         <Suspense fallback={null}>
           <Welcome

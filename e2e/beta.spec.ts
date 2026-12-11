@@ -793,28 +793,53 @@ test.describe('beta', () => {
 
   test('a first Daily starts with how to play, before its clock; not the next time, and the ? brings it back', async ({ page }) => {
     await seedJoined(page, { settings: {} });
-    const api = await mockApi(page);
+    const api = await mockApi(page, { leagues: [FRIDAY], newcomer: true });
     await page.goto('/#/');
     const tile = page.getByRole('button', { name: /^Play today’s challenge/ });
     await tile.click();
     const heading = page.getByRole('heading', { name: 'How to play' });
     await expect(heading).toBeVisible();
+    // A window over Home, with one button.
+    const intro = page.getByRole('dialog', { name: 'How to play' });
+    await expect(intro.getByRole('button')).toHaveText(['Play']);
+    await expect(page.locator('main.home, .feature-tile').first()).toBeVisible();
     await expect(page.locator('.how-kinds li')).toHaveText(['Outline', 'Location', 'Capital', 'Population', 'Area']);
     expect(await axeViolations(page)).toEqual([]);
     await shoot(page, 'daily-how-to-play');
     const size = page.viewportSize()!;
     for (const [width, height] of [[390, 664], [375, 548]]) {
       await page.setViewportSize({ width, height });
-      // All of it on one screen, nothing under the buttons.
+      // All of it on one screen, nothing under the button or scrolled out of sight.
+      expect(await page.locator('.daily-intro-text').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
       const [last, buttons] = await Promise.all([page.locator('.how-steps').boundingBox(), page.locator('.daily-intro-go').boundingBox()]);
       expect(last!.y + last!.height).toBeLessThanOrEqual(buttons!.y + 1);
       expect(buttons!.y + buttons!.height).toBeLessThanOrEqual(height + 1);
     }
     await page.setViewportSize(size);
-    // Not now: Home, and it's asked again.
-    await page.getByRole('button', { name: 'Not now' }).click();
-    await tile.click();
+    // Anything but Play puts it away: a click in the window or outside it, or Escape. It comes up again next time.
+    const away = [() => page.mouse.click(4, 4), () => intro.getByText('You get one go.').click(), () => intro.locator('.how-kinds').click(), () => page.keyboard.press('Escape')];
+    for (const dismiss of away) {
+      await dismiss();
+      await expect(heading).toHaveCount(0);
+      await expect(page).toHaveURL(/#\/$/);
+      await tile.click();
+      await expect(heading).toBeVisible();
+    }
+    // From a league's page, it's that page behind, and the one gone back to. From an address, it's Home.
+    await page.goto('/#/boards/world');
+    await page.getByRole('link', { name: /^Friday quiz/ }).or(page.getByRole('button', { name: /^Friday quiz/ })).click();
+    await page.getByRole('button', { name: 'Play today’s Daily' }).click();
     await expect(heading).toBeVisible();
+    await expect(page.locator('.league-card')).toBeVisible();
+    await page.mouse.click(4, 4);
+    await expect(heading).toHaveCount(0);
+    await expect(page).toHaveURL(/#\/league\/world\/FRND42$/);
+    await page.goto('/#/daily/world/' + TODAY + '/play');
+    await page.reload(); // a fresh visit: nowhere they came from
+    await expect(heading).toBeVisible();
+    await page.mouse.click(4, 4);
+    await expect(page).toHaveURL(/#\/$/);
+    await tile.click();
     expect(api.count('POST', /\/start$/)).toBe(0);
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
@@ -830,6 +855,19 @@ test.describe('beta', () => {
     await page.goto('/#/daily/china/' + TODAY + '/play');
     await expect(page.locator('.quiz-card')).toBeVisible();
     await expect(heading).toHaveCount(0);
+  });
+
+  test('how to play before a first 中国 Daily fits the smallest phone too, in the dark', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await seedJoined(page, { settings: {} });
+    await mockApi(page);
+    await page.setViewportSize({ width: 375, height: 548 });
+    await page.goto(`/#/daily/china/${TODAY}/play`);
+    await expect(page.getByRole('dialog', { name: 'How to play' }).locator('.how-kinds li')).toHaveCount(6);
+    expect(await page.locator('.daily-intro-text').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
+    expect(await axeViolations(page)).toEqual([]);
+    await page.mouse.click(4, 4);
+    await expect(page).toHaveURL(/#\/china$/);
   });
 
   test('the Daily with no league: no Post button, a way to start one, then today’s score can still be posted', async ({ page }) => {

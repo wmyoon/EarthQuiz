@@ -1,5 +1,5 @@
 // How to play the Daily (WM, 11 Dec 2026: a new player was dropped into a format they didn't know). In the manner
-// of NYT Games' How To Play: three short steps, drawn rather than explained. On the page before someone's first
+// of NYT Games' How To Play: three short steps, drawn rather than explained. In the window before someone's first
 // Daily (DailyIntro), and behind the ? in the Daily's header ever after.
 import { DAILY_MAX_SECONDS, QUESTION_MAX_SECONDS } from '../api/contract';
 import { BAND_LABEL, BAND_SQUARE, type ScoreBand } from '../engine/scoring';

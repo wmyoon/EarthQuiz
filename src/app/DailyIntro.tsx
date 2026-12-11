@@ -1,36 +1,45 @@
-// Before someone's first Daily: how to play (DailyRules), and Play. Its clock starts only then.
-import { useEffect, useRef } from 'react';
+// Before someone's first Daily: how to play (DailyRules), in a see-through window over the screen they came
+// from, with one button (WM, 11 Dec 2026). Its clock starts when they press Play. A click anywhere else, in
+// the window or out of it, puts it away; so does Escape.
+import { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { recordOpen } from '../beta/records';
 import type { GeoScope } from '../types';
-import { useFocused } from '../ui/AppShell';
 import { DailyRules } from './DailyRules';
+import '../ui/beta.css';
 
 type Props = { scope: GeoScope; onPlay: () => void; onLeave: () => void };
 
 export const DailyIntro = ({ scope, onPlay, onLeave }: Props) => {
-  const heading = useRef<HTMLHeadingElement | null>(null);
-  useFocused(true);
-  useEffect(() => {
-    heading.current?.focus({ preventScroll: true });
-    recordOpen('daily');
+  const dialog = useRef<HTMLDialogElement | null>(null);
+  const titleId = useId();
+  useLayoutEffect(() => {
+    if (dialog.current && !dialog.current.open) dialog.current.showModal();
   }, []);
+  useEffect(() => recordOpen('daily'), []);
   return (
-    <main className="app-shell daily-intro">
-      <h1 tabIndex={-1} ref={heading}>
-        How to play
-      </h1>
-      <p>
-        The same five questions for everyone, every day. <span className="how-once">You get one go.</span>
-      </p>
-      <DailyRules scope={scope} />
-      <div className="daily-intro-go">
-        <button type="button" className="button primary" onClick={onPlay}>
-          Play
-        </button>
-        <button type="button" className="button secondary" onClick={onLeave}>
-          Not now
-        </button>
+    <dialog
+      ref={dialog}
+      className="join-overlay daily-intro"
+      aria-labelledby={titleId}
+      onClose={onLeave}
+      onClick={(event) => {
+        if (!(event.target as Element).closest('button')) dialog.current?.close();
+      }}
+    >
+      <div className="join-card">
+        <div className="daily-intro-text">
+          <h2 id={titleId}>How to play</h2>
+          <p>
+            The same five questions for everyone, every day. <span className="how-once">You get one go.</span>
+          </p>
+          <DailyRules scope={scope} />
+        </div>
+        <div className="daily-intro-go">
+          <button type="button" className="button primary" onClick={onPlay}>
+            Play
+          </button>
+        </div>
       </div>
-    </main>
+    </dialog>
   );
 };
