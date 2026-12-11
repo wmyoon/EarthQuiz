@@ -1687,6 +1687,7 @@ const tests: TestCase[] = [
             for (const id of q.options) {
               assert(!seen.has(id), `${reg.scope}: ${id} twice in a round`);
               seen.add(id);
+              assert(!['CN-HK', 'CN-MO'].includes(id), 'Hong Kong and Macau are too small: neither asked nor offered (WM, 11 Dec 2026)');
             }
             const o = q.options.map((id) => byId.get(id)!);
             n += 1;
