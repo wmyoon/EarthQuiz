@@ -124,12 +124,6 @@ export const PostScore = ({ record, onNavigate }: Props) => {
     </>
   );
 
-  const link = (route: Route, text: string) => (
-    <button type="button" className="mini-button" onClick={() => onNavigate(route)}>
-      {text}
-    </button>
-  );
-
   /** The public boards hidden: what there is to say or do depends on the leagues the player is in. */
   const toLeagues = () => {
     if (leagues.state === 'loading') return <p className="meta post-note">Loading your leagues…</p>;
@@ -143,10 +137,8 @@ export const PostScore = ({ record, onNavigate }: Props) => {
         </p>
       );
     }
-    if (!mine.length) {
-      // Nothing to see on an old Daily, which can't be posted any more.
-      return canPost(record) ? <p className="post-note">{link({ name: 'boards', scope: record.scope }, 'Start a league with friends')}</p> : null;
-    }
+    // In no league: nothing here (WM, 11 Dec 2026). Leagues are started from Awards.
+    if (!mine.length) return null;
     if (!result) return postButton;
     return (
       <>

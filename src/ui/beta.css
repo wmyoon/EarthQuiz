@@ -213,6 +213,9 @@
   gap: var(--space-1);
   margin-top: var(--space-2);
 }
+.post-score:not(:has(> :not(dialog))) {
+  display: contents; /* in no league: nothing to say, and no gap for it (its closed windows stay) */
+}
 .post-button {
   justify-self: start;
   min-height: var(--tap-min);

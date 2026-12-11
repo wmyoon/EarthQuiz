@@ -871,18 +871,18 @@ test.describe('beta', () => {
     await expect(page).toHaveURL(/#\/china$/);
   });
 
-  test('the Daily with no league: no Post button, a way to start one, then today’s score can still be posted', async ({ page }) => {
+  test('the Daily with no league: nothing about leagues (WM, 11 Dec 2026); one started from Awards, today’s score can be posted', async ({ page }) => {
     await seedJoined(page, finishedDaily(TODAY));
-    await mockApi(page);
+    const api = await mockApi(page);
     await page.goto(`/#/daily/world/${TODAY}`);
-    const friends = page.getByRole('button', { name: 'Start a league with friends' });
-    await expect(friends).toBeVisible();
-    await expect(page.getByRole('button', { name: /^Post/ })).toHaveCount(0);
+    await expect(page.locator('.share-text')).toBeVisible();
+    await expect.poll(() => api.count('GET', '/api/leagues/me')).toBe(1);
+    await expect(page.locator('.post-note, .post-result')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Post|league/i })).toHaveCount(0);
     expect(await axeViolations(page)).toEqual([]);
     await shoot(page, 'daily-no-league');
-    await friends.click();
-    await expect(page).toHaveURL(/#\/boards\/world$/);
-    await page.getByRole('button', { name: 'Start a league' }).click();
+    await page.goto('/#/results/world');
+    await page.locator('.leagues-box').getByRole('button', { name: 'Start a league' }).click();
     await page.getByRole('textbox', { name: 'League name' }).fill('Office');
     await page.getByRole('button', { name: 'Start', exact: true }).click();
     await expect(page.getByRole('heading', { level: 2, name: 'Your league is ready!' })).toBeVisible();
@@ -894,7 +894,7 @@ test.describe('beta', () => {
     await seedJoined(page, { dailies: { ...finishedDaily(TODAY, { post: POSTED }).dailies, ...finishedDaily('2026-12-01', { post: POSTED }).dailies } });
     await mockApi(page);
     await page.goto(`/#/daily/world/${TODAY}`);
-    await expect(page.getByRole('button', { name: 'Start a league with friends' })).toBeVisible();
+    await expect(page.locator('.share-text')).toBeVisible();
     await expect(page.locator('main')).not.toContainText(/You beat|#3/);
     await page.goto('/#/daily/world/2026-12-01');
     await expect(page.locator('.share-text')).toBeVisible();
@@ -941,7 +941,8 @@ test.describe('beta', () => {
       }, [TODAY, post] as const);
       await page.goto(`/#/daily/world/${TODAY}`);
       await page.reload();
-      await expect(page.locator('.post-score').locator('button, a').first()).toBeVisible();
+      // With no league, nothing about leagues: the result and its Share button alone.
+      await expect((what === 'no league' ? page.locator('.share-text') : page.locator('.post-score').locator('button, a')).first()).toBeVisible();
       await page.waitForTimeout(300);
       const hidden = await page.evaluate(() => {
         const bar = document.querySelector('.tab-bar')!.getBoundingClientRect().top;
