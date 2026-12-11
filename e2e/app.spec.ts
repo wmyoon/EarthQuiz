@@ -1844,9 +1844,12 @@ test.describe('gate 3 fixes', () => {
     expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(1);
   });
 
-  test('R5-1, R5-2: the Name It map is as wide as the names (2.2:1 at most); a pick changes no button size', async ({ page }) => {
+  test('R5-1, R5-2: the Name It map is as wide as the names (2.2:1 at most); a pick changes no button size', async ({ page }, info) => {
     await page.goto('/#/choice/china/all/play');
     await expect(page.locator('.choice-option')).toHaveCount(4);
+    // China's map can't be zoomed, so the chosen province's edge is fine (WM, 11 Dec 2026).
+    expect(await page.locator('.spot-target').evaluate((el) => getComputedStyle(el).strokeWidth)).toBe('0.6px');
+    if (info.project.name === 'phone') await page.locator('.spot-map').screenshot({ path: `${SPOT_SHOTS}/phone-spot-china-edge.png` });
     const width = async (selector: string): Promise<number> => (await page.locator(selector).boundingBox())!.width;
     const map = await width('.spot-map');
     const names = await width('.choice-options');

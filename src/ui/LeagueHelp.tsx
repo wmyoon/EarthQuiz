@@ -16,7 +16,23 @@ const EXAMPLE: LeagueRow[] = [
   { playerId: 'other', name: 'Quiet Lynx', rank: null, today: 23_000, untimed: true, week: 0, streak: 0 },
 ];
 
-/** The steps and the example (the sheet's, and the Leagues page's card). */
+/**
+ * The window's version (WM, 11 Dec 2026: no bigger than the welcome): the steps, two rows of an example, and one
+ * line for what the week adds up and who sees it.
+ */
+const ShortRules = () => (
+  <>
+    <ol className="league-steps">
+      {LEAGUE_HELP.steps.map((step) => (
+        <li key={step}>{step}</li>
+      ))}
+    </ol>
+    <LeagueTable rows={EXAMPLE.slice(0, 2)} me="you" today="Today" label="Example: a league’s scores" />
+    <p className="league-short">{LEAGUE_HELP.short}</p>
+  </>
+);
+
+/** The steps and the example in full (the Leaderboards page's card, once the public boards open). */
 export const LeagueRules = () => (
   <>
     <ol className="league-steps">
@@ -56,8 +72,7 @@ export const LeagueHelp = () => {
             </button>
           }
         >
-          <p className="league-line">{LEAGUE_HELP.about}</p>
-          <LeagueRules />
+          <ShortRules />
         </GlassDialog>
       ) : null}
     </>

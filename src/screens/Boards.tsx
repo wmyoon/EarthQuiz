@@ -9,7 +9,7 @@ import { Route, routeHash } from '../app/router';
 import { utcDay } from '../engine/daily';
 import { activeBeta, useBeta } from '../beta/state';
 import { canPost } from '../beta/daily';
-import { boardScopeName, boardsOpen, boardWords, LEAGUE_HELP, leagueInvite, normaliseCode, playerCount, todayHeading, weekLeft, weekStart } from '../beta/text';
+import { boardScopeName, boardsOpen, boardWords, LEAGUE_HELP, leaguesHome, leagueInvite, normaliseCode, playerCount, todayHeading, weekLeft, weekStart } from '../beta/text';
 import { acceptInvite, inviteAccepted } from '../beta/invite';
 import { leagueTable, placeOf } from '../beta/league';
 import { loadDaily, loadDailyProgress } from '../store/progress';
@@ -289,8 +289,8 @@ const StartOrJoin = ({ scope, keyValue, quiet, onNavigate }: { scope: GeoScope; 
 
 /**
  * The leagues' card: the emblem, a line, Start and Join (WM, 11 Dec 2026: on the Leagues page until there's a
- * league, and at the top of Awards). In Awards, a ? in its corner for how they work, and a way to the Leagues page
- * once there's one to see.
+ * league, and at the top of Awards). In Awards, a ? in its corner for how they work, and the player's leagues
+ * themselves, each a way into its page: there's no Leagues page while the public boards are hidden.
  */
 const LeaguesBox = ({
   scope,
@@ -303,7 +303,7 @@ const LeaguesBox = ({
   keyValue: string;
   onNavigate: (route: Route) => void;
   help?: boolean;
-  leagues?: number;
+  leagues?: LeagueSummary[];
 }) => (
   <section className={`results-card league-welcome${help ? ' leagues-box' : ''}`} aria-labelledby="league-welcome">
     {help ? <LeagueHelp /> : null}
@@ -312,19 +312,21 @@ const LeaguesBox = ({
       Leagues
     </h2>
     <p className="league-line">{LEAGUE_HELP.about}</p>
-    <StartOrJoin scope={scope} keyValue={keyValue} quiet={false} onNavigate={onNavigate} />
-    {leagues ? (
-      <ul className="board-list league-list">
-        <li>
-          <a href={routeHash({ name: 'boards', scope })}>
-            <span className="board-name">Your leagues</span>
-            <span className="meta">
-              {leagues} <span aria-hidden="true">›</span>
-            </span>
-          </a>
-        </li>
+    {leagues?.length ? (
+      <ul className="board-list league-list" aria-label="Your leagues">
+        {leagues.map((league) => (
+          <li key={league.code}>
+            <a href={routeHash({ name: 'league', scope, code: league.code })}>
+              <span className="board-name">{league.name}</span>
+              <span className="meta">
+                {playerCount(league.members)} <span aria-hidden="true">›</span>
+              </span>
+            </a>
+          </li>
+        ))}
       </ul>
     ) : null}
+    <StartOrJoin scope={scope} keyValue={keyValue} quiet={Boolean(leagues?.length)} onNavigate={onNavigate} />
   </section>
 );
 
@@ -333,7 +335,7 @@ export const LeaguesSection = ({ scope, onNavigate }: { scope: GeoScope; onNavig
   const active = activeBeta(useBeta());
   const [load] = useLoad<{ leagues: LeagueSummary[] }>(active ? 'leagues' : null, () => api.myLeagues(active!.key));
   if (!active) return null;
-  return <LeaguesBox scope={scope} keyValue={active.key} onNavigate={onNavigate} help leagues={load.state === 'ok' ? load.data.leagues.length : 0} />;
+  return <LeaguesBox scope={scope} keyValue={active.key} onNavigate={onNavigate} help leagues={load.state === 'ok' ? load.data.leagues : undefined} />;
 };
 
 const Leagues = ({ scope, keyValue, onNavigate }: { scope: GeoScope; keyValue: string; onNavigate: (route: Route) => void }) => {
@@ -492,7 +494,7 @@ export const LeagueInvite = ({ scope, code, onNavigate }: { scope: GeoScope; cod
               <section className="results-card">
                 <p>This invitation doesn’t work any more. Ask your friend for a new one.</p>
                 <div className="actions-row">
-                  <button type="button" className="button primary" onClick={() => onNavigate({ name: 'boards', scope })}>
+                  <button type="button" className="button primary" onClick={() => onNavigate(leaguesHome(scope))}>
                     {boardWords().back}
                   </button>
                 </div>
@@ -515,7 +517,7 @@ export const LeagueInvite = ({ scope, code, onNavigate }: { scope: GeoScope; cod
                   <button type="button" className="button primary" disabled={busy} onClick={() => void join(active.key)}>
                     {busy ? 'Joining…' : 'Join the league'}
                   </button>
-                  <button type="button" className="button secondary" disabled={busy} onClick={() => onNavigate({ name: 'boards', scope })}>
+                  <button type="button" className="button secondary" disabled={busy} onClick={() => onNavigate(leaguesHome(scope))}>
                     Not now
                   </button>
                 </div>
@@ -607,7 +609,7 @@ export const LeagueScreen = ({ scope, code, welcome, onNavigate }: LeagueProps) 
     try {
       await api.leaveLeague(active.key, code);
       setConfirm(false);
-      onNavigate({ name: 'boards', scope });
+      onNavigate(leaguesHome(scope));
     } catch (e) {
       setLeaveError(isApiError(e) && e.code === 'not_found' ? 'You’re no longer in this league.' : errorMessage(e));
       setLeaving(false);

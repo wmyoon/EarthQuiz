@@ -96,7 +96,7 @@ export const SpotMap = ({
   )} km².`;
 
   return (
-    <figure className="spot-map" ref={boxRef}>
+    <figure className={`spot-map ${scope}`} ref={boxRef}>
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label={label}>
         <rect width={W} height={H} className="hero-ocean" />
         <path d={scene.contextPaths} className="hero-context" />

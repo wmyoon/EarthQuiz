@@ -8,7 +8,7 @@ import { Route, routeHash } from '../app/router';
 import { STAGE_LABEL } from '../app/stage';
 import { BETA_ON } from '../beta/switch';
 import { noteRoundStart } from '../beta/records';
-import { boardWords } from '../beta/text';
+import { boardWords, leaguesHome } from '../beta/text';
 import { GeoScope } from '../types';
 import './shell.css';
 import { SoundToggle } from './SoundToggle';
@@ -169,11 +169,11 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
         {/* Long titles step down a size on narrow phones so they aren't cut off; the rest
             keep the full size (WM, 9 Dec 2026). */}
         {inLeague ? (
-          <button type="button" className="site-title site-back" aria-label={boardWords().back} onClick={() => onNavigate({ name: 'boards', scope })}>
+          <button type="button" className="site-title site-back" aria-label={boardWords().back} onClick={() => onNavigate(leaguesHome(scope))}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <path d="M15 4l-8 8 8 8" />
             </svg>
-            <span>{boardWords().title}</span>
+            <span>{screenTitle(leaguesHome(scope))}</span>
           </button>
         ) : (
           <p className={screenTitle(route).length > 12 ? 'site-title site-title-long' : 'site-title'}>

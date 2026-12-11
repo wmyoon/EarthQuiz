@@ -1,9 +1,17 @@
 // Plain words for the beta's screens, kept apart from the components so they can be unit-tested.
 import { isPublicDay, type DailyPostResponse, type LeagueSummary, type Scope } from '../api/contract';
 import { utcDay } from '../engine/daily';
+import type { Route } from '../app/router';
+import type { GeoScope } from '../types';
 
 /** Whether the public boards are open today. While they're hidden (PUBLIC_BOARDS_FROM), leagues are all there is. */
 export const boardsOpen = (): boolean => isPublicDay(utcDay());
+
+/**
+ * Where a league's way back goes: Awards, whose leagues card lists them (WM, 11 Dec 2026: the Leagues page went);
+ * the Leaderboards page once the public boards open.
+ */
+export const leaguesHome = (scope: GeoScope): Route => (boardsOpen() ? { name: 'boards', scope } : { name: 'results', scope });
 
 /** What the app says about the boards, with the public ones open or hidden. */
 export const boardWords = (open = boardsOpen()) =>
@@ -21,7 +29,7 @@ export const boardWords = (open = boardsOpen()) =>
     : {
         title: 'Leagues',
         about: 'Play the Daily against friends in a private league.',
-        back: 'Your leagues',
+        back: 'Back to Awards',
         open: 'Your leagues',
         compete: 'start a league and take on your friends', // WM, 11 Dec 2026
         seen: 'Only people in your leagues can see your player name and the Daily scores you post.',
@@ -48,6 +56,8 @@ export const LEAGUE_HELP = {
     ['Untimed', 'took too long, or started with no connection, so it doesn’t count towards the week'],
   ],
   seen: 'Only people in your leagues can see your player name and the scores you post.',
+  /** The window's short version of the key and of who sees what (WM, 11 Dec 2026: no bigger than the welcome). */
+  short: 'This week adds up your World and 中国 scores, Monday to Sunday. Only people in your leagues see your name and scores.',
 } as const;
 
 /** An invitation to send to a friend (`url`: the league's invite link); the code too, for an app the link doesn't open. */

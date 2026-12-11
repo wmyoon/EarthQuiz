@@ -1,5 +1,5 @@
 // Top level: one screen per route. Screens share the cached registries and the v3 store.
-import { ComponentProps, lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { ComponentProps, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type AppType from './App';
 import { navigate, Route, routeHash, useRoute } from './app/router';
 import { dailyLinkTarget } from './app/dailyLink';
@@ -12,6 +12,7 @@ import { ErrorBoundary, leaveFor, SaveNote } from './ui/Recovery';
 import { policyOpened } from './beta/policy';
 import { betaStatus, LATER_KEY, useBeta, useLeftBeta } from './beta/state';
 import { BETA_ON } from './beta/switch';
+import { boardsOpen } from './beta/text';
 import { LeftBeta } from './screens/LeftBeta';
 import { loadDaily, loadDailyProgress, loadSettings, saveSettings } from './store/progress';
 
@@ -248,7 +249,12 @@ const askedLater = (): boolean => {
 export const NOT_NOW_URL = 'https://www.wikipedia.org';
 
 const Root = () => {
-  const route = useRoute();
+  const asked = useRoute();
+  // No Leagues page while the public boards are hidden (WM, 11 Dec 2026): Awards' card lists the leagues, so an
+  // old link to the page opens Awards, under its own address.
+  const route = useMemo<Route>(() => (asked.name === 'boards' && !boardsOpen() ? { name: 'results', scope: asked.scope } : asked), [asked]);
+  // Only while the address is still that link's: a redraw must never put it back over a newer one.
+  if (route !== asked && window.location.hash.startsWith('#/boards')) window.history.replaceState(null, '', routeHash(route));
   // Move focus to the new screen's heading on navigation, but not on the first load.
   const firstRender = useRef(true);
   useEffect(() => {

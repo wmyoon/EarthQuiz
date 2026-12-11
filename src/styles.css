@@ -2077,6 +2077,11 @@ details > summary {
   stroke-width: 1.5;
   stroke-linejoin: round;
 }
+/* China's map shows the whole country and can't be zoomed, so its provinces are small: a fine edge, just above the
+   borders' 0.4 (WM, 11 Dec 2026). */
+.spot-map.china .spot-target {
+  stroke-width: 0.6;
+}
 /* A two-tone ring for specks: the outer edge contrasts with the ocean, the inner with land. */
 .spot-ring-edge {
   fill: none;
