@@ -8,7 +8,7 @@ import { Route, routeHash } from '../app/router';
 import { FactsFile, loadFacts } from '../data/facts';
 import { GlobeShapes, loadGlobe } from '../data/globe';
 import { buildDailyQuestions, dailyNumber, formatCountdown, msUntilNextDaily, utcDay } from '../engine/daily';
-import { ALL_REGIONS, regionLabel, regionsOf } from '../engine/pinpoint';
+import { ALL_REGIONS, regionLabel, regionsOf, OPEN_OCEAN } from '../engine/pinpoint';
 import { BAND_GLYPH, BAND_LABEL, scoreBand } from '../engine/scoring';
 import { dailyLabel } from '../engine/share';
 import { duePlaceCount, REVIEW_SIZE } from '../engine/srs';
@@ -33,7 +33,7 @@ import tileSilhouette from '../assets/tiles/silhouette-192.webp';
 const CENTRE: Record<GeoScope, [number, number]> = { world: [15, 22], china: [104, 33] };
 const QUESTION_COUNT: Record<GeoScope, number> = { world: 5, china: 6 };
 /** Not offered as a region to play from the globe: scattered islands with no shape to point at. */
-const NOT_A_CHIP = new Set(['seven-seas-open-ocean']);
+const NOT_A_CHIP = new Set([OPEN_OCEAN]);
 const REGION_KEY = (scope: GeoScope): string => `geofusion-play-region:${scope}`;
 
 type HomeProps = {

@@ -792,7 +792,10 @@ const tests: TestCase[] = [
       const ways = new Set(Array.from({ length: 200 }, (_, i) => chineseAsk(sichuan, 'hard', mulberry32(i))));
       assertEqual([...ways].sort().join(), ['四川省', '川', '蜀'].sort().join(), 'both 简称 and the name');
       assert(buildPinpointRound('world', realWorld.units, 'hard', 'all', 1, new Set(), {}).every((q) => q.askedAs === undefined), 'World Hard unchanged');
-      assert(!regionOptions('world', realWorld.units, 'hard').some((r) => r.id === 'larger'), 'Larger only is for China');
+      const worldRegions = regionOptions('world', realWorld.units, 'hard');
+      assert(!worldRegions.some((r) => r.id === 'larger'), 'Larger only is for China');
+      assert(!worldRegions.some((r) => /ocean isl/i.test(r.label)), 'no open-ocean islands in the region list');
+      assertEqual(worldRegions[0].count, realWorld.units.length, 'but they stay in the whole world');
       assertEqual(pinpointBestKey('world', 'hard', 'all'), 'pinpoint:world:hard:all', 'World bests kept');
       assertEqual(pinpointBestKey('china', 'easy', 'east'), 'pinpoint:china:hard:east', 'the old Hard is the new Easy');
       assertEqual(pinpointBestKey('china', 'easy', 'larger'), 'pinpoint:china:easy:all', 'the old Easy is Larger only');
@@ -1797,7 +1800,8 @@ const tests: TestCase[] = [
       const options = regionOptions('world', realWorld.units, 'hard');
       const total = options.find((o) => o.id === 'all')!.count;
       const sum = options.filter((o) => o.id !== 'all').reduce((s, o) => s + o.count, 0);
-      assertEqual(sum, total + 1, 'region counts add up to the whole world plus Russia counted twice');
+      const ocean = realWorld.units.filter((u) => regionsOf(u, 'world').includes('seven-seas-open-ocean')).length; // not a choice
+      assertEqual(sum + ocean, total + 1, 'region counts add up to the whole world plus Russia counted twice');
       const others = realWorld.units.filter((u) => u.id !== 'RUS' && regionsOf(u, 'world').length !== 1);
       assertEqual(others.length, 0, 'no other place is in two regions');
       const chn = realChina.units[0];

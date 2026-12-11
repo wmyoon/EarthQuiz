@@ -45,6 +45,8 @@ export const ALL_REGIONS: RegionId = 'all';
 /** China: a choice in the region list, the divisions of 100,000 km² or more. */
 export const LARGER_ONLY: RegionId = 'larger';
 const LARGER_KM2 = 100_000;
+/** The data's group for far-flung islands: in the whole world, but not a region to choose (WM, 11 Dec 2026). */
+export const OPEN_OCEAN: RegionId = 'seven-seas-open-ocean';
 
 export const regionOf = (unit: Pick<GeoUnitRecord, 'id' | 'regionHint'>, scope: GeoScope): RegionId => {
   if (scope === 'china' && CHINA_SEPARATE.has(unit.id)) return 'hk-macau-taiwan';
@@ -71,7 +73,7 @@ export const inRegion = (unit: Pick<GeoUnitRecord, 'id' | 'regionHint'>, scope: 
 export const regionLabel = (id: RegionId, scope: GeoScope): string => {
   if (id === LARGER_ONLY) return 'Larger only';
   if (id === 'hk-macau-taiwan') return 'Hong Kong, Macau and Taiwan';
-  if (id === 'seven-seas-open-ocean') return 'Open-ocean islands';
+  if (id === OPEN_OCEAN) return 'Open-ocean islands';
   const words = id.split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
   return scope === 'china' ? `${words} region` : words;
 };
@@ -88,6 +90,7 @@ export const regionOptions = (scope: GeoScope, units: GeoUnitRecord[], tier: Tie
     for (const id of regionsOf(unit, scope)) counts.set(id, (counts.get(id) ?? 0) + 1);
   }
   const regions = [...counts.entries()]
+    .filter(([id]) => id !== OPEN_OCEAN)
     .map(([id, count]) => ({ id, label: regionLabel(id, scope), count, playable: count >= MIN_POOL }))
     .sort((a, b) => a.label.localeCompare(b.label));
   const larger = scope === 'china' ? pinpointPool(scope, units, tier, LARGER_ONLY).length : 0;
