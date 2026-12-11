@@ -299,7 +299,7 @@
   color: var(--color-accent);
   font-weight: var(--weight-strong);
 }
-/* First visit only: a small red "New" on the picture's corner, like a badge: never clipped, never over the title. */
+/* Until today's Daily is started: a small red "New" on the picture's corner, like a badge: never clipped, never over the title. */
 .feature-tile.daily-card {
   position: relative;
 }

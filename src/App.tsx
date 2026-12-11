@@ -13,7 +13,7 @@ import {
 import { buildRoundQuestions, RoundQuestion, shuffled } from './engine/picker';
 import { buildDailyQuestions, dailyNumber, utcDay } from './engine/daily';
 import { dailyLabel, shareText } from './engine/share';
-import { buildPinpointRound, Tier, TIER_LABEL } from './engine/pinpoint';
+import { buildPinpointRound, pinpointBestKey, Tier, TIER_LABEL } from './engine/pinpoint';
 import { buildReviewQuestions, unitSrsWeight } from './engine/srs';
 import { STRONG_SCORE } from './engine/scoring';
 import {
@@ -83,7 +83,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const pinTier: Tier = tier ?? 'easy';
   const pinRegion = region ?? 'all';
   const setupKey = `${pinTier}:${pinRegion}`;
-  const bestKey = `pinpoint:${scope}:${setupKey}`;
+  const bestKey = pinpointBestKey(scope, pinTier, pinRegion);
   const [pinBest, setPinBest] = useState<{ best: number | null; isNew: boolean }>(() => ({
     best: isPinpoint ? loadBest(bestKey) : null,
     isNew: false,
@@ -616,7 +616,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       // First write wins in the shared copy, so this records the day the attempt began. Other rounds keep
       // the day they began too, so a Review started before midnight counts for that day (Gate 2, R2-1).
       startedDay: isDaily ? utcDay() : (roundStartDay.current ??= utcDay()),
-      questions: roundQuestions.map((q) => ({ dimension: q.dimension, unitId: q.unit.id, choiceOptionIds: q.choiceOptionIds })),
+      questions: roundQuestions.map((q) => ({ dimension: q.dimension, unitId: q.unit.id, choiceOptionIds: q.choiceOptionIds, askedAs: q.askedAs })),
       index: questionIndex,
       results,
       isRetry: isRetryRound,
@@ -661,7 +661,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     const questions = round.questions
       .map((q): RoundQuestion | null => {
         const unit = byId.get(q.unitId);
-        return unit ? { dimension: q.dimension, unit, choiceOptionIds: q.choiceOptionIds } : null;
+        return unit ? { dimension: q.dimension, unit, choiceOptionIds: q.choiceOptionIds, askedAs: q.askedAs } : null;
       })
       .filter((q): q is RoundQuestion => q !== null);
     setSavedRound(null);

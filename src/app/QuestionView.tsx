@@ -124,7 +124,18 @@ export const QuestionView = ({
       {/* The hint sits small beside the question, not in the answer dock, so the map gets the room
           (WM, 7 Dec 2026). It keeps its place once the answer is in, so the question never rewraps. */}
       <div className="prompt-row">
-        <p className="prompt">{questionPrompt(currentDimension, activeUnit, scope)}</p>
+        <p className="prompt">
+          {question.askedAs && currentDimension === 'location' ? (
+            <>
+              Put your pin on{' '}
+              <span lang="zh-Hans" className="cjk prompt-chinese">
+                {question.askedAs}
+              </span>
+            </>
+          ) : (
+            questionPrompt(currentDimension, activeUnit, scope)
+          )}
+        </p>
         <button
           type="button"
           className="hint-button"
