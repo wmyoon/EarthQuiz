@@ -340,14 +340,27 @@ test.describe('pinpoint', () => {
     await expect(questionHeading(page)).toHaveText('Location');
   });
 
-  test('a small region gives a shorter round (China Northeast: three provinces)', async ({ page }) => {
+  test('a small region gives a shorter round (China Northeast: three provinces); China Hard asks in Chinese, Medium in English', async ({ page }) => {
     await page.goto('/#/pinpoint/china/hard/northeast');
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     for (let i = 0; i < 3; i += 1) {
+      // China's Hard asks in Chinese (WM, 11 Dec 2026), and a refresh asks the same thing.
+      const asked = page.locator('.prompt .prompt-chinese');
+      await expect(asked).toHaveText(/^\p{Script=Han}+$/u);
+      if (i === 0) {
+        await expectNoAxeViolations(page, 'pinpoint China Hard');
+        const before = await asked.innerText();
+        await page.reload();
+        await page.getByRole('button', { name: /^Resume/ }).click();
+        await expect(asked).toHaveText(before);
+      }
       expect(await answerByKeyboard(page)).toBe('Location');
       await next(page);
     }
     await expect(page.getByRole('heading', { name: /\/ 15,000/ })).toBeVisible();
+    await page.goto('/#/pinpoint/china/medium/all/play');
+    await expect(page.locator('.prompt')).toHaveText(/^Put your pin on [A-Z]/);
+    await expect(page.locator('.prompt-chinese')).toHaveCount(0);
   });
 });
 
@@ -622,7 +635,8 @@ test.describe('characters', () => {
     const row = (place: string) => page.locator('.capitals-table tbody tr').filter({ has: page.getByRole('link', { name: new RegExp(`^${place}`) }) });
     await expect(row('Sichuan').locator('td').nth(1)).toHaveText(/川 \/ 蜀.*chuān \/ shǔ.*State of Shu/);
     await expect(row('Inner Mongolia').locator('td').nth(1)).toContainText('内蒙古 (蒙 on plates)');
-    await expect(row('Hong Kong').locator('td').nth(1)).toHaveText('–');
+    await expect(row('Hong Kong').locator('td').nth(1)).toContainText('港');
+    await expect(row('Macau').locator('td').nth(1)).toContainText('澳');
     const size = await row('Sichuan').locator('.table-char').evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
     expect(size).toBeGreaterThanOrEqual(28);
     expect(await page.locator('.stats-table-wrap').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);

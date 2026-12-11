@@ -1,9 +1,8 @@
 // One-character short names (简称) of China's provincial-level divisions, with their pinyin and origin:
-// asked in Characters (Advanced) and listed in Learn › Tables.
+// asked in Characters (Advanced) and Pinpoint (China, Hard), and listed in Learn › Tables.
 //
 // The list is WM's (11 Dec 2026). It replaces the 23 read from official pages on 30 Nov – 1 Dec 2026,
-// whose sources are in this file's history. Hong Kong and Macau aren't in it: they show a dash in the
-// table and aren't asked in Advanced.
+// whose sources are in this file's history.
 
 export type ShortName = { char: string; pinyin: string };
 
@@ -58,4 +57,7 @@ export const CHINA_ABBREVIATIONS: Readonly<Record<string, Abbreviation>> = {
   'CN-TJ': one('津', 'jīn'),
   'CN-SH': two(['沪', 'hù'], ['申', 'shēn']),
   'CN-CQ': one('渝', 'yú'),
+  // Special administrative regions
+  'CN-HK': one('港', 'gǎng'),
+  'CN-MO': one('澳', 'ào'),
 };

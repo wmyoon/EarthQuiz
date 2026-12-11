@@ -6,8 +6,7 @@
 // nothing about the places. Asked on the map, there is nothing to eliminate: you have to know which
 // place "黔" is, and where it is.
 //
-// The 简称 are in data/china-abbreviations.ts; a place without one (Hong Kong) is asked in Easy only.
-// Macau is left out of both: too small to click fairly on the whole-China map.
+// The 简称 are in data/china-abbreviations.ts. Macau is left out of both levels: too small to click fairly on the whole-China map.
 //
 // Scoring, 5,000 a question like every other mode: right on the first click 5,000, on the second
 // 2,500, else 0 (the answer is shown).

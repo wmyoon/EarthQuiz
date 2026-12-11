@@ -62,7 +62,8 @@ const memoryStorage = (): void => {
     },
   } as Storage;
 };
-import { buildPinpointRound, inTier, pinpointPool, regionOptions } from '../src/engine/pinpoint.ts';
+import { mulberry32 } from '../src/lib/random.ts';
+import { buildPinpointRound, chineseAsk, inTier, pinpointBestKey, pinpointPool, regionOptions } from '../src/engine/pinpoint.ts';
 import { lightUnitsFromFacts } from '../src/lib/registry.ts';
 import { normalizeChina, normalizeWorld } from '../src/lib/registry.ts';
 import zlib from 'node:zlib';
@@ -770,6 +771,24 @@ const tests: TestCase[] = [
       assert(round.every((q) => q.dimension === 'location'), 'location only');
       assertEqual(new Set(round.map((q) => q.unit.id)).size, 5, 'distinct');
       assert(round.every((q) => q.unit.regionHint === 'Africa' && inTier(q.unit, 'world', 'easy')), 'in tier and region');
+      // China: Medium is everything, in English; Hard is everything, by Chinese name or 简称 (WM, 11 Dec 2026).
+      assertEqual(pinpointPool('china', realChina.units, 'medium', 'all').length, 34, 'China Medium is all 34');
+      const kinds = new Set<string>();
+      for (let seed = 1; seed <= 60; seed += 1) {
+        assert(buildPinpointRound('china', realChina.units, 'medium', 'all', seed, new Set(), {}).every((q) => q.askedAs === undefined), 'Medium in English');
+        for (const q of buildPinpointRound('china', realChina.units, 'hard', 'all', seed, new Set(), {})) {
+          const short = CHINA_ABBREVIATIONS[q.unit.id].names.some((n) => n.char === q.askedAs);
+          assert(short || q.askedAs === q.unit.nameLocal, 'asked by its own Chinese name or 简称');
+          kinds.add(short ? 'short' : 'name');
+        }
+      }
+      assertEqual(kinds.size, 2, 'Hard asks both names and 简称');
+      const sichuan = realChina.units.find((u) => u.id === 'CN-SC')!;
+      const ways = new Set(Array.from({ length: 200 }, (_, i) => chineseAsk(sichuan, mulberry32(i))));
+      assertEqual([...ways].sort().join(), ['四川省', '川', '蜀'].sort().join(), 'both 简称 and the name');
+      assert(buildPinpointRound('world', realWorld.units, 'hard', 'all', 1, new Set(), {}).every((q) => q.askedAs === undefined), 'World Hard unchanged');
+      assertEqual(pinpointBestKey('world', 'hard', 'all'), 'pinpoint:world:hard:all', 'World bests kept');
+      assert(pinpointBestKey('china', 'hard', 'all') !== 'pinpoint:china:hard:all', 'China Hard bests start again');
       assertEqual(buildPinpointRound('china', realChina.units, 'hard', 'northeast', 1, new Set(), {}).length, 3, 'Northeast has 3');
       assertEqual(buildPinpointRound('world', realWorld.units, 'easy', 'oceania', 1, new Set(), {}).length, 3, 'Oceania Easy has 3');
     },
@@ -1129,7 +1148,7 @@ const tests: TestCase[] = [
         assert(ids.has(id), `${id} is a China unit`);
         assert(a.names.length > 0 && a.names.every((n) => [...n.char].length === 1 && n.pinyin), `${id} one character, with pinyin`);
       }
-      assertEqual(Object.keys(CHINA_ABBREVIATIONS).length, 32, 'every division but Hong Kong and Macau');
+      assertEqual(Object.keys(CHINA_ABBREVIATIONS).length, 34, 'every division');
       const chars = Object.values(CHINA_ABBREVIATIONS).flatMap((a) => a.names.map((n) => n.char));
       assertEqual(new Set(chars).size, chars.length, 'no 简称 belongs to two places');
       const asked = new Set<string>();
@@ -1148,7 +1167,7 @@ const tests: TestCase[] = [
           }
         }
       }
-      assertEqual(asked.size, chars.length, 'Advanced asks every 简称, variants included');
+      assertEqual(asked.size, chars.length - 1, 'Advanced asks every 简称 but Macau’s, variants included');
       assertEqual(characterScore(1, true), 5000, 'first try');
       assertEqual(characterScore(2, true), 2500, 'second try');
       assertEqual(characterScore(2, false), 0, 'missed');

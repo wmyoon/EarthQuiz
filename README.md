@@ -20,7 +20,7 @@ The scope switch in the top bar changes every screen at once.
 - **Classic**: one question of each kind: outline, location, capital, population and area (five),
   plus Chinese name for China (six). Resumes after a refresh.
 - **Daily**: one shared puzzle per scope per UTC day, one attempt, with a spoiler-free share card.
-- **Pinpoint**: drop a pin on the named place; Easy/Medium/Hard tiers and region filters.
+- **Pinpoint**: drop a pin on the named place; Easy/Medium/Hard tiers and region filters (China's Hard asks in Chinese).
 - **Name It**: a place is highlighted; pick its name from four.
 - **Silhouette**: name the outline in six guesses, with distance and direction clues.
 - **Bigger or Smaller**: pick the bigger of two places; the chain runs until the first miss.

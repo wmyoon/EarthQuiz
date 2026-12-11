@@ -1,5 +1,7 @@
 // Pinpoint: drop a pin on the named place, scored by distance. Difficulty tiers come from familiarity
 // and size; region filters narrow the pool. Rounds are five places, or fewer when a region is small.
+import { CHINA_ABBREVIATIONS } from '../data/china-abbreviations';
+import { mulberry32 } from '../lib/random';
 import { GeoScope, GeoUnitRecord, QuizDimension, UnitProgress } from '../types';
 import { buildRoundQuestions, RepetitionWeight, RoundQuestion } from './picker';
 
@@ -20,8 +22,8 @@ export const TIER_RULE: Record<GeoScope, Record<Tier, string>> = {
   },
   china: {
     easy: 'The larger divisions (100,000 km² or more).',
-    medium: 'Everything except Hong Kong and Macau.',
-    hard: 'All 34 province-level divisions.',
+    medium: 'All 34 province-level divisions.',
+    hard: 'All 34, asked in Chinese: by name (吉林省) or 简称 (吉).',
   },
 };
 
@@ -31,7 +33,8 @@ export const inTier = (unit: GeoUnitRecord, scope: GeoScope, tier: Tier): boolea
   if (scope === 'world') {
     return tier === 'easy' ? unit.population.value >= 3_000_000 && area >= 30_000 : area >= 1_000;
   }
-  return tier === 'easy' ? area >= 100_000 : area >= 2_000;
+  // China's Medium and Hard are both everything; Hard asks in Chinese (WM, 11 Dec 2026).
+  return tier === 'easy' ? area >= 100_000 : true;
 };
 
 /**
@@ -92,6 +95,20 @@ export const regionOptions = (scope: GeoScope, units: GeoUnitRecord[], tier: Tie
 export const pinpointPool = (scope: GeoScope, units: GeoUnitRecord[], tier: Tier, region: RegionId): GeoUnitRecord[] =>
   units.filter((unit) => inTier(unit, scope, tier) && inRegion(unit, scope, region));
 
+/** True if the tier asks for places by their Chinese names and 简称 (China's Hard). */
+export const asksInChinese = (scope: GeoScope, tier: Tier): boolean => scope === 'china' && tier === 'hard';
+
+/** What a place is asked by on China's Hard: half the time its Chinese name, otherwise one of its 简称. */
+export const chineseAsk = (unit: GeoUnitRecord, rng: () => number): string => {
+  const names = CHINA_ABBREVIATIONS[unit.id]?.names ?? [];
+  if (unit.nameLocal && (names.length === 0 || rng() < 0.5)) return unit.nameLocal;
+  return names[Math.floor(rng() * names.length)]?.char ?? unit.name;
+};
+
+/** Where a setup's best score is kept. China's Hard changed on 11 Dec 2026, so its bests start again. */
+export const pinpointBestKey = (scope: GeoScope, tier: Tier, region: RegionId): string =>
+  `pinpoint:${scope}:${asksInChinese(scope, tier) ? 'hard-chinese' : tier}:${region}`;
+
 /** Five location questions (fewer if the region is small), each about a different place. */
 export const buildPinpointRound = (
   scope: GeoScope,
@@ -106,7 +123,10 @@ export const buildPinpointRound = (
   const pool = pinpointPool(scope, units, tier, region);
   if (pool.length < MIN_POOL) return [];
   const dimensions: QuizDimension[] = Array.from({ length: Math.min(PINPOINT_ROUND, pool.length) }, () => 'location');
-  return buildRoundQuestions(scope, pool, dimensions, seed, avoid, history, repetition);
+  const questions = buildRoundQuestions(scope, pool, dimensions, seed, avoid, history, repetition);
+  if (!asksInChinese(scope, tier)) return questions;
+  const rng = mulberry32(seed + 137);
+  return questions.map((question) => ({ ...question, askedAs: chineseAsk(question.unit, rng) }));
 };
 
 export const isTier = (value: string | undefined): value is Tier => value === 'easy' || value === 'medium' || value === 'hard';

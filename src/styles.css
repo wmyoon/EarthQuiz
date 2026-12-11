@@ -257,6 +257,13 @@ button, input, select {
   font-size: 1.1rem;
   font-weight: 600;
 }
+/* Pinpoint, China, Hard: the name asked, in characters large enough to read. */
+.prompt-chinese {
+  display: inline-block;
+  font-size: 1.6em;
+  line-height: 1.2;
+  vertical-align: -0.08em;
+}
 /* The question with a small Hint beside it (WM, 7 Dec 2026: the hint was a full button in the dock). */
 .prompt-row {
   display: flex;
