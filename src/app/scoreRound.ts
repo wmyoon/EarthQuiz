@@ -3,10 +3,12 @@
 import { regionLabel, RegionId, Tier, TIER_LABEL } from '../engine/pinpoint';
 import type { RoundQuestion } from '../engine/picker';
 import { utcDay } from '../engine/daily';
+import { answersXp, reviewXp } from '../engine/levels';
 import { ROUND_MAX } from '../engine/scoring';
 import {
   applyRoundToProgress,
-  awardXp,
+  awardDailyXp,
+  awardPracticeXp,
   DailyRecord,
   loadDailyProgress,
   loadProgress,
@@ -83,7 +85,7 @@ export const scoreRound = (
       : undefined;
   const log = { scope, mode, score: roundTotal, max: questions.length * ROUND_MAX, ...(note ? { note } : {}) };
   // Practice XP now; the Daily's waits for its streak, below (scoring review 5.6).
-  let xp = isDaily ? null : awardXp(roundTotal, log);
+  let xp = isDaily ? null : awardPracticeXp(mode === 'review' ? reviewXp(roundTotal) : answersXp(results.map((result) => result.finalScore)), log);
   // Beta: one record of play per finished round (nothing unless the tester has joined).
   recordRound({ roundId: isDaily ? dailyRoundId(scope, dailyDay) : runId ?? undefined, mode, scope, score: roundTotal, max: questions.length * ROUND_MAX, questions: questions.length });
   // Every scored round reschedules its cards (spaced repetition).
@@ -115,8 +117,8 @@ export const scoreRound = (
     }, undefined, attempt?.startedDay);
     dailyRecord = saved.record;
     streak = saved.streak;
-    xp = awardXp(roundTotal, log, new Date(), saved.streak);
+    xp = awardDailyXp(roundTotal, saved.streak, log);
     saveDailyProgress(scope, dailyDay, null);
   }
-  return { progress, xp: xp ?? awardXp(roundTotal, log), stamps, streak, pinBest, dailyRecord };
+  return { progress, xp: xp!, stamps, streak, pinBest, dailyRecord };
 };

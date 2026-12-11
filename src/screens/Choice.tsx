@@ -158,7 +158,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
     });
     const collected = collectSpotXp(scope);
     const right = results.filter((r) => r.isCorrect).length;
-    const recorded = recordScoredRound(scope, questions, results, collected.xpPoints, { scope, mode: 'choice', score: right, max: results.length, note: `${right} of ${results.length} right` });
+    const recorded = recordScoredRound(scope, questions, results, collected.roundXp, { scope, mode: 'choice', score: right, max: results.length, note: `${right} of ${results.length} right` });
     setXp(recorded);
     recordRound({ roundId, mode: 'nameit', scope, score: right, max: results.length, questions: results.length });
     setBehind(collected.behind);

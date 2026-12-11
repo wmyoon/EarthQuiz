@@ -15,6 +15,7 @@
 import { haversineDistanceKm } from '../lib/geo';
 import { mulberry32 } from '../lib/random';
 import { GeoScope, GeoUnitRecord } from '../types';
+import { ANSWER_XP } from './levels';
 import { ALL_REGIONS, inRegion, inTier, regionOf } from './pinpoint';
 
 export const CHOICE_SIZE: Record<GeoScope, number> = { world: 10, china: 8 };
@@ -107,15 +108,15 @@ const chinaRound = (pool: GeoUnitRecord[], rng: () => number, region: string, si
  * answer moves a running balance: +1 right, -1/2 wrong (a little below zero on average when guessing, so
  * guessing drifts down). XP is paid only when the balance passes its best so far, so luck that is later
  * given back pays nothing, however short the rounds. The balance never sinks more than LEDGER_DEPTH below
- * its best, so even after a long spell of guessing, good play earns again within a few rounds. 2,500
- * points per unit; a round whose points are above 0 earns practice XP (scoring review 5.6, engine/levels.ts).
+ * its best, so even after a long spell of guessing, good play earns again within a few rounds. Each unit
+ * pays what a great answer does, 4 practice XP (engine/levels.ts).
  */
 export type SpotLedger = { balance: number; best: number };
 export const LEDGER_DEPTH = 50;
-export const settleSpotLedger = (ledger: SpotLedger, right: number, wrong: number): { ledger: SpotLedger; xpPoints: number } => {
+export const settleSpotLedger = (ledger: SpotLedger, right: number, wrong: number): { ledger: SpotLedger; xp: number } => {
   const balance = Math.max(ledger.best - LEDGER_DEPTH, ledger.balance + right - wrong / 2);
   const gain = Math.max(0, balance - ledger.best);
-  return { ledger: { balance, best: Math.max(ledger.best, balance) }, xpPoints: gain * (CHOICE_POINTS / 2) };
+  return { ledger: { balance, best: Math.max(ledger.best, balance) }, xp: gain * ANSWER_XP.great };
 };
 
 /** Questions a region can fill without repeating a place (four per question), at most CHOICE_SIZE. */

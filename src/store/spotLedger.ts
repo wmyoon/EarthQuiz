@@ -1,10 +1,14 @@
 // Name It's guess-corrected XP balance, kept on this device per scope (see settleSpotLedger). Each pick
 // is settled the moment it is made, so leaving a round that is going badly can't dodge the wrong picks
-// (Gate 3, R3-1). XP a pick earns waits in `pending` and is paid when a round is finished, so leaving a
-// good round loses nothing either: the next finished round pays it.
+// (Gate 3, R3-1). What a pick earns waits in `pending` and is paid when a round is finished, so leaving a
+// good round loses nothing either: the next finished round pays it. `pending` is stored in points, 2,500 to a
+// unit of balance, as it was when the XP rules were different (a device may hold some unpaid).
+import { ANSWER_XP } from '../engine/levels';
 import { settleSpotLedger, SpotLedger } from '../engine/choice';
 import { GeoScope } from '../types';
 
+/** Stored points per XP. */
+const POINTS_PER_XP = 2500 / ANSWER_XP.great;
 const KEY = 'geofusion-spot-ledger-v1';
 
 type Stored = SpotLedger & { pending: number };
@@ -40,12 +44,12 @@ const put = (scope: GeoScope, value: Stored | null): void => {
 export const settleSpotPick = (scope: GeoScope, right: boolean): void => {
   const stored = get(scope);
   const settled = settleSpotLedger(stored, right ? 1 : 0, right ? 0 : 1);
-  put(scope, { ...settled.ledger, pending: stored.pending + settled.xpPoints });
+  put(scope, { ...settled.ledger, pending: stored.pending + settled.xp * POINTS_PER_XP });
 };
 
-/** Pays out what finished picks have earned (XP points) and how far the balance is below its best. */
-export const collectSpotXp = (scope: GeoScope): { xpPoints: number; behind: number } => {
+/** Pays out what finished picks have earned (full-rate practice XP) and how far the balance is below its best. */
+export const collectSpotXp = (scope: GeoScope): { roundXp: number; behind: number } => {
   const stored = get(scope);
   put(scope, { ...stored, pending: 0 });
-  return { xpPoints: stored.pending, behind: Math.max(0, stored.best - stored.balance) };
+  return { roundXp: Math.round(stored.pending / POINTS_PER_XP), behind: Math.max(0, stored.best - stored.balance) };
 };
