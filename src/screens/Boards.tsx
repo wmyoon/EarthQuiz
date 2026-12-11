@@ -8,12 +8,16 @@ import { api, errorMessage, isApiError } from '../api/client';
 import { Route } from '../app/router';
 import { utcDay } from '../engine/daily';
 import { activeBeta, useBeta } from '../beta/state';
-import { boardScopeName, boardsOpen, boardWords, normaliseCode, weekStart } from '../beta/text';
+import { canPost } from '../beta/daily';
+import { boardScopeName, boardsOpen, boardWords, LEAGUE_HELP, leagueInvite, normaliseCode, weekStart } from '../beta/text';
+import { loadDaily } from '../store/progress';
 import { GeoScope } from '../types';
 import { NameGate } from '../ui/NameGate';
 import { BetaSheet } from '../ui/BetaSheet';
 import { BoardList } from '../ui/BoardList';
+import { LeagueHelp, LeagueSteps } from '../ui/LeagueHelp';
 import { Load, useLoad } from '../ui/useLoad';
+import './results.css'; // the cards are Awards' own (WM, 11 Dec 2026: one look for leagues everywhere)
 import '../ui/beta.css';
 
 const Loaded = <T,>({ load, retry, children }: { load: Load<T>; retry: () => void; children: (data: T) => ReactNode }) =>
@@ -32,40 +36,58 @@ const Loaded = <T,>({ load, retry, children }: { load: Load<T>; retry: () => voi
     <>{children(load.data)}</>
   );
 
-/** A row of buttons, one pressed. */
+/** A row of buttons, one pressed: the site's own switch (shell.css), as wide as its card. */
 const Segmented = <T extends string>({ label, value, options, onChange }: { label: string; value: T; options: Array<[T, string]>; onChange: (v: T) => void }) => (
-  <div className="board-tabs" role="group" aria-label={label}>
+  <div className="seg board-seg" role="group" aria-label={label}>
     {options.map(([id, text]) => (
-      <button key={id} type="button" className={id === value ? 'board-tab active' : 'board-tab'} aria-pressed={id === value} onClick={() => onChange(id)}>
+      <button key={id} type="button" aria-pressed={id === value} onClick={() => onChange(id)}>
         {text}
       </button>
     ))}
   </div>
 );
 
+const players = (n: number): string => `${n} ${n === 1 ? 'player' : 'players'}`;
+
 const NotJoined = ({ scope, onNavigate }: { scope: GeoScope; onNavigate: (route: Route) => void }) => (
-  <p>
-    {boardWords().title} are for beta testers.{' '}
-    <a
-      href={`#/results/${scope}`}
-      onClick={(event) => {
-        event.preventDefault();
-        onNavigate({ name: 'results', scope });
-      }}
-    >
-      Join the beta in Awards
-    </a>
-    .
-  </p>
+  <section className="results-card">
+    <p>
+      {boardWords().title} are for beta testers.{' '}
+      <a
+        href={`#/results/${scope}`}
+        onClick={(event) => {
+          event.preventDefault();
+          onNavigate({ name: 'results', scope });
+        }}
+      >
+        Join the beta in Awards
+      </a>
+      .
+    </p>
+  </section>
 );
 
-const WEEK_LABEL: Record<WeekBoardKind, string> = { points: 'Daily points', streak: 'Streak' };
+const WEEK_LABEL: Record<WeekBoardKind, string> = { points: 'Points', streak: 'Streak' };
+const WEEK_HELP: Record<WeekBoardKind, string> = {
+  points: 'Scores from both Dailies added up, Monday to Sunday (UTC).',
+  streak: 'Days in a row with a posted Daily.',
+};
+
+/** This week's scores: the same card on the public boards and in a league. */
+const WeekCard = ({ kind, onKind, children }: { kind: WeekBoardKind; onKind: (kind: WeekBoardKind) => void; children: ReactNode }) => (
+  <section className="results-card" aria-labelledby="board-week">
+    <h2 id="board-week">This week</h2>
+    <Segmented label="Which weekly scores" value={kind} options={[['points', WEEK_LABEL.points], ['streak', WEEK_LABEL.streak]]} onChange={onKind} />
+    <p className="meta">{WEEK_HELP[kind]}</p>
+    {children}
+  </section>
+);
 
 const DailyBoard = ({ scope, keyValue }: { scope: GeoScope; keyValue: string }) => {
   const day = utcDay();
   const [load, retry] = useLoad<Board>(`daily:${scope}:${day}`, () => api.dailyBoard(scope, day, keyValue));
   return (
-    <section className="board-section" aria-labelledby="board-today">
+    <section className="results-card" aria-labelledby="board-today">
       <h2 id="board-today">Today’s Daily · {boardScopeName(scope)}</h2>
       <Loaded load={load} retry={retry}>
         {(board) => <BoardList board={board} label={`Today’s Daily, ${boardScopeName(scope)}`} empty="No scores yet today. Post yours from the Daily." />}
@@ -79,29 +101,23 @@ const WeekBoard = ({ keyValue }: { keyValue: string }) => {
   const week = weekStart(utcDay());
   const [load, retry] = useLoad<Board>(`week:${kind}:${week}`, () => api.weekBoard(kind, week, keyValue));
   return (
-    <section className="board-section" aria-labelledby="board-week">
-      <h2 id="board-week">This week · {WEEK_LABEL[kind]}</h2>
-      <Segmented label="Which weekly board" value={kind} options={[['points', 'Daily points'], ['streak', 'Streak']]} onChange={setKind} />
-      <p className="meta board-help">
-        {kind === 'points' ? 'Both Dailies’ posted scores added up, Monday to Sunday (UTC).' : 'Days in a row with a posted Daily.'}
-      </p>
+    <WeekCard kind={kind} onKind={setKind}>
       <Loaded load={load} retry={retry}>
         {(board) => <BoardList board={board} unit={kind === 'streak' ? 'days' : 'points'} label={`This week, ${WEEK_LABEL[kind]}`} empty="Nothing posted this week yet." />}
       </Loaded>
-    </section>
+    </WeekCard>
   );
 };
 
-/** Copy and (where the browser can) Share for a league's code. */
-const ShareCode = ({ league }: { league: LeagueSummary }) => {
+/** A league's code, with Copy and (where the browser can) Share, which also says where to enter it. */
+const Invite = ({ league }: { league: LeagueSummary }) => {
   const [status, setStatus] = useState('');
-  const text = `Join my EarthQuiz league “${league.name}” with the code ${league.code}.`;
+  const url = `${window.location.origin}${window.location.pathname}#/boards/world`;
   return (
-    <div className="league-code">
-      <p>
-        Code: <strong className="code">{league.code}</strong>
-      </p>
-      <div className="actions-row">
+    <>
+      <p>{league.members === 1 ? 'Just you so far. Friends join with this code:' : 'Friends join with this code:'}</p>
+      <div className="league-code">
+        <strong className="code">{league.code}</strong>
         <button
           type="button"
           className="button secondary"
@@ -115,127 +131,158 @@ const ShareCode = ({ league }: { league: LeagueSummary }) => {
           Copy code
         </button>
         {typeof navigator !== 'undefined' && 'share' in navigator ? (
-          <button type="button" className="button secondary" onClick={() => void navigator.share({ text }).catch(() => undefined)}>
+          <button type="button" className="button secondary" onClick={() => void navigator.share({ text: leagueInvite(league, url) }).catch(() => undefined)}>
             Share…
           </button>
         ) : null}
       </div>
-      <p className="meta" role="status">
+      <p className="meta league-status" role="status">
         {status}
       </p>
-    </div>
+    </>
   );
 };
 
+/** Start or Join: one box and its button, in a card that says what it's for. */
+const LeagueForm = ({
+  id,
+  title,
+  help,
+  button,
+  busy,
+  disabled,
+  error,
+  onSubmit,
+  children,
+}: {
+  id: string;
+  title: string;
+  help: string;
+  button: string;
+  busy: boolean;
+  disabled: boolean;
+  error: string;
+  onSubmit: (event: FormEvent) => void;
+  children: ReactNode;
+}) => (
+  <section className="results-card" aria-labelledby={id}>
+    <h2 id={id}>{title}</h2>
+    <p id={`${id}-help`}>{help}</p>
+    <form className="beta-form league-form" onSubmit={onSubmit}>
+      {children}
+      <button type="submit" className={`button ${id === 'league-start' ? 'primary' : 'secondary'}`} disabled={disabled}>
+        {busy ? `${button}ing…` : button}
+      </button>
+      {error ? (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </form>
+  </section>
+);
+
 const Leagues = ({ scope, keyValue, onNavigate }: { scope: GeoScope; keyValue: string; onNavigate: (route: Route) => void }) => {
-  const [version, setVersion] = useState(0);
-  const [load, retry] = useLoad<{ leagues: LeagueSummary[] }>(`leagues:${version}`, () => api.myLeagues(keyValue));
+  const [load, retry] = useLoad<{ leagues: LeagueSummary[] }>('leagues', () => api.myLeagues(keyValue));
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
-  const [busy, setBusy] = useState<'create' | 'join' | null>(null);
-  const [error, setError] = useState<{ form: 'create' | 'join'; message: string } | null>(null);
-  const [created, setCreated] = useState<League | null>(null);
+  const [busy, setBusy] = useState<'start' | 'join' | null>(null);
+  const [error, setError] = useState<{ form: 'start' | 'join'; message: string } | null>(null);
 
-  const create = async (event: FormEvent): Promise<void> => {
+  /** Started or joined: straight to the league's page, where its code and scores are. */
+  const enter = async (event: FormEvent, form: 'start' | 'join', request: () => Promise<League>): Promise<void> => {
     event.preventDefault();
-    setBusy('create');
+    setBusy(form);
     setError(null);
     try {
-      const league = await api.createLeague(keyValue, name.trim());
-      setCreated(league);
-      setName('');
-      setVersion((n) => n + 1);
-    } catch (e) {
-      setError({ form: 'create', message: errorMessage(e) });
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const join = async (event: FormEvent): Promise<void> => {
-    event.preventDefault();
-    setBusy('join');
-    setError(null);
-    try {
-      const league = await api.joinLeague(keyValue, normaliseCode(code));
+      const league = await request();
       onNavigate({ name: 'league', scope, code: league.code });
     } catch (e) {
-      setError({ form: 'join', message: errorMessage(e) });
+      setError({ form, message: errorMessage(e) });
       setBusy(null);
     }
   };
 
   return (
-    <section className="board-section" aria-labelledby="board-leagues">
-      <h2 id="board-leagues">Your leagues</h2>
+    <>
       <Loaded load={load} retry={retry}>
         {({ leagues }) =>
           leagues.length ? (
-            <ul className="league-list">
-              {leagues.map((league) => (
-                <li key={league.code}>
-                  <a href={`#/league/${scope}/${league.code}`}>{league.name}</a>
-                  <span className="meta">
-                    {' '}
-                    {league.members} {league.members === 1 ? 'player' : 'players'} · {league.code}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <section className="results-card" aria-labelledby="board-leagues">
+              <h2 id="board-leagues">Your leagues</h2>
+              <ul className="board-list league-list">
+                {leagues.map((league) => (
+                  <li key={league.code}>
+                    <a href={`#/league/${scope}/${league.code}`}>
+                      <span className="board-name">{league.name}</span>
+                      <span className="meta">
+                        {players(league.members)} <span aria-hidden="true">›</span>
+                      </span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+              <LeagueHelp />
+            </section>
           ) : (
-            <p className="meta">No leagues yet. Start one and share its code, or join a friend’s.</p>
+            <section className="results-card" aria-labelledby="league-how">
+              <h2 id="league-how">{LEAGUE_HELP.title}</h2>
+              <LeagueSteps />
+              <LeagueHelp label="More about the scores" />
+            </section>
           )
         }
       </Loaded>
 
-      <form className="beta-form league-form" onSubmit={(event) => void create(event)}>
-        <label className="field">
-          <span>Start a league</span>
-          <input type="text" value={name} onChange={(event) => setName(event.target.value)} placeholder="League name" minLength={2} maxLength={30} required />
-        </label>
-        <button type="submit" className="button primary" disabled={busy !== null}>
-          {busy === 'create' ? 'Creating…' : 'Create'}
-        </button>
-        {error?.form === 'create' ? (
-          <p className="form-error" role="alert">
-            {error.message}
-          </p>
-        ) : null}
-      </form>
-      {created ? (
-        <div className="notice league-created" role="status">
-          <p>
-            <strong>{created.name}</strong> is ready. Share its code so friends can join.
-          </p>
-          <ShareCode league={created} />
-        </div>
-      ) : null}
+      <LeagueForm
+        id="league-start"
+        title="Start a league"
+        help="Name it, then share its code with your friends."
+        button="Start"
+        busy={busy === 'start'}
+        disabled={busy !== null}
+        error={error?.form === 'start' ? error.message : ''}
+        onSubmit={(event) => void enter(event, 'start', () => api.createLeague(keyValue, name.trim()))}
+      >
+        <input
+          type="text"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          placeholder="League name"
+          aria-labelledby="league-start"
+          aria-describedby="league-start-help"
+          autoComplete="off"
+          minLength={2}
+          maxLength={30}
+          required
+        />
+      </LeagueForm>
 
-      <form className="beta-form league-form" onSubmit={(event) => void join(event)}>
-        <label className="field">
-          <span>Join a league</span>
-          <input
-            type="text"
-            value={code}
-            onChange={(event) => setCode(normaliseCode(event.target.value))}
-            placeholder="6-letter code"
-            autoCapitalize="characters"
-            autoComplete="off"
-            spellCheck={false}
-            pattern="[A-Z0-9]{6}"
-            required
-          />
-        </label>
-        <button type="submit" className="button secondary" disabled={busy !== null}>
-          {busy === 'join' ? 'Joining…' : 'Join'}
-        </button>
-        {error?.form === 'join' ? (
-          <p className="form-error" role="alert">
-            {error.message}
-          </p>
-        ) : null}
-      </form>
-    </section>
+      <LeagueForm
+        id="league-join"
+        title="Join a league"
+        help="Enter the code a friend sent you."
+        button="Join"
+        busy={busy === 'join'}
+        disabled={busy !== null}
+        error={error?.form === 'join' ? error.message : ''}
+        onSubmit={(event) => void enter(event, 'join', () => api.joinLeague(keyValue, normaliseCode(code)))}
+      >
+        <input
+          type="text"
+          value={code}
+          onChange={(event) => setCode(normaliseCode(event.target.value))}
+          placeholder="6-character code"
+          aria-labelledby="league-join"
+          aria-describedby="league-join-help"
+          autoCapitalize="characters"
+          autoComplete="off"
+          spellCheck={false}
+          pattern="[A-Z0-9]{6}"
+          required
+        />
+      </LeagueForm>
+    </>
   );
 };
 
@@ -281,6 +328,20 @@ export const Boards = ({ scope, onNavigate }: { scope: GeoScope; onNavigate: (ro
   );
 };
 
+/** Nothing posted today: the way to play today's Daily, or to its result to post it. */
+const YourTurn = ({ scope, onNavigate }: { scope: GeoScope; onNavigate: (route: Route) => void }) => {
+  const day = utcDay();
+  const record = loadDaily(scope, day);
+  if (record && !canPost(record)) return null; // played where its answers weren't kept: nothing to post
+  return (
+    <div className="actions-row">
+      <button type="button" className="button primary" onClick={() => onNavigate({ name: 'daily', scope, day })}>
+        {record ? 'Post your score' : 'Play today’s Daily'}
+      </button>
+    </div>
+  );
+};
+
 /** One friend league: its Daily board (the top bar's scope) and this week's, and Leave. */
 export const LeagueScreen = ({ scope, code, onNavigate }: { scope: GeoScope; code: string; onNavigate: (route: Route) => void }) => {
   const beta = useBeta();
@@ -316,7 +377,7 @@ export const LeagueScreen = ({ scope, code, onNavigate }: { scope: GeoScope; cod
       <h1 className="page-title" tabIndex={-1} ref={headingRef}>
         {title}
       </h1>
-      <p>
+      <p className="league-back">
         <a
           href={`#/boards/${scope}`}
           onClick={(event) => {
@@ -333,30 +394,31 @@ export const LeagueScreen = ({ scope, code, onNavigate }: { scope: GeoScope; cod
         <Loaded load={load} retry={retry}>
           {(league) => (
             <>
-              <section className="board-section league-head" aria-label="About this league">
-                <p className="league-name">
-                  <strong>{league.name}</strong>{' '}
-                  <span className="meta">
-                    · {league.members} {league.members === 1 ? 'player' : 'players'}
-                  </span>
-                </p>
-                <ShareCode league={league} />
+              <section className="results-card" aria-labelledby="league-about">
+                <h2 id="league-about" className="league-name">
+                  {league.name} <span className="meta">· {players(league.members)}</span>
+                </h2>
+                <Invite league={league} />
+                <LeagueHelp />
               </section>
-              <section className="board-section" aria-labelledby="league-today">
+              <section className="results-card" aria-labelledby="league-today">
                 <h2 id="league-today">Today’s Daily · {boardScopeName(scope)}</h2>
-                <BoardList board={league.daily[scope]} label={`${league.name}, today’s Daily, ${boardScopeName(scope)}`} empty="No one in this league has posted today." />
-                <p className="meta board-help">A clock marks an untimed score: it doesn’t count towards weekly points.</p>
+                {league.daily[scope].rows.length ? (
+                  <BoardList board={league.daily[scope]} label={`${league.name}, today’s Daily, ${boardScopeName(scope)}`} />
+                ) : (
+                  <p>No one has posted a score yet today.</p>
+                )}
+                {league.daily[scope].rows.some((row) => row.untimed) ? (
+                  <p className="meta">A clock marks an untimed score: it doesn’t count towards weekly points.</p>
+                ) : null}
+                {league.daily[scope].me ? null : <YourTurn scope={scope} onNavigate={onNavigate} />}
               </section>
-              <section className="board-section" aria-labelledby="league-week">
-                <h2 id="league-week">This week · {WEEK_LABEL[kind]}</h2>
-                <Segmented label="Which weekly board" value={kind} options={[['points', 'Daily points'], ['streak', 'Streak']]} onChange={setKind} />
+              <WeekCard kind={kind} onKind={setKind}>
                 <BoardList board={league.week[kind]} unit={kind === 'streak' ? 'days' : 'points'} label={`${league.name}, this week, ${WEEK_LABEL[kind]}`} empty="Nothing posted this week yet." />
-              </section>
-              <div className="actions-row">
-                <button type="button" className="button secondary" onClick={() => setConfirm(true)}>
-                  Leave this league
-                </button>
-              </div>
+              </WeekCard>
+              <button type="button" className="text-button league-leave" onClick={() => setConfirm(true)}>
+                Leave this league
+              </button>
               <BetaSheet open={confirm} title="Leave this league?" onClose={() => !leaving && setConfirm(false)} noClose role="alertdialog">
                 <p>You can join again with its code.</p>
                 {leaveError ? (

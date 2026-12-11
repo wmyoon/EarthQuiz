@@ -143,7 +143,7 @@ export const PostScore = ({ record, onNavigate }: Props) => {
     }
     if (!mine.length) {
       // Nothing to see on an old Daily, which can't be posted any more.
-      return canPost(record) ? <p className="post-note">{link({ name: 'boards', scope: record.scope }, 'Play with friends')}</p> : null;
+      return canPost(record) ? <p className="post-note">{link({ name: 'boards', scope: record.scope }, 'Start a league with friends')}</p> : null;
     }
     if (!result) return postButton;
     return (
@@ -175,6 +175,7 @@ export const PostScore = ({ record, onNavigate }: Props) => {
         <form className="beta-form" onSubmit={(event) => void postWithName(event)}>
           <p>{publicDay ? `Your score goes on today’s ${scopeName} board under this name:` : `Your score goes to ${leaguesName(mine)} under this name:`}</p>
           <NameFields pick={pick} />
+          {publicDay ? null : <p className="meta">Only people in your leagues can see it.</p>}
           {error ? (
             <p className="form-error" role="alert">
               {error}

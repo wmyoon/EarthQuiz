@@ -7,7 +7,7 @@ import {
 } from '../../src/beta/records.ts';
 import { betaStatus, changesSince, wipeAppStorage } from '../../src/beta/state.ts';
 import { alreadyPosted, postableDay, rawAnswer } from '../../src/beta/daily.ts';
-import { normaliseCode, OFFLINE_START_NOTE, boardWords, leaguePostSummary, postSummary, UNTIMED_NOTE, weekStart } from '../../src/beta/text.ts';
+import { normaliseCode, OFFLINE_START_NOTE, boardWords, LEAGUE_HELP, leagueInvite, leaguePostSummary, postSummary, UNTIMED_NOTE, weekStart } from '../../src/beta/text.ts';
 import { exportProgress, loadBeta, loadStore, parseProgressFile, saveBeta, sanitizeBeta, STORE_KEY } from '../../src/store/progress.ts';
 import { mergeForward, SavedRound } from '../../src/store/round.ts';
 import { parseHash, routeHash } from '../../src/app/router.ts';
@@ -272,7 +272,8 @@ export const betaTests = [
       same(leaguePostSummary(score, [club, { ...club, name: 'Office' }]), 'Posted to your leagues.', 'several');
       same(leaguePostSummary({ ...score, untimed: true }, [club]), 'Posted to Map Club, but untimed (it took too long), so it doesn’t count towards weekly points.', 'untimed');
       same(leaguePostSummary({ ...score, untimed: true }, [club], true), 'Posted to Map Club, but untimed (no connection when you started), so it doesn’t count towards weekly points.', 'untimed, started offline');
-      check(!/\bboards?\b|leaderboard/i.test(Object.values(boardWords(false)).join(' ')), 'public boards hidden: never mentioned');
+      check(!/\bboards?\b|leaderboard/i.test([...Object.values(boardWords(false)), JSON.stringify(LEAGUE_HELP)].join(' ')), 'public boards hidden: never mentioned');
+      same(leagueInvite(club, 'https://earthquiz.org/#/boards/world'), 'Join my EarthQuiz league “Map Club”. Open https://earthquiz.org/#/boards/world and enter the code K7QX2M.', 'an invitation');
       same([boardWords(true).title, boardWords(false).title], ['Leaderboards', 'Leagues'], 'the page’s name');
       same(weekStart('2026-12-08'), '2026-12-07', 'Tuesday → Monday');
       same(weekStart('2026-12-13'), '2026-12-07', 'Sunday → the Monday before');

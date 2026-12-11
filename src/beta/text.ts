@@ -12,6 +12,7 @@ export const boardWords = (open = boardsOpen()) =>
         title: 'Leaderboards',
         about: 'Today’s Daily, this week’s scores and leagues with friends.',
         back: 'All boards',
+        open: 'Leaderboards',
         compete: 'climb the leaderboards or start a league with friends',
         seen: 'Your player name and posted Daily scores appear on leaderboards and in your leagues.',
         name: 'It’s shown on the boards and in leagues. You can change it later in Awards.',
@@ -19,13 +20,35 @@ export const boardWords = (open = boardsOpen()) =>
       }
     : {
         title: 'Leagues',
-        about: 'Play the Daily against your friends.',
+        about: 'Play the Daily against friends in a private league.',
         back: 'Your leagues',
+        open: 'Your leagues',
         compete: 'start a league and take on your friends', // WM, 11 Dec 2026
         seen: 'Only people in your leagues can see your player name and the Daily scores you post.',
         name: 'It’s shown in your leagues. You can change it later in Awards.',
         freeze: 'league streaks',
       };
+
+/** How leagues work (WM, 11 Dec 2026): the only place it's written, shown by ui/LeagueHelp. */
+export const LEAGUE_HELP = {
+  title: 'How leagues work',
+  about: 'A league is a private contest between you and your friends, played with the Daily.',
+  steps: [
+    ['Start or join', 'Start a league and share its code, or enter a friend’s.'],
+    ['Play the Daily', 'Everyone gets the same five questions.'],
+    ['Post your score', 'Post it the same day, from your Daily result. It goes to all your leagues.'],
+  ],
+  facts: [
+    ['Today', 'World and 中国 have a Daily each. Switch between them at the top of the league’s page.'],
+    ['This week', 'Points adds up your scores from both Dailies, Monday to Sunday. Streak is how many days in a row you’ve posted.'],
+    ['The clock', 'It marks a Daily that took too long, or that was started with no connection. That score doesn’t count towards the week’s points.'],
+    ['Who sees it', 'Only people in your leagues can see your player name and the scores you post.'],
+  ],
+} as const;
+
+/** An invitation to send to a friend: where to go as well as the code (`url`: the Leagues page). */
+export const leagueInvite = (league: LeagueSummary, url: string): string =>
+  `Join my EarthQuiz league “${league.name}”. Open ${url} and enter the code ${league.code}.`;
 
 /** World or 中国, as the boards name them. */
 export const boardScopeName = (scope: Scope): string => (scope === 'world' ? 'World' : '中国');

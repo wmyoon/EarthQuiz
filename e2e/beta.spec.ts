@@ -83,10 +83,10 @@ const mockApi = async (page: Page, options: MockOptions = {}): Promise<Mock> => 
   const stored: Mock['stored'] = [];
   const leagues = [...(options.leagues ?? [])];
   const json = (route: Route, status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
-  const league = (code: string, name: string) => ({
+  const league = (code: string, name: string, members = 3) => ({
     code,
     name,
-    members: 3,
+    members,
     daily: {
       world: { rows: [{ rank: 1, playerId: '42', name: 'Amber Heron 27', score: 21000 }, { rank: 2, playerId: '7', name: 'Bold Otter 31', score: 18000 }, { rank: 3, playerId: '8', name: 'Quiet Lynx 58', score: 23000, untimed: true }], me: { rank: 1, playerId: '42', name: 'Amber Heron 27', score: 21000 }, count: 3 },
       china: { rows: [], me: null, count: 0 },
@@ -152,7 +152,7 @@ const mockApi = async (page: Page, options: MockOptions = {}): Promise<Mock> => 
     if (method === 'POST' && path === '/api/league') {
       const created = { code: 'K7QX2M', name: (body as { name: string }).name, members: 1 };
       leagues.push(created);
-      return json(route, 200, league(created.code, created.name));
+      return json(route, 200, league(created.code, created.name, 1));
     }
     if (method === 'POST' && path === '/api/league/join') {
       const code = (body as { code: string }).code;
@@ -161,7 +161,7 @@ const mockApi = async (page: Page, options: MockOptions = {}): Promise<Mock> => 
       return json(route, 200, league(code, 'Friday quiz'));
     }
     const leagueMatch = /^\/api\/league\/([A-Z0-9]{6})(\/me)?$/.exec(path);
-    if (leagueMatch && method === 'GET') return json(route, 200, league(leagueMatch[1], leagues.find((l) => l.code === leagueMatch[1])?.name ?? 'Friday quiz'));
+    if (leagueMatch && method === 'GET') return json(route, 200, league(leagueMatch[1], leagues.find((l) => l.code === leagueMatch[1])?.name ?? 'Friday quiz', leagues.find((l) => l.code === leagueMatch[1])?.members));
     if (leagueMatch && method === 'DELETE') {
       leagues.splice(leagues.findIndex((l) => l.code === leagueMatch[1]), 1);
       return json(route, 200, { left: true });
@@ -460,6 +460,7 @@ test.describe('beta', () => {
     ['today’s Daily', `#/daily/world/${TODAY}`],
     ['Learn', '#/learn/world'],
     ['a league', '#/league/world/FRND42'],
+    ['the leagues (an invitation)', '#/boards/world'],
     ['a game', '#/silhouette/world'],
   ] as const) {
     test(`a link to ${label}, opened first: asks like any first launch (nothing sent), and shows the screen after joining`, async ({ page }) => {
@@ -479,6 +480,7 @@ test.describe('beta', () => {
       if (hash.startsWith('#/daily')) await expect(page.getByRole('dialog', { name: 'Today’s Daily' })).toBeVisible();
       else if (hash.startsWith('#/learn')) await expect(page.getByRole('searchbox', { name: /Search/ })).toBeVisible();
       else if (hash.startsWith('#/league')) await expect(page.getByRole('list', { name: /today’s Daily, World/ })).toBeVisible();
+      else if (hash.startsWith('#/boards')) await expect(page.getByRole('textbox', { name: 'Join a league' })).toBeVisible();
       else await expect(page.getByRole('button', { name: 'How it works' })).toBeVisible();
       expect(page.url()).toContain(hash);
       expect(api.count('POST', '/api/beta/join')).toBe(1);
@@ -675,6 +677,8 @@ test.describe('beta', () => {
     await postButton.click();
     const sheet = page.getByRole('dialog', { name: 'Post to your league' });
     await expect(sheet).toContainText('Your score goes to Friday quiz under this name:');
+    await expect(sheet).toContainText('Only people in your leagues can see it.');
+    await shoot(page, 'post-to-league');
     await expect(sheet).toContainText('Amber Heron 27');
     // The two name links stand apart (WM, 9 Dec 2026: they ran together, "Pick anotherUse my own name",
     // because the Daily page didn't load the beta styles).
@@ -774,7 +778,7 @@ test.describe('beta', () => {
     await seedJoined(page, finishedDaily(TODAY));
     await mockApi(page);
     await page.goto(`/#/daily/world/${TODAY}`);
-    const friends = page.getByRole('link', { name: 'Play with friends' });
+    const friends = page.getByRole('link', { name: 'Start a league with friends' });
     await expect(friends).toBeVisible();
     await expect(page.getByRole('button', { name: /^Post/ })).toHaveCount(0);
     expect(await axeViolations(page)).toEqual([]);
@@ -782,8 +786,8 @@ test.describe('beta', () => {
     await friends.click();
     await expect(page).toHaveURL(/#\/boards\/world$/);
     await page.getByRole('textbox', { name: /Start a league/ }).fill('Office');
-    await page.getByRole('button', { name: 'Create' }).click();
-    await expect(page.getByRole('link', { name: 'Office' })).toBeVisible();
+    await page.getByRole('button', { name: 'Start', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 2, name: /^Office/ })).toBeVisible();
     await page.goto(`/#/daily/world/${TODAY}`);
     await expect(page.getByRole('button', { name: 'Post to your league', exact: true })).toBeVisible();
   });
@@ -792,7 +796,7 @@ test.describe('beta', () => {
     await seedJoined(page, { dailies: { ...finishedDaily(TODAY, { post: POSTED }).dailies, ...finishedDaily('2026-12-01', { post: POSTED }).dailies } });
     await mockApi(page);
     await page.goto(`/#/daily/world/${TODAY}`);
-    await expect(page.getByRole('link', { name: 'Play with friends' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Start a league with friends' })).toBeVisible();
     await expect(page.locator('main')).not.toContainText(/You beat|#3/);
     await page.goto('/#/daily/world/2026-12-01');
     await expect(page.locator('.share-text')).toBeVisible();
@@ -813,11 +817,11 @@ test.describe('beta', () => {
     await expect(page.getByRole('button', { name: 'Post to your league', exact: true })).toBeVisible();
   });
 
-  test('the Daily’s result fits 375×548 in every case, all its buttons above the tab bar', async ({ page }) => {
+  for (const [width, height] of [[375, 548], [390, 664]] as const) test(`the Daily’s result fits ${width}×${height} in every case, all its buttons above the tab bar`, async ({ page }) => {
     await page.addInitScript(() => {
       if (!('share' in navigator)) Object.defineProperty(navigator, 'share', { value: async () => undefined });
     });
-    await page.setViewportSize({ width: 375, height: 548 });
+    await page.setViewportSize({ width, height });
     const long = { code: 'L0NG42', name: 'The Thursday Night Map Society', members: 3 }; // 30 characters, the longest
     const options: MockOptions = {};
     const untimed = { ...POSTED, untimed: true, rank: null, beatPercent: null };
@@ -868,17 +872,32 @@ test.describe('beta', () => {
     expect(order[0]).toBe('Leagues');
     expect(order.indexOf('This beta test')).toBeGreaterThan(order.indexOf('Leagues'));
     await expect(page.locator('main')).not.toContainText(/leaderboard/i);
-    await page.getByRole('button', { name: 'Leagues' }).click();
+    // How it works, from here too.
+    const leaguesCard = page.locator('.boards-card');
+    await shoot(page, 'awards-leagues');
+    await leaguesCard.getByRole('button', { name: 'How leagues work' }).click();
+    const how = page.getByRole('dialog', { name: 'How leagues work' });
+    await expect(how.getByRole('listitem')).toHaveCount(3);
+    await expect(how).toContainText('Only people in your leagues can see your player name');
+    expect(await axeViolations(page)).toEqual([]);
+    await shoot(page, 'leagues-how');
+    await how.getByRole('button', { name: 'Close' }).click();
+    await expect(how).toHaveCount(0);
+    await leaguesCard.getByRole('button', { name: 'Your leagues' }).click();
     await expect(page).toHaveURL(/#\/boards\/world$/);
     await expect(page.getByRole('heading', { name: 'Leagues', level: 1 })).toBeAttached();
     await expect(page.locator('.site-title')).toHaveText('Leagues');
+    // Opened from Awards, so that tab stays the marked one.
+    await expect(page.locator('.tab-bar a[aria-current="page"]')).toHaveText('Awards');
     await expect(page.getByRole('group', { name: 'Which boards' })).toHaveCount(0);
     // 中国 from the top bar's switch.
     await page.getByRole('group', { name: 'World or China' }).getByRole('button', { name: /China/ }).click();
     await expect(page).toHaveURL(/#\/boards\/china$/);
     // Its own load, so the screen measured below is the new one.
     await expect.poll(() => api.count('GET', '/api/leagues/me')).toBe(2);
-    await expect(page.getByText('No leagues yet.')).toBeVisible();
+    // No leagues yet: the three steps, on the page itself.
+    await expect(page.getByRole('heading', { level: 2, name: 'How leagues work' })).toBeVisible();
+    await expect(page.locator('.league-steps li')).toHaveCount(3);
     // The name and code boxes: nearly full width, 16 px text, ink on the box in light and dark.
     for (const scheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: scheme });
@@ -889,7 +908,7 @@ test.describe('beta', () => {
           const main = el.closest('main')!.getBoundingClientRect();
           return { share: el.getBoundingClientRect().width / main.width, size: parseFloat(style.fontSize), color: style.color, background: style.backgroundColor };
         });
-        expect(look.share, `${scheme} width`).toBeGreaterThan(0.6);
+        expect(look.share, `${scheme} width`).toBeGreaterThan(0.55); // inside its card, beside its button
         expect(look.size).toBeGreaterThanOrEqual(16);
         expect(look.color).not.toBe(look.background);
       }
@@ -900,13 +919,26 @@ test.describe('beta', () => {
     await shoot(page, 'boards-leagues');
     await page.getByRole('textbox', { name: /Start a league/ }).fill('');
     await page.getByRole('textbox', { name: /Start a league/ }).fill('Office');
-    await page.getByRole('button', { name: 'Create' }).click();
-    await expect(page.locator('.league-created')).toContainText('K7QX2M');
-    await expect(page.getByRole('link', { name: 'Office' })).toBeVisible();
+    await page.getByRole('button', { name: 'Start', exact: true }).click();
+    // Straight to the new league's page, with its code to share.
+    await expect(page).toHaveURL(/#\/league\/china\/K7QX2M$/);
+    await expect(page.getByRole('heading', { level: 2, name: 'Office · 1 player' })).toBeVisible();
+    await expect(page.locator('.league-code')).toContainText('K7QX2M');
+    await expect(page.getByText('Just you so far.')).toBeVisible();
+    await expect(page.locator('.tab-bar a[aria-current="page"]')).toHaveText('Awards');
+    // Nobody has posted the 中国 Daily: the way to play it.
+    await expect(page.getByText('No one has posted a score yet today.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Play today’s Daily' })).toBeVisible();
+    await shoot(page, 'league-new');
     if (browserName === 'chromium') {
-      await page.locator('.league-created').getByRole('button', { name: 'Copy code' }).click();
-      await expect(page.locator('.league-created')).toContainText('Code copied.');
+      await page.getByRole('button', { name: 'Copy code' }).click();
+      await expect(page.getByText('Code copied.')).toBeVisible();
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('K7QX2M');
     }
+    await page.getByRole('link', { name: '← Your leagues' }).click();
+    await expect(page.getByRole('link', { name: /Office/ })).toBeVisible();
+    expect(await axeViolations(page)).toEqual([]);
+    await shoot(page, 'leagues-list');
     // A wrong code says so; the right one opens the league.
     await page.getByRole('textbox', { name: /Join a league/ }).fill('nope12');
     await page.getByRole('button', { name: 'Join', exact: true }).click();
@@ -922,6 +954,12 @@ test.describe('beta', () => {
     await expect(leagueToday.locator('li').nth(2)).toContainText('(untimed)');
     await expect(leagueToday.locator('.board-clock svg')).toHaveCount(1);
     await expect(page.getByText('it doesn’t count towards weekly points')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Play today’s Daily' })).toHaveCount(0); // posted already
+    // This week: points, or streak, each with a line saying what it counts.
+    await expect(page.getByText('Scores from both Dailies added up')).toBeVisible();
+    await page.getByRole('button', { name: 'Streak' }).click();
+    await expect(page.getByText('Days in a row with a posted Daily.')).toBeVisible();
+    await page.getByRole('button', { name: 'Points' }).click();
     await expect(page.getByRole('link', { name: '← Your leagues' })).toBeVisible();
     expect(await axeViolations(page)).toEqual([]);
     await shoot(page, 'league');
@@ -930,6 +968,33 @@ test.describe('beta', () => {
     await expect(page).toHaveURL(/#\/boards\/world$/);
     expect(api.count('DELETE', '/api/league/FRND42/me')).toBe(1);
     expect(api.calls.filter((c) => c.path.startsWith('/api/board'))).toEqual([]);
+  });
+
+  test('a league: an invitation says where to enter the code; a finished Daily can be posted from there', async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'share', { configurable: true, value: async (data: { text: string }) => void ((window as unknown as { shared: string }).shared = data.text) });
+    });
+    await seedJoined(page, {
+      dailies: Object.fromEntries(Object.entries(finishedDaily(TODAY).dailies).map(([, daily]) => [`china:${TODAY}`, { ...daily, scope: 'china', unitIds: ['CN-GD', 'CN-SC', 'CN-YN', 'CN-HN', 'CN-HB'] }])),
+    });
+    await mockApi(page, { leagues: [{ code: 'L0NG42', name: 'The Thursday Night Map Society', members: 50 }, FRIDAY] });
+    // The longest name there can be: cut short in the list, so it stays inside its card on the smallest phone.
+    await page.setViewportSize({ width: 375, height: 548 });
+    await page.goto('/#/boards/china');
+    await expect(page.getByRole('link', { name: /Thursday Night/ })).toBeVisible();
+    const [card, list] = await Promise.all(['section:has(.league-list)', '.league-list'].map((selector) => page.locator(selector).boundingBox()));
+    expect(list!.x + list!.width).toBeLessThan(card!.x + card!.width - 8);
+    await page.goto('/#/league/china/FRND42');
+    await page.getByRole('button', { name: 'Share…' }).click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { shared?: string }).shared)).toBe(
+      'Join my EarthQuiz league “Friday quiz”. Open http://localhost:4173/#/boards/world and enter the code FRND42.',
+    );
+    await page.getByRole('button', { name: 'How leagues work' }).click();
+    await expect(page.getByRole('dialog', { name: 'How leagues work' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Post your score' }).click();
+    await expect(page).toHaveURL(new RegExp(`#/daily/china/${TODAY}$`));
+    await expect(page.getByRole('button', { name: 'Post to your leagues', exact: true })).toBeVisible();
   });
 
   test('Results: the tester’s name and changing it; the server’s rules are shown on error', async ({ page }) => {

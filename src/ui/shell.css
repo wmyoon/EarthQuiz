@@ -1059,6 +1059,24 @@ main:not(.in-round) > .quiz-card > p {
 .round-summary .result-list li {
   padding: 0.45rem 0.6rem;
 }
+/* A Daily with its league part in it, on an iPhone in Safari (390×664): the band key and the line the top
+   bar already says give way, or Copy result goes under the tab bar (WM, 11 Dec 2026). */
+@media (max-height: 700px) {
+  .round-summary .quiz-card:has(.post-score) > .eyebrow,
+  .round-summary .quiz-card:has(.post-score) > .score-legend,
+  .round-summary .quiz-card:has(.post-score) .level-note {
+    display: none;
+  }
+  /* The long names and the link keep to one line. */
+  .round-summary .quiz-card:has(.post-score) .result-title {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .round-summary .share-card:has(.post-score) .share-text {
+    font-size: 0.68rem;
+  }
+}
 /* The SE's short frame: the line under the level bar and the band key give way. */
 @media (max-height: 600px) {
   .round-summary .level-note,

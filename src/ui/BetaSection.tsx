@@ -11,6 +11,7 @@ import { boardWords } from '../beta/text';
 import { GeoScope } from '../types';
 import { loadBeta, saveBeta } from '../store/progress';
 import { BetaSheet } from './BetaSheet';
+import { LeagueHelp } from './LeagueHelp';
 import { LeaveBeta } from './LeaveBeta';
 import { NameGate } from './NameGate';
 import './beta.css';
@@ -139,9 +140,10 @@ export const BoardsSection = ({ scope, onNavigate }: Props) => {
       <p>{words.about}</p>
       <div className="actions-row">
         <button type="button" className="button primary" onClick={() => onNavigate({ name: 'boards', scope })}>
-          {words.title}
+          {words.open}
         </button>
       </div>
+      <LeagueHelp />
     </section>
   );
 };

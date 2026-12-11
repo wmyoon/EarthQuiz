@@ -17,9 +17,15 @@ import logoUrl from './logo.webp';
 
 export type Tab = 'play' | 'learn' | 'results' | 'passport';
 
-/** Which tab a screen belongs to: Learn includes its tables; every game screen is under Play. */
+/** Which tab a screen belongs to: Learn includes its tables; leagues are under Awards; every game screen is under Play. */
 export const tabOf = (route: Route): Tab =>
-  route.name === 'passport' ? 'passport' : route.name === 'learn' ? 'learn' : route.name === 'results' ? 'results' : 'play';
+  route.name === 'passport'
+    ? 'passport'
+    : route.name === 'learn'
+      ? 'learn'
+      : route.name === 'results' || route.name === 'boards' || route.name === 'league'
+        ? 'results'
+        : 'play';
 
 const SCOPES: Array<{ scope: GeoScope; label: string; local?: string }> = [
   { scope: 'world', label: 'World' },
