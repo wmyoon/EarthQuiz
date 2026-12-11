@@ -32,18 +32,19 @@ export const boardWords = (open = boardsOpen()) =>
 /** How leagues work (WM, 11 Dec 2026): the only place it's written, shown by ui/LeagueHelp. */
 export const LEAGUE_HELP = {
   title: 'How leagues work',
-  about: 'A league is a private contest between you and your friends, played with the Daily.',
+  about: 'Play the Daily against your friends.',
   steps: [
-    ['Start or join', 'Start a league and share its code, or enter a friend’s.'],
-    ['Play the Daily', 'Everyone gets the same five questions.'],
-    ['Post your score', 'Post it the same day, from your Daily result. It goes to all your leagues.'],
+    'Start a league and share its code, or join a friend’s.',
+    'Play the Daily. Everyone gets the same five questions.',
+    'Post your score the same day. It goes to all your leagues.',
   ],
-  facts: [
-    ['Today', 'World and 中国 have a Daily each. Switch between them at the top of the league’s page.'],
-    ['This week', 'Points adds up your scores from both Dailies, Monday to Sunday. Streak is how many days in a row you’ve posted.'],
-    ['The clock', 'It marks a Daily that took too long, or that was started with no connection. That score doesn’t count towards the week’s points.'],
-    ['Who sees it', 'Only people in your leagues can see your player name and the scores you post.'],
+  /** What each example is (for screen readers), then its caption: what to look at, and what it means. */
+  examples: [
+    ['Example: today’s scores', 'Highest score', 'leads each day. Over the week, Monday to Sunday, your World and 中国 scores add up.'],
+    ['Example: an untimed score', 'A clock', 'means it took too long or started with no connection. It doesn’t count towards the week.'],
+    ['Example: a streak', 'Streak', 'is how many days in a row you’ve posted.'],
   ],
+  seen: 'Only people in your leagues can see your player name and the scores you post.',
 } as const;
 
 /** An invitation to send to a friend: where to go as well as the code (`url`: the Leagues page). */

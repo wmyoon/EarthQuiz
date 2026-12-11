@@ -402,29 +402,53 @@
   font-weight: var(--weight-strong);
   color: var(--color-accent);
 }
-.league-facts {
-  display: grid;
-  gap: var(--space-2);
-  margin: var(--space-2) 0 0;
-  padding-top: var(--space-3);
-  border-top: var(--line-w) solid var(--color-line);
-  line-height: 1.4;
-}
-.league-facts dt {
+/* Examples: the scores' own rows, each with a caption. */
+.league-examples {
+  margin: var(--space-1) 0 0;
+  font-family: var(--font-body);
+  font-size: var(--text-md);
   font-weight: var(--weight-strong);
 }
-.league-facts dd {
-  margin: 0;
-}
-.league-form {
+.league-example {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-  gap: var(--space-2);
+  gap: var(--space-1);
+  margin: 0;
+  line-height: 1.4;
 }
-.league-form .form-error {
-  grid-column: 1 / -1;
-  min-width: 0;
+.league-private {
+  padding-top: var(--space-2);
+  border-top: var(--line-w) solid var(--color-line);
+}
+/* One line that says what it is. */
+.results-card .league-line,
+.beta-sheet .league-line {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  line-height: 1.3;
+  color: var(--color-ink);
+}
+/* No league yet: the emblem, the name, the line, and the two ways in. */
+.league-welcome {
+  justify-items: center;
+  text-align: center;
+}
+.league-welcome .league-actions {
+  width: 100%;
+}
+.league-emblem {
+  width: 48px;
+  height: 48px;
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.league-welcome .league-name {
+  font-size: var(--text-xl);
+}
+.league-actions {
+  margin-top: var(--space-1);
 }
 /* Name and code boxes: as wide as the form allows, 16 px text (no zoom on iOS), ink on the surface in both themes. */
 .beta-form input[type='text'] {
@@ -459,7 +483,12 @@
   position: absolute; /* no gap until there's something to say, but still there to announce it */
 }
 /* The league's name: a name, not a label, so not in the cards' small capitals. */
+.league-head {
+  display: grid;
+}
+.league-head .league-name,
 .results-card .league-name {
+  margin: 0;
   font-family: var(--font-display);
   font-size: var(--text-lg);
   font-weight: var(--weight-display);
@@ -472,4 +501,19 @@
   font-family: var(--font-body);
   font-size: var(--text-md);
   font-weight: normal;
+}
+.league-head .league-name {
+  font-size: var(--text-xl);
+  line-height: 1.15;
+}
+.beta-form input[type='text'].code {
+  font-family: var(--font-mono);
+  letter-spacing: 0.1em;
+}
+/* The Start and Join sheets sit inside the centred welcome card: their own text stays to the left. */
+.league-welcome .beta-sheet {
+  text-align: start;
+}
+.league-welcome .league-line {
+  text-wrap: balance;
 }
