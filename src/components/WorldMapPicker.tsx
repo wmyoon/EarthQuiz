@@ -172,6 +172,22 @@ const project = (point: Point, frame: MapBounds): { x: number; y: number } => fr
 
 const inverseProject = (x: number, y: number, frame: MapBounds): Point | null => frame.inverse(x, y);
 
+/** The drawn box of a place's largest part, so far-off islands (or a piece across 180°) don't count. */
+const mainShapeBox = (geometry: RegionGeometry, frame: MapBounds): { minX: number; maxX: number; minY: number; maxY: number } => {
+  const polygons = geometry.type === 'Polygon' ? [geometry.coordinates as number[][][]] : (geometry.coordinates as number[][][][]);
+  const boxes = polygons.map(([outer]) => {
+    const points = outer.map(([lng, lat]) => frame.project({ lng, lat }));
+    const xs = points.map((pt) => pt.x);
+    const ys = points.map((pt) => pt.y);
+    // reduce, not Math.min(...xs): an outline can have more points than a call can take arguments.
+    const least = (values: number[]): number => values.reduce((a, b) => Math.min(a, b), Infinity);
+    const most = (values: number[]): number => values.reduce((a, b) => Math.max(a, b), -Infinity);
+    return { minX: least(xs), maxX: most(xs), minY: least(ys), maxY: most(ys) };
+  });
+  const size = (box: (typeof boxes)[number]): number => (box.maxX - box.minX) * (box.maxY - box.minY);
+  return boxes.reduce((a, b) => (size(b) > size(a) ? b : a));
+};
+
 const estimateLabelWidth = (label: string): number => {
   const width = Array.from(label).reduce((sum, char) => {
     if (CJK_CHAR_REGEX.test(char)) {
@@ -449,9 +465,23 @@ export const WorldMapPicker = ({
     }
   }, [selectedPoint, revealTarget, startView]);
 
+  // Learn, or a right answer (no pin drawn): the place itself, with about as much again around it, so a
+  // big province isn't cut off and a small one isn't lost (WM, 11 Dec 2026; it was six times for every place).
+  // Framed again if the map changes height: Learn's does on the first tap, to make room for the details.
+  const targetUnit = revealTarget && !selectedPoint ? units.find((unit) => unit.id === highlightUnitId) : undefined;
+  useLayoutEffect(() => {
+    if (!targetUnit) return;
+    const box = mainShapeBox(targetUnit.geometry, bounds);
+    const closest = MAP_WIDTH / (projection === 'china' ? 4 : 6);
+    const w = Math.min(MAP_WIDTH, Math.max((box.maxX - box.minX) * 2.2, (box.maxY - box.minY) * 2.2 * (MAP_WIDTH / MAP_HEIGHT), closest));
+    const h = (w / MAP_WIDTH) * MAP_HEIGHT;
+    setView(clampView({ w, h, x: (box.minX + box.maxX) / 2 - w / 2, y: (box.minY + box.maxY) / 2 - h / 2 }, MAP_HEIGHT));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `bounds` changes with its height; `targetUnit` is found afresh each render
+  }, [targetUnit?.id, MAP_HEIGHT, projection]);
+
   // After submitting, frame both the guess and the answer so the player sees the gap.
   useEffect(() => {
-    if (!revealTarget || !targetPoint) {
+    if (!revealTarget || !targetPoint || targetUnit) {
       return;
     }
 

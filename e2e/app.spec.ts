@@ -370,6 +370,28 @@ test.describe('pinpoint', () => {
 });
 
 test.describe('learn', () => {
+  test('China: a tapped province is shown whole, big or small, with its neighbours (WM, 11 Dec 2026)', async ({ page }) => {
+    const zoom = async () => {
+      const [, , w] = (await page.locator('.world-map').getAttribute('viewBox'))!.split(' ').map(Number);
+      return 720 / w;
+    };
+    await page.goto('/#/learn/china');
+    const box = (await page.locator('.world-map').boundingBox())!;
+    await page.mouse.click(box.x + box.width * 0.2, box.y + box.height * 0.42); // Xinjiang, and the map shrinks for its details
+    await expect(page).toHaveURL(/#\/learn\/china\/CN-XJ$/);
+    for (const id of ['CN-XJ', 'CN-XZ', 'CN-NM', 'CN-AH', 'CN-HK']) {
+      await page.goto(`/#/learn/china/${id}`);
+      await expect(async () => {
+        const map = (await page.locator('.world-map').boundingBox())!;
+        const shape = (await page.locator('.country-shape.highlight').boundingBox())!;
+        expect(shape.x >= map.x - 1 && shape.y >= map.y - 1, `${id} cut off top or left`).toBe(true);
+        expect(shape.x + shape.width <= map.x + map.width + 1 && shape.y + shape.height <= map.y + map.height + 1, `${id} cut off bottom or right`).toBe(true);
+        expect(shape.width, `${id} not over-magnified`).toBeLessThan(map.width * 0.6);
+      }).toPass({ timeout: 5000 });
+    }
+    expect(await zoom()).toBeGreaterThan(3.5); // Hong Kong: close in
+  });
+
   test('search, choose a place, follow a neighbour; screen-reader path via the list', async ({ page }, info) => {
     test.setTimeout(180_000); // the 3D globe renders in software in headless Chromium: slow under parallel load
     await page.goto('/');
