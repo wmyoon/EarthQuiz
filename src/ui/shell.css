@@ -1088,6 +1088,15 @@ main:not(.in-round) > .quiz-card > p {
   .round-summary .quiz-card:has(.post-score) .result-list li {
     padding-block: 0.15rem;
   }
+  /* Long names (Bosnia and Herzegovina): wider cards and a one-line title, or the bottom buttons go under the tab bar. */
+  .round-summary .quiz-card:has(.post-score) .result-list {
+    grid-auto-columns: 88%;
+  }
+  .round-summary .quiz-card:has(.post-score) .result-title {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
   .round-summary .share-card h3 {
     position: absolute;
     width: 1px;
