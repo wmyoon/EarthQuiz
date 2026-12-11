@@ -1,11 +1,11 @@
-// Characters (China only): ten places to find on the map (two tries), each given by its Chinese name or by
-// its one-character short name (简称) alone. Rules and why there's no multiple choice: engine/characters.ts.
+// Characters (China only): five places to find on the map (two tries), each given by its Chinese name
+// (Easy) or by a one-character short name (简称) alone (Advanced). Rules: engine/characters.ts.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Route, routeHash } from '../app/router';
 import { placeToStudy } from '../engine/study';
 import { WorldMapPicker } from '../components/WorldMapPicker';
 import { describePosition } from '../surfaces/describe';
-import { abbreviationFor, buildCharacterRound, CharacterQuestion, CHARACTERS_SIZE, characterScore, MAP_TRIES } from '../engine/characters';
+import { abbreviationFor, buildCharacterRound, CharacterLevel, CharacterQuestion, CHARACTERS_SIZE, characterScore, MAP_TRIES } from '../engine/characters';
 import { answersXp, type LevelInfo } from '../engine/levels';
 import { clickedPlace, resolveClick } from '../engine/questions';
 import { ROUND_MAX } from '../engine/scoring';
@@ -31,14 +31,14 @@ type Item = CharacterQuestion & {
   found: boolean;
 };
 /** Shared with other tabs through sharedRun (R9-2); `recorded` once XP and best are in. */
-type Saved = Versioned & { items: Item[]; index: number; recorded?: boolean };
+type Saved = Versioned & { level: CharacterLevel; items: Item[]; index: number; recorded?: boolean };
 
 const readSaved = (): Saved | null => {
   try {
     const saved = JSON.parse(sessionStorage.getItem(SAVE_KEY) ?? 'null') as Saved | null;
-    // Rounds saved in an older format (with a multiple-choice step) are dropped.
+    // Rounds saved in an older format (ten questions, before Easy and Advanced) are dropped.
     if (!saved || typeof saved.runId !== 'string' || !Array.isArray(saved.items) || !saved.items.length) return null;
-    if (!saved.items.every((it) => it.kind === 'name' || it.kind === 'abbr')) return null;
+    if (saved.level !== 'easy' && saved.level !== 'advanced') return null;
     // Another tab may have moved this run on (or finished it): resume from the newest state.
     const newest = latestRun(saved);
     return newest.gone || newest.index >= newest.items.length ? null : newest;
@@ -60,7 +60,10 @@ const mapDone = (item: Item): boolean => item.found || item.misses.length >= MAP
 const itemDone = mapDone;
 const itemScore = (item: Item): number => characterScore(item.misses.length + 1, item.found);
 
-const BEST_KEY = 'characters:china';
+// A best for each level. The old 'characters:china' was out of ten questions, so it isn't carried over.
+const BEST_KEY = (level: CharacterLevel): string => `characters:china:${level}`;
+const LEVELS: CharacterLevel[] = ['easy', 'advanced'];
+const LEVEL_LABEL: Record<CharacterLevel, string> = { easy: 'Easy', advanced: 'Advanced' };
 
 type Props = { autoStart?: 'new' | 'resume'; onNavigate: (route: Route) => void };
 
@@ -71,7 +74,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
   const [savedForResume, setSavedForResume] = useState<Saved | null>(() => readSaved());
   const [pin, setPin] = useState<Point | null>(null);
   const [xp, setXp] = useState<{ gained: number; before: LevelInfo; after: LevelInfo } | null>(null);
-  const [best, setBest] = useState<{ best: number | null; isNew: boolean }>(() => ({ best: loadBest(BEST_KEY), isNew: false }));
+  const [best, setBest] = useState<{ best: number | null; isNew: boolean }>({ best: null, isNew: false });
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const stepRef = useRef<HTMLDivElement | null>(null);
   const promptRef = useRef<HTMLParagraphElement | null>(null);
@@ -114,11 +117,11 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
     return true;
   };
 
-  const start = (): void => {
+  const start = (level: CharacterLevel): void => {
     if (!registry) return;
-    const items = buildCharacterRound(registry.units, Date.now() % 2_147_483_647).map((q) => ({ ...q, misses: [], found: false }));
+    const items = buildCharacterRound(registry.units, Date.now() % 2_147_483_647, level).map((q) => ({ ...q, misses: [], found: false }));
     recorded.current = false;
-    const fresh: Saved = { runId: newRunId(), v: 0, items, index: 0 };
+    const fresh: Saved = { runId: newRunId(), v: 0, level, items, index: 0 };
     publishRun(fresh);
     setRound(fresh);
     writeSaved(fresh);
@@ -144,7 +147,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
     if (!registry || autoStarted.current || !autoStart) return;
     autoStarted.current = true;
     if (autoStart === 'resume' && savedForResume) resume();
-    else start();
+    else start('easy');
     window.history.replaceState(null, '', '#/characters');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [registry, autoStart]);
@@ -182,7 +185,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
     const score = round.items.reduce((sum, it) => sum + itemScore(it), 0);
     setXp(awardPracticeXp(answersXp(round.items.map(itemScore)), { scope: 'china', mode: 'characters', score, max: round.items.length * ROUND_MAX }));
     recordRound({ roundId: round.runId, mode: 'characters', scope: 'china', score, max: round.items.length * ROUND_MAX, questions: round.items.length });
-    const result = recordBest(BEST_KEY, score);
+    const result = recordBest(BEST_KEY(round.level), score);
     setBest({ best: result.isNew ? score : result.previous, isNew: result.isNew && result.previous !== null });
     writeSaved(null);
     headingRef.current?.focus();
@@ -278,29 +281,39 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
             </p>
             <SheetButton label="How it works" title="How Characters works" help="characters">
               <p>
-                Each question gives a province-level division by its name in Chinese (吉林省) or by its one-character short
-                name alone (简称: 吉). Find it on the map: {formatNumber(ROUND_MAX)} points on the first try, 2,500 on the second.
+                Each question gives a province-level division: in Easy by its name in Chinese (吉林省), in Advanced by a
+                one-character short name alone (简称: 吉). Find it on the map: {formatNumber(ROUND_MAX)} points on the first try, 2,500 on the second.
               </p>
               <p>
-                Only 简称 confirmed by an official source are asked; places without one are asked by name. Macau is left out:
-                it’s too small to tap fairly on this map.
+                Some places have two 简称 (Sichuan: 川 and 蜀); Advanced can ask either. They’re all in Learn’s Tables. Macau is
+                left out: it’s too small to tap fairly on this map.
               </p>
             </SheetButton>
-            {best.best !== null ? <p className="meta">Your best: {formatNumber(best.best)}</p> : null}
+            {LEVELS.some((level) => loadBest(BEST_KEY(level)) !== null) ? (
+              <p className="meta">
+                Your best:{' '}
+                {LEVELS.filter((level) => loadBest(BEST_KEY(level)) !== null)
+                  .map((level) => `${LEVEL_LABEL[level]} ${formatNumber(loadBest(BEST_KEY(level))!)}`)
+                  .join(' · ')}
+              </p>
+            ) : null}
             <div className="actions-row">
-              <button type="button" className="button primary" onClick={start}>
-                Start
+              <button type="button" className="button primary" onClick={() => start('easy')}>
+                Easy: full names (吉林省)
+              </button>
+              <button type="button" className="button primary" onClick={() => start('advanced')}>
+                Advanced: 简称 (吉)
               </button>
               {savedForResume ? (
                 <button type="button" className="button secondary" onClick={resume}>
-                  Resume (question {Math.min(savedForResume.index + 1, savedForResume.items.length)})
+                  Resume {LEVEL_LABEL[savedForResume.level]} (question {Math.min(savedForResume.index + 1, savedForResume.items.length)})
                 </button>
               ) : null}
             </div>
           </>
         ) : finished ? (
           <>
-            <p className="eyebrow">Characters complete</p>
+            <p className="eyebrow">Characters complete · {LEVEL_LABEL[round.level]}</p>
             <h2 ref={headingRef} tabIndex={-1}>
               {formatNumber(total)} / {formatNumber(round.items.length * ROUND_MAX)}
             </h2>
@@ -320,7 +333,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
                       <>
                         {' · '}
                         <span lang="zh-Hans" className="cjk">
-                          {[abbreviationFor(it.unitId)!.char, ...(abbreviationFor(it.unitId)!.also ?? [])].join(' / ')}
+                          {abbreviationFor(it.unitId)!.names.map((n) => n.char).join(' / ')}
                         </span>
                       </>
                     ) : null}
@@ -332,8 +345,11 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
             </ol>
             {xp ? <LevelProgress info={xp.after} gained={xp.gained} levelledUp={xp.after.level > xp.before.level} /> : null}
             <div className="actions-row">
-              <button type="button" className="button primary" onClick={start}>
+              <button type="button" className="button primary" onClick={() => start(round.level)}>
                 Play again
+              </button>
+              <button type="button" className="button secondary" onClick={() => start(round.level === 'easy' ? 'advanced' : 'easy')}>
+                Try {LEVEL_LABEL[round.level === 'easy' ? 'advanced' : 'easy']}
               </button>
               {(() => {
                 const id = placeToStudy(round.items, (it) => it.unitId, itemScore);
@@ -349,11 +365,11 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
         ) : item && target ? (
           <>
             <p className="characters-prompt" ref={promptRef} tabIndex={-1}>
-              {item.kind === 'abbr' && abbr ? (
+              {item.char ? (
                 <>
                   Find the place whose 简称 is{' '}
                   <strong lang="zh-Hans" className="cjk characters-name characters-abbr">
-                    {abbr.char}
+                    {item.char}
                   </strong>
                 </>
               ) : (
@@ -404,18 +420,9 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
                     <>
                       {': 简称 '}
                       <strong lang="zh-Hans" className="cjk">
-                        {abbr.char}
-                      </strong>
-                      {abbr.also ? (
-                        <>
-                          {' '}
-                          (also{' '}
-                          <span lang="zh-Hans" className="cjk">
-                            {abbr.also.join(', ')}
-                          </span>
-                          )
-                        </>
-                      ) : null}
+                        {abbr.names.map((n) => n.char).join(' / ')}
+                      </strong>{' '}
+                      ({abbr.names.map((n) => n.pinyin).join(' / ')})
                     </>
                   ) : null}
                   .

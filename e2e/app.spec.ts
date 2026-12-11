@@ -311,7 +311,7 @@ test.describe('pinpoint', () => {
     await page.getByRole('button', { name: /^Pinpoint/ }).click();
     await expect(page).toHaveURL(/#\/pinpoint\/world\/easy\/all$/);
     await expect(page.getByRole('heading', { name: 'Drop a pin on each place' })).toBeVisible();
-    await page.getByRole('button', { name: 'Medium' }).click();
+    await page.getByRole('button', { name: 'Normal' }).click();
     await expect(page).toHaveURL(/#\/pinpoint\/world\/medium\/all$/);
     await expect(page.locator('.setup-help')).toContainText('micro-states');
     await page.getByRole('combobox', { name: 'Region' }).selectOption('africa');
@@ -329,7 +329,7 @@ test.describe('pinpoint', () => {
     const seen = await playFive(page);
     expect(seen).toEqual(['Location', 'Location', 'Location', 'Location', 'Location']);
     await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
-    await expect(page.locator('.quiz-card .eyebrow').first()).toContainText('Pinpoint · Medium complete');
+    await expect(page.locator('.quiz-card .eyebrow').first()).toContainText('Pinpoint · Normal complete');
     await expect(page.getByText(/Your best with this setup|New best for this setup/)).toBeVisible();
     await expectSummaryFits(page, 'pinpoint summary');
     await expectNoAxeViolations(page, 'pinpoint summary');
@@ -340,18 +340,58 @@ test.describe('pinpoint', () => {
     await expect(questionHeading(page)).toHaveText('Location');
   });
 
-  test('a small region gives a shorter round (China Northeast: three provinces)', async ({ page }) => {
+  test('a small region gives a shorter round (China Northeast: three provinces); China Hard and Normal ask in Chinese, Easy in English; Larger only', async ({ page }) => {
     await page.goto('/#/pinpoint/china/hard/northeast');
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     for (let i = 0; i < 3; i += 1) {
+      // China's Hard asks in Chinese (WM, 11 Dec 2026), and a refresh asks the same thing.
+      const asked = page.locator('.prompt .prompt-chinese');
+      await expect(asked).toHaveText(/^\p{Script=Han}+$/u);
+      if (i === 0) {
+        await expectNoAxeViolations(page, 'pinpoint China Hard');
+        const before = await asked.innerText();
+        await page.reload();
+        await page.getByRole('button', { name: /^Resume/ }).click();
+        await expect(asked).toHaveText(before);
+      }
       expect(await answerByKeyboard(page)).toBe('Location');
       await next(page);
     }
     await expect(page.getByRole('heading', { name: /\/ 15,000/ })).toBeVisible();
+    await page.goto('/#/pinpoint/china/medium/all/play');
+    await expect(page.locator('.prompt-chinese')).toHaveText(/(省|市|区)$/); // the full name
+    await page.goto('/#/pinpoint/china/easy/all');
+    await page.locator('#pinpoint-region-select').selectOption({ label: 'Larger only, 100,000 km² or more (25)' });
+    await expect(page).toHaveURL(/#\/pinpoint\/china\/easy\/larger$/);
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await expect(page.locator('.prompt')).toHaveText(/^Put your pin on [A-Z]/);
+    await expect(page.locator('.prompt-chinese')).toHaveCount(0);
   });
 });
 
 test.describe('learn', () => {
+  test('China: a tapped province is shown whole, big or small, with its neighbours (WM, 11 Dec 2026)', async ({ page }) => {
+    const zoom = async () => {
+      const [, , w] = (await page.locator('.world-map').getAttribute('viewBox'))!.split(' ').map(Number);
+      return 720 / w;
+    };
+    await page.goto('/#/learn/china');
+    const box = (await page.locator('.world-map').boundingBox())!;
+    await page.mouse.click(box.x + box.width * 0.2, box.y + box.height * 0.42); // Xinjiang, and the map shrinks for its details
+    await expect(page).toHaveURL(/#\/learn\/china\/CN-XJ$/);
+    for (const id of ['CN-XJ', 'CN-XZ', 'CN-NM', 'CN-AH', 'CN-HK']) {
+      await page.goto(`/#/learn/china/${id}`);
+      await expect(async () => {
+        const map = (await page.locator('.world-map').boundingBox())!;
+        const shape = (await page.locator('.country-shape.highlight').boundingBox())!;
+        expect(shape.x >= map.x - 1 && shape.y >= map.y - 1, `${id} cut off top or left`).toBe(true);
+        expect(shape.x + shape.width <= map.x + map.width + 1 && shape.y + shape.height <= map.y + map.height + 1, `${id} cut off bottom or right`).toBe(true);
+        expect(shape.width, `${id} not over-magnified`).toBeLessThan(map.width * 0.6);
+      }).toPass({ timeout: 5000 });
+    }
+    expect(await zoom()).toBeGreaterThan(3.5); // Hong Kong: close in
+  });
+
   test('search, choose a place, follow a neighbour; screen-reader path via the list', async ({ page }, info) => {
     test.setTimeout(180_000); // the 3D globe renders in software in headless Chromium: slow under parallel load
     await page.goto('/');
@@ -617,14 +657,32 @@ test.describe('sound', () => {
 });
 
 test.describe('characters', () => {
-  test('China Home → Characters: two misses reveal the place, finish ten; name and 简称 questions', async ({ page }, info) => {
+  test('Learn › Tables (China): large characters, and each 简称 with its pinyin and origin', async ({ page }) => {
+    await page.goto('/#/learn/china/tables');
+    const row = (place: string) => page.locator('.capitals-table tbody tr').filter({ has: page.getByRole('link', { name: new RegExp(`^${place}`) }) });
+    await expect(row('Sichuan').locator('td').nth(1)).toHaveText(/川 \/ 蜀.*chuān \/ shǔ.*State of Shu/);
+    await expect(row('Inner Mongolia').locator('td').nth(1)).toContainText('内蒙古 (蒙 on plates)');
+    await expect(row('Hong Kong').locator('td').nth(1)).toContainText('港');
+    await expect(row('Macau').locator('td').nth(1)).toContainText('澳');
+    const size = await row('Sichuan').locator('.table-char').evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    expect(size).toBeGreaterThanOrEqual(28);
+    expect(await page.locator('.stats-table-wrap').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    await expectNoAxeViolations(page, 'China tables');
+    await page.goto('/#/learn/world/tables');
+    await expect(page.locator('.capitals-table thead th')).toHaveCount(2);
+  });
+
+  test('China Home → Characters: Easy asks names, two misses reveal the place, finish five; Advanced asks 简称', async ({ page }, info) => {
     await page.goto('/#/china');
     await page.getByRole('button', { name: /^Characters/ }).click();
     await expect(page).toHaveURL(/#\/characters$/);
+    await expectNoAxeViolations(page, 'characters intro');
+    await page.getByRole('button', { name: /^Easy/ }).click();
+    await expect(page.locator('.characters-abbr')).toHaveCount(0);
     await expect(page.locator('.characters-name')).toBeVisible();
     await expectNoAxeViolations(page, 'characters map step');
     const map = page.locator('.world-map').first();
-    for (let q = 0; q < 10; q += 1) {
+    for (let q = 0; q < 5; q += 1) {
       const box = (await map.boundingBox())!;
       for (let t = 0; t < 2; t += 1) {
         await page.waitForTimeout(300); // past the double-click guard
@@ -632,19 +690,16 @@ test.describe('characters', () => {
         await page.mouse.click(box.x + 6, box.y + box.height - 6);
       }
       await expect(page.locator('.characters-feedback')).toContainText('The answer was');
-      const choices = page.locator('.char-choice');
-      if (await choices.count()) {
-        if (q === 0) await expectNoAxeViolations(page, 'characters 简称 step');
-        await choices.first().click();
-      }
       if (q === 0) await page.screenshot({ path: `${CHAR_SHOTS}/${info.project.name}-characters-answer.png`, fullPage: true });
-      await page.getByRole('button', { name: q < 9 ? 'Next' : 'See results' }).click();
+      await page.getByRole('button', { name: q < 4 ? 'Next' : 'See results' }).click();
     }
     await expect(page.getByText('Characters complete')).toBeVisible();
-    await expect(page.locator('.characters-summary li')).toHaveCount(10);
+    await expect(page.locator('.characters-summary li')).toHaveCount(5);
     await expectSummaryFits(page, 'characters summary');
     await expectNoAxeViolations(page, 'characters summary');
     await page.screenshot({ path: `${CHAR_SHOTS}/${info.project.name}-characters-summary.png`, fullPage: true });
+    await page.getByRole('button', { name: 'Try Advanced' }).click();
+    await expect(page.locator('.characters-abbr')).toHaveText(/^\p{Script=Han}$/u);
   });
 });
 
@@ -850,7 +905,7 @@ test.describe('gate 2 fixes', () => {
 
   test('R2-4: Characters puts focus on the first question', async ({ page }) => {
     await page.goto('/#/characters');
-    await page.getByRole('button', { name: 'Start' }).click();
+    await page.getByRole('button', { name: /^Advanced/ }).click();
     await expect(page.locator('.characters-prompt')).toBeFocused();
   });
 
@@ -1854,7 +1909,7 @@ test.describe('area and population questions', () => {
 
 // The Daily's full-screen intro is gone (WM, 10 Dec 2026, option D): a link opens Home with a small
 // dialog, a refresh mid-Daily goes back to the question, World / 中国 never shows an intro, and the tile
-// says "Resume · Q2 of 5" (and "New" on a first visit only).
+// says "Resume · Q2 of 5" (and "New" until it is started).
 test.describe('daily links', () => {
   const todayIso = () => new Date().toISOString().slice(0, 10);
   const dialog = (page: Page) => page.getByRole('dialog', { name: /Daily/ });
@@ -1942,14 +1997,31 @@ test.describe('daily links', () => {
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
   });
 
-  test('"New" on the Daily tile: a first visit only', async ({ page, context }) => {
+  test('"New" on the Daily tile: every visit until the Daily is started, and again the next day', async ({ page, context }) => {
+    const tag = (p: Page) => p.locator('.daily-card .daily-new');
+    const noon = new Date();
+    noon.setUTCHours(12, 0, 0, 0);
+    await page.clock.setFixedTime(noon);
     await page.goto('/');
-    await expect(page.locator('.daily-card .daily-new')).toContainText('New');
-    await page.reload(); // the same visit
-    await expect(page.locator('.daily-card .daily-new')).toContainText('New');
-    const later = await context.newPage(); // another visit: the device has been here
+    await expect(tag(page)).toContainText('New');
+    const later = await context.newPage(); // another visit the same day
+    await later.clock.setFixedTime(noon);
     await later.goto('/');
-    await expect(later.locator('.daily-card')).toBeVisible();
-    await expect(later.locator('.daily-card .daily-new')).toHaveCount(0);
+    await expect(tag(later)).toContainText('New');
+    await later.close();
+    // Started: gone, with Resume in its place.
+    await page.locator('.daily-card').click();
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await page.goto('/');
+    await expect(page.locator('.daily-card .daily-resume')).toBeVisible();
+    await expect(tag(page)).toHaveCount(0);
+    // Each map has its own Daily.
+    await page.goto('/#/china');
+    await expect(tag(page)).toContainText('New');
+    // The next day: back.
+    const tomorrow = await context.newPage();
+    await tomorrow.clock.setFixedTime(noon.getTime() + 24 * 60 * 60 * 1000);
+    await tomorrow.goto('/');
+    await expect(tag(tomorrow)).toContainText('New');
   });
 });

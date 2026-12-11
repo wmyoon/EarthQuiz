@@ -13,7 +13,7 @@ export type SavedRound = {
   startedDay?: string;
   /** UTC day of a Daily round. */
   day?: string;
-  questions: Array<{ dimension: QuizDimension; unitId: string; choiceOptionIds?: string[] }>;
+  questions: Array<{ dimension: QuizDimension; unitId: string; choiceOptionIds?: string[]; askedAs?: string }>;
   index: number;
   results: QuestionResult[];
   isRetry: boolean;

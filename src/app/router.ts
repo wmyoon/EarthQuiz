@@ -17,7 +17,7 @@
 //   #/boards/world                                     Boards (beta testers)   #/league/world/K7QX2M  a league
 import { useEffect, useState } from 'react';
 import { DAILY_EPOCH, utcDay } from '../engine/daily';
-import { isTier, Tier } from '../engine/pinpoint';
+import { isTier, OPEN_OCEAN, Tier } from '../engine/pinpoint';
 import { BETA_ON } from '../beta/switch';
 import { GeoScope } from '../types';
 
@@ -74,7 +74,7 @@ export const parseHash = (hash: string): Route => {
   }
   if (parts[0] === 'pinpoint' && isScope(parts[1])) {
     const tier = isTier(parts[2]) ? parts[2] : 'easy';
-    const region = parts[3] && /^[a-z-]+$/.test(parts[3]) ? parts[3] : 'all';
+    const region = parts[3] && /^[a-z-]+$/.test(parts[3]) && parts[3] !== OPEN_OCEAN ? parts[3] : 'all';
     const start = parseStart(parts[4]);
     return start ? { name: 'pinpoint', scope: parts[1], tier, region, start } : { name: 'pinpoint', scope: parts[1], tier, region };
   }
