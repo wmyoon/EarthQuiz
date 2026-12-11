@@ -1,9 +1,8 @@
-// The beta test's part of Achievements: the tester's name (and changing it), the detail page, and a "leave
-// the beta test" link in the note below (WM, 9 Dec 2026: a link, not a button). Nobody gets here without
+// The beta test's part of Achievements: the tester's name, the detail page, and buttons to change the name or
+// leave (WM, 11 Dec 2026: buttons, as links are for explanations). Nobody gets here without
 // joining (Root's welcome stands over everything), so there is no Join here.
 import { FormEvent, useState } from 'react';
 import { api, errorMessage } from '../api/client';
-import { madeUpName } from '../api/names';
 import { Route } from '../app/router';
 import { policyLink } from '../beta/policy';
 import { activeBeta, betaStatus, LATER_KEY, useBeta } from '../beta/state';
@@ -11,6 +10,7 @@ import { GeoScope } from '../types';
 import { loadBeta, saveBeta } from '../store/progress';
 import { BetaSheet } from './BetaSheet';
 import { LeaveBeta } from './LeaveBeta';
+import { NameFields, useNamePick } from './NameChoice';
 import { NameGate } from './NameGate';
 import './beta.css';
 
@@ -18,9 +18,7 @@ type Props = { scope: GeoScope; onNavigate: (route: Route) => void };
 
 const ChangeName = ({ name }: { name: string }) => {
   const [open, setOpen] = useState(false);
-  const [suggested, setSuggested] = useState('');
-  const [own, setOwn] = useState('');
-  const [typing, setTyping] = useState(false);
+  const pick = useNamePick(name);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [done, setDone] = useState('');
@@ -29,10 +27,15 @@ const ChangeName = ({ name }: { name: string }) => {
     event.preventDefault();
     const beta = activeBeta();
     if (!beta) return;
+    const choice = pick.value();
+    if (choice.name === name) {
+      setOpen(false); // nothing to change
+      return;
+    }
     setBusy(true);
     setError('');
     try {
-      const me = await api.rename(beta.key, typing ? own.trim() : suggested, typing ? 'own' : 'madeup');
+      const me = await api.rename(beta.key, choice.name, choice.kind);
       saveBeta({ ...(loadBeta() ?? beta), name: me.name, nameKind: me.nameKind });
       setDone(`Your name is now ${me.name}.`);
       setOpen(false);
@@ -47,11 +50,9 @@ const ChangeName = ({ name }: { name: string }) => {
     <>
       <button
         type="button"
-        className="text-button"
+        className="mini-button"
         onClick={() => {
-          setSuggested(madeUpName());
-          setOwn('');
-          setTyping(false);
+          pick.reset(name);
           setError('');
           setDone('');
           setOpen(true);
@@ -66,52 +67,15 @@ const ChangeName = ({ name }: { name: string }) => {
       ) : null}
       <BetaSheet open={open} title="Change your name" onClose={() => setOpen(false)}>
         <form className="beta-form" onSubmit={(event) => void save(event)}>
-          <p>
-            Now: <strong>{name}</strong>. Names can change once a day.
-          </p>
-          {typing ? (
-            <label className="field">
-              <span>Your own name</span>
-              <input
-                type="text"
-                value={own}
-                onChange={(event) => setOwn(event.target.value)}
-                minLength={2}
-                maxLength={20}
-                autoComplete="nickname"
-                data-autofocus
-                required
-              />
-              <span className="meta">2 to 20 letters, digits, spaces and - ’ . only.</span>
-            </label>
-          ) : (
-            <p className="beta-name">
-              <strong>{suggested}</strong>
-            </p>
-          )}
-          <div className="beta-name-actions">
-            {typing ? (
-              <button type="button" className="text-button" onClick={() => setTyping(false)}>
-                Use a made-up name
-              </button>
-            ) : (
-              <>
-                <button type="button" className="text-button" onClick={() => setSuggested(madeUpName())}>
-                  Pick another
-                </button>
-                <button type="button" className="text-button" onClick={() => setTyping(true)}>
-                  Use my own name
-                </button>
-              </>
-            )}
-          </div>
+          <p>Names can change once a day.</p>
+          <NameFields pick={pick} />
           {error ? (
             <p className="form-error" role="alert">
               {error}
             </p>
           ) : null}
           <div className="actions-row">
-            <button type="submit" className="button primary" disabled={busy} data-autofocus={typing ? undefined : true}>
+            <button type="submit" className="button primary" disabled={busy} data-autofocus>
               {busy ? 'Saving…' : 'Save'}
             </button>
             <button type="button" className="button secondary" onClick={() => setOpen(false)}>
@@ -121,26 +85,6 @@ const ChangeName = ({ name }: { name: string }) => {
         </form>
       </BetaSheet>
     </>
-  );
-};
-
-/**
- * The Boards, in their own section at the top of Achievements (WM, 9 Dec 2026: moved out of the beta test's
- * section). For a joined tester only; anyone else sees nothing, as before.
- */
-export const BoardsSection = ({ scope, onNavigate }: Props) => {
-  const status = betaStatus(useBeta());
-  if (status !== 'joined') return null;
-  return (
-    <section className="results-card boards-card" aria-labelledby="results-boards">
-      <h2 id="results-boards">Leaderboards</h2>
-      <p>Today’s Daily, this week’s scores and leagues with friends.</p>
-      <div className="actions-row">
-        <button type="button" className="button primary" onClick={() => onNavigate({ name: 'boards', scope })}>
-          Leaderboards
-        </button>
-      </div>
-    </section>
   );
 };
 
@@ -169,11 +113,14 @@ export const BetaSection = ({ onNavigate }: Pick<Props, 'onNavigate'>) => {
         <>
           <NameGate />
           <p className="beta-you">
-            You’re in the beta test as <strong>{beta?.name}</strong>. <ChangeName name={beta?.name ?? ''} />
+            You’re in the beta test as <strong>{beta?.name}</strong>.
           </p>
-          <p className="meta results-note">
-            You can <LeaveBeta variant="link" /> at any time: leaving deletes everything at once, on the server and on this device. {detail}
-          </p>
+          <p className="meta results-note">Leaving deletes everything at once, on the server and on this device. {detail}</p>
+          {/* Buttons, not links (WM, 11 Dec 2026: links are for explanations). */}
+          <div className="mini-buttons">
+            <ChangeName name={beta?.name ?? ''} />
+            <LeaveBeta variant="small" />
+          </div>
         </>
       ) : (
         <>
@@ -194,9 +141,8 @@ export const BetaSection = ({ onNavigate }: Pick<Props, 'onNavigate'>) => {
               Read what’s changed
             </button>
           </div>
-          <p className="meta results-note">
-            Or <LeaveBeta variant="link" />: leaving deletes everything at once, on the server and on this device.
-          </p>
+          <p className="meta results-note">Or leave: that deletes everything at once, on the server and on this device.</p>
+          <LeaveBeta variant="small" />
         </>
       )}
     </section>

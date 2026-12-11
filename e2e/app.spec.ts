@@ -278,7 +278,9 @@ test.describe('daily', () => {
     await answerByKeyboard(page);
     await next(page);
     const label = await page.locator('.progress-pill').getAttribute('aria-label');
-    await page.getByRole('button', { name: /Leave for now/ }).click();
+    // The header's ← is the only way out: no Leave or Quit button under the question (WM, 11 Dec 2026).
+    await expect(page.getByRole('button', { name: /Leave for now|Quit round/ })).toHaveCount(0);
+    await page.getByRole('link', { name: 'EarthQuiz: back to Play' }).click();
     await page.getByRole('button', { name: /^Resume today’s challenge/ }).click();
     await expect(page.locator('.progress-pill')).toHaveAttribute('aria-label', label ?? '');
   });
@@ -672,7 +674,7 @@ test.describe('characters', () => {
     await expect(page.locator('.capitals-table thead th')).toHaveCount(2);
   });
 
-  test('China Home → Characters: Easy asks names, two misses reveal the place, finish five; Advanced asks 简称', async ({ page }, info) => {
+  test('China Home → Characters: Easy asks names, two misses reveal the place, finish ten; Advanced asks 简称', async ({ page }, info) => {
     await page.goto('/#/china');
     await page.getByRole('button', { name: /^Characters/ }).click();
     await expect(page).toHaveURL(/#\/characters$/);
@@ -682,7 +684,7 @@ test.describe('characters', () => {
     await expect(page.locator('.characters-name')).toBeVisible();
     await expectNoAxeViolations(page, 'characters map step');
     const map = page.locator('.world-map').first();
-    for (let q = 0; q < 5; q += 1) {
+    for (let q = 0; q < 10; q += 1) {
       const box = (await map.boundingBox())!;
       for (let t = 0; t < 2; t += 1) {
         await page.waitForTimeout(300); // past the double-click guard
@@ -691,10 +693,10 @@ test.describe('characters', () => {
       }
       await expect(page.locator('.characters-feedback')).toContainText('The answer was');
       if (q === 0) await page.screenshot({ path: `${CHAR_SHOTS}/${info.project.name}-characters-answer.png`, fullPage: true });
-      await page.getByRole('button', { name: q < 4 ? 'Next' : 'See results' }).click();
+      await page.getByRole('button', { name: q < 9 ? 'Next' : 'See results' }).click();
     }
     await expect(page.getByText('Characters complete')).toBeVisible();
-    await expect(page.locator('.characters-summary li')).toHaveCount(5);
+    await expect(page.locator('.characters-summary li')).toHaveCount(10);
     await expectSummaryFits(page, 'characters summary');
     await expectNoAxeViolations(page, 'characters summary');
     await page.screenshot({ path: `${CHAR_SHOTS}/${info.project.name}-characters-summary.png`, fullPage: true });
@@ -738,7 +740,7 @@ test.describe('results', () => {
     await expect(stats.locator('dt')).toHaveText(['Total XP', 'Last 7 days', 'Last 30 days']);
     await expect(stats.locator('dd').nth(2)).toHaveText('+250');
     await expect(page.locator('main')).not.toContainText('The Daily earns the most XP');
-    await expect(page.locator('main')).toContainText('A 7-day streak earns a Freeze that covers a missing day (excludes Leaderboard stats)');
+    await expect(page.locator('main')).toContainText('A 7-day streak earns a Freeze that covers a missing day (excludes league streaks)');
     await expect(page.locator('main')).not.toContainText('Best round');
     await expect(page.locator('.history-list').first()).toContainText('18,000 / 25,000');
     await expect(page.locator('.skill-list')).toContainText('80%');
@@ -1353,7 +1355,9 @@ test.describe('phase 3b: site bar', () => {
     test(`the four tab icons are one size and every label sits on one line, centred under its icon, at ${width}×${height}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await page.goto('/#/results/world');
-      const tabs = await page.getByRole('navigation', { name: 'Main' }).locator('a').evaluateAll((links) =>
+      const links = page.getByRole('navigation', { name: 'Main' }).locator('a');
+      await expect(links).toHaveCount(4); // measuring doesn't wait for the app to show
+      const tabs = await links.evaluateAll((links) =>
         links.map((a) => {
           const svg = a.querySelector('svg')!;
           const icon = svg.getBoundingClientRect();
@@ -1643,7 +1647,7 @@ test.describe('phase 3e: other modes in the round frame', () => {
         range.selectNodeContents(n);
         return range.getBoundingClientRect();
       });
-      const links = [...document.querySelectorAll('.globe-controls .text-button')].map((l) => l.getBoundingClientRect());
+      const links = [...document.querySelectorAll('.globe-controls .mini-button')].map((l) => l.getBoundingClientRect());
       return {
         textInside: widths.every((w) => w.left >= box.left - 0.5 && w.right <= box.right + 0.5),
         noOverlap: links.every((l) => l.left >= box.right - 0.5),
@@ -1840,9 +1844,12 @@ test.describe('gate 3 fixes', () => {
     expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(1);
   });
 
-  test('R5-1, R5-2: the Name It map is as wide as the names (2.2:1 at most); a pick changes no button size', async ({ page }) => {
+  test('R5-1, R5-2: the Name It map is as wide as the names (2.2:1 at most); a pick changes no button size', async ({ page }, info) => {
     await page.goto('/#/choice/china/all/play');
     await expect(page.locator('.choice-option')).toHaveCount(4);
+    // China's map can't be zoomed, so the chosen province's edge is fine (WM, 11 Dec 2026).
+    expect(await page.locator('.spot-target').evaluate((el) => getComputedStyle(el).strokeWidth)).toBe('0.6px');
+    if (info.project.name === 'phone') await page.locator('.spot-map').screenshot({ path: `${SPOT_SHOTS}/phone-spot-china-edge.png` });
     const width = async (selector: string): Promise<number> => (await page.locator(selector).boundingBox())!.width;
     const map = await width('.spot-map');
     const names = await width('.choice-options');

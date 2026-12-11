@@ -5,18 +5,17 @@ import { FormEvent, useState } from "react";
 import { errorMessage } from "../api/client";
 import { chooseName } from "../beta/membership";
 import { activeBeta, useBeta } from "../beta/state";
+import { boardWords } from "../beta/text";
 import { BetaSheet } from "./BetaSheet";
 import { NameFields, useNamePick } from "./NameChoice";
 import "./beta.css";
 
 export const NAME_STEP_TITLE = "Choose your player name";
-export const NAME_STEP_TEXT =
-  "It’s shown on the boards and in leagues. You can change it later in Awards.";
 
 export const NameGate = () => {
   const beta = useBeta();
   const needed = Boolean(activeBeta(beta) && beta?.nameUnchosen);
-  const pick = useNamePick(beta?.name, beta?.nameKind);
+  const pick = useNamePick(beta?.name);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -42,7 +41,7 @@ export const NameGate = () => {
       required
     >
       <form className="beta-form" onSubmit={(event) => void save(event)}>
-        <p>{NAME_STEP_TEXT}</p>
+        <p>{boardWords().name}</p>
         <NameFields pick={pick} />
         {error ? (
           <p className="form-error" role="alert">
@@ -54,7 +53,7 @@ export const NameGate = () => {
             type="submit"
             className="button primary"
             disabled={busy}
-            data-autofocus={pick.typing ? undefined : true}
+            data-autofocus
           >
             {busy ? "Saving…" : "Use this name"}
           </button>

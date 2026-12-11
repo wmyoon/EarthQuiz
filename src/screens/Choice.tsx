@@ -224,6 +224,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
                 or none in time, scores 0. The four come from the same part of the map, and the answer is drawn from among them, so the
                 odd one out is no more likely than the rest. Keys: 1 to 4.
               </p>
+              {scope === 'china' ? <p>Hong Kong and Macau are left out: they’re too small to see on this map.</p> : null}
               <p>
                 Picking from four helps you learn, so XP counts only right answers beyond what guessing would get, over all your
                 rounds, and it earns no Passport stamps (those need a name or a pin).

@@ -1,5 +1,6 @@
 // Typed calls to EarthQuiz's own beta API (same origin, /api/*; the contract is in ./contract.ts).
-// Every call but count is made only for a tester who has joined the beta; the screens check that first.
+// Every call but count and leagueInvitation is made only for a tester who has joined the beta; the screens
+// check that first.
 // Failures become an ApiError: the server's own code and plain-English message, or `offline` when the
 // request never got an answer.
 import type {
@@ -12,6 +13,7 @@ import type {
   JoinRequest,
   JoinResponse,
   League,
+  LeagueInvitation,
   LeagueSummary,
   LeaveResponse,
   Me,
@@ -130,5 +132,7 @@ export const api = {
   leaveLeague: (key: string, code: string) => request<{ left: true }>(`/api/league/${encodeURIComponent(code)}/me`, { method: 'DELETE', key }),
   myLeagues: (key: string) => request<{ leagues: LeagueSummary[] }>('/api/leagues/me', { key }),
   league: (key: string, code: string) => request<League>(`/api/league/${encodeURIComponent(code)}`, { key }),
+  /** What an invite link is to. No key (nothing about whoever opened it) before they've joined. */
+  leagueInvitation: (key: string | null, code: string) => request<LeagueInvitation>(`/api/league/${encodeURIComponent(code)}/invite`, { key }),
   reportName: (key: string, playerId: string) => request<{ reported: true }>('/api/report-name', { method: 'POST', key, body: { playerId } }),
 };

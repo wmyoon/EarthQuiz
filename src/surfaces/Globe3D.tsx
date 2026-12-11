@@ -519,10 +519,10 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
             )}
           </button>
         ) : null}
-        <button type="button" className="text-button" onClick={() => setCrosshair((value) => !value)} aria-pressed={crosshair}>
+        <button type="button" className="mini-button" onClick={() => setCrosshair((value) => !value)} aria-pressed={crosshair}>
           {crosshair ? 'Tap to place instead' : 'Use the crosshair'}
         </button>
-        <button type="button" className="text-button" onClick={() => onFallback('user')}>
+        <button type="button" className="mini-button" onClick={() => onFallback('user')}>
           Use the flat map
         </button>
       </div>

@@ -7,7 +7,7 @@ import { html, Raw, type Content } from './html';
 
 const GAMES: Record<string, string> = { classic: 'Classic', daily: 'Daily', pinpoint: 'Pinpoint', review: 'Review', silhouette: 'Silhouette', bigger: 'Size Off', characters: 'Characters', choice: 'Name It' };
 const HELP: Record<string, string> = {
-  policy: 'Data policy', classic: 'How scoring works (Classic)', pinpoint: 'How scoring works (Pinpoint)', silhouette: 'How it works (Silhouette)', bigger: 'How it works (Size Off)',
+  policy: 'Data policy', classic: 'How scoring works (Classic)', daily: 'How to play (Daily)', pinpoint: 'How scoring works (Pinpoint)', silhouette: 'How it works (Silhouette)', bigger: 'How it works (Size Off)',
   nameit: 'How it works (Name It)', 'nameit-xp': 'Why? (Name It XP)', characters: 'How it works (Characters)', review: 'How Review works', passport: 'How it works (Passport)',
   progress: 'Progress and data', learn: 'About the data (Learn)', globe: 'How to use the globe',
 };

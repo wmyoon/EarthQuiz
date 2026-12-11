@@ -7,7 +7,8 @@ import {
 } from '../../src/beta/records.ts';
 import { betaStatus, changesSince, wipeAppStorage } from '../../src/beta/state.ts';
 import { alreadyPosted, postableDay, rawAnswer } from '../../src/beta/daily.ts';
-import { normaliseCode, OFFLINE_START_NOTE, postSummary, UNTIMED_NOTE, weekStart } from '../../src/beta/text.ts';
+import { leagueTable, ordinal, placeOf, placeText, rowsAround } from '../../src/beta/league.ts';
+import { normaliseCode, OFFLINE_START_NOTE, boardWords, LEAGUE_HELP, leagueInvite, leaguePostSummary, postSummary, UNTIMED_NOTE, weekLeft, weekStart } from '../../src/beta/text.ts';
 import { exportProgress, loadBeta, loadStore, parseProgressFile, saveBeta, sanitizeBeta, STORE_KEY } from '../../src/store/progress.ts';
 import { mergeForward, SavedRound } from '../../src/store/round.ts';
 import { parseHash, routeHash } from '../../src/app/router.ts';
@@ -266,6 +267,15 @@ export const betaTests = [
       same(postSummary({ score: 1, max: 1, perQuestion: [], untimed: true, rank: null, of: 1, beatPercent: null }, 'world'), UNTIMED_NOTE, 'untimed');
       same(postSummary({ score: 1, max: 1, perQuestion: [], untimed: true, rank: null, of: 1, beatPercent: null }, 'world', true), OFFLINE_START_NOTE, 'untimed, started offline');
       same(postSummary({ score: 1, max: 1, perQuestion: [], untimed: false, rank: 3, of: 9, beatPercent: 75 }, 'world', true), 'You beat 75% of players today (World #3)', 'timed despite no local start id');
+      const club = { code: 'K7QX2M', name: 'Map Club', members: 2 };
+      const score = { score: 1, max: 1, perQuestion: [], untimed: false, rank: 1, of: 1, beatPercent: null };
+      same(leaguePostSummary(score, [club]), 'Posted to Map Club.', 'one league, by name');
+      same(leaguePostSummary(score, [club, { ...club, name: 'Office' }]), 'Posted to your leagues.', 'several');
+      same(leaguePostSummary({ ...score, untimed: true }, [club]), 'Posted to Map Club, but untimed (it took too long), so it doesn’t count towards weekly points.', 'untimed');
+      same(leaguePostSummary({ ...score, untimed: true }, [club], true), 'Posted to Map Club, but untimed (no connection when you started), so it doesn’t count towards weekly points.', 'untimed, started offline');
+      check(!/\bboards?\b|leaderboard/i.test([...Object.values(boardWords(false)), JSON.stringify(LEAGUE_HELP)].join(' ')), 'public boards hidden: never mentioned');
+      same(leagueInvite(club, 'https://earthquiz.org/#/join/K7QX2M'), 'Join my EarthQuiz league “Map Club” (code K7QX2M):\nhttps://earthquiz.org/#/join/K7QX2M', 'an invitation');
+      same([boardWords(true).title, boardWords(false).title], ['Leaderboards', 'Leagues'], 'the page’s name');
       same(weekStart('2026-12-08'), '2026-12-07', 'Tuesday → Monday');
       same(weekStart('2026-12-13'), '2026-12-07', 'Sunday → the Monday before');
       same(weekStart('2026-12-07'), '2026-12-07', 'Monday');
@@ -274,6 +284,39 @@ export const betaTests = [
       check(postableDay('2026-12-08', now) && postableDay('2026-12-07', now), 'today, and yesterday in the first hour');
       check(!postableDay('2026-12-07', Date.parse('2026-12-08T01:30:00Z')), 'not yesterday after 01:00');
       check(!postableDay('2026-12-01', now), 'not an older Daily');
+    },
+  },
+  {
+    name: 'Beta: a league’s table — everyone in it, best week first, ties sharing a place, an untimed score marked',
+    run: () => {
+      const row = (playerId: string, score: number, untimed = false) => ({ rank: 1, playerId, name: playerId, score, ...(untimed ? { untimed } : {}) });
+      const none = { rows: [], me: null, count: 0 };
+      const league = {
+        players: ['ann', 'bo', 'cy', 'di', 'ed'].map((playerId) => ({ playerId, name: playerId })),
+        daily: { world: { ...none, rows: [row('ann', 9000), row('ed', 23000, true)] }, china: none },
+        week: { points: { ...none, rows: [row('bo', 30000), row('cy', 30000), row('ann', 9000)] }, streak: { ...none, rows: [row('bo', 3)] } },
+      };
+      same(leagueTable(league, 'world').map((r) => [r.rank, r.name, r.today, r.untimed, r.week, r.streak]), [
+        [1, 'bo', null, false, 30000, 3],
+        [1, 'cy', null, false, 30000, 0],
+        [3, 'ann', 9000, false, 9000, 0],
+        [null, 'ed', 23000, true, 0, 0],
+        [null, 'di', null, false, 0, 0],
+      ], 'the table');
+      const today = leagueTable({ ...league, daily: { world: { ...none, rows: [row('ann', 0), row('ed', 23000, true), row('bo', 9000)] }, china: none } }, 'world', 'today');
+      same(today.map((r) => [r.rank, r.name]), [[1, 'bo'], [2, 'ann'], [null, 'cy'], [null, 'di'], [null, 'ed']], 'by today’s scores: a 0 has a place, an untimed score none');
+      same(placeText(today, 'ann', 'today'), 'You’re 2nd of 2 so far today', 'the place');
+      same(placeText(today, 'ed', 'today'), null, 'untimed: no place');
+      same(placeText(leagueTable(league, 'world'), 'cy', 'this week'), 'You’re joint 1st of 3 so far this week', 'a tie');
+      same([placeOf(leagueTable(league, 'world'), 'cy'), placeOf(today, 'ed')], ['You’re joint 1st', null], 'the place alone');
+      const many = today.concat(today.map((r) => ({ ...r, playerId: `${r.playerId}2` })));
+      same(['bo', 'di', 'ed2'].map((me) => rowsAround(many, me, 5).map((r) => r.playerId)), [['bo', 'ann', 'cy', 'di', 'ed'], ['ann', 'cy', 'di', 'ed', 'bo2'], ['bo2', 'ann2', 'cy2', 'di2', 'ed2']], 'five rows, yours among them');
+      same(placeText(today.slice(0, 1), 'bo', 'today'), 'You’re the first to post today', 'alone');
+      same(['2026-12-07', '2026-12-11', '2026-12-13'].map(weekLeft), ['7 days left this week', '3 days left this week', 'last day this week'], 'the week: Monday, Friday, Sunday');
+      same([1, 2, 3, 4, 11, 12, 13, 21, 102, 111].map(ordinal), ['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '102nd', '111th'], 'ordinals');
+      same(leagueTable(league, 'china').every((r) => r.today === null), true, 'today, by World or 中国');
+      same(parseHash('#/league/world/K7QX2M/welcome'), { name: 'league', scope: 'world', code: 'K7QX2M', welcome: true }, 'just joined');
+      same(routeHash({ name: 'league', scope: 'world', code: 'K7QX2M', welcome: true }), '#/league/world/K7QX2M/welcome', 'its address');
     },
   },
   {
@@ -318,9 +361,11 @@ export const betaTests = [
       same(parseHash('#/boards'), { name: 'boards', scope: 'world' }, 'boards default');
       same(parseHash('#/league/world/K7QX2M'), { name: 'league', scope: 'world', code: 'K7QX2M' }, 'league');
       same(parseHash('#/league/world/bad'), { name: 'home', scope: 'world' }, 'bad code: Home');
+      same(parseHash('#/join/k7qx2m.'), { name: 'join', scope: 'world', code: 'K7QX2M' }, 'an invitation, tidied');
+      same(parseHash('#/join/bad'), { name: 'boards', scope: 'world' }, 'not a code: Leagues');
       same(parseHash('#/learn'), { name: 'learn', scope: 'world' }, 'a bare #/learn');
       same(parseHash('#/results/china/beta'), { name: 'results', scope: 'china', focus: 'beta' }, 'Awards at the beta test');
-      for (const hash of ['#/beta', '#/boards/china', '#/league/china/K7QX2M', '#/results/world/beta']) same(routeHash(parseHash(hash)), hash, `round trip ${hash}`);
+      for (const hash of ['#/beta', '#/boards/china', '#/league/china/K7QX2M', '#/join/K7QX2M', '#/join/china/K7QX2M', '#/results/world/beta']) same(routeHash(parseHash(hash)), hash, `round trip ${hash}`);
     },
   },
 ];

@@ -5,7 +5,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { BETA_TERMS_VERSION, HELP_PAGES, RETENTION_DAYS, VISIT_COUNT_MAX, type DailyAnswer, type Scope } from '../../src/api/contract.ts';
+import { BETA_TERMS_VERSION, HELP_PAGES, isPublicDay, PUBLIC_BOARDS_FROM, RETENTION_DAYS, VISIT_COUNT_MAX, type DailyAnswer, type Scope } from '../../src/api/contract.ts';
 import { isMadeUpName, madeUpName } from '../../src/api/names.ts';
 import type { AnswerKeys } from '../../server/answerKeys.ts';
 import { scoreDaily } from '../../server/answerKeys.ts';
@@ -32,8 +32,8 @@ const keys = (): AnswerKeys => (keysCache ??= buildAnswerKeys({ world: bytes('wo
 type Reply = { status: number; body: Record<string, unknown>; headers: Headers };
 type CallOptions = { key?: string | null; body?: unknown; raw?: string; ip?: string; headers?: Record<string, string> };
 
-/** One API, one in-memory database, and a clock the test moves. */
-const harness = (withDb = true) => {
+/** One API, one in-memory database, and a clock the test moves. The public boards are open unless a test says not. */
+const harness = (withDb = true, publicBoardsFrom: string | null | undefined = '2026-11-30') => {
   const db = NodeD1.migrated();
   let now = NOON;
   const env: Env = withDb ? { DB: db, IP_HASH_SECRET: 'test-secret' } : {};
@@ -47,7 +47,7 @@ const harness = (withDb = true) => {
       headers,
       body: options.raw ?? (options.body !== undefined ? JSON.stringify(options.body) : undefined),
     });
-    const response = await handleApi(request, env, { keys: keys(), now: () => now });
+    const response = await handleApi(request, env, { keys: keys(), now: () => now, publicBoardsFrom });
     const text = await response.text();
     return { status: response.status, body: text ? JSON.parse(text) : {}, headers: response.headers };
   };
@@ -540,6 +540,50 @@ export const apiTests = [
     },
   },
   {
+    name: 'Beta API: the public boards hidden: closed to everyone, with and without a key, while leagues and posting work',
+    run: async () => {
+      const h = harness(true, null);
+      const p = await h.join();
+      const code = (await h.call('POST', 'league', { key: p.key, body: { name: 'Map Club' } })).body.code as string;
+      const posted = await play(h, p.key, 'world', rightAnswers('world'));
+      equal([posted.status, posted.body.untimed], [200, false], 'posting');
+      for (const key of [undefined, p.key]) {
+        for (const route of [`board/daily/world/${DAY}`, `board/daily/china/${DAY}`, 'board/week/points', 'board/week/streak', 'board/week/points?week=2026-12-07']) {
+          const reply = await h.call('GET', route, { key });
+          equal([reply.status, reply.body.error], [404, 'not_found'], `${route} ${key ? 'with' : 'without'} a key`);
+          check(!JSON.stringify(reply.body).includes(p.id), `${route}: nobody named`);
+        }
+      }
+      const league = (await h.call('GET', `league/${code}`, { key: p.key })).body as { daily: { world: { count: number } }; week: { points: { count: number }; streak: { count: number } } };
+      equal([league.daily.world.count, league.week.points.count, league.week.streak.count], [1, 1, 1], 'the league’s own boards');
+    },
+  },
+  {
+    name: 'Beta API: the public boards reopened: only Dailies and weeks from that Monday on, never scores posted to leagues before it',
+    run: async () => {
+      const h = harness(true, '2026-12-14');
+      const p = await h.join();
+      h.now = Date.parse('2026-12-13T12:00:00Z'); // the Sunday before
+      await play(h, p.key, 'world', rightAnswers('world', '2026-12-13'), 60, '2026-12-13');
+      equal((await h.call('GET', 'board/daily/world/2026-12-13')).status, 404, 'a league-only Daily, that day');
+      equal((await h.call('GET', 'board/week/points')).status, 404, 'a league-only week');
+      h.now = Date.parse('2026-12-14T12:00:00Z');
+      const score = (await play(h, p.key, 'world', rightAnswers('world', '2026-12-14'), 60, '2026-12-14')).body.score;
+      equal((await h.call('GET', 'board/daily/world/2026-12-14')).body.count, 1, 'the first public Daily');
+      equal((await h.call('GET', 'board/daily/world/2026-12-13')).status, 404, 'the Daily before it, still');
+      const points = await h.call('GET', 'board/week/points');
+      equal((points.body.rows as Array<{ score: number }>).map((r) => r.score), [score], 'the week’s points: from Monday only');
+      equal((await h.call('GET', 'board/week/points?week=2026-12-07')).status, 404, 'the week before, still');
+    },
+  },
+  {
+    name: 'Beta API: the public boards open on a Monday or not at all (the weekly boards would be part league-only)',
+    run: () => {
+      check(PUBLIC_BOARDS_FROM === null || (/^\d{4}-\d{2}-\d{2}$/.test(PUBLIC_BOARDS_FROM) && new Date(`${PUBLIC_BOARDS_FROM}T00:00:00Z`).getUTCDay() === 1), `PUBLIC_BOARDS_FROM ${PUBLIC_BOARDS_FROM}`);
+      equal([isPublicDay('2026-12-14', null), isPublicDay('2026-12-13', '2026-12-14'), isPublicDay('2026-12-14', '2026-12-14')], [false, false, true], 'which days are public');
+    },
+  },
+  {
     name: 'Beta API: leagues: create, join by code, boards with untimed flagged, full at 50, at most 10, leave',
     run: async () => {
       const h = harness();
@@ -550,8 +594,16 @@ export const apiTests = [
       check(/^[0-9A-HJKMNP-TV-Z]{6}$/.test(code), `Crockford code ${code}`);
       equal([created.body.name, created.body.members], ['Map Club', 1], 'league');
       const friend = await h.join();
+      // An invitation link shows the league's name before joining, to anyone with its code.
+      const invitation = (who: string | undefined, c = code) => h.call('GET', `league/${c}/invite`, { key: who });
+      equal((await invitation(friend.key)).body, { code, name: 'Map Club', members: 1, joined: false }, 'invited');
+      equal((await invitation(owner.key)).body.joined, true, 'already in it');
+      equal((await invitation(friend.key, 'ZZZZZZ')).body.error, 'not_found', 'no such invitation');
+      equal((await invitation(undefined)).body, { code, name: 'Map Club', members: 1, joined: false }, 'someone new to EarthQuiz');
+      equal(h.count('SELECT COUNT(*) AS n FROM league_members'), 1, 'looking joins nothing');
       const typed = `${code.slice(0, 3).toLowerCase()}-${code.slice(3)}`.replace(/0/g, 'o').replace(/1/g, 'l');
       equal(normaliseCode(typed), code, 'codes as typed');
+      h.now += 1000; // after the owner: they're listed in the order they joined
       const joined = await h.call('POST', 'league/join', { key: friend.key, body: { code: typed } });
       equal(joined.body.members, 2, 'joined');
       equal((await h.call('POST', 'league/join', { key: friend.key, body: { code } })).body.members, 2, 'joining twice changes nothing');
@@ -563,6 +615,8 @@ export const apiTests = [
       const world = (league.body.daily as Record<string, { rows: Array<{ playerId: string; untimed?: boolean }>; count: number }>).world;
       equal(world.rows.map((r) => [r.playerId, Boolean(r.untimed)]), [[owner.id, false], [friend.id, true]], 'members only, untimed flagged');
       equal(world.count, 2, 'count');
+      const everyone = (league.body.players as Array<{ playerId: string; name: string }>).map((p) => p.playerId);
+      equal(everyone, [owner.id, friend.id], 'everyone in it, in the order they joined');
       equal(Object.keys(league.body.week as object), ['points', 'streak'], 'week boards');
       equal((await h.call('GET', `league/${code}`, { key: outsider.key })).body.error, 'not_found', 'members only');
       equal((await h.call('GET', 'league/ZZZZZZ', { key: owner.key })).body.error, 'not_found', 'unknown code');

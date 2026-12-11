@@ -31,7 +31,7 @@ export const sampleDb = (now: number): NodeD1 => {
       last = day;
       for (let n = 0; n < 1 + Math.floor(random() * 4); n += 1) {
         const at = `${day}T${String(n + 1).padStart(2, '0')}:${String(Math.floor(random() * 60)).padStart(2, '0')}:00.000Z`;
-        const mode = pick(['classic', 'pinpoint', 'silhouette', 'bigger', 'choice']);
+        const mode = pick(['classic', 'daily', 'pinpoint', 'silhouette', 'bigger', 'choice']);
         const data = { mode, scope: random() < 0.8 ? 'world' : 'china', score: mode === 'bigger' ? Math.floor(random() * 15) : 1000 + Math.floor(random() * 4000), max: mode === 'bigger' ? 0 : 5000, questions: 5, seconds: 40 + Math.floor(random() * 90), device: devices[i % 3] };
         if (random() < 0.12) run('INSERT INTO unfinished_rounds VALUES (?,?,?,?,?,?,?,?,?,?)', id, `u-${i}-${day}-${n}`, mode, data.scope, mode === 'bigger' ? 0 : 5, Math.floor(random() * 4), at, at, data.device, 'abc1234');
         else run('INSERT INTO events (player_id, at, received_at, kind, app_version, data, round_id) VALUES (?,?,?,?,?,?,?)', id, at, at, 'round', 'abc1234', JSON.stringify(data), `r-${i}-${day}-${n}`);

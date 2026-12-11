@@ -10,13 +10,13 @@ import { BetaSheet } from './BetaSheet';
 export const LEAVE_FAILED = 'Couldn’t reach EarthQuiz. Nothing has been deleted; try again when you’re online.';
 
 type Props = {
-  /** 'button' (the join prompt) or a link in a sentence (Achievements, WM, 9 Dec 2026). */
-  variant?: 'button' | 'link';
+  /** 'button' (the join prompt) or a small one (Achievements). */
+  variant?: 'button' | 'small';
   className?: string;
 };
 
 export const LeaveBeta = ({ variant = 'button', className = 'button secondary' }: Props) => {
-  const link = variant === 'link';
+  const small = variant === 'small';
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -43,15 +43,15 @@ export const LeaveBeta = ({ variant = 'button', className = 'button secondary' }
     <>
       <button
         type="button"
-        className={link ? 'text-button inline-link' : className}
+        className={small ? 'mini-button' : className}
         onClick={() => {
           setError('');
           setOpen(true);
         }}
       >
-        {link ? 'leave the beta test' : 'Leave the beta'}
+        {small ? 'Leave the beta test' : 'Leave the beta'}
       </button>
-      <BetaSheet open={open} title={link ? 'Leave the beta test?' : 'Leave the beta?'} onClose={() => !busy && setOpen(false)} noClose role="alertdialog">
+      <BetaSheet open={open} title={small ? 'Leave the beta test?' : 'Leave the beta?'} onClose={() => !busy && setOpen(false)} noClose role="alertdialog">
         <p>
           This deletes everything: your scores, name, leagues and records of play on the server, and all your progress on this device. You’ll start
           again from the beginning. This can’t be undone.

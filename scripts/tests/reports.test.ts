@@ -35,6 +35,9 @@ const small = (): { db: NodeD1; reader: Reader } => {
   event('b', '2027-01-13T08:00:00.000Z', 'round', round); // the last of the week before
   event('b', '2027-01-21T08:00:00.000Z', 'round', round, '2027-01-20T09:00:00.000Z'); // a device whose clock is a day ahead: today
   event('m', '2027-01-20T08:00:00.000Z', 'round', round);
+  event('a', '2027-01-20T08:10:00.000Z', 'round', { ...round, mode: 'daily' });
+  event('b', '2027-01-13T08:10:00.000Z', 'round', { ...round, mode: 'daily', scope: 'china' });
+  event('m', '2027-01-20T08:10:00.000Z', 'round', { ...round, mode: 'daily' });
   event('a', '2027-01-20T08:30:00.000Z', 'error', { message: 'Oops', screen: '#/learn', device: 'phone' });
   const unfinished = (id: string, round: string, at: string): void => void db.sqlite.prepare("INSERT INTO unfinished_rounds VALUES (?,?,'classic','world',5,2,?,?,'phone','v1')").run(id.repeat(16), round, at, at);
   unfinished('a', 'r1', '2027-01-19T11:00:00.000Z'); // 25 hours ago: abandoned
@@ -135,7 +138,7 @@ export const reportsTests = [
       equal(report.accounts, 2, 'accounts');
       equal(
         Object.fromEntries(report.measures.map((m) => [m.label, [m.now, m.before]])),
-        { 'Active accounts': [2, 1], 'Rounds finished': [3, 1], 'Rounds abandoned': [1, 0], 'Dailies posted': [1, 0], Joined: [2, 1], Left: [1, 0], Errors: [1, 0] },
+        { 'Active accounts': [2, 1], 'Rounds finished': [4, 2], 'Rounds abandoned': [1, 0], 'Dailies finished, World': [1, 0], 'Dailies finished, 中国': [0, 1], 'Dailies posted': [1, 0], Joined: [2, 1], Left: [1, 0], Errors: [1, 0] },
         'this week and the one before',
       );
       equal(report.signUps, { from: '2027-01-20', shown: 6, joined: 2, notNow: 3, leftUnanswered: 1 }, 'sign-ups, from the day after counting began');
@@ -169,9 +172,9 @@ export const reportsTests = [
     run: async () => {
       const { reader } = small();
       const rows = await accounts(reader, 28);
-      equal(rows.map((a) => [a.name, a.own, a.rounds, a.dailies, a.streak, a.device]), [['Ann', false, 2, 0, 0, 'phone'], ['Bob', false, 2, 1, 3, 'phone'], ['Mine', true, 1, 0, 0, 'phone']], 'accounts');
+      equal(rows.map((a) => [a.name, a.own, a.rounds, a.dailies, a.streak, a.device]), [['Ann', false, 3, 0, 0, 'phone'], ['Bob', false, 3, 1, 3, 'phone'], ['Mine', true, 2, 0, 0, 'phone']], 'accounts');
       const ann = (await account(reader, 'a'.repeat(16)))!;
-      equal(ann.entries.map((e) => e.type), ['error', 'round', 'unfinished', 'unfinished', 'round', 'account'], 'newest first');
+      equal(ann.entries.map((e) => e.type), ['error', 'round', 'round', 'unfinished', 'unfinished', 'round', 'account'], 'newest first');
       equal(ann.entries.flatMap((e) => (e.type === 'unfinished' ? [e.abandoned] : [])), [false, true], 'in progress, abandoned');
       equal([ann.previous?.name ?? null, ann.next?.name], [null, 'Bob'], 'neighbours');
       equal(await account(reader, 'f'.repeat(16)), null, 'someone who left');

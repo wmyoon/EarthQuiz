@@ -1,4 +1,4 @@
-// Characters (China only): five places to find on the map (two tries), each given by its Chinese name
+// Characters (China only): ten places to find on the map (two tries), each given by its Chinese name
 // (Easy) or by a one-character short name (简称) alone (Advanced). Rules: engine/characters.ts.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Route, routeHash } from '../app/router';
@@ -60,8 +60,9 @@ const mapDone = (item: Item): boolean => item.found || item.misses.length >= MAP
 const itemDone = mapDone;
 const itemScore = (item: Item): number => characterScore(item.misses.length + 1, item.found);
 
-// A best for each level. The old 'characters:china' was out of ten questions, so it isn't carried over.
-const BEST_KEY = (level: CharacterLevel): string => `characters:china:${level}`;
+// A best for each level, out of ten questions (WM, 11 Dec 2026). Bests from the five-question rounds of 11 Dec
+// ('characters:china:easy', ':advanced') aren't carried over: they were out of half as much.
+const BEST_KEY = (level: CharacterLevel): string => `characters:china:${level}:10`;
 const LEVELS: CharacterLevel[] = ['easy', 'advanced'];
 const LEVEL_LABEL: Record<CharacterLevel, string> = { easy: 'Easy', advanced: 'Advanced' };
 

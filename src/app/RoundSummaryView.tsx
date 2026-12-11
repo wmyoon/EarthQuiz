@@ -30,8 +30,8 @@ type Props = {
   /** Places this round stamped in the Passport. */
   newStamps: string[];
   roundQuestions: RoundQuestion[];
-  /** A played Daily: its share text, what Copy or Share just did, and those two actions. */
-  daily: { shareText: string; status: string; onCopy: () => void; onShare: () => void; post?: ReactNode } | null;
+  /** A played Daily: its share text, what Copy or Share just did, and those two actions (`shareFirst`: the ones to press). */
+  daily: { shareText: string; status: string; onCopy: () => void; onShare: () => void; shareFirst: boolean; post?: ReactNode } | null;
   headingRef: RefObject<HTMLHeadingElement | null>;
   /** New Round, Play again or Review more. */
   onStart: () => void;
@@ -61,6 +61,7 @@ export const RoundSummaryView = ({
   const isDaily = mode === 'daily';
   const isPinpoint = mode === 'pinpoint';
   const isReview = mode === 'review';
+  const canShare = typeof navigator !== 'undefined' && 'share' in navigator;
   return (
     <>
       <p className="eyebrow">
@@ -108,7 +109,7 @@ export const RoundSummaryView = ({
             .map((name) => shortEnglishName(name))
             .join(', ')}
           .{' '}
-          <a href={`#/passport/${scope}`}>See your Passport</a>
+          <a className="mini-button" href={`#/passport/${scope}`}>See your Passport</a>
         </p>
       ) : null}
       <p className="score-legend" aria-hidden="true">
@@ -157,23 +158,24 @@ export const RoundSummaryView = ({
           <p className="share-status meta" role="status">
             {daily.status || `Next Daily in ${hoursMinutes(msUntilNextDaily())} (00:00 UTC).`}
           </p>
-          {/* Beta testers only: Post my score (renders nothing for anyone else). */}
+          {/* Beta testers only: Post my score, to their leagues (renders nothing for anyone else). */}
           {daily.post}
         </section>
       ) : null}
 
       <div className="actions-row">
         {daily && !summary.isRetry ? (
-          // Copy and Share sit below the share card, not highlighted: Post your score is the one to press (WM, 9 Dec 2026).
+          // Copy and Share sit below the share card. With the public boards hidden, Share is the one to press
+          // (WM, 11 Dec 2026), or Copy where the browser can't share; otherwise it's Post your score (9 Dec).
           <>
-            <button type="button" className="button secondary" onClick={daily.onCopy}>
-              Copy result
-            </button>
-            {typeof navigator !== 'undefined' && 'share' in navigator ? (
-              <button type="button" className="button secondary share-button" onClick={daily.onShare}>
+            {canShare ? (
+              <button type="button" className={`button ${daily.shareFirst ? 'primary' : 'secondary'} share-button`} onClick={daily.onShare}>
                 Share…
               </button>
             ) : null}
+            <button type="button" className={`button ${daily.shareFirst && !canShare ? 'primary' : 'secondary'}`} onClick={daily.onCopy}>
+              Copy result
+            </button>
             <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'classic', scope, start: 'new' })}>
               Play a Classic round
             </button>
