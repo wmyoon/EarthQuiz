@@ -112,34 +112,67 @@ const WeekBoard = ({ keyValue }: { keyValue: string }) => {
 /** A league's code, with Copy and (where the browser can) Share, which also says where to enter it. */
 const Invite = ({ league }: { league: LeagueSummary }) => {
   const [status, setStatus] = useState('');
-  const url = `${window.location.origin}${window.location.pathname}#/boards/world`;
+  const [open, setOpen] = useState(false);
+  const message = leagueInvite(league, `${window.location.origin}${window.location.pathname}#/boards/world`);
+  const copy = (text: string, done: string, failed: string): void => {
+    navigator.clipboard
+      .writeText(text)
+      .then(() => setStatus(done))
+      .catch(() => setStatus(failed));
+  };
+  // The device's own share panel, with the message filled in; where there isn't one (Firefox on a computer,
+  // some apps' browsers), a sheet with the message to copy or email (WM, 11 Dec 2026: always a Share button).
+  const share = async (): Promise<void> => {
+    setStatus('');
+    if (!('share' in navigator)) {
+      setOpen(true);
+      return;
+    }
+    try {
+      await navigator.share({ text: message });
+    } catch (e) {
+      if (!(e instanceof Error && e.name === 'AbortError')) setOpen(true); // AbortError: closed without sending
+    }
+  };
+  const said = (
+    <p className="meta league-status" role="status">
+      {status}
+    </p>
+  );
   return (
     <section className="results-card" aria-labelledby="league-invite">
       <h2 id="league-invite">Invite friends</h2>
       <p>{league.members === 1 ? 'Just you so far. Friends join with this code:' : 'They join with this code:'}</p>
       <div className="league-code">
         <strong className="code">{league.code}</strong>
-        <button
-          type="button"
-          className="button secondary"
-          onClick={() =>
-            navigator.clipboard
-              .writeText(league.code)
-              .then(() => setStatus('Code copied.'))
-              .catch(() => setStatus('Couldn’t copy: select the code and copy it.'))
-          }
-        >
+        <button type="button" className="button secondary" onClick={() => copy(league.code, 'Code copied.', 'Couldn’t copy: select the code and copy it.')}>
           Copy code
         </button>
-        {typeof navigator !== 'undefined' && 'share' in navigator ? (
-          <button type="button" className="button secondary" onClick={() => void navigator.share({ text: leagueInvite(league, url) }).catch(() => undefined)}>
-            Share…
-          </button>
-        ) : null}
       </div>
-      <p className="meta league-status" role="status">
-        {status}
-      </p>
+      <button type="button" className="button primary" onClick={() => void share()}>
+        Share…
+      </button>
+      {open ? null : said}
+      <BetaSheet
+        open={open}
+        title="Invite friends"
+        onClose={() => {
+          setOpen(false);
+          setStatus('');
+        }}
+      >
+        <p>Send this message to your friends:</p>
+        <p className="league-message">{message}</p>
+        <div className="actions-row">
+          <button type="button" className="button primary" onClick={() => copy(message, 'Message copied.', 'Couldn’t copy: select the message and copy it.')}>
+            Copy message
+          </button>
+          <a className="button secondary" href={`mailto:?subject=${encodeURIComponent('Join my EarthQuiz league')}&body=${encodeURIComponent(message)}`}>
+            Email…
+          </a>
+        </div>
+        {said}
+      </BetaSheet>
     </section>
   );
 };

@@ -482,6 +482,21 @@
 .league-status:empty {
   position: absolute; /* no gap until there's something to say, but still there to announce it */
 }
+/* The invitation to copy, as it will be sent. */
+.beta-sheet .league-message {
+  padding: var(--space-2) var(--space-3);
+  border: var(--line-w) solid var(--color-line);
+  border-radius: var(--radius-md);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  user-select: text;
+}
+.beta-sheet a.button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
 /* The league's name: a name, not a label, so not in the cards' small capitals. */
 .league-head {
   display: grid;

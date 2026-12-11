@@ -49,7 +49,7 @@ export const LEAGUE_HELP = {
 
 /** An invitation to send to a friend: where to go as well as the code (`url`: the Leagues page). */
 export const leagueInvite = (league: LeagueSummary, url: string): string =>
-  `Join my EarthQuiz league “${league.name}”. Open ${url} and enter the code ${league.code}.`;
+  `Join my EarthQuiz league “${league.name}”. Tap Join a league and enter the code ${league.code}:\n${url}`;
 
 /** World or 中国, as the boards name them. */
 export const boardScopeName = (scope: Scope): string => (scope === 'world' ? 'World' : '中国');

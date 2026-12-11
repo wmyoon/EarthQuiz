@@ -273,7 +273,7 @@ export const betaTests = [
       same(leaguePostSummary({ ...score, untimed: true }, [club]), 'Posted to Map Club, but untimed (it took too long), so it doesn’t count towards weekly points.', 'untimed');
       same(leaguePostSummary({ ...score, untimed: true }, [club], true), 'Posted to Map Club, but untimed (no connection when you started), so it doesn’t count towards weekly points.', 'untimed, started offline');
       check(!/\bboards?\b|leaderboard/i.test([...Object.values(boardWords(false)), JSON.stringify(LEAGUE_HELP)].join(' ')), 'public boards hidden: never mentioned');
-      same(leagueInvite(club, 'https://earthquiz.org/#/boards/world'), 'Join my EarthQuiz league “Map Club”. Open https://earthquiz.org/#/boards/world and enter the code K7QX2M.', 'an invitation');
+      same(leagueInvite(club, 'https://earthquiz.org/#/boards/world'), 'Join my EarthQuiz league “Map Club”. Tap Join a league and enter the code K7QX2M:\nhttps://earthquiz.org/#/boards/world', 'an invitation');
       same([boardWords(true).title, boardWords(false).title], ['Leaderboards', 'Leagues'], 'the page’s name');
       same(weekStart('2026-12-08'), '2026-12-07', 'Tuesday → Monday');
       same(weekStart('2026-12-13'), '2026-12-07', 'Sunday → the Monday before');

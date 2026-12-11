@@ -999,14 +999,41 @@ test.describe('beta', () => {
     await page.goto('/#/league/china/FRND42');
     await page.getByRole('button', { name: 'Share…' }).click();
     await expect.poll(() => page.evaluate(() => (window as unknown as { shared?: string }).shared)).toBe(
-      'Join my EarthQuiz league “Friday quiz”. Open http://localhost:4173/#/boards/world and enter the code FRND42.',
+      'Join my EarthQuiz league “Friday quiz”. Tap Join a league and enter the code FRND42:\nhttp://localhost:4173/#/boards/world',
     );
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     await page.getByRole('button', { name: 'How leagues work' }).click();
     await expect(page.getByRole('dialog', { name: 'How leagues work' })).toBeVisible();
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Post your score' }).click();
     await expect(page).toHaveURL(new RegExp(`#/daily/china/${TODAY}$`));
     await expect(page.getByRole('button', { name: 'Post to your leagues', exact: true })).toBeVisible();
+  });
+
+  test('a league: Share where the browser can’t share shows the message, to copy or email', async ({ page }) => {
+    await page.addInitScript(() => {
+      delete (Navigator.prototype as unknown as { share?: unknown }).share;
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => void ((window as unknown as { copied: string }).copied = text) } });
+    });
+    await seedJoined(page);
+    await mockApi(page, { leagues: [FRIDAY] });
+    await page.setViewportSize({ width: 375, height: 548 });
+    await page.goto('/#/league/world/FRND42');
+    const button = page.getByRole('button', { name: 'Share…' });
+    await expect(button).toHaveClass(/\bprimary\b/);
+    await shoot(page, 'league-invite', () => button.evaluate((el) => el.scrollIntoView({ block: 'center' })));
+    await button.click();
+    const sheet = page.getByRole('dialog', { name: 'Invite friends' });
+    const message = 'Join my EarthQuiz league “Friday quiz”. Tap Join a league and enter the code FRND42:\nhttp://localhost:4173/#/boards/world';
+    await expect(sheet.getByText(message)).toBeVisible();
+    expect(await axeViolations(page)).toEqual([]);
+    await shoot(page, 'league-invite-message');
+    await expect(sheet.getByRole('link', { name: 'Email…' })).toHaveAttribute('href', `mailto:?subject=Join%20my%20EarthQuiz%20league&body=${encodeURIComponent(message)}`);
+    await sheet.getByRole('button', { name: 'Copy message' }).click();
+    await expect(sheet.getByRole('status')).toHaveText('Message copied.');
+    expect(await page.evaluate(() => (window as unknown as { copied?: string }).copied)).toBe(message);
+    await sheet.getByRole('button', { name: 'Close' }).click();
+    await expect(sheet).toHaveCount(0);
   });
 
   test('Results: the tester’s name and changing it; the server’s rules are shown on error', async ({ page }) => {
