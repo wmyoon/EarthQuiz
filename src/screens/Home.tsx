@@ -268,7 +268,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
     { id: 'bigger', title: 'Size Off', detail: 'Keep the chain going', image: tileBigger, go: () => onNavigate({ name: 'bigger', scope, start: 'new' }) },
     { id: 'silhouette', title: 'Silhouette', detail: 'Name the shape in six guesses', image: tileSilhouette, go: () => onNavigate({ name: 'silhouette', scope, start: 'new' }) },
     ...(scope === 'china'
-      ? [{ id: 'characters', title: 'Characters', detail: 'Read 简称, find the place', image: tileCharacters, go: () => onNavigate({ name: 'characters', scope: 'china', start: 'new' }) }]
+      ? [{ id: 'characters', title: 'Characters', detail: 'Read Chinese, find the place', image: tileCharacters, go: () => onNavigate({ name: 'characters', scope: 'china' }) }]
       : []),
     ...(due
       ? [

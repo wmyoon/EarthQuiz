@@ -8,6 +8,7 @@
 // screen above the tab bar and scrolls inside itself, so the page never scrolls.
 import { useMemo, useState } from 'react';
 import { routeHash } from '../app/router';
+import { CHINA_ABBREVIATIONS } from '../data/china-abbreviations';
 import { formatNumber, shortEnglishName } from '../lib/strings';
 import { GeoScope, GeoUnitRecord } from '../types';
 
@@ -26,6 +27,28 @@ export const TABLES_TITLE: Record<GeoScope, string> = { world: 'World study tabl
 const DEFAULT_SORT: Record<Table, Sort> = { capitals: { key: 'name', dir: 'asc' }, ranks: { key: 'area', dir: 'desc' } };
 
 const refDates = (values: string[]): string => [...new Set(values)].sort().join(', ') || 'n/a';
+
+/** China: the one-character short names, large, with how to say them and where they come from (WM, 11 Dec 2026). */
+const ShortNames = ({ id }: { id: string }) => {
+  const abbr = CHINA_ABBREVIATIONS[id];
+  if (!abbr) return <>–</>;
+  return (
+    <>
+      <strong lang="zh-Hans" className="table-char">
+        {abbr.names.map((n) => n.char).join(' / ')}
+      </strong>
+      <span>{abbr.names.map((n) => n.pinyin).join(' / ')}</span>
+      {abbr.origin ? <span>{abbr.origin}</span> : null}
+      {abbr.longForm ? (
+        <span>
+          <span lang="zh-Hans">{abbr.longForm}</span> ({abbr.names[0].char} on plates)
+        </span>
+      ) : null}
+    </>
+  );
+};
+
+const CJK = /\p{Script=Han}/u;
 
 const name = (unit: GeoUnitRecord): string => shortEnglishName(unit.name);
 
@@ -68,7 +91,11 @@ export const StudyTables = ({ scope, units, table }: { scope: GeoScope; units: G
   const placeLink = (unit: GeoUnitRecord) => (
     <a href={routeHash({ name: 'learn', scope, place: unit.id })}>
       <strong>{name(unit)}</strong>
-      {unit.nameLocal ? <span lang="zh-Hans">{unit.nameLocal}</span> : null}
+      {unit.nameLocal ? (
+        <span lang="zh-Hans" className="table-name">
+          {unit.nameLocal}
+        </span>
+      ) : null}
     </a>
   );
   const tableName = TABLES.find((t) => t.id === table)!.name;
@@ -81,10 +108,15 @@ export const StudyTables = ({ scope, units, table }: { scope: GeoScope; units: G
       {/* Focusable, so the scrolling table can be scrolled by keyboard in every browser (Gate 2, R12-4). */}
       <div className="stats-table-wrap" tabIndex={0} role="region" aria-label={`${tableName} table`}>
         {table === 'capitals' ? (
-          <table className="stats-table capitals-table">
+          <table className={scope === 'china' ? 'stats-table capitals-table with-short-names' : 'stats-table capitals-table'}>
             <thead>
               <tr>
                 <SortHeading label={UNIT_HEADING[scope]} column="name" sort={sort} onSort={onSort} />
+                {scope === 'china' ? (
+                  <th scope="col" lang="zh-Hans">
+                    简称
+                  </th>
+                ) : null}
                 <SortHeading label="Capital" column="capital" sort={sort} onSort={onSort} />
               </tr>
             </thead>
@@ -92,9 +124,24 @@ export const StudyTables = ({ scope, units, table }: { scope: GeoScope; units: G
               {rows.map((unit) => (
                 <tr key={unit.id}>
                   <td>{placeLink(unit)}</td>
+                  {scope === 'china' ? (
+                    <td>
+                      <ShortNames id={unit.id} />
+                    </td>
+                  ) : null}
                   <td>
                     <strong>{unit.capitalPrimary}</strong>
-                    {scope === 'china' && unit.capitalAliases.length > 0 ? <span>{unit.capitalAliases.join(', ')}</span> : null}
+                    {scope === 'china'
+                      ? unit.capitalAliases.map((alias) =>
+                          CJK.test(alias) ? (
+                            <span key={alias} lang="zh-Hans" className="table-name">
+                              {alias}
+                            </span>
+                          ) : (
+                            <span key={alias}>{alias}</span>
+                          ),
+                        )
+                      : null}
                   </td>
                 </tr>
               ))}

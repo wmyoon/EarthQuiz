@@ -24,7 +24,7 @@ The scope switch in the top bar changes every screen at once.
 - **Name It**: a place is highlighted; pick its name from four.
 - **Silhouette**: name the outline in six guesses, with distance and direction clues.
 - **Bigger or Smaller**: pick the bigger of two places; the chain runs until the first miss.
-- **Characters** (China only): read the Chinese name or its 简称 and find the place on the map.
+- **Characters** (China only): read the Chinese name (Easy) or its 简称 (Advanced) and find the place on the map.
 - **Review**: spaced repetition (FSRS), one card per place and question type; on Home when cards are due.
 
 Around the games: **Learn** (a page per place, and sortable **Tables**), **Passport** (stamps and

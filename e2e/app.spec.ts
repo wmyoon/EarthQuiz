@@ -617,14 +617,31 @@ test.describe('sound', () => {
 });
 
 test.describe('characters', () => {
-  test('China Home → Characters: two misses reveal the place, finish ten; name and 简称 questions', async ({ page }, info) => {
+  test('Learn › Tables (China): large characters, and each 简称 with its pinyin and origin', async ({ page }) => {
+    await page.goto('/#/learn/china/tables');
+    const row = (place: string) => page.locator('.capitals-table tbody tr').filter({ has: page.getByRole('link', { name: new RegExp(`^${place}`) }) });
+    await expect(row('Sichuan').locator('td').nth(1)).toHaveText(/川 \/ 蜀.*chuān \/ shǔ.*State of Shu/);
+    await expect(row('Inner Mongolia').locator('td').nth(1)).toContainText('内蒙古 (蒙 on plates)');
+    await expect(row('Hong Kong').locator('td').nth(1)).toHaveText('–');
+    const size = await row('Sichuan').locator('.table-char').evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    expect(size).toBeGreaterThanOrEqual(28);
+    expect(await page.locator('.stats-table-wrap').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    await expectNoAxeViolations(page, 'China tables');
+    await page.goto('/#/learn/world/tables');
+    await expect(page.locator('.capitals-table thead th')).toHaveCount(2);
+  });
+
+  test('China Home → Characters: Easy asks names, two misses reveal the place, finish five; Advanced asks 简称', async ({ page }, info) => {
     await page.goto('/#/china');
     await page.getByRole('button', { name: /^Characters/ }).click();
     await expect(page).toHaveURL(/#\/characters$/);
+    await expectNoAxeViolations(page, 'characters intro');
+    await page.getByRole('button', { name: /^Easy/ }).click();
+    await expect(page.locator('.characters-abbr')).toHaveCount(0);
     await expect(page.locator('.characters-name')).toBeVisible();
     await expectNoAxeViolations(page, 'characters map step');
     const map = page.locator('.world-map').first();
-    for (let q = 0; q < 10; q += 1) {
+    for (let q = 0; q < 5; q += 1) {
       const box = (await map.boundingBox())!;
       for (let t = 0; t < 2; t += 1) {
         await page.waitForTimeout(300); // past the double-click guard
@@ -632,19 +649,16 @@ test.describe('characters', () => {
         await page.mouse.click(box.x + 6, box.y + box.height - 6);
       }
       await expect(page.locator('.characters-feedback')).toContainText('The answer was');
-      const choices = page.locator('.char-choice');
-      if (await choices.count()) {
-        if (q === 0) await expectNoAxeViolations(page, 'characters 简称 step');
-        await choices.first().click();
-      }
       if (q === 0) await page.screenshot({ path: `${CHAR_SHOTS}/${info.project.name}-characters-answer.png`, fullPage: true });
-      await page.getByRole('button', { name: q < 9 ? 'Next' : 'See results' }).click();
+      await page.getByRole('button', { name: q < 4 ? 'Next' : 'See results' }).click();
     }
     await expect(page.getByText('Characters complete')).toBeVisible();
-    await expect(page.locator('.characters-summary li')).toHaveCount(10);
+    await expect(page.locator('.characters-summary li')).toHaveCount(5);
     await expectSummaryFits(page, 'characters summary');
     await expectNoAxeViolations(page, 'characters summary');
     await page.screenshot({ path: `${CHAR_SHOTS}/${info.project.name}-characters-summary.png`, fullPage: true });
+    await page.getByRole('button', { name: 'Try Advanced' }).click();
+    await expect(page.locator('.characters-abbr')).toHaveText(/^\p{Script=Han}$/u);
   });
 });
 
@@ -850,7 +864,7 @@ test.describe('gate 2 fixes', () => {
 
   test('R2-4: Characters puts focus on the first question', async ({ page }) => {
     await page.goto('/#/characters');
-    await page.getByRole('button', { name: 'Start' }).click();
+    await page.getByRole('button', { name: /^Advanced/ }).click();
     await expect(page.locator('.characters-prompt')).toBeFocused();
   });
 

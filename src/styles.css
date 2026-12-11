@@ -657,6 +657,28 @@ input[type='text']:focus, select:focus {
 }
 /* Two columns fit a phone without sideways scrolling. */
 .stats-table.capitals-table { min-width: 0; }
+/* China: the characters are there to be learned, so they are large (WM, 11 Dec 2026). */
+.stats-table td .table-name {
+  /* Its own line, and (as an inline-block) without the link's underline across the strokes. */
+  display: inline-block;
+  width: 100%;
+  font-family: var(--font-cjk);
+  font-size: 1.35rem;
+  line-height: 1.25;
+  color: var(--color-ink);
+}
+.stats-table td .table-char {
+  font-family: var(--font-cjk);
+  font-size: 2rem;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.stats-table td span > span { display: inline; font-size: inherit; }
+.with-short-names thead th { vertical-align: middle; }
+.with-short-names th:nth-child(3), .with-short-names td:nth-child(3) {
+  text-align: left;
+  white-space: normal;
+}
 
 /* LISTS */
 .result-list, .dimension-list {

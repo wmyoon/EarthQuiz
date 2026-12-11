@@ -1122,24 +1122,33 @@ const tests: TestCase[] = [
     },
   },
   {
-    name: 'Characters: map questions by name or sourced 简称; 5,000 / 2,500 / 0',
+    name: 'Characters: five map questions, by name (Easy) or 简称 (Advanced); 5,000 / 2,500 / 0',
     run: () => {
       const ids = new Set(realChina.units.map((u) => u.id));
       for (const [id, a] of Object.entries(CHINA_ABBREVIATIONS)) {
         assert(ids.has(id), `${id} is a China unit`);
-        assert([...a.char].length === 1 && (a.also ?? []).every((c) => [...c].length === 1), `${id} one character`);
-        assert(/^https?:\/\//.test(a.source) && a.quote.includes(a.char), `${id} sourced and quoted`);
+        assert(a.names.length > 0 && a.names.every((n) => [...n.char].length === 1 && n.pinyin), `${id} one character, with pinyin`);
       }
-      const chars = Object.values(CHINA_ABBREVIATIONS).map((a) => a.char);
-      assertEqual(new Set(chars).size, chars.length, 'main short names unique');
-      for (let seed = 1; seed <= 25; seed += 1) {
-        const round = buildCharacterRound(realChina.units, seed);
-        assertEqual(round.length, 10, 'ten questions');
-        assertEqual(new Set(round.map((q) => q.unitId)).size, 10, 'distinct places');
-        assertEqual(round.filter((q) => q.kind === 'abbr').length, 5, 'five 简称 questions');
-        assert(round.every((q) => q.kind === 'name' || CHINA_ABBREVIATIONS[q.unitId]), '简称 questions only with a sourced 简称');
-        assert(!round.some((q) => q.unitId === 'CN-MO'), 'no Macau');
+      assertEqual(Object.keys(CHINA_ABBREVIATIONS).length, 32, 'every division but Hong Kong and Macau');
+      const chars = Object.values(CHINA_ABBREVIATIONS).flatMap((a) => a.names.map((n) => n.char));
+      assertEqual(new Set(chars).size, chars.length, 'no 简称 belongs to two places');
+      const asked = new Set<string>();
+      for (let seed = 1; seed <= 400; seed += 1) {
+        for (const level of ['easy', 'advanced'] as const) {
+          const round = buildCharacterRound(realChina.units, seed, level);
+          assertEqual(round.length, 5, 'five questions');
+          assertEqual(new Set(round.map((q) => q.unitId)).size, 5, 'distinct places');
+          assert(!round.some((q) => q.unitId === 'CN-MO'), 'no Macau');
+          for (const q of round) {
+            if (level === 'easy') assert(q.char === undefined, 'Easy never asks a 简称');
+            else {
+              assert(CHINA_ABBREVIATIONS[q.unitId].names.some((n) => n.char === q.char), 'Advanced asks the place’s own 简称');
+              asked.add(q.char!);
+            }
+          }
+        }
       }
+      assertEqual(asked.size, chars.length, 'Advanced asks every 简称, variants included');
       assertEqual(characterScore(1, true), 5000, 'first try');
       assertEqual(characterScore(2, true), 2500, 'second try');
       assertEqual(characterScore(2, false), 0, 'missed');
