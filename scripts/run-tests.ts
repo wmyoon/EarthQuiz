@@ -771,24 +771,31 @@ const tests: TestCase[] = [
       assert(round.every((q) => q.dimension === 'location'), 'location only');
       assertEqual(new Set(round.map((q) => q.unit.id)).size, 5, 'distinct');
       assert(round.every((q) => q.unit.regionHint === 'Africa' && inTier(q.unit, 'world', 'easy')), 'in tier and region');
-      // China: Medium is everything, in English; Hard is everything, by Chinese name or 简称 (WM, 11 Dec 2026).
-      assertEqual(pinpointPool('china', realChina.units, 'medium', 'all').length, 34, 'China Medium is all 34');
-      const kinds = new Set<string>();
-      for (let seed = 1; seed <= 60; seed += 1) {
-        assert(buildPinpointRound('china', realChina.units, 'medium', 'all', seed, new Set(), {}).every((q) => q.askedAs === undefined), 'Medium in English');
-        for (const q of buildPinpointRound('china', realChina.units, 'hard', 'all', seed, new Set(), {})) {
-          const short = CHINA_ABBREVIATIONS[q.unit.id].names.some((n) => n.char === q.askedAs);
-          assert(short || q.askedAs === q.unit.nameLocal, 'asked by its own Chinese name or 简称');
-          kinds.add(short ? 'short' : 'name');
+      // China: every tier is all 34. Easy asks in English, Normal by full Chinese name, Hard by that or a 简称 (WM, 11 Dec 2026).
+      for (const tier of ['easy', 'medium', 'hard'] as const) {
+        assertEqual(pinpointPool('china', realChina.units, tier, 'all').length, 34, `China ${tier} is all 34`);
+        const larger = pinpointPool('china', realChina.units, tier, 'larger');
+        assert(larger.length > 5 && larger.length < 34 && larger.every((u) => u.areaKm2.value >= 100_000), 'Larger only: 100,000 km² or more');
+        assertEqual(larger.length, realChina.units.filter((u) => u.areaKm2.value >= 100_000).length, 'and all of those');
+        assertEqual(regionOptions('china', realChina.units, tier)[1].id, 'larger', 'in the region list');
+        const kinds = new Set<string>();
+        for (let seed = 1; seed <= 60; seed += 1) {
+          for (const q of buildPinpointRound('china', realChina.units, tier, 'all', seed, new Set(), {})) {
+            const short = CHINA_ABBREVIATIONS[q.unit.id].names.some((n) => n.char === q.askedAs);
+            assert(q.askedAs === undefined || short || q.askedAs === q.unit.nameLocal, 'asked by its own name');
+            kinds.add(q.askedAs === undefined ? 'english' : short ? 'short' : 'name');
+          }
         }
+        assertEqual([...kinds].sort().join(), { easy: 'english', medium: 'name', hard: 'name,short' }[tier], `China ${tier} asks by`);
       }
-      assertEqual(kinds.size, 2, 'Hard asks both names and 简称');
       const sichuan = realChina.units.find((u) => u.id === 'CN-SC')!;
-      const ways = new Set(Array.from({ length: 200 }, (_, i) => chineseAsk(sichuan, mulberry32(i))));
+      const ways = new Set(Array.from({ length: 200 }, (_, i) => chineseAsk(sichuan, 'hard', mulberry32(i))));
       assertEqual([...ways].sort().join(), ['四川省', '川', '蜀'].sort().join(), 'both 简称 and the name');
       assert(buildPinpointRound('world', realWorld.units, 'hard', 'all', 1, new Set(), {}).every((q) => q.askedAs === undefined), 'World Hard unchanged');
+      assert(!regionOptions('world', realWorld.units, 'hard').some((r) => r.id === 'larger'), 'Larger only is for China');
       assertEqual(pinpointBestKey('world', 'hard', 'all'), 'pinpoint:world:hard:all', 'World bests kept');
-      assert(pinpointBestKey('china', 'hard', 'all') !== 'pinpoint:china:hard:all', 'China Hard bests start again');
+      assertEqual(pinpointBestKey('china', 'easy', 'east'), 'pinpoint:china:hard:east', 'the old Hard is the new Easy');
+      assertEqual(pinpointBestKey('china', 'easy', 'larger'), 'pinpoint:china:easy:all', 'the old Easy is Larger only');
       assertEqual(buildPinpointRound('china', realChina.units, 'hard', 'northeast', 1, new Set(), {}).length, 3, 'Northeast has 3');
       assertEqual(buildPinpointRound('world', realWorld.units, 'easy', 'oceania', 1, new Set(), {}).length, 3, 'Oceania Easy has 3');
     },

@@ -257,7 +257,7 @@ button, input, select {
   font-size: 1.1rem;
   font-weight: 600;
 }
-/* Pinpoint, China, Hard: the name asked, in characters large enough to read. */
+/* Pinpoint, China, Normal and Hard: the name asked, in characters large enough to read. */
 .prompt-chinese {
   display: inline-block;
   font-size: 1.6em;

@@ -311,7 +311,7 @@ test.describe('pinpoint', () => {
     await page.getByRole('button', { name: /^Pinpoint/ }).click();
     await expect(page).toHaveURL(/#\/pinpoint\/world\/easy\/all$/);
     await expect(page.getByRole('heading', { name: 'Drop a pin on each place' })).toBeVisible();
-    await page.getByRole('button', { name: 'Medium' }).click();
+    await page.getByRole('button', { name: 'Normal' }).click();
     await expect(page).toHaveURL(/#\/pinpoint\/world\/medium\/all$/);
     await expect(page.locator('.setup-help')).toContainText('micro-states');
     await page.getByRole('combobox', { name: 'Region' }).selectOption('africa');
@@ -329,7 +329,7 @@ test.describe('pinpoint', () => {
     const seen = await playFive(page);
     expect(seen).toEqual(['Location', 'Location', 'Location', 'Location', 'Location']);
     await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
-    await expect(page.locator('.quiz-card .eyebrow').first()).toContainText('Pinpoint · Medium complete');
+    await expect(page.locator('.quiz-card .eyebrow').first()).toContainText('Pinpoint · Normal complete');
     await expect(page.getByText(/Your best with this setup|New best for this setup/)).toBeVisible();
     await expectSummaryFits(page, 'pinpoint summary');
     await expectNoAxeViolations(page, 'pinpoint summary');
@@ -340,7 +340,7 @@ test.describe('pinpoint', () => {
     await expect(questionHeading(page)).toHaveText('Location');
   });
 
-  test('a small region gives a shorter round (China Northeast: three provinces); China Hard asks in Chinese, Medium in English', async ({ page }) => {
+  test('a small region gives a shorter round (China Northeast: three provinces); China Hard and Normal ask in Chinese, Easy in English; Larger only', async ({ page }) => {
     await page.goto('/#/pinpoint/china/hard/northeast');
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     for (let i = 0; i < 3; i += 1) {
@@ -359,6 +359,11 @@ test.describe('pinpoint', () => {
     }
     await expect(page.getByRole('heading', { name: /\/ 15,000/ })).toBeVisible();
     await page.goto('/#/pinpoint/china/medium/all/play');
+    await expect(page.locator('.prompt-chinese')).toHaveText(/(省|市|区)$/); // the full name
+    await page.goto('/#/pinpoint/china/easy/all');
+    await page.locator('#pinpoint-region-select').selectOption({ label: 'Larger only, 100,000 km² or more (25)' });
+    await expect(page).toHaveURL(/#\/pinpoint\/china\/easy\/larger$/);
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
     await expect(page.locator('.prompt')).toHaveText(/^Put your pin on [A-Z]/);
     await expect(page.locator('.prompt-chinese')).toHaveCount(0);
   });
