@@ -6,13 +6,13 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Route } from '../app/router';
 import { askFor, Carry, firstPair, isRight, metricValue, nextInChain, Pair, PAIR_POINTS, biggerPool, winner } from '../engine/bigger';
-import { chainRecordXp, LevelInfo } from '../engine/levels';
+import { chainRecordXp, chainXp, LevelInfo } from '../engine/levels';
 import { geometryToFittedPath, outlineSpan } from '../lib/geo';
 import { loadRegistry } from '../lib/registry';
 import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
 import { MetricIcon } from '../ui/MetricIcon';
 import { FIGURE, PeoplePattern, PEOPLE_COLOURS } from '../ui/people';
-import { awardXp, loadBest, recordBest } from '../store/progress';
+import { awardPracticeXp, loadBest, recordBest } from '../store/progress';
 import { recordRound } from '../beta/records';
 import { useRoundRecord } from '../beta/roundRecord';
 import { GeoRegistryBundle, GeoScope, GeoUnitRecord } from '../types';
@@ -223,12 +223,12 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
     if (isRight(pair, id)) {
       setChain((value) => value + 1);
     } else {
-      // Chain over: record XP (practice XP when the chain scored; engine/levels.ts) and the best chain.
+      // Chain over: record XP (practice XP for each link; engine/levels.ts) and the best chain.
       writeSaved(null);
       const result = recordBest(BEST_KEY(scope), chain);
       // A new best chain earns bonus XP for every link beyond the old best (engine/levels.ts chainRecordXp).
       const bonus = result.isNew ? chainRecordXp(result.previous, chain) : 0;
-      setXp(awardXp(chain * PAIR_POINTS, { scope, mode: 'bigger', score: chain, note: `${chain} in a row` }, new Date(), 0, bonus));
+      setXp(awardPracticeXp(chainXp(chain), { scope, mode: 'bigger', score: chain, note: `${chain} in a row` }, new Date(), bonus));
       setRecordBonus(bonus);
       // The chain's length out of the pairs answered (the last one wrong).
       recordRound({ roundId: run.current?.runId, mode: 'bigger', scope, score: chain, max: chain + 1, questions: chain + 1 });

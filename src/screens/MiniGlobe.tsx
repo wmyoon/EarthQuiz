@@ -1,7 +1,7 @@
 // A small static globe centred on a place, with that place highlighted: the reveal for outline modes.
 // Orthographic projection from lib/projection.ts; decorative (the answer is also given in text).
 // With `draggable` (Passport's fallback when the 3D globe can't run, WM, 9 Dec 2026) a drag turns it.
-import { PointerEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { PointerEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { GlobeShapes, loadGlobe } from '../data/globe';
 import { orthographic } from '../lib/projection';
 import { GeoScope, Point, RegionGeometry } from '../types';
@@ -33,6 +33,7 @@ export const MiniGlobe = ({
   size = 180,
   fills,
   draggable = false,
+  zoom = 1,
 }: {
   scope: GeoScope;
   targetId?: string;
@@ -42,7 +43,10 @@ export const MiniGlobe = ({
   fills?: Map<string, string>;
   /** A drag turns the globe (one finger or the mouse). */
   draggable?: boolean;
+  /** Draws the land this many times bigger, cut off at the circle's edge. */
+  zoom?: number;
 }) => {
+  const clipId = useId();
   // Where the player has turned it to; a new `centre` from the parent starts again from there.
   const [view, setView] = useState<Point>(centre);
   useEffect(() => setView(centre), [centre.lat, centre.lng]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -83,17 +87,18 @@ export const MiniGlobe = ({
   const drawn = useMemo(() => {
     if (!shapes) return null;
     const project = orthographic(view.lng, view.lat);
+    const scale = r * zoom;
     let land = '';
     let target = '';
     const painted: Array<{ id: string; d: string; fill: string }> = [];
     for (const [id, geometry] of shapes.units) {
-      if (id === targetId) target = path(geometry, project, size, r);
-      else if (fills?.has(id)) painted.push({ id, d: path(geometry, project, size, r), fill: fills.get(id)! });
-      else land += path(geometry, project, size, r);
+      if (id === targetId) target = path(geometry, project, size, scale);
+      else if (fills?.has(id)) painted.push({ id, d: path(geometry, project, size, scale), fill: fills.get(id)! });
+      else land += path(geometry, project, size, scale);
     }
-    const context = shapes.contextLand.map((c) => path(c.geometry, project, size, r)).join('');
+    const context = shapes.contextLand.map((c) => path(c.geometry, project, size, scale)).join('');
     return { land, target, context, painted };
-  }, [shapes, view, targetId, size, r, fills]);
+  }, [shapes, view, targetId, size, r, fills, zoom]);
   return (
     <svg
       className={draggable ? 'mini-globe draggable' : 'mini-globe'}
@@ -108,15 +113,20 @@ export const MiniGlobe = ({
       onPointerCancel={onPointerEnd}
     >
       <circle cx={size / 2} cy={size / 2} r={r} className="hero-ocean" />
+      {zoom > 1 ? (
+        <clipPath id={clipId}>
+          <circle cx={size / 2} cy={size / 2} r={r} />
+        </clipPath>
+      ) : null}
       {drawn ? (
-        <>
+        <g clipPath={zoom > 1 ? `url(#${clipId})` : undefined}>
           <path d={drawn.context} className="hero-context" />
           <path d={drawn.land} className="hero-land" />
           {drawn.painted.map((p) => (
             <path key={p.id} d={p.d} fill={p.fill} className="painted" />
           ))}
           <path d={drawn.target} className="mini-target" />
-        </>
+        </g>
       ) : null}
     </svg>
   );

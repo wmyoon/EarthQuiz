@@ -1,20 +1,26 @@
 // XP, levels and streak freezes: pure rules, tested without a browser.
 //
-// Scoring review 5.6 (WM, 8 Dec 2026): the Daily carries most XP and grows with the streak; practice
-// earns a flat amount with a daily soft cap; each level costs a fixed amount more than the one before.
+// Scoring review 5.6 (WM, 8 Dec 2026), revised 11 Dec 2026: the Daily carries most XP and grows with the
+// streak, up to double; practice pays for good answers, with a daily soft cap; each level costs a fixed
+// amount more than the one before.
 //
 // - Daily (each scope): (600 + score ÷ 40) × streak multiplier. A perfect Daily (25,000) is 1,225 × it.
-//   Set (WM, 9 Dec 2026) so an avid player reaches level 50 in about a year: one Daily a day at about
-//   70% (17,500) with an unbroken streak, plus 30 practice rounds a day (all at full rate) and a few chain records
-//   (tested in scripts/run-tests.ts, "an avid player's year"). Was (100 + score ÷ 250): level ~20. Day 362 in the test.
-// - Streak multiplier: ×1 plus 0.25 for every full 7 days of streak, no cap (×1.25 on day 7, ×14 after
-//   a year). Freezes work as before.
-// - Practice (every other mode): 18 XP a round that earned points, full rate up to 600 XP a UTC day
-//   (about 33 rounds; was 60 until WM, 9 Dec 2026), then 25%.
-// - Chain records (Bigger or Smaller, each scope): every new best chain earns 5 × n² XP for each link n
+// - Streak multiplier: ×1 plus 0.25 for every full 7 days of streak, at most ×2, from day 28 (WM, 11 Dec
+//   2026; it had no cap, and a broken year's streak fell from ×14 to ×1). Freezes work as before.
+// - Practice (every other mode): each answer pays by its band: great 4, good 2, close 1, miss 0 (WM,
+//   11 Dec 2026; was 18 XP for any round that earned points, so a quick loss paid as well as a perfect
+//   round). Size Off pays 4 a link; Name It pays 4 a pick beyond what guessing would get (choice.ts);
+//   Review stays at 18 a round, because it asks the places the player finds hardest.
+//   Full rate up to 600 XP a UTC day, then 25%.
+// - Chain records (Size Off, each scope): every new best chain earns 5 × n² XP for each link n
 //   it adds beyond the old best (WM, 9 Dec 2026). Longer records are much rarer, so each link is worth
 //   more than the one before: 1 → 10 is 1,925 XP, 20 → 21 is 2,205, 30 → 31 is 4,805.
-// - Levels: level 1 → 2 costs 380 XP, and each level after costs 2,580 more than the one before.
+// - Levels: level 1 → 2 costs 125 XP, and each level after costs 850 more than the one before (about a
+//   third of the cost before the cap, 380 and 2,580). An avid player still reaches level 50 in about a
+//   year: one Daily a day at 70% with an unbroken streak, 30 practice rounds a day and a few chain
+//   records (tested in scripts/run-tests.ts). Stored XP isn't converted: it only ever buys a higher
+//   level than before, never a lower one.
+import { ScoreBand, scoreBand } from './scoring';
 
 /** The old rule (score ÷ 100): still used to convert play from before XP existed. */
 export const xpForScore = (score: number): number => Math.max(0, Math.round(score / 100));
@@ -23,15 +29,20 @@ export const DAILY_BASE_XP = 600;
 export const DAILY_SCORE_PER_XP = 40;
 export const STREAK_WEEK = 7;
 export const STREAK_STEP = 0.25;
+export const MAX_STREAK_MULTIPLIER = 2;
 
 /** The Daily's multiplier for a streak of `days` (counting today's Daily). */
-export const streakMultiplier = (days: number): number => 1 + STREAK_STEP * Math.floor(Math.max(0, days) / STREAK_WEEK);
+export const streakMultiplier = (days: number): number =>
+  Math.min(MAX_STREAK_MULTIPLIER, 1 + STREAK_STEP * Math.floor(Math.max(0, days) / STREAK_WEEK));
 
 /** XP for a finished Daily, given the streak including it. */
 export const dailyXp = (score: number, streakDays: number): number =>
   Math.round((DAILY_BASE_XP + Math.max(0, score) / DAILY_SCORE_PER_XP) * streakMultiplier(streakDays));
 
-export const PRACTICE_ROUND_XP = 18;
+/** Practice XP for one answer, by the band its score is in. */
+export const ANSWER_XP: Record<ScoreBand, number> = { great: 4, good: 2, close: 1, miss: 0 };
+/** A Review round that earned points. */
+export const REVIEW_ROUND_XP = 18;
 export const PRACTICE_FULL_RATE_XP = 600;
 export const PRACTICE_OVER_RATE = 0.25;
 
@@ -39,13 +50,22 @@ export const PRACTICE_OVER_RATE = 0.25;
 const practiceCurve = (raw: number): number =>
   raw <= PRACTICE_FULL_RATE_XP ? raw : PRACTICE_FULL_RATE_XP + (raw - PRACTICE_FULL_RATE_XP) * PRACTICE_OVER_RATE;
 
+/** Full-rate practice XP for a round's answers, from their final scores. */
+export const answersXp = (scores: number[]): number => scores.reduce((sum, score) => sum + ANSWER_XP[scoreBand(score)], 0);
+
+/** Full-rate practice XP for a Review round: flat, whatever the score, if it earned any points. */
+export const reviewXp = (points: number): number => (points > 0 ? REVIEW_ROUND_XP : 0);
+
+/** Full-rate practice XP for a Size Off chain. */
+export const chainXp = (chain: number): number => ANSWER_XP.great * Math.max(0, Math.floor(chain));
+
 /**
- * XP for one practice round, given the full-rate XP already earned in practice today (`earnedToday`, before
- * the cap is applied). A round with no points earns nothing. Returns the XP and the new day total.
+ * The XP a practice round pays, given its full-rate XP (`roundXp`) and the full-rate XP already earned in
+ * practice today (`earnedToday`, before the cap is applied). Returns the XP and the new day total.
  */
-export const practiceXp = (points: number, earnedToday: number): { xp: number; earnedToday: number } => {
-  if (!(points > 0)) return { xp: 0, earnedToday };
-  const after = earnedToday + PRACTICE_ROUND_XP;
+export const practiceXp = (roundXp: number, earnedToday: number): { xp: number; earnedToday: number } => {
+  if (!(roundXp > 0)) return { xp: 0, earnedToday };
+  const after = earnedToday + roundXp;
   return { xp: Math.round(practiceCurve(after)) - Math.round(practiceCurve(earnedToday)), earnedToday: after };
 };
 
@@ -64,8 +84,8 @@ export const chainRecordXp = (previous: number | null, chain: number): number =>
   return to > from ? CHAIN_LINK_XP * (squares(to) - squares(from)) : 0;
 };
 
-const FIRST_STEP = 380;
-const STEP_GROWTH = 2580;
+const FIRST_STEP = 125;
+const STEP_GROWTH = 850;
 
 /** XP needed to go from `level` to `level + 1`. */
 export const levelStep = (level: number): number => FIRST_STEP + STEP_GROWTH * (level - 1);

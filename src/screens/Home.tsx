@@ -8,7 +8,7 @@ import { Route, routeHash } from '../app/router';
 import { FactsFile, loadFacts } from '../data/facts';
 import { GlobeShapes, loadGlobe } from '../data/globe';
 import { buildDailyQuestions, dailyNumber, formatCountdown, msUntilNextDaily, utcDay } from '../engine/daily';
-import { ALL_REGIONS, regionLabel, regionsOf } from '../engine/pinpoint';
+import { ALL_REGIONS, regionLabel, regionsOf, OPEN_OCEAN } from '../engine/pinpoint';
 import { BAND_GLYPH, BAND_LABEL, scoreBand } from '../engine/scoring';
 import { dailyLabel } from '../engine/share';
 import { duePlaceCount, REVIEW_SIZE } from '../engine/srs';
@@ -33,7 +33,7 @@ import tileSilhouette from '../assets/tiles/silhouette-192.webp';
 const CENTRE: Record<GeoScope, [number, number]> = { world: [15, 22], china: [104, 33] };
 const QUESTION_COUNT: Record<GeoScope, number> = { world: 5, china: 6 };
 /** Not offered as a region to play from the globe: scattered islands with no shape to point at. */
-const NOT_A_CHIP = new Set(['seven-seas-open-ocean']);
+const NOT_A_CHIP = new Set([OPEN_OCEAN]);
 const REGION_KEY = (scope: GeoScope): string => `geofusion-play-region:${scope}`;
 
 type HomeProps = {
@@ -44,23 +44,6 @@ type HomeProps = {
   /** Opened from a link to this Daily (a day): a small dialog over Home offers it (WM, 10 Dec 2026). */
   dailyLink?: string;
 };
-
-/**
- * A first visit on this device: the Daily tile wears a "New" dot for this visit only (WM, 10 Dec 2026).
- * Worked out once per page load: the first load marks the device, and the mark lasts this tab's session.
- */
-const FIRST_VISIT_KEY = 'geofusion-first-visit';
-const firstVisit: boolean = (() => {
-  try {
-    if (sessionStorage.getItem(FIRST_VISIT_KEY) === '1') return true;
-    if (localStorage.getItem(FIRST_VISIT_KEY)) return false;
-    localStorage.setItem(FIRST_VISIT_KEY, new Date().toISOString());
-    sessionStorage.setItem(FIRST_VISIT_KEY, '1');
-    return true;
-  } catch {
-    return false;
-  }
-})();
 
 /** Mean position of a set of points (longitudes averaged on the circle, so Oceania isn't pulled to 0°). */
 const middleOf = (points: Point[]): [number, number] => {
@@ -246,8 +229,8 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
   const pinpointRegion = chosen ? chosen.id : ALL_REGIONS;
   const count = QUESTION_COUNT[scope];
   const place = scope === 'world' ? 'country' : 'province';
-  // "New" on the Daily tile: a first visit only, and only until a Daily is started or done.
-  const showNew = firstVisit && !dailyDone && !dailyInProgress;
+  // "New" on the Daily tile every day, until that day's Daily is started or done (WM, 11 Dec 2026).
+  const showNew = !dailyDone && !dailyInProgress;
   const closeDailyLink = (): void => window.location.replace(scope === 'world' ? '#/' : `#/${scope}`);
   const playDaily = (): void => {
     // The day when tapped, not when Play was drawn (a tab left open past 00:00 UTC).
@@ -285,7 +268,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
     { id: 'bigger', title: 'Size Off', detail: 'Keep the chain going', image: tileBigger, go: () => onNavigate({ name: 'bigger', scope, start: 'new' }) },
     { id: 'silhouette', title: 'Silhouette', detail: 'Name the shape in six guesses', image: tileSilhouette, go: () => onNavigate({ name: 'silhouette', scope, start: 'new' }) },
     ...(scope === 'china'
-      ? [{ id: 'characters', title: 'Characters', detail: 'Read 简称, find the place', image: tileCharacters, go: () => onNavigate({ name: 'characters', scope: 'china', start: 'new' }) }]
+      ? [{ id: 'characters', title: 'Characters', detail: 'Read Chinese, find the place', image: tileCharacters, go: () => onNavigate({ name: 'characters', scope: 'china' }) }]
       : []),
     ...(due
       ? [

@@ -27,6 +27,9 @@ import { NamePicker, PickerOption } from '../ui/NamePicker';
 import { play } from '../ui/sound';
 import { SheetButton } from '../ui/Sheet';
 
+/** The middle of the smallest circle that holds all of China. */
+const CHINA_MIDDLE = { lng: 104, lat: 40 };
+
 const ROUND = 5;
 const SAVE_KEY = 'geofusion-silhouette-round';
 
@@ -452,7 +455,13 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                   ) : null}
                 </p>
                 <div className="reveal-row">
-                  <MiniGlobe scope={scope} targetId={target.id} centre={target.labelPoint} />
+                  {/* China: the whole country, in the middle and twice as big, with the place marked (WM, 11 Dec 2026). */}
+                  <MiniGlobe
+                    scope={scope}
+                    targetId={target.id}
+                    centre={scope === 'china' ? CHINA_MIDDLE : target.labelPoint}
+                    zoom={scope === 'china' ? 2 : 1}
+                  />
                   <p className="meta">
                     {label(target)} · capital {target.capitalPrimary} · {formatNumber(target.areaKm2.value)} km²
                   </p>

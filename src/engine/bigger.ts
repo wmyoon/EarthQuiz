@@ -1,5 +1,5 @@
 // Bigger or Smaller: a chain of pairs that runs until the first wrong answer. Each right answer is worth
-// 1,000 (a chain of 1 or more earns practice XP; engine/levels.ts).
+// 1,000 (and 4 practice XP; engine/levels.ts).
 //
 // Phase 3e/3f (WM #4: "gets boring if one of the comparators is obviously huge"): the question alternates
 // between "more / larger" and "fewer / smaller", the place you picked stays on (at most MAX_STAY pairs in
