@@ -45,23 +45,6 @@ type HomeProps = {
   dailyLink?: string;
 };
 
-/**
- * A first visit on this device: the Daily tile wears a "New" dot for this visit only (WM, 10 Dec 2026).
- * Worked out once per page load: the first load marks the device, and the mark lasts this tab's session.
- */
-const FIRST_VISIT_KEY = 'geofusion-first-visit';
-const firstVisit: boolean = (() => {
-  try {
-    if (sessionStorage.getItem(FIRST_VISIT_KEY) === '1') return true;
-    if (localStorage.getItem(FIRST_VISIT_KEY)) return false;
-    localStorage.setItem(FIRST_VISIT_KEY, new Date().toISOString());
-    sessionStorage.setItem(FIRST_VISIT_KEY, '1');
-    return true;
-  } catch {
-    return false;
-  }
-})();
-
 /** Mean position of a set of points (longitudes averaged on the circle, so Oceania isn't pulled to 0°). */
 const middleOf = (points: Point[]): [number, number] => {
   let x = 0;
@@ -246,8 +229,8 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
   const pinpointRegion = chosen ? chosen.id : ALL_REGIONS;
   const count = QUESTION_COUNT[scope];
   const place = scope === 'world' ? 'country' : 'province';
-  // "New" on the Daily tile: a first visit only, and only until a Daily is started or done.
-  const showNew = firstVisit && !dailyDone && !dailyInProgress;
+  // "New" on the Daily tile every day, until that day's Daily is started or done (WM, 11 Dec 2026).
+  const showNew = !dailyDone && !dailyInProgress;
   const closeDailyLink = (): void => window.location.replace(scope === 'world' ? '#/' : `#/${scope}`);
   const playDaily = (): void => {
     // The day when tapped, not when Play was drawn (a tab left open past 00:00 UTC).

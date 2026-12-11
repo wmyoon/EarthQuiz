@@ -1854,7 +1854,7 @@ test.describe('area and population questions', () => {
 
 // The Daily's full-screen intro is gone (WM, 10 Dec 2026, option D): a link opens Home with a small
 // dialog, a refresh mid-Daily goes back to the question, World / 中国 never shows an intro, and the tile
-// says "Resume · Q2 of 5" (and "New" on a first visit only).
+// says "Resume · Q2 of 5" (and "New" until it is started).
 test.describe('daily links', () => {
   const todayIso = () => new Date().toISOString().slice(0, 10);
   const dialog = (page: Page) => page.getByRole('dialog', { name: /Daily/ });
@@ -1942,14 +1942,31 @@ test.describe('daily links', () => {
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
   });
 
-  test('"New" on the Daily tile: a first visit only', async ({ page, context }) => {
+  test('"New" on the Daily tile: every visit until the Daily is started, and again the next day', async ({ page, context }) => {
+    const tag = (p: Page) => p.locator('.daily-card .daily-new');
+    const noon = new Date();
+    noon.setUTCHours(12, 0, 0, 0);
+    await page.clock.setFixedTime(noon);
     await page.goto('/');
-    await expect(page.locator('.daily-card .daily-new')).toContainText('New');
-    await page.reload(); // the same visit
-    await expect(page.locator('.daily-card .daily-new')).toContainText('New');
-    const later = await context.newPage(); // another visit: the device has been here
+    await expect(tag(page)).toContainText('New');
+    const later = await context.newPage(); // another visit the same day
+    await later.clock.setFixedTime(noon);
     await later.goto('/');
-    await expect(later.locator('.daily-card')).toBeVisible();
-    await expect(later.locator('.daily-card .daily-new')).toHaveCount(0);
+    await expect(tag(later)).toContainText('New');
+    await later.close();
+    // Started: gone, with Resume in its place.
+    await page.locator('.daily-card').click();
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await page.goto('/');
+    await expect(page.locator('.daily-card .daily-resume')).toBeVisible();
+    await expect(tag(page)).toHaveCount(0);
+    // Each map has its own Daily.
+    await page.goto('/#/china');
+    await expect(tag(page)).toContainText('New');
+    // The next day: back.
+    const tomorrow = await context.newPage();
+    await tomorrow.clock.setFixedTime(noon.getTime() + 24 * 60 * 60 * 1000);
+    await tomorrow.goto('/');
+    await expect(tag(tomorrow)).toContainText('New');
   });
 });
