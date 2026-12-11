@@ -594,6 +594,13 @@ export const apiTests = [
       check(/^[0-9A-HJKMNP-TV-Z]{6}$/.test(code), `Crockford code ${code}`);
       equal([created.body.name, created.body.members], ['Map Club', 1], 'league');
       const friend = await h.join();
+      // An invitation link shows the league's name before joining, to anyone in the beta with its code.
+      const invitation = (who: string | undefined, c = code) => h.call('GET', `league/${c}/invite`, { key: who });
+      equal((await invitation(friend.key)).body, { code, name: 'Map Club', members: 1, joined: false }, 'invited');
+      equal((await invitation(owner.key)).body.joined, true, 'already in it');
+      equal((await invitation(friend.key, 'ZZZZZZ')).body.error, 'not_found', 'no such invitation');
+      equal((await invitation(undefined)).body.error, 'unauthorised', 'not in the beta');
+      equal(h.count('SELECT COUNT(*) AS n FROM league_members'), 1, 'looking joins nothing');
       const typed = `${code.slice(0, 3).toLowerCase()}-${code.slice(3)}`.replace(/0/g, 'o').replace(/1/g, 'l');
       equal(normaliseCode(typed), code, 'codes as typed');
       const joined = await h.call('POST', 'league/join', { key: friend.key, body: { code: typed } });

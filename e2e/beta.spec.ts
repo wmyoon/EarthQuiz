@@ -160,6 +160,11 @@ const mockApi = async (page: Page, options: MockOptions = {}): Promise<Mock> => 
       leagues.push({ code, name: 'Friday quiz', members: 3 });
       return json(route, 200, league(code, 'Friday quiz'));
     }
+    const inviteMatch = /^\/api\/league\/([A-Z0-9]{6})\/invite$/.exec(path);
+    if (inviteMatch && method === 'GET') {
+      if (inviteMatch[1] !== 'FRND42') return json(route, 404, { error: 'not_found', message: 'No league has that code.' });
+      return json(route, 200, { code: 'FRND42', name: 'Friday quiz', members: 3, joined: leagues.some((l) => l.code === 'FRND42') });
+    }
     const leagueMatch = /^\/api\/league\/([A-Z0-9]{6})(\/me)?$/.exec(path);
     if (leagueMatch && method === 'GET') return json(route, 200, league(leagueMatch[1], leagues.find((l) => l.code === leagueMatch[1])?.name ?? 'Friday quiz', leagues.find((l) => l.code === leagueMatch[1])?.members));
     if (leagueMatch && method === 'DELETE') {
@@ -999,7 +1004,7 @@ test.describe('beta', () => {
     await page.goto('/#/league/china/FRND42');
     await page.getByRole('button', { name: 'Share…' }).click();
     await expect.poll(() => page.evaluate(() => (window as unknown as { shared?: string }).shared)).toBe(
-      'Join my EarthQuiz league “Friday quiz”. Tap Join a league and enter the code FRND42:\nhttp://localhost:4173/#/boards/world',
+      'Join my EarthQuiz league “Friday quiz” (code FRND42):\nhttp://localhost:4173/#/join/FRND42',
     );
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await page.getByRole('button', { name: 'How leagues work' }).click();
@@ -1024,7 +1029,7 @@ test.describe('beta', () => {
     await shoot(page, 'league-invite', () => button.evaluate((el) => el.scrollIntoView({ block: 'center' })));
     await button.click();
     const sheet = page.getByRole('dialog', { name: 'Invite friends' });
-    const message = 'Join my EarthQuiz league “Friday quiz”. Tap Join a league and enter the code FRND42:\nhttp://localhost:4173/#/boards/world';
+    const message = 'Join my EarthQuiz league “Friday quiz” (code FRND42):\nhttp://localhost:4173/#/join/FRND42';
     await expect(sheet.getByText(message)).toBeVisible();
     expect(await axeViolations(page)).toEqual([]);
     await shoot(page, 'league-invite-message');
@@ -1034,6 +1039,54 @@ test.describe('beta', () => {
     expect(await page.evaluate(() => (window as unknown as { copied?: string }).copied)).toBe(message);
     await sheet.getByRole('button', { name: 'Close' }).click();
     await expect(sheet).toHaveCount(0);
+    await page.getByRole('button', { name: 'Copy link' }).click();
+    await expect(page.locator('.league-status')).toHaveText('Link copied.');
+    expect(await page.evaluate(() => (window as unknown as { copied?: string }).copied)).toBe('http://localhost:4173/#/join/FRND42');
+  });
+
+  test('an invite link: the league’s name and Join; Back doesn’t return to it; a member goes straight in', async ({ page }) => {
+    await seedJoined(page);
+    const api = await mockApi(page);
+    await page.setViewportSize({ width: 375, height: 548 });
+    await page.goto('/#/passport/world');
+    await expect(page.getByRole('heading', { level: 1, name: 'World Passport' })).toBeAttached(); // started, so it hears the address change
+    await page.goto('/#/join/FRND42');
+    await expect(page.getByRole('heading', { level: 2, name: 'Friday quiz · 3 players' })).toBeVisible();
+    await expect(page.locator('.site-title')).toHaveText('Invitation');
+    await expect(page.locator('.tab-bar a[aria-current="page"]')).toHaveText('Awards');
+    const join = page.getByRole('button', { name: 'Join this league' });
+    const notNow = page.getByRole('button', { name: 'Not now' });
+    expect(await axeViolations(page)).toEqual([]);
+    await shoot(page, 'league-invited');
+    // Both answers in sight on the smallest phone, above the tab bar.
+    const [answer, bar] = await Promise.all([notNow.boundingBox(), page.locator('.tab-bar').boundingBox()]);
+    if (bar) expect(answer!.y + answer!.height).toBeLessThanOrEqual(bar.y);
+    expect(api.count('POST', '/api/league/join')).toBe(0); // never by itself
+    await join.click();
+    await expect(page).toHaveURL(/#\/league\/world\/FRND42$/);
+    expect(api.bodies('POST', '/api/league/join')).toEqual([{ code: 'FRND42' }]);
+    await page.goBack();
+    await expect(page).toHaveURL(/#\/passport\/world$/);
+    // Opened again by a member: the league itself.
+    await page.goto('/#/join/FRND42');
+    await expect(page).toHaveURL(/#\/league\/world\/FRND42$/);
+    expect(api.count('POST', '/api/league/join')).toBe(1);
+    // One that no longer works.
+    await page.goto('/#/join/G0NE42');
+    await expect(page.getByText('This invitation doesn’t work any more.')).toBeVisible();
+    await page.getByRole('button', { name: 'Your leagues' }).click();
+    await expect(page).toHaveURL(/#\/boards\/world$/);
+  });
+
+  test('an invite link opened by someone new: the welcome first, then the invitation', async ({ page }) => {
+    const api = await mockApi(page);
+    await page.goto('/#/join/FRND42');
+    await page.getByRole('button', { name: 'Join the beta' }).click();
+    expect(api.calls).toEqual([]); // nothing sent before joining
+    await page.getByRole('button', { name: 'Confirm' }).click();
+    await expect(page.getByRole('heading', { level: 2, name: 'Friday quiz · 3 players' })).toBeVisible();
+    await page.getByRole('button', { name: 'Join this league' }).click();
+    await expect(page).toHaveURL(/#\/league\/world\/FRND42$/);
   });
 
   test('Results: the tester’s name and changing it; the server’s rules are shown on error', async ({ page }) => {

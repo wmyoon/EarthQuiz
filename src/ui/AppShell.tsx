@@ -23,7 +23,7 @@ export const tabOf = (route: Route): Tab =>
     ? 'passport'
     : route.name === 'learn'
       ? 'learn'
-      : route.name === 'results' || route.name === 'boards' || route.name === 'league'
+      : route.name === 'results' || route.name === 'boards' || route.name === 'league' || route.name === 'join'
         ? 'results'
         : 'play';
 
@@ -57,6 +57,7 @@ export const inScope = (route: Route, scope: GeoScope): Route => {
       return scope === 'china' ? route : { name: 'home', scope };
     case 'boards':
     case 'league':
+    case 'join':
       return { ...route, scope };
     case 'beta':
       return route;
@@ -132,6 +133,7 @@ const SCREEN_TITLE: Record<Route['name'], string> = {
   beta: 'The beta',
   boards: 'Leaderboards',
   league: 'League',
+  join: 'Invitation',
 };
 const screenTitle = (route: Route): string => (route.name === 'boards' ? boardWords().title : SCREEN_TITLE[route.name]);
 

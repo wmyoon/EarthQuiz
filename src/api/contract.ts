@@ -213,6 +213,8 @@ export type CreateLeagueRequest = { name: string };
 export type JoinLeagueRequest = { code: string };
 /** DELETE /api/league/:code/me [key] → { left: true }. GET /api/leagues/me [key] → { leagues: LeagueSummary[] }. */
 export type LeagueSummary = { code: string; name: string; members: number };
+/** GET /api/league/:code/invite [key] → LeagueInvitation: what an invitation link shows before joining. */
+export type LeagueInvitation = LeagueSummary & { joined: boolean };
 /** GET /api/league/:code [key, member only] → League. */
 export type League = LeagueSummary & {
   daily: Record<Scope, Board>; // today's

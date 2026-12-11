@@ -33,6 +33,7 @@ export const LIMITS = {
   ],
   leagueCreate: [{ who: 'key', max: 5, per: 'day' }],
   leagueJoin: [{ who: 'key', max: 20, per: 'day' }],
+  leagueInvite: [{ who: 'key', max: 60, per: 'day' }],
   report: [{ who: 'key', max: 20, per: 'day' }],
 } satisfies Record<string, Limit[]>;
 

@@ -14,6 +14,7 @@ import {
   type DailyAnswer,
   type DailyPostResponse,
   type League,
+  type LeagueInvitation,
   type LeagueSummary,
   type Me,
   type NameKind,
@@ -625,6 +626,15 @@ const joinLeague = async (ctx: Ctx): Promise<Response> => {
   return json(await leagueView(ctx, (await findLeague(ctx, league.code))!, player.id));
 };
 
+/** An invitation link: the league's name, for anyone in the beta who has its code (they could join with it). */
+const inviteRoute = async (ctx: Ctx, rawCode: string): Promise<Response> => {
+  const player = await playerOf(ctx);
+  await limit(ctx, 'leagueInvite', player.keyHash);
+  const league = (await findLeague(ctx, codeOf(rawCode))) ?? fail('not_found', 'No league has that code.');
+  const invitation: LeagueInvitation = { code: league.code, name: league.name, members: Number(league.members), joined: await isMember(ctx, league.id, player.id) };
+  return json(invitation);
+};
+
 const leaveLeague = async (ctx: Ctx, rawCode: string): Promise<Response> => {
   const player = await playerOf(ctx, false);
   const league = (await findLeague(ctx, codeOf(rawCode))) ?? fail('not_found', 'No league has that code.');
@@ -698,6 +708,7 @@ const ROUTES: Route[] = [
   { method: 'GET', pattern: ['board', 'week', ':'], run: (ctx, [kind]) => weekBoardRoute(ctx, kind) },
   { method: 'POST', pattern: ['league'], run: createLeague },
   { method: 'POST', pattern: ['league', 'join'], run: joinLeague },
+  { method: 'GET', pattern: ['league', ':', 'invite'], run: (ctx, [code]) => inviteRoute(ctx, code) },
   { method: 'DELETE', pattern: ['league', ':', 'me'], run: (ctx, [code]) => leaveLeague(ctx, code) },
   { method: 'GET', pattern: ['leagues', 'me'], run: myLeagues },
   { method: 'GET', pattern: ['league', ':'], run: (ctx, [code]) => leagueRoute(ctx, code) },

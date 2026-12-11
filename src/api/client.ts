@@ -12,6 +12,7 @@ import type {
   JoinRequest,
   JoinResponse,
   League,
+  LeagueInvitation,
   LeagueSummary,
   LeaveResponse,
   Me,
@@ -130,5 +131,6 @@ export const api = {
   leaveLeague: (key: string, code: string) => request<{ left: true }>(`/api/league/${encodeURIComponent(code)}/me`, { method: 'DELETE', key }),
   myLeagues: (key: string) => request<{ leagues: LeagueSummary[] }>('/api/leagues/me', { key }),
   league: (key: string, code: string) => request<League>(`/api/league/${encodeURIComponent(code)}`, { key }),
+  leagueInvitation: (key: string, code: string) => request<LeagueInvitation>(`/api/league/${encodeURIComponent(code)}/invite`, { key }),
   reportName: (key: string, playerId: string) => request<{ reported: true }>('/api/report-name', { method: 'POST', key, body: { playerId } }),
 };

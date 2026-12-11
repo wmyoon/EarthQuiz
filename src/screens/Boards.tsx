@@ -3,9 +3,9 @@
 // while the public boards are hidden (WM, 11 Dec 2026: PUBLIC_BOARDS_FROM, api/contract.ts). Beta testers
 // only: anyone else sees a line about joining, and nothing is fetched.
 import { FormEvent, ReactNode, useEffect, useRef, useState } from 'react';
-import type { Board, League, LeagueSummary, WeekBoardKind } from '../api/contract';
+import type { Board, League, LeagueInvitation, LeagueSummary, WeekBoardKind } from '../api/contract';
 import { api, errorMessage, isApiError } from '../api/client';
-import { Route } from '../app/router';
+import { Route, routeHash } from '../app/router';
 import { utcDay } from '../engine/daily';
 import { activeBeta, useBeta } from '../beta/state';
 import { canPost } from '../beta/daily';
@@ -113,7 +113,8 @@ const WeekBoard = ({ keyValue }: { keyValue: string }) => {
 const Invite = ({ league }: { league: LeagueSummary }) => {
   const [status, setStatus] = useState('');
   const [open, setOpen] = useState(false);
-  const message = leagueInvite(league, `${window.location.origin}${window.location.pathname}#/boards/world`);
+  const url = `${window.location.origin}${window.location.pathname}${routeHash({ name: 'join', scope: 'world', code: league.code })}`;
+  const message = leagueInvite(league, url);
   const copy = (text: string, done: string, failed: string): void => {
     navigator.clipboard
       .writeText(text)
@@ -142,16 +143,21 @@ const Invite = ({ league }: { league: LeagueSummary }) => {
   return (
     <section className="results-card" aria-labelledby="league-invite">
       <h2 id="league-invite">Invite friends</h2>
-      <p>{league.members === 1 ? 'Just you so far. Friends join with this code:' : 'They join with this code:'}</p>
+      <p>{league.members === 1 ? 'Just you so far. Send friends a link, or give them this code:' : 'Send them a link, or give them this code:'}</p>
       <div className="league-code">
         <strong className="code">{league.code}</strong>
         <button type="button" className="button secondary" onClick={() => copy(league.code, 'Code copied.', 'Couldn’t copy: select the code and copy it.')}>
           Copy code
         </button>
       </div>
-      <button type="button" className="button primary" onClick={() => void share()}>
-        Share…
-      </button>
+      <div className="actions-row">
+        <button type="button" className="button primary" onClick={() => void share()}>
+          Share…
+        </button>
+        <button type="button" className="button secondary" onClick={() => copy(url, 'Link copied.', `Couldn’t copy. The link is ${url}`)}>
+          Copy link
+        </button>
+      </div>
       {open ? null : said}
       <BetaSheet
         open={open}
@@ -246,7 +252,7 @@ const StartOrJoin = ({ scope, keyValue, onNavigate }: { scope: GeoScope; keyValu
     <div className="actions-row league-actions">
       <LeagueForm
         title="Start a league"
-        help="Name it, then share its code with your friends."
+        help="Name it, then invite your friends."
         button="Start"
         primary
         submit={async () => enter(await api.createLeague(keyValue, name.trim()))}
@@ -387,6 +393,93 @@ const YourTurn = ({ scope, onNavigate }: { scope: GeoScope; onNavigate: (route: 
         {record ? 'Post your score' : 'Play today’s Daily'}
       </button>
     </div>
+  );
+};
+
+/** What an invitation link opens: the league's name, and Join (WM, 11 Dec 2026). Already in it: straight to its page. */
+export const LeagueInvite = ({ scope, code, onNavigate }: { scope: GeoScope; code: string; onNavigate: (route: Route) => void }) => {
+  const active = activeBeta(useBeta());
+  // null: no league has that code (any more).
+  const [load, retry] = useLoad<LeagueInvitation | null>(active ? `invite:${code}` : null, () =>
+    api.leagueInvitation(active!.key, code).catch((e: unknown) => {
+      if (isApiError(e) && e.code === 'not_found') return null;
+      throw e;
+    }),
+  );
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
+  useEffect(() => {
+    headingRef.current?.focus({ preventScroll: true });
+  }, []);
+  // In place of the invitation, so Back doesn't return to it.
+  const joinedCode = load.state === 'ok' && load.data?.joined ? load.data.code : null;
+  useEffect(() => {
+    if (joinedCode) window.location.replace(routeHash({ name: 'league', scope, code: joinedCode }));
+  }, [joinedCode, scope]);
+
+  const join = async (): Promise<void> => {
+    if (!active) return;
+    setBusy(true);
+    setError('');
+    try {
+      const league = await api.joinLeague(active.key, code);
+      window.location.replace(routeHash({ name: 'league', scope, code: league.code }));
+    } catch (e) {
+      setError(errorMessage(e));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <main className="app-shell boards">
+      <NameGate />
+      <h1 className="page-title" tabIndex={-1} ref={headingRef}>
+        Invitation
+      </h1>
+      {!active ? (
+        <NotJoined scope={scope} onNavigate={onNavigate} />
+      ) : (
+        <Loaded load={load} retry={retry}>
+          {(invitation) =>
+            !invitation ? (
+              <section className="results-card">
+                <p>This invitation doesn’t work any more. Ask your friend for a new one.</p>
+                <div className="actions-row">
+                  <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'boards', scope })}>
+                    {boardWords().back}
+                  </button>
+                </div>
+              </section>
+            ) : invitation.joined ? null : (
+              <section className="results-card league-welcome" aria-labelledby="league-invited">
+                <Trophy />
+                <p>You’re invited to a league</p>
+                <h2 id="league-invited" className="league-name">
+                  {invitation.name} <span className="meta">· {players(invitation.members)}</span>
+                </h2>
+                <p className="league-line">{LEAGUE_HELP.about}</p>
+                <p>{LEAGUE_HELP.seen}</p>
+                {error ? (
+                  <p className="form-error" role="alert">
+                    {error}
+                  </p>
+                ) : null}
+                <div className="actions-row league-actions">
+                  <button type="button" className="button primary" disabled={busy} onClick={() => void join()}>
+                    {busy ? 'Joining…' : 'Join this league'}
+                  </button>
+                  <button type="button" className="button secondary" disabled={busy} onClick={() => onNavigate({ name: 'boards', scope })}>
+                    Not now
+                  </button>
+                </div>
+                <LeagueHelp />
+              </section>
+            )
+          }
+        </Loaded>
+      )}
+    </main>
   );
 };
 

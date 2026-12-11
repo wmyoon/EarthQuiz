@@ -51,6 +51,7 @@ const Welcome = lazy(() => import('./screens/Welcome').then((m) => ({ default: m
 const BetaInfo = lazy(() => import('./screens/BetaInfo').then((m) => ({ default: m.BetaInfo })));
 const Boards = lazy(() => import('./screens/Boards').then((m) => ({ default: m.Boards })));
 const LeagueScreen = lazy(() => import('./screens/Boards').then((m) => ({ default: m.LeagueScreen })));
+const LeagueInvite = lazy(() => import('./screens/Boards').then((m) => ({ default: m.LeagueInvite })));
 const ScreenLoading = () => (
   <main className="app-shell screen-loading">
     <p className="card" aria-live="polite">
@@ -155,6 +156,13 @@ const Screen = ({ route, first }: { route: Route; first: boolean }) => {
     return (
       <Suspense fallback={<ScreenLoading />}>
         <LeagueScreen key={`league:${route.code}:${route.scope}`} scope={route.scope} code={route.code} onNavigate={navigate} />
+      </Suspense>
+    );
+  }
+  if (route.name === 'join') {
+    return (
+      <Suspense fallback={<ScreenLoading />}>
+        <LeagueInvite key={`join:${route.code}`} scope={route.scope} code={route.code} onNavigate={navigate} />
       </Suspense>
     );
   }

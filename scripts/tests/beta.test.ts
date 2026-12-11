@@ -273,7 +273,7 @@ export const betaTests = [
       same(leaguePostSummary({ ...score, untimed: true }, [club]), 'Posted to Map Club, but untimed (it took too long), so it doesn’t count towards weekly points.', 'untimed');
       same(leaguePostSummary({ ...score, untimed: true }, [club], true), 'Posted to Map Club, but untimed (no connection when you started), so it doesn’t count towards weekly points.', 'untimed, started offline');
       check(!/\bboards?\b|leaderboard/i.test([...Object.values(boardWords(false)), JSON.stringify(LEAGUE_HELP)].join(' ')), 'public boards hidden: never mentioned');
-      same(leagueInvite(club, 'https://earthquiz.org/#/boards/world'), 'Join my EarthQuiz league “Map Club”. Tap Join a league and enter the code K7QX2M:\nhttps://earthquiz.org/#/boards/world', 'an invitation');
+      same(leagueInvite(club, 'https://earthquiz.org/#/join/K7QX2M'), 'Join my EarthQuiz league “Map Club” (code K7QX2M):\nhttps://earthquiz.org/#/join/K7QX2M', 'an invitation');
       same([boardWords(true).title, boardWords(false).title], ['Leaderboards', 'Leagues'], 'the page’s name');
       same(weekStart('2026-12-08'), '2026-12-07', 'Tuesday → Monday');
       same(weekStart('2026-12-13'), '2026-12-07', 'Sunday → the Monday before');
@@ -327,9 +327,11 @@ export const betaTests = [
       same(parseHash('#/boards'), { name: 'boards', scope: 'world' }, 'boards default');
       same(parseHash('#/league/world/K7QX2M'), { name: 'league', scope: 'world', code: 'K7QX2M' }, 'league');
       same(parseHash('#/league/world/bad'), { name: 'home', scope: 'world' }, 'bad code: Home');
+      same(parseHash('#/join/k7qx2m.'), { name: 'join', scope: 'world', code: 'K7QX2M' }, 'an invitation, tidied');
+      same(parseHash('#/join/bad'), { name: 'boards', scope: 'world' }, 'not a code: Leagues');
       same(parseHash('#/learn'), { name: 'learn', scope: 'world' }, 'a bare #/learn');
       same(parseHash('#/results/china/beta'), { name: 'results', scope: 'china', focus: 'beta' }, 'Awards at the beta test');
-      for (const hash of ['#/beta', '#/boards/china', '#/league/china/K7QX2M', '#/results/world/beta']) same(routeHash(parseHash(hash)), hash, `round trip ${hash}`);
+      for (const hash of ['#/beta', '#/boards/china', '#/league/china/K7QX2M', '#/join/K7QX2M', '#/join/china/K7QX2M', '#/results/world/beta']) same(routeHash(parseHash(hash)), hash, `round trip ${hash}`);
     },
   },
 ];

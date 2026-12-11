@@ -34,7 +34,7 @@ export const LEAGUE_HELP = {
   title: 'How leagues work',
   about: 'Play the Daily against your friends.',
   steps: [
-    'Start a league and share its code, or join a friend’s.',
+    'Start a league and invite friends, or join a friend’s.',
     'Play the Daily. Everyone gets the same five questions.',
     'Post your score the same day. It goes to all your leagues.',
   ],
@@ -47,9 +47,8 @@ export const LEAGUE_HELP = {
   seen: 'Only people in your leagues can see your player name and the scores you post.',
 } as const;
 
-/** An invitation to send to a friend: where to go as well as the code (`url`: the Leagues page). */
-export const leagueInvite = (league: LeagueSummary, url: string): string =>
-  `Join my EarthQuiz league “${league.name}”. Tap Join a league and enter the code ${league.code}:\n${url}`;
+/** An invitation to send to a friend (`url`: the league's invite link); the code too, for an app the link doesn't open. */
+export const leagueInvite = (league: LeagueSummary, url: string): string => `Join my EarthQuiz league “${league.name}” (code ${league.code}):\n${url}`;
 
 /** World or 中国, as the boards name them. */
 export const boardScopeName = (scope: Scope): string => (scope === 'world' ? 'World' : '中国');

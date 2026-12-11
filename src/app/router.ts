@@ -15,6 +15,7 @@
 //   #/results/world[/level|/streak|/beta]              Achievements (opened at the level, streak or beta test part)
 //   #/beta                                             The data policy
 //   #/boards/world                                     Boards (beta testers)   #/league/world/K7QX2M  a league
+//   #/join/K7QX2M  (#/join/china/K7QX2M)              An invitation to a league: its name, and Join
 import { useEffect, useState } from 'react';
 import { DAILY_EPOCH, utcDay } from '../engine/daily';
 import { isTier, OPEN_OCEAN, Tier } from '../engine/pinpoint';
@@ -38,7 +39,8 @@ export type Route =
   | { name: 'choice'; scope: GeoScope; region: string; start?: Start }
   | { name: 'beta' }
   | { name: 'boards'; scope: GeoScope }
-  | { name: 'league'; scope: GeoScope; code: string };
+  | { name: 'league'; scope: GeoScope; code: string }
+  | { name: 'join'; scope: GeoScope; code: string };
 
 const parseStart = (value: string | undefined): Start | undefined =>
   value === 'play' ? 'new' : value === 'resume' ? 'resume' : undefined;
@@ -83,6 +85,12 @@ export const parseHash = (hash: string): Route => {
   if (BETA_ON && parts[0] === 'beta') return { name: 'beta' };
   if (BETA_ON && parts[0] === 'boards') return { name: 'boards', scope: isScope(parts[1]) ? parts[1] : 'world' };
   if (BETA_ON && parts[0] === 'league' && isScope(parts[1]) && /^[A-Z0-9]{6}$/.test(parts[2] ?? '')) return { name: 'league', scope: parts[1], code: parts[2] };
+  if (BETA_ON && parts[0] === 'join') {
+    // Tidied, as messages can add a full stop. Not a code at all: the Leagues page, where one can be typed.
+    const [scope, raw] = isScope(parts[1]) ? [parts[1], parts[2]] : (['world', parts[1]] as const);
+    const code = (raw ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    return code.length === 6 ? { name: 'join', scope, code } : { name: 'boards', scope };
+  }
   if (parts[0] === 'results' && isScope(parts[1])) {
     return parts[2] === 'level' || parts[2] === 'streak' || (parts[2] === 'beta' && BETA_ON)
       ? { name: 'results', scope: parts[1], focus: parts[2] }
@@ -134,6 +142,7 @@ export const routeHash = (route: Route): string => {
   if (route.name === 'beta') return '#/beta';
   if (route.name === 'boards') return `#/boards/${route.scope}`;
   if (route.name === 'league') return `#/league/${route.scope}/${route.code}`;
+  if (route.name === 'join') return `#/join/${route.scope === 'world' ? '' : `${route.scope}/`}${route.code}`;
   if (route.name === 'results') return `#/results/${route.scope}${route.focus ? `/${route.focus}` : ''}`;
   if (route.name === 'choice') return `#/choice/${route.scope}/${route.region}${startSuffix(route.start)}`;
   if (route.name === 'characters') return `#/characters${startSuffix(route.start)}`;
