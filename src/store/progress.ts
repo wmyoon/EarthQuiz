@@ -2,7 +2,7 @@ import { GeoScope, ProgressState, QuestionResult, QuizDimension } from '../types
 import { mergeForward, SavedRound } from './round';
 import { applyRoundToCards, StoredCard } from '../engine/srs';
 import { applyRoundToPassport, Passport, sanitizePassport } from '../engine/passport';
-import { convertOldXp, currentDayStreak, dailyXp, DayStreak, levelFromXp, LevelInfo, practiceXp, replayStreak, xpForScore } from '../engine/levels';
+import { answersXp, convertOldXp, currentDayStreak, dailyXp, DayStreak, levelFromXp, LevelInfo, practiceXp, replayStreak, xpForScore } from '../engine/levels';
 import type { DailyAnswer, DailyPostResponse, NameKind } from '../api/contract';
 
 const LEGACY_STORAGE_KEY = 'geo-fusion-progress-v1';
@@ -633,37 +633,33 @@ export const loadXp = (): number => loadStore().xp ?? 0;
 
 export const loadLevel = (): LevelInfo => levelFromXp(loadXp());
 
-/**
- * Adds a finished round's XP and, given `log`, adds the round to the history. A Daily (log mode 'daily')
- * earns Daily XP at `streakDays` (the streak including it); every other round is practice, soft-capped
- * per UTC day. `points` is the round's score, or what counts for XP (Name It). Returns the level before
- * and after, for the result screen.
- */
-export const awardXp = (
-  points: number,
-  log?: HistoryLog,
-  now = new Date(),
-  streakDays = 0,
-  /** Extra XP on top of the round's (a chain record's bonus), never capped. */
-  bonus = 0,
-): { gained: number; before: LevelInfo; after: LevelInfo } => {
-  const store = loadStore();
+/** The XP a round gained, and the level before and after it, for the result screen. */
+export type XpAward = { gained: number; before: LevelInfo; after: LevelInfo };
+
+/** Adds XP to the store and, given `log`, the round to the history; saves. */
+const addXp = (store: ProgressStore, gained: number, log: HistoryLog | undefined, now: Date): XpAward => {
   const start = store.xp ?? 0;
-  let gained: number;
-  if (log?.mode === 'daily') {
-    gained = dailyXp(points, streakDays);
-  } else {
-    const day = now.toISOString().slice(0, 10);
-    const earned = store.practiceToday?.day === day ? store.practiceToday.earned : 0;
-    const result = practiceXp(points, earned);
-    gained = result.xp;
-    store.practiceToday = { day, earned: result.earnedToday };
-  }
-  gained += Math.max(0, Math.round(bonus));
   store.xp = start + gained;
   if (log) store.history = [...(store.history ?? []), { ...log, at: now.toISOString(), xp: gained }].slice(-HISTORY_LIMIT);
   writeStore(store);
   return { gained, before: levelFromXp(start), after: levelFromXp(store.xp) };
+};
+
+/** A finished Daily's XP, from its score and the streak including it. */
+export const awardDailyXp = (score: number, streakDays: number, log: HistoryLog, now = new Date()): XpAward =>
+  addXp(loadStore(), dailyXp(score, streakDays), log, now);
+
+/**
+ * A finished practice round's XP (every mode but the Daily): `roundXp` is its full-rate XP (engine/levels.ts),
+ * soft-capped per UTC day. `bonus` (a chain record's) comes on top, never capped.
+ */
+export const awardPracticeXp = (roundXp: number, log?: HistoryLog, now = new Date(), bonus = 0): XpAward => {
+  const store = loadStore();
+  const day = now.toISOString().slice(0, 10);
+  const earned = store.practiceToday?.day === day ? store.practiceToday.earned : 0;
+  const { xp, earnedToday } = practiceXp(roundXp, earned);
+  store.practiceToday = { day, earned: earnedToday };
+  return addXp(store, xp + Math.max(0, Math.round(bonus)), log, now);
 };
 
 export const loadCards = (): Record<string, StoredCard> => loadStore().srs ?? {};
@@ -676,11 +672,11 @@ export const recordScoredRound = (
   scope: GeoScope,
   questions: Array<{ dimension: QuizDimension; unit: { id: string } }>,
   results: QuestionResult[],
-  /** Points that count for XP, when not the round's score (Name It: right answers above chance). */
-  xpPoints?: number,
+  /** The round's XP, when not from its answers' scores (Name It: right answers above chance). */
+  roundXp?: number,
   /** The round, for the history. */
   log?: HistoryLog,
-): { gained: number; before: LevelInfo; after: LevelInfo; newStamps: string[] } => {
+): XpAward & { newStamps: string[] } => {
   // Picks from four (recognition) stay out of the recall skill averages and best round (Gate 3, R1-11).
   const recalled = results.map((r, i) => [r, i] as const).filter(([r]) => !r.recognition);
   if (recalled.length) {
@@ -694,7 +690,7 @@ export const recordScoredRound = (
     );
   }
   const newStamps = recordCards(scope, questions, results);
-  return { ...awardXp(xpPoints ?? results.reduce((sum, r) => sum + r.finalScore, 0), log), newStamps };
+  return { ...awardPracticeXp(roundXp ?? answersXp(results.map((r) => r.finalScore)), log), newStamps };
 };
 
 /**

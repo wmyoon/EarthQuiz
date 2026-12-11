@@ -137,7 +137,12 @@ All rules are pure functions in `src/engine/scoring.ts`, covered by `npm test`. 
 - **Names (outline, capital):** exact or alias match 5,000; close spellings get partial credit (outline 3,500
   / 2,000, capital 4,000 / 2,500); another place's exact name (e.g. Hebei for Hubei) scores 0.
 - **Hints** cost 750 (15% of 5,000).
-- **XP** = round score ÷ 100; each level needs 15% more XP than the last.
+- **XP, Daily:** (600 + score ÷ 40) × the streak multiplier, which grows by 0.25 for every 7 days of streak, up
+  to ×2 from day 28.
+- **XP, practice:** per answer, great 4, good 2, close 1, miss 0. Size Off pays 4 a right answer plus a bonus for
+  a record chain, Name It 4 for each right pick beyond guessing, and Review 18 a round. After 600 XP of practice in a UTC
+  day, a quarter.
+- **Levels:** level 2 costs 125 XP, and each level after costs 850 more than the one before.
 
 ## Deploy (Cloudflare Pages)
 
