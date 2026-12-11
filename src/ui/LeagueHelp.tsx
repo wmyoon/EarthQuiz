@@ -1,11 +1,11 @@
 // How leagues work, in one place (WM, 11 Dec 2026: leagues were confusing). In the manner of NYT Games'
 // How To Play (WM, 11 Dec 2026): a sentence, three short steps, then an example: a league's own table. On
-// the Leagues page itself until the player has a league; behind a link everywhere else.
+// the Leagues page itself until the player has a league; behind the top bar's ? on every league page, where it
+// doesn't compete with the scores.
 import { useState } from 'react';
 import { LEAGUE_HELP } from '../beta/text';
 import type { LeagueRow } from '../beta/league';
 import { BetaSheet } from './BetaSheet';
-import { Clock } from './BoardList';
 import { LeagueTable } from './LeagueTable';
 import './beta.css';
 
@@ -25,11 +25,11 @@ export const LeagueRules = () => (
       ))}
     </ol>
     <h3 className="league-examples">Example</h3>
-    <LeagueTable rows={EXAMPLE} me="you" label="Example: a league’s scores" />
+    <LeagueTable rows={EXAMPLE} me="you" today="Today" label="Example: a league’s scores" />
     <dl className="league-key">
       {LEAGUE_HELP.key.map(([what, meaning]) => (
         <div key={what}>
-          <dt>{what === 'clock' ? <Clock /> : what}</dt>
+          <dt>{what}</dt>
           <dd>{meaning}</dd>
         </div>
       ))}
@@ -38,13 +38,13 @@ export const LeagueRules = () => (
   </>
 );
 
-/** The link, and the sheet it opens. */
+/** The top bar's ?, and the sheet it opens. */
 export const LeagueHelp = () => {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className="text-button league-help-link" onClick={() => setOpen(true)}>
-        {LEAGUE_HELP.title}
+      <button type="button" className="help-toggle" aria-label={LEAGUE_HELP.title} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        ?
       </button>
       <BetaSheet open={open} title={LEAGUE_HELP.title} onClose={() => setOpen(false)}>
         <p className="league-line">{LEAGUE_HELP.about}</p>

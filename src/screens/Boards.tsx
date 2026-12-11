@@ -9,9 +9,9 @@ import { Route, routeHash } from '../app/router';
 import { utcDay } from '../engine/daily';
 import { activeBeta, useBeta } from '../beta/state';
 import { canPost } from '../beta/daily';
-import { boardScopeName, boardsOpen, boardWords, LEAGUE_HELP, leagueInvite, normaliseCode, playerCount, weekStart } from '../beta/text';
+import { boardScopeName, boardsOpen, boardWords, LEAGUE_HELP, leagueInvite, normaliseCode, playerCount, todayHeading, weekLeft, weekStart } from '../beta/text';
 import { acceptInvite, inviteAccepted } from '../beta/invite';
-import { leagueTable } from '../beta/league';
+import { leagueTable, placeOf } from '../beta/league';
 import { loadDaily, loadDailyProgress } from '../store/progress';
 import { GeoScope } from '../types';
 import { NameGate } from '../ui/NameGate';
@@ -19,8 +19,8 @@ import { BetaSheet } from '../ui/BetaSheet';
 import { BoardList } from '../ui/BoardList';
 import { useFocused } from '../ui/AppShell';
 import { Confetti } from '../ui/Confetti';
-import { LeagueHelp, LeagueRules } from '../ui/LeagueHelp';
-import { LeagueTable } from '../ui/LeagueTable';
+import { LeagueRules } from '../ui/LeagueHelp';
+import { LeagueCard } from '../ui/LeagueCard';
 import { play } from '../ui/sound';
 import { Trophy } from '../ui/Trophy';
 import { Load, useLoad } from '../ui/useLoad';
@@ -242,17 +242,18 @@ const LeagueForm = ({
 };
 
 /** Start a league, Join a league. Either one leads to the league's page, where its code and scores are. */
-const StartOrJoin = ({ scope, keyValue, onNavigate }: { scope: GeoScope; keyValue: string; onNavigate: (route: Route) => void }) => {
+/** `quiet`: side by side and plain, where the player's leagues come first. */
+const StartOrJoin = ({ scope, keyValue, quiet, onNavigate }: { scope: GeoScope; keyValue: string; quiet: boolean; onNavigate: (route: Route) => void }) => {
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const enter = (league: League): void => onNavigate({ name: 'league', scope, code: league.code, welcome: true });
   return (
-    <div className="actions-row league-actions">
+    <div className={quiet ? 'actions-row league-actions quiet' : 'actions-row league-actions'}>
       <LeagueForm
         title="Start a league"
         help="Name it, then invite your friends."
         button="Start"
-        primary
+        primary={!quiet}
         submit={async () => enter(await api.createLeague(keyValue, name.trim()))}
       >
         <label className="field">
@@ -288,7 +289,7 @@ const StartOrJoin = ({ scope, keyValue, onNavigate }: { scope: GeoScope; keyValu
 
 const Leagues = ({ scope, keyValue, onNavigate }: { scope: GeoScope; keyValue: string; onNavigate: (route: Route) => void }) => {
   const [load, retry] = useLoad<{ leagues: LeagueSummary[] }>('leagues', () => api.myLeagues(keyValue));
-  const startOrJoin = <StartOrJoin scope={scope} keyValue={keyValue} onNavigate={onNavigate} />;
+  const startOrJoin = (quiet = false) => <StartOrJoin scope={scope} keyValue={keyValue} quiet={quiet} onNavigate={onNavigate} />;
   return (
     <Loaded load={load} retry={retry}>
       {({ leagues }) =>
@@ -307,8 +308,7 @@ const Leagues = ({ scope, keyValue, onNavigate }: { scope: GeoScope; keyValue: s
                 </li>
               ))}
             </ul>
-            {startOrJoin}
-            <LeagueHelp />
+            {startOrJoin(true)}
           </section>
         ) : (
           <>
@@ -318,7 +318,7 @@ const Leagues = ({ scope, keyValue, onNavigate }: { scope: GeoScope; keyValue: s
                 Leagues
               </h2>
               <p className="league-line">{LEAGUE_HELP.about}</p>
-              {startOrJoin}
+              {startOrJoin()}
             </section>
             <section className="results-card" aria-labelledby="league-how">
               <h2 id="league-how">{LEAGUE_HELP.title}</h2>
@@ -519,10 +519,7 @@ const LeagueWelcome = ({ league, scope, you, name, onNavigate }: { league: Leagu
       {started ? (
         <Invite league={league} />
       ) : (
-        <section className="results-card" aria-labelledby="league-scores">
-          <h2 id="league-scores">Scores</h2>
-          <LeagueTable rows={leagueTable(league, scope)} me={you} label={`${league.name}: scores`} />
-        </section>
+        <LeagueCard name={league.name} today={todayHeading(scope)} rows={leagueTable(league, scope)} me={you} />
       )}
       <div className="league-next">
         {turn && !started ? (
@@ -577,22 +574,17 @@ export const LeagueScreen = ({ scope, code, welcome, onNavigate }: LeagueProps) 
 
   const scores = (league: League) => {
     const turn = yourTurn(scope, league, onNavigate);
+    const rows = leagueTable(league, scope);
+    const place = league.members > 1 && active ? placeOf(rows, active.playerId) : null;
     return (
-      <section className="results-card" aria-labelledby="league-scores">
-        <h2 id="league-scores">Scores</h2>
-        <LeagueTable rows={leagueTable(league, scope)} me={active?.playerId} label={`${league.name}: scores`} />
+      <LeagueCard name={league.name} note={`${place ?? playerCount(league.members)} · ${weekLeft(utcDay())}`} today={todayHeading(scope)} rows={rows} me={active?.playerId}>
         {turn ? (
-          <div className="actions-row">
-            <button type="button" className="button primary" onClick={turn.go}>
-              {turn.label}
-            </button>
-          </div>
+          // Alone in it, inviting friends comes first.
+          <button type="button" className={`button ${league.members > 1 ? 'primary' : 'secondary'}`} onClick={turn.go}>
+            {turn.label}
+          </button>
         ) : null}
-        <p className="meta">
-          Today is the {boardScopeName(scope)} Daily. This week adds up World and 中国, Monday to Sunday.
-          {league.daily[scope].rows.some((row) => row.untimed) ? ' A clock marks an untimed score: it doesn’t count towards the week.' : null}
-        </p>
-      </section>
+      </LeagueCard>
     );
   };
 
@@ -602,12 +594,6 @@ export const LeagueScreen = ({ scope, code, welcome, onNavigate }: LeagueProps) 
       <h1 className="page-title" tabIndex={-1} ref={headingRef}>
         {load.state === 'ok' ? load.data.name : 'League'}
       </h1>
-      {welcome ? null : (
-        <button type="button" className="mini-button" onClick={() => onNavigate({ name: 'boards', scope })}>
-          <span aria-hidden="true">←&nbsp;</span>
-          {boardWords().back}
-        </button>
-      )}
       {!active ? (
         <NotJoined scope={scope} onNavigate={onNavigate} />
       ) : (
@@ -617,15 +603,8 @@ export const LeagueScreen = ({ scope, code, welcome, onNavigate }: LeagueProps) 
               <LeagueWelcome league={league} scope={scope} you={active.playerId} name={active.name ?? ''} onNavigate={onNavigate} />
             ) : (
               <>
-                <header className="league-head">
-                  <h2 className="league-name">
-                    {league.name} <span className="meta">· {playerCount(league.members)}</span>
-                  </h2>
-                  <LeagueHelp />
-                </header>
-                {league.members === 1 ? <Invite league={league} /> : null}
                 {scores(league)}
-                {league.members > 1 ? <Invite league={league} /> : null}
+                <Invite league={league} />
                 <button type="button" className="mini-button" onClick={() => setConfirm(true)}>
                   Leave this league
                 </button>

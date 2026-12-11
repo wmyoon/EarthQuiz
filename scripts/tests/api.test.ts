@@ -603,6 +603,7 @@ export const apiTests = [
       equal(h.count('SELECT COUNT(*) AS n FROM league_members'), 1, 'looking joins nothing');
       const typed = `${code.slice(0, 3).toLowerCase()}-${code.slice(3)}`.replace(/0/g, 'o').replace(/1/g, 'l');
       equal(normaliseCode(typed), code, 'codes as typed');
+      h.now += 1000; // after the owner: they're listed in the order they joined
       const joined = await h.call('POST', 'league/join', { key: friend.key, body: { code: typed } });
       equal(joined.body.members, 2, 'joined');
       equal((await h.call('POST', 'league/join', { key: friend.key, body: { code } })).body.members, 2, 'joining twice changes nothing');

@@ -3,7 +3,7 @@
 // Learn, Achievements and Passport (WM, 8 Dec 2026: Tables moved into Learn; Results took its place, then was renamed Achievements, then Awards on 9 Dec 2026). The scope switch is a two-button group with aria-pressed. During a round
 // the screen sets data-in-round on <html> and both bars step aside (CSS): the question gets the space,
 // and the screen's own header has the way out.
-import { ReactNode, useEffect } from 'react';
+import { lazy, ReactNode, Suspense, useEffect } from 'react';
 import { Route, routeHash } from '../app/router';
 import { STAGE_LABEL } from '../app/stage';
 import { BETA_ON } from '../beta/switch';
@@ -14,6 +14,9 @@ import './shell.css';
 import { SoundToggle } from './SoundToggle';
 import { dailyInScope } from '../app/dailyLink';
 import logoUrl from './logo.webp';
+
+// On the league pages only, so it isn't in what Home loads.
+const LeagueHelp = lazy(() => import('./LeagueHelp').then((m) => ({ default: m.LeagueHelp })));
 
 export type Tab = 'play' | 'learn' | 'results' | 'passport';
 
@@ -151,6 +154,8 @@ const screenTitle = (route: Route): string => (route.name === 'boards' ? boardWo
 /** The top bar: the logo, the screen's name and the one World / 中国 switch. Mid-round it steps aside (shell.css). */
 export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (route: Route) => void }) => {
   const scope = routeScope(route);
+  // A league's way back is the title itself, small and out of the league's way (WM, 11 Dec 2026).
+  const inLeague = route.name === 'league' && !route.welcome;
   return (
     <header className="site-bar">
       {/* A button, not an in-page link: the app's links are hash routes. */}
@@ -163,18 +168,32 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
         </a>
         {/* Long titles step down a size on narrow phones so they aren't cut off; the rest
             keep the full size (WM, 9 Dec 2026). */}
-        <p className={screenTitle(route).length > 12 ? 'site-title site-title-long' : 'site-title'}>
-          <span aria-hidden="true">{screenTitle(route)}</span>
-          {/* Play only, in builds with the beta test (WM, 9 Dec 2026): a "beta" mark that opens its part of Achievements. */}
-          {route.name === 'home' && BETA_ON ? (
-            <a className="beta-mark" href={routeHash({ name: 'results', scope, focus: 'beta' })} aria-label="The beta test">
-              beta
-            </a>
-          ) : null}
-        </p>
+        {inLeague ? (
+          <button type="button" className="site-title site-back" aria-label={boardWords().back} onClick={() => onNavigate({ name: 'boards', scope })}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M15 4l-8 8 8 8" />
+            </svg>
+            <span>{boardWords().title}</span>
+          </button>
+        ) : (
+          <p className={screenTitle(route).length > 12 ? 'site-title site-title-long' : 'site-title'}>
+            <span aria-hidden="true">{screenTitle(route)}</span>
+            {/* Play only, in builds with the beta test (WM, 9 Dec 2026): a "beta" mark that opens its part of Achievements. */}
+            {route.name === 'home' && BETA_ON ? (
+              <a className="beta-mark" href={routeHash({ name: 'results', scope, focus: 'beta' })} aria-label="The beta test">
+                beta
+              </a>
+            ) : null}
+          </p>
+        )}
         {/* Staging site and PR previews only (never in the live build): which copy of the site this is. It
             floats over the top left corner (shell.css), so it takes no room from the title. */}
         {STAGE_LABEL && <span className="stage-badge">{STAGE_LABEL}</span>}
+        {inLeague || route.name === 'boards' ? (
+          <Suspense fallback={null}>
+            <LeagueHelp />
+          </Suspense>
+        ) : null}
         <SoundToggle />
         <div className="scope-switch" role="group" aria-label="World or China">
           {SCOPES.map((item) => (

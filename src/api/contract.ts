@@ -116,6 +116,7 @@ export type ProgressEvent = { kind: 'progress'; at: string; roundId: string; ans
 export const HELP_PAGES = [
   'policy',
   'classic',
+  'daily',
   'pinpoint',
   'silhouette',
   'bigger',

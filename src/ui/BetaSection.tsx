@@ -10,7 +10,6 @@ import { boardWords } from '../beta/text';
 import { GeoScope } from '../types';
 import { loadBeta, saveBeta } from '../store/progress';
 import { BetaSheet } from './BetaSheet';
-import { LeagueHelp } from './LeagueHelp';
 import { LeaveBeta } from './LeaveBeta';
 import { NameFields, useNamePick } from './NameChoice';
 import { NameGate } from './NameGate';
@@ -107,7 +106,6 @@ export const BoardsSection = ({ scope, onNavigate }: Props) => {
           {words.open}
         </button>
       </div>
-      <LeagueHelp />
     </section>
   );
 };

@@ -40,12 +40,12 @@ export const LEAGUE_HELP = {
     'Play the Daily. Everyone gets the same five questions.',
     'Post your score the same day. It goes to all your leagues.',
   ],
-  /** What the example's parts mean ('clock' is drawn). */
+  /** What the example's parts mean. */
   key: [
     ['Today', 'your score in today’s Daily'],
     ['This week', 'your scores added up, World and 中国, Monday to Sunday'],
-    ['🔥4', 'days in a row you’ve posted'],
-    ['clock', 'took too long, or started with no connection, so it doesn’t count towards the week'],
+    ['🔥 4 days', 'days in a row you’ve posted'],
+    ['Untimed', 'took too long, or started with no connection, so it doesn’t count towards the week'],
   ],
   seen: 'Only people in your leagues can see your player name and the scores you post.',
 } as const;
@@ -54,6 +54,9 @@ export const LEAGUE_HELP = {
 export const leagueInvite = (league: LeagueSummary, url: string): string => `Join my EarthQuiz league “${league.name}” (code ${league.code}):\n${url}`;
 
 export const playerCount = (n: number): string => `${n} ${n === 1 ? 'player' : 'players'}`;
+
+/** A league's column for the day: the Daily the top bar's switch is on. */
+export const todayHeading = (scope: Scope): string => `${boardScopeName(scope)} today`;
 
 /** World or 中国, as the boards name them. */
 export const boardScopeName = (scope: Scope): string => (scope === 'world' ? 'World' : '中国');
@@ -88,6 +91,12 @@ export const weekStart = (day: string): string => {
   const ms = Date.parse(`${day}T00:00:00Z`);
   const weekday = (new Date(ms).getUTCDay() + 6) % 7; // Monday 0 … Sunday 6
   return new Date(ms - weekday * 86_400_000).toISOString().slice(0, 10);
+};
+
+/** How much of the week (Monday to Sunday, UTC) is left, today included. */
+export const weekLeft = (day: string): string => {
+  const left = 7 - ((new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7);
+  return left === 1 ? 'last day this week' : `${left} days left this week`;
 };
 
 /** A league code as typed: upper case, letters and digits only (6 characters). */

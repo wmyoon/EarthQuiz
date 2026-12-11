@@ -1,5 +1,5 @@
 // Top level: one screen per route. Screens share the cached registries and the v3 store.
-import { ComponentProps, lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { ComponentProps, lazy, ReactNode, Suspense, useEffect, useRef, useState } from 'react';
 import type AppType from './App';
 import { navigate, Route, routeHash, useRoute } from './app/router';
 import { dailyLinkTarget } from './app/dailyLink';
@@ -12,6 +12,8 @@ import { policyOpened } from './beta/policy';
 import { betaStatus, LATER_KEY, useBeta, useLeftBeta } from './beta/state';
 import { BETA_ON } from './beta/switch';
 import { LeftBeta } from './screens/LeftBeta';
+import { loadDaily, loadDailyProgress, loadSettings, saveSettings } from './store/progress';
+import type { GeoScope } from './types';
 
 // Wake audio on the first tap or key press, so the first answer's sound isn't lost (see ui/sound.ts).
 primeSound();
@@ -76,6 +78,27 @@ const prefetchApp = (): void => {
     .then(() => requestAnimationFrame(() => requestAnimationFrame(() => idle(() => void loadApp().catch(() => undefined)))));
 };
 
+const DailyIntro = lazy(() => import('./app/DailyIntro').then((m) => ({ default: m.DailyIntro })));
+
+/** How to play comes before someone's first Daily, however they came to it (WM, 11 Dec 2026), and never over one under way. */
+const DailyStart = ({ scope, day, starting, children }: { scope: GeoScope; day: string; starting: boolean; children: ReactNode }) => {
+  const [intro, setIntro] = useState(() => starting && !loadSettings().dailyHelp && !loadDaily(scope, day) && !loadDailyProgress(scope, day));
+  if (!intro) return children;
+  prefetchApp();
+  return (
+    <Suspense fallback={<ScreenLoading />}>
+      <DailyIntro
+        scope={scope}
+        onPlay={() => {
+          saveSettings({ dailyHelp: 'seen' });
+          setIntro(false);
+        }}
+        onLeave={() => window.location.replace(routeHash({ name: 'home', scope }))}
+      />
+    </Suspense>
+  );
+};
+
 const Screen = ({ route, first }: { route: Route; first: boolean }) => {
 
   if (route.name === 'classic') {
@@ -100,7 +123,7 @@ const Screen = ({ route, first }: { route: Route; first: boolean }) => {
         />
       );
     }
-    return (
+    const daily = (
       <App
         key={`daily:${route.scope}:${route.day}`}
         mode="daily"
@@ -109,6 +132,11 @@ const Screen = ({ route, first }: { route: Route; first: boolean }) => {
         autoStart={route.start ?? (target === 'resume' ? 'resume' : undefined)}
         onNavigate={navigate}
       />
+    );
+    return (
+      <DailyStart key={`daily:${route.scope}:${route.day}`} scope={route.scope} day={route.day} starting={route.start === 'new'}>
+        {daily}
+      </DailyStart>
     );
   }
   if (route.name === 'pinpoint') {

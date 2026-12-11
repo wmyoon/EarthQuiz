@@ -1,58 +1,89 @@
-// A league's scores: one row for everyone in it, today's score and this week's side by side (WM, 11 Dec 2026).
+// A league's scores: one row for everyone in it (WM, 11 Dec 2026). One bold column, the one the places go by;
+// everything else steps back. Today's and the week's scores side by side, or today's alone.
 import type { LeagueRow } from '../beta/league';
 import { formatNumber } from '../lib/strings';
-import { Clock } from './BoardList';
 import './beta.css';
 
-type Props = { rows: LeagueRow[]; me?: string; label: string };
+type Props = {
+  rows: LeagueRow[];
+  me?: string;
+  label: string;
+  /** The day's column: "World today". */
+  today: string;
+  by?: 'week' | 'today';
+};
 
-const Score = ({ value }: { value: number | null }) =>
-  value === null ? (
-    <>
-      <span aria-hidden="true">–</span>
-      <span className="sr-only">none yet</span>
-    </>
-  ) : (
-    <>{formatNumber(value)}</>
-  );
-
-export const LeagueTable = ({ rows, me, label }: Props) => (
-  <table className="league-table">
-    <caption className="sr-only">{label}</caption>
-    <thead>
-      <tr>
-        <th scope="col">
-          <span className="sr-only">Place</span>
-        </th>
-        <th scope="col">Player</th>
-        <th scope="col">Today</th>
-        <th scope="col">This week</th>
-      </tr>
-    </thead>
-    <tbody>
-      {rows.map((row) => (
-        <tr key={row.playerId} className={row.playerId === me ? 'league-me' : undefined}>
-          <td>{row.rank ?? '–'}</td>
-          <th scope="row">
-            {row.name}
-            {row.playerId === me ? <span className="board-you"> (you)</span> : null}
-            {row.streak > 1 ? (
-              <span className="league-streak">
-                {' '}
-                <span aria-hidden="true">🔥{row.streak}</span>
-                <span className="sr-only">, {row.streak} days in a row</span>
-              </span>
-            ) : null}
-          </th>
-          <td>
-            <Score value={row.today} />
-            {row.untimed ? <Clock /> : null}
-          </td>
-          <td>
-            <Score value={row.week || null} />
-          </td>
-        </tr>
-      ))}
-    </tbody>
-  </table>
+const Score = ({ value, main }: { value: number | null; main: boolean }) => (
+  <td className={main && value !== null ? 'league-main' : undefined}>
+    {value === null ? (
+      <>
+        <span aria-hidden="true">–</span>
+        <span className="sr-only">none yet</span>
+      </>
+    ) : (
+      formatNumber(value)
+    )}
+  </td>
 );
+
+export const LeagueTable = ({ rows, me, label, today, by = 'week' }: Props) => {
+  const week = by === 'week';
+  return (
+    <table className="league-table">
+      <caption className="sr-only">{label}</caption>
+      <thead>
+        <tr>
+          <th scope="col">
+            <span className="sr-only">Place</span>
+          </th>
+          <th scope="col">
+            <span className="sr-only">Player</span>
+          </th>
+          <th scope="col" className={week ? undefined : 'league-main'}>
+            {today}
+          </th>
+          {week ? (
+            <th scope="col" className="league-main">
+              This week
+            </th>
+          ) : null}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => {
+          const mine = row.playerId === me;
+          const streak = !row.untimed && row.streak > 1;
+          return (
+            <tr key={row.playerId} className={mine ? 'league-me' : undefined}>
+              <td>
+                {row.rank === null ? (
+                  <span className="sr-only">no place yet</span>
+                ) : (
+                  <span className={row.rank <= 3 ? `league-rank medal-${row.rank}` : 'league-rank'}>{row.rank}</span>
+                )}
+              </td>
+              <th scope="row">
+                {row.name}
+                {mine || row.untimed || streak ? (
+                  <span className="league-sub">
+                    {mine ? <span> You</span> : null}
+                    {mine && (row.untimed || streak) ? <span aria-hidden="true"> · </span> : null}
+                    {row.untimed ? <span> Untimed, not counted</span> : null}
+                    {streak ? (
+                      <span>
+                        <span aria-hidden="true">🔥{'\u2009'}{row.streak} days</span>
+                        <span className="sr-only">, {row.streak} days in a row</span>
+                      </span>
+                    ) : null}
+                  </span>
+                ) : null}
+              </th>
+              <Score value={row.today} main={!week && !row.untimed} />
+              {week ? <Score value={row.week || null} main /> : null}
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+};

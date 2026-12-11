@@ -84,11 +84,12 @@ const joinBeta = (tester: typeof TESTER): void => {
     const value = getItem.call(this, key);
     if (key !== KEY || this !== window.localStorage) return value;
     if (value === null) {
-      return JSON.stringify({ version: 3, savedAt: '2026-01-01T00:00:00.000Z', scopes: { world: {}, china: {} }, beta: tester });
+      return JSON.stringify({ version: 3, savedAt: '2026-01-01T00:00:00.000Z', scopes: { world: {}, china: {} }, beta: tester, settings: { dailyHelp: 'seen' } });
     }
     try {
-      const store = JSON.parse(value) as { beta?: unknown } | null;
-      if (store && typeof store === 'object' && !store.beta) return JSON.stringify({ ...store, beta: tester });
+      const store = JSON.parse(value) as { beta?: unknown; settings?: object } | null;
+      // Nor is how to play the Daily (tested in beta.spec.ts): it comes up before the first one only.
+      if (store && typeof store === 'object' && !store.beta) return JSON.stringify({ ...store, beta: tester, settings: { dailyHelp: 'seen', ...store.settings } });
     } catch {
       // not JSON: the app handles it as it always has
     }

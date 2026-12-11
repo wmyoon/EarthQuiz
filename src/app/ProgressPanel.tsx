@@ -78,7 +78,7 @@ export const ProgressPanel = ({
         ))}
       </ul>
 
-      <SheetButton label="Progress and data" title="Your progress and the data" help="progress">
+      <SheetButton label="Progress and data" title="Your progress and the data" help="progress" className="mini-button">
         {progress.roundsPlayed > 0 && !inRound ? (
           confirmReset ? (
             <div className="actions-row">

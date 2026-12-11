@@ -2,8 +2,9 @@
 // sees"). Beta testers only, never automatic: the first post asks which name to show; afterwards the
 // result ("You beat 64% of players today") and today's top 10 with the player's own row.
 // While the public boards are hidden (WM, 11 Dec 2026: PUBLIC_BOARDS_FROM), a score goes to the player's
-// leagues only: no button without a league, just a way to start one, and no ranks or top 10.
-import { FormEvent, useState } from 'react';
+// leagues only: no button without a league, just a way to start one. Posting opens the league's table with the
+// player's place in it (WM, 11 Dec 2026).
+import { FormEvent, useRef, useState } from 'react';
 import { isPublicDay, type Board, type DailyPostResponse, type LeagueSummary } from '../api/contract';
 import { api, errorMessage } from '../api/client';
 import { canPost, postDaily } from '../beta/daily';
@@ -15,6 +16,7 @@ import { chooseName } from '../beta/membership';
 import { NameFields, useNamePick } from '../ui/NameChoice';
 import { BetaSheet } from '../ui/BetaSheet';
 import { BoardList } from '../ui/BoardList';
+import { LeagueResult } from '../ui/LeagueResult';
 import { useLoad } from '../ui/useLoad';
 import { Route } from './router';
 // Its own styles (the name links' spacing, the result line): the Daily page doesn't load them otherwise.
@@ -29,6 +31,8 @@ export const PostScore = ({ record, onNavigate }: Props) => {
   const [error, setError] = useState('');
   const [nameSheet, setNameSheet] = useState(false);
   const [boardOpen, setBoardOpen] = useState(false);
+  const [tableOpen, setTableOpen] = useState(false);
+  const tableButton = useRef<HTMLButtonElement | null>(null);
   const [board, setBoard] = useState<Board | null>(null);
   const [boardError, setBoardError] = useState('');
   // The first post's name choice (and the name step for a tester who joined from a link).
@@ -62,7 +66,10 @@ export const PostScore = ({ record, onNavigate }: Props) => {
       const posted = await postDaily(record);
       setResult(posted);
       setNameSheet(false);
-      if (!publicDay) return;
+      if (!publicDay) {
+        setTableOpen(true);
+        return;
+      }
       setBoardOpen(true);
       loadBoard();
     } catch (e) {
@@ -142,12 +149,26 @@ export const PostScore = ({ record, onNavigate }: Props) => {
     }
     if (!result) return postButton;
     return (
-      <p className="post-result" role="status">
-        {leaguePostSummary(result, mine, noStart)}{' '}
-        {mine.length === 1
-          ? link({ name: 'league', scope: record.scope, code: mine[0].code }, 'See the scores')
-          : link({ name: 'boards', scope: record.scope }, 'See your leagues')}
-      </p>
+      <>
+        <p className="post-result" role="status">
+          {leaguePostSummary(result, mine, noStart)}{' '}
+          <button type="button" className="mini-button" ref={tableButton} onClick={() => setTableOpen(true)}>
+            See the scores
+          </button>
+        </p>
+        <LeagueResult
+          open={tableOpen}
+          leagues={mine}
+          result={result}
+          record={record}
+          noStart={noStart}
+          onClose={() => {
+            setTableOpen(false);
+            tableButton.current?.focus(); // the Post button that opened it has gone
+          }}
+          onNavigate={onNavigate}
+        />
+      </>
     );
   };
 

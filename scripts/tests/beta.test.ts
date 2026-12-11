@@ -7,8 +7,8 @@ import {
 } from '../../src/beta/records.ts';
 import { betaStatus, changesSince, wipeAppStorage } from '../../src/beta/state.ts';
 import { alreadyPosted, postableDay, rawAnswer } from '../../src/beta/daily.ts';
-import { leagueTable } from '../../src/beta/league.ts';
-import { normaliseCode, OFFLINE_START_NOTE, boardWords, LEAGUE_HELP, leagueInvite, leaguePostSummary, postSummary, UNTIMED_NOTE, weekStart } from '../../src/beta/text.ts';
+import { leagueTable, ordinal, placeOf, placeText, rowsAround } from '../../src/beta/league.ts';
+import { normaliseCode, OFFLINE_START_NOTE, boardWords, LEAGUE_HELP, leagueInvite, leaguePostSummary, postSummary, UNTIMED_NOTE, weekLeft, weekStart } from '../../src/beta/text.ts';
 import { exportProgress, loadBeta, loadStore, parseProgressFile, saveBeta, sanitizeBeta, STORE_KEY } from '../../src/store/progress.ts';
 import { mergeForward, SavedRound } from '../../src/store/round.ts';
 import { parseHash, routeHash } from '../../src/app/router.ts';
@@ -303,6 +303,17 @@ export const betaTests = [
         [null, 'ed', 23000, true, 0, 0],
         [null, 'di', null, false, 0, 0],
       ], 'the table');
+      const today = leagueTable({ ...league, daily: { world: { ...none, rows: [row('ann', 0), row('ed', 23000, true), row('bo', 9000)] }, china: none } }, 'world', 'today');
+      same(today.map((r) => [r.rank, r.name]), [[1, 'bo'], [2, 'ann'], [null, 'cy'], [null, 'di'], [null, 'ed']], 'by today’s scores: a 0 has a place, an untimed score none');
+      same(placeText(today, 'ann', 'today'), 'You’re 2nd of 2 so far today', 'the place');
+      same(placeText(today, 'ed', 'today'), null, 'untimed: no place');
+      same(placeText(leagueTable(league, 'world'), 'cy', 'this week'), 'You’re joint 1st of 3 so far this week', 'a tie');
+      same([placeOf(leagueTable(league, 'world'), 'cy'), placeOf(today, 'ed')], ['You’re joint 1st', null], 'the place alone');
+      const many = today.concat(today.map((r) => ({ ...r, playerId: `${r.playerId}2` })));
+      same(['bo', 'di', 'ed2'].map((me) => rowsAround(many, me, 5).map((r) => r.playerId)), [['bo', 'ann', 'cy', 'di', 'ed'], ['ann', 'cy', 'di', 'ed', 'bo2'], ['bo2', 'ann2', 'cy2', 'di2', 'ed2']], 'five rows, yours among them');
+      same(placeText(today.slice(0, 1), 'bo', 'today'), 'You’re the first to post today', 'alone');
+      same(['2026-12-07', '2026-12-11', '2026-12-13'].map(weekLeft), ['7 days left this week', '3 days left this week', 'last day this week'], 'the week: Monday, Friday, Sunday');
+      same([1, 2, 3, 4, 11, 12, 13, 21, 102, 111].map(ordinal), ['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '102nd', '111th'], 'ordinals');
       same(leagueTable(league, 'china').every((r) => r.today === null), true, 'today, by World or 中国');
       same(parseHash('#/league/world/K7QX2M/welcome'), { name: 'league', scope: 'world', code: 'K7QX2M', welcome: true }, 'just joined');
       same(routeHash({ name: 'league', scope: 'world', code: 'K7QX2M', welcome: true }), '#/league/world/K7QX2M/welcome', 'its address');

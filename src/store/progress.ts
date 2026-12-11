@@ -73,6 +73,8 @@ export type Settings = {
   surface?: MapChoice;
   /** Sound effects; on unless turned off. */
   sound?: 'on' | 'off';
+  /** How to play the Daily has been read on this device (it comes up before the first one only). */
+  dailyHelp?: 'seen';
 };
 
 /** A finished Daily Challenge. Scores only: enough for the summary and the share card. */
@@ -331,6 +333,7 @@ const sanitizeSettings = (input: unknown): Settings => {
   }
   if (Object.keys(surfaces).length) out.surfaces = surfaces;
   if (raw.sound === 'on' || raw.sound === 'off') out.sound = raw.sound;
+  if (raw.dailyHelp === 'seen') out.dailyHelp = 'seen';
   return out;
 };
 

@@ -278,7 +278,9 @@ test.describe('daily', () => {
     await answerByKeyboard(page);
     await next(page);
     const label = await page.locator('.progress-pill').getAttribute('aria-label');
-    await page.getByRole('button', { name: /Leave for now/ }).click();
+    // The header's ← is the only way out: no Leave or Quit button under the question (WM, 11 Dec 2026).
+    await expect(page.getByRole('button', { name: /Leave for now|Quit round/ })).toHaveCount(0);
+    await page.getByRole('link', { name: 'EarthQuiz: back to Play' }).click();
     await page.getByRole('button', { name: /^Resume today’s challenge/ }).click();
     await expect(page.locator('.progress-pill')).toHaveAttribute('aria-label', label ?? '');
   });

@@ -1,0 +1,177 @@
+/* How to play the Daily: the page before the first one, and the sheet behind its ?. Tokens only, but for the
+   target, whose rings are the colours of the squares beside them (🟩 🟨 🟧 ⬛) in either theme. */
+.how-steps {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: how;
+}
+.how-steps > li {
+  counter-increment: how;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+}
+.how-steps h2,
+.sheet .how-steps h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: var(--text-md);
+  font-weight: var(--weight-strong);
+  line-height: 1.25;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--color-ink);
+}
+.how-steps h2::before {
+  content: counter(how);
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: var(--color-accent);
+  color: var(--color-surface);
+  font-size: var(--text-sm);
+}
+.how-steps p {
+  margin: 0;
+  padding-left: 2rem;
+  line-height: 1.35;
+  color: var(--color-ink);
+}
+.how-kinds {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: var(--space-2) 0;
+  list-style: none;
+  border: var(--line-w) solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+.how-kinds li {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 2px;
+  font-size: var(--text-xs);
+  line-height: 1.15;
+  text-align: center;
+  color: var(--color-ink);
+}
+.how-kinds svg,
+.how-kinds .metric-icon,
+.how-cjk {
+  width: 36px;
+  height: 36px;
+  color: var(--color-accent);
+}
+.how-cjk {
+  font-size: 28px;
+  line-height: 36px;
+  font-weight: var(--weight-strong);
+}
+.how-ink {
+  fill: var(--color-ink);
+}
+.how-accent {
+  fill: var(--color-accent);
+}
+.how-hole {
+  fill: var(--color-surface);
+}
+.how-ring {
+  fill: none;
+  stroke: var(--color-ink);
+  stroke-width: 3;
+}
+.how-score {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-4);
+  padding-left: 2rem;
+}
+.how-score svg {
+  width: 88px;
+  height: 88px;
+}
+.how-score ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  line-height: 1.45;
+  color: var(--color-ink);
+}
+.how-great {
+  fill: #3fa34d;
+}
+.how-good {
+  fill: #f2c230;
+}
+.how-close {
+  fill: #ee8434;
+}
+.how-miss {
+  fill: #33302e;
+}
+.how-gap {
+  fill: none;
+  stroke: #1a1a1a;
+  stroke-width: 2;
+  stroke-dasharray: 4 3;
+}
+.how-dot {
+  fill: #1a1a1a;
+}
+.how-pin {
+  fill: #1f4e8c;
+  stroke: #ffffff;
+  stroke-width: 3;
+}
+
+/* The page. Its buttons stay at the screen's foot. */
+.daily-intro.app-shell {
+  max-width: 560px;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-4) 0;
+}
+.daily-intro h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-display);
+  line-height: 1.15;
+  color: var(--color-ink);
+}
+.daily-intro h1:focus {
+  outline: none;
+}
+.daily-intro > p {
+  margin: calc(-1 * var(--space-2)) 0 0;
+  line-height: 1.35;
+  color: var(--color-ink);
+}
+.how-once {
+  white-space: nowrap;
+}
+.daily-intro-go {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  gap: var(--space-2);
+  padding-block: var(--space-2) max(var(--space-3), env(safe-area-inset-bottom));
+  background: var(--color-bg);
+}
+.daily-intro-go .button {
+  flex: 1 1 0;
+  width: auto;
+}

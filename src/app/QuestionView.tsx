@@ -55,9 +55,8 @@ type Props = {
   onPinMethod: (method: PinMethod) => void;
   onSubmit: (event?: FormEvent) => void;
   onNext: () => void;
-  /** The Daily (not practice): leave and resume later, instead of quitting. */
-  onLeave: (() => void) | null;
-  onQuit: () => void;
+  /** Null in the Daily: its one go can't be thrown away, and the header's ← leaves it to finish later. */
+  onQuit: (() => void) | null;
 };
 
 export const QuestionView = ({
@@ -79,7 +78,6 @@ export const QuestionView = ({
   onPinMethod,
   onSubmit,
   onNext,
-  onLeave,
   onQuit,
 }: Props) => {
   const { textGuess, choiceGuessId, locationGuess, hintUsed, submitted: submittedResult, inputError, confirmQuit, results } = round;
@@ -374,11 +372,7 @@ export const QuestionView = ({
       </div>
       </form>
 
-      {onLeave ? (
-        <button type="button" className="mini-button" onClick={onLeave}>
-          Leave for now (you can resume)
-        </button>
-      ) : confirmQuit ? (
+      {!onQuit ? null : confirmQuit ? (
         <p className="quit-confirm">
           Quit and lose this round’s answers?{' '}
           <button type="button" className="mini-button" onClick={onQuit}>
