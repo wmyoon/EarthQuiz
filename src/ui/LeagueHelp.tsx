@@ -1,6 +1,6 @@
 // How leagues work, in one place (WM, 11 Dec 2026: leagues were confusing). In the manner of NYT Games'
 // How To Play (WM, 11 Dec 2026): a sentence, three short steps, then an example: a league's own table. On
-// the Leagues page itself until the player has a league; behind a ? on every league page and in Awards' leagues
+// the Leagues page itself until the player has a league; behind a ? on every league page and in Results' leagues
 // card, where it doesn't compete with the scores.
 import { useState } from 'react';
 import { LEAGUE_HELP } from '../beta/text';
@@ -54,7 +54,7 @@ export const LeagueRules = () => (
   </>
 );
 
-/** A ?, and the see-through window it opens: in the top bar of league pages, and in Awards' leagues card. */
+/** A ?, and the see-through window it opens: in the top bar of league pages, and in Results' leagues card. */
 export const LeagueHelp = () => {
   const [open, setOpen] = useState(false);
   return (

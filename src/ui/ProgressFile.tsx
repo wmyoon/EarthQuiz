@@ -1,4 +1,4 @@
-// Progress as a file, at the bottom of Awards (B5c; WM, 10 Dec 2026): progress stays on the device, and a
+// Progress as a file, at the bottom of Results (B5c; WM, 10 Dec 2026): progress stays on the device, and a
 // file is the only way to keep a copy or move it to another one.
 import { ChangeEvent, useState } from 'react';
 import { checkMembership } from '../beta/membership';

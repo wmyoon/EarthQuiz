@@ -1,5 +1,5 @@
 // The side panel on the App screen: strongest and weakest question types, an average per type, and (in a
-// sheet) reset and notes on the data. Export and import are on Awards (src/ui/ProgressFile.tsx).
+// sheet) reset and notes on the data. Export and import are on Results (src/ui/ProgressFile.tsx).
 import { Dispatch, SetStateAction } from 'react';
 import { dimensionLabel } from '../engine/questions';
 import { ROUND_MAX } from '../engine/scoring';

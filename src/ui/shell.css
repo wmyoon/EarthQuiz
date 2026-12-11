@@ -547,7 +547,7 @@ th[aria-sort='descending'] .sort-mark {
   }
 }
 /* The 40 px logo (WM, 9 Dec 2026) takes more of a phone's bar: closer gaps and a title a size smaller, so
-   "Awards" still shows whole at 375 px. */
+   "Results" still shows whole at 375 px. */
 @media (max-width: 420px) {
   .site-bar-row {
     gap: var(--space-2);
@@ -1398,7 +1398,7 @@ main:not(.in-round) > .quiz-card > p {
   }
 }
 
-/* Pinpoint's intro, laid out like Awards (WM, 9 Dec 2026): the article loses its own card, and each part is
+/* Pinpoint's intro, laid out like Results (WM, 9 Dec 2026): the article loses its own card, and each part is
    a results-card (results.css) under a small red label. */
 .mode-intro .quiz-card.intro-cards {
   padding: 0;

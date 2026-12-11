@@ -1,7 +1,7 @@
 // The data policy (WM, 10 Dec 2026; first written as "What the beta collects", docs/LEADERBOARD-PLAN.md): what
 // is recorded and what isn't, what others see, device storage, how long it's kept, and leaving.
 // Must match the server: migrations/0001_init.sql, server/rateLimit.ts and scripts/retention.sql.
-// Reached from the welcome, the beta update window and Awards, or by its own address. Back (WM, 10 Dec 2026)
+// Reached from the welcome, the beta update window and Results, or by its own address. Back (WM, 10 Dec 2026)
 // returns to wherever it was opened from, or Home.
 import { useEffect, useRef, useState } from 'react';
 import { hashBeforePolicy } from '../app/router';
@@ -58,7 +58,7 @@ export const BetaInfo = () => {
       <section aria-labelledby="beta-not">
         <h2 id="beta-not">What’s not collected</h2>
         <p>
-          Your email, exact location, contacts or photos. Your passport, level and awards stay on your device. To prevent abuse, a scrambled version of your
+          Your email, exact location, contacts or photos. Your passport, level and results stay on your device. To prevent abuse, a scrambled version of your
           IP address is kept for up to 3 days.
         </p>
       </section>
@@ -90,7 +90,7 @@ export const BetaInfo = () => {
       <section aria-labelledby="beta-leave">
         <h2 id="beta-leave">Leaving</h2>
         <p>
-          Go to Awards → This beta test → Leave the beta test. This deletes your data from the server and your progress on this device. A league you
+          Go to Results → This beta test → Leave the beta test. This deletes your data from the server and your progress on this device. A league you
           started carries on for its other members.
         </p>
       </section>

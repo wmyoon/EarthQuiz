@@ -393,7 +393,7 @@ test.describe('beta', () => {
     await back.click();
     await expect(page).toHaveURL(/\/#\/$/);
     await expect(page.locator('nav.mode-tiles')).toBeVisible();
-    // Awards, for China: back to it.
+    // Results, for China: back to it.
     await page.goto('/#/results/china');
     await page.locator('.beta-card').getByRole('link', { name: 'Data policy' }).click();
     await expect(heading).toBeVisible();
@@ -497,7 +497,7 @@ test.describe('beta', () => {
       else if (hash.startsWith('#/league')) await expect(page.getByRole('table', { name: 'Friday quiz: scores' })).toBeVisible();
       else if (hash.startsWith('#/boards')) await expect(page.getByRole('button', { name: 'Join a league' })).toBeVisible();
       else await expect(page.getByRole('button', { name: 'How it works' })).toBeVisible();
-      // The Leagues page has gone (WM, 11 Dec 2026): its old address opens Awards, whose card lists them.
+      // The Leagues page has gone (WM, 11 Dec 2026): its old address opens Results, whose card lists them.
       expect(page.url()).toContain(hash.startsWith('#/boards') ? '#/results/world' : hash);
       expect(api.count('POST', '/api/beta/join')).toBe(1);
       await expect(nameStep(page)).toHaveCount(0); // the name was asked for while joining
@@ -872,7 +872,7 @@ test.describe('beta', () => {
     await expect(page).toHaveURL(/#\/china$/);
   });
 
-  test('the Daily with no league: nothing about leagues (WM, 11 Dec 2026); one started from Awards, today’s score can be posted', async ({ page }) => {
+  test('the Daily with no league: nothing about leagues (WM, 11 Dec 2026); one started from Results, today’s score can be posted', async ({ page }) => {
     await seedJoined(page, finishedDaily(TODAY));
     const api = await mockApi(page);
     await page.goto(`/#/daily/world/${TODAY}`);
@@ -962,7 +962,7 @@ test.describe('beta', () => {
     }
   });
 
-  test('Leagues: from Awards, with no public boards (create, join by code, open, leave)', async ({ page, context, browserName }) => {
+  test('Leagues: from Results, with no public boards (create, join by code, open, leave)', async ({ page, context, browserName }) => {
     if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await seedJoined(page);
     const api = await mockApi(page);
@@ -1005,11 +1005,11 @@ test.describe('beta', () => {
     await help.click();
     await how.getByRole('button', { name: 'Close' }).click();
     await expect(how).toHaveCount(0);
-    // The Leagues page has gone (WM, 11 Dec 2026): an old link to it opens Awards, under Awards' address.
+    // The Leagues page has gone (WM, 11 Dec 2026): an old link to it opens Results, under Results' address.
     await page.goto('/#/boards/world');
     await expect(page).toHaveURL(/#\/results\/world$/);
-    await expect(page.locator('.site-title')).toHaveText('Awards');
-    await expect(page.locator('.tab-bar a[aria-current="page"]')).toHaveText('Awards');
+    await expect(page.locator('.site-title')).toHaveText('Results');
+    await expect(page.locator('.tab-bar a[aria-current="page"]')).toHaveText('Results');
     await expect(page.locator('.leagues-box')).toBeVisible();
     // 中国 from the top bar's switch.
     await page.getByRole('group', { name: 'World or China' }).getByRole('button', { name: /China/ }).click();
@@ -1057,13 +1057,13 @@ test.describe('beta', () => {
     }
     await page.getByRole('button', { name: 'Go to the league' }).click();
     await expect(page).toHaveURL(/#\/league\/china\/K7QX2M$/);
-    await expect(page.locator('.tab-bar a[aria-current="page"]')).toHaveText('Awards');
+    await expect(page.locator('.tab-bar a[aria-current="page"]')).toHaveText('Results');
     // Nobody has played the 中国 Daily: everyone is listed all the same, with the way to play it.
     await expect(page.getByRole('table', { name: 'Office: scores' }).locator('tbody tr')).toHaveCount(1);
     await expect(page.getByRole('button', { name: 'Play today’s Daily' })).toBeVisible();
-    // The way back: Awards, where the card now lists it.
-    await expect(page.locator('.site-back')).toHaveText('Awards');
-    await page.getByRole('button', { name: 'Back to Awards' }).click();
+    // The way back: Results, where the card now lists it.
+    await expect(page.locator('.site-back')).toHaveText('Results');
+    await page.getByRole('button', { name: 'Back to Results' }).click();
     await expect(page).toHaveURL(/#\/results\/china$/);
     await expect(page.locator('.leagues-box').getByRole('link', { name: /Office/ })).toBeVisible();
     expect(await axeViolations(page)).toEqual([]);
@@ -1191,7 +1191,7 @@ test.describe('beta', () => {
     // One that no longer works.
     await page.goto('/#/join/G0NE42');
     await expect(page.getByText('This invitation doesn’t work any more.')).toBeVisible();
-    await page.locator('main').getByRole('button', { name: 'Back to Awards' }).click();
+    await page.locator('main').getByRole('button', { name: 'Back to Results' }).click();
     await expect(page).toHaveURL(/#\/results\/world$/);
   });
 
@@ -1265,13 +1265,13 @@ test.describe('beta', () => {
     await expect(page.locator('.tab-bar')).toBeVisible();
   });
 
-  test('the way to the leagues is the card at the top of Awards: not Home (WM, 11 Dec 2026)', async ({ page }) => {
+  test('the way to the leagues is the card at the top of Results: not Home (WM, 11 Dec 2026)', async ({ page }) => {
     await seedJoined(page);
     await mockApi(page, { leagues: [FRIDAY, OFFICE] });
     await page.goto('/');
     await expect(page.locator('.hero, main').first()).toBeVisible();
     await expect(page.getByRole('link', { name: /Leagues/ })).toHaveCount(0);
-    await page.locator('.tab-bar').getByRole('link', { name: 'Awards' }).click();
+    await page.locator('.tab-bar').getByRole('link', { name: 'Results' }).click();
     // Their leagues in the card itself (WM, 11 Dec 2026: no Leagues page), each the way into its own.
     const card = page.locator('.leagues-box');
     await expect(card.getByRole('list', { name: 'Your leagues' }).getByRole('link')).toHaveText([/^Friday quiz/, /^Office/]);
@@ -1282,7 +1282,34 @@ test.describe('beta', () => {
     await expect(page).toHaveURL(/#\/league\/world\/FRND42$/);
   });
 
-  test('in ten leagues: all of them in Awards’ card, and none cut off', async ({ page }) => {
+  test('the level bar on Play opens Results at Level, below the leagues’ card (WM, 11 Dec 2026)', async ({ page }) => {
+    await seedJoined(page);
+    await mockApi(page, { leagues: [FRIDAY, OFFICE] });
+    await page.goto('/');
+    await page.locator('.level-cell').click();
+    await expect(page).toHaveURL(/#\/results\/world\/level$/);
+    await expect(page.locator('.leagues-box .league-list')).toBeVisible();
+    const level = page.getByRole('heading', { name: 'Level', level: 2 });
+    await expect(level).toBeFocused();
+    // Still in view once the leagues' card has loaded above it: at the top of the screen (the top bar has scrolled away).
+    await page.waitForTimeout(500);
+    const top = (await level.boundingBox())!.y;
+    expect(top).toBeGreaterThanOrEqual(0);
+    expect(top).toBeLessThan(80);
+    // A slow leagues' card, loading after the page has scrolled: Level stays where it was put.
+    await page.context().route('**/api/leagues/me', async (route) => {
+      await new Promise((done) => setTimeout(done, 800));
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ leagues: [FRIDAY, OFFICE] }) });
+    });
+    await page.goto('/#/results/world/level');
+    await expect(page.locator('.leagues-box .league-list')).toBeVisible();
+    await page.waitForTimeout(300);
+    const after = (await level.boundingBox())!.y;
+    expect(after).toBeGreaterThanOrEqual(0);
+    expect(after).toBeLessThan(80);
+  });
+
+  test('in ten leagues: all of them in Results’ card, and none cut off', async ({ page }) => {
     const names = ['Friday quiz', 'Office', 'The Thursday Night Map Society', 'Family', 'Book club', 'Uni friends', 'Running club', 'Neighbours', 'Geography nerds', 'Mum & Dad'];
     const leagues = names.map((name, n) => ({ code: `LG${String(n).padStart(2, '0')}AB`, name, members: [4, 2, 50, 6, 9, 12, 25, 3, 40, 2][n] }));
     await seedJoined(page);
@@ -1353,7 +1380,7 @@ test.describe('beta', () => {
     expect(api.bodies('PATCH', '/api/player').at(-1)).toEqual({ name: 'Mei', nameKind: 'own' });
   });
 
-  test('the "beta" mark beside EarthQuiz: on Play only, and it opens the beta test part of Awards', async ({ page }) => {
+  test('the "beta" mark beside EarthQuiz: on Play only, and it opens the beta test part of Results', async ({ page }) => {
     await seedJoined(page);
     await mockApi(page);
     await page.goto('/');
@@ -1481,7 +1508,7 @@ test.describe('beta', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Data policy' })).toBeVisible();
     await page.getByRole('link', { name: 'Back', exact: true }).click();
     await expect(dialog).toBeVisible();
-    await expect(page).toHaveURL(/\/#\/$/); // where they were, not Awards
+    await expect(page).toHaveURL(/\/#\/$/); // where they were, not Results
     expect(api.calls).toEqual([]);
     expect(api.visits).toEqual([]);
     await page.getByRole('button', { name: 'Stay in the beta' }).click();
@@ -1568,7 +1595,7 @@ test.describe('beta', () => {
     await expect(page.locator('.beta-behind')).toHaveAttribute('inert', '');
   });
 
-  test('export and import: at the bottom of Awards, and no longer in Classic', async ({ page }) => {
+  test('export and import: at the bottom of Results, and no longer in Classic', async ({ page }) => {
     await seedJoined(page);
     await mockApi(page);
     await page.goto('/#/results/world');
@@ -1583,7 +1610,7 @@ test.describe('beta', () => {
     const choose = (text: string) => card.locator('input[type="file"]').setInputFiles({ name: 'p.json', mimeType: 'application/json', buffer: Buffer.from(text) });
     await choose('{}');
     await expect(card.getByRole('status')).toHaveText('That isn’t an EarthQuiz progress file.');
-    // Import: Awards shows the imported progress straight away.
+    // Import: Results shows the imported progress straight away.
     const totalXp = page.locator('.results-stats').first().locator('dd').first();
     await expect(totalXp).not.toHaveText('4,321');
     await choose(JSON.stringify({ ...saved, xp: 4321 }));
@@ -1602,7 +1629,7 @@ test.describe('beta', () => {
     const calls: string[] = [];
     await page.context().route('**/api/**', (route) => {
       const path = new URL(route.request().url()).pathname;
-      // Awards' leagues card loads them first, with the key this device still has.
+      // Results' leagues card loads them first, with the key this device still has.
       if (path === '/api/leagues/me') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ leagues: [] }) });
       calls.push(path);
       return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'not_joined', message: 'Not in the beta.' }) });

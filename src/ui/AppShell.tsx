@@ -1,6 +1,6 @@
 // The app frame (Phase 4, WM 6 Dec 2026: phone only, permanent navigation on every screen):
 // a top bar with the wordmark and the one World / 中国 switch, and a tab bar at the foot with Play,
-// Learn, Achievements and Passport (WM, 8 Dec 2026: Tables moved into Learn; Results took its place, then was renamed Achievements, then Awards on 9 Dec 2026). The scope switch is a two-button group with aria-pressed. During a round
+// Learn, Results and Passport (WM, 8 Dec 2026: Tables moved into Learn; Results took its place, then was renamed Achievements, then Awards on 9 Dec 2026, then back to Results on 11 Dec 2026). The scope switch is a two-button group with aria-pressed. During a round
 // the screen sets data-in-round on <html> and both bars step aside (CSS): the question gets the space,
 // and the screen's own header has the way out.
 import { lazy, ReactNode, Suspense, useEffect } from 'react';
@@ -20,7 +20,7 @@ const LeagueHelp = lazy(() => import('./LeagueHelp').then((m) => ({ default: m.L
 
 export type Tab = 'play' | 'learn' | 'results' | 'passport';
 
-/** Which tab a screen belongs to: Learn includes its tables; leagues are under Awards; every game screen is under Play. */
+/** Which tab a screen belongs to: Learn includes its tables; leagues are under Results; every game screen is under Play. */
 export const tabOf = (route: Route): Tab =>
   route.name === 'passport'
     ? 'passport'
@@ -143,7 +143,7 @@ const SCREEN_TITLE: Record<Route['name'], string> = {
   choice: 'Name It',
   learn: 'Learn',
   passport: 'Passport',
-  results: 'Awards',
+  results: 'Results',
   beta: 'The beta',
   boards: 'Leaderboards',
   league: 'League',
@@ -247,7 +247,7 @@ const TAB_ICONS: Record<Tab, ReactNode> = {
 const TABS: Array<{ tab: Tab; label: string }> = [
   { tab: 'play', label: 'Play' },
   { tab: 'learn', label: 'Learn' },
-  { tab: 'results', label: 'Awards' },
+  { tab: 'results', label: 'Results' },
   { tab: 'passport', label: 'Passport' },
 ];
 
