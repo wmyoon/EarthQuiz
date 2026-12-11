@@ -98,7 +98,7 @@ export const ProgressPanel = ({
               </button>
             </div>
           ) : (
-            <button type="button" className="text-button" onClick={() => setConfirmReset(true)}>
+            <button type="button" className="mini-button" onClick={() => setConfirmReset(true)}>
               Reset {scopeLabel(scope)} progress
             </button>
           )

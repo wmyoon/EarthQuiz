@@ -957,6 +957,40 @@ input[type='text']:focus, select:focus {
   font-size: 0.85rem;
 }
 
+/* A small button: for anything that does something but isn't a screen's main choice. Links (.text-button) are for
+   explanations only (WM, 11 Dec 2026). */
+.mini-button {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--tap-min);
+  padding: 0 var(--space-3);
+  border: var(--line-w) solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+.mini-button:hover {
+  border-color: var(--color-ink);
+}
+.mini-button:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.mini-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 .button.danger {
   background: var(--accent);
   color: var(--surface);
@@ -1156,7 +1190,7 @@ input[type='text']:focus, select:focus {
   margin-top: 8px;
 }
 .globe-controls .button,
-.globe-controls .text-button {
+.globe-controls .mini-button {
   min-height: 44px;
 }
 .surface-note {
@@ -1311,13 +1345,12 @@ input[type='text']:focus, select:focus {
 .neighbours ul {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 var(--space-3);
+  gap: var(--space-1) var(--space-2);
 }
-.neighbours .text-button {
+.neighbours .mini-button {
   min-height: var(--tap-min);
   min-width: var(--tap-min);
   justify-content: center;
-  color: var(--color-link);
 }
 .fact-lines {
   display: grid;
@@ -1735,6 +1768,8 @@ details > summary {
   min-height: var(--tap-min);
 }
 .round-bar .home-link {
+  color: var(--color-ink);
+  text-decoration: none;
   display: inline-flex;
   align-items: center;
   min-height: var(--tap-min);
@@ -1877,8 +1912,11 @@ details > summary {
     width: auto;
     flex: 1 1 auto;
   }
-  .globe-controls .text-button {
-    white-space: nowrap;
+  /* Share the one row: a label takes two lines rather than run off the screen. */
+  .globe-controls .mini-button {
+    flex: 0 1 auto;
+    padding-inline: var(--space-2);
+    line-height: 1.15;
   }
 }
 
@@ -2293,7 +2331,7 @@ details > summary {
     grid-column: 1 / -1;
     grid-row: 2;
   }
-  html[data-keyboard] .in-round .silhouette .guess-form .text-button {
+  html[data-keyboard] .in-round .silhouette .guess-form .mini-button {
     display: none;
   }
   .in-round .characters-abbr {

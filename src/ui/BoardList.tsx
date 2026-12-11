@@ -13,7 +13,7 @@ type Props = {
   empty?: string;
 };
 
-const Clock = () => (
+export const Clock = () => (
   <span className="board-clock" title="Untimed">
     <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
       <circle cx="8" cy="8" r="6.5" />

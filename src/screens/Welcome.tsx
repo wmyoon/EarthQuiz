@@ -4,25 +4,30 @@
 // the beta records has changed, it asks again with the privacy text instead. Joining is the agreement.
 // Not now: on first launch the app doesn't start (Root sends the tab away); from Results it just closes.
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { errorMessage } from "../api/client";
+import type { LeagueInvitation } from "../api/contract";
+import { api, errorMessage, isApiError } from "../api/client";
+import { acceptInvite } from "../beta/invite";
 import {
   acceptTerms,
   joinBeta,
 } from "../beta/membership";
 import { policyLink } from "../beta/policy";
 import { changesSince } from "../beta/state";
-import { boardWords } from "../beta/text";
+import { boardWords, LEAGUE_HELP, playerCount } from "../beta/text";
 import { joinWindowDeclined, joinWindowShown } from "../beta/visits";
 import { BetaState } from "../store/progress";
 import { LeaveBeta } from "../ui/LeaveBeta";
 import { NameFields, useNamePick } from "../ui/NameChoice";
 import { NAME_STEP_TITLE } from "../ui/NameGate";
+import { Trophy } from "../ui/Trophy";
 import "../ui/beta.css";
 
 type Props = {
   /** `outdated`: joined on an older text; asked again, with Leave offered. */
   changed: boolean;
   beta: BetaState | undefined;
+  /** Came by a league's invite link (its code): the welcome is that invitation (WM, 11 Dec 2026). */
+  invite?: string;
   /** Not now, on the first question (nothing is stored). */
   onNotNow: () => void;
   /** Joined, or accepted the changed text. If that fails, the window stays: no playing without joining. */
@@ -76,6 +81,7 @@ const PromptText = () => (
 export const Welcome = ({
   changed,
   beta,
+  invite,
   onNotNow,
   onDone,
   onLater,
@@ -85,6 +91,21 @@ export const Welcome = ({
   // Joining asks for a name first (WM, 8 Dec 2026), then joins with it.
   const [naming, setNaming] = useState(false);
   const pick = useNamePick();
+  // The league they're invited to: undefined until the answer comes, null if its link no longer works (then it's
+  // the plain welcome). Nothing about them is sent: only the code in the link.
+  const [invitation, setInvitation] = useState<LeagueInvitation | null>();
+  useEffect(() => {
+    if (!invite || changed) return undefined;
+    let live = true;
+    api
+      .leagueInvitation(null, invite)
+      .then((found) => live && setInvitation(found))
+      .catch((e: unknown) => live && isApiError(e) && e.code === "not_found" && setInvitation(null));
+    return () => {
+      live = false;
+    };
+  }, [invite, changed]);
+  const invited = Boolean(invite) && !changed && invitation !== null;
   const windowRef = useRef<HTMLElement | null>(null);
   // A modal window: focus moves into it (everything behind it is inert); its name is read out.
   useEffect(() => {
@@ -101,19 +122,24 @@ export const Welcome = ({
     setError("");
     try {
       if (changed) await acceptTerms();
-      else await joinBeta(pick.value());
+      else {
+        if (invited) acceptInvite(invite ?? null); // the league's page joins it as soon as they're in (LeagueInvite)
+        await joinBeta(pick.value());
+      }
       onDone();
     } catch (e) {
+      acceptInvite(null);
       setError(errorMessage(e));
     } finally {
       setBusy(false);
     }
   };
 
+  const overlay = invited ? "join-overlay join-invite" : "join-overlay";
   const changes = changed ? changesSince(beta?.termsVersion ?? 0) : [];
   if (naming) {
     return (
-      <div className="join-overlay">
+      <div className={overlay}>
         <form
           className="join-card beta-form"
           role="dialog"
@@ -149,7 +175,7 @@ export const Welcome = ({
                 Back
               </button>
               <button type="submit" className="button primary" disabled={busy}>
-                {busy ? "Joining…" : "Confirm"}
+                {busy ? "Joining…" : invited ? "Join the league" : "Confirm"}
               </button>
             </div>
           </div>
@@ -158,7 +184,7 @@ export const Welcome = ({
     );
   }
   return (
-    <div className="join-overlay">
+    <div className={overlay}>
       <div
         className="join-card"
         role="dialog"
@@ -170,6 +196,20 @@ export const Welcome = ({
         tabIndex={-1}
       >
         <div className="welcome-text">
+          {invited ? (
+            <div className="league-welcome">
+              <Trophy />
+              <p>You’re invited to join</p>
+              <h2 id="join-title" className="league-name">
+                {invitation?.name ?? "A friend’s league"}
+              </h2>
+              {invitation ? (
+                <p className="meta">{playerCount(invitation.members)}</p>
+              ) : null}
+              <p>{LEAGUE_HELP.invited}</p>
+            </div>
+          ) : (
+            <>
           <h2 id="join-title">
             {changed ? (
               "EarthQuiz beta update"
@@ -189,7 +229,9 @@ export const Welcome = ({
               </ul>
             </>
           ) : null}
-          {changed ? <PromptText /> : <WelcomeText />}
+              {changed ? <PromptText /> : <WelcomeText />}
+            </>
+          )}
           {error ? (
             <p className="form-error" role="alert">
               {error}
@@ -223,7 +265,9 @@ export const Welcome = ({
                 ? "Joining…"
                 : changed
                   ? "Stay in the beta"
-                  : "Join the beta"}
+                  : invited
+                    ? "Accept"
+                    : "Join the beta"}
             </button>
           </div>
           {changed ? (
@@ -231,8 +275,7 @@ export const Welcome = ({
               <a href="#/beta" onClick={() => policyLink("changed")}>
                 Data policy
               </a>
-              {" · "}
-              <button type="button" className="text-button" onClick={onLater}>
+              <button type="button" className="mini-button" onClick={onLater}>
                 Not now
               </button>
             </p>

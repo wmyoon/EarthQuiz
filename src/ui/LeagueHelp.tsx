@@ -1,23 +1,22 @@
 // How leagues work, in one place (WM, 11 Dec 2026: leagues were confusing). In the manner of NYT Games'
-// How To Play (WM, 11 Dec 2026): a sentence, three short steps, then examples drawn with the real score
-// rows. On the Leagues page itself until the player has a league; behind a link everywhere else.
+// How To Play (WM, 11 Dec 2026): a sentence, three short steps, then an example: a league's own table. On
+// the Leagues page itself until the player has a league; behind a link everywhere else.
 import { useState } from 'react';
-import type { BoardRow } from '../api/contract';
 import { LEAGUE_HELP } from '../beta/text';
+import type { LeagueRow } from '../beta/league';
 import { BetaSheet } from './BetaSheet';
-import { BoardList } from './BoardList';
+import { Clock } from './BoardList';
+import { LeagueTable } from './LeagueTable';
 import './beta.css';
 
-/** The example players: one of them is you. */
-const YOU = { playerId: 'you', name: 'Amber Heron' };
-const FRIEND = { playerId: 'friend', name: 'Bold Otter' };
-const EXAMPLES: Array<{ rows: BoardRow[]; unit?: 'days' }> = [
-  { rows: [{ ...FRIEND, rank: 1, score: 21_400 }, { ...YOU, rank: 2, score: 19_850 }] },
-  { rows: [{ ...FRIEND, rank: 1, score: 23_000, untimed: true }] },
-  { rows: [{ ...YOU, rank: 1, score: 4 }], unit: 'days' },
+/** The example's players: one of them is you. */
+const EXAMPLE: LeagueRow[] = [
+  { playerId: 'friend', name: 'Bold Otter', rank: 1, today: 21_400, untimed: false, week: 64_300, streak: 4 },
+  { playerId: 'you', name: 'Amber Heron', rank: 2, today: 19_850, untimed: false, week: 41_200, streak: 0 },
+  { playerId: 'other', name: 'Quiet Lynx', rank: null, today: 23_000, untimed: true, week: 0, streak: 0 },
 ];
 
-/** The steps and the examples (the sheet's, and the Leagues page's card). */
+/** The steps and the example (the sheet's, and the Leagues page's card). */
 export const LeagueRules = () => (
   <>
     <ol className="league-steps">
@@ -25,18 +24,16 @@ export const LeagueRules = () => (
         <li key={step}>{step}</li>
       ))}
     </ol>
-    <h3 className="league-examples">Examples</h3>
-    {EXAMPLES.map(({ rows, unit }, i) => {
-      const [label, what, how] = LEAGUE_HELP.examples[i];
-      return (
-        <figure key={what} className="league-example">
-          <BoardList board={{ rows, me: rows.find((row) => row.playerId === YOU.playerId) ?? null, count: rows.length }} unit={unit} label={label} />
-          <figcaption>
-            <strong>{what}</strong> {how}
-          </figcaption>
-        </figure>
-      );
-    })}
+    <h3 className="league-examples">Example</h3>
+    <LeagueTable rows={EXAMPLE} me="you" label="Example: a league’s scores" />
+    <dl className="league-key">
+      {LEAGUE_HELP.key.map(([what, meaning]) => (
+        <div key={what}>
+          <dt>{what === 'clock' ? <Clock /> : what}</dt>
+          <dd>{meaning}</dd>
+        </div>
+      ))}
+    </dl>
     <p className="league-private">{LEAGUE_HELP.seen}</p>
   </>
 );

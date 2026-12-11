@@ -7,6 +7,7 @@ import {
 } from '../../src/beta/records.ts';
 import { betaStatus, changesSince, wipeAppStorage } from '../../src/beta/state.ts';
 import { alreadyPosted, postableDay, rawAnswer } from '../../src/beta/daily.ts';
+import { leagueTable } from '../../src/beta/league.ts';
 import { normaliseCode, OFFLINE_START_NOTE, boardWords, LEAGUE_HELP, leagueInvite, leaguePostSummary, postSummary, UNTIMED_NOTE, weekStart } from '../../src/beta/text.ts';
 import { exportProgress, loadBeta, loadStore, parseProgressFile, saveBeta, sanitizeBeta, STORE_KEY } from '../../src/store/progress.ts';
 import { mergeForward, SavedRound } from '../../src/store/round.ts';
@@ -283,6 +284,28 @@ export const betaTests = [
       check(postableDay('2026-12-08', now) && postableDay('2026-12-07', now), 'today, and yesterday in the first hour');
       check(!postableDay('2026-12-07', Date.parse('2026-12-08T01:30:00Z')), 'not yesterday after 01:00');
       check(!postableDay('2026-12-01', now), 'not an older Daily');
+    },
+  },
+  {
+    name: 'Beta: a league’s table — everyone in it, best week first, ties sharing a place, an untimed score marked',
+    run: () => {
+      const row = (playerId: string, score: number, untimed = false) => ({ rank: 1, playerId, name: playerId, score, ...(untimed ? { untimed } : {}) });
+      const none = { rows: [], me: null, count: 0 };
+      const league = {
+        players: ['ann', 'bo', 'cy', 'di', 'ed'].map((playerId) => ({ playerId, name: playerId })),
+        daily: { world: { ...none, rows: [row('ann', 9000), row('ed', 23000, true)] }, china: none },
+        week: { points: { ...none, rows: [row('bo', 30000), row('cy', 30000), row('ann', 9000)] }, streak: { ...none, rows: [row('bo', 3)] } },
+      };
+      same(leagueTable(league, 'world').map((r) => [r.rank, r.name, r.today, r.untimed, r.week, r.streak]), [
+        [1, 'bo', null, false, 30000, 3],
+        [1, 'cy', null, false, 30000, 0],
+        [3, 'ann', 9000, false, 9000, 0],
+        [null, 'ed', 23000, true, 0, 0],
+        [null, 'di', null, false, 0, 0],
+      ], 'the table');
+      same(leagueTable(league, 'china').every((r) => r.today === null), true, 'today, by World or 中国');
+      same(parseHash('#/league/world/K7QX2M/welcome'), { name: 'league', scope: 'world', code: 'K7QX2M', welcome: true }, 'just joined');
+      same(routeHash({ name: 'league', scope: 'world', code: 'K7QX2M', welcome: true }), '#/league/world/K7QX2M/welcome', 'its address');
     },
   },
   {

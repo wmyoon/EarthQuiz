@@ -109,7 +109,7 @@ export const RoundSummaryView = ({
             .map((name) => shortEnglishName(name))
             .join(', ')}
           .{' '}
-          <a href={`#/passport/${scope}`}>See your Passport</a>
+          <a className="mini-button" href={`#/passport/${scope}`}>See your Passport</a>
         </p>
       ) : null}
       <p className="score-legend" aria-hidden="true">

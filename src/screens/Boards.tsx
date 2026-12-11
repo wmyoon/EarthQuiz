@@ -9,13 +9,20 @@ import { Route, routeHash } from '../app/router';
 import { utcDay } from '../engine/daily';
 import { activeBeta, useBeta } from '../beta/state';
 import { canPost } from '../beta/daily';
-import { boardScopeName, boardsOpen, boardWords, LEAGUE_HELP, leagueInvite, normaliseCode, weekStart } from '../beta/text';
-import { loadDaily } from '../store/progress';
+import { boardScopeName, boardsOpen, boardWords, LEAGUE_HELP, leagueInvite, normaliseCode, playerCount, weekStart } from '../beta/text';
+import { acceptInvite, inviteAccepted } from '../beta/invite';
+import { leagueTable } from '../beta/league';
+import { loadDaily, loadDailyProgress } from '../store/progress';
 import { GeoScope } from '../types';
 import { NameGate } from '../ui/NameGate';
 import { BetaSheet } from '../ui/BetaSheet';
 import { BoardList } from '../ui/BoardList';
+import { useFocused } from '../ui/AppShell';
+import { Confetti } from '../ui/Confetti';
 import { LeagueHelp, LeagueRules } from '../ui/LeagueHelp';
+import { LeagueTable } from '../ui/LeagueTable';
+import { play } from '../ui/sound';
+import { Trophy } from '../ui/Trophy';
 import { Load, useLoad } from '../ui/useLoad';
 import './results.css'; // the cards are Awards' own (WM, 11 Dec 2026: one look for leagues everywhere)
 import '../ui/beta.css';
@@ -28,7 +35,7 @@ const Loaded = <T,>({ load, retry, children }: { load: Load<T>; retry: () => voi
   ) : load.state === 'error' ? (
     <p className="form-error" role="alert">
       {load.message}{' '}
-      <button type="button" className="text-button" onClick={retry}>
+      <button type="button" className="mini-button" onClick={retry}>
         Try again
       </button>
     </p>
@@ -47,23 +54,14 @@ const Segmented = <T extends string>({ label, value, options, onChange }: { labe
   </div>
 );
 
-const players = (n: number): string => `${n} ${n === 1 ? 'player' : 'players'}`;
-
 const NotJoined = ({ scope, onNavigate }: { scope: GeoScope; onNavigate: (route: Route) => void }) => (
   <section className="results-card">
-    <p>
-      {boardWords().title} are for beta testers.{' '}
-      <a
-        href={`#/results/${scope}`}
-        onClick={(event) => {
-          event.preventDefault();
-          onNavigate({ name: 'results', scope });
-        }}
-      >
+    <p>{boardWords().title} are for beta testers.</p>
+    <div className="actions-row">
+      <button type="button" className="button primary" onClick={() => onNavigate({ name: 'results', scope })}>
         Join the beta in Awards
-      </a>
-      .
-    </p>
+      </button>
+    </div>
   </section>
 );
 
@@ -247,7 +245,7 @@ const LeagueForm = ({
 const StartOrJoin = ({ scope, keyValue, onNavigate }: { scope: GeoScope; keyValue: string; onNavigate: (route: Route) => void }) => {
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
-  const enter = (league: League): void => onNavigate({ name: 'league', scope, code: league.code });
+  const enter = (league: League): void => onNavigate({ name: 'league', scope, code: league.code, welcome: true });
   return (
     <div className="actions-row league-actions">
       <LeagueForm
@@ -288,13 +286,6 @@ const StartOrJoin = ({ scope, keyValue, onNavigate }: { scope: GeoScope; keyValu
   );
 };
 
-/** The Awards tab's trophy (ui/AppShell), as the leagues' emblem. */
-const Trophy = () => (
-  <svg className="league-emblem" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-    <path d="M6.5 3h11v6.5a5.5 5.5 0 0 1-11 0ZM6.5 5H3v2a4 4 0 0 0 3.8 4.2M17.5 5H21v2a4 4 0 0 1-3.8 4.2M12 15v3M8 21h8l-1-3H9Z" />
-  </svg>
-);
-
 const Leagues = ({ scope, keyValue, onNavigate }: { scope: GeoScope; keyValue: string; onNavigate: (route: Route) => void }) => {
   const [load, retry] = useLoad<{ leagues: LeagueSummary[] }>('leagues', () => api.myLeagues(keyValue));
   const startOrJoin = <StartOrJoin scope={scope} keyValue={keyValue} onNavigate={onNavigate} />;
@@ -310,7 +301,7 @@ const Leagues = ({ scope, keyValue, onNavigate }: { scope: GeoScope; keyValue: s
                   <a href={`#/league/${scope}/${league.code}`}>
                     <span className="board-name">{league.name}</span>
                     <span className="meta">
-                      {players(league.members)} <span aria-hidden="true">›</span>
+                      {playerCount(league.members)} <span aria-hidden="true">›</span>
                     </span>
                   </a>
                 </li>
@@ -382,25 +373,26 @@ export const Boards = ({ scope, onNavigate }: { scope: GeoScope; onNavigate: (ro
   );
 };
 
-/** Nothing posted today: the way to play today's Daily, or to its result to post it. */
-const YourTurn = ({ scope, onNavigate }: { scope: GeoScope; onNavigate: (route: Route) => void }) => {
+/** What a member can do about today: play the Daily (straight into it) or post its score. Null once posted. */
+const yourTurn = (scope: GeoScope, league: League, onNavigate: (route: Route) => void): { label: string; go: () => void } | null => {
   const day = utcDay();
   const record = loadDaily(scope, day);
+  if (league.daily[scope].me) return null;
   if (record && !canPost(record)) return null; // played where its answers weren't kept: nothing to post
-  return (
-    <div className="actions-row">
-      <button type="button" className="button primary" onClick={() => onNavigate({ name: 'daily', scope, day })}>
-        {record ? 'Post your score' : 'Play today’s Daily'}
-      </button>
-    </div>
-  );
+  if (record) return { label: 'Post your score', go: () => onNavigate({ name: 'daily', scope, day }) };
+  const started = Boolean(loadDailyProgress(scope, day));
+  return { label: started ? 'Finish today’s Daily' : 'Play today’s Daily', go: () => onNavigate({ name: 'daily', scope, day, start: started ? 'resume' : 'new' }) };
 };
 
-/** What an invitation link opens: the league's name, and Join (WM, 11 Dec 2026). Already in it: straight to its page. */
+/**
+ * What an invite link opens: the league's name, and Join (WM, 11 Dec 2026). Already in it: straight to its page.
+ * Someone new said yes on the welcome, before choosing a name, so for them this joins without asking again.
+ */
 export const LeagueInvite = ({ scope, code, onNavigate }: { scope: GeoScope; code: string; onNavigate: (route: Route) => void }) => {
   const active = activeBeta(useBeta());
+  const [accepted, setAccepted] = useState(() => inviteAccepted(code));
   // null: no league has that code (any more).
-  const [load, retry] = useLoad<LeagueInvitation | null>(active ? `invite:${code}` : null, () =>
+  const [load, retry] = useLoad<LeagueInvitation | null>(active && !accepted ? `invite:${code}` : null, () =>
     api.leagueInvitation(active!.key, code).catch((e: unknown) => {
       if (isApiError(e) && e.code === 'not_found') return null;
       throw e;
@@ -409,6 +401,7 @@ export const LeagueInvite = ({ scope, code, onNavigate }: { scope: GeoScope; cod
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const headingRef = useRef<HTMLHeadingElement | null>(null);
+  useFocused(Boolean(active));
   useEffect(() => {
     headingRef.current?.focus({ preventScroll: true });
   }, []);
@@ -418,18 +411,25 @@ export const LeagueInvite = ({ scope, code, onNavigate }: { scope: GeoScope; cod
     if (joinedCode) window.location.replace(routeHash({ name: 'league', scope, code: joinedCode }));
   }, [joinedCode, scope]);
 
-  const join = async (): Promise<void> => {
-    if (!active) return;
+  const join = async (key: string): Promise<void> => {
     setBusy(true);
     setError('');
     try {
-      const league = await api.joinLeague(active.key, code);
-      window.location.replace(routeHash({ name: 'league', scope, code: league.code }));
+      const league = await api.joinLeague(key, code);
+      window.location.replace(routeHash({ name: 'league', scope, code: league.code, welcome: true }));
     } catch (e) {
       setError(errorMessage(e));
       setBusy(false);
+      setAccepted(false); // shown the invitation after all, with what went wrong
     }
   };
+  const key = active?.key;
+  useEffect(() => {
+    if (!key || !inviteAccepted(code)) return;
+    acceptInvite(null);
+    void join(key);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, code]);
 
   return (
     <main className="app-shell boards">
@@ -439,6 +439,10 @@ export const LeagueInvite = ({ scope, code, onNavigate }: { scope: GeoScope; cod
       </h1>
       {!active ? (
         <NotJoined scope={scope} onNavigate={onNavigate} />
+      ) : accepted ? (
+        <p className="meta" aria-live="polite">
+          Joining…
+        </p>
       ) : (
         <Loaded load={load} retry={retry}>
           {(invitation) =>
@@ -446,7 +450,7 @@ export const LeagueInvite = ({ scope, code, onNavigate }: { scope: GeoScope; cod
               <section className="results-card">
                 <p>This invitation doesn’t work any more. Ask your friend for a new one.</p>
                 <div className="actions-row">
-                  <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'boards', scope })}>
+                  <button type="button" className="button primary" onClick={() => onNavigate({ name: 'boards', scope })}>
                     {boardWords().back}
                   </button>
                 </div>
@@ -454,26 +458,26 @@ export const LeagueInvite = ({ scope, code, onNavigate }: { scope: GeoScope; cod
             ) : invitation.joined ? null : (
               <section className="results-card league-welcome" aria-labelledby="league-invited">
                 <Trophy />
-                <p>You’re invited to a league</p>
+                <p>You’re invited to join</p>
                 <h2 id="league-invited" className="league-name">
-                  {invitation.name} <span className="meta">· {players(invitation.members)}</span>
+                  {invitation.name}
                 </h2>
-                <p className="league-line">{LEAGUE_HELP.about}</p>
-                <p>{LEAGUE_HELP.seen}</p>
+                <p>{playerCount(invitation.members)}</p>
+                <p className="league-pitch">{LEAGUE_HELP.invited}</p>
                 {error ? (
                   <p className="form-error" role="alert">
                     {error}
                   </p>
                 ) : null}
                 <div className="actions-row league-actions">
-                  <button type="button" className="button primary" disabled={busy} onClick={() => void join()}>
-                    {busy ? 'Joining…' : 'Join this league'}
+                  <button type="button" className="button primary" disabled={busy} onClick={() => void join(active.key)}>
+                    {busy ? 'Joining…' : 'Join the league'}
                   </button>
                   <button type="button" className="button secondary" disabled={busy} onClick={() => onNavigate({ name: 'boards', scope })}>
                     Not now
                   </button>
                 </div>
-                <LeagueHelp />
+                <p className="meta">{LEAGUE_HELP.seen}</p>
               </section>
             )
           }
@@ -483,19 +487,79 @@ export const LeagueInvite = ({ scope, code, onNavigate }: { scope: GeoScope; cod
   );
 };
 
-/** One friend league: its Daily board (the top bar's scope) and this week's, and Leave. */
-export const LeagueScreen = ({ scope, code, onNavigate }: { scope: GeoScope; code: string; onNavigate: (route: Route) => void }) => {
+/** Just joined, or just started: congratulations, everyone's scores, and one thing to do next (WM, 11 Dec 2026). */
+const LeagueWelcome = ({ league, scope, you, name, onNavigate }: { league: League; scope: GeoScope; you: string; name: string; onNavigate: (route: Route) => void }) => {
+  const started = league.members === 1;
+  const turn = yourTurn(scope, league, onNavigate);
+  const page = routeHash({ name: 'league', scope, code: league.code });
+  useEffect(() => {
+    play('round');
+  }, []);
+  return (
+    <>
+      <section className="results-card league-welcome league-joined" aria-labelledby="league-joined">
+        <Confetti />
+        <Trophy />
+        <h2 id="league-joined" className="league-name">
+          {started ? 'Your league is ready!' : 'You’re in!'}
+        </h2>
+        <p>
+          Congratulations, <strong>{name}</strong>.{' '}
+          {started ? (
+            <>
+              You’ve started <strong>{league.name}</strong>. Now invite your friends.
+            </>
+          ) : (
+            <>
+              You’re now a member of <strong>{league.name}</strong>.
+            </>
+          )}
+        </p>
+      </section>
+      {started ? (
+        <Invite league={league} />
+      ) : (
+        <section className="results-card" aria-labelledby="league-scores">
+          <h2 id="league-scores">Scores</h2>
+          <LeagueTable rows={leagueTable(league, scope)} me={you} label={`${league.name}: scores`} />
+        </section>
+      )}
+      <div className="league-next">
+        {turn && !started ? (
+          <button
+            type="button"
+            className="button primary"
+            onClick={() => {
+              window.history.replaceState(null, '', page); // Back comes to the league, not to the welcome again
+              turn.go();
+            }}
+          >
+            {turn.label}
+          </button>
+        ) : null}
+        <button type="button" className={`button ${turn || started ? 'secondary' : 'primary'}`} onClick={() => window.location.replace(page)}>
+          Go to the league
+        </button>
+      </div>
+    </>
+  );
+};
+
+type LeagueProps = { scope: GeoScope; code: string; welcome?: boolean; onNavigate: (route: Route) => void };
+
+/** One friend league: everyone's scores, what to do about today, an invitation to send, and Leave. */
+export const LeagueScreen = ({ scope, code, welcome, onNavigate }: LeagueProps) => {
   const beta = useBeta();
   const active = activeBeta(beta);
   const [load, retry] = useLoad<League>(active ? `league:${code}` : null, () => api.league(active!.key, code));
-  const [kind, setKind] = useState<WeekBoardKind>('points');
   const [confirm, setConfirm] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [leaveError, setLeaveError] = useState('');
   const headingRef = useRef<HTMLHeadingElement | null>(null);
+  useFocused(Boolean(welcome));
   useEffect(() => {
     headingRef.current?.focus({ preventScroll: true });
-  }, []);
+  }, [welcome]);
 
   const leave = async (): Promise<void> => {
     if (!active) return;
@@ -511,74 +575,79 @@ export const LeagueScreen = ({ scope, code, onNavigate }: { scope: GeoScope; cod
     }
   };
 
-  const title = load.state === 'ok' ? load.data.name : 'League';
+  const scores = (league: League) => {
+    const turn = yourTurn(scope, league, onNavigate);
+    return (
+      <section className="results-card" aria-labelledby="league-scores">
+        <h2 id="league-scores">Scores</h2>
+        <LeagueTable rows={leagueTable(league, scope)} me={active?.playerId} label={`${league.name}: scores`} />
+        {turn ? (
+          <div className="actions-row">
+            <button type="button" className="button primary" onClick={turn.go}>
+              {turn.label}
+            </button>
+          </div>
+        ) : null}
+        <p className="meta">
+          Today is the {boardScopeName(scope)} Daily. This week adds up World and 中国, Monday to Sunday.
+          {league.daily[scope].rows.some((row) => row.untimed) ? ' A clock marks an untimed score: it doesn’t count towards the week.' : null}
+        </p>
+      </section>
+    );
+  };
+
   return (
-    <main className="app-shell boards league">
+    <main className={welcome ? 'app-shell boards league league-new' : 'app-shell boards league'}>
       <NameGate />
       <h1 className="page-title" tabIndex={-1} ref={headingRef}>
-        {title}
+        {load.state === 'ok' ? load.data.name : 'League'}
       </h1>
-      <p className="league-back">
-        <a
-          href={`#/boards/${scope}`}
-          onClick={(event) => {
-            event.preventDefault();
-            onNavigate({ name: 'boards', scope });
-          }}
-        >
-          ← {boardWords().back}
-        </a>
-      </p>
+      {welcome ? null : (
+        <button type="button" className="mini-button" onClick={() => onNavigate({ name: 'boards', scope })}>
+          <span aria-hidden="true">←&nbsp;</span>
+          {boardWords().back}
+        </button>
+      )}
       {!active ? (
         <NotJoined scope={scope} onNavigate={onNavigate} />
       ) : (
         <Loaded load={load} retry={retry}>
-          {(league) => (
-            <>
-              <header className="league-head">
-                <h2 className="league-name">
-                  {league.name} <span className="meta">· {players(league.members)}</span>
-                </h2>
-                <LeagueHelp />
-              </header>
-              {league.members === 1 ? <Invite league={league} /> : null}
-              <section className="results-card" aria-labelledby="league-today">
-                <h2 id="league-today">Today’s Daily · {boardScopeName(scope)}</h2>
-                {league.daily[scope].rows.length ? (
-                  <BoardList board={league.daily[scope]} label={`${league.name}, today’s Daily, ${boardScopeName(scope)}`} />
-                ) : (
-                  <p>No one has posted a score yet today.</p>
-                )}
-                {league.daily[scope].rows.some((row) => row.untimed) ? (
-                  <p className="meta">A clock marks an untimed score: it doesn’t count towards weekly points.</p>
-                ) : null}
-                {league.daily[scope].me ? null : <YourTurn scope={scope} onNavigate={onNavigate} />}
-              </section>
-              <WeekCard kind={kind} onKind={setKind}>
-                <BoardList board={league.week[kind]} unit={kind === 'streak' ? 'days' : 'points'} label={`${league.name}, this week, ${WEEK_LABEL[kind]}`} empty="Nothing posted this week yet." />
-              </WeekCard>
-              {league.members > 1 ? <Invite league={league} /> : null}
-              <button type="button" className="text-button league-leave" onClick={() => setConfirm(true)}>
-                Leave this league
-              </button>
-              <BetaSheet open={confirm} title="Leave this league?" onClose={() => !leaving && setConfirm(false)} noClose role="alertdialog">
-                <p>You can join again with its code.</p>
-                {leaveError ? (
-                  <p className="form-error" role="alert">
-                    {leaveError}
-                  </p>
-                ) : null}
-                <div className="actions-row">
-                  <button type="button" className="button danger" disabled={leaving} onClick={() => void leave()}>
-                    {leaving ? 'Leaving…' : 'Leave'}
-                  </button>
-                  <button type="button" className="button secondary" data-autofocus disabled={leaving} onClick={() => setConfirm(false)}>
-                    Stay
-                  </button>
-                </div>
-              </BetaSheet>
-            </>
-          )}
+          {(league) =>
+            welcome ? (
+              <LeagueWelcome league={league} scope={scope} you={active.playerId} name={active.name ?? ''} onNavigate={onNavigate} />
+            ) : (
+              <>
+                <header className="league-head">
+                  <h2 className="league-name">
+                    {league.name} <span className="meta">· {playerCount(league.members)}</span>
+                  </h2>
+                  <LeagueHelp />
+                </header>
+                {league.members === 1 ? <Invite league={league} /> : null}
+                {scores(league)}
+                {league.members > 1 ? <Invite league={league} /> : null}
+                <button type="button" className="mini-button" onClick={() => setConfirm(true)}>
+                  Leave this league
+                </button>
+                <BetaSheet open={confirm} title="Leave this league?" onClose={() => !leaving && setConfirm(false)} noClose role="alertdialog">
+                  <p>You can join again with its link or code.</p>
+                  {leaveError ? (
+                    <p className="form-error" role="alert">
+                      {leaveError}
+                    </p>
+                  ) : null}
+                  <div className="actions-row">
+                    <button type="button" className="button danger" disabled={leaving} onClick={() => void leave()}>
+                      {leaving ? 'Leaving…' : 'Leave'}
+                    </button>
+                    <button type="button" className="button secondary" data-autofocus disabled={leaving} onClick={() => setConfirm(false)}>
+                      Stay
+                    </button>
+                  </div>
+                </BetaSheet>
+              </>
+            )
+          }
         </Loaded>
       )}
     </main>

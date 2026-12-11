@@ -26,7 +26,7 @@ import type { QuizDimension } from '../src/types';
 import { dailyQuestions, scoreDaily, type AnswerKeys } from './answerKeys';
 import { dailyBoard, weekBoard } from './boards';
 import { ApiFailure, errorResponse, fail, json, readJson } from './http';
-import { checkCustomName, checkPlayerName, LEAGUE_NAME_MAX } from './names';
+import { checkCustomName, checkPlayerName, LEAGUE_NAME_MAX, shownName } from './names';
 import { checkLimits, type LimitName } from './rateLimit';
 import { addDays, DAY_MS, mondayOf, openDays, utcDay } from './time';
 import type { D1Database, D1PreparedStatement, Env } from './types';
@@ -579,13 +579,20 @@ const leagueCount = async (ctx: Ctx, playerId: string): Promise<number> =>
 const leagueView = async (ctx: Ctx, league: LeagueRow, playerId: string): Promise<League> => {
   const today = openDays(ctx.now)[0];
   const monday = mondayOf(today);
+  const players = await ctx.db
+    .prepare(
+      'SELECT p.id, p.name, p.name_kind, p.reported FROM league_members m JOIN players p ON p.id = m.player_id ' +
+        'WHERE m.league_id = ? ORDER BY m.joined_at, p.id',
+    )
+    .bind(league.id)
+    .all<{ id: string; name: string; name_kind: string; reported: number }>();
   const [world, china, points, streak] = await Promise.all([
     dailyBoard(ctx.db, 'world', today, playerId, league.id),
     dailyBoard(ctx.db, 'china', today, playerId, league.id),
     weekBoard(ctx.db, 'points', monday, today, playerId, league.id),
     weekBoard(ctx.db, 'streak', monday, today, playerId, league.id),
   ]);
-  return { code: league.code, name: league.name, members: league.members, daily: { world, china }, week: { points, streak } };
+  return { code: league.code, name: league.name, members: league.members, players: players.results.map((p) => ({ playerId: p.id, name: shownName(p) })), daily: { world, china }, week: { points, streak } };
 };
 
 const createLeague = async (ctx: Ctx): Promise<Response> => {
@@ -626,12 +633,16 @@ const joinLeague = async (ctx: Ctx): Promise<Response> => {
   return json(await leagueView(ctx, (await findLeague(ctx, league.code))!, player.id));
 };
 
-/** An invitation link: the league's name, for anyone in the beta who has its code (they could join with it). */
+/**
+ * An invite link: the league's name, for anyone with its code. Asked before joining the beta too (WM, 11 Dec 2026:
+ * the invitation says which league), with no key and nothing about whoever asks.
+ */
 const inviteRoute = async (ctx: Ctx, rawCode: string): Promise<Response> => {
-  const player = await playerOf(ctx);
-  await limit(ctx, 'leagueInvite', player.keyHash);
+  await limit(ctx, 'leagueInvite');
   const league = (await findLeague(ctx, codeOf(rawCode))) ?? fail('not_found', 'No league has that code.');
-  const invitation: LeagueInvitation = { code: league.code, name: league.name, members: Number(league.members), joined: await isMember(ctx, league.id, player.id) };
+  const playerId = await optionalPlayerId(ctx);
+  const joined = playerId !== null && (await isMember(ctx, league.id, playerId));
+  const invitation: LeagueInvitation = { code: league.code, name: league.name, members: Number(league.members), joined };
   return json(invitation);
 };
 

@@ -1645,7 +1645,7 @@ test.describe('phase 3e: other modes in the round frame', () => {
         range.selectNodeContents(n);
         return range.getBoundingClientRect();
       });
-      const links = [...document.querySelectorAll('.globe-controls .text-button')].map((l) => l.getBoundingClientRect());
+      const links = [...document.querySelectorAll('.globe-controls .mini-button')].map((l) => l.getBoundingClientRect());
       return {
         textInside: widths.every((w) => w.left >= box.left - 0.5 && w.right <= box.right + 0.5),
         noOverlap: links.every((l) => l.left >= box.right - 0.5),

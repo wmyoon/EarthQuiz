@@ -155,7 +155,7 @@ const Screen = ({ route, first }: { route: Route; first: boolean }) => {
   if (route.name === 'league') {
     return (
       <Suspense fallback={<ScreenLoading />}>
-        <LeagueScreen key={`league:${route.code}:${route.scope}`} scope={route.scope} code={route.code} onNavigate={navigate} />
+        <LeagueScreen key={`league:${route.code}:${route.scope}`} scope={route.scope} code={route.code} welcome={route.welcome} onNavigate={navigate} />
       </Suspense>
     );
   }
@@ -293,6 +293,7 @@ const Root = () => {
           <Welcome
             changed={status === 'outdated'}
             beta={beta}
+            invite={route.name === 'join' ? route.code : undefined}
             onNotNow={() => leaveFor(NOT_NOW_URL)}
             onDone={() => undefined}
             onLater={() => {

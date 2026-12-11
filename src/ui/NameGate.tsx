@@ -15,7 +15,7 @@ export const NAME_STEP_TITLE = "Choose your player name";
 export const NameGate = () => {
   const beta = useBeta();
   const needed = Boolean(activeBeta(beta) && beta?.nameUnchosen);
-  const pick = useNamePick(beta?.name, beta?.nameKind);
+  const pick = useNamePick(beta?.name);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -53,7 +53,7 @@ export const NameGate = () => {
             type="submit"
             className="button primary"
             disabled={busy}
-            data-autofocus={pick.typing ? undefined : true}
+            data-autofocus
           >
             {busy ? "Saving…" : "Use this name"}
           </button>

@@ -25,12 +25,14 @@ export const boardWords = (open = boardsOpen()) =>
         open: 'Your leagues',
         compete: 'start a league and take on your friends', // WM, 11 Dec 2026
         seen: 'Only people in your leagues can see your player name and the Daily scores you post.',
-        name: 'It’s shown in your leagues. You can change it later in Awards.',
+        name: 'Your leagues will see it. Keep this one or type your own.',
         freeze: 'league streaks',
       };
 
 /** How leagues work (WM, 11 Dec 2026): the only place it's written, shown by ui/LeagueHelp. */
 export const LEAGUE_HELP = {
+  /** What an invitation says, to someone who may never have seen EarthQuiz. */
+  invited: 'Every day, you and your friends answer the same five geography questions. Highest score wins.',
   title: 'How leagues work',
   about: 'Play the Daily against your friends.',
   steps: [
@@ -38,17 +40,20 @@ export const LEAGUE_HELP = {
     'Play the Daily. Everyone gets the same five questions.',
     'Post your score the same day. It goes to all your leagues.',
   ],
-  /** What each example is (for screen readers), then its caption: what to look at, and what it means. */
-  examples: [
-    ['Example: today’s scores', 'Highest score', 'leads each day. Over the week, Monday to Sunday, your World and 中国 scores add up.'],
-    ['Example: an untimed score', 'A clock', 'means it took too long or started with no connection. It doesn’t count towards the week.'],
-    ['Example: a streak', 'Streak', 'is how many days in a row you’ve posted.'],
+  /** What the example's parts mean ('clock' is drawn). */
+  key: [
+    ['Today', 'your score in today’s Daily'],
+    ['This week', 'your scores added up, World and 中国, Monday to Sunday'],
+    ['🔥4', 'days in a row you’ve posted'],
+    ['clock', 'took too long, or started with no connection, so it doesn’t count towards the week'],
   ],
   seen: 'Only people in your leagues can see your player name and the scores you post.',
 } as const;
 
 /** An invitation to send to a friend (`url`: the league's invite link); the code too, for an app the link doesn't open. */
 export const leagueInvite = (league: LeagueSummary, url: string): string => `Join my EarthQuiz league “${league.name}” (code ${league.code}):\n${url}`;
+
+export const playerCount = (n: number): string => `${n} ${n === 1 ? 'player' : 'players'}`;
 
 /** World or 中国, as the boards name them. */
 export const boardScopeName = (scope: Scope): string => (scope === 'world' ? 'World' : '中国');

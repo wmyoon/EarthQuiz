@@ -215,6 +215,14 @@ html[data-in-round] .tab-bar {
 html[data-in-round] .site-bar {
   display: none;
 }
+/* One thing to do (useFocused, AppShell): a league's invitation, and its welcome once joined. */
+html[data-focused] .tab-bar,
+html[data-focused] .scope-switch {
+  display: none;
+}
+html[data-focused] .app-frame {
+  padding-bottom: 0;
+}
 
 /* Page titles: the top bar shows the screen's name (Phase 4), so the h1 is for screen readers only. */
 .page-title {
@@ -418,19 +426,6 @@ th[aria-sort='descending'] .sort-mark {
   justify-content: space-between;
   gap: var(--space-1);
 }
-.progress-file {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--space-4);
-}
-.progress-file .text-button {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--tap-min);
-  color: var(--color-link);
-  font-size: inherit;
-}
-
 /* Bottom sheet. */
 .sheet {
   width: 100%;
@@ -1098,6 +1093,10 @@ main:not(.in-round) > .quiz-card > p {
   }
   .round-summary .share-card .post-score {
     margin-top: 0;
+  }
+  .round-summary .share-card .post-result {
+    font-size: var(--text-sm);
+    line-height: 1.2;
   }
   .round-summary .share-card:has(.post-score) {
     padding-block: 0.35rem;

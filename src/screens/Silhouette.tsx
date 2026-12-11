@@ -508,7 +508,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                   <button type="submit" className="button primary">
                     Guess
                   </button>
-                  <button type="button" className="text-button" onClick={giveUp}>
+                  <button type="button" className="mini-button" onClick={giveUp}>
                     Give up on this one
                   </button>
                 </div>

@@ -39,11 +39,11 @@ export const ProgressFile = ({ onImported }: { onImported: () => void }) => {
     <section className="results-card" aria-labelledby="results-file">
       <h2 id="results-file">Back up your progress</h2>
       <p className="meta">Save a copy, or move it to another device. Importing replaces the progress on this device.</p>
-      <div className="progress-file">
-        <button type="button" className="text-button" onClick={download}>
+      <div className="mini-buttons">
+        <button type="button" className="mini-button" onClick={download}>
           Export progress
         </button>
-        <label className="text-button">
+        <label className="mini-button">
           Import progress
           <input type="file" accept="application/json,.json" className="sr-only" onChange={upload} />
         </label>

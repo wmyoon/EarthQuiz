@@ -100,7 +100,7 @@ export const SaveNote = () => {
   return (
     <div className="notice save-note" role="status">
       <span>Progress couldn’t be saved on this device.</span>{' '}
-      <button type="button" className="text-button" onClick={() => setShow(false)}>
+      <button type="button" className="mini-button" onClick={() => setShow(false)}>
         Dismiss
       </button>
     </div>

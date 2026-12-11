@@ -282,7 +282,7 @@ export const Learn = ({ scope, place, view, onNavigate }: LearnProps) => {
                       <ul>
                         {neighbours.map((n) => (
                           <li key={n.id}>
-                            <button type="button" className="text-button" onClick={() => select(n.id, true)}>
+                            <button type="button" className="mini-button" onClick={() => select(n.id, true)}>
                               {nameOf(n.id)}
                             </button>
                             {n.kind !== 'land' && n.via ? <small> (by the {n.via})</small> : null}

@@ -16,7 +16,7 @@ import { NameFields, useNamePick } from '../ui/NameChoice';
 import { BetaSheet } from '../ui/BetaSheet';
 import { BoardList } from '../ui/BoardList';
 import { useLoad } from '../ui/useLoad';
-import { Route, routeHash } from './router';
+import { Route } from './router';
 // Its own styles (the name links' spacing, the result line): the Daily page doesn't load them otherwise.
 import '../ui/beta.css';
 
@@ -32,7 +32,7 @@ export const PostScore = ({ record, onNavigate }: Props) => {
   const [board, setBoard] = useState<Board | null>(null);
   const [boardError, setBoardError] = useState('');
   // The first post's name choice (and the name step for a tester who joined from a link).
-  const pick = useNamePick(beta?.name, beta?.nameKind);
+  const pick = useNamePick(beta?.name);
 
   const publicDay = isPublicDay(record.day);
   const shown = Boolean(activeBeta(beta) && (result || canPost(record)));
@@ -89,9 +89,10 @@ export const PostScore = ({ record, onNavigate }: Props) => {
   };
 
   const start = (): void => {
-    if (hasPostedDaily() && !beta?.nameUnchosen) void post();
+    // To a league: one tap, as the name was chosen on joining (WM, 11 Dec 2026).
+    if ((!publicDay || hasPostedDaily()) && !beta?.nameUnchosen) void post();
     else {
-      pick.reset(beta?.name, beta?.nameKind);
+      pick.reset(beta?.name);
       setError('');
       setNameSheet(true);
     }
@@ -117,15 +118,9 @@ export const PostScore = ({ record, onNavigate }: Props) => {
   );
 
   const link = (route: Route, text: string) => (
-    <a
-      href={routeHash(route)}
-      onClick={(event) => {
-        event.preventDefault();
-        onNavigate(route);
-      }}
-    >
+    <button type="button" className="mini-button" onClick={() => onNavigate(route)}>
       {text}
-    </a>
+    </button>
   );
 
   /** The public boards hidden: what there is to say or do depends on the leagues the player is in. */
@@ -135,7 +130,7 @@ export const PostScore = ({ record, onNavigate }: Props) => {
       return (
         <p className="meta post-note" role="status">
           {result ? 'Score posted.' : 'Couldn’t load your leagues.'}{' '}
-          <button type="button" className="text-button" onClick={retryLeagues}>
+          <button type="button" className="mini-button" onClick={retryLeagues}>
             {result ? 'Show your leagues' : 'Try again'}
           </button>
         </p>
@@ -163,7 +158,7 @@ export const PostScore = ({ record, onNavigate }: Props) => {
       ) : result ? (
         <p className="post-result" role="status">
           {postSummary(result, record.scope, noStart)}{' '}
-          <button type="button" className="text-button" onClick={openBoard}>
+          <button type="button" className="mini-button" onClick={openBoard}>
             Today’s board
           </button>
         </p>
@@ -182,7 +177,7 @@ export const PostScore = ({ record, onNavigate }: Props) => {
             </p>
           ) : null}
           <div className="actions-row">
-            <button type="submit" className="button primary" disabled={busy} data-autofocus={pick.typing ? undefined : true}>
+            <button type="submit" className="button primary" disabled={busy} data-autofocus>
               {busy ? 'Posting…' : 'Post'}
             </button>
             <button type="button" className="button secondary" onClick={() => setNameSheet(false)}>
@@ -207,7 +202,7 @@ export const PostScore = ({ record, onNavigate }: Props) => {
         ) : boardError ? (
           <p className="form-error" role="alert">
             {boardError}{' '}
-            <button type="button" className="text-button" onClick={loadBoard}>
+            <button type="button" className="mini-button" onClick={loadBoard}>
               Try again
             </button>
           </p>
@@ -216,18 +211,18 @@ export const PostScore = ({ record, onNavigate }: Props) => {
             Loading the board…
           </p>
         )}
-        <p>
-          <a
-            href={`#/boards/${record.scope}`}
-            onClick={(event) => {
-              event.preventDefault();
+        <div className="actions-row">
+          <button
+            type="button"
+            className="button secondary"
+            onClick={() => {
               setBoardOpen(false);
               onNavigate({ name: 'boards', scope: record.scope });
             }}
           >
             See all the boards
-          </a>
-        </p>
+          </button>
+        </div>
       </BetaSheet>
     </div>
   );

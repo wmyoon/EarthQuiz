@@ -128,11 +128,6 @@
 .welcome-links a {
   color: var(--color-link);
 }
-.welcome-links .text-button {
-  font-size: inherit;
-  color: var(--color-link);
-}
-
 /* Errors from the server, shown as they come. */
 .form-error {
   margin: var(--space-2) 0;
@@ -184,23 +179,9 @@
 .boards-card p {
   margin: 0;
 }
-.beta-card a,
-.beta-you .text-button {
+.beta-card a:not(.mini-button) {
   color: var(--color-link);
 }
-.beta-you .text-button,
-.beta-card .inline-link {
-  font-size: inherit;
-  padding: 0;
-}
-.beta-card .inline-link {
-  color: var(--color-link);
-  display: inline;
-  /* A link inside a sentence: the text buttons' tap height would open a gap between the lines (inline
-     targets are exempt from the target-size rule). */
-  min-height: 0;
-}
-
 /* Sheets: a name to choose, a confirmation. */
 .beta-sheet .sheet-head h2 {
   font-family: var(--font-display);
@@ -217,19 +198,13 @@
   display: grid;
   gap: var(--space-2);
 }
-.beta-name {
-  font-family: var(--font-display);
-  font-size: var(--text-lg);
+/* The name's box, with Suggest another under it. */
+.name-fields {
+  display: grid;
+  gap: var(--space-2);
 }
-.beta-name-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-4);
-}
-.beta-name-actions .text-button {
-  color: var(--color-link);
-  font-size: var(--text-md);
-  min-height: var(--tap-min);
+.name-fields .button {
+  width: 100%;
 }
 
 /* Post my score, inside the Daily's share card. */
@@ -249,12 +224,20 @@
 .post-note {
   margin: 0;
 }
-.post-result a,
-.post-note a,
-.post-note .text-button,
-.post-result .text-button {
-  color: var(--color-link);
-  font-weight: normal;
+.post-result {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.post-result .mini-button {
+  flex: none;
+}
+.post-note .mini-button {
+  margin-left: var(--space-1);
+}
+.post-note .mini-button:first-child {
+  margin-left: 0;
 }
 .post-result-detail {
   font-weight: var(--weight-strong);
@@ -274,9 +257,7 @@
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
 }
-.boards a {
-  color: var(--color-link);
-}
+
 .boards .results-card {
   grid-template-columns: minmax(0, 1fr); /* a long name is cut short, never wider than its card */
 }
@@ -367,7 +348,10 @@
 }
 .league-list .board-name {
   font-weight: var(--weight-strong);
-  text-decoration: underline;
+  color: var(--color-ink);
+}
+.league-list a:hover {
+  background: var(--color-surface-2);
 }
 .league-list .meta,
 .league-name .meta {
@@ -378,17 +362,9 @@
   outline: 2px solid var(--color-focus);
   outline-offset: -4px;
 }
-.league-back {
-  margin: calc(-1 * var(--space-2)) 0;
-}
 /* The link at a card's foot: its 44 px tap height already leaves room under it. */
 .results-card > .league-help-link {
   margin-bottom: calc(-1 * var(--space-3));
-}
-.league-back a {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--tap-min);
 }
 /* How leagues work. */
 .league-steps {
@@ -409,11 +385,79 @@
   font-size: var(--text-md);
   font-weight: var(--weight-strong);
 }
-.league-example {
+/* What the example's parts mean. */
+.league-key {
   display: grid;
   gap: var(--space-1);
   margin: 0;
   line-height: 1.4;
+}
+.league-key > div {
+  display: grid;
+  grid-template-columns: 5rem 1fr;
+  gap: var(--space-2);
+}
+.league-key dt {
+  font-weight: var(--weight-strong);
+}
+.league-key dt .board-clock svg {
+  margin-left: 0;
+}
+.league-key dd {
+  margin: 0;
+}
+/* A league's scores: today and the week side by side. */
+.league-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+.league-table th,
+.league-table td {
+  padding: 0.5rem var(--space-1);
+  border-top: var(--line-w) solid var(--color-line);
+  text-align: right;
+  font-weight: normal;
+}
+.league-table thead th {
+  border-top: 0;
+  padding-top: 0;
+  font-size: var(--text-xs);
+  color: var(--color-ink-soft);
+  white-space: nowrap;
+}
+.league-table td:first-child,
+.league-table th:nth-child(2),
+.league-table tbody th {
+  text-align: left;
+}
+.league-table td:first-child {
+  width: 1.75rem;
+  padding-left: var(--space-2);
+  color: var(--color-ink-soft);
+}
+.league-table td:nth-child(3) {
+  white-space: nowrap;
+}
+.league-table td:last-child,
+.league-table th:last-child {
+  padding-right: var(--space-2);
+}
+.league-table tbody th {
+  overflow-wrap: anywhere;
+}
+.league-table .league-me {
+  background: var(--color-surface-2);
+  box-shadow: inset 4px 0 0 var(--color-accent);
+}
+.league-table .league-me th,
+.league-table .league-me td {
+  font-weight: var(--weight-strong);
+}
+.league-streak {
+  white-space: nowrap;
+  font-size: var(--text-sm);
 }
 .league-private {
   padding-top: var(--space-2);
@@ -531,4 +575,105 @@
 }
 .league-welcome .league-line {
   text-wrap: balance;
+}
+/* An invitation, for someone new: nothing showing behind it (WM, 11 Dec 2026). */
+.join-invite {
+  background: var(--color-bg);
+}
+.join-invite .join-card {
+  background: var(--color-surface);
+}
+.welcome-text .league-welcome {
+  display: grid;
+  gap: var(--space-1);
+  padding-top: var(--space-2);
+}
+.welcome-text .league-welcome p,
+.welcome-text .league-welcome h2 {
+  margin: 0;
+}
+.welcome-text .league-welcome p:last-child {
+  margin-top: var(--space-2);
+}
+.league-welcome .league-name {
+  text-wrap: balance;
+}
+.league-pitch,
+.welcome-text .league-welcome p:last-child {
+  max-width: 22rem;
+  text-wrap: balance;
+}
+/* The window's boxes and buttons all have its rounded corners. */
+.join-card .button,
+.join-card .name-fields input {
+  border-radius: var(--radius-lg);
+}
+/* Just joined: congratulations over a burst of confetti, the scores, and what to do next at the screen's foot. */
+.boards .league-joined p {
+  color: var(--color-ink);
+}
+.league-joined {
+  position: relative;
+  overflow: hidden;
+  --confetti-1: var(--color-accent);
+  --confetti-2: var(--color-link);
+  --confetti-3: var(--color-band-good);
+}
+.league-joined > :not(.confetti) {
+  position: relative;
+}
+.confetti {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.confetti span {
+  position: absolute;
+  top: -12px;
+  width: 7px;
+  height: 11px;
+  border-radius: 1px;
+  opacity: 0;
+  animation: confetti 1.9s cubic-bezier(0.2, 0.5, 0.6, 1) 1 both;
+}
+@keyframes confetti {
+  0% {
+    opacity: 1;
+    transform: none;
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(240px) rotate(var(--turn));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .confetti {
+    display: none;
+  }
+}
+.league-next {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-block: var(--space-2) max(var(--space-3), env(safe-area-inset-bottom));
+  margin-inline: -4px; /* covers the edges of the cards passing under it */
+  padding-inline: 4px;
+  background: var(--color-bg);
+}
+.league-next .button {
+  flex: 1 1 0; /* side by side, so they cover as little of the scores as they can */
+  width: auto;
+  padding-inline: var(--space-2);
+  letter-spacing: normal;
+}
+@media (max-height: 600px) {
+  .league-joined .league-emblem {
+    width: 32px;
+    height: 32px;
+  }
 }

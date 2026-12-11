@@ -75,7 +75,7 @@ export const LocationSurface = ({ game, ...props }: SurfaceProps & { game: MapGa
         <p className="surface-note">
           {FALLBACK_MESSAGE[choice.reason]}{' '}
           {canOfferGlobe ? (
-            <button type="button" className="text-button" onClick={useGlobe}>
+            <button type="button" className="mini-button" onClick={useGlobe}>
               Use the globe
             </button>
           ) : null}

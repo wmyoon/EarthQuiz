@@ -68,6 +68,17 @@ export const inScope = (route: Route, scope: GeoScope): Route => {
 
 const routeScope = (route: Route): GeoScope => ('scope' in route ? route.scope : 'world');
 
+/** One thing to do on this page (a league's invitation and welcome): the tab bar and the World / 中国 switch step aside (shell.css). */
+export const useFocused = (focused: boolean): void => {
+  useEffect(() => {
+    if (!focused) return undefined;
+    document.documentElement.dataset.focused = 'true';
+    return () => {
+      delete document.documentElement.dataset.focused;
+    };
+  }, [focused]);
+};
+
 /** Marks the page as mid-round, so the site bar steps aside (see shell.css). */
 export const useInRound = (inRound: boolean): void => {
   useEffect(() => {
