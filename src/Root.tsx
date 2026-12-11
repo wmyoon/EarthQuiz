@@ -1,8 +1,9 @@
 // Top level: one screen per route. Screens share the cached registries and the v3 store.
-import { ComponentProps, lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { ComponentProps, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type AppType from './App';
 import { navigate, Route, routeHash, useRoute } from './app/router';
 import { dailyLinkTarget } from './app/dailyLink';
+import { utcDay } from './engine/daily';
 import { SiteBar, TabBar } from './ui/AppShell';
 import { Home } from './screens/Home';
 import { heroShapes } from './screens/HeroGlobe';
@@ -11,7 +12,9 @@ import { ErrorBoundary, leaveFor, SaveNote } from './ui/Recovery';
 import { policyOpened } from './beta/policy';
 import { betaStatus, LATER_KEY, useBeta, useLeftBeta } from './beta/state';
 import { BETA_ON } from './beta/switch';
+import { boardsOpen } from './beta/text';
 import { LeftBeta } from './screens/LeftBeta';
+import { loadDaily, loadDailyProgress, loadSettings, saveSettings } from './store/progress';
 
 // Wake audio on the first tap or key press, so the first answer's sound isn't lost (see ui/sound.ts).
 primeSound();
@@ -51,6 +54,7 @@ const Welcome = lazy(() => import('./screens/Welcome').then((m) => ({ default: m
 const BetaInfo = lazy(() => import('./screens/BetaInfo').then((m) => ({ default: m.BetaInfo })));
 const Boards = lazy(() => import('./screens/Boards').then((m) => ({ default: m.Boards })));
 const LeagueScreen = lazy(() => import('./screens/Boards').then((m) => ({ default: m.LeagueScreen })));
+const LeagueInvite = lazy(() => import('./screens/Boards').then((m) => ({ default: m.LeagueInvite })));
 const ScreenLoading = () => (
   <main className="app-shell screen-loading">
     <p className="card" aria-live="polite">
@@ -74,6 +78,24 @@ const prefetchApp = (): void => {
     .catch(() => undefined)
     .then(() => requestAnimationFrame(() => requestAnimationFrame(() => idle(() => void loadApp().catch(() => undefined)))));
 };
+
+const DailyIntro = lazy(() => import('./app/DailyIntro').then((m) => ({ default: m.DailyIntro })));
+
+/**
+ * How to play comes up before someone's first Daily, however they came to it (WM, 11 Dec 2026), and never
+ * over one under way. A link to today's (shared, say) shows it in place of the window that asks "Play now?";
+ * a link to a past one still asks, as that window says it won't count.
+ */
+const needsHowTo = (route: Route): route is Route & { name: 'daily' } =>
+  route.name === 'daily' &&
+  (route.start === 'new' || (!route.start && route.day === utcDay())) &&
+  !loadSettings().dailyHelp &&
+  !loadDaily(route.scope, route.day) &&
+  !loadDailyProgress(route.scope, route.day);
+
+/** The screen to leave behind that window: the one they were on, if a Daily can be started from it. */
+const behindHowTo = (route: Route): Route | null =>
+  route.name === 'home' ? { name: 'home', scope: route.scope } : route.name === 'boards' || route.name === 'league' ? route : null;
 
 const Screen = ({ route, first }: { route: Route; first: boolean }) => {
 
@@ -154,7 +176,14 @@ const Screen = ({ route, first }: { route: Route; first: boolean }) => {
   if (route.name === 'league') {
     return (
       <Suspense fallback={<ScreenLoading />}>
-        <LeagueScreen key={`league:${route.code}:${route.scope}`} scope={route.scope} code={route.code} onNavigate={navigate} />
+        <LeagueScreen key={`league:${route.code}:${route.scope}`} scope={route.scope} code={route.code} welcome={route.welcome} onNavigate={navigate} />
+      </Suspense>
+    );
+  }
+  if (route.name === 'join') {
+    return (
+      <Suspense fallback={<ScreenLoading />}>
+        <LeagueInvite key={`join:${route.code}`} scope={route.scope} code={route.code} onNavigate={navigate} />
       </Suspense>
     );
   }
@@ -220,7 +249,12 @@ const askedLater = (): boolean => {
 export const NOT_NOW_URL = 'https://www.wikipedia.org';
 
 const Root = () => {
-  const route = useRoute();
+  const asked = useRoute();
+  // No Leagues page while the public boards are hidden (WM, 11 Dec 2026): Awards' card lists the leagues, so an
+  // old link to the page opens Awards, under its own address.
+  const route = useMemo<Route>(() => (asked.name === 'boards' && !boardsOpen() ? { name: 'results', scope: asked.scope } : asked), [asked]);
+  // Only while the address is still that link's: a redraw must never put it back over a newer one.
+  if (route !== asked && window.location.hash.startsWith('#/boards')) window.history.replaceState(null, '', routeHash(route));
   // Move focus to the new screen's heading on navigation, but not on the first load.
   const firstRender = useRef(true);
   useEffect(() => {
@@ -257,11 +291,30 @@ const Root = () => {
       });
     }
   }, [showWelcome]);
+  const [howToRead, setHowToRead] = useState(false);
+  // Play from a link: the window stays until the address says /play, or the link's own window would show meanwhile.
+  const [starting, setStarting] = useState<string | null>(null);
+  const waiting = route.name === 'daily' && route.start !== 'new' && starting === routeHash({ ...route, start: 'new' });
+  useEffect(() => {
+    if (route.name === 'daily' && route.start === 'new') setStarting(null);
+  }, [route]);
+  const howTo = !showWelcome && route.name === 'daily' && (waiting || (!howToRead && needsHowTo(route))) ? route : null;
+  // A ref, so that noting it never redraws: a screen's redraw can put its own address back over a new one.
+  const cameFrom = useRef<Route | null>(null);
+  useEffect(() => {
+    if (!howTo) cameFrom.current = behindHowTo(route);
+  }, [howTo, route]);
   // Left the beta: the final screen, and nothing else (no play continues).
   const leftBeta = useLeftBeta();
   if (leftBeta) return <LeftBeta onClose={() => leaveFor(NOT_NOW_URL)} />;
   // While the prompt is open, Home is drawn behind it (inert): no game screen runs until it's answered.
-  const shown: Route = showWelcome && route.name !== 'home' ? { name: 'home', scope: 'scope' in route ? route.scope : 'world' } : route;
+  // Likewise how to play, before a first Daily: the screen they came from stays behind it, or Home.
+  const shown: Route =
+    showWelcome && route.name !== 'home'
+      ? { name: 'home', scope: 'scope' in route ? route.scope : 'world' }
+      : howTo
+        ? (cameFrom.current ?? { name: 'home', scope: howTo.scope })
+        : route;
   // A Daily link shows Home with a dialog (WM, 10 Dec 2026): the bars say Play, as on Home.
   const bars: Route =
     shown.name === 'daily' && !shown.start && ['dialog', 'home'].includes(dailyLinkTarget(shown.scope, shown.day))
@@ -280,11 +333,28 @@ const Root = () => {
         </div>
         <TabBar route={bars} />
       </div>
+      {howTo ? (
+        <Suspense fallback={null}>
+          <DailyIntro
+            scope={howTo.scope}
+            onPlay={() => {
+              saveSettings({ dailyHelp: 'seen' });
+              setHowToRead(true);
+              if (howTo.start === 'new') return;
+              const play = routeHash({ ...howTo, start: 'new' });
+              setStarting(play);
+              window.location.replace(play);
+            }}
+            onLeave={() => (cameFrom.current ? window.history.back() : window.location.replace(routeHash({ name: 'home', scope: howTo.scope })))}
+          />
+        </Suspense>
+      ) : null}
       {showWelcome ? (
         <Suspense fallback={null}>
           <Welcome
             changed={status === 'outdated'}
             beta={beta}
+            invite={route.name === 'join' ? route.code : undefined}
             onNotNow={() => leaveFor(NOT_NOW_URL)}
             onDone={() => undefined}
             onLater={() => {

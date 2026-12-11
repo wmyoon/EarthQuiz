@@ -215,6 +215,14 @@ html[data-in-round] .tab-bar {
 html[data-in-round] .site-bar {
   display: none;
 }
+/* One thing to do (useFocused, AppShell): a league's invitation, and its welcome once joined. */
+html[data-focused] .tab-bar,
+html[data-focused] .scope-switch {
+  display: none;
+}
+html[data-focused] .app-frame {
+  padding-bottom: 0;
+}
 
 /* Page titles: the top bar shows the screen's name (Phase 4), so the h1 is for screen readers only. */
 .page-title {
@@ -418,19 +426,6 @@ th[aria-sort='descending'] .sort-mark {
   justify-content: space-between;
   gap: var(--space-1);
 }
-.progress-file {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--space-4);
-}
-.progress-file .text-button {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--tap-min);
-  color: var(--color-link);
-  font-size: inherit;
-}
-
 /* Bottom sheet. */
 .sheet {
   width: 100%;
@@ -515,6 +510,41 @@ th[aria-sort='descending'] .sort-mark {
 }
 .site-bar-row {
   flex-wrap: nowrap;
+}
+/* In a league, the title is the way back to the list. */
+.site-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--tap-min);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: start;
+  cursor: pointer;
+}
+.site-back svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.site-back:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+@media (max-width: 374px) {
+  .site-back span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
 }
 /* The 40 px logo (WM, 9 Dec 2026) takes more of a phone's bar: closer gaps and a title a size smaller, so
    "Awards" still shows whole at 375 px. */
@@ -1059,6 +1089,24 @@ main:not(.in-round) > .quiz-card > p {
 .round-summary .result-list li {
   padding: 0.45rem 0.6rem;
 }
+/* A Daily with its league part in it, on an iPhone in Safari (390×664): the band key and the line the top
+   bar already says give way, or Copy result goes under the tab bar (WM, 11 Dec 2026). */
+@media (max-height: 700px) {
+  .round-summary .quiz-card:has(.post-score) > .eyebrow,
+  .round-summary .quiz-card:has(.post-score) > .score-legend,
+  .round-summary .quiz-card:has(.post-score) .level-note {
+    display: none;
+  }
+  /* The long names and the link keep to one line. */
+  .round-summary .quiz-card:has(.post-score) .result-title {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .round-summary .share-card:has(.post-score) .share-text {
+    font-size: 0.68rem;
+  }
+}
 /* The SE's short frame: the line under the level bar and the band key give way. */
 @media (max-height: 600px) {
   .round-summary .level-note,
@@ -1081,6 +1129,10 @@ main:not(.in-round) > .quiz-card > p {
   .round-summary .share-card .post-score {
     margin-top: 0;
   }
+  .round-summary .share-card .post-result {
+    font-size: var(--text-sm);
+    line-height: 1.2;
+  }
   .round-summary .share-card:has(.post-score) {
     padding-block: 0.35rem;
     gap: 0.25rem;
@@ -1097,7 +1149,7 @@ main:not(.in-round) > .quiz-card > p {
     white-space: nowrap;
     text-overflow: ellipsis;
   }
-  .round-summary .share-card h3 {
+  .round-summary .share-card h3:not(.sheet *) {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -1251,6 +1303,28 @@ main:not(.in-round) > .quiz-card > p {
 .sound-toggle:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
+}
+/* The Daily's ? beside it, for how to play. */
+.help-toggle {
+  flex: none;
+  width: var(--tap-min);
+  height: var(--tap-min);
+  margin-right: calc(-1 * var(--space-2));
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-ink);
+  font: inherit;
+  font-weight: var(--weight-strong);
+  cursor: pointer;
+}
+.help-toggle::first-letter {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+}
+.help-toggle:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
 }
 /* In the top bar it sits just before the World / 中国 switch. */
 .site-bar-row .sound-toggle {

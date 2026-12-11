@@ -1,97 +1,52 @@
-// Choosing a player name (docs/LEADERBOARD-PLAN.md, WM 8 Dec 2026: required on joining): a suggested
-// made-up name with Pick another, or the tester's own name (the server's rules apply; its errors are
-// shown by the form that uses this). Shared by the join prompt, the name step after a link join, Change
-// name and Post my score.
+// Choosing a player name (docs/LEADERBOARD-PLAN.md, WM 8 Dec 2026: required on joining): one box, already
+// filled in with a made-up name to keep, swap with a button or type over (WM, 11 Dec 2026: no text links).
+// The server's rules apply; its errors are shown by the form that uses this. Shared by the join prompt, the
+// name step after a link join, Change name and Post my score.
 import { useState } from "react";
 import type { NameKind } from "../api/contract";
-import { madeUpName } from "../api/names";
+import { isMadeUpName, madeUpName } from "../api/names";
 import "./beta.css";
 
 export type NamePick = { name: string; kind: NameKind };
 
-/** The choice so far: the suggested name (or `initial`), or the own name being typed. */
-/**
- * `initialKind` says whether `initial` is the tester's own name: then it is sent back as an own name,
- * not as made-up (sent as made-up, the server refused it and the Daily couldn't be posted; WM, 10 Dec 2026).
- */
-export const useNamePick = (initial?: string, initialKind?: NameKind) => {
-  const [suggested, setSuggested] = useState(() => initial || madeUpName());
-  const [suggestedKind, setSuggestedKind] = useState<NameKind>(initial && initialKind === "own" ? "own" : "madeup");
-  const [own, setOwn] = useState("");
-  const [typing, setTyping] = useState(false);
+/** The choice so far, starting from `initial` or a made-up name. */
+export const useNamePick = (initial?: string) => {
+  const [name, setName] = useState(() => initial || madeUpName());
   return {
-    suggested,
-    own,
-    typing,
-    setOwn,
-    setTyping,
-    another: () => {
-      setSuggested(madeUpName());
-      setSuggestedKind("madeup");
+    name,
+    setName,
+    another: () => setName(madeUpName()),
+    reset: (to?: string) => setName(to || madeUpName()),
+    /** Anything not from the made-up list is sent as the tester's own (WM, 10 Dec 2026: sent as made-up, the server refused it). */
+    value: (): NamePick => {
+      const chosen = name.trim();
+      return { name: chosen, kind: isMadeUpName(chosen) ? "madeup" : "own" };
     },
-    reset: (name?: string, kind?: NameKind) => {
-      setSuggested(name || madeUpName());
-      setSuggestedKind(name && kind === "own" ? "own" : "madeup");
-      setOwn("");
-      setTyping(false);
-    },
-    value: (): NamePick =>
-      typing
-        ? { name: own.trim(), kind: "own" }
-        : { name: suggested, kind: suggestedKind },
   };
 };
 
 export type NamePickState = ReturnType<typeof useNamePick>;
 
-/** The name, and the ways to change it. Goes inside a form whose submit takes `pick.value()`. */
+/** The name's box and Suggest another. Goes inside a form whose submit takes `pick.value()`. */
 export const NameFields = ({ pick }: { pick: NamePickState }) => (
-  <>
-    {pick.typing ? (
-      <label className="field">
-        <span>Your own name</span>
-        <input
-          type="text"
-          value={pick.own}
-          onChange={(event) => pick.setOwn(event.target.value)}
-          minLength={2}
-          maxLength={20}
-          autoComplete="nickname"
-          data-autofocus
-          required
-        />
-        <span className="meta">
-          2 to 20 letters, digits, spaces and - ’ . only.
-        </span>
-      </label>
-    ) : (
-      <p className="beta-name">
-        <strong>{pick.suggested}</strong>
-      </p>
-    )}
-    <div className="beta-name-actions">
-      {pick.typing ? (
-        <button
-          type="button"
-          className="text-button"
-          onClick={() => pick.setTyping(false)}
-        >
-          Use a made-up name
-        </button>
-      ) : (
-        <>
-          <button type="button" className="text-button" onClick={pick.another}>
-            Pick another
-          </button>
-          <button
-            type="button"
-            className="text-button"
-            onClick={() => pick.setTyping(true)}
-          >
-            Use my own name
-          </button>
-        </>
-      )}
-    </div>
-  </>
+  <div className="name-fields">
+    <label className="field">
+      <span>Player name</span>
+      <input
+        type="text"
+        value={pick.name}
+        onChange={(event) => pick.setName(event.target.value)}
+        onFocus={(event) => event.target.select()} // typing replaces the suggestion
+        minLength={2}
+        maxLength={24}
+        autoComplete="off"
+        autoCapitalize="words"
+        spellCheck={false}
+        required
+      />
+    </label>
+    <button type="button" className="button secondary" onClick={pick.another}>
+      Suggest another
+    </button>
+  </div>
 );

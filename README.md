@@ -222,6 +222,22 @@ no wrangler. With wrangler available, `npm run build`, `npx tsx scripts/build-an
 `wrangler.toml`, then `npx wrangler d1 migrations apply geofusion --local` and
 `npx wrangler pages dev dist --port 4410`.
 
+### The public boards
+
+Hidden since 11 December 2026, until there are enough players: scores are posted to leagues only, and
+`/api/board/*` answers 404. One date, `PUBLIC_BOARDS_FROM` in `src/api/contract.ts`, opens them for the app
+and the server together. To open them:
+
+1. Check there are players enough: "Dailies finished" in the reports. WM's yardstick is about 40 people
+   finishing the same Daily, each day for two weeks, World and 中国 counted apart.
+2. Set `PUBLIC_BOARDS_FROM` to a **coming Monday**, and deploy before it. Scores from before that Monday were
+   posted to leagues only, and stay off the public boards for good.
+3. In the same change, as more people will see names and scores: raise `BETA_TERMS_VERSION`, add to
+   `TERMS_CHANGES`, and update `TERMS_DATE`, so testers are asked again. The other words change by themselves
+   (`boardWords` in `src/beta/text.ts`).
+4. Bring back the browser tests for posting to a public board and for the Boards screen (`e2e/beta.spec.ts`,
+   before the change that hid them).
+
 ### Reviewing reported names
 
 A reported own name shows as a made-up stand-in on boards until reviewed:

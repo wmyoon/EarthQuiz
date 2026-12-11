@@ -47,12 +47,14 @@ import { scoreRound } from './app/scoreRound';
 import { useRegistries } from './app/useRegistries';
 import { useDailyClock } from './app/useDaily';
 import type { SurfaceProps } from './surfaces/types';
-import type { DailyAnswer } from './api/contract';
+import { isPublicDay, type DailyAnswer } from './api/contract';
 import { rawAnswer, startDaily } from './beta/daily';
 import { dailyRoundId } from './beta/records';
 import { useRoundRecord } from './beta/roundRecord';
 import { activeBeta } from './beta/state';
+import { DailyRules } from './app/DailyRules';
 import { PostScore } from './app/PostScore';
+import { SheetButton } from './ui/Sheet';
 import {
   parseGuess,
   averageScore,
@@ -841,6 +843,13 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
           index={questionIndex}
           total={roundQuestions.length}
           liveRoundResults={liveRoundResults}
+          help={
+            isDaily && inRound ? (
+              <SheetButton label="?" title="How to play" help="daily" className="help-toggle" buttonProps={{ 'aria-label': 'How to play' }}>
+                <DailyRules scope={selectedScope} />
+              </SheetButton>
+            ) : undefined
+          }
         />
       ) : (
         // The top bar names the screen (Phase 4); the heading stays for screen readers.
@@ -905,8 +914,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
               onPinMethod={setPinMethod}
               onSubmit={submitAnswer}
               onNext={proceed}
-              onLeave={isDaily && !isRetryRound ? () => onNavigate({ name: 'home', scope: selectedScope }) : null}
-              onQuit={resetToIntro}
+              onQuit={isDaily && !isRetryRound ? null : resetToIntro}
             />
           ) : null}
 
@@ -927,6 +935,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                       status: shareStatus,
                       onCopy: () => void copyShare(),
                       onShare: () => void nativeShare(),
+                      shareFirst: !isPublicDay(dailyRecord.day),
                       post: <PostScore key={`${dailyRecord.scope}:${dailyRecord.day}`} record={dailyRecord} onNavigate={onNavigate} />,
                     }
                   : null

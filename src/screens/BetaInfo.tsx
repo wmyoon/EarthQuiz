@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { hashBeforePolicy } from '../app/router';
 import { TERMS_DATE } from '../beta/state';
+import { boardWords } from '../beta/text';
 import '../ui/beta.css';
 
 export const BetaInfo = () => {
@@ -50,7 +51,7 @@ export const BetaInfo = () => {
       <section aria-labelledby="beta-seen">
         <h2 id="beta-seen">What others can see</h2>
         <p>
-          Your player name and posted Daily scores appear on leaderboards and in your leagues. Pick a made-up name if you’d rather not use your own.
+          {boardWords().seen} Pick a made-up name if you’d rather not use your own.
         </p>
       </section>
 
@@ -89,14 +90,16 @@ export const BetaInfo = () => {
       <section aria-labelledby="beta-leave">
         <h2 id="beta-leave">Leaving</h2>
         <p>
-          Go to Awards → This beta test → leave the beta test. This deletes your data from the server and your progress on this device. A league you
+          Go to Awards → This beta test → Leave the beta test. This deletes your data from the server and your progress on this device. A league you
           started carries on for its other members.
         </p>
       </section>
 
       <p className="meta beta-version">Last updated {TERMS_DATE}.</p>
       <p>
-        <a href={back}>Back</a>
+        <a className="mini-button" href={back}>
+          Back
+        </a>
       </p>
     </main>
   );

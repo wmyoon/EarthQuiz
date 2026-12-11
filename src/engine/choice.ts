@@ -35,9 +35,12 @@ const WINDOW = 8;
 
 export type ChoiceQuestion = { unitId: string; options: string[] };
 
-/** World: no micro-states (they'd be a dot on the map); China: every division. */
+/** Too small to make out on the map of China without zooming (WM, 11 Dec 2026): never asked, nor one of the four names. */
+const TOO_SMALL = new Set(['CN-HK', 'CN-MO']);
+
+/** World: no micro-states (they'd be a dot on the map); China: every division but Hong Kong and Macau. */
 export const choicePool = (scope: GeoScope, units: GeoUnitRecord[]): GeoUnitRecord[] =>
-  scope === 'world' ? units.filter((u) => inTier(u, scope, 'medium')) : units;
+  units.filter((u) => (scope === 'world' ? inTier(u, scope, 'medium') : !TOO_SMALL.has(u.id)));
 
 const shuffle = <T,>(items: T[], rng: () => number): T[] => {
   const out = [...items];

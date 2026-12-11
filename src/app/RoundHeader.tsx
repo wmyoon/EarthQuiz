@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { ROUND_MAX } from '../engine/scoring';
 import type { GeoScope, QuestionResult } from '../types';
 import { SoundToggle } from '../ui/SoundToggle';
@@ -14,13 +15,15 @@ type Props = {
   total: number;
   /** Results so far, with the answer on screen once it's in. */
   liveRoundResults: QuestionResult[];
+  /** A button for how to play (the Daily's ?). */
+  help?: ReactNode;
 };
 
 /**
  * One line during a round and on its summary (Phase 3d, WM #3): the way home, what this is, where you are
  * and the running score. It replaces a card that took a quarter of a phone screen.
  */
-export const RoundHeader = ({ scope, title, isRetry, inRound, index, total, liveRoundResults }: Props) => {
+export const RoundHeader = ({ scope, title, isRetry, inRound, index, total, liveRoundResults, help }: Props) => {
   const liveRoundScore = liveRoundResults.length > 0 ? averageScore(liveRoundResults) : null;
   return (
     <header className="round-bar">
@@ -36,6 +39,7 @@ export const RoundHeader = ({ scope, title, isRetry, inRound, index, total, live
           {liveRoundScore === null ? '–' : formatScore(sumScores(liveRoundResults))}
         </span>
       </p>
+      {help}
       <SoundToggle />
     </header>
   );

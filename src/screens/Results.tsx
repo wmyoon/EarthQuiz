@@ -3,6 +3,7 @@
 // follow the World / China switch. Everything here is read from this device's own store.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ResultsFocus, Route } from '../app/router';
+import { boardWords } from '../beta/text';
 import { utcDay } from '../engine/daily';
 import { levelFromXp } from '../engine/levels';
 import { dimensionLabel } from '../engine/questions';
@@ -23,7 +24,8 @@ import { formatNumber } from '../lib/strings';
 import { HistoryEntry, loadDayStreak, loadFreezes, loadResultsData } from '../store/progress';
 import { GeoScope, QuizDimension } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
-import { BetaSection, BoardsSection } from '../ui/BetaSection';
+import { BetaSection } from '../ui/BetaSection';
+import { LeaguesSection } from './Boards';
 import { ProgressFile } from '../ui/ProgressFile';
 import { BETA_ON } from '../beta/switch';
 import './results.css';
@@ -148,7 +150,7 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
         Awards
       </h1>
 
-      {BETA_ON ? <BoardsSection scope={scope} onNavigate={onNavigate} /> : null}
+      {BETA_ON ? <LeaguesSection scope={scope} onNavigate={onNavigate} /> : null}
 
       <section className="results-card" aria-labelledby="results-level" data-focus={focus === 'level' || undefined}>
         <h2 id="results-level" tabIndex={-1} ref={levelRef}>
@@ -235,7 +237,7 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
           <span className="cal-key cal-played" /> played <span className="cal-key cal-frozen">❄</span> freeze <span className="cal-key cal-missed" /> missed
         </p>
         <p className="meta results-note">
-          A 7-day streak earns a Freeze that covers a missing day (excludes Leaderboard stats)
+          A 7-day streak earns a Freeze that covers a missing day (excludes {boardWords().freeze})
         </p>
       </section>
 

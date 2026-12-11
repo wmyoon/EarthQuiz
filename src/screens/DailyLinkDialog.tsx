@@ -1,6 +1,7 @@
 // Opening a Daily from a link (a shared result, a bookmark, a typed address): Home, with this small dialog
 // over it, so a new player sees where they are and can say no (WM, 10 Dec 2026, replacing the full-screen
 // intro). Shown each time such a link is opened; Not now just closes it.
+import { isPublicDay } from '../api/contract';
 import { activeBeta } from '../beta/state';
 import { dailyNumber, msUntilNextDaily, utcDay } from '../engine/daily';
 import { dailyLabel } from '../engine/share';
@@ -34,7 +35,7 @@ export const DailyLinkDialog = ({ scope, day, onClose, onNavigate }: Props) => {
   let stay: string;
   if (saved && isToday) {
     text = `You’re partway through today’s Daily: ${where}.`;
-    if (activeBeta()) note = 'Finish within 5 minutes of starting to make the leaderboard.';
+    if (activeBeta() && isPublicDay(day)) note = 'Finish within 5 minutes of starting to make the leaderboard.';
     go = 'Resume';
     stay = 'Later';
   } else if (countsYesterday) {
