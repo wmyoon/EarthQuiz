@@ -103,6 +103,8 @@ export const overview = async (r: Reader): Promise<Overview> => {
   const rounds = not(events).filter((e) => e.kind === 'round');
   const errors = not(events).filter((e) => e.kind === 'error');
   const posted = not(dailies);
+  // Whether there are players enough for the public boards (README, "The public boards").
+  const finishedDailies = (scope: string): string[] => rounds.filter((e) => e.data.mode === 'daily' && e.data.scope === scope).map((e) => e.at.slice(0, 10));
   const abandoned = not(unfinished).filter((u) => isAbandoned(u, now));
 
   const activeOn = new Map<string, Set<string>>();
@@ -149,6 +151,8 @@ export const overview = async (r: Reader): Promise<Overview> => {
       measure('Active accounts', active),
       measure('Rounds finished', within(rounds.map((e) => e.at.slice(0, 10)))),
       measure('Rounds abandoned', within(abandoned.map((u) => u.updated_at.slice(0, 10))), { bad: true, sinceCounting: true }),
+      measure('Dailies finished, World', within(finishedDailies('world'))),
+      measure('Dailies finished, 中国', within(finishedDailies('china'))),
       measure('Dailies posted', within(posted.map((d) => d.day))),
       measure('Joined', counted('joined'), { sinceCounting: true }),
       measure('Left', counted('left'), { bad: true, sinceCounting: true }),

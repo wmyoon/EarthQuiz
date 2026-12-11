@@ -3,6 +3,7 @@
 // follow the World / China switch. Everything here is read from this device's own store.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ResultsFocus, Route } from '../app/router';
+import { boardWords } from '../beta/text';
 import { utcDay } from '../engine/daily';
 import { levelFromXp } from '../engine/levels';
 import { dimensionLabel } from '../engine/questions';
@@ -235,7 +236,7 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
           <span className="cal-key cal-played" /> played <span className="cal-key cal-frozen">❄</span> freeze <span className="cal-key cal-missed" /> missed
         </p>
         <p className="meta results-note">
-          A 7-day streak earns a Freeze that covers a missing day (excludes Leaderboard stats)
+          A 7-day streak earns a Freeze that covers a missing day (excludes {boardWords().freeze})
         </p>
       </section>
 

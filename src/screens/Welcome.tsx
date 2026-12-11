@@ -11,11 +11,12 @@ import {
 } from "../beta/membership";
 import { policyLink } from "../beta/policy";
 import { changesSince } from "../beta/state";
+import { boardWords } from "../beta/text";
 import { joinWindowDeclined, joinWindowShown } from "../beta/visits";
 import { BetaState } from "../store/progress";
 import { LeaveBeta } from "../ui/LeaveBeta";
 import { NameFields, useNamePick } from "../ui/NameChoice";
-import { NAME_STEP_TEXT, NAME_STEP_TITLE } from "../ui/NameGate";
+import { NAME_STEP_TITLE } from "../ui/NameGate";
 import "../ui/beta.css";
 
 type Props = {
@@ -30,11 +31,11 @@ type Props = {
   onLater: () => void;
 };
 
-/** The welcome's overview of the app (WM, 10 Dec 2026), word for word. */
+/** The welcome's overview of the app (WM, 10 Dec 2026; Compete, 11 Dec 2026), word for word. */
 const FEATURES = [
   ["🌍", "Play", "quick geography games, from pinning places on a map to naming them by shape"],
   ["📅", "The Daily", "five new questions every day, the same for everyone"],
-  ["🏆", "Compete", "climb the leaderboards or start a league with friends"],
+  ["🏆", "Compete", boardWords().compete],
   ["📖", "Explore", "read up on places and fill your passport with stamps"],
 ] as const;
 
@@ -126,7 +127,7 @@ export const Welcome = ({
         >
           <div className="welcome-text">
             <h2 id="join-title">{NAME_STEP_TITLE}</h2>
-            <p>{NAME_STEP_TEXT}</p>
+            <p>{boardWords().name}</p>
             <NameFields pick={pick} />
             {error ? (
               <p className="form-error" role="alert">

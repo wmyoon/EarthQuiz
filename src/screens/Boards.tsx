@@ -1,5 +1,6 @@
 // Boards (docs/LEADERBOARD-PLAN.md, "The leaderboard: what the tester sees"): today's Daily (World and
-// 中国, by the top bar's switch), this week's Daily points and streak, and friend leagues. Beta testers
+// 中国, by the top bar's switch), this week's Daily points and streak, and friend leagues; leagues only
+// while the public boards are hidden (WM, 11 Dec 2026: PUBLIC_BOARDS_FROM, api/contract.ts). Beta testers
 // only: anyone else sees a line about joining, and nothing is fetched.
 import { FormEvent, ReactNode, useEffect, useRef, useState } from 'react';
 import type { Board, League, LeagueSummary, WeekBoardKind } from '../api/contract';
@@ -7,35 +8,13 @@ import { api, errorMessage, isApiError } from '../api/client';
 import { Route } from '../app/router';
 import { utcDay } from '../engine/daily';
 import { activeBeta, useBeta } from '../beta/state';
-import { boardScopeName, normaliseCode, weekStart } from '../beta/text';
+import { boardScopeName, boardsOpen, boardWords, normaliseCode, weekStart } from '../beta/text';
 import { GeoScope } from '../types';
 import { NameGate } from '../ui/NameGate';
 import { BetaSheet } from '../ui/BetaSheet';
 import { BoardList } from '../ui/BoardList';
+import { Load, useLoad } from '../ui/useLoad';
 import '../ui/beta.css';
-
-type Load<T> = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ok'; data: T };
-
-/** Loads once per `key` (null: nothing to load). Returns the state and a retry. */
-const useLoad = <T,>(key: string | null, load: () => Promise<T>): [Load<T>, () => void] => {
-  const [result, setResult] = useState<Load<T>>({ state: 'loading' });
-  const [attempt, setAttempt] = useState(0);
-  const loadRef = useRef(load);
-  loadRef.current = load;
-  useEffect(() => {
-    if (key === null) return undefined;
-    let live = true;
-    setResult({ state: 'loading' });
-    loadRef
-      .current()
-      .then((data) => live && setResult({ state: 'ok', data }))
-      .catch((error: unknown) => live && setResult({ state: 'error', message: errorMessage(error) }));
-    return () => {
-      live = false;
-    };
-  }, [key, attempt]);
-  return [result, () => setAttempt((n) => n + 1)];
-};
 
 const Loaded = <T,>({ load, retry, children }: { load: Load<T>; retry: () => void; children: (data: T) => ReactNode }) =>
   load.state === 'loading' ? (
@@ -66,7 +45,7 @@ const Segmented = <T extends string>({ label, value, options, onChange }: { labe
 
 const NotJoined = ({ scope, onNavigate }: { scope: GeoScope; onNavigate: (route: Route) => void }) => (
   <p>
-    The boards are for beta testers.{' '}
+    {boardWords().title} are for beta testers.{' '}
     <a
       href={`#/results/${scope}`}
       onClick={(event) => {
@@ -265,7 +244,8 @@ type View = 'today' | 'week' | 'leagues';
 export const Boards = ({ scope, onNavigate }: { scope: GeoScope; onNavigate: (route: Route) => void }) => {
   const beta = useBeta();
   const active = activeBeta(beta);
-  const [view, setView] = useState<View>('today');
+  const open = boardsOpen();
+  const [view, setView] = useState<View>(open ? 'today' : 'leagues');
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   useEffect(() => {
     headingRef.current?.focus({ preventScroll: true });
@@ -274,20 +254,22 @@ export const Boards = ({ scope, onNavigate }: { scope: GeoScope; onNavigate: (ro
     <main className="app-shell boards">
       <NameGate />
       <h1 className="page-title" tabIndex={-1} ref={headingRef}>
-        Leaderboards
+        {boardWords().title}
       </h1>
       {active ? (
         <>
-          <Segmented
-            label="Which boards"
-            value={view}
-            options={[
-              ['today', 'Today'],
-              ['week', 'This week'],
-              ['leagues', 'Leagues'],
-            ]}
-            onChange={setView}
-          />
+          {open ? (
+            <Segmented
+              label="Which boards"
+              value={view}
+              options={[
+                ['today', 'Today'],
+                ['week', 'This week'],
+                ['leagues', 'Leagues'],
+              ]}
+              onChange={setView}
+            />
+          ) : null}
           {view === 'today' ? <DailyBoard scope={scope} keyValue={active.key} /> : null}
           {view === 'week' ? <WeekBoard keyValue={active.key} /> : null}
           {view === 'leagues' ? <Leagues scope={scope} keyValue={active.key} onNavigate={onNavigate} /> : null}
@@ -342,7 +324,7 @@ export const LeagueScreen = ({ scope, code, onNavigate }: { scope: GeoScope; cod
             onNavigate({ name: 'boards', scope });
           }}
         >
-          ← All boards
+          ← {boardWords().back}
         </a>
       </p>
       {!active ? (
@@ -363,7 +345,7 @@ export const LeagueScreen = ({ scope, code, onNavigate }: { scope: GeoScope; cod
               <section className="board-section" aria-labelledby="league-today">
                 <h2 id="league-today">Today’s Daily · {boardScopeName(scope)}</h2>
                 <BoardList board={league.daily[scope]} label={`${league.name}, today’s Daily, ${boardScopeName(scope)}`} empty="No one in this league has posted today." />
-                <p className="meta board-help">A clock marks an untimed score: it counts here, not on the public board.</p>
+                <p className="meta board-help">A clock marks an untimed score: it doesn’t count towards weekly points.</p>
               </section>
               <section className="board-section" aria-labelledby="league-week">
                 <h2 id="league-week">This week · {WEEK_LABEL[kind]}</h2>

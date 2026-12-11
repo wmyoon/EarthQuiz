@@ -47,7 +47,7 @@ import { scoreRound } from './app/scoreRound';
 import { useRegistries } from './app/useRegistries';
 import { useDailyClock } from './app/useDaily';
 import type { SurfaceProps } from './surfaces/types';
-import type { DailyAnswer } from './api/contract';
+import { isPublicDay, type DailyAnswer } from './api/contract';
 import { rawAnswer, startDaily } from './beta/daily';
 import { dailyRoundId } from './beta/records';
 import { useRoundRecord } from './beta/roundRecord';
@@ -927,6 +927,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                       status: shareStatus,
                       onCopy: () => void copyShare(),
                       onShare: () => void nativeShare(),
+                      shareFirst: !isPublicDay(dailyRecord.day),
                       post: <PostScore key={`${dailyRecord.scope}:${dailyRecord.day}`} record={dailyRecord} onNavigate={onNavigate} />,
                     }
                   : null

@@ -1,5 +1,31 @@
 // Plain words for the beta's screens, kept apart from the components so they can be unit-tested.
-import type { DailyPostResponse, Scope } from '../api/contract';
+import { isPublicDay, type DailyPostResponse, type LeagueSummary, type Scope } from '../api/contract';
+import { utcDay } from '../engine/daily';
+
+/** Whether the public boards are open today. While they're hidden (PUBLIC_BOARDS_FROM), leagues are all there is. */
+export const boardsOpen = (): boolean => isPublicDay(utcDay());
+
+/** What the app says about the boards, with the public ones open or hidden. */
+export const boardWords = (open = boardsOpen()) =>
+  open
+    ? {
+        title: 'Leaderboards',
+        about: 'Today’s Daily, this week’s scores and leagues with friends.',
+        back: 'All boards',
+        compete: 'climb the leaderboards or start a league with friends',
+        seen: 'Your player name and posted Daily scores appear on leaderboards and in your leagues.',
+        name: 'It’s shown on the boards and in leagues. You can change it later in Awards.',
+        freeze: 'Leaderboard stats',
+      }
+    : {
+        title: 'Leagues',
+        about: 'Play the Daily against your friends.',
+        back: 'Your leagues',
+        compete: 'start a league and take on your friends', // WM, 11 Dec 2026
+        seen: 'Only people in your leagues can see your player name and the Daily scores you post.',
+        name: 'It’s shown in your leagues. You can change it later in Awards.',
+        freeze: 'league streaks',
+      };
 
 /** World or 中国, as the boards name them. */
 export const boardScopeName = (scope: Scope): string => (scope === 'world' ? 'World' : '中国');
@@ -17,6 +43,16 @@ export const postSummary = (result: DailyPostResponse, scope: Scope, noStart = f
   const where = `${boardScopeName(scope)} #${result.rank ?? '?'}`;
   if (result.beatPercent !== null) return `You beat ${Math.round(result.beatPercent)}% of players today (${where})`;
   return `You’re the first on today’s board (${where})`;
+};
+
+/** Where a post goes: the league by name, or all of them. */
+export const leaguesName = (leagues: LeagueSummary[]): string => (leagues.length === 1 ? leagues[0].name : 'your leagues');
+
+/** The line shown after posting to leagues. Untimed scores show there, flagged, but earn no weekly points. */
+export const leaguePostSummary = (result: DailyPostResponse, leagues: LeagueSummary[], noStart = false): string => {
+  const posted = `Posted to ${leaguesName(leagues)}`;
+  if (!result.untimed) return `${posted}.`;
+  return `${posted}, but untimed (${noStart ? 'no connection when you started' : 'it took too long'}), so it doesn’t count towards weekly points.`;
 };
 
 /** Monday (UTC) of the week containing `day`, as YYYY-MM-DD: the weekly boards run Monday to Sunday, UTC. */

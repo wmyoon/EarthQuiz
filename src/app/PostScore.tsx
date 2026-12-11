@@ -1,19 +1,22 @@
 // Post my score, on the Daily's summary (docs/LEADERBOARD-PLAN.md, "The leaderboard: what the tester
 // sees"). Beta testers only, never automatic: the first post asks which name to show; afterwards the
 // result ("You beat 64% of players today") and today's top 10 with the player's own row.
+// While the public boards are hidden (WM, 11 Dec 2026: PUBLIC_BOARDS_FROM), a score goes to the player's
+// leagues only: no button without a league, just a way to start one, and no ranks or top 10.
 import { FormEvent, useState } from 'react';
-import type { Board, DailyPostResponse } from '../api/contract';
+import { isPublicDay, type Board, type DailyPostResponse, type LeagueSummary } from '../api/contract';
 import { api, errorMessage } from '../api/client';
 import { canPost, postDaily } from '../beta/daily';
 import { activeBeta, useBeta } from '../beta/state';
-import { boardScopeName, postSummary } from '../beta/text';
+import { boardScopeName, leaguePostSummary, leaguesName, postSummary } from '../beta/text';
 import { formatNumber } from '../lib/strings';
 import { DailyRecord, hasPostedDaily, loadDaily } from '../store/progress';
 import { chooseName } from '../beta/membership';
 import { NameFields, useNamePick } from '../ui/NameChoice';
 import { BetaSheet } from '../ui/BetaSheet';
 import { BoardList } from '../ui/BoardList';
-import { Route } from './router';
+import { useLoad } from '../ui/useLoad';
+import { Route, routeHash } from './router';
 // Its own styles (the name links' spacing, the result line): the Daily page doesn't load them otherwise.
 import '../ui/beta.css';
 
@@ -31,8 +34,11 @@ export const PostScore = ({ record, onNavigate }: Props) => {
   // The first post's name choice (and the name step for a tester who joined from a link).
   const pick = useNamePick(beta?.name, beta?.nameKind);
 
-  if (!activeBeta(beta)) return null;
-  if (!result && !canPost(record)) return null;
+  const publicDay = isPublicDay(record.day);
+  const shown = Boolean(activeBeta(beta) && (result || canPost(record)));
+  const [leagues, retryLeagues] = useLoad<{ leagues: LeagueSummary[] }>(shown && !publicDay ? 'leagues' : null, () => api.myLeagues(activeBeta()!.key));
+
+  if (!shown) return null;
 
   const loadBoard = (): void => {
     const key = activeBeta()?.key;
@@ -56,6 +62,7 @@ export const PostScore = ({ record, onNavigate }: Props) => {
       const posted = await postDaily(record);
       setResult(posted);
       setNameSheet(false);
+      if (!publicDay) return;
       setBoardOpen(true);
       loadBoard();
     } catch (e) {
@@ -93,9 +100,67 @@ export const PostScore = ({ record, onNavigate }: Props) => {
   const scopeName = boardScopeName(record.scope);
   // No start id on this device: the Daily began offline, so an untimed post says so (not "took a while").
   const noStart = !(loadDaily(record.scope, record.day)?.startId ?? record.startId);
+  const mine = leagues.state === 'ok' ? leagues.data.leagues : [];
+  const postLabel = publicDay ? 'Post your score to the Leaderboard' : mine.length === 1 ? 'Post to your league' : 'Post to your leagues';
+
+  const postButton = (
+    <>
+      <button type="button" className={`button ${publicDay ? 'primary' : 'secondary'} post-button`} onClick={start} disabled={busy}>
+        {busy ? 'Posting…' : postLabel}
+      </button>
+      {error && !nameSheet ? (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </>
+  );
+
+  const link = (route: Route, text: string) => (
+    <a
+      href={routeHash(route)}
+      onClick={(event) => {
+        event.preventDefault();
+        onNavigate(route);
+      }}
+    >
+      {text}
+    </a>
+  );
+
+  /** The public boards hidden: what there is to say or do depends on the leagues the player is in. */
+  const toLeagues = () => {
+    if (leagues.state === 'loading') return <p className="meta post-note">Loading your leagues…</p>;
+    if (leagues.state === 'error') {
+      return (
+        <p className="meta post-note" role="status">
+          {result ? 'Score posted.' : 'Couldn’t load your leagues.'}{' '}
+          <button type="button" className="text-button" onClick={retryLeagues}>
+            {result ? 'Show your leagues' : 'Try again'}
+          </button>
+        </p>
+      );
+    }
+    if (!mine.length) {
+      // Nothing to see on an old Daily, which can't be posted any more.
+      return canPost(record) ? <p className="post-note">{link({ name: 'boards', scope: record.scope }, 'Play with friends')}</p> : null;
+    }
+    if (!result) return postButton;
+    return (
+      <p className="post-result" role="status">
+        {leaguePostSummary(result, mine, noStart)}{' '}
+        {mine.length === 1
+          ? link({ name: 'league', scope: record.scope, code: mine[0].code }, 'See the scores')
+          : link({ name: 'boards', scope: record.scope }, 'See your leagues')}
+      </p>
+    );
+  };
+
   return (
     <div className="post-score">
-      {result ? (
+      {!publicDay ? (
+        toLeagues()
+      ) : result ? (
         <p className="post-result" role="status">
           {postSummary(result, record.scope, noStart)}{' '}
           <button type="button" className="text-button" onClick={openBoard}>
@@ -103,21 +168,12 @@ export const PostScore = ({ record, onNavigate }: Props) => {
           </button>
         </p>
       ) : (
-        <>
-          <button type="button" className="button primary post-button" onClick={start} disabled={busy}>
-            {busy ? 'Posting…' : 'Post your score to the Leaderboard'}
-          </button>
-          {error && !nameSheet ? (
-            <p className="form-error" role="alert">
-              {error}
-            </p>
-          ) : null}
-        </>
+        postButton
       )}
 
-      <BetaSheet open={nameSheet} title="Post your score to the Leaderboard" onClose={() => setNameSheet(false)}>
+      <BetaSheet open={nameSheet} title={postLabel} onClose={() => setNameSheet(false)}>
         <form className="beta-form" onSubmit={(event) => void postWithName(event)}>
-          <p>Your score goes on today’s {scopeName} board under this name:</p>
+          <p>{publicDay ? `Your score goes on today’s ${scopeName} board under this name:` : `Your score goes to ${leaguesName(mine)} under this name:`}</p>
           <NameFields pick={pick} />
           {error ? (
             <p className="form-error" role="alert">

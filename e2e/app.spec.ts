@@ -738,7 +738,7 @@ test.describe('results', () => {
     await expect(stats.locator('dt')).toHaveText(['Total XP', 'Last 7 days', 'Last 30 days']);
     await expect(stats.locator('dd').nth(2)).toHaveText('+250');
     await expect(page.locator('main')).not.toContainText('The Daily earns the most XP');
-    await expect(page.locator('main')).toContainText('A 7-day streak earns a Freeze that covers a missing day (excludes Leaderboard stats)');
+    await expect(page.locator('main')).toContainText('A 7-day streak earns a Freeze that covers a missing day (excludes league streaks)');
     await expect(page.locator('main')).not.toContainText('Best round');
     await expect(page.locator('.history-list').first()).toContainText('18,000 / 25,000');
     await expect(page.locator('.skill-list')).toContainText('80%');
@@ -1353,7 +1353,9 @@ test.describe('phase 3b: site bar', () => {
     test(`the four tab icons are one size and every label sits on one line, centred under its icon, at ${width}×${height}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await page.goto('/#/results/world');
-      const tabs = await page.getByRole('navigation', { name: 'Main' }).locator('a').evaluateAll((links) =>
+      const links = page.getByRole('navigation', { name: 'Main' }).locator('a');
+      await expect(links).toHaveCount(4); // measuring doesn't wait for the app to show
+      const tabs = await links.evaluateAll((links) =>
         links.map((a) => {
           const svg = a.querySelector('svg')!;
           const icon = svg.getBoundingClientRect();

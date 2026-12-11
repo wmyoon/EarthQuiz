@@ -246,6 +246,12 @@
   margin: 0;
   font-weight: var(--weight-strong);
 }
+.post-note {
+  margin: 0;
+}
+.post-result a,
+.post-note a,
+.post-note .text-button,
 .post-result .text-button {
   color: var(--color-link);
   font-weight: normal;

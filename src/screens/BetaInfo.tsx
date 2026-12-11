@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { hashBeforePolicy } from '../app/router';
 import { TERMS_DATE } from '../beta/state';
+import { boardWords } from '../beta/text';
 import '../ui/beta.css';
 
 export const BetaInfo = () => {
@@ -50,7 +51,7 @@ export const BetaInfo = () => {
       <section aria-labelledby="beta-seen">
         <h2 id="beta-seen">What others can see</h2>
         <p>
-          Your player name and posted Daily scores appear on leaderboards and in your leagues. Pick a made-up name if you’d rather not use your own.
+          {boardWords().seen} Pick a made-up name if you’d rather not use your own.
         </p>
       </section>
 

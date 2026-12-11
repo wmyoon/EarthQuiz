@@ -1,6 +1,7 @@
 // The closed beta (docs/LEADERBOARD-PLAN.md, with WM's changes of 8 Dec 2026): the join prompt over Home,
 // Not now (the tab leaves for wikipedia.org, nothing stored), joining, links (which ask like any first launch),
-// records of play, the Daily's start token and Post my score, Boards and leagues, Leave the beta, a
+// records of play, the Daily's start token and posting to leagues (the public boards are hidden: WM,
+// 11 Dec 2026), leagues, Leave the beta, a
 // changed text, and a beta that isn't open yet. There is no server here: /api/* is answered by a mock
 // (page.route) that follows src/api/contract.ts and counts every request; wikipedia.org is answered locally.
 import { readFile } from 'node:fs/promises';
@@ -66,14 +67,21 @@ type MockOptions = {
   join?: 'ok' | 503 | 'offline' | 'cloudflare-503';
   leave?: 'ok' | 'offline';
   post?: Record<string, unknown>;
+  /** The leagues the tester is in to begin with. */
+  leagues?: Array<{ code: string; name: string; members: number }>;
+  /** Read on each request: while true, GET /api/leagues/me fails as if offline. */
+  leaguesOffline?: boolean;
 };
+
+const FRIDAY = { code: 'FRND42', name: 'Friday quiz', members: 3 };
+const OFFICE = { code: 'K7QX2M', name: 'Office', members: 2 };
 
 const mockApi = async (page: Page, options: MockOptions = {}): Promise<Mock> => {
   const calls: Mock['calls'] = [];
   const visits: string[] = [];
   const eventsOffline = { value: false };
   const stored: Mock['stored'] = [];
-  const leagues: Array<{ code: string; name: string; members: number }> = [];
+  const leagues = [...(options.leagues ?? [])];
   const json = (route: Route, status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
   const league = (code: string, name: string) => ({
     code,
@@ -137,8 +145,9 @@ const mockApi = async (page: Page, options: MockOptions = {}): Promise<Mock> => 
       }
       return json(route, 200, options.post ?? { score: 18450, max: 25000, perQuestion: [5000, 4000, 3450, 3000, 3000], untimed: false, rank: 12, of: 40, beatPercent: 64 });
     }
-    if (method === 'GET' && path.startsWith('/api/board/daily/')) return json(route, 200, board());
-    if (method === 'GET' && path.startsWith('/api/board/week/')) return json(route, 200, path.endsWith('/streak') ? { rows: [{ rank: 1, playerId: '42', name: 'Amber Heron 27', score: 4 }], me: { rank: 1, playerId: '42', name: 'Amber Heron 27', score: 4 }, count: 1 } : board());
+    // The public boards are hidden: the server answers 404, and the app shouldn't ask.
+    if (method === 'GET' && path.startsWith('/api/board/')) return json(route, 404, { error: 'not_found', message: 'There’s no public leaderboard at the moment. Your leagues are still here.' });
+    if (method === 'GET' && path === '/api/leagues/me' && options.leaguesOffline) return route.abort('internetdisconnected');
     if (method === 'GET' && path === '/api/leagues/me') return json(route, 200, { leagues });
     if (method === 'POST' && path === '/api/league') {
       const created = { code: 'K7QX2M', name: (body as { name: string }).name, members: 1 };
@@ -280,7 +289,7 @@ test.describe('beta', () => {
     await expect(dialog.getByRole('listitem')).toHaveText([
       '🌍Play: quick geography games, from pinning places on a map to naming them by shape',
       '📅The Daily: five new questions every day, the same for everyone',
-      '🏆Compete: climb the leaderboards or start a league with friends',
+      '🏆Compete: start a league and take on your friends',
       '📖Explore: read up on places and fill your passport with stamps',
     ]);
     await expect(dialog.locator('.welcome-text > p')).toHaveText('You’re one of the first to play, so tell me what you think!');
@@ -325,7 +334,7 @@ test.describe('beta', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Data policy' })).toBeVisible();
     for (const text of [
       'when you start, plus your answers and score if you post them',
-      'Your player name and posted Daily scores appear on leaderboards and in your leagues.',
+      'Only people in your leagues can see your player name and the Daily scores you post.',
       'a scrambled version of your IP address is kept for up to 3 days',
       'EarthQuiz doesn’t use cookies. All your progress is stored on your device, along with a key that connects you to your scores. Clearing your browser’s data for this site erases both, so your progress is lost and you can’t get back to your scores.',
       'Your email, exact location, contacts or photos.',
@@ -337,7 +346,7 @@ test.describe('beta', () => {
       'Western Europe',
       'Game records are deleted after 12 months',
       'leave the beta test',
-      'Last updated 10 December 2026.',
+      'Last updated 11 December 2026.',
     ]) {
       await expect(detail).toContainText(text);
     }
@@ -530,7 +539,7 @@ test.describe('beta', () => {
     // Choosing a name comes before joining: nothing is sent until then.
     const step = nameStep(page);
     await expect(step).toBeFocused();
-    await expect(step).toContainText('It’s shown on the boards and in leagues. You can change it later in Awards.');
+    await expect(step).toContainText('It’s shown in your leagues. You can change it later in Awards.');
     expect(api.calls).toEqual([]);
     expect(await axeViolations(page)).toEqual([]);
     await page.setViewportSize({ width: 375, height: 548 });
@@ -606,12 +615,12 @@ test.describe('beta', () => {
     // "once a day", went back to their name and was told it wasn't a made-up name, so couldn't post.
     test.setTimeout(180_000);
     await seedJoined(page, { beta: { key: KEY, playerId: '42', name: 'Mei', nameKind: 'own', termsVersion: 2, acceptedAt: '2026-12-08T09:00:00.000Z' } });
-    const api = await mockApi(page);
+    const api = await mockApi(page, { leagues: [FRIDAY] });
     await page.goto(`/#/daily/world/${TODAY}/play`);
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
     await playRound(page);
-    await page.getByRole('button', { name: 'Post your score to the Leaderboard' }).click();
-    const sheet = page.getByRole('dialog', { name: 'Post your score to the Leaderboard' });
+    await page.getByRole('button', { name: 'Post to your league' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Post to your league' });
     await expect(sheet.locator('.beta-name')).toHaveText('Mei');
     await sheet.getByRole('button', { name: 'Use my own name' }).click();
     await sheet.getByRole('textbox', { name: /Your own name/ }).fill('Mei Tomorrow');
@@ -628,7 +637,7 @@ test.describe('beta', () => {
   test('the Daily: the clock starts once at question 1 (kept over a reload), five answers are posted, and the result shows', async ({ page }) => {
     test.setTimeout(180_000);
     await seedJoined(page);
-    const api = await mockApi(page);
+    const api = await mockApi(page, { leagues: [FRIDAY] });
     await page.goto(`/#/daily/world/${TODAY}/play`);
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
     await expect.poll(() => api.count('POST', /\/start$/)).toBe(1);
@@ -655,14 +664,17 @@ test.describe('beta', () => {
 
     // Never automatic.
     expect(api.count('POST', `/api/daily/world/${TODAY}`)).toBe(0);
-    const postButton = page.getByRole('button', { name: 'Post your score to the Leaderboard' });
+    const postButton = page.getByRole('button', { name: 'Post to your league' });
     await expect(postButton).toBeVisible();
-    // Post is the one highlighted; Copy result is plain (WM, 9 Dec 2026).
-    await expect(postButton).toHaveClass(/\bprimary\b/);
-    await expect(page.getByRole('button', { name: 'Copy result' })).toHaveClass(/\bsecondary\b/);
+    // Sharing is the one highlighted (Copy where the browser can't share); posting is plain (WM, 11 Dec 2026).
+    await expect(postButton).toHaveClass(/\bsecondary\b/);
+    const canShare = await page.evaluate(() => 'share' in navigator);
+    await expect(page.getByRole('button', { name: canShare ? 'Share…' : 'Copy result' })).toHaveClass(/\bprimary\b/);
+    await expect(page.locator('.round-summary .button.primary:visible')).toHaveCount(1);
     await shoot(page, 'daily-summary-post');
     await postButton.click();
-    const sheet = page.getByRole('dialog', { name: 'Post your score to the Leaderboard' });
+    const sheet = page.getByRole('dialog', { name: 'Post to your league' });
+    await expect(sheet).toContainText('Your score goes to Friday quiz under this name:');
     await expect(sheet).toContainText('Amber Heron 27');
     // The two name links stand apart (WM, 9 Dec 2026: they ran together, "Pick anotherUse my own name",
     // because the Daily page didn't load the beta styles).
@@ -694,108 +706,178 @@ test.describe('beta', () => {
     if (byDimension.capital) expect(byDimension.capital.text).toBe('Paris');
     if (byDimension.population) expect(byDimension.population).toEqual({ text: '2m', number: 2_000_000 });
 
-    const result = page.getByRole('dialog', { name: /Today’s Daily · World/ });
-    await expect(result).toContainText('You beat 64% of players today (World #12)');
-    await expect(result.locator('.board-list').first().locator('li')).toHaveCount(10);
-    await expect(result.locator('.board-own')).toContainText('Amber Heron 27');
-    await expect(result.getByRole('link', { name: 'See all the boards' })).toBeVisible();
+    // Posted to the league, with a way there: no ranks, no public board.
+    await expect(sheet).toHaveCount(0);
+    const result = page.locator('.post-result');
+    await expect(result).toHaveText('Posted to Friday quiz. See the scores');
+    await expect(page.locator('main')).not.toContainText(/You beat|leaderboard/i);
     expect(await axeViolations(page)).toEqual([]);
     await shoot(page, 'daily-after-posting');
-    await result.getByRole('button', { name: 'Close' }).click();
-    await expect(page.locator('.post-result')).toContainText('You beat 64% of players today (World #12)');
 
     // Already posted: the stored result, no second post.
     await page.reload();
-    await expect(page.locator('.post-result')).toContainText('You beat 64% of players today (World #12)');
-    await expect(page.getByRole('button', { name: 'Post your score to the Leaderboard' })).toHaveCount(0);
+    await expect(result).toHaveText('Posted to Friday quiz. See the scores');
+    await expect(page.getByRole('button', { name: 'Post to your league' })).toHaveCount(0);
     expect(api.count('POST', `/api/daily/world/${TODAY}`)).toBe(1);
+    await result.getByRole('link', { name: 'See the scores' }).click();
+    await expect(page).toHaveURL(/#\/league\/world\/FRND42$/);
+    expect(api.calls.filter((c) => c.path.startsWith('/api/board'))).toEqual([]);
   });
 
-  for (const [why, startId, note, short] of [
-    ['took too long', 'S1', 'Took a while? Games that take too long don’t go on the board, so everyone’s playing the same game.', 'Took a while?'],
-    ['started offline', undefined, 'No connection when you started, so this one’s off the board. Your score still counts on your Results.', 'No connection when you started'],
-  ] as const) {
-  test(`an untimed Daily says why it isn’t on the board (${why})`, async ({ page }) => {
-    // Daily #1 (1 Dec 2026), finished and posted earlier: the stored result is shown.
-    const results = ['outline', 'capital', 'area', 'population', 'location'].map((dimension) => ({
-      dimension, rawScore: 3000, finalScore: 3000, hintUsed: false, isCorrect: true, guessLabel: 'Guess', answerLabel: 'Answer', feedback: 'Close',
-    }));
-    await seedJoined(page, {
-      dailies: {
-        'world:2026-12-01': {
-          scope: 'world', day: '2026-12-01', number: 1,
-          dimensions: ['outline', 'capital', 'area', 'population', 'location'], unitIds: ['CHE', 'THA', 'SVK', 'SRB', 'MAR'],
-          scores: [3000, 3000, 3000, 3000, 3000], max: 25000, completedAt: '2026-12-01T10:00:00.000Z', results, ...(startId ? { startId } : {}),
-          post: { score: 15000, max: 25000, perQuestion: [3000, 3000, 3000, 3000, 3000], untimed: true, rank: null, of: 12, beatPercent: null },
-        },
+  /** A Daily already finished on this device: today's (which can be posted), or an old one. */
+  const finishedDaily = (day: string, extra: Record<string, unknown> = {}) => ({
+    dailies: {
+      [`world:${day}`]: {
+        scope: 'world', day, number: 8,
+        dimensions: ['outline', 'capital', 'area', 'population', 'location'], unitIds: ['CHE', 'THA', 'SVK', 'SRB', 'MAR'],
+        scores: [3000, 3000, 3000, 3000, 3000], max: 25000, completedAt: `${day}T00:00:01.000Z`, startId: 'S1',
+        results: ['outline', 'capital', 'area', 'population', 'location'].map((dimension) => ({
+          dimension, rawScore: 3000, finalScore: 3000, hintUsed: false, isCorrect: true, guessLabel: 'Guess', answerLabel: 'Answer', feedback: 'Close',
+        })),
+        answers: ['outline', 'capital', 'area', 'population', 'location'].map((dimension) => ({ dimension, input: { text: 'Paris' }, hintUsed: false, seconds: 5 })),
+        ...extra,
       },
-    });
-    const api = await mockApi(page);
-    await page.goto('/#/daily/world/2026-12-01');
-    await expect(page.locator('.post-result')).toContainText(note);
-    await page.getByRole('button', { name: 'Today’s board' }).click();
-    await expect(page.getByRole('dialog')).toContainText(short);
-    expect(api.count('POST', /\/api\/daily\//)).toBe(0);
+    },
   });
+  const POSTED = { score: 15000, max: 25000, perQuestion: [3000, 3000, 3000, 3000, 3000], untimed: false, rank: 3, of: 40, beatPercent: 93 };
+
+  for (const [why, startId, note] of [
+    ['took too long', 'S1', 'Posted to Friday quiz, but untimed (it took too long), so it doesn’t count towards weekly points.'],
+    ['started offline', undefined, 'Posted to Friday quiz, but untimed (no connection when you started), so it doesn’t count towards weekly points.'],
+  ] as const) {
+    test(`an untimed Daily says what that means in the league (${why})`, async ({ page }) => {
+      await seedJoined(page, finishedDaily(TODAY, { startId, post: { ...POSTED, untimed: true, rank: null, beatPercent: null } }));
+      const api = await mockApi(page, { leagues: [FRIDAY] });
+      await page.goto(`/#/daily/world/${TODAY}`);
+      await expect(page.locator('.post-result')).toContainText(note);
+      expect(api.count('POST', /\/api\/daily\//)).toBe(0);
+    });
   }
 
   test('a Daily posted before (409 already_posted): the first result is shown and kept', async ({ page }) => {
-    const results = ['outline', 'capital', 'area', 'population', 'location'].map((dimension) => ({
-      dimension, rawScore: 3000, finalScore: 3000, hintUsed: false, isCorrect: true, guessLabel: 'Guess', answerLabel: 'Answer', feedback: 'Close',
-    }));
-    const answers = ['outline', 'capital', 'area', 'population', 'location'].map((dimension) => ({ dimension, input: { text: 'Paris' }, hintUsed: false, seconds: 5 }));
-    await seedJoined(page, {
-      dailies: {
-        [`world:${TODAY}`]: {
-          scope: 'world', day: TODAY, number: 8,
-          dimensions: ['outline', 'capital', 'area', 'population', 'location'], unitIds: ['CHE', 'THA', 'SVK', 'SRB', 'MAR'],
-          scores: [3000, 3000, 3000, 3000, 3000], max: 25000, completedAt: new Date().toISOString(), results, answers, startId: 'S1',
-        },
-      },
-    });
-    const api = await mockApi(page, { post: { already: { score: 21000, max: 25000, perQuestion: [5000, 4000, 4000, 4000, 4000], untimed: false, rank: 3, of: 40, beatPercent: 93 } } });
+    await seedJoined(page, finishedDaily(TODAY));
+    const api = await mockApi(page, { leagues: [FRIDAY, OFFICE], post: { already: { ...POSTED, score: 21000 } } });
     await page.goto(`/#/daily/world/${TODAY}`);
-    await page.getByRole('button', { name: 'Post your score to the Leaderboard' }).click();
-    await page.getByRole('dialog', { name: 'Post your score to the Leaderboard' }).getByRole('button', { name: 'Post', exact: true }).click();
-    await expect(page.locator('.post-result')).toContainText('You beat 93% of players today (World #3)');
+    // In more than one league: they're all named at once.
+    await page.getByRole('button', { name: 'Post to your leagues' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Post to your leagues' });
+    await expect(sheet).toContainText('Your score goes to your leagues under this name:');
+    await sheet.getByRole('button', { name: 'Post', exact: true }).click();
+    await expect(page.locator('.post-result')).toHaveText('Posted to your leagues. See your leagues');
     expect(api.count('POST', `/api/daily/world/${TODAY}`)).toBe(1);
     expect(await page.evaluate((day) => JSON.parse(localStorage.getItem('geofusion-v3')!).dailies[`world:${day}`].post.score, TODAY)).toBe(21000);
+    await page.getByRole('link', { name: 'See your leagues' }).click();
+    await expect(page).toHaveURL(/#\/boards\/world$/);
   });
 
-  test('Boards: today’s Daily, this week, and leagues (create, join by code, open, leave)', async ({ page, context, browserName }) => {
+  test('the Daily with no league: no Post button, a way to start one, then today’s score can still be posted', async ({ page }) => {
+    await seedJoined(page, finishedDaily(TODAY));
+    await mockApi(page);
+    await page.goto(`/#/daily/world/${TODAY}`);
+    const friends = page.getByRole('link', { name: 'Play with friends' });
+    await expect(friends).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Post/ })).toHaveCount(0);
+    expect(await axeViolations(page)).toEqual([]);
+    await shoot(page, 'daily-no-league');
+    await friends.click();
+    await expect(page).toHaveURL(/#\/boards\/world$/);
+    await page.getByRole('textbox', { name: /Start a league/ }).fill('Office');
+    await page.getByRole('button', { name: 'Create' }).click();
+    await expect(page.getByRole('link', { name: 'Office' })).toBeVisible();
+    await page.goto(`/#/daily/world/${TODAY}`);
+    await expect(page.getByRole('button', { name: 'Post to your league', exact: true })).toBeVisible();
+  });
+
+  test('a score posted when the boards were public, and an old Daily: nothing about ranks', async ({ page }) => {
+    await seedJoined(page, { dailies: { ...finishedDaily(TODAY, { post: POSTED }).dailies, ...finishedDaily('2026-12-01', { post: POSTED }).dailies } });
+    await mockApi(page);
+    await page.goto(`/#/daily/world/${TODAY}`);
+    await expect(page.getByRole('link', { name: 'Play with friends' })).toBeVisible();
+    await expect(page.locator('main')).not.toContainText(/You beat|#3/);
+    await page.goto('/#/daily/world/2026-12-01');
+    await expect(page.locator('.share-text')).toBeVisible();
+    await expect(page.locator('.post-note')).toHaveCount(0); // too old to post: nothing to offer
+    await expect(page.locator('main')).not.toContainText(/You beat|#3/);
+  });
+
+  test('the Daily when the leagues can’t be loaded: says so, and trying again brings the Post button', async ({ page }) => {
+    await seedJoined(page, finishedDaily(TODAY));
+    const options: MockOptions = { leagues: [FRIDAY], leaguesOffline: true };
+    await mockApi(page, options);
+    await page.goto(`/#/daily/world/${TODAY}`);
+    const note = page.locator('.post-note');
+    await expect(note).toContainText('Couldn’t load your leagues.');
+    await expect(page.getByRole('button', { name: /^Post/ })).toHaveCount(0);
+    options.leaguesOffline = false;
+    await note.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.getByRole('button', { name: 'Post to your league', exact: true })).toBeVisible();
+  });
+
+  test('the Daily’s result fits 375×548 in every case, all its buttons above the tab bar', async ({ page }) => {
+    await page.addInitScript(() => {
+      if (!('share' in navigator)) Object.defineProperty(navigator, 'share', { value: async () => undefined });
+    });
+    await page.setViewportSize({ width: 375, height: 548 });
+    const long = { code: 'L0NG42', name: 'The Thursday Night Map Society', members: 3 }; // 30 characters, the longest
+    const options: MockOptions = {};
+    const untimed = { ...POSTED, untimed: true, rank: null, beatPercent: null };
+    await seedJoined(page, finishedDaily(TODAY));
+    for (const [what, leagues, post] of [
+      ['no league', [], undefined],
+      ['in a league', [long], undefined],
+      ['posted', [long], POSTED],
+      ['posted, untimed', [long], untimed],
+    ] as const) {
+      await page.context().unrouteAll({ behavior: 'ignoreErrors' });
+      options.leagues = [...leagues];
+      await mockApi(page, options);
+      await page.goto('/');
+      await page.evaluate(([day, value]) => {
+        const store = JSON.parse(localStorage.getItem('geofusion-v3')!);
+        store.dailies[`world:${day}`].post = value;
+        localStorage.setItem('geofusion-v3', JSON.stringify(store));
+      }, [TODAY, post] as const);
+      await page.goto(`/#/daily/world/${TODAY}`);
+      await page.reload();
+      await expect(page.locator('.post-score').locator('button, a').first()).toBeVisible();
+      await page.waitForTimeout(300);
+      const hidden = await page.evaluate(() => {
+        const bar = document.querySelector('.tab-bar')!.getBoundingClientRect().top;
+        return [...document.querySelectorAll('.round-summary .quiz-card > .actions-row .button, .post-score button, .post-score a, .post-score p')]
+          .filter((el) => {
+            const r = el.getBoundingClientRect();
+            return r.top < 0 || r.left < 0 || r.right > window.innerWidth + 1 || r.bottom > bar + 1;
+          })
+          .map((el) => el.textContent);
+      });
+      const shotDir = process.env.SUMMARY_SHOTS;
+      if (shotDir) await page.screenshot({ path: `${shotDir}/${test.info().project.name}-${what.replace(/\W+/g, '-')}.png` });
+      expect(hidden, what).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), `${what}: scrolls`).toBeLessThanOrEqual(0);
+    }
+  });
+
+  test('Leagues: from Awards, with no public boards (create, join by code, open, leave)', async ({ page, context, browserName }) => {
     if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await seedJoined(page);
     const api = await mockApi(page);
     await page.goto('/#/results/world');
-    // The Boards have a section of their own at the top of Achievements, above Level (WM, 9 Dec 2026).
+    // A section of their own at the top of Achievements, above Level (WM, 9 Dec 2026).
     await expect(page.getByRole('heading', { level: 2, name: 'This beta test' })).toBeVisible();
     const order = await page.evaluate(() => [...document.querySelectorAll('main h2')].map((h) => h.textContent));
-    expect(order[0]).toBe('Leaderboards');
-    expect(order.indexOf('This beta test')).toBeGreaterThan(order.indexOf('Leaderboards'));
-    await expect(page.locator('#results-beta').locator('xpath=ancestor::section').getByRole('button', { name: 'Leaderboards' })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Leaderboards' }).click();
+    expect(order[0]).toBe('Leagues');
+    expect(order.indexOf('This beta test')).toBeGreaterThan(order.indexOf('Leagues'));
+    await expect(page.locator('main')).not.toContainText(/leaderboard/i);
+    await page.getByRole('button', { name: 'Leagues' }).click();
     await expect(page).toHaveURL(/#\/boards\/world$/);
-    // Called Leaderboards, as the button says (WM, 9 Dec 2026; was Boards).
-    await expect(page.getByRole('heading', { name: 'Leaderboards', level: 1 })).toBeAttached();
-    await expect(page.locator('.site-title')).toHaveText('Leaderboards');
-    const today = page.getByRole('list', { name: 'Today’s Daily, World' });
-    await expect(today.locator('li')).toHaveCount(12);
-    await expect(today.locator('.board-me')).toContainText('Amber Heron 27');
-    expect(api.calls.find((c) => c.path === `/api/board/daily/world/${TODAY}`)?.auth).toBe(`Device ${KEY}`);
-    expect(await axeViolations(page)).toEqual([]);
-    await shoot(page, 'boards');
+    await expect(page.getByRole('heading', { name: 'Leagues', level: 1 })).toBeAttached();
+    await expect(page.locator('.site-title')).toHaveText('Leagues');
+    await expect(page.getByRole('group', { name: 'Which boards' })).toHaveCount(0);
     // 中国 from the top bar's switch.
     await page.getByRole('group', { name: 'World or China' }).getByRole('button', { name: /China/ }).click();
     await expect(page).toHaveURL(/#\/boards\/china$/);
-    await expect.poll(() => api.count('GET', `/api/board/daily/china/${TODAY}`)).toBe(1);
-
-    await page.getByRole('button', { name: 'This week' }).click();
-    await expect(page.getByRole('heading', { name: 'This week · Daily points' })).toBeVisible();
-    await page.getByRole('button', { name: 'Streak' }).click();
-    await expect(page.getByRole('list', { name: 'This week, Streak' })).toContainText('4 days');
-    expect(api.calls.some((c) => /^\/api\/board\/week\/streak$/.test(c.path))).toBe(true);
-
-    await page.getByRole('button', { name: 'Leagues' }).click();
+    // Its own load, so the screen measured below is the new one.
+    await expect.poll(() => api.count('GET', '/api/leagues/me')).toBe(2);
     await expect(page.getByText('No leagues yet.')).toBeVisible();
     // The name and code boxes: nearly full width, 16 px text, ink on the box in light and dark.
     for (const scheme of ['light', 'dark'] as const) {
@@ -839,12 +921,15 @@ test.describe('beta', () => {
     await expect(leagueToday.locator('li')).toHaveCount(3);
     await expect(leagueToday.locator('li').nth(2)).toContainText('(untimed)');
     await expect(leagueToday.locator('.board-clock svg')).toHaveCount(1);
+    await expect(page.getByText('it doesn’t count towards weekly points')).toBeVisible();
+    await expect(page.getByRole('link', { name: '← Your leagues' })).toBeVisible();
     expect(await axeViolations(page)).toEqual([]);
     await shoot(page, 'league');
     await page.getByRole('button', { name: 'Leave this league' }).click();
     await page.getByRole('alertdialog', { name: 'Leave this league?' }).getByRole('button', { name: 'Leave', exact: true }).click();
     await expect(page).toHaveURL(/#\/boards\/world$/);
     expect(api.count('DELETE', '/api/league/FRND42/me')).toBe(1);
+    expect(api.calls.filter((c) => c.path.startsWith('/api/board'))).toEqual([]);
   });
 
   test('Results: the tester’s name and changing it; the server’s rules are shown on error', async ({ page }) => {

@@ -5,8 +5,10 @@ import {
   DAILY_MAX_SECONDS,
   DAILY_MIN_SECONDS,
   HELP_PAGES,
+  isPublicDay,
   LEAGUE_MAX_MEMBERS,
   LEAGUES_PER_PLAYER,
+  PUBLIC_BOARDS_FROM,
   QUESTION_MAX_SECONDS,
   RETENTION_DAYS,
   type DailyAnswer,
@@ -29,7 +31,8 @@ import { addDays, DAY_MS, mondayOf, openDays, utcDay } from './time';
 import type { D1Database, D1PreparedStatement, Env } from './types';
 import { boolean, integer, isDay, number, object, oneOf, onlyKeys, string } from './validate';
 
-export type Deps = { keys: AnswerKeys; now?: () => number };
+/** `publicBoardsFrom`: the tests' own PUBLIC_BOARDS_FROM. */
+export type Deps = { keys: AnswerKeys; now?: () => number; publicBoardsFrom?: string | null };
 
 type PlayerRow = {
   id: string;
@@ -523,14 +526,23 @@ const boardResponse = (ctx: Ctx, body: unknown): Response => {
   return response;
 };
 
-const dailyBoardRoute = async (ctx: Ctx, scope: Scope, day: string): Promise<Response> =>
-  boardResponse(ctx, await dailyBoard(ctx.db, scope, day, await optionalPlayerId(ctx)));
+/** Scores from before the public boards opened were posted to leagues only: never public. `day`: a Daily's, or a week's Monday. */
+const publicOnly = (ctx: Ctx, day: string): void => {
+  const { publicBoardsFrom = PUBLIC_BOARDS_FROM } = ctx.deps;
+  if (!isPublicDay(day, publicBoardsFrom)) fail('not_found', 'There’s no public leaderboard at the moment. Your leagues are still here.');
+};
+
+const dailyBoardRoute = async (ctx: Ctx, scope: Scope, day: string): Promise<Response> => {
+  publicOnly(ctx, day);
+  return boardResponse(ctx, await dailyBoard(ctx.db, scope, day, await optionalPlayerId(ctx)));
+};
 
 const weekBoardRoute = async (ctx: Ctx, kind: string): Promise<Response> => {
   const boardKind = oneOf(kind, ['points', 'streak'] as const, 'The board');
   const today = utcDay(ctx.now);
   const week = new URL(ctx.request.url).searchParams.get('week') ?? mondayOf(today);
   if (!isDay(week) || mondayOf(week) !== week) fail('bad_request', 'week must be a Monday, YYYY-MM-DD.');
+  publicOnly(ctx, week);
   return boardResponse(ctx, await weekBoard(ctx.db, boardKind, week, today, await optionalPlayerId(ctx)));
 };
 

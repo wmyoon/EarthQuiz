@@ -57,7 +57,7 @@ export const changesSince = (accepted: number, current = BETA_TERMS_VERSION): st
 export const LATER_KEY = 'geofusion-beta-later';
 
 /** When the data policy was last changed, shown on its page. (BETA_TERMS_VERSION goes up, and testers are asked again, only when what's recorded changes.) */
-export const TERMS_DATE = '10 December 2026';
+export const TERMS_DATE = '11 December 2026';
 
 // ---- Leaving: everything on this device goes -----------------------------------------------------
 

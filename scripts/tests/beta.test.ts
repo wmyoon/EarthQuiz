@@ -7,7 +7,7 @@ import {
 } from '../../src/beta/records.ts';
 import { betaStatus, changesSince, wipeAppStorage } from '../../src/beta/state.ts';
 import { alreadyPosted, postableDay, rawAnswer } from '../../src/beta/daily.ts';
-import { normaliseCode, OFFLINE_START_NOTE, postSummary, UNTIMED_NOTE, weekStart } from '../../src/beta/text.ts';
+import { normaliseCode, OFFLINE_START_NOTE, boardWords, leaguePostSummary, postSummary, UNTIMED_NOTE, weekStart } from '../../src/beta/text.ts';
 import { exportProgress, loadBeta, loadStore, parseProgressFile, saveBeta, sanitizeBeta, STORE_KEY } from '../../src/store/progress.ts';
 import { mergeForward, SavedRound } from '../../src/store/round.ts';
 import { parseHash, routeHash } from '../../src/app/router.ts';
@@ -266,6 +266,14 @@ export const betaTests = [
       same(postSummary({ score: 1, max: 1, perQuestion: [], untimed: true, rank: null, of: 1, beatPercent: null }, 'world'), UNTIMED_NOTE, 'untimed');
       same(postSummary({ score: 1, max: 1, perQuestion: [], untimed: true, rank: null, of: 1, beatPercent: null }, 'world', true), OFFLINE_START_NOTE, 'untimed, started offline');
       same(postSummary({ score: 1, max: 1, perQuestion: [], untimed: false, rank: 3, of: 9, beatPercent: 75 }, 'world', true), 'You beat 75% of players today (World #3)', 'timed despite no local start id');
+      const club = { code: 'K7QX2M', name: 'Map Club', members: 2 };
+      const score = { score: 1, max: 1, perQuestion: [], untimed: false, rank: 1, of: 1, beatPercent: null };
+      same(leaguePostSummary(score, [club]), 'Posted to Map Club.', 'one league, by name');
+      same(leaguePostSummary(score, [club, { ...club, name: 'Office' }]), 'Posted to your leagues.', 'several');
+      same(leaguePostSummary({ ...score, untimed: true }, [club]), 'Posted to Map Club, but untimed (it took too long), so it doesn’t count towards weekly points.', 'untimed');
+      same(leaguePostSummary({ ...score, untimed: true }, [club], true), 'Posted to Map Club, but untimed (no connection when you started), so it doesn’t count towards weekly points.', 'untimed, started offline');
+      check(!/\bboards?\b|leaderboard/i.test(Object.values(boardWords(false)).join(' ')), 'public boards hidden: never mentioned');
+      same([boardWords(true).title, boardWords(false).title], ['Leaderboards', 'Leagues'], 'the page’s name');
       same(weekStart('2026-12-08'), '2026-12-07', 'Tuesday → Monday');
       same(weekStart('2026-12-13'), '2026-12-07', 'Sunday → the Monday before');
       same(weekStart('2026-12-07'), '2026-12-07', 'Monday');

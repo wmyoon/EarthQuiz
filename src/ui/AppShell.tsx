@@ -8,6 +8,7 @@ import { Route, routeHash } from '../app/router';
 import { STAGE_LABEL } from '../app/stage';
 import { BETA_ON } from '../beta/switch';
 import { noteRoundStart } from '../beta/records';
+import { boardWords } from '../beta/text';
 import { GeoScope } from '../types';
 import './shell.css';
 import { SoundToggle } from './SoundToggle';
@@ -126,7 +127,7 @@ const SCREEN_TITLE: Record<Route['name'], string> = {
   boards: 'Leaderboards',
   league: 'League',
 };
-const screenTitle = (route: Route): string => SCREEN_TITLE[route.name];
+const screenTitle = (route: Route): string => (route.name === 'boards' ? boardWords().title : SCREEN_TITLE[route.name]);
 
 /** The top bar: the logo, the screen's name and the one World / 中国 switch. Mid-round it steps aside (shell.css). */
 export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (route: Route) => void }) => {

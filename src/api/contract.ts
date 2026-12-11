@@ -18,6 +18,16 @@ export const DAILY_MIN_SECONDS = 10;
 export const DAILY_MAX_SECONDS = 300;
 export const QUESTION_MAX_SECONDS = 60;
 
+/**
+ * The public boards (WM, 11 Dec 2026: hidden until there are enough players; leagues stay). Null: hidden.
+ * A Monday (UTC), 'YYYY-MM-DD': Dailies from that day on are public, and none from before it ever are, as
+ * those were posted to leagues only. README, "The public boards": what else to do before setting it.
+ */
+export const PUBLIC_BOARDS_FROM: string | null = null;
+
+/** Whether the Daily of `day` (YYYY-MM-DD) is on the public boards. */
+export const isPublicDay = (day: string, from: string | null = PUBLIC_BOARDS_FROM): boolean => from !== null && day >= from;
+
 /** Retention (WM): everything is deleted 12 months after it was recorded. */
 export const RETENTION_DAYS = 365;
 
@@ -188,6 +198,7 @@ export type DailyPostResponse = {
 export type BoardRow = { rank: number; playerId: string; name: string; score: number; untimed?: boolean };
 export type Board = { rows: BoardRow[]; me: BoardRow | null; count: number };
 
+/** Both public boards are 404 not_found for days and weeks before PUBLIC_BOARDS_FROM. */
 /** GET /api/board/daily/:scope/:day → Board (top 100; `me` when a key is sent). */
 /** GET /api/board/week/:kind?week=YYYY-MM-DD (the Monday, UTC) → Board. kind: 'points' | 'streak'. */
 export type WeekBoardKind = 'points' | 'streak';
