@@ -845,7 +845,7 @@ dialog.glass-dialog::backdrop {
   line-height: 1.3;
   color: var(--color-ink);
 }
-/* Awards: the leagues' card, with how they work behind the ? in its corner (WM, 11 Dec 2026). */
+/* Results: the leagues' card, with how they work behind the ? in its corner (WM, 11 Dec 2026). */
 .leagues-box {
   position: relative;
 }

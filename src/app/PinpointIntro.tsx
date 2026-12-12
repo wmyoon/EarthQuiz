@@ -24,7 +24,7 @@ type Props = {
 };
 
 /**
- * Pinpoint's intro, laid out like Awards (WM, 9 Dec 2026): a display title, then a card each for difficulty,
+ * Pinpoint's intro, laid out like Results (WM, 9 Dec 2026): a display title, then a card each for difficulty,
  * region and this setup's figures, each under a small red label, then Play (or Resume). Changing the setup
  * navigates.
  */
@@ -82,7 +82,7 @@ export const PinpointIntro = ({ scope, units, tier, region, best, saved, onResum
             </option>
           ))}
         </select>
-        {/* This setup's figures, as tiles like Awards' (under the region: they change with it). */}
+        {/* This setup's figures, as tiles like Results' (under the region: they change with it). */}
         <dl className="results-stats" aria-label="This setup">
           <div>
             <dt>Your best</dt>

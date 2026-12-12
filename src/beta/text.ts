@@ -8,7 +8,7 @@ import type { GeoScope } from '../types';
 export const boardsOpen = (): boolean => isPublicDay(utcDay());
 
 /**
- * Where a league's way back goes: Awards, whose leagues card lists them (WM, 11 Dec 2026: the Leagues page went);
+ * Where a league's way back goes: Results, whose leagues card lists them (WM, 11 Dec 2026: the Leagues page went);
  * the Leaderboards page once the public boards open.
  */
 export const leaguesHome = (scope: GeoScope): Route => (boardsOpen() ? { name: 'boards', scope } : { name: 'results', scope });
@@ -23,13 +23,13 @@ export const boardWords = (open = boardsOpen()) =>
         open: 'Leaderboards',
         compete: 'climb the leaderboards or start a league with friends',
         seen: 'Your player name and posted Daily scores appear on leaderboards and in your leagues.',
-        name: 'It’s shown on the boards and in leagues. You can change it later in Awards.',
+        name: 'It’s shown on the boards and in leagues. You can change it later in Results.',
         freeze: 'Leaderboard stats',
       }
     : {
         title: 'Leagues',
         about: 'Play the Daily against friends in a private league.',
-        back: 'Back to Awards',
+        back: 'Back to Results',
         open: 'Your leagues',
         compete: 'start a league and take on your friends', // WM, 11 Dec 2026
         seen: 'Only people in your leagues can see your player name and the Daily scores you post.',

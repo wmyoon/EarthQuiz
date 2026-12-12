@@ -24,7 +24,7 @@ import { LeagueCard } from '../ui/LeagueCard';
 import { play } from '../ui/sound';
 import { Trophy } from '../ui/Trophy';
 import { Load, useLoad } from '../ui/useLoad';
-import './results.css'; // the cards are Awards' own (WM, 11 Dec 2026: one look for leagues everywhere)
+import './results.css'; // the cards are Results' own (WM, 11 Dec 2026: one look for leagues everywhere)
 import '../ui/beta.css';
 
 const Loaded = <T,>({ load, retry, children }: { load: Load<T>; retry: () => void; children: (data: T) => ReactNode }) =>
@@ -59,7 +59,7 @@ const NotJoined = ({ scope, onNavigate }: { scope: GeoScope; onNavigate: (route:
     <p>{boardWords().title} are for beta testers.</p>
     <div className="actions-row">
       <button type="button" className="button primary" onClick={() => onNavigate({ name: 'results', scope })}>
-        Join the beta in Awards
+        Join the beta in Results
       </button>
     </div>
   </section>
@@ -289,7 +289,7 @@ const StartOrJoin = ({ scope, keyValue, quiet, onNavigate }: { scope: GeoScope; 
 
 /**
  * The leagues' card: the emblem, a line, Start and Join (WM, 11 Dec 2026: on the Leagues page until there's a
- * league, and at the top of Awards). In Awards, a ? in its corner for how they work, and the player's leagues
+ * league, and at the top of Results). In Results, a ? in its corner for how they work, and the player's leagues
  * themselves, each a way into its page: there's no Leagues page while the public boards are hidden.
  */
 const LeaguesBox = ({
@@ -330,7 +330,7 @@ const LeaguesBox = ({
   </section>
 );
 
-/** The top of Awards, for a joined tester; anyone else sees nothing. */
+/** The top of Results, for a joined tester; anyone else sees nothing. */
 export const LeaguesSection = ({ scope, onNavigate }: { scope: GeoScope; onNavigate: (route: Route) => void }) => {
   const active = activeBeta(useBeta());
   const [load] = useLoad<{ leagues: LeagueSummary[] }>(active ? 'leagues' : null, () => api.myLeagues(active!.key));

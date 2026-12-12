@@ -101,6 +101,9 @@ const XpChart = ({ days }: { days: Array<{ day: string; xp: number }> }) => {
   );
 };
 
+/** What the player does that means they've taken over the scrolling. */
+const LET_GO = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
+
 export const Results = ({ scope, focus, onNavigate }: Props) => {
   const [tick, setTick] = useState(0);
   useEffect(() => {
@@ -140,14 +143,32 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
     const beta = focus === 'beta' ? document.getElementById('results-beta') : null;
     const target = focus === 'level' ? levelRef.current : focus === 'streak' ? streakRef.current : (beta ?? headingRef.current);
     target?.focus({ preventScroll: true });
-    // Level is at the top already; Streak and the beta test (from the "beta" mark on Play) are scrolled to.
-    if (focus === 'streak' || beta) target?.closest('section')?.scrollIntoView({ block: 'start' });
+    // Level (from Play's level bar), Streak and the beta test are scrolled to. The leagues' card above them loads
+    // after this, so the section is kept in place as the page above it grows, until the player scrolls or taps
+    // (WM, 11 Dec 2026: the level bar opened Results at its top, with Level out of sight under the leagues).
+    const section = focus === 'level' || focus === 'streak' || beta ? target?.closest('section') : null;
+    if (!section) return;
+    const place = () => section.scrollIntoView({ block: 'start' });
+    place();
+    const page = section.closest('main');
+    const watch = page ? new ResizeObserver(place) : null;
+    if (page) watch?.observe(page);
+    const stop = () => {
+      watch?.disconnect();
+      for (const type of LET_GO) window.removeEventListener(type, stop);
+    };
+    for (const type of LET_GO) window.addEventListener(type, stop, { passive: true, once: true });
+    const timer = window.setTimeout(stop, 3000);
+    return () => {
+      window.clearTimeout(timer);
+      stop();
+    };
   }, [focus]);
 
   return (
     <main className="app-shell results">
       <h1 className="page-title" tabIndex={-1} ref={headingRef}>
-        Awards
+        Results
       </h1>
 
       {BETA_ON ? <LeaguesSection scope={scope} onNavigate={onNavigate} /> : null}

@@ -250,8 +250,8 @@ export const NOT_NOW_URL = 'https://www.wikipedia.org';
 
 const Root = () => {
   const asked = useRoute();
-  // No Leagues page while the public boards are hidden (WM, 11 Dec 2026): Awards' card lists the leagues, so an
-  // old link to the page opens Awards, under its own address.
+  // No Leagues page while the public boards are hidden (WM, 11 Dec 2026): Results' card lists the leagues, so an
+  // old link to the page opens Results, under its own address.
   const route = useMemo<Route>(() => (asked.name === 'boards' && !boardsOpen() ? { name: 'results', scope: asked.scope } : asked), [asked]);
   // Only while the address is still that link's: a redraw must never put it back over a newer one.
   if (route !== asked && window.location.hash.startsWith('#/boards')) window.history.replaceState(null, '', routeHash(route));
