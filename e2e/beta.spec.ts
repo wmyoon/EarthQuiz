@@ -1062,7 +1062,9 @@ test.describe('beta', () => {
     await expect(page.getByRole('table', { name: 'Office: scores' }).locator('tbody tr')).toHaveCount(1);
     await expect(page.getByRole('button', { name: 'Play today’s Daily' })).toBeVisible();
     // The way back: Results, where the card now lists it.
-    await expect(page.locator('.site-back')).toHaveText('Results');
+    // Titled Leagues (WM, 12 Dec 2026); the arrow goes back to Results, as its label says.
+    await expect(page.locator('.site-back')).toHaveText('Leagues');
+    await expect(page.locator('.site-back')).toHaveAccessibleName('Leagues, back to Results');
     await page.getByRole('button', { name: 'Back to Results' }).click();
     await expect(page).toHaveURL(/#\/results\/china$/);
     await expect(page.locator('.leagues-box').getByRole('link', { name: /Office/ })).toBeVisible();

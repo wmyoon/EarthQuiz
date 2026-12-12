@@ -169,11 +169,11 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
         {/* Long titles step down a size on narrow phones so they aren't cut off; the rest
             keep the full size (WM, 9 Dec 2026). */}
         {inLeague ? (
-          <button type="button" className="site-title site-back" aria-label={boardWords().back} onClick={() => onNavigate(leaguesHome(scope))}>
+          <button type="button" className="site-title site-back" aria-label={`${boardWords().title}, back to ${screenTitle(leaguesHome(scope))}`} onClick={() => onNavigate(leaguesHome(scope))}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <path d="M15 4l-8 8 8 8" />
             </svg>
-            <span>{screenTitle(leaguesHome(scope))}</span>
+            <span>{boardWords().title}</span>{/* WM, 12 Dec 2026: a league page is titled Leagues; the arrow goes back to Results */}
           </button>
         ) : (
           <p className={screenTitle(route).length > 12 ? 'site-title site-title-long' : 'site-title'}>
