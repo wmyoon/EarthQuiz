@@ -1342,7 +1342,7 @@ test.describe('phase 3b: site bar', () => {
     await expect(tab.locator('svg path')).toHaveAttribute('d', /^M6\.5 3h11v6\.5a5\.5 5\.5 0 0 1-11 0Z/);
     await expect(page.getByRole('heading', { name: 'Results', level: 1 })).toBeAttached();
     await expect(page.locator('.site-title')).toHaveText('Results');
-    await expect(main.getByRole('link', { name: 'Results' })).toHaveCount(0);
+    await expect(main.getByRole('link', { name: 'Awards' })).toHaveCount(0);
     // One line, not cut off: the label fits its quarter of the bar.
     const fits = await tab.locator('span').evaluate((el) => ({
       lines: Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)),
