@@ -1,5 +1,5 @@
 // Silhouette: five mystery outlines per round, up to six guesses each. Wrong guesses show distance, an
-// arrow from the mystery place towards the guess, and proximity. A wrong guess that shares a land border with
+// arrow from the guess towards the mystery place, and proximity. A wrong guess that shares a land border with
 // the mystery place is also outlined beside it (unnamed); any other guess adds no outline. The reveal shows the place on a small globe.
 import { ScoreLegend } from '../ui/ScoreLegend';
 import { ScoreChip } from '../ui/ScoreChip';
@@ -411,7 +411,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                 const last = feedback[feedback.length - 1];
                 if (!last) return finishedItem ? `It was ${label(target)}.` : '';
                 if (last.correct) return `${label(last.unit)}: right. Solved in ${item.guesses.length} ${item.guesses.length === 1 ? 'guess' : 'guesses'}, ${formatNumber(itemScore(item))} points.`;
-                const clue = `${label(last.unit)} is ${formatNumber(Math.round(last.distanceKm))} km to the ${last.direction} of the mystery place, ${last.proximity}% proximity.`;
+                const clue = `The mystery place is ${formatNumber(Math.round(last.distanceKm))} km to the ${last.direction} of ${label(last.unit)}, ${last.proximity}% proximity.`;
                 return finishedItem
                   ? `${clue} It was ${label(target)}.`
                   : `${clue}${clues.some((c) => c.unit.id === last.unit.id) ? ' It borders the mystery place: its outline is shown beside it.' : ''} Guess ${item.guesses.length + 1} of ${MAX_GUESSES}.`;
@@ -468,7 +468,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
             ) : null}
             {feedback.some((f) => !f.correct) ? (
               <p className="meta guess-key" aria-hidden="true">
-                Arrows point from the mystery place towards your guess, as on a world map.
+                Arrows point from your guess towards the mystery place, as on a world map.
               </p>
             ) : null}
 

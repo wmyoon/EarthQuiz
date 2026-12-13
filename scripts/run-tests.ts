@@ -1116,11 +1116,11 @@ const tests: TestCase[] = [
       assert(Math.abs(bearingDeg({ lat: 0, lng: 0 }, { lat: 10, lng: 0 }) - 0) < 1e-6, 'north');
       assert(Math.abs(bearingDeg({ lat: 0, lng: 0 }, { lat: 0, lng: 10 }) - 90) < 1e-6, 'east');
       // Far places read as on a map, the shorter way round (WM, 7 Dec 2026), not the great circle's start heading.
-      // The direction is where the guess lies, seen from the mystery place (WM, 8 Dec 2026): way(A, B) is the
-      // direction for a guess of B when the mystery place is A.
+      // The direction is which way the mystery place lies, seen from the guess (WM, 13 Dec 2026): way(A, B) is
+      // the direction for a guess of A when the mystery place is B.
       const way = (from: string, to: string): string => {
         const unit = (id: string) => realWorld.units.find((u) => u.id === id)!;
-        return evaluateSilhouetteGuess('world', unit(from), unit(to)).direction;
+        return evaluateSilhouetteGuess('world', unit(to), unit(from)).direction;
       };
       assertEqual(way('GBR', 'NZL'), 'south-east', 'UK -> New Zealand (great circle said north)');
       assertEqual(way('GBR', 'JPN'), 'east', 'UK -> Japan (great circle said north-east)');
@@ -1130,8 +1130,8 @@ const tests: TestCase[] = [
       const fra = realWorld.units.find((u) => u.id === 'FRA')!;
       const deu = realWorld.units.find((u) => u.id === 'DEU')!;
       const aus = realWorld.units.find((u) => u.id === 'AUS')!;
-      // Mystery Germany, guess France: France lies to the west, and the arrow says so.
-      const near = evaluateSilhouetteGuess('world', deu, fra);
+      // Mystery France, guess Germany: France lies to the west of the guess, and the arrow says so.
+      const near = evaluateSilhouetteGuess('world', fra, deu);
       assert(!near.correct && near.direction.includes('west') && ['←', '↙', '↖'].includes(near.arrow) && near.distanceKm > 300 && near.distanceKm < 1200, `Germany -> France: ${near.direction} ${near.arrow} ${near.distanceKm}`);
       const far = evaluateSilhouetteGuess('world', deu, aus);
       assert(far.proximity < near.proximity && near.proximity <= 100 && far.proximity >= 0, 'proximity falls with distance');

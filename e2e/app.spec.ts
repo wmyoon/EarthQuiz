@@ -925,8 +925,8 @@ test.describe('gate 2 fixes', () => {
       await page.waitForTimeout(300);
       await pickPlace(page, name);
     }
-    // Where the guess lies, seen from the mystery place (WM, 8 Dec 2026).
-    await expect(status.first()).toContainText(/( is [\d,]+ km to the [a-z-]+ of the mystery place, \d+% proximity|right\. Solved)/);
+    // Which way the mystery place lies, seen from the guess (WM, 13 Dec 2026).
+    await expect(status.first()).toContainText(/(The mystery place is [\d,]+ km to the [a-z-]+ of .+, \d+% proximity|right\. Solved)/);
   });
 
   test('R1-3: each mode says how to play before you play (how only, no scoring: WM, 13 Dec 2026)', async ({ page }) => {
@@ -1744,8 +1744,8 @@ test.describe('phase 3e′: Silhouette neighbour clues', () => {
     });
     expect(text).not.toMatch(/to the (north|south|east|west)|all around|times the size|the same size|the size|shares a border|no shared border/i);
     await expect(page.locator('.neighbour-clues')).toHaveCount(0);
-    // The arrows' key says which way they point: from the mystery place towards the guess.
-    await expect(page.locator('.guess-key')).toHaveText('Arrows point from the mystery place towards your guess, as on a world map.');
+    // The arrows' key says which way they point: from the guess towards the mystery place.
+    await expect(page.locator('.guess-key')).toHaveText('Arrows point from your guess towards the mystery place, as on a world map.');
     await expectNoAxeViolations(page, 'silhouette clues');
   });
 });
