@@ -2,6 +2,9 @@
 // for how the four are chosen fairly. 10 seconds a question (WM, 8 Dec 2026; was 20): a right name scores for the time left (5,000
 // within the first second, then falling to 0), a wrong one or none scores 0 (WM, 7 Dec 2026). A pick is recognition, so it
 // schedules Review gently and earns no Passport stamp.
+import { ScoreLegend } from '../ui/ScoreLegend';
+import { ScoreChip } from '../ui/ScoreChip';
+import { scoreBand } from '../engine/scoring';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Route, routeHash } from '../app/router';
 import { placeToStudy } from '../engine/study';
@@ -9,7 +12,6 @@ import { SpotMap } from '../components/SpotMap';
 import { buildChoiceRound, CHOICE_POINTS, ChoiceQuestion, choiceRoundSize, SPOT_FULL_SECONDS, SPOT_SECONDS, timedPoints } from '../engine/choice';
 import type { LevelInfo } from '../engine/levels';
 import { ALL_REGIONS, regionLabel } from '../engine/pinpoint';
-import { BAND_GLYPH, scoreBand } from '../engine/scoring';
 import { loadRegistry } from '../lib/registry';
 import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
 import { recordScoredRound } from '../store/progress';
@@ -194,7 +196,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
       {round ? (
         <RoundBar scope={scope} title="Name It">
           <span>{done ? 'Done' : `${index + 1}/${round.length}`}</span>
-          <span className="round-score" aria-label={`Score ${formatNumber(score)} of ${formatNumber(total)}`}>
+          <span className="round-score points" aria-label={`Score ${formatNumber(score)} of ${formatNumber(total)}`}>
             {formatNumber(score)}
           </span>
         </RoundBar>
@@ -239,9 +241,15 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
           </>
         ) : done ? (
           <>
-            <p className="eyebrow">Name It complete · {regionText}</p>
+            <p className="eyebrow">
+              Name It complete · {playRegion === ALL_REGIONS ? '' : `${regionLabel(playRegion, scope)} · `}
+              {scope === 'world' ? 'World' : 'China'}
+            </p>
             <h2 ref={headingRef} tabIndex={-1}>
-              {formatNumber(score)} / {formatNumber(total)}
+              {formatNumber(score)} / {formatNumber(total)}{' '}
+              <span className="summary-sub">
+                {round.filter((q, i) => picks[i] === q.unitId).length} of {round.length} right
+              </span>
             </h2>
             {xp ? <LevelProgress info={xp.after} gained={xp.gained} levelledUp={xp.after.level > xp.before.level} /> : null}
             {behind > 0 ? (
@@ -258,13 +266,13 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
                 </SheetButton>
               </div>
             ) : null}
+            <ScoreLegend />
             <ol className="result-list" aria-label="Your answers: swipe for more" tabIndex={0}>
               {round.map((q, i) => {
                 const answer = byId.get(q.unitId);
                 const guess = byId.get(picks[i] ?? '');
                 const right = picks[i] === q.unitId;
                 const points = pointsAt(i);
-                const band = scoreBand(points);
                 return (
                   <li key={q.unitId}>
                     <div className="result-main">
@@ -272,13 +280,16 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
                         {answer ? name(answer) : q.unitId}
                       </a>
                       <span className="result-answers">
-                        {right ? `✓ Right in ${seconds(times[i] ?? 0)}` : picks[i] === TIMED_OUT ? 'Time ran out' : `You picked ${guess ? name(guess) : '—'}`}
+                        {right ? (
+                          `✓ Right in ${seconds(times[i] ?? 0)}`
+                        ) : (
+                          <>
+                            {picks[i] === TIMED_OUT ? 'Time ran out' : guess ? name(guess) : '—'} → <strong>{answer ? name(answer) : q.unitId}</strong>
+                          </>
+                        )}
                       </span>
                     </div>
-                    <span className={`score-chip ${band}`}>
-                      <span aria-hidden="true">{BAND_GLYPH[band]} </span>
-                      {formatNumber(points)}
-                    </span>
+                    <ScoreChip score={points} />
                   </li>
                 );
               })}
@@ -318,16 +329,21 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
               />
               {picked ? (
                 <div className={scope === 'china' && target.labelPoint.lat < 30 ? 'answer-dock top' : 'answer-dock'}>
-                  <section className={`feedback ${picked === target.id ? 'great' : 'miss'}`}>
-                    <p>
-                      <strong>
-                        {picked === target.id ? `Right: ${name(target)}.` : picked === TIMED_OUT ? `Time’s up: it was ${name(target)}.` : `It was ${name(target)}.`}
-                      </strong>{' '}
-                      {formatNumber(pointsAt(index))} points{picked === target.id ? ` in ${seconds(times[index] ?? 0)}` : ''}.
-                    </p>
+                  {/* The shared answer dock: Next first, then the feedback card with its score chip (as in Classic). */}
+                  <div className="actions-row">
                     <button type="button" className="button primary" ref={nextRef} onClick={next}>
-                      {index >= round.length - 1 ? 'See results' : 'Next →'}
+                      {index >= round.length - 1 ? 'See results' : 'Next question →'}
                     </button>
+                  </div>
+                  <section className={`feedback ${scoreBand(pointsAt(index))}`}>
+                    <div className="feedback-row">
+                      <ScoreChip score={pointsAt(index)} />
+                      <p>
+                        <strong>
+                          {picked === target.id ? `Right: ${name(target)}, in ${seconds(times[index] ?? 0)}.` : picked === TIMED_OUT ? `Time’s up: it was ${name(target)}.` : picked && byId.get(picked) ? `That’s ${name(byId.get(picked)!)}. This is ${name(target)}.` : `This is ${name(target)}.`}
+                        </strong>
+                      </p>
+                    </div>
                   </section>
                 </div>
               ) : null}

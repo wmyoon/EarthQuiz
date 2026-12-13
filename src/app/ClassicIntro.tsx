@@ -20,7 +20,7 @@ export const ClassicIntro = ({ scope, questionCount, saved, onResume, onStart }:
   <>
     <h2>{scopeLabel(scope)}</h2>
     <p>{scopeDescription(scope)}</p>
-    <SheetButton label="How scoring works" title="How Classic is scored" help="classic">
+    <SheetButton label="How it works" title="How Classic is scored" help="classic">
       <p>
         {questionCount} questions, each about a different {ROUND_LENGTH_LABEL[scope]}, up to{' '}
         {formatScore(ROUND_MAX)} points each. Exact names score full marks and close spellings get partial credit.
@@ -36,7 +36,7 @@ export const ClassicIntro = ({ scope, questionCount, saved, onResume, onStart }:
         </button>
       ) : null}
       <button type="button" className={saved ? 'button secondary' : 'button primary'} onClick={onStart}>
-        {saved ? 'Start new round' : 'Start Round'}
+        {saved ? 'Play a new round' : 'Play'}
       </button>
     </div>
   </>

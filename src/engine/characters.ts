@@ -35,6 +35,12 @@ export const characterScore = (triesUsed: number, found: boolean): number =>
   !found ? 0 : triesUsed <= 1 ? ROUND_MAX : Math.round(ROUND_MAX / 2);
 
 /** Ten different places, by Chinese name (easy) or by one of their 简称 (advanced). */
+/** The places a level can ask about (Macau and other specks left out). */
+export const characterPlaceIds = (units: readonly GeoUnitRecord[], level: CharacterLevel): string[] =>
+  units
+    .filter((u) => u.areaKm2.value >= MIN_CHARACTERS_AREA_KM2 && (level === 'advanced' ? abbreviationFor(u.id) : u.nameLocal))
+    .map((u) => u.id);
+
 export const buildCharacterRound = (
   units: readonly GeoUnitRecord[],
   seed: number,
@@ -42,9 +48,7 @@ export const buildCharacterRound = (
   size = CHARACTERS_SIZE,
 ): CharacterQuestion[] => {
   const rng = mulberry32(seed);
-  const ids = units
-    .filter((u) => u.areaKm2.value >= MIN_CHARACTERS_AREA_KM2 && (level === 'advanced' ? abbreviationFor(u.id) : u.nameLocal))
-    .map((u) => u.id);
+  const ids = characterPlaceIds(units, level);
   return shuffled(ids, rng)
     .slice(0, size)
     .map((unitId) => {

@@ -1,13 +1,16 @@
 // Silhouette: five mystery outlines per round, up to six guesses each. Wrong guesses show distance, an
 // arrow from the mystery place towards the guess, and proximity. A wrong guess that shares a land border with
 // the mystery place is also outlined beside it (unnamed); any other guess adds no outline. The reveal shows the place on a small globe.
+import { ScoreLegend } from '../ui/ScoreLegend';
+import { ScoreChip } from '../ui/ScoreChip';
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Route, routeHash } from '../app/router';
 import { placeToStudy } from '../engine/study';
 import { OutlinePreview } from '../components/OutlinePreview';
 import { buildRoundQuestions } from '../engine/picker';
-import { BAND_GLYPH, ROUND_MAX, scoreBand } from '../engine/scoring';
+import { ROUND_MAX, scoreBand } from '../engine/scoring';
 import { evaluateSilhouetteGuess, findPlace, GuessFeedback, MAX_GUESSES, guessedNeighbours, landNeighbours, silhouetteScore } from '../engine/silhouette';
+import { answerFieldLabel } from '../app/roundHelpers';
 import { FactsFile, loadFacts } from '../data/facts';
 import { unitSrsWeight } from '../engine/srs';
 import type { LevelInfo } from '../engine/levels';
@@ -275,7 +278,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
               {round.index + 1}/{round.items.length}
             </span>
           )}
-          <span className="round-score" aria-label={`Score ${formatNumber(total)} of ${formatNumber(round.items.length * ROUND_MAX)}`}>
+          <span className="round-score points" aria-label={`Score ${formatNumber(total)} of ${formatNumber(round.items.length * ROUND_MAX)}`}>
             {formatNumber(total)}
           </span>
         </RoundBar>
@@ -317,12 +320,16 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
           <>
             <p className="eyebrow">Silhouette complete · {scope === 'world' ? 'World' : 'China'}</p>
             <h2 ref={headingRef} tabIndex={-1}>
-              {formatNumber(total)} / {formatNumber(round.items.length * ROUND_MAX)}
+              {formatNumber(total)} / {formatNumber(round.items.length * ROUND_MAX)}{' '}
+              <span className="summary-sub">
+                {round.items.filter((it) => itemScore(it) > 0).length} of {round.items.length} solved
+              </span>
             </h2>
             {xp ? <LevelProgress info={xp.after} gained={xp.gained} levelledUp={xp.after.level > xp.before.level} /> : null}
                 {xp?.newStamps?.length && registry ? (
                   <NewStamps scope={scope} names={xp.newStamps.map((id) => shortEnglishName(registry.units.find((u) => u.id === id)?.name ?? id))} />
                 ) : null}
+            <ScoreLegend />
             <ol className="result-list" aria-label="Your answers: swipe for more" tabIndex={0}>
               {round.items.map((it) => {
                 const t = byId.get(it.unitId);
@@ -334,12 +341,19 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                       <a className="result-title" href={routeHash({ name: 'learn', scope, place: it.unitId })}>
                         {t ? label(t) : it.unitId}
                       </a>
-                      <span className="result-answers">{solvedAt ? `Solved in ${solvedAt} ${solvedAt === 1 ? 'guess' : 'guesses'}` : 'Not solved'}</span>
+                      <span className="result-answers">
+                        {/* As every game's answer card: ✓ when right, else your last guess → the answer. */}
+                        {solvedAt ? (
+                          `✓ Solved in ${solvedAt} ${solvedAt === 1 ? 'guess' : 'guesses'}`
+                        ) : (
+                          <>
+                            {it.guesses.length ? (byId.get(it.guesses[it.guesses.length - 1]) ? label(byId.get(it.guesses[it.guesses.length - 1])!) : '—') : 'No guess'} →{' '}
+                            <strong>{t ? label(t) : it.unitId}</strong>
+                          </>
+                        )}
+                      </span>
                     </div>
-                    <span className={`score-chip ${scoreBand(score)}`}>
-                      <span aria-hidden="true">{BAND_GLYPH[scoreBand(score)]} </span>
-                      {formatNumber(score)}
-                    </span>
+                    <ScoreChip score={score} />
                   </li>
                 );
               })}
@@ -361,10 +375,15 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
           </>
         ) : target && item ? (
           <>
-            <p className="eyebrow">
-              Outline {round.index + 1} of {round.items.length} · guess {Math.min(item.guesses.length + (finishedItem ? 0 : 1), MAX_GUESSES)} of {MAX_GUESSES}
-            </p>
-            <h2>Which {unitWord(scope)} is this?</h2>
+            {/* The guess count is a tag beside the question, as Size Off's pair number is (visual consistency). */}
+            <div className="pair-head silhouette-head">
+              <p className="eyebrow">
+                {/* Never counts backwards: solved, it stays on the guess that solved it; given up, on the guess it was at. */}
+                {/* One form throughout, so the tag (and the question beside it) never changes width at the answer. */}
+                {`Guess ${Math.max(1, Math.min(finishedItem && solved ? item.guesses.length : item.guesses.length + 1, MAX_GUESSES))} of ${MAX_GUESSES}`}
+              </p>
+              <h2>Which {unitWord(scope)} is this?</h2>
+            </div>
             <OutlinePreview
               geometry={target.outlineGeometry ?? target.geometry}
               around={clueShapes}
@@ -440,55 +459,65 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
 
             <div className="answer-dock">
             {finishedItem ? (
-              <section className={`feedback ${solved ? scoreBand(itemScore(item)) : 'miss'}`}>
-                <p>
-                  <strong>
-                    {solved
-                      ? `Solved in ${item.guesses.length} ${item.guesses.length === 1 ? 'guess' : 'guesses'}: ${formatNumber(itemScore(item))}`
-                      : `It was ${label(target)}.`}
-                  </strong>
-                  {target.nameLocal ? (
-                    <span lang="zh-Hans" className="cjk">
-                      {' '}
-                      {shortChineseName(target.nameLocal)}
-                    </span>
-                  ) : null}
-                </p>
-                <div className="reveal-row">
-                  {/* China: the whole country, in the middle and twice as big, with the place marked (WM, 11 Dec 2026). */}
-                  <MiniGlobe
-                    scope={scope}
-                    targetId={target.id}
-                    centre={scope === 'china' ? CHINA_MIDDLE : target.labelPoint}
-                    zoom={scope === 'china' ? 2 : 1}
-                  />
-                  <p className="meta">
-                    {label(target)} · capital {target.capitalPrimary} · {formatNumber(target.areaKm2.value)} km²
-                  </p>
+              <>
+                {/* Next first, then the feedback card, as in every game's answer dock. */}
+                <div className="actions-row">
+                  {round.index < round.items.length - 1 ? (
+                    <button type="button" className="button primary" ref={nextRef} onClick={nextItem}>
+                      Next outline →
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="button primary"
+                      ref={nextRef}
+                      onClick={() => {
+                        setShowSummary(true);
+                        play('round');
+                        if (xp?.newStamps?.length) play('stamp', 0.65);
+                      }}
+                    >
+                      See results
+                    </button>
+                  )}
                 </div>
-                {round.index < round.items.length - 1 ? (
-                  <button type="button" className="button primary" ref={nextRef} onClick={nextItem}>
-                    Next outline →
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="button primary"
-                    ref={nextRef}
-                    onClick={() => {
-                      setShowSummary(true);
-                      play('round');
-                      if (xp?.newStamps?.length) play('stamp', 0.65);
-                    }}
-                  >
-                    See results
-                  </button>
-                )}
-              </section>
+                <section className={`feedback ${solved ? scoreBand(itemScore(item)) : 'miss'}`}>
+                  <div className="feedback-row">
+                  <ScoreChip score={solved ? itemScore(item) : 0} />
+                  <p>
+                    <strong>
+                      {solved
+                        ? `${label(target)}: solved in ${item.guesses.length} ${item.guesses.length === 1 ? 'guess' : 'guesses'}.`
+                        : feedback.length >= MAX_GUESSES
+                          ? `That’s ${label(feedback[feedback.length - 1].unit)}. This is ${label(target)}.`
+                          : `This is ${label(target)}.`}
+                    </strong>
+                    {target.nameLocal ? (
+                      <span lang="zh-Hans" className="cjk">
+                        {' '}
+                        {shortChineseName(target.nameLocal)}
+                      </span>
+                    ) : null}
+                  </p>
+                  </div>
+                  <div className="reveal-row">
+                    {/* China: the whole country, in the middle and twice as big, with the place marked (WM, 11 Dec 2026). */}
+                    <MiniGlobe
+                      scope={scope}
+                      targetId={target.id}
+                      centre={scope === 'china' ? CHINA_MIDDLE : target.labelPoint}
+                      zoom={scope === 'china' ? 2 : 1}
+                    />
+                    <p className="reveal-fact">
+                      Capital {target.capitalPrimary} · {formatNumber(target.areaKm2.value)}{'\u00a0'}km²
+                    </p>
+                  </div>
+                </section>
+              </>
             ) : (
               <form className="guess-form" onSubmit={guess} noValidate>
                 <NamePicker
-                  fieldLabel="Your guess"
+                  fieldLabel={answerFieldLabel('outline', scope)}
                   title="Which country is it?"
                   options={options}
                   value={text}
@@ -508,8 +537,8 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                   <button type="submit" className="button primary">
                     Guess
                   </button>
-                  <button type="button" className="mini-button" onClick={giveUp}>
-                    Give up on this one
+                  <button type="button" className="button secondary give-up" onClick={giveUp}>
+                    Give up
                   </button>
                 </div>
               </form>

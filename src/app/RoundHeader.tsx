@@ -34,9 +34,9 @@ export const RoundHeader = ({ scope, title, isRetry, inRound, index, total, live
         {title} <span className="round-scope">· {scope === 'world' ? 'World' : 'China'}</span>
       </h1>
       <p className="round-stats">
-        <span>{isRetry ? 'Practice ' : ''}{inRound ? `Q${index + 1}/${total}` : 'Done'}</span>
-        <span className="round-score" aria-label={liveRoundScore === null ? 'No score yet' : `Score ${formatScore(sumScores(liveRoundResults))} of ${formatScore(total * ROUND_MAX)}`}>
-          {liveRoundScore === null ? '–' : formatScore(sumScores(liveRoundResults))}
+        <span>{isRetry ? 'Practice ' : ''}{inRound ? `${index + 1}/${total}` : 'Done'}</span>
+        <span className="round-score points" aria-label={liveRoundScore === null ? 'No score yet' : `Score ${formatScore(sumScores(liveRoundResults))} of ${formatScore(total * ROUND_MAX)}`}>
+          {formatScore(liveRoundScore === null ? 0 : sumScores(liveRoundResults))}
         </span>
       </p>
       {help}

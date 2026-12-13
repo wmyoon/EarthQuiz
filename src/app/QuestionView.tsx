@@ -1,5 +1,6 @@
 // The question on screen in a Classic, Daily, Pinpoint or Review round: the prompt and hint, the outline,
 // map or options, the answer form, and the answer dock with Next and the feedback.
+import { ScoreChip } from '../ui/ScoreChip';
 import { Dispatch, FormEvent, RefObject } from 'react';
 import { OutlinePreview } from '../components/OutlinePreview';
 import { dimensionLabel, HINT_PENALTY_POINTS, questionHint, questionPrompt } from '../engine/questions';
@@ -20,7 +21,6 @@ import {
   parseGuess,
   ROUND_LENGTH_LABEL,
   scopeLabel,
-  scoreChipClass,
 } from './roundHelpers';
 
 /** The elements App focuses and submits from outside (keyboard flow, a tap on the map). */
@@ -225,8 +225,15 @@ export const QuestionView = ({
               aria-invalid={Boolean(inputError)}
               aria-describedby={inputError ? 'answer-error' : isNumericQuestion ? 'parsed-preview' : undefined}
             />
-            {isNumericQuestion && !submittedResult ? (
-              <small id="parsed-preview" className="parsed-preview" aria-live="polite">
+            {/* Kept (hidden) after Submit, so the panel above doesn't jump up when the answer appears. */}
+            {isNumericQuestion ? (
+              <small
+                id="parsed-preview"
+                className="parsed-preview"
+                aria-live="polite"
+                aria-hidden={submittedResult ? true : undefined}
+                style={submittedResult ? { visibility: 'hidden' } : undefined}
+              >
                 {parsedPreview !== null
                   ? `= ${formatNumber(parsedPreview)}${currentDimension === 'area' ? ' km²' : ' people'}`
                   : parsedRaw !== null
@@ -324,7 +331,7 @@ export const QuestionView = ({
                 }
               }}
             >
-              {questionIndex === roundQuestions.length - 1 ? 'See Results' : 'Next Question →'}
+              {questionIndex === roundQuestions.length - 1 ? 'See results' : 'Next question →'}
             </button>
           )}
         </div>
@@ -333,7 +340,7 @@ export const QuestionView = ({
         {submittedResult ? (
           <section className={`feedback ${bandClass(submittedResult.finalScore)}`}>
             <div className="feedback-row">
-              <span className={scoreChipClass(submittedResult.finalScore)}>{formatScore(submittedResult.finalScore)}</span>
+              <ScoreChip score={submittedResult.finalScore} />
               <p>
                 <strong>{submittedResult.feedback}</strong>
               </p>
