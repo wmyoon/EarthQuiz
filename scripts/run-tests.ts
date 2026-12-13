@@ -84,7 +84,7 @@ import { geoArea } from 'd3-geo';
 import { findCrossings } from './simplify-registries.mjs';
 import { parseHumanNumber, shortChineseName, shortEnglishName } from '../src/lib/strings.ts';
 import { chinaAlbers, equalEarth, lambertAzimuthal } from '../src/lib/projection.ts';
-import { geometryToFittedPath, isPointInsideGeometry, outlinePolygons } from '../src/lib/geo.ts';
+import { distanceToGeometryKm, geometryToFittedPath, isPointInsideGeometry, outlinePolygons } from '../src/lib/geo.ts';
 import { headersTests } from './tests/headers.test.ts';
 import { registryArcsTests } from './tests/registry-arcs.test.ts';
 import { roundReducerTests } from './tests/round-reducer.test.ts';
@@ -462,6 +462,24 @@ const tests: TestCase[] = [
       assertEqual(r.rawScore, 4132, 'score');
       assert(!r.isCorrect, 'not knew-it');
       assert(r.guessLabel.startsWith('Thailand'), r.guessLabel);
+    },
+  },
+  {
+    name: 'Real data: a pin just across ±180° is near, not the world away (audit C-01, 13 Dec 2026)',
+    run: () => {
+      const unit = (id: string) => realWorld.units.find((u) => u.id === id)!;
+      // Tuvalu and Tonga lie wholly on one side of the antimeridian; the pins are just over it.
+      const tuvalu = distanceToGeometryKm({ lng: -179.95, lat: -8.5 }, unit('TUV').geometry);
+      assert(tuvalu > 50 && tuvalu < 150, `Tuvalu ${tuvalu} km`);
+      const tonga = distanceToGeometryKm({ lng: 179.9, lat: -21.1 }, unit('TON').geometry);
+      assert(tonga > 300 && tonga < 600, `Tonga ${tonga} km`);
+      const r = evaluateLocationQuestion(unit('TUV'), { lng: -179.95, lat: -8.5 }, false, { scope: 'world', units: realWorld.units });
+      assert(r !== null && r.rawScore > 4000, `Tuvalu score ${r?.rawScore}`);
+      // Shapes that span ±180° (Fiji, Russia) were already right, and stay so.
+      assert(distanceToGeometryKm({ lng: -179.95, lat: -16.2 }, unit('FJI').geometry) < 20, 'Fiji');
+      assert(distanceToGeometryKm({ lng: 179.95, lat: 65 }, unit('RUS').geometry) < 20, 'Russia');
+      // No distance on Earth is more than half way round (the old way gave 30,000 km and more).
+      for (const u of realWorld.units) assert(distanceToGeometryKm({ lng: 0, lat: 0 }, u.geometry) < 20_100, `${u.id} from 0,0`);
     },
   },
   {

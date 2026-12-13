@@ -565,12 +565,22 @@ const toPlanarKm = (lng: number, lat: number, refLatRad: number): { x: number; y
   y: (lat * Math.PI * EARTH_RADIUS_KM) / 180,
 });
 
+/** A difference in longitude, the short way round: −180 to 180. */
+const wrapLng = (degrees: number): number => ((((degrees + 180) % 360) + 360) % 360) - 180;
+
+/**
+ * Longitudes are taken relative to the point, the short way round, so a border just across the antimeridian is
+ * near, not the whole world away (audit C-01, 13 Dec 2026: a pin 0.05° from Tuvalu, across ±180°, measured
+ * 39,160 km). The segment's far end follows its near end, so a segment that itself crosses ±180° stays short.
+ */
 const distanceToSegmentKm = (point: Point, a: LonLat, b: LonLat): number => {
   const refLatRad = (point.lat * Math.PI) / 180;
 
-  const p = toPlanarKm(point.lng, point.lat, refLatRad);
-  const p1 = toPlanarKm(a[0], a[1], refLatRad);
-  const p2 = toPlanarKm(b[0], b[1], refLatRad);
+  const aLng = wrapLng(a[0] - point.lng);
+  const bLng = aLng + wrapLng(b[0] - a[0]);
+  const p = toPlanarKm(0, point.lat, refLatRad);
+  const p1 = toPlanarKm(aLng, a[1], refLatRad);
+  const p2 = toPlanarKm(bLng, b[1], refLatRad);
 
   const dx = p2.x - p1.x;
   const dy = p2.y - p1.y;

@@ -498,6 +498,9 @@ const post = async (ctx: Ctx, scope: Scope, day: string): Promise<Response> => {
         untimed ? 1 : 0,
         streak,
       ),
+    // Yesterday's Daily, posted in the first hour after midnight once today's already has been: today's posts were
+    // counted without it, so they carry on from this one (audit C-02, 13 Dec 2026). No rows unless that happened.
+    ctx.db.prepare('UPDATE daily_scores SET streak = ? WHERE player_id = ? AND day = ?').bind(streak + 1, player.id, addDays(day, 1)),
     touch(ctx, player.id),
   ]);
   // Which places this Daily asked, once per Daily, so its answers can be read later.

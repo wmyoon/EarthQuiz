@@ -18,8 +18,8 @@ export type HeroRing = { point: Point; label: string };
 
 const HeroGlobe3D = lazy(() => import('./HeroGlobe3D'));
 
-let shapesPromise: Promise<GlobeShapes> | null = null;
-export const heroShapes = (): Promise<GlobeShapes> => (shapesPromise ??= loadGlobe('world'));
+// loadGlobe keeps one download per scope and forgets a failed one, so a retry can work (audit C-08, 13 Dec 2026).
+export const heroShapes = (): Promise<GlobeShapes> => loadGlobe('world');
 
 const SIZE = 320;
 const R = SIZE / 2 - 8;
