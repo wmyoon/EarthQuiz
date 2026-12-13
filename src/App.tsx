@@ -25,6 +25,7 @@ import {
   saveDailyProgress,
   STORE_KEY,
   loadDayStreak,
+  saveSettings,
 } from './store/progress';
 import { shortEnglishName } from './lib/strings';
 import { GeoScope, GeoUnitRecord, ProgressState, QuestionResult, QuizDimension } from './types';
@@ -34,10 +35,10 @@ import { Route, routeHash } from './app/router';
 import { PickerOption } from './ui/NamePicker';
 import { play, playScore } from './ui/sound';
 import { initialRoundState, roundReducer } from './app/roundReducer';
-import { ClassicIntro } from './app/ClassicIntro';
+import { ClassicHelp, ClassicIntro } from './app/ClassicIntro';
 import { dailyInScope, markDailyPlaying } from './app/dailyLink';
-import { PinpointIntro } from './app/PinpointIntro';
-import { ReviewIntro } from './app/ReviewIntro';
+import { PinpointHelp, PinpointIntro } from './app/PinpointIntro';
+import { ReviewHelp, ReviewIntro } from './app/ReviewIntro';
 import { QuestionRefs, QuestionView } from './app/QuestionView';
 import { RoundSummaryView, XpResult } from './app/RoundSummaryView';
 import { ProgressPanel } from './app/ProgressPanel';
@@ -55,6 +56,7 @@ import { activeBeta } from './beta/state';
 import { DailyRules } from './app/DailyRules';
 import { PostScore } from './app/PostScore';
 import { SheetButton } from './ui/Sheet';
+import { HelpButton } from './ui/StartScreen';
 import {
   parseGuess,
   averageScore,
@@ -310,6 +312,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
 
   /** Start, dropping any round saved on this screen (Classic and Pinpoint offer both). */
   const startNewRound = (): void => {
+    if (isPinpoint) saveSettings({ pinTier: { [selectedScope]: pinTier } }); // Play starts at this difficulty next time
     setSavedRound(null);
     startRound();
   };
@@ -741,7 +744,8 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     autoStarted.current = true;
     if (autoStart === 'resume' && savedHere) {
       resumeSavedRound();
-    } else if (autoStart === 'new' || (autoStart === 'resume' && isDaily)) {
+    } else if (isDaily ? autoStart === 'new' || autoStart === 'resume' : autoStart === 'new' && !savedHere) {
+      // A round under way here is never thrown away unasked: the start screen offers it (WM, 13 Dec 2026).
       startRound();
     }
     // Drop the start flag from the URL, so a refresh resumes rather than starting again.
@@ -862,6 +866,18 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
               <SheetButton label={<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6" /><circle className="help-dot" cx="12" cy="17" r="1.1" /></svg>} title="How to play" help="daily" className="help-toggle" buttonProps={{ 'aria-label': 'How to play' }}>
                 <DailyRules scope={selectedScope} />
               </SheetButton>
+            ) : !inRound ? undefined : isPinpoint && activeRegistry ? (
+              <HelpButton title="How Pinpoint is scored" help="pinpoint" game="pinpoint">
+                <PinpointHelp scope={selectedScope} units={activeRegistry.units} />
+              </HelpButton>
+            ) : isReview ? (
+              <HelpButton title="How Review works" help="review" game="review">
+                <ReviewHelp />
+              </HelpButton>
+            ) : mode === 'classic' ? (
+              <HelpButton title="How Classic is scored" help="classic" game="classic">
+                <ClassicHelp scope={selectedScope} questionCount={questionOrder.length} />
+              </HelpButton>
             ) : undefined
           }
         />

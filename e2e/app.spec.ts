@@ -471,6 +471,7 @@ test.describe('review', () => {
     await expect(page.getByRole('button', { name: /^Review\s*\d+ places? due/ })).toBeVisible();
     await page.screenshot({ path: `${REVIEW_SHOTS}/${info.project.name}-home-review.png`, fullPage: true });
     await page.getByRole('button', { name: /^Review/ }).click();
+    await page.getByRole('button', { name: 'Play', exact: true }).click(); // its start screen first (13 Dec 2026)
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
     const total = Number((await page.locator('.progress-pill').getAttribute('aria-label'))?.match(/of (\d+)/)?.[1]);
     expect(total).toBeGreaterThan(0);
@@ -493,6 +494,7 @@ test.describe('silhouette', () => {
     test.setTimeout(180_000);
     await page.goto('/');
     await page.getByRole('button', { name: /^Silhouette/ }).click();
+    await page.getByRole('button', { name: 'Play', exact: true }).click(); // its start screen first (13 Dec 2026)
     await expect(page.getByRole('heading', { name: /Which country is this/ })).toBeVisible();
     await expectNoAxeViolations(page, 'silhouette question');
 
@@ -548,6 +550,7 @@ test.describe('bigger or smaller', () => {
     test.setTimeout(180_000);
     await page.goto('/');
     await page.getByRole('button', { name: /^Size Off/ }).click();
+    await page.getByRole('button', { name: 'Play', exact: true }).click(); // its start screen first (13 Dec 2026)
     await expect(page.getByRole('heading', { name: /Which has more people\?|Which has the larger area\?/ })).toBeVisible();
     await expect(page.locator('.pair-value')).toHaveCount(0); // no figures before choosing
     // A picture says what is compared (WM, 7 Dec 2026): people or area, in the question and on each card.
@@ -614,6 +617,7 @@ test.describe('sound', () => {
     expect((await siteToggle.locator('svg').boundingBox())!.width).toBeGreaterThan(10);
     expect(await tones()).toBe(0); // nothing plays on load
     await page.getByRole('button', { name: /^Size Off/ }).click();
+    await page.getByRole('button', { name: 'Play', exact: true }).click(); // its start screen first (13 Dec 2026)
     await expect(page.locator('.pair-option').first()).toBeVisible();
     await page.waitForTimeout(450);
     await page.keyboard.press('1');
@@ -646,6 +650,7 @@ test.describe('sound', () => {
     await page.goto('/');
     await expect(page.locator('.site-bar').getByRole('button', { name: 'Sound' })).toHaveAttribute('aria-pressed', 'true');
     await page.getByRole('button', { name: /^Size Off/ }).click();
+    await page.getByRole('button', { name: 'Play', exact: true }).click(); // its start screen first (13 Dec 2026)
     await expect(page.locator('.pair-option').first()).toBeVisible();
     await page.waitForTimeout(450);
     await page.keyboard.press('1');
@@ -793,7 +798,8 @@ test.describe('passport', () => {
     await expect(page.locator('.world-map').first()).toBeVisible();
     await page.goto('/#/learn/world');
     await expect(page.locator('.globe-canvas').first()).toBeVisible({ timeout: 60_000 });
-    await page.goto('/#/pinpoint/world/easy/all/play');
+    // Back to the round left under way (a /play link no longer throws one away: it shows the start screen).
+    await page.goto('/#/pinpoint/world/easy/all/resume');
     await expect(page.locator('.world-map').first()).toBeVisible();
     await expect(page.locator('.globe-canvas')).toHaveCount(0);
   });
@@ -1757,6 +1763,7 @@ test.describe('phase 3g: Name It', () => {
     test.setTimeout(120_000);
     await page.goto('/');
     await page.getByRole('button', { name: /^Name It/ }).click();
+    await page.getByRole('button', { name: 'Play', exact: true }).click(); // its start screen first (13 Dec 2026)
     await expect(page).toHaveURL(/#\/choice\/world\/all$/);
     for (let i = 0; i < 10; i += 1) {
       await expect(page.locator('.choice-option')).toHaveCount(4);

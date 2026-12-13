@@ -23,6 +23,7 @@ import { useInRound } from '../ui/AppShell';
 import { RoundBar } from '../ui/RoundBar';
 import { play } from '../ui/sound';
 import { SheetButton } from '../ui/Sheet';
+import { HelpButton, SkipStart } from '../ui/StartScreen';
 
 const BOX = 220;
 /** The reveal (WM, 9 Dec 2026): the smaller shape shrinks to true scale; population rows shrink to size. */
@@ -202,7 +203,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
     if (!registry || autoStarted.current || !autoStart) return;
     autoStarted.current = true;
     if (autoStart === 'resume' && saved) resume(saved);
-    else start();
+    else if (!saved) start(); // a chain under way is never thrown away unasked: the start screen offers it
     window.history.replaceState(null, '', `#/bigger/${scope}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [registry, autoStart]);
@@ -328,10 +329,31 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
   const format = (unit: GeoUnitRecord, metric: 'population' | 'area'): string =>
     metric === 'population' ? `${formatNumber(metricValue(unit, metric))}\u00a0people` : `${formatNumber(metricValue(unit, metric))}\u00a0km²`;
 
+  // The rules: behind "How it works" on the start screen and the ? in the round bar.
+  const rules = (
+    <>
+      <p>
+        Two places, one question: which has more people, or which has the larger area. Each right answer is worth{' '}
+        {formatNumber(PAIR_POINTS)}, and the place you picked stays on for the next pair (three pairs at most). One wrong answer
+        ends the chain. Pairs get closer as the chain grows; near-ties (within 20%) are never asked. Keys: 1 or ← for the left place, 2 or → for the right.
+      </p>
+    </>
+  );
+
   return (
     <main className={pair && over ? 'app-shell in-round round-summary screen-fit' : pair ? 'app-shell in-round' : 'app-shell game-intro'}>
       {pair ? (
-        <RoundBar scope={scope} title="Size Off">
+        <RoundBar
+          scope={scope}
+          title="Size Off"
+          help={
+            over ? undefined : (
+              <HelpButton title="How Size Off works" help="bigger" game="bigger">
+                {rules}
+              </HelpButton>
+            )
+          }
+        >
           {/* As in every round bar: the plain stat first, then the running score (the chain). */}
           <span aria-label={`Best ${best.best ?? 'none yet'}`}>Best {best.best ?? 0}</span>
           <span className="round-score chain" aria-label={`Chain ${chain}`}>
@@ -354,11 +376,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
               Which has more people, or the larger area? Each right answer is worth {formatNumber(PAIR_POINTS)}; one wrong answer ends the chain.
             </p>
             <SheetButton label="How it works" title="How Size Off works" help="bigger">
-              <p>
-                Two places, one question: which has more people, or which has the larger area. Each right answer is worth{' '}
-                {formatNumber(PAIR_POINTS)}, and the place you picked stays on for the next pair (three pairs at most). One wrong answer
-                ends the chain. Pairs get closer as the chain grows; near-ties (within 20%) are never asked. Keys: 1 or ← for the left place, 2 or → for the right.
-              </p>
+              {rules}
             </SheetButton>
             {best.best !== null ? <p className="meta">Your best: {best.best}</p> : null}
             <div className="actions-row">
@@ -371,6 +389,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
                 {saved ? 'Start a new chain' : 'Play'}
               </button>
             </div>
+            <SkipStart game="bigger" />
           </>
         ) : over ? (
           <>

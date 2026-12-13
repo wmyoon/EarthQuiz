@@ -9,11 +9,14 @@ export const RoundBar = ({
   scope,
   title,
   showScope = true,
+  help,
   children,
 }: {
   scope: GeoScope;
   title: ReactNode;
   showScope?: boolean;
+  /** The ? that opens how the game works. */
+  help?: ReactNode;
   children?: ReactNode;
 }) => (
   <header className="round-bar">
@@ -25,6 +28,7 @@ export const RoundBar = ({
       {showScope ? <span className="round-scope"> · {scope === 'world' ? 'World' : 'China'}</span> : null}
     </h1>
     {children ? <p className="round-stats">{children}</p> : null}
+    {help}
     <SoundToggle />
   </header>
 );

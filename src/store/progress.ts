@@ -76,7 +76,20 @@ export type Settings = {
   sound?: 'on' | 'off';
   /** How to play the Daily has been read on this device (it comes up before the first one only). */
   dailyHelp?: 'seen';
+  /**
+   * Games whose start screen is skipped from Play ("Skip this screen next time", WM, 13 Dec 2026). Per game:
+   * ticking it in one never hides another's. Never the Daily: a mis-tap there would spend the day's one go.
+   */
+  skipStart?: Partial<Record<StartGame, boolean>>;
+  /** Pinpoint's last difficulty in each scope, so Play starts where the player left off. */
+  pinTier?: Partial<Record<GeoScope, 'easy' | 'medium' | 'hard'>>;
+  /** Characters' last level. */
+  charLevel?: 'easy' | 'advanced';
 };
+
+/** The games with a start screen that can be skipped. */
+export type StartGame = 'classic' | 'pinpoint' | 'review' | 'choice' | 'bigger' | 'silhouette' | 'characters';
+export const START_GAMES: StartGame[] = ['classic', 'pinpoint', 'review', 'choice', 'bigger', 'silhouette', 'characters'];
 
 /** A finished Daily Challenge. Scores only: enough for the summary and the share card. */
 export type DailyRecord = {
@@ -329,6 +342,19 @@ const sanitizeSettings = (input: unknown): Settings => {
   if (Object.keys(surfaces).length) out.surfaces = surfaces;
   if (raw.sound === 'on' || raw.sound === 'off') out.sound = raw.sound;
   if (raw.dailyHelp === 'seen') out.dailyHelp = 'seen';
+  const skipStart: Partial<Record<StartGame, boolean>> = {};
+  for (const game of START_GAMES) {
+    const value = raw.skipStart?.[game];
+    if (typeof value === 'boolean') skipStart[game] = value;
+  }
+  if (Object.keys(skipStart).length) out.skipStart = skipStart;
+  const pinTier: Settings['pinTier'] = {};
+  for (const scope of ['world', 'china'] as const) {
+    const value = raw.pinTier?.[scope];
+    if (value === 'easy' || value === 'medium' || value === 'hard') pinTier[scope] = value;
+  }
+  if (Object.keys(pinTier).length) out.pinTier = pinTier;
+  if (raw.charLevel === 'easy' || raw.charLevel === 'advanced') out.charLevel = raw.charLevel;
   return out;
 };
 
@@ -915,8 +941,16 @@ export const hasPostedDaily = (): boolean => Object.values(loadStore().dailies ?
 export const saveSettings = (settings: Settings): void => {
   const store = loadStore();
   const clean = sanitizeSettings(settings);
-  store.settings = { ...store.settings, ...clean, surfaces: { ...store.settings?.surfaces, ...clean.surfaces } };
+  store.settings = {
+    ...store.settings,
+    ...clean,
+    surfaces: { ...store.settings?.surfaces, ...clean.surfaces },
+    skipStart: { ...store.settings?.skipStart, ...clean.skipStart },
+    pinTier: { ...store.settings?.pinTier, ...clean.pinTier },
+  };
   if (!Object.keys(store.settings.surfaces ?? {}).length) delete store.settings.surfaces;
+  if (!Object.keys(store.settings.skipStart ?? {}).length) delete store.settings.skipStart;
+  if (!Object.keys(store.settings.pinTier ?? {}).length) delete store.settings.pinTier;
   writeStore(store);
   settingsChanged();
 };

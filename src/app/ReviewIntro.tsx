@@ -4,6 +4,7 @@ import { loadCards } from '../store/progress';
 import type { SavedRound } from '../store/round';
 import type { GeoScope } from '../types';
 import { SheetButton } from '../ui/Sheet';
+import { SkipStart } from '../ui/StartScreen';
 import type { Route } from './router';
 import { formatScore } from './roundHelpers';
 
@@ -16,6 +17,15 @@ type Props = {
   onNavigate: (route: Route) => void;
 };
 
+/** How Review works: behind "How it works" on its start screen and the ? in its round bar. */
+export const ReviewHelp = () => (
+  <p>
+    Places you found hard come back just before you’re likely to forget them; ones you know well come back less
+    often (spaced repetition, FSRS). Same scoring as Classic: up to {formatScore(ROUND_MAX)} each. A finished
+    Review session also keeps your day streak going.
+  </p>
+);
+
 /** Review's intro: how many places are due (read from the store on each render), and Start or Resume. */
 export const ReviewIntro = ({ scope, saved, onResume, onStart, onNavigate }: Props) => {
   const cards = loadCards();
@@ -26,11 +36,7 @@ export const ReviewIntro = ({ scope, saved, onResume, onStart, onNavigate }: Pro
       <h2>{due ? `${Math.min(due, REVIEW_SIZE)} ${Math.min(due, REVIEW_SIZE) === 1 ? 'place' : 'places'} to review` : 'Nothing to review right now'}</h2>
       <p>Places you found hard come back just before you’d forget them.</p>
       <SheetButton label="How it works" title="How Review works" help="review">
-        <p>
-          Places you found hard come back just before you’re likely to forget them; ones you know well come back less
-          often (spaced repetition, FSRS). Same scoring as Classic: up to {formatScore(ROUND_MAX)} each. A finished
-          Review session also keeps your day streak going.
-        </p>
+        <ReviewHelp />
       </SheetButton>
       {due === 0 ? (
         <p className="meta">
@@ -54,6 +60,7 @@ export const ReviewIntro = ({ scope, saved, onResume, onStart, onNavigate }: Pro
           </button>
         )}
       </div>
+      {due || saved ? <SkipStart game="review" /> : null}
     </>
   );
 };

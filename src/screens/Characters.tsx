@@ -15,7 +15,7 @@ import { ROUND_MAX, scoreBand } from '../engine/scoring';
 import { chinaDockAtTop } from '../lib/geo';
 import { loadRegistry } from '../lib/registry';
 import { formatNumber, shortEnglishName } from '../lib/strings';
-import { awardPracticeXp, loadBest, recordBest } from '../store/progress';
+import { awardPracticeXp, loadBest, loadSettings, recordBest, saveSettings } from '../store/progress';
 import { recordRound } from '../beta/records';
 import { useRoundRecord } from '../beta/roundRecord';
 import { GeoRegistryBundle, GeoUnitRecord, Point } from '../types';
@@ -26,6 +26,7 @@ import { RoundBar } from '../ui/RoundBar';
 import { play } from '../ui/sound';
 import { appWidth } from '../ui/column';
 import { SheetButton } from '../ui/Sheet';
+import { HelpButton, SkipStart } from '../ui/StartScreen';
 
 const SAVE_KEY = 'geofusion-characters-round';
 
@@ -75,7 +76,7 @@ type Props = { autoStart?: 'new' | 'resume'; onNavigate: (route: Route) => void 
 export const Characters = ({ autoStart, onNavigate }: Props) => {
   const [registry, setRegistry] = useState<GeoRegistryBundle | null>(null);
   const [failed, setFailed] = useState(false);
-  const [level, setLevel] = useState<CharacterLevel>('easy');
+  const [level, setLevel] = useState<CharacterLevel>(() => loadSettings().charLevel ?? 'easy');
   const [round, setRound] = useState<Saved | null>(null);
   const [savedForResume, setSavedForResume] = useState<Saved | null>(() => readSaved());
   const [pin, setPin] = useState<Point | null>(null);
@@ -127,6 +128,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
     if (!registry) return;
     const items = buildCharacterRound(registry.units, Date.now() % 2_147_483_647, level).map((q) => ({ ...q, misses: [], found: false }));
     recorded.current = false;
+    saveSettings({ charLevel: level });
     const fresh: Saved = { runId: newRunId(), v: 0, level, items, index: 0 };
     publishRun(fresh);
     setRound(fresh);
@@ -153,7 +155,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
     if (!registry || autoStarted.current || !autoStart) return;
     autoStarted.current = true;
     if (autoStart === 'resume' && savedForResume) resume();
-    else start('easy');
+    else if (!savedForResume) start(level); // the last level played; a round under way is never thrown away unasked
     window.history.replaceState(null, '', '#/characters');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [registry, autoStart]);
@@ -257,10 +259,32 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
           : '';
   const abbr = item ? abbreviationFor(item.unitId) : null;
 
+  // The rules: behind "How it works" on the start screen and the ? in the round bar.
+  const rules = (
+    <>
+      <p>
+        Each question gives a province-level division: in Easy by its name in Chinese (吉林省), in Advanced by a
+        one-character short name alone (简称: 吉). Find it on the map: {formatNumber(ROUND_MAX)} points on the first try, 2,500 on the second.
+      </p>
+      <p>
+        Some places have two 简称 (Sichuan: 川 and 蜀); Advanced can ask either. They’re all in Learn’s Tables. Macau is
+        left out: it’s too small to tap fairly on this map.
+      </p>
+    </>
+  );
+
   return (
     <main className={finished ? 'app-shell in-round round-summary screen-fit' : round ? 'app-shell in-round' : 'app-shell game-intro'}>
       {round ? (
-        <RoundBar scope="china" title={<>Characters <span className="round-scope">· {LEVEL_LABEL[round.level]}</span></>} showScope={false}>
+        <RoundBar scope="china" title={<>Characters <span className="round-scope">· {LEVEL_LABEL[round.level]}</span></>} showScope={false}
+          help={
+            finished ? undefined : (
+              <HelpButton title="How Characters works" help="characters" game="characters">
+                {rules}
+              </HelpButton>
+            )
+          }
+        >
           <span>
             {Math.min(round.index + 1, round.items.length)}/{round.items.length}
           </span>
@@ -285,14 +309,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
               <header className="pinpoint-intro-head">
                 <h2 className="pinpoint-intro-title">Read the characters, find the place</h2>
                 <SheetButton label="How it works" title="How Characters works" help="characters">
-                  <p>
-                    Each question gives a province-level division: in Easy by its name in Chinese (吉林省), in Advanced by a
-                    one-character short name alone (简称: 吉). Find it on the map: {formatNumber(ROUND_MAX)} points on the first try, 2,500 on the second.
-                  </p>
-                  <p>
-                    Some places have two 简称 (Sichuan: 川 and 蜀); Advanced can ask either. They’re all in Learn’s Tables. Macau is
-                    left out: it’s too small to tap fairly on this map.
-                  </p>
+                  {rules}
                 </SheetButton>
               </header>
               <section className="results-card" aria-labelledby="characters-difficulty">
@@ -341,6 +358,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
                   Play
                 </button>
               </div>
+              <SkipStart game="characters" />
             </div>
           </>
         ) : finished ? (

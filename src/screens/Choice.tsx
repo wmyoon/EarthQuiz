@@ -26,6 +26,7 @@ import { RoundBar } from '../ui/RoundBar';
 import { play } from '../ui/sound';
 import { newRunId } from '../store/sharedRun';
 import { SheetButton } from '../ui/Sheet';
+import { HelpButton, SkipStart } from '../ui/StartScreen';
 import { SpotTimer } from '../ui/SpotTimer';
 
 type Props = { scope: GeoScope; region: string; autoStart?: 'new' | 'resume'; onNavigate: (route: Route) => void };
@@ -33,6 +34,8 @@ type Props = { scope: GeoScope; region: string; autoStart?: 'new' | 'resume'; on
 const KEYS = ['1', '2', '3', '4'];
 /** The "pick" when the time runs out: matches no place. */
 const TIMED_OUT = '(time)';
+/** How long "Ready" shows before question 1 when the start screen was skipped. */
+const READY_MS = 1200;
 const seconds = (ms: number): string => `${(Math.min(ms, SPOT_SECONDS * 1000) / 1000).toFixed(1)}\u00a0s`; // the unit never wraps away from its figure
 
 export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
@@ -78,7 +81,15 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
   const regionText = playRegion === ALL_REGIONS ? (scope === 'world' ? 'the whole world' : 'all of China') : regionLabel(playRegion, scope);
   const planned = registry ? choiceRoundSize(scope, registry.units, playRegion) : 0;
 
-  const start = (): void => {
+  // Started from Play with the start screen skipped: a "Ready" beat first, so the clock never starts unseen.
+  const [countIn, setCountIn] = useState(false);
+  useEffect(() => {
+    if (!countIn) return undefined;
+    const id = window.setTimeout(() => setCountIn(false), READY_MS);
+    return () => window.clearTimeout(id);
+  }, [countIn]);
+
+  const start = (beat = false): void => {
     if (!registry) return;
     rounds.current += 1;
     setRoundId(newRunId());
@@ -88,14 +99,15 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
     setTimes([]);
     setDone(false);
     setXp(null);
-    shownAt.current = performance.now();
+    setCountIn(beat);
+    shownAt.current = performance.now() + (beat ? READY_MS : 0);
   };
 
   const autoStarted = useRef(false);
   useEffect(() => {
     if (!registry || autoStarted.current || !autoStart) return;
     autoStarted.current = true;
-    start();
+    start(true);
     window.history.replaceState(null, '', `#/choice/${scope}/${region}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [registry, autoStart]);
@@ -205,10 +217,39 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
 
   const total = round ? round.length * CHOICE_POINTS : 0;
 
+  // The rules: behind "How it works" on the start screen and the ? in the round bar.
+  const rules = (
+    <>
+      <p>
+        A map fills in one {scope === 'world' ? 'country or territory' : 'province-level division'}; pick its name from four.{' '}
+        {planned} questions, {SPOT_SECONDS} seconds each. A right name scores for the time left: {formatNumber(CHOICE_POINTS)} within{' '}
+        {SPOT_FULL_SECONDS} second, then falling evenly to 0 at {SPOT_SECONDS} seconds (so {SPOT_SECONDS / 2} seconds earns{' '}
+        {formatNumber(timedPoints(SPOT_SECONDS * 500))}). A wrong name,
+        or none in time, scores 0. The four come from the same part of the map, and the answer is drawn from among them, so the
+        odd one out is no more likely than the rest. Keys: 1 to 4.
+      </p>
+      {scope === 'china' ? <p>Hong Kong and Macau are left out: they’re too small to see on this map.</p> : null}
+      <p>
+        Picking from four helps you learn, so XP counts only right answers beyond what guessing would get, over all your
+        rounds, and it earns no Passport stamps (those need a name or a pin).
+      </p>
+    </>
+  );
+
   return (
     <main className={round && done ? 'app-shell in-round round-summary screen-fit' : round ? 'app-shell in-round' : 'app-shell game-intro'}>
       {round ? (
-        <RoundBar scope={scope} title="Name It">
+        <RoundBar
+          scope={scope}
+          title="Name It"
+          help={
+            done ? undefined : (
+              <HelpButton title="How Name It works" help="nameit" game="choice">
+                {rules}
+              </HelpButton>
+            )
+          }
+        >
           <span>{done ? 'Done' : `${index + 1}/${round.length}`}</span>
           <span className="round-score points" data-one={score === 1 || undefined} aria-label={`Score ${formatNumber(score)} of ${formatNumber(total)}`}>
             {formatNumber(score)}
@@ -232,26 +273,15 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
               within {SPOT_FULL_SECONDS} second, less the longer you take after that.
             </p>
             <SheetButton label="How it works" title="How Name It works" help="nameit">
-              <p>
-                A map fills in one {scope === 'world' ? 'country or territory' : 'province-level division'}; pick its name from four.{' '}
-                {planned} questions, {SPOT_SECONDS} seconds each. A right name scores for the time left: {formatNumber(CHOICE_POINTS)} within{' '}
-                {SPOT_FULL_SECONDS} second, then falling evenly to 0 at {SPOT_SECONDS} seconds (so {SPOT_SECONDS / 2} seconds earns{' '}
-                {formatNumber(timedPoints(SPOT_SECONDS * 500))}). A wrong name,
-                or none in time, scores 0. The four come from the same part of the map, and the answer is drawn from among them, so the
-                odd one out is no more likely than the rest. Keys: 1 to 4.
-              </p>
-              {scope === 'china' ? <p>Hong Kong and Macau are left out: they’re too small to see on this map.</p> : null}
-              <p>
-                Picking from four helps you learn, so XP counts only right answers beyond what guessing would get, over all your
-                rounds, and it earns no Passport stamps (those need a name or a pin).
-              </p>
+              {rules}
             </SheetButton>
             {scope === 'china' && region !== ALL_REGIONS ? <p className="meta">China’s regions are too small for this game, so it plays all of China.</p> : null}
             <div className="actions-row">
-              <button type="button" className="button primary" onClick={start}>
+              <button type="button" className="button primary" onClick={() => start()}>
                 Play
               </button>
             </div>
+            <SkipStart game="choice" />
           </>
         ) : done ? (
           <>
@@ -309,7 +339,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
               })}
             </ol>
             <div className="actions-row">
-              <button type="button" className="button primary" onClick={start}>
+              <button type="button" className="button primary" onClick={() => start()}>
                 Play again
               </button>
               {(() => {
@@ -341,6 +371,11 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
                 units={registry.units}
                 context={context}
               />
+              {countIn ? (
+                <p className="spot-ready" role="status">
+                  Ready
+                </p>
+              ) : null}
               {picked ? (
                 <div className={scope === 'china' && chinaDockAtTop(target.geometry) ? 'answer-dock top' : 'answer-dock'}>
                   {/* The shared answer dock: Next first, then the feedback card with its score chip (as in Classic). */}
@@ -382,9 +417,9 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
                     key={id}
                     type="button"
                     ref={i === 0 ? firstRef : undefined}
-                    className={`choice-option${state}`}
+                    className={`choice-option${state}${countIn ? ' waiting' : ''}`}
                     onClick={() => pick(id)}
-                    aria-disabled={Boolean(picked)}
+                    aria-disabled={Boolean(picked) || countIn}
                     aria-keyshortcuts={KEYS[i]}
                   >
                     <span className="choice-key" aria-hidden="true">

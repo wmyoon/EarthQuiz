@@ -119,7 +119,10 @@ test('pinpoint', async ({ page }) => {
 
 test('name it', async ({ page }) => {
   test.setTimeout(180_000);
-  await page.goto('/#/choice/world/all/play');
+  await page.goto('/#/choice/world/all');
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+  await shot(page, '4-nameit', '1-intro');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
   for (let i = 0; i < 10; i += 1) {
     await expect(page.locator('.choice-option')).toHaveCount(4);
     if (i === 0) await shot(page, '4-nameit', '2-question');
@@ -136,7 +139,10 @@ test('name it', async ({ page }) => {
 
 test('size off', async ({ page }) => {
   test.setTimeout(180_000);
-  await page.goto('/#/bigger/world/play');
+  await page.goto('/#/bigger/world');
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+  await shot(page, '5-sizeoff', '1-intro');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.locator('.pair-option')).toHaveCount(2);
   await shot(page, '5-sizeoff', '2-question');
   for (let i = 0; i < 60; i += 1) {
@@ -164,7 +170,10 @@ const pickPlace = async (page: Page, name: string): Promise<void> => {
 
 test('silhouette', async ({ page }) => {
   test.setTimeout(180_000);
-  await page.goto('/#/silhouette/world/play');
+  await page.goto('/#/silhouette/world');
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+  await shot(page, '6-silhouette', '1-intro');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.locator('.name-picker-field')).toBeVisible();
   await shot(page, '6-silhouette', '2-question');
   for (const name of ['Brazil', 'Japan']) {
@@ -238,4 +247,11 @@ test('review', async ({ page }) => {
   }
   await expect(page.locator('.quiz-card .eyebrow').first()).toContainText('Review');
   await shot(page, '8-review', '4-summary');
+});
+
+test('help in a round', async ({ page }) => {
+  await page.goto('/#/classic/world/play');
+  await expect(heading(page)).toBeVisible();
+  await page.getByRole('button', { name: 'How it works' }).click();
+  await shot(page, '1-classic', '2b-help');
 });

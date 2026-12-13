@@ -29,6 +29,7 @@ import { RoundBar } from '../ui/RoundBar';
 import { NamePicker, PickerOption } from '../ui/NamePicker';
 import { play } from '../ui/sound';
 import { SheetButton } from '../ui/Sheet';
+import { HelpButton, SkipStart } from '../ui/StartScreen';
 
 /** The middle of the smallest circle that holds all of China. */
 const CHINA_MIDDLE = { lng: 104, lat: 40 };
@@ -124,7 +125,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
     if (!registry || autoStarted.current || !autoStart) return;
     autoStarted.current = true;
     if (autoStart === 'resume' && savedForResume) setRound(((r) => (r.gone ? null : r))(latestRun(savedForResume)));
-    else start();
+    else if (!savedForResume) start(); // a round under way is never thrown away unasked: the start screen offers it
     window.history.replaceState(null, '', `#/silhouette/${scope}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [registry, autoStart]);
@@ -267,10 +268,34 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   );
   const used = useMemo(() => new Set((item?.guesses ?? []).map((id) => (byId.get(id) ? label(byId.get(id)!) : id))), [item, byId]);
 
+  // The rules: behind "How it works" on the start screen and the ? in the round bar.
+  const rules = (
+    <>
+      <p>
+        Five mystery outlines. Each wrong guess tells you how far it is from the mystery place, how close you are (%),
+        and where your guess lies from it: the arrow points from the mystery place towards your guess, as on a world
+        map, going the shorter way round (from the USA, Japan is west, across the Pacific). If your guess shares a land
+        border with the mystery place, its outline is added beside the shape (unnamed); a guess that doesn’t border it
+        adds no outline, so islands never get any.
+        {` ${formatNumber(ROUND_MAX)} for a first-guess solve, ${formatNumber(800)} less for each extra guess; not solved in six scores 0.`}
+      </p>
+    </>
+  );
+
   return (
     <main className={roundDone ? 'app-shell in-round round-summary screen-fit' : round ? 'app-shell in-round' : 'app-shell game-intro'}>
       {round ? (
-        <RoundBar scope={scope} title="Silhouette">
+        <RoundBar
+          scope={scope}
+          title="Silhouette"
+          help={
+            roundDone ? undefined : (
+              <HelpButton title="How Silhouette works" help="silhouette" game="silhouette">
+                {rules}
+              </HelpButton>
+            )
+          }
+        >
           {roundDone ? (
             <span>Done</span>
           ) : (
@@ -296,14 +321,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
             <h2>Name the shape in six guesses</h2>
             <p>{`${formatNumber(ROUND_MAX)} for a first-guess solve, ${formatNumber(800)} less for each extra guess.`}</p>
             <SheetButton label="How it works" title="How Silhouette works" help="silhouette">
-              <p>
-                Five mystery outlines. Each wrong guess tells you how far it is from the mystery place, how close you are (%),
-                and where your guess lies from it: the arrow points from the mystery place towards your guess, as on a world
-                map, going the shorter way round (from the USA, Japan is west, across the Pacific). If your guess shares a land
-                border with the mystery place, its outline is added beside the shape (unnamed); a guess that doesn’t border it
-                adds no outline, so islands never get any.
-                {` ${formatNumber(ROUND_MAX)} for a first-guess solve, ${formatNumber(800)} less for each extra guess; not solved in six scores 0.`}
-              </p>
+              {rules}
             </SheetButton>
             <div className="actions-row">
               {savedForResume ? (
@@ -315,6 +333,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                 {savedForResume ? 'Start a new round' : 'Play'}
               </button>
             </div>
+            <SkipStart game="silhouette" />
           </>
         ) : roundDone ? (
           <>

@@ -1492,3 +1492,89 @@ main:not(.in-round) > .quiz-card > p {
     min-height: 48px;
   }
 }
+
+/* Start screens (WM, 13 Dec 2026). The box under Play that skips this game's start screen from then on; the
+   same box closes the round's help sheet. */
+.skip-start {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap-min);
+  margin: var(--space-1) 0 0;
+  font-size: 0.9rem;
+  color: var(--color-ink-soft);
+  cursor: pointer;
+}
+.skip-start input {
+  flex: none;
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+.sheet .skip-start {
+  margin-top: var(--space-3);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-line);
+}
+/* A game's start screen and summary: the round bar's arrow, where the logo is elsewhere. */
+.site-home-arrow {
+  justify-content: flex-start;
+  min-width: var(--tap-min);
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: var(--weight-strong);
+}
+.site-home-arrow:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+/* Name It started with its start screen skipped: "Ready" over the map for a beat, before the clock runs. */
+.spot-ready {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  font-family: var(--font-display);
+  font-size: var(--text-xl, 1.75rem);
+  font-weight: var(--weight-display);
+  color: var(--color-ink);
+}
+.choice-option.waiting {
+  color: transparent;
+}
+/* The shortest phones (375×548): the box must fit too, so "How it works" moves up beside the title. */
+@media (max-height: 600px) {
+  .skip-start {
+    min-height: 40px;
+    margin-top: 0;
+  }
+  .pinpoint-intro-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    column-gap: var(--space-3);
+  }
+  .pinpoint-intro {
+    gap: 6px;
+  }
+  .pinpoint-intro .results-card {
+    padding-block: var(--space-2);
+  }
+  .mode-intro .pinpoint-intro .actions-row .button {
+    min-height: var(--tap-min);
+  }
+  .mode-intro .quiz-card:has(> .how-top) {
+    position: relative;
+  }
+  .mode-intro .quiz-card > .how-top {
+    position: absolute;
+    top: var(--space-3);
+    right: var(--space-3);
+  }
+}

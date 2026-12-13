@@ -5,6 +5,7 @@ import { ROUND_MAX, scopeDiagonalKm } from '../engine/scoring';
 import type { SavedRound } from '../store/round';
 import type { GeoScope, GeoUnitRecord } from '../types';
 import { SheetButton } from '../ui/Sheet';
+import { SkipStart } from '../ui/StartScreen';
 import type { Route } from './router';
 import { formatScore } from './roundHelpers';
 
@@ -23,6 +24,16 @@ type Props = {
   onNavigate: (route: Route) => void;
 };
 
+/** How Pinpoint is scored: behind "How it works" on its start screen and the ? in its round bar. */
+export const PinpointHelp = ({ scope, units }: { scope: GeoScope; units: GeoUnitRecord[] }) => (
+  <p>
+    {scope === 'world' ? 'Turn the globe' : 'Use the map'} and drop a pin on the named place. Up to{' '}
+    {formatScore(ROUND_MAX)} points each: full marks anywhere inside the border, then less the further away the pin
+    lands (it halves about every {formatScore((scopeDiagonalKm(units) * Math.LN2) / 10)} km). Untimed. A
+    hint costs {formatScore(HINT_PENALTY_POINTS)}.
+  </p>
+);
+
 /**
  * Pinpoint's intro, laid out like Results (WM, 9 Dec 2026): a display title, then a card each for difficulty,
  * region and this setup's figures, each under a small red label, then Play (or Resume). Changing the setup
@@ -36,12 +47,7 @@ export const PinpointIntro = ({ scope, units, tier, region, best, saved, onResum
       <header className="pinpoint-intro-head">
         <h2 className="pinpoint-intro-title">Drop a pin on each place</h2>
         <SheetButton label="How it works" title="How Pinpoint is scored" help="pinpoint">
-          <p>
-            {scope === 'world' ? 'Turn the globe' : 'Use the map'} and drop a pin on the named place. Up to{' '}
-            {formatScore(ROUND_MAX)} points each: full marks anywhere inside the border, then less the further away the pin
-            lands (it halves about every {formatScore((scopeDiagonalKm(units) * Math.LN2) / 10)} km). Untimed. A
-            hint costs {formatScore(HINT_PENALTY_POINTS)}.
-          </p>
+          <PinpointHelp scope={scope} units={units} />
         </SheetButton>
       </header>
 
@@ -109,6 +115,7 @@ export const PinpointIntro = ({ scope, units, tier, region, best, saved, onResum
           {saved ? 'Start a new round' : 'Play'}
         </button>
       </div>
+      <SkipStart game="pinpoint" />
     </div>
   );
 };

@@ -15,7 +15,8 @@ import { duePlaceCount, REVIEW_SIZE } from '../engine/srs';
 import { isPointInsideGeometry } from '../lib/geo';
 import { lightUnitsFromFacts } from '../lib/registry';
 import { formatNumber, shortEnglishName } from '../lib/strings';
-import { loadCards, loadDaily, loadDailyProgress, loadDayStreak, loadFreezes, loadLevel, loadXp, pendingYesterdayDaily } from '../store/progress';
+import { loadCards, loadDaily, loadDailyProgress, loadDayStreak, loadFreezes, loadLevel, loadSettings, loadXp, pendingYesterdayDaily, StartGame } from '../store/progress';
+import { skipsStart } from '../ui/StartScreen';
 import { readSavedRound } from '../store/round';
 import { GeoScope, Point } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
@@ -245,7 +246,10 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
   const classicDetail = resumable
     ? `In progress: question ${Math.min(resumable.index + 1, resumable.questions.length)} of ${resumable.questions.length}`
     : `${count} questions, one of each kind`;
-  const playClassic = (): void => onNavigate(resumable ? { name: 'classic', scope } : { name: 'classic', scope, start: 'new' });
+  // Every game opens at its start screen, unless its "Skip this screen next time" is ticked (WM, 13 Dec 2026).
+  // A screen with a round under way shows itself anyway, to offer it.
+  const quick = (game: StartGame): { start?: 'new' } => (skipsStart(game) ? { start: 'new' } : {});
+  const playClassic = (): void => onNavigate(resumable ? { name: 'classic', scope } : { name: 'classic', scope, ...quick('classic') });
 
   // The other games: one row of picture tiles, no carousel (WM, 7 Dec 2026). The detail is read out, not shown.
   // Order (WM, 9 Dec 2026): Pinpoint, Name It, Bigger or Smaller, Silhouette, then Characters and Review.
@@ -256,19 +260,19 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
       title: 'Pinpoint',
       detail: chosen ? `Find places in ${chosen.label}` : `Find ${place === 'country' ? 'countries' : 'provinces'} on the map`,
       image: tilePinpoint,
-      go: () => onNavigate({ name: 'pinpoint', scope, tier: 'easy', region: pinpointRegion }),
+      go: () => onNavigate({ name: 'pinpoint', scope, tier: loadSettings().pinTier?.[scope] ?? 'easy', region: pinpointRegion, ...quick('pinpoint') }),
     },
     {
       id: 'choice',
       title: 'Name It',
       detail: chosen && scope === 'world' ? `Pick from four in ${chosen.label}` : 'Which place is it? Pick from four',
       image: tileNameIt,
-      go: () => onNavigate({ name: 'choice', scope, region: pinpointRegion, start: 'new' }),
+      go: () => onNavigate({ name: 'choice', scope, region: pinpointRegion, ...quick('choice') }),
     },
-    { id: 'bigger', title: 'Size Off', detail: 'Keep the chain going', image: tileBigger, go: () => onNavigate({ name: 'bigger', scope, start: 'new' }) },
-    { id: 'silhouette', title: 'Silhouette', detail: 'Name the shape in six guesses', image: tileSilhouette, go: () => onNavigate({ name: 'silhouette', scope, start: 'new' }) },
+    { id: 'bigger', title: 'Size Off', detail: 'Keep the chain going', image: tileBigger, go: () => onNavigate({ name: 'bigger', scope, ...quick('bigger') }) },
+    { id: 'silhouette', title: 'Silhouette', detail: 'Name the shape in six guesses', image: tileSilhouette, go: () => onNavigate({ name: 'silhouette', scope, ...quick('silhouette') }) },
     ...(scope === 'china'
-      ? [{ id: 'characters', title: 'Characters', detail: 'Read Chinese, find the place', image: tileCharacters, go: () => onNavigate({ name: 'characters', scope: 'china' }) }]
+      ? [{ id: 'characters', title: 'Characters', detail: 'Read Chinese, find the place', image: tileCharacters, go: () => onNavigate({ name: 'characters', scope: 'china', ...quick('characters') }) }]
       : []),
     ...(due
       ? [
@@ -278,7 +282,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
             detail: `${Math.min(due, REVIEW_SIZE)} ${due === 1 ? 'place' : 'places'} due`,
             image: tileReview,
             badge: String(Math.min(due, REVIEW_SIZE)),
-            go: () => onNavigate({ name: 'review', scope, start: 'new' }),
+            go: () => onNavigate({ name: 'review', scope, ...quick('review') }),
           },
         ]
       : []),
