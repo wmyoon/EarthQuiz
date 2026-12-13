@@ -1346,7 +1346,7 @@ test.describe('phase 3b: site bar', () => {
     await expect(page.locator('.round-bar .home-link').first()).toBeVisible();
   });
 
-  test('every route lights the right tab; an old #/tables link lands in Learn › Tables', async ({ page }) => {
+  test('every route lights the right tab; an old #/tables link lands in Learn › Tables', async ({ page }, info) => {
     const main = page.getByRole('navigation', { name: 'Main' });
     const cases: Array<[string, string]> = [
       ['#/', 'Play'], ['#/china', 'Play'], ['#/classic/world', 'Play'], ['#/daily/world', 'Play'], ['#/pinpoint/world', 'Play'],
@@ -1354,7 +1354,10 @@ test.describe('phase 3b: site bar', () => {
       ['#/learn/world', 'Learn'], ['#/learn/world/FRA', 'Learn'], ['#/learn/china/tables', 'Learn'],
       ['#/results/world', 'Results'], ['#/results/china/level', 'Results'], ['#/passport/world', 'Passport'],
     ];
+    // A game opens as its round (WM, 13 Dec 2026), and a round on a phone has its own bar and no tabs.
+    const games = /^#\/(classic|pinpoint|review|silhouette|bigger|characters|choice)/;
     for (const [hash, tab] of cases) {
+      if (isPhone(info) && games.test(hash)) continue;
       await page.goto(`/${hash}`);
       await expect(main.locator('a[aria-current="page"]'), hash).toHaveText(tab);
       await expect(main.locator('a[aria-current="page"]'), hash).toHaveCount(1);
