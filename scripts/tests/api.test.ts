@@ -508,6 +508,24 @@ export const apiTests = [
     },
   },
   {
+    name: 'Beta API: yesterday posted after today, in the hour after midnight, still makes a streak (audit C-02)',
+    run: async () => {
+      const h = harness();
+      const a = await h.join();
+      h.now = Date.parse('2026-12-08T10:00:00Z');
+      await play(h, a.key, 'world', answersScoring('world', 1, '2026-12-08'), 60, '2026-12-08');
+      // Just after midnight: today's first, then yesterday's (still open until 01:00).
+      h.now = Date.parse('2026-12-10T00:05:00Z');
+      await play(h, a.key, 'world', answersScoring('world', 1, '2026-12-10'), 60, '2026-12-10');
+      h.now = Date.parse('2026-12-10T00:20:00Z');
+      await play(h, a.key, 'world', answersScoring('world', 1, '2026-12-09'), 60, '2026-12-09');
+      const rows = h.db.sqlite.prepare('SELECT day, streak FROM daily_scores WHERE player_id = ? ORDER BY day').all(a.id) as Array<{ day: string; streak: number }>;
+      equal(rows.map((r) => [r.day, r.streak]), [['2026-12-08', 1], ['2026-12-09', 2], ['2026-12-10', 3]], 'three days in a row');
+      const streak = await h.call('GET', 'board/week/streak', { key: a.key });
+      equal((streak.body.me as { score: number }).score, 3, 'the week board says 3');
+    },
+  },
+  {
     name: 'Beta API: weekly boards: points from timed Dailies (both scopes), streaks counted on the server',
     run: async () => {
       const h = harness();

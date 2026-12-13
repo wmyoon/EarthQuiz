@@ -28,7 +28,8 @@ if (!production || !staging) {
 } else {
   for (const [name, id] of [['D1_PRODUCTION_ID', production], ['D1_STAGING_ID', staging]]) {
     if (!UUID.test(id)) {
-      console.error(`${name} is not a D1 database id (a UUID): "${id}".`);
+      // The name only: workflow logs are public, and the value could be something pasted by mistake (audit S-04).
+      console.error(`${name} is not a D1 database id (a UUID).`);
       process.exit(1);
     }
   }

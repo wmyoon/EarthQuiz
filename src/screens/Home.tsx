@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Route, routeHash } from '../app/router';
 import { FactsFile, loadFacts } from '../data/facts';
-import { GlobeShapes, loadGlobe } from '../data/globe';
+import { loadGlobe } from '../data/globe';
 import { buildDailyQuestions, dailyNumber, formatCountdown, msUntilNextDaily, utcDay } from '../engine/daily';
 import { ALL_REGIONS, regionLabel, regionsOf, OPEN_OCEAN } from '../engine/pinpoint';
 import { BAND_GLYPH, BAND_LABEL, scoreBand } from '../engine/scoring';
@@ -65,8 +65,6 @@ const readRegion = (scope: GeoScope): string => {
     return ALL_REGIONS;
   }
 };
-
-let chinaShapes: Promise<GlobeShapes> | null = null;
 
 /**
  * Time left to play today's Daily, to the second (WM, 9 Dec 2026: in place of the tile's description). Ticks
@@ -208,7 +206,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
         }
       }
     } else {
-      const shapes = await (chinaShapes ??= loadGlobe('china'));
+      const shapes = await loadGlobe('china');
       for (const [unitId, geometry] of shapes.units) {
         if (isPointInsideGeometry(point, geometry)) {
           id = unitId;

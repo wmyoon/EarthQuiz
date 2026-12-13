@@ -1597,12 +1597,34 @@ test.describe('beta', () => {
     await expect(page.locator('.beta-behind')).toHaveAttribute('inert', '');
   });
 
+  test('a map that failed to download once is fetched again, not kept failed (audit C-08, 13 Dec 2026) @fallback', async ({ page }) => {
+    // The drawn (no-WebGL) globe on Home shows whether its shapes arrived.
+    test.skip(test.info().project.name !== 'no-webgl', 'the SVG globe is the no-WebGL one');
+    await seedJoined(page);
+    await mockApi(page);
+    let asked = 0;
+    await page.route('**/data/world-globe.json', async (route) => {
+      asked += 1;
+      if (asked === 1) await route.fulfill({ status: 503, body: '' });
+      else await route.continue();
+    });
+    await page.goto('/');
+    await expect.poll(() => asked).toBeGreaterThanOrEqual(1);
+    const land = page.locator('.hero-globe-svg .hero-land:not(.hero-lit)');
+    // Away and back: Home's globe asks again, and is drawn.
+    await page.locator('.tab-bar').getByRole('link', { name: 'Learn' }).click();
+    await page.locator('.tab-bar').getByRole('link', { name: 'Play' }).click();
+    await expect(land).toHaveAttribute('d', /^M/);
+  });
+
   test('export and import: at the bottom of Results, and no longer in Classic', async ({ page }) => {
     await seedJoined(page);
     await mockApi(page);
     await page.goto('/#/results/world');
     const card = page.locator('main.results > section').last();
     await expect(card.getByRole('heading', { name: 'Back up your progress' })).toBeVisible();
+    // The file holds the beta key, and says so (audit S-02, 13 Dec 2026).
+    await expect(card.locator('.file-key')).toHaveText('The file also holds your beta key, which lets anyone with it play as you. Keep it to yourself.');
     // Export: the file holds this device's progress.
     const [download] = await Promise.all([page.waitForEvent('download'), card.getByRole('button', { name: 'Export progress' }).click()]);
     expect(download.suggestedFilename()).toMatch(/^earthquiz-progress-\d{4}-\d\d-\d\d\.json$/);

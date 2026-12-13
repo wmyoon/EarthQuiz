@@ -6,8 +6,8 @@ import { GlobeShapes, loadGlobe } from '../data/globe';
 import { orthographic } from '../lib/projection';
 import { GeoScope, Point, RegionGeometry } from '../types';
 
-const cache: Partial<Record<GeoScope, Promise<GlobeShapes>>> = {};
-const shapesFor = (scope: GeoScope): Promise<GlobeShapes> => (cache[scope] ??= loadGlobe(scope));
+// loadGlobe keeps one download per scope and forgets a failed one (audit C-08, 13 Dec 2026).
+const shapesFor = (scope: GeoScope): Promise<GlobeShapes> => loadGlobe(scope);
 
 const path = (geometry: RegionGeometry, project: ReturnType<typeof orthographic>, size: number, r: number): string => {
   const polygons = geometry.type === 'Polygon' ? [geometry.coordinates as number[][][]] : (geometry.coordinates as number[][][][]);
