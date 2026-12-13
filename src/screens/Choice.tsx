@@ -10,7 +10,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Route, routeHash } from '../app/router';
 import { placeToStudy } from '../engine/study';
 import { SpotMap } from '../components/SpotMap';
-import { buildChoiceRound, CHOICE_POINTS, ChoiceQuestion, choiceRoundSize, SPOT_FULL_SECONDS, SPOT_SECONDS, timedPoints } from '../engine/choice';
+import { buildChoiceRound, CHOICE_POINTS, ChoiceQuestion, choiceRoundSize, SPOT_SECONDS, timedPoints } from '../engine/choice';
 import type { LevelInfo } from '../engine/levels';
 import { ALL_REGIONS, regionLabel } from '../engine/pinpoint';
 import { loadRegistry } from '../lib/registry';
@@ -26,7 +26,9 @@ import { RoundBar } from '../ui/RoundBar';
 import { play } from '../ui/sound';
 import { newRunId } from '../store/sharedRun';
 import { SheetButton } from '../ui/Sheet';
-import { HelpButton, SkipStart } from '../ui/StartScreen';
+import { readSavedChoice, SavedChoice, writeSavedChoice } from '../store/savedRuns';
+import { howNameIt } from '../app/howToPlay';
+import { GameIntro, HelpButton, skipsStart } from '../ui/StartScreen';
 import { SpotTimer } from '../ui/SpotTimer';
 
 type Props = { scope: GeoScope; region: string; autoStart?: 'new' | 'resume'; onNavigate: (route: Route) => void };
@@ -55,10 +57,12 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
   const firstRef = useRef<HTMLButtonElement | null>(null);
   const nextRef = useRef<HTMLButtonElement | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
+  // Drawn behind the window that says how to play: the map stays covered and the clock doesn't run until Play.
+  const [waiting, setWaiting] = useState(false);
   useInRound(Boolean(round) && !done);
   // For the beta's records of play: a new id each round (a round here isn't kept over a reload).
   const [roundId, setRoundId] = useState('');
-  useRoundRecord(round && !done ? { roundId, mode: 'nameit', scope, questions: round.length, answered: picks.length } : null);
+  useRoundRecord(round && !done && !waiting ? { roundId, mode: 'nameit', scope, questions: round.length, answered: picks.length } : null);
 
   useEffect(() => {
     let alive = true;
@@ -78,10 +82,35 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
   // (Gate 3, R2-5).
   const playRegion =
     scope === 'china' || (registry && region !== ALL_REGIONS && choiceRoundSize(scope, registry.units, region) < 3) ? ALL_REGIONS : region;
-  const regionText = playRegion === ALL_REGIONS ? (scope === 'world' ? 'the whole world' : 'all of China') : regionLabel(playRegion, scope);
-  const planned = registry ? choiceRoundSize(scope, registry.units, playRegion) : 0;
 
-  // Started from Play with the start screen skipped: a "Ready" beat first, so the clock never starts unseen.
+  // A round left under way (WM, 13 Dec 2026): kept for this tab, carried on from Play, where its tile says so.
+  // A question left unanswered counts as time's up, so leaving can't be used to look a place up.
+  const saved = useMemo(() => (registry && !round ? readSavedChoice(scope, playRegion) : null), [registry, round, scope, playRegion]);
+  useEffect(() => {
+    if (!round || waiting) return; // not kept until Play is pressed
+    writeSavedChoice(done ? null : { scope, region: playRegion, roundId, round, index, picks, times });
+  }, [round, waiting, done, index, picks, times, scope, playRegion, roundId]);
+  const resume = (from: SavedChoice): void => {
+    const nextPicks = [...from.picks];
+    const nextTimes = [...from.times];
+    if (!nextPicks[from.index]) {
+      nextPicks[from.index] = TIMED_OUT;
+      nextTimes[from.index] = SPOT_SECONDS * 1000;
+      settleSpotPick(scope, false);
+    }
+    rounds.current += 1;
+    setRoundId(from.roundId);
+    setRound(from.round);
+    setIndex(from.index);
+    setPicks(nextPicks);
+    setTimes(nextTimes);
+    setDone(false);
+    setXp(null);
+    setCountIn(false);
+    shownAt.current = performance.now();
+  };
+
+  // "Ready" for a beat, so the clock never starts unseen.
   const [countIn, setCountIn] = useState(false);
   useEffect(() => {
     if (!countIn) return undefined;
@@ -89,7 +118,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
     return () => window.clearTimeout(id);
   }, [countIn]);
 
-  const start = (beat = false): void => {
+  const start = (how: 'now' | 'beat' | 'held' = 'now'): void => {
     if (!registry) return;
     rounds.current += 1;
     setRoundId(newRunId());
@@ -99,18 +128,27 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
     setTimes([]);
     setDone(false);
     setXp(null);
-    setCountIn(beat);
-    shownAt.current = performance.now() + (beat ? READY_MS : 0);
+    setCountIn(how === 'beat');
+    setWaiting(how === 'held');
+    shownAt.current = how === 'held' ? Number.MAX_SAFE_INTEGER : performance.now() + (how === 'beat' ? READY_MS : 0);
   };
 
+  // Opened from Play: a round left under way carries on; otherwise a new one is drawn at once, held behind the
+  // window that says how to play. With that window skipped, "Ready" shows for a beat first; a link that asks to
+  // start straight away does.
   const autoStarted = useRef(false);
   useEffect(() => {
-    if (!registry || autoStarted.current || !autoStart) return;
+    if (!registry || autoStarted.current) return;
     autoStarted.current = true;
-    start(true);
+    if (saved) resume(saved);
+    else start(autoStart ? 'now' : skipsStart('choice') ? 'beat' : 'held');
     window.history.replaceState(null, '', `#/choice/${scope}/${region}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [registry, autoStart]);
+  const playFromIntro = (): void => {
+    shownAt.current = performance.now();
+    setWaiting(false);
+  };
 
   const question = round?.[index] ?? null;
   const target = question ? byId.get(question.unitId) ?? null : null;
@@ -122,7 +160,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
     if (done) headingRef.current?.focus();
     else if (picked) nextRef.current?.focus();
     else firstRef.current?.focus({ preventScroll: true });
-  }, [round, index, picked, done]);
+  }, [round, index, picked, done, waiting]);
 
   // Once per question, for an answer and for moving on: two presses in one moment (before React re-renders) would
   // otherwise answer twice or record the round twice (audit C-03, 13 Dec 2026). A new round is a new array.
@@ -217,38 +255,13 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
 
   const total = round ? round.length * CHOICE_POINTS : 0;
 
-  // The rules: behind "How it works" on the start screen and the ? in the round bar.
-  const rules = (
-    <>
-      <p>
-        A map fills in one {scope === 'world' ? 'country or territory' : 'province-level division'}; pick its name from four.{' '}
-        {planned} questions, {SPOT_SECONDS} seconds each. A right name scores for the time left: {formatNumber(CHOICE_POINTS)} within{' '}
-        {SPOT_FULL_SECONDS} second, then falling evenly to 0 at {SPOT_SECONDS} seconds (so {SPOT_SECONDS / 2} seconds earns{' '}
-        {formatNumber(timedPoints(SPOT_SECONDS * 500))}). A wrong name,
-        or none in time, scores 0. The four come from the same part of the map, and the answer is drawn from among them, so the
-        odd one out is no more likely than the rest. Keys: 1 to 4.
-      </p>
-      {scope === 'china' ? <p>Hong Kong and Macau are left out: they’re too small to see on this map.</p> : null}
-      <p>
-        Picking from four helps you learn, so XP counts only right answers beyond what guessing would get, over all your
-        rounds, and it earns no Passport stamps (those need a name or a pin).
-      </p>
-    </>
-  );
-
   return (
     <main className={round && done ? 'app-shell in-round round-summary screen-fit' : round ? 'app-shell in-round' : 'app-shell game-intro'}>
       {round ? (
         <RoundBar
           scope={scope}
           title="Name It"
-          help={
-            done ? undefined : (
-              <HelpButton title="How Name It works" help="nameit" game="choice">
-                {rules}
-              </HelpButton>
-            )
-          }
+          help={done ? undefined : <HelpButton how={howNameIt(scope)} help="nameit" skip="choice" />}
         >
           <span>{done ? 'Done' : `${index + 1}/${round.length}`}</span>
           <span className="round-score points" data-one={score === 1 || undefined} aria-label={`Score ${formatNumber(score)} of ${formatNumber(total)}`}>
@@ -259,30 +272,17 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
         <h1 className="page-title">Name It · {scope === 'world' ? 'World' : 'China'}</h1>
       )}
 
+      {waiting ? (
+        <GameIntro how={howNameIt(scope)} skip="choice" onPlay={playFromIntro} onLeave={() => onNavigate({ name: 'home', scope })} />
+      ) : null}
+
       <section className="card quiz-card spot">
         {failed ? (
           <p role="alert">Couldn’t load the maps. Check the connection and reload.</p>
         ) : !registry ? (
           <p aria-live="polite">Loading…</p>
         ) : !round ? (
-          <>
-            <p className="eyebrow">{regionText}</p>
-            <h2>Which place is filled in?</h2>
-            <p>
-              Pick its name from four. {planned} questions, {SPOT_SECONDS} seconds each: {formatNumber(CHOICE_POINTS)} for a right name
-              within {SPOT_FULL_SECONDS} second, less the longer you take after that.
-            </p>
-            <SheetButton label="How it works" title="How Name It works" help="nameit">
-              {rules}
-            </SheetButton>
-            {scope === 'china' && region !== ALL_REGIONS ? <p className="meta">China’s regions are too small for this game, so it plays all of China.</p> : null}
-            <div className="actions-row">
-              <button type="button" className="button primary" onClick={() => start()}>
-                Play
-              </button>
-            </div>
-            <SkipStart game="choice" />
-          </>
+          <p aria-live="polite">Loading…</p>
         ) : done ? (
           <>
             <p className="eyebrow">
@@ -371,9 +371,9 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
                 units={registry.units}
                 context={context}
               />
-              {countIn ? (
+              {countIn || waiting ? (
                 <p className="spot-ready" role="status">
-                  Ready
+                  {countIn ? 'Ready' : ''}
                 </p>
               ) : null}
               {picked ? (
@@ -417,9 +417,9 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
                     key={id}
                     type="button"
                     ref={i === 0 ? firstRef : undefined}
-                    className={`choice-option${state}${countIn ? ' waiting' : ''}`}
+                    className={`choice-option${state}${countIn || waiting ? ' waiting' : ''}`}
                     onClick={() => pick(id)}
-                    aria-disabled={Boolean(picked) || countIn}
+                    aria-disabled={Boolean(picked) || countIn || waiting}
                     aria-keyshortcuts={KEYS[i]}
                   >
                     <span className="choice-key" aria-hidden="true">

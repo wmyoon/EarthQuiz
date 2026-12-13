@@ -15,8 +15,8 @@ import { duePlaceCount, REVIEW_SIZE } from '../engine/srs';
 import { isPointInsideGeometry } from '../lib/geo';
 import { lightUnitsFromFacts } from '../lib/registry';
 import { formatNumber, shortEnglishName } from '../lib/strings';
-import { loadCards, loadDaily, loadDailyProgress, loadDayStreak, loadFreezes, loadLevel, loadSettings, loadXp, pendingYesterdayDaily, StartGame } from '../store/progress';
-import { skipsStart } from '../ui/StartScreen';
+import { loadCards, loadDaily, loadDailyProgress, loadDayStreak, loadFreezes, loadLevel, loadSettings, loadXp, pendingYesterdayDaily } from '../store/progress';
+import { hasSavedRun } from '../store/savedRuns';
 import { readSavedRound } from '../store/round';
 import { GeoScope, Point } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
@@ -248,31 +248,40 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
     : `${count} questions, one of each kind`;
   // Every game opens at its start screen, unless its "Skip this screen next time" is ticked (WM, 13 Dec 2026).
   // A screen with a round under way shows itself anyway, to offer it.
-  const quick = (game: StartGame): { start?: 'new' } => (skipsStart(game) ? { start: 'new' } : {});
-  const playClassic = (): void => onNavigate(resumable ? { name: 'classic', scope } : { name: 'classic', scope, ...quick('classic') });
+  const playClassic = (): void => onNavigate(resumable ? { name: 'classic', scope } : { name: 'classic', scope });
 
   // The other games: one row of picture tiles, no carousel (WM, 7 Dec 2026). The detail is read out, not shown.
   // Order (WM, 9 Dec 2026): Pinpoint, Name It, Bigger or Smaller, Silhouette, then Characters and Review.
   type Tile = { id: string; title: string; detail: string; image: string; badge?: string; go: () => void };
-  const tiles: Tile[] = [
+  // A round left under way shows on its tile (WM, 13 Dec 2026); the tap opens the start screen, which offers it.
+  const underWay = useMemo(
+    () =>
+      new Set<string>([
+        ...(inScope && inScope.mode === 'pinpoint' ? ['pinpoint'] : []),
+        ...(inScope && inScope.mode === 'review' ? ['review'] : []),
+        ...(['choice', 'bigger', 'silhouette', 'characters'] as const).filter((game) => hasSavedRun(game, scope)),
+      ]),
+    [inScope, scope, tick], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const games: Tile[] = [
     {
       id: 'pinpoint',
       title: 'Pinpoint',
       detail: chosen ? `Find places in ${chosen.label}` : `Find ${place === 'country' ? 'countries' : 'provinces'} on the map`,
       image: tilePinpoint,
-      go: () => onNavigate({ name: 'pinpoint', scope, tier: loadSettings().pinTier?.[scope] ?? 'easy', region: pinpointRegion, ...quick('pinpoint') }),
+      go: () => onNavigate({ name: 'pinpoint', scope, tier: loadSettings().pinTier?.[scope] ?? 'easy', region: pinpointRegion }),
     },
     {
       id: 'choice',
       title: 'Name It',
       detail: chosen && scope === 'world' ? `Pick from four in ${chosen.label}` : 'Which place is it? Pick from four',
       image: tileNameIt,
-      go: () => onNavigate({ name: 'choice', scope, region: pinpointRegion, ...quick('choice') }),
+      go: () => onNavigate({ name: 'choice', scope, region: pinpointRegion }),
     },
-    { id: 'bigger', title: 'Size Off', detail: 'Keep the chain going', image: tileBigger, go: () => onNavigate({ name: 'bigger', scope, ...quick('bigger') }) },
-    { id: 'silhouette', title: 'Silhouette', detail: 'Name the shape in six guesses', image: tileSilhouette, go: () => onNavigate({ name: 'silhouette', scope, ...quick('silhouette') }) },
+    { id: 'bigger', title: 'Size Off', detail: 'Keep the chain going', image: tileBigger, go: () => onNavigate({ name: 'bigger', scope }) },
+    { id: 'silhouette', title: 'Silhouette', detail: 'Name the shape in six guesses', image: tileSilhouette, go: () => onNavigate({ name: 'silhouette', scope }) },
     ...(scope === 'china'
-      ? [{ id: 'characters', title: 'Characters', detail: 'Read Chinese, find the place', image: tileCharacters, go: () => onNavigate({ name: 'characters', scope: 'china', ...quick('characters') }) }]
+      ? [{ id: 'characters', title: 'Characters', detail: 'Read Chinese, find the place', image: tileCharacters, go: () => onNavigate({ name: 'characters', scope: 'china' }) }]
       : []),
     ...(due
       ? [
@@ -282,11 +291,12 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
             detail: `${Math.min(due, REVIEW_SIZE)} ${due === 1 ? 'place' : 'places'} due`,
             image: tileReview,
             badge: String(Math.min(due, REVIEW_SIZE)),
-            go: () => onNavigate({ name: 'review', scope, ...quick('review') }),
+            go: () => onNavigate({ name: 'review', scope }),
           },
         ]
       : []),
   ];
+  const tiles = games.map((tile) => (underWay.has(tile.id) ? { ...tile, detail: `In progress. ${tile.detail}`, paused: true } : { ...tile, paused: false }));
 
   return (
     <main className="app-shell home play screen-fit">
@@ -425,7 +435,11 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
           <button key={tile.id} type="button" className={`mode-tile mode-${tile.id}`} onClick={tile.go}>
             <span className="mode-tile-art">
               <img src={tile.image} alt="" width={64} height={64} />
-              {tile.badge ? (
+              {tile.paused ? (
+                <span className="mode-tile-badge mode-tile-paused" aria-hidden="true">
+                  Resume
+                </span>
+              ) : tile.badge ? (
                 <span className="mode-tile-badge" aria-hidden="true">
                   {tile.badge}
                 </span>

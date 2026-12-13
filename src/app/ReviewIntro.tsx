@@ -1,12 +1,8 @@
 import { duePlaceCount, nextDue, REVIEW_SIZE } from '../engine/srs';
-import { ROUND_MAX } from '../engine/scoring';
 import { loadCards } from '../store/progress';
 import type { SavedRound } from '../store/round';
 import type { GeoScope } from '../types';
-import { SheetButton } from '../ui/Sheet';
-import { SkipStart } from '../ui/StartScreen';
 import type { Route } from './router';
-import { formatScore } from './roundHelpers';
 
 type Props = {
   scope: GeoScope;
@@ -17,16 +13,10 @@ type Props = {
   onNavigate: (route: Route) => void;
 };
 
-/** How Review works: behind "How it works" on its start screen and the ? in its round bar. */
-export const ReviewHelp = () => (
-  <p>
-    Places you found hard come back just before you’re likely to forget them; ones you know well come back less
-    often (spaced repetition, FSRS). Same scoring as Classic: up to {formatScore(ROUND_MAX)} each. A finished
-    Review session also keeps your day streak going.
-  </p>
-);
-
-/** Review's intro: how many places are due (read from the store on each render), and Start or Resume. */
+/**
+ * Review with nothing due: when the next place comes back, and a Classic round meanwhile. (With places due, a
+ * session starts at once behind the window that says how to play; these buttons are the way in if that fails.)
+ */
 export const ReviewIntro = ({ scope, saved, onResume, onStart, onNavigate }: Props) => {
   const cards = loadCards();
   const due = duePlaceCount(cards, scope);
@@ -35,9 +25,6 @@ export const ReviewIntro = ({ scope, saved, onResume, onStart, onNavigate }: Pro
     <>
       <h2>{due ? `${Math.min(due, REVIEW_SIZE)} ${Math.min(due, REVIEW_SIZE) === 1 ? 'place' : 'places'} to review` : 'Nothing to review right now'}</h2>
       <p>Places you found hard come back just before you’d forget them.</p>
-      <SheetButton label="How it works" title="How Review works" help="review">
-        <ReviewHelp />
-      </SheetButton>
       {due === 0 ? (
         <p className="meta">
           {upcoming
@@ -60,7 +47,6 @@ export const ReviewIntro = ({ scope, saved, onResume, onStart, onNavigate }: Pro
           </button>
         )}
       </div>
-      {due || saved ? <SkipStart game="review" /> : null}
     </>
   );
 };

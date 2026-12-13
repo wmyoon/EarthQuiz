@@ -28,8 +28,8 @@ import { useInRound } from '../ui/AppShell';
 import { RoundBar } from '../ui/RoundBar';
 import { NamePicker, PickerOption } from '../ui/NamePicker';
 import { play } from '../ui/sound';
-import { SheetButton } from '../ui/Sheet';
-import { HelpButton, SkipStart } from '../ui/StartScreen';
+import { howSilhouette } from '../app/howToPlay';
+import { GameIntro, HelpButton, skipsStart } from '../ui/StartScreen';
 
 /** The middle of the smallest circle that holds all of China. */
 const CHINA_MIDDLE = { lng: 104, lat: 40 };
@@ -68,6 +68,16 @@ type Props = { scope: GeoScope; autoStart?: 'new' | 'resume'; onNavigate: (route
 export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   const [registry, setRegistry] = useState<GeoRegistryBundle | null>(null);
   const [failed, setFailed] = useState(false);
+  // The window that says how to play, over a round drawn behind it: until Play, nothing has begun.
+  const [intro, setIntro] = useState(false);
+  /** The first start has been tried: no round after that is one ended elsewhere, and Play starts another. */
+  const [opened, setOpened] = useState(false);
+  const introUp = useRef(false);
+  introUp.current = intro;
+  // Left by some other way with the window still up (the browser's Back): nothing is kept.
+  useEffect(() => () => {
+    if (introUp.current) writeSaved(null);
+  }, []);
   const [round, setRound] = useState<Saved | null>(null);
   const [savedForResume, setSavedForResume] = useState<Saved | null>(() => readSaved(scope));
   const [text, setText] = useState('');
@@ -119,16 +129,29 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
     writeSaved(next);
   };
 
-  // Home's Play (or a refresh with a round in progress) starts without another tap.
+  // Opened from Play: a round left under way carries on; otherwise a new one is drawn at once, behind the window
+  // that says how to play (unless that's skipped, or a link asked to start straight away).
   const autoStarted = useRef(false);
   useEffect(() => {
-    if (!registry || autoStarted.current || !autoStart) return;
+    if (!registry || autoStarted.current) return;
     autoStarted.current = true;
-    if (autoStart === 'resume' && savedForResume) setRound(((r) => (r.gone ? null : r))(latestRun(savedForResume)));
-    else if (!savedForResume) start(); // a round under way is never thrown away unasked: the start screen offers it
+    setOpened(true);
+    const saved = savedForResume ? latestRun(savedForResume) : null;
+    if (saved && !saved.gone) {
+      setRound(saved);
+      setSavedForResume(null);
+    } else {
+      start();
+      setIntro(!autoStart && !skipsStart('silhouette'));
+    }
     window.history.replaceState(null, '', `#/silhouette/${scope}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [registry, autoStart]);
+  /** The window put away without Play: nothing was begun. */
+  const leaveIntro = (): void => {
+    writeSaved(null);
+    onNavigate({ name: 'home', scope });
+  };
 
   const item = round ? round.items[round.index] : null;
   const target = item ? byId.get(item.unitId) ?? null : null;
@@ -156,7 +179,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   const roundDone = Boolean(round && round.items.every((i) => i.done)) && showSummary;
   useInRound(Boolean(round) && !roundDone);
   const answered = round ? round.items.filter((i) => i.done).length : 0;
-  useRoundRecord(round && answered < round.items.length ? { roundId: round.runId, mode: 'silhouette', scope, questions: round.items.length, answered } : null);
+  useRoundRecord(round && !intro && answered < round.items.length ? { roundId: round.runId, mode: 'silhouette', scope, questions: round.items.length, answered } : null);
 
   const itemScore = (it: Item): number => {
     const t = byId.get(it.unitId);
@@ -169,7 +192,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
     if (roundDone) headingRef.current?.focus();
     else if (finishedItem) nextRef.current?.focus();
     else inputRef.current?.focus({ preventScroll: true });
-  }, [round?.index, finishedItem, roundDone]);
+  }, [round?.index, finishedItem, roundDone, intro]);
 
   /** Applies a change as the run's next version, shared with other tabs. */
   const update = (change: Pick<Saved, 'items' | 'index'>): Saved => {
@@ -268,33 +291,13 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   );
   const used = useMemo(() => new Set((item?.guesses ?? []).map((id) => (byId.get(id) ? label(byId.get(id)!) : id))), [item, byId]);
 
-  // The rules: behind "How it works" on the start screen and the ? in the round bar.
-  const rules = (
-    <>
-      <p>
-        Five mystery outlines. Each wrong guess tells you how far it is from the mystery place, how close you are (%),
-        and where your guess lies from it: the arrow points from the mystery place towards your guess, as on a world
-        map, going the shorter way round (from the USA, Japan is west, across the Pacific). If your guess shares a land
-        border with the mystery place, its outline is added beside the shape (unnamed); a guess that doesn’t border it
-        adds no outline, so islands never get any.
-        {` ${formatNumber(ROUND_MAX)} for a first-guess solve, ${formatNumber(800)} less for each extra guess; not solved in six scores 0.`}
-      </p>
-    </>
-  );
-
   return (
     <main className={roundDone ? 'app-shell in-round round-summary screen-fit' : round ? 'app-shell in-round' : 'app-shell game-intro'}>
       {round ? (
         <RoundBar
           scope={scope}
           title="Silhouette"
-          help={
-            roundDone ? undefined : (
-              <HelpButton title="How Silhouette works" help="silhouette" game="silhouette">
-                {rules}
-              </HelpButton>
-            )
-          }
+          help={roundDone ? undefined : <HelpButton how={howSilhouette(scope)} help="silhouette" skip="silhouette" />}
         >
           {roundDone ? (
             <span>Done</span>
@@ -311,30 +314,23 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
         <h1 className="page-title">Silhouette · {scope === 'world' ? 'World' : 'China'}</h1>
       )}
 
+      {intro ? <GameIntro how={howSilhouette(scope)} skip="silhouette" onPlay={() => setIntro(false)} onLeave={leaveIntro} /> : null}
+
       <section className="card quiz-card silhouette">
         {failed ? (
           <p role="alert">Couldn’t load the maps. Check the connection and reload.</p>
         ) : !registry ? (
           <p aria-live="polite">Loading…</p>
         ) : !round ? (
-          <>
-            <h2>Name the shape in six guesses</h2>
-            <p>{`${formatNumber(ROUND_MAX)} for a first-guess solve, ${formatNumber(800)} less for each extra guess.`}</p>
-            <SheetButton label="How it works" title="How Silhouette works" help="silhouette">
-              {rules}
-            </SheetButton>
-            <div className="actions-row">
-              {savedForResume ? (
-                <button type="button" className="button primary" onClick={() => setRound(((r) => (r.gone ? null : r))(latestRun(savedForResume)))}>
-                  Resume (outline {savedForResume.index + 1} of {savedForResume.items.length})
-                </button>
-              ) : null}
-              <button type="button" className={savedForResume ? 'button secondary' : 'button primary'} onClick={start}>
-                {savedForResume ? 'Start a new round' : 'Play'}
+          opened ? (
+            <div className="actions">
+              <button type="button" className="button primary" onClick={() => start()}>
+                Play
               </button>
             </div>
-            <SkipStart game="silhouette" />
-          </>
+          ) : (
+            <p aria-live="polite">Loading…</p>
+          )
         ) : roundDone ? (
           <>
             <p className="eyebrow">Silhouette complete · {scope === 'world' ? 'World' : 'China'}</p>

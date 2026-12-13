@@ -204,10 +204,10 @@ test.describe('classic', () => {
     await next(page);
     const label = await page.locator('.progress-pill').getAttribute('aria-label');
     await page.reload();
-    await page.getByRole('button', { name: /Resume round/ }).click();
-    expect(await page.locator('.progress-pill').getAttribute('aria-label')).toBe(label);
-    // Home offers the same round too (once the round's own address has landed, so the two loads don't race).
-    await expect(page).toHaveURL(/#\/classic\/world$/);
+    // Straight back in (WM, 13 Dec 2026): no window, no question asked.
+    await expect(page.locator('.progress-pill')).toHaveAttribute('aria-label', label!);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    // Home offers the same round too.
     await page.goto('/');
     await expect(page.getByRole('button', { name: /^Classic.*In progress: question 2 of/ })).toBeVisible();
   });
@@ -313,18 +313,14 @@ test.describe('pinpoint', () => {
     await page.goto('/');
     await page.getByRole('button', { name: /^Pinpoint/ }).click();
     await expect(page).toHaveURL(/#\/pinpoint\/world\/easy\/all$/);
-    await expect(page.getByRole('heading', { name: 'Drop a pin on each place' })).toBeVisible();
+    // The setup is in the window before the round (WM, 13 Dec 2026).
+    await expect(page.getByRole('dialog', { name: 'How to play' }).getByRole('button', { name: 'Play', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Normal' }).click();
     await expect(page).toHaveURL(/#\/pinpoint\/world\/medium\/all$/);
     await expect(page.locator('.setup-help')).toContainText('micro-states');
     await page.getByRole('combobox', { name: 'Region' }).selectOption('africa');
     await expect(page).toHaveURL(/#\/pinpoint\/world\/medium\/africa$/);
-    // Laid out like Results (WM, 9 Dec 2026): a card per part, and this setup's figures as tiles.
-    await expect(page.locator('.pinpoint-intro .results-label')).toHaveText(['Difficulty', 'Region']);
-    const tiles = page.locator('.pinpoint-intro .results-stats');
-    await expect(tiles.locator('dt')).toHaveText(['Your best', 'Places', 'Questions']);
-    await expect(tiles.locator('dd').nth(2)).toHaveText('5');
-    expect(Number(await tiles.locator('dd').nth(1).textContent())).toBeGreaterThan(5);
+    await expect(page.locator('.intro-setup .results-label')).toHaveText(['Difficulty', 'Region']);
     await expectNoAxeViolations(page, 'pinpoint setup');
     await page.screenshot({ path: `${PIN_SHOTS}/${info.project.name}-pinpoint-setup.png`, fullPage: true });
 
@@ -354,7 +350,6 @@ test.describe('pinpoint', () => {
         await expectNoAxeViolations(page, 'pinpoint China Hard');
         const before = await asked.innerText();
         await page.reload();
-        await page.getByRole('button', { name: /^Resume/ }).click();
         await expect(asked).toHaveText(before);
       }
       expect(await answerByKeyboard(page)).toBe('Location');
@@ -520,7 +515,6 @@ test.describe('silhouette', () => {
     // Refresh mid-round: Resume brings the same outline and guesses back.
     const before = await page.locator('.guess-table tbody tr').count();
     await page.reload();
-    await page.getByRole('button', { name: /Resume/ }).click();
     await expect(page.locator('.guess-table tbody tr')).toHaveCount(before);
 
     for (let i = 0; i < 5; i += 1) {
@@ -808,8 +802,8 @@ test.describe('passport', () => {
     // An unknown region lands on the one the intro offers first, and Play starts a round there.
     await page.goto('/#/pinpoint/world/easy/atlantis');
     await expect(page).toHaveURL(/#\/pinpoint\/world\/easy\/all(\/play)?$/);
-    await page.getByRole('button', { name: /^Play/ }).first().click();
-    await expect(page.locator('.quiz-card:not(.intro-cards)')).toBeVisible({ timeout: 60_000 });
+    await page.getByRole('dialog', { name: 'How to play' }).getByRole('button', { name: 'Play', exact: true }).click();
+    await expect(page.locator('.round-bar')).toBeVisible({ timeout: 60_000 });
     // A link that starts the round straight away does too.
     await page.goto('/#/pinpoint/world/easy/atlantis/play');
     await expect(page).toHaveURL(/#\/pinpoint\/world\/easy\/all(\/play)?$/);
@@ -915,13 +909,13 @@ test.describe('gate 2 fixes', () => {
     await expect(status.first()).toContainText(/( is [\d,]+ km to the [a-z-]+ of the mystery place, \d+% proximity|right\. Solved)/);
   });
 
-  test('R1-3: each mode states its scoring before you play (moved from Home to the intros in 3c)', async ({ page }) => {
+  test('R1-3: each mode says how to play before you play (how only, no scoring: WM, 13 Dec 2026)', async ({ page }) => {
     await page.goto('/#/silhouette/world');
-    await expect(page.getByText(/800 less for each extra guess/)).toBeVisible();
+    await expect(page.getByText('Each wrong guess gives a clue')).toBeVisible();
     await page.goto('/#/bigger/world');
-    await expect(page.getByText(/Each right answer is worth/)).toBeVisible();
+    await expect(page.getByText('One wrong answer ends the chain')).toBeVisible();
     await page.goto('/#/characters');
-    await expect(page.getByText(/2,500 on the second/)).toBeVisible();
+    await expect(page.getByText('You get two tries.')).toBeVisible();
   });
 
   test('R2-4: Characters puts focus on the first question', async ({ page }) => {
@@ -977,7 +971,7 @@ test.describe('gate 2 fixes', () => {
       if (!sessionStorage.length) for (const [k, v] of Object.entries(JSON.parse(s) as Record<string, string>)) sessionStorage.setItem(k, v);
     }, session2);
     await dup2.goto('/#/bigger/world');
-    await dup2.getByRole('button', { name: /Resume/ }).click();
+    await expect(dup2.locator('.pair-option').first()).toBeVisible();
     await page.waitForTimeout(400);
     await page.locator('.pair-option').first().click();
     const firstWasRight = await page.locator('.feedback strong').innerText();
@@ -1463,9 +1457,16 @@ test.describe('phase 3c: play', () => {
       ];
       for (const hash of hashes) {
         await page.goto(`/${hash}`);
-        await expect(page.getByRole('navigation', { name: 'Main' }), hash).toBeVisible();
+        // (A game opens as its round, behind the window: the round's own bar, no tab bar.)
+        await expect(page.getByRole('navigation', { name: 'Main' }).or(page.locator('dialog.game-intro-dialog[open]')).first(), hash).toBeVisible();
         await page.waitForTimeout(700);
-        const over = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+        // A game opens behind its "How to play" window: that is the screen, and it must fit without scrolling.
+        const over = await page.evaluate(() => {
+          const body = document.querySelector('dialog.game-intro-dialog[open] .glass-body');
+          if (!body) return document.documentElement.scrollHeight - window.innerHeight;
+          const box = body.closest('dialog')!.querySelector('.join-card')!.getBoundingClientRect();
+          return Math.max(body.scrollHeight - body.clientHeight, box.bottom - window.innerHeight, -box.top);
+        });
         expect(over, `${hash} scrolls by ${over}px`).toBeLessThanOrEqual(0);
         const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
         expect(wide, `${hash} scrolls sideways`).toBeLessThanOrEqual(0);
@@ -1927,8 +1928,6 @@ test.describe('gate 3 fixes', () => {
 
   test('R1-2, R4-1: a Name It region round says its region; the map text names none', async ({ page }) => {
     await page.goto('/#/choice/world/europe');
-    await expect(page.getByText(/10 questions/)).toBeVisible();
-    await expect(page.locator('.quiz-card .eyebrow').first()).toHaveText(/Europe/);
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     // (Which places come up is unit-tested.) The map's text never names a region (R4-1).
     await expect(page.locator('.spot-map svg')).toHaveAttribute('aria-label', /^Map with one place filled in, centred near /);

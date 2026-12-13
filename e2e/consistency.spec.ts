@@ -87,7 +87,7 @@ test('classic', async ({ page }) => {
   await page.goto('/#/classic/world');
   await page.waitForTimeout(500);
   await shot(page, '1-classic', '1-intro');
-  await page.goto('/#/classic/world/play');
+  await page.getByRole('dialog').getByRole('button', { name: 'Play', exact: true }).click();
   await expect(heading(page)).toBeVisible();
   await playFive(page, '1-classic');
   await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
@@ -109,7 +109,8 @@ test('daily', async ({ page }) => {
 test('pinpoint', async ({ page }) => {
   test.setTimeout(240_000);
   await page.goto('/#/pinpoint/world/easy/all');
-  await expect(page.getByRole('heading', { name: 'Drop a pin on each place' })).toBeVisible();
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+  await page.waitForTimeout(500);
   await shot(page, '3-pinpoint', '1-intro');
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await playFive(page, '3-pinpoint');
@@ -236,7 +237,7 @@ test('review', async ({ page }) => {
   await page.goto('/#/review/world');
   await page.waitForTimeout(500);
   await shot(page, '8-review', '1-intro');
-  await page.goto('/#/review/world/play');
+  await page.getByRole('dialog').getByRole('button', { name: 'Play', exact: true }).click();
   await expect(heading(page)).toBeVisible();
   const total = Number((await page.locator('.progress-pill').getAttribute('aria-label'))?.match(/of (\d+)/)?.[1]);
   for (let i = 0; i < total; i += 1) {
@@ -252,6 +253,15 @@ test('review', async ({ page }) => {
 test('help in a round', async ({ page }) => {
   await page.goto('/#/classic/world/play');
   await expect(heading(page)).toBeVisible();
-  await page.getByRole('button', { name: 'How it works' }).click();
+  await page.getByRole('button', { name: 'How to play' }).click();
   await shot(page, '1-classic', '2b-help');
+});
+
+test('a tile with a round under way', async ({ page }) => {
+  await page.goto('/#/choice/world/all/play');
+  await expect(page.locator('.choice-option')).toHaveCount(4);
+  await shot(page, '4-nameit', '2c-help-button');
+  await page.locator('.round-bar .home-link').click();
+  await expect(page.locator('.mode-tile-paused')).toHaveCount(1);
+  await shot(page, '0-home', 'paused');
 });

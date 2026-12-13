@@ -1,121 +1,140 @@
-// Start screens (WM, 13 Dec 2026): Play always opens a game's start screen, each game's can be skipped
-// ("Skip this screen next time"), every round bar has a ? with the rules and the same box, a round under
-// way is never thrown away unasked, and the way back to Play is the same arrow at every stage.
+// How a game starts (WM, 13 Dec 2026): Play opens the game with the Daily's see-through "How to play" window
+// over it and one button, Play. Under Play, "Skip this screen next time", per game; a game with a setup
+// (Pinpoint, Characters) has it in the window and is never skipped. A ? in the game brings the window back.
+// A round left under way carries on from its tile, which says "Resume".
 import { expect, Page, test } from './fixtures';
 
 /** A game's button on Play: Classic's card, or a tile. */
 const tile = (page: Page, name: string) => page.locator('main').getByRole('button', { name: new RegExp(`^${name}`) }).first();
-const play = (page: Page) => page.getByRole('button', { name: 'Play', exact: true });
-const skipBox = (page: Page) => page.getByRole('checkbox', { name: 'Skip this screen next time' });
+const intro = (page: Page) => page.getByRole('dialog', { name: 'How to play' });
+const play = (page: Page) => intro(page).getByRole('button', { name: 'Play', exact: true });
+const skipBox = (page: Page) => intro(page).getByRole('checkbox', { name: 'Skip this screen next time' });
 const roundBar = (page: Page) => page.locator('.round-bar');
+const help = (page: Page) => roundBar(page).getByRole('button', { name: 'How to play' });
 
-test.describe('start screens', () => {
-  test('every game opens at its start screen from Play, with Play and an unticked box', async ({ page }) => {
+test.describe('how a game starts', () => {
+  test('every game opens behind the same window: how to play, Play, and nothing about scoring', async ({ page }) => {
+    await page.goto('/');
     for (const name of ['Classic', 'Pinpoint', 'Name It', 'Size Off', 'Silhouette']) {
-      await page.goto('/');
       await tile(page, name).click();
-      await expect(play(page)).toBeVisible();
-      await expect(skipBox(page)).not.toBeChecked();
-      await expect(page.getByRole('button', { name: 'How it works' })).toBeVisible();
-      await expect(roundBar(page)).toHaveCount(0);
+      await expect(intro(page)).toHaveClass(/glass-dialog/);
+      await expect(intro(page)).toHaveClass(/daily-intro/);
+      await expect(intro(page).locator('.how-steps > li').first()).toBeVisible();
+      await expect(intro(page).getByRole('button')).toHaveText(name === 'Pinpoint' ? ['Easy', 'Normal', 'Hard', 'Play'] : ['Play']);
+      await expect(intro(page)).not.toContainText(/5,000|points|score/i);
+      // The game itself is behind it.
+      await expect(roundBar(page)).toBeVisible();
+      if (name === 'Pinpoint') await expect(intro(page).getByRole('checkbox')).toHaveCount(0);
+      else await expect(skipBox(page)).not.toBeChecked();
+      await page.keyboard.press('Escape');
+      await expect(page).toHaveURL(/#\/$/);
     }
     await page.goto('/#/china');
     await tile(page, 'Characters').click();
+    await expect(intro(page).getByRole('button')).toHaveText(['Easy', 'Advanced', 'Play']);
+    await expect(intro(page).getByRole('checkbox')).toHaveCount(0);
+  });
+
+  test('put away without Play, nothing has begun', async ({ page }) => {
+    await page.goto('/');
+    for (const name of ['Classic', 'Name It', 'Size Off', 'Silhouette']) {
+      await tile(page, name).click();
+      await expect(play(page)).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page).toHaveURL(/#\/$/);
+      await expect(page.locator('.mode-tile-paused')).toHaveCount(0);
+      await expect(page.locator('main')).not.toContainText('In progress');
+    }
+  });
+
+  test('Name It gives nothing away behind the window: map covered, names hidden, clock still', async ({ page }) => {
+    await page.goto('/');
+    await tile(page, 'Name It').click();
     await expect(play(page)).toBeVisible();
-    await expect(skipBox(page)).not.toBeChecked();
+    await expect(page.locator('.spot-ready')).toBeVisible();
+    await expect(page.locator('.choice-option').first()).toHaveCSS('color', 'rgba(0, 0, 0, 0)');
+    await page.waitForTimeout(1500);
+    await expect(page.locator('.spot-timer-seconds')).toHaveText(/^10/);
+    await play(page).click();
+    await expect(page.locator('.spot-ready')).toHaveCount(0);
+    await expect(page.locator('.choice-option').first()).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(page.locator('.spot-timer-seconds')).toHaveText(/^(10|9)/);
   });
 
   test('the box skips that game only, and Name It then starts with a Ready beat', async ({ page }) => {
     await page.goto('/');
     await tile(page, 'Name It').click();
     await skipBox(page).check();
-    await page.getByRole('link', { name: 'EarthQuiz: back to Play' }).click();
+    await page.keyboard.press('Escape');
     await expect(page).toHaveURL(/#\/$/);
 
     await tile(page, 'Name It').click();
     // Straight in: no clock runs behind "Ready", and no name can be picked yet.
-    await expect(page.locator('.spot-ready')).toBeVisible();
+    await expect(page.locator('.spot-ready')).toHaveText('Ready');
     await expect(page.locator('.spot-timer-seconds')).toHaveText(/^10/);
     await expect(page.locator('.choice-option').first()).toHaveAttribute('aria-disabled', 'true');
     await expect(page.locator('.spot-ready')).toHaveCount(0);
-    await expect(page.locator('.choice-option').first()).toHaveAttribute('aria-disabled', 'false');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
 
-    await page.locator('.round-bar .home-link').click();
-    await tile(page, 'Silhouette').click();
-    await expect(play(page)).toBeVisible();
-    await expect(skipBox(page)).not.toBeChecked();
-  });
-
-  test('the ? in a round bar opens the rules, with the box that brings the start screen back', async ({ page }) => {
+    await page.evaluate(() => sessionStorage.clear());
     await page.goto('/');
     await tile(page, 'Size Off').click();
-    await skipBox(page).check();
-    await play(page).click();
-    await expect(page.locator('.pair-option')).toHaveCount(2);
-
-    await roundBar(page).getByRole('button', { name: 'How it works' }).click();
-    const sheet = page.getByRole('dialog', { name: 'How Size Off works' });
-    await expect(sheet).toContainText('One wrong answer ends the chain');
-    const box = sheet.getByRole('checkbox', { name: 'Skip the start screen next time' });
-    await expect(box).toBeChecked();
-    await box.uncheck();
-    await sheet.getByRole('button', { name: 'Close' }).click();
-
-    // Finish the chain (a chain under way would show the start screen whatever the box says).
-    for (let i = 0; i < 80; i += 1) {
-      await page.waitForTimeout(400);
-      await page.keyboard.press('1');
-      await expect(page.locator('.pair-value')).toHaveCount(2);
-      const over = (await page.locator('.feedback.miss').count()) > 0;
-      await page.keyboard.press('Enter');
-      if (over) break;
-    }
-    await expect(page.getByRole('heading', { name: /Chain of \d+/ })).toBeVisible();
-    await page.getByRole('link', { name: 'EarthQuiz: back to Play' }).click();
-    await tile(page, 'Size Off').click();
     await expect(play(page)).toBeVisible();
-    await expect(skipBox(page)).not.toBeChecked();
   });
 
-  test('every game has the ? in its round bar; the Daily keeps its own, with no box', async ({ page }) => {
-    for (const hash of ['#/classic/world/play', '#/pinpoint/world/easy/all/play', '#/choice/world/all/play', '#/bigger/world/play', '#/silhouette/world/play', '#/characters/play']) {
+  test('the ? in a game brings the window back, with the box; a game with a setup has no box', async ({ page }) => {
+    await page.goto('/#/bigger/world/play');
+    await expect(page.locator('.pair-option')).toHaveCount(2);
+    await help(page).click();
+    await expect(intro(page)).toContainText('One wrong answer ends the chain');
+    await expect(intro(page).getByRole('button')).toHaveText(['Back to the game']);
+    await skipBox(page).check();
+    await intro(page).getByRole('button', { name: 'Back to the game' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('.pair-option')).toHaveCount(2);
+
+    for (const hash of ['#/classic/world/play', '#/choice/world/all/play', '#/silhouette/world/play']) {
+      await page.evaluate(() => sessionStorage.clear());
       await page.goto(`/${hash}`);
-      await roundBar(page).getByRole('button', { name: 'How it works' }).click();
-      await expect(page.getByRole('dialog').getByRole('checkbox', { name: 'Skip the start screen next time' })).toBeVisible();
-      await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+      await help(page).click();
+      await expect(intro(page).getByRole('checkbox', { name: 'Skip this screen next time' })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(roundBar(page)).toBeVisible(); // still in the game
+    }
+    for (const hash of ['#/pinpoint/world/easy/all/play', '#/characters/play']) {
+      await page.evaluate(() => sessionStorage.clear());
+      await page.goto(`/${hash}`);
+      await help(page).click();
+      await expect(intro(page).getByRole('button')).toHaveText(['Back to the game']);
+      await expect(intro(page).getByRole('checkbox')).toHaveCount(0);
+      await page.keyboard.press('Escape');
     }
     await page.goto('/#/daily/world/play');
     // A first Daily shows how to play first.
-    const first = page.getByRole('dialog', { name: 'How to play' }).getByRole('button', { name: 'Play' });
-    await expect(first.or(roundBar(page))).toBeVisible();
+    const first = intro(page).getByRole('button', { name: 'Play' });
+    await expect(first.or(roundBar(page)).first()).toBeVisible();
     if (await first.isVisible()) await first.click();
-    await roundBar(page).getByRole('button', { name: 'How to play' }).click();
-    await expect(page.getByRole('dialog', { name: 'How to play' }).getByRole('checkbox')).toHaveCount(0);
+    await help(page).click();
+    await expect(intro(page).getByRole('checkbox')).toHaveCount(0);
   });
 
-  test('a round under way shows the start screen even when it is skipped, and offers it', async ({ page }) => {
-    await page.goto('/');
-    await tile(page, 'Silhouette').click();
-    await skipBox(page).check();
-    await play(page).click();
-    await expect(page.locator('.name-picker-field')).toBeVisible();
-    await page.locator('.round-bar .home-link').click();
-    await expect(page).toHaveURL(/#\/$/);
-
-    await tile(page, 'Silhouette').click();
-    await expect(page.getByRole('button', { name: /^Resume \(outline 1 of 5\)/ })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Start a new round' })).toBeVisible();
-    await expect(roundBar(page)).toHaveCount(0);
+  test('a round left under way carries on from its tile, which says Resume', async ({ page }) => {
+    for (const [name, hash] of [['Size Off', 'bigger'], ['Silhouette', 'silhouette'], ['Pinpoint', 'pinpoint']] as const) {
+      await page.goto('/');
+      await tile(page, name).click();
+      await play(page).click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await page.locator('.round-bar .home-link').click();
+      await expect(tile(page, name).locator('.mode-tile-paused')).toHaveText('Resume');
+      await tile(page, name).click();
+      await expect(page).toHaveURL(new RegExp(`#/${hash}`));
+      await expect(roundBar(page)).toBeVisible();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await page.evaluate(() => sessionStorage.clear());
+    }
   });
 
-  test('the arrow goes back to Play from a start screen and from a summary', async ({ page }) => {
-    await page.goto('/#/china');
-    await tile(page, 'Size Off').click();
-    await expect(page.locator('.site-bar .logo')).toHaveCount(0);
-    await page.getByRole('link', { name: 'EarthQuiz: back to Play' }).click();
-    await expect(page).toHaveURL(/#\/china$/);
-    await expect(page.locator('.site-bar .logo')).toBeVisible();
-
+  test('the arrow goes back to Play from a summary', async ({ page }) => {
     await page.goto('/#/bigger/world/play');
     await expect(page.locator('.pair-option')).toHaveCount(2);
     for (let i = 0; i < 80; i += 1) {
@@ -127,18 +146,60 @@ test.describe('start screens', () => {
       if (over) break;
     }
     await expect(page.getByRole('heading', { name: /Chain of \d+/ })).toBeVisible();
-    await page.locator('.site-bar').getByRole('link', { name: 'EarthQuiz: back to Play' }).click();
+    await page.getByRole('link', { name: 'EarthQuiz: back to Play' }).click();
     await expect(page).toHaveURL(/#\/$/);
   });
 
-  test('Pinpoint opens at the difficulty last played', async ({ page }) => {
+  test('Pinpoint’s window holds its setup, and opens at the difficulty last played', async ({ page }) => {
     await page.goto('/');
     await tile(page, 'Pinpoint').click();
-    await page.getByRole('button', { name: 'Hard', exact: true }).click();
+    await intro(page).getByRole('button', { name: 'Hard', exact: true }).click();
+    await expect(intro(page).getByRole('button', { name: 'Hard', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(intro(page).getByLabel('Region')).toBeVisible();
     await play(page).click();
-    await expect(roundBar(page)).toContainText('Hard');
-    await page.locator('.round-bar .home-link').click();
+    await expect(page).toHaveURL(/#\/pinpoint\/world\/hard\//);
+    await page.getByRole('button', { name: 'Quit round' }).click();
+    await expect(page).toHaveURL(/#\/$/);
+    await expect(page.locator('.mode-tile-paused')).toHaveCount(0);
     await tile(page, 'Pinpoint').click();
-    await expect(page.getByRole('button', { name: 'Hard', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(intro(page).getByRole('button', { name: 'Hard', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('Characters asks its level in the window, and remembers it', async ({ page }) => {
+    await page.goto('/#/characters');
+    await intro(page).getByRole('button', { name: 'Advanced', exact: true }).click();
+    await play(page).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(roundBar(page)).toBeVisible();
+    await page.evaluate(() => sessionStorage.clear());
+    await page.goto('/#/china');
+    await tile(page, 'Characters').click();
+    await expect(intro(page).getByRole('button', { name: 'Advanced', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('Name It keeps a round left under way, and a question left counts as time’s up', async ({ page }) => {
+    for (const home of ['/', '/#/china']) {
+      await page.goto(home);
+      await expect(page.locator('.mode-tile-paused')).toHaveCount(0);
+      await tile(page, 'Name It').click();
+      await play(page).click();
+      await expect(page.locator('.choice-option')).toHaveCount(4);
+      await page.waitForTimeout(450);
+      await page.keyboard.press('1');
+      await page.getByRole('button', { name: 'Next question →' }).click();
+      await expect(roundBar(page)).toContainText(/2\/(10|8)/);
+      await page.locator('.round-bar .home-link').click();
+
+      // Marked on its tile, and read out; the tile goes straight back in.
+      const nameIt = tile(page, 'Name It');
+      await expect(nameIt.locator('.mode-tile-paused')).toHaveText('Resume');
+      await expect(nameIt).toContainText('In progress');
+      await nameIt.click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(roundBar(page)).toContainText(/2\/(10|8)/);
+      await expect(page.locator('.feedback')).toContainText('Time’s up');
+      await expect(page.getByRole('button', { name: 'Next question →' })).toBeVisible();
+      await page.evaluate(() => sessionStorage.clear());
+    }
   });
 });
