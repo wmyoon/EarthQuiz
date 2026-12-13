@@ -2476,8 +2476,8 @@ input[type='text']:disabled {
   }
 }
 .reveal-row .reveal-fact strong { font-weight: var(--weight-strong); }
-/* The Daily's bar carries a ? too, so on a phone it names just "Daily #n" (its sheet names the scope):
-   the title then fits whole however the score grows. */
+/* Every round bar carries a ? (first the Daily's; all of them since 13 Dec 2026), so on a phone it names just
+   the game (its start screen and summary name the scope): the title then fits whole however the score grows. */
 @container app (max-width: 520px) {
   .round-bar:has(.help-toggle) .round-scope,
   .round-title.qualified > .round-scope:last-child {

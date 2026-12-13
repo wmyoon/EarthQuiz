@@ -1,6 +1,7 @@
 // Silhouette: name the outline in up to six guesses. Each wrong guess shows how far it is (km between the
-// two places' label points, which lie inside each place), where the guess lies from the mystery place (an
-// arrow and a compass word: "Japan 1,200 km ↗" reads "Japan is 1,200 km north-east of it"; WM, 8 Dec 2026)
+// two places' label points, which lie inside each place), which way the mystery place lies from the guess (an
+// arrow and a compass word: "Japan 1,200 km ↗" reads "it is 1,200 km north-east of Japan"; WM, 13 Dec 2026,
+// reversing 8 Dec 2026)
 // and a proximity percentage.
 // Scoring: 5,000 for a first-guess solve, −800 per extra guess (scoreByGuesses in scoring.ts).
 import { haversineDistanceKm, outlinePolygons } from '../lib/geo';
@@ -47,8 +48,8 @@ export const evaluateSilhouetteGuess = (scope: GeoScope, target: GeoUnitRecord, 
   }
   // Label points, not `centroid`: the World data stores the capital there (Gate 2, R3-5).
   const distanceKm = haversineDistanceKm(guess.labelPoint, target.labelPoint);
-  // From the mystery place to the guess: the arrow shows where the guess lies (WM, 8 Dec 2026).
-  const sector = Math.round(bearingDeg(target.labelPoint, guess.labelPoint) / 45) % 8;
+  // From the guess to the mystery place: the arrow shows which way to go (WM, 13 Dec 2026).
+  const sector = Math.round(bearingDeg(guess.labelPoint, target.labelPoint) / 45) % 8;
   return {
     unit: guess,
     correct: false,

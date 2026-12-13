@@ -55,8 +55,6 @@ type Props = {
   onPinMethod: (method: PinMethod) => void;
   onSubmit: (event?: FormEvent) => void;
   onNext: () => void;
-  /** Null in the Daily: its one go can't be thrown away, and the header's ← leaves it to finish later. */
-  onQuit: (() => void) | null;
 };
 
 export const QuestionView = ({
@@ -78,9 +76,8 @@ export const QuestionView = ({
   onPinMethod,
   onSubmit,
   onNext,
-  onQuit,
 }: Props) => {
-  const { textGuess, choiceGuessId, locationGuess, hintUsed, submitted: submittedResult, inputError, confirmQuit, results } = round;
+  const { textGuess, choiceGuessId, locationGuess, hintUsed, submitted: submittedResult, inputError } = round;
   const { form: formRef, answerInput: answerInputRef, pickerButton: pickerButtonRef, nextButton: nextButtonRef } = refs;
   const currentDimension = question.dimension;
   const activeUnit = question.unit;
@@ -379,25 +376,6 @@ export const QuestionView = ({
       </div>
       </form>
 
-      {!onQuit ? null : confirmQuit ? (
-        <p className="quit-confirm">
-          Quit and lose this round’s answers?{' '}
-          <button type="button" className="mini-button" onClick={onQuit}>
-            Yes, quit
-          </button>{' '}
-          <button type="button" className="mini-button" onClick={() => dispatch({ type: 'confirmQuit', value: false })}>
-            Keep playing
-          </button>
-        </p>
-      ) : (
-        <button
-          type="button"
-          className="mini-button"
-          onClick={() => (results.length > 0 || submittedResult ? dispatch({ type: 'confirmQuit', value: true }) : onQuit())}
-        >
-          Quit round
-        </button>
-      )}
     </>
   );
 };

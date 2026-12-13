@@ -197,6 +197,26 @@ test.describe('classic', () => {
     await expect(page.locator('.feedback')).toHaveCount(0);
   });
 
+  test('Reset progress is on Results, beside the backup (WM, 13 Dec 2026)', async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.goto('/#/results/world');
+    await expect(page.getByRole('button', { name: 'Export progress' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Reset World progress' })).toHaveCount(0); // nothing to reset yet
+    await page.goto('/#/classic/world/play');
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await playFive(page);
+    await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
+    await page.goto('/#/results/world');
+    await expect(page.locator('.skill-list li').first()).toBeVisible();
+    await page.getByRole('button', { name: 'Reset World progress' }).click();
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await page.getByRole('button', { name: 'Reset World progress' }).click();
+    await page.getByRole('button', { name: 'Yes, reset' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'World progress reset.' })).toBeVisible();
+    await expect(page.locator('.skill-list li')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Reset World progress' })).toHaveCount(0);
+  });
+
   test('refresh mid-round offers resume at the same question', async ({ page }) => {
     await page.goto('/#/classic/world/play');
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
@@ -204,10 +224,10 @@ test.describe('classic', () => {
     await next(page);
     const label = await page.locator('.progress-pill').getAttribute('aria-label');
     await page.reload();
-    await page.getByRole('button', { name: /Resume round/ }).click();
-    expect(await page.locator('.progress-pill').getAttribute('aria-label')).toBe(label);
-    // Home offers the same round too (once the round's own address has landed, so the two loads don't race).
-    await expect(page).toHaveURL(/#\/classic\/world$/);
+    // Straight back in (WM, 13 Dec 2026): no window, no question asked.
+    await expect(page.locator('.progress-pill')).toHaveAttribute('aria-label', label!);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    // Home offers the same round too.
     await page.goto('/');
     await expect(page.getByRole('button', { name: /^Classic.*In progress: question 2 of/ })).toBeVisible();
   });
@@ -281,7 +301,10 @@ test.describe('daily', () => {
     const label = await page.locator('.progress-pill').getAttribute('aria-label');
     // The header's ← is the only way out: no Leave or Quit button under the question (WM, 11 Dec 2026).
     await expect(page.getByRole('button', { name: /Leave for now|Quit round/ })).toHaveCount(0);
-    await page.getByRole('link', { name: 'EarthQuiz: back to Play' }).click();
+    // It asks first, and the Daily's one go can't be quit (WM, 13 Dec 2026).
+    await page.getByRole('button', { name: 'Leave this round' }).click();
+    await expect(page.getByRole('dialog', { name: 'Leave this round?' }).getByRole('button')).toHaveText(['Keep playing', 'Save and leave']);
+    await page.getByRole('button', { name: 'Save and leave' }).click();
     await page.getByRole('button', { name: /^Resume today’s challenge/ }).click();
     await expect(page.locator('.progress-pill')).toHaveAttribute('aria-label', label ?? '');
   });
@@ -313,18 +336,14 @@ test.describe('pinpoint', () => {
     await page.goto('/');
     await page.getByRole('button', { name: /^Pinpoint/ }).click();
     await expect(page).toHaveURL(/#\/pinpoint\/world\/easy\/all$/);
-    await expect(page.getByRole('heading', { name: 'Drop a pin on each place' })).toBeVisible();
+    // The setup is in the window before the round (WM, 13 Dec 2026).
+    await expect(page.getByRole('dialog', { name: 'How to play' }).getByRole('button', { name: 'Play', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Normal' }).click();
     await expect(page).toHaveURL(/#\/pinpoint\/world\/medium\/all$/);
     await expect(page.locator('.setup-help')).toContainText('micro-states');
     await page.getByRole('combobox', { name: 'Region' }).selectOption('africa');
     await expect(page).toHaveURL(/#\/pinpoint\/world\/medium\/africa$/);
-    // Laid out like Results (WM, 9 Dec 2026): a card per part, and this setup's figures as tiles.
-    await expect(page.locator('.pinpoint-intro .results-label')).toHaveText(['Difficulty', 'Region']);
-    const tiles = page.locator('.pinpoint-intro .results-stats');
-    await expect(tiles.locator('dt')).toHaveText(['Your best', 'Places', 'Questions']);
-    await expect(tiles.locator('dd').nth(2)).toHaveText('5');
-    expect(Number(await tiles.locator('dd').nth(1).textContent())).toBeGreaterThan(5);
+    await expect(page.locator('.intro-setup .results-label')).toHaveText(['Difficulty', 'Region']);
     await expectNoAxeViolations(page, 'pinpoint setup');
     await page.screenshot({ path: `${PIN_SHOTS}/${info.project.name}-pinpoint-setup.png`, fullPage: true });
 
@@ -354,7 +373,6 @@ test.describe('pinpoint', () => {
         await expectNoAxeViolations(page, 'pinpoint China Hard');
         const before = await asked.innerText();
         await page.reload();
-        await page.getByRole('button', { name: /^Resume/ }).click();
         await expect(asked).toHaveText(before);
       }
       expect(await answerByKeyboard(page)).toBe('Location');
@@ -471,6 +489,7 @@ test.describe('review', () => {
     await expect(page.getByRole('button', { name: /^Review\s*\d+ places? due/ })).toBeVisible();
     await page.screenshot({ path: `${REVIEW_SHOTS}/${info.project.name}-home-review.png`, fullPage: true });
     await page.getByRole('button', { name: /^Review/ }).click();
+    await page.getByRole('button', { name: 'Play', exact: true }).click(); // its start screen first (13 Dec 2026)
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
     const total = Number((await page.locator('.progress-pill').getAttribute('aria-label'))?.match(/of (\d+)/)?.[1]);
     expect(total).toBeGreaterThan(0);
@@ -493,6 +512,7 @@ test.describe('silhouette', () => {
     test.setTimeout(180_000);
     await page.goto('/');
     await page.getByRole('button', { name: /^Silhouette/ }).click();
+    await page.getByRole('button', { name: 'Play', exact: true }).click(); // its start screen first (13 Dec 2026)
     await expect(page.getByRole('heading', { name: /Which country is this/ })).toBeVisible();
     await expectNoAxeViolations(page, 'silhouette question');
 
@@ -518,7 +538,6 @@ test.describe('silhouette', () => {
     // Refresh mid-round: Resume brings the same outline and guesses back.
     const before = await page.locator('.guess-table tbody tr').count();
     await page.reload();
-    await page.getByRole('button', { name: /Resume/ }).click();
     await expect(page.locator('.guess-table tbody tr')).toHaveCount(before);
 
     for (let i = 0; i < 5; i += 1) {
@@ -548,6 +567,7 @@ test.describe('bigger or smaller', () => {
     test.setTimeout(180_000);
     await page.goto('/');
     await page.getByRole('button', { name: /^Size Off/ }).click();
+    await page.getByRole('button', { name: 'Play', exact: true }).click(); // its start screen first (13 Dec 2026)
     await expect(page.getByRole('heading', { name: /Which has more people\?|Which has the larger area\?/ })).toBeVisible();
     await expect(page.locator('.pair-value')).toHaveCount(0); // no figures before choosing
     // A picture says what is compared (WM, 7 Dec 2026): people or area, in the question and on each card.
@@ -614,6 +634,7 @@ test.describe('sound', () => {
     expect((await siteToggle.locator('svg').boundingBox())!.width).toBeGreaterThan(10);
     expect(await tones()).toBe(0); // nothing plays on load
     await page.getByRole('button', { name: /^Size Off/ }).click();
+    await page.getByRole('button', { name: 'Play', exact: true }).click(); // its start screen first (13 Dec 2026)
     await expect(page.locator('.pair-option').first()).toBeVisible();
     await page.waitForTimeout(450);
     await page.keyboard.press('1');
@@ -646,6 +667,7 @@ test.describe('sound', () => {
     await page.goto('/');
     await expect(page.locator('.site-bar').getByRole('button', { name: 'Sound' })).toHaveAttribute('aria-pressed', 'true');
     await page.getByRole('button', { name: /^Size Off/ }).click();
+    await page.getByRole('button', { name: 'Play', exact: true }).click(); // its start screen first (13 Dec 2026)
     await expect(page.locator('.pair-option').first()).toBeVisible();
     await page.waitForTimeout(450);
     await page.keyboard.press('1');
@@ -793,7 +815,8 @@ test.describe('passport', () => {
     await expect(page.locator('.world-map').first()).toBeVisible();
     await page.goto('/#/learn/world');
     await expect(page.locator('.globe-canvas').first()).toBeVisible({ timeout: 60_000 });
-    await page.goto('/#/pinpoint/world/easy/all/play');
+    // Back to the round left under way (a /play link no longer throws one away: it shows the start screen).
+    await page.goto('/#/pinpoint/world/easy/all/resume');
     await expect(page.locator('.world-map').first()).toBeVisible();
     await expect(page.locator('.globe-canvas')).toHaveCount(0);
   });
@@ -802,8 +825,8 @@ test.describe('passport', () => {
     // An unknown region lands on the one the intro offers first, and Play starts a round there.
     await page.goto('/#/pinpoint/world/easy/atlantis');
     await expect(page).toHaveURL(/#\/pinpoint\/world\/easy\/all(\/play)?$/);
-    await page.getByRole('button', { name: /^Play/ }).first().click();
-    await expect(page.locator('.quiz-card:not(.intro-cards)')).toBeVisible({ timeout: 60_000 });
+    await page.getByRole('dialog', { name: 'How to play' }).getByRole('button', { name: 'Play', exact: true }).click();
+    await expect(page.locator('.round-bar')).toBeVisible({ timeout: 60_000 });
     // A link that starts the round straight away does too.
     await page.goto('/#/pinpoint/world/easy/atlantis/play');
     await expect(page).toHaveURL(/#\/pinpoint\/world\/easy\/all(\/play)?$/);
@@ -905,17 +928,17 @@ test.describe('gate 2 fixes', () => {
       await page.waitForTimeout(300);
       await pickPlace(page, name);
     }
-    // Where the guess lies, seen from the mystery place (WM, 8 Dec 2026).
-    await expect(status.first()).toContainText(/( is [\d,]+ km to the [a-z-]+ of the mystery place, \d+% proximity|right\. Solved)/);
+    // Which way the mystery place lies, seen from the guess (WM, 13 Dec 2026).
+    await expect(status.first()).toContainText(/(The mystery place is [\d,]+ km to the [a-z-]+ of .+, \d+% proximity|right\. Solved)/);
   });
 
-  test('R1-3: each mode states its scoring before you play (moved from Home to the intros in 3c)', async ({ page }) => {
+  test('R1-3: each mode says how to play before you play (how only, no scoring: WM, 13 Dec 2026)', async ({ page }) => {
     await page.goto('/#/silhouette/world');
-    await expect(page.getByText(/800 less for each extra guess/)).toBeVisible();
+    await expect(page.getByText('Each wrong guess gives a clue')).toBeVisible();
     await page.goto('/#/bigger/world');
-    await expect(page.getByText(/Each right answer is worth/)).toBeVisible();
+    await expect(page.getByText('Each correct answer builds your chain')).toBeVisible();
     await page.goto('/#/characters');
-    await expect(page.getByText(/2,500 on the second/)).toBeVisible();
+    await expect(page.getByText('You get two tries.')).toBeVisible();
   });
 
   test('R2-4: Characters puts focus on the first question', async ({ page }) => {
@@ -971,7 +994,7 @@ test.describe('gate 2 fixes', () => {
       if (!sessionStorage.length) for (const [k, v] of Object.entries(JSON.parse(s) as Record<string, string>)) sessionStorage.setItem(k, v);
     }, session2);
     await dup2.goto('/#/bigger/world');
-    await dup2.getByRole('button', { name: /Resume/ }).click();
+    await expect(dup2.locator('.pair-option').first()).toBeVisible();
     await page.waitForTimeout(400);
     await page.locator('.pair-option').first().click();
     const firstWasRight = await page.locator('.feedback strong').innerText();
@@ -1241,7 +1264,7 @@ test.describe('gate 1 fixes', () => {
     for (const hash of ['#/classic/world/play', '#/pinpoint/world/easy/all/play']) {
       await page.goto(`/${hash}`);
       await expect(questionHeading(page)).toBeVisible();
-      const box = await page.locator('a.home-link').first().boundingBox();
+      const box = await page.locator('.round-bar .home-link').first().boundingBox();
       expect(box?.height ?? 0, hash).toBeGreaterThanOrEqual(44);
     }
     // Phase 3b: the site bar's links and scope buttons are 44 px targets too.
@@ -1320,10 +1343,10 @@ test.describe('phase 3b: site bar', () => {
     await page.goto('/#/classic/world/play');
     await expect(questionHeading(page)).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Main' })).toBeHidden();
-    await expect(page.locator('a.home-link').first()).toBeVisible();
+    await expect(page.locator('.round-bar .home-link').first()).toBeVisible();
   });
 
-  test('every route lights the right tab; an old #/tables link lands in Learn › Tables', async ({ page }) => {
+  test('every route lights the right tab; an old #/tables link lands in Learn › Tables', async ({ page }, info) => {
     const main = page.getByRole('navigation', { name: 'Main' });
     const cases: Array<[string, string]> = [
       ['#/', 'Play'], ['#/china', 'Play'], ['#/classic/world', 'Play'], ['#/daily/world', 'Play'], ['#/pinpoint/world', 'Play'],
@@ -1331,7 +1354,10 @@ test.describe('phase 3b: site bar', () => {
       ['#/learn/world', 'Learn'], ['#/learn/world/FRA', 'Learn'], ['#/learn/china/tables', 'Learn'],
       ['#/results/world', 'Results'], ['#/results/china/level', 'Results'], ['#/passport/world', 'Passport'],
     ];
+    // A game opens as its round (WM, 13 Dec 2026), and a round on a phone has its own bar and no tabs.
+    const games = /^#\/(classic|pinpoint|review|silhouette|bigger|characters|choice)/;
     for (const [hash, tab] of cases) {
+      if (isPhone(info) && games.test(hash)) continue;
       await page.goto(`/${hash}`);
       await expect(main.locator('a[aria-current="page"]'), hash).toHaveText(tab);
       await expect(main.locator('a[aria-current="page"]'), hash).toHaveCount(1);
@@ -1457,9 +1483,16 @@ test.describe('phase 3c: play', () => {
       ];
       for (const hash of hashes) {
         await page.goto(`/${hash}`);
-        await expect(page.getByRole('navigation', { name: 'Main' }), hash).toBeVisible();
+        // (A game opens as its round, behind the window: the round's own bar, no tab bar.)
+        await expect(page.getByRole('navigation', { name: 'Main' }).or(page.locator('dialog.game-intro-dialog[open]')).first(), hash).toBeVisible();
         await page.waitForTimeout(700);
-        const over = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+        // A game opens behind its "How to play" window: that is the screen, and it must fit without scrolling.
+        const over = await page.evaluate(() => {
+          const body = document.querySelector('dialog.game-intro-dialog[open] .glass-body');
+          if (!body) return document.documentElement.scrollHeight - window.innerHeight;
+          const box = body.closest('dialog')!.querySelector('.join-card')!.getBoundingClientRect();
+          return Math.max(body.scrollHeight - body.clientHeight, box.bottom - window.innerHeight, -box.top);
+        });
         expect(over, `${hash} scrolls by ${over}px`).toBeLessThanOrEqual(0);
         const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
         expect(wide, `${hash} scrolls sideways`).toBeLessThanOrEqual(0);
@@ -1491,15 +1524,16 @@ test.describe('phase 3c: play', () => {
     }
   });
 
-  test('a map question fits a 375×548 phone, Quit round included (WM, 8 Dec 2026)', async ({ page }, info) => {
+  test('a map question fits a 375×548 phone, its main button included (WM, 8 Dec 2026)', async ({ page }, info) => {
     test.skip(!isPhone(info), 'phone layout');
     await page.setViewportSize({ width: 375, height: 548 });
     await page.goto('/#/pinpoint/world/easy/all/play');
     await expect(questionHeading(page)).toHaveText('Location');
     await page.waitForTimeout(800);
     expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
-    const quit = (await page.getByRole('button', { name: 'Quit round' }).boundingBox())!;
-    expect(quit.y + quit.height).toBeLessThanOrEqual(548);
+    // The other ways to answer are the last thing on the screen (under the help), and in sight.
+    const last = (await page.getByRole('button', { name: 'Use the flat map' }).boundingBox())!;
+    expect(last.y + last.height).toBeLessThanOrEqual(548);
   });
 
   for (const surface of ['globe', 'flat map'] as const) {
@@ -1520,8 +1554,8 @@ test.describe('phase 3c: play', () => {
       await page.locator('.prompt').evaluate((p) => (p.textContent = 'Put your pin on South Georgia and the South Sandwich Islands.'));
       await expect.poll(() => page.locator('.prompt').evaluate((p) => Math.round(p.getBoundingClientRect().height))).toBeGreaterThan(30);
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
-      const quit = (await page.getByRole('button', { name: 'Quit round' }).boundingBox())!;
-      expect(quit.y + quit.height).toBeLessThanOrEqual(548);
+      const last = (await page.locator(surface === 'globe' ? '.globe-options' : '.world-map').first().boundingBox())!;
+      expect(last.y + last.height).toBeLessThanOrEqual(548);
     });
   }
 
@@ -1717,8 +1751,8 @@ test.describe('phase 3e′: Silhouette neighbour clues', () => {
     });
     expect(text).not.toMatch(/to the (north|south|east|west)|all around|times the size|the same size|the size|shares a border|no shared border/i);
     await expect(page.locator('.neighbour-clues')).toHaveCount(0);
-    // The arrows' key says which way they point: from the mystery place towards the guess.
-    await expect(page.locator('.guess-key')).toHaveText('Arrows point from the mystery place towards your guess, as on a world map.');
+    // The arrows' key says which way they point: from the guess towards the mystery place.
+    await expect(page.locator('.guess-key')).toHaveText('Arrows point from your guess towards the mystery place, as on a world map.');
     await expectNoAxeViolations(page, 'silhouette clues');
   });
 });
@@ -1757,6 +1791,7 @@ test.describe('phase 3g: Name It', () => {
     test.setTimeout(120_000);
     await page.goto('/');
     await page.getByRole('button', { name: /^Name It/ }).click();
+    await page.getByRole('button', { name: 'Play', exact: true }).click(); // its start screen first (13 Dec 2026)
     await expect(page).toHaveURL(/#\/choice\/world\/all$/);
     for (let i = 0; i < 10; i += 1) {
       await expect(page.locator('.choice-option')).toHaveCount(4);
@@ -1913,15 +1948,15 @@ test.describe('gate 3 fixes', () => {
     const ledger = await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-spot-ledger-v1') ?? '{}'));
     expect([1, -0.5]).toContain(ledger.world?.balance);
     // Leave without finishing: the pick stays counted.
-    await page.getByRole('link', { name: 'EarthQuiz: back to Play' }).click();
+    await page.getByRole('button', { name: 'Leave this round' }).click();
+    await page.getByRole('button', { name: 'Save and leave' }).click();
+    await expect(page).toHaveURL(/#\/$/);
     const after = await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-spot-ledger-v1') ?? '{}'));
     expect(after.world?.balance).toBe(ledger.world?.balance);
   });
 
   test('R1-2, R4-1: a Name It region round says its region; the map text names none', async ({ page }) => {
     await page.goto('/#/choice/world/europe');
-    await expect(page.getByText(/10 questions/)).toBeVisible();
-    await expect(page.locator('.quiz-card .eyebrow').first()).toHaveText(/Europe/);
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     // (Which places come up is unit-tested.) The map's text never names a region (R4-1).
     await expect(page.locator('.spot-map svg')).toHaveAttribute('aria-label', /^Map with one place filled in, centred near /);

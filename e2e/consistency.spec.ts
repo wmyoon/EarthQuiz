@@ -87,7 +87,7 @@ test('classic', async ({ page }) => {
   await page.goto('/#/classic/world');
   await page.waitForTimeout(500);
   await shot(page, '1-classic', '1-intro');
-  await page.goto('/#/classic/world/play');
+  await page.getByRole('dialog').getByRole('button', { name: 'Play', exact: true }).click();
   await expect(heading(page)).toBeVisible();
   await playFive(page, '1-classic');
   await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
@@ -109,7 +109,8 @@ test('daily', async ({ page }) => {
 test('pinpoint', async ({ page }) => {
   test.setTimeout(240_000);
   await page.goto('/#/pinpoint/world/easy/all');
-  await expect(page.getByRole('heading', { name: 'Drop a pin on each place' })).toBeVisible();
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+  await page.waitForTimeout(500);
   await shot(page, '3-pinpoint', '1-intro');
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await playFive(page, '3-pinpoint');
@@ -119,7 +120,10 @@ test('pinpoint', async ({ page }) => {
 
 test('name it', async ({ page }) => {
   test.setTimeout(180_000);
-  await page.goto('/#/choice/world/all/play');
+  await page.goto('/#/choice/world/all');
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+  await shot(page, '4-nameit', '1-intro');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
   for (let i = 0; i < 10; i += 1) {
     await expect(page.locator('.choice-option')).toHaveCount(4);
     if (i === 0) await shot(page, '4-nameit', '2-question');
@@ -136,7 +140,10 @@ test('name it', async ({ page }) => {
 
 test('size off', async ({ page }) => {
   test.setTimeout(180_000);
-  await page.goto('/#/bigger/world/play');
+  await page.goto('/#/bigger/world');
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+  await shot(page, '5-sizeoff', '1-intro');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.locator('.pair-option')).toHaveCount(2);
   await shot(page, '5-sizeoff', '2-question');
   for (let i = 0; i < 60; i += 1) {
@@ -164,7 +171,10 @@ const pickPlace = async (page: Page, name: string): Promise<void> => {
 
 test('silhouette', async ({ page }) => {
   test.setTimeout(180_000);
-  await page.goto('/#/silhouette/world/play');
+  await page.goto('/#/silhouette/world');
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+  await shot(page, '6-silhouette', '1-intro');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.locator('.name-picker-field')).toBeVisible();
   await shot(page, '6-silhouette', '2-question');
   for (const name of ['Brazil', 'Japan']) {
@@ -227,7 +237,7 @@ test('review', async ({ page }) => {
   await page.goto('/#/review/world');
   await page.waitForTimeout(500);
   await shot(page, '8-review', '1-intro');
-  await page.goto('/#/review/world/play');
+  await page.getByRole('dialog').getByRole('button', { name: 'Play', exact: true }).click();
   await expect(heading(page)).toBeVisible();
   const total = Number((await page.locator('.progress-pill').getAttribute('aria-label'))?.match(/of (\d+)/)?.[1]);
   for (let i = 0; i < total; i += 1) {
@@ -238,4 +248,22 @@ test('review', async ({ page }) => {
   }
   await expect(page.locator('.quiz-card .eyebrow').first()).toContainText('Review');
   await shot(page, '8-review', '4-summary');
+});
+
+test('help in a round', async ({ page }) => {
+  await page.goto('/#/classic/world/play');
+  await expect(heading(page)).toBeVisible();
+  await page.getByRole('button', { name: 'How to play' }).click();
+  await shot(page, '1-classic', '2b-help');
+});
+
+test('a tile with a round under way', async ({ page }) => {
+  await page.goto('/#/choice/world/all/play');
+  await expect(page.locator('.choice-option')).toHaveCount(4);
+  await shot(page, '4-nameit', '2c-help-button');
+  await page.locator('.round-bar .home-link').click();
+  await shot(page, '4-nameit', '2d-leave');
+  await page.getByRole('button', { name: 'Save and leave' }).click();
+  await expect(page.locator('.mode-tile-paused')).toHaveCount(1);
+  await shot(page, '0-home', 'paused');
 });

@@ -6,7 +6,7 @@
 import { BAND_GLYPH } from '../engine/scoring';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Route } from '../app/router';
-import { askFor, Carry, firstPair, isRight, metricValue, nextInChain, Pair, PAIR_POINTS, biggerPool, winner } from '../engine/bigger';
+import { askFor, Carry, firstPair, isRight, metricValue, nextInChain, Pair, biggerPool, winner } from '../engine/bigger';
 import { chainRecordXp, chainXp, LevelInfo } from '../engine/levels';
 import { geometryToFittedPath, outlineSpan } from '../lib/geo';
 import { loadRegistry } from '../lib/registry';
@@ -20,9 +20,11 @@ import { GeoRegistryBundle, GeoScope, GeoUnitRecord } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
 import { advanceRun, latestRun, newRunId, publishRun, Versioned } from '../store/sharedRun';
 import { useInRound } from '../ui/AppShell';
+import { LEAVE_NOTE } from '../ui/LeaveRound';
 import { RoundBar } from '../ui/RoundBar';
 import { play } from '../ui/sound';
-import { SheetButton } from '../ui/Sheet';
+import { howSizeOff } from '../app/howToPlay';
+import { GameIntro, HelpButton, skipsStart } from '../ui/StartScreen';
 
 const BOX = 220;
 /** The reveal (WM, 9 Dec 2026): the smaller shape shrinks to true scale; population rows shrink to size. */
@@ -90,6 +92,16 @@ type Props = { scope: GeoScope; autoStart?: 'new' | 'resume'; onNavigate: (route
 export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
   const [registry, setRegistry] = useState<GeoRegistryBundle | null>(null);
   const [failed, setFailed] = useState(false);
+  // The window that says how to play, over a round drawn behind it: until Play, nothing has begun.
+  const [intro, setIntro] = useState(false);
+  /** The first start has been tried: no round after that is one ended elsewhere, and Play starts another. */
+  const [opened, setOpened] = useState(false);
+  const introUp = useRef(false);
+  introUp.current = intro;
+  // Left by some other way with the window still up (the browser's Back): nothing is kept.
+  useEffect(() => () => {
+    if (introUp.current) writeSaved(null);
+  }, []);
   const [pair, setPair] = useState<Pair | null>(null);
   const [chain, setChain] = useState(0);
   const [used, setUsed] = useState<string[]>([]);
@@ -111,7 +123,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
   // A wrong pick ends the chain, and records it: nothing is left to finish.
   const chainRight = !pair || !choice || isRight(pair, choice);
   useRoundRecord(
-    pair && !over && chainRight && run.current ? { roundId: run.current.runId, mode: 'bigger', scope, questions: 0, answered: chain } : null,
+    pair && !over && !intro && chainRight && run.current ? { roundId: run.current.runId, mode: 'bigger', scope, questions: 0, answered: chain } : null,
   );
 
   useEffect(() => {
@@ -197,21 +209,36 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
   };
 
   const saved = useMemo(() => (registry ? readSaved(scope) : null), [registry, scope]);
+  // Opened from Play: a chain left under way carries on; otherwise a new one starts at once, behind the window
+  // that says how to play (unless that's skipped, or a link asked to start straight away).
   const autoStarted = useRef(false);
   useEffect(() => {
-    if (!registry || autoStarted.current || !autoStart) return;
+    if (!registry || autoStarted.current) return;
     autoStarted.current = true;
-    if (autoStart === 'resume' && saved) resume(saved);
-    else start();
+    setOpened(true);
+    if (saved) resume(saved);
+    else {
+      start();
+      setIntro(!autoStart && !skipsStart('bigger'));
+    }
     window.history.replaceState(null, '', `#/bigger/${scope}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [registry, autoStart]);
+  const playFromIntro = (): void => {
+    shownAt.current = performance.now() - 350; // the first tap after Play counts
+    setIntro(false);
+  };
+  /** The window put away without Play, or Quit round: nothing is kept. */
+  const leaveIntro = (): void => {
+    writeSaved(null);
+    onNavigate({ name: 'home', scope });
+  };
 
   useEffect(() => {
     if (over) headingRef.current?.focus();
     else if (choice) nextRef.current?.focus({ preventScroll: true }); // no scroll: the cards stay put on reveal
     else firstRef.current?.focus({ preventScroll: true });
-  }, [pair, choice, over]);
+  }, [pair, choice, over, intro]);
 
   // Once per pair: two presses in one moment (before React re-renders) would otherwise answer twice, and a wrong
   // one record the chain twice (audit C-03, 13 Dec 2026). Each pair shown is a new object.
@@ -331,7 +358,12 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
   return (
     <main className={pair && over ? 'app-shell in-round round-summary screen-fit' : pair ? 'app-shell in-round' : 'app-shell game-intro'}>
       {pair ? (
-        <RoundBar scope={scope} title="Size Off">
+        <RoundBar
+          scope={scope}
+          title="Size Off"
+          leave={over ? undefined : { onQuit: leaveIntro, note: LEAVE_NOTE }}
+          help={over ? undefined : <HelpButton how={howSizeOff()} help="bigger" skip="bigger" />}
+        >
           {/* As in every round bar: the plain stat first, then the running score (the chain). */}
           <span aria-label={`Best ${best.best ?? 'none yet'}`}>Best {best.best ?? 0}</span>
           <span className="round-score chain" aria-label={`Chain ${chain}`}>
@@ -342,36 +374,23 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
         <h1 className="page-title">Size Off · {scope === 'world' ? 'World' : 'China'}</h1>
       )}
 
+      {intro ? <GameIntro how={howSizeOff()} skip="bigger" onPlay={playFromIntro} onLeave={leaveIntro} /> : null}
+
       <section className="card quiz-card bigger">
         {failed ? (
           <p role="alert">Couldn’t load the maps. Check the connection and reload.</p>
         ) : !registry ? (
           <p aria-live="polite">Loading…</p>
         ) : !pair ? (
-          <>
-            <h2>How long a chain can you build?</h2>
-            <p>
-              Which has more people, or the larger area? Each right answer is worth {formatNumber(PAIR_POINTS)}; one wrong answer ends the chain.
-            </p>
-            <SheetButton label="How it works" title="How Size Off works" help="bigger">
-              <p>
-                Two places, one question: which has more people, or which has the larger area. Each right answer is worth{' '}
-                {formatNumber(PAIR_POINTS)}, and the place you picked stays on for the next pair (three pairs at most). One wrong answer
-                ends the chain. Pairs get closer as the chain grows; near-ties (within 20%) are never asked. Keys: 1 or ← for the left place, 2 or → for the right.
-              </p>
-            </SheetButton>
-            {best.best !== null ? <p className="meta">Your best: {best.best}</p> : null}
-            <div className="actions-row">
-              {saved ? (
-                <button type="button" className="button primary" onClick={() => resume(saved)}>
-                  Resume (chain of {saved.chain})
-                </button>
-              ) : null}
-              <button type="button" className={saved ? 'button secondary' : 'button primary'} onClick={start}>
-                {saved ? 'Start a new chain' : 'Play'}
+          opened ? (
+            <div className="actions">
+              <button type="button" className="button primary" onClick={() => start()}>
+                Play
               </button>
             </div>
-          </>
+          ) : (
+            <p aria-live="polite">Loading…</p>
+          )
         ) : over ? (
           <>
             <p className="eyebrow">Size Off complete · {scope === 'world' ? 'World' : 'China'}</p>

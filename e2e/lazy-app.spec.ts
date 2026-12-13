@@ -24,7 +24,11 @@ test.describe('round screens load on demand', () => {
     expect(globeDrawnAt).not.toBeNull();
     expect(await appStart()).toBeGreaterThan(globeDrawnAt!);
 
+    // Its start screen (13 Dec 2026), with no Loading… before it; then Play.
     await page.locator('.feature-tile.mode-classic').click();
+    await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+    expect(await page.evaluate(() => (window as unknown as { loadingSeen?: boolean }).loadingSeen ?? false)).toBe(false);
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
     expect(await page.evaluate(() => (window as unknown as { loadingSeen?: boolean }).loadingSeen ?? false)).toBe(false);
   });

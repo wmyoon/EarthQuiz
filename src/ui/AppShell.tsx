@@ -151,11 +151,14 @@ const SCREEN_TITLE: Record<Route['name'], string> = {
 };
 const screenTitle = (route: Route): string => (route.name === 'boards' ? boardWords().title : SCREEN_TITLE[route.name]);
 
+const GAME_SCREENS: Array<Route['name']> = ['classic', 'daily', 'pinpoint', 'review', 'silhouette', 'bigger', 'characters', 'choice'];
+
 /** The top bar: the logo, the screen's name and the one World / 中国 switch. Mid-round it steps aside (shell.css). */
 export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (route: Route) => void }) => {
   const scope = routeScope(route);
   // A league's way back is the title itself, small and out of the league's way (WM, 11 Dec 2026).
   const inLeague = route.name === 'league' && !route.welcome;
+  const inGame = GAME_SCREENS.includes(route.name);
   return (
     <header className="site-bar">
       {/* A button, not an in-page link: the app's links are hash routes. */}
@@ -163,9 +166,17 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
         Skip to content
       </button>
       <div className="site-bar-row">
-        <a className="site-wordmark" href={routeHash({ name: 'home', scope })} aria-label="EarthQuiz, Play">
-          <Logo />
-        </a>
+        {/* On a game's start screen and summary the logo gives way to the round bar's own arrow, so the way
+            back to Play is the same at every stage of every game (WM, 13 Dec 2026). */}
+        {inGame ? (
+          <a className="site-wordmark site-home-arrow" href={routeHash({ name: 'home', scope })} aria-label="EarthQuiz: back to Play">
+            ←
+          </a>
+        ) : (
+          <a className="site-wordmark" href={routeHash({ name: 'home', scope })} aria-label="EarthQuiz, Play">
+            <Logo />
+          </a>
+        )}
         {/* Long titles step down a size on narrow phones so they aren't cut off; the rest
             keep the full size (WM, 9 Dec 2026). */}
         {inLeague ? (

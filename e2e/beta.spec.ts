@@ -416,13 +416,13 @@ test.describe('beta', () => {
   test('help pages and the data policy: each open is recorded for a tester, with the screen it was on', async ({ page }) => {
     await seedJoined(page);
     const api = await mockApi(page);
-    await page.goto('/#/classic/world');
-    await page.getByRole('button', { name: 'How it works' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+    await page.goto('/#/classic/world/play');
+    await page.getByRole('button', { name: 'How to play' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Back to the game' }).click();
     await page.goto('/#/results/world');
     await page.locator('.beta-card').getByRole('link', { name: 'Data policy' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Data policy' })).toBeVisible();
-    await expect.poll(() => api.stored.map((e) => [e.kind, e.what, e.screen])).toEqual([
+    await expect.poll(() => api.stored.filter((e) => e.kind === 'open').map((e) => [e.kind, e.what, e.screen])).toEqual([
       ['open', 'classic', '#/classic/world'],
       ['open', 'policy', 'awards'],
     ]);
@@ -443,7 +443,6 @@ test.describe('beta', () => {
     await expect.poll(() => api.stored.filter((e) => e.kind === 'progress').at(-1)?.answered, { timeout: 20_000 }).toBe(2);
     // A reload takes the same round up again.
     await page.reload();
-    await page.getByRole('button', { name: /^Resume round/ }).click();
     await expect.poll(() => api.stored.filter((e) => e.kind === 'start').length).toBe(2);
     expect(new Set(api.stored.map((e) => e.roundId)).size).toBe(1);
     expect(api.stored.some((e) => e.kind === 'round')).toBe(false);
@@ -496,7 +495,7 @@ test.describe('beta', () => {
       else if (hash.startsWith('#/learn')) await expect(page.getByRole('searchbox', { name: /Search/ })).toBeVisible();
       else if (hash.startsWith('#/league')) await expect(page.getByRole('table', { name: 'Friday quiz: scores' })).toBeVisible();
       else if (hash.startsWith('#/boards')) await expect(page.getByRole('button', { name: 'Join a league' })).toBeVisible();
-      else await expect(page.getByRole('button', { name: 'How it works' })).toBeVisible();
+      else await expect(page.getByRole('dialog', { name: 'How to play' }).getByRole('button', { name: 'Play' })).toBeVisible();
       // The Leagues page has gone (WM, 11 Dec 2026): its old address opens Results, whose card lists them.
       expect(page.url()).toContain(hash.startsWith('#/boards') ? '#/results/world' : hash);
       expect(api.count('POST', '/api/beta/join')).toBe(1);
@@ -852,7 +851,7 @@ test.describe('beta', () => {
     const sheet = page.getByRole('dialog', { name: 'How to play' });
     await expect(sheet.locator('.how-kinds li')).toHaveCount(5);
     expect(await axeViolations(page)).toEqual([]);
-    await sheet.getByRole('button', { name: 'Close' }).click();
+    await sheet.getByRole('button', { name: 'Back to the game' }).click();
     // Another Daily: straight in.
     await page.goto('/#/daily/china/' + TODAY + '/play');
     await expect(page.locator('.quiz-card')).toBeVisible();
@@ -1617,7 +1616,7 @@ test.describe('beta', () => {
     await expect(land).toHaveAttribute('d', /^M/);
   });
 
-  test('export and import: at the bottom of Results, and no longer in Classic', async ({ page }) => {
+  test('export and import: at the bottom of Results', async ({ page }) => {
     await seedJoined(page);
     await mockApi(page);
     await page.goto('/#/results/world');
@@ -1641,10 +1640,6 @@ test.describe('beta', () => {
     await expect(card.getByRole('status')).toHaveText('Progress imported.');
     await expect(totalXp).toHaveText('4,321');
     expect(await axeViolations(page)).toEqual([]);
-    await page.goto('/#/classic/world');
-    await page.getByRole('button', { name: 'Progress and data' }).click();
-    await expect(page.getByRole('dialog').getByRole('heading', { name: 'About the data' })).toBeVisible();
-    await expect(page.getByText('Export progress')).toHaveCount(0);
   });
 
   test('an imported backup whose key the server no longer knows drops the beta', async ({ page }, info) => {

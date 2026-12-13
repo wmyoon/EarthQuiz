@@ -31,32 +31,37 @@ const BANDS: Array<[ScoreBand, string]> = [
 
 const MINUTES = ['no', 'one', 'two', 'three', 'four', 'five', 'six'][DAILY_MAX_SECONDS / 60] ?? String(DAILY_MAX_SECONDS / 60);
 
+/** The kinds of question, each as a picture under its name (the Daily's first step, and Classic's). */
+export const Kinds = ({ scope }: { scope: GeoScope }) => (
+  <ul className="how-kinds">
+    {KINDS.map(([name, picture]) => (
+      <li key={name}>
+        {picture === 'population' || picture === 'area' ? (
+          <MetricIcon metric={picture} />
+        ) : (
+          <svg viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+            {picture}
+          </svg>
+        )}
+        {name}
+      </li>
+    ))}
+    {scope === 'china' ? (
+      <li>
+        <span className="how-cjk" lang="zh-Hans" aria-hidden="true">
+          中
+        </span>
+        Chinese name
+      </li>
+    ) : null}
+  </ul>
+);
+
 export const DailyRules = ({ scope }: { scope: GeoScope }) => (
   <ol className="how-steps">
     <li>
       <h2>{scope === 'world' ? 'Answer five questions, one of each kind' : 'Answer five questions, each a different kind'}</h2>
-      <ul className="how-kinds">
-        {KINDS.map(([name, picture]) => (
-          <li key={name}>
-            {picture === 'population' || picture === 'area' ? (
-              <MetricIcon metric={picture} />
-            ) : (
-              <svg viewBox="0 0 48 48" aria-hidden="true" focusable="false">
-                {picture}
-              </svg>
-            )}
-            {name}
-          </li>
-        ))}
-        {scope === 'china' ? (
-          <li>
-            <span className="how-cjk" lang="zh-Hans" aria-hidden="true">
-              中
-            </span>
-            Chinese name
-          </li>
-        ) : null}
-      </ul>
+      <Kinds scope={scope} />
     </li>
     <li>
       <h2>The closer you get, the more you score</h2>

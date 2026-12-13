@@ -1408,30 +1408,9 @@ main:not(.in-round) > .quiz-card > p {
   }
 }
 
-/* Pinpoint's intro, laid out like Results (WM, 9 Dec 2026): the article loses its own card, and each part is
-   a results-card (results.css) under a small red label. */
-.mode-intro .quiz-card.intro-cards,
-.game-intro > .quiz-card.intro-cards {
-  padding: 0;
-  background: none;
-  border: 0;
-  box-shadow: none;
-}
-.pinpoint-intro {
-  display: grid;
-  gap: var(--space-3);
-}
-.pinpoint-intro-head {
-  display: grid;
-  gap: var(--space-1);
-}
-.mode-intro .quiz-card .pinpoint-intro-title,
-.game-intro .quiz-card .pinpoint-intro-title {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--text-xl);
-}
-.results-card .results-label {
+/* A small red label over a part of a card: Results' (results.css), and a setup's in the window before a round. */
+.results-card .results-label,
+.intro-setup .results-label {
   margin: 0;
   font-family: var(--font-body);
   font-size: var(--text-xs);
@@ -1441,8 +1420,7 @@ main:not(.in-round) > .quiz-card > p {
   color: var(--color-accent);
 }
 /* A setup's difficulty switch: Pinpoint's and Characters' (visual consistency, 12 Dec 2026). */
-.pinpoint-intro .segmented,
-.quiz-card.characters .segmented {
+.intro-setup .segmented {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
@@ -1450,45 +1428,132 @@ main:not(.in-round) > .quiz-card > p {
   border: var(--line-w) solid var(--color-line);
   overflow: hidden;
 }
-.pinpoint-intro .segmented .mode-button,
-.quiz-card.characters .segmented .mode-button {
+.intro-setup .segmented .mode-button {
   min-width: 0;
   border: 0;
   border-radius: 0;
 }
-.pinpoint-intro .segmented .mode-button + .mode-button,
-.quiz-card.characters .segmented .mode-button + .mode-button {
+.intro-setup .segmented .mode-button + .mode-button {
   border-left: var(--line-w) solid var(--color-line);
 }
 .pinpoint-region-select {
   min-height: var(--tap-min);
   width: 100%;
-  padding: 0 var(--space-3);
+  padding: 0 2.25rem 0 var(--space-3);
   font: inherit;
+  font-weight: var(--weight-strong);
   color: var(--color-ink);
-  background: var(--color-bg);
+  /* Its own arrow: the browser's drawing of a select reads as a stray form field here. */
+  -webkit-appearance: none;
+  appearance: none;
+  background: var(--color-surface)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23857a72' stroke-width='2'/%3E%3C/svg%3E")
+    no-repeat right var(--space-3) center / 12px 8px;
   border: var(--line-w) solid var(--color-line);
   border-radius: 0; /* square, like every field in the games */
 }
-/* A short phone (375×548): the whole intro, Play included, fits without scrolling. */
-@media (max-height: 700px) {
-  .pinpoint-intro {
-    gap: var(--space-2);
+/* How a game starts (WM, 13 Dec 2026): the Daily's see-through window over the game, with Play. Under Play,
+   the box that skips it for this game from then on. */
+.skip-start {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--tap-min);
+  margin: var(--space-1) 0 calc(-1 * var(--space-2));
+  font-size: 0.9rem;
+  color: var(--color-ink-soft);
+  cursor: pointer;
+}
+.skip-start input {
+  flex: none;
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+/* Over a game, whose own text shows through (the Daily's is over Home's globe): the screen behind is dimmed and
+   blurred more, and the window is nearly solid, with a firmer edge and shadow (WM, 13 Dec 2026). */
+dialog.game-intro-dialog {
+  background: color-mix(in srgb, var(--color-ink) 45%, transparent);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+.game-intro-dialog .join-card {
+  background: color-mix(in srgb, var(--color-surface) 96%, transparent);
+  border-color: var(--color-ink);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.35);
+}
+/* Leaving a round: the ← in its bar is a button there, and its window's choices are stacked. */
+button.home-link {
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+.leave-dialog .glass-foot {
+  display: grid;
+  gap: var(--space-2);
+}
+/* The game behind it stays put. */
+html:has(dialog.game-intro-dialog[open]) {
+  overflow: hidden;
+}
+/* A game's setup in that window (Pinpoint's difficulty and region, Characters' difficulty). */
+.intro-setup {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: var(--line-w) solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+}
+.intro-setup .results-label,
+.intro-setup .setup-help {
+  margin: 0;
+}
+.intro-setup .setup-help {
+  font-size: 0.9rem;
+  color: var(--color-ink-soft);
+}
+/* A game's start screen and summary: the round bar's arrow, where the logo is elsewhere. */
+.site-home-arrow {
+  justify-content: flex-start;
+  min-width: var(--tap-min);
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: var(--weight-strong);
+}
+.site-home-arrow:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+/* Name It before its clock runs: the map covered (behind the window that says how to play), or "Ready" for a
+   beat when that window is skipped. */
+.spot-ready {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  font-family: var(--font-display);
+  font-size: var(--text-xl, 1.75rem);
+  font-weight: var(--weight-display);
+  color: var(--color-ink);
+}
+.choice-option.waiting {
+  color: transparent;
+}
+@media (max-height: 600px) {
+  .skip-start {
+    min-height: 40px;
+    margin-top: 0;
   }
-  .pinpoint-intro-head {
-    gap: 0;
-  }
-  .mode-intro .quiz-card .pinpoint-intro-title,
-  .game-intro .quiz-card .pinpoint-intro-title {
-    font-size: var(--text-lg);
-  }
-  .pinpoint-intro .results-card {
-    padding: var(--space-3);
-  }
-  .pinpoint-intro .results-stats div {
-    padding: var(--space-1) var(--space-2);
-  }
-  .mode-intro .pinpoint-intro .actions-row .button {
-    min-height: 48px;
+  .intro-setup {
+    padding: var(--space-2);
+    gap: var(--space-1);
   }
 }

@@ -531,12 +531,6 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
             )}
           </button>
         ) : null}
-        <button type="button" className="mini-button" onClick={() => setCrosshair((value) => !value)} aria-pressed={crosshair}>
-          {crosshair ? 'Tap to place instead' : 'Use the crosshair'}
-        </button>
-        <button type="button" className="mini-button" onClick={() => onFallback('user')}>
-          Use the flat map
-        </button>
       </div>
       {crosshair && !reveal && !browse ? (
         // Folded away on phones, where it pushed Submit off a 667 px screen (Gate 3, R1-4).
@@ -551,6 +545,15 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
           <p className="map-help">{helpText}</p>
         </details>
       ) : null}
+      {/* Other ways to answer, under the help (WM, 13 Dec 2026): the main button has its row to itself. */}
+      <div className="globe-controls globe-options">
+        <button type="button" className="mini-button" onClick={() => setCrosshair((value) => !value)} aria-pressed={crosshair}>
+          {crosshair ? 'Tap to place instead' : 'Use the crosshair'}
+        </button>
+        <button type="button" className="mini-button" onClick={() => onFallback('user')}>
+          Use the flat map
+        </button>
+      </div>
       <p id="globe-pin-status" className="sr-only" aria-live="polite">
         {[reticleText, pinDescription].filter(Boolean).join(' ')}
       </p>
