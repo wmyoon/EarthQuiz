@@ -301,7 +301,10 @@ test.describe('daily', () => {
     const label = await page.locator('.progress-pill').getAttribute('aria-label');
     // The header's ← is the only way out: no Leave or Quit button under the question (WM, 11 Dec 2026).
     await expect(page.getByRole('button', { name: /Leave for now|Quit round/ })).toHaveCount(0);
-    await page.getByRole('link', { name: 'EarthQuiz: back to Play' }).click();
+    // It asks first, and the Daily's one go can't be quit (WM, 13 Dec 2026).
+    await page.getByRole('button', { name: 'Leave this round' }).click();
+    await expect(page.getByRole('dialog', { name: 'Leave this round?' }).getByRole('button')).toHaveText(['Keep playing', 'Save and leave']);
+    await page.getByRole('button', { name: 'Save and leave' }).click();
     await page.getByRole('button', { name: /^Resume today’s challenge/ }).click();
     await expect(page.locator('.progress-pill')).toHaveAttribute('aria-label', label ?? '');
   });
@@ -1261,7 +1264,7 @@ test.describe('gate 1 fixes', () => {
     for (const hash of ['#/classic/world/play', '#/pinpoint/world/easy/all/play']) {
       await page.goto(`/${hash}`);
       await expect(questionHeading(page)).toBeVisible();
-      const box = await page.locator('a.home-link').first().boundingBox();
+      const box = await page.locator('.round-bar .home-link').first().boundingBox();
       expect(box?.height ?? 0, hash).toBeGreaterThanOrEqual(44);
     }
     // Phase 3b: the site bar's links and scope buttons are 44 px targets too.
@@ -1340,7 +1343,7 @@ test.describe('phase 3b: site bar', () => {
     await page.goto('/#/classic/world/play');
     await expect(questionHeading(page)).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Main' })).toBeHidden();
-    await expect(page.locator('a.home-link').first()).toBeVisible();
+    await expect(page.locator('.round-bar .home-link').first()).toBeVisible();
   });
 
   test('every route lights the right tab; an old #/tables link lands in Learn › Tables', async ({ page }) => {
@@ -1518,15 +1521,16 @@ test.describe('phase 3c: play', () => {
     }
   });
 
-  test('a map question fits a 375×548 phone, Quit round included (WM, 8 Dec 2026)', async ({ page }, info) => {
+  test('a map question fits a 375×548 phone, its main button included (WM, 8 Dec 2026)', async ({ page }, info) => {
     test.skip(!isPhone(info), 'phone layout');
     await page.setViewportSize({ width: 375, height: 548 });
     await page.goto('/#/pinpoint/world/easy/all/play');
     await expect(questionHeading(page)).toHaveText('Location');
     await page.waitForTimeout(800);
     expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
-    const quit = (await page.getByRole('button', { name: 'Quit round' }).boundingBox())!;
-    expect(quit.y + quit.height).toBeLessThanOrEqual(548);
+    // The other ways to answer are the last thing on the screen (under the help), and in sight.
+    const last = (await page.getByRole('button', { name: 'Use the flat map' }).boundingBox())!;
+    expect(last.y + last.height).toBeLessThanOrEqual(548);
   });
 
   for (const surface of ['globe', 'flat map'] as const) {
@@ -1547,8 +1551,8 @@ test.describe('phase 3c: play', () => {
       await page.locator('.prompt').evaluate((p) => (p.textContent = 'Put your pin on South Georgia and the South Sandwich Islands.'));
       await expect.poll(() => page.locator('.prompt').evaluate((p) => Math.round(p.getBoundingClientRect().height))).toBeGreaterThan(30);
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
-      const quit = (await page.getByRole('button', { name: 'Quit round' }).boundingBox())!;
-      expect(quit.y + quit.height).toBeLessThanOrEqual(548);
+      const last = (await page.locator(surface === 'globe' ? '.globe-options' : '.world-map').first().boundingBox())!;
+      expect(last.y + last.height).toBeLessThanOrEqual(548);
     });
   }
 
@@ -1941,7 +1945,9 @@ test.describe('gate 3 fixes', () => {
     const ledger = await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-spot-ledger-v1') ?? '{}'));
     expect([1, -0.5]).toContain(ledger.world?.balance);
     // Leave without finishing: the pick stays counted.
-    await page.getByRole('link', { name: 'EarthQuiz: back to Play' }).click();
+    await page.getByRole('button', { name: 'Leave this round' }).click();
+    await page.getByRole('button', { name: 'Save and leave' }).click();
+    await expect(page).toHaveURL(/#\/$/);
     const after = await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-spot-ledger-v1') ?? '{}'));
     expect(after.world?.balance).toBe(ledger.world?.balance);
   });

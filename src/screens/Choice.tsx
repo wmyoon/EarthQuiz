@@ -22,6 +22,7 @@ import { collectSpotXp, settleSpotPick } from '../store/spotLedger';
 import { GeoRegistryBundle, GeoScope, GeoUnitRecord, QuestionResult } from '../types';
 import { useInRound } from '../ui/AppShell';
 import { LevelProgress } from '../ui/LevelProgress';
+import { LEAVE_NOTE } from '../ui/LeaveRound';
 import { RoundBar } from '../ui/RoundBar';
 import { play } from '../ui/sound';
 import { newRunId } from '../store/sharedRun';
@@ -262,6 +263,17 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
           scope={scope}
           title="Name It"
           help={done ? undefined : <HelpButton how={howNameIt(scope)} help="nameit" skip="choice" />}
+          leave={
+            done
+              ? undefined
+              : {
+                  onQuit: () => {
+                    writeSavedChoice(null);
+                    onNavigate({ name: 'home', scope });
+                  },
+                  note: `${LEAVE_NOTE} If you save and leave, the question you’re on counts as time’s up.`,
+                }
+          }
         >
           <span>{done ? 'Done' : `${index + 1}/${round.length}`}</span>
           <span className="round-score points" data-one={score === 1 || undefined} aria-label={`Score ${formatNumber(score)} of ${formatNumber(total)}`}>

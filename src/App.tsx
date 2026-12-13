@@ -56,6 +56,7 @@ import { useRoundRecord } from './beta/roundRecord';
 import { activeBeta } from './beta/state';
 import { DailyRules } from './app/DailyRules';
 import { PostScore } from './app/PostScore';
+import { LEAVE_NOTE } from './ui/LeaveRound';
 import { GameIntro, HelpButton, skipsStart } from './ui/StartScreen';
 import {
   parseGuess,
@@ -890,6 +891,13 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
           index={questionIndex}
           total={roundQuestions.length}
           liveRoundResults={liveRoundResults}
+          leave={
+            !inRound
+              ? undefined
+              : isDaily && !isRetryRound
+                ? { onQuit: null, note: 'Your Daily is kept, and you can come back to finish it. Its clock keeps running while you’re away.' }
+                : { onQuit: quitRound, note: LEAVE_NOTE }
+          }
           help={
             !inRound ? undefined : isDaily ? (
               <HelpButton help="daily">
@@ -965,7 +973,6 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
               onPinMethod={setPinMethod}
               onSubmit={submitAnswer}
               onNext={proceed}
-              onQuit={isDaily && !isRetryRound ? null : quitRound}
             />
           ) : null}
 

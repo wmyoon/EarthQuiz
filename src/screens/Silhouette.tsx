@@ -25,6 +25,7 @@ import { advanceRun, latestRun, newRunId, publishRun, Versioned } from '../store
 import { NewStamps } from '../ui/NewStamps';
 import { MiniGlobe } from './MiniGlobe';
 import { useInRound } from '../ui/AppShell';
+import { LEAVE_NOTE } from '../ui/LeaveRound';
 import { RoundBar } from '../ui/RoundBar';
 import { NamePicker, PickerOption } from '../ui/NamePicker';
 import { play } from '../ui/sound';
@@ -147,7 +148,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
     window.history.replaceState(null, '', `#/silhouette/${scope}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [registry, autoStart]);
-  /** The window put away without Play: nothing was begun. */
+  /** The window put away without Play, or Quit round: nothing is kept. */
   const leaveIntro = (): void => {
     writeSaved(null);
     onNavigate({ name: 'home', scope });
@@ -297,6 +298,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
         <RoundBar
           scope={scope}
           title="Silhouette"
+          leave={roundDone ? undefined : { onQuit: leaveIntro, note: LEAVE_NOTE }}
           help={roundDone ? undefined : <HelpButton how={howSilhouette(scope)} help="silhouette" skip="silhouette" />}
         >
           {roundDone ? (

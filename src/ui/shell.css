@@ -1484,6 +1484,17 @@ dialog.game-intro-dialog {
   border-color: var(--color-ink);
   box-shadow: 0 12px 40px rgb(0 0 0 / 0.35);
 }
+/* Leaving a round: the ← in its bar is a button there, and its window's choices are stacked. */
+button.home-link {
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+.leave-dialog .glass-foot {
+  display: grid;
+  gap: var(--space-2);
+}
 /* The game behind it stays put. */
 html:has(dialog.game-intro-dialog[open]) {
   overflow: hidden;

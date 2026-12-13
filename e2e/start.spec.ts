@@ -125,6 +125,7 @@ test.describe('how a game starts', () => {
       await play(page).click();
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await page.locator('.round-bar .home-link').click();
+      await page.getByRole('button', { name: 'Save and leave' }).click();
       await expect(tile(page, name).locator('.mode-tile-paused')).toHaveText('Resume');
       await tile(page, name).click();
       await expect(page).toHaveURL(new RegExp(`#/${hash}`));
@@ -158,6 +159,13 @@ test.describe('how a game starts', () => {
     await expect(intro(page).getByLabel('Region')).toBeVisible();
     await play(page).click();
     await expect(page).toHaveURL(/#\/pinpoint\/world\/hard\//);
+    // The ← asks first, the same in every game; nothing under the question quits.
+    await expect(page.getByRole('button', { name: 'Quit round' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Leave this round' }).click();
+    await expect(page.getByRole('dialog', { name: 'Leave this round?' }).getByRole('button')).toHaveText(['Keep playing', 'Save and leave', 'Quit round']);
+    await page.getByRole('button', { name: 'Keep playing' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Leave this round' }).click();
     await page.getByRole('button', { name: 'Quit round' }).click();
     await expect(page).toHaveURL(/#\/$/);
     await expect(page.locator('.mode-tile-paused')).toHaveCount(0);
@@ -189,6 +197,7 @@ test.describe('how a game starts', () => {
       await page.getByRole('button', { name: 'Next question →' }).click();
       await expect(roundBar(page)).toContainText(/2\/(10|8)/);
       await page.locator('.round-bar .home-link').click();
+      await page.getByRole('button', { name: 'Save and leave' }).click();
 
       // Marked on its tile, and read out; the tile goes straight back in.
       const nameIt = tile(page, 'Name It');

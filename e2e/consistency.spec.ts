@@ -262,6 +262,8 @@ test('a tile with a round under way', async ({ page }) => {
   await expect(page.locator('.choice-option')).toHaveCount(4);
   await shot(page, '4-nameit', '2c-help-button');
   await page.locator('.round-bar .home-link').click();
+  await shot(page, '4-nameit', '2d-leave');
+  await page.getByRole('button', { name: 'Save and leave' }).click();
   await expect(page.locator('.mode-tile-paused')).toHaveCount(1);
   await shot(page, '0-home', 'paused');
 });

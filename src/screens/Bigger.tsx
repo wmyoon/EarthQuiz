@@ -20,6 +20,7 @@ import { GeoRegistryBundle, GeoScope, GeoUnitRecord } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
 import { advanceRun, latestRun, newRunId, publishRun, Versioned } from '../store/sharedRun';
 import { useInRound } from '../ui/AppShell';
+import { LEAVE_NOTE } from '../ui/LeaveRound';
 import { RoundBar } from '../ui/RoundBar';
 import { play } from '../ui/sound';
 import { howSizeOff } from '../app/howToPlay';
@@ -227,7 +228,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
     shownAt.current = performance.now() - 350; // the first tap after Play counts
     setIntro(false);
   };
-  /** The window put away without Play: nothing was begun. */
+  /** The window put away without Play, or Quit round: nothing is kept. */
   const leaveIntro = (): void => {
     writeSaved(null);
     onNavigate({ name: 'home', scope });
@@ -360,6 +361,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
         <RoundBar
           scope={scope}
           title="Size Off"
+          leave={over ? undefined : { onQuit: leaveIntro, note: LEAVE_NOTE }}
           help={over ? undefined : <HelpButton how={howSizeOff()} help="bigger" skip="bigger" />}
         >
           {/* As in every round bar: the plain stat first, then the running score (the chain). */}

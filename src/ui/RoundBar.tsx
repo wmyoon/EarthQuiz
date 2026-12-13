@@ -2,6 +2,7 @@
 // Play, what this is, and where you are. Every game uses it, so a round looks the same in every mode.
 import { ReactNode } from 'react';
 import { GeoScope } from '../types';
+import { Leave, LeaveLink } from './LeaveRound';
 import { SoundToggle } from './SoundToggle';
 
 /** `showScope={false}` is for a game that only has one scope (Characters: China), whose bar names its setup instead. */
@@ -10,6 +11,7 @@ export const RoundBar = ({
   title,
   showScope = true,
   help,
+  leave,
   children,
 }: {
   scope: GeoScope;
@@ -17,12 +19,12 @@ export const RoundBar = ({
   showScope?: boolean;
   /** The ? that opens how the game works. */
   help?: ReactNode;
+  /** In a round: the ← asks before leaving. Absent on a summary, where it is a plain link. */
+  leave?: Leave;
   children?: ReactNode;
 }) => (
   <header className="round-bar">
-    <a className="home-link" href={scope === 'world' ? '#/' : '#/china'} aria-label="EarthQuiz: back to Play">
-      ←<span className="round-bar-home"> EarthQuiz</span>
-    </a>
+    <LeaveLink scope={scope} leave={leave} />
     <h1 className="round-title">
       {title}
       {showScope ? <span className="round-scope"> · {scope === 'world' ? 'World' : 'China'}</span> : null}

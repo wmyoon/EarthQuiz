@@ -22,6 +22,7 @@ import { GeoRegistryBundle, GeoUnitRecord, Point } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
 import { latestRun, newRunId, publishRun, advanceRun, Versioned } from '../store/sharedRun';
 import { useInRound } from '../ui/AppShell';
+import { LEAVE_NOTE } from '../ui/LeaveRound';
 import { RoundBar } from '../ui/RoundBar';
 import { play } from '../ui/sound';
 import { appWidth } from '../ui/column';
@@ -180,7 +181,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
     if (round?.level !== level) start(level);
     setIntro(false);
   };
-  /** The window put away without Play: nothing was begun. */
+  /** The window put away without Play, or Quit round: nothing is kept. */
   const leaveIntro = (): void => {
     writeSaved(null);
     onNavigate({ name: 'home', scope: 'china' });
@@ -290,6 +291,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
       {round ? (
         <RoundBar scope="china" title={<>Characters <span className="round-scope">· {LEVEL_LABEL[round.level]}</span></>} showScope={false}
           help={finished ? undefined : <HelpButton how={howCharacters()} help="characters" />}
+          leave={finished ? undefined : { onQuit: leaveIntro, note: LEAVE_NOTE }}
         >
           <span>
             {Math.min(round.index + 1, round.items.length)}/{round.items.length}
