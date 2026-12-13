@@ -180,7 +180,7 @@ To check the badge locally: `npx playwright test --project=stage-build` (a previ
 The closed beta's server (plan: `docs/LEADERBOARD-PLAN.md`; contract: `src/api/contract.ts`). Same origin,
 JSON only, under `/api/*` (`public/_routes.json` keeps every other path static and free).
 
-- `functions/api/[[path]].ts` mounts `server/routes.ts`, which handles every route. Errors are always
+- `functions/api/[[path]].ts` mounts `server/routes.ts`, which routes every request to `server/api/` (one file per topic). Errors are always
   `{ error, message }`. Requests with a key send `Authorization: Device <key>`; the server stores only
   SHA-256 of the key. Bodies are capped at 4 KB and validated strictly (unknown fields are rejected).
 - **Database:** D1, binding `DB`; schema in `migrations/` (numbered, applied by the deploy workflows).

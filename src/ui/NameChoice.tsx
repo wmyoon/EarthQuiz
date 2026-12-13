@@ -4,7 +4,12 @@
 // name step after a link join, Change name and Post my score.
 import { useState } from "react";
 import type { NameKind } from "../api/contract";
-import { isMadeUpName, madeUpName } from "../api/names";
+import {
+  isMadeUpName,
+  madeUpName,
+  normaliseName,
+  OWN_NAME_MAX,
+} from "../api/names";
 import "./beta.css";
 
 export type NamePick = { name: string; kind: NameKind };
@@ -19,7 +24,7 @@ export const useNamePick = (initial?: string) => {
     reset: (to?: string) => setName(to || madeUpName()),
     /** Anything not from the made-up list is sent as the tester's own (WM, 10 Dec 2026: sent as made-up, the server refused it). */
     value: (): NamePick => {
-      const chosen = name.trim();
+      const chosen = normaliseName(name);
       return { name: chosen, kind: isMadeUpName(chosen) ? "madeup" : "own" };
     },
   };
@@ -28,25 +33,36 @@ export const useNamePick = (initial?: string) => {
 export type NamePickState = ReturnType<typeof useNamePick>;
 
 /** The name's box and Suggest another. Goes inside a form whose submit takes `pick.value()`. */
-export const NameFields = ({ pick }: { pick: NamePickState }) => (
-  <div className="name-fields">
-    <label className="field">
-      <span>Player name</span>
-      <input
-        type="text"
-        value={pick.name}
-        onChange={(event) => pick.setName(event.target.value)}
-        onFocus={(event) => event.target.select()} // typing replaces the suggestion
-        minLength={2}
-        maxLength={24}
-        autoComplete="off"
-        autoCapitalize="words"
-        spellCheck={false}
-        required
-      />
-    </label>
-    <button type="button" className="button secondary" onClick={pick.another}>
-      Suggest another
-    </button>
-  </div>
-);
+export const NameFields = ({ pick }: { pick: NamePickState }) => {
+  const chosen = normaliseName(pick.name);
+  // Made-up names can be up to 22 characters, so the box allows 24; an own name is told its limit before sending
+  // (audit C-12, 13 Dec 2026).
+  const tooLong = !isMadeUpName(chosen) && [...chosen].length > OWN_NAME_MAX;
+  return (
+    <div className="name-fields">
+      <label className="field">
+        <span>Player name</span>
+        <input
+          type="text"
+          value={pick.name}
+          onChange={(event) => pick.setName(event.target.value)}
+          onFocus={(event) => event.target.select()} // typing replaces the suggestion
+          minLength={2}
+          maxLength={24}
+          autoComplete="off"
+          autoCapitalize="words"
+          spellCheck={false}
+          required
+        />
+      </label>
+      {tooLong ? (
+        <p className="meta" role="status">
+          Your own name can be up to {OWN_NAME_MAX} characters.
+        </p>
+      ) : null}
+      <button type="button" className="button secondary" onClick={pick.another}>
+        Suggest another
+      </button>
+    </div>
+  );
+};

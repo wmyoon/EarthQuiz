@@ -141,24 +141,26 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
   useEffect(() => {
     let alive = true;
     // Not cleared first: a refresh (tick) must never take the region buttons away under a finger.
+    // A refresh (tick) asks again only if the download failed: loadFacts keeps the file (audit P-04).
     loadFacts(scope)
-      .then((file) => {
-        if (!alive) return;
-        setFacts(file);
-        // Ring yesterday's location answer, but only once the player has finished yesterday's Daily in this
-        // scope. Never today's, and never one that can still be played: a Daily started before midnight
-        // still counts after it, and past Dailies still earn XP (Gate 1, N10).
-        const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
-        const location = loadDaily(scope, yesterday)
-          ? buildDailyQuestions(scope, lightUnitsFromFacts(file), yesterday).find((q) => q.dimension === 'location')
-          : undefined;
-        setRing(location ? { point: location.unit.labelPoint, label: shortEnglishName(location.unit.name) } : null);
-      })
+      .then((file) => alive && setFacts(file))
       .catch(() => undefined);
     return () => {
       alive = false;
     };
-  }, [scope, today, tick]);
+  }, [scope, tick]);
+
+  // Ring yesterday's location answer, but only once the player has finished yesterday's Daily in this scope.
+  // Never today's, and never one that can still be played: a Daily started before midnight still counts after
+  // it, and past Dailies still earn XP (Gate 1, N10). Worked out again on a refresh, not downloaded again.
+  useEffect(() => {
+    if (!facts || facts.scope !== scope) return;
+    const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+    const location = loadDaily(scope, yesterday)
+      ? buildDailyQuestions(scope, lightUnitsFromFacts(facts), yesterday).find((q) => q.dimension === 'location')
+      : undefined;
+    setRing(location ? { point: location.unit.labelPoint, label: shortEnglishName(location.unit.name) } : null);
+  }, [facts, scope, today, tick]);
 
   useEffect(() => {
     if (focusOnMount) headingRef.current?.focus({ preventScroll: true });

@@ -53,10 +53,20 @@ src/
     registry.ts            loads and normalises the place registries from public/data
     geo.ts                 point-in-polygon, distances, bounds, fitted outlines
     projection.ts          Equal Earth, Albers, Lambert and orthographic projections
+    days.ts                UTC days (YYYY-MM-DD) for the app and the server
     random.ts, strings.ts, smallPlaces.ts, spotFrame.ts
+  api/                     shared with the server: contract.ts (the API's types and limits), names.ts, codes.ts
   data/                    decoders for public/data (facts.ts, globe.ts, graph.ts), answer aliases,
                            China 简称, and small sample registries for tests and dev
   assets/tiles/            mode tile pictures
+functions/api/[[path]].ts  Cloudflare Pages Function: hands every /api/* request to server/routes.ts
+server/                    the beta API (Cloudflare D1)
+  routes.ts                the routing; the routes are in api/, one file per topic:
+  api/                     context.ts (keys, players, helpers), membership.ts, events.ts, daily.ts, boards.ts,
+                           leagues.ts, reports.ts
+  boards.ts                the ranked board queries; answerKeys.ts re-scores the Daily; names.ts, rateLimit.ts,
+                           time.ts, validate.ts, http.ts
+migrations/                the D1 tables
 public/data/               generated JSON: *-registry(.min).json, *-facts.json, *-globe.json, *-graph.json
 scripts/                   data build scripts (npm run build:data*) and run-tests.ts (the unit tests)
 e2e/                       Playwright tests (app.spec.ts); shots.spec.ts takes PR screenshots on request

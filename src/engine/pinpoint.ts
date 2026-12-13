@@ -101,6 +101,16 @@ export const regionOptions = (scope: GeoScope, units: GeoUnitRecord[], tier: Tie
   ];
 };
 
+/**
+ * The region a Pinpoint round can actually use: the one asked for if it's playable at this level, else the
+ * first option the intro shows (audit C-09, 13 Dec 2026: an unknown or too-small region showed "Whole world" but
+ * Play did nothing).
+ */
+export const playableRegion = (scope: GeoScope, units: GeoUnitRecord[], tier: Tier, region: RegionId): RegionId => {
+  const options = regionOptions(scope, units, tier);
+  return options.find((option) => option.id === region && option.playable)?.id ?? options.find((option) => option.playable)?.id ?? ALL_REGIONS;
+};
+
 export const pinpointPool = (scope: GeoScope, units: GeoUnitRecord[], tier: Tier, region: RegionId): GeoUnitRecord[] =>
   units.filter(
     (unit) =>

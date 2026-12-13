@@ -213,9 +213,13 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
     else firstRef.current?.focus({ preventScroll: true });
   }, [pair, choice, over]);
 
+  // Once per pair: two presses in one moment (before React re-renders) would otherwise answer twice, and a wrong
+  // one record the chain twice (audit C-03, 13 Dec 2026). Each pair shown is a new object.
+  const chosenFor = useRef<Pair | null>(null);
   const choose = (id: string): void => {
-    if (!pair || choice || performance.now() - shownAt.current < 350) return; // double-tap guard
+    if (!pair || choice || chosenFor.current === pair || performance.now() - shownAt.current < 350) return; // double-tap guard
     if (behind()) return;
+    chosenFor.current = pair;
     setChoice(id);
     // A wrong answer ends the chain: marked finished, so storage drops it before runs in progress.
     if (run.current) run.current = advanceRun(run.current, { choice: id, finished: !isRight(pair, id) });
@@ -237,9 +241,11 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
     }
   };
 
+  const movedFrom = useRef<Pair | null>(null);
   const next = (): void => {
-    if (!pair || !choice) return;
+    if (!pair || !choice || movedFrom.current === pair) return;
     if (behind()) return;
+    movedFrom.current = pair;
     if (!isRight(pair, choice)) {
       setOver(true);
       play('round');
@@ -255,16 +261,19 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
     showPair(following, chain, usedNow, false, carried);
   };
 
-  // Keyboard: 1 / ← picks the left place, 2 / → the right; Enter goes on.
+  // Keyboard: 1 / ← picks the left place, 2 / → the right; Enter goes on. One listener for the screen's life,
+  // reading this render's state through a ref (audit C-07, 13 Dec 2026: it was added again on every render).
+  const onKeyRef = useRef<(event: KeyboardEvent) => void>(() => undefined);
+  onKeyRef.current = (event: KeyboardEvent): void => {
+    if (!pair || over || event.target instanceof HTMLInputElement) return;
+    if (!choice && (event.key === '1' || event.key === 'ArrowLeft')) choose(pair.a.id);
+    if (!choice && (event.key === '2' || event.key === 'ArrowRight')) choose(pair.b.id);
+  };
   useEffect(() => {
-    const onKey = (event: KeyboardEvent): void => {
-      if (!pair || over || event.target instanceof HTMLInputElement) return;
-      if (!choice && (event.key === '1' || event.key === 'ArrowLeft')) choose(pair.a.id);
-      if (!choice && (event.key === '2' || event.key === 'ArrowRight')) choose(pair.b.id);
-    };
+    const onKey = (event: KeyboardEvent): void => onKeyRef.current(event);
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  });
+  }, []);
 
   // One shared scale after the answer: the two outlines at true relative size.
   const trueScale = useMemo(() => {

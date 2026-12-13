@@ -1,5 +1,6 @@
 // The Results page (WM, 7 Dec 2026): play history, level and streak figures. Pure rules, tested without
 // a browser. Level and streak are one for the player (both scopes); history and skills are per scope.
+import { DAY_MS, shiftDay } from '../lib/days';
 import { GeoScope } from '../types';
 import { DayStreak, extendStreak, FREEZE_EVERY, LevelInfo, MAX_FREEZES, xpForScore } from './levels';
 import type { DailyRecord, HistoryEntry, PlayMode } from '../store/progress';
@@ -15,11 +16,6 @@ export const MODE_LABEL: Record<PlayMode, string> = {
   choice: 'Name It',
 };
 
-const DAY_MS = 86_400_000;
-const shiftDay = (day: string, by: number): string => {
-  const [y, m, d] = day.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d) + by * DAY_MS).toISOString().slice(0, 10);
-};
 const dayIndex = (day: string): number => Math.round(Date.parse(`${day}T00:00:00Z`) / DAY_MS);
 
 /** The device's calendar day of a timestamp (history is shown in local days). */

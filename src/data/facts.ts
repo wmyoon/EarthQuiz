@@ -35,10 +35,24 @@ export type FactsFile = {
   units: PlaceFacts[];
 };
 
-export const loadFacts = async (scope: GeoScope): Promise<FactsFile> => {
-  const response = await fetch(dataUrl(scope, 'facts'));
-  if (!response.ok) {
-    throw new Error(`Could not load the ${scope} facts`);
+// One download per scope for the page's life, forgotten if it fails so the next ask tries again, as loadGlobe
+// does (audit P-04, 13 Dec 2026: Home fetched and parsed the file again on every return to the app). Callers
+// only read it.
+const factsCache = new Map<GeoScope, Promise<FactsFile>>();
+
+export const loadFacts = (scope: GeoScope): Promise<FactsFile> => {
+  let pending = factsCache.get(scope);
+  if (!pending) {
+    pending = fetch(dataUrl(scope, 'facts'))
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`Could not load the ${scope} facts`);
+        return (await response.json()) as FactsFile;
+      })
+      .catch((error: unknown) => {
+        factsCache.delete(scope);
+        throw error;
+      });
+    factsCache.set(scope, pending);
   }
-  return (await response.json()) as FactsFile;
+  return pending;
 };

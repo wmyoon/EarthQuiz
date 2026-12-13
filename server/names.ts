@@ -1,14 +1,14 @@
 // Player and league names (plan: "Names"). Made-up names come from the shared word list in
 // src/api/names.ts; custom names are 2 to 20 characters of Latin, CJK, digits, spaces and - ' . after
 // NFKC, and must not contain a word from the small blocklist below.
-import { isMadeUpName, madeUpName } from '../src/api/names';
+import { isMadeUpName, madeUpName, normaliseName, OWN_NAME_MAX } from '../src/api/names';
 import type { NameKind } from '../src/api/contract';
 import { hashString } from '../src/engine/daily';
 import { mulberry32 } from '../src/lib/random';
 import { fail } from './http';
 
 export const NAME_MIN = 2;
-export const NAME_MAX = 20;
+export const NAME_MAX = OWN_NAME_MAX;
 export const LEAGUE_NAME_MAX = 30;
 
 // Letters from Latin (with accents, once NFKC has composed them), Han, kana and Hangul; ASCII digits;
@@ -41,8 +41,7 @@ export const isBlockedName = (name: string): boolean => {
   return words.some((word) => BLOCKED_WORDS.includes(word) || RESERVED.includes(word)) || RESERVED.includes(squashed);
 };
 
-/** NFKC, trimmed, inner runs of spaces collapsed. */
-export const normaliseName = (raw: string): string => raw.normalize('NFKC').trim().replace(/\s+/g, ' ');
+export { normaliseName };
 
 /** A custom name or a league name, normalised; throws name_rejected with a message the app can show. */
 export const checkCustomName = (raw: string, max = NAME_MAX): string => {
@@ -61,7 +60,10 @@ export const checkCustomName = (raw: string, max = NAME_MAX): string => {
  * "That is not one of the made-up names." stopped testers posting their Daily (WM, 10 Dec 2026).
  */
 export const checkPlayerName = (raw: string, kind: NameKind): { name: string; kind: NameKind } => {
-  if (kind === 'madeup' && isMadeUpName(raw)) return { name: raw, kind };
+  // Tidied first: a made-up name with a stray space is still one, and may be longer than an own name
+  // (audit C-12, 13 Dec 2026).
+  const tidy = normaliseName(raw);
+  if (kind === 'madeup' && isMadeUpName(tidy)) return { name: tidy, kind };
   const name = checkCustomName(raw);
   // An own name that is exactly a made-up name is stored as one.
   return { name, kind: isMadeUpName(name) ? 'madeup' : 'own' };

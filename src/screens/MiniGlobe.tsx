@@ -3,28 +3,14 @@
 // With `draggable` (Passport's fallback when the 3D globe can't run, WM, 9 Dec 2026) a drag turns it.
 import { PointerEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { GlobeShapes, loadGlobe } from '../data/globe';
-import { orthographic } from '../lib/projection';
+import { orthographic, orthographicPath } from '../lib/projection';
 import { GeoScope, Point, RegionGeometry } from '../types';
 
 // loadGlobe keeps one download per scope and forgets a failed one (audit C-08, 13 Dec 2026).
 const shapesFor = (scope: GeoScope): Promise<GlobeShapes> => loadGlobe(scope);
 
-const path = (geometry: RegionGeometry, project: ReturnType<typeof orthographic>, size: number, r: number): string => {
-  const polygons = geometry.type === 'Polygon' ? [geometry.coordinates as number[][][]] : (geometry.coordinates as number[][][][]);
-  let d = '';
-  for (const ring of polygons.flat()) {
-    const pts = ring.map(([lng, lat]) => project(lng, lat));
-    if (!pts.some(([, , visible]) => visible)) continue;
-    d += pts
-      .map(([x0, y0, visible], i) => {
-        const n = visible ? 1 : Math.hypot(x0, y0) || 1;
-        return `${i ? 'L' : 'M'}${(size / 2 + (r * x0) / n).toFixed(1)} ${(size / 2 - (r * y0) / n).toFixed(1)}`;
-      })
-      .join('');
-    d += 'Z';
-  }
-  return d;
-};
+const path = (geometry: RegionGeometry, project: ReturnType<typeof orthographic>, size: number, r: number): string =>
+  orthographicPath(geometry, project, size, r);
 
 export const MiniGlobe = ({
   scope,

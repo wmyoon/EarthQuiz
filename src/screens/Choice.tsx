@@ -112,8 +112,18 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
     else firstRef.current?.focus({ preventScroll: true });
   }, [round, index, picked, done]);
 
+  // Once per question, for an answer and for moving on: two presses in one moment (before React re-renders) would
+  // otherwise answer twice or record the round twice (audit C-03, 13 Dec 2026). A new round is a new array.
+  const answeredAt = useRef<{ round: unknown; index: number }>({ round: null, index: -1 });
+  const movedAt = useRef<{ round: unknown; index: number }>({ round: null, index: -1 });
+  const once = (step: { current: { round: unknown; index: number } }): boolean => {
+    if (step.current.round === round && step.current.index === index) return false;
+    step.current = { round, index };
+    return true;
+  };
+
   const answer = (id: string, ms: number): void => {
-    if (!round) return;
+    if (!round || !once(answeredAt)) return;
     settleSpotPick(scope, id === round[index]?.unitId);
     play(id === round[index]?.unitId ? 'great' : 'miss');
     setPicks((list) => {
@@ -170,7 +180,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
   };
 
   const next = (): void => {
-    if (!round || !picked) return;
+    if (!round || !picked || !once(movedAt)) return;
     if (index >= round.length - 1) {
       finish();
       return;
@@ -179,16 +189,19 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
     shownAt.current = performance.now();
   };
 
-  // Keys 1–4 pick an option.
+  // Keys 1–4 pick an option. One listener for the screen's life, reading this render's state through a ref
+  // (audit C-07, 13 Dec 2026: it was added again on every render).
+  const onKeyRef = useRef<(event: KeyboardEvent) => void>(() => undefined);
+  onKeyRef.current = (event: KeyboardEvent): void => {
+    if (!question || picked || done || event.altKey || event.ctrlKey || event.metaKey) return;
+    const at = KEYS.indexOf(event.key);
+    if (at >= 0 && question.options[at]) pick(question.options[at]);
+  };
   useEffect(() => {
-    const onKey = (event: KeyboardEvent): void => {
-      if (!question || picked || done || event.altKey || event.ctrlKey || event.metaKey) return;
-      const at = KEYS.indexOf(event.key);
-      if (at >= 0 && question.options[at]) pick(question.options[at]);
-    };
+    const onKey = (event: KeyboardEvent): void => onKeyRef.current(event);
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  });
+  }, []);
 
   const total = round ? round.length * CHOICE_POINTS : 0;
 

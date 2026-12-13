@@ -17,6 +17,8 @@ export const BETA_TERMS_VERSION = 2;
 export const DAILY_MIN_SECONDS = 10;
 export const DAILY_MAX_SECONDS = 300;
 export const QUESTION_MAX_SECONDS = 60;
+/** The longest typed answer kept and accepted, on the device and the server alike (audit C-04, 13 Dec 2026). */
+export const ANSWER_TEXT_MAX = 200;
 
 /**
  * The public boards (WM, 11 Dec 2026: hidden until there are enough players; leagues stay). Null: hidden.

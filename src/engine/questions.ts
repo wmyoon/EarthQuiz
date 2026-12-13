@@ -299,8 +299,18 @@ export const evaluateTextQuestion = (
   );
 };
 
+/**
+ * The place a point falls in. Its box is checked first, so a tap tests the shape of only the few places whose
+ * box it is in (audit P-06, 13 Dec 2026). A box wider than half the globe (a shape across ±180°) isn't used to
+ * rule out longitudes.
+ */
 export const unitAtPoint = (point: Point, units: GeoUnitRecord[]): GeoUnitRecord | null =>
-  units.find((candidate) => isPointInsideGeometry(point, candidate.geometry)) ?? null;
+  units.find((candidate) => {
+    const [w, s, e, n] = bboxOf(candidate.geometry);
+    if (point.lat < s || point.lat > n) return false;
+    if (e - w <= 180 && !inLngRange(point.lng, w, e)) return false;
+    return isPointInsideGeometry(point, candidate.geometry);
+  }) ?? null;
 
 const bboxCache = new WeakMap<object, [number, number, number, number]>();
 /** [west, south, east, north] of a shape, cached (a quick filter before exact distances). */

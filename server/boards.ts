@@ -22,21 +22,23 @@ const toRow = (row: RankedRow): BoardRow => ({
 type Ranked = { sql: string; binds: D1Value[] };
 
 const boardOf = async (db: D1Database, ranked: Ranked, meId: string | null): Promise<Board> => {
-  const withRanked = `WITH ranked AS (${ranked.sql}) `;
+  // One query for the top rows, with the whole count beside each (audit P-01, 13 Dec 2026: was three, each
+  // ranking the set again). The player's own row needs a second only when the board is longer than the top 100
+  // and they aren't in it.
+  const withRanked = `WITH ranked AS (${ranked.sql}), counted AS (SELECT ranked.*, COUNT(*) OVER () AS total FROM ranked) `;
   const rowsSql =
     withRanked +
-    'SELECT r.id, r.score, r.untimed, r.rank, p.name, p.name_kind, p.reported FROM ranked r JOIN players p ON p.id = r.id';
-  const statements = [
-    db.prepare(`${rowsSql} ORDER BY r.rank, r.tiebreak, r.id LIMIT ${BOARD_SIZE}`).bind(...ranked.binds),
-    db.prepare(`${withRanked}SELECT COUNT(*) AS n FROM ranked`).bind(...ranked.binds),
-    ...(meId ? [db.prepare(`${rowsSql} WHERE r.id = ?`).bind(...ranked.binds, meId)] : []),
-  ];
-  const [rows, count, me] = await db.batch(statements);
-  const mine = me?.results[0] as RankedRow | undefined;
+    'SELECT r.id, r.score, r.untimed, r.rank, r.total, p.name, p.name_kind, p.reported FROM counted r JOIN players p ON p.id = r.id';
+  const top = await db.prepare(`${rowsSql} ORDER BY r.rank, r.tiebreak, r.id LIMIT ${BOARD_SIZE}`).bind(...ranked.binds).all<RankedRow & { total: number }>();
+  const rows = top.results;
+  let mine = meId ? rows.find((row) => row.id === meId) : undefined;
+  if (meId && !mine && rows.length === BOARD_SIZE) {
+    mine = (await db.prepare(`${rowsSql} WHERE r.id = ?`).bind(...ranked.binds, meId).first<RankedRow & { total: number }>()) ?? undefined;
+  }
   return {
-    rows: (rows.results as RankedRow[]).map(toRow),
+    rows: rows.map(toRow),
     me: mine ? toRow(mine) : null,
-    count: Number((count.results[0] as { n: number }).n),
+    count: rows.length ? Number(rows[0].total) : 0,
   };
 };
 

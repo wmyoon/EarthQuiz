@@ -13,6 +13,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { decodeRegistryShapes } from '../../src/lib/registryArcs.ts';
+// @ts-expect-error plain .mjs build script without types
 import { decodeBundle, encodeBundle } from '../encode-registries.mjs';
 
 type Geometry = { type: string; coordinates: unknown };

@@ -1,4 +1,5 @@
 // The Daily Challenge: one puzzle per scope per UTC day (decision D2), the same on every device.
+import { DAY_MS } from '../lib/days';
 import { mulberry32 } from '../lib/random';
 import { GeoScope, GeoUnitRecord, QuizDimension } from '../types';
 import { buildRoundQuestions, RoundQuestion, shuffled } from './picker';
@@ -8,7 +9,6 @@ export const DAILY_ROUNDS = 5;
 /** Daily #1. Change only before launch: every later number is counted from here. */
 export const DAILY_EPOCH = '2026-12-01';
 
-const DAY_MS = 86_400_000;
 
 /** The UTC calendar day, YYYY-MM-DD. The daily rolls over at 00:00 UTC everywhere. */
 export const utcDay = (date = new Date()): string => date.toISOString().slice(0, 10);

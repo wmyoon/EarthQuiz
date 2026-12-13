@@ -1,5 +1,5 @@
 // Top level: one screen per route. Screens share the cached registries and the v3 store.
-import { ComponentProps, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { ComponentProps, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type AppType from './App';
 import { navigate, Route, routeHash, useRoute } from './app/router';
 import { dailyLinkTarget } from './app/dailyLink';
@@ -97,16 +97,29 @@ const needsHowTo = (route: Route): route is Route & { name: 'daily' } =>
 const behindHowTo = (route: Route): Route | null =>
   route.name === 'home' ? { name: 'home', scope: route.scope } : route.name === 'boards' || route.name === 'league' ? route : null;
 
+/** The address to show in place of `current` for this route, or null to leave it. */
+const shownAddress = (asked: Route, route: Route, current: string): string | null => {
+  // An old link to the Leagues page, now Results: only while the address is still that link's, so a redraw
+  // never puts it back over a newer one.
+  if (route !== asked) return current.startsWith('#/boards') ? routeHash(route) : null;
+  // A replaced date (typo, future, impossible) shows as the day actually being played.
+  if (route.name === 'daily') {
+    const suffix = route.start === 'new' ? '/play' : route.start === 'resume' ? '/resume' : '';
+    return `#/daily/${route.scope}/${route.day}${suffix}`;
+  }
+  // An old-style #/tables link shows Learn's own address.
+  if (route.name === 'learn') return current.startsWith('#/tables') ? routeHash(route) : null;
+  // Home's own address after a retired link, so a reload doesn't repeat the note.
+  if (route.name === 'home' && route.retired) return route.scope === 'world' ? '#/' : `#/${route.scope}`;
+  return null;
+};
+
 const Screen = ({ route, first }: { route: Route; first: boolean }) => {
 
   if (route.name === 'classic') {
     return <App key={`classic:${route.scope}`} scope={route.scope} autoStart={route.start} onNavigate={navigate} />;
   }
   if (route.name === 'daily') {
-    // A replaced date (typo, future, impossible) shows as the day actually being played.
-    const canonical = `#/daily/${route.scope}/${route.day}`;
-    const suffix = route.start === 'new' ? '/play' : route.start === 'resume' ? '/resume' : '';
-    if (window.location.hash !== canonical + suffix) window.history.replaceState(null, '', canonical + suffix);
     // No /play or /resume (a link, a bookmark, a refresh): no full-screen intro any more (WM, 10 Dec 2026).
     const target = route.start ? null : dailyLinkTarget(route.scope, route.day);
     if (target === 'dialog' || target === 'home') {
@@ -219,18 +232,12 @@ const Screen = ({ route, first }: { route: Route; first: boolean }) => {
     return <App key={`review:${route.scope}`} mode="review" scope={route.scope} autoStart={route.start} onNavigate={navigate} />;
   }
   if (route.name === 'learn') {
-    // An old-style #/tables link shows Learn's own address.
-    if (window.location.hash.startsWith('#/tables')) window.history.replaceState(null, '', routeHash(route));
     // Keyed by scope only: choosing another place, or Map / Tables, keeps the screen (and the globe's camera).
     return (
       <Suspense fallback={<ScreenLoading />}>
         <Learn key={`learn:${route.scope}`} scope={route.scope} place={route.place} view={route.view} onNavigate={navigate} />
       </Suspense>
     );
-  }
-  if (route.retired) {
-    // Show Home's own address, so a reload doesn't repeat the note.
-    window.history.replaceState(null, '', route.scope === 'world' ? '#/' : `#/${route.scope}`);
   }
   prefetchApp(); // once per page; safe to call from render
   return <Home key={route.scope} scope={route.scope} retired={route.retired} onNavigate={navigate} focusOnMount={!first} />;
@@ -253,8 +260,12 @@ const Root = () => {
   // No Leagues page while the public boards are hidden (WM, 11 Dec 2026): Results' card lists the leagues, so an
   // old link to the page opens Results, under its own address.
   const route = useMemo<Route>(() => (asked.name === 'boards' && !boardsOpen() ? { name: 'results', scope: asked.scope } : asked), [asked]);
-  // Only while the address is still that link's: a redraw must never put it back over a newer one.
-  if (route !== asked && window.location.hash.startsWith('#/boards')) window.history.replaceState(null, '', routeHash(route));
+  // The address bar shows the screen's own address, set after rendering rather than during it (audit C-10,
+  // 13 Dec 2026).
+  useLayoutEffect(() => {
+    const hash = shownAddress(asked, route, window.location.hash);
+    if (hash !== null && hash !== window.location.hash) window.history.replaceState(null, '', hash);
+  }, [asked, route]);
   // Move focus to the new screen's heading on navigation, but not on the first load.
   const firstRender = useRef(true);
   useEffect(() => {

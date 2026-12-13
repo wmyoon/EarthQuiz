@@ -280,6 +280,7 @@ export const betaTests = [
       same(weekStart('2026-12-13'), '2026-12-07', 'Sunday → the Monday before');
       same(weekStart('2026-12-07'), '2026-12-07', 'Monday');
       same(normaliseCode(' k7qx-2m9 '), 'K7QX2M', 'code');
+      same(normaliseCode('k7oi-2l'), 'K70121', 'O, I and L as the server reads them (audit M-01)');
       const now = Date.parse('2026-12-08T00:30:00Z');
       check(postableDay('2026-12-08', now) && postableDay('2026-12-07', now), 'today, and yesterday in the first hour');
       check(!postableDay('2026-12-07', Date.parse('2026-12-08T01:30:00Z')), 'not yesterday after 01:00');

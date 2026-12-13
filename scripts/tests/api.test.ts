@@ -193,6 +193,8 @@ export const apiTests = [
       no('big cock');
       no('Zalgo ź́');
       equal(checkPlayerName('Amber Heron 27', 'own'), { name: 'Amber Heron 27', kind: 'madeup' }, 'an own name that is a made-up name');
+      // C-12: a long made-up name with stray spaces is still a made-up one, not a too-long own name.
+      equal(checkPlayerName(' Wandering  Albatross 99 ', 'madeup'), { name: 'Wandering Albatross 99', kind: 'madeup' }, 'tidied made-up name');
       check(isMadeUpName(standInName('0123456789abcdef')), 'stand-in names are made-up names');
       equal(standInName('0123456789abcdef'), standInName('0123456789abcdef'), 'stand-in is fixed per player');
     },
@@ -497,6 +499,9 @@ export const apiTests = [
       const mine = await h.call('GET', `board/daily/world/${DAY}`, { key: players[3].key });
       equal(mine.headers.get('Cache-Control'), 'private, no-store', 'keyed: not cached');
       equal((mine.body.me as { rank: number; playerId: string }).playerId, players[3].id, 'me');
+      // P-01: a key nobody has is answered like no key, cached the same.
+      const stranger = await h.call('GET', `board/daily/world/${DAY}`, { key: h.newKey() });
+      equal([stranger.headers.get('Cache-Control'), stranger.body.me, stranger.body.count], ['public, max-age=30', null, 5], 'unknown key: public');
       // "You beat N%": others with a lower score / other timed players.
       const china = await h.join();
       const chinaPost = await play(h, china.key, 'china', rightAnswers('china'));
@@ -505,6 +510,58 @@ export const apiTests = [
       const latePost = await play(h, late.key, 'world', answersScoring('world', 1));
       equal([latePost.body.rank, latePost.body.of, latePost.body.beatPercent], [2, 6, 40], 'beat 2 of the 5 others');
       equal((await h.call('GET', 'board/daily/world/2026-12-01')).body, { rows: [], me: null, count: 0 }, 'an empty day');
+    },
+  },
+  {
+    name: 'Beta API: a board longer than 100 rows: the top 100, the full count, and "me" below them (audit P-01)',
+    run: async () => {
+      const h = harness();
+      const me = await h.join();
+      await play(h, me.key, 'world', answersScoring('world', 5));
+      const insert = h.db.sqlite.prepare(
+        "INSERT INTO players (id, key_hash, name, name_kind, terms_version, terms_accepted_at, created_at, last_seen_day) VALUES (?, ?, 'Amber Heron 27', 'madeup', 1, '2026-12-01', '2026-12-01', '2026-12-01')",
+      );
+      const score = h.db.sqlite.prepare(
+        'INSERT INTO daily_scores (player_id, scope, day, score, max, per_question, answers, data_version, seconds, posted_at, untimed, streak) ' +
+          'SELECT ?, scope, day, 20000, max, per_question, answers, data_version, seconds, posted_at, untimed, 1 FROM daily_scores WHERE player_id = ?',
+      );
+      for (let i = 0; i < 120; i += 1) {
+        const id = `p${String(i).padStart(15, '0')}`;
+        insert.run(id, `hash${i}`);
+        score.run(id, me.id);
+      }
+      const board = await h.call('GET', `board/daily/world/${DAY}`, { key: me.key });
+      equal([(board.body.rows as unknown[]).length, board.body.count], [100, 121], 'top 100 of 121');
+      equal((board.body.me as { rank: number }).rank, 121, 'me, last');
+      const empty = await h.call('GET', 'board/daily/world/2026-12-01');
+      equal([empty.body.count, empty.body.me], [0, null], 'an empty board');
+    },
+  },
+  {
+    name: 'Beta API: joining twice at once with one key makes one player (audit C-06)',
+    run: async () => {
+      const h = harness();
+      const key = h.newKey();
+      const body = { name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION };
+      const [one, two] = await Promise.all([h.call('POST', 'beta/join', { key, body }), h.call('POST', 'beta/join', { key, body })]);
+      equal([one.status, two.status], [200, 200], 'both answered');
+      equal(one.body.playerId, two.body.playerId, 'the same player');
+      equal(h.count('SELECT COUNT(*) AS n FROM players'), 1, 'one row');
+    },
+  },
+  {
+    name: 'Beta API: a 200-character answer and a question left open over a day are accepted (audit C-04)',
+    run: async () => {
+      const h = harness();
+      const a = await h.join();
+      const typed = rightAnswers('world').findIndex((x) => x.input.text !== undefined);
+      check(typed >= 0, 'a typed answer in the Daily');
+      const withText = (n: number) => rightAnswers('world').map((x, i) => (i === typed ? { ...x, input: { text: 'x'.repeat(n) } } : x));
+      const answers = withText(200).map((x, i) => (i === (typed + 1) % 5 ? { ...x, seconds: 90_000 } : x));
+      const posted = await play(h, a.key, 'world', answers);
+      equal(posted.status, 200, `posted ${JSON.stringify(posted.body)}`);
+      const tooLong = await h.join();
+      equal((await play(h, tooLong.key, 'world', withText(201))).body.error, 'bad_request', '201 characters is too many');
     },
   },
   {
@@ -655,6 +712,13 @@ export const apiTests = [
       }
       h.now += 86_400_000;
       equal((await h.call('POST', 'league', { key: busy.key, body: { name: 'One more' } })).body.error, 'too_many_leagues', 'eleventh');
+      // C-06: one short of the limit, two joins at once, and only one gets in.
+      const lonelyCode = async () => (await h.call('POST', 'league', { key: (await h.join()).key, body: { name: 'Other' } })).body.code as string;
+      const codes = [await lonelyCode(), await lonelyCode()];
+      h.db.sqlite.prepare('DELETE FROM league_members WHERE player_id = ? AND league_id = (SELECT MIN(league_id) FROM league_members WHERE player_id = ?)').run(busy.id, busy.id);
+      const both = await Promise.all(codes.map((c) => h.call('POST', 'league/join', { key: busy.key, body: { code: c } })));
+      equal(both.map((r) => r.status).sort(), [200, 409], 'one in, one refused');
+      equal(h.count('SELECT COUNT(*) AS n FROM league_members WHERE player_id = ?', busy.id), 10, 'never more than 10');
       // Leaving; the last member leaving deletes the league.
       equal((await h.call('DELETE', `league/${code}/me`, { key: friend.key })).body, { left: true }, 'left');
       equal((await h.call('GET', 'leagues/me', { key: friend.key })).body, { leagues: [] }, 'no leagues');
@@ -674,12 +738,17 @@ export const apiTests = [
       await play(h, madeUp.key, 'world', answersScoring('world', 1));
       const names = async () => ((await h.call('GET', `board/daily/world/${DAY}`)).body.rows as Array<{ name: string }>).map((r) => r.name);
       equal(await names(), ['Captain Maps', 'Quiet Otter 42'], 'before');
-      equal((await h.call('POST', 'report-name', { key: reporter.key, body: { playerId: named.id } })).body, { reported: true }, 'reported');
+      // S-03: your own name can't be reported, and a reporter who hasn't posted a Daily doesn't hide one.
+      equal((await h.call('POST', 'report-name', { key: named.key, body: { playerId: named.id } })).body.error, 'bad_request', 'not yourself');
+      equal((await h.call('POST', 'report-name', { key: reporter.key, body: { playerId: named.id } })).body, { reported: true }, 'reported by a new account');
+      equal(await names(), ['Captain Maps', 'Quiet Otter 42'], 'kept for review, still shown');
+      await play(h, reporter.key, 'world', answersScoring('world', 4));
+      equal((await h.call('POST', 'report-name', { key: madeUp.key, body: { playerId: named.id } })).body, { reported: true }, 'reported');
       equal((await h.call('POST', 'report-name', { key: reporter.key, body: { playerId: named.id } })).status, 200, 'reporting twice is fine');
       equal((await h.call('POST', 'report-name', { key: reporter.key, body: { playerId: madeUp.id } })).status, 200, 'made-up names can be reported');
       equal((await h.call('POST', 'report-name', { key: reporter.key, body: { playerId: 'ffffffffffffffff' } })).body.error, 'not_found', 'unknown player');
-      equal(await names(), [standInName(named.id), 'Quiet Otter 42'], 'after: stand-in for the own name only');
-      equal(h.count('SELECT COUNT(*) AS n FROM name_reports'), 2, 'reports kept for review');
+      equal((await names()).slice(0, 2), [standInName(named.id), 'Quiet Otter 42'], 'after: stand-in for the own name only');
+      equal(h.count('SELECT COUNT(*) AS n FROM name_reports'), 3, 'reports kept for review');
       equal((await h.call('GET', 'beta/me', { key: named.key })).body.name, 'Captain Maps', 'the player still sees their own name');
       h.db.exec('UPDATE players SET reported = 0'); // WM reviewed it
       equal((await names())[0], 'Captain Maps', 'after review');
