@@ -3,6 +3,7 @@
 // within the first second, then falling to 0), a wrong one or none scores 0 (WM, 7 Dec 2026). A pick is recognition, so it
 // schedules Review gently and earns no Passport stamp.
 import { ScoreLegend } from '../ui/ScoreLegend';
+import { chinaDockAtTop } from '../lib/geo';
 import { ScoreChip } from '../ui/ScoreChip';
 import { scoreBand } from '../engine/scoring';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -32,7 +33,7 @@ type Props = { scope: GeoScope; region: string; autoStart?: 'new' | 'resume'; on
 const KEYS = ['1', '2', '3', '4'];
 /** The "pick" when the time runs out: matches no place. */
 const TIMED_OUT = '(time)';
-const seconds = (ms: number): string => `${(Math.min(ms, SPOT_SECONDS * 1000) / 1000).toFixed(1)} s`;
+const seconds = (ms: number): string => `${(Math.min(ms, SPOT_SECONDS * 1000) / 1000).toFixed(1)}\u00a0s`; // the unit never wraps away from its figure
 
 export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
   const [registry, setRegistry] = useState<GeoRegistryBundle | null>(null);
@@ -196,7 +197,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
       {round ? (
         <RoundBar scope={scope} title="Name It">
           <span>{done ? 'Done' : `${index + 1}/${round.length}`}</span>
-          <span className="round-score points" aria-label={`Score ${formatNumber(score)} of ${formatNumber(total)}`}>
+          <span className="round-score points" data-one={score === 1 || undefined} aria-label={`Score ${formatNumber(score)} of ${formatNumber(total)}`}>
             {formatNumber(score)}
           </span>
         </RoundBar>
@@ -328,7 +329,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
                 context={context}
               />
               {picked ? (
-                <div className={scope === 'china' && target.labelPoint.lat < 30 ? 'answer-dock top' : 'answer-dock'}>
+                <div className={scope === 'china' && chinaDockAtTop(target.geometry) ? 'answer-dock top' : 'answer-dock'}>
                   {/* The shared answer dock: Next first, then the feedback card with its score chip (as in Classic). */}
                   <div className="actions-row">
                     <button type="button" className="button primary" ref={nextRef} onClick={next}>

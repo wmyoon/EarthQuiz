@@ -206,7 +206,8 @@ test.describe('classic', () => {
     await page.reload();
     await page.getByRole('button', { name: /Resume round/ }).click();
     expect(await page.locator('.progress-pill').getAttribute('aria-label')).toBe(label);
-    // Home offers the same round too.
+    // Home offers the same round too (once the round's own address has landed, so the two loads don't race).
+    await expect(page).toHaveURL(/#\/classic\/world$/);
     await page.goto('/');
     await expect(page.getByRole('button', { name: /^Classic.*In progress: question 2 of/ })).toBeVisible();
   });
@@ -2021,7 +2022,12 @@ test.describe('daily links', () => {
     // Started: gone, with Resume in its place.
     await page.locator('.daily-card').click();
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
-    await page.goto('/');
+    // The app moves to the Daily's dated link as it starts: let that land before leaving.
+    await expect(page).toHaveURL(/#\/daily\/world\/\d{4}-\d{2}-\d{2}/);
+    // Back to Play in the page, as a player would (a fresh load from here can race the dated link in WebKit).
+    await page.evaluate(() => {
+      window.location.hash = '#/';
+    });
     await expect(page.locator('.daily-card .daily-resume')).toBeVisible();
     await expect(tag(page)).toHaveCount(0);
     // Each map has its own Daily.

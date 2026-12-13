@@ -474,14 +474,13 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
                         <span className="pair-figure">
                           <MetricIcon metric={pair.metric} />
                           {formatNumber(metricValue(unit, pair.metric))}
-                        </span>
-                        <span className="pair-unit">
-                          {pair.metric === 'population' ? 'people' : 'km²'} {right ? (
-                            <span className="pair-tick" aria-label="the right answer">✓</span>
+                          {right ? (
+                            <span className="pair-tick" aria-label="the right answer"> ✓</span>
                           ) : picked ? (
-                            <span className="pair-tick wrong" aria-label="your pick">✕</span>
+                            <span className="pair-tick wrong" aria-label="your pick"> ✕</span>
                           ) : null}
                         </span>
+                        <span className="pair-unit">{pair.metric === 'population' ? 'people' : 'km²'}</span>
                       </span>
                     ) : (
                       <span className="pair-value-unknown">

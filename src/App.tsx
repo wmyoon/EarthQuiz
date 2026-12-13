@@ -845,7 +845,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
           liveRoundResults={liveRoundResults}
           help={
             isDaily && inRound ? (
-              <SheetButton label="?" title="How to play" help="daily" className="help-toggle" buttonProps={{ 'aria-label': 'How to play' }}>
+              <SheetButton label={<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6" /><circle className="help-dot" cx="12" cy="17" r="1.1" /></svg>} title="How to play" help="daily" className="help-toggle" buttonProps={{ 'aria-label': 'How to play' }}>
                 <DailyRules scope={selectedScope} />
               </SheetButton>
             ) : undefined

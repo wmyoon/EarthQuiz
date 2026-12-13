@@ -968,6 +968,7 @@ main:not(.in-round) > .quiz-card > p {
   line-height: 1.6;
 }
 .round-summary .score-legend .score-chip {
+  width: auto;
   padding: 0 0.3rem;
 }
 /* The answers: a row of cards, swiped sideways. */
@@ -1163,7 +1164,7 @@ main:not(.in-round) > .quiz-card > p {
    box and the list. The keyboard only appears inside the sheet, so the round never scrolls (iPhone). */
 .name-picker {
   display: grid;
-  gap: 0.25rem;
+  gap: 0.4rem; /* the same label gap as a typed answer field (.field) */
 }
 .name-picker-field {
   display: flex;
@@ -1198,6 +1199,7 @@ main:not(.in-round) > .quiz-card > p {
   font-size: 1rem;
   font-weight: normal;
   text-transform: none;
+  letter-spacing: normal;
   color: inherit;
 }
 .name-picker-chevron {
@@ -1315,9 +1317,20 @@ main:not(.in-round) > .quiz-card > p {
   font-weight: var(--weight-strong);
   cursor: pointer;
 }
-.help-toggle::first-letter {
-  font-family: var(--font-display);
-  font-size: 1.25rem;
+/* Drawn like the speaker beside it: a 22 px icon, 2 px strokes. */
+.help-toggle svg {
+  display: block;
+  width: 22px;
+  height: 22px;
+  margin: auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.help-toggle .help-dot {
+  fill: currentColor;
+  stroke: none;
 }
 .help-toggle:focus-visible {
   outline: 2px solid var(--color-focus);

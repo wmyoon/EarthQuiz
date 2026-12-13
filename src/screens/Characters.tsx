@@ -12,6 +12,7 @@ import { abbreviationFor, buildCharacterRound, characterPlaceIds, CharacterLevel
 import { answersXp, type LevelInfo } from '../engine/levels';
 import { clickedPlace, resolveClick } from '../engine/questions';
 import { ROUND_MAX, scoreBand } from '../engine/scoring';
+import { chinaDockAtTop } from '../lib/geo';
 import { loadRegistry } from '../lib/registry';
 import { formatNumber, shortEnglishName } from '../lib/strings';
 import { awardPracticeXp, loadBest, recordBest } from '../store/progress';
@@ -259,11 +260,11 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
   return (
     <main className={finished ? 'app-shell in-round round-summary screen-fit' : round ? 'app-shell in-round' : 'app-shell game-intro'}>
       {round ? (
-        <RoundBar scope="china" title={`Characters · ${LEVEL_LABEL[round.level]}`} showScope={false}>
+        <RoundBar scope="china" title={<>Characters <span className="round-scope">· {LEVEL_LABEL[round.level]}</span></>} showScope={false}>
           <span>
             {Math.min(round.index + 1, round.items.length)}/{round.items.length}
           </span>
-          <span className="round-score points" aria-label={`Score ${formatNumber(total)}`}>
+          <span className="round-score points" data-one={total === 1 || undefined} aria-label={`Score ${formatNumber(total)}`}>
             {formatNumber(total)}
           </span>
         </RoundBar>
@@ -470,7 +471,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
             />
             {step === 'done' ? (
               // The shared answer dock: Next first, then the feedback card with its score chip (as in Classic).
-              <div className={`answer-dock characters-step${target.labelPoint.lat < 30 ? ' top' : ''}`} ref={stepRef} tabIndex={-1} role="status">
+              <div className={`answer-dock characters-step${chinaDockAtTop(target.geometry) ? ' top' : ''}`} ref={stepRef} tabIndex={-1} role="status">
                 <div className="actions-row">
                   <button type="button" className="button primary" onClick={next}>
                     {round.index + 1 < round.items.length ? 'Next question →' : 'See results'}

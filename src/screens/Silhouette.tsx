@@ -278,7 +278,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
               {round.index + 1}/{round.items.length}
             </span>
           )}
-          <span className="round-score points" aria-label={`Score ${formatNumber(total)} of ${formatNumber(round.items.length * ROUND_MAX)}`}>
+          <span className="round-score points" data-one={total === 1 || undefined} aria-label={`Score ${formatNumber(total)} of ${formatNumber(round.items.length * ROUND_MAX)}`}>
             {formatNumber(total)}
           </span>
         </RoundBar>
@@ -509,7 +509,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                       zoom={scope === 'china' ? 2 : 1}
                     />
                     <p className="reveal-fact">
-                      Capital {target.capitalPrimary} · {formatNumber(target.areaKm2.value)}{'\u00a0'}km²
+                      Capital <strong>{target.capitalPrimary}</strong> · <strong>{formatNumber(target.areaKm2.value)}</strong>{'\u00a0'}km²
                     </p>
                   </div>
                 </section>

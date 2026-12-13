@@ -270,7 +270,8 @@ button, input, select {
 /* The question with a small Hint beside it (WM, 7 Dec 2026: the hint was a full button in the dock). */
 .prompt-row {
   display: flex;
-  align-items: center;
+  /* Hint sits level with the question's first line, however many lines the question takes. */
+  align-items: baseline;
   gap: 0.5rem;
 }
 .prompt-row .prompt {
@@ -437,7 +438,12 @@ input[type='text']:focus, select:focus {
 }
 
 .score-chip {
-  min-width: 60px;
+  /* One width in every game, wide enough for "● 5,000": the chip never wraps and the headline beside
+     it always starts at the same place, whatever the score. */
+  flex: none;
+  box-sizing: border-box;
+  width: 5.75rem;
+  white-space: nowrap;
   text-align: center;
   padding: 0.3rem 0.5rem;
   font-size: 0.9rem;
@@ -1621,6 +1627,7 @@ details > summary {
 }
 .pair-tick {
   line-height: 1;
+  color: var(--color-correct); /* teal ✓, claret ✕: the colours of the card's outline and the chip */
 }
 .pair-tick.wrong {
   color: var(--color-band-miss);
@@ -2019,6 +2026,10 @@ details > summary {
   .round-title {
     flex: 1 1 0;
     font-size: var(--text-md);
+    /* Never wraps as the score grows mid-round: the scope gives way (ends in …) instead. */
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .round-stats {
     flex: none;
@@ -2393,6 +2404,8 @@ details > summary {
 }
 
 /* Name It's XP catch-up line: the same quiet note as the level bar's (visual consistency, 12 Dec 2026). */
+/* …and every other quiet note on a summary ("Your best with this setup: n" in Pinpoint and Characters). */
+.round-summary .meta,
 .round-summary .xp-catch-up {
   margin: 0;
   font-size: 0.8rem;
@@ -2411,6 +2424,9 @@ details > summary {
   font-size: 0.75em;
   font-weight: 400;
   color: var(--color-ink-soft);
+}
+.round-score.points[data-one]::after {
+  content: ' pt';
 }
 
 /* Number-key chips only help with a keyboard: not shown on touch screens. */
@@ -2447,4 +2463,31 @@ input[type='text']:disabled {
    answer card lies wholly over the map, inset as Name It's does. */
 .characters-stage:has(> .answer-dock) .map-footer {
   display: none;
+}
+
+/* Single-kind games: the same space under the question heading (Silhouette, Size Off, Characters). */
+.in-round .quiz-card > .pair-head {
+  margin-bottom: 0.5rem;
+}
+/* Size Off on a phone: the metric icon is on each card, so the heading drops it and keeps to one line. */
+@container app (max-width: 520px) {
+  .pair-question .metric-icon {
+    display: none;
+  }
+}
+.reveal-row .reveal-fact strong { font-weight: var(--weight-strong); }
+/* The Daily's bar carries a ? too, so on a phone it names just "Daily #n" (its sheet names the scope):
+   the title then fits whole however the score grows. */
+@container app (max-width: 520px) {
+  .round-bar:has(.help-toggle) .round-scope,
+  .round-title.qualified > .round-scope:last-child {
+    display: none;
+  }
+}
+/* The score holds a slot wide enough for "25,000 pts", so "1/5" beside it stays put as the score grows. */
+.round-score.points,
+.round-score.chain {
+  display: inline-block;
+  min-width: 4.4em;
+  text-align: left; /* reads "1/5  2 pts", with the room for more digits after it */
 }
