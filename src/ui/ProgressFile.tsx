@@ -3,11 +3,17 @@
 import { ChangeEvent, useState } from 'react';
 import { checkMembership } from '../beta/membership';
 import { activeBeta } from '../beta/state';
-import { exportFileName, exportProgress, importProgress } from '../store/progress';
+import { clearProgress, exportFileName, exportProgress, importProgress } from '../store/progress';
+import type { GeoScope } from '../types';
 
-/** `onImported`: progress on this device has been replaced. */
-export const ProgressFile = ({ onImported }: { onImported: () => void }) => {
+/**
+ * `onImported`: progress on this device has been replaced. `reset`: the map whose progress the Reset button
+ * clears, if it has any (moved here from Classic's start page, which has gone: WM, 13 Dec 2026).
+ */
+export const ProgressFile = ({ onImported, reset }: { onImported: () => void; reset?: GeoScope }) => {
   const [message, setMessage] = useState('');
+  const [confirmReset, setConfirmReset] = useState(false);
+  const resetName = reset === 'china' ? 'China' : 'World';
 
   const download = (): void => {
     const url = URL.createObjectURL(new Blob([exportProgress()], { type: 'application/json' }));
@@ -51,7 +57,31 @@ export const ProgressFile = ({ onImported }: { onImported: () => void }) => {
           Import progress
           <input type="file" accept="application/json,.json" className="sr-only" onChange={upload} />
         </label>
+        {reset && !confirmReset ? (
+          <button type="button" className="mini-button" onClick={() => setConfirmReset(true)}>
+            Reset {resetName} progress
+          </button>
+        ) : null}
       </div>
+      {reset && confirmReset ? (
+        <div className="actions-row" role="group" aria-label={`Reset ${resetName} progress?`}>
+          <button
+            type="button"
+            className="button secondary danger"
+            onClick={() => {
+              clearProgress(reset);
+              setConfirmReset(false);
+              setMessage(`${resetName} progress reset.`);
+              onImported();
+            }}
+          >
+            Yes, reset
+          </button>
+          <button type="button" className="button secondary" onClick={() => setConfirmReset(false)}>
+            Cancel
+          </button>
+        </div>
+      ) : null}
       {message ? (
         <p className="file-message" role="status">
           {message}

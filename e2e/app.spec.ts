@@ -197,6 +197,26 @@ test.describe('classic', () => {
     await expect(page.locator('.feedback')).toHaveCount(0);
   });
 
+  test('Reset progress is on Results, beside the backup (WM, 13 Dec 2026)', async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.goto('/#/results/world');
+    await expect(page.getByRole('button', { name: 'Export progress' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Reset World progress' })).toHaveCount(0); // nothing to reset yet
+    await page.goto('/#/classic/world/play');
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await playFive(page);
+    await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
+    await page.goto('/#/results/world');
+    await expect(page.locator('.skill-list li').first()).toBeVisible();
+    await page.getByRole('button', { name: 'Reset World progress' }).click();
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await page.getByRole('button', { name: 'Reset World progress' }).click();
+    await page.getByRole('button', { name: 'Yes, reset' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'World progress reset.' })).toBeVisible();
+    await expect(page.locator('.skill-list li')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Reset World progress' })).toHaveCount(0);
+  });
+
   test('refresh mid-round offers resume at the same question', async ({ page }) => {
     await page.goto('/#/classic/world/play');
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);

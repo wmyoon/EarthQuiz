@@ -325,7 +325,7 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
 
       {BETA_ON ? <BetaSection onNavigate={onNavigate} /> : null}
 
-      <ProgressFile onImported={() => setTick((n) => n + 1)} />
+      <ProgressFile onImported={() => setTick((n) => n + 1)} reset={progress.roundsPlayed > 0 ? scope : undefined} />
     </main>
   );
 };
