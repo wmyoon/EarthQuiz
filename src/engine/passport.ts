@@ -7,6 +7,7 @@
 // Medal: per region, from the average of the last 10 scored answers on places in that region (any
 // scored mode that schedules spaced repetition: Classic, Daily, Pinpoint, Review, Silhouette).
 // Gold ≥ 4,500, silver ≥ 3,750, bronze ≥ 3,000. Fewer than 10 answers: no medal yet.
+import { isDayText as isDay } from '../lib/days';
 import { GeoScope, GeoUnitRecord, QuestionResult, QuizDimension } from '../types';
 import { pinpointPool, regionOptions } from './pinpoint';
 
@@ -143,7 +144,6 @@ export const regionStandings = (passport: Passport, scope: GeoScope, units: GeoU
 export const sanitizePassport = (raw: unknown): Passport => {
   if (!raw || typeof raw !== 'object') return {};
   const out: Passport = {};
-  const isDay = (d: unknown): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d);
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
     if (!/^(world|china):[^:]+$/.test(key) || !value || typeof value !== 'object') continue;
     const v = value as Partial<PlaceRecord>;

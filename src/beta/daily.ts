@@ -1,6 +1,6 @@
 // The Daily for beta testers: the start token when question 1 appears, each answer as given (so the
 // server can re-score it), and Post my score. Players who haven't joined send nothing (see activeBeta).
-import type { DailyAnswer, DailyPostResponse, Scope } from '../api/contract';
+import { ANSWER_TEXT_MAX, type DailyAnswer, type DailyPostResponse, type Scope } from '../api/contract';
 import { api, isApiError } from '../api/client';
 import { registryDataVersion } from '../lib/registry';
 import { DailyRecord, loadDaily, loadDailyProgress, rememberDailyStart, saveDailyPost } from '../store/progress';
@@ -25,13 +25,13 @@ export const rawAnswer = (
     if (given.point) input.point = [given.point.lng, given.point.lat];
   } else if (dimension === 'population' || dimension === 'area') {
     // The text as typed (the server scores it as the game does) and the number read from it.
-    const text = given.text.trim().slice(0, 200);
+    const text = given.text.trim().slice(0, ANSWER_TEXT_MAX);
     if (text) input.text = text;
     if (given.number !== null) input.number = given.number;
   } else if ((dimension === 'chineseName' || dimension === 'outline') && given.pickedId) {
     input.pickedId = given.pickedId; // picked from options (the Chinese name, or the outline's picker)
   } else if (dimension !== 'chineseName') {
-    input.text = given.text.trim().slice(0, 200);
+    input.text = given.text.trim().slice(0, ANSWER_TEXT_MAX);
   }
   return { dimension, input, hintUsed, seconds: Math.max(0, Math.round(seconds * 10) / 10) };
 };
@@ -55,7 +55,9 @@ export const startDaily = (scope: Scope, day: string): void => {
       if (start && typeof start.startId === 'string') rememberDailyStart(scope, day, start.startId);
     })
     .catch(() => {
-      // Offline or refused: no start id, so the post will be untimed.
+      // Offline or refused: no start id. Forgotten, so coming back to question 1 (a resume) asks again; if no
+      // ask succeeds, the post is untimed (audit C-13, 13 Dec 2026).
+      started.delete(key);
     });
 };
 

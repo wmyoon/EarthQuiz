@@ -99,6 +99,10 @@ export const mergeForward = (stored: SavedRound | null, incoming: SavedRound): S
     (stored.answers ?? []).forEach((answer, i) => {
       if (answer) answers[i] = answer;
     });
+    // The hint cost the answer in another tab: the answer as posted says so too, or the server would score it
+    // without the penalty (audit C-13, 13 Dec 2026).
+    const current = answers[merged.index];
+    if (submitted?.hintUsed && current && !current.hintUsed) answers[merged.index] = { ...current, hintUsed: true };
     merged.answers = answers;
   }
   const startId = stored.startId ?? incoming.startId;

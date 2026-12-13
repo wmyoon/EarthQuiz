@@ -36,6 +36,8 @@ export class LandLayer {
   private readonly lineGeometry: BufferGeometry;
   private readonly meshMaterial = new MeshBasicMaterial({ side: DoubleSide, vertexColors: true });
   private readonly lineMaterial = new LineBasicMaterial();
+  /** The rise in progress, so dispose can stop it (audit C-11, 13 Dec 2026). */
+  private raiseFrame = 0;
 
   constructor(
     private readonly buffers: LandBuffers,
@@ -96,18 +98,20 @@ export class LandLayer {
     const [mesh, lines] = this.group.children;
     const from = mesh.scale.x - 1;
     const start = performance.now();
+    cancelAnimationFrame(this.raiseFrame);
     const step = (now: number): void => {
       const t = ms > 0 ? Math.min(1, (now - start) / ms) : 1;
       const eased = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
       const alt = from + (altitude - from) * eased;
       mesh.scale.setScalar(1 + alt);
       lines.scale.setScalar(1 + alt + 1e-4);
-      if (t < 1) requestAnimationFrame(step);
+      if (t < 1) this.raiseFrame = requestAnimationFrame(step);
     };
     step(start);
   }
 
   dispose(): void {
+    cancelAnimationFrame(this.raiseFrame);
     this.geometry.dispose();
     this.lineGeometry.dispose();
     this.meshMaterial.dispose();

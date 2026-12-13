@@ -2,51 +2,33 @@ import type { QuestionResult } from '../src/types.ts';
 import { sampleChinaRegistry } from '../src/data/sample-china-registry.ts';
 import { sampleWorldRegistry } from '../src/data/sample-world-registry.ts';
 import fs from 'node:fs';
-import { evaluateLocationQuestion, evaluateOutlineTextQuestion, evaluateTextQuestion } from '../src/engine/questions.ts';
-import {
-  knewItLocation,
-  ratioError,
-  scopeDiagonalKm,
-  scoreBand,
-  scoreByGuesses,
-  scoreDistance,
-  scoreEstimate,
-  scoreName,
-  speedBonus,
-  srsRating,
-} from '../src/engine/scoring.ts';
+import { evaluateLocationQuestion, evaluateOutlineTextQuestion, evaluateTextQuestion, clickedPlace, resolveClick, unitAtPoint, unitNearPoint } from '../src/engine/questions.ts';
+import { knewItLocation, ratioError, scopeDiagonalKm, scoreBand, scoreByGuesses, scoreDistance, scoreEstimate, scoreName, speedBonus, srsRating } from '../src/engine/scoring.ts';
 import { buildDailyQuestions, dailyNumber, formatCountdown, msUntilNextDaily, utcDay } from '../src/engine/daily.ts';
-import { currentDayStreak, exportProgress, extendStreak, legacyStreak, migrateLegacy, parseProgressFile, STORE_VERSION } from '../src/store/progress.ts';
+import { currentDayStreak, exportProgress, extendStreak, legacyStreak, migrateLegacy, parseProgressFile, STORE_VERSION, awardDailyXp, awardPracticeXp, legacyXp, loadDailyProgress, loadDayStreak, loadStore, pendingYesterdayDaily, recordDaily, saveDailyProgress, saveProgress, applyRoundToProgress, createEmptyProgress, loadCards, recordCards, recordReviewSession, HISTORY_LIMIT, loadHistory, recordScoredRound, sanitizeHistory, loadSettings, mapChoice, saveMapChoice, saveSettings, DAILY_DETAIL_DAYS, loadResultsData, loadXp, onSaveFailure, pruneDailies, STORE_KEY, storeParseCount, sanitizeCard, sanitizeSavedDaily } from '../src/store/progress.ts';
 import { dailyLabel, shareText } from '../src/engine/share.ts';
 import { answersXp, chainRecordXp, chainXp, convertOldXp, dailyXp, levelFromXp, levelStep, practiceXp, replayStreak, reviewXp, streakMultiplier, xpForScore, xpToReach } from '../src/engine/levels.ts';
-import { awardDailyXp, awardPracticeXp, legacyXp, loadDailyProgress, loadDayStreak, loadStore, pendingYesterdayDaily, recordDaily, saveDailyProgress, saveProgress, applyRoundToProgress, createEmptyProgress } from '../src/store/progress.ts';
 import { mergeForward, SavedRound } from '../src/store/round.ts';
-import { applyRoundToCards, buildReviewQuestions, dueItems, reviewCard, unitSrsWeight } from '../src/engine/srs.ts';
-import { loadCards, recordCards, recordReviewSession } from '../src/store/progress.ts';
+import { applyRoundToCards, buildReviewQuestions, dueItems, reviewCard, unitSrsWeight, duePlaceCount } from '../src/engine/srs.ts';
 import { bearingDeg, evaluateSilhouetteGuess, findPlace, guessedNeighbours, landNeighbours, MAX_GUESSES, silhouetteScore } from '../src/engine/silhouette.ts';
 import { askFor, biggerPool, Carry, firstPair, MAX_STAY, MIN_RATIO, metricValue, nextInChain, nextPair, Pair, winner } from '../src/engine/bigger.ts';
 import { applyRoundToPassport, earnsStamp, MEDAL_PERCENT, medalFor, nextMedal, percentOfFull, regionStandings, sanitizePassport, stampedIds } from '../src/engine/passport.ts';
-import { duePlaceCount } from '../src/engine/srs.ts';
 import { parseHash, routeHash } from '../src/app/router.ts';
 import { landShare, MAX_HALF_SPAN, MIN_LAND_SHARE, spotHalfSpan } from '../src/lib/spotFrame.ts';
 import { placeToStudy } from '../src/engine/study.ts';
 import { buildChoiceRound, CHOICE_SIZE, settleSpotLedger, SpotLedger, timedPoints } from '../src/engine/choice.ts';
-import { orthographic, orthographicInvert } from '../src/lib/projection.ts';
+import { orthographic, orthographicInvert, chinaAlbers, equalEarth, lambertAzimuthal } from '../src/lib/projection.ts';
 import { buildCharacterRound, characterScore } from '../src/engine/characters.ts';
 import { CHINA_ABBREVIATIONS } from '../src/data/china-abbreviations.ts';
 import { filterOptions } from '../src/ui/NamePicker.tsx';
-import { inRegion, pinpointPool, regionOptions, regionsOf } from '../src/engine/pinpoint.ts';
+import { inRegion, pinpointPool, regionOptions, regionsOf, buildPinpointRound, chineseAsk, inTier, pinpointBestKey } from '../src/engine/pinpoint.ts';
 import { CUES } from '../src/ui/sound.ts';
 import '../src/surfaces/workerWindow.ts';
-import { buildLandBuffers, GLOBE_RADIUS, landParts, toMessage } from '../src/surfaces/landBuild.ts';
+import { buildLandBuffers, GLOBE_RADIUS, landParts, toMessage, sliceLandBuffers } from '../src/surfaces/landBuild.ts';
 import { decodeGlobe, GlobeFile } from '../src/data/globe.ts';
 import { closeEnoughToSmallPlace, isSmallPlace, markerRing, markersFor, MIN_MARKER_KM, NEAR_KM, scopeMarkers } from '../src/lib/smallPlaces.ts';
 import { combinedHistory, nextFreezeIn, recentByDay, roundsByMode, roundsToNextLevel, streakCalendar, streakFacts, xpByDay } from '../src/engine/results.ts';
-import { HISTORY_LIMIT, loadHistory, recordScoredRound, sanitizeHistory } from '../src/store/progress.ts';
-import { loadSettings, mapChoice, saveMapChoice, saveSettings } from '../src/store/progress.ts';
 import { formatTime, sprintFrame, sprintOrder, sprintPool, sprintRegions, sprintTime } from '../src/engine/sprint.ts';
-import { DAILY_DETAIL_DAYS, loadResultsData, loadXp, onSaveFailure, pruneDailies, STORE_KEY, storeParseCount } from '../src/store/progress.ts';
-import { combinedHistory } from '../src/engine/results.ts';
 
 /** In-memory localStorage, so the real store code runs under Node. */
 const memoryStorage = (): void => {
@@ -63,28 +45,21 @@ const memoryStorage = (): void => {
   } as Storage;
 };
 import { mulberry32 } from '../src/lib/random.ts';
-import { buildPinpointRound, chineseAsk, inTier, pinpointBestKey, pinpointPool, regionOptions } from '../src/engine/pinpoint.ts';
-import { lightUnitsFromFacts } from '../src/lib/registry.ts';
-import { normalizeChina, normalizeWorld } from '../src/lib/registry.ts';
+import { lightUnitsFromFacts, normalizeChina, normalizeWorld } from '../src/lib/registry.ts';
 import zlib from 'node:zlib';
-import { decodeGlobe, GlobeFile } from '../src/data/globe.ts';
 import { buildGraph, GraphFile, shortestRoutes } from '../src/data/graph.ts';
 import { FactsFile } from '../src/data/facts.ts';
-import { placeFacts } from '../src/engine/facts.ts';
+import { placeFacts, sizeComparison } from '../src/engine/facts.ts';
 import { rewindForD3 } from '../src/surfaces/winding.ts';
 import { chooseSurface } from '../src/surfaces/capability.ts';
 import { describePosition } from '../src/surfaces/describe.ts';
 import { advanceRun, latestRun, newRunId, publishRun, readSharedRun, runGone } from '../src/store/sharedRun.ts';
-import { clickedPlace, resolveClick, unitAtPoint, unitNearPoint } from '../src/engine/questions.ts';
-import { sizeComparison } from '../src/engine/facts.ts';
-import { fittedScene, haversineDistanceKm, localScene, outlineSpan } from '../src/lib/geo.ts';
+import { fittedScene, haversineDistanceKm, localScene, outlineSpan, distanceToGeometryKm, geometryToFittedPath, isPointInsideGeometry, outlinePolygons } from '../src/lib/geo.ts';
 // @ts-expect-error d3-geo ships without types here; it is the library three-globe triangulates with
 import { geoArea } from 'd3-geo';
 // @ts-expect-error plain .mjs build script without types
 import { findCrossings } from './simplify-registries.mjs';
 import { parseHumanNumber, shortChineseName, shortEnglishName } from '../src/lib/strings.ts';
-import { chinaAlbers, equalEarth, lambertAzimuthal } from '../src/lib/projection.ts';
-import { distanceToGeometryKm, geometryToFittedPath, isPointInsideGeometry, outlinePolygons } from '../src/lib/geo.ts';
 import { headersTests } from './tests/headers.test.ts';
 import { registryArcsTests } from './tests/registry-arcs.test.ts';
 import { roundReducerTests } from './tests/round-reducer.test.ts';
@@ -106,11 +81,12 @@ const assertEqual = <T>(actual: T, expected: T, message: string): void => {
   }
 };
 
-const assert = (condition: boolean, message: string): void => {
+// An assertion function, so the typecheck knows what a passed check proves (audit C-05, 13 Dec 2026).
+function assert(condition: unknown, message: string): asserts condition {
   if (!condition) {
     throw new Error(message);
   }
-};
+}
 
 const usa = sampleWorldRegistry.units.find((unit) => unit.id === 'USA');
 const palau = sampleWorldRegistry.units.find((unit) => unit.id === 'PLW');
@@ -462,6 +438,23 @@ const tests: TestCase[] = [
       assertEqual(r.rawScore, 4132, 'score');
       assert(!r.isCorrect, 'not knew-it');
       assert(r.guessLabel.startsWith('Thailand'), r.guessLabel);
+    },
+  },
+  {
+    name: 'An imported file: cards with bad numbers and broken Dailies under way are dropped, good ones kept (audit S-01)',
+    run: () => {
+      const good = { due: '2026-12-20T00:00:00.000Z', stability: 3.2, difficulty: 5, scheduled_days: 7, reps: 2, lapses: 0, learning_steps: 0, state: 2 };
+      assertEqual(sanitizeCard(good)?.stability, 3.2, 'good card');
+      assertEqual(sanitizeCard({ ...good, learning_steps: undefined })?.learning_steps, 0, 'older card: missing count is 0');
+      for (const bad of [{ ...good, stability: Number.NaN }, { ...good, difficulty: Infinity }, { ...good, state: 7 }, { ...good, due: 'soon' }, null]) {
+        assertEqual(sanitizeCard(bad), null, JSON.stringify(bad));
+      }
+      const result = { dimension: 'capital', rawScore: 5000, finalScore: 5000, hintUsed: false, isCorrect: true, guessLabel: 'Paris', answerLabel: 'Paris', feedback: '' };
+      const round = { scope: 'world', questions: [{ dimension: 'capital', unitId: 'FRA' }, { dimension: 'capital', unitId: 'DEU' }], index: 1, results: [result], isRetry: false };
+      assert(sanitizeSavedDaily(round) !== null, 'good Daily');
+      for (const bad of [{ ...round, index: 1.5 }, { ...round, index: -1 }, { ...round, index: 3 }, { ...round, scope: 'mars' }, { ...round, results: [{ ...result, finalScore: 'lots' }] }, { ...round, questions: [] }]) {
+        assertEqual(sanitizeSavedDaily(bad), null, JSON.stringify(bad).slice(0, 60));
+      }
     },
   },
   {
@@ -1013,6 +1006,10 @@ const tests: TestCase[] = [
       const hinted = mergeForward({ ...a, index: 0, results: [], submitted: null, hintUsed: true }, { ...a, index: 0, results: [], submitted: res(5000), hintUsed: false });
       assertEqual(hinted.submitted!.finalScore, 4250, 'shared hint costs 750');
       assert(hinted.submitted!.hintUsed && hinted.hintUsed, 'hint recorded');
+      // C-13: the answer as posted carries the hint too, so the server scores it the same.
+      const given = { dimension: 'capital' as const, input: { text: 'Paris' }, hintUsed: false, seconds: 4 };
+      const posted = mergeForward({ ...a, index: 0, results: [], submitted: null, hintUsed: true }, { ...a, index: 0, results: [], submitted: res(5000), hintUsed: false, answers: [given] });
+      assertEqual(posted.answers?.[0]?.hintUsed, true, 'posted answer has the hint');
       memoryStorage();
       saveDailyProgress('world', '2026-12-02', a);
       saveDailyProgress('world', '2026-12-02', b); // a lagging tab writes its stale copy
@@ -1517,7 +1514,7 @@ const tests: TestCase[] = [
     name: 'Gate 2 R9-2: a run shared across tabs: the newest version wins, older copies adopt it',
     run: () => {
       memoryStorage();
-      type S = { runId: string; v: number; done: boolean };
+      type S = { runId: string; v: number; done: boolean; gone?: boolean };
       const first: S = { runId: newRunId(), v: 0, done: false };
       publishRun(first);
       const tab1 = advanceRun(first, { done: true }); // revealed in tab 1
@@ -1924,7 +1921,7 @@ const tests: TestCase[] = [
         for (const n of notes) assert(n.freq >= 60 && n.freq <= 2000 && (n.level ?? 1) <= 1, `${cue} note in range`);
       }
       // One sound per score band, so the sound says what the coloured chip says.
-      for (const band of ['great', 'good', 'close', 'miss'] as const) assert(CUES[band], `${band} has a sound`);
+      for (const band of ['great', 'good', 'close', 'miss'] as const) assert(CUES[band].length > 0, `${band} has a sound`);
     },
   },  {
     name: 'Results: rounds are logged with their XP, kept to the limit, and junk is dropped',
@@ -2174,6 +2171,14 @@ const tests: TestCase[] = [
         return true;
       };
       assert(onGlobe(land.positions), 'caps lie on the globe');
+      // P-02: places cut from the built world are exactly what building them alone gives.
+      const ids = new Set(['FRA', 'IDN', 'FJI', 'RUS', 'CHL']);
+      const alone = buildLandBuffers(parts.filter((part) => ids.has(part.id)), 4);
+      const cut = sliceLandBuffers(land, parts, ids, 4);
+      assert(cut.positions.length === alone.positions.length && cut.positions.every((v, i) => v === alone.positions[i]), 'same vertices');
+      assert(cut.index.length === alone.index.length && cut.index.every((v, i) => v === alone.index[i]), 'same triangles');
+      assert(cut.lines.length === alone.lines.length && cut.lines.every((v, i) => v === alone.lines[i]), 'same borders');
+      assertEqual(JSON.stringify([...cut.ranges]), JSON.stringify([...alone.ranges]), 'same ranges');
       assert(land.lines.length % 6 === 0 && onGlobe(land.lines), 'border segments lie on the globe');
       // One draw call instead of one per island: the world has over a thousand separate polygons.
       assert(parts.length > 1000, `${parts.length} polygons`);

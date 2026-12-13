@@ -13,7 +13,7 @@ import {
 import { buildRoundQuestions, RoundQuestion, shuffled } from './engine/picker';
 import { buildDailyQuestions, dailyNumber, utcDay } from './engine/daily';
 import { dailyLabel, shareText } from './engine/share';
-import { buildPinpointRound, pinpointBestKey, Tier, TIER_LABEL } from './engine/pinpoint';
+import { buildPinpointRound, pinpointBestKey, Tier, TIER_LABEL, playableRegion } from './engine/pinpoint';
 import { buildReviewQuestions, unitSrsWeight } from './engine/srs';
 import { STRONG_SCORE } from './engine/scoring';
 import {
@@ -30,7 +30,7 @@ import { shortEnglishName } from './lib/strings';
 import { GeoScope, GeoUnitRecord, ProgressState, QuestionResult, QuizDimension } from './types';
 import { mergeForward, readSavedRound, SavedRound, writeSavedRound } from './store/round';
 import { newRunId, publishRun, readSharedRun, runGone } from './store/sharedRun';
-import { Route } from './app/router';
+import { Route, routeHash } from './app/router';
 import { PickerOption } from './ui/NamePicker';
 import { play, playScore } from './ui/sound';
 import { initialRoundState, roundReducer } from './app/roundReducer';
@@ -179,6 +179,15 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const { registries, loadError, ensureRegistry } = useRegistries(selectedScope);
 
   const activeRegistry = registries[selectedScope] ?? null;
+  // Pinpoint: a region that can't be played at this level (an old link, or a change of level) goes to the one the
+  // intro shows, by its own address, so Play always has a round (audit C-09, 13 Dec 2026).
+  useEffect(() => {
+    if (!isPinpoint || !activeRegistry) return;
+    const playable = playableRegion(selectedScope, activeRegistry.units, pinTier, pinRegion);
+    if (playable !== pinRegion) {
+      window.location.replace(routeHash({ name: 'pinpoint', scope: selectedScope, tier: pinTier, region: playable, ...(autoStart ? { start: autoStart } : {}) }));
+    }
+  }, [isPinpoint, activeRegistry, selectedScope, pinTier, pinRegion, autoStart]);
   const progress = progressByScope[selectedScope];
   const inRound = phase === 'quiz';
   useInRound(inRound);
@@ -522,6 +531,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     playScore(next.finalScore);
   };
 
+  const proceededFrom = useRef<{ questions: RoundQuestion[] | null; index: number }>({ questions: null, index: -1 });
   const proceed = (): void => {
     if (!submittedResult || roundQuestions.length === 0) {
       return;
@@ -531,6 +541,10 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     if (performance.now() - submittedAtRef.current < 450) {
       return;
     }
+    // Once per question: two presses in one moment (before React re-renders) would otherwise skip a question
+    // or score the round twice (audit C-03, 13 Dec 2026). The questions array is new for every round.
+    if (proceededFrom.current.questions === roundQuestions && proceededFrom.current.index === questionIndex) return;
+    proceededFrom.current = { questions: roundQuestions, index: questionIndex };
 
     // Daily: the shared copy is the source of truth (first answer stands, every hint penalty applied).
     const shared = sharedRound();

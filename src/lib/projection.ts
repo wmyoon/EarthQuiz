@@ -134,3 +134,37 @@ export const orthographic = (lng0: number, lat0: number): ((lng: number, lat: nu
     return [cosP * Math.sin(dl), cos0 * sinP - sin0 * cosP * Math.cos(dl), cosC >= 0];
   };
 };
+
+/**
+ * SVG path for a shape on an orthographic globe `size` px across with radius `r`: far-side rings are dropped and
+ * points just over the horizon pulled onto the rim, so a ring crossing it stays closed. Points closer than
+ * `minStep` px to the last are skipped. Shared by the Home and mini globes (audit M-01, 13 Dec 2026).
+ */
+export const orthographicPath = (
+  geometry: { type: string; coordinates: unknown },
+  project: (lng: number, lat: number) => [number, number, boolean],
+  size: number,
+  r: number,
+  minStep = 0,
+): string => {
+  const polygons = geometry.type === 'Polygon' ? [geometry.coordinates as number[][][]] : (geometry.coordinates as number[][][][]);
+  let d = '';
+  for (const ring of polygons.flat()) {
+    const points = ring.map(([lng, lat]) => project(lng, lat));
+    if (!points.some(([, , visible]) => visible)) continue;
+    let lastX = NaN;
+    let lastY = NaN;
+    let part = '';
+    for (const [x0, y0, visible] of points) {
+      const n = visible ? 1 : Math.hypot(x0, y0) || 1;
+      const x = size / 2 + (r * x0) / n;
+      const y = size / 2 - (r * y0) / n;
+      if (Math.abs(x - lastX) < minStep && Math.abs(y - lastY) < minStep) continue;
+      part += `${part ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`;
+      lastX = x;
+      lastY = y;
+    }
+    d += `${part}Z`;
+  }
+  return d;
+};

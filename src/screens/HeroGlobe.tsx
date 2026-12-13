@@ -7,7 +7,7 @@
 // screen readers and takes no keyboard focus, and nothing needs dragging (WCAG 2.5.7).
 import { lazy, RefObject, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { GlobeShapes, loadGlobe } from '../data/globe';
-import { orthographic, orthographicInvert } from '../lib/projection';
+import { orthographic, orthographicInvert, orthographicPath } from '../lib/projection';
 import { hasWebGL, isLowPower, prefersReducedMotion } from '../surfaces/capability';
 import type { LandBuffers } from '../surfaces/landBuild';
 import { loadWorldLand } from '../surfaces/landLoader';
@@ -26,30 +26,8 @@ const R = SIZE / 2 - 8;
 /** Movement (px) past which a press is a drag, not a tap. */
 const TAP_SLOP = 8;
 
-/** SVG path for one geometry on the visible hemisphere; far-side rings are dropped. */
-const orthoPath = (geometry: RegionGeometry, project: ReturnType<typeof orthographic>): string => {
-  const polygons = geometry.type === 'Polygon' ? [geometry.coordinates as number[][][]] : (geometry.coordinates as number[][][][]);
-  let d = '';
-  for (const ring of polygons.flat()) {
-    const points = ring.map(([lng, lat]) => project(lng, lat));
-    if (!points.some(([, , visible]) => visible)) continue;
-    let lastX = NaN;
-    let lastY = NaN;
-    let part = '';
-    for (const [x0, y0, visible] of points) {
-      // Points just over the horizon are pulled onto the rim, so a ring crossing it stays closed.
-      const n = visible ? 1 : Math.hypot(x0, y0) || 1;
-      const x = SIZE / 2 + (R * x0) / n;
-      const y = SIZE / 2 - (R * y0) / n;
-      if (Math.abs(x - lastX) < 0.7 && Math.abs(y - lastY) < 0.7) continue;
-      part += `${part ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`;
-      lastX = x;
-      lastY = y;
-    }
-    d += `${part}Z`;
-  }
-  return d;
-};
+/** SVG path for one geometry on the visible hemisphere; far-side rings are dropped, near-repeat points too. */
+const orthoPath = (geometry: RegionGeometry, project: ReturnType<typeof orthographic>): string => orthographicPath(geometry, project, SIZE, R, 0.7);
 
 type GlobeProps = {
   centre: [number, number];

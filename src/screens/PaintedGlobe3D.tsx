@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Globe, { GlobeMethods } from 'react-globe.gl';
 import { MeshPhongMaterial } from 'three';
 import { GlobeShapes } from '../data/globe';
-import { buildLandBuffers, LandBuffers, landParts } from '../surfaces/landBuild';
+import { LandBuffers, landParts, sliceLandBuffers } from '../surfaces/landBuild';
 import { LAND_RESOLUTION, loadWorldLand } from '../surfaces/landLoader';
 import { LAND_ALTITUDE, LandLayer, RAISED_ALTITUDE, useSceneObject } from '../surfaces/landMesh';
 import { token } from '../ui/theme';
@@ -36,6 +36,8 @@ const PaintedGlobe3D = ({
     [],
   );
   const material = useMemo(() => new MeshPhongMaterial({ color: colours.ocean, shininess: 4 }), [colours.ocean]);
+  // Freed when replaced or on leaving (audit C-11, 13 Dec 2026).
+  useEffect(() => () => material.dispose(), [material]);
   const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   // The map as one mesh (shared with the other globes); stamped places and the focus place are a second
   // mesh lifted out of it in their own colours.
@@ -55,11 +57,13 @@ const PaintedGlobe3D = ({
   useEffect(() => () => land?.dispose(), [land]);
   useEffect(() => land?.recolour(colourOf), [land, fills, targetId, colours]); // eslint-disable-line react-hooks/exhaustive-deps
   const raisedKey = [...fills.keys(), targetId ?? ''].sort().join(',');
+  // Cut from the world's land, built off the main thread, rather than triangulated again (audit P-02).
   const raised = useMemo(() => {
     const ids = new Set(raisedKey.split(',').filter(Boolean));
-    const parts = landParts(shapes).filter((part) => ids.has(part.id));
-    return parts.length ? new LandLayer(buildLandBuffers(parts, LAND_RESOLUTION), () => colours.land, colours.line, LAND_ALTITUDE) : null;
-  }, [shapes, raisedKey, colours]);
+    if (!landBuffers || !ids.size) return null;
+    const cut = sliceLandBuffers(landBuffers, landParts(shapes), ids, LAND_RESOLUTION);
+    return cut.positions.length ? new LandLayer(cut, () => colours.land, colours.line, LAND_ALTITUDE) : null;
+  }, [landBuffers, shapes, raisedKey, colours]);
   useEffect(() => {
     raised?.raise(RAISED_ALTITUDE, reduced ? 0 : 300);
     return () => raised?.dispose();

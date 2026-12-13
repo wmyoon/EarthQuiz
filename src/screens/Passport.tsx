@@ -70,7 +70,8 @@ export const Passport = ({ scope, onNavigate }: Props) => {
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  });
+    // The stage appears once the registry has loaded; observed from then on, not anew each render (audit C-07).
+  }, [registry]);
   const [shapes, setShapes] = useState<GlobeShapes | null>(null);
   const [failed, setFailed] = useState(false);
   const [passport, setPassport] = useState(() => loadPassport());

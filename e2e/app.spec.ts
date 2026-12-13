@@ -798,6 +798,17 @@ test.describe('passport', () => {
     await expect(page.locator('.globe-canvas')).toHaveCount(0);
   });
 
+  test('a Pinpoint region that can’t be played goes to one that can, and Play starts a round (audit C-09)', async ({ page }) => {
+    // An unknown region lands on the one the intro offers first, and Play starts a round there.
+    await page.goto('/#/pinpoint/world/easy/atlantis');
+    await expect(page).toHaveURL(/#\/pinpoint\/world\/easy\/all(\/play)?$/);
+    await page.getByRole('button', { name: /^Play/ }).first().click();
+    await expect(page.locator('.quiz-card:not(.intro-cards)')).toBeVisible({ timeout: 60_000 });
+    // A link that starts the round straight away does too.
+    await page.goto('/#/pinpoint/world/easy/atlantis/play');
+    await expect(page).toHaveURL(/#\/pinpoint\/world\/easy\/all(\/play)?$/);
+  });
+
   test('where the 3D globe is off (Reduce Motion), the still globe turns with a drag (WM, 9 Dec 2026)', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.addInitScript(() => {
@@ -1819,6 +1830,32 @@ test.describe('Name It countdown', () => {
     await page.getByRole('button', { name: 'Next question →' }).click();
     await expect(page.locator('.spot-timer-seconds')).toHaveText('10 s');
     await unmoved();
+  });
+});
+
+test.describe('one press, one count (audit C-03, 13 Dec 2026)', () => {
+  test('two clicks on See results in one moment record the Name It round once', async ({ page }) => {
+    await page.clock.install();
+    await page.goto('/#/choice/world/all/play');
+    await expect(page.locator('.spot-timer')).toBeVisible();
+    const history = () => page.evaluate(() => (JSON.parse(localStorage.getItem('geofusion-v3') ?? '{}').history ?? []).length);
+    const before = await history();
+    // Let each question run out, then go on, to the last.
+    for (;;) {
+      await page.clock.runFor(11_000);
+      await expect(page.locator('.feedback')).toContainText('Time’s up');
+      const last = page.getByRole('button', { name: 'See results' });
+      if (await last.count()) break;
+      await page.getByRole('button', { name: 'Next question →' }).click();
+    }
+    // Both clicks before React can re-render.
+    await page.evaluate(() => {
+      const button = [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('See results'))!;
+      button.click();
+      button.click();
+    });
+    await expect(page.getByText(/^Name It complete/)).toBeVisible();
+    expect(await history()).toBe(before + 1);
   });
 });
 

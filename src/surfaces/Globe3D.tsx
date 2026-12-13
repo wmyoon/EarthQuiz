@@ -178,6 +178,8 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
   useSceneObject(globeRef, land?.group ?? null);
   useSceneObject(globeRef, raised?.group ?? null);
   const globeMaterial = useMemo(() => new MeshPhongMaterial({ color: COLOURS.ocean, shininess: 4 }), [COLOURS]);
+  // Freed when replaced or on leaving (audit C-11, 13 Dec 2026).
+  useEffect(() => () => globeMaterial.dispose(), [globeMaterial]);
 
   // Restore the player's last view once the globe exists. Until then, view changes are the library's own
   // starting camera (altitude 2.5), not the player's, so they mustn't overwrite the saved view.
