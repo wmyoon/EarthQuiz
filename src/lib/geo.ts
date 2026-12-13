@@ -645,3 +645,10 @@ export const interiorPoint = (geometry: RegionGeometry, preferred: Point): Point
   }
   return best;
 };
+
+/**
+ * China's map games (Name It, Characters) lay the answer card over the map's foot, or its top for a place
+ * that reaches the south, so the revealed place stays in view. Decided by how far south the place reaches,
+ * not its label point: Tibet's label is at 31° N but it runs down to 27° N, under a foot card.
+ */
+export const chinaDockAtTop = (geometry: RegionGeometry): boolean => geometryBounds(geometry).minLat < 30;

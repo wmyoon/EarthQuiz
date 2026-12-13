@@ -30,13 +30,21 @@ export const RoundHeader = ({ scope, title, isRetry, inRound, index, total, live
       <a className="home-link" href={scope === 'world' ? '#/' : '#/china'} aria-label="EarthQuiz: back to Play">
         ←<span className="round-bar-home"> EarthQuiz</span>
       </a>
-      <h1 className="round-title">
-        {title} <span className="round-scope">· {scope === 'world' ? 'World' : 'China'}</span>
+      {/* A title with its own qualifier ("Pinpoint · Easy") drops the scope on a phone, so it never changes mid-round. */}
+      <h1 className={title.includes('·') ? 'round-title qualified' : 'round-title'}>
+        {title.includes(' · ') ? (
+          <>
+            {title.slice(0, title.indexOf(' · '))} <span className="round-scope">{title.slice(title.indexOf(' · ') + 1)}</span>
+          </>
+        ) : (
+          title
+        )}{' '}
+        <span className="round-scope">· {scope === 'world' ? 'World' : 'China'}</span>
       </h1>
       <p className="round-stats">
-        <span>{isRetry ? 'Practice ' : ''}{inRound ? `Q${index + 1}/${total}` : 'Done'}</span>
-        <span className="round-score" aria-label={liveRoundScore === null ? 'No score yet' : `Score ${formatScore(sumScores(liveRoundResults))} of ${formatScore(total * ROUND_MAX)}`}>
-          {liveRoundScore === null ? '–' : formatScore(sumScores(liveRoundResults))}
+        <span>{isRetry ? 'Practice ' : ''}{inRound ? `${index + 1}/${total}` : 'Done'}</span>
+        <span className="round-score points" data-one={(liveRoundScore !== null && sumScores(liveRoundResults) === 1) || undefined} aria-label={liveRoundScore === null ? 'No score yet' : `Score ${formatScore(sumScores(liveRoundResults))} of ${formatScore(total * ROUND_MAX)}`}>
+          {formatScore(liveRoundScore === null ? 0 : sumScores(liveRoundResults))}
         </span>
       </p>
       {help}

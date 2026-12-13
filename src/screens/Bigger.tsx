@@ -3,6 +3,7 @@
 // Before answering only the names are shown: any outline drawn beforehand (even each fitted to its own
 // box, even at equal detail) let "pick the more intricate shape" beat chance with no knowledge, because
 // big countries tend to have more irregular outlines (Gate 2, R7-3, R8-3).
+import { BAND_GLYPH } from '../engine/scoring';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Route } from '../app/router';
 import { askFor, Carry, firstPair, isRight, metricValue, nextInChain, Pair, PAIR_POINTS, biggerPool, winner } from '../engine/bigger';
@@ -316,15 +317,16 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
   };
 
   const format = (unit: GeoUnitRecord, metric: 'population' | 'area'): string =>
-    metric === 'population' ? `${formatNumber(metricValue(unit, metric))} people` : `${formatNumber(metricValue(unit, metric))} km²`;
+    metric === 'population' ? `${formatNumber(metricValue(unit, metric))}\u00a0people` : `${formatNumber(metricValue(unit, metric))}\u00a0km²`;
 
   return (
     <main className={pair && over ? 'app-shell in-round round-summary screen-fit' : pair ? 'app-shell in-round' : 'app-shell game-intro'}>
       {pair ? (
         <RoundBar scope={scope} title="Size Off">
-          <span aria-label={`Chain ${chain}`}>Chain {chain}</span>
-          <span className="round-score" aria-label={`Best ${best.best ?? 'none yet'}`}>
-            Best {best.best ?? '–'}
+          {/* As in every round bar: the plain stat first, then the running score (the chain). */}
+          <span aria-label={`Best ${best.best ?? 'none yet'}`}>Best {best.best ?? 0}</span>
+          <span className="round-score chain" aria-label={`Chain ${chain}`}>
+            {chain}
           </span>
         </RoundBar>
       ) : (
@@ -349,7 +351,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
                 ends the chain. Pairs get closer as the chain grows; near-ties (within 20%) are never asked. Keys: 1 or ← for the left place, 2 or → for the right.
               </p>
             </SheetButton>
-            {best.best !== null ? <p className="meta">Your best chain: {best.best}</p> : null}
+            {best.best !== null ? <p className="meta">Your best: {best.best}</p> : null}
             <div className="actions-row">
               {saved ? (
                 <button type="button" className="button primary" onClick={() => resume(saved)}>
@@ -363,20 +365,19 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
           </>
         ) : over ? (
           <>
-            <p className="eyebrow">Chain over · {scope === 'world' ? 'World' : 'China'}</p>
+            <p className="eyebrow">Size Off complete · {scope === 'world' ? 'World' : 'China'}</p>
             <h2 ref={headingRef} tabIndex={-1}>
-              Chain of {chain}
+              Chain of {chain}{' '}
+              {/* The serif subline under the heading, as every summary has; here, the best to beat. */}
+              {!best.isNew && best.best !== null ? <span className="summary-sub">Your best: {best.best}</span> : null}
             </h2>
             {/* A record is gold (WM, 9 Dec 2026), with the bonus XP it earned; a first chain sets the record quietly. */}
             {best.isNew ? (
               <p className="badge badge-record">New best chain!{recordBonus ? ` +${formatNumber(recordBonus)} XP bonus` : ''}</p>
-            ) : (
-              <>
-                {best.best !== null ? <p className="meta">Your best chain: {best.best}</p> : null}
-                {recordBonus ? <p className="meta">First best chain: +{formatNumber(recordBonus)} XP bonus</p> : null}
-              </>
-            )}
+            ) : null}
             {xp ? <LevelProgress info={xp.after} gained={xp.gained} levelledUp={xp.after.level > xp.before.level} /> : null}
+            {/* An XP note goes under the level row, as Name It's does. */}
+            {!best.isNew && recordBonus ? <p className="meta xp-catch-up">First best chain: +{formatNumber(recordBonus)} XP bonus</p> : null}
             <div className="actions-row">
               <button type="button" className="button primary" onClick={start}>
                 Play again
@@ -390,7 +391,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
           <>
             {/* One line: the pair number beside the question, to leave the height to the outlines. */}
             <div className="pair-head">
-              <p className="eyebrow">Pair {chain + 1}</p>
+              <p className="eyebrow">Pair {chain + (choice && isRight(pair, choice) ? 0 : 1)}</p>
               <h2 className={`pair-question ${pair.metric}`}>
                 <MetricIcon metric={pair.metric} />
                 {question(pair)}
@@ -401,7 +402,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
               {choice
                 ? isRight(pair, choice)
                   ? `Right: chain of ${chain}. ${name(pair.a)} ${format(pair.a, pair.metric)}, ${name(pair.b)} ${format(pair.b, pair.metric)}.`
-                  : `Not this time: ${name(winner(pair))} ${because(pair)}. ${name(pair.a)} ${format(pair.a, pair.metric)}, ${name(pair.b)} ${format(pair.b, pair.metric)}.`
+                  : `${name(winner(pair))} ${because(pair)}. ${name(pair.a)} ${format(pair.a, pair.metric)}, ${name(pair.b)} ${format(pair.b, pair.metric)}.`
                 : ''}
             </p>
             <div className="pair" role="group" aria-label={question(pair)}>
@@ -473,10 +474,13 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
                         <span className="pair-figure">
                           <MetricIcon metric={pair.metric} />
                           {formatNumber(metricValue(unit, pair.metric))}
+                          {right ? (
+                            <span className="pair-tick" aria-label="the right answer"> ✓</span>
+                          ) : picked ? (
+                            <span className="pair-tick wrong" aria-label="your pick"> ✕</span>
+                          ) : null}
                         </span>
-                        <span className="pair-unit">
-                          {pair.metric === 'population' ? 'people' : 'km²'} {right ? <span className="pair-tick" aria-label="the right answer">✓</span> : null}
-                        </span>
+                        <span className="pair-unit">{pair.metric === 'population' ? 'people' : 'km²'}</span>
                       </span>
                     ) : (
                       <span className="pair-value-unknown">
@@ -494,18 +498,30 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
             {/* The result has its place before choosing too (a hint, and room for Next), so the cards keep
                 their size and position when it appears (WM, 7 Dec 2026). */}
             {choice ? (
-              <section className={`feedback pair-step ${isRight(pair, choice) ? 'great' : 'miss'}`}>
-                <p>
-                  <strong>{isRight(pair, choice) ? `Right: chain of ${chain}.` : `Not this time: ${name(winner(pair))} ${because(pair)}.`}</strong>
-                </p>
+              <section className="pair-step">
+                {/* Next first, then the result, as in every game's answer dock. */}
                 <button type="button" className="button primary" ref={nextRef} onClick={next}>
-                  {isRight(pair, choice) ? 'Next pair →' : 'See the result'}
+                  {isRight(pair, choice) ? 'Next pair →' : 'See results'}
                 </button>
+                <div className={`feedback ${isRight(pair, choice) ? 'right' : 'miss'}`}>
+                  <div className="feedback-row">
+                  {/* The chip every game's feedback has: here the chain so far. Not points, so not a score band:
+                      teal, the app's "right", as the winning card's edge is (visual consistency, 12 Dec 2026). */}
+                  <span className={`score-chip ${isRight(pair, choice) ? 'right' : 'miss'}`} aria-hidden="true">
+                    {isRight(pair, choice) ? '✓' : BAND_GLYPH.miss} {chain}
+                  </span>
+                  <p>
+                    <strong>{isRight(pair, choice) ? `Right: chain of ${chain}.` : `${name(winner(pair))} ${because(pair)}.`}</strong>
+                  </p>
+                  </div>
+                </div>
               </section>
             ) : (
               <section className="pair-step pair-step-waiting" aria-hidden="true">
-                <p>Choose one: you'll see both {pair.metric === 'population' ? 'populations' : 'areas'} and their outlines at true scale.</p>
                 <span className="button primary pair-step-ghost">Next pair →</span>
+                <div className="feedback pair-step-hint">
+                  <p>Choose one: you’ll see both {pair.metric === 'population' ? 'populations' : 'areas'} and their outlines at true scale.</p>
+                </div>
               </section>
             )}
           </>

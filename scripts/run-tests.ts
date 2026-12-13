@@ -340,7 +340,7 @@ const tests: TestCase[] = [
       const target = units.find((u) => u.id !== guangdong.id && u.name !== guangdong.name);
       assert(Boolean(target), 'need a second unit');
       const r = evaluateOutlineTextQuestion(target!, guangdong.name, false, units);
-      assert(r !== null && r.rawScore === 0 && r.feedback.startsWith("That's"), `got ${r?.rawScore} ${r?.feedback}`);
+      assert(r !== null && r.rawScore === 0 && r.feedback.startsWith('That’s'), `got ${r?.rawScore} ${r?.feedback}`);
     },
   },
   {

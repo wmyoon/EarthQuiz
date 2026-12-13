@@ -218,7 +218,7 @@ export const evaluateOutlineTextQuestion = (
     isExact
       ? 'Correct!'
       : confusedWith
-        ? `That's ${shortEnglishName(confusedWith.name)}. This is ${shortEnglishName(unit.name)}.`
+        ? `That’s ${shortEnglishName(confusedWith.name)}. This is ${shortEnglishName(unit.name)}.`
         : rawScore > 0
           ? 'Close: check the spelling.'
           : 'Not a match this time.',

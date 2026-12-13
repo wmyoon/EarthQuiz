@@ -173,9 +173,12 @@ button, input, select {
   box-shadow: var(--shadow-card);
 }
 
-.button:hover:not(:disabled) {
-  transform: translate(-1px, -1px);
-  box-shadow: var(--shadow-card);
+/* The lift is for a real pointer: on a phone a tap leaves :hover stuck, nudging the button out of line. */
+@media (hover: hover) {
+  .button:hover:not(:disabled) {
+    transform: translate(-1px, -1px);
+    box-shadow: var(--shadow-card);
+  }
 }
 
 .button:active:not(:disabled) {
@@ -267,7 +270,8 @@ button, input, select {
 /* The question with a small Hint beside it (WM, 7 Dec 2026: the hint was a full button in the dock). */
 .prompt-row {
   display: flex;
-  align-items: center;
+  /* Hint sits level with the question's first line, however many lines the question takes. */
+  align-items: baseline;
   gap: 0.5rem;
 }
 .prompt-row .prompt {
@@ -279,9 +283,10 @@ button, input, select {
   flex: none;
   min-height: 32px;
   padding: 0.2rem 0.6rem;
-  border: var(--line-w, 1px) solid var(--color-line-strong, var(--color-line));
-  border-radius: 999px;
-  background: var(--color-surface);
+  border: var(--line-w, 1px) solid var(--color-line);
+  border-radius: 0;
+  letter-spacing: 0.05em;
+  background: var(--color-surface-2);
   color: var(--color-ink);
   font: inherit;
   font-size: 0.8rem;
@@ -315,6 +320,7 @@ button, input, select {
 .answer-dock.empty {
   padding: 0;
   box-shadow: none;
+  border-top: 0;
 }
 .in-round .answer-dock.empty {
   position: absolute;
@@ -331,6 +337,7 @@ button, input, select {
   color: var(--ink-soft);
   text-transform: uppercase;
   font-weight: 700;
+  letter-spacing: 0.05em; /* the one field-label style (eyebrows are the other): visual consistency, 12 Dec 2026 */
 }
 
 input[type='text'], select {
@@ -431,7 +438,12 @@ input[type='text']:focus, select:focus {
 }
 
 .score-chip {
-  min-width: 60px;
+  /* One width in every game, wide enough for "● 5,000": the chip never wraps and the headline beside
+     it always starts at the same place, whatever the score. */
+  flex: none;
+  box-sizing: border-box;
+  width: 5.75rem;
+  white-space: nowrap;
   text-align: center;
   padding: 0.3rem 0.5rem;
   font-size: 0.9rem;
@@ -445,6 +457,9 @@ input[type='text']:focus, select:focus {
 .score-chip.good { color: var(--color-band-good-ink); background: var(--color-band-good); }
 .score-chip.close { color: var(--color-band-close-ink); background: var(--color-band-close); }
 .score-chip.miss { color: var(--color-band-miss-ink); background: var(--color-band-miss); }
+/* Right, where there are no points to band (Size Off's chain). */
+.score-chip.right { color: var(--color-bg); background: var(--color-correct); }
+.feedback.right { border-left: 6px solid var(--color-correct); }
 
 .outline-preview {
   margin: 0;
@@ -721,6 +736,7 @@ input[type='text']:focus, select:focus {
   font-size: 0.8rem;
   text-transform: uppercase;
   font-weight: 700;
+  letter-spacing: 0.05em;
 }
 
 .sr-only {
@@ -789,9 +805,13 @@ input[type='text']:focus, select:focus {
 }
 
 .progress-pill .dot span {
-  display: block;
-  line-height: 14px;
-  height: 14px;
+  /* The band glyph sized to its box and centred, so ○ and ◐ show whole, as in the chip and the key. */
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  font-size: 9px;
+  line-height: 1;
 }
 
 .dot.done.great { background: var(--color-band-great); color: var(--color-band-great-ink); }
@@ -850,6 +870,8 @@ input[type='text']:focus, select:focus {
   border: none;
   padding: 0;
   background: none;
+  font-weight: 400;
+  color: var(--color-ink-soft);
   flex: 1 1 10rem;
   order: -1;
 }
@@ -866,7 +888,8 @@ input[type='text']:focus, select:focus {
   min-width: 44px;
   height: 44px;
   border: var(--line-w) solid var(--color-line);
-  background: var(--surface);
+  background: var(--color-surface-2); /* the same small button as .mini-button */
+  color: var(--color-ink);
   font-weight: 700;
   font-size: 1.1rem;
   cursor: pointer;
@@ -874,13 +897,13 @@ input[type='text']:focus, select:focus {
 }
 
 .map-zoom.wide {
-  font-size: 0.7rem;
-  text-transform: uppercase;
+  font-size: 0.8rem;
+  letter-spacing: 0.05em;
   padding: 0 0.5rem;
 }
 
 .map-zoom:disabled {
-  opacity: 0.4;
+  opacity: 0.5; /* the same disabled look as every button */
   cursor: default;
   box-shadow: none;
 }
@@ -966,13 +989,14 @@ input[type='text']:focus, select:focus {
   justify-content: center;
   min-height: var(--tap-min);
   padding: 0 var(--space-3);
-  border: var(--line-w) solid var(--color-line-strong);
-  border-radius: var(--radius-md);
+  border: var(--line-w) solid var(--color-line);
+  border-radius: 0; /* one button shape: square, like .button (visual consistency review, 12 Dec 2026) */
   background: var(--color-surface-2);
   color: var(--color-ink);
   font: inherit;
   font-size: var(--text-sm);
   font-weight: var(--weight-strong);
+  letter-spacing: 0.05em;
   line-height: 1.2;
   text-align: center;
   text-decoration: none;
@@ -1203,8 +1227,8 @@ input[type='text']:focus, select:focus {
   display: grid;
   gap: var(--space-3);
   padding: var(--space-4);
-  background: var(--color-surface-2);
-  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  border: var(--line-w) solid var(--color-line);
 }
 .share-card h3 {
   font-size: var(--text-lg);
@@ -1218,7 +1242,6 @@ input[type='text']:focus, select:focus {
   overflow-wrap: anywhere;
   background: var(--color-surface);
   border: var(--line-w) solid var(--color-line);
-  border-radius: var(--radius-sm);
   color: var(--color-ink);
 }
 .share-status {
@@ -1515,8 +1538,8 @@ details > summary {
   font: inherit;
   color: var(--color-ink);
   background: var(--color-surface);
-  border: 2px solid var(--color-line);
-  border-radius: var(--radius-md);
+  border: var(--line-w) solid var(--color-line);
+  border-radius: 0;
   cursor: pointer;
 }
 .pair-option:hover:not([aria-disabled='true']) {
@@ -1528,12 +1551,11 @@ details > summary {
 }
 .pair-option.right {
   border-color: var(--color-correct);
-}
-.pair-option.wrong {
-  opacity: 0.8;
+  box-shadow: inset 0 0 0 1px var(--color-correct);
 }
 .pair-option.picked.wrong {
   border-color: var(--color-band-miss);
+  box-shadow: inset 0 0 0 1px var(--color-band-miss);
 }
 .pair-outline {
   width: 100%;
@@ -1566,7 +1588,7 @@ details > summary {
 /* The pair number stays beside the question; the question wraps within its own column. */
 .pair-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   column-gap: var(--space-3);
 }
 .pair-head .eyebrow {
@@ -1605,6 +1627,10 @@ details > summary {
 }
 .pair-tick {
   line-height: 1;
+  color: var(--color-correct); /* teal ✓, claret ✕: the colours of the card's outline and the chip */
+}
+.pair-tick.wrong {
+  color: var(--color-band-miss);
 }
 .pair-figure {
   display: inline-flex;
@@ -1639,26 +1665,41 @@ details > summary {
   gap: 0.4em;
 }
 .pair-question .metric-icon {
-  width: 1.5em;
-  height: 1.5em;
+  flex: none;
+  width: 1.1em;
+  height: 1.1em;
   color: var(--color-accent);
 }
 /* The result's place, kept before choosing: the same box, with the text held to two lines' height and
    room for Next, so the cards above never resize or move when the result appears. */
+/* Next above a feedback card, the same answer dock as every other game. */
 .pair-step {
-  border: var(--line-w) solid var(--color-line);
-  padding: 1rem;
   display: grid;
   gap: 0.5rem;
-  background: var(--surface-strong);
 }
 .pair-step p {
   margin: 0;
-  min-height: 3em;
   line-height: 1.5;
 }
-.pair-step-waiting {
-  border-style: dashed;
+/* Before choosing: a plain caption, flush with the content edge, in the reserved space. */
+.quiz-card.bigger .pair-step {
+  /* The result's row keeps two lines' room (the waiting caption's height) whether or not it is filled,
+     so the cards above never move; the real feedback card hugs its text at the top of that row. */
+  --pair-pad: 1rem;
+  grid-template-rows: auto minmax(calc(3rem + 2 * var(--pair-pad) + 2 * var(--line-w)), auto);
+  align-content: start;
+}
+.quiz-card.bigger .pair-step > .feedback {
+  align-self: start;
+  padding-block: var(--pair-pad);
+}
+.quiz-card.bigger .pair-step.pair-step-waiting .pair-step-hint p {
+  min-height: 3rem;
+}
+.quiz-card.bigger .pair-step.pair-step-waiting .pair-step-hint.feedback {
+  border-color: transparent;
+  padding-inline: 0;
+  font-size: var(--text-sm);
   background: transparent;
   color: var(--color-ink-soft);
 }
@@ -1696,24 +1737,26 @@ details > summary {
 }
 
 /* Characters (2f) */
+/* The question is a heading like every game's (visual consistency, 12 Dec 2026), on the page's own paper. */
 .characters-prompt {
-  font-size: 1.15rem;
-  margin: 0 0 0.75rem;
+  margin: 0 0 0.5rem;
   /* The prompt (a single character for a 简称 question) stays in view over the map (Gate 2, R6-4). */
   position: sticky;
   top: 0;
   z-index: 2;
-  padding: 0.5rem 0;
-  background: var(--color-surface);
+  padding: 0.25rem 0;
+  background: var(--color-bg);
 }
 .characters .world-map { max-height: calc(100vh - 9rem); max-height: calc(100dvh - 9rem); }
-.characters-name { font-size: 1.6rem; }
-.characters-abbr { font-size: 2.4rem; line-height: 1; }
+.characters-name { font-size: 1.2em; line-height: 1; }
+.characters-abbr { font-size: 1.8em; line-height: 1; }
+/* The question mark beside the characters, at their size. */
+.characters-q { font-size: 1.2em; line-height: 1; font-weight: 700; }
+.characters-q.abbr { font-size: 1.8em; }
 .characters-feedback { min-height: 1.5em; color: var(--color-ink-soft); }
-.characters-step { margin-top: 1rem; }
+.characters-step { display: grid; gap: 0.5rem; }
 .characters-step:focus { outline: none; }
 .characters-step:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 4px; }
-.characters-summary { padding-left: 1.25rem; line-height: 1.8; }
 .characters-prompt:focus { outline: none; }
 .characters-prompt:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 4px; }
 
@@ -1878,7 +1921,6 @@ details > summary {
     gap: 0.5rem;
     padding: 0.5rem 0 max(0.5rem, env(safe-area-inset-bottom));
     background: var(--color-bg);
-    box-shadow: 0 -8px 12px -8px rgba(0, 0, 0, 0.18);
   }
   .answer-dock .feedback {
     padding: 0.6rem 0.75rem;
@@ -1917,6 +1959,8 @@ details > summary {
     flex: 0 1 auto;
     padding-inline: var(--space-2);
     line-height: 1.15;
+    /* No tracking in this tight row, so each label keeps to one line at 390 px. */
+    letter-spacing: 0;
   }
 }
 
@@ -1936,7 +1980,7 @@ details > summary {
   .guess-chip {
     padding: 0.2rem 0.5rem;
     border: var(--line-w) solid var(--color-line);
-    border-radius: 999px;
+    border-radius: 0;
     font-size: var(--text-sm);
     background: var(--color-surface);
   }
@@ -1970,7 +2014,7 @@ details > summary {
     align-items: center;
   }
   .in-round .guess-form .actions-row .button {
-    flex: 1 1 auto;
+    flex: 1 1 0; /* Guess and Give up: equal halves, like every two-button row */
     width: auto;
   }
 }
@@ -1982,6 +2026,10 @@ details > summary {
   .round-title {
     flex: 1 1 0;
     font-size: var(--text-md);
+    /* Never wraps as the score grows mid-round: the scope gives way (ends in …) instead. */
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .round-stats {
     flex: none;
@@ -2012,7 +2060,7 @@ details > summary {
   margin: 0;
   border: var(--line-w) solid var(--color-line);
   overflow: hidden;
-  border-radius: var(--radius-sm);
+  border-radius: 0; /* square, like every in-round panel */
 }
 .spot-map {
   height: min(46vh, 480px);
@@ -2032,20 +2080,18 @@ details > summary {
 .spot-stage > .answer-dock {
   position: absolute;
   inset: auto 0.5rem 0.5rem;
+  display: grid;
+  gap: 0.5rem;
   padding: 0;
   background: none;
   box-shadow: none;
+  border-top: 0;
   z-index: 2;
 }
 .spot-stage > .answer-dock.top {
   inset: 0.5rem 0.5rem auto;
 }
 .spot-stage > .answer-dock .feedback {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
   padding: 0.5rem 0.75rem;
   margin: 0;
 }
@@ -2152,7 +2198,7 @@ details > summary {
   color: var(--color-ink);
   background: var(--color-surface);
   border: var(--line-w) solid var(--color-line);
-  border-radius: var(--radius-sm);
+  border-radius: 0;
   cursor: pointer;
 }
 .choice-option:hover:not([aria-disabled='true']) {
@@ -2214,6 +2260,7 @@ details > summary {
      phone scroll by 5 px; WM, 8 Dec 2026). */
   .in-round .quiz-card.characters .characters-prompt {
     margin-bottom: 0;
+    padding-block: 0; /* the same gap under the question as the other single-kind games */
   }
   /* Name It: the map takes whatever height is left; the four names sit under it at the bottom. */
   .in-round .quiz-card.spot .spot-stage {
@@ -2266,17 +2313,10 @@ details > summary {
     text-align: left;
   }
   .in-round .quiz-card.bigger .pair-step {
-    padding: 0.6rem 0.75rem;
+    --pair-pad: 0.6rem;
   }
-  /* Characters: the answer and Next stay pinned to the bottom of the screen, like the other rounds'
-     answer docks, so Next never needs scrolling on an iPhone (WM, 6 Dec 2026). */
-  .in-round .characters-step {
-    position: sticky;
-    bottom: var(--kb-inset, 0px);
-    z-index: 3;
-    padding: 0.5rem 0 max(0.5rem, env(safe-area-inset-bottom));
-    background: var(--color-bg);
-    box-shadow: 0 -8px 12px -8px rgba(0, 0, 0, 0.18);
+  .in-round .quiz-card.bigger .pair-step .feedback {
+    padding-inline: 0.75rem;
   }
   /* The Characters map stays right under the prompt: centring it would move it when feedback appears. */
   .in-round .quiz-card.characters .world-map-wrap {
@@ -2300,8 +2340,7 @@ details > summary {
      (still read), the outline gets a small fixed height, so the outline and the clues fit above the
      guess box; and the page gains the keyboard's height at the foot, so anything still covered can be
      scrolled into view. */
-  html[data-keyboard] .in-round .quiz-card.silhouette > .eyebrow,
-  html[data-keyboard] .in-round .quiz-card.silhouette > h2 {
+  html[data-keyboard] .in-round .quiz-card.silhouette > .silhouette-head {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -2336,17 +2375,14 @@ details > summary {
     grid-column: 1 / -1;
     grid-row: 2;
   }
-  html[data-keyboard] .in-round .silhouette .guess-form .mini-button {
+  html[data-keyboard] .in-round .silhouette .guess-form .give-up {
     display: none;
   }
-  .in-round .characters-abbr {
-    font-size: 3.4rem;
-  }
-  .in-round .characters-name {
-    font-size: 2rem;
-  }
-  .in-round .characters-prompt {
-    font-size: 1.3rem;
+  /* The question keeps the single-kind games' heading size; the characters are a little larger, on the
+     same line height, so the heading sits where Name It's and Silhouette's do (visual consistency). */
+  .in-round .characters-abbr,
+  .in-round .characters-q.abbr {
+    font-size: 1.8em;
   }
 }
 
@@ -2360,4 +2396,98 @@ details > summary {
 .result-list a {
   color: var(--color-link);
   text-underline-offset: 2px;
+}
+
+/* A chip sits level with the first line of its headline, however many lines that takes. */
+.feedback-row {
+  align-items: flex-start;
+}
+
+/* Name It's XP catch-up line: the same quiet note as the level bar's (visual consistency, 12 Dec 2026). */
+/* …and every other quiet note on a summary ("Your best with this setup: n" in Pinpoint and Characters). */
+.round-summary .meta,
+.round-summary .xp-catch-up {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--color-ink-soft);
+}
+
+/* The running score in every round bar is marked as points, so "1/5  0 pts" never reads as two counts. */
+.round-score.chain::after {
+  content: ' chain';
+  font-size: 0.75em;
+  font-weight: 400;
+  color: var(--color-ink-soft);
+}
+.round-score.points::after {
+  content: ' pts';
+  font-size: 0.75em;
+  font-weight: 400;
+  color: var(--color-ink-soft);
+}
+.round-score.points[data-one]::after {
+  content: ' pt';
+}
+
+/* Number-key chips only help with a keyboard: not shown on touch screens. */
+@media (hover: none) and (pointer: coarse) {
+  .choice-key { display: none; }
+}
+
+/* Silhouette's reveal: the fact beside the globe reads as part of the answer, in ink. */
+.reveal-row .reveal-fact { margin: 0; font-size: var(--text-sm); color: var(--color-ink); }
+
+/* "Why?" inside the XP note: an inline link, so it keeps its 44 px touch area as an invisible halo
+   rather than making the line 44 px tall and pushing the summary apart. */
+.round-summary .xp-catch-up .text-button {
+  min-height: 0;
+  padding: 0;
+  position: relative;
+  font-size: inherit;
+}
+.round-summary .xp-catch-up .text-button::after {
+  content: '';
+  position: absolute;
+  inset: -0.85rem -0.5rem;
+}
+
+/* An answered typed box reads as locked, like an answered place picker (plain on the paper, not a live field). */
+input[type='text']:disabled {
+  background: transparent;
+  color: var(--color-ink);
+  -webkit-text-fill-color: var(--color-ink);
+  opacity: 1;
+}
+
+/* Characters, once answered: the zoom strip steps out of the frame (the map itself stays put), so the
+   answer card lies wholly over the map, inset as Name It's does. */
+.characters-stage:has(> .answer-dock) .map-footer {
+  display: none;
+}
+
+/* Single-kind games: the same space under the question heading (Silhouette, Size Off, Characters). */
+.in-round .quiz-card > .pair-head {
+  margin-bottom: 0.5rem;
+}
+/* Size Off on a phone: the metric icon is on each card, so the heading drops it and keeps to one line. */
+@container app (max-width: 520px) {
+  .pair-question .metric-icon {
+    display: none;
+  }
+}
+.reveal-row .reveal-fact strong { font-weight: var(--weight-strong); }
+/* The Daily's bar carries a ? too, so on a phone it names just "Daily #n" (its sheet names the scope):
+   the title then fits whole however the score grows. */
+@container app (max-width: 520px) {
+  .round-bar:has(.help-toggle) .round-scope,
+  .round-title.qualified > .round-scope:last-child {
+    display: none;
+  }
+}
+/* The score holds a slot wide enough for "25,000 pts", so "1/5" beside it stays put as the score grows. */
+.round-score.points,
+.round-score.chain {
+  display: inline-block;
+  min-width: 4.4em;
+  text-align: left; /* reads "1/5  2 pts", with the room for more digits after it */
 }

@@ -326,13 +326,23 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
     const globe = globeRef.current;
     if (!reveal || !globe || !ready) return undefined;
     const target = { ...reveal.targetPoint, altitude: altitudeFor(reveal.target.areaKm2.value) };
-    // Frame both the guess and the answer when they are far apart.
-    if (guess) {
+    // Frame both the guess and the answer when they are far apart, but not when they are half a world
+    // apart: the midpoint would leave both on the globe's rim, so the answer itself is centred instead.
+    const farSide = guess ? Math.hypot(guess.lat - reveal.targetPoint.lat, wrapLng(guess.lng - reveal.targetPoint.lng)) > 80 : false;
+    if (guess && farSide) {
+      target.altitude = Math.max(target.altitude, 1.6);
+    } else if (guess) {
       const dLat = Math.abs(guess.lat - target.lat);
       const dLng = Math.abs(wrapLng(guess.lng - target.lng));
-      target.altitude = clamp(Math.max(target.altitude, Math.hypot(dLat, dLng) / 40), 0.25, 2.4);
+      target.altitude = clamp(Math.max(target.altitude, Math.hypot(dLat, dLng) / 28), 0.3, 2.4);
       target.lat = (guess.lat + target.lat) / 2;
       target.lng = wrapLng(target.lng + wrapLng(guess.lng - target.lng) / 2);
+    }
+    // On a phone, Next and the feedback card lie over the map's lower third: aim at the middle of what is
+    // still in view, not of the whole frame, so the answer isn't pushed against the top edge and the pin
+    // isn't left under the card. (The view's half-height is about 27° per unit of altitude.)
+    if (!browse && appWidth() <= 600) {
+      target.lat = clamp(target.lat - 9 * target.altitude, -80, 80);
     }
     flightTarget.current = target;
     const duration = reducedMotion ? 0 : FLY_MS;
@@ -342,7 +352,7 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
       flyingRef.current = false;
     }, duration);
     return () => window.clearTimeout(flightTimer.current);
-  }, [reveal, guess, reducedMotion, ready]);
+  }, [reveal, guess, reducedMotion, ready, browse]);
 
   // Next question: hand the camera back where the player had it (no drift toward the last answer).
   useEffect(() => {

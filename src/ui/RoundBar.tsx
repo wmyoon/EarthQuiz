@@ -4,13 +4,25 @@ import { ReactNode } from 'react';
 import { GeoScope } from '../types';
 import { SoundToggle } from './SoundToggle';
 
-export const RoundBar = ({ scope, title, children }: { scope: GeoScope; title: ReactNode; children?: ReactNode }) => (
+/** `showScope={false}` is for a game that only has one scope (Characters: China), whose bar names its setup instead. */
+export const RoundBar = ({
+  scope,
+  title,
+  showScope = true,
+  children,
+}: {
+  scope: GeoScope;
+  title: ReactNode;
+  showScope?: boolean;
+  children?: ReactNode;
+}) => (
   <header className="round-bar">
     <a className="home-link" href={scope === 'world' ? '#/' : '#/china'} aria-label="EarthQuiz: back to Play">
       ←<span className="round-bar-home"> EarthQuiz</span>
     </a>
     <h1 className="round-title">
-      {title} <span className="round-scope">· {scope === 'world' ? 'World' : 'China'}</span>
+      {title}
+      {showScope ? <span className="round-scope"> · {scope === 'world' ? 'World' : 'China'}</span> : null}
     </h1>
     {children ? <p className="round-stats">{children}</p> : null}
     <SoundToggle />

@@ -417,7 +417,7 @@ test.describe('beta', () => {
     await seedJoined(page);
     const api = await mockApi(page);
     await page.goto('/#/classic/world');
-    await page.getByRole('button', { name: 'How scoring works' }).click();
+    await page.getByRole('button', { name: 'How it works' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
     await page.goto('/#/results/world');
     await page.locator('.beta-card').getByRole('link', { name: 'Data policy' }).click();

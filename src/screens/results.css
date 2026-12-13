@@ -63,6 +63,7 @@
   color: var(--color-ink-soft);
   text-transform: uppercase;
   letter-spacing: 0.05em;
+  font-weight: 700;
 }
 .results-stats dd {
   margin: 0;

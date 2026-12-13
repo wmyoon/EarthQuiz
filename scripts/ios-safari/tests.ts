@@ -105,7 +105,7 @@ export const TESTS: Test[] = [
     run: async (context) => {
       const { session, base } = context;
       await session.go(`${base}/#/classic/world`);
-      await session.press(await session.findText('button', 'Start Round'));
+      await session.press(await session.findText('button', 'Play'));
       await session.waitFor('question 1', `return /Q1\\s*\\/\\s*5/.test(document.body.innerText)`, 15_000);
       const fit = await session.run<{ scrollWidth: number; innerWidth: number }>(
         'return { scrollWidth: document.documentElement.scrollWidth, innerWidth }',

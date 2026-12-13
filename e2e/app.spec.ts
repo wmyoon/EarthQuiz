@@ -206,7 +206,8 @@ test.describe('classic', () => {
     await page.reload();
     await page.getByRole('button', { name: /Resume round/ }).click();
     expect(await page.locator('.progress-pill').getAttribute('aria-label')).toBe(label);
-    // Home offers the same round too.
+    // Home offers the same round too (once the round's own address has landed, so the two loads don't race).
+    await expect(page).toHaveURL(/#\/classic\/world$/);
     await page.goto('/');
     await expect(page.getByRole('button', { name: /^Classic.*In progress: question 2 of/ })).toBeVisible();
   });
@@ -331,7 +332,7 @@ test.describe('pinpoint', () => {
     const seen = await playFive(page);
     expect(seen).toEqual(['Location', 'Location', 'Location', 'Location', 'Location']);
     await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
-    await expect(page.locator('.quiz-card .eyebrow').first()).toContainText('Pinpoint · Normal complete');
+    await expect(page.locator('.quiz-card .eyebrow').first()).toContainText('Pinpoint complete · Normal');
     await expect(page.getByText(/Your best with this setup|New best for this setup/)).toBeVisible();
     await expectSummaryFits(page, 'pinpoint summary');
     await expectNoAxeViolations(page, 'pinpoint summary');
@@ -521,7 +522,7 @@ test.describe('silhouette', () => {
     await expect(page.locator('.guess-table tbody tr')).toHaveCount(before);
 
     for (let i = 0; i < 5; i += 1) {
-      if (await page.locator('.guess-form').count()) await page.getByRole('button', { name: 'Give up on this one' }).click();
+      if (await page.locator('.guess-form').count()) await page.getByRole('button', { name: 'Give up', exact: true }).click();
       if (i === 4) {
         // The last outline gets its reveal too, then "See results" (Gate 2, R5-3).
         await expect(page.locator('.feedback')).toBeVisible();
@@ -624,7 +625,7 @@ test.describe('sound', () => {
     await expect(toggle).toHaveAttribute('aria-pressed', 'false');
     // Play on with sound off (the next pair, or the end of the chain): no more tones.
     const before = await tones();
-    await page.getByRole('button', { name: /^(Next pair →|See the result)$/ }).click();
+    await page.getByRole('button', { name: /^(Next pair →|See results)$/ }).click();
     await page.waitForTimeout(500);
     await page.keyboard.press('1');
     await page.waitForTimeout(300);
@@ -679,7 +680,8 @@ test.describe('characters', () => {
     await page.getByRole('button', { name: /^Characters/ }).click();
     await expect(page).toHaveURL(/#\/characters$/);
     await expectNoAxeViolations(page, 'characters intro');
-    await page.getByRole('button', { name: /^Easy/ }).click();
+    await page.getByRole('button', { name: 'Easy', exact: true }).click();
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
     await expect(page.locator('.characters-abbr')).toHaveCount(0);
     await expect(page.locator('.characters-name')).toBeVisible();
     await expectNoAxeViolations(page, 'characters map step');
@@ -691,7 +693,7 @@ test.describe('characters', () => {
         // Bottom-left corner: open sea, clear of the sticky prompt.
         await page.mouse.click(box.x + 6, box.y + box.height - 6);
       }
-      await expect(page.locator('.characters-feedback')).toContainText('The answer was');
+      await expect(page.locator('.characters-feedback')).toContainText('This is');
       if (q === 0) await page.screenshot({ path: `${CHAR_SHOTS}/${info.project.name}-characters-answer.png`, fullPage: true });
       await page.getByRole('button', { name: q < 9 ? 'Next' : 'See results' }).click();
     }
@@ -907,7 +909,8 @@ test.describe('gate 2 fixes', () => {
 
   test('R2-4: Characters puts focus on the first question', async ({ page }) => {
     await page.goto('/#/characters');
-    await page.getByRole('button', { name: /^Advanced/ }).click();
+    await page.getByRole('button', { name: 'Advanced', exact: true }).click();
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
     await expect(page.locator('.characters-prompt')).toBeFocused();
   });
 
@@ -960,11 +963,11 @@ test.describe('gate 2 fixes', () => {
     await dup2.getByRole('button', { name: /Resume/ }).click();
     await page.waitForTimeout(400);
     await page.locator('.pair-option').first().click();
-    const firstWasRight = await page.locator('.feedback').innerText();
+    const firstWasRight = await page.locator('.feedback strong').innerText();
     await dup2.waitForTimeout(400);
     await dup2.locator('.pair-option').nth(1).click(); // the other place
     // The duplicate adopted tab 1's answer: same outcome text, not its own pick.
-    await expect(dup2.locator('.feedback')).toContainText(firstWasRight.split('.')[0]);
+    await expect(dup2.locator('.feedback strong')).toContainText(firstWasRight.split('.')[0]);
   });
 
   test('R12-3: Classic in a duplicated tab adopts the other tab’s answer instead of scoring its own', async ({ page, context }, info) => {
@@ -1719,7 +1722,7 @@ test.describe('phase 3f: Bigger or Smaller E3', () => {
       await page.waitForTimeout(450);
       await page.keyboard.press('1');
       await expect(page.locator('.pair-value')).toHaveCount(2);
-      const right = (await page.locator('.feedback.great').count()) > 0;
+      const right = (await page.locator('.feedback.right').count()) > 0;
       await page.waitForTimeout(500);
       await page.keyboard.press('Enter');
       if (right) {
@@ -1727,7 +1730,7 @@ test.describe('phase 3f: Bigger or Smaller E3', () => {
         // The picked place stays on unless no fair opponent fits the band (a giant like Canada): then a
         // fresh pair, by design. The stay rule itself is covered by the unit simulation.
         expect(await page.locator('.pair-name').filter({ hasText: first }).count()).toBeLessThanOrEqual(1);
-        await expect(page.locator('.round-bar')).toContainText('Chain 1');
+        await expect(page.locator('.round-bar .round-score')).toHaveAttribute('aria-label', 'Chain 1');
         return;
       }
       await page.getByRole('button', { name: 'Play again' }).click();
@@ -1806,14 +1809,14 @@ test.describe('Name It countdown', () => {
     await expect(page.locator('.spot-timer-seconds')).toHaveAccessibleName('5 seconds left');
     await page.clock.runFor(6_000);
     await expect(page.locator('.feedback')).toContainText('Time’s up: it was');
-    await expect(page.locator('.feedback')).toContainText('0 points');
+    await expect(page.locator('.feedback .score-chip')).toHaveText('✕ 0');
     await expect(page.locator('.choice-option.right')).toHaveCount(1);
     await expect(page.locator('.spot-timer-seconds')).toHaveText('0 s');
     await unmoved();
     // A late key does nothing more; Next goes on, with a full 10 seconds.
     await page.keyboard.press('1');
     await expect(page.locator('.choice-option.wrong')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Next →' }).click();
+    await page.getByRole('button', { name: 'Next question →' }).click();
     await expect(page.locator('.spot-timer-seconds')).toHaveText('10 s');
     await unmoved();
   });
@@ -2019,7 +2022,12 @@ test.describe('daily links', () => {
     // Started: gone, with Resume in its place.
     await page.locator('.daily-card').click();
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
-    await page.goto('/');
+    // The app moves to the Daily's dated link as it starts: let that land before leaving.
+    await expect(page).toHaveURL(/#\/daily\/world\/\d{4}-\d{2}-\d{2}/);
+    // Back to Play in the page, as a player would (a fresh load from here can race the dated link in WebKit).
+    await page.evaluate(() => {
+      window.location.hash = '#/';
+    });
     await expect(page.locator('.daily-card .daily-resume')).toBeVisible();
     await expect(tag(page)).toHaveCount(0);
     // Each map has its own Daily.
