@@ -86,7 +86,7 @@ test.describe('how a game starts', () => {
     await page.goto('/#/bigger/world/play');
     await expect(page.locator('.pair-option')).toHaveCount(2);
     await help(page).click();
-    await expect(intro(page)).toContainText('One wrong answer ends the chain');
+    await expect(intro(page)).toContainText('Each correct answer builds your chain');
     await expect(intro(page).getByRole('button')).toHaveText(['Back to the game']);
     await skipBox(page).check();
     await intro(page).getByRole('button', { name: 'Back to the game' }).click();

@@ -37,7 +37,7 @@ export const howNameIt = (scope: GeoScope): HowTo => ({
   lead: 'Name the place filled in on the map, against the clock.',
   steps: [
     { title: `One ${place(scope)} is filled in on the map` },
-    { title: 'Pick its name from four' },
+    { title: 'Pick from four choices' },
     { title: `Be quick: ${SPOT_SECONDS} seconds a question`, body: 'The clock starts when you press Play. A question you leave counts as time’s up.' },
   ],
 });
@@ -47,7 +47,6 @@ export const howSizeOff = (): HowTo => ({
   steps: [
     { title: 'Which is bigger?', body: 'More people, or the larger area: the question says which.' },
     { title: 'Each correct answer builds your chain' },
-    { title: 'One wrong answer ends the chain' },
   ],
 });
 
@@ -56,7 +55,7 @@ export const howSilhouette = (scope: GeoScope): HowTo => ({
   steps: [
     { title: 'Guess the place', body: 'Six guesses for each of five outlines.' },
     { title: 'Each wrong guess gives a clue', body: 'How far away it is, and an arrow from the mystery outline towards your guess.' },
-    { title: 'A near miss adds its outline', body: 'If you pick a neighbour, its position will be drawn next to the mystery place.' },
+    { title: 'A near miss also adds its outline', body: 'If you pick a neighbour, its position will be drawn next to the mystery place.' },
   ],
 });
 

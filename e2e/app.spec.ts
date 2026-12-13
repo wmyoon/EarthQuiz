@@ -933,7 +933,7 @@ test.describe('gate 2 fixes', () => {
     await page.goto('/#/silhouette/world');
     await expect(page.getByText('Each wrong guess gives a clue')).toBeVisible();
     await page.goto('/#/bigger/world');
-    await expect(page.getByText('One wrong answer ends the chain')).toBeVisible();
+    await expect(page.getByText('Each correct answer builds your chain')).toBeVisible();
     await page.goto('/#/characters');
     await expect(page.getByText('You get two tries.')).toBeVisible();
   });
