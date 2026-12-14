@@ -3,7 +3,8 @@
 import { fitWidth } from '../../src/app/tabletFit.ts';
 import { Session } from './webdriver.ts';
 
-export type Context = { session: Session; base: string; isTablet: boolean };
+/** `server`: stops and starts the app server (the offline test: with it stopped, the site can't be reached). */
+export type Context = { session: Session; base: string; isTablet: boolean; server: { stop: () => Promise<void>; start: () => Promise<void> } };
 export type Test = { name: string; run: (context: Context) => Promise<string | void> };
 
 const check = (condition: unknown, message: string): void => {
@@ -52,6 +53,19 @@ const openHome = async ({ session, base }: Context): Promise<void> => {
   await session.waitFor('the Home screen', `return document.querySelector('main h1, main h2')?.textContent?.includes('Play')`);
 };
 
+/** Question 1 is showing: the round bar counts "1/5" (World) or "1/6" (China, with its Chinese-name question). */
+const QUESTION_1 = `return /\\b1\\s*\\/\\s*[56]\\b/.test(document.querySelector('.round-bar')?.innerText ?? '')`;
+
+/** Waits until the service worker has stored the app (docs/OFFLINE-PLAN.md) and this page is served by it. */
+const waitForOfflineCopy = async ({ session, base }: Context): Promise<void> => {
+  check(await session.run('return "serviceWorker" in navigator'), 'this Safari has no service workers');
+  await session.run('navigator.serviceWorker.ready.then(() => { window.__offlineReady = true; })');
+  await session.waitFor('the offline copy to be stored', 'return window.__offlineReady === true', 60_000);
+  // The first page isn't served by the worker (it waits for the next load): load it again.
+  await session.go(`${base}/#/`);
+  await session.waitFor('the worker to serve the page', 'return Boolean(navigator.serviceWorker.controller)', 15_000);
+};
+
 export const TESTS: Test[] = [
   {
     name: 'Home fits the screen: no sideways scroll, all four tabs inside the screen',
@@ -60,7 +74,7 @@ export const TESTS: Test[] = [
       const l = await layout(context.session);
       check(l.scrollWidth <= l.innerWidth + 1, `the page scrolls sideways (${l.scrollWidth} > ${l.innerWidth})`);
       check(l.tabBar, 'no tab bar');
-      check(l.tabBar!.labels.join('|') === 'Play|Learn|Awards|Passport', `tab labels: ${l.tabBar!.labels.join('|')}`);
+      check(l.tabBar!.labels.join('|') === 'Play|Learn|Results|Passport', `tab labels: ${l.tabBar!.labels.join('|')}`);
       check(l.tabBar!.bottom <= l.innerHeight + 1, `tab bar runs off the screen (${l.tabBar!.bottom} > ${l.innerHeight})`);
       return `${l.innerWidth}×${l.innerHeight} CSS px, home-indicator inset ${l.inset}`;
     },
@@ -86,12 +100,12 @@ export const TESTS: Test[] = [
     },
   },
   {
-    name: 'The tabs open Learn, Awards and Passport',
+    name: 'The tabs open Learn, Results and Passport',
     run: async (context) => {
       await openHome(context);
       for (const [label, hash] of [
         ['Learn', '#/learn'],
-        ['Awards', '#/results'],
+        ['Results', '#/results'],
         ['Passport', '#/passport'],
         ['Play', '#/'],
       ] as const) {
@@ -106,11 +120,34 @@ export const TESTS: Test[] = [
       const { session, base } = context;
       await session.go(`${base}/#/classic/world`);
       await session.press(await session.findText('button', 'Play'));
-      await session.waitFor('question 1', `return /Q1\\s*\\/\\s*5/.test(document.body.innerText)`, 15_000);
+      await session.waitFor('question 1', QUESTION_1, 15_000);
       const fit = await session.run<{ scrollWidth: number; innerWidth: number }>(
         'return { scrollWidth: document.documentElement.scrollWidth, innerWidth }',
       );
       check(fit.scrollWidth <= fit.innerWidth + 1, `the question scrolls sideways (${fit.scrollWidth} > ${fit.innerWidth})`);
+    },
+  },
+  {
+    // Last: it leaves the worker registered for this session. Stopping the app server makes the site unreachable,
+    // as with Airplane Mode (a simulator's network can't be switched off from the command line).
+    name: 'Offline: after one visit, EarthQuiz opens and a China round starts with the site unreachable',
+    run: async (context) => {
+      const { session, base, server } = context;
+      await waitForOfflineCopy(context);
+      await server.stop();
+      try {
+        check(!(await fetch(base).then(() => true, () => false)), 'the app server is still answering');
+        await session.go(`${base}/#/classic/china`);
+        await session.press(await session.findText('button', 'Play', 20_000));
+        await session.waitFor('question 1, offline', QUESTION_1, 20_000);
+        await session.go(`${base}/#/learn/world`);
+        await session.waitFor('Learn, offline', `return Boolean(document.querySelector('input[type="search"]'))`, 20_000);
+        const failed = await session.run<boolean>(`return /didn.t load|offline/i.test(document.querySelector('main h1')?.textContent ?? '')`);
+        check(!failed, 'a screen said it couldn’t load');
+      } finally {
+        await server.start();
+      }
+      return 'served by the stored copy';
     },
   },
 ];
