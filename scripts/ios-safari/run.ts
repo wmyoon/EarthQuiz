@@ -11,7 +11,7 @@
 import { execFileSync, spawn, ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { boot, DEFAULT_DEVICES, findDevice, iosVersion } from './devices.ts';
+import { boot, DEFAULT_DEVICES, findDevice, iosVersion, shutdown } from './devices.ts';
 import { TESTS } from './tests.ts';
 import { Session } from './webdriver.ts';
 
@@ -38,10 +38,25 @@ const waitForUrl = async (url: string, what: string, timeoutMs = 30_000): Promis
 };
 
 const children: ChildProcess[] = [];
-const start = (command: string, commandArgs: string[], env?: NodeJS.ProcessEnv): void => {
+const start = (command: string, commandArgs: string[], env?: NodeJS.ProcessEnv): ChildProcess => {
   const child = spawn(command, commandArgs, { stdio: 'ignore', env: { ...process.env, ...env } });
   children.push(child);
+  return child;
 };
+
+/** The app server. The offline test stops it, so to Safari the site is unreachable, as with no connection. */
+let appServer: ChildProcess | null = null;
+const startApp = async (): Promise<void> => {
+  appServer = start('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', String(APP_PORT), '--strictPort']);
+  await waitForUrl(BASE, 'The app server');
+};
+const stopApp = async (): Promise<void> => {
+  appServer?.kill();
+  appServer = null;
+  const end = Date.now() + 15_000;
+  while (Date.now() < end && (await fetch(BASE).then(() => true, () => false))) await sleep(300);
+};
+const server = { stop: stopApp, start: startApp };
 const stopAll = (): void => {
   for (const child of children) child.kill();
 };
@@ -56,9 +71,8 @@ const main = async (): Promise<number> => {
     console.log('Building the app (beta off, as on the live site)…');
     execFileSync('npm', ['run', 'build'], { stdio: 'inherit', env: { ...process.env, VITE_BETA: 'off' } });
   }
-  start('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', String(APP_PORT), '--strictPort']);
+  await startApp();
   start('safaridriver', ['-p', String(DRIVER_PORT)]);
-  await waitForUrl(BASE, 'The app server');
   await waitForUrl(`${DRIVER}/status`, 'safaridriver');
 
   fs.rmSync(OUT, { recursive: true, force: true });
@@ -70,7 +84,11 @@ const main = async (): Promise<number> => {
       continue;
     }
     console.log(`\n${name} (iOS ${iosVersion(device)})`);
-    boot(device);
+    const booted = boot(device);
+    // Shuts down a simulator this run booted (one already open is left as it was).
+    const done = (): void => {
+      if (booted) shutdown(device);
+    };
     const session = await Session.start(DRIVER, device.udid).catch((error: Error) => {
       // safaridriver 27 drops the connection on iOS 17 simulators: use iOS 18 or later.
       console.log(`  FAIL couldn't start Safari: ${error.message}`);
@@ -78,6 +96,7 @@ const main = async (): Promise<number> => {
     });
     if (!session) {
       failures += 1;
+      done();
       continue;
     }
     const isTablet = String(session.capabilities['safari:deviceType']) === 'iPad';
@@ -85,21 +104,31 @@ const main = async (): Promise<number> => {
     fs.mkdirSync(dir, { recursive: true });
     try {
       for (const [index, test] of TESTS.entries()) {
-        // Each test starts from nothing stored.
-        await session.go(`${BASE}/`);
-        await session.run('localStorage.clear(); sessionStorage.clear();');
         const started = Date.now();
         try {
-          const note = await test.run({ session, base: BASE, isTablet });
+          // Each test starts from nothing stored.
+          await session.go(`${BASE}/`);
+          await session.run('localStorage.clear(); sessionStorage.clear();');
+          const note = await test.run({ session, base: BASE, isTablet, server });
           console.log(`  PASS ${test.name}${note ? ` (${note})` : ''} ${Date.now() - started} ms`);
         } catch (error) {
           failures += 1;
           console.log(`  FAIL ${test.name}\n       ${(error as Error).message}`);
+          // Safari's session ended (seen on the iOS 26.2 simulator, with or without the service worker): the
+          // rest of this device's tests can't run, but the other devices still can.
+          if (/invalid session id/.test((error as Error).message)) {
+            const left = TESTS.length - index - 1;
+            failures += left;
+            if (left) console.log(`  SKIP the other ${left} test(s): Safari's session ended`);
+            break;
+          }
         }
+        if (!appServer) await startApp(); // a test that stopped it and failed before starting it again
         fs.writeFileSync(path.join(dir, `${index + 1}-${slug(test.name)}.png`), await session.screenshot().catch(() => Buffer.alloc(0)));
       }
     } finally {
       await session.close();
+      done();
     }
   }
   console.log(failures ? `\n${failures} failed. Screenshots: ${OUT}` : `\nAll passed. Screenshots: ${OUT}`);
