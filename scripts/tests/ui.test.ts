@@ -5,9 +5,24 @@ import { loadSettings, saveMapChoice, saveSettings } from '../../src/store/progr
 import { filterOptions } from '../../src/ui/NamePicker.tsx';
 import { CUES } from '../../src/ui/sound.ts';
 import { chooseSurface } from '../../src/surfaces/capability.ts';
+import { untilReloaded } from '../../src/ui/Recovery.tsx';
 import { TestCase, assertEqual, assert, memoryStorage } from './harness.ts';
 
 export const uiTests: TestCase[] = [
+  {
+    // A screen file that failed to load makes the page reload, and the import then gives undefined
+    // (vite:preloadError cancelled): 'undefined is not an object (evaluating n.Learn)', 14 Dec 2026.
+    name: 'Screen loading: a cancelled load waits for the reload instead of throwing; a loaded screen passes through',
+    run: async () => {
+      const screen = { Learn: 'Learn' };
+      assertEqual((await untilReloaded(screen)).Learn, 'Learn', 'a loaded screen passes through');
+      const waiting = Promise.resolve(undefined as typeof screen | undefined)
+        .then(untilReloaded)
+        .then((m) => m.Learn);
+      const settled = await Promise.race([waiting.then(() => 'settled', () => 'threw'), new Promise((r) => setTimeout(() => r('waiting'), 20))]);
+      assertEqual(settled, 'waiting', 'undefined neither resolves nor throws');
+    },
+  },
   {
     name: 'Surface choice: China always 2D; a flat-map preference wins; no WebGL falls back to 2D',
     run: () => {

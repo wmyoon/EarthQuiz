@@ -14,9 +14,10 @@ import './shell.css';
 import { SoundToggle } from './SoundToggle';
 import { dailyInScope } from '../app/dailyLink';
 import logoUrl from './logo.webp';
+import { untilReloaded } from './Recovery';
 
 // On the league pages only, so it isn't in what Home loads.
-const LeagueHelp = lazy(() => import('./LeagueHelp').then((m) => ({ default: m.LeagueHelp })));
+const LeagueHelp = lazy(() => import('./LeagueHelp').then(untilReloaded).then((m) => ({ default: m.LeagueHelp })));
 
 export type Tab = 'play' | 'learn' | 'results' | 'passport';
 

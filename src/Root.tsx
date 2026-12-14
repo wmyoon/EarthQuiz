@@ -8,7 +8,7 @@ import { SiteBar, TabBar } from './ui/AppShell';
 import { Home } from './screens/Home';
 import { heroShapes } from './screens/HeroGlobe';
 import { primeSound } from './ui/sound';
-import { ErrorBoundary, leaveFor, SaveNote } from './ui/Recovery';
+import { ErrorBoundary, leaveFor, SaveNote, untilReloaded } from './ui/Recovery';
 import { policyOpened } from './beta/policy';
 import { betaStatus, LATER_KEY, useBeta, useLeftBeta } from './beta/state';
 import { BETA_ON } from './beta/switch';
@@ -22,10 +22,12 @@ primeSound();
 // the Daily, Pinpoint and Review, with the map picker and round store they share.
 let appModule: typeof import('./App') | null = null;
 const loadApp = () =>
-  import('./App').then((m) => {
-    appModule = m;
-    return m;
-  });
+  import('./App')
+    .then(untilReloaded)
+    .then((m) => {
+      appModule = m;
+      return m;
+    });
 const LazyApp = lazy(loadApp);
 /**
  * Once its file is here (prefetched from Home), App renders at once, with no Loading… flash. The
@@ -42,19 +44,19 @@ const App = (props: ComponentProps<typeof AppType>) => {
     </Suspense>
   );
 };
-const Learn = lazy(() => import('./screens/Learn').then((m) => ({ default: m.Learn })));
-const Passport = lazy(() => import('./screens/Passport').then((m) => ({ default: m.Passport })));
-const Characters = lazy(() => import('./screens/Characters').then((m) => ({ default: m.Characters })));
-const Bigger = lazy(() => import('./screens/Bigger').then((m) => ({ default: m.Bigger })));
-const Silhouette = lazy(() => import('./screens/Silhouette').then((m) => ({ default: m.Silhouette })));
-const Results = lazy(() => import('./screens/Results').then((m) => ({ default: m.Results })));
-const Choice = lazy(() => import('./screens/Choice').then((m) => ({ default: m.Choice })));
+const Learn = lazy(() => import('./screens/Learn').then(untilReloaded).then((m) => ({ default: m.Learn })));
+const Passport = lazy(() => import('./screens/Passport').then(untilReloaded).then((m) => ({ default: m.Passport })));
+const Characters = lazy(() => import('./screens/Characters').then(untilReloaded).then((m) => ({ default: m.Characters })));
+const Bigger = lazy(() => import('./screens/Bigger').then(untilReloaded).then((m) => ({ default: m.Bigger })));
+const Silhouette = lazy(() => import('./screens/Silhouette').then(untilReloaded).then((m) => ({ default: m.Silhouette })));
+const Results = lazy(() => import('./screens/Results').then(untilReloaded).then((m) => ({ default: m.Results })));
+const Choice = lazy(() => import('./screens/Choice').then(untilReloaded).then((m) => ({ default: m.Choice })));
 // The beta's join prompt: only on a first launch (or a changed text), so it isn't in the first-paint bundle.
-const Welcome = lazy(() => import('./screens/Welcome').then((m) => ({ default: m.Welcome })));
-const BetaInfo = lazy(() => import('./screens/BetaInfo').then((m) => ({ default: m.BetaInfo })));
-const Boards = lazy(() => import('./screens/Boards').then((m) => ({ default: m.Boards })));
-const LeagueScreen = lazy(() => import('./screens/Boards').then((m) => ({ default: m.LeagueScreen })));
-const LeagueInvite = lazy(() => import('./screens/Boards').then((m) => ({ default: m.LeagueInvite })));
+const Welcome = lazy(() => import('./screens/Welcome').then(untilReloaded).then((m) => ({ default: m.Welcome })));
+const BetaInfo = lazy(() => import('./screens/BetaInfo').then(untilReloaded).then((m) => ({ default: m.BetaInfo })));
+const Boards = lazy(() => import('./screens/Boards').then(untilReloaded).then((m) => ({ default: m.Boards })));
+const LeagueScreen = lazy(() => import('./screens/Boards').then(untilReloaded).then((m) => ({ default: m.LeagueScreen })));
+const LeagueInvite = lazy(() => import('./screens/Boards').then(untilReloaded).then((m) => ({ default: m.LeagueInvite })));
 const ScreenLoading = () => (
   <main className="app-shell screen-loading">
     <p className="card" aria-live="polite">
