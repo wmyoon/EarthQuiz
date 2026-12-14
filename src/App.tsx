@@ -37,7 +37,10 @@ import { PickerOption } from './ui/NamePicker';
 import { play, playScore } from './ui/sound';
 import { initialRoundState, roundReducer } from './app/roundReducer';
 import {
+  adopted,
   emptyMeta,
+  hintCounts,
+  planAdoption,
   initialSavedRound,
   metaForBegin,
   planDailyStart,
@@ -74,6 +77,7 @@ import {
   averageScore,
   loadAllProgress,
   otherScope,
+  readSharedView,
   resumable,
   runEndedMessage,
   scrollBehavior,
@@ -415,64 +419,45 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
 
   const isGhostTap = (): boolean => performance.now() - questionShownAtRef.current < 350;
 
-  /**
-   * Daily, several tabs: if the shared attempt is further along than this tab (another tab answered or
-   * revealed a question), jump to it with the revealed answer shown, so no question is answered twice
-   * and no answer seen in one tab can be used in another (Gate 1, F2). Returns true if it moved.
-   */
+  /** What storage says about this round now: the Daily's record and attempt, or (Classic, Pinpoint, Review) the run's. */
+  const sharedView = () => readSharedView(isDaily, selectedScope, dailyDay, meta.current.runId, isRetryRound);
   /** The shared copy of this round: the Daily's attempt, or (Classic, Pinpoint, Review) the run's. */
-  const sharedRound = (): SavedRound | null =>
-    isRetryRound ? null : isDaily ? loadDailyProgress(selectedScope, dailyDay) : meta.current.runId ? readSharedRun<SavedRound>(meta.current.runId) : null;
+  const sharedRound = (): SavedRound | null => sharedView().shared;
 
+  /**
+   * Several tabs: take over what another tab did to this round (planAdoption, roundSync.ts). Returns true if it
+   * did, so the submit or Next that asked stops there.
+   */
   const adoptSharedDaily = (): boolean => {
-    if (isRetryRound) return false;
-    if (!isDaily) {
-      if (phase !== 'quiz' || !meta.current.runId) return false;
-      // Scored in another tab, or pushed out of storage: this copy can't score it (Gate 2, R12-3).
-      if (runGone(meta.current.runId) || sharedRound()?.finished) {
-        setTabNotice(runEndedMessage(meta.current.runId));
+    const plan = planAdoption({ isDaily, round: roundState, runId: meta.current.runId, hasDailyRecord: Boolean(dailyRecord), view: sharedView() });
+    switch (plan.kind) {
+      case 'refresh':
+        // Intro or summary: refresh what this screen offers (Gate 1, N8).
+        if (plan.dailyRecord) setDailyRecord(plan.dailyRecord);
+        setSavedRound(plan.savedRound);
+        break;
+      case 'runEnded':
+        // Scored in another tab, or pushed out of storage: this copy can't score it (Gate 2, R12-3).
+        setTabNotice(runEndedMessage(meta.current.runId!));
         dispatch({ type: 'ended' });
         writeSavedRound(null);
         meta.current = { ...meta.current, runId: null };
-        return true;
-      }
-    } else if (phase !== 'quiz') {
-      // Intro or summary: refresh what this screen offers (Gate 1, N8).
-      const done = loadDaily(selectedScope, dailyDay);
-      if (done && !dailyRecord) setDailyRecord(done);
-      setSavedRound(done ? null : loadDailyProgress(selectedScope, dailyDay));
-      return false;
+        break;
+      case 'finishedDaily':
+        // Finished in another tab: show that result (rebuilt by the summary effect from the record).
+        setDailyRecord(plan.record);
+        setDayStreak(loadDayStreak());
+        dispatch({ type: 'ended' });
+        writeSavedRound(null);
+        break;
+      default:
+        for (const action of plan.actions) dispatch(action);
+        if (plan.kind === 'adopt' && plan.resetGuards) {
+          submittedAtRef.current = 0;
+          questionShownAtRef.current = performance.now();
+        }
     }
-    // Finished in another tab: show that result (rebuilt by the summary effect from the record).
-    const finished = isDaily ? loadDaily(selectedScope, dailyDay) : null;
-    if (finished) {
-      setDailyRecord(finished);
-      setDayStreak(loadDayStreak());
-      dispatch({ type: 'ended' });
-      writeSavedRound(null);
-      return true;
-    }
-    const stored = sharedRound();
-    if (!stored) return false;
-    // A hint seen in another tab on this question applies here too (Gate 1, N6).
-    if (stored.index === questionIndex && stored.hintUsed && !hintUsed && !submittedResult) dispatch({ type: 'hint' });
-    // This tab scored without a hint that another tab took at the same moment: take the penalised result (N13).
-    if (stored.index === questionIndex && submittedResult && !submittedResult.hintUsed && stored.submitted?.hintUsed) {
-      dispatch({ type: 'adoptAnswer', result: stored.submitted });
-      return true;
-    }
-    const ahead = stored.index > questionIndex || (stored.index === questionIndex && Boolean(stored.submitted) && !submittedResult);
-    if (!ahead) return false;
-    dispatch({
-      type: 'adopt',
-      index: Math.min(stored.index, roundQuestions.length - 1),
-      results: stored.results.slice(0, stored.index),
-      hintUsed: Boolean(stored.hintUsed || stored.submitted?.hintUsed),
-      submitted: stored.submitted ?? null,
-    });
-    submittedAtRef.current = 0;
-    questionShownAtRef.current = performance.now();
-    return true;
+    return adopted(plan);
   };
   const adoptRef = useRef(adoptSharedDaily);
   adoptRef.current = adoptSharedDaily;
@@ -496,8 +481,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     // Another tab already answered this question (or went further): show that instead.
     if (adoptSharedDaily()) return;
     // A hint seen in any tab costs here too (Gate 1, N6).
-    const sharedDaily = sharedRound();
-    const hint = hintUsed || Boolean(sharedDaily && sharedDaily.index === questionIndex && sharedDaily.hintUsed);
+    const hint = hintCounts(hintUsed, questionIndex, sharedRound());
     if (!activeUnit || !currentDimension || submittedResult || !activeRegistry) {
       return;
     }
