@@ -29,7 +29,7 @@ import {
 } from './store/progress';
 import { shortEnglishName } from './lib/strings';
 import { GeoScope, GeoUnitRecord, ProgressState, QuestionResult, QuizDimension } from './types';
-import { mergeForward, readSavedRound, SavedRound, writeSavedRound } from './store/round';
+import { readSavedRound, SavedRound, writeSavedRound } from './store/round';
 import { newRunId, publishRun, readSharedRun, runGone } from './store/sharedRun';
 import { Route, routeHash } from './app/router';
 import { PickerOption } from './ui/NamePicker';
@@ -44,6 +44,8 @@ import {
   metaForBegin,
   planDailyStart,
   planResume,
+  publishedRun,
+  roundSnapshot,
   RoundMeta,
   savedRoundHere,
   sharedRunIdOf,
@@ -613,31 +615,24 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     if (phase !== 'quiz' || intro) {
       return;
     }
-    // Beta: when this question appeared (a resumed one keeps its time).
-    if (meta.current.shownAt?.index !== questionIndex) meta.current = { ...meta.current, shownAt: { index: questionIndex, at: Date.now() } };
-    const betaDaily = isDaily && !isRetryRound && activeBeta() !== null;
-    const snapshot: SavedRound = {
-      scope: selectedScope,
+    // The round as it stands; the clock of the question on screen and the round's start day are set on its first save.
+    const saved = roundSnapshot({
+      round: { questions: roundQuestions, index: questionIndex, results, isRetry: isRetryRound, submitted: submittedResult, hintUsed },
       mode,
-      day: isDaily ? dailyDay : undefined,
-      setup: isPinpoint ? setupKey : undefined,
-      // First write wins in the shared copy, so this records the day the attempt began. Other rounds keep
-      // the day they began too, so a Review started before midnight counts for that day (Gate 2, R2-1).
-      startedDay: isDaily ? utcDay() : (meta.current = { ...meta.current, startDay: meta.current.startDay ?? utcDay() }).startDay!,
-      questions: roundQuestions.map((q) => ({ dimension: q.dimension, unitId: q.unit.id, choiceOptionIds: q.choiceOptionIds, askedAs: q.askedAs })),
-      index: questionIndex,
-      results,
-      isRetry: isRetryRound,
-      submitted: submittedResult,
-      hintUsed,
-      runId: isDaily ? undefined : meta.current.runId ?? undefined,
-      ...(betaDaily ? { answers: [...meta.current.dailyAnswers], shownAt: meta.current.shownAt!.at } : {}),
-    };
+      scope: selectedScope,
+      dailyDay,
+      setupKey,
+      meta: meta.current,
+      betaDaily: isDaily && !isRetryRound && activeBeta() !== null,
+      now: Date.now(),
+      today: utcDay(),
+    });
+    meta.current = saved.meta;
+    const { snapshot } = saved;
     writeSavedRound(snapshot);
     // Classic, Pinpoint, Review: merged forward into the run's shared copy, like the Daily (R12-3).
     if (!isDaily && !isRetryRound && snapshot.runId) {
-      const merged = mergeForward(readSharedRun<SavedRound>(snapshot.runId), snapshot);
-      publishRun({ ...merged, runId: snapshot.runId, v: merged.index * 2 + (merged.submitted ? 1 : 0) });
+      publishRun(publishedRun(readSharedRun<SavedRound>(snapshot.runId), { ...snapshot, runId: snapshot.runId }));
     }
     // The Daily's attempt is also kept in localStorage, so no tab can start it afresh (practice excluded).
     if (isDaily && !isRetryRound) saveDailyProgress(selectedScope, dailyDay, snapshot);
