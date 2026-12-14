@@ -813,6 +813,34 @@ export const apiTests = [
     },
   },
   {
+    name: 'SEC-1: events are capped per key per day, counted by event; over a limit, nothing is written, not even the counter',
+    run: async () => {
+      const h = harness();
+      const p = await h.join();
+      // Error events: not de-duplicated, so the case a looping client fills the table with.
+      const open = { kind: 'error', at: new Date(h.now).toISOString(), message: 'TypeError: x', screen: '#/', device: 'phone', appVersion: '1' };
+      const twenty = { events: Array(20).fill(open) };
+      const rows = () => h.count('SELECT COUNT(*) AS n FROM events');
+      // 5,000 a day: 250 full batches, spread over hours so the per-request hourly limit isn't what stops them.
+      for (let i = 0; i < 250; i += 1) {
+        if (i % 200 === 0 && i) h.now += 3_600_000;
+        equal((await h.call('POST', 'events', { key: p.key, body: twenty })).status, 200, `batch ${i + 1}`);
+      }
+      equal(rows(), 5000, '5,000 stored');
+      const over = await h.call('POST', 'events', { key: p.key, body: { events: [open] } });
+      equal([over.status, over.body.error], [429, 'rate_limited'], 'the next event is refused');
+      equal(rows(), 5000, 'and not stored');
+      const counters = JSON.stringify(h.db.sqlite.prepare('SELECT * FROM rate_counters ORDER BY key').all());
+      for (let i = 0; i < 5; i += 1) equal((await h.call('POST', 'events', { key: p.key, body: { events: [open] } })).status, 429, 'still refused');
+      equal(JSON.stringify(h.db.sqlite.prepare('SELECT * FROM rate_counters ORDER BY key').all()), counters, 'refused requests write no counter rows');
+      // Another key, and the next day, are unaffected.
+      const q = await h.join();
+      equal((await h.call('POST', 'events', { key: q.key, body: twenty })).status, 200, 'another key');
+      h.now += 86_400_000;
+      equal((await h.call('POST', 'events', { key: p.key, body: { events: [{ ...open, at: new Date(h.now).toISOString() }] } })).status, 200, 'the next day');
+    },
+  },
+  {
     name: 'Beta API: rate limits per key and per hashed IP (the address is never stored)',
     run: async () => {
       const h = harness();

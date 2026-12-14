@@ -79,7 +79,8 @@ export const meOf = (player: Pick<PlayerRow, 'id' | 'name' | 'name_kind' | 'term
   termsVersion: player.terms_version,
 });
 
-export const limit = (ctx: Ctx, name: LimitName, keyHash?: string): Promise<void> => checkLimits(ctx.env, name, { keyHash, ip: ctx.ip }, ctx.now);
+export const limit = (ctx: Ctx, name: LimitName, keyHash?: string, weight = 1): Promise<void> =>
+  checkLimits(ctx.env, name, { keyHash, ip: ctx.ip }, ctx.now, weight);
 
 export const iso = (ms: number): string => new Date(ms).toISOString();
 
