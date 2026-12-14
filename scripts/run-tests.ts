@@ -1,11 +1,7 @@
 // The unit tests: `npm test` runs every suite, in order; `npx tsx scripts/run-tests.ts <suite>` runs one.
 // Each engine module's tests live in scripts/tests/<suite>.test.ts (MNT-1, 14 Dec 2026).
 import type { QuestionResult } from '../src/types.ts';
-import { sampleChinaRegistry } from '../src/data/sample-china-registry.ts';
-import { sampleWorldRegistry } from '../src/data/sample-world-registry.ts';
 import fs from 'node:fs';
-import { evaluateLocationQuestion, evaluateOutlineTextQuestion, evaluateTextQuestion, clickedPlace, resolveClick, unitAtPoint, unitNearPoint } from '../src/engine/questions.ts';
-import { knewItLocation, ratioError, scopeDiagonalKm, scoreBand, scoreByGuesses, scoreDistance, scoreEstimate, scoreName, speedBonus, srsRating } from '../src/engine/scoring.ts';
 import { buildDailyQuestions, dailyNumber, formatCountdown, msUntilNextDaily, utcDay } from '../src/engine/daily.ts';
 import { currentDayStreak, exportProgress, extendStreak, legacyStreak, migrateLegacy, parseProgressFile, STORE_VERSION, awardDailyXp, awardPracticeXp, legacyXp, loadDailyProgress, loadDayStreak, loadStore, pendingYesterdayDaily, recordDaily, saveDailyProgress, saveProgress, applyRoundToProgress, createEmptyProgress, loadCards, recordCards, recordReviewSession, HISTORY_LIMIT, loadHistory, recordScoredRound, sanitizeHistory, loadSettings, mapChoice, saveMapChoice, saveSettings, DAILY_DETAIL_DAYS, loadResultsData, loadXp, onSaveFailure, pruneDailies, STORE_KEY, storeParseCount, sanitizeCard, sanitizeSavedDaily, savingIsStopped, resumeSavingForTests, hasNewerStore, inOneWrite } from '../src/store/progress.ts';
 import { dailyLabel, shareText } from '../src/engine/share.ts';
@@ -19,35 +15,28 @@ import { parseHash, routeHash } from '../src/app/router.ts';
 import { landShare, MAX_HALF_SPAN, MIN_LAND_SHARE, spotHalfSpan } from '../src/lib/spotFrame.ts';
 import { placeToStudy } from '../src/engine/study.ts';
 import { buildChoiceRound, CHOICE_SIZE, settleSpotLedger, SpotLedger, timedPoints } from '../src/engine/choice.ts';
-import { orthographic, orthographicInvert, chinaAlbers, equalEarth, lambertAzimuthal } from '../src/lib/projection.ts';
 import { buildCharacterRound, characterScore } from '../src/engine/characters.ts';
 import { CHINA_ABBREVIATIONS } from '../src/data/china-abbreviations.ts';
 import { filterOptions } from '../src/ui/NamePicker.tsx';
 import { inRegion, pinpointPool, regionOptions, regionsOf, buildPinpointRound, chineseAsk, inTier, pinpointBestKey } from '../src/engine/pinpoint.ts';
 import { CUES } from '../src/ui/sound.ts';
 import '../src/surfaces/workerWindow.ts';
-import { buildLandBuffers, GLOBE_RADIUS, landParts, toMessage, sliceLandBuffers } from '../src/surfaces/landBuild.ts';
-import { decodeGlobe, GlobeFile } from '../src/data/globe.ts';
-import { closeEnoughToSmallPlace, isSmallPlace, markerRing, markersFor, MIN_MARKER_KM, NEAR_KM, scopeMarkers } from '../src/lib/smallPlaces.ts';
 import { combinedHistory, nextFreezeIn, recentByDay, roundsByMode, roundsToNextLevel, streakCalendar, streakFacts, xpByDay } from '../src/engine/results.ts';
 import { formatTime, sprintFrame, sprintOrder, sprintPool, sprintRegions, sprintTime } from '../src/engine/sprint.ts';
 import { mulberry32 } from '../src/lib/random.ts';
 import { scoreRound } from '../src/app/scoreRound.ts';
 import type { RoundQuestion } from '../src/engine/picker.ts';
 import { lightUnitsFromFacts } from '../src/lib/registry.ts';
-import { buildGraph, shortestRoutes } from '../src/data/graph.ts';
-import { placeFacts, sizeComparison } from '../src/engine/facts.ts';
-import { rewindForD3 } from '../src/surfaces/winding.ts';
+import { sizeComparison } from '../src/engine/facts.ts';
 import { chooseSurface } from '../src/surfaces/capability.ts';
-import { describePosition } from '../src/surfaces/describe.ts';
 import { advanceRun, latestRun, newRunId, publishRun, readSharedRun, runGone } from '../src/store/sharedRun.ts';
-import { fittedScene, haversineDistanceKm, localScene, outlineSpan, distanceToGeometryKm, geometryToFittedPath, isPointInsideGeometry, outlinePolygons } from '../src/lib/geo.ts';
-// @ts-expect-error d3-geo ships without types here; it is the library three-globe triangulates with
-import { geoArea } from 'd3-geo';
-// @ts-expect-error plain .mjs build script without types
-import { findCrossings } from './simplify-registries.mjs';
-import { parseHumanNumber, shortChineseName, shortEnglishName } from '../src/lib/strings.ts';
-import { TestCase, assertEqual, assert, memoryStorage, usa, palau, guangdong, readData, realWorld, realChina, globeFile, graphFile, factsFile, gzipKb, GOLDEN_WORLD_DAILY_1 } from './tests/harness.ts';
+import { fittedScene, haversineDistanceKm, localScene, outlineSpan } from '../src/lib/geo.ts';
+import { shortChineseName, shortEnglishName } from '../src/lib/strings.ts';
+import { TestCase, assertEqual, assert, memoryStorage, readData, realWorld, realChina, factsFile, GOLDEN_WORLD_DAILY_1 } from './tests/harness.ts';
+import { scoringTests } from './tests/scoring.test.ts';
+import { questionsTests } from './tests/questions.test.ts';
+import { geoTests } from './tests/geo.test.ts';
+import { dataTests } from './tests/data.test.ts';
 import { headersTests } from './tests/headers.test.ts';
 import { registryArcsTests } from './tests/registry-arcs.test.ts';
 import { stageTests } from './tests/stage.test.ts';
@@ -81,274 +70,6 @@ const heavyDailies = (days: number, today: string): Record<string, unknown> => {
 /** Tests not yet moved to their own file. */
 const inlineTests: TestCase[] = [
   {
-    name: 'Estimate curve passes through the tier points: x1.1 5000, x1.25 3750, x1.5 2500, x2 1500, x3 500, x4 0',
-    run: () => {
-      const at = (ratio: number) => scoreEstimate(1000 * ratio, 1000);
-      assertEqual(at(1), 5000, 'exact');
-      assertEqual(at(1.1), 5000, 'x1.1');
-      assertEqual(at(1.25), 3750, 'x1.25');
-      assertEqual(at(1.5), 2500, 'x1.5');
-      assertEqual(at(2), 1500, 'x2');
-      assertEqual(at(3), 500, 'x3');
-      assertEqual(at(4), 0, 'x4');
-      assertEqual(at(10), 0, 'x10');
-      assertEqual(scoreEstimate(0, 1000), 0, 'zero guess');
-    },
-  },
-  {
-    name: 'Estimate curve is monotone: a closer estimate never scores less (over and under alike)',
-    run: () => {
-      let previous = 5000;
-      for (let ratio = 1; ratio <= 4.5; ratio += 0.005) {
-        const over = scoreEstimate(1000 * ratio, 1000);
-        const under = scoreEstimate(1000 / ratio, 1000);
-        assert(over <= previous, `not monotone at x${ratio.toFixed(3)}: ${over} > ${previous}`);
-        assert(Math.abs(over - under) <= 1, `asymmetric at x${ratio.toFixed(3)}: ${over} vs ${under}`);
-        assert(over >= 0 && over <= 5000, 'in range');
-        previous = over;
-      }
-    },
-  },
-  {
-    name: 'Estimates are symmetric: half and double score the same',
-    run: () => {
-      assertEqual(ratioError(50, 100), ratioError(200, 100), 'ratio error symmetric');
-      const half = evaluateTextQuestion('population', usa, String(usa.population.value / 2), false);
-      const double = evaluateTextQuestion('population', usa, String(usa.population.value * 2), false);
-      assert(half !== null && double !== null, 'results');
-      assertEqual(half.rawScore, double.rawScore, 'half vs double');
-    },
-  },
-  {
-    name: 'Hint costs 750 (15% of 5,000) and floors at 0',
-    run: () => {
-      const r = evaluateTextQuestion('capital', palau, 'Koror', true);
-      assert(r !== null, 'result');
-      assertEqual(r.finalScore, 4250, 'penalty');
-      const miss = evaluateTextQuestion('capital', palau, 'Zzzzzz', true);
-      assert(miss !== null, 'result');
-      assertEqual(miss.finalScore, 0, 'floor');
-    },
-  },
-  {
-    name: 'Location score: inside boundary gives 5,000',
-    run: () => {
-      const result = evaluateLocationQuestion(usa, { ...usa.labelPoint }, false);
-      assert(result !== null, 'Location result should not be null');
-      assertEqual(result.rawScore, 5000, 'Inside-boundary location should score 5,000');
-      assert(result.isCorrect, 'inside counts as knowing it');
-    },
-  },
-  {
-    name: 'Capital aliases accepted across datasets',
-    run: () => {
-      const palauResult = evaluateTextQuestion('capital', palau, 'Koror', false);
-      assert(palauResult !== null, 'Palau capital result should not be null');
-      assert(palauResult.isCorrect, 'Palau alias should be marked correct');
-
-      const gdResult = evaluateTextQuestion('capital', guangdong, 'Canton', false);
-      assert(gdResult !== null, 'Guangdong capital result should not be null');
-      assert(gdResult.isCorrect, 'Guangdong alias should be marked correct');
-    },
-  },
-  {
-    name: 'Distance decay: 5000 * exp(-10 d / D), monotone, and tighter for China than the World',
-    run: () => {
-      assertEqual(scoreDistance(0, false, 15518), 5000, 'on the border');
-      assertEqual(scoreDistance(500, false, 15518), 3623, 'world 500 km');
-      assertEqual(scoreDistance(500, false, 6508), 2319, 'china 500 km');
-      assertEqual(scoreDistance(9999, true, 6508), 5000, 'inside wins');
-      let previous = 5001;
-      for (let d = 0; d <= 20000; d += 50) {
-        const world = scoreDistance(d, false, 15518);
-        assert(world <= previous, `increasing at ${d}`);
-        assert(scoreDistance(d, false, 6508) <= world, `china looser than world at ${d}`);
-        previous = world;
-      }
-    },
-  },
-  {
-    name: "Knew it (D5): inside, or within 1% of D; a neighbour-country pin is a score, not knowledge",
-    run: () => {
-      assert(knewItLocation(0, true, 15518), 'inside');
-      assert(knewItLocation(150, false, 15518), '150 km world');
-      assert(!knewItLocation(160, false, 15518), '160 km world');
-      assert(!knewItLocation(70, false, 6508), '70 km china');
-    },
-  },
-  {
-    name: 'Location feedback names the unit that was tapped',
-    run: () => {
-      const result = evaluateLocationQuestion(palau, { ...usa.labelPoint }, false, {
-        scope: 'world',
-        units: sampleWorldRegistry.units,
-      });
-      assert(result !== null && result.guessLabel.startsWith(usa.name), `got ${result?.guessLabel}`);
-    },
-  },
-  {
-    name: 'Number parsing accepts words, suffixes, km² and Chinese units',
-    run: () => {
-      assertEqual(parseHumanNumber('8.2 million'), 8_200_000, 'million');
-      assertEqual(parseHumanNumber('650k km²'), 650_000, 'km²');
-      assertEqual(parseHumanNumber('1.4b'), 1_400_000_000, 'b');
-      assertEqual(parseHumanNumber('3万'), 30_000, '万');
-      assertEqual(parseHumanNumber('abc'), null, 'garbage');
-      assertEqual(parseHumanNumber('1.4bn'), 1_400_000_000, 'bn');
-      assertEqual(parseHumanNumber('45 mn'), 45_000_000, 'mn');
-      assertEqual(parseHumanNumber('~50m'), 50_000_000, 'tilde');
-      assertEqual(parseHumanNumber('about 5m'), 5_000_000, 'about');
-      assertEqual(parseHumanNumber('650,000 km'), 650_000, 'km');
-      assertEqual(parseHumanNumber('1,234,567'), 1_234_567, 'thousands');
-      assertEqual(parseHumanNumber('1,2m'), 1_200_000, 'decimal comma');
-      assertEqual(parseHumanNumber('1e400'), null, 'infinite');
-      assertEqual(parseHumanNumber('5 millions'), 5_000_000, 'plural');
-      assertEqual(parseHumanNumber('5 Mio'), 5_000_000, 'mio');
-      assertEqual(parseHumanNumber('3.000.000'), 3_000_000, 'dotted thousands');
-      assertEqual(parseHumanNumber('1.5m'), 1_500_000, 'decimal still works');
-      assertEqual(parseHumanNumber('2.5'), 2.5, 'plain decimal');
-    },
-  },
-  {
-    name: 'Chinese and English admin suffixes are stripped for the name question',
-    run: () => {
-      assertEqual(shortChineseName('广西壮族自治区'), '广西', 'Guangxi zh');
-      assertEqual(shortChineseName('香港特别行政区'), '香港', 'HK zh');
-      assertEqual(shortChineseName('黑龙江省'), '黑龙江', 'HLJ zh');
-      assertEqual(shortEnglishName('Xinjiang Uyghur Autonomous Region'), 'Xinjiang', 'XJ en');
-      assertEqual(shortEnglishName('Beijing Municipality'), 'Beijing', 'BJ en');
-    },
-  },
-  {
-    name: 'Score bands: 4,000 great, 2,000 good, 500 close, else miss',
-    run: () => {
-      assertEqual(scoreBand(5000), 'great', '5000');
-      assertEqual(scoreBand(4000), 'great', '4000');
-      assertEqual(scoreBand(3999), 'good', '3999');
-      assertEqual(scoreBand(2000), 'good', '2000');
-      assertEqual(scoreBand(1999), 'close', '1999');
-      assertEqual(scoreBand(500), 'close', '500');
-      assertEqual(scoreBand(499), 'miss', '499');
-    },
-  },
-  {
-    name: 'Name tiers are the old tiers x50; a neighbour exact name stays 0',
-    run: () => {
-      assertEqual(scoreName('outline', { exact: true, confused: false, similarity: 1 }), 5000, 'exact');
-      assertEqual(scoreName('outline', { exact: false, confused: false, similarity: 0.92 }), 3500, 'outline close');
-      assertEqual(scoreName('outline', { exact: false, confused: false, similarity: 0.8 }), 2000, 'outline near');
-      assertEqual(scoreName('capital', { exact: false, confused: false, similarity: 0.92 }), 4000, 'capital close');
-      assertEqual(scoreName('capital', { exact: false, confused: false, similarity: 0.8 }), 2500, 'capital near');
-      assertEqual(scoreName('outline', { exact: false, confused: true, similarity: 0.95 }), 0, 'confused');
-    },
-  },
-  {
-    name: 'Speed bonus: only on a 4,000+ base, full pot under 0.5 s, never below half, never above 500',
-    run: () => {
-      assertEqual(speedBonus(3999, 0.1, 20), 0, 'base too low');
-      assertEqual(speedBonus(4000, 0.4, 20), 500, 'under 0.5 s');
-      assertEqual(speedBonus(5000, 10, 20), 375, 'half time');
-      assertEqual(speedBonus(5000, 20, 20), 250, 'at the buzzer');
-      assertEqual(speedBonus(5000, 99, 20), 250, 'clamped');
-    },
-  },
-  {
-    name: 'Guess-count scoring: Silhouette -800 per guess',
-    run: () => {
-      assertEqual(scoreByGuesses(1, true), 5000, 's1');
-      assertEqual(scoreByGuesses(6, true), 1000, 's6');
-      assertEqual(scoreByGuesses(6, false), 0, 'unsolved');
-    },
-  },
-  {
-    name: 'FSRS rating: 4,000+ Good (clean 5,000 Easy), 2,000+ Hard, else Again; not-known caps at Hard',
-    run: () => {
-      assertEqual(srsRating(5000, false, true), 'easy', 'clean');
-      assertEqual(srsRating(5000, true, true), 'good', 'hinted');
-      assertEqual(srsRating(4132, false, true), 'good', 'good');
-      assertEqual(srsRating(4132, false, false), 'hard', 'neighbour pin');
-      assertEqual(srsRating(2000, false, true), 'hard', 'hard');
-      assertEqual(srsRating(1999, false, true), 'again', 'again');
-    },
-  },
-  {
-    name: 'Accents and punctuation are ignored when matching names',
-    run: () => {
-      const gd = evaluateTextQuestion('capital', guangdong, 'guangzhou', false);
-      assert(gd !== null && gd.isCorrect, 'case');
-      const fake = { ...palau, capitalPrimary: 'Bogotá', capitalAliases: [] };
-      const r = evaluateTextQuestion('capital', fake, 'Bogota', false);
-      assert(r !== null && r.isCorrect, 'Bogota should match Bogotá');
-    },
-  },
-  {
-    name: "Another unit's exact name scores 0 with a 'That's X' message, not spelling credit",
-    run: () => {
-      const units = sampleChinaRegistry.units;
-      const target = units.find((u) => u.id !== guangdong.id && u.name !== guangdong.name);
-      assert(Boolean(target), 'need a second unit');
-      const r = evaluateOutlineTextQuestion(target!, guangdong.name, false, units);
-      assert(r !== null && r.rawScore === 0 && r.feedback.startsWith('That’s'), `got ${r?.rawScore} ${r?.feedback}`);
-    },
-  },
-  {
-    name: 'Projections round-trip and preserve area (Equal Earth, Albers)',
-    run: () => {
-      for (const proj of [equalEarth, chinaAlbers]) {
-        for (const [lng, lat] of [[105, 35], [73.5, 39], [134, 53], [-120, 60], [20, -30]]) {
-          const [x, y] = proj.forward(lng, lat);
-          const back = proj.inverse(x, y);
-          assert(back !== null && Math.abs(back[0] - lng) < 1e-9 && Math.abs(back[1] - lat) < 1e-9, `round trip ${lng},${lat}`);
-        }
-        const cell = (lat: number): number => {
-          const [x0, y0] = proj.forward(100, lat);
-          const [x1] = proj.forward(100.01, lat);
-          const [, y2] = proj.forward(100, lat + 0.01);
-          return (Math.abs(x1 - x0) * Math.abs(y2 - y0)) / Math.cos(((lat + 0.005) * Math.PI) / 180);
-        };
-        assert(Math.abs(cell(60) / cell(10) - 1) < 1e-3, 'equal-area');
-      }
-    },
-  },
-  {
-    name: 'Outline previews keep true proportions (no east-west stretch at high latitude)',
-    run: () => {
-      // A 1 degree by 1 degree square at 60N is twice as tall as it is wide on the ground.
-      const square = { type: 'Polygon' as const, coordinates: [[[10, 60], [11, 60], [11, 61], [10, 61], [10, 60]]] };
-      const nums = geometryToFittedPath(square, 400, 400, 0).match(/-?\d+(\.\d+)?/g)!.map(Number);
-      const xs = nums.filter((_, i) => i % 2 === 0);
-      const ys = nums.filter((_, i) => i % 2 === 1);
-      const ratio = (Math.max(...xs) - Math.min(...xs)) / (Math.max(...ys) - Math.min(...ys));
-      assert(Math.abs(ratio - 0.5) < 0.03, `expected width/height ~0.5, got ${ratio.toFixed(3)}`);
-      const laea = lambertAzimuthal(0, 0);
-      assert(Math.abs(laea(0, 0)[0]) < 1e-12, 'centre maps to origin');
-    },
-  },
-  {
-    name: 'Outline previews keep nearby islands and drop distant overseas territory',
-    run: () => {
-      const box = (x: number, y: number, s: number) => [[[x, y], [x + s, y], [x + s, y + s], [x, y + s], [x, y]]];
-      // The far territory is 15% of the main part, as French Guiana is of France.
-      const g = { type: 'MultiPolygon' as const, coordinates: [box(0, 50, 5), box(5.2, 50, 1), box(60, 0, 1.5)] };
-      assertEqual(outlinePolygons(g).length, 2, 'main + near island, not the far territory');
-    },
-  },
-  {
-    name: 'Outline previews keep a big part far away: Malaysia shows the peninsula and Borneo',
-    run: () => {
-      const world = readData('country-registry.min.json');
-      const parts = (iso3: string) => {
-        const u = world.countries.find((c: { iso3: string }) => c.iso3 === iso3);
-        return outlinePolygons(u.geometry).map((p: number[][][]) => p[0][0]);
-      };
-      const mys = parts('MYS');
-      assert(mys.some(([lng]) => lng < 105), 'the peninsula (west of 105°E) is in the outline');
-      assert(mys.some(([lng]) => lng > 109), 'Borneo (east of 109°E) is in the outline');
-      assert(parts('FRA').every(([lng]) => lng > -20), 'France still drops French Guiana');
-      assertEqual(parts('SYC').length < world.countries.find((c: { iso3: string }) => c.iso3 === 'SYC').geometry.coordinates.length, true, 'remote atolls stay out');
-    },
-  },
-  {
     name: 'Daily numbering and rollover are UTC: #1 on the epoch, next puzzle at 00:00 UTC',
     run: () => {
       assertEqual(dailyNumber('2026-12-01'), 1, 'epoch');
@@ -377,42 +98,6 @@ const inlineTests: TestCase[] = [
     },
   },
   {
-    name: 'Scope diagonal D comes from the data: ~15,518 km World, ~6,508 km China',
-    run: () => {
-      assert(Math.abs(scopeDiagonalKm(realWorld.units) - 15518) < 5, `world ${scopeDiagonalKm(realWorld.units)}`);
-      assert(Math.abs(scopeDiagonalKm(realChina.units) - 6508) < 5, `china ${scopeDiagonalKm(realChina.units)}`);
-    },
-  },
-  {
-    name: 'Macau has a detailed OSM land outline (about 33 km², 9 pieces) and keeps the map shape; the data note credits OSM',
-    run: () => {
-      const macau = realChina.units.find((u) => u.code === 'CN-MO')!;
-      const outline = macau.outlineGeometry;
-      assert(outline?.type === 'MultiPolygon', 'Macau has its own outline');
-      const polygons = outline!.coordinates as number[][][][];
-      assert(polygons.length >= 5, `peninsula, Taipa–Cotai–Coloane, Zone A, airport, port islands: ${polygons.length}`);
-      const k = Math.cos((22.15 * Math.PI) / 180) * 111.32 ** 2;
-      const ringKm2 = (r: number[][]) => Math.abs(r.reduce((s, [x0, y0], i) => { const [x1, y1] = r[(i + 1) % r.length]; return s + x0 * y1 - x1 * y0; }, 0) / 2) * k;
-      const km2 = polygons.reduce((s, p) => s + ringKm2(p[0]) - p.slice(1).reduce((h, r) => h + ringKm2(r), 0), 0);
-      assert(km2 > 30 && km2 < 40, `land area ${km2.toFixed(1)} km²`);
-      assert(polygons.flat(2).length > 500, 'far more detail than the 67-point map shape');
-      assertEqual(macau.geometry.type, 'Polygon', 'the China map keeps its shared-border shape');
-      assert(/OpenStreetMap contributors/.test(realChina.dataNote), 'ODbL credit in the data note');
-      assert(realChina.units.filter((u) => u.outlineGeometry).length === 1, 'only Macau');
-    },
-  },
-  {
-    name: 'Real data: a pin at Nakhon Ratchasima on Laos is ~296 km out, scores 4,132, and is not "known"',
-    run: () => {
-      const laos = realWorld.units.find((u) => u.id === 'LAO')!;
-      const r = evaluateLocationQuestion(laos, { lat: 14.97, lng: 102.1 }, false, { scope: 'world', units: realWorld.units });
-      assert(r !== null, 'result');
-      assertEqual(r.rawScore, 4132, 'score');
-      assert(!r.isCorrect, 'not knew-it');
-      assert(r.guessLabel.startsWith('Thailand'), r.guessLabel);
-    },
-  },
-  {
     name: 'An imported file: cards with bad numbers and broken Dailies under way are dropped, good ones kept (audit S-01)',
     run: () => {
       const good = { due: '2026-12-20T00:00:00.000Z', stability: 3.2, difficulty: 5, scheduled_days: 7, reps: 2, lapses: 0, learning_steps: 0, state: 2 };
@@ -427,39 +112,6 @@ const inlineTests: TestCase[] = [
       for (const bad of [{ ...round, index: 1.5 }, { ...round, index: -1 }, { ...round, index: 3 }, { ...round, scope: 'mars' }, { ...round, results: [{ ...result, finalScore: 'lots' }] }, { ...round, questions: [] }]) {
         assertEqual(sanitizeSavedDaily(bad), null, JSON.stringify(bad).slice(0, 60));
       }
-    },
-  },
-  {
-    name: 'Real data: a pin just across ±180° is near, not the world away (audit C-01, 13 Dec 2026)',
-    run: () => {
-      const unit = (id: string) => realWorld.units.find((u) => u.id === id)!;
-      // Tuvalu and Tonga lie wholly on one side of the antimeridian; the pins are just over it.
-      const tuvalu = distanceToGeometryKm({ lng: -179.95, lat: -8.5 }, unit('TUV').geometry);
-      assert(tuvalu > 50 && tuvalu < 150, `Tuvalu ${tuvalu} km`);
-      const tonga = distanceToGeometryKm({ lng: 179.9, lat: -21.1 }, unit('TON').geometry);
-      assert(tonga > 300 && tonga < 600, `Tonga ${tonga} km`);
-      const r = evaluateLocationQuestion(unit('TUV'), { lng: -179.95, lat: -8.5 }, false, { scope: 'world', units: realWorld.units });
-      assert(r !== null && r.rawScore > 4000, `Tuvalu score ${r?.rawScore}`);
-      // Shapes that span ±180° (Fiji, Russia) were already right, and stay so.
-      assert(distanceToGeometryKm({ lng: -179.95, lat: -16.2 }, unit('FJI').geometry) < 20, 'Fiji');
-      assert(distanceToGeometryKm({ lng: 179.95, lat: 65 }, unit('RUS').geometry) < 20, 'Russia');
-      // No distance on Earth is more than half way round (the old way gave 30,000 km and more).
-      for (const u of realWorld.units) assert(distanceToGeometryKm({ lng: 0, lat: 0 }, u.geometry) < 20_100, `${u.id} from 0,0`);
-    },
-  },
-  {
-    name: 'Point-in-shape on real data: no place contains another place\'s label point (prime-meridian wrap bug)',
-    run: () => {
-      for (const registry of [realWorld, realChina]) {
-        for (const target of registry.units) {
-          assert(isPointInsideGeometry(target.labelPoint, target.geometry), `${target.id} label point outside its own shape`);
-          const stray = registry.units.find((other) => other.id !== target.id && isPointInsideGeometry(other.labelPoint, target.geometry));
-          assert(!stray, `${target.id} wrongly contains ${stray?.id}'s label point`);
-        }
-      }
-      const mali = realWorld.units.find((u) => u.id === 'MLI')!;
-      const r = evaluateLocationQuestion(mali, { lat: 14.97, lng: 102.1 }, false, { scope: 'world', units: realWorld.units });
-      assert(r !== null && r.rawScore < 500, `a pin in Thailand must not score on Mali (got ${r?.rawScore})`);
     },
   },
   {
@@ -501,118 +153,6 @@ const inlineTests: TestCase[] = [
       const before = JSON.parse(exportProgress(store));
       const old = parseProgressFile(JSON.stringify({ ...before, app: 'geofusion' }));
       assert(old.ok && old.store.scopes.world.roundsPlayed === 7, 'a file from before the rename still imports');
-    },
-  },
-  {
-    name: 'Globe set: every quizzable place decodes, rings close, no self-intersections, within the size budget',
-    run: () => {
-      for (const registry of [realWorld, realChina]) {
-        const globe = decodeGlobe(globeFile(registry.scope));
-        for (const unit of registry.units) assert(globe.units.has(unit.id), `${registry.scope}: no globe shape for ${unit.id}`);
-        const shapes = [...globe.units.values(), ...globe.contextLand.map((c) => c.geometry)].map((geometry) => ({ geometry }));
-        for (const { geometry } of shapes) {
-          const polys = geometry.type === 'Polygon' ? [geometry.coordinates as number[][][]] : (geometry.coordinates as number[][][][]);
-          for (const ring of polys.flat()) {
-            assert(ring.length >= 4 && ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1], 'closed ring');
-          }
-        }
-        assertEqual(findCrossings(shapes).length, 0, `${registry.scope}: self-intersections`);
-      }
-      assert(gzipKb('world-globe.json') <= 180, `world globe ${gzipKb('world-globe.json')} kB gzip > 180`);
-      assert(gzipKb('world-facts.json') <= 30, `world facts ${gzipKb('world-facts.json')} kB gzip > 30`);
-    },
-  },
-  {
-    name: 'Globe set draws Antarctica as land (not quizzed, not on the flat map)',
-    run: () => {
-      const globe = decodeGlobe(globeFile('world'));
-      const ata = globe.contextLand.find((c) => c.name === 'Antarctica');
-      assert(ata, 'Antarctica is in the globe set');
-      const pts = (ata!.geometry.coordinates as number[][][][]).flat(2);
-      assert(Math.min(...pts.map((p) => p[1])) <= -89.9, 'it reaches the South Pole');
-      assert(Math.max(...pts.map((p) => p[1])) >= -64, 'and the Antarctic Peninsula');
-      assert(!realWorld.units.some((u) => u.id === 'ATA'), 'not a quiz place');
-      assert(!(realWorld.contextLand ?? []).some((c) => c.name === 'Antarctica'), 'not on the flat map (it would stretch its bounds)');
-    },
-  },
-  {
-    name: 'Globe set keeps shared borders identical (France and Spain share the same vertices)',
-    run: () => {
-      const globe = decodeGlobe(globeFile('world'));
-      const keys = (id: string) => {
-        const g = globe.units.get(id)!;
-        const polys = g.type === 'Polygon' ? [g.coordinates as number[][][]] : (g.coordinates as number[][][][]);
-        return new Set(polys.flat(2).map((p) => `${p[0]},${p[1]}`));
-      };
-      const fra = keys('FRA');
-      const shared = [...keys('ESP')].filter((k) => fra.has(k));
-      assert(shared.length >= 5, `expected a shared border, got ${shared.length} common vertices`);
-    },
-  },
-  {
-    name: 'Border graph: real neighbours, manual bridge/tunnel links, routes skip context land',
-    run: () => {
-      const world = buildGraph(graphFile('world'));
-      const ids = (id: string) => world.neighbours(id).map((e) => e.b).sort().join(' ');
-      assertEqual(ids('PRT'), 'ESP', 'Portugal');
-      assert(ids('RUS').split(' ').length === 14, `Russia has 14 neighbours, got ${ids('RUS')}`);
-      assert(world.neighbours('GBR').some((e) => e.b === 'FRA' && e.kind === 'tunnel'), 'Channel Tunnel');
-      assertEqual(shortestRoutes(world, 'PRT', 'FRA').map((r) => r.join('>')).join('|'), 'ESP', 'Portugal to France');
-      assertEqual(shortestRoutes(world, 'GBR', 'BEL').map((r) => r.join('>')).join('|'), 'FRA', 'UK to Belgium via the tunnel');
-      assertEqual(shortestRoutes(world, 'JPN', 'KOR').length, 0, 'no overland route to an island');
-      for (const route of shortestRoutes(world, 'MAR', 'SEN')) assert(route.every((id) => !id.startsWith('ctx:')), 'context land never named');
-      const china = buildGraph(graphFile('china'));
-      assertEqual(china.neighbours('CN-GS').length, 6, 'Gansu has 6 neighbours');
-      assert(china.neighbours('CN-HK').some((e) => e.b === 'CN-MO' && e.kind === 'bridge'), 'HZMB bridge');
-      assertEqual(china.neighbours('CN-TW').length, 0, 'Taiwan unchanged: no edges');
-      // Botswana–Zambia (Kazungula, ~150 m): a real land border too short for the shapes to share.
-      assert(world.neighbours('BWA').some((e) => e.b === 'ZMB' && e.kind === 'land'), 'Botswana borders Zambia');
-      assert(world.neighbours('ZMB').some((e) => e.b === 'BWA' && e.kind === 'land'), 'Zambia borders Botswana');
-    },
-  },
-  {
-    name: 'Facts: ids and figures match the registry; 44 landlocked countries; every fact has a source',
-    run: () => {
-      for (const registry of [realWorld, realChina]) {
-        const facts = factsFile(registry.scope);
-        const byId = new Map(facts.units.map((u) => [u.id, u]));
-        assertEqual(facts.units.length, registry.units.length, `${registry.scope}: count`);
-        const names = new Map(registry.units.map((u) => [u.id, shortEnglishName(u.name)]));
-        for (const unit of registry.units) {
-          const f = byId.get(unit.id);
-          assert(Boolean(f), `${unit.id} missing`);
-          assertEqual(f!.population.value, unit.population.value, `${unit.id} population`);
-          assertEqual(f!.area.value, unit.areaKm2.value, `${unit.id} area`);
-          for (const fact of placeFacts(f!, facts, (id) => names.get(id) ?? id)) {
-            assert(fact.text.length > 0 && fact.source.length > 0, `${unit.id}: fact without a source`);
-            assert(!/ctx:/.test(fact.text), `${unit.id}: context land named in "${fact.text}"`);
-          }
-        }
-      }
-      const world = factsFile('world');
-      assertEqual(world.units.filter((u) => u.landlocked).length, 44, 'landlocked count');
-      assertEqual(world.units.find((u) => u.id === 'LSO')!.enclaveOf, 'ZAF', 'Lesotho');
-      const kaz = placeFacts(world.units.find((u) => u.id === 'KAZ')!, world).map((f) => f.text).join(' ');
-      assert(kaz.includes('largest landlocked'), kaz);
-      const bwa = placeFacts(world.units.find((u) => u.id === 'BWA')!, world, (id) => ({ ZMB: 'Zambia' })[id] ?? id).find((f) => f.text.startsWith('Borders'))!;
-      assert(bwa.text.includes('Zambia') && bwa.source.includes('Kazungula'), `Botswana: ${bwa.text} (${bwa.source})`);
-      const taiwan = placeFacts(factsFile('china').units.find((u) => u.id === 'CN-TW')!, factsFile('china')).map((f) => f.text).join(' ');
-      assert(!/border/i.test(taiwan), `no new statements about Taiwan's borders: ${taiwan}`);
-    },
-  },
-  {
-    name: 'Globe winding: after rewinding, no shape is drawn as its complement (d3 spherical area < hemisphere)',
-    run: () => {
-      for (const scope of ['world', 'china']) {
-        const globe = decodeGlobe(globeFile(scope));
-        let complementsBefore = 0;
-        for (const geometry of [...globe.units.values(), ...globe.contextLand.map((c) => c.geometry)]) {
-          if (geoArea(geometry) > 2 * Math.PI) complementsBefore += 1;
-          const area = geoArea(rewindForD3(geometry));
-          assert(area < 2 * Math.PI, `${scope}: a shape still covers more than a hemisphere after rewinding`);
-        }
-        if (scope === 'world') assert(complementsBefore > 0, 'the raw data has inverted rings (the bug this guards)');
-      }
     },
   },
   {
@@ -914,49 +454,6 @@ const inlineTests: TestCase[] = [
       const todayFirst = extendStreak(undefined, day(1));
       assertEqual(extendStreak(todayFirst, day(0)).days, 2, 'the day before the run joins it');
       assertEqual(extendStreak(todayFirst, day(0)).lastDay, day(1), 'last day unchanged');
-    },
-  },
-  {
-    name: 'Gate 1 F1: pin and reticle announcements never name a place (position and land/sea only)',
-    run: () => {
-      const context = realWorld.contextLand?.map((c) => c.geometry);
-      const names = realWorld.units.flatMap((u) => [u.name, shortEnglishName(u.name)]).map((n) => n.toLowerCase()).filter((n) => n.length > 3);
-      for (let lat = -50; lat <= 70; lat += 7) {
-        for (let lng = -170; lng <= 170; lng += 11) {
-          const text = describePosition({ lat, lng }, realWorld.units, context).toLowerCase();
-          const leaked = names.find((n) => text.includes(n));
-          assert(!leaked, `"${text}" names ${leaked}`);
-        }
-      }
-      assert(describePosition({ lat: 48.86, lng: 2.35 }, realWorld.units, context).endsWith('on land'), 'Paris on land');
-      assert(describePosition({ lat: 0, lng: -30 }, realWorld.units, context).endsWith('at sea'), 'Atlantic at sea');
-    },
-  },
-  {
-    name: 'Gate 1 F4: a pin on context land (disputed or non-quizzable) is described without its name',
-    run: () => {
-      const morocco = realWorld.units.find((u) => u.id === 'MAR')!;
-      // Inside the context-land strip only (the data's Morocco shape covers the western part: see the
-      // Gate 1 report, decision needed).
-      const westernSahara = { lat: 26.5, lng: -11 };
-      const r = evaluateLocationQuestion(morocco, westernSahara, false, { scope: 'world', units: realWorld.units, contextLand: realWorld.contextLand });
-      assert(r !== null && r.guessLabel.startsWith('An area outside this quiz'), `got ${r?.guessLabel}`);
-      for (const land of realWorld.contextLand ?? []) assert(!r!.guessLabel.includes(land.name), `names ${land.name}`);
-    },
-  },
-  {
-    name: 'Gate 1 F5: official alternate capitals accepted; Israel accepts Jerusalem and Tel Aviv (WM decision)',
-    run: () => {
-      const check = (id: string, answer: string) => {
-        const unit = realWorld.units.find((u) => u.id === id)!;
-        const r = evaluateTextQuestion('capital', unit, answer, false, realWorld.units);
-        assert(r !== null && r.isCorrect && r.rawScore === 5000, `${id}: ${answer} -> ${r?.rawScore}`);
-      };
-      check('LKA', 'Sri Jayawardenepura Kotte');
-      check('SWZ', 'Lobamba');
-      check('MYS', 'Putrajaya');
-      check('ISR', 'Jerusalem');
-      check('ISR', 'Tel Aviv');
     },
   },
   {
@@ -1420,69 +917,6 @@ const inlineTests: TestCase[] = [
     },
   },
   {
-    name: 'Gate 2 R6-2: a click just off a small island counts for it; far out at sea does not',
-    run: () => {
-      const fji = realWorld.units.find((u) => u.id === 'FJI')!;
-      const ring = (fji.geometry.type === 'Polygon' ? (fji.geometry.coordinates as number[][][])[0] : (fji.geometry.coordinates as number[][][][])[0][0]);
-      const [lng, lat] = ring[0];
-      // Step ~10 km out to sea from a coast vertex: try the four directions, keep one that's outside.
-      const off = [[0.09, 0], [-0.09, 0], [0, 0.09], [0, -0.09]].map(([dx, dy]) => ({ lng: lng + dx, lat: lat + dy })).find((p) => !unitAtPoint(p, realWorld.units))!;
-      assert(off !== undefined, 'found a sea point by the coast');
-      assertEqual(unitNearPoint(off, realWorld.units)?.id, 'FJI', 'counts as Fiji');
-      assertEqual(unitNearPoint({ lat: -30, lng: -140 }, realWorld.units), null, 'open Pacific is the sea');
-    },
-  },
-  {
-    name: 'Gate 2 R7-1/2: a click inside context land or another place is never counted or named as a nearby place',
-    run: () => {
-      const context = (realWorld.contextLand ?? []).map((c) => c.geometry);
-      const asia = sprintPool('world', realWorld.units, 'asia');
-      // Points inside context land: a grid over each shape's bounding box, kept where the shape contains them.
-      let checked = 0;
-      for (const land of realWorld.contextLand ?? []) {
-        const pts = ((land.geometry.type === 'Polygon' ? [land.geometry.coordinates] : land.geometry.coordinates) as number[][][][]).flat(2);
-        const lngs = pts.map((p) => p[0]);
-        const lats = pts.map((p) => p[1]);
-        for (let i = 1; i < 6; i += 1) {
-          for (let j = 1; j < 6; j += 1) {
-            const p = { lng: Math.min(...lngs) + ((Math.max(...lngs) - Math.min(...lngs)) * i) / 6, lat: Math.min(...lats) + ((Math.max(...lats) - Math.min(...lats)) * j) / 6 };
-            if (!isPointInsideGeometry(p, land.geometry) || unitAtPoint(p, realWorld.units)) continue;
-            checked += 1;
-            const r = resolveClick(p, realWorld.units, context, asia);
-            assertEqual(r.kind, 'context', `${land.name} stays context land`);
-            assertEqual(clickedPlace(r), null, `${land.name} names nothing`);
-          }
-        }
-      }
-      assert(checked > 10, `sampled context land (${checked})`);
-      // Inside another quiz place that this sprint doesn't ask: it is that place, not a neighbour.
-      const and = realWorld.units.find((u) => u.id === 'AND')!;
-      assertEqual(clickedPlace(resolveClick(and.labelPoint, realWorld.units, context, sprintPool('world', realWorld.units, 'europe')))?.id, 'AND', 'Andorra stays Andorra');
-    },
-  },
-  {
-    name: 'Gate 2 R8-1/2: sea next to context land or a small non-round place never credits a neighbour',
-    run: () => {
-      const context = (realWorld.contextLand ?? []).map((c) => c.geometry);
-      const europe = sprintPool('world', realWorld.units, 'europe');
-      const asia = sprintPool('world', realWorld.units, 'asia');
-      const sea = (p: { lat: number; lng: number }, pool: typeof europe) => {
-        const r = resolveClick(p, realWorld.units, context, pool);
-        return r.kind === 'sea' ? (r.near?.id ?? 'sea') : r.kind === 'place' ? r.unit.id : 'context';
-      };
-      for (const p of [{ lat: 36.13, lng: -5.32 }, { lat: 36.1, lng: -5.35 }]) assert(sea(p, europe) !== 'ESP', `off Gibraltar ${JSON.stringify(p)}: ${sea(p, europe)}`);
-      for (const p of [{ lat: 43.72, lng: 7.43 }, { lat: 43.725, lng: 7.44 }]) assert(sea(p, europe) !== 'FRA', `off Monaco: ${sea(p, europe)}`);
-      for (const p of [{ lat: 31.4, lng: 34.3 }, { lat: 31.5, lng: 34.4 }]) assert(sea(p, asia) !== 'ISR', `off Gaza: ${sea(p, asia)}`);
-      // Still: sea just off a small island in the round counts for it.
-      const oceania = sprintPool('world', realWorld.units, 'oceania');
-      const fji = realWorld.units.find((u) => u.id === 'FJI')!;
-      const ring = (fji.geometry.type === 'Polygon' ? (fji.geometry.coordinates as number[][][])[0] : (fji.geometry.coordinates as number[][][][])[0][0]);
-      const [lng, lat] = ring[0];
-      const off = [[0.09, 0], [-0.09, 0], [0, 0.09], [0, -0.09]].map(([dx, dy]) => ({ lng: lng + dx, lat: lat + dy })).find((p) => !unitAtPoint(p, realWorld.units))!;
-      assertEqual(sea(off, oceania), 'FJI', 'off Fiji counts for Fiji');
-    },
-  },
-  {
     name: 'Gate 2 R9-2: a run shared across tabs: the newest version wins, older copies adopt it',
     run: () => {
       memoryStorage();
@@ -1523,22 +957,6 @@ const inlineTests: TestCase[] = [
       assertEqual(JSON.stringify(parseHash('#/sprint/world/europe')), JSON.stringify({ name: 'home', scope: 'world', retired: 'Find them all, fast' }), 'sprint');
       assertEqual(JSON.stringify(parseHash('#/hotcold')), JSON.stringify({ name: 'home', scope: 'world', retired: 'Hot & Cold' }), 'no scope');
       assertEqual(parseHash('#/silhouette/world').name, 'silhouette', 'other modes untouched');
-    },
-  },
-  {
-    name: 'Phase 3c: tapping the static hero globe inverts the orthographic projection',
-    run: () => {
-      for (const [lng0, lat0] of [[15, 22], [104, 33], [-100, -40]]) {
-        const fwd = orthographic(lng0, lat0);
-        const inv = orthographicInvert(lng0, lat0);
-        for (const [lng, lat] of [[lng0 + 30, lat0 - 10], [lng0 - 50, lat0 + 20], [lng0, lat0]]) {
-          const [x, y, visible] = fwd(lng, lat);
-          assert(visible, 'front side');
-          const back = inv(x, y)!;
-          assert(Math.abs(back[1] - lat) < 1e-6 && Math.abs(((back[0] - lng + 540) % 360) - 180) < 1e-6, `round trip ${lng},${lat}`);
-        }
-      }
-      assertEqual(orthographicInvert(0, 0)(1.2, 0), null, 'off the disc');
     },
   },
   {
@@ -2020,50 +1438,6 @@ const inlineTests: TestCase[] = [
     },
   },
   {
-    name: 'Small places: a circle around each island group; the land itself is unchanged',
-    run: () => {
-      const unit = (id: string) => realWorld.units.find((u) => u.id === id)!;
-      const mdv = unit('MDV');
-      assert(isSmallPlace(mdv) && !isSmallPlace(unit('FRA')), 'the Maldives is small, France is not');
-      const [ring] = markersFor(mdv);
-      assertEqual(markersFor(mdv).length, 1, 'the Maldives is one archipelago');
-      // Every island is inside its circle.
-      const islands = (mdv.geometry.coordinates as number[][][][]).flatMap((p) => p[0]);
-      assert(islands.every(([lng, lat]) => haversineDistanceKm(ring.center, { lat, lng }) < ring.radiusKm), 'all islands inside');
-      assertEqual(markersFor(unit('MCO'))[0].radiusKm, MIN_MARKER_KM, 'Monaco gets the smallest circle');
-      // Kiribati straddles the 180° meridian: several circles, none spanning the ocean.
-      const kir = markersFor(unit('KIR'));
-      assert(kir.length >= 3 && kir.every((m) => m.radiusKm < 700), `Kiribati: ${kir.map((m) => Math.round(m.radiusKm)).join('/')}`);
-      const pts = markerRing(kir[0]);
-      assert(pts.every((p) => Math.abs(haversineDistanceKm(kir[0].center, p) - kir[0].radiusKm) < 1), 'the ring is a true circle');
-      assertEqual(markersFor(unit('FRA')).length, 0, 'no circles for large places');
-      const all = scopeMarkers(realWorld.units);
-      assert(new Set(all.map((m) => m.id)).size >= 35, 'every small place in the World is marked');
-      assert(!closeEnoughToSmallPlace(unit('FRA'), 5), 'large places keep their exact border');
-      assert(closeEnoughToSmallPlace(mdv, NEAR_KM) && !closeEnoughToSmallPlace(mdv, NEAR_KM + 1), 'the near rule');
-    },
-  },
-  {
-    name: 'Small places: a pin just off the Maldives\' coast scores as on it; open sea in the circle does not',
-    run: () => {
-      const mdv = realWorld.units.find((u) => u.id === 'MDV')!;
-      const context = { scope: 'world' as const, units: realWorld.units };
-      // Malé is at about 4.18°N 73.51°E; 0.1° east is about 11 km out to sea.
-      const near = evaluateLocationQuestion(mdv, { lat: 4.18, lng: 73.62 }, false, context)!;
-      assertEqual(near.rawScore, 5000, 'full score just off the coast');
-      assert(/off the coast of Maldives/.test(near.guessLabel), near.guessLabel);
-      // In the circle, but 200 km from any island: scored by its real distance.
-      const [ring] = markersFor(mdv);
-      const far = evaluateLocationQuestion(mdv, { lat: 4.2, lng: 75.4 }, false, context)!;
-      assert(haversineDistanceKm(ring.center, { lat: 4.2, lng: 75.4 }) < ring.radiusKm, 'the test pin is inside the circle');
-      assert(far.rawScore < 5000 && far.rawScore > 4000, `open sea in the circle: ${far.rawScore}`);
-      // A large country is unchanged: 10 km off France's coast is not a bullseye.
-      const fra = realWorld.units.find((u) => u.id === 'FRA')!;
-      const offFrance = evaluateLocationQuestion(fra, { lat: 47.3, lng: -2.75 }, false, context)!;
-      assert(offFrance.rawScore < 5000, `off France: ${offFrance.rawScore} (${offFrance.guessLabel})`);
-    },
-  },
-  {
     name: 'Silhouette clues: every neighbour is in the picture, small places are ringed (WM, 7 Dec 2026)',
     run: () => {
       // Tuvalu and French Polynesia showed nothing after a wrong guess: the frame stopped at four times the
@@ -2101,62 +1475,12 @@ const inlineTests: TestCase[] = [
     },
   },
   {
-    name: 'Major lakes are water: Victoria, the Great Lakes, Tanganyika; lake borders aren\'t land borders; Uganda stays landlocked',
-    run: () => {
-      // WM, 7 Dec 2026: "Check the land borders of Uganda because it includes Lake Victoria".
-      const onLand = (lat: number, lng: number) => realWorld.units.filter((u) => isPointInsideGeometry({ lat, lng }, u.geometry)).map((u) => u.id);
-      for (const [name, lat, lng] of [['Lake Victoria (Uganda side)', 0.0, 33.0], ['Lake Victoria (Tanzania side)', -1.5, 32.8], ['Lake Superior', 47.7, -87.5], ['Lake Tanganyika', -6.0, 29.6], ['Lake Malawi', -12.0, 34.6], ['Lake Baikal', 53.5, 108.0], ['Lago Titicaca', -15.8, -69.4]] as const)
-        assertEqual(onLand(lat, lng).join(','), '', `${name} is water`);
-      assertEqual(onLand(0.35, 32.58).join(','), 'UGA', 'Kampala is still in Uganda');
-      const graph = graphFile('world');
-      const edge = (a: string, b: string) => graph.edges.find((e) => e.kind === 'land' && ((e.a === a && e.b === b) || (e.a === b && e.b === a)));
-      assert((edge('TZA', 'UGA')?.borderKm ?? 0) > 50 && (edge('TZA', 'UGA')?.borderKm ?? 999) < 250, `Uganda–Tanzania is the land stretch west of the lake: ${edge('TZA', 'UGA')?.borderKm} km`);
-      assertEqual(edge('COD', 'TZA'), undefined, 'DR Congo and Tanzania meet only in Lake Tanganyika');
-      const facts = readData('world-facts.json') as { units: Array<{ id: string; landlocked?: boolean }> };
-      for (const id of ['UGA', 'MWI', 'BDI', 'ZMB', 'BOL', 'ETH', 'KGZ']) assert(facts.units.find((u) => u.id === id)?.landlocked === true, `${id} is landlocked (lake shores aren't coast)`);
-      assert(facts.units.find((u) => u.id === 'TZA')?.landlocked === false, 'Tanzania has a coast');
-    },
-  },
-  {
     name: 'Study after a round opens the place you did worst on (the earliest on a tie), not the first place',
     run: () => {
       const items = [{ id: 'FRA', score: 5000 }, { id: 'BMU', score: 0 }, { id: 'JPN', score: 0 }, { id: 'PER', score: 2400 }];
       assertEqual(placeToStudy(items, (i) => i.id, (i) => i.score), 'BMU', 'lowest score, earliest on a tie');
       assertEqual(placeToStudy([{ id: 'FRA', score: 5000 }, { id: 'DEU', score: 5000 }], (i) => i.id, (i) => i.score), 'FRA', 'all right: the first');
       assertEqual(placeToStudy([] as { id: string }[], (i) => i.id, () => 0), undefined, 'empty round');
-    },
-  },
-  {
-    name: 'The globe land is one mesh: every place has its own vertices, all on the globe, with borders on the globe too',
-    run: () => {
-      const shapes = decodeGlobe(JSON.parse(fs.readFileSync('public/data/world-globe.json', 'utf8')) as GlobeFile);
-      const parts = landParts(shapes);
-      const land = buildLandBuffers(parts, 4);
-      const vertices = land.positions.length / 3;
-      let covered = 0;
-      for (const list of land.ranges.values()) for (const [, count] of list) covered += count;
-      assertEqual(covered, vertices, 'the ranges cover every vertex once');
-      for (const id of shapes.units.keys()) assert(land.ranges.has(id), `${id} has vertices`);
-      assertEqual(land.contextIds.size, shapes.contextLand.length, 'context land is marked');
-      assert(land.index.length % 3 === 0 && land.index.every((i) => i < vertices), 'indices are triangles of real vertices');
-      const onGlobe = (xyz: Float32Array): boolean => {
-        for (let i = 0; i < xyz.length; i += 3) if (Math.abs(Math.hypot(xyz[i], xyz[i + 1], xyz[i + 2]) - GLOBE_RADIUS) > 0.01) return false;
-        return true;
-      };
-      assert(onGlobe(land.positions), 'caps lie on the globe');
-      // P-02: places cut from the built world are exactly what building them alone gives.
-      const ids = new Set(['FRA', 'IDN', 'FJI', 'RUS', 'CHL']);
-      const alone = buildLandBuffers(parts.filter((part) => ids.has(part.id)), 4);
-      const cut = sliceLandBuffers(land, parts, ids, 4);
-      assert(cut.positions.length === alone.positions.length && cut.positions.every((v, i) => v === alone.positions[i]), 'same vertices');
-      assert(cut.index.length === alone.index.length && cut.index.every((v, i) => v === alone.index[i]), 'same triangles');
-      assert(cut.lines.length === alone.lines.length && cut.lines.every((v, i) => v === alone.lines[i]), 'same borders');
-      assertEqual(JSON.stringify([...cut.ranges]), JSON.stringify([...alone.ranges]), 'same ranges');
-      assert(land.lines.length % 6 === 0 && onGlobe(land.lines), 'border segments lie on the globe');
-      // One draw call instead of one per island: the world has over a thousand separate polygons.
-      assert(parts.length > 1000, `${parts.length} polygons`);
-      const message = toMessage(land);
-      assertEqual(message.ranges.length, land.ranges.size, 'ranges survive the trip from the worker');
     },
   },
   {
@@ -2358,6 +1682,10 @@ const inlineTests: TestCase[] = [
 /** Every suite, in the order a full run takes them. */
 const suites: Record<string, TestCase[]> = {
   'run-tests': inlineTests,
+  'scoring': scoringTests,
+  'questions': questionsTests,
+  'geo': geoTests,
+  'data': dataTests,
   'headers': headersTests,
   'registry-arcs': registryArcsTests,
   'stage': stageTests,
