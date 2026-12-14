@@ -108,37 +108,46 @@ export const RoundSummaryView = ({
           <a className="mini-button" href={`#/passport/${scope}`}>See your Passport</a>
         </p>
       ) : null}
-      <ScoreLegend />
+      {summary.placesChanged ? (
+        // A finished Daily naming a place a data update has since changed (U2, WM 14 Dec 2026): the score only.
+        <p className="notice" role="status">
+          This Daily’s questions can’t be shown: a place in it has changed in an update.
+        </p>
+      ) : (
+        <>
+          <ScoreLegend />
 
-      <ol className="result-list" aria-label="Your answers: swipe for more" tabIndex={0}>
-        {summary.results.map((item, index) => {
-          const question = summary.questions[index];
-          return (
-            <li key={`${item.dimension}-${question?.unit.id ?? 'unknown'}-${index}`}>
-              <div className="result-main">
-                <span className="result-title">
-                  {dimensionLabel(item.dimension)} ·{' '}
-                  {question ? (
-                    <a href={routeHash({ name: 'learn', scope, place: question.unit.id })}>{shortEnglishName(question.unit.name)}</a>
-                  ) : (
-                    'Unknown'
-                  )}
-                </span>
-                <span className="result-answers">
-                  {item.finalScore >= ROUND_MAX ? (
-                    <>✓ {item.answerLabel}</>
-                  ) : (
-                    <>
-                      {item.guessLabel} → <strong>{item.answerLabel}</strong>
-                    </>
-                  )}
-                </span>
-              </div>
-              <ScoreChip score={item.finalScore} />
-            </li>
-          );
-        })}
-      </ol>
+          <ol className="result-list" aria-label="Your answers: swipe for more" tabIndex={0}>
+            {summary.results.map((item, index) => {
+              const question = summary.questions[index];
+              return (
+                <li key={`${item.dimension}-${question?.unit.id ?? 'unknown'}-${index}`}>
+                  <div className="result-main">
+                    <span className="result-title">
+                      {dimensionLabel(item.dimension)} ·{' '}
+                      {question ? (
+                        <a href={routeHash({ name: 'learn', scope, place: question.unit.id })}>{shortEnglishName(question.unit.name)}</a>
+                      ) : (
+                        'Unknown'
+                      )}
+                    </span>
+                    <span className="result-answers">
+                      {item.finalScore >= ROUND_MAX ? (
+                        <>✓ {item.answerLabel}</>
+                      ) : (
+                        <>
+                          {item.guessLabel} → <strong>{item.answerLabel}</strong>
+                        </>
+                      )}
+                    </span>
+                  </div>
+                  <ScoreChip score={item.finalScore} />
+                </li>
+              );
+            })}
+          </ol>
+        </>
+      )}
       {daily && !summary.isRetry ? (
         <section className="share-card" aria-labelledby="share-heading">
           <h3 id="share-heading">Share your result</h3>
@@ -199,7 +208,7 @@ export const RoundSummaryView = ({
             Play again
           </button>
         )}
-        {summary.results.some((item) => item.finalScore < STRONG_SCORE) ? (
+        {!summary.placesChanged && summary.results.some((item) => item.finalScore < STRONG_SCORE) ? (
           // A short label, so it stays on one line in a two-column row; "unscored" is in its name (and the practice says so).
           <button
             type="button"

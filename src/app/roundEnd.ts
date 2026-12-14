@@ -83,18 +83,21 @@ export const summaryFromDailyRecord = (
       return unit ? { dimension: record.dimensions[index], unit } : null;
     })
     .filter((q): q is RoundQuestion => q !== null);
-  if (questions.length !== record.results.length) return null;
+  // A place renamed or removed by a data update since (U2): the score, without the questions.
+  const placesChanged = questions.length !== record.results.length;
+  const shown = placesChanged ? [] : questions;
   return {
     type: 'showSummary',
-    questions,
+    questions: shown,
     results: record.results,
     summary: {
       scope,
-      questions,
+      questions: shown,
       results: record.results,
       averageScore: averageScore(record.results),
       isRetry: false,
       isNewBest: false,
+      ...(placesChanged ? { placesChanged: true } : {}),
     },
   };
 };
