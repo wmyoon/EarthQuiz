@@ -51,6 +51,9 @@ const local: PlaywrightTestConfig = {
   use: {
     baseURL: `http://localhost:${PORT}`,
     trace: 'retain-on-failure',
+    // The live build has a service worker (src/app/serviceWorker.ts). Blocked here so routed /api and /data
+    // answers are never bypassed by its copy; e2e/offline.spec.ts allows it.
+    serviceWorkers: 'block',
   },
   webServer: [
     {
