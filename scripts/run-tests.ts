@@ -65,6 +65,8 @@ import { parseHumanNumber, shortChineseName, shortEnglishName } from '../src/lib
 import { headersTests } from './tests/headers.test.ts';
 import { registryArcsTests } from './tests/registry-arcs.test.ts';
 import { roundReducerTests } from './tests/round-reducer.test.ts';
+import { roundSyncTests } from './tests/round-sync.test.ts';
+import { roundEndNewerStoreTests, roundEndTests } from './tests/round-end.test.ts';
 import { stageTests } from './tests/stage.test.ts';
 import { answerKeysTests } from './tests/answer-keys.test.ts';
 import { apiTests } from './tests/api.test.ts';
@@ -2192,6 +2194,8 @@ const tests: TestCase[] = [
   ...registryArcsTests,
   ...stageTests,
   ...roundReducerTests,
+  ...roundSyncTests,
+  ...roundEndTests,
   ...answerKeysTests,
   ...apiTests, ...reportsTests,
   ...betaTests,
@@ -2418,6 +2422,8 @@ tests.push(
     },
   },
 );
+
+tests.push(...roundEndNewerStoreTests);
 
 // In order, one at a time; a test may be async (the beta API tests).
 for (const [index, test] of tests.entries()) {
