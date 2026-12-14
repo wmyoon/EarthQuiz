@@ -2,12 +2,9 @@
 // Each engine module's tests live in scripts/tests/<suite>.test.ts (MNT-1, 14 Dec 2026).
 import type { QuestionResult } from '../src/types.ts';
 import fs from 'node:fs';
-import { buildDailyQuestions, dailyNumber, formatCountdown, msUntilNextDaily, utcDay } from '../src/engine/daily.ts';
-import { currentDayStreak, exportProgress, extendStreak, legacyStreak, migrateLegacy, parseProgressFile, STORE_VERSION, awardDailyXp, awardPracticeXp, legacyXp, loadDailyProgress, loadDayStreak, loadStore, pendingYesterdayDaily, recordDaily, saveDailyProgress, saveProgress, applyRoundToProgress, createEmptyProgress, loadCards, recordCards, recordReviewSession, HISTORY_LIMIT, loadHistory, recordScoredRound, sanitizeHistory, loadSettings, mapChoice, saveMapChoice, saveSettings, DAILY_DETAIL_DAYS, loadResultsData, loadXp, onSaveFailure, pruneDailies, STORE_KEY, storeParseCount, sanitizeCard, sanitizeSavedDaily, savingIsStopped, resumeSavingForTests, hasNewerStore, inOneWrite } from '../src/store/progress.ts';
-import { dailyLabel, shareText } from '../src/engine/share.ts';
-import { answersXp, chainRecordXp, chainXp, convertOldXp, dailyXp, levelFromXp, levelStep, practiceXp, replayStreak, reviewXp, streakMultiplier, xpForScore, xpToReach } from '../src/engine/levels.ts';
-import { mergeForward, SavedRound } from '../src/store/round.ts';
-import { applyRoundToCards, buildReviewQuestions, dueItems, reviewCard, unitSrsWeight, duePlaceCount } from '../src/engine/srs.ts';
+import { awardDailyXp, awardPracticeXp, loadStore, HISTORY_LIMIT, loadHistory, recordScoredRound, sanitizeHistory, loadSettings, saveMapChoice, saveSettings } from '../src/store/progress.ts';
+import { levelFromXp } from '../src/engine/levels.ts';
+import { reviewCard } from '../src/engine/srs.ts';
 import { bearingDeg, evaluateSilhouetteGuess, findPlace, guessedNeighbours, landNeighbours, MAX_GUESSES, silhouetteScore } from '../src/engine/silhouette.ts';
 import { askFor, biggerPool, Carry, firstPair, MAX_STAY, MIN_RATIO, metricValue, nextInChain, nextPair, Pair, winner } from '../src/engine/bigger.ts';
 import { applyRoundToPassport, earnsStamp, MEDAL_PERCENT, medalFor, nextMedal, percentOfFull, regionStandings, sanitizePassport, stampedIds } from '../src/engine/passport.ts';
@@ -24,19 +21,20 @@ import '../src/surfaces/workerWindow.ts';
 import { combinedHistory, nextFreezeIn, recentByDay, roundsByMode, roundsToNextLevel, streakCalendar, streakFacts, xpByDay } from '../src/engine/results.ts';
 import { formatTime, sprintFrame, sprintOrder, sprintPool, sprintRegions, sprintTime } from '../src/engine/sprint.ts';
 import { mulberry32 } from '../src/lib/random.ts';
-import { scoreRound } from '../src/app/scoreRound.ts';
-import type { RoundQuestion } from '../src/engine/picker.ts';
-import { lightUnitsFromFacts } from '../src/lib/registry.ts';
 import { sizeComparison } from '../src/engine/facts.ts';
 import { chooseSurface } from '../src/surfaces/capability.ts';
-import { advanceRun, latestRun, newRunId, publishRun, readSharedRun, runGone } from '../src/store/sharedRun.ts';
 import { fittedScene, haversineDistanceKm, localScene, outlineSpan } from '../src/lib/geo.ts';
 import { shortChineseName, shortEnglishName } from '../src/lib/strings.ts';
-import { TestCase, assertEqual, assert, memoryStorage, readData, realWorld, realChina, factsFile, GOLDEN_WORLD_DAILY_1 } from './tests/harness.ts';
+import { TestCase, assertEqual, assert, memoryStorage, readData, realWorld, realChina, factsFile } from './tests/harness.ts';
 import { scoringTests } from './tests/scoring.test.ts';
 import { questionsTests } from './tests/questions.test.ts';
 import { geoTests } from './tests/geo.test.ts';
 import { dataTests } from './tests/data.test.ts';
+import { dailyTests } from './tests/daily.test.ts';
+import { storeTests } from './tests/store.test.ts';
+import { levelsTests } from './tests/levels.test.ts';
+import { srsTests } from './tests/srs.test.ts';
+import { sharedRunTests } from './tests/shared-run.test.ts';
 import { headersTests } from './tests/headers.test.ts';
 import { registryArcsTests } from './tests/registry-arcs.test.ts';
 import { stageTests } from './tests/stage.test.ts';
@@ -48,113 +46,8 @@ import { apiTests } from './tests/api.test.ts';
 import { reportsTests } from './tests/reports.test.ts';
 import { betaTests } from './tests/beta.test.ts';
 
-// Wave 2 reliability and later store tests, still here until the store suite moves out.
-// Wave 2 reliability: the parsed-store cache (D4b), the save-failure note (B6) and pruning old Dailies (D4c).
-const heavyDailies = (days: number, today: string): Record<string, unknown> => {
-  const out: Record<string, unknown> = {};
-  const base = Date.parse(`${today}T00:00:00Z`);
-  for (let i = 0; i < days; i++) {
-    const day = new Date(base - i * 86_400_000).toISOString().slice(0, 10);
-    for (const scope of ['world', 'china'] as const) {
-      const scores = [5000, 4250, 3000, 1500, 0].map((n) => Math.max(0, n - (i % 7) * 100));
-      out[`${scope}:${day}`] = {
-        scope, day, number: days - i, dimensions: ['outline', 'capital', 'area', 'population', 'location'], unitIds: ['A', 'B', 'C', 'D', 'E'],
-        scores, max: 25000, completedAt: `${day}T08:10:00.000Z`,
-        results: scores.map((score) => ({ dimension: 'capital', rawScore: score, finalScore: score, hintUsed: false, isCorrect: score > 0, guessLabel: 'Guess', answerLabel: 'Answer', feedback: 'A sentence of feedback about the answer.', detail: 'A longer explanation of how the score was worked out, kept for the summary.' })),
-      };
-    }
-  }
-  return out;
-};
-
 /** Tests not yet moved to their own file. */
 const inlineTests: TestCase[] = [
-  {
-    name: 'Daily numbering and rollover are UTC: #1 on the epoch, next puzzle at 00:00 UTC',
-    run: () => {
-      assertEqual(dailyNumber('2026-12-01'), 1, 'epoch');
-      assertEqual(dailyNumber('2026-12-12'), 12, '#12');
-      assertEqual(dailyNumber('2027-03-01'), 91, 'across months');
-      assertEqual(utcDay(new Date('2026-12-05T23:30:00-05:00')), '2026-12-06', 'New York evening is already tomorrow');
-      assertEqual(msUntilNextDaily(new Date('2026-12-05T23:00:00Z')), 3_600_000, 'one hour left');
-    },
-  },
-  {
-    name: 'Daily is deterministic: same scope and date give the same five questions, whatever the unit order',
-    run: () => {
-      for (const registry of [realWorld, realChina]) {
-        const day = '2026-12-12';
-        const a = buildDailyQuestions(registry.scope, registry.units, day);
-        const b = buildDailyQuestions(registry.scope, [...registry.units].reverse(), day);
-        const key = (qs: typeof a) => qs.map((q) => `${q.dimension}:${q.unit.id}:${q.choiceOptionIds?.join('|') ?? ''}`).join(',');
-        assertEqual(a.length, 5, `${registry.scope}: five rounds`);
-        assertEqual(key(a), key(b), `${registry.scope}: order-independent`);
-        assertEqual(new Set(a.map((q) => q.unit.id)).size, 5, `${registry.scope}: five different places`);
-        assert(key(a) !== key(buildDailyQuestions(registry.scope, registry.units, '2026-12-13')), `${registry.scope}: changes daily`);
-      }
-      // Golden values: if this changes, every player's daily changes. Update only on purpose.
-      const golden = buildDailyQuestions('world', realWorld.units, '2026-12-01').map((q) => `${q.dimension}:${q.unit.id}`).join(',');
-      assertEqual(golden, GOLDEN_WORLD_DAILY_1, 'world daily #1');
-    },
-  },
-  {
-    name: 'An imported file: cards with bad numbers and broken Dailies under way are dropped, good ones kept (audit S-01)',
-    run: () => {
-      const good = { due: '2026-12-20T00:00:00.000Z', stability: 3.2, difficulty: 5, scheduled_days: 7, reps: 2, lapses: 0, learning_steps: 0, state: 2 };
-      assertEqual(sanitizeCard(good)?.stability, 3.2, 'good card');
-      assertEqual(sanitizeCard({ ...good, learning_steps: undefined })?.learning_steps, 0, 'older card: missing count is 0');
-      for (const bad of [{ ...good, stability: Number.NaN }, { ...good, difficulty: Infinity }, { ...good, state: 7 }, { ...good, due: 'soon' }, null]) {
-        assertEqual(sanitizeCard(bad), null, JSON.stringify(bad));
-      }
-      const result = { dimension: 'capital', rawScore: 5000, finalScore: 5000, hintUsed: false, isCorrect: true, guessLabel: 'Paris', answerLabel: 'Paris', feedback: '' };
-      const round = { scope: 'world', questions: [{ dimension: 'capital', unitId: 'FRA' }, { dimension: 'capital', unitId: 'DEU' }], index: 1, results: [result], isRetry: false };
-      assert(sanitizeSavedDaily(round) !== null, 'good Daily');
-      for (const bad of [{ ...round, index: 1.5 }, { ...round, index: -1 }, { ...round, index: 3 }, { ...round, scope: 'mars' }, { ...round, results: [{ ...result, finalScore: 'lots' }] }, { ...round, questions: [] }]) {
-        assertEqual(sanitizeSavedDaily(bad), null, JSON.stringify(bad).slice(0, 60));
-      }
-    },
-  },
-  {
-    name: 'Store v3 migration: v2 per-scope and v1 legacy records are carried over with scores x50',
-    run: () => {
-      const v2china = {
-        roundsPlayed: 3, totalQuestions: 18, bestRoundScore: 80, streakDays: 2, lastPlayedDay: '2026-11-29',
-        dimensions: { capital: { attempts: 3, totalScore: 210, bestScore: 100 } },
-        units: { 'china:CN-GD': { rounds: 1, totalScore: 75, bestScore: 75, lastScore: 75, lastPlayedAt: '2026-11-29T10:00:00Z' } },
-      };
-      const v1 = {
-        roundsPlayed: 5, totalQuestions: 25, bestRoundScore: 60,
-        dimensions: { outline: { attempts: 5, totalScore: 400, bestScore: 100 }, chineseName: { attempts: 1, totalScore: 100, bestScore: 100 } },
-        units: { 'world:FRA': { rounds: 1, totalScore: 90, bestScore: 90, lastScore: 90, lastPlayedAt: '2026-11-01T00:00:00Z' }, 'china:CN-BJ': { rounds: 1, totalScore: 10, bestScore: 10, lastScore: 10, lastPlayedAt: 'x' } },
-      };
-      const store = migrateLegacy((key) => ({ 'geo-fusion-progress-v2-china': v2china, 'geo-fusion-progress-v1': v1 } as Record<string, unknown>)[key] ?? null);
-      assertEqual(store.version, STORE_VERSION, 'version');
-      assertEqual(store.scopes.china.bestRoundScore, 4000, 'china best x50');
-      assertEqual(store.scopes.china.dimensions.capital.totalScore, 10500, 'china dimension x50');
-      assertEqual(store.scopes.china.units['china:CN-GD'].lastScore, 3750, 'china unit x50');
-      assertEqual(store.scopes.china.streakDays, 2, 'streak kept');
-      assertEqual(store.scopes.world.roundsPlayed, 5, 'v1 becomes world');
-      assertEqual(store.scopes.world.units['world:FRA'].lastScore, 4500, 'world unit x50');
-      assert(!store.scopes.world.units['china:CN-BJ'], 'v1 china units dropped');
-      assertEqual(store.scopes.world.dimensions.chineseName.attempts, 0, 'v1 chineseName dropped');
-    },
-  },
-  {
-    name: 'Progress file: export -> import round trip; wrong files are rejected without writing',
-    run: () => {
-      const store = migrateLegacy(() => null);
-      store.scopes.world.roundsPlayed = 7;
-      const parsed = parseProgressFile(exportProgress(store));
-      assert(parsed.ok && parsed.store.scopes.world.roundsPlayed === 7, 'round trip');
-      assert(!parseProgressFile('not json').ok, 'bad json');
-      assert(!parseProgressFile('{"app":"other","version":3}').ok, 'other app');
-      assert(!parseProgressFile('{"app":"geofusion","version":2,"scopes":{}}').ok, 'old version');
-      assert(exportProgress(store).includes('"app": "earthquiz"'), 'exported as EarthQuiz');
-      const before = JSON.parse(exportProgress(store));
-      const old = parseProgressFile(JSON.stringify({ ...before, app: 'geofusion' }));
-      assert(old.ok && old.store.scopes.world.roundsPlayed === 7, 'a file from before the rename still imports');
-    },
-  },
   {
     name: 'Surface choice: China always 2D; a flat-map preference wins; no WebGL falls back to 2D',
     run: () => {
@@ -210,57 +103,6 @@ const inlineTests: TestCase[] = [
         }
       }
       assert(failures.length === 0, failures.join('; '));
-    },
-  },
-  {
-    name: 'Daily from the light facts file is identical to the Daily from the detailed registry (90 days, both scopes)',
-    run: () => {
-      for (const registry of [realWorld, realChina]) {
-        const light = lightUnitsFromFacts(factsFile(registry.scope));
-        const key = (qs: ReturnType<typeof buildDailyQuestions>) => qs.map((q) => `${q.dimension}:${q.unit.id}:${q.choiceOptionIds?.join('|') ?? ''}`).join(',');
-        for (let i = 0; i < 90; i += 1) {
-          const day = new Date(Date.UTC(2026, 11, 1) + i * 86_400_000).toISOString().slice(0, 10);
-          assertEqual(key(buildDailyQuestions(registry.scope, light, day)), key(buildDailyQuestions(registry.scope, registry.units, day)), `${registry.scope} ${day}`);
-        }
-      }
-    },
-  },
-  {
-    name: 'Share text: scope, number, total, streak, one square per round, a link, and never an answer',
-    run: () => {
-      const text = shareText({ scope: 'world', day: '2026-12-12', number: 12, scores: [5000, 5000, 4132, 3750, 1100], max: 25000, streak: 13, url: 'https://example.test/#/daily/world/2026-12-12' });
-      assertEqual(text, 'EarthQuiz World #12 • 18,982/25,000 • 🔥13\n🟩🟩🟩🟨🟧\nhttps://example.test/#/daily/world/2026-12-12', 'format');
-      assert(!text.includes('🔥0'), 'no zero streak');
-      assertEqual(shareText({ scope: 'china', day: '2026-12-12', number: 12, scores: [0, 499, 500, 2000, 4000], max: 25000, streak: 0, url: 'u' }).split('\n')[1], '⬛⬛🟧🟨🟩', 'band squares');
-      assertEqual(dailyLabel(0, '2026-11-30'), 'preview 30 Nov', 'before Daily #1');
-      // No unit name of either scope may ever appear in a share text.
-      for (const daily of [buildDailyQuestions('world', realWorld.units, '2026-12-12'), buildDailyQuestions('china', realChina.units, '2026-12-12')]) {
-        const t = shareText({ scope: 'world', day: '2026-12-12', number: 12, scores: daily.map(() => 2500), max: 25000, streak: 3, url: 'https://x.test/#/daily/world/2026-12-12' });
-        for (const q of daily) {
-          assert(!t.toLowerCase().includes(q.unit.name.toLowerCase()), `share text leaks ${q.unit.name}`);
-          assert(!t.includes(q.unit.capitalPrimary), `share text leaks ${q.unit.capitalPrimary}`);
-        }
-      }
-    },
-  },
-  {
-    name: 'Day streak (UTC): consecutive Dailies extend it, a gap resets it, the same day twice changes nothing; old streaks carry over',
-    run: () => {
-      let streak = extendStreak(undefined, '2026-12-01');
-      assertEqual(streak.days, 1, 'first');
-      streak = extendStreak(streak, '2026-12-02');
-      assertEqual(streak.days, 2, 'next day');
-      assertEqual(extendStreak(streak, '2026-12-02').days, 2, 'same day');
-      assertEqual(extendStreak(streak, '2026-12-04').days, 1, 'gap resets');
-      assertEqual(extendStreak({ days: 5, lastDay: '2026-12-31' }, '2027-01-01').days, 6, 'across a year');
-      assertEqual(currentDayStreak(streak, '2026-12-03'), 2, 'alive the next day');
-      assertEqual(currentDayStreak(streak, '2026-12-04'), 0, 'gone after a missed day');
-      const store = migrateLegacy(() => null);
-      store.scopes.world.streakDays = 4;
-      store.scopes.world.lastPlayedDay = '2026-11-29';
-      store.scopes.china.streakDays = 9;
-      store.scopes.china.lastPlayedDay = '2026-11-20';
-      assertEqual(JSON.stringify(legacyStreak(store.scopes, '2026-11-30')), JSON.stringify({ days: 4, lastDay: '2026-11-29', freezes: 0 }), 'unbroken legacy streak kept, broken one ignored');
     },
   },
   {
@@ -324,259 +166,6 @@ const inlineTests: TestCase[] = [
       assertEqual(pinpointBestKey('china', 'easy', 'larger'), 'pinpoint:china:easy:all', 'the old Easy is Larger only');
       assertEqual(buildPinpointRound('china', realChina.units, 'hard', 'northeast', 1, new Set(), {}).length, 3, 'Northeast has 3');
       assertEqual(buildPinpointRound('world', realWorld.units, 'easy', 'oceania', 1, new Set(), {}).length, 3, 'Oceania Easy has 3');
-    },
-  },
-  {
-    name: 'XP and levels: Daily XP with a weekly streak multiplier up to ×2, practice by answer, linear level steps',
-    run: () => {
-      assertEqual(xpForScore(25_000), 250, 'old rule kept for converting past play');
-      assertEqual(streakMultiplier(0), 1, 'no streak');
-      assertEqual(streakMultiplier(6), 1, 'under a week');
-      assertEqual(streakMultiplier(7), 1.25, 'a week');
-      assertEqual(streakMultiplier(14), 1.5, 'two weeks');
-      assertEqual(streakMultiplier(27), 1.75, 'the day before four weeks');
-      assertEqual(streakMultiplier(28), 2, 'four weeks');
-      assertEqual(streakMultiplier(365), 2, 'a year: capped at ×2 (WM, 11 Dec 2026)');
-      assertEqual(dailyXp(17_500, 365), 2075, 'a 70% Daily after a year');
-      assertEqual(dailyXp(15_000, 1), 975, 'typical Daily, day 1');
-      assertEqual(dailyXp(25_000, 7), 1531, 'perfect Daily at a week');
-      assertEqual(dailyXp(-5, 0), 600, 'never below the completion XP');
-      const day = Array.from({ length: 35 }).reduce<{ xps: number[]; earned: number }>((acc) => {
-        const r = practiceXp(18, acc.earned);
-        return { xps: [...acc.xps, r.xp], earned: r.earnedToday };
-      }, { xps: [], earned: 0 });
-      assertEqual(day.xps.slice(0, 33).every((xp) => xp === 18), true, 'practice: full rate up to 600 XP (33 rounds of 18)');
-      assertEqual(day.xps.slice(33).join(), '9,5', 'practice: past 600 XP a day, a quarter');
-      assertEqual(practiceXp(0, 0).xp, 0, 'a round that earned nothing pays nothing');
-      // Practice pays by answer (WM, 11 Dec 2026): great 4, good 2, close 1, miss 0.
-      assertEqual(answersXp([5000, 4000, 3999, 2000, 1999, 500, 499, 0]), 4 + 4 + 2 + 2 + 1 + 1, 'each band, at its edges');
-      assertEqual(answersXp([5000, 5000, 5000, 5000, 5000]), 20, 'five great');
-      assertEqual(answersXp([600, 0, 0, 0, 0]), 1, 'one close and four misses');
-      assertEqual(answersXp([]), 0, 'no answers');
-      assertEqual(chainXp(0) + chainXp(1), 4, 'Size Off: 4 a link');
-      assertEqual(chainXp(10), 40, 'ten in a row');
-      assertEqual(reviewXp(1), reviewXp(50_000), 'Review: flat, whatever the score');
-      assertEqual(reviewXp(1), 18, 'Review: 18');
-      assertEqual(reviewXp(0), 0, 'Review: nothing for no points');
-      assertEqual(levelStep(1), 125, 'first step');
-      assertEqual(levelStep(2), 975, '+850');
-      for (let l = 2; l < 40; l += 1) assertEqual(levelStep(l) - levelStep(l - 1), 850, `linear at ${l}`);
-      assertEqual(xpToReach(20), 147_725, 'level 20');
-      assertEqual(levelFromXp(0).level, 1, 'start');
-      assertEqual(levelFromXp(124).level, 1, 'just below');
-      assertEqual(levelFromXp(125).level, 2, 'level 2');
-      assertEqual(JSON.stringify(levelFromXp(125 + 975)), JSON.stringify({ level: 3, into: 0, needed: levelStep(3), progress: 0 }), 'level 3 exactly');
-      // Level costs before the ×2 cap: stored XP, kept as it is, never buys a lower level than it did.
-      for (let xp = 0; xp <= 3_000_000; xp += 997) {
-        let before = 1;
-        for (let rest = xp; rest >= 380 + 2580 * (before - 1); before += 1) rest -= 380 + 2580 * (before - 1);
-        assert(levelFromXp(xp).level >= before, `no level lost at ${xp} XP`);
-      }
-      // Old XP keeps its level and progress: 200 + 230 + 132 (half of level 3's 264) was level 3, halfway.
-      const converted = levelFromXp(convertOldXp(200 + 230 + 132));
-      assertEqual(converted.level, 3, 'same level');
-      assert(Math.abs(converted.progress - 0.5) < 0.001, 'same progress');
-      assertEqual(convertOldXp(0), 0, 'nothing stays nothing');
-      const store = migrateLegacy(() => null);
-      store.scopes.world.dimensions.location.totalScore = 12_345;
-      store.scopes.china.dimensions.capital.totalScore = 5_000;
-      assertEqual(legacyXp(store.scopes), 123 + 50, 'existing play becomes XP');
-    },
-  },
-  {
-    name: 'Chain records earn 5 × n² XP per new link; an avid player reaches level 50 in about a year (WM, 9 Dec 2026)',
-    run: () => {
-      assertEqual(chainRecordXp(null, 0), 0, 'no chain, no record');
-      assertEqual(chainRecordXp(null, 1), 5, 'first link');
-      assertEqual(chainRecordXp(null, 10), 1925, 'first record of 10');
-      assertEqual(chainRecordXp(10, 10), 0, 'equalling the record earns nothing');
-      assertEqual(chainRecordXp(12, 9), 0, 'below the record earns nothing');
-      assertEqual(chainRecordXp(20, 21), 2205, 'one more link at 21');
-      assertEqual(chainRecordXp(30, 31), 4805, 'one more link at 31');
-      assertEqual(chainRecordXp(10, 12), 5 * (121 + 144), 'two links');
-      // One Daily a day at 70% with an unbroken streak, 30 practice rounds a day, and chain records in
-      // both scopes growing to 30 over the year: level 50 within a few weeks of a year.
-      let xp = 0;
-      let reached = 0;
-      let best = 0;
-      for (let d = 1; d <= 400 && !reached; d += 1) {
-        xp += dailyXp(17_500, d);
-        let earned = 0;
-        for (let r = 0; r < 30; r += 1) {
-          const p = practiceXp(answersXp([4500, 4500, 4500, 3000, 1000]), earned); // a 70% round: 15 XP
-          xp += p.xp;
-          earned = p.earnedToday;
-        }
-        const next = Math.floor(Math.min(30, 8 + 6 * Math.log2(d)));
-        xp += 2 * chainRecordXp(d === 1 ? null : best, next);
-        best = next;
-        if (levelFromXp(xp).level >= 50) reached = d;
-      }
-      assert(reached >= 350 && reached <= 380, `level 50 on day ${reached}`);
-    },
-  },
-  {
-    name: 'The Daily tile countdown: H:MM:SS, rounded down, never negative (WM, 9 Dec 2026)',
-    run: () => {
-      assertEqual(formatCountdown(msUntilNextDaily(new Date('2026-12-04T21:57:30Z'))), '2:02:30', 'evening');
-      assertEqual(formatCountdown(msUntilNextDaily(new Date('2026-12-04T00:00:00Z'))), '24:00:00', 'just after midnight');
-      assertEqual(formatCountdown(59_999), '0:00:59', 'rounded down');
-      assertEqual(formatCountdown(3_600_000 + 5 * 60_000 + 9_000), '1:05:09', 'padded minutes and seconds');
-      assertEqual(formatCountdown(-5), '0:00:00', 'never negative');
-    },
-  },
-  {
-    name: 'Streak freezes: one per 7 days (max 2); a missed day is covered automatically; too many missed days reset',
-    run: () => {
-      const day = (n: number) => new Date(Date.UTC(2026, 11, 1) + n * 86_400_000).toISOString().slice(0, 10);
-      let s: ReturnType<typeof extendStreak> | undefined;
-      for (let i = 0; i < 7; i += 1) s = extendStreak(s, day(i));
-      assertEqual(s!.days, 7, 'a week');
-      assertEqual(s!.freezes, 1, 'earned a freeze');
-      assertEqual(currentDayStreak(s, day(8)), 7, 'still alive after one missed day (freeze in hand)');
-      s = extendStreak(s, day(8)); // missed day(7): the freeze covers it
-      assertEqual(s.days, 8, 'continued');
-      assertEqual(s.freezes, 0, 'freeze used');
-      assertEqual(currentDayStreak(s, day(10)), 0, 'no freeze left: two missed days end it');
-      assertEqual(extendStreak(s, day(10)).days, 1, 'and it restarts');
-      let long: ReturnType<typeof extendStreak> | undefined;
-      for (let i = 0; i < 28; i += 1) long = extendStreak(long, day(i));
-      assertEqual(long!.freezes, 2, 'never more than two');
-      assertEqual(extendStreak(long, day(30)).days, 29, 'two missed days, two freezes');
-      assertEqual(extendStreak(long, day(5)).days, 28, 'an older day never rewrites it');
-      // N12 (round 5): finishing out of order gives the same streak and freezes as in order.
-      const run = { days: 5, lastDay: day(-1), freezes: 0 };
-      assertEqual(JSON.stringify(replayStreak(run, [day(1), day(0)])), JSON.stringify(replayStreak(run, [day(0), day(1)])), 'order-independent');
-      assertEqual(replayStreak(run, [day(1), day(0)]).days, 7, 'a 5-day run is kept (7, not 2)');
-      const frozen = { days: 10, lastDay: day(-1), freezes: 1 };
-      assertEqual(JSON.stringify(replayStreak(frozen, [day(1), day(0)])), JSON.stringify({ days: 12, lastDay: day(1), freezes: 1 }), 'freeze not burned');
-      // N12: yesterday's Daily (started before midnight) finished after today's joins the run.
-      const todayFirst = extendStreak(undefined, day(1));
-      assertEqual(extendStreak(todayFirst, day(0)).days, 2, 'the day before the run joins it');
-      assertEqual(extendStreak(todayFirst, day(0)).lastDay, day(1), 'last day unchanged');
-    },
-  },
-  {
-    name: 'Gate 1 F2: the shared Daily attempt only moves forward (no rewind, first answer stands, a revealed answer stays revealed)',
-    run: () => {
-      const q = [0, 1, 2, 3, 4].map((i) => ({ dimension: 'capital' as const, unitId: `U${i}` }));
-      const res = (score: number) => ({ dimension: 'capital' as const, rawScore: score, finalScore: score, hintUsed: false, isCorrect: score > 0, guessLabel: 'g', answerLabel: 'a', feedback: '' });
-      const a: SavedRound = { scope: 'world', mode: 'daily', day: '2026-12-02', startedDay: '2026-12-02', questions: q, index: 4, results: [res(0), res(0), res(0), res(0)], isRetry: false, submitted: res(0) };
-      const b: SavedRound = { scope: 'world', mode: 'daily', day: '2026-12-02', startedDay: '2026-12-03', questions: q, index: 0, results: [], isRetry: false, submitted: res(5000) };
-      const merged = mergeForward(a, b);
-      assertEqual(merged.index, 4, 'never rewinds');
-      assertEqual(merged.results.length, 4, 'keeps answers');
-      assertEqual(merged.results[0].finalScore, 0, 'first answer stands');
-      assert(merged.submitted !== null && merged.submitted!.finalScore === 0, 'revealed answer stays');
-      assertEqual(merged.startedDay, '2026-12-02', 'start day is the first one written');
-      const same = mergeForward({ ...a, submitted: res(0) }, { ...a, submitted: null });
-      assert(same.submitted !== null, 'a submitted answer is never cleared');
-      // N6: a hint seen in one tab costs even if the other tab scored without it.
-      const hinted = mergeForward({ ...a, index: 0, results: [], submitted: null, hintUsed: true }, { ...a, index: 0, results: [], submitted: res(5000), hintUsed: false });
-      assertEqual(hinted.submitted!.finalScore, 4250, 'shared hint costs 750');
-      assert(hinted.submitted!.hintUsed && hinted.hintUsed, 'hint recorded');
-      // C-13: the answer as posted carries the hint too, so the server scores it the same.
-      const given = { dimension: 'capital' as const, input: { text: 'Paris' }, hintUsed: false, seconds: 4 };
-      const posted = mergeForward({ ...a, index: 0, results: [], submitted: null, hintUsed: true }, { ...a, index: 0, results: [], submitted: res(5000), hintUsed: false, answers: [given] });
-      assertEqual(posted.answers?.[0]?.hintUsed, true, 'posted answer has the hint');
-      memoryStorage();
-      saveDailyProgress('world', '2026-12-02', a);
-      saveDailyProgress('world', '2026-12-02', b); // a lagging tab writes its stale copy
-      assertEqual(loadDailyProgress('world', '2026-12-02')!.index, 4, 'stored attempt not rewound');
-    },
-  },
-  {
-    name: 'Gate 1 N1: a new player\'s first round gives its XP once (not twice)',
-    run: () => {
-      memoryStorage();
-      const progress = applyRoundToProgress(createEmptyProgress(), ['world:FRA'], [{ dimension: 'capital', rawScore: 900, finalScore: 900, hintUsed: false, isCorrect: false, guessLabel: '', answerLabel: '', feedback: '' }]);
-      loadStore(); // first load: migration runs now, before any round is saved
-      saveProgress('world', progress);
-      const { gained, after } = awardPracticeXp(18);
-      assertEqual(gained, 18, 'gained');
-      assertEqual(after.into, 18, 'bar shows 18, not 36');
-      assertEqual(loadStore().xp, 18, 'stored');
-    },
-  },
-  {
-    name: 'Gate 1 N2/N5: a Daily started before 00:00 UTC counts for the streak; past Dailies and first Classic rounds start none',
-    run: () => {
-      const rec = (day: string) => ({ scope: 'world' as const, day, number: 1, dimensions: [], unitIds: [], scores: [5000], max: 5000, completedAt: '' });
-      memoryStorage();
-      assertEqual(recordDaily(rec('2026-12-01'), '2026-12-01').streak, 1, 'day 1');
-      assertEqual(recordDaily(rec('2026-12-02'), '2026-12-03', '2026-12-02').streak, 2, 'started 12-02, finished after midnight');
-      // Store end to end: today's finished first, then yesterday's (started before midnight).
-      memoryStorage();
-      recordDaily(rec('2026-12-01'), '2026-12-01');
-      recordDaily(rec('2026-12-03'), '2026-12-03');
-      assertEqual(recordDaily(rec('2026-12-02'), '2026-12-03', '2026-12-02').streak, 3, 'out of order still 3');
-      memoryStorage();
-      assertEqual(recordDaily(rec('2026-11-29'), '2026-11-30').streak, 0, 'a past Daily played today starts no streak');
-      memoryStorage();
-      assertEqual(recordDaily(rec('2026-12-02'), '2026-12-03', '2026-12-03').streak, 0, 'yesterday\'s Daily started today does not count');
-    },
-  },
-  {
-    name: 'Gate 1 N15/N17: yesterday\'s Daily started before midnight is offered and keeps the streak visible until finished',
-    run: () => {
-      memoryStorage();
-      const rec = (day: string) => ({ scope: 'world' as const, day, number: 1, dimensions: [], unitIds: [], scores: [5000], max: 5000, completedAt: '' });
-      recordDaily(rec('2026-12-01'), '2026-12-01');
-      const q = [0, 1, 2, 3, 4].map((i) => ({ dimension: 'capital' as const, unitId: `U${i}` }));
-      // Started 12-03 before midnight, still unfinished on 12-04; nothing played on 12-02 (no freeze).
-      recordDaily(rec('2026-12-02'), '2026-12-02');
-      saveDailyProgress('world', '2026-12-03', { scope: 'world', mode: 'daily', day: '2026-12-03', startedDay: '2026-12-03', questions: q, index: 1, results: [], isRetry: false });
-      assert(pendingYesterdayDaily('world', '2026-12-04') !== null, 'offered on 12-04');
-      assertEqual(pendingYesterdayDaily('world', '2026-12-05'), null, 'not the day after');
-      assertEqual(loadDayStreak('2026-12-04'), 2, 'streak still shown while it can be saved');
-      saveDailyProgress('world', '2026-12-03', null);
-      assertEqual(loadDayStreak('2026-12-04'), 0, 'with no pending Daily and no freeze, the missed day ends it');
-    },
-  },
-  {
-    name: 'FSRS: a miss comes back sooner than a good answer; day-based (no minute steps); "knew it" caps at Hard',
-    run: () => {
-      const now = new Date('2026-12-01T10:00:00Z');
-      const result = (score: number, isCorrect: boolean) => ({ dimension: 'capital' as const, rawScore: score, finalScore: score, hintUsed: false, isCorrect, guessLabel: '', answerLabel: '', feedback: '' });
-      const again = new Date(reviewCard(undefined, result(0, false), now).due);
-      const good = new Date(reviewCard(undefined, result(4500, true), now).due);
-      const easy = new Date(reviewCard(undefined, result(5000, true), now).due);
-      assert(again < good && good <= easy, `again ${again.toISOString()} < good ${good.toISOString()} <= easy ${easy.toISOString()}`);
-      assert(again.getTime() - now.getTime() >= 12 * 3600_000, 'no minute-level learning steps');
-      const nearMiss = new Date(reviewCard(undefined, result(4500, false), now).due);
-      assert(nearMiss < good, 'a high score that was not "known" comes back sooner');
-    },
-  },
-  {
-    name: 'Review queue: only due items, at most 10, one per place; repetition weight favours due places',
-    run: () => {
-      const now = new Date('2026-12-01T10:00:00Z');
-      const miss = { dimension: 'capital' as const, rawScore: 0, finalScore: 0, hintUsed: false, isCorrect: false, guessLabel: '', answerLabel: '', feedback: '' };
-      const units = realWorld.units.slice(0, 14);
-      let cards = applyRoundToCards({}, 'world', units.map((unit) => ({ dimension: 'capital' as const, unit })), units.map(() => miss), now);
-      cards = applyRoundToCards(cards, 'world', [{ dimension: 'location', unit: units[0] }], [{ ...miss, dimension: 'location' }], now);
-      assertEqual(buildReviewQuestions('world', realWorld.units, cards, now).length, 0, 'nothing due yet');
-      const later = new Date(now.getTime() + 10 * 86_400_000);
-      assertEqual(dueItems(cards, 'world', later).length, 15, 'all due later');
-      const queue = buildReviewQuestions('world', realWorld.units, cards, later);
-      assertEqual(queue.length, 10, 'at most 10');
-      assertEqual(new Set(queue.map((q) => q.unit.id)).size, 10, 'one per place');
-      assertEqual(buildReviewQuestions('china', realChina.units, cards, later).length, 0, 'other scope untouched');
-      assertEqual(unitSrsWeight(cards, 'world', units[0].id, later), 1.8, 'due -> more often');
-      assertEqual(unitSrsWeight(cards, 'world', units[0].id, now), 0.4, 'not due -> rests');
-      assertEqual(unitSrsWeight(cards, 'world', 'NOPE', now), null, 'no cards -> fallback');
-    },
-  },
-  {
-    name: 'Store: rounds reschedule cards; a finished Review session extends the streak like the Daily',
-    run: () => {
-      memoryStorage();
-      const unit = realWorld.units[0];
-      recordCards('world', [{ dimension: 'outline', unit }], [{ dimension: 'outline', rawScore: 0, finalScore: 0, hintUsed: false, isCorrect: false, guessLabel: '', answerLabel: '', feedback: '' }]);
-      assert(Boolean(loadCards()[`world:${unit.id}:outline`]), 'card stored');
-      assertEqual(recordReviewSession('2026-12-05'), 1, 'review counts');
-      assertEqual(recordReviewSession('2026-12-06'), 2, 'next day too');
-      assertEqual(recordReviewSession('2026-12-06'), 2, 'twice the same day changes nothing');
     },
   },
   {
@@ -742,15 +331,6 @@ const inlineTests: TestCase[] = [
     },
   },
   {
-    name: 'Gate 2 R1-5: Review counts places, not cards',
-    run: () => {
-      const past = new Date('2026-01-01T00:00:00Z').toISOString();
-      const card = { due: past, stability: 1, difficulty: 5, elapsed_days: 0, scheduled_days: 0, reps: 1, lapses: 0, state: 2, last_review: past } as never;
-      const cards = { 'world:FRA:capital': card, 'world:FRA:outline': card, 'world:FRA:area': card, 'world:DEU:capital': card };
-      assertEqual(duePlaceCount(cards, 'world', new Date('2026-12-01T00:00:00Z')), 2, 'two places');
-    },
-  },
-  {
     name: 'Gate 2 R2-2: a Sprint region is framed on its core, with part of every place inside',
     run: () => {
       const box = (geoms: Array<{ coordinates: unknown }>) => {
@@ -773,17 +353,6 @@ const inlineTests: TestCase[] = [
       assert(oceaniaPool.length >= 5, 'Oceania still playable');
       const oceania = box(sprintFrame(oceaniaPool));
       assert(oceania.e - oceania.w < 90, `Oceania frame doesn't span the world (${JSON.stringify(oceania)})`);
-    },
-  },
-  {
-    name: 'Gate 2 R2-1: a Review started before UTC midnight counts for its start day',
-    run: () => {
-      memoryStorage();
-      assertEqual(recordReviewSession('2026-12-02'), 1, 'day 1');
-      assertEqual(recordReviewSession('2026-12-03'), 2, 'day 2');
-      assertEqual(recordReviewSession('2026-12-05', '2026-12-04'), 3, 'started 12-04, finished 12-05: counts for 12-04');
-      assert(loadStore().streakDays?.includes('2026-12-04') && !loadStore().streakDays?.includes('2026-12-05'), 'stored as the start day');
-      assertEqual(recordReviewSession('2026-12-09', '2026-12-01'), 1, 'an old start day does not backdate');
     },
   },
   {
@@ -914,40 +483,6 @@ const inlineTests: TestCase[] = [
       assert(phrase(0.64).includes('40% smaller'), phrase(0.64));
       assert(phrase(0.5).includes('half'), phrase(0.5));
       assert(phrase(1.46).includes('50% larger') && phrase(1.5).includes('50% larger'), 'no jump at 1.5');
-    },
-  },
-  {
-    name: 'Gate 2 R9-2: a run shared across tabs: the newest version wins, older copies adopt it',
-    run: () => {
-      memoryStorage();
-      type S = { runId: string; v: number; done: boolean; gone?: boolean };
-      const first: S = { runId: newRunId(), v: 0, done: false };
-      publishRun(first);
-      const tab1 = advanceRun(first, { done: true }); // revealed in tab 1
-      const tab2: S = { ...first }; // the duplicated tab's copy
-      assertEqual(latestRun(tab2).done, true, 'tab 2 adopts the reveal');
-      assertEqual(latestRun(tab1), tab1, 'tab 1 is current');
-      // R10-2: pushed out of storage by other games, the run is over, not replayable from a stale copy.
-      for (let i = 0; i < 40; i += 1) publishRun({ runId: newRunId(), v: 0, done: false });
-      assertEqual(latestRun(tab2).gone, true, 'an evicted run is gone');
-      const until = Date.now() + 3;
-      while (Date.now() < until) {
-        // a run started later than every evicted one
-      }
-      const recent: S = { runId: newRunId(), v: 0, done: false };
-      assertEqual(latestRun(recent), recent, 'a newer, unpublished run is still playable');
-    },
-  },
-  {
-    name: 'Gate 2 R13-1: runs in progress outlive finished ones in shared storage',
-    run: () => {
-      memoryStorage();
-      const open = { runId: newRunId(), v: 0, index: 1 };
-      publishRun(open);
-      for (let i = 0; i < 40; i += 1) publishRun({ runId: newRunId(), v: 0, finished: true });
-      assert(!runGone(open.runId) && readSharedRun(open.runId) !== null, 'a round in progress survives 40 finished games');
-      for (let i = 0; i < 61; i += 1) publishRun({ runId: newRunId(), v: 0 });
-      assert(runGone(open.runId), 'only dropped once 60 other rounds are open');
     },
   },
   {
@@ -1268,30 +803,6 @@ const inlineTests: TestCase[] = [
     },
   },
   {
-    name: 'Map choice: each game keeps its own globe / flat map choice; one game never changes another (WM, 9 Dec 2026)',
-    run: () => {
-      memoryStorage();
-      for (const game of ['classic', 'daily', 'pinpoint', 'review', 'learn'] as const) assertEqual(mapChoice(game), 'auto', `${game}: globe by default`);
-      saveMapChoice('pinpoint', 'flat');
-      assertEqual(mapChoice('pinpoint'), 'flat', 'Pinpoint keeps the flat map');
-      for (const game of ['classic', 'daily', 'review', 'learn'] as const) assertEqual(mapChoice(game), 'auto', `${game} is untouched`);
-      saveMapChoice('learn', 'flat');
-      saveMapChoice('pinpoint', 'auto');
-      assertEqual(mapChoice('pinpoint'), 'auto', 'Pinpoint back to the globe');
-      assertEqual(mapChoice('learn'), 'flat', 'Learn still flat');
-      saveSettings({ sound: 'off' });
-      assertEqual(mapChoice('learn'), 'flat', 'sound leaves map choices alone');
-      // Before 9 Dec 2026 one choice served every game: each game starts from it.
-      memoryStorage();
-      localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, settings: { surface: 'flat' } }));
-      assertEqual(mapChoice('classic'), 'flat', 'old choice carried to Classic');
-      saveMapChoice('pinpoint', 'auto');
-      assertEqual(mapChoice('pinpoint'), 'auto', 'then Pinpoint changes alone');
-      assertEqual(mapChoice('classic'), 'flat', 'Classic keeps it');
-      assertEqual(loadSettings().surface, undefined, 'the old field is gone once saved');
-    },
-  },
-  {
     name: 'Sound: on by default, the switch is kept, and every cue is short and audible',
     run: () => {
       memoryStorage();
@@ -1483,200 +994,6 @@ const inlineTests: TestCase[] = [
       assertEqual(placeToStudy([] as { id: string }[], (i) => i.id, () => 0), undefined, 'empty round');
     },
   },
-  {
-    name: 'D4b: loadStore parses the stored string once, and callers changing their copy never change the cache',
-    run: () => {
-      memoryStorage();
-      awardPracticeXp(18);
-      const before = storeParseCount.value;
-      const a = loadStore();
-      const b = loadStore();
-      loadXp();
-      loadCards();
-      assertEqual(storeParseCount.value - before, 1, 'one parse for four reads of the same string');
-      a.xp = 123456;
-      a.scopes.world = createEmptyProgress();
-      a.scopes.world.roundsPlayed = 99;
-      assertEqual(loadStore().xp, 18, 'cached xp untouched');
-      assertEqual(loadStore().scopes.world.roundsPlayed, 0, 'cached scopes untouched');
-      assert(b !== loadStore(), 'each read gets its own copy');
-      awardPracticeXp(18);
-      assertEqual(loadXp(), 36, 'a save is seen by the next read');
-    },
-  },
-  {
-    name: 'D4b: another tab writing the store (a storage event) is seen by the next read',
-    run: () => {
-      memoryStorage();
-      awardPracticeXp(18);
-      assertEqual(loadXp(), 18, 'this tab');
-      // Another tab saves: the string changes under us (the storage event carries no data we need).
-      const other = JSON.parse(localStorage.getItem(STORE_KEY)!);
-      other.xp = 4321;
-      localStorage.setItem(STORE_KEY, JSON.stringify(other));
-      assertEqual(loadXp(), 4321, 'new string, new data');
-      assertEqual(loadStore().xp, 4321, 'and cached from then on');
-    },
-  },
-  {
-    name: 'B6: a failing save is reported once, and reads still show what is really stored',
-    run: () => {
-      memoryStorage();
-      awardPracticeXp(18);
-      let calls = 0;
-      const stop = onSaveFailure(() => (calls += 1));
-      const storage = localStorage as Storage;
-      const setItem = storage.setItem;
-      storage.setItem = () => {
-        throw new Error('QuotaExceededError');
-      };
-      awardPracticeXp(18);
-      awardPracticeXp(18);
-      saveSettings({ sound: 'off' });
-      storage.setItem = setItem;
-      stop();
-      assertEqual(calls, 1, 'one note for three failed saves');
-      assertEqual(loadXp(), 18, 'unsaved XP is not shown as saved');
-      assertEqual(loadSettings().sound, undefined, 'unsaved setting not cached');
-    },
-  },
-  {
-    name: 'D4c: Dailies older than 60 days drop their per-question details; Results, streak and XP are unchanged',
-    run: () => {
-      const today = '2026-12-08';
-      memoryStorage();
-      awardPracticeXp(18);
-      const raw = JSON.parse(localStorage.getItem(STORE_KEY)!);
-      raw.dailies = heavyDailies(3 * 365, today);
-      raw.streakDays = Object.values(raw.dailies as Record<string, { day: string }>).map((d) => d.day).filter((d, i, all) => all.indexOf(d) === i).sort();
-      const heavy = JSON.stringify(raw);
-      const historyBefore = JSON.stringify(combinedHistory(raw.history ?? [], raw.dailies));
-      // Streak and XP never read the Dailies: the same with no Dailies at all.
-      localStorage.setItem(STORE_KEY, JSON.stringify({ ...raw, dailies: {} }));
-      const streakBefore = loadDayStreak();
-      const xpBefore = loadXp();
-      const store = { ...raw, dailies: structuredClone(raw.dailies) } as ReturnType<typeof loadStore>;
-      assert(pruneDailies(store, today), 'something pruned');
-      assert(!pruneDailies(store, today), 'idempotent');
-      const cutoff = new Date(Date.parse(`${today}T00:00:00Z`) - DAILY_DETAIL_DAYS * 86_400_000).toISOString().slice(0, 10);
-      for (const d of Object.values(store.dailies!)) {
-        assertEqual(Boolean(d.results), d.day >= cutoff, `details kept only for recent days (${d.day})`);
-        assertEqual(d.scores.length, 5, 'scores kept');
-      }
-      assertEqual(JSON.stringify(combinedHistory(store.history ?? [], store.dailies ?? {})), historyBefore, 'Results history identical');
-      // At load (by the real date): pruned and saved once, then left alone.
-      memoryStorage();
-      localStorage.setItem(STORE_KEY, heavy);
-      const loaded = loadResultsData();
-      const after = localStorage.getItem(STORE_KEY)!;
-      assert(after.length < heavy.length / 2, `store shrinks (${heavy.length} -> ${after.length})`);
-      assertEqual(JSON.stringify(combinedHistory(loaded.history, loaded.dailies)), historyBefore, 'Results history identical after load');
-      assertEqual(loadDayStreak(), streakBefore, 'streak identical');
-      assertEqual(loadXp(), xpBefore, 'XP identical');
-      loadStore();
-      assertEqual(localStorage.getItem(STORE_KEY), after, 'no further writes');
-    },
-  },
-  {
-    name: 'COR-1: an unreadable geofusion-v3 record is copied aside before anything replaces it',
-    run: () => {
-      memoryStorage();
-      const broken = '{"version":3,"xp":5000,"scopes":{"world":'; // cut off mid-write
-      localStorage.setItem(STORE_KEY, broken);
-      loadStore();
-      awardPracticeXp(18);
-      assertEqual(localStorage.getItem('geofusion-v3-unreadable'), broken, 'the unreadable text is kept');
-      assertEqual(loadXp(), 18, 'and the app carries on with a fresh store');
-      // A second, different unreadable record never replaces the first copy, and is not written over.
-      const second = '{"version":3,"xp":7000';
-      localStorage.setItem(STORE_KEY, second);
-      loadStore();
-      awardPracticeXp(18);
-      assertEqual(localStorage.getItem('geofusion-v3-unreadable'), broken, 'first copy kept');
-      assertEqual(localStorage.getItem(STORE_KEY), second, 'second record left as it was');
-      assert(savingIsStopped(), 'nothing is saved in this page');
-      resumeSavingForTests();
-    },
-  },
-  {
-    name: 'COR-1: a geofusion-v3 record from a newer version is never written over, and the Reload note is shown',
-    run: () => {
-      memoryStorage();
-      const newer = JSON.stringify({ version: STORE_VERSION + 1, savedAt: '2026-12-14T00:00:00.000Z', xp: 5000, scopes: { world: {}, china: {} }, beta: { key: 'k'.repeat(43) } });
-      localStorage.setItem(STORE_KEY, newer);
-      let notes = 0;
-      const stop = onSaveFailure(() => (notes += 1));
-      loadStore();
-      awardPracticeXp(18);
-      saveSettings({ sound: 'off' });
-      stop();
-      assertEqual(localStorage.getItem(STORE_KEY), newer, 'the newer record is untouched');
-      assert(savingIsStopped(), 'nothing is saved in this page');
-      assert(hasNewerStore(), 'the page knows a newer version saved this record');
-      assertEqual(notes, 1, 'the note is shown once');
-      resumeSavingForTests();
-    },
-  },
-  {
-    name: 'PERF-2: a finished Daily is saved in one write: a tab closed after the first write keeps all of it or none',
-    run: () => {
-      memoryStorage();
-      const day = utcDay();
-      awardPracticeXp(18); // a store exists
-      const storage = localStorage as Storage;
-      const setItem = storage.setItem;
-      let writes = 0;
-      // The tab "closes" after its first write of the store: every later write is lost.
-      storage.setItem = (key: string, value: string) => {
-        if (key === STORE_KEY && ++writes > 1) return;
-        setItem.call(storage, key, value);
-      };
-      const unit = { id: 'FRA', name: 'France' } as unknown as RoundQuestion['unit'];
-      const questions: RoundQuestion[] = [{ dimension: 'capital', unit }];
-      const results = [{ dimension: 'capital' as const, rawScore: 5000, finalScore: 5000, hintUsed: false, isCorrect: true, guessLabel: 'Paris', answerLabel: 'Paris', feedback: '' }];
-      const before = storeParseCount.value;
-      scoreRound({ scope: 'world', mode: 'daily', dailyDay: day, dailyNo: 1, pinTier: 'easy', pinRegion: 'all', bestKey: '' }, questions, results, null, day);
-      storage.setItem = setItem;
-      assertEqual(writes, 1, 'one write of the store');
-      assert(storeParseCount.value - before <= 1, `the store is parsed at most once (${storeParseCount.value - before})`);
-      const stored = JSON.parse(localStorage.getItem(STORE_KEY)!);
-      assertEqual(stored.scopes.world.roundsPlayed, 1, 'stats saved');
-      assert(Boolean(stored.dailies?.[`world:${day}`]), 'and the Daily record with them');
-      assertEqual(stored.xp > 18, true, 'and its XP');
-    },
-  },
-  {
-    name: 'PERF-2: Name It / Silhouette rounds (recordScoredRound) are saved in one write; nothing is written if a step throws',
-    run: () => {
-      memoryStorage();
-      awardPracticeXp(18);
-      const storage = localStorage as Storage;
-      const setItem = storage.setItem;
-      let writes = 0;
-      storage.setItem = (key: string, value: string) => {
-        if (key === STORE_KEY) writes += 1;
-        setItem.call(storage, key, value);
-      };
-      const unit = { id: 'FRA', name: 'France' } as unknown as RoundQuestion['unit'];
-      const result = { dimension: 'capital' as const, rawScore: 5000, finalScore: 5000, hintUsed: false, isCorrect: true, guessLabel: 'Paris', answerLabel: 'Paris', feedback: '' };
-      recordScoredRound('world', [{ dimension: 'capital', unit }], [result], undefined, { scope: 'world', mode: 'silhouette', score: 5000, max: 5000 });
-      assertEqual(writes, 1, 'one write');
-      assertEqual(loadStore().scopes.world.roundsPlayed, 1, 'stats saved');
-      const saved = localStorage.getItem(STORE_KEY);
-      let threw = false;
-      try {
-        inOneWrite(() => {
-          awardPracticeXp(18);
-          throw new Error('a step failed');
-        });
-      } catch {
-        threw = true;
-      }
-      storage.setItem = setItem;
-      assert(threw, 'the error is passed on');
-      assertEqual(localStorage.getItem(STORE_KEY), saved, 'nothing written');
-    },
-  },
 ];
 
 /** Every suite, in the order a full run takes them. */
@@ -1686,6 +1003,11 @@ const suites: Record<string, TestCase[]> = {
   'questions': questionsTests,
   'geo': geoTests,
   'data': dataTests,
+  'daily': dailyTests,
+  'store': storeTests,
+  'levels': levelsTests,
+  'srs': srsTests,
+  'shared-run': sharedRunTests,
   'headers': headersTests,
   'registry-arcs': registryArcsTests,
   'stage': stageTests,
