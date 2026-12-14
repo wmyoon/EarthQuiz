@@ -8,6 +8,7 @@ import { readFile } from 'node:fs/promises';
 import AxeBuilder from '@axe-core/playwright';
 import type { Page, Request, Route } from '@playwright/test';
 import { expect, mutedTest as test } from './fixtures';
+import { shot } from './shot';
 
 const SHOTS = 'docs/screenshots/feature-beta-ui';
 const DIMENSIONS = /^(Outline|Location|Capital|Population|Area|Chinese Name)$/;
@@ -32,7 +33,7 @@ const shoot = async (page: Page, name: string, prepare?: () => Promise<unknown>)
     await page.setViewportSize({ width, height });
     await prepare?.();
     await page.waitForTimeout(300);
-    await page.screenshot({ path: `${SHOTS}/${name}-${width}x${height}.png` });
+    await shot(page, { path: `${SHOTS}/${name}-${width}x${height}.png` });
   }
   if (before) await page.setViewportSize(before);
 };
