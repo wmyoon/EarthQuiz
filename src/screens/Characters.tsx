@@ -23,6 +23,7 @@ import { LevelProgress } from '../ui/LevelProgress';
 import { latestRun, newRunId, publishRun, advanceRun, Versioned } from '../store/sharedRun';
 import { useInRound } from '../ui/AppShell';
 import { LEAVE_NOTE } from '../ui/LeaveRound';
+import { BestLine } from '../ui/BestLine';
 import { RoundBar } from '../ui/RoundBar';
 import { play } from '../ui/sound';
 import { appWidth } from '../ui/column';
@@ -356,11 +357,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
                 {round.items.filter((it) => itemScore(it) > 0).length} of {round.items.length} found
               </span>
             </h2>
-            {best.isNew ? (
-              <p className="badge">New best for this setup!</p>
-            ) : best.best !== null ? (
-              <p className="meta">Your best with this setup: {formatNumber(best.best)}</p>
-            ) : null}
+            <BestLine best={best} setup />
             {xp ? <LevelProgress info={xp.after} gained={xp.gained} levelledUp={xp.after.level > xp.before.level} /> : null}
             <ScoreLegend />
             <ol className="characters-summary result-list" aria-label="Your answers: swipe for more" tabIndex={0}>
