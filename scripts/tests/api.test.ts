@@ -877,7 +877,13 @@ export const apiTests = [
       equal((await h.call('GET', 'nope')).status, 404, 'unknown route');
       equal((await h.call('GET', 'league/%E0%A4%A')).status, 404, 'broken URL encoding');
       equal((await h.call('PUT', 'player', { key: h.newKey() })).status, 405, 'wrong method');
-      equal((await h.call('GET', 'health')).body, { ok: true, dailyKeys: { from: '2026-12-01', to: '2026-12-31' } }, 'health');
+      equal((await h.call('GET', 'health')).body, { ok: true, db: 'ok', dailyKeys: { from: '2026-12-01', to: '2026-12-31' } }, 'health');
+      // TST-1: health reads one row, so a database whose migrations didn't run answers 503, not ok.
+      const reads = h.db.log.length;
+      await h.call('GET', 'health');
+      equal(h.db.log.length - reads, 1, 'one query');
+      const bare = await handleApi(new Request('https://geofusion.pages.dev/api/health'), { DB: new NodeD1() }, { keys: keys() });
+      equal(bare.status, 503, 'no tables: 503');
       equal((await h.call('GET', 'beta/me', { headers: { Authorization: 'Bearer x' } })).body.error, 'unauthorised', 'other schemes');
       const routes = JSON.parse(fs.readFileSync(new URL('../../public/_routes.json', import.meta.url), 'utf8'));
       equal(routes, { version: 1, include: ['/api/*'], exclude: [] }, 'Functions run for /api/* only');

@@ -79,3 +79,22 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx wrangler pages deploy dist --project-name geofusion --branch master
+
+      # The deployed API answers and its database is reachable (TST-1, 14 Dec 2026): /api/health reads one
+      # row, and its answer keys must be the ones this run built. The new deploy can take a moment to
+      # serve, so this waits up to about 3 minutes.
+      - name: Check the live API
+        if: steps.wrangler.outputs.configured == 'true'
+        run: |
+          set -euo pipefail
+          built=$(node -e "import('./server/generated/answer-keys.js').then((m) => console.log(m.default.to))")
+          for attempt in $(seq 1 36); do
+            body=$(curl -fsS "https://earthquiz.org/api/health?deploy=$attempt" || true)
+            if [ "$(echo "$body" | jq -r '.ok and .db == "ok"' 2>/dev/null)" = "true" ] && [ "$(echo "$body" | jq -r '.dailyKeys.to')" = "$built" ]; then
+              echo "Live API healthy: $body"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::https://earthquiz.org/api/health didn't answer ok with this deploy's answer keys (to $built). Last answer: ${body:-none}"
+          exit 1
