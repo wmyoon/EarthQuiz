@@ -36,6 +36,7 @@ import { Route, routeHash } from './app/router';
 import { PickerOption } from './ui/NamePicker';
 import { play, playScore } from './ui/sound';
 import { initialRoundState, roundReducer } from './app/roundReducer';
+import { initialSavedRound, planDailyStart, savedRoundHere } from './app/roundSync';
 import { howClassic, howPinpoint, howReview } from './app/howToPlay';
 import { dailyInScope, markDailyPlaying } from './app/dailyLink';
 import { PinpointSetup } from './app/PinpointIntro';
@@ -119,19 +120,14 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const [confirmReset, setConfirmReset] = useState(false);
   const [savedRound, setSavedRound] = useState<SavedRound | null>(() =>
     // A started Daily lives in localStorage (all tabs); other rounds in this tab's sessionStorage.
-    isDaily ? (loadDaily(scope, dailyDay) ? null : loadDailyProgress(scope, dailyDay)) : resumable(readSavedRound()),
+    isDaily
+      ? initialSavedRound(true, { dailyFinished: Boolean(loadDaily(scope, dailyDay)), dailyProgress: loadDailyProgress(scope, dailyDay), tabRound: null })
+      : initialSavedRound(false, { dailyFinished: false, dailyProgress: null, tabRound: resumable(readSavedRound()) }),
   );
   /** Why the round on screen was ended by another tab (or by storage), shown on the intro (Gate 2, R13-1/4). */
   const [tabNotice, setTabNotice] = useState('');
   /** The saved round belongs to this screen: same scope, same mode, and for a Daily the same day. */
-  const savedHere =
-    savedRound &&
-    savedRound.scope === scope &&
-    (savedRound.mode ?? 'classic') === mode &&
-    (!isDaily || savedRound.day === dailyDay) &&
-    (!isPinpoint || savedRound.setup === setupKey)
-      ? savedRound
-      : null;
+  const savedHere = savedRoundHere(savedRound, { scope, mode, dailyDay, setupKey });
 
   const [seed] = useState<number>(() => Date.now() % 2_147_483_647);
   const [roundCount, setRoundCount] = useState(0);
@@ -247,20 +243,19 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     }
 
     if (isDaily) {
-      // One attempt: a finished Daily only ever shows its result, and a started one only resumes.
-      if (dailyRecord || loadDaily(selectedScope, dailyDay)) return;
-      const started = loadDailyProgress(selectedScope, dailyDay);
-      if (started) {
-        resumeSavedRound(started);
-        return;
-      }
-      // Opened as today's Daily but the UTC day has moved on: go to the new one rather than start a
-      // puzzle that no longer counts (Gate 1, N14).
-      if (dailyDay === mountedDay && utcDay() !== dailyDay) {
-        onNavigate({ name: 'daily', scope: selectedScope, day: utcDay(), start: 'new' });
-        return;
-      }
-      beginRound(buildDailyQuestions(selectedScope, activeRegistry.units, dailyDay));
+      // One attempt: a finished Daily only ever shows its result, and a started one only resumes. Opened as
+      // today's Daily after the UTC day moved on: the new one, not a puzzle that no longer counts (Gate 1, N14).
+      const finished = Boolean(dailyRecord || loadDaily(selectedScope, dailyDay));
+      const plan = planDailyStart({
+        finished,
+        started: finished ? null : loadDailyProgress(selectedScope, dailyDay),
+        day: dailyDay,
+        mountedDay,
+        today: utcDay(),
+      });
+      if (plan.kind === 'resume') resumeSavedRound(plan.round);
+      else if (plan.kind === 'rollover') onNavigate({ name: 'daily', scope: selectedScope, day: plan.day, start: 'new' });
+      else if (plan.kind === 'new') beginRound(buildDailyQuestions(selectedScope, activeRegistry.units, dailyDay));
       return;
     }
 
