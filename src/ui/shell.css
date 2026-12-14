@@ -773,13 +773,13 @@ main:not(.in-round) > .quiz-card > p {
 /* Overview: the outline on a tinted square at the left, the three facts stacked on the right. */
 .learn-card:first-child {
   display: grid;
-  grid-template-columns: 96px minmax(0, 1fr);
+  grid-template-columns: 124px minmax(0, 1fr);
   gap: var(--space-4);
   align-items: stretch;
 }
 .learn-card .outline-preview,
 .learn-card .outline-preview.compact {
-  width: 96px;
+  width: 124px;
   max-width: none;
   margin: 0;
   padding: var(--space-2);
