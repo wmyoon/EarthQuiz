@@ -23,7 +23,6 @@ import {
   loadDaily,
   loadDailyProgress,
   saveDailyProgress,
-  STORE_KEY,
   loadDayStreak,
   saveSettings,
   type StartGame,
@@ -62,6 +61,7 @@ import { LoadingScreen } from './app/LoadingScreen';
 import { scoreRound } from './app/scoreRound';
 import { useRegistries } from './app/useRegistries';
 import { useDailyClock } from './app/useDaily';
+import { useOnSharedChange } from './app/useSharedRoundSync';
 import type { SurfaceProps } from './surfaces/types';
 import { isPublicDay } from './api/contract';
 import { rawAnswer, startDaily } from './beta/daily';
@@ -459,22 +459,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     }
     return adopted(plan);
   };
-  const adoptRef = useRef(adoptSharedDaily);
-  adoptRef.current = adoptSharedDaily;
-  useEffect(() => {
-    const onStorage = (event: StorageEvent): void => {
-      if (event.key === STORE_KEY || event.key?.startsWith('geofusion-run:')) adoptRef.current();
-    };
-    const onVisible = (): void => {
-      if (document.visibilityState === 'visible') adoptRef.current();
-    };
-    window.addEventListener('storage', onStorage);
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      window.removeEventListener('storage', onStorage);
-      document.removeEventListener('visibilitychange', onVisible);
-    };
-  }, []);
+  useOnSharedChange(() => void adoptSharedDaily());
 
   const submitAnswer = (event?: FormEvent): void => {
     event?.preventDefault();
