@@ -524,6 +524,10 @@ const saveFailureListeners = new Set<() => void>();
 /** True once a save has failed in this page's lifetime (private browsing, storage full). */
 export const hasSaveFailed = (): boolean => saveFailed;
 
+let newerStore = false;
+/** True once this page has found a record saved by a newer version of EarthQuiz (COR-1): reload to carry on. */
+export const hasNewerStore = (): boolean => newerStore;
+
 /** Called once, the first time a save fails; returns an unsubscribe. */
 export const onSaveFailure = (listener: () => void): (() => void) => {
   saveFailureListeners.add(listener);
@@ -559,6 +563,10 @@ export const stopSaving = (): void => {
   savingStopped = true;
 };
 export const savingIsStopped = (): boolean => savingStopped;
+/** For tests only: the unit tests share one page. */
+export const resumeSavingForTests = (): void => {
+  savingStopped = false;
+};
 
 const writeStore = (store: ProgressStore): void => {
   if (savingStopped) return;
@@ -619,10 +627,44 @@ const parseRaw = (raw: string | null): ProgressStore | null => {
   }
 };
 
+/** Where an unreadable `geofusion-v3` record is copied before anything replaces it (COR-1). */
+export const UNREADABLE_KEY = 'geofusion-v3-unreadable';
+
+/**
+ * The record is there but can't be used (COR-1, 14 Dec 2026). One saved by a newer version is never
+ * written over: this page saves nothing and asks for a reload. Anything else unreadable (cut-off JSON,
+ * a damaged record) is copied aside once, and only then may a fresh store replace it; if it can't be
+ * copied (storage full, or an earlier copy is already there) this page saves nothing.
+ */
+const keepUnreadable = (raw: string): void => {
+  let version: unknown;
+  try {
+    version = (JSON.parse(raw) as { version?: unknown } | null)?.version;
+  } catch {
+    version = undefined;
+  }
+  if (typeof version === 'number' && version > STORE_VERSION) {
+    stopSaving();
+    if (!newerStore) {
+      newerStore = true;
+      saveFailureListeners.forEach((listener) => listener());
+    }
+    return;
+  }
+  try {
+    const kept = localStorage.getItem(UNREADABLE_KEY);
+    if (kept === null) localStorage.setItem(UNREADABLE_KEY, raw);
+    else if (kept !== raw) stopSaving();
+  } catch {
+    stopSaving();
+  }
+};
+
 export const loadStore = (): ProgressStore => {
   const raw = readRaw();
   if (raw !== null && cache && cache.raw === raw) return copyStore(cache.store);
   const existing = parseRaw(raw);
+  if (raw !== null && !existing) keepUnreadable(raw);
   const store = existing ?? migrateLegacy(readJson);
   // One-time conversions, done at load so they can never include a round saved later (Gate 1, N1/N5):
   // XP from past play, and an unbroken old-style streak.

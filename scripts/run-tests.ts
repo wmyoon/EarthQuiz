@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import { evaluateLocationQuestion, evaluateOutlineTextQuestion, evaluateTextQuestion, clickedPlace, resolveClick, unitAtPoint, unitNearPoint } from '../src/engine/questions.ts';
 import { knewItLocation, ratioError, scopeDiagonalKm, scoreBand, scoreByGuesses, scoreDistance, scoreEstimate, scoreName, speedBonus, srsRating } from '../src/engine/scoring.ts';
 import { buildDailyQuestions, dailyNumber, formatCountdown, msUntilNextDaily, utcDay } from '../src/engine/daily.ts';
-import { currentDayStreak, exportProgress, extendStreak, legacyStreak, migrateLegacy, parseProgressFile, STORE_VERSION, awardDailyXp, awardPracticeXp, legacyXp, loadDailyProgress, loadDayStreak, loadStore, pendingYesterdayDaily, recordDaily, saveDailyProgress, saveProgress, applyRoundToProgress, createEmptyProgress, loadCards, recordCards, recordReviewSession, HISTORY_LIMIT, loadHistory, recordScoredRound, sanitizeHistory, loadSettings, mapChoice, saveMapChoice, saveSettings, DAILY_DETAIL_DAYS, loadResultsData, loadXp, onSaveFailure, pruneDailies, STORE_KEY, storeParseCount, sanitizeCard, sanitizeSavedDaily } from '../src/store/progress.ts';
+import { currentDayStreak, exportProgress, extendStreak, legacyStreak, migrateLegacy, parseProgressFile, STORE_VERSION, awardDailyXp, awardPracticeXp, legacyXp, loadDailyProgress, loadDayStreak, loadStore, pendingYesterdayDaily, recordDaily, saveDailyProgress, saveProgress, applyRoundToProgress, createEmptyProgress, loadCards, recordCards, recordReviewSession, HISTORY_LIMIT, loadHistory, recordScoredRound, sanitizeHistory, loadSettings, mapChoice, saveMapChoice, saveSettings, DAILY_DETAIL_DAYS, loadResultsData, loadXp, onSaveFailure, pruneDailies, STORE_KEY, storeParseCount, sanitizeCard, sanitizeSavedDaily, savingIsStopped, resumeSavingForTests, hasNewerStore } from '../src/store/progress.ts';
 import { dailyLabel, shareText } from '../src/engine/share.ts';
 import { answersXp, chainRecordXp, chainXp, convertOldXp, dailyXp, levelFromXp, levelStep, practiceXp, replayStreak, reviewXp, streakMultiplier, xpForScore, xpToReach } from '../src/engine/levels.ts';
 import { mergeForward, SavedRound } from '../src/store/round.ts';
@@ -2307,6 +2307,49 @@ tests.push(
       assertEqual(loadXp(), xpBefore, 'XP identical');
       loadStore();
       assertEqual(localStorage.getItem(STORE_KEY), after, 'no further writes');
+    },
+  },
+);
+
+tests.push(
+  {
+    name: 'COR-1: an unreadable geofusion-v3 record is copied aside before anything replaces it',
+    run: () => {
+      memoryStorage();
+      const broken = '{"version":3,"xp":5000,"scopes":{"world":'; // cut off mid-write
+      localStorage.setItem(STORE_KEY, broken);
+      loadStore();
+      awardPracticeXp(18);
+      assertEqual(localStorage.getItem('geofusion-v3-unreadable'), broken, 'the unreadable text is kept');
+      assertEqual(loadXp(), 18, 'and the app carries on with a fresh store');
+      // A second, different unreadable record never replaces the first copy, and is not written over.
+      const second = '{"version":3,"xp":7000';
+      localStorage.setItem(STORE_KEY, second);
+      loadStore();
+      awardPracticeXp(18);
+      assertEqual(localStorage.getItem('geofusion-v3-unreadable'), broken, 'first copy kept');
+      assertEqual(localStorage.getItem(STORE_KEY), second, 'second record left as it was');
+      assert(savingIsStopped(), 'nothing is saved in this page');
+      resumeSavingForTests();
+    },
+  },
+  {
+    name: 'COR-1: a geofusion-v3 record from a newer version is never written over, and the Reload note is shown',
+    run: () => {
+      memoryStorage();
+      const newer = JSON.stringify({ version: STORE_VERSION + 1, savedAt: '2026-12-14T00:00:00.000Z', xp: 5000, scopes: { world: {}, china: {} }, beta: { key: 'k'.repeat(43) } });
+      localStorage.setItem(STORE_KEY, newer);
+      let notes = 0;
+      const stop = onSaveFailure(() => (notes += 1));
+      loadStore();
+      awardPracticeXp(18);
+      saveSettings({ sound: 'off' });
+      stop();
+      assertEqual(localStorage.getItem(STORE_KEY), newer, 'the newer record is untouched');
+      assert(savingIsStopped(), 'nothing is saved in this page');
+      assert(hasNewerStore(), 'the page knows a newer version saved this record');
+      assertEqual(notes, 1, 'the note is shown once');
+      resumeSavingForTests();
     },
   },
 );
