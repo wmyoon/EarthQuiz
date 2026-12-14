@@ -109,6 +109,8 @@ export type DailyRecord = {
   startId?: string;
   /** Beta: what the server answered to Post my score. */
   post?: DailyPostResponse;
+  /** Beta: the registry's data version this Daily was played with, sent with Post my score (COR-5). */
+  dataVersion?: string;
 };
 
 /**
@@ -281,8 +283,9 @@ const sanitizePost = (input: unknown): DailyPostResponse | undefined => {
 };
 
 /** The beta's fields of a Daily record (answers as given, start id, the server's answer to a post). */
-const dailyExtras = (value: Partial<DailyRecord>): Pick<DailyRecord, 'answers' | 'startId' | 'post'> => {
-  const out: Pick<DailyRecord, 'answers' | 'startId' | 'post'> = {};
+const dailyExtras = (value: Partial<DailyRecord>): Pick<DailyRecord, 'answers' | 'startId' | 'post' | 'dataVersion'> => {
+  const out: Pick<DailyRecord, 'answers' | 'startId' | 'post' | 'dataVersion'> = {};
+  if (typeof value.dataVersion === 'string' && /^[0-9a-f]{1,64}$/.test(value.dataVersion)) out.dataVersion = value.dataVersion;
   if (Array.isArray(value.answers)) out.answers = value.answers.map(sanitizeDailyAnswer).filter((a): a is DailyAnswer => a !== null);
   if (typeof value.startId === 'string' && value.startId) out.startId = value.startId.slice(0, 100);
   const post = sanitizePost(value.post);

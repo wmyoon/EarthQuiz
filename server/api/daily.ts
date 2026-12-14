@@ -92,14 +92,21 @@ export const post = async (ctx: Ctx, scope: Scope, day: string): Promise<Respons
   await limit(ctx, 'post', player.keyHash);
   openDay(ctx, day);
   const body = await readJson(ctx.request);
-  onlyKeys(body, ['startId', 'dataVersion', 'answers'], 'the request');
+  onlyKeys(body, ['startId', 'dataVersion', 'unitIds', 'answers'], 'the request');
   const startId = body.startId === null ? null : string(body.startId, 'startId', 64, 1);
   const dataVersion = string(body.dataVersion, 'dataVersion', 64);
   if (!Array.isArray(body.answers) || body.answers.length > 10) fail('bad_request', 'answers must be a list.');
   const answers = (body.answers as unknown[]).map(parseAnswer);
+  // The places the Daily was played with (COR-5, 14 Dec 2026); apps loaded before then don't send them.
+  if (body.unitIds !== undefined && (!Array.isArray(body.unitIds) || body.unitIds.length > 10)) fail('bad_request', 'unitIds must be a list.');
+  const unitIds = body.unitIds === undefined ? null : (body.unitIds as unknown[]).map((id) => string(id, 'unitIds', 64, 1));
 
   const keys = ctx.deps.keys.scopes[scope];
-  if (dataVersion !== keys.dataVersion) fail('stale_data', 'EarthQuiz has new data. Please reload the page and try again.');
+  // With its unit ids, the version is the one the Daily was played with, which a reload can't change.
+  const playedWithOlder = 'This Daily was played with older data, so it can’t be posted.';
+  if (dataVersion !== keys.dataVersion) fail('stale_data', unitIds ? playedWithOlder : 'EarthQuiz has new data. Please reload the page and try again.');
+  const asked = keys.days[day]?.map(([, id]) => id);
+  if (unitIds && asked && JSON.stringify(unitIds) !== JSON.stringify(asked)) fail('stale_data', playedWithOlder);
   const posted = await ctx.db.prepare('SELECT 1 AS posted FROM daily_scores WHERE player_id = ? AND scope = ? AND day = ?').bind(player.id, scope, day).first();
   if (posted) fail('already_posted', "You've already posted this Daily.", { result: await resultOf(ctx, player.id, scope, day) });
 

@@ -477,6 +477,23 @@ export const apiTests = [
     },
   },
   {
+    name: 'COR-5: a Daily post with the unit ids it was played with: different ones are refused, not re-scored',
+    run: async () => {
+      const h = harness();
+      const p = await h.join();
+      const post = (body: Record<string, unknown>) => h.call('POST', `daily/world/${DAY}`, { key: p.key, body: { startId: null, dataVersion: dataVersion('world'), answers: rightAnswers('world'), ...body } });
+      const ids = keys().scopes.world.days[DAY].map(([, id]) => id);
+      const older = 'This Daily was played with older data, so it can’t be posted.';
+      const moved = await post({ unitIds: [...ids.slice(1), ids[0]] });
+      equal([moved.body.error, moved.body.message], ['stale_data', older], 'unit ids differ: refused, and reloading won’t help');
+      equal((await post({ dataVersion: '0000000000000000', unitIds: ids })).body.message, older, 'a stored older version');
+      equal((await post({ unitIds: ids.slice(0, 4) })).body.error, 'stale_data', 'four unit ids');
+      equal((await post({ unitIds: 'FRA' })).body.error, 'bad_request', 'unit ids must be a list');
+      equal(h.count('SELECT COUNT(*) AS n FROM daily_scores'), 0, 'nothing stored');
+      equal((await post({ unitIds: ids })).status, 200, 'the right unit ids: posted');
+    },
+  },
+  {
     name: 'Beta API: daily boards: top rows, ties, count, "you beat N%", own row, 30 s cache only without a key',
     run: async () => {
       const h = harness();

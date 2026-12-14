@@ -6,7 +6,7 @@ import {
   BATCH_BYTES, dailyRoundId, deviceClass, enqueue, errorText, nextBatch, QUEUE_CAP, readQueue, recordInRound, recordOpen, recordRound, screenOf, withoutSent,
 } from '../../src/beta/records.ts';
 import { betaStatus, changesSince, wipeAppStorage } from '../../src/beta/state.ts';
-import { alreadyPosted, postableDay, rawAnswer } from '../../src/beta/daily.ts';
+import { alreadyPosted, dailyPostBody, postableDay, rawAnswer } from '../../src/beta/daily.ts';
 import { leagueTable, ordinal, placeOf, placeText, rowsAround } from '../../src/beta/league.ts';
 import { normaliseCode, OFFLINE_START_NOTE, boardWords, LEAGUE_HELP, leagueInvite, leaguePostSummary, postSummary, UNTIMED_NOTE, weekLeft, weekStart } from '../../src/beta/text.ts';
 import { exportProgress, importProgress, loadBeta, loadStore, parseProgressFile, saveBeta, sanitizeBeta, STORE_KEY } from '../../src/store/progress.ts';
@@ -233,6 +233,23 @@ export const betaTests = [
       freshStorage();
       check(importProgress(fileWith(joined(OTHER, 'File'))).ok, 'no key on the device');
       same(loadBeta()?.key, OTHER, 'the file moves the account to this device');
+    },
+  },
+  {
+    name: 'COR-5: a Daily keeps the data version it was played with, and its post sends that and the unit ids',
+    run: () => {
+      freshStorage();
+      const record = {
+        scope: 'world' as const, day: '2026-12-14', number: 1, dimensions: ['capital' as const], unitIds: ['FRA'], scores: [5000], max: 5000,
+        completedAt: '2026-12-14T08:00:00.000Z', answers: [{ dimension: 'capital' as const, input: { text: 'Paris' }, hintUsed: false, seconds: 12 }],
+        dataVersion: '0123456789abcdef',
+      };
+      localStorage.setItem(STORE_KEY, JSON.stringify({ version: 3, savedAt: '2026-12-14T00:00:00Z', scopes: { world: {}, china: {} }, dailies: { 'world:2026-12-14': record } }));
+      const kept = loadStore().dailies?.['world:2026-12-14'];
+      same(kept?.dataVersion, '0123456789abcdef', 'kept through a reload');
+      same(dailyPostBody(kept!, 'fedcba9876543210', 's1'), { startId: 's1', dataVersion: '0123456789abcdef', unitIds: ['FRA'], answers: record.answers }, 'the version played with, not the one loaded now');
+      const { dataVersion: _old, ...before } = record;
+      same(dailyPostBody(before, 'fedcba9876543210', null).dataVersion, 'fedcba9876543210', 'a Daily played before this was kept: the version loaded now');
     },
   },
   {

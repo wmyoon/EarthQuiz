@@ -22,6 +22,7 @@ import {
 import type { SavedRound } from '../store/round';
 import { publishRun, readSharedRun } from '../store/sharedRun';
 import { dailyRoundId, recordRound } from '../beta/records';
+import { loadedDataVersion } from '../lib/registry';
 import type { GeoScope, ProgressState, QuestionResult } from '../types';
 import { AppMode, unitProgressKey } from './roundHelpers';
 import type { XpResult } from './RoundSummaryView';
@@ -114,6 +115,8 @@ export const scoreRound = (
       results,
       ...(answers.length === questions.length ? { answers } : {}),
       ...(attempt?.startId ? { startId: attempt.startId } : {}),
+      // Beta: the data this Daily was played with (COR-5); a resume after a data deploy is caught by its unit ids.
+      ...(loadedDataVersion(scope) ? { dataVersion: loadedDataVersion(scope)! } : {}),
     }, undefined, attempt?.startedDay);
     dailyRecord = saved.record;
     streak = saved.streak;

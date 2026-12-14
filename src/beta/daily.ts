@@ -1,6 +1,6 @@
 // The Daily for beta testers: the start token when question 1 appears, each answer as given (so the
 // server can re-score it), and Post my score. Players who haven't joined send nothing (see activeBeta).
-import { ANSWER_TEXT_MAX, type DailyAnswer, type DailyPostResponse, type Scope } from '../api/contract';
+import { ANSWER_TEXT_MAX, type DailyAnswer, type DailyPostRequest, type DailyPostResponse, type Scope } from '../api/contract';
 import { api, isApiError } from '../api/client';
 import { registryDataVersion } from '../lib/registry';
 import { DailyRecord, loadDaily, loadDailyProgress, rememberDailyStart, saveDailyPost } from '../store/progress';
@@ -72,18 +72,31 @@ export const alreadyPosted = (error: unknown): DailyPostResponse | null => {
   return result && typeof result.score === 'number' && typeof result.max === 'number' ? (result as DailyPostResponse) : null;
 };
 
+/**
+ * What Post my score sends (COR-5, 14 Dec 2026): the data version the Daily was played with (or, for one
+ * recorded before that was kept, the one loaded now) and its places, so the server never scores the answers
+ * against different ones. Pure.
+ */
+export const dailyPostBody = (record: DailyRecord, loadedVersion: string | null, startId: string | null): DailyPostRequest => ({
+  startId,
+  dataVersion: record.dataVersion ?? loadedVersion ?? '',
+  unitIds: record.unitIds,
+  answers: record.answers ?? [],
+});
+
 /** Posts the Daily's answers; the server's answer is kept with the Daily. Throws an ApiError on failure. */
 export const postDaily = async (record: DailyRecord): Promise<DailyPostResponse> => {
   const beta = activeBeta();
   if (!beta || !record.answers) throw new Error('Not in the beta');
-  const dataVersion = (await registryDataVersion(record.scope)) ?? '';
+  const loadedVersion = record.dataVersion ? null : await registryDataVersion(record.scope);
   let result: DailyPostResponse;
   try {
-    result = await api.dailyPost(beta.key, record.scope, record.day, {
-      startId: loadDaily(record.scope, record.day)?.startId ?? record.startId ?? null,
-      dataVersion,
-      answers: record.answers,
-    });
+    result = await api.dailyPost(
+      beta.key,
+      record.scope,
+      record.day,
+      dailyPostBody(record, loadedVersion, loadDaily(record.scope, record.day)?.startId ?? record.startId ?? null),
+    );
   } catch (error) {
     // Posted before (e.g. from another device): the server answers 409 with the first result.
     const first = alreadyPosted(error);

@@ -194,6 +194,9 @@ export const normalizeChina = (bundle: ChinaBundleRaw): GeoRegistryBundle => {
  */
 const dataVersions = new Map<GeoScope, Promise<string | null>>();
 export const registryDataVersion = (scope: GeoScope): Promise<string | null> => dataVersions.get(scope) ?? Promise.resolve(null);
+/** The same, once worked out (null before): kept with a finished Daily, which is recorded synchronously (COR-5). */
+const loadedVersions = new Map<GeoScope, string>();
+export const loadedDataVersion = (scope: GeoScope): string | null => loadedVersions.get(scope) ?? null;
 const hashBytes = async (bytes: ArrayBuffer): Promise<string | null> => {
   try {
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
@@ -210,7 +213,11 @@ const fetchJson = async <T,>(paths: string[], scope?: GeoScope): Promise<T | nul
       const response = await fetch(path);
       if (response.ok) {
         const bytes = await response.arrayBuffer();
-        if (scope) dataVersions.set(scope, hashBytes(bytes));
+        if (scope) {
+          const version = hashBytes(bytes);
+          dataVersions.set(scope, version);
+          void version.then((v) => (v ? loadedVersions.set(scope, v) : loadedVersions.delete(scope)));
+        }
         return JSON.parse(new TextDecoder().decode(bytes)) as T;
       }
     } catch {

@@ -183,6 +183,8 @@ export type DailyPostRequest = {
    * /data/country-registry.min.json (world) or /data/prc-province-registry.min.json (china), as served.
    */
   dataVersion: string;
+  /** The places the Daily was played with, in order (COR-5); absent from apps loaded before 14 Dec 2026. */
+  unitIds?: string[];
   answers: DailyAnswer[]; // exactly the Daily's 5, in order
 };
 
