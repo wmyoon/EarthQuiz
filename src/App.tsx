@@ -36,7 +36,17 @@ import { Route, routeHash } from './app/router';
 import { PickerOption } from './ui/NamePicker';
 import { play, playScore } from './ui/sound';
 import { initialRoundState, roundReducer } from './app/roundReducer';
-import { emptyMeta, initialSavedRound, metaForBegin, planDailyStart, RoundMeta, savedRoundHere, withDailyAnswer } from './app/roundSync';
+import {
+  emptyMeta,
+  initialSavedRound,
+  metaForBegin,
+  planDailyStart,
+  planResume,
+  RoundMeta,
+  savedRoundHere,
+  sharedRunIdOf,
+  withDailyAnswer,
+} from './app/roundSync';
 import { howClassic, howPinpoint, howReview } from './app/howToPlay';
 import { dailyInScope, markDailyPlaying } from './app/dailyLink';
 import { PinpointSetup } from './app/PinpointIntro';
@@ -666,53 +676,34 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
 
   /** Resumes this screen's saved round, or `override` (a Daily another tab started since this loaded). */
   const resumeSavedRound = (override?: SavedRound | null): void => {
-    let round = override ?? savedHere;
+    const round = override ?? savedHere;
     if (!round || !activeRegistry) {
       return;
     }
-    // Classic, Pinpoint, Review: resume from the run's newest shared state; a run scored in another tab
-    // (or pushed out of storage) can't be resumed here (Gate 2, R12-3).
-    if (round.runId && round.mode !== 'daily' && !round.isRetry) {
-      const shared = readSharedRun<SavedRound>(round.runId);
-      if (runGone(round.runId) || shared?.finished) {
-        setTabNotice(runEndedMessage(round.runId));
-        setSavedRound(null);
-        writeSavedRound(null);
-        return;
-      }
-      if (shared) round = { ...mergeForward(shared, round), runId: round.runId };
-    }
-    meta.current = {
-      ...meta.current,
-      startDay: round.startedDay ?? null,
-      dailyAnswers: [...(round.answers ?? [])],
-      shownAt: round.shownAt ? { index: round.index, at: round.shownAt } : null,
-    };
-    const runId = round.runId ?? (round.mode === 'daily' || round.isRetry ? null : newRunId());
-    const byId = new Map(activeRegistry.units.map((unit) => [unit.id, unit]));
-    const questions = round.questions
-      .map((q): RoundQuestion | null => {
-        const unit = byId.get(q.unitId);
-        return unit ? { dimension: q.dimension, unit, choiceOptionIds: q.choiceOptionIds, askedAs: q.askedAs } : null;
-      })
-      .filter((q): q is RoundQuestion => q !== null);
-    setSavedRound(null);
-    if (questions.length !== round.questions.length) {
+    // Classic, Pinpoint, Review resume from the run's newest shared state; a run scored in another tab (or
+    // pushed out of storage) can't be resumed here (Gate 2, R12-3).
+    const sharedId = sharedRunIdOf(round);
+    const plan = planResume({
+      round,
+      sharedRun: sharedId ? readSharedRun<SavedRound>(sharedId) : null,
+      runGone: sharedId ? runGone(sharedId) : false,
+      units: activeRegistry.units,
+      meta: meta.current,
+      newId: newRunId,
+    });
+    if (plan.kind === 'runEnded') {
+      setTabNotice(runEndedMessage(plan.runId));
+      setSavedRound(null);
+      writeSavedRound(null);
       return;
     }
-    meta.current = { ...meta.current, runId };
+    meta.current = plan.meta;
+    setSavedRound(null);
+    if (plan.kind === 'unplayable') return;
     setTabNotice('');
     // Come back exactly as it was: an answered question stays answered, a used hint stays used.
-    dispatch({
-      type: 'resume',
-      questions,
-      retry: round.isRetry,
-      index: round.index,
-      results: round.results,
-      hintUsed: Boolean(round.hintUsed || round.submitted?.hintUsed),
-      submitted: round.submitted ?? null,
-    });
-    if (round.submitted) {
+    dispatch(plan.action);
+    if (plan.submitted) {
       submittedAtRef.current = 0;
     }
   };
