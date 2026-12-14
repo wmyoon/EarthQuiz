@@ -973,11 +973,13 @@ input[type='text']:focus, select:focus {
   background: none;
   border: none;
   padding: 0.25rem 0;
-  color: var(--ink-soft);
+  /* One look for anything that explains (WM, 13 Dec 2026): the link colour and size the "How to use the
+     globe" and "More" disclosures have. */
+  color: var(--color-link);
   text-decoration: underline;
   cursor: pointer;
   font: inherit;
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
 }
 
 /* A small button: for anything that does something but isn't a screen's main choice. Links (.text-button) are for

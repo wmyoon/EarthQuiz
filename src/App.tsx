@@ -88,9 +88,10 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const pinTier: Tier = tier ?? 'easy';
   const pinRegion = region ?? 'all';
   const setupKey = `${pinTier}:${pinRegion}`;
-  const bestKey = pinpointBestKey(scope, pinTier, pinRegion);
+  // Classic keeps a best too (WM, 13 Dec 2026): every summary shows the score to beat.
+  const bestKey = mode === 'pinpoint' ? pinpointBestKey(scope, pinTier, pinRegion) : `classic:${scope}`;
   const [pinBest, setPinBest] = useState<{ best: number | null; isNew: boolean }>(() => ({
-    best: isPinpoint ? loadBest(bestKey) : null,
+    best: isPinpoint || mode === 'classic' ? loadBest(bestKey) : null,
     isNew: false,
   }));
   const isDaily = mode === 'daily';

@@ -93,7 +93,7 @@ export const scoreRound = (
   let streak: number | null = null;
   if (mode === 'review') streak = recordReviewSession(utcDay(), startedDay ?? undefined);
   let pinBest: ScoredRound['pinBest'] = null;
-  if (isPinpoint) {
+  if (isPinpoint || mode === 'classic') {
     const { previous, isNew } = recordBest(bestKey, roundTotal);
     pinBest = { best: isNew ? roundTotal : previous, isNew: isNew && previous !== null };
   }

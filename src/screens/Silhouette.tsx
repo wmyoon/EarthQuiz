@@ -16,7 +16,7 @@ import { unitSrsWeight } from '../engine/srs';
 import type { LevelInfo } from '../engine/levels';
 import { loadRegistry } from '../lib/registry';
 import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
-import { loadCards, recordScoredRound } from '../store/progress';
+import { loadCards, recordScoredRound, recordBest } from '../store/progress';
 import { recordRound } from '../beta/records';
 import { useRoundRecord } from '../beta/roundRecord';
 import { GeoRegistryBundle, GeoScope, GeoUnitRecord, QuestionResult } from '../types';
@@ -26,6 +26,7 @@ import { NewStamps } from '../ui/NewStamps';
 import { MiniGlobe } from './MiniGlobe';
 import { useInRound } from '../ui/AppShell';
 import { LEAVE_NOTE } from '../ui/LeaveRound';
+import { Best, BestLine } from '../ui/BestLine';
 import { RoundBar } from '../ui/RoundBar';
 import { NamePicker, PickerOption } from '../ui/NamePicker';
 import { play } from '../ui/sound';
@@ -69,6 +70,7 @@ type Props = { scope: GeoScope; autoStart?: 'new' | 'resume'; onNavigate: (route
 export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   const [registry, setRegistry] = useState<GeoRegistryBundle | null>(null);
   const [failed, setFailed] = useState(false);
+  const [best, setBest] = useState<Best>({ best: null, isNew: false });
   // The window that says how to play, over a round drawn behind it: until Play, nothing has begun.
   const [intro, setIntro] = useState(false);
   /** The first start has been tried: no round after that is one ended elsewhere, and Play starts another. */
@@ -277,6 +279,8 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
     });
     const points = results.reduce((sum, r) => sum + r.finalScore, 0);
     setXp(recordScoredRound(scope, questions, results, undefined, { scope, mode: 'silhouette', score: points, max: results.length * ROUND_MAX }));
+    const result = recordBest(`silhouette:${scope}`, points);
+    setBest({ best: result.isNew ? points : result.previous, isNew: result.isNew && result.previous !== null });
     recordRound({ roundId: finished.runId, mode: 'silhouette', scope, score: points, max: results.length * ROUND_MAX, questions: results.length });
   };
 
@@ -342,6 +346,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                 {round.items.filter((it) => itemScore(it) > 0).length} of {round.items.length} solved
               </span>
             </h2>
+            <BestLine best={best} />
             {xp ? <LevelProgress info={xp.after} gained={xp.gained} levelledUp={xp.after.level > xp.before.level} /> : null}
                 {xp?.newStamps?.length && registry ? (
                   <NewStamps scope={scope} names={xp.newStamps.map((id) => shortEnglishName(registry.units.find((u) => u.id === id)?.name ?? id))} />

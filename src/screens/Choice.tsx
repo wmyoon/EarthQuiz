@@ -15,7 +15,7 @@ import type { LevelInfo } from '../engine/levels';
 import { ALL_REGIONS, regionLabel } from '../engine/pinpoint';
 import { loadRegistry } from '../lib/registry';
 import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
-import { recordScoredRound } from '../store/progress';
+import { recordScoredRound, recordBest } from '../store/progress';
 import { recordRound } from '../beta/records';
 import { useRoundRecord } from '../beta/roundRecord';
 import { collectSpotXp, settleSpotPick } from '../store/spotLedger';
@@ -23,6 +23,7 @@ import { GeoRegistryBundle, GeoScope, GeoUnitRecord, QuestionResult } from '../t
 import { useInRound } from '../ui/AppShell';
 import { LevelProgress } from '../ui/LevelProgress';
 import { LEAVE_NOTE } from '../ui/LeaveRound';
+import { Best, BestLine } from '../ui/BestLine';
 import { RoundBar } from '../ui/RoundBar';
 import { play } from '../ui/sound';
 import { newRunId } from '../store/sharedRun';
@@ -60,6 +61,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   // Drawn behind the window that says how to play: the map stays covered and the clock doesn't run until Play.
   const [waiting, setWaiting] = useState(false);
+  const [best, setBest] = useState<Best>({ best: null, isNew: false });
   useInRound(Boolean(round) && !done);
   // For the beta's records of play: a new id each round (a round here isn't kept over a reload).
   const [roundId, setRoundId] = useState('');
@@ -224,6 +226,8 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
     const right = results.filter((r) => r.isCorrect).length;
     const recorded = recordScoredRound(scope, questions, results, collected.roundXp, { scope, mode: 'choice', score: right, max: results.length, note: `${right} of ${results.length} right` });
     setXp(recorded);
+    const result = recordBest(`nameit:${scope}:${playRegion}`, score);
+    setBest({ best: result.isNew ? score : result.previous, isNew: result.isNew && result.previous !== null });
     recordRound({ roundId, mode: 'nameit', scope, score: right, max: results.length, questions: results.length });
     setBehind(collected.behind);
     setDone(true);
@@ -307,6 +311,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
                 {round.filter((q, i) => picks[i] === q.unitId).length} of {round.length} right
               </span>
             </h2>
+            <BestLine best={best} setup={playRegion !== ALL_REGIONS} />
             {xp ? <LevelProgress info={xp.after} gained={xp.gained} levelledUp={xp.after.level > xp.before.level} /> : null}
             {behind > 0 ? (
               // XP comes once the balance passes its best: more than `behind` right picks in a row (Gate 3, R4-4).
