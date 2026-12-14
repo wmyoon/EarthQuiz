@@ -1,6 +1,8 @@
 // Renders the EarthQuiz icon sizes from the master JPEG in headless Chromium (no image tools needed).
 // node docs/brand/render-icons.mjs docs/brand/earthquiz-logo-master.jpg <outDir> 1010 1000 880
 // (centre x, centre y, radius of the circle cut, in master pixels). Copy logo.webp (192 px, shown at 40–56 CSS px, sharp on 3× screens) to src/ui/, the rest to public/.
+// The web app manifest's icons (public/manifest.webmanifest): favicon.png (192 px) and icon-512.png (the round logo),
+// and icon-maskable-512.png (on paper, the logo inside the 80% safe circle that Android's masks keep).
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 const [, , src, outDir, cx, cy, r] = process.argv;
@@ -54,10 +56,12 @@ const out = await page.evaluate(async ({ img, cx, cy, r }) => {
     g.fillText('Daily geography quizzes', 536, 385);
     return c.toDataURL('image/png');
   };
-  return { logo: circle(192, 'image/webp'), fav32: circle(32), fav64: circle(192), apple: square(180, 0.86), og: og(), preview: circle(512) };
+  return { logo: circle(192, 'image/webp'), fav32: circle(32), fav64: circle(192), apple: square(180, 0.86), og: og(), preview: circle(512),
+    icon512: circle(512), maskable: square(512, 0.76) };
 }, { img, cx: +cx, cy: +cy, r: +r });
 await browser.close();
 const save = (name, url) => fs.writeFileSync(`${outDir}/${name}`, Buffer.from(url.split(',')[1], 'base64'));
 save('logo.webp', out.logo); save('favicon-32.png', out.fav32); save('favicon.png', out.fav64);
 save('apple-touch-icon.png', out.apple); save('og-image.png', out.og); save('preview-512.png', out.preview);
+save('icon-512.png', out.icon512); save('icon-maskable-512.png', out.maskable);
 console.log('done');
