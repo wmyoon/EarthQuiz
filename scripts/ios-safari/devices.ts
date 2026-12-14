@@ -28,13 +28,21 @@ export const findDevice = (name: string): Device | null => {
   return matches.sort((a, b) => newer(a, b) || Number(b.state === 'Booted') - Number(a.state === 'Booted'))[0] ?? null;
 };
 
-/** Boots the simulator and opens Safari once: on a simulator where Safari has never run, safaridriver's
+/** Boots the simulator (true if this booted it) and opens Safari once: on a simulator where Safari has never run, safaridriver's
  *  session request hangs. */
-export const boot = (device: Device): void => {
-  if (device.state !== 'Booted') simctl('boot', device.udid);
+export const boot = (device: Device): boolean => {
+  const booted = device.state !== 'Booted';
+  if (booted) simctl('boot', device.udid);
   simctl('bootstatus', device.udid, '-b');
   simctl('launch', device.udid, 'com.apple.mobilesafari');
   execFileSync('sleep', ['3']);
+  return booted;
+};
+
+/** Shuts a simulator down. The run shuts down each one it booted when done with it: with the last device still
+ *  running, safaridriver 27 dropped the connection to the next one ("fetch failed"). */
+export const shutdown = (device: Device): void => {
+  simctl('shutdown', device.udid);
 };
 
 export const iosVersion = (device: Device): string => runtimeVersion(device.runtime).join('.');
