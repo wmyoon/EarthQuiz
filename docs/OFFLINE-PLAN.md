@@ -1,9 +1,9 @@
 # EarthQuiz offline: what it would take
 
 14 Dec 2026. Based on `fix/mnt-4-screenshots` at `ece1d02`. WM chose the recommended answers to the
-decisions below (14 Dec 2026); the Add to Home Screen hint (3) is still open. PR 1 (manifest and icons) is merged (#150),
-and so is PR 2 (service worker, with its offline e2e tests from item 5: #153). PR 3 (offline wording) is in progress;
-the optional Offline chip is left out of it.
+decisions below (14 Dec 2026), and no Add to Home Screen hint for now (3). PR 1 (manifest and icons) is merged (#150),
+and so is PR 2 (service worker, with its offline e2e tests from item 5: #153). PR 3 (offline wording, #155) is merged too,
+without the optional Offline chip. The iOS Simulator run now has an offline check.
 
 ## Summary
 
@@ -152,5 +152,6 @@ deploy), because the old version's files stay in the cache until the tab is clos
 1. Updates: take over at next cold start (recommended), or a "New version — Reload" button?
 2. `vite-plugin-pwa` (recommended) or our own small service worker?
 3. Show an "Add to Home Screen" hint (with the separate-progress note), or leave it to people who know?
+   **WM, 14 Dec 2026: no hint until there are hundreds of players.**
 4. Store both scopes up front (recommended, +0.4 MB for China), or China only after it's first chosen?
 5. Beta Daily played offline: keep as is (recommended), or queue the post for reconnect?
