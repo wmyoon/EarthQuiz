@@ -5,8 +5,9 @@ import { MapGame, mapChoice, saveMapChoice } from '../store/progress';
 import { chooseSurface, clearGlobeUnfit, markGlobeUnfit } from './capability';
 import { Map2D } from './Map2D';
 import { FALLBACK_MESSAGE, FallbackReason, SurfaceProps } from './types';
+import { untilReloaded } from '../ui/Recovery';
 
-const Globe3D = lazy(() => import('./Globe3D'));
+const Globe3D = lazy(() => import('./Globe3D').then(untilReloaded));
 
 /** A WebGL context failure or a failed chunk download must never break the round. */
 class GlobeBoundary extends Component<{ onError: () => void; children: ReactNode }, { failed: boolean }> {

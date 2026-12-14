@@ -19,8 +19,9 @@ import { token } from '../ui/theme';
 import { AlbersPainted } from './AlbersPainted';
 import { MiniGlobe } from './MiniGlobe';
 import { SheetButton } from '../ui/Sheet';
+import { untilReloaded } from '../ui/Recovery';
 
-const PaintedGlobe3D = lazy(() => import('./PaintedGlobe3D'));
+const PaintedGlobe3D = lazy(() => import('./PaintedGlobe3D').then(untilReloaded));
 const SIZE = 340;
 const MEDAL_LABEL = { gold: 'Gold', silver: 'Silver', bronze: 'Bronze' } as const;
 

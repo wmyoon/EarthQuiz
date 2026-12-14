@@ -12,11 +12,12 @@ import { hasWebGL, isLowPower, prefersReducedMotion } from '../surfaces/capabili
 import type { LandBuffers } from '../surfaces/landBuild';
 import { loadWorldLand } from '../surfaces/landLoader';
 import { Point, RegionGeometry } from '../types';
+import { untilReloaded } from '../ui/Recovery';
 
 /** A marked place on the hero globe (yesterday's Daily answer, or the chosen region's centre in China). */
 export type HeroRing = { point: Point; label: string };
 
-const HeroGlobe3D = lazy(() => import('./HeroGlobe3D'));
+const HeroGlobe3D = lazy(() => import('./HeroGlobe3D').then(untilReloaded));
 
 // loadGlobe keeps one download per scope and forgets a failed one, so a retry can work (audit C-08, 13 Dec 2026).
 export const heroShapes = (): Promise<GlobeShapes> => loadGlobe('world');
