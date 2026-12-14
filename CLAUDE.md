@@ -1,7 +1,7 @@
 # CLAUDE.md
 
-EarthQuiz (formerly Geofusion). How a change reaches players, from branch to live site, is explained in
-[docs/HOW-PRS-GO-LIVE.md](docs/HOW-PRS-GO-LIVE.md); read it once. The source tree is mapped in `structure.md`.
+EarthQuiz (formerly Geofusion). The source tree is mapped in `structure.md`; running and testing are in
+`README.md`.
 
 ## Branches
 
@@ -82,8 +82,8 @@ run only the files your change affects, e.g. `npx playwright test e2e/<file>`. L
 - Once the PR is open: don't rebase. Merge staging in instead, `git fetch origin && git merge origin/staging`,
   rerun the fast checks and push normally.
 - Don't do either repeatedly while working; only when there is a conflict or right before review.
-- Watch for clashes Git can't see: two PRs that merge cleanly but change the same behaviour (see "Find and fix
-  conflicts" in HOW-PRS-GO-LIVE).
+- Watch for clashes Git can't see: two PRs that merge cleanly but change the same behaviour (e.g. one cuts a
+  round's questions while another makes XP depend on each answer). Run the tests after merging staging in.
 - On a conflict you don't fully understand, especially in files another session may own, stop and ask WM.
   Don't guess a resolution.
 
