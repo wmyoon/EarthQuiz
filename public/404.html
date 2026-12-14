@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <title>Not found · EarthQuiz</title>
+    <!--
+      Cloudflare Pages serves this for any address that isn't a file, with a 404 status. Without it, Pages
+      treats the site as a single-page app and answers every unknown address with index.html (status 200).
+      A build file requested a moment before a deploy reaches every server then got the page instead, and
+      /assets/* is cached for a year (public/_headers): on 14 Dec 2026 the stylesheet's address held the
+      HTML page. The app's own pages are all #/ addresses, so it never needs that fallback.
+    -->
+    <style>
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; font-family: Georgia, serif; background: #fff1e5; color: #1c1f24; text-align: center; padding: 1rem; }
+      a { display: inline-block; margin-top: 1rem; padding: 0.75rem 1.25rem; background: #990f3d; color: #fff; text-decoration: none; font-family: system-ui, sans-serif; font-weight: 600; }
+      @media (prefers-color-scheme: dark) { body { background: #1c1f24; color: #fff1e5; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Page not found</h1>
+      <p>There’s nothing at this address.</p>
+      <a href="/">Go to EarthQuiz</a>
+    </main>
+  </body>
+</html>

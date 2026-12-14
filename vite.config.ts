@@ -90,7 +90,7 @@ const offlineCopy = (mode: string) =>
     manifest: false, // public/manifest.webmanifest
     workbox: {
       globPatterns: ['**/*.{html,js,css,woff2,webp,png,json,webmanifest}'],
-      globIgnores: ['data/country-registry.json', 'data/prc-province-registry.json', 'og-image.png', '_routes.json'],
+      globIgnores: ['data/country-registry.json', 'data/prc-province-registry.json', 'og-image.png', '_routes.json', '404.html'],
       // The world registry is 1.4 MB uncompressed; Workbox's default limit is 2 MB.
       maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
       // Hashed names never change, so they need no revision.
