@@ -27,7 +27,7 @@ const check = (condition: boolean, message: string): void => {
 
 export const headersTests = [
   {
-    name: 'A5: public/_headers caches hashed assets for a year, data for an hour, and never index.html',
+    name: 'A5: public/_headers caches hashed assets for a year, data for an hour, and never index.html, sw.js or the manifest',
     run: () => {
       const rules = parseHeaders(fs.readFileSync(new URL('../../public/_headers', import.meta.url), 'utf8'));
       const cache = (path: string) => rules.get(path)?.get('cache-control');
@@ -39,7 +39,10 @@ export const headersTests = [
         const coversIndex = path === '/*' || path === '/' || path === '/index.html';
         check(!coversIndex || /max-age=0|no-cache|no-store/.test(value), `${path} would cache index.html: ${value}`);
       }
-      check(rules.size === 2, `expected 2 rules, found ${[...rules.keys()].join(', ')}`);
+      // The service worker and manifest are always checked, so a deploy or the kill switch is seen (docs/OFFLINE-PLAN.md).
+      check(cache('/sw.js') === 'no-cache', `/sw.js is ${cache('/sw.js')}`);
+      check(cache('/manifest.webmanifest') === 'no-cache', `/manifest.webmanifest is ${cache('/manifest.webmanifest')}`);
+      check(rules.size === 4, `expected 4 rules, found ${[...rules.keys()].join(', ')}`);
     },
   },
 ];

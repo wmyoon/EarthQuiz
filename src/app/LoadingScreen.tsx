@@ -1,4 +1,5 @@
 import type { GeoScope } from '../types';
+import { isOffline } from '../ui/Recovery';
 import { otherScope, scopeLabel } from './roundHelpers';
 
 type Props = {
@@ -15,8 +16,10 @@ type Props = {
 export const LoadingScreen = ({ scope, failed, otherLoaded, onRetry, onSwitch }: Props) => (
   <main className="app-shell">
     <section className="card center-card" aria-live="polite">
-      <p className="eyebrow">Geo Fusion Quiz</p>
+      <p className="eyebrow">EarthQuiz</p>
       <h1>{failed ? 'Couldn’t load the maps' : `Loading ${scopeLabel(scope)}…`}</h1>
+      {/* Read when it fails: the maps aren't stored yet (docs/OFFLINE-PLAN.md), so say why. */}
+      {failed && isOffline() ? <p>You’re offline, and these maps aren’t stored on this device yet. Reconnect, then try again.</p> : null}
       {failed ? (
         <button type="button" className="button primary" onClick={onRetry}>
           Try again
