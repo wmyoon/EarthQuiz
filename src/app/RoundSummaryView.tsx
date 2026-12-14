@@ -16,6 +16,7 @@ import { LevelProgress } from '../ui/LevelProgress';
 import { Route, routeHash } from './router';
 import type { RoundSummary } from './roundReducer';
 import { AppMode, formatScore, hoursMinutes, missCount,  sumScores } from './roundHelpers';
+import { BestLine } from '../ui/BestLine';
 
 export type XpResult = { gained: number; before: LevelInfo; after: LevelInfo };
 
@@ -25,7 +26,7 @@ type Props = {
   modeTitle: string;
   scope: GeoScope;
   summary: RoundSummary;
-  /** Pinpoint: the best with this setup, and whether this round set it. */
+  /** Classic and Pinpoint: the best (Pinpoint's is for this setup), and whether this round set it. */
   pinBest: { best: number | null; isNew: boolean };
   /** XP the round earned (null before the first scored round on this screen). */
   xpResult: XpResult | null;
@@ -80,12 +81,8 @@ export const RoundSummaryView = ({
           {summary.results.filter((item) => item.finalScore >= STRONG_SCORE).length} of {summary.results.length} strong answers
         </span>
       </h2>
-      {isPinpoint && !summary.isRetry ? (
-        pinBest.isNew ? (
-          <p className="badge">New best for this setup!</p>
-        ) : pinBest.best !== null ? (
-          <p className="meta">Your best with this setup: {formatScore(pinBest.best)}</p>
-        ) : null
+      {(isPinpoint || mode === 'classic') && !summary.isRetry ? (
+        <BestLine best={pinBest} setup={isPinpoint} />
       ) : summary.isNewBest ? (
         <p className="badge">New best round!</p>
       ) : null}

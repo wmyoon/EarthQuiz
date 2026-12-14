@@ -10,12 +10,11 @@ import {
   evaluateTextQuestion,
   questionOrderForScope,
 } from './engine/questions';
-import { buildRoundQuestions, RoundQuestion, shuffled } from './engine/picker';
+import { buildRoundQuestions, RoundQuestion } from './engine/picker';
 import { buildDailyQuestions, dailyNumber, utcDay } from './engine/daily';
 import { dailyLabel, shareText } from './engine/share';
 import { buildPinpointRound, pinpointBestKey, Tier, TIER_LABEL, playableRegion } from './engine/pinpoint';
 import { buildReviewQuestions, unitSrsWeight } from './engine/srs';
-import { STRONG_SCORE } from './engine/scoring';
 import {
   DailyRecord,
   loadCards,
@@ -23,19 +22,35 @@ import {
   loadDaily,
   loadDailyProgress,
   saveDailyProgress,
-  STORE_KEY,
   loadDayStreak,
   saveSettings,
   type StartGame,
 } from './store/progress';
 import { shortEnglishName } from './lib/strings';
 import { GeoScope, GeoUnitRecord, ProgressState, QuestionResult, QuizDimension } from './types';
-import { mergeForward, readSavedRound, SavedRound, writeSavedRound } from './store/round';
+import { readSavedRound, SavedRound, writeSavedRound } from './store/round';
 import { newRunId, publishRun, readSharedRun, runGone } from './store/sharedRun';
 import { Route, routeHash } from './app/router';
 import { PickerOption } from './ui/NamePicker';
 import { play, playScore } from './ui/sound';
 import { initialRoundState, roundReducer } from './app/roundReducer';
+import {
+  adopted,
+  emptyMeta,
+  hintCounts,
+  mergeWithShared,
+  planAdoption,
+  initialSavedRound,
+  metaForBegin,
+  planDailyStart,
+  planResume,
+  publishedRun,
+  roundSnapshot,
+  RoundMeta,
+  savedRoundHere,
+  sharedRunIdOf,
+  withDailyAnswer,
+} from './app/roundSync';
 import { howClassic, howPinpoint, howReview } from './app/howToPlay';
 import { dailyInScope, markDailyPlaying } from './app/dailyLink';
 import { PinpointSetup } from './app/PinpointIntro';
@@ -46,10 +61,12 @@ import { ProgressPanel } from './app/ProgressPanel';
 import { RoundHeader } from './app/RoundHeader';
 import { LoadingScreen } from './app/LoadingScreen';
 import { scoreRound } from './app/scoreRound';
+import { afterScoring, planFinish, practiceMisses, summaryFromDailyRecord } from './app/roundEnd';
 import { useRegistries } from './app/useRegistries';
 import { useDailyClock } from './app/useDaily';
+import { useOnSharedChange } from './app/useSharedRoundSync';
 import type { SurfaceProps } from './surfaces/types';
-import { isPublicDay, type DailyAnswer } from './api/contract';
+import { isPublicDay } from './api/contract';
 import { rawAnswer, startDaily } from './beta/daily';
 import { dailyRoundId } from './beta/records';
 import { useRoundRecord } from './beta/roundRecord';
@@ -60,9 +77,9 @@ import { LEAVE_NOTE } from './ui/LeaveRound';
 import { GameIntro, HelpButton, skipsStart } from './ui/StartScreen';
 import {
   parseGuess,
-  averageScore,
   loadAllProgress,
   otherScope,
+  readSharedView,
   resumable,
   runEndedMessage,
   scrollBehavior,
@@ -88,9 +105,10 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const pinTier: Tier = tier ?? 'easy';
   const pinRegion = region ?? 'all';
   const setupKey = `${pinTier}:${pinRegion}`;
-  const bestKey = pinpointBestKey(scope, pinTier, pinRegion);
+  // Classic keeps a best too (WM, 13 Dec 2026): every summary shows the score to beat.
+  const bestKey = mode === 'pinpoint' ? pinpointBestKey(scope, pinTier, pinRegion) : `classic:${scope}`;
   const [pinBest, setPinBest] = useState<{ best: number | null; isNew: boolean }>(() => ({
-    best: isPinpoint ? loadBest(bestKey) : null,
+    best: isPinpoint || mode === 'classic' ? loadBest(bestKey) : null,
     isNew: false,
   }));
   const isDaily = mode === 'daily';
@@ -105,13 +123,8 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const [xpResult, setXpResult] = useState<XpResult | null>(null);
   /** Places stamped in the Passport by the round just finished. */
   const [newStamps, setNewStamps] = useState<string[]>([]);
-  /** UTC day the current round began (set on its first save; restored on resume). */
-  const roundStartDay = useRef<string | null>(null);
-  /** Classic, Pinpoint and Review: this round's id, shared with other tabs (Gate 2, R12-3). */
-  const roundRunId = useRef<string | null>(null);
-  /** Beta, the Daily: each answer as given, and when the question on screen appeared (kept across a reload). */
-  const dailyAnswers = useRef<Array<DailyAnswer | null>>([]);
-  const questionShownAt = useRef<{ index: number; at: number } | null>(null);
+  /** The round's run id, start day, and (beta, the Daily) answers as given and when the question appeared. */
+  const meta = useRef<RoundMeta>(emptyMeta);
   // Open on the scope of an interrupted round (if any) so the Resume button is right there.
   // The route owns the scope; switching scope navigates (and remounts this screen).
   const selectedScope = scope;
@@ -119,19 +132,14 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const [confirmReset, setConfirmReset] = useState(false);
   const [savedRound, setSavedRound] = useState<SavedRound | null>(() =>
     // A started Daily lives in localStorage (all tabs); other rounds in this tab's sessionStorage.
-    isDaily ? (loadDaily(scope, dailyDay) ? null : loadDailyProgress(scope, dailyDay)) : resumable(readSavedRound()),
+    isDaily
+      ? initialSavedRound(true, { dailyFinished: Boolean(loadDaily(scope, dailyDay)), dailyProgress: loadDailyProgress(scope, dailyDay), tabRound: null })
+      : initialSavedRound(false, { dailyFinished: false, dailyProgress: null, tabRound: resumable(readSavedRound()) }),
   );
   /** Why the round on screen was ended by another tab (or by storage), shown on the intro (Gate 2, R13-1/4). */
   const [tabNotice, setTabNotice] = useState('');
   /** The saved round belongs to this screen: same scope, same mode, and for a Daily the same day. */
-  const savedHere =
-    savedRound &&
-    savedRound.scope === scope &&
-    (savedRound.mode ?? 'classic') === mode &&
-    (!isDaily || savedRound.day === dailyDay) &&
-    (!isPinpoint || savedRound.setup === setupKey)
-      ? savedRound
-      : null;
+  const savedHere = savedRoundHere(savedRound, { scope, mode, dailyDay, setupKey });
 
   const [seed] = useState<number>(() => Date.now() % 2_147_483_647);
   const [roundCount, setRoundCount] = useState(0);
@@ -200,7 +208,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const [settled, setSettled] = useState(false);
   useInRound(inRound);
   // Beta: this round, from its start to each answer. Not "practise my misses", which repeats a round just played.
-  const recordId = isDaily ? dailyRoundId(scope, dailyDay) : roundRunId.current;
+  const recordId = isDaily ? dailyRoundId(scope, dailyDay) : meta.current.runId;
   useRoundRecord(
     inRound && !intro && !isRetryRound && recordId
       ? { roundId: recordId, mode, scope, questions: roundQuestions.length, answered: questionIndex + (submittedResult ? 1 : 0) }
@@ -215,7 +223,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const resetToIntro = (): void => {
     dispatch({ type: 'reset' });
     writeSavedRound(null);
-    roundStartDay.current = null;
+    meta.current = { ...meta.current, startDay: null };
   };
 
   const switchScope = (next: GeoScope): void => {
@@ -234,9 +242,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   };
 
   const beginRound = (questions: RoundQuestion[], retry = false): void => {
-    roundRunId.current = retry ? null : newRunId();
-    dailyAnswers.current = [];
-    questionShownAt.current = null;
+    meta.current = metaForBegin(meta.current, retry, newRunId);
     setTabNotice('');
     dispatch({ type: 'begin', questions, retry });
   };
@@ -247,20 +253,19 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     }
 
     if (isDaily) {
-      // One attempt: a finished Daily only ever shows its result, and a started one only resumes.
-      if (dailyRecord || loadDaily(selectedScope, dailyDay)) return;
-      const started = loadDailyProgress(selectedScope, dailyDay);
-      if (started) {
-        resumeSavedRound(started);
-        return;
-      }
-      // Opened as today's Daily but the UTC day has moved on: go to the new one rather than start a
-      // puzzle that no longer counts (Gate 1, N14).
-      if (dailyDay === mountedDay && utcDay() !== dailyDay) {
-        onNavigate({ name: 'daily', scope: selectedScope, day: utcDay(), start: 'new' });
-        return;
-      }
-      beginRound(buildDailyQuestions(selectedScope, activeRegistry.units, dailyDay));
+      // One attempt: a finished Daily only ever shows its result, and a started one only resumes. Opened as
+      // today's Daily after the UTC day moved on: the new one, not a puzzle that no longer counts (Gate 1, N14).
+      const finished = Boolean(dailyRecord || loadDaily(selectedScope, dailyDay));
+      const plan = planDailyStart({
+        finished,
+        started: finished ? null : loadDailyProgress(selectedScope, dailyDay),
+        day: dailyDay,
+        mountedDay,
+        today: utcDay(),
+      });
+      if (plan.kind === 'resume') resumeSavedRound(plan.round);
+      else if (plan.kind === 'rollover') onNavigate({ name: 'daily', scope: selectedScope, day: plan.day, start: 'new' });
+      else if (plan.kind === 'new') beginRound(buildDailyQuestions(selectedScope, activeRegistry.units, dailyDay));
       return;
     }
 
@@ -307,12 +312,9 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       return;
     }
     // Practice pass: reshuffled order and options; it isn't recorded in stats (the answers were just shown).
-    const rng = mulberry32(seed + roundCount * 104729 + 3);
-    const misses = summary.questions
-      .filter((_, index) => (summary.results[index]?.finalScore ?? 0) < STRONG_SCORE)
-      .map((question) => (question.choiceOptionIds ? { ...question, choiceOptionIds: shuffled(question.choiceOptionIds, rng) } : question));
+    const misses = practiceMisses(summary, mulberry32(seed + roundCount * 104729 + 3));
     if (misses.length > 0) {
-      beginRound(shuffled(misses, rng), true);
+      beginRound(misses, true);
     }
   };
 
@@ -330,7 +332,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   /** The window put away without Play: nothing was begun (and a round kept by another game is left alone). */
   const leaveIntro = (): void => {
     dispatch({ type: 'reset' });
-    roundStartDay.current = null;
+    meta.current = { ...meta.current, startDay: null };
     onNavigate({ name: 'home', scope: selectedScope });
   };
   /** Quit round: back to Play. */
@@ -417,89 +419,54 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
 
   const isGhostTap = (): boolean => performance.now() - questionShownAtRef.current < 350;
 
-  /**
-   * Daily, several tabs: if the shared attempt is further along than this tab (another tab answered or
-   * revealed a question), jump to it with the revealed answer shown, so no question is answered twice
-   * and no answer seen in one tab can be used in another (Gate 1, F2). Returns true if it moved.
-   */
+  /** What storage says about this round now: the Daily's record and attempt, or (Classic, Pinpoint, Review) the run's. */
+  const sharedView = () => readSharedView(isDaily, selectedScope, dailyDay, meta.current.runId, isRetryRound);
   /** The shared copy of this round: the Daily's attempt, or (Classic, Pinpoint, Review) the run's. */
-  const sharedRound = (): SavedRound | null =>
-    isRetryRound ? null : isDaily ? loadDailyProgress(selectedScope, dailyDay) : roundRunId.current ? readSharedRun<SavedRound>(roundRunId.current) : null;
+  const sharedRound = (): SavedRound | null => sharedView().shared;
 
+  /**
+   * Several tabs: take over what another tab did to this round (planAdoption, roundSync.ts). Returns true if it
+   * did, so the submit or Next that asked stops there.
+   */
   const adoptSharedDaily = (): boolean => {
-    if (isRetryRound) return false;
-    if (!isDaily) {
-      if (phase !== 'quiz' || !roundRunId.current) return false;
-      // Scored in another tab, or pushed out of storage: this copy can't score it (Gate 2, R12-3).
-      if (runGone(roundRunId.current) || sharedRound()?.finished) {
-        setTabNotice(runEndedMessage(roundRunId.current));
+    const plan = planAdoption({ isDaily, round: roundState, runId: meta.current.runId, hasDailyRecord: Boolean(dailyRecord), view: sharedView() });
+    switch (plan.kind) {
+      case 'refresh':
+        // Intro or summary: refresh what this screen offers (Gate 1, N8).
+        if (plan.dailyRecord) setDailyRecord(plan.dailyRecord);
+        setSavedRound(plan.savedRound);
+        break;
+      case 'runEnded':
+        // Scored in another tab, or pushed out of storage: this copy can't score it (Gate 2, R12-3).
+        setTabNotice(runEndedMessage(meta.current.runId!));
         dispatch({ type: 'ended' });
         writeSavedRound(null);
-        roundRunId.current = null;
-        return true;
-      }
-    } else if (phase !== 'quiz') {
-      // Intro or summary: refresh what this screen offers (Gate 1, N8).
-      const done = loadDaily(selectedScope, dailyDay);
-      if (done && !dailyRecord) setDailyRecord(done);
-      setSavedRound(done ? null : loadDailyProgress(selectedScope, dailyDay));
-      return false;
+        meta.current = { ...meta.current, runId: null };
+        break;
+      case 'finishedDaily':
+        // Finished in another tab: show that result (rebuilt by the summary effect from the record).
+        setDailyRecord(plan.record);
+        setDayStreak(loadDayStreak());
+        dispatch({ type: 'ended' });
+        writeSavedRound(null);
+        break;
+      default:
+        for (const action of plan.actions) dispatch(action);
+        if (plan.kind === 'adopt' && plan.resetGuards) {
+          submittedAtRef.current = 0;
+          questionShownAtRef.current = performance.now();
+        }
     }
-    // Finished in another tab: show that result (rebuilt by the summary effect from the record).
-    const finished = isDaily ? loadDaily(selectedScope, dailyDay) : null;
-    if (finished) {
-      setDailyRecord(finished);
-      setDayStreak(loadDayStreak());
-      dispatch({ type: 'ended' });
-      writeSavedRound(null);
-      return true;
-    }
-    const stored = sharedRound();
-    if (!stored) return false;
-    // A hint seen in another tab on this question applies here too (Gate 1, N6).
-    if (stored.index === questionIndex && stored.hintUsed && !hintUsed && !submittedResult) dispatch({ type: 'hint' });
-    // This tab scored without a hint that another tab took at the same moment: take the penalised result (N13).
-    if (stored.index === questionIndex && submittedResult && !submittedResult.hintUsed && stored.submitted?.hintUsed) {
-      dispatch({ type: 'adoptAnswer', result: stored.submitted });
-      return true;
-    }
-    const ahead = stored.index > questionIndex || (stored.index === questionIndex && Boolean(stored.submitted) && !submittedResult);
-    if (!ahead) return false;
-    dispatch({
-      type: 'adopt',
-      index: Math.min(stored.index, roundQuestions.length - 1),
-      results: stored.results.slice(0, stored.index),
-      hintUsed: Boolean(stored.hintUsed || stored.submitted?.hintUsed),
-      submitted: stored.submitted ?? null,
-    });
-    submittedAtRef.current = 0;
-    questionShownAtRef.current = performance.now();
-    return true;
+    return adopted(plan);
   };
-  const adoptRef = useRef(adoptSharedDaily);
-  adoptRef.current = adoptSharedDaily;
-  useEffect(() => {
-    const onStorage = (event: StorageEvent): void => {
-      if (event.key === STORE_KEY || event.key?.startsWith('geofusion-run:')) adoptRef.current();
-    };
-    const onVisible = (): void => {
-      if (document.visibilityState === 'visible') adoptRef.current();
-    };
-    window.addEventListener('storage', onStorage);
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      window.removeEventListener('storage', onStorage);
-      document.removeEventListener('visibilitychange', onVisible);
-    };
-  }, []);
+  useOnSharedChange(() => void adoptSharedDaily());
 
   const submitAnswer = (event?: FormEvent): void => {
     event?.preventDefault();
     // Another tab already answered this question (or went further): show that instead.
     if (adoptSharedDaily()) return;
     // A hint seen in any tab costs here too (Gate 1, N6).
-    const sharedDaily = sharedRound();
-    const hint = hintUsed || Boolean(sharedDaily && sharedDaily.index === questionIndex && sharedDaily.hintUsed);
+    const hint = hintCounts(hintUsed, questionIndex, sharedRound());
     if (!activeUnit || !currentDimension || submittedResult || !activeRegistry) {
       return;
     }
@@ -543,14 +510,14 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
 
     submittedAtRef.current = performance.now();
     // Beta: the Daily's answer as given, for Post my score (testers only; the first answer stands).
-    if (isDaily && !isRetryRound && activeBeta() && !dailyAnswers.current[questionIndex]) {
-      const shownAt = questionShownAt.current?.index === questionIndex ? questionShownAt.current.at : Date.now();
-      dailyAnswers.current[questionIndex] = rawAnswer(
+    if (isDaily && !isRetryRound && activeBeta() && !meta.current.dailyAnswers[questionIndex]) {
+      const shownAt = meta.current.shownAt?.index === questionIndex ? meta.current.shownAt.at : Date.now();
+      meta.current = withDailyAnswer(meta.current, questionIndex, rawAnswer(
         currentDimension,
         { text: textGuess, number: parsedRaw, point: locationGuess, pickedId: choiceGuessId },
         hint,
         (Date.now() - shownAt) / 1000,
-      );
+      ));
     }
     dispatch({ type: 'answer', result: next });
     playScore(next.finalScore);
@@ -572,10 +539,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     proceededFrom.current = { questions: roundQuestions, index: questionIndex };
 
     // Daily: the shared copy is the source of truth (first answer stands, every hint penalty applied).
-    const shared = sharedRound();
-    const mergedResults = [...results, submittedResult].map((result, i) =>
-      shared ? (i < shared.results.length ? shared.results[i] : i === shared.index && shared.submitted ? shared.submitted : result) : result,
-    );
+    const mergedResults = mergeWithShared(results, submittedResult, sharedRound());
 
     if (questionIndex < roundQuestions.length - 1) {
       questionShownAtRef.current = performance.now();
@@ -583,51 +547,43 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       return;
     }
 
-    const roundAverage = averageScore(mergedResults);
     play('round');
 
     setNewStamps([]);
     // A Daily finished first in another tab stands; this attempt neither scores nor earns XP.
-    const finishedElsewhere = isDaily && !isRetryRound ? loadDaily(selectedScope, dailyDay) : null;
-    // The results shown: this tab's, or (finished elsewhere) the ones that counted.
-    let shown = mergedResults;
-    if (finishedElsewhere) {
-      shown = finishedElsewhere.results ?? mergedResults;
-      setDailyRecord(finishedElsewhere);
+    const { outcome, finish } = planFinish({
+      scope: selectedScope,
+      isDaily,
+      isRetry: isRetryRound,
+      questions: roundQuestions,
+      results: mergedResults,
+      finishedElsewhere: isDaily && !isRetryRound ? loadDaily(selectedScope, dailyDay) : null,
+      progress,
+      runId: meta.current.runId,
+      startDay: meta.current.startDay,
+    });
+    if (outcome.kind === 'elsewhere') {
+      setDailyRecord(outcome.record);
       setDayStreak(loadDayStreak());
       saveDailyProgress(selectedScope, dailyDay, null);
-    } else if (!isRetryRound) {
-      const scored = scoreRound(
-        { scope: selectedScope, mode, dailyDay, dailyNo, pinTier, pinRegion, bestKey },
+    } else if (outcome.kind === 'score') {
+      const scored = afterScoring(
+        scoreRound({ scope: selectedScope, mode, dailyDay, dailyNo, pinTier, pinRegion, bestKey }, roundQuestions, mergedResults, outcome.runId, outcome.startDay),
         roundQuestions,
-        mergedResults,
-        isDaily ? null : roundRunId.current,
-        roundStartDay.current,
       );
       setProgressByScope((previous) => ({ ...previous, [selectedScope]: scored.progress }));
       setXpResult(scored.xp);
       setNewStamps(scored.stamps);
-      if (scored.stamps.length) play('stamp', 0.65);
-      setLastRoundUnitIds((previous) => ({ ...previous, [selectedScope]: roundQuestions.map((question) => question.unit.id) }));
+      if (scored.playStamp) play('stamp', 0.65);
+      setLastRoundUnitIds((previous) => ({ ...previous, [selectedScope]: scored.lastUnitIds }));
       if (scored.pinBest) setPinBest(scored.pinBest);
       if (scored.dailyRecord) setDailyRecord(scored.dailyRecord);
       if (scored.streak !== null) setDayStreak(scored.streak);
     }
 
-    dispatch({
-      type: 'finish',
-      results: shown,
-      summary: {
-        scope: selectedScope,
-        questions: roundQuestions,
-        results: shown,
-        averageScore: roundAverage,
-        isRetry: isRetryRound,
-        isNewBest: !isRetryRound && progress.roundsPlayed > 0 && roundAverage > progress.bestRoundScore,
-      },
-    });
+    dispatch(finish);
     writeSavedRound(null);
-    roundStartDay.current = null;
+    meta.current = { ...meta.current, startDay: null };
     setRoundCount((value) => value + 1);
     window.requestAnimationFrame(() => {
       quizCardRef.current?.scrollIntoView({ block: 'start', behavior: scrollBehavior() });
@@ -646,31 +602,24 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     if (phase !== 'quiz' || intro) {
       return;
     }
-    // Beta: when this question appeared (a resumed one keeps its time).
-    if (questionShownAt.current?.index !== questionIndex) questionShownAt.current = { index: questionIndex, at: Date.now() };
-    const betaDaily = isDaily && !isRetryRound && activeBeta() !== null;
-    const snapshot: SavedRound = {
-      scope: selectedScope,
+    // The round as it stands; the clock of the question on screen and the round's start day are set on its first save.
+    const saved = roundSnapshot({
+      round: { questions: roundQuestions, index: questionIndex, results, isRetry: isRetryRound, submitted: submittedResult, hintUsed },
       mode,
-      day: isDaily ? dailyDay : undefined,
-      setup: isPinpoint ? setupKey : undefined,
-      // First write wins in the shared copy, so this records the day the attempt began. Other rounds keep
-      // the day they began too, so a Review started before midnight counts for that day (Gate 2, R2-1).
-      startedDay: isDaily ? utcDay() : (roundStartDay.current ??= utcDay()),
-      questions: roundQuestions.map((q) => ({ dimension: q.dimension, unitId: q.unit.id, choiceOptionIds: q.choiceOptionIds, askedAs: q.askedAs })),
-      index: questionIndex,
-      results,
-      isRetry: isRetryRound,
-      submitted: submittedResult,
-      hintUsed,
-      runId: isDaily ? undefined : roundRunId.current ?? undefined,
-      ...(betaDaily ? { answers: [...dailyAnswers.current], shownAt: questionShownAt.current.at } : {}),
-    };
+      scope: selectedScope,
+      dailyDay,
+      setupKey,
+      meta: meta.current,
+      betaDaily: isDaily && !isRetryRound && activeBeta() !== null,
+      now: Date.now(),
+      today: utcDay(),
+    });
+    meta.current = saved.meta;
+    const { snapshot } = saved;
     writeSavedRound(snapshot);
     // Classic, Pinpoint, Review: merged forward into the run's shared copy, like the Daily (R12-3).
     if (!isDaily && !isRetryRound && snapshot.runId) {
-      const merged = mergeForward(readSharedRun<SavedRound>(snapshot.runId), snapshot);
-      publishRun({ ...merged, runId: snapshot.runId, v: merged.index * 2 + (merged.submitted ? 1 : 0) });
+      publishRun(publishedRun(readSharedRun<SavedRound>(snapshot.runId), { ...snapshot, runId: snapshot.runId }));
     }
     // The Daily's attempt is also kept in localStorage, so no tab can start it afresh (practice excluded).
     if (isDaily && !isRetryRound) saveDailyProgress(selectedScope, dailyDay, snapshot);
@@ -678,82 +627,45 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
 
   /** Resumes this screen's saved round, or `override` (a Daily another tab started since this loaded). */
   const resumeSavedRound = (override?: SavedRound | null): void => {
-    let round = override ?? savedHere;
+    const round = override ?? savedHere;
     if (!round || !activeRegistry) {
       return;
     }
-    // Classic, Pinpoint, Review: resume from the run's newest shared state; a run scored in another tab
-    // (or pushed out of storage) can't be resumed here (Gate 2, R12-3).
-    if (round.runId && round.mode !== 'daily' && !round.isRetry) {
-      const shared = readSharedRun<SavedRound>(round.runId);
-      if (runGone(round.runId) || shared?.finished) {
-        setTabNotice(runEndedMessage(round.runId));
-        setSavedRound(null);
-        writeSavedRound(null);
-        return;
-      }
-      if (shared) round = { ...mergeForward(shared, round), runId: round.runId };
-    }
-    roundStartDay.current = round.startedDay ?? null;
-    dailyAnswers.current = [...(round.answers ?? [])];
-    questionShownAt.current = round.shownAt ? { index: round.index, at: round.shownAt } : null;
-    const runId = round.runId ?? (round.mode === 'daily' || round.isRetry ? null : newRunId());
-    const byId = new Map(activeRegistry.units.map((unit) => [unit.id, unit]));
-    const questions = round.questions
-      .map((q): RoundQuestion | null => {
-        const unit = byId.get(q.unitId);
-        return unit ? { dimension: q.dimension, unit, choiceOptionIds: q.choiceOptionIds, askedAs: q.askedAs } : null;
-      })
-      .filter((q): q is RoundQuestion => q !== null);
-    setSavedRound(null);
-    if (questions.length !== round.questions.length) {
+    // Classic, Pinpoint, Review resume from the run's newest shared state; a run scored in another tab (or
+    // pushed out of storage) can't be resumed here (Gate 2, R12-3).
+    const sharedId = sharedRunIdOf(round);
+    const plan = planResume({
+      round,
+      sharedRun: sharedId ? readSharedRun<SavedRound>(sharedId) : null,
+      runGone: sharedId ? runGone(sharedId) : false,
+      units: activeRegistry.units,
+      meta: meta.current,
+      newId: newRunId,
+    });
+    if (plan.kind === 'runEnded') {
+      setTabNotice(runEndedMessage(plan.runId));
+      setSavedRound(null);
+      writeSavedRound(null);
       return;
     }
-    roundRunId.current = runId;
+    meta.current = plan.meta;
+    setSavedRound(null);
+    if (plan.kind === 'unplayable') return;
     setTabNotice('');
     // Come back exactly as it was: an answered question stays answered, a used hint stays used.
-    dispatch({
-      type: 'resume',
-      questions,
-      retry: round.isRetry,
-      index: round.index,
-      results: round.results,
-      hintUsed: Boolean(round.hintUsed || round.submitted?.hintUsed),
-      submitted: round.submitted ?? null,
-    });
-    if (round.submitted) {
+    dispatch(plan.action);
+    if (plan.submitted) {
       submittedAtRef.current = 0;
     }
   };
 
   // A finished Daily (this visit or an earlier one) opens on its summary, rebuilt from the store.
   useEffect(() => {
-    if (!isDaily || !dailyRecord || !activeRegistry || phase !== 'intro' || !dailyRecord.results) {
+    if (!isDaily || !dailyRecord || !activeRegistry || phase !== 'intro') {
       return;
     }
-    const byId = new Map(activeRegistry.units.map((unit) => [unit.id, unit]));
-    const questions = dailyRecord.unitIds
-      .map((id, index) => {
-        const unit = byId.get(id);
-        return unit ? { dimension: dailyRecord.dimensions[index], unit } : null;
-      })
-      .filter((q): q is RoundQuestion => q !== null);
-    if (questions.length !== dailyRecord.results.length) {
-      return;
-    }
-    dispatch({
-      type: 'showSummary',
-      questions,
-      results: dailyRecord.results,
-      summary: {
-        scope: selectedScope,
-        questions,
-        results: dailyRecord.results,
-        averageScore: averageScore(dailyRecord.results),
-        isRetry: false,
-        isNewBest: false,
-      },
-    });
+    const shown = summaryFromDailyRecord(dailyRecord, activeRegistry.units, selectedScope);
+    if (shown) dispatch(shown);
   }, [isDaily, dailyRecord, activeRegistry, phase, selectedScope]);
 
 

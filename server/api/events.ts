@@ -130,12 +130,15 @@ export const parseEvent = (ctx: Ctx, value: unknown): ((playerId: string) => D1P
 
 export const events = async (ctx: Ctx): Promise<Response> => {
   const player = await playerOf(ctx);
-  await limit(ctx, 'events', player.keyHash);
   const body = await readJson(ctx.request);
   onlyKeys(body, ['events'], 'the request');
   if (!Array.isArray(body.events) || body.events.length > MAX_EVENTS) fail('bad_request', `Send a list of at most ${MAX_EVENTS} events.`);
   // All are checked before any is stored, and they are stored in the order they happened.
   const parsed = (body.events as unknown[]).map((event) => parseEvent(ctx, event));
+  // Counted by event, not by request (SEC-1, 14 Dec 2026), and first: over the day's cap, nothing at all is
+  // written, not even the request counters. The body is at most 4 KB, so checking it first costs little.
+  if (parsed.length) await limit(ctx, 'eventRows', player.keyHash, parsed.length);
+  await limit(ctx, 'events', player.keyHash);
   await ctx.db.batch([...parsed.flatMap((store) => store(player.id)), touch(ctx, player.id)]);
   return json({ stored: parsed.length });
 };

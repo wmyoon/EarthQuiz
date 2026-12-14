@@ -1094,7 +1094,6 @@ main:not(.in-round) > .quiz-card > p {
 /* A Daily with its league part in it, on an iPhone in Safari (390×664): the band key and the line the top
    bar already says give way, or Copy result goes under the tab bar (WM, 11 Dec 2026). */
 @media (max-height: 700px) {
-  .round-summary .quiz-card:has(.post-score) > .eyebrow,
   .round-summary .quiz-card:has(.post-score) > .score-legend,
   .round-summary .quiz-card:has(.post-score) .level-note {
     display: none;
@@ -1124,10 +1123,8 @@ main:not(.in-round) > .quiz-card > p {
   .round-summary .share-card .share-text {
     font-size: 0.68rem;
   }
-  /* A Daily with Post your score in it (every tester's): the line the top bar already says, and the gaps, make room. */
-  .round-summary .quiz-card:has(.post-score) > .eyebrow {
-    display: none;
-  }
+  /* A Daily with Post your score in it (every tester's): the gaps make room. Its "Daily complete" line shows,
+     as on every game's summary (WM, 13 Dec 2026). */
   .round-summary .share-card .post-score {
     margin-top: 0;
   }
@@ -1555,5 +1552,12 @@ html:has(dialog.game-intro-dialog[open]) {
   .intro-setup {
     padding: var(--space-2);
     gap: var(--space-1);
+  }
+}
+/* The shortest phones (375×548): a Daily's result with its league part has no room for the "Daily complete"
+   line, which the top bar already says (WM, 11 Dec 2026). Taller screens show it (13 Dec 2026). */
+@media (max-height: 600px) {
+  .round-summary .quiz-card:has(.post-score) > .eyebrow {
+    display: none;
   }
 }

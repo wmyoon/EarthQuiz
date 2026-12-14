@@ -1,10 +1,11 @@
 // Small helpers shared by the App screen (Classic, Daily, Pinpoint, Review) and its parts.
 import { ScoreBand, scoreBand, STRONG_SCORE } from '../engine/scoring';
 import { formatNumber, parseHumanNumber } from '../lib/strings';
-import { loadProgress } from '../store/progress';
+import { loadDaily, loadDailyProgress, loadProgress } from '../store/progress';
 import { SavedRound } from '../store/round';
 import { readSharedRun, runGone } from '../store/sharedRun';
 import { GeoScope, ProgressState, QuestionResult, QuizDimension } from '../types';
+import type { SharedView } from './roundSync';
 
 export type AppMode = 'classic' | 'daily' | 'pinpoint' | 'review';
 
@@ -12,6 +13,16 @@ export type AppMode = 'classic' | 'daily' | 'pinpoint' | 'review';
 export const resumable = (round: SavedRound | null): SavedRound | null => {
   if (!round?.runId || round.mode === 'daily' || round.isRetry) return round;
   return runGone(round.runId) || readSharedRun<SavedRound>(round.runId)?.finished ? null : round;
+};
+
+/**
+ * What storage says about the round on screen, for planAdoption (roundSync.ts): the Daily's finished record and
+ * attempt, or a Classic, Pinpoint or Review run's shared copy. A practice pass has no shared copy.
+ */
+export const readSharedView = (isDaily: boolean, scope: GeoScope, day: string, runId: string | null, isRetry: boolean): SharedView => {
+  if (isRetry) return { finishedDaily: null, shared: null, runGone: false };
+  if (isDaily) return { finishedDaily: loadDaily(scope, day), shared: loadDailyProgress(scope, day), runGone: false };
+  return { finishedDaily: null, shared: runId ? readSharedRun<SavedRound>(runId) : null, runGone: runId ? runGone(runId) : false };
 };
 
 export const runEndedMessage = (runId: string): string =>

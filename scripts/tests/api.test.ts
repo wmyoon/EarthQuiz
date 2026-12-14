@@ -477,6 +477,23 @@ export const apiTests = [
     },
   },
   {
+    name: 'COR-5: a Daily post with the unit ids it was played with: different ones are refused, not re-scored',
+    run: async () => {
+      const h = harness();
+      const p = await h.join();
+      const post = (body: Record<string, unknown>) => h.call('POST', `daily/world/${DAY}`, { key: p.key, body: { startId: null, dataVersion: dataVersion('world'), answers: rightAnswers('world'), ...body } });
+      const ids = keys().scopes.world.days[DAY].map(([, id]) => id);
+      const older = 'This Daily was played with older data, so it can’t be posted.';
+      const moved = await post({ unitIds: [...ids.slice(1), ids[0]] });
+      equal([moved.body.error, moved.body.message], ['stale_data', older], 'unit ids differ: refused, and reloading won’t help');
+      equal((await post({ dataVersion: '0000000000000000', unitIds: ids })).body.message, older, 'a stored older version');
+      equal((await post({ unitIds: ids.slice(0, 4) })).body.error, 'stale_data', 'four unit ids');
+      equal((await post({ unitIds: 'FRA' })).body.error, 'bad_request', 'unit ids must be a list');
+      equal(h.count('SELECT COUNT(*) AS n FROM daily_scores'), 0, 'nothing stored');
+      equal((await post({ unitIds: ids })).status, 200, 'the right unit ids: posted');
+    },
+  },
+  {
     name: 'Beta API: daily boards: top rows, ties, count, "you beat N%", own row, 30 s cache only without a key',
     run: async () => {
       const h = harness();
@@ -796,6 +813,34 @@ export const apiTests = [
     },
   },
   {
+    name: 'SEC-1: events are capped per key per day, counted by event; over a limit, nothing is written, not even the counter',
+    run: async () => {
+      const h = harness();
+      const p = await h.join();
+      // Error events: not de-duplicated, so the case a looping client fills the table with.
+      const open = { kind: 'error', at: new Date(h.now).toISOString(), message: 'TypeError: x', screen: '#/', device: 'phone', appVersion: '1' };
+      const twenty = { events: Array(20).fill(open) };
+      const rows = () => h.count('SELECT COUNT(*) AS n FROM events');
+      // 5,000 a day: 250 full batches, spread over hours so the per-request hourly limit isn't what stops them.
+      for (let i = 0; i < 250; i += 1) {
+        if (i % 200 === 0 && i) h.now += 3_600_000;
+        equal((await h.call('POST', 'events', { key: p.key, body: twenty })).status, 200, `batch ${i + 1}`);
+      }
+      equal(rows(), 5000, '5,000 stored');
+      const over = await h.call('POST', 'events', { key: p.key, body: { events: [open] } });
+      equal([over.status, over.body.error], [429, 'rate_limited'], 'the next event is refused');
+      equal(rows(), 5000, 'and not stored');
+      const counters = JSON.stringify(h.db.sqlite.prepare('SELECT * FROM rate_counters ORDER BY key').all());
+      for (let i = 0; i < 5; i += 1) equal((await h.call('POST', 'events', { key: p.key, body: { events: [open] } })).status, 429, 'still refused');
+      equal(JSON.stringify(h.db.sqlite.prepare('SELECT * FROM rate_counters ORDER BY key').all()), counters, 'refused requests write no counter rows');
+      // Another key, and the next day, are unaffected.
+      const q = await h.join();
+      equal((await h.call('POST', 'events', { key: q.key, body: twenty })).status, 200, 'another key');
+      h.now += 86_400_000;
+      equal((await h.call('POST', 'events', { key: p.key, body: { events: [{ ...open, at: new Date(h.now).toISOString() }] } })).status, 200, 'the next day');
+    },
+  },
+  {
     name: 'Beta API: rate limits per key and per hashed IP (the address is never stored)',
     run: async () => {
       const h = harness();
@@ -832,7 +877,13 @@ export const apiTests = [
       equal((await h.call('GET', 'nope')).status, 404, 'unknown route');
       equal((await h.call('GET', 'league/%E0%A4%A')).status, 404, 'broken URL encoding');
       equal((await h.call('PUT', 'player', { key: h.newKey() })).status, 405, 'wrong method');
-      equal((await h.call('GET', 'health')).body, { ok: true, dailyKeys: { from: '2026-12-01', to: '2026-12-31' } }, 'health');
+      equal((await h.call('GET', 'health')).body, { ok: true, db: 'ok', dailyKeys: { from: '2026-12-01', to: '2026-12-31' } }, 'health');
+      // TST-1: health reads one row, so a database whose migrations didn't run answers 503, not ok.
+      const reads = h.db.log.length;
+      await h.call('GET', 'health');
+      equal(h.db.log.length - reads, 1, 'one query');
+      const bare = await handleApi(new Request('https://geofusion.pages.dev/api/health'), { DB: new NodeD1() }, { keys: keys() });
+      equal(bare.status, 503, 'no tables: 503');
       equal((await h.call('GET', 'beta/me', { headers: { Authorization: 'Bearer x' } })).body.error, 'unauthorised', 'other schemes');
       const routes = JSON.parse(fs.readFileSync(new URL('../../public/_routes.json', import.meta.url), 'utf8'));
       equal(routes, { version: 1, include: ['/api/*'], exclude: [] }, 'Functions run for /api/* only');

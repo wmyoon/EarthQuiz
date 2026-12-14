@@ -31,6 +31,9 @@ export const LIMITS = {
     { who: 'key', max: 240, per: 'hour' },
     { who: 'ip', max: 1000, per: 'hour' },
   ],
+  // Events stored, counted one by one (SEC-1, 14 Dec 2026): a round sends its start, at most one progress per
+  // answer and its end, so a very busy day is about 1,000. Without it one key could store 115,000 rows a day.
+  eventRows: [{ who: 'key', max: 5000, per: 'day' }],
   leagueCreate: [{ who: 'key', max: 5, per: 'day' }],
   leagueJoin: [{ who: 'key', max: 20, per: 'day' }],
   leagueInvite: [{ who: 'ip', max: 60, per: 'hour' }],
@@ -64,26 +67,29 @@ export const ipCounterId = async (env: Env, ip: string, day: string): Promise<st
 };
 
 /**
- * Counts this request against each limit (one D1 batch: one row write per limit) and throws
- * rate_limited when any is over. Called before any scoring or other work.
+ * Counts this request (or `weight` items, e.g. events) against each limit (one D1 batch: one row write per
+ * limit) and throws rate_limited when any is over. Called before any scoring or other work. A counter already
+ * over its limit is left alone, so refused requests write nothing (SEC-1, 14 Dec 2026): no row comes back.
  */
 export const checkLimits = async (
   env: Env & { DB: NonNullable<Env['DB']> },
   name: LimitName,
   who: { keyHash?: string; ip: string },
   nowMs: number,
+  weight = 1,
 ): Promise<void> => {
   const limits: Limit[] = LIMITS[name];
   const ipId = limits.some((l) => l.who === 'ip') ? await ipCounterId(env, who.ip, windowStart(nowMs, 'day')) : '';
   const statements = limits.map((limit) =>
     env.DB.prepare(
-      'INSERT INTO rate_counters (key, window_start, count) VALUES (?, ?, 1) ' +
-        'ON CONFLICT (key, window_start) DO UPDATE SET count = count + 1 RETURNING count',
-    ).bind(`${name}:${limit.per}:${limit.who === 'key' ? `k:${who.keyHash}` : `ip:${ipId}`}`, windowStart(nowMs, limit.per)),
+      'INSERT INTO rate_counters (key, window_start, count) VALUES (?1, ?2, ?3) ' +
+        'ON CONFLICT (key, window_start) DO UPDATE SET count = count + ?3 WHERE rate_counters.count <= ?4 RETURNING count',
+    ).bind(`${name}:${limit.per}:${limit.who === 'key' ? `k:${who.keyHash}` : `ip:${ipId}`}`, windowStart(nowMs, limit.per), weight, limit.max),
   );
   const results = await env.DB.batch<{ count: number }>(statements);
   results.forEach((result, i) => {
-    if ((result.results[0]?.count ?? 0) > limits[i].max) {
+    const count = result.results[0]?.count;
+    if (count === undefined || count > limits[i].max) {
       fail('rate_limited', limits[i].per === 'minute' ? 'Too many requests. Please wait a minute.' : 'Too many requests. Please try again later.');
     }
   });

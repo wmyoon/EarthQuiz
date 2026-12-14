@@ -54,7 +54,7 @@ jobs:
         run: npx wrangler d1 execute geofusion-staging --remote --env preview --file scripts/retention.sql
 
       # The API can re-score a Daily only for the days in its answer keys, which each deploy builds for
-      # the next 60 days. Warn two weeks before they run out; fail in the last three days.
+      # the next 365 days (OPS-1). Warn two months before they run out; fail in the last two weeks.
       - name: Check the live API's Daily answer keys
         if: vars.BETA_LIVE == 'true'
         run: |
@@ -62,9 +62,9 @@ jobs:
           to=$(curl -fsS https://earthquiz.org/api/health | jq -r '.dailyKeys.to')
           left=$(( ( $(date -u -d "$to" +%s) - $(date -u -d "$(date -u +%F)" +%s) ) / 86400 ))
           echo "Daily answer keys run to $to ($left days from today)."
-          if [ "$left" -lt 3 ]; then
+          if [ "$left" -lt 14 ]; then
             echo "::error::The live API's Daily answer keys end on $to. Re-run the 'Deploy to Cloudflare Pages' workflow."
             exit 1
-          elif [ "$left" -lt 14 ]; then
+          elif [ "$left" -lt 60 ]; then
             echo "::warning::The live API's Daily answer keys end on $to ($left days). Re-run the 'Deploy to Cloudflare Pages' workflow soon."
           fi

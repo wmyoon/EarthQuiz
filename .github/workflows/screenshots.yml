@@ -1,0 +1,87 @@
+name: Screenshots
+
+# Pictures for a pull request, taken on request and kept as a workflow artifact, not committed (audit MNT-4,
+# 14 Dec 2026). Start it from Actions › Screenshots › Run workflow and pick the branch; download the
+# "screenshots" artifact from the run. The test files save pictures only with SHOTS=1 (e2e/shot.ts), so
+# ordinary checks never write them.
+on:
+  workflow_dispatch:
+    inputs:
+      projects:
+        description: "Playwright projects, space-separated"
+        default: "desktop phone"
+        required: true
+      files:
+        description: "Test files or filters (empty: every file)"
+        default: ""
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npx vite build
+
+      - name: Playwright version
+        id: pw
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright's Chromium
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+
+      - name: Install Chromium for Playwright
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+
+      - name: Install Chromium's system libraries
+        if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+
+      # A failing test stops only its own pictures; the rest are still taken and uploaded.
+      - name: Take the screenshots
+        env:
+          SHOTS: "1"
+          PROJECTS: ${{ inputs.projects }}
+          FILES: ${{ inputs.files }}
+        run: |
+          args=()
+          for p in $PROJECTS; do args+=("--project=$p"); done
+          npx playwright test $FILES "${args[@]}" --reporter=list --trace off || echo "::warning::Some tests failed; the pictures taken are still uploaded."
+
+      # Only the pictures this run made or changed, in their docs/screenshots/ folders.
+      - name: Collect the new and changed pictures
+        run: |
+          git ls-files --modified --others --exclude-standard docs/screenshots > shots.txt
+          echo "$(wc -l < shots.txt) pictures new or changed"
+          mkdir -p screenshots-out
+          if [ ! -s shots.txt ]; then echo "::error::No pictures were taken. Check the projects and files."; exit 1; fi
+          rsync -a --files-from=shots.txt . screenshots-out/
+
+      - name: Upload the screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: screenshots-out/
+          retention-days: 30
+          if-no-files-found: error
