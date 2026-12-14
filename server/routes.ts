@@ -24,9 +24,18 @@ const dayOf = (value: string): string => (isDay(value) ? value : fail('bad_reque
 
 type Route = { method: string; pattern: string[]; run: (ctx: Ctx, params: string[]) => Promise<Response> };
 
+/**
+ * Reads one row (TST-1, 14 Dec 2026), so a missing binding or tables the migrations didn't make answer 503
+ * here rather than to a tester. Called after each production deploy and by the clean-up's answer-key check.
+ */
+const health = async (ctx: Ctx): Promise<Response> => {
+  await ctx.db.prepare('SELECT id FROM players LIMIT 1').first();
+  return json({ ok: true, db: 'ok', dailyKeys: { from: ctx.deps.keys.from, to: ctx.deps.keys.to } });
+};
+
 // `:` marks a path parameter.
 const ROUTES: Route[] = [
-  { method: 'GET', pattern: ['health'], run: async (ctx) => json({ ok: true, dailyKeys: { from: ctx.deps.keys.from, to: ctx.deps.keys.to } }) },
+  { method: 'GET', pattern: ['health'], run: health },
   { method: 'POST', pattern: ['beta', 'join'], run: join },
   { method: 'GET', pattern: ['beta', 'me'], run: me },
   { method: 'POST', pattern: ['beta', 'accept'], run: accept },

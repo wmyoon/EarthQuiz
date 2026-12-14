@@ -185,7 +185,7 @@ JSON only, under `/api/*` (`public/_routes.json` keeps every other path static a
   SHA-256 of the key. Bodies are capped at 4 KB and validated strictly (unknown fields are rejected).
 - **Database:** D1, binding `DB`; schema in `migrations/` (numbered, applied by the deploy workflows).
   Production uses `geofusion`, staging and every PR preview share `geofusion-staging`.
-- **Daily re-scoring:** each deploy builds answer keys for yesterday to 60 days ahead
+- **Daily re-scoring:** each deploy builds answer keys for yesterday to 365 days ahead
   (`scripts/build-answer-keys.ts`, from the exact `dist/data/*.min.json` bytes) into
   `server/generated/answer-keys.js`, which is bundled into the Function only and git-ignored. The server
   scores with the app's own `src/engine/questions.ts`; the parity tests prove identical scores for a

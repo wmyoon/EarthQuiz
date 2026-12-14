@@ -1640,6 +1640,16 @@ test.describe('beta', () => {
     await expect(card.getByRole('status')).toHaveText('Progress imported.');
     await expect(totalXp).toHaveText('4,321');
     expect(await axeViolations(page)).toEqual([]);
+    // A file for another beta account asks which key this device keeps (COR-2); Keep brings the progress in.
+    const key = await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta.key);
+    await choose(JSON.stringify({ ...saved, xp: 5555, beta: { ...saved.beta, key: 'o'.repeat(43), name: 'Old Name 10' } }));
+    const which = card.getByRole('group', { name: 'Which beta account should this device use?' });
+    await expect(which).toContainText('This device: Amber Heron 27 · File: Old Name 10');
+    expect(await axeViolations(page)).toEqual([]);
+    await which.getByRole('button', { name: 'Keep Amber Heron 27' }).click();
+    await expect(card.getByRole('status')).toHaveText('Progress imported.');
+    await expect(totalXp).toHaveText('5,555');
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta.key)).toBe(key);
   });
 
   test('an imported backup whose key the server no longer knows drops the beta', async ({ page }, info) => {
@@ -1655,7 +1665,17 @@ test.describe('beta', () => {
     });
     await page.goto('/#/results/world');
     const file = JSON.stringify({ app: 'geofusion', version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, beta: { key: 'o'.repeat(43), playerId: '9', name: 'Old Name 10', nameKind: 'madeup', termsVersion: 2, acceptedAt: '2026-12-01T00:00:00Z' } });
-    await page.locator('input[type="file"]').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(file) });
+    const choose = () => page.locator('input[type="file"]').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(file) });
+    // Another account's key: nothing changes until the tester chooses (COR-2). Cancel leaves the device as it was.
+    const before = await page.evaluate(() => localStorage.getItem('geofusion-v3'));
+    await choose();
+    const which = page.getByRole('group', { name: 'Which beta account should this device use?' });
+    await which.getByRole('button', { name: 'Cancel' }).click();
+    await expect(which).toHaveCount(0);
+    expect(await page.evaluate(() => localStorage.getItem('geofusion-v3'))).toBe(before);
+    expect(calls).toEqual([]);
+    await choose();
+    await which.getByRole('button', { name: 'Use Old Name 10' }).click();
     await expect.poll(() => calls[0]).toBe('/api/beta/me');
     await expect(prompt(page)).toBeVisible();
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta ?? null)).toBeNull();

@@ -10,6 +10,7 @@ import {
   awardDailyXp,
   awardPracticeXp,
   DailyRecord,
+  inOneWrite,
   loadDailyProgress,
   loadProgress,
   recordBest,
@@ -22,6 +23,7 @@ import {
 import type { SavedRound } from '../store/round';
 import { publishRun, readSharedRun } from '../store/sharedRun';
 import { dailyRoundId, recordRound } from '../beta/records';
+import { loadedDataVersion } from '../lib/registry';
 import type { GeoScope, ProgressState, QuestionResult } from '../types';
 import { AppMode, unitProgressKey } from './roundHelpers';
 import type { XpResult } from './RoundSummaryView';
@@ -63,13 +65,25 @@ export const scoreRound = (
   runId: string | null,
   startedDay: string | null,
 ): ScoredRound => {
-  const { scope, mode, dailyDay, dailyNo, pinTier, pinRegion, bestKey } = setup;
-  const isDaily = mode === 'daily';
-  const isPinpoint = mode === 'pinpoint';
+  const { scope } = setup;
   if (runId) {
     const merged = { ...(readSharedRun<SavedRound>(runId) ?? { scope, questions: [], index: 0, results: [], isRetry: false }), finished: true };
     publishRun({ ...merged, runId, v: Number.MAX_SAFE_INTEGER });
   }
+  // Every change below goes into one write of the store (PERF-2): a tab closed part-way keeps all or none.
+  return inOneWrite(() => scoreInStore(setup, questions, results, runId, startedDay));
+};
+
+const scoreInStore = (
+  setup: RoundSetup,
+  questions: RoundQuestion[],
+  results: QuestionResult[],
+  runId: string | null,
+  startedDay: string | null,
+): ScoredRound => {
+  const { scope, mode, dailyDay, dailyNo, pinTier, pinRegion, bestKey } = setup;
+  const isDaily = mode === 'daily';
+  const isPinpoint = mode === 'pinpoint';
   // Re-read before saving: another tab may have saved progress since this screen loaded (Gate 1, F8).
   const progress = applyRoundToProgress(
     loadProgress(scope),
@@ -114,6 +128,8 @@ export const scoreRound = (
       results,
       ...(answers.length === questions.length ? { answers } : {}),
       ...(attempt?.startId ? { startId: attempt.startId } : {}),
+      // Beta: the data this Daily was played with (COR-5); a resume after a data deploy is caught by its unit ids.
+      ...(loadedDataVersion(scope) ? { dataVersion: loadedDataVersion(scope)! } : {}),
     }, undefined, attempt?.startedDay);
     dailyRecord = saved.record;
     streak = saved.streak;

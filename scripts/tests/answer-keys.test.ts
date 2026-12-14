@@ -15,7 +15,7 @@ import { mulberry32 } from '../../src/lib/random.ts';
 import { parseHumanNumber, shortEnglishName } from '../../src/lib/strings.ts';
 import type { GeoRegistryBundle, GeoUnitRecord, QuestionResult } from '../../src/types.ts';
 import { scoreAnswer, scoreDaily, type AnswerKeys } from '../../server/answerKeys.ts';
-import { answerKeysModule, buildAnswerKeys, daysBetween, REGISTRY_FILES, registryFromBytes } from '../answer-keys.ts';
+import { answerKeysModule, buildAnswerKeys, daysBetween, KEY_DAYS_AHEAD, REGISTRY_FILES, registryFromBytes } from '../answer-keys.ts';
 
 const check = (condition: boolean, message: string): void => {
   if (!condition) throw new Error(message);
@@ -26,7 +26,7 @@ const fileBytes = (scope: Scope): Uint8Array => fs.readFileSync(new URL(`../../p
 const files = { world: fileBytes('world'), china: fileBytes('china') };
 const lastDay = daysBetween(DAILY_EPOCH, '2028-12-31')[PARITY_DAYS - 1];
 let cachedKeys: AnswerKeys | null = null;
-/** Keys for a year from Daily #1 (built once; a deploy builds 62 days). */
+/** Keys for a year from Daily #1 (built once; a deploy builds 367). */
 export const yearOfKeys = (): AnswerKeys => (cachedKeys ??= buildAnswerKeys(files, DAILY_EPOCH, lastDay, 'test'));
 const registries: Record<Scope, GeoRegistryBundle> = { world: registryFromBytes('world', files.world), china: registryFromBytes('china', files.china) };
 
@@ -179,11 +179,14 @@ export const answerKeysTests = [
     },
   },
   {
-    name: 'Beta API: the deploy window of keys fits Workers Free (bundle under 3 MB gzipped, nothing under public/)',
+    name: 'Beta API: the deploy window of keys fits Workers Free (a year of keys under 1.5 MB gzipped, nothing under public/)',
     run: async () => {
       const zlib = await import('node:zlib');
       const today = new Date().toISOString().slice(0, 10);
-      const to = new Date(Date.parse(`${today}T00:00:00Z`) + 60 * 86_400_000).toISOString().slice(0, 10);
+      // A year (OPS-1, 14 Dec 2026): the keys outlast the scheduled clean-up that warns about them, which
+      // GitHub switches off after 60 days without activity in the repository.
+      check(KEY_DAYS_AHEAD >= 365, `answer keys cover ${KEY_DAYS_AHEAD} days ahead, under a year`);
+      const to = new Date(Date.parse(`${today}T00:00:00Z`) + KEY_DAYS_AHEAD * 86_400_000).toISOString().slice(0, 10);
       const from = new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
       const text = answerKeysModule(buildAnswerKeys(files, from, to));
       const gzipped = zlib.gzipSync(text, { level: 9 }).length;

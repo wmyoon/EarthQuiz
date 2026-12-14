@@ -2,6 +2,8 @@
 //   BASE_URL=https://staging.geofusion.pages.dev npx playwright test --project=smoke
 // (playwright.config.ts then starts no local server and sends the Cloudflare Access headers.)
 // SMOKE_BADGE is the badge text to expect (default "Staging").
+import { randomBytes } from 'node:crypto';
+import { BETA_TERMS_VERSION } from '../src/api/contract';
 import { expect, test } from './fixtures';
 
 const DIMENSIONS = /^(Outline|Location|Capital|Population|Area|Chinese Name)$/;
@@ -43,5 +45,29 @@ test.describe('smoke', () => {
     await expect(search).toBeVisible();
     await search.fill('vientiane');
     await expect(page.locator('.place-option', { hasText: 'Laos' })).toBeVisible();
+  });
+
+  // TST-1 (14 Dec 2026): one real round trip through the API and its database. A throwaway player joins,
+  // starts today's Daily and leaves, which deletes everything it made (it does add one to staging's daily
+  // joined and left totals).
+  test('@smoke the API: health reads the database; join, start a Daily, leave', async ({ request }) => {
+    const health = await request.get('./api/health');
+    expect(health.status(), await health.text()).toBe(200);
+    const body = await health.json();
+    expect(body).toMatchObject({ ok: true, db: 'ok' });
+    const today = new Date().toISOString().slice(0, 10);
+    expect(body.dailyKeys.to >= today, `answer keys run to ${body.dailyKeys.to}`).toBe(true);
+
+    const headers = { Authorization: `Device ${randomBytes(32).toString('base64url')}` };
+    const joined = await request.post('./api/beta/join', { headers, data: { name: 'Bold Fox 11', nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION } });
+    expect(joined.status(), await joined.text()).toBe(200);
+    try {
+      const started = await request.post(`./api/daily/world/${today}/start`, { headers });
+      expect(started.status(), await started.text()).toBe(200);
+      expect(typeof (await started.json()).startId).toBe('string');
+    } finally {
+      const left = await request.delete('./api/player', { headers });
+      expect(left.status(), await left.text()).toBe(200);
+    }
   });
 });

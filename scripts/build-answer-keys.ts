@@ -10,10 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { answerKeysModule, buildAnswerKeys, REGISTRY_FILES } from './answer-keys.ts';
-
-/** Days ahead covered by one deploy. A Daily past the last day can't be posted until the next deploy. */
-export const KEY_DAYS_AHEAD = 60;
+import { answerKeysModule, buildAnswerKeys, KEY_DAYS_AHEAD, REGISTRY_FILES } from './answer-keys.ts';
 
 const dataDir = path.resolve(process.argv[2] ?? 'dist/data');
 const out = path.resolve('server/generated/answer-keys.js');

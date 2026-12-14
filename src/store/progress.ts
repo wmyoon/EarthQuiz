@@ -109,6 +109,8 @@ export type DailyRecord = {
   startId?: string;
   /** Beta: what the server answered to Post my score. */
   post?: DailyPostResponse;
+  /** Beta: the registry's data version this Daily was played with, sent with Post my score (COR-5). */
+  dataVersion?: string;
 };
 
 /**
@@ -281,8 +283,9 @@ const sanitizePost = (input: unknown): DailyPostResponse | undefined => {
 };
 
 /** The beta's fields of a Daily record (answers as given, start id, the server's answer to a post). */
-const dailyExtras = (value: Partial<DailyRecord>): Pick<DailyRecord, 'answers' | 'startId' | 'post'> => {
-  const out: Pick<DailyRecord, 'answers' | 'startId' | 'post'> = {};
+const dailyExtras = (value: Partial<DailyRecord>): Pick<DailyRecord, 'answers' | 'startId' | 'post' | 'dataVersion'> => {
+  const out: Pick<DailyRecord, 'answers' | 'startId' | 'post' | 'dataVersion'> = {};
+  if (typeof value.dataVersion === 'string' && /^[0-9a-f]{1,64}$/.test(value.dataVersion)) out.dataVersion = value.dataVersion;
   if (Array.isArray(value.answers)) out.answers = value.answers.map(sanitizeDailyAnswer).filter((a): a is DailyAnswer => a !== null);
   if (typeof value.startId === 'string' && value.startId) out.startId = value.startId.slice(0, 100);
   const post = sanitizePost(value.post);
@@ -524,6 +527,10 @@ const saveFailureListeners = new Set<() => void>();
 /** True once a save has failed in this page's lifetime (private browsing, storage full). */
 export const hasSaveFailed = (): boolean => saveFailed;
 
+let newerStore = false;
+/** True once this page has found a record saved by a newer version of EarthQuiz (COR-1): reload to carry on. */
+export const hasNewerStore = (): boolean => newerStore;
+
 /** Called once, the first time a save fails; returns an unsubscribe. */
 export const onSaveFailure = (listener: () => void): (() => void) => {
   saveFailureListeners.add(listener);
@@ -559,8 +566,22 @@ export const stopSaving = (): void => {
   savingStopped = true;
 };
 export const savingIsStopped = (): boolean => savingStopped;
+/** For tests only: the unit tests share one page. */
+export const resumeSavingForTests = (): void => {
+  savingStopped = false;
+};
+
+/**
+ * Inside `inOneWrite`: the one working copy every read and change goes to, written once at the end
+ * (PERF-2, 14 Dec 2026). Null otherwise.
+ */
+let batch: ProgressStore | null = null;
 
 const writeStore = (store: ProgressStore): void => {
+  if (batch) {
+    batch = store;
+    return;
+  }
   if (savingStopped) return;
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify({ ...store, savedAt: new Date().toISOString() }));
@@ -619,10 +640,45 @@ const parseRaw = (raw: string | null): ProgressStore | null => {
   }
 };
 
+/** Where an unreadable `geofusion-v3` record is copied before anything replaces it (COR-1). */
+export const UNREADABLE_KEY = 'geofusion-v3-unreadable';
+
+/**
+ * The record is there but can't be used (COR-1, 14 Dec 2026). One saved by a newer version is never
+ * written over: this page saves nothing and asks for a reload. Anything else unreadable (cut-off JSON,
+ * a damaged record) is copied aside once, and only then may a fresh store replace it; if it can't be
+ * copied (storage full, or an earlier copy is already there) this page saves nothing.
+ */
+const keepUnreadable = (raw: string): void => {
+  let version: unknown;
+  try {
+    version = (JSON.parse(raw) as { version?: unknown } | null)?.version;
+  } catch {
+    version = undefined;
+  }
+  if (typeof version === 'number' && version > STORE_VERSION) {
+    stopSaving();
+    if (!newerStore) {
+      newerStore = true;
+      saveFailureListeners.forEach((listener) => listener());
+    }
+    return;
+  }
+  try {
+    const kept = localStorage.getItem(UNREADABLE_KEY);
+    if (kept === null) localStorage.setItem(UNREADABLE_KEY, raw);
+    else if (kept !== raw) stopSaving();
+  } catch {
+    stopSaving();
+  }
+};
+
 export const loadStore = (): ProgressStore => {
+  if (batch) return batch;
   const raw = readRaw();
   if (raw !== null && cache && cache.raw === raw) return copyStore(cache.store);
   const existing = parseRaw(raw);
+  if (raw !== null && !existing) keepUnreadable(raw);
   const store = existing ?? migrateLegacy(readJson);
   // One-time conversions, done at load so they can never include a round saved later (Gate 1, N1/N5):
   // XP from past play, and an unbroken old-style streak.
@@ -653,6 +709,25 @@ export const loadStore = (): ProgressStore => {
   // Unchanged and parsed from `raw`: keep it for the next read.
   cache = { raw: raw!, store };
   return copyStore(store);
+};
+
+/**
+ * Runs `apply` with one store (PERF-2, 14 Dec 2026): it is read and parsed once, every save inside changes
+ * that copy, and it is written once at the end, so finishing a round is all-or-nothing. If `apply` throws,
+ * nothing is written. Synchronous only: no other tab can write in between.
+ */
+export const inOneWrite = <T,>(apply: () => T): T => {
+  if (batch) return apply();
+  batch = loadStore();
+  try {
+    const result = apply();
+    const store = batch;
+    batch = null;
+    writeStore(store);
+    return result;
+  } finally {
+    batch = null;
+  }
 };
 
 export const loadProgress = (scope: GeoScope): ProgressState => loadStore().scopes[scope];
@@ -752,7 +827,7 @@ export const recordScoredRound = (
   roundXp?: number,
   /** The round, for the history. */
   log?: HistoryLog,
-): XpAward & { newStamps: string[] } => {
+): XpAward & { newStamps: string[] } => inOneWrite(() => {
   // Picks from four (recognition) stay out of the recall skill averages and best round (Gate 3, R1-11).
   const recalled = results.map((r, i) => [r, i] as const).filter(([r]) => !r.recognition);
   if (recalled.length) {
@@ -767,7 +842,7 @@ export const recordScoredRound = (
   }
   const newStamps = recordCards(scope, questions, results);
   return { ...awardPracticeXp(roundXp ?? answersXp(results.map((r) => r.finalScore)), log), newStamps };
-};
+});
 
 /**
  * Reschedules the cards for a finished, scored round and folds it into the Passport (re-read first, so
@@ -1002,9 +1077,23 @@ export const parseProgressFile = (text: string): { ok: true; store: ProgressStor
   return store ? { ok: true, store } : { ok: false, error: 'The file is missing its progress data.' };
 };
 
-export const importProgress = (text: string): { ok: true; store: ProgressStore } | { ok: false; error: string } => {
+/**
+ * Imports a file over this device's progress, keeping this device's beta key (COR-2, 14 Dec 2026): a file
+ * without one never drops it. When the file holds a different key, nothing is written and `clash` names
+ * both accounts; the tester then chooses which key this device keeps (`keep`).
+ */
+export const importProgress = (
+  text: string,
+  keep?: 'device' | 'file',
+): { ok: true; store: ProgressStore } | { ok: false; error: string; clash?: { device: BetaState; file: BetaState } } => {
   const result = parseProgressFile(text);
   if (result.ok) {
+    const device = loadBeta();
+    const file = result.store.beta;
+    if (device?.key && file?.key && file.key !== device.key && !keep) {
+      return { ok: false, error: 'This file is for a different beta account.', clash: { device, file } };
+    }
+    if (device?.key && (!file?.key || keep === 'device')) result.store.beta = device;
     writeStore(result.store);
     settingsChanged();
     betaChanged();
