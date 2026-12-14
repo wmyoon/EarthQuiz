@@ -46,6 +46,14 @@ export const reloadOnce = (): boolean => {
   return true;
 };
 
+/**
+ * For a screen's import(). When its file fails to load, main.tsx reloads the page and cancels the
+ * error, and the import then gives undefined instead of the screen. Wait (Loading… stays up) for the
+ * reload rather than reading from undefined, which threw a TypeError just before the page went.
+ */
+export const untilReloaded = <M,>(module: M | undefined): M | Promise<M> =>
+  module ?? new Promise<M>(() => undefined);
+
 /** A screen's code file failed to load (Chrome, Safari and Firefox wordings), e.g. removed by a deploy. */
 export const isChunkError = (error: unknown): boolean =>
   /dynamically imported module|Importing a module script failed|module script|Unable to preload/i.test(
