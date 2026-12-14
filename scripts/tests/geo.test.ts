@@ -3,7 +3,7 @@
 import { evaluateLocationQuestion } from '../../src/engine/questions.ts';
 import { scopeDiagonalKm } from '../../src/engine/scoring.ts';
 import { orthographic, orthographicInvert, chinaAlbers, equalEarth, lambertAzimuthal } from '../../src/lib/projection.ts';
-import { closeEnoughToSmallPlace, isSmallPlace, markerRing, markersFor, MIN_MARKER_KM, NEAR_KM, scopeMarkers } from '../../src/lib/smallPlaces.ts';
+import { closeEnoughToSmallPlace, isSmallPlace, markerRing, markersFor, MIN_MARKER_KM, NEAR_KM, scopeMarkers, smallPlaceAt } from '../../src/lib/smallPlaces.ts';
 import { describePosition } from '../../src/surfaces/describe.ts';
 import { haversineDistanceKm, geometryToFittedPath, outlinePolygons } from '../../src/lib/geo.ts';
 import { shortEnglishName } from '../../src/lib/strings.ts';
@@ -140,6 +140,29 @@ export const geoTests: TestCase[] = [
       assert(new Set(all.map((m) => m.id)).size >= 35, 'every small place in the World is marked');
       assert(!closeEnoughToSmallPlace(unit('FRA'), 5), 'large places keep their exact border');
       assert(closeEnoughToSmallPlace(mdv, NEAR_KM) && !closeEnoughToSmallPlace(mdv, NEAR_KM + 1), 'the near rule');
+    },
+  },
+  {
+    name: 'Learn: a tap anywhere in a small place’s circle picks that place (WM, 14 Dec 2026)',
+    run: () => {
+      const units = realWorld.units;
+      const unit = (id: string) => units.find((u) => u.id === id)!;
+      // Every circle's centre and a point just inside its edge pick its own place (the open sea of Tuvalu,
+      // the Maldives, Kiribati… included), unless a smaller circle overlaps there.
+      for (const marker of scopeMarkers(units)) {
+        const [edge] = markerRing({ ...marker, radiusKm: marker.radiusKm * 0.9 }, 4);
+        for (const point of [marker.center, edge]) {
+          const picked = smallPlaceAt(point, units);
+          assert(picked !== null, `${marker.id}: a tap in its circle picks something`);
+          const inner = markersFor(picked!).some((m) => m.radiusKm <= marker.radiusKm);
+          assert(picked!.id === marker.id || inner, `${marker.id}: picked ${picked!.id}`);
+        }
+      }
+      // Monaco and Nauru, whose land is far under a pixel, by their centres.
+      assertEqual(smallPlaceAt(markersFor(unit('MCO'))[0].center, units)?.id, 'MCO', 'Monaco');
+      assertEqual(smallPlaceAt(markersFor(unit('NRU'))[0].center, units)?.id, 'NRU', 'Nauru');
+      // Open ocean, far from any circle, picks nothing.
+      assertEqual(smallPlaceAt({ lat: -40, lng: -120 }, units), null, 'the open Pacific');
     },
   },
 ];
