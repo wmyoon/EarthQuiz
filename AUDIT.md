@@ -161,13 +161,20 @@ Final counts at `7157bc3`: typecheck 0 errors, unit tests 185 of 185 (177 before
 0 flaky, 61 skipped** (6.0 min), the same as the audit's run. The 131 uncommitted screenshots on the working tree
 were checked byte for byte against a backup afterwards: unchanged.
 
+**CI on PR #142.** The first full run at `60b39cc` failed one test: "every route lights the right tab" on
+desktop, a known timing-dependent test (a round has no tab bar, and it passed or failed with how fast the round
+loaded). Its fix, `52999a0` from `feature/summary-polish` (PR #141, not yet on `staging`), was cherry-picked
+unchanged as `e1eaa32`; the test then passed 6 of 6 locally (desktop and phone, 3 runs each). The same run had
+one flaky test, "bigger or smaller › keyboard chain…" on phone (one box measured 101 px wide, not 94; passed on
+retry). It isn't touched by these fixes and was left alone.
+
 ## MNT-1 refactor, 14 December 2026
 
 Branch `refactor/mnt-1`, cut from `fix/audit-2026-12-14` (`60b39cc`) rather than `master` (WM's choice: neither
 `master` had this file or PERF-2's `scoreRound`; `src/App.tsx` was byte-identical on `origin/master` and `60b39cc`).
 Behaviour-preserving: no change to what players see or what is saved, posted or scored. Not pushed or deployed.
 
-**`src/App.tsx`: 1,028 → 939 lines.** The line count fell less than the logic moved: App still holds the
+**`src/App.tsx`: 1,028 → 939 lines** (940 after merging `staging`, whose Classic "your best" adds a line). The line count fell less than the logic moved: App still holds the
 answer checking, rendering and effects, and now has the wiring for each plan.
 
 ### New modules

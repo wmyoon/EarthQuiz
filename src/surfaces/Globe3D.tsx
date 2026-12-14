@@ -510,7 +510,8 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
           // 7 Dec 2026). One button, so focus stays on it; turning the globe makes it Drop pin again.
           <button
             type="button"
-            className={`button ${!browse && guess && atDrop ? 'primary' : 'secondary'} drop-pin`}
+            // Claret from the start in a question (WM, 13 Dec 2026): a pin question has a main button like any other.
+            className={`button ${browse ? 'secondary' : 'primary'} drop-pin`}
             // Kept in place (hidden) once the answer is in, so the row below the globe doesn't close up.
             style={reveal && !browse ? { visibility: 'hidden' } : undefined}
             onClick={() => (!browse && guess && atDrop ? onSubmitRequest?.() : dropAtCentre())}

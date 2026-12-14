@@ -60,7 +60,7 @@ export const Kinds = ({ scope }: { scope: GeoScope }) => (
 export const DailyRules = ({ scope }: { scope: GeoScope }) => (
   <ol className="how-steps">
     <li>
-      <h2>{scope === 'world' ? 'Answer five questions, one of each kind' : 'Answer five questions, each a different kind'}</h2>
+      <h2>{scope === 'world' ? 'Answer five questions, one of each kind' : 'Answer five questions, picked from these six kinds'}</h2>
       <Kinds scope={scope} />
     </li>
     <li>
