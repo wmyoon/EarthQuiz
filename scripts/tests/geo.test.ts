@@ -5,7 +5,7 @@ import { scopeDiagonalKm } from '../../src/engine/scoring.ts';
 import { orthographic, orthographicInvert, chinaAlbers, equalEarth, lambertAzimuthal } from '../../src/lib/projection.ts';
 import { closeEnoughToSmallPlace, isSmallPlace, markerRing, markersFor, MIN_MARKER_KM, NEAR_KM, scopeMarkers, smallPlaceAt } from '../../src/lib/smallPlaces.ts';
 import { describePosition } from '../../src/surfaces/describe.ts';
-import { haversineDistanceKm, geometryToFittedPath, outlinePolygons } from '../../src/lib/geo.ts';
+import { distanceToGeometryKm, haversineDistanceKm, geometryToFittedPath, outlinePolygons } from '../../src/lib/geo.ts';
 import { shortEnglishName } from '../../src/lib/strings.ts';
 import { TestCase, assertEqual, assert, readData, realWorld, realChina } from './harness.ts';
 
@@ -143,19 +143,20 @@ export const geoTests: TestCase[] = [
     },
   },
   {
-    name: 'Learn: a tap anywhere in a small place’s circle picks that place (WM, 14 Dec 2026)',
+    name: 'Learn: a tap anywhere in a small place’s circle picks it; in overlaps, the nearest land (WM, 14 Dec 2026)',
     run: () => {
       const units = realWorld.units;
       const unit = (id: string) => units.find((u) => u.id === id)!;
       // Every circle's centre and a point just inside its edge pick its own place (the open sea of Tuvalu,
-      // the Maldives, Kiribati… included), unless a smaller circle overlaps there.
+      // the Maldives, Kiribati… included), or, where circles overlap, a place whose land is no farther.
       for (const marker of scopeMarkers(units)) {
+        const own = unit(marker.id);
         const [edge] = markerRing({ ...marker, radiusKm: marker.radiusKm * 0.9 }, 4);
         for (const point of [marker.center, edge]) {
           const picked = smallPlaceAt(point, units);
           assert(picked !== null, `${marker.id}: a tap in its circle picks something`);
-          const inner = markersFor(picked!).some((m) => m.radiusKm <= marker.radiusKm);
-          assert(picked!.id === marker.id || inner, `${marker.id}: picked ${picked!.id}`);
+          const nearer = distanceToGeometryKm(point, picked!.geometry) <= distanceToGeometryKm(point, own.geometry);
+          assert(picked!.id === marker.id || nearer, `${marker.id}: picked ${picked!.id}`);
         }
       }
       // Monaco and Nauru, whose land is far under a pixel, by their centres.
@@ -163,6 +164,23 @@ export const geoTests: TestCase[] = [
       assertEqual(smallPlaceAt(markersFor(unit('NRU'))[0].center, units)?.id, 'NRU', 'Nauru');
       // Open ocean, far from any circle, picks nothing.
       assertEqual(smallPlaceAt({ lat: -40, lng: -120 }, units), null, 'the open Pacific');
+      // Hong Kong and Macau's circles overlap over the Pearl River estuary: the nearest land wins.
+      const china = realChina.units;
+      const hk = china.find((u) => u.id === 'CN-HK')!;
+      const mo = china.find((u) => u.id === 'CN-MO')!;
+      const [hkRing] = markersFor(hk);
+      const [moRing] = markersFor(mo);
+      let checked = 0;
+      for (let dy = -40; dy <= 40; dy += 2) {
+        for (let dx = -40; dx <= 40; dx += 2) {
+          const p = { lat: (hkRing.center.lat + moRing.center.lat) / 2 + dy * 0.01, lng: (hkRing.center.lng + moRing.center.lng) / 2 + dx * 0.01 };
+          if (haversineDistanceKm(hkRing.center, p) > hkRing.radiusKm || haversineDistanceKm(moRing.center, p) > moRing.radiusKm) continue;
+          const nearest = distanceToGeometryKm(p, hk.geometry) < distanceToGeometryKm(p, mo.geometry) ? 'CN-HK' : 'CN-MO';
+          assertEqual(smallPlaceAt(p, china)?.id, nearest, `overlap at ${p.lat.toFixed(2)},${p.lng.toFixed(2)}`);
+          checked += 1;
+        }
+      }
+      assert(checked > 50, `the overlap was sampled (${checked} points)`);
     },
   },
 ];
