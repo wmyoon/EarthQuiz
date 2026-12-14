@@ -11,6 +11,7 @@ import { ErrorBoundary, reloadOnce } from './ui/Recovery';
 import { installRecords } from './beta/records';
 import { BETA_ON } from './beta/switch';
 import { installTabletFit } from './app/tabletFit';
+import { registerServiceWorker } from './app/serviceWorker';
 
 // After a deploy, an open tab asks for screen files that no longer exist. Reload once to get the new
 // version (B1); if that already happened moments ago, the error boundary shows a Reload button.
@@ -31,6 +32,8 @@ if (oldHost) {
 } else {
   // Beta records of play: uncaught errors, and sending what's queued (nothing at all unless joined).
   if (BETA_ON) installRecords();
+  // The offline copy (src/app/serviceWorker.ts). Not on the old address, which only forwards.
+  registerServiceWorker();
   ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
       <ErrorBoundary>

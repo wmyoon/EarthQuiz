@@ -37,6 +37,10 @@ test.describe('stage badge', () => {
     const headers = await (await request.get('/_headers')).text();
     expect(headers).toMatch(/^\/\*\n {2}X-Robots-Tag: noindex$/m);
     expect(headers).toContain('/assets/*\n  Cache-Control: public, max-age=31536000, immutable');
+    // No offline copy on previews (docs/OFFLINE-PLAN.md): each push would otherwise show the previous version.
+    // vite preview answers a missing file with index.html, so check for the worker's own code.
+    expect(await (await request.get('/sw.js')).text()).not.toContain('precache');
+    expect(await page.evaluate(async () => (await navigator.serviceWorker?.getRegistrations())?.length ?? 0)).toBe(0);
 
     for (const size of SIZES) {
       await page.setViewportSize(size);

@@ -1,7 +1,8 @@
 # EarthQuiz offline: what it would take
 
 14 Dec 2026. Based on `fix/mnt-4-screenshots` at `ece1d02`. WM chose the recommended answers to the
-decisions below (14 Dec 2026); the Add to Home Screen hint (3) is still open. PR 1 (manifest and icons) is in progress.
+decisions below (14 Dec 2026); the Add to Home Screen hint (3) is still open. PR 1 (manifest and icons) is merged (#150);
+PR 2 (service worker, with its offline e2e tests from item 5) is in progress.
 
 ## Summary
 
@@ -76,6 +77,8 @@ Rules:
   always noticed. Extend `scripts/tests/headers.test.ts`.
 - **Kill switch:** keep a ready-made "unregister and clear caches" worker in the repo. If a cached
   version ever goes bad, deploying it gets every device back to plain online loading on its next visit.
+  **How (PR 2):** build with `VITE_SW=kill` (`scripts/sw/kill-switch.js` becomes `/sw.js`). It deletes
+  the caches and unregisters on each device's next visit, without reloading an open page. Progress isn't touched.
 
 ### 3. Updates (S)
 

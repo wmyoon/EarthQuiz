@@ -1,0 +1,99 @@
+// Offline (docs/OFFLINE-PLAN.md, PR 2): after one visit online, the service worker has a copy of the app and
+// both scopes' data, so EarthQuiz opens, reloads and plays with no connection.
+//
+// Every other spec blocks service workers (playwright.config.ts), so their routed /api and /data answers are
+// never bypassed by a cached copy. This one allows them.
+import { expect, Page, test } from './fixtures';
+
+test.use({ serviceWorkers: 'allow' });
+
+/** Waits until the worker is active, which is once every precached file has been stored. */
+const waitForOfflineCopy = async (page: Page): Promise<void> => {
+  await page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.ready;
+    return registration.active?.state;
+  });
+};
+
+const tile = (page: Page, name: string) => page.locator('main').getByRole('button', { name: new RegExp(`^${name}`) }).first();
+
+test.describe('offline', () => {
+  test('after one visit, EarthQuiz reloads and opens every screen with no connection', async ({ page, context }) => {
+    await page.goto('/');
+    await expect(tile(page, 'Classic')).toBeVisible();
+    await waitForOfflineCopy(page);
+
+    // Anything but the beta's API that fails offline is a file missing from the copy.
+    const failed: string[] = [];
+    page.on('requestfailed', (request) => {
+      if (!new URL(request.url()).pathname.startsWith('/api/')) failed.push(request.url());
+    });
+
+    await context.setOffline(true);
+    await page.reload();
+    await expect(tile(page, 'Classic')).toBeVisible();
+    // Served by the worker, not the browser's own cache.
+    expect(await page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+
+    // A game starts (World data, the question screens' code).
+    await tile(page, 'Classic').click();
+    const intro = page.getByRole('dialog', { name: 'How to play' });
+    await intro.getByRole('button', { name: 'Play', exact: true }).click();
+    await expect(intro).toBeHidden();
+    await expect(page.locator('.round-bar')).toBeVisible();
+
+    // Every other screen, each its own lazily loaded file, in both scopes (China's data too).
+    for (const hash of ['#/china', '#/learn/world', '#/learn/china/tables', '#/passport/world', '#/results/world', '#/silhouette/china', '#/bigger/world']) {
+      await page.goto(`/${hash}`);
+      // Loaded: the loading placeholder has gone and one screen is showing.
+      await expect(page.locator('main.screen-loading')).toHaveCount(0);
+      await expect(page.locator('main')).toHaveCount(1);
+      await expect(page.locator('main h1').first()).toBeVisible();
+      await expect(page.getByText('This screen didn’t load')).toHaveCount(0);
+    }
+    await page.goto('/#/china');
+    await expect(tile(page, 'Characters')).toBeVisible();
+
+    expect(failed).toEqual([]);
+  });
+
+  test('the copy has every file a player can open, and not the full-resolution registries', async ({ page, request }) => {
+    await page.goto('/');
+    await waitForOfflineCopy(page);
+    const sw = await (await request.get('/sw.js')).text();
+    const urls = [...sw.matchAll(/url:"([^"]+)"/g)].map((match) => match[1]);
+    for (const file of ['index.html', 'manifest.webmanifest', 'data/country-registry.min.json', 'data/prc-province-registry.min.json', 'data/world-globe.json', 'data/china-facts.json']) {
+      expect(urls, file).toContain(file);
+    }
+    expect(urls.filter((url) => /registry\.json$|og-image|_routes|_headers/.test(url))).toEqual([]);
+    // Every lazily loaded screen and the land worker: all of assets/ is on the list.
+    expect(urls.filter((url) => url.startsWith('assets/')).length).toBeGreaterThan(50);
+    // The size a first visit stores (uncompressed; about 2.3 MB gzipped today). A jump means something big crept in.
+    let bytes = 0;
+    for (const url of urls) bytes += (await (await request.get(`/${url}`)).body()).length;
+    expect(bytes).toBeLessThan(7 * 1024 * 1024);
+  });
+
+  test('the worker leaves the beta API alone: offline, it fails as before and is never cached', async ({ page, context }) => {
+    await page.goto('/');
+    await waitForOfflineCopy(page);
+    await page.reload(); // now controlled by the worker
+    const names = await page.evaluate(async () => (await caches.keys()).join(','));
+    const cached = await page.evaluate(async (keys) => {
+      const all: string[] = [];
+      for (const key of keys.split(',').filter(Boolean)) all.push(...(await (await caches.open(key)).keys()).map((r) => new URL(r.url).pathname));
+      return all;
+    }, names);
+    expect(cached.filter((path) => path.startsWith('/api/'))).toEqual([]);
+    await context.setOffline(true);
+    await context.unroute('**/api/**');
+    const status = await page.evaluate(async () => {
+      try {
+        return (await fetch('/api/beta/me', { cache: 'no-store' })).status;
+      } catch {
+        return 'failed';
+      }
+    });
+    expect(status).toBe('failed');
+  });
+});
