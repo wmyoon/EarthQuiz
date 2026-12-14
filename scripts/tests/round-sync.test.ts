@@ -246,12 +246,15 @@ export const roundSyncTests = [
     },
   },
   {
-    name: 'MNT-1: a new round: a new run id (none for practice), answers and clock cleared, the start day left as it was (U7)',
+    name: 'U7: a new round: a new run id (none for practice), and its answers, clock and start day cleared',
     run: () => {
       ids = 10;
       const meta: RoundMeta = { runId: 'old', startDay: '2026-12-01', dailyAnswers: [answer('x')], shownAt: { index: 0, at: 1 } };
-      same(metaForBegin(meta, false, newId), { runId: 'run-11', startDay: '2026-12-01', dailyAnswers: [], shownAt: null }, 'U7: start day kept from the round before');
+      same(metaForBegin(meta, false, newId), { runId: 'run-11', startDay: null, dailyAnswers: [], shownAt: null }, 'U7: no start day from the round before');
       same(metaForBegin(meta, true, newId).runId, null, 'practice: no run');
+      // After a run ended in another tab yesterday, Play starts a Review today: it counts for today.
+      const review = roundSnapshot({ round: playing(0), mode: 'review', scope: 'world', dailyDay: DAY, setupKey: 'easy:all', meta: metaForBegin(meta, false, newId), betaDaily: false, now: 1, today: '2026-12-02' });
+      same(review.snapshot.startedDay, '2026-12-02', 'U7: the first save gives it today');
       const first = withDailyAnswer(emptyMeta, 1, answer('Paris'));
       same(first.dailyAnswers, [undefined, answer('Paris')].map((a) => a ?? null), 'kept at its question');
       same(emptyMeta.dailyAnswers, [], 'the old meta is unchanged');
