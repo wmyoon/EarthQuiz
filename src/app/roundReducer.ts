@@ -13,6 +13,11 @@ export type RoundSummary = {
   averageScore: number;
   isRetry: boolean;
   isNewBest: boolean;
+  /**
+   * A finished Daily naming a place that isn't in the data loaded now (U2, 14 Dec 2026): `questions` is empty
+   * and only the score shows, with a note.
+   */
+  placesChanged?: boolean;
 };
 
 export type RoundState = {

@@ -242,6 +242,19 @@ export type ResumePlan =
   /** Come back exactly as it was: an answered question stays answered, a used hint stays used. */
   | { kind: 'resume'; meta: RoundMeta; action: RoundAction; submitted: boolean };
 
+/** Said when a saved round names a place that isn't in the data loaded now (U2, 14 Dec 2026). */
+export const PLACES_CHANGED_ROUND = 'Your round couldn’t carry on: a place in it has changed in an update. Start a new one.';
+export const PLACES_CHANGED_DAILY = 'Today’s Daily has started again: a place in it changed in an update, so your earlier answers couldn’t carry on.';
+
+/**
+ * What an unplayable saved round becomes (U2, WM 14 Dec 2026): the Daily's attempt starts again from the first
+ * question (the server still takes one post a day); any other round, a practice pass included, is dropped.
+ */
+export const afterUnplayable = (round: SavedRound): { kind: 'restartDaily'; notice: string } | { kind: 'dropped'; notice: string } =>
+  round.mode === 'daily' && !round.isRetry
+    ? { kind: 'restartDaily', notice: PLACES_CHANGED_DAILY }
+    : { kind: 'dropped', notice: PLACES_CHANGED_ROUND };
+
 export const planResume = ({ round: saved, sharedRun, runGone, units, meta, newId }: ResumeInput): ResumePlan => {
   let round = saved;
   const sharedId = sharedRunIdOf(round);
