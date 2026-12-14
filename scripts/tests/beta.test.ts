@@ -9,7 +9,7 @@ import { betaStatus, changesSince, wipeAppStorage } from '../../src/beta/state.t
 import { alreadyPosted, postableDay, rawAnswer } from '../../src/beta/daily.ts';
 import { leagueTable, ordinal, placeOf, placeText, rowsAround } from '../../src/beta/league.ts';
 import { normaliseCode, OFFLINE_START_NOTE, boardWords, LEAGUE_HELP, leagueInvite, leaguePostSummary, postSummary, UNTIMED_NOTE, weekLeft, weekStart } from '../../src/beta/text.ts';
-import { exportProgress, loadBeta, loadStore, parseProgressFile, saveBeta, sanitizeBeta, STORE_KEY } from '../../src/store/progress.ts';
+import { exportProgress, importProgress, loadBeta, loadStore, parseProgressFile, saveBeta, sanitizeBeta, STORE_KEY } from '../../src/store/progress.ts';
 import { mergeForward, SavedRound } from '../../src/store/round.ts';
 import { parseHash, routeHash } from '../../src/app/router.ts';
 
@@ -200,6 +200,39 @@ export const betaTests = [
       // Junk is dropped: a key of the wrong shape, unknown fields.
       const junk = parseProgressFile(JSON.stringify({ app: 'geofusion', version: 3, scopes: {}, beta: { key: 'short', playerId: '1', extra: 1 } }));
       check(junk.ok && junk.store.beta === undefined, 'a bad key is dropped');
+    },
+  },
+  {
+    name: 'COR-2: Import keeps the device key when the file has none, and asks before replacing a different key',
+    run: () => {
+      const joined = (key: string, name: string) => ({ key, playerId: name === 'Device' ? '1' : '2', name, nameKind: 'madeup' as const, termsVersion: 1, acceptedAt: '2026-12-08T00:00:00Z' });
+      const fileWith = (beta?: ReturnType<typeof joined>): string =>
+        JSON.stringify({ app: 'earthquiz', version: 3, savedAt: '2026-12-01T00:00:00Z', scopes: { world: {}, china: {} }, xp: 500, xpCurve: 2, ...(beta ? { beta } : {}) });
+      const OTHER = 'B'.repeat(43);
+      // A file with no key: the progress comes in, the device stays joined.
+      freshStorage();
+      saveBeta(joined(KEY, 'Device'));
+      const plain = importProgress(fileWith());
+      check(plain.ok, 'a file with no key imports');
+      same(loadStore().xp, 500, 'progress replaced');
+      same(loadBeta()?.key, KEY, 'device key kept');
+      // A file with another key: nothing is written until the tester chooses.
+      freshStorage();
+      saveBeta(joined(KEY, 'Device'));
+      const before = localStorage.getItem(STORE_KEY);
+      const asked = importProgress(fileWith(joined(OTHER, 'File')));
+      check(!asked.ok && asked.clash?.device.name === 'Device' && asked.clash.file.name === 'File', 'the clash is reported with both names');
+      same(localStorage.getItem(STORE_KEY), before, 'nothing written yet');
+      check(importProgress(fileWith(joined(OTHER, 'File')), 'device').ok, 'keep this device');
+      same([loadStore().xp, loadBeta()?.key], [500, KEY], 'progress from the file, key from the device');
+      freshStorage();
+      saveBeta(joined(KEY, 'Device'));
+      check(importProgress(fileWith(joined(OTHER, 'File')), 'file').ok, 'use the file');
+      same([loadStore().xp, loadBeta()?.key], [500, OTHER], 'progress and key from the file');
+      // Not joined here: the file's key comes in without a question, as before.
+      freshStorage();
+      check(importProgress(fileWith(joined(OTHER, 'File'))).ok, 'no key on the device');
+      same(loadBeta()?.key, OTHER, 'the file moves the account to this device');
     },
   },
   {

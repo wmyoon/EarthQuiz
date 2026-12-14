@@ -1044,9 +1044,23 @@ export const parseProgressFile = (text: string): { ok: true; store: ProgressStor
   return store ? { ok: true, store } : { ok: false, error: 'The file is missing its progress data.' };
 };
 
-export const importProgress = (text: string): { ok: true; store: ProgressStore } | { ok: false; error: string } => {
+/**
+ * Imports a file over this device's progress, keeping this device's beta key (COR-2, 14 Dec 2026): a file
+ * without one never drops it. When the file holds a different key, nothing is written and `clash` names
+ * both accounts; the tester then chooses which key this device keeps (`keep`).
+ */
+export const importProgress = (
+  text: string,
+  keep?: 'device' | 'file',
+): { ok: true; store: ProgressStore } | { ok: false; error: string; clash?: { device: BetaState; file: BetaState } } => {
   const result = parseProgressFile(text);
   if (result.ok) {
+    const device = loadBeta();
+    const file = result.store.beta;
+    if (device?.key && file?.key && file.key !== device.key && !keep) {
+      return { ok: false, error: 'This file is for a different beta account.', clash: { device, file } };
+    }
+    if (device?.key && (!file?.key || keep === 'device')) result.store.beta = device;
     writeStore(result.store);
     settingsChanged();
     betaChanged();
