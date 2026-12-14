@@ -764,22 +764,38 @@ main:not(.in-round) > .quiz-card > p {
 .learn-card {
   scroll-snap-align: start;
   overflow-y: auto;
-  padding: var(--space-2) var(--space-3);
+  /* Room around the text so it doesn't sit against the card's edge (layout A, 14 Dec 2026). */
+  padding: var(--space-3) var(--space-4);
   border: var(--line-w) solid var(--color-line);
   border-radius: var(--radius-md);
   background: var(--color-surface);
 }
+/* Overview: the outline on a tinted square at the left, the three facts stacked on the right. */
 .learn-card:first-child {
   display: grid;
-  grid-template-columns: 110px minmax(0, 1fr);
-  gap: var(--space-3);
-  align-items: center;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: stretch;
 }
 .learn-card .outline-preview,
 .learn-card .outline-preview.compact {
-  width: 110px;
+  width: 96px;
   max-width: none;
   margin: 0;
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+}
+.learn-card .outline-preview.compact svg {
+  width: 80%;
+}
+.learn-card:first-child .place-facts {
+  align-content: center;
+}
+/* Slightly tighter lines so the three facts still fit the 150px card with the extra padding. */
+.learn-card .place-facts dt,
+.learn-card .place-facts dd {
+  line-height: 1.25;
 }
 .learn-card h3 {
   margin: 0 0 var(--space-1);
