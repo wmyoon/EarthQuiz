@@ -238,6 +238,8 @@ commit (one early run of the first commit failed 3 tests because the U3 test ran
 before anything was built on it). Playwright, CI's four projects (`desktop`, `phone`, `no-webgl`, `stage-build`), on a
 separate checkout so no screenshot in either working folder changed (the 96 the run rewrites were restored):
 - after the App.tsx work (`b5d20fd`): **308 passed, 0 failed, 0 flaky, 61 skipped** (8.2 min), as in the audit's run;
-- at the end (`92eef9d`, the last code commit; this section is the only change after it): **308 passed, 0 failed, 0 flaky, 61 skipped** (7.7 min).
+- at the end (`92eef9d`, the last code commit; this section is the only change after it): **308 passed, 0 failed, 0 flaky, 61 skipped** (7.7 min);
+- after merging `staging` into the branch (`958f0cd`, PR #141's Classic best and PR #142's CI note; only this file
+  conflicted): typecheck, lint, 203/203 unit tests, build, and **308 passed, 0 failed, 0 flaky, 61 skipped** (7.7 min).
 
 No e2e test was edited. Not run: `phone-webkit`, `smoke`, the iOS Safari tests (as in the audit).
