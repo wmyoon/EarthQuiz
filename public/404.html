@@ -10,7 +10,7 @@
       treats the site as a single-page app and answers every unknown address with index.html (status 200).
       A build file requested a moment before a deploy reaches every server then got the page instead, and
       /assets/* is cached for a year (public/_headers): on 14 Dec 2026 the stylesheet's address held the
-      HTML page. The app's own pages are all #/ addresses, so it never needs that fallback.
+      HTML page until the cache was cleared. The app's own pages are all #/ addresses, so it never needs that fallback.
     -->
     <style>
       body { margin: 0; min-height: 100vh; display: grid; place-items: center; font-family: Georgia, serif; background: #fff1e5; color: #1c1f24; text-align: center; padding: 1rem; }

@@ -1,9 +1,3 @@
-/* Unused by any rule: changing its value gives the built stylesheet a new address. On 14 Dec 2026 the old
-   address was cached holding the HTML page (public/404.html explains), so it had to move. */
-:root {
-  --styles-version: "2026-12-14";
-}
-
 
 
 * {
