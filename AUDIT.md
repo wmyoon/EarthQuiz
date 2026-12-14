@@ -167,3 +167,9 @@ loaded). Its fix, `52999a0` from `feature/summary-polish` (PR #141, not yet on `
 unchanged as `e1eaa32`; the test then passed 6 of 6 locally (desktop and phone, 3 runs each). The same run had
 one flaky test, "bigger or smaller › keyboard chain…" on phone (one box measured 101 px wide, not 94; passed on
 retry). It isn't touched by these fixes and was left alone.
+
+## Fixes, 14 December 2026 (2)
+
+| ID | Commit | What changed | Covered by | Left open / unverified |
+|---|---|---|---|---|
+| MNT-4 | `0d45f95` | The 30 page and locator screenshots in `e2e/app.spec.ts` and `e2e/beta.spec.ts` go through `shot()` (`e2e/shot.ts`), which saves only with `SHOTS=1`, like `shots.spec.ts` and `consistency.spec.ts`. The tests around them run unchanged. Calls already behind `SUMMARY_SHOTS` or `STAGE_SHOTS` are unchanged. The 96 screenshots a test run had rewritten, and 35 untracked WebKit pictures, were discarded from the working tree first (WM). | CI's four Playwright projects in a clean worktree: 308 passed, 0 failed, 61 skipped, and `git status` clean afterwards. One test with `SHOTS=1` still rewrote `phase1-4a/desktop-home.png`. | The repository's size, the 96 commits of image history and the 253 branches (the rest of MNT-4) are unchanged. PR screenshots aren't yet kept as workflow artifacts. |
