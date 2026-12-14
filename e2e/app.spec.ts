@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, Page, test } from './fixtures';
+import { shot } from './shot';
 
 const SHOTS = 'docs/screenshots/phase1-4a';
 const DAILY_SHOTS = 'docs/screenshots/phase1-4b';
@@ -134,7 +135,7 @@ test.describe('home', () => {
     await expect(page.locator('.daily-card')).toBeVisible();
     await page.waitForTimeout(1500);
     await expectNoAxeViolations(page, 'home');
-    await page.screenshot({ path: `${SHOTS}/${info.project.name}-home.png`, fullPage: true });
+    await shot(page, { path: `${SHOTS}/${info.project.name}-home.png`, fullPage: true });
 
     await page.getByRole('button', { name: /^Play today’s challenge/ }).click(); // tap 1
     await expect(questionHeading(page)).toHaveText(DIMENSIONS); // the first question is on screen: tap 2 is the guess
@@ -159,7 +160,7 @@ test.describe('classic', () => {
       seen.push(await answerByKeyboard(page));
       if (seen.at(-1) === 'Location') {
         await page.waitForTimeout(1500); // let the reveal settle for the screenshot
-        await page.screenshot({ path: `${SHOTS}/${info.project.name}-classic-location-reveal.png`, fullPage: true });
+        await shot(page, { path: `${SHOTS}/${info.project.name}-classic-location-reveal.png`, fullPage: true });
       }
       await next(page);
     }
@@ -170,7 +171,7 @@ test.describe('classic', () => {
     await expect(page.locator('.xp-gain')).toContainText('XP');
     await expectSummaryFits(page, 'classic summary');
     await expectNoAxeViolations(page, 'classic summary');
-    await page.screenshot({ path: `${SHOTS}/${info.project.name}-classic-summary.png`, fullPage: true });
+    await shot(page, { path: `${SHOTS}/${info.project.name}-classic-summary.png`, fullPage: true });
   });
 
   test('double taps on Submit and Next never skip a question', async ({ page }) => {
@@ -276,7 +277,7 @@ test.describe('daily', () => {
     if (isPhone(info)) await expect(page.getByRole('button', { name: 'Share…' })).toBeVisible();
     await expectSummaryFits(page, 'daily summary');
     await expectNoAxeViolations(page, 'daily summary');
-    await page.screenshot({ path: `${DAILY_SHOTS}/${info.project.name}-daily-summary.png`, fullPage: true });
+    await shot(page, { path: `${DAILY_SHOTS}/${info.project.name}-daily-summary.png`, fullPage: true });
 
     // One attempt: coming back with /play shows the result, not the questions.
     await page.goto(`${page.url()}/play`);
@@ -288,12 +289,12 @@ test.describe('daily', () => {
     await expect(page.getByRole('button', { name: /^See result and share/ })).toBeVisible();
     await expect(page.locator('.daily-squares .score-chip')).toHaveCount(5);
     await expectNoAxeViolations(page, 'home after the daily');
-    await page.screenshot({ path: `${DAILY_SHOTS}/${info.project.name}-home-daily-done.png`, fullPage: true });
+    await shot(page, { path: `${DAILY_SHOTS}/${info.project.name}-home-daily-done.png`, fullPage: true });
   });
 
   test('leaving mid-Daily keeps it: Home offers to resume at the same question', async ({ page }, info) => {
     await page.goto('/');
-    await page.screenshot({ path: `${DAILY_SHOTS}/${info.project.name}-home.png`, fullPage: true });
+    await shot(page, { path: `${DAILY_SHOTS}/${info.project.name}-home.png`, fullPage: true });
     await page.getByRole('button', { name: /^Play today’s challenge/ }).click();
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
     await answerByKeyboard(page);
@@ -345,7 +346,7 @@ test.describe('pinpoint', () => {
     await expect(page).toHaveURL(/#\/pinpoint\/world\/medium\/africa$/);
     await expect(page.locator('.intro-setup .results-label')).toHaveText(['Difficulty', 'Region']);
     await expectNoAxeViolations(page, 'pinpoint setup');
-    await page.screenshot({ path: `${PIN_SHOTS}/${info.project.name}-pinpoint-setup.png`, fullPage: true });
+    await shot(page, { path: `${PIN_SHOTS}/${info.project.name}-pinpoint-setup.png`, fullPage: true });
 
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     const seen = await playFive(page);
@@ -355,7 +356,7 @@ test.describe('pinpoint', () => {
     await expect(page.getByText(/Your best with this setup|New best for this setup/)).toBeVisible();
     await expectSummaryFits(page, 'pinpoint summary');
     await expectNoAxeViolations(page, 'pinpoint summary');
-    await page.screenshot({ path: `${PIN_SHOTS}/${info.project.name}-pinpoint-summary.png`, fullPage: true });
+    await shot(page, { path: `${PIN_SHOTS}/${info.project.name}-pinpoint-summary.png`, fullPage: true });
 
     await page.waitForTimeout(500);
     await page.getByRole('button', { name: 'Play again' }).click();
@@ -430,7 +431,7 @@ test.describe('learn', () => {
     await expect(page.locator('.fact-lines .source').first()).not.toBeEmpty();
     await page.waitForTimeout(2500); // fly-to
     await expectNoAxeViolations(page, 'learn');
-    await page.screenshot({ path: `${LEARN_SHOTS}/${info.project.name}-learn-laos.png`, fullPage: true });
+    await shot(page, { path: `${LEARN_SHOTS}/${info.project.name}-learn-laos.png`, fullPage: true });
 
     await page.locator('.neighbours').getByRole('button', { name: 'Thailand' }).click();
     await expect(page).toHaveURL(/#\/learn\/world\/THA$/);
@@ -450,7 +451,7 @@ test.describe('learn', () => {
     await expect(page.locator('.world-map').first()).toBeVisible();
     await expect(page.locator('.neighbours').getByRole('button', { name: 'Hong Kong' })).toBeVisible();
     await expectNoAxeViolations(page, 'learn china');
-    await page.screenshot({ path: `${LEARN_SHOTS}/${info.project.name}-learn-china.png`, fullPage: true });
+    await shot(page, { path: `${LEARN_SHOTS}/${info.project.name}-learn-china.png`, fullPage: true });
   });
 
   test('Home shows the level and all XP earned, on one line', async ({ page }, info) => {
@@ -467,7 +468,7 @@ test.describe('learn', () => {
     const line = page.locator('.level-cell .level-line');
     const lineHeight = await line.evaluate((el) => parseFloat(getComputedStyle(el.querySelector('strong')!).lineHeight) || 30);
     expect((await line.boundingBox())!.height).toBeLessThan(lineHeight * 1.6);
-    await page.screenshot({ path: `${LEARN_SHOTS}/${info.project.name}-home.png`, fullPage: true });
+    await shot(page, { path: `${LEARN_SHOTS}/${info.project.name}-home.png`, fullPage: true });
   });
 });
 
@@ -487,7 +488,7 @@ test.describe('review', () => {
     await page.clock.setSystemTime(new Date('2026-12-03T09:00:00Z'));
     await page.goto('/');
     await expect(page.getByRole('button', { name: /^Review\s*\d+ places? due/ })).toBeVisible();
-    await page.screenshot({ path: `${REVIEW_SHOTS}/${info.project.name}-home-review.png`, fullPage: true });
+    await shot(page, { path: `${REVIEW_SHOTS}/${info.project.name}-home-review.png`, fullPage: true });
     await page.getByRole('button', { name: /^Review/ }).click();
     await page.getByRole('button', { name: 'Play', exact: true }).click(); // its start screen first (13 Dec 2026)
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
@@ -501,7 +502,7 @@ test.describe('review', () => {
     await expect(page.locator('.quiz-card .eyebrow').first()).toContainText('Review');
     await expectSummaryFits(page, 'review summary');
     await expectNoAxeViolations(page, 'review summary');
-    await page.screenshot({ path: `${REVIEW_SHOTS}/${info.project.name}-review-summary.png`, fullPage: true });
+    await shot(page, { path: `${REVIEW_SHOTS}/${info.project.name}-review-summary.png`, fullPage: true });
     await page.goto('/');
     await expect(page.locator('.streak-chip')).toContainText('1');
   });
@@ -533,7 +534,7 @@ test.describe('silhouette', () => {
       await pickPlace(page, name);
     }
     await expect(page.locator('.guess-table tbody tr').first()).toBeVisible();
-    await page.screenshot({ path: `${SIL_SHOTS}/${info.project.name}-silhouette-guesses.png`, fullPage: true });
+    await shot(page, { path: `${SIL_SHOTS}/${info.project.name}-silhouette-guesses.png`, fullPage: true });
 
     // Refresh mid-round: Resume brings the same outline and guesses back.
     const before = await page.locator('.guess-table tbody tr').count();
@@ -550,7 +551,7 @@ test.describe('silhouette', () => {
         break;
       }
       await expect(page.locator('.feedback')).toBeVisible();
-      if (i === 0) await page.screenshot({ path: `${SIL_SHOTS}/${info.project.name}-silhouette-reveal.png`, fullPage: true });
+      if (i === 0) await shot(page, { path: `${SIL_SHOTS}/${info.project.name}-silhouette-reveal.png`, fullPage: true });
       const next = page.getByRole('button', { name: 'Next outline →' });
       if (await next.count()) await next.click();
     }
@@ -558,7 +559,7 @@ test.describe('silhouette', () => {
     await expect(page.getByRole('progressbar', { name: /Progress to level/ })).toBeVisible();
     await expectSummaryFits(page, 'silhouette summary');
     await expectNoAxeViolations(page, 'silhouette summary');
-    await page.screenshot({ path: `${SIL_SHOTS}/${info.project.name}-silhouette-summary.png`, fullPage: true });
+    await shot(page, { path: `${SIL_SHOTS}/${info.project.name}-silhouette-summary.png`, fullPage: true });
   });
 });
 
@@ -585,7 +586,7 @@ test.describe('bigger or smaller', () => {
       const name = (await page.locator('.pair-name').first().boundingBox())!;
       expect(outline.x + outline.width).toBeLessThanOrEqual(name.x + 1);
     }
-    await page.screenshot({ path: `${BIG_SHOTS}/${info.project.name}-bigger-question.png`, fullPage: true });
+    await shot(page, { path: `${BIG_SHOTS}/${info.project.name}-bigger-question.png`, fullPage: true });
     // The question and the reveal share one layout: choosing moves and resizes nothing (WM, 7 Dec 2026).
     const cardBoxes = (): Promise<string> =>
       page.evaluate(() =>
@@ -599,7 +600,7 @@ test.describe('bigger or smaller', () => {
       await page.keyboard.press('1');
       await expect(page.locator('.pair-value')).toHaveCount(2);
       expect(await cardBoxes()).toBe(before);
-      if (i === 0) await page.screenshot({ path: `${BIG_SHOTS}/${info.project.name}-bigger-reveal.png`, fullPage: true });
+      if (i === 0) await shot(page, { path: `${BIG_SHOTS}/${info.project.name}-bigger-reveal.png`, fullPage: true });
       const over = (await page.locator('.feedback.miss').count()) > 0;
       await page.waitForTimeout(100);
       await page.keyboard.press('Enter');
@@ -609,7 +610,7 @@ test.describe('bigger or smaller', () => {
     await expect(page.getByRole('progressbar', { name: /Progress to level/ })).toBeVisible();
     await expectSummaryFits(page, 'bigger summary');
     await expectNoAxeViolations(page, 'bigger summary');
-    await page.screenshot({ path: `${BIG_SHOTS}/${info.project.name}-bigger-summary.png`, fullPage: true });
+    await shot(page, { path: `${BIG_SHOTS}/${info.project.name}-bigger-summary.png`, fullPage: true });
   });
 });
 
@@ -716,14 +717,14 @@ test.describe('characters', () => {
         await page.mouse.click(box.x + 6, box.y + box.height - 6);
       }
       await expect(page.locator('.characters-feedback')).toContainText('This is');
-      if (q === 0) await page.screenshot({ path: `${CHAR_SHOTS}/${info.project.name}-characters-answer.png`, fullPage: true });
+      if (q === 0) await shot(page, { path: `${CHAR_SHOTS}/${info.project.name}-characters-answer.png`, fullPage: true });
       await page.getByRole('button', { name: q < 9 ? 'Next' : 'See results' }).click();
     }
     await expect(page.getByText('Characters complete')).toBeVisible();
     await expect(page.locator('.characters-summary li')).toHaveCount(10);
     await expectSummaryFits(page, 'characters summary');
     await expectNoAxeViolations(page, 'characters summary');
-    await page.screenshot({ path: `${CHAR_SHOTS}/${info.project.name}-characters-summary.png`, fullPage: true });
+    await shot(page, { path: `${CHAR_SHOTS}/${info.project.name}-characters-summary.png`, fullPage: true });
     await page.getByRole('button', { name: 'Try Advanced' }).click();
     await expect(page.locator('.characters-abbr')).toHaveText(/^\p{Script=Han}$/u);
   });
@@ -894,7 +895,7 @@ test.describe('passport', () => {
     await expect(page.locator('.medal-key')).toContainText('Bronze 60%+');
     await expectNoAxeViolations(page, 'passport world');
     await page.waitForTimeout(800); // let the globe draw
-    await page.screenshot({ path: `${PASSPORT_SHOTS}/${info.project.name}-passport-world.png`, fullPage: true });
+    await shot(page, { path: `${PASSPORT_SHOTS}/${info.project.name}-passport-world.png`, fullPage: true });
     // A row opens the region: its stamps, its medal and what the next needs, and a way to play it. By
     // keyboard (a click here waits on the software-drawn globe to scroll the row into view).
     await europe.focus();
@@ -1597,7 +1598,7 @@ test.describe('fallback', () => {
         await expect(page.locator('.world-map').first()).toBeVisible();
         await expect(page.locator('.surface-note')).toContainText('can’t draw the 3D globe');
         await answerByKeyboard(page);
-        await page.screenshot({ path: `${SHOTS}/no-webgl-classic-location.png`, fullPage: true });
+        await shot(page, { path: `${SHOTS}/no-webgl-classic-location.png`, fullPage: true });
         return;
       }
       await answerByKeyboard(page);
@@ -1805,13 +1806,13 @@ test.describe('phase 3g: Name It', () => {
       }
       if (i === 0) {
         await expectNoAxeViolations(page, 'name it question');
-        await page.screenshot({ path: `${SPOT_SHOTS}/${info.project.name}-spot-question.png`, fullPage: true });
+        await shot(page, { path: `${SPOT_SHOTS}/${info.project.name}-spot-question.png`, fullPage: true });
       }
       await page.waitForTimeout(400);
       await page.keyboard.press(String((i % 4) + 1));
       await expect(page.locator('.choice-option.right')).toHaveCount(1);
       if (i === 0) await expectNoAxeViolations(page, 'name it answered');
-      if (i === 0) await page.screenshot({ path: `${SPOT_SHOTS}/${info.project.name}-spot-answer.png`, fullPage: true });
+      if (i === 0) await shot(page, { path: `${SPOT_SHOTS}/${info.project.name}-spot-answer.png`, fullPage: true });
       await page.waitForTimeout(300);
       await page.keyboard.press('Enter');
     }
@@ -1819,7 +1820,7 @@ test.describe('phase 3g: Name It', () => {
     await expect(page.locator('.passport-new')).toHaveCount(0);
     await expectSummaryFits(page, 'name it summary');
     await expectNoAxeViolations(page, 'name it summary');
-    await page.screenshot({ path: `${SPOT_SHOTS}/${info.project.name}-spot-summary.png`, fullPage: true });
+    await shot(page, { path: `${SPOT_SHOTS}/${info.project.name}-spot-summary.png`, fullPage: true });
   });
 });
 
@@ -1924,7 +1925,7 @@ test.describe('gate 3 fixes', () => {
     await expect(page.locator('.choice-option')).toHaveCount(4);
     // China's map can't be zoomed, so the chosen province's edge is fine (WM, 11 Dec 2026).
     expect(await page.locator('.spot-target').evaluate((el) => getComputedStyle(el).strokeWidth)).toBe('0.6px');
-    if (info.project.name === 'phone') await page.locator('.spot-map').screenshot({ path: `${SPOT_SHOTS}/phone-spot-china-edge.png` });
+    if (info.project.name === 'phone') await shot(page.locator('.spot-map'), { path: `${SPOT_SHOTS}/phone-spot-china-edge.png` });
     const width = async (selector: string): Promise<number> => (await page.locator(selector).boundingBox())!.width;
     const map = await width('.spot-map');
     const names = await width('.choice-options');
@@ -1984,7 +1985,7 @@ test.describe('area and population questions', () => {
     const outlineBox = (await outline.boundingBox())!;
     expect(inputBox.y + inputBox.height).toBeLessThanOrEqual(outlineBox.y);
     await expect(input).toBeInViewport();
-    await page.screenshot({ path: `docs/screenshots/${info.project.name}-${kind.toLowerCase()}-question.png` });
+    await shot(page, { path: `docs/screenshots/${info.project.name}-${kind.toLowerCase()}-question.png` });
     await answerByKeyboard(page);
   });
 });
@@ -2004,7 +2005,7 @@ test.describe('daily links', () => {
     // Home is behind it: the tiles a new player can see.
     await expect(page.locator('.daily-card')).toBeAttached();
     await expectNoAxeViolations(page, 'daily link dialog');
-    await page.screenshot({ path: `docs/screenshots/${info.project.name}-daily-link-dialog.png` });
+    await shot(page, { path: `docs/screenshots/${info.project.name}-daily-link-dialog.png` });
     await dialog(page).getByRole('button', { name: 'Not now' }).click();
     await expect(dialog(page)).toHaveCount(0);
     await expect(page).toHaveURL(/#\/$/);
