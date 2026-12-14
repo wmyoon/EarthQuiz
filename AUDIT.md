@@ -160,3 +160,10 @@ Final counts at `7157bc3`: typecheck 0 errors, unit tests 185 of 185 (177 before
 `7157bc3`, run in a separate worktree so no tracked screenshot in this folder changed: **308 passed, 0 failed,
 0 flaky, 61 skipped** (6.0 min), the same as the audit's run. The 131 uncommitted screenshots on the working tree
 were checked byte for byte against a backup afterwards: unchanged.
+
+**CI on PR #142.** The first full run at `60b39cc` failed one test: "every route lights the right tab" on
+desktop, a known timing-dependent test (a round has no tab bar, and it passed or failed with how fast the round
+loaded). Its fix, `52999a0` from `feature/summary-polish` (PR #141, not yet on `staging`), was cherry-picked
+unchanged as `e1eaa32`; the test then passed 6 of 6 locally (desktop and phone, 3 runs each). The same run had
+one flaky test, "bigger or smaller › keyboard chain…" on phone (one box measured 101 px wide, not 94; passed on
+retry). It isn't touched by these fixes and was left alone.
