@@ -108,3 +108,19 @@ export const markerRing = (marker: Marker, steps = 72): Point[] => {
 /** All the markers in a scope, for drawing (every small place, never just the one being asked). */
 export const scopeMarkers = (units: GeoUnitRecord[]): Array<Marker & { id: string }> =>
   units.flatMap((unit) => markersFor(unit).map((m) => ({ ...m, id: unit.id })));
+
+/**
+ * The small place whose circle a point is in, for a tap on the Learn map that misses all land (WM,
+ * 14 Dec 2026: micro islands couldn't be tapped, as their land is under a pixel wide). Where circles
+ * overlap, the smallest wins: it is the one the tap was most likely aimed at.
+ */
+export const smallPlaceAt = (point: Point, units: GeoUnitRecord[]): GeoUnitRecord | null => {
+  let best: { unit: GeoUnitRecord; radiusKm: number } | null = null;
+  for (const unit of units) {
+    for (const marker of markersFor(unit)) {
+      if (best && marker.radiusKm >= best.radiusKm) continue;
+      if (haversineDistanceKm(marker.center, point) <= marker.radiusKm) best = { unit, radiusKm: marker.radiusKm };
+    }
+  }
+  return best?.unit ?? null;
+};
