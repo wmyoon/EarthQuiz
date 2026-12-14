@@ -223,14 +223,16 @@ passes run alone. One ordering rule carried over: `sound.ts` reads `window` when
 - **D6 A tab closing mid-round.** Nothing is lost beyond the current keystrokes: the attempt is in the store after every change. Finishing is one store write (PERF-2, scoreRound.ts:74). C/P/R runs are marked scored before the write (scoreRound.ts:69–72).
 - **D7 Stale bundle, data or day.** A missing chunk after a deploy reloads once (main.tsx:15–19). A store saved by a newer version: the page stops saving (progress.ts:664–669, 585). A screen opened as today's Daily after 00:00 UTC goes to the new one (App.tsx:259–262). The record keeps the registry `dataVersion` loaded at finish (scoreRound.ts:132) for COR-5's check.
 
-### Looked unintended (pinned by tests as they are; not fixed)
+### Looked unintended (pinned by tests as they are; U3 and U7 since fixed)
 - **U1** `proceed`'s "finished elsewhere" branch (App.tsx:591–598, now `planFinish`'s `elsewhere`) can't be reached: the adoption check just before it (:564) already ends the round on a record. If it were reached, the summary's average and "new best" would be this tab's while the results shown are the other tab's.
 - **U2** A saved round or finished Daily naming a place that isn't in the loaded data is dropped without a word (:708–711, :741–743): after a data deploy that renames a place, the Daily can't be resumed or reviewed; the attempt stays in storage.
 - **U3** (latent until `STORE_VERSION` rises) A tab whose store was saved by a newer version sees an empty store and saves nothing, so it offers the Daily again, and scoring returns a record that Post my score could send. Only the server's `already_posted` stops it.
+  *Fixed 14 Dec 2026 (`fix/u3-u7`):* Play on the Daily reloads the page instead (`planDailyStart` → `reload`), so the newer version loads. Correction: Post my score could not in fact be offered, because the beta membership is kept in the same store and such a tab sees none; `canPost` now also says no outright.
 - **U4** "New best" compares with the progress loaded when the screen opened (:118, :626), not refreshed when another tab plays.
 - **U5** Two tabs finishing the same Daily in the same instant can both score: `recordDaily` reads then writes, and `inOneWrite` is atomic only within a tab.
 - **U6** `dataVersion` is the one loaded at finish, not at start (scoreRound.ts:132); a Daily resumed after a data deploy records the new version (the unit-id check covers it).
 - **U7** Starting a new round keeps the previous round's start day unless something cleared it (`beginRound` never reset it; now `metaForBegin`): after a run ends in another tab and Play starts another, a Review can count for the earlier day.
+  *Fixed 14 Dec 2026 (`fix/u3-u7`):* `metaForBegin` clears the start day, so the round's first save gives it today's.
 
 ### Left in App.tsx for later
 - Answer checking in `submitAnswer` (the five `evaluate…` calls, the empty-answer messages, the beta raw answer): a pure `checkAnswer` would make it testable.
