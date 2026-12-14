@@ -44,6 +44,7 @@ import {
   initialSavedRound,
   metaForBegin,
   planDailyStart,
+  afterUnplayable,
   planResume,
   publishedRun,
   roundSnapshot,
@@ -532,6 +533,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       return;
     }
     if (adoptSharedDaily()) return;
+    if (tabNotice) setTabNotice(''); // a Daily started again (U2): the note has been read
 
     if (performance.now() - submittedAtRef.current < 450) {
       return;
@@ -653,7 +655,17 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     }
     meta.current = plan.meta;
     setSavedRound(null);
-    if (plan.kind === 'unplayable') return;
+    if (plan.kind === 'unplayable') {
+      // A place in it changed in a data update (U2): say so, and start the Daily again or drop the round.
+      const next = afterUnplayable(round);
+      writeSavedRound(null);
+      if (next.kind === 'restartDaily') {
+        saveDailyProgress(selectedScope, dailyDay, null);
+        beginRound(buildDailyQuestions(selectedScope, activeRegistry.units, dailyDay));
+      }
+      setTabNotice(next.notice);
+      return;
+    }
     setTabNotice('');
     // Come back exactly as it was: an answered question stays answered, a used hint stays used.
     dispatch(plan.action);
@@ -833,7 +845,8 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
           {modeTitle} · {selectedScope === 'world' ? 'World' : 'China'}
         </h1>
       )}
-      {phase === 'intro' && tabNotice ? (
+      {/* On the intro; and on a Daily started again (U2), until its first Next. */}
+      {phase !== 'summary' && tabNotice ? (
         <p className="notice" role="status">
           {tabNotice}
         </p>

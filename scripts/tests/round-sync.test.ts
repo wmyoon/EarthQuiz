@@ -5,7 +5,7 @@ import { sampleWorldRegistry } from '../../src/data/sample-world-registry.ts';
 import type { RoundQuestion } from '../../src/engine/picker.ts';
 import { initialRoundState, roundReducer, RoundState } from '../../src/app/roundReducer.ts';
 import {
-  adopted, emptyMeta, hintCounts, initialSavedRound, mergeWithShared, metaForBegin, planAdoption, planDailyStart, planResume,
+  adopted, afterUnplayable, emptyMeta, PLACES_CHANGED_DAILY, PLACES_CHANGED_ROUND, hintCounts, initialSavedRound, mergeWithShared, metaForBegin, planAdoption, planDailyStart, planResume,
   publishedRun, roundSnapshot, RoundMeta, savedRoundHere, sharedRunIdOf, SharedView, withDailyAnswer,
 } from '../../src/app/roundSync.ts';
 import { readSharedView } from '../../src/app/roundHelpers.ts';
@@ -217,7 +217,7 @@ export const roundSyncTests = [
     },
   },
   {
-    name: 'MNT-1 D4: resuming: as it was left; a run scored elsewhere or dropped can\'t resume; a place missing from the data resumes nothing (U2)',
+    name: 'MNT-1 D4/U2: resuming: as it was left; a run scored elsewhere or dropped can\'t resume; with a place missing from the data, the Daily starts again and any other round is dropped, with a note',
     run: () => {
       ids = 0;
       const left = round({ index: 1, results: [result(5000)], submitted: result(4000), startedDay: '2026-12-13', answers: [answer('Paris'), answer('Rome')], shownAt: 777 });
@@ -242,7 +242,10 @@ export const roundSyncTests = [
       same(hinted.kind === 'resume' && hinted.action.type === 'resume' ? hinted.action.hintUsed : null, true, 'an answer scored with a hint keeps the hint shown');
       const kept: RoundMeta = { runId: 'run-old', startDay: null, dailyAnswers: [], shownAt: null };
       const missing = planResume({ round: { ...left, questions: [...saved.slice(0, 2), { dimension: 'location', unitId: 'NOT-A-PLACE' }] }, sharedRun: null, runGone: false, units, meta: kept, newId });
-      same(missing, { kind: 'unplayable', meta: { runId: 'run-old', startDay: '2026-12-13', dailyAnswers: [answer('Paris'), answer('Rome')], shownAt: { index: 1, at: 777 } } }, 'U2: nothing resumed, no message; the day, answers and clock were already taken, the run id wasn\'t');
+      same(missing, { kind: 'unplayable', meta: { runId: 'run-old', startDay: '2026-12-13', dailyAnswers: [answer('Paris'), answer('Rome')], shownAt: { index: 1, at: 777 } } }, 'U2: nothing resumed; the day, answers and clock were already taken, the run id wasn\'t');
+      same(afterUnplayable({ ...left, mode: 'daily' }), { kind: 'restartDaily', notice: PLACES_CHANGED_DAILY }, 'U2: the Daily starts again, with a note');
+      same(afterUnplayable({ ...left, mode: 'daily', isRetry: true }).kind, 'dropped', 'a Daily practice pass is dropped');
+      same(afterUnplayable(classic), { kind: 'dropped', notice: PLACES_CHANGED_ROUND }, 'U2: any other round is dropped, with a note');
     },
   },
   {

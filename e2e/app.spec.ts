@@ -2113,3 +2113,81 @@ test.describe('daily links', () => {
     await expect(tag(tomorrow)).toContainText('New');
   });
 });
+
+// U2 (14 Dec 2026): a saved round naming a place a data update has since renamed. A note says so; the
+// Daily starts again (WM), a finished Daily shows its score without the questions (WM), other rounds are dropped.
+test.describe('a place changed by a data update (U2)', () => {
+  /** What a data update renaming the first question's place does to everything saved. */
+  const renameFirstPlace = (page: Page) =>
+    page.evaluate(() => {
+      type Saved = { questions: { unitId: string }[] };
+      const store = JSON.parse(localStorage.getItem('geofusion-v3') ?? '{}') as {
+        dailyProgress?: Record<string, Saved>;
+        dailies?: Record<string, { unitIds: string[] }>;
+      };
+      for (const round of Object.values(store.dailyProgress ?? {})) round.questions[0].unitId = 'NOT-A-PLACE';
+      for (const record of Object.values(store.dailies ?? {})) record.unitIds[0] = 'NOT-A-PLACE';
+      localStorage.setItem('geofusion-v3', JSON.stringify(store));
+      const rename = (storage: Storage, key: string): void => {
+        const round = JSON.parse(storage.getItem(key) ?? 'null') as Saved | null;
+        if (!round?.questions) return;
+        round.questions[0].unitId = 'NOT-A-PLACE';
+        storage.setItem(key, JSON.stringify(round));
+      };
+      rename(sessionStorage, 'geo-fusion-round-in-progress');
+      for (const key of Object.keys(localStorage)) if (key.startsWith('geofusion-run:')) rename(localStorage, key);
+    });
+
+  test('a started Daily starts again from the first question, with a note', async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop', 'storage logic, one profile');
+    await page.goto('/');
+    await page.getByRole('button', { name: /^Play today’s challenge/ }).click();
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await answerByKeyboard(page);
+    await next(page);
+    await expect(page.locator('.progress-pill')).toHaveAttribute('aria-label', 'Question 2 of 5');
+    await page.goto('/');
+    await renameFirstPlace(page);
+    await page.reload();
+    await page.getByRole('button', { name: /^Resume today’s challenge/ }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Today’s Daily has started again' })).toBeVisible();
+    await expect(page.locator('.progress-pill')).toHaveAttribute('aria-label', 'Question 1 of 5');
+    await answerByKeyboard(page);
+    await next(page);
+    await expect(page.locator('.progress-pill')).toHaveAttribute('aria-label', 'Question 2 of 5');
+    await expect(page.getByText('Today’s Daily has started again')).toHaveCount(0);
+  });
+
+  test('a finished Daily shows its score and a note, without the questions', async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop', 'storage logic, one profile');
+    test.setTimeout(120_000);
+    await page.goto('/');
+    await page.getByRole('button', { name: /^Play today’s challenge/ }).click();
+    for (let i = 0; i < 5; i += 1) {
+      await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+      await answerByKeyboard(page);
+      await next(page);
+    }
+    const score = await page.getByRole('heading', { name: /\/ 25,000/ }).textContent();
+    await renameFirstPlace(page);
+    await page.reload();
+    await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toHaveText(score ?? '');
+    await expect(page.getByRole('status').filter({ hasText: 'This Daily’s questions can’t be shown' })).toBeVisible();
+    await expect(page.locator('.result-list')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Practise/ })).toHaveCount(0);
+    await expect(page.locator('.share-text')).toBeVisible();
+  });
+
+  test('a Classic round left part-way is dropped, with a note and Play', async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop', 'storage logic, one profile');
+    await page.goto('/#/classic/world/play');
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await answerByKeyboard(page);
+    await next(page);
+    await renameFirstPlace(page);
+    await page.reload();
+    await expect(page.getByRole('status').filter({ hasText: 'Your round couldn’t carry on' })).toBeVisible();
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await expect(page.getByText('Your round couldn’t carry on')).toHaveCount(0);
+  });
+});

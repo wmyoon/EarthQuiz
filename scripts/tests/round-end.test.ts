@@ -87,13 +87,18 @@ export const roundEndTests = [
     },
   },
   {
-    name: 'MNT-1 D1/U2: a finished Daily opens on its summary rebuilt from the record; none without details or with a place missing from the data',
+    name: 'MNT-1 D1/U2: a finished Daily opens on its summary rebuilt from the record; none without details; with a place missing from the data, the score without the questions',
     run: () => {
       const action = summaryFromDailyRecord(record(), units, 'world');
       same(action?.questions.map((q) => [q.dimension, q.unit.id]), questions.map((q) => [q.dimension, q.unit.id]), 'questions by id, without their options');
       same(action?.summary, { scope: 'world', questions: action?.questions, results: record().results, averageScore: 5000, isRetry: false, isNewBest: false }, 'summary');
       same(summaryFromDailyRecord(record({ results: undefined }), units, 'world'), null, 'played on an old version: no summary');
-      same(summaryFromDailyRecord(record({ unitIds: ['NOT-A-PLACE', ...record().unitIds.slice(1)] }), units, 'world'), null, 'U2: a renamed place: no summary, no message');
+      const renamed = summaryFromDailyRecord(record({ unitIds: ['NOT-A-PLACE', ...record().unitIds.slice(1)] }), units, 'world');
+      same(renamed, {
+        type: 'showSummary', questions: [], results: record().results,
+        summary: { scope: 'world', questions: [], results: record().results, averageScore: 5000, isRetry: false, isNewBest: false, placesChanged: true },
+      }, 'U2: a renamed place: the score, no questions, and placesChanged for the note');
+      check(practiceMisses({ ...renamed!.summary, results: [result(0)] }, mulberry32(1)).length === 0, 'nothing to practise without its questions');
     },
   },
   {
