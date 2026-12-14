@@ -1,3 +1,5 @@
+// The unit tests: `npm test` runs every suite, in order; `npx tsx scripts/run-tests.ts <suite>` runs one.
+// Each engine module's tests live in scripts/tests/<suite>.test.ts (MNT-1, 14 Dec 2026).
 import type { QuestionResult } from '../src/types.ts';
 import { sampleChinaRegistry } from '../src/data/sample-china-registry.ts';
 import { sampleWorldRegistry } from '../src/data/sample-world-registry.ts';
@@ -29,28 +31,11 @@ import { decodeGlobe, GlobeFile } from '../src/data/globe.ts';
 import { closeEnoughToSmallPlace, isSmallPlace, markerRing, markersFor, MIN_MARKER_KM, NEAR_KM, scopeMarkers } from '../src/lib/smallPlaces.ts';
 import { combinedHistory, nextFreezeIn, recentByDay, roundsByMode, roundsToNextLevel, streakCalendar, streakFacts, xpByDay } from '../src/engine/results.ts';
 import { formatTime, sprintFrame, sprintOrder, sprintPool, sprintRegions, sprintTime } from '../src/engine/sprint.ts';
-
-/** In-memory localStorage, so the real store code runs under Node. */
-const memoryStorage = (): void => {
-  const data = new Map<string, string>();
-  (globalThis as unknown as { localStorage: Storage }).localStorage = {
-    getItem: (k: string) => data.get(k) ?? null,
-    setItem: (k: string, v: string) => void data.set(k, String(v)),
-    removeItem: (k: string) => void data.delete(k),
-    clear: () => data.clear(),
-    key: (i: number) => [...data.keys()][i] ?? null,
-    get length() {
-      return data.size;
-    },
-  } as Storage;
-};
 import { mulberry32 } from '../src/lib/random.ts';
 import { scoreRound } from '../src/app/scoreRound.ts';
 import type { RoundQuestion } from '../src/engine/picker.ts';
-import { lightUnitsFromFacts, normalizeChina, normalizeWorld } from '../src/lib/registry.ts';
-import zlib from 'node:zlib';
-import { buildGraph, GraphFile, shortestRoutes } from '../src/data/graph.ts';
-import { FactsFile } from '../src/data/facts.ts';
+import { lightUnitsFromFacts } from '../src/lib/registry.ts';
+import { buildGraph, shortestRoutes } from '../src/data/graph.ts';
 import { placeFacts, sizeComparison } from '../src/engine/facts.ts';
 import { rewindForD3 } from '../src/surfaces/winding.ts';
 import { chooseSurface } from '../src/surfaces/capability.ts';
@@ -62,56 +47,39 @@ import { geoArea } from 'd3-geo';
 // @ts-expect-error plain .mjs build script without types
 import { findCrossings } from './simplify-registries.mjs';
 import { parseHumanNumber, shortChineseName, shortEnglishName } from '../src/lib/strings.ts';
+import { TestCase, assertEqual, assert, memoryStorage, usa, palau, guangdong, readData, realWorld, realChina, globeFile, graphFile, factsFile, gzipKb, GOLDEN_WORLD_DAILY_1 } from './tests/harness.ts';
 import { headersTests } from './tests/headers.test.ts';
 import { registryArcsTests } from './tests/registry-arcs.test.ts';
+import { stageTests } from './tests/stage.test.ts';
 import { roundReducerTests } from './tests/round-reducer.test.ts';
 import { roundSyncTests } from './tests/round-sync.test.ts';
-import { roundEndNewerStoreTests, roundEndTests } from './tests/round-end.test.ts';
-import { stageTests } from './tests/stage.test.ts';
+import { roundEndTests, roundEndNewerStoreTests } from './tests/round-end.test.ts';
 import { answerKeysTests } from './tests/answer-keys.test.ts';
 import { apiTests } from './tests/api.test.ts';
 import { reportsTests } from './tests/reports.test.ts';
 import { betaTests } from './tests/beta.test.ts';
-import { decodeRegistryShapes } from '../src/lib/registryArcs.ts';
 
-type TestCase = {
-  name: string;
-  run: () => void | Promise<void>;
+// Wave 2 reliability and later store tests, still here until the store suite moves out.
+// Wave 2 reliability: the parsed-store cache (D4b), the save-failure note (B6) and pruning old Dailies (D4c).
+const heavyDailies = (days: number, today: string): Record<string, unknown> => {
+  const out: Record<string, unknown> = {};
+  const base = Date.parse(`${today}T00:00:00Z`);
+  for (let i = 0; i < days; i++) {
+    const day = new Date(base - i * 86_400_000).toISOString().slice(0, 10);
+    for (const scope of ['world', 'china'] as const) {
+      const scores = [5000, 4250, 3000, 1500, 0].map((n) => Math.max(0, n - (i % 7) * 100));
+      out[`${scope}:${day}`] = {
+        scope, day, number: days - i, dimensions: ['outline', 'capital', 'area', 'population', 'location'], unitIds: ['A', 'B', 'C', 'D', 'E'],
+        scores, max: 25000, completedAt: `${day}T08:10:00.000Z`,
+        results: scores.map((score) => ({ dimension: 'capital', rawScore: score, finalScore: score, hintUsed: false, isCorrect: score > 0, guessLabel: 'Guess', answerLabel: 'Answer', feedback: 'A sentence of feedback about the answer.', detail: 'A longer explanation of how the score was worked out, kept for the summary.' })),
+      };
+    }
+  }
+  return out;
 };
 
-const assertEqual = <T>(actual: T, expected: T, message: string): void => {
-  if (actual !== expected) {
-    throw new Error(`${message} (expected: ${String(expected)}, actual: ${String(actual)})`);
-  }
-};
-
-// An assertion function, so the typecheck knows what a passed check proves (audit C-05, 13 Dec 2026).
-function assert(condition: unknown, message: string): asserts condition {
-  if (!condition) {
-    throw new Error(message);
-  }
-}
-
-const usa = sampleWorldRegistry.units.find((unit) => unit.id === 'USA');
-const palau = sampleWorldRegistry.units.find((unit) => unit.id === 'PLW');
-const guangdong = sampleChinaRegistry.units.find((unit) => unit.id === 'CN-GD');
-
-if (!usa || !palau || !guangdong) {
-  throw new Error('Missing required sample units, cannot run tests.');
-}
-
-// The shipped browser data, so determinism and distance tests run on what players actually get.
-// Registries are arc-encoded on disk (A4); decodeRegistryShapes leaves other files as they are.
-const readData = (file: string) => decodeRegistryShapes(JSON.parse(fs.readFileSync(new URL(`../public/data/${file}`, import.meta.url), 'utf8')));
-const realWorld = normalizeWorld(readData('country-registry.min.json'));
-const realChina = normalizeChina(readData('prc-province-registry.min.json'));
-const globeFile = (scope: string) => readData(`${scope}-globe.json`) as GlobeFile;
-const graphFile = (scope: string) => readData(`${scope}-graph.json`) as GraphFile;
-const factsFile = (scope: string) => readData(`${scope}-facts.json`) as FactsFile;
-const gzipKb = (file: string) => zlib.gzipSync(fs.readFileSync(new URL(`../public/data/${file}`, import.meta.url)), { level: 9 }).length / 1000;
-const GOLDEN_WORLD_DAILY_1 = 'outline:CHE,capital:THA,area:SVK,population:SRB,location:MAR';
-
-const tests: TestCase[] = [
+/** Tests not yet moved to their own file. */
+const inlineTests: TestCase[] = [
   {
     name: 'Estimate curve passes through the tier points: x1.1 5000, x1.25 3750, x1.5 2500, x2 1500, x3 500, x4 0',
     run: () => {
@@ -1927,7 +1895,8 @@ const tests: TestCase[] = [
       // One sound per score band, so the sound says what the coloured chip says.
       for (const band of ['great', 'good', 'close', 'miss'] as const) assert(CUES[band].length > 0, `${band} has a sound`);
     },
-  },  {
+  },
+  {
     name: 'Results: rounds are logged with their XP, kept to the limit, and junk is dropped',
     run: () => {
       memoryStorage();
@@ -2190,37 +2159,6 @@ const tests: TestCase[] = [
       assertEqual(message.ranges.length, land.ranges.size, 'ranges survive the trip from the worker');
     },
   },
-  ...headersTests,
-  ...registryArcsTests,
-  ...stageTests,
-  ...roundReducerTests,
-  ...roundSyncTests,
-  ...roundEndTests,
-  ...answerKeysTests,
-  ...apiTests, ...reportsTests,
-  ...betaTests,
-];
-
-let passed = 0;
-
-// Wave 2 reliability: the parsed-store cache (D4b), the save-failure note (B6) and pruning old Dailies (D4c).
-const heavyDailies = (days: number, today: string): Record<string, unknown> => {
-  const out: Record<string, unknown> = {};
-  const base = Date.parse(`${today}T00:00:00Z`);
-  for (let i = 0; i < days; i++) {
-    const day = new Date(base - i * 86_400_000).toISOString().slice(0, 10);
-    for (const scope of ['world', 'china'] as const) {
-      const scores = [5000, 4250, 3000, 1500, 0].map((n) => Math.max(0, n - (i % 7) * 100));
-      out[`${scope}:${day}`] = {
-        scope, day, number: days - i, dimensions: ['outline', 'capital', 'area', 'population', 'location'], unitIds: ['A', 'B', 'C', 'D', 'E'],
-        scores, max: 25000, completedAt: `${day}T08:10:00.000Z`,
-        results: scores.map((score) => ({ dimension: 'capital', rawScore: score, finalScore: score, hintUsed: false, isCorrect: score > 0, guessLabel: 'Guess', answerLabel: 'Answer', feedback: 'A sentence of feedback about the answer.', detail: 'A longer explanation of how the score was worked out, kept for the summary.' })),
-      };
-    }
-  }
-  return out;
-};
-tests.push(
   {
     name: 'D4b: loadStore parses the stored string once, and callers changing their copy never change the cache',
     run: () => {
@@ -2315,9 +2253,6 @@ tests.push(
       assertEqual(localStorage.getItem(STORE_KEY), after, 'no further writes');
     },
   },
-);
-
-tests.push(
   {
     name: 'COR-1: an unreadable geofusion-v3 record is copied aside before anything replaces it',
     run: () => {
@@ -2358,9 +2293,6 @@ tests.push(
       resumeSavingForTests();
     },
   },
-);
-
-tests.push(
   {
     name: 'PERF-2: a finished Daily is saved in one write: a tab closed after the first write keeps all of it or none',
     run: () => {
@@ -2421,9 +2353,30 @@ tests.push(
       assertEqual(localStorage.getItem(STORE_KEY), saved, 'nothing written');
     },
   },
-);
+];
 
-tests.push(...roundEndNewerStoreTests);
+/** Every suite, in the order a full run takes them. */
+const suites: Record<string, TestCase[]> = {
+  'run-tests': inlineTests,
+  'headers': headersTests,
+  'registry-arcs': registryArcsTests,
+  'stage': stageTests,
+  'round-reducer': roundReducerTests,
+  'round-sync': roundSyncTests,
+  'round-end': [...roundEndTests, ...roundEndNewerStoreTests],
+  'answer-keys': answerKeysTests,
+  'api': apiTests,
+  'reports': reportsTests,
+  'beta': betaTests,
+};
+
+const only = process.argv[2];
+if (only && !suites[only]) {
+  console.error(`No suite "${only}". Suites: ${Object.keys(suites).join(', ')}`);
+  process.exit(2);
+}
+const tests = only ? suites[only] : Object.values(suites).flat();
+let passed = 0;
 
 // In order, one at a time; a test may be async (the beta API tests).
 for (const [index, test] of tests.entries()) {
