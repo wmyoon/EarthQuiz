@@ -47,6 +47,17 @@ test.describe('smoke', () => {
     await expect(page.locator('.place-option', { hasText: 'Laos' })).toBeVisible();
   });
 
+  // The service worker is blocked in these tests (playwright.config.ts), so this checks its script directly:
+  // served as itself, never redirected (a browser refuses a redirected worker, as staging's Access sign-in
+  // did for the browser's own fetch, PR #154) and never cached for long (public/_headers).
+  test('@smoke the service worker script is served', async ({ request }) => {
+    const response = await request.get('./sw.js', { maxRedirects: 0 });
+    expect(response.status()).toBe(200);
+    expect(response.headers()['content-type']).toMatch(/javascript/);
+    expect(response.headers()['cache-control']).toMatch(/no-cache/);
+    expect(await response.text()).toMatch(/precache|registration\.unregister/);
+  });
+
   // TST-1 (14 Dec 2026): one real round trip through the API and its database. A throwaway player joins,
   // starts today's Daily and leaves, which deletes everything it made (it does add one to staging's daily
   // joined and left totals).
