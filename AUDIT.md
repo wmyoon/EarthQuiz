@@ -174,3 +174,79 @@ retry). It isn't touched by these fixes and was left alone.
 |---|---|---|---|---|
 | MNT-4 | `0d45f95` | The 30 page and locator screenshots in `e2e/app.spec.ts` and `e2e/beta.spec.ts` go through `shot()` (`e2e/shot.ts`), which saves only with `SHOTS=1`, like `shots.spec.ts` and `consistency.spec.ts`. The tests around them run unchanged. Calls already behind `SUMMARY_SHOTS` or `STAGE_SHOTS` are unchanged. The 96 screenshots a test run had rewritten, and 35 untracked WebKit pictures, were discarded from the working tree first (WM). | CI's four Playwright projects in a clean worktree: 308 passed, 0 failed, 61 skipped, and `git status` clean afterwards. One test with `SHOTS=1` still rewrote `phase1-4a/desktop-home.png`. | See the next row. |
 | MNT-4 (rest) | this PR | **Branches:** 117 merged branches deleted on GitHub (127 → 10) and 118 locally (130 → 12), each first checked to be in `origin/staging`; their last commits are listed in `docs/maintenance/pruned-branches-2026-12-14.txt`, so any can be restored with `git push origin <sha>:refs/heads/<name>`. Kept: `master`, `staging`, branches with open PRs or in worktrees, and the unmerged ones. **PR pictures:** a new on-request workflow, `.github/workflows/screenshots.yml`, takes them with `SHOTS=1` and uploads only the new and changed ones as an artifact; README says how. **History:** left as it is (WM): screenshots are about 95 MB of the history's 133 MB of file contents, and the pack is 55 MB; rewriting it would break every clone, worktree and open PR. | YAML parsed; the collect step was tested locally on one changed and one new picture. | The workflow hasn't run: GitHub only lets you start a hand-run workflow once it's on the default branch (`master`), so its first run waits for a release. The 55 MB pack stays; it now grows only when pictures are committed on purpose. |
+
+## MNT-1 refactor, 14 December 2026
+
+Branch `refactor/mnt-1`, cut from `fix/audit-2026-12-14` (`60b39cc`) rather than `master` (WM's choice: neither
+`master` had this file or PERF-2's `scoreRound`; `src/App.tsx` was byte-identical on `origin/master` and `60b39cc`).
+Behaviour-preserving: no change to what players see or what is saved, posted or scored. Not pushed or deployed.
+
+**`src/App.tsx`: 1,028 → 939 lines** (940 after merging `staging`, whose Classic "your best" adds a line). The line count fell less than the logic moved: App still holds the
+answer checking, rendering and effects, and now has the wiring for each plan.
+
+### New modules
+| Module | Owns |
+|---|---|
+| `src/app/roundSync.ts` (pure) | `RoundMeta` (run id, start day, the Daily's answers as given and shown-at; one ref in App instead of four) and its transitions; `planAdoption` (everything another tab can do to the round on screen: follow it further, take its hint or penalised answer, end on a run scored elsewhere or a Daily finished elsewhere, refresh the Daily's intro/summary), `adopted`; `hintCounts`; `mergeWithShared`; `roundSnapshot` and `publishedRun` (the save after every change); `savedRoundHere`, `initialSavedRound`; `planDailyStart` (one attempt, rollover); `sharedRunIdOf`, `planResume`. |
+| `src/app/roundEnd.ts` (pure) | `planFinish` (score here, practice, or a Daily finished elsewhere; the summary and "new best"), `afterScoring`, `summaryFromDailyRecord`, `practiceMisses`. `scoreRound.ts` is unchanged and stays the storage side. |
+| `src/app/useSharedRoundSync.ts` | `useOnSharedChange(handler)`: the storage and visibility listeners, added once, always calling the latest handler. Replaces App's hand-kept `adoptRef`. |
+| `src/app/roundHelpers.ts` (added to) | `readSharedView`: the only storage read the plans need (the Daily's record and attempt, or a run's shared copy and whether it was dropped). |
+| `scripts/tests/harness.ts` | The test shape, `assert`/`assertEqual`, the in-memory localStorage, sample units and the shipped data, shared by every suite. |
+
+`progress.ts`, `round.ts`, `sharedRun.ts`, `scoreRound.ts` and the API contract are unchanged.
+
+### Tests added
+18 unit tests, written before any code moved and passing at every commit after (185 → 203 in all):
+- `scripts/tests/round-sync.test.ts` (12): D1 one attempt; D7 rollover; which saved round belongs to the screen; practice
+  passes and C/P/R runs scored elsewhere or dropped; D5 the Daily's intro/summary refresh and a finish elsewhere; D2/D5
+  following a tab further along (index clamped); D3 hints across tabs and N13; D2 `mergeWithShared`; D4 the snapshot
+  (start day, R2-1 over midnight, clock, beta answers, run version); D4 resuming (incl. a run scored elsewhere, U2);
+  `metaForBegin` (U7); and two "tabs" sharing the real store (`saveDailyProgress`, `mergeForward`, `recordDaily`).
+- `scripts/tests/round-end.test.ts` (6): who scores and "new best"; a Daily finished elsewhere (U1); `afterScoring`; the
+  Daily summary from its record (U2); practice misses; a tab under a newer-version store (U3). The U3 test sets a flag
+  that lasts for the run (`hasNewerStore`), so it is kept apart (`roundEndNewerStoreTests`) and runs after COR-1's.
+
+**The test split.** `scripts/run-tests.ts`: 2,437 → 94 lines; it keeps the runner (`npm test` unchanged) and takes an
+optional suite name (`npx tsx scripts/run-tests.ts store`). The 109 tests that lived in it moved, unchanged, to 20 files
+under `scripts/tests/` by engine module (`scoring`, `questions`, `geo`, `data`, `daily`, `store`, `levels`, `srs`,
+`shared-run`, `pinpoint`, `silhouette`, `bigger`, `sprint`, `characters`, `passport`, `name-it`, `results`, `routes`,
+`study`, `ui`), with the shared helpers in `harness.ts`. 203 tests before and after the split; each of the 30 suites
+passes run alone. One ordering rule carried over: `sound.ts` reads `window` when it loads, so the runner imports the
+`ui` suite before the worker window stub, as the single file did (commented in `run-tests.ts`).
+
+### The Daily's rules, as the code behaves (file:line at `60b39cc`)
+- **D1 One attempt.** A finished Daily offers nothing to resume (App.tsx:122). Play returns if a record exists in state or storage (:251); a started attempt only resumes (:252–256). `recordDaily` keeps the first record (progress.ts:954–955). Links: finished → summary, started in this tab → resume, otherwise Home's dialog (`dailyLink.ts` `dailyLinkTarget`). Now: `initialSavedRound`, `planDailyStart`.
+- **D2 First answer stands.** Every snapshot is merged into the shared attempt with `mergeForward` (progress.ts:936): the further question wins, stored results overwrite incoming ones, a submitted answer is never cleared. On Next the shared copy's results replace the tab's (App.tsx:575–578, now `mergeWithShared`). Beta raw answers: the first per question is kept in the tab (:546) and in the merge.
+- **D3 A hint seen anywhere costs.** At submit the shared copy's hint on this question applies (:501–502, `hintCounts`); following another tab marks the hint (:460); a tab that scored without the hint another tab took takes the penalised result (N13, :462–465); the merge penalises a hint-less submitted result and the raw answer (C-13).
+- **D4 Resuming.** Saved after every change in play (:645–677, now `roundSnapshot`), to sessionStorage and the store's `dailyProgress`. Resume restores the question, results, hint, submitted answer (index clamped), start day, raw answers and when the question appeared (:697–699, now `planResume`). The clock keeps running while away. Yesterday's started Daily can still be finished and count (`pendingYesterdayDaily`, `recordDaily` :957).
+- **D5 Two tabs on one Daily.** Each tab re-checks on a store or run storage event and on becoming visible (:481–494, now `useOnSharedChange`), and before submit (:499) and Next (:564). Further along in storage: jump there with that answer shown (:466–477). Finished elsewhere: show that record (:449–455; summary rebuilt from the record, no XP shown). On the intro or summary: refresh record and saved round (:441–446). All now `planAdoption`.
+- **D6 A tab closing mid-round.** Nothing is lost beyond the current keystrokes: the attempt is in the store after every change. Finishing is one store write (PERF-2, scoreRound.ts:74). C/P/R runs are marked scored before the write (scoreRound.ts:69–72).
+- **D7 Stale bundle, data or day.** A missing chunk after a deploy reloads once (main.tsx:15–19). A store saved by a newer version: the page stops saving (progress.ts:664–669, 585). A screen opened as today's Daily after 00:00 UTC goes to the new one (App.tsx:259–262). The record keeps the registry `dataVersion` loaded at finish (scoreRound.ts:132) for COR-5's check.
+
+### Looked unintended (pinned by tests as they are; not fixed)
+- **U1** `proceed`'s "finished elsewhere" branch (App.tsx:591–598, now `planFinish`'s `elsewhere`) can't be reached: the adoption check just before it (:564) already ends the round on a record. If it were reached, the summary's average and "new best" would be this tab's while the results shown are the other tab's.
+- **U2** A saved round or finished Daily naming a place that isn't in the loaded data is dropped without a word (:708–711, :741–743): after a data deploy that renames a place, the Daily can't be resumed or reviewed; the attempt stays in storage.
+- **U3** (latent until `STORE_VERSION` rises) A tab whose store was saved by a newer version sees an empty store and saves nothing, so it offers the Daily again, and scoring returns a record that Post my score could send. Only the server's `already_posted` stops it.
+- **U4** "New best" compares with the progress loaded when the screen opened (:118, :626), not refreshed when another tab plays.
+- **U5** Two tabs finishing the same Daily in the same instant can both score: `recordDaily` reads then writes, and `inOneWrite` is atomic only within a tab.
+- **U6** `dataVersion` is the one loaded at finish, not at start (scoreRound.ts:132); a Daily resumed after a data deploy records the new version (the unit-id check covers it).
+- **U7** Starting a new round keeps the previous round's start day unless something cleared it (`beginRound` never reset it; now `metaForBegin`): after a run ends in another tab and Play starts another, a Review can count for the earlier day.
+
+### Left in App.tsx for later
+- Answer checking in `submitAnswer` (the five `evaluate…` calls, the empty-answer messages, the beta raw answer): a pure `checkAnswer` would make it testable.
+- The timing guards (`submittedAtRef`, `questionShownAtRef`, `proceededFrom`, `submitOnPin`) and the autoStart effect.
+- `startRound`'s per-mode question building, and the render split by mode (out of scope here).
+- The `RoundSummaryView`/share wiring for the Daily.
+
+### Checks
+Every commit was checked on a clean copy of itself, by a test-runner subagent: typecheck (three projects) 0 errors,
+lint (`.claude/**` ignored) 0 problems, `npm test`, `npm run build`. Unit tests: 185 at `60b39cc`, 203 at every MNT-1
+commit (one early run of the first commit failed 3 tests because the U3 test ran before COR-1's; fixed in that commit
+before anything was built on it). Playwright, CI's four projects (`desktop`, `phone`, `no-webgl`, `stage-build`), on a
+separate checkout so no screenshot in either working folder changed (the 96 the run rewrites were restored):
+- after the App.tsx work (`b5d20fd`): **308 passed, 0 failed, 0 flaky, 61 skipped** (8.2 min), as in the audit's run;
+- at the end (`92eef9d`, the last code commit; this section is the only change after it): **308 passed, 0 failed, 0 flaky, 61 skipped** (7.7 min);
+- after merging `staging` into the branch (`958f0cd`, PR #141's Classic best and PR #142's CI note; only this file
+  conflicted): typecheck, lint, 203/203 unit tests, build, and **308 passed, 0 failed, 0 flaky, 61 skipped** (7.7 min).
+
+No e2e test was edited. Not run: `phone-webkit`, `smoke`, the iOS Safari tests (as in the audit).

@@ -1,0 +1,145 @@
+// Map geometry (src/lib/projection.ts, src/lib/geo.ts, src/surfaces/describe.ts, src/lib/smallPlaces.ts): projections, outlines, pin descriptions.
+// Run by scripts/run-tests.ts (moved there from run-tests.ts itself, MNT-1).
+import { evaluateLocationQuestion } from '../../src/engine/questions.ts';
+import { scopeDiagonalKm } from '../../src/engine/scoring.ts';
+import { orthographic, orthographicInvert, chinaAlbers, equalEarth, lambertAzimuthal } from '../../src/lib/projection.ts';
+import { closeEnoughToSmallPlace, isSmallPlace, markerRing, markersFor, MIN_MARKER_KM, NEAR_KM, scopeMarkers } from '../../src/lib/smallPlaces.ts';
+import { describePosition } from '../../src/surfaces/describe.ts';
+import { haversineDistanceKm, geometryToFittedPath, outlinePolygons } from '../../src/lib/geo.ts';
+import { shortEnglishName } from '../../src/lib/strings.ts';
+import { TestCase, assertEqual, assert, readData, realWorld, realChina } from './harness.ts';
+
+export const geoTests: TestCase[] = [
+  {
+    name: 'Projections round-trip and preserve area (Equal Earth, Albers)',
+    run: () => {
+      for (const proj of [equalEarth, chinaAlbers]) {
+        for (const [lng, lat] of [[105, 35], [73.5, 39], [134, 53], [-120, 60], [20, -30]]) {
+          const [x, y] = proj.forward(lng, lat);
+          const back = proj.inverse(x, y);
+          assert(back !== null && Math.abs(back[0] - lng) < 1e-9 && Math.abs(back[1] - lat) < 1e-9, `round trip ${lng},${lat}`);
+        }
+        const cell = (lat: number): number => {
+          const [x0, y0] = proj.forward(100, lat);
+          const [x1] = proj.forward(100.01, lat);
+          const [, y2] = proj.forward(100, lat + 0.01);
+          return (Math.abs(x1 - x0) * Math.abs(y2 - y0)) / Math.cos(((lat + 0.005) * Math.PI) / 180);
+        };
+        assert(Math.abs(cell(60) / cell(10) - 1) < 1e-3, 'equal-area');
+      }
+    },
+  },
+  {
+    name: 'Outline previews keep true proportions (no east-west stretch at high latitude)',
+    run: () => {
+      // A 1 degree by 1 degree square at 60N is twice as tall as it is wide on the ground.
+      const square = { type: 'Polygon' as const, coordinates: [[[10, 60], [11, 60], [11, 61], [10, 61], [10, 60]]] };
+      const nums = geometryToFittedPath(square, 400, 400, 0).match(/-?\d+(\.\d+)?/g)!.map(Number);
+      const xs = nums.filter((_, i) => i % 2 === 0);
+      const ys = nums.filter((_, i) => i % 2 === 1);
+      const ratio = (Math.max(...xs) - Math.min(...xs)) / (Math.max(...ys) - Math.min(...ys));
+      assert(Math.abs(ratio - 0.5) < 0.03, `expected width/height ~0.5, got ${ratio.toFixed(3)}`);
+      const laea = lambertAzimuthal(0, 0);
+      assert(Math.abs(laea(0, 0)[0]) < 1e-12, 'centre maps to origin');
+    },
+  },
+  {
+    name: 'Outline previews keep nearby islands and drop distant overseas territory',
+    run: () => {
+      const box = (x: number, y: number, s: number) => [[[x, y], [x + s, y], [x + s, y + s], [x, y + s], [x, y]]];
+      // The far territory is 15% of the main part, as French Guiana is of France.
+      const g = { type: 'MultiPolygon' as const, coordinates: [box(0, 50, 5), box(5.2, 50, 1), box(60, 0, 1.5)] };
+      assertEqual(outlinePolygons(g).length, 2, 'main + near island, not the far territory');
+    },
+  },
+  {
+    name: 'Outline previews keep a big part far away: Malaysia shows the peninsula and Borneo',
+    run: () => {
+      const world = readData('country-registry.min.json');
+      const parts = (iso3: string) => {
+        const u = world.countries.find((c: { iso3: string }) => c.iso3 === iso3);
+        return outlinePolygons(u.geometry).map((p: number[][][]) => p[0][0]);
+      };
+      const mys = parts('MYS');
+      assert(mys.some(([lng]) => lng < 105), 'the peninsula (west of 105°E) is in the outline');
+      assert(mys.some(([lng]) => lng > 109), 'Borneo (east of 109°E) is in the outline');
+      assert(parts('FRA').every(([lng]) => lng > -20), 'France still drops French Guiana');
+      assertEqual(parts('SYC').length < world.countries.find((c: { iso3: string }) => c.iso3 === 'SYC').geometry.coordinates.length, true, 'remote atolls stay out');
+    },
+  },
+  {
+    name: 'Scope diagonal D comes from the data: ~15,518 km World, ~6,508 km China',
+    run: () => {
+      assert(Math.abs(scopeDiagonalKm(realWorld.units) - 15518) < 5, `world ${scopeDiagonalKm(realWorld.units)}`);
+      assert(Math.abs(scopeDiagonalKm(realChina.units) - 6508) < 5, `china ${scopeDiagonalKm(realChina.units)}`);
+    },
+  },
+  {
+    name: 'Gate 1 F1: pin and reticle announcements never name a place (position and land/sea only)',
+    run: () => {
+      const context = realWorld.contextLand?.map((c) => c.geometry);
+      const names = realWorld.units.flatMap((u) => [u.name, shortEnglishName(u.name)]).map((n) => n.toLowerCase()).filter((n) => n.length > 3);
+      for (let lat = -50; lat <= 70; lat += 7) {
+        for (let lng = -170; lng <= 170; lng += 11) {
+          const text = describePosition({ lat, lng }, realWorld.units, context).toLowerCase();
+          const leaked = names.find((n) => text.includes(n));
+          assert(!leaked, `"${text}" names ${leaked}`);
+        }
+      }
+      assert(describePosition({ lat: 48.86, lng: 2.35 }, realWorld.units, context).endsWith('on land'), 'Paris on land');
+      assert(describePosition({ lat: 0, lng: -30 }, realWorld.units, context).endsWith('at sea'), 'Atlantic at sea');
+    },
+  },
+  {
+    name: 'Gate 1 F4: a pin on context land (disputed or non-quizzable) is described without its name',
+    run: () => {
+      const morocco = realWorld.units.find((u) => u.id === 'MAR')!;
+      // Inside the context-land strip only (the data's Morocco shape covers the western part: see the
+      // Gate 1 report, decision needed).
+      const westernSahara = { lat: 26.5, lng: -11 };
+      const r = evaluateLocationQuestion(morocco, westernSahara, false, { scope: 'world', units: realWorld.units, contextLand: realWorld.contextLand });
+      assert(r !== null && r.guessLabel.startsWith('An area outside this quiz'), `got ${r?.guessLabel}`);
+      for (const land of realWorld.contextLand ?? []) assert(!r!.guessLabel.includes(land.name), `names ${land.name}`);
+    },
+  },
+  {
+    name: 'Phase 3c: tapping the static hero globe inverts the orthographic projection',
+    run: () => {
+      for (const [lng0, lat0] of [[15, 22], [104, 33], [-100, -40]]) {
+        const fwd = orthographic(lng0, lat0);
+        const inv = orthographicInvert(lng0, lat0);
+        for (const [lng, lat] of [[lng0 + 30, lat0 - 10], [lng0 - 50, lat0 + 20], [lng0, lat0]]) {
+          const [x, y, visible] = fwd(lng, lat);
+          assert(visible, 'front side');
+          const back = inv(x, y)!;
+          assert(Math.abs(back[1] - lat) < 1e-6 && Math.abs(((back[0] - lng + 540) % 360) - 180) < 1e-6, `round trip ${lng},${lat}`);
+        }
+      }
+      assertEqual(orthographicInvert(0, 0)(1.2, 0), null, 'off the disc');
+    },
+  },
+  {
+    name: 'Small places: a circle around each island group; the land itself is unchanged',
+    run: () => {
+      const unit = (id: string) => realWorld.units.find((u) => u.id === id)!;
+      const mdv = unit('MDV');
+      assert(isSmallPlace(mdv) && !isSmallPlace(unit('FRA')), 'the Maldives is small, France is not');
+      const [ring] = markersFor(mdv);
+      assertEqual(markersFor(mdv).length, 1, 'the Maldives is one archipelago');
+      // Every island is inside its circle.
+      const islands = (mdv.geometry.coordinates as number[][][][]).flatMap((p) => p[0]);
+      assert(islands.every(([lng, lat]) => haversineDistanceKm(ring.center, { lat, lng }) < ring.radiusKm), 'all islands inside');
+      assertEqual(markersFor(unit('MCO'))[0].radiusKm, MIN_MARKER_KM, 'Monaco gets the smallest circle');
+      // Kiribati straddles the 180° meridian: several circles, none spanning the ocean.
+      const kir = markersFor(unit('KIR'));
+      assert(kir.length >= 3 && kir.every((m) => m.radiusKm < 700), `Kiribati: ${kir.map((m) => Math.round(m.radiusKm)).join('/')}`);
+      const pts = markerRing(kir[0]);
+      assert(pts.every((p) => Math.abs(haversineDistanceKm(kir[0].center, p) - kir[0].radiusKm) < 1), 'the ring is a true circle');
+      assertEqual(markersFor(unit('FRA')).length, 0, 'no circles for large places');
+      const all = scopeMarkers(realWorld.units);
+      assert(new Set(all.map((m) => m.id)).size >= 35, 'every small place in the World is marked');
+      assert(!closeEnoughToSmallPlace(unit('FRA'), 5), 'large places keep their exact border');
+      assert(closeEnoughToSmallPlace(mdv, NEAR_KM) && !closeEnoughToSmallPlace(mdv, NEAR_KM + 1), 'the near rule');
+    },
+  },
+];

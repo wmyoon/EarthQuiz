@@ -1,0 +1,98 @@
+// Pinpoint (src/engine/pinpoint.ts): tiers, rounds, regions.
+// Run by scripts/run-tests.ts (moved there from run-tests.ts itself, MNT-1).
+import { CHINA_ABBREVIATIONS } from '../../src/data/china-abbreviations.ts';
+import { inRegion, pinpointPool, regionOptions, regionsOf, buildPinpointRound, chineseAsk, inTier, pinpointBestKey } from '../../src/engine/pinpoint.ts';
+import { mulberry32 } from '../../src/lib/random.ts';
+import { TestCase, assertEqual, assert, realWorld, realChina } from './harness.ts';
+
+export const pinpointTests: TestCase[] = [
+  {
+    name: 'Pinpoint tiers nest (easy ⊂ medium ⊂ hard); micro-states only on Hard; Hong Kong, Macau, Taiwan in their own China group',
+    run: () => {
+      for (const registry of [realWorld, realChina]) {
+        const ids = (tier: 'easy' | 'medium' | 'hard') => new Set(pinpointPool(registry.scope, registry.units, tier, 'all').map((u) => u.id));
+        const [easy, medium, hard] = [ids('easy'), ids('medium'), ids('hard')];
+        assert([...easy].every((id) => medium.has(id)) && [...medium].every((id) => hard.has(id)), `${registry.scope}: tiers nest`);
+        assertEqual(hard.size, registry.units.length, `${registry.scope}: hard is everything`);
+      }
+      assertEqual(pinpointPool('world', realWorld.units, 'easy', 'all').length, 125, 'world easy');
+      assertEqual(pinpointPool('world', realWorld.units, 'medium', 'all').length, 175, 'world medium');
+      for (const micro of ['MCO', 'SMR', 'NRU', 'TUV', 'LIE']) {
+        const unit = realWorld.units.find((u) => u.id === micro)!;
+        assert(!inTier(unit, 'world', 'medium') && inTier(unit, 'world', 'hard'), `${micro} only on Hard`);
+      }
+      const china = regionOptions('china', realChina.units, 'hard');
+      const separate = china.find((r) => r.id === 'hk-macau-taiwan');
+      assertEqual(separate?.count, 3, 'own group of 3');
+      const east = pinpointPool('china', realChina.units, 'hard', 'east').map((u) => u.id);
+      assert(!east.some((id) => ['CN-HK', 'CN-MO', 'CN-TW'].includes(id)), 'not in East');
+      assertEqual(china.find((r) => r.id === 'northeast')?.playable, true, 'a 3-place region is playable');
+    },
+  },
+  {
+    name: 'Pinpoint rounds: five location questions on different places inside the chosen tier and region; small regions give shorter rounds',
+    run: () => {
+      const round = buildPinpointRound('world', realWorld.units, 'easy', 'africa', 12345, new Set(), {});
+      assertEqual(round.length, 5, 'five');
+      assert(round.every((q) => q.dimension === 'location'), 'location only');
+      assertEqual(new Set(round.map((q) => q.unit.id)).size, 5, 'distinct');
+      assert(round.every((q) => q.unit.regionHint === 'Africa' && inTier(q.unit, 'world', 'easy')), 'in tier and region');
+      // China: every tier is all 34. Easy asks in English, Normal by full Chinese name, Hard by that or a 简称 (WM, 11 Dec 2026).
+      for (const tier of ['easy', 'medium', 'hard'] as const) {
+        assertEqual(pinpointPool('china', realChina.units, tier, 'all').length, 34, `China ${tier} is all 34`);
+        const larger = pinpointPool('china', realChina.units, tier, 'larger');
+        assert(larger.length > 5 && larger.length < 34 && larger.every((u) => u.areaKm2.value >= 100_000), 'Larger only: 100,000 km² or more');
+        assertEqual(larger.length, realChina.units.filter((u) => u.areaKm2.value >= 100_000).length, 'and all of those');
+        assertEqual(regionOptions('china', realChina.units, tier)[1].id, 'larger', 'in the region list');
+        const kinds = new Set<string>();
+        for (let seed = 1; seed <= 60; seed += 1) {
+          for (const q of buildPinpointRound('china', realChina.units, tier, 'all', seed, new Set(), {})) {
+            const short = CHINA_ABBREVIATIONS[q.unit.id].names.some((n) => n.char === q.askedAs);
+            assert(q.askedAs === undefined || short || q.askedAs === q.unit.nameLocal, 'asked by its own name');
+            kinds.add(q.askedAs === undefined ? 'english' : short ? 'short' : 'name');
+          }
+        }
+        assertEqual([...kinds].sort().join(), { easy: 'english', medium: 'name', hard: 'name,short' }[tier], `China ${tier} asks by`);
+      }
+      const sichuan = realChina.units.find((u) => u.id === 'CN-SC')!;
+      const ways = new Set(Array.from({ length: 200 }, (_, i) => chineseAsk(sichuan, 'hard', mulberry32(i))));
+      assertEqual([...ways].sort().join(), ['四川省', '川', '蜀'].sort().join(), 'both 简称 and the name');
+      assert(buildPinpointRound('world', realWorld.units, 'hard', 'all', 1, new Set(), {}).every((q) => q.askedAs === undefined), 'World Hard unchanged');
+      const worldRegions = regionOptions('world', realWorld.units, 'hard');
+      assert(!worldRegions.some((r) => r.id === 'larger'), 'Larger only is for China');
+      assert(!worldRegions.some((r) => /ocean isl/i.test(r.label)), 'no open-ocean islands in the region list');
+      assertEqual(worldRegions[0].count, realWorld.units.length, 'but they stay in the whole world');
+      assertEqual(pinpointBestKey('world', 'hard', 'all'), 'pinpoint:world:hard:all', 'World bests kept');
+      assertEqual(pinpointBestKey('china', 'easy', 'east'), 'pinpoint:china:hard:east', 'the old Hard is the new Easy');
+      assertEqual(pinpointBestKey('china', 'easy', 'larger'), 'pinpoint:china:easy:all', 'the old Easy is Larger only');
+      assertEqual(buildPinpointRound('china', realChina.units, 'hard', 'northeast', 1, new Set(), {}).length, 3, 'Northeast has 3');
+      assertEqual(buildPinpointRound('world', realWorld.units, 'easy', 'oceania', 1, new Set(), {}).length, 3, 'Oceania Easy has 3');
+    },
+  },
+  {
+    name: 'Gate 2 R4-3: China regions follow the NBS four-region scheme (Anhui is Central)',
+    run: () => {
+      const central = realChina.units.filter((u) => u.regionHint === 'Central').map((u) => u.id).sort();
+      assertEqual(central.join(), ['CN-AH', 'CN-HA', 'CN-HB', 'CN-HN', 'CN-JX', 'CN-SX'].join(), 'Central');
+    },
+  },
+  {
+    name: 'World regions: Russia is in both Europe and Asia; everything else in one',
+    run: () => {
+      const rus = realWorld.units.find((u) => u.id === 'RUS')!;
+      assertEqual(regionsOf(rus, 'world').join(), 'europe,asia', 'Russia');
+      assert(inRegion(rus, 'world', 'asia') && inRegion(rus, 'world', 'europe'), 'in both');
+      assert(pinpointPool('world', realWorld.units, 'easy', 'asia').some((u) => u.id === 'RUS'), 'Pinpoint Asia includes Russia');
+      assert(pinpointPool('world', realWorld.units, 'easy', 'europe').some((u) => u.id === 'RUS'), 'Pinpoint Europe still includes Russia');
+      const options = regionOptions('world', realWorld.units, 'hard');
+      const total = options.find((o) => o.id === 'all')!.count;
+      const sum = options.filter((o) => o.id !== 'all').reduce((s, o) => s + o.count, 0);
+      const ocean = realWorld.units.filter((u) => regionsOf(u, 'world').includes('seven-seas-open-ocean')).length; // not a choice
+      assertEqual(sum + ocean, total + 1, 'region counts add up to the whole world plus Russia counted twice');
+      const others = realWorld.units.filter((u) => u.id !== 'RUS' && regionsOf(u, 'world').length !== 1);
+      assertEqual(others.length, 0, 'no other place is in two regions');
+      const chn = realChina.units[0];
+      assertEqual(regionsOf(chn, 'china').length, 1, 'China divisions: one group each');
+    },
+  },
+];
