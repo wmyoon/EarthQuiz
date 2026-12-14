@@ -29,7 +29,10 @@ const shared: PlaywrightTestConfig = {
 
 const smoke: PlaywrightTestConfig = {
   ...shared,
-  use: { baseURL: BASE_URL, trace: 'retain-on-failure', extraHTTPHeaders: accessHeaders },
+  // Service workers blocked here too: the browser fetches /sw.js without the Access headers above, so on
+  // staging Access redirects it to its sign-in page and Chrome logs an error (the smoke tests fail on any).
+  // Testers signed in to Access send its cookie with that request. The worker is tested in e2e/offline.spec.ts.
+  use: { baseURL: BASE_URL, trace: 'retain-on-failure', extraHTTPHeaders: accessHeaders, serviceWorkers: 'block' },
   projects: [
     {
       name: 'smoke',
