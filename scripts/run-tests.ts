@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import { evaluateLocationQuestion, evaluateOutlineTextQuestion, evaluateTextQuestion, clickedPlace, resolveClick, unitAtPoint, unitNearPoint } from '../src/engine/questions.ts';
 import { knewItLocation, ratioError, scopeDiagonalKm, scoreBand, scoreByGuesses, scoreDistance, scoreEstimate, scoreName, speedBonus, srsRating } from '../src/engine/scoring.ts';
 import { buildDailyQuestions, dailyNumber, formatCountdown, msUntilNextDaily, utcDay } from '../src/engine/daily.ts';
-import { currentDayStreak, exportProgress, extendStreak, legacyStreak, migrateLegacy, parseProgressFile, STORE_VERSION, awardDailyXp, awardPracticeXp, legacyXp, loadDailyProgress, loadDayStreak, loadStore, pendingYesterdayDaily, recordDaily, saveDailyProgress, saveProgress, applyRoundToProgress, createEmptyProgress, loadCards, recordCards, recordReviewSession, HISTORY_LIMIT, loadHistory, recordScoredRound, sanitizeHistory, loadSettings, mapChoice, saveMapChoice, saveSettings, DAILY_DETAIL_DAYS, loadResultsData, loadXp, onSaveFailure, pruneDailies, STORE_KEY, storeParseCount, sanitizeCard, sanitizeSavedDaily, savingIsStopped, resumeSavingForTests, hasNewerStore } from '../src/store/progress.ts';
+import { currentDayStreak, exportProgress, extendStreak, legacyStreak, migrateLegacy, parseProgressFile, STORE_VERSION, awardDailyXp, awardPracticeXp, legacyXp, loadDailyProgress, loadDayStreak, loadStore, pendingYesterdayDaily, recordDaily, saveDailyProgress, saveProgress, applyRoundToProgress, createEmptyProgress, loadCards, recordCards, recordReviewSession, HISTORY_LIMIT, loadHistory, recordScoredRound, sanitizeHistory, loadSettings, mapChoice, saveMapChoice, saveSettings, DAILY_DETAIL_DAYS, loadResultsData, loadXp, onSaveFailure, pruneDailies, STORE_KEY, storeParseCount, sanitizeCard, sanitizeSavedDaily, savingIsStopped, resumeSavingForTests, hasNewerStore, inOneWrite } from '../src/store/progress.ts';
 import { dailyLabel, shareText } from '../src/engine/share.ts';
 import { answersXp, chainRecordXp, chainXp, convertOldXp, dailyXp, levelFromXp, levelStep, practiceXp, replayStreak, reviewXp, streakMultiplier, xpForScore, xpToReach } from '../src/engine/levels.ts';
 import { mergeForward, SavedRound } from '../src/store/round.ts';
@@ -45,6 +45,8 @@ const memoryStorage = (): void => {
   } as Storage;
 };
 import { mulberry32 } from '../src/lib/random.ts';
+import { scoreRound } from '../src/app/scoreRound.ts';
+import type { RoundQuestion } from '../src/engine/picker.ts';
 import { lightUnitsFromFacts, normalizeChina, normalizeWorld } from '../src/lib/registry.ts';
 import zlib from 'node:zlib';
 import { buildGraph, GraphFile, shortestRoutes } from '../src/data/graph.ts';
@@ -2350,6 +2352,69 @@ tests.push(
       assert(hasNewerStore(), 'the page knows a newer version saved this record');
       assertEqual(notes, 1, 'the note is shown once');
       resumeSavingForTests();
+    },
+  },
+);
+
+tests.push(
+  {
+    name: 'PERF-2: a finished Daily is saved in one write: a tab closed after the first write keeps all of it or none',
+    run: () => {
+      memoryStorage();
+      const day = utcDay();
+      awardPracticeXp(18); // a store exists
+      const storage = localStorage as Storage;
+      const setItem = storage.setItem;
+      let writes = 0;
+      // The tab "closes" after its first write of the store: every later write is lost.
+      storage.setItem = (key: string, value: string) => {
+        if (key === STORE_KEY && ++writes > 1) return;
+        setItem.call(storage, key, value);
+      };
+      const unit = { id: 'FRA', name: 'France' } as unknown as RoundQuestion['unit'];
+      const questions: RoundQuestion[] = [{ dimension: 'capital', unit }];
+      const results = [{ dimension: 'capital' as const, rawScore: 5000, finalScore: 5000, hintUsed: false, isCorrect: true, guessLabel: 'Paris', answerLabel: 'Paris', feedback: '' }];
+      const before = storeParseCount.value;
+      scoreRound({ scope: 'world', mode: 'daily', dailyDay: day, dailyNo: 1, pinTier: 'easy', pinRegion: 'all', bestKey: '' }, questions, results, null, day);
+      storage.setItem = setItem;
+      assertEqual(writes, 1, 'one write of the store');
+      assert(storeParseCount.value - before <= 1, `the store is parsed at most once (${storeParseCount.value - before})`);
+      const stored = JSON.parse(localStorage.getItem(STORE_KEY)!);
+      assertEqual(stored.scopes.world.roundsPlayed, 1, 'stats saved');
+      assert(Boolean(stored.dailies?.[`world:${day}`]), 'and the Daily record with them');
+      assertEqual(stored.xp > 18, true, 'and its XP');
+    },
+  },
+  {
+    name: 'PERF-2: Name It / Silhouette rounds (recordScoredRound) are saved in one write; nothing is written if a step throws',
+    run: () => {
+      memoryStorage();
+      awardPracticeXp(18);
+      const storage = localStorage as Storage;
+      const setItem = storage.setItem;
+      let writes = 0;
+      storage.setItem = (key: string, value: string) => {
+        if (key === STORE_KEY) writes += 1;
+        setItem.call(storage, key, value);
+      };
+      const unit = { id: 'FRA', name: 'France' } as unknown as RoundQuestion['unit'];
+      const result = { dimension: 'capital' as const, rawScore: 5000, finalScore: 5000, hintUsed: false, isCorrect: true, guessLabel: 'Paris', answerLabel: 'Paris', feedback: '' };
+      recordScoredRound('world', [{ dimension: 'capital', unit }], [result], undefined, { scope: 'world', mode: 'silhouette', score: 5000, max: 5000 });
+      assertEqual(writes, 1, 'one write');
+      assertEqual(loadStore().scopes.world.roundsPlayed, 1, 'stats saved');
+      const saved = localStorage.getItem(STORE_KEY);
+      let threw = false;
+      try {
+        inOneWrite(() => {
+          awardPracticeXp(18);
+          throw new Error('a step failed');
+        });
+      } catch {
+        threw = true;
+      }
+      storage.setItem = setItem;
+      assert(threw, 'the error is passed on');
+      assertEqual(localStorage.getItem(STORE_KEY), saved, 'nothing written');
     },
   },
 );

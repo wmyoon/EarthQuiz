@@ -571,7 +571,17 @@ export const resumeSavingForTests = (): void => {
   savingStopped = false;
 };
 
+/**
+ * Inside `inOneWrite`: the one working copy every read and change goes to, written once at the end
+ * (PERF-2, 14 Dec 2026). Null otherwise.
+ */
+let batch: ProgressStore | null = null;
+
 const writeStore = (store: ProgressStore): void => {
+  if (batch) {
+    batch = store;
+    return;
+  }
   if (savingStopped) return;
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify({ ...store, savedAt: new Date().toISOString() }));
@@ -664,6 +674,7 @@ const keepUnreadable = (raw: string): void => {
 };
 
 export const loadStore = (): ProgressStore => {
+  if (batch) return batch;
   const raw = readRaw();
   if (raw !== null && cache && cache.raw === raw) return copyStore(cache.store);
   const existing = parseRaw(raw);
@@ -698,6 +709,25 @@ export const loadStore = (): ProgressStore => {
   // Unchanged and parsed from `raw`: keep it for the next read.
   cache = { raw: raw!, store };
   return copyStore(store);
+};
+
+/**
+ * Runs `apply` with one store (PERF-2, 14 Dec 2026): it is read and parsed once, every save inside changes
+ * that copy, and it is written once at the end, so finishing a round is all-or-nothing. If `apply` throws,
+ * nothing is written. Synchronous only: no other tab can write in between.
+ */
+export const inOneWrite = <T,>(apply: () => T): T => {
+  if (batch) return apply();
+  batch = loadStore();
+  try {
+    const result = apply();
+    const store = batch;
+    batch = null;
+    writeStore(store);
+    return result;
+  } finally {
+    batch = null;
+  }
 };
 
 export const loadProgress = (scope: GeoScope): ProgressState => loadStore().scopes[scope];
@@ -797,7 +827,7 @@ export const recordScoredRound = (
   roundXp?: number,
   /** The round, for the history. */
   log?: HistoryLog,
-): XpAward & { newStamps: string[] } => {
+): XpAward & { newStamps: string[] } => inOneWrite(() => {
   // Picks from four (recognition) stay out of the recall skill averages and best round (Gate 3, R1-11).
   const recalled = results.map((r, i) => [r, i] as const).filter(([r]) => !r.recognition);
   if (recalled.length) {
@@ -812,7 +842,7 @@ export const recordScoredRound = (
   }
   const newStamps = recordCards(scope, questions, results);
   return { ...awardPracticeXp(roundXp ?? answersXp(results.map((r) => r.finalScore)), log), newStamps };
-};
+});
 
 /**
  * Reschedules the cards for a finished, scored round and folds it into the Passport (re-read first, so
