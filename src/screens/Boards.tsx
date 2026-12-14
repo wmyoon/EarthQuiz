@@ -298,12 +298,15 @@ const LeaguesBox = ({
   onNavigate,
   help,
   leagues,
+  failed,
 }: {
   scope: GeoScope;
   keyValue: string;
   onNavigate: (route: Route) => void;
   help?: boolean;
   leagues?: LeagueSummary[];
+  /** The player's leagues didn't load (offline): say so, so it doesn't look as if they have none. */
+  failed?: { message: string; retry: () => void };
 }) => (
   <section className={`results-card league-welcome${help ? ' leagues-box' : ''}`} aria-labelledby="league-welcome">
     {help ? <LeagueHelp /> : null}
@@ -312,6 +315,14 @@ const LeaguesBox = ({
       Leagues
     </h2>
     <p className="league-line">{LEAGUE_HELP.about}</p>
+    {failed ? (
+      <p className="form-error" role="alert">
+        {failed.message}{' '}
+        <button type="button" className="mini-button" onClick={failed.retry}>
+          Try again
+        </button>
+      </p>
+    ) : null}
     {leagues?.length ? (
       <ul className="board-list league-list" aria-label="Your leagues">
         {leagues.map((league) => (
@@ -333,9 +344,18 @@ const LeaguesBox = ({
 /** The top of Results, for a joined tester; anyone else sees nothing. */
 export const LeaguesSection = ({ scope, onNavigate }: { scope: GeoScope; onNavigate: (route: Route) => void }) => {
   const active = activeBeta(useBeta());
-  const [load] = useLoad<{ leagues: LeagueSummary[] }>(active ? 'leagues' : null, () => api.myLeagues(active!.key));
+  const [load, retry] = useLoad<{ leagues: LeagueSummary[] }>(active ? 'leagues' : null, () => api.myLeagues(active!.key));
   if (!active) return null;
-  return <LeaguesBox scope={scope} keyValue={active.key} onNavigate={onNavigate} help leagues={load.state === 'ok' ? load.data.leagues : undefined} />;
+  return (
+    <LeaguesBox
+      scope={scope}
+      keyValue={active.key}
+      onNavigate={onNavigate}
+      help
+      leagues={load.state === 'ok' ? load.data.leagues : undefined}
+      failed={load.state === 'error' ? { message: load.message, retry } : undefined}
+    />
+  );
 };
 
 const Leagues = ({ scope, keyValue, onNavigate }: { scope: GeoScope; keyValue: string; onNavigate: (route: Route) => void }) => {

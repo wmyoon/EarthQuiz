@@ -20,12 +20,21 @@ export const leaveFor = (url: string): void => {
 };
 
 /**
+ * The device says it has no connection. Without the offline copy (before it's stored, in private browsing, or
+ * after the kill switch: docs/OFFLINE-PLAN.md), a reload then shows the browser's own "not connected" page
+ * instead of EarthQuiz, so nothing here reloads while this is true. (`onLine` can say true with no real
+ * connection; it is never false while connected.)
+ */
+export const isOffline = (): boolean => typeof navigator !== 'undefined' && navigator.onLine === false;
+
+/**
  * Reloads the page once, to pick up the files of a new deploy. Returns false (and does nothing) if the
  * page already reloaded itself in the last few seconds, or if it can't keep track, so it can never loop.
  * While the tab is leaving for another site it does nothing either, and there's nothing to recover.
  */
 export const reloadOnce = (): boolean => {
   if (Date.now() - leftAt < RELOAD_GUARD_MS) return true;
+  if (isOffline()) return false; // the error boundary says so, with Reload once reconnected
   try {
     const last = Number(sessionStorage.getItem(RELOAD_KEY)) || 0;
     if (Date.now() - last < RELOAD_GUARD_MS) return false;
@@ -44,7 +53,8 @@ export const isChunkError = (error: unknown): boolean =>
   );
 
 type BoundaryProps = { children: ReactNode; resetKey?: string };
-type BoundaryState = { error: unknown; resetKey?: string };
+/** `failedOffline`: the screen failed while the device was offline, so the reason was the connection, not a deploy. */
+type BoundaryState = { error: unknown; resetKey?: string; offline: boolean; failedOffline: boolean };
 
 /**
  * Catches a screen that fails to render or load, so the page never goes blank. A failed code file
@@ -52,10 +62,22 @@ type BoundaryState = { error: unknown; resetKey?: string };
  * message and a Reload button. Changing `resetKey` (the route) tries again.
  */
 export class ErrorBoundary extends Component<BoundaryProps, BoundaryState> {
-  state: BoundaryState = { error: null, resetKey: this.props.resetKey };
+  state: BoundaryState = { error: null, resetKey: this.props.resetKey, offline: isOffline(), failedOffline: false };
+
+  private readonly connectionChanged = (): void => this.setState({ offline: isOffline() });
+
+  componentDidMount(): void {
+    window.addEventListener('online', this.connectionChanged);
+    window.addEventListener('offline', this.connectionChanged);
+  }
+
+  componentWillUnmount(): void {
+    window.removeEventListener('online', this.connectionChanged);
+    window.removeEventListener('offline', this.connectionChanged);
+  }
 
   static getDerivedStateFromError(error: unknown): Partial<BoundaryState> {
-    return { error: error ?? new Error('Unknown error') };
+    return { error: error ?? new Error('Unknown error'), offline: isOffline(), failedOffline: isOffline() };
   }
 
   static getDerivedStateFromProps(props: BoundaryProps, state: BoundaryState): Partial<BoundaryState> | null {
@@ -71,6 +93,30 @@ export class ErrorBoundary extends Component<BoundaryProps, BoundaryState> {
 
   render(): ReactNode {
     if (!this.state.error) return this.props.children;
+    // Offline: no Reload (it would show the browser's error page). Reload appears by itself once reconnected.
+    if (this.state.offline) {
+      return (
+        <main className="app-shell">
+          <section className="card" role="alert">
+            <h1>You’re offline</h1>
+            <p>This screen isn’t stored on this device yet. Reconnect to load it; your progress is kept.</p>
+          </section>
+        </main>
+      );
+    }
+    if (this.state.failedOffline) {
+      return (
+        <main className="app-shell">
+          <section className="card" role="alert">
+            <h1>You’re back online</h1>
+            <p>Reload to load this screen; your progress is kept.</p>
+            <button type="button" className="button primary" onClick={() => window.location.reload()}>
+              Reload
+            </button>
+          </section>
+        </main>
+      );
+    }
     return (
       <main className="app-shell">
         <section className="card" role="alert">

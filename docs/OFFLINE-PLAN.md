@@ -1,8 +1,9 @@
 # EarthQuiz offline: what it would take
 
 14 Dec 2026. Based on `fix/mnt-4-screenshots` at `ece1d02`. WM chose the recommended answers to the
-decisions below (14 Dec 2026); the Add to Home Screen hint (3) is still open. PR 1 (manifest and icons) is merged (#150);
-PR 2 (service worker, with its offline e2e tests from item 5) is in progress.
+decisions below (14 Dec 2026); the Add to Home Screen hint (3) is still open. PR 1 (manifest and icons) is merged (#150),
+and so is PR 2 (service worker, with its offline e2e tests from item 5: #153). PR 3 (offline wording) is in progress;
+the optional Offline chip is left out of it.
 
 ## Summary
 
