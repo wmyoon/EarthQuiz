@@ -1,0 +1,109 @@
+# CLAUDE.md
+
+EarthQuiz (formerly Geofusion). How a change reaches players, from branch to live site, is explained in
+[docs/HOW-PRS-GO-LIVE.md](docs/HOW-PRS-GO-LIVE.md); read it once. The source tree is mapped in `structure.md`.
+
+## Branches
+
+- `staging`: where every pull request goes. Merging into it deploys the private staging site.
+- `master`: the live site, earthquiz.org. It only changes through a release PR from `staging`.
+- There is no `main`. Never commit or push directly to `staging` or `master`.
+
+## Parallel sessions: how we work
+
+Several Claude Code sessions may work on this repo at once. Follow these rules so merges stay clean and CI
+time isn't wasted.
+
+### Before you start
+
+- One session = one branch = one task. Branch name: `<type>/<short-task>`, where type is `feature`, `fix`,
+  `docs` or `refactor` (e.g. `fix/join-unreachable`).
+- Start from the latest staging: `git fetch origin && git switch -c <branch> origin/staging`.
+- When more than one session is running, work in your own worktree, under `.claude/worktrees/`:
+  `git worktree add -b <branch> .claude/worktrees/<name> origin/staging`. Never put a worktree in a
+  scratchpad or `/tmp` folder: a reboot can wipe it, unpushed work included.
+- Check where you are: `git rev-parse --show-toplevel` and `git branch --show-current`.
+- Stay inside the scope and files you were given. If the task needs a file outside that scope, stop and tell
+  WM: another session may own it.
+
+### Files that need care
+
+Don't edit these unless the task is about them; they cause the most merge conflicts:
+
+- `package.json`, `package-lock.json`
+- `.github/workflows/`, `vite.config.ts`, `eslint.config.js`, `playwright.config.ts`, the `tsconfig*.json`
+  files, `wrangler.template.toml`
+- `src/app/router.ts`, `migrations/`
+- Generated files, never edited by hand: `public/data` (rebuilt by `npm run build:data`), `dist`, and
+  `docs/screenshots`. Regenerate them once, at the end.
+
+If you must change one, keep the edit minimal, commit it separately and say so in the PR description.
+
+### Making changes
+
+- Keep diffs small and focused: no drive-by reformatting, renames or import reordering in files you aren't
+  otherwise changing.
+- Large refactors, renames and moves go in their own PR, landed before the feature work that depends on them.
+- Commit in small logical steps with clear messages. Commit often, push in batches: each push to an open PR
+  starts a new round of checks (12 to 18 minutes) and cancels the one running.
+- Only one session writes to a given branch. Never push to another session's branch.
+
+### Testing
+
+Before every push, run:
+
+```bash
+npm run lint && npm run typecheck && npm test
+```
+
+`npm test` runs all unit tests (about two minutes); it has no filter. For the browser (end-to-end) suite,
+run only the files your change affects, e.g. `npx playwright test e2e/<file>`. Leave the full browser suite
+(`npm run test:e2e`) to the checks on GitHub unless WM asks.
+
+- Finish editing, then run once. Don't push or rebase underneath a running test.
+- If a test fails, check whether it also fails on a clean `origin/staging` before changing code. Report
+  failures that were already there instead of working around them.
+
+### Pull requests
+
+- Once a change is built and checked, push the branch and open a **draft** PR into `staging`, without
+  asking. Give WM the preview link, `https://pr-<number>.geofusion.pages.dev`.
+- Never merge a PR into `staging`, or release `staging` into `master`, without WM's word. Merges happen on
+  GitHub, never locally.
+- When a PR's checks matter, tell WM the moment they pass or fail. Set something that will actually wake you
+  (a background `gh pr checks <number> --watch`); don't rely on the app's monitor.
+- The description says what changed and why, any file outside the stated scope you touched, the tests you
+  ran, and anything the next session needs to know.
+
+### Keeping up with staging
+
+- Before the PR is open: rebase once, `git fetch origin && git rebase origin/staging`, rerun the fast checks
+  and push (`git push --force-with-lease` if the branch was pushed before; never plain `--force`).
+- Once the PR is open: don't rebase. Merge staging in instead, `git fetch origin && git merge origin/staging`,
+  rerun the fast checks and push normally.
+- Don't do either repeatedly while working; only when there is a conflict or right before review.
+- Watch for clashes Git can't see: two PRs that merge cleanly but change the same behaviour (see "Find and fix
+  conflicts" in HOW-PRS-GO-LIVE).
+- On a conflict you don't fully understand, especially in files another session may own, stop and ask WM.
+  Don't guess a resolution.
+
+### Don'ts
+
+- Don't delete or reset another worktree or branch.
+- Don't use `git stash` to move work between worktrees. Commit instead.
+- Don't skip hooks (`--no-verify`) or disable or weaken tests to get green.
+- Don't leave dev servers, previews or test watchers running when you finish.
+
+## Project commands
+
+| Task | Command |
+|---|---|
+| Install | `npm install` (first browser run: `npx playwright install chromium`) |
+| Dev server | `npm run dev` |
+| Lint | `npm run lint` |
+| Typecheck | `npm run typecheck` |
+| Unit tests | `npm test` |
+| Browser tests, some | `npx playwright test e2e/<file>` |
+| Browser tests, all (CI) | `npm run test:e2e` |
+| Build | `npm run build` |
+| Rebuild data | `npm run build:data` |
