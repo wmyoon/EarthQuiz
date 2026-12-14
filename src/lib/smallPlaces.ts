@@ -6,7 +6,7 @@
 // NEAR_KM of a small place's real coast counts as on it, since at full zoom an islet is only a pixel or
 // two. A pin elsewhere in the circle is scored by its real distance, as anywhere else. Every small
 // place in the scope is marked all the time, so a circle never gives away which place a question is about.
-import { haversineDistanceKm } from './geo';
+import { distanceToGeometryKm, haversineDistanceKm } from './geo';
 import { GeoUnitRecord, Point, RegionGeometry } from '../types';
 
 /** Places smaller than this get markers (microstates and small island nations: Maldives, Malta, Mauritius…). */
@@ -108,3 +108,20 @@ export const markerRing = (marker: Marker, steps = 72): Point[] => {
 /** All the markers in a scope, for drawing (every small place, never just the one being asked). */
 export const scopeMarkers = (units: GeoUnitRecord[]): Array<Marker & { id: string }> =>
   units.flatMap((unit) => markersFor(unit).map((m) => ({ ...m, id: unit.id })));
+
+/**
+ * The small place whose circle a point is in, for a tap on the Learn map that misses all land (WM,
+ * 14 Dec 2026: micro islands couldn't be tapped, as their land is under a pixel wide). Where circles
+ * overlap, the place whose land is nearest wins (WM, 14 Dec 2026: water off Hong Kong's islands opens
+ * Hong Kong, water by Macau opens Macau).
+ */
+export const smallPlaceAt = (point: Point, units: GeoUnitRecord[]): GeoUnitRecord | null => {
+  const inside = units.filter((unit) => markersFor(unit).some((m) => haversineDistanceKm(m.center, point) <= m.radiusKm));
+  if (inside.length <= 1) return inside[0] ?? null;
+  let best: { unit: GeoUnitRecord; km: number } | null = null;
+  for (const unit of inside) {
+    const km = distanceToGeometryKm(point, unit.geometry);
+    if (!best || km < best.km) best = { unit, km };
+  }
+  return best?.unit ?? null;
+};

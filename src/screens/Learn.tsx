@@ -17,6 +17,7 @@ import { placeFacts } from '../engine/facts';
 import { unitAtPoint } from '../engine/questions';
 import { isPointInsideGeometry } from '../lib/geo';
 import { loadRegistry } from '../lib/registry';
+import { smallPlaceAt } from '../lib/smallPlaces';
 import { equalsAlias, formatNumber, normalizeGuess, shortChineseName, shortEnglishName } from '../lib/strings';
 import { LocationSurface } from '../surfaces/LocationSurface';
 import { GeoRegistryBundle, GeoScope, GeoUnitRecord } from '../types';
@@ -217,12 +218,15 @@ export const Learn = ({ scope, place, view, onNavigate }: LearnProps) => {
               contextGeometries={registry.contextLand?.map((land) => land.geometry)}
               guess={null}
               onGuess={(point) => {
-                const unit = unitAtPoint(point, registry.units);
+                const exact = unitAtPoint(point, registry.units);
+                const land = !exact && registry.contextLand?.some((item) => isPointInsideGeometry(point, item.geometry));
+                // Land first; then, in the sea, the circle around a small place (micro islands are too
+                // small to tap on their own: lib/smallPlaces.ts).
+                const unit = exact ?? (land ? null : smallPlaceAt(point, registry.units));
                 if (unit) {
                   setPickNote('');
                   select(unit.id, false);
                 } else {
-                  const land = registry.contextLand?.some((item) => isPointInsideGeometry(point, item.geometry));
                   // Context land (disputed or non-quizzable) is never named or described (neutrality).
                   setPickNote(land ? 'That area isn’t part of this quiz.' : 'That’s open water: try a little closer to land.');
                 }
