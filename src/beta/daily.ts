@@ -3,7 +3,7 @@
 import { ANSWER_TEXT_MAX, type DailyAnswer, type DailyPostRequest, type DailyPostResponse, type Scope } from '../api/contract';
 import { api, isApiError } from '../api/client';
 import { registryDataVersion } from '../lib/registry';
-import { DailyRecord, loadDaily, loadDailyProgress, rememberDailyStart, saveDailyPost } from '../store/progress';
+import { DailyRecord, hasNewerStore, loadDaily, loadDailyProgress, rememberDailyStart, saveDailyPost } from '../store/progress';
 import type { Point, QuizDimension } from '../types';
 import { activeBeta } from './state';
 
@@ -63,7 +63,9 @@ export const startDaily = (scope: Scope, day: string): void => {
 
 /** Whether Post my score can be offered for this finished Daily. */
 export const canPost = (record: DailyRecord | null): boolean =>
-  Boolean(record && activeBeta() && postableDay(record.day) && record.answers?.length === record.dimensions.length && record.answers.length > 0);
+  // Not from a page whose progress was saved by a newer version (COR-1): it can't see whether this Daily was
+  // already played, and saves nothing (U3, 14 Dec 2026).
+  Boolean(record && activeBeta() && !hasNewerStore() && postableDay(record.day) && record.answers?.length === record.dimensions.length && record.answers.length > 0);
 
 /** The first result carried by a 409 already_posted answer, or null. */
 export const alreadyPosted = (error: unknown): DailyPostResponse | null => {

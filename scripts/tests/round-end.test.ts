@@ -7,7 +7,9 @@ import { mulberry32 } from '../../src/lib/random.ts';
 import { afterScoring, planFinish, practiceMisses, summaryFromDailyRecord } from '../../src/app/roundEnd.ts';
 import { planDailyStart } from '../../src/app/roundSync.ts';
 import { scoreRound, ScoredRound } from '../../src/app/scoreRound.ts';
-import { awardPracticeXp, DailyRecord, loadDaily, resumeSavingForTests, STORE_KEY, STORE_VERSION } from '../../src/store/progress.ts';
+import { BETA_TERMS_VERSION } from '../../src/api/contract.ts';
+import { canPost } from '../../src/beta/daily.ts';
+import { awardPracticeXp, DailyRecord, hasNewerStore, loadDaily, resumeSavingForTests, saveBeta, STORE_KEY, STORE_VERSION } from '../../src/store/progress.ts';
 import type { QuestionResult } from '../../src/types.ts';
 
 const check = (condition: boolean, message: string): void => {
@@ -112,16 +114,24 @@ export const roundEndTests = [
 // (hasNewerStore), and COR-1's test needs to be the first to set it.
 export const roundEndNewerStoreTests = [
   {
-    name: 'MNT-1 D7/U3: a tab whose store was saved by a newer version sees no Daily record, so it offers the Daily again; nothing it scores is saved',
+    name: 'U3: a tab whose store was saved by a newer version reloads instead of offering the Daily again, and never offers Post my score; nothing it scores is saved',
     run: () => {
       memoryStorage();
       awardPracticeXp(18);
+      // A tester who played the Daily in this tab before the newer version wrote the store.
+      const today = new Date().toISOString().slice(0, 10);
+      const played = record({ day: today, answers: questions.map((q) => ({ dimension: q.dimension, input: { text: 'x' }, hintUsed: false, seconds: 5 })) });
+      saveBeta({ key: 'A'.repeat(43), playerId: '42', name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION, acceptedAt: `${today}T00:00:00Z` });
+      // The newer-version flag lasts for the page, and COR-1's test has set it first in a full run.
+      if (!hasNewerStore()) check(canPost(played), 'postable before the newer version wrote');
       const newer = JSON.stringify({ version: STORE_VERSION + 1, scopes: {}, dailies: { [`world:${DAY}`]: record() } });
       localStorage.setItem(STORE_KEY, newer);
       check(loadDaily('world', DAY) === null, 'the newer record\'s Daily isn\'t seen');
-      same(planDailyStart({ finished: false, started: null, day: DAY, mountedDay: DAY, today: DAY }), { kind: 'new' }, 'U3: offered again');
+      same(planDailyStart({ finished: false, started: null, day: DAY, mountedDay: DAY, today: DAY, newerStore: true }), { kind: 'reload' }, 'reload, not a new attempt');
+      same(planDailyStart({ finished: true, started: null, day: DAY, mountedDay: DAY, today: DAY, newerStore: true }), { kind: 'shown' }, 'a result already on screen still shows');
+      check(!canPost(played), 'no Post my score');
       const scored = scoreRound({ scope: 'world', mode: 'daily', dailyDay: DAY, dailyNo: 1, pinTier: 'easy', pinRegion: 'all', bestKey: '' }, questions, mine, null, DAY);
-      check(scored.dailyRecord !== null, 'U3: a record comes back to the screen (Post my score could send it)');
+      check(!canPost(scored.dailyRecord), 'a round finished in this tab can\'t be posted either');
       same(localStorage.getItem(STORE_KEY), newer, 'nothing written');
       resumeSavingForTests();
     },

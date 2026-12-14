@@ -23,10 +23,14 @@ export type RoundMeta = {
 
 export const emptyMeta: RoundMeta = { runId: null, startDay: null, dailyAnswers: [], shownAt: null };
 
-/** A new round (or practice pass): a new run id unless practising; the start day is left as it was. */
+/**
+ * A new round (or practice pass): a new run id unless practising, and no start day yet: the first save
+ * gives it today's (U7, 14 Dec 2026: it used to keep the round before's, so a Review could count for that day).
+ */
 export const metaForBegin = (meta: RoundMeta, retry: boolean, newId: () => string): RoundMeta => ({
   ...meta,
   runId: retry ? null : newId(),
+  startDay: null,
   dailyAnswers: [],
   shownAt: null,
 });
@@ -193,11 +197,25 @@ export type DailyStart =
   | { kind: 'resume'; round: SavedRound }
   /** Opened as today's Daily, but the UTC day has moved on: go to the new one (Gate 1, N14). */
   | { kind: 'rollover'; day: string }
+  /**
+   * Progress was saved by a newer version of EarthQuiz (COR-1), so this page can't see or save the Daily's
+   * attempt: reload rather than offer it again (U3, 14 Dec 2026).
+   */
+  | { kind: 'reload' }
   | { kind: 'new' };
 
 /** The Daily's Play: one attempt. */
-export const planDailyStart = (input: { finished: boolean; started: SavedRound | null; day: string; mountedDay: string; today: string }): DailyStart => {
+export const planDailyStart = (input: {
+  finished: boolean;
+  started: SavedRound | null;
+  day: string;
+  mountedDay: string;
+  today: string;
+  /** `hasNewerStore()`: progress saved by a newer version. */
+  newerStore?: boolean;
+}): DailyStart => {
   if (input.finished) return { kind: 'shown' };
+  if (input.newerStore) return { kind: 'reload' };
   if (input.started) return { kind: 'resume', round: input.started };
   if (input.day === input.mountedDay && input.today !== input.day) return { kind: 'rollover', day: input.today };
   return { kind: 'new' };
