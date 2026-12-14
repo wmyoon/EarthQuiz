@@ -1,0 +1,126 @@
+// The interface: surface choice, design tokens, stylesheets, the place picker, sound.
+// Run by scripts/run-tests.ts (moved there from run-tests.ts itself, MNT-1).
+import fs from 'node:fs';
+import { loadSettings, saveMapChoice, saveSettings } from '../../src/store/progress.ts';
+import { filterOptions } from '../../src/ui/NamePicker.tsx';
+import { CUES } from '../../src/ui/sound.ts';
+import { chooseSurface } from '../../src/surfaces/capability.ts';
+import { TestCase, assertEqual, assert, memoryStorage } from './harness.ts';
+
+export const uiTests: TestCase[] = [
+  {
+    name: 'Surface choice: China always 2D; a flat-map preference wins; no WebGL falls back to 2D',
+    run: () => {
+      assertEqual(chooseSurface('china').kind, 'map2d', 'china');
+      assertEqual(chooseSurface('world', 'flat').reason, 'user', 'preference');
+      // Node has no DOM, so no WebGL: the World falls back with a stated reason.
+      const world = chooseSurface('world');
+      assertEqual(world.kind, 'map2d', 'no webgl');
+      assertEqual(world.reason, 'no-webgl', 'reason');
+    },
+  },
+  {
+    name: 'Design tokens: every text/background pair meets WCAG AA (4.5:1), and stamps on land 3:1, in light and dark themes',
+    run: () => {
+      const css = fs.readFileSync(new URL('../../src/ui/tokens.css', import.meta.url), 'utf8');
+      const block = (re: RegExp) => Object.fromEntries([...(css.match(re)?.[1] ?? '').matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+      const light = block(/^:root \{([\s\S]*?)\n\}/m);
+      const dark = { ...light, ...block(/prefers-color-scheme: dark\) \{\s*:root \{([\s\S]*?)\n {2}\}/) };
+      const resolve = (vars: Record<string, string>, name: string): string => {
+        let v = vars[name];
+        for (let i = 0; i < 5 && v?.startsWith('var('); i += 1) v = vars[v.slice(4, -1).trim()];
+        return v;
+      };
+      const lum = (hex: string): number => {
+        const n = hex.replace('#', '');
+        const c = [0, 2, 4].map((i) => parseInt(n.slice(i, i + 2), 16) / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
+        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+      };
+      const ratio = (a: string, b: string): number => {
+        const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+        return (x + 0.05) / (y + 0.05);
+      };
+      const pairs: Array<[string, string]> = [
+        ['--color-ink', '--color-bg'], ['--color-ink', '--color-surface'], ['--color-ink', '--color-surface-2'],
+        ['--color-ink-soft', '--color-bg'], ['--color-ink-soft', '--color-surface'],
+        ['--color-accent', '--color-bg'], ['--color-accent', '--color-surface'], ['--color-accent-ink', '--color-accent'],
+        ['--color-link', '--color-bg'], ['--color-link', '--color-surface'],
+        ['--color-band-great-ink', '--color-band-great'], ['--color-band-good-ink', '--color-band-good'],
+        ['--color-band-close-ink', '--color-band-close'], ['--color-band-miss-ink', '--color-band-miss'],
+        ['--color-on-ocean', '--color-ocean'],
+      ];
+      // Shapes, not text (WCAG 1.4.11, 3:1): Passport stamps painted on land.
+      const shapes: Array<[string, string]> = [['--color-stamp', '--color-land']];
+      const failures: string[] = [];
+      for (const [theme, vars] of [['light', light], ['dark', dark]] as const) {
+        for (const [fg, bg] of pairs) {
+          const r = ratio(resolve(vars, fg), resolve(vars, bg));
+          if (!(r >= 4.5)) failures.push(`${theme}: ${fg} on ${bg} = ${r.toFixed(2)}:1`);
+        }
+        for (const [fg, bg] of shapes) {
+          const r = ratio(resolve(vars, fg), resolve(vars, bg));
+          if (!(r >= 3)) failures.push(`${theme}: ${fg} on ${bg} = ${r.toFixed(2)}:1 (shapes need 3:1)`);
+        }
+      }
+      assert(failures.length === 0, failures.join('; '));
+    },
+  },
+  {
+    name: 'Every stylesheet has balanced braces (a lost } silently drops the rules after it)',
+    run: () => {
+      const dir = new URL('../../src/', import.meta.url);
+      const files = fs.readdirSync(dir, { recursive: true }).map(String).filter((f) => f.endsWith('.css') && !/ \d\.css$/.test(f));
+      assert(files.length >= 4, `found ${files.length} stylesheets`);
+      for (const file of files) {
+        const css = fs.readFileSync(new URL(file, dir), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+        let depth = 0;
+        for (const ch of css) {
+          if (ch === '{') depth += 1;
+          if (ch === '}') depth -= 1;
+          assert(depth >= 0, `${file}: a } with no {`);
+        }
+        assertEqual(depth, 0, `${file}: unclosed {`);
+      }
+    },
+  },
+  {
+    name: 'Place picker search: word starts first, then anywhere; aliases and accents count',
+    run: () => {
+      const options = [
+        { label: 'Bhutan', keys: [] },
+        { label: 'Côte d’Ivoire', keys: ['Ivory Coast'] },
+        { label: 'Tanzania', keys: [] },
+        { label: 'United Kingdom', keys: ['UK', 'Britain'] },
+      ];
+      assertEqual(filterOptions(options, '').length, 4, 'empty search lists all');
+      assertEqual(filterOptions(options, 'tan').map((o) => o.label).join(), 'Tanzania,Bhutan', 'start of a word first');
+      assertEqual(filterOptions(options, 'ivory')[0]?.label, 'Côte d’Ivoire', 'alias');
+      assertEqual(filterOptions(options, 'cote')[0]?.label, 'Côte d’Ivoire', 'accents folded');
+      assertEqual(filterOptions(options, 'brit')[0]?.label, 'United Kingdom', 'alias word');
+      assertEqual(filterOptions(options, 'atlantis').length, 0, 'no match');
+    },
+  },
+  {
+    name: 'Sound: on by default, the switch is kept, and every cue is short and audible',
+    run: () => {
+      memoryStorage();
+      assertEqual(loadSettings().sound, undefined, 'no choice yet means on');
+      saveSettings({ sound: 'off' });
+      assertEqual(loadSettings().sound, 'off', 'off is kept');
+      saveMapChoice('pinpoint', 'flat');
+      assertEqual(loadSettings().sound, 'off', 'another setting leaves it alone');
+      saveSettings({ sound: 'loud' as never });
+      assertEqual(loadSettings().sound, 'off', 'junk is ignored');
+      saveSettings({ sound: 'on' });
+      assertEqual(loadSettings().sound, 'on', 'on again');
+      for (const [cue, notes] of Object.entries(CUES)) {
+        assert(notes.length > 0, `${cue} has notes`);
+        const end = Math.max(...notes.map((n) => n.at + n.length));
+        assert(end <= 0.65, `${cue} lasts ${end}s`);
+        for (const n of notes) assert(n.freq >= 60 && n.freq <= 2000 && (n.level ?? 1) <= 1, `${cue} note in range`);
+      }
+      // One sound per score band, so the sound says what the coloured chip says.
+      for (const band of ['great', 'good', 'close', 'miss'] as const) assert(CUES[band].length > 0, `${band} has a sound`);
+    },
+  },
+];
