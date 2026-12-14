@@ -17,6 +17,7 @@ import { buildPinpointRound, pinpointBestKey, Tier, TIER_LABEL, playableRegion }
 import { buildReviewQuestions, unitSrsWeight } from './engine/srs';
 import {
   DailyRecord,
+  hasNewerStore,
   loadCards,
   loadBest,
   loadDaily,
@@ -262,8 +263,10 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
         day: dailyDay,
         mountedDay,
         today: utcDay(),
+        newerStore: hasNewerStore(),
       });
-      if (plan.kind === 'resume') resumeSavedRound(plan.round);
+      if (plan.kind === 'reload') window.location.reload();
+      else if (plan.kind === 'resume') resumeSavedRound(plan.round);
       else if (plan.kind === 'rollover') onNavigate({ name: 'daily', scope: selectedScope, day: plan.day, start: 'new' });
       else if (plan.kind === 'new') beginRound(buildDailyQuestions(selectedScope, activeRegistry.units, dailyDay));
       return;
