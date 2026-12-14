@@ -29,7 +29,8 @@ export const stageTests = [
         check(rules.get('/*')?.get('x-robots-tag') === 'noindex', `${stage}: no /* noindex rule`);
         check(rules.get('/assets/*')?.get('cache-control') === 'public, max-age=31536000, immutable', `${stage}: /assets/* rule lost`);
         check(rules.get('/data/*')?.get('cache-control') === 'public, max-age=3600, stale-while-revalidate=86400', `${stage}: /data/* rule lost`);
-        check(rules.size === 3, `${stage}: expected 3 rules, found ${[...rules.keys()].join(', ')}`);
+        check(rules.get('/sw.js')?.get('cache-control') === 'no-cache', `${stage}: /sw.js rule lost`);
+        check(rules.size === 5, `${stage}: expected 5 rules, found ${[...rules.keys()].join(', ')}`);
         // The /* rule adds only the robots header: index.html must not gain a cache rule.
         check(rules.get('/*')?.size === 1, `${stage}: /* has extra headers`);
         check(text.startsWith(live.replace(/\s*$/, '')), `${stage}: the live rules are not kept verbatim`);

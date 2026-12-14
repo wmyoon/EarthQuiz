@@ -10,6 +10,8 @@ interface ImportMetaEnv {
   readonly VITE_COMMIT?: string;
   /** 'off' hides the beta (the live site until BETA_LIVE is 'true'); anything else shows it (src/beta/switch.ts). */
   readonly VITE_BETA?: string;
+  /** The service worker: 'on', 'off' or 'kill' (src/app/serviceWorker.ts, vite.config.ts). */
+  readonly VITE_SW?: string;
   /** Overrides for the registry files (development). */
   readonly VITE_COUNTRY_REGISTRY_URL?: string;
   readonly VITE_CHINA_REGISTRY_URL?: string;
