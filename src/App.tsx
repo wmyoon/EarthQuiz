@@ -10,12 +10,11 @@ import {
   evaluateTextQuestion,
   questionOrderForScope,
 } from './engine/questions';
-import { buildRoundQuestions, RoundQuestion, shuffled } from './engine/picker';
+import { buildRoundQuestions, RoundQuestion } from './engine/picker';
 import { buildDailyQuestions, dailyNumber, utcDay } from './engine/daily';
 import { dailyLabel, shareText } from './engine/share';
 import { buildPinpointRound, pinpointBestKey, Tier, TIER_LABEL, playableRegion } from './engine/pinpoint';
 import { buildReviewQuestions, unitSrsWeight } from './engine/srs';
-import { STRONG_SCORE } from './engine/scoring';
 import {
   DailyRecord,
   loadCards,
@@ -39,6 +38,7 @@ import {
   adopted,
   emptyMeta,
   hintCounts,
+  mergeWithShared,
   planAdoption,
   initialSavedRound,
   metaForBegin,
@@ -61,6 +61,7 @@ import { ProgressPanel } from './app/ProgressPanel';
 import { RoundHeader } from './app/RoundHeader';
 import { LoadingScreen } from './app/LoadingScreen';
 import { scoreRound } from './app/scoreRound';
+import { afterScoring, planFinish, practiceMisses, summaryFromDailyRecord } from './app/roundEnd';
 import { useRegistries } from './app/useRegistries';
 import { useDailyClock } from './app/useDaily';
 import { useOnSharedChange } from './app/useSharedRoundSync';
@@ -76,7 +77,6 @@ import { LEAVE_NOTE } from './ui/LeaveRound';
 import { GameIntro, HelpButton, skipsStart } from './ui/StartScreen';
 import {
   parseGuess,
-  averageScore,
   loadAllProgress,
   otherScope,
   readSharedView,
@@ -311,12 +311,9 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       return;
     }
     // Practice pass: reshuffled order and options; it isn't recorded in stats (the answers were just shown).
-    const rng = mulberry32(seed + roundCount * 104729 + 3);
-    const misses = summary.questions
-      .filter((_, index) => (summary.results[index]?.finalScore ?? 0) < STRONG_SCORE)
-      .map((question) => (question.choiceOptionIds ? { ...question, choiceOptionIds: shuffled(question.choiceOptionIds, rng) } : question));
+    const misses = practiceMisses(summary, mulberry32(seed + roundCount * 104729 + 3));
     if (misses.length > 0) {
-      beginRound(shuffled(misses, rng), true);
+      beginRound(misses, true);
     }
   };
 
@@ -541,10 +538,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     proceededFrom.current = { questions: roundQuestions, index: questionIndex };
 
     // Daily: the shared copy is the source of truth (first answer stands, every hint penalty applied).
-    const shared = sharedRound();
-    const mergedResults = [...results, submittedResult].map((result, i) =>
-      shared ? (i < shared.results.length ? shared.results[i] : i === shared.index && shared.submitted ? shared.submitted : result) : result,
-    );
+    const mergedResults = mergeWithShared(results, submittedResult, sharedRound());
 
     if (questionIndex < roundQuestions.length - 1) {
       questionShownAtRef.current = performance.now();
@@ -552,49 +546,41 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       return;
     }
 
-    const roundAverage = averageScore(mergedResults);
     play('round');
 
     setNewStamps([]);
     // A Daily finished first in another tab stands; this attempt neither scores nor earns XP.
-    const finishedElsewhere = isDaily && !isRetryRound ? loadDaily(selectedScope, dailyDay) : null;
-    // The results shown: this tab's, or (finished elsewhere) the ones that counted.
-    let shown = mergedResults;
-    if (finishedElsewhere) {
-      shown = finishedElsewhere.results ?? mergedResults;
-      setDailyRecord(finishedElsewhere);
+    const { outcome, finish } = planFinish({
+      scope: selectedScope,
+      isDaily,
+      isRetry: isRetryRound,
+      questions: roundQuestions,
+      results: mergedResults,
+      finishedElsewhere: isDaily && !isRetryRound ? loadDaily(selectedScope, dailyDay) : null,
+      progress,
+      runId: meta.current.runId,
+      startDay: meta.current.startDay,
+    });
+    if (outcome.kind === 'elsewhere') {
+      setDailyRecord(outcome.record);
       setDayStreak(loadDayStreak());
       saveDailyProgress(selectedScope, dailyDay, null);
-    } else if (!isRetryRound) {
-      const scored = scoreRound(
-        { scope: selectedScope, mode, dailyDay, dailyNo, pinTier, pinRegion, bestKey },
+    } else if (outcome.kind === 'score') {
+      const scored = afterScoring(
+        scoreRound({ scope: selectedScope, mode, dailyDay, dailyNo, pinTier, pinRegion, bestKey }, roundQuestions, mergedResults, outcome.runId, outcome.startDay),
         roundQuestions,
-        mergedResults,
-        isDaily ? null : meta.current.runId,
-        meta.current.startDay,
       );
       setProgressByScope((previous) => ({ ...previous, [selectedScope]: scored.progress }));
       setXpResult(scored.xp);
       setNewStamps(scored.stamps);
-      if (scored.stamps.length) play('stamp', 0.65);
-      setLastRoundUnitIds((previous) => ({ ...previous, [selectedScope]: roundQuestions.map((question) => question.unit.id) }));
+      if (scored.playStamp) play('stamp', 0.65);
+      setLastRoundUnitIds((previous) => ({ ...previous, [selectedScope]: scored.lastUnitIds }));
       if (scored.pinBest) setPinBest(scored.pinBest);
       if (scored.dailyRecord) setDailyRecord(scored.dailyRecord);
       if (scored.streak !== null) setDayStreak(scored.streak);
     }
 
-    dispatch({
-      type: 'finish',
-      results: shown,
-      summary: {
-        scope: selectedScope,
-        questions: roundQuestions,
-        results: shown,
-        averageScore: roundAverage,
-        isRetry: isRetryRound,
-        isNewBest: !isRetryRound && progress.roundsPlayed > 0 && roundAverage > progress.bestRoundScore,
-      },
-    });
+    dispatch(finish);
     writeSavedRound(null);
     meta.current = { ...meta.current, startDay: null };
     setRoundCount((value) => value + 1);
@@ -674,32 +660,11 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
 
   // A finished Daily (this visit or an earlier one) opens on its summary, rebuilt from the store.
   useEffect(() => {
-    if (!isDaily || !dailyRecord || !activeRegistry || phase !== 'intro' || !dailyRecord.results) {
+    if (!isDaily || !dailyRecord || !activeRegistry || phase !== 'intro') {
       return;
     }
-    const byId = new Map(activeRegistry.units.map((unit) => [unit.id, unit]));
-    const questions = dailyRecord.unitIds
-      .map((id, index) => {
-        const unit = byId.get(id);
-        return unit ? { dimension: dailyRecord.dimensions[index], unit } : null;
-      })
-      .filter((q): q is RoundQuestion => q !== null);
-    if (questions.length !== dailyRecord.results.length) {
-      return;
-    }
-    dispatch({
-      type: 'showSummary',
-      questions,
-      results: dailyRecord.results,
-      summary: {
-        scope: selectedScope,
-        questions,
-        results: dailyRecord.results,
-        averageScore: averageScore(dailyRecord.results),
-        isRetry: false,
-        isNewBest: false,
-      },
-    });
+    const shown = summaryFromDailyRecord(dailyRecord, activeRegistry.units, selectedScope);
+    if (shown) dispatch(shown);
   }, [isDaily, dailyRecord, activeRegistry, phase, selectedScope]);
 
 
