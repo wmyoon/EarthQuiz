@@ -1370,12 +1370,29 @@ input[type='text']:focus, select:focus {
 .neighbours ul {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1) var(--space-2);
+  align-items: center;
+  gap: var(--space-1);
 }
+.neighbours li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+/* Small name chips that wrap (layout A, 14 Dec 2026): 28px tall, above WCAG's 24px minimum target. */
 .neighbours .mini-button {
-  min-height: var(--tap-min);
-  min-width: var(--tap-min);
+  min-height: 28px;
+  padding: 0 var(--space-2);
+  /* Rounded, unlike the square buttons elsewhere: these are name chips (WM, 14 Dec 2026). */
+  border-radius: var(--radius-md);
   justify-content: center;
+  background: var(--color-bg);
+  font-size: var(--text-sm);
+  font-weight: normal;
+  letter-spacing: normal;
+}
+.neighbours small {
+  color: var(--color-ink-soft);
+  font-size: var(--text-xs);
 }
 .fact-lines {
   display: grid;
