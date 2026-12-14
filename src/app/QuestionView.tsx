@@ -1,5 +1,6 @@
 // The question on screen in a Classic, Daily, Pinpoint or Review round: the prompt and hint, the outline,
 // map or options, the answer form, and the answer dock with Next and the feedback.
+import { ScoreChip } from '../ui/ScoreChip';
 import { Dispatch, FormEvent, RefObject } from 'react';
 import { OutlinePreview } from '../components/OutlinePreview';
 import { dimensionLabel, HINT_PENALTY_POINTS, questionHint, questionPrompt } from '../engine/questions';
@@ -20,7 +21,6 @@ import {
   parseGuess,
   ROUND_LENGTH_LABEL,
   scopeLabel,
-  scoreChipClass,
 } from './roundHelpers';
 
 /** The elements App focuses and submits from outside (keyboard flow, a tap on the map). */
@@ -55,8 +55,6 @@ type Props = {
   onPinMethod: (method: PinMethod) => void;
   onSubmit: (event?: FormEvent) => void;
   onNext: () => void;
-  /** Null in the Daily: its one go can't be thrown away, and the header's ← leaves it to finish later. */
-  onQuit: (() => void) | null;
 };
 
 export const QuestionView = ({
@@ -78,9 +76,8 @@ export const QuestionView = ({
   onPinMethod,
   onSubmit,
   onNext,
-  onQuit,
 }: Props) => {
-  const { textGuess, choiceGuessId, locationGuess, hintUsed, submitted: submittedResult, inputError, confirmQuit, results } = round;
+  const { textGuess, choiceGuessId, locationGuess, hintUsed, submitted: submittedResult, inputError } = round;
   const { form: formRef, answerInput: answerInputRef, pickerButton: pickerButtonRef, nextButton: nextButtonRef } = refs;
   const currentDimension = question.dimension;
   const activeUnit = question.unit;
@@ -225,8 +222,15 @@ export const QuestionView = ({
               aria-invalid={Boolean(inputError)}
               aria-describedby={inputError ? 'answer-error' : isNumericQuestion ? 'parsed-preview' : undefined}
             />
-            {isNumericQuestion && !submittedResult ? (
-              <small id="parsed-preview" className="parsed-preview" aria-live="polite">
+            {/* Kept (hidden) after Submit, so the panel above doesn't jump up when the answer appears. */}
+            {isNumericQuestion ? (
+              <small
+                id="parsed-preview"
+                className="parsed-preview"
+                aria-live="polite"
+                aria-hidden={submittedResult ? true : undefined}
+                style={submittedResult ? { visibility: 'hidden' } : undefined}
+              >
                 {parsedPreview !== null
                   ? `= ${formatNumber(parsedPreview)}${currentDimension === 'area' ? ' km²' : ' people'}`
                   : parsedRaw !== null
@@ -324,7 +328,7 @@ export const QuestionView = ({
                 }
               }}
             >
-              {questionIndex === roundQuestions.length - 1 ? 'See Results' : 'Next Question →'}
+              {questionIndex === roundQuestions.length - 1 ? 'See results' : 'Next question →'}
             </button>
           )}
         </div>
@@ -333,7 +337,7 @@ export const QuestionView = ({
         {submittedResult ? (
           <section className={`feedback ${bandClass(submittedResult.finalScore)}`}>
             <div className="feedback-row">
-              <span className={scoreChipClass(submittedResult.finalScore)}>{formatScore(submittedResult.finalScore)}</span>
+              <ScoreChip score={submittedResult.finalScore} />
               <p>
                 <strong>{submittedResult.feedback}</strong>
               </p>
@@ -372,25 +376,6 @@ export const QuestionView = ({
       </div>
       </form>
 
-      {!onQuit ? null : confirmQuit ? (
-        <p className="quit-confirm">
-          Quit and lose this round’s answers?{' '}
-          <button type="button" className="mini-button" onClick={onQuit}>
-            Yes, quit
-          </button>{' '}
-          <button type="button" className="mini-button" onClick={() => dispatch({ type: 'confirmQuit', value: false })}>
-            Keep playing
-          </button>
-        </p>
-      ) : (
-        <button
-          type="button"
-          className="mini-button"
-          onClick={() => (results.length > 0 || submittedResult ? dispatch({ type: 'confirmQuit', value: true }) : onQuit())}
-        >
-          Quit round
-        </button>
-      )}
     </>
   );
 };

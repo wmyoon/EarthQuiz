@@ -1,6 +1,6 @@
 // The app frame (Phase 4, WM 6 Dec 2026: phone only, permanent navigation on every screen):
 // a top bar with the wordmark and the one World / 中国 switch, and a tab bar at the foot with Play,
-// Learn, Achievements and Passport (WM, 8 Dec 2026: Tables moved into Learn; Results took its place, then was renamed Achievements, then Awards on 9 Dec 2026). The scope switch is a two-button group with aria-pressed. During a round
+// Learn, Results and Passport (WM, 8 Dec 2026: Tables moved into Learn; Results took its place, then was renamed Achievements, then Awards on 9 Dec 2026, then back to Results on 11 Dec 2026). The scope switch is a two-button group with aria-pressed. During a round
 // the screen sets data-in-round on <html> and both bars step aside (CSS): the question gets the space,
 // and the screen's own header has the way out.
 import { lazy, ReactNode, Suspense, useEffect } from 'react';
@@ -20,7 +20,7 @@ const LeagueHelp = lazy(() => import('./LeagueHelp').then((m) => ({ default: m.L
 
 export type Tab = 'play' | 'learn' | 'results' | 'passport';
 
-/** Which tab a screen belongs to: Learn includes its tables; leagues are under Awards; every game screen is under Play. */
+/** Which tab a screen belongs to: Learn includes its tables; leagues are under Results; every game screen is under Play. */
 export const tabOf = (route: Route): Tab =>
   route.name === 'passport'
     ? 'passport'
@@ -143,7 +143,7 @@ const SCREEN_TITLE: Record<Route['name'], string> = {
   choice: 'Name It',
   learn: 'Learn',
   passport: 'Passport',
-  results: 'Awards',
+  results: 'Results',
   beta: 'The beta',
   boards: 'Leaderboards',
   league: 'League',
@@ -151,11 +151,14 @@ const SCREEN_TITLE: Record<Route['name'], string> = {
 };
 const screenTitle = (route: Route): string => (route.name === 'boards' ? boardWords().title : SCREEN_TITLE[route.name]);
 
+const GAME_SCREENS: Array<Route['name']> = ['classic', 'daily', 'pinpoint', 'review', 'silhouette', 'bigger', 'characters', 'choice'];
+
 /** The top bar: the logo, the screen's name and the one World / 中国 switch. Mid-round it steps aside (shell.css). */
 export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (route: Route) => void }) => {
   const scope = routeScope(route);
   // A league's way back is the title itself, small and out of the league's way (WM, 11 Dec 2026).
   const inLeague = route.name === 'league' && !route.welcome;
+  const inGame = GAME_SCREENS.includes(route.name);
   return (
     <header className="site-bar">
       {/* A button, not an in-page link: the app's links are hash routes. */}
@@ -163,17 +166,25 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
         Skip to content
       </button>
       <div className="site-bar-row">
-        <a className="site-wordmark" href={routeHash({ name: 'home', scope })} aria-label="EarthQuiz, Play">
-          <Logo />
-        </a>
+        {/* On a game's start screen and summary the logo gives way to the round bar's own arrow, so the way
+            back to Play is the same at every stage of every game (WM, 13 Dec 2026). */}
+        {inGame ? (
+          <a className="site-wordmark site-home-arrow" href={routeHash({ name: 'home', scope })} aria-label="EarthQuiz: back to Play">
+            ←
+          </a>
+        ) : (
+          <a className="site-wordmark" href={routeHash({ name: 'home', scope })} aria-label="EarthQuiz, Play">
+            <Logo />
+          </a>
+        )}
         {/* Long titles step down a size on narrow phones so they aren't cut off; the rest
             keep the full size (WM, 9 Dec 2026). */}
         {inLeague ? (
-          <button type="button" className="site-title site-back" aria-label={boardWords().back} onClick={() => onNavigate(leaguesHome(scope))}>
+          <button type="button" className="site-title site-back" aria-label={`${boardWords().title}, back to ${screenTitle(leaguesHome(scope))}`} onClick={() => onNavigate(leaguesHome(scope))}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <path d="M15 4l-8 8 8 8" />
             </svg>
-            <span>{screenTitle(leaguesHome(scope))}</span>
+            <span>{boardWords().title}</span>{/* WM, 12 Dec 2026: a league page is titled Leagues; the arrow goes back to Results */}
           </button>
         ) : (
           <p className={screenTitle(route).length > 12 ? 'site-title site-title-long' : 'site-title'}>
@@ -247,7 +258,7 @@ const TAB_ICONS: Record<Tab, ReactNode> = {
 const TABS: Array<{ tab: Tab; label: string }> = [
   { tab: 'play', label: 'Play' },
   { tab: 'learn', label: 'Learn' },
-  { tab: 'results', label: 'Awards' },
+  { tab: 'results', label: 'Results' },
   { tab: 'passport', label: 'Passport' },
 ];
 

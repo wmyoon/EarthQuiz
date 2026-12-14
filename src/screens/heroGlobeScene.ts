@@ -120,6 +120,8 @@ export class HeroGlobeScene {
   private readonly land: LandLayer;
   private frame = 0;
   private running = false;
+  /** Asked to run (shown, tab visible). The loop itself rests while nothing moves (audit P-05, 13 Dec 2026). */
+  private wanted = false;
   private last = 0;
   private spin = true;
   private spinDelta = 0;
@@ -194,6 +196,7 @@ export class HeroGlobeScene {
   recolour(highlight: ReadonlySet<string>): void {
     const { context, lit, land } = this.colours;
     this.land.recolour((id, isContext) => (isContext ? context : highlight.has(id) ? lit : land));
+    this.wake();
   }
 
   /** Where the camera looks from, as the library's pointOfView (eased over `ms`, cubic in-out). */
@@ -201,6 +204,7 @@ export class HeroGlobeScene {
     if (!ms) {
       this.move = null;
       this.place(to);
+      this.wake();
       return;
     }
     const from = toLatLng(this.camera.position);
@@ -208,10 +212,12 @@ export class HeroGlobeScene {
     while (from.lng - to.lng > 180) from.lng -= 360;
     while (from.lng - to.lng < -180) from.lng += 360;
     this.move = { from, to, start: performance.now(), ms };
+    this.wake();
   }
 
   setSpin(on: boolean): void {
     this.spin = on;
+    this.wake();
   }
 
   setMarker(point: Point | null): void {
@@ -222,6 +228,7 @@ export class HeroGlobeScene {
       this.ringGroup.visible = false;
       for (const ring of this.rings) this.ringGroup.remove(ring.line);
       this.rings = [];
+      this.wake();
       return;
     }
     const to: Marker = { lat: point.lat, lng: point.lng, alt: POINT_ALTITUDE, r: POINT_RADIUS_DEG };
@@ -234,6 +241,7 @@ export class HeroGlobeScene {
     this.ringGroup.position.copy(toXyz(to.lat, to.lng, RING_ALTITUDE));
     this.ringGroup.lookAt(0, 0, 0);
     this.placeMarker(from);
+    this.wake();
   }
 
   /** The place under a point of the canvas (CSS px), or null off the globe. */
@@ -251,21 +259,37 @@ export class HeroGlobeScene {
   }
 
   start(): void {
-    if (this.running) return;
-    this.running = true;
-    this.last = performance.now();
-    const loop = (): void => {
-      this.frame = requestAnimationFrame(loop);
-      // performance.now(), as the library's timers read, rather than the frame's timestamp.
-      this.step(performance.now());
-      this.render();
-    };
-    this.frame = requestAnimationFrame(loop);
+    this.wanted = true;
+    this.wake();
   }
 
   stop(): void {
+    this.wanted = false;
     this.running = false;
     cancelAnimationFrame(this.frame);
+  }
+
+  /** Nothing turning, moving, growing or spreading: the picture won't change until something is asked. */
+  private idle(): boolean {
+    return !this.spin && !this.move && !this.marker && !this.markerMove && Math.abs(this.spinDelta) <= 1e-9 && !this.rings.length;
+  }
+
+  /** Runs the loop (if wanted) until the globe is still again: a still globe isn't drawn 60 times a second. */
+  private wake(): void {
+    if (!this.wanted || this.running) return;
+    this.running = true;
+    this.last = performance.now();
+    const loop = (): void => {
+      // performance.now(), as the library's timers read, rather than the frame's timestamp.
+      this.step(performance.now());
+      this.render();
+      if (this.idle()) {
+        this.running = false;
+        return;
+      }
+      this.frame = requestAnimationFrame(loop);
+    };
+    this.frame = requestAnimationFrame(loop);
   }
 
   dispose(): void {

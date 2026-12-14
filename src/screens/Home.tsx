@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Route, routeHash } from '../app/router';
 import { FactsFile, loadFacts } from '../data/facts';
-import { GlobeShapes, loadGlobe } from '../data/globe';
+import { loadGlobe } from '../data/globe';
 import { buildDailyQuestions, dailyNumber, formatCountdown, msUntilNextDaily, utcDay } from '../engine/daily';
 import { ALL_REGIONS, regionLabel, regionsOf, OPEN_OCEAN } from '../engine/pinpoint';
 import { BAND_GLYPH, BAND_LABEL, scoreBand } from '../engine/scoring';
@@ -15,7 +15,8 @@ import { duePlaceCount, REVIEW_SIZE } from '../engine/srs';
 import { isPointInsideGeometry } from '../lib/geo';
 import { lightUnitsFromFacts } from '../lib/registry';
 import { formatNumber, shortEnglishName } from '../lib/strings';
-import { loadCards, loadDaily, loadDailyProgress, loadDayStreak, loadFreezes, loadLevel, loadXp, pendingYesterdayDaily } from '../store/progress';
+import { loadCards, loadDaily, loadDailyProgress, loadDayStreak, loadFreezes, loadLevel, loadSettings, loadXp, pendingYesterdayDaily } from '../store/progress';
+import { hasSavedRun } from '../store/savedRuns';
 import { readSavedRound } from '../store/round';
 import { GeoScope, Point } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
@@ -65,8 +66,6 @@ const readRegion = (scope: GeoScope): string => {
     return ALL_REGIONS;
   }
 };
-
-let chinaShapes: Promise<GlobeShapes> | null = null;
 
 /**
  * Time left to play today's Daily, to the second (WM, 9 Dec 2026: in place of the tile's description). Ticks
@@ -143,24 +142,26 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
   useEffect(() => {
     let alive = true;
     // Not cleared first: a refresh (tick) must never take the region buttons away under a finger.
+    // A refresh (tick) asks again only if the download failed: loadFacts keeps the file (audit P-04).
     loadFacts(scope)
-      .then((file) => {
-        if (!alive) return;
-        setFacts(file);
-        // Ring yesterday's location answer, but only once the player has finished yesterday's Daily in this
-        // scope. Never today's, and never one that can still be played: a Daily started before midnight
-        // still counts after it, and past Dailies still earn XP (Gate 1, N10).
-        const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
-        const location = loadDaily(scope, yesterday)
-          ? buildDailyQuestions(scope, lightUnitsFromFacts(file), yesterday).find((q) => q.dimension === 'location')
-          : undefined;
-        setRing(location ? { point: location.unit.labelPoint, label: shortEnglishName(location.unit.name) } : null);
-      })
+      .then((file) => alive && setFacts(file))
       .catch(() => undefined);
     return () => {
       alive = false;
     };
-  }, [scope, today, tick]);
+  }, [scope, tick]);
+
+  // Ring yesterday's location answer, but only once the player has finished yesterday's Daily in this scope.
+  // Never today's, and never one that can still be played: a Daily started before midnight still counts after
+  // it, and past Dailies still earn XP (Gate 1, N10). Worked out again on a refresh, not downloaded again.
+  useEffect(() => {
+    if (!facts || facts.scope !== scope) return;
+    const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+    const location = loadDaily(scope, yesterday)
+      ? buildDailyQuestions(scope, lightUnitsFromFacts(facts), yesterday).find((q) => q.dimension === 'location')
+      : undefined;
+    setRing(location ? { point: location.unit.labelPoint, label: shortEnglishName(location.unit.name) } : null);
+  }, [facts, scope, today, tick]);
 
   useEffect(() => {
     if (focusOnMount) headingRef.current?.focus({ preventScroll: true });
@@ -208,7 +209,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
         }
       }
     } else {
-      const shapes = await (chinaShapes ??= loadGlobe('china'));
+      const shapes = await loadGlobe('china');
       for (const [unitId, geometry] of shapes.units) {
         if (isPointInsideGeometry(point, geometry)) {
           id = unitId;
@@ -245,28 +246,40 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
   const classicDetail = resumable
     ? `In progress: question ${Math.min(resumable.index + 1, resumable.questions.length)} of ${resumable.questions.length}`
     : `${count} questions, one of each kind`;
-  const playClassic = (): void => onNavigate(resumable ? { name: 'classic', scope } : { name: 'classic', scope, start: 'new' });
+  // Every game opens at its start screen, unless its "Skip this screen next time" is ticked (WM, 13 Dec 2026).
+  // A screen with a round under way shows itself anyway, to offer it.
+  const playClassic = (): void => onNavigate(resumable ? { name: 'classic', scope } : { name: 'classic', scope });
 
   // The other games: one row of picture tiles, no carousel (WM, 7 Dec 2026). The detail is read out, not shown.
   // Order (WM, 9 Dec 2026): Pinpoint, Name It, Bigger or Smaller, Silhouette, then Characters and Review.
   type Tile = { id: string; title: string; detail: string; image: string; badge?: string; go: () => void };
-  const tiles: Tile[] = [
+  // A round left under way shows on its tile (WM, 13 Dec 2026); the tap opens the start screen, which offers it.
+  const underWay = useMemo(
+    () =>
+      new Set<string>([
+        ...(inScope && inScope.mode === 'pinpoint' ? ['pinpoint'] : []),
+        ...(inScope && inScope.mode === 'review' ? ['review'] : []),
+        ...(['choice', 'bigger', 'silhouette', 'characters'] as const).filter((game) => hasSavedRun(game, scope)),
+      ]),
+    [inScope, scope, tick], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const games: Tile[] = [
     {
       id: 'pinpoint',
       title: 'Pinpoint',
       detail: chosen ? `Find places in ${chosen.label}` : `Find ${place === 'country' ? 'countries' : 'provinces'} on the map`,
       image: tilePinpoint,
-      go: () => onNavigate({ name: 'pinpoint', scope, tier: 'easy', region: pinpointRegion }),
+      go: () => onNavigate({ name: 'pinpoint', scope, tier: loadSettings().pinTier?.[scope] ?? 'easy', region: pinpointRegion }),
     },
     {
       id: 'choice',
       title: 'Name It',
       detail: chosen && scope === 'world' ? `Pick from four in ${chosen.label}` : 'Which place is it? Pick from four',
       image: tileNameIt,
-      go: () => onNavigate({ name: 'choice', scope, region: pinpointRegion, start: 'new' }),
+      go: () => onNavigate({ name: 'choice', scope, region: pinpointRegion }),
     },
-    { id: 'bigger', title: 'Size Off', detail: 'Keep the chain going', image: tileBigger, go: () => onNavigate({ name: 'bigger', scope, start: 'new' }) },
-    { id: 'silhouette', title: 'Silhouette', detail: 'Name the shape in six guesses', image: tileSilhouette, go: () => onNavigate({ name: 'silhouette', scope, start: 'new' }) },
+    { id: 'bigger', title: 'Size Off', detail: 'Keep the chain going', image: tileBigger, go: () => onNavigate({ name: 'bigger', scope }) },
+    { id: 'silhouette', title: 'Silhouette', detail: 'Name the shape in six guesses', image: tileSilhouette, go: () => onNavigate({ name: 'silhouette', scope }) },
     ...(scope === 'china'
       ? [{ id: 'characters', title: 'Characters', detail: 'Read Chinese, find the place', image: tileCharacters, go: () => onNavigate({ name: 'characters', scope: 'china' }) }]
       : []),
@@ -278,11 +291,12 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
             detail: `${Math.min(due, REVIEW_SIZE)} ${due === 1 ? 'place' : 'places'} due`,
             image: tileReview,
             badge: String(Math.min(due, REVIEW_SIZE)),
-            go: () => onNavigate({ name: 'review', scope, start: 'new' }),
+            go: () => onNavigate({ name: 'review', scope }),
           },
         ]
       : []),
   ];
+  const tiles = games.map((tile) => (underWay.has(tile.id) ? { ...tile, detail: `In progress. ${tile.detail}`, paused: true } : { ...tile, paused: false }));
 
   return (
     <main className="app-shell home play screen-fit">
@@ -294,7 +308,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
         <a
           className="level-cell progress-link"
           href={routeHash({ name: 'results', scope, focus: 'level' })}
-          aria-label={`Level ${level.level}, ${formatNumber(totalXp)} XP in all, ${formatNumber(level.into)} of ${formatNumber(level.needed)} XP to level ${level.level + 1}. See your awards`}
+          aria-label={`Level ${level.level}, ${formatNumber(totalXp)} XP in all, ${formatNumber(level.into)} of ${formatNumber(level.needed)} XP to level ${level.level + 1}. See your results`}
         >
           <LevelProgress info={level} compact totalXp={totalXp} />
         </a>
@@ -421,7 +435,11 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
           <button key={tile.id} type="button" className={`mode-tile mode-${tile.id}`} onClick={tile.go}>
             <span className="mode-tile-art">
               <img src={tile.image} alt="" width={64} height={64} />
-              {tile.badge ? (
+              {tile.paused ? (
+                <span className="mode-tile-badge mode-tile-paused" aria-hidden="true">
+                  Resume
+                </span>
+              ) : tile.badge ? (
                 <span className="mode-tile-badge" aria-hidden="true">
                   {tile.badge}
                 </span>

@@ -7,7 +7,7 @@ import { loadBeta } from '../store/progress';
 import { recordOpen } from './records';
 import { betaStatus } from './state';
 
-/** Where it was opened: the join window, the "what's changed" window, Awards, or a link or typed address. */
+/** Where it was opened: the join window, the "what's changed" window, Results, or a link or typed address. */
 export type PolicyOrigin = 'welcome' | 'changed' | 'awards' | 'link';
 
 let origin: PolicyOrigin = 'link';

@@ -3,9 +3,10 @@
 // Before answering only the names are shown: any outline drawn beforehand (even each fitted to its own
 // box, even at equal detail) let "pick the more intricate shape" beat chance with no knowledge, because
 // big countries tend to have more irregular outlines (Gate 2, R7-3, R8-3).
+import { BAND_GLYPH } from '../engine/scoring';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Route } from '../app/router';
-import { askFor, Carry, firstPair, isRight, metricValue, nextInChain, Pair, PAIR_POINTS, biggerPool, winner } from '../engine/bigger';
+import { askFor, Carry, firstPair, isRight, metricValue, nextInChain, Pair, biggerPool, winner } from '../engine/bigger';
 import { chainRecordXp, chainXp, LevelInfo } from '../engine/levels';
 import { geometryToFittedPath, outlineSpan } from '../lib/geo';
 import { loadRegistry } from '../lib/registry';
@@ -19,9 +20,11 @@ import { GeoRegistryBundle, GeoScope, GeoUnitRecord } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
 import { advanceRun, latestRun, newRunId, publishRun, Versioned } from '../store/sharedRun';
 import { useInRound } from '../ui/AppShell';
+import { LEAVE_NOTE } from '../ui/LeaveRound';
 import { RoundBar } from '../ui/RoundBar';
 import { play } from '../ui/sound';
-import { SheetButton } from '../ui/Sheet';
+import { howSizeOff } from '../app/howToPlay';
+import { GameIntro, HelpButton, skipsStart } from '../ui/StartScreen';
 
 const BOX = 220;
 /** The reveal (WM, 9 Dec 2026): the smaller shape shrinks to true scale; population rows shrink to size. */
@@ -89,6 +92,16 @@ type Props = { scope: GeoScope; autoStart?: 'new' | 'resume'; onNavigate: (route
 export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
   const [registry, setRegistry] = useState<GeoRegistryBundle | null>(null);
   const [failed, setFailed] = useState(false);
+  // The window that says how to play, over a round drawn behind it: until Play, nothing has begun.
+  const [intro, setIntro] = useState(false);
+  /** The first start has been tried: no round after that is one ended elsewhere, and Play starts another. */
+  const [opened, setOpened] = useState(false);
+  const introUp = useRef(false);
+  introUp.current = intro;
+  // Left by some other way with the window still up (the browser's Back): nothing is kept.
+  useEffect(() => () => {
+    if (introUp.current) writeSaved(null);
+  }, []);
   const [pair, setPair] = useState<Pair | null>(null);
   const [chain, setChain] = useState(0);
   const [used, setUsed] = useState<string[]>([]);
@@ -110,7 +123,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
   // A wrong pick ends the chain, and records it: nothing is left to finish.
   const chainRight = !pair || !choice || isRight(pair, choice);
   useRoundRecord(
-    pair && !over && chainRight && run.current ? { roundId: run.current.runId, mode: 'bigger', scope, questions: 0, answered: chain } : null,
+    pair && !over && !intro && chainRight && run.current ? { roundId: run.current.runId, mode: 'bigger', scope, questions: 0, answered: chain } : null,
   );
 
   useEffect(() => {
@@ -196,25 +209,44 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
   };
 
   const saved = useMemo(() => (registry ? readSaved(scope) : null), [registry, scope]);
+  // Opened from Play: a chain left under way carries on; otherwise a new one starts at once, behind the window
+  // that says how to play (unless that's skipped, or a link asked to start straight away).
   const autoStarted = useRef(false);
   useEffect(() => {
-    if (!registry || autoStarted.current || !autoStart) return;
+    if (!registry || autoStarted.current) return;
     autoStarted.current = true;
-    if (autoStart === 'resume' && saved) resume(saved);
-    else start();
+    setOpened(true);
+    if (saved) resume(saved);
+    else {
+      start();
+      setIntro(!autoStart && !skipsStart('bigger'));
+    }
     window.history.replaceState(null, '', `#/bigger/${scope}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [registry, autoStart]);
+  const playFromIntro = (): void => {
+    shownAt.current = performance.now() - 350; // the first tap after Play counts
+    setIntro(false);
+  };
+  /** The window put away without Play, or Quit round: nothing is kept. */
+  const leaveIntro = (): void => {
+    writeSaved(null);
+    onNavigate({ name: 'home', scope });
+  };
 
   useEffect(() => {
     if (over) headingRef.current?.focus();
     else if (choice) nextRef.current?.focus({ preventScroll: true }); // no scroll: the cards stay put on reveal
     else firstRef.current?.focus({ preventScroll: true });
-  }, [pair, choice, over]);
+  }, [pair, choice, over, intro]);
 
+  // Once per pair: two presses in one moment (before React re-renders) would otherwise answer twice, and a wrong
+  // one record the chain twice (audit C-03, 13 Dec 2026). Each pair shown is a new object.
+  const chosenFor = useRef<Pair | null>(null);
   const choose = (id: string): void => {
-    if (!pair || choice || performance.now() - shownAt.current < 350) return; // double-tap guard
+    if (!pair || choice || chosenFor.current === pair || performance.now() - shownAt.current < 350) return; // double-tap guard
     if (behind()) return;
+    chosenFor.current = pair;
     setChoice(id);
     // A wrong answer ends the chain: marked finished, so storage drops it before runs in progress.
     if (run.current) run.current = advanceRun(run.current, { choice: id, finished: !isRight(pair, id) });
@@ -236,9 +268,11 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
     }
   };
 
+  const movedFrom = useRef<Pair | null>(null);
   const next = (): void => {
-    if (!pair || !choice) return;
+    if (!pair || !choice || movedFrom.current === pair) return;
     if (behind()) return;
+    movedFrom.current = pair;
     if (!isRight(pair, choice)) {
       setOver(true);
       play('round');
@@ -254,16 +288,19 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
     showPair(following, chain, usedNow, false, carried);
   };
 
-  // Keyboard: 1 / ← picks the left place, 2 / → the right; Enter goes on.
+  // Keyboard: 1 / ← picks the left place, 2 / → the right; Enter goes on. One listener for the screen's life,
+  // reading this render's state through a ref (audit C-07, 13 Dec 2026: it was added again on every render).
+  const onKeyRef = useRef<(event: KeyboardEvent) => void>(() => undefined);
+  onKeyRef.current = (event: KeyboardEvent): void => {
+    if (!pair || over || event.target instanceof HTMLInputElement) return;
+    if (!choice && (event.key === '1' || event.key === 'ArrowLeft')) choose(pair.a.id);
+    if (!choice && (event.key === '2' || event.key === 'ArrowRight')) choose(pair.b.id);
+  };
   useEffect(() => {
-    const onKey = (event: KeyboardEvent): void => {
-      if (!pair || over || event.target instanceof HTMLInputElement) return;
-      if (!choice && (event.key === '1' || event.key === 'ArrowLeft')) choose(pair.a.id);
-      if (!choice && (event.key === '2' || event.key === 'ArrowRight')) choose(pair.b.id);
-    };
+    const onKey = (event: KeyboardEvent): void => onKeyRef.current(event);
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  });
+  }, []);
 
   // One shared scale after the answer: the two outlines at true relative size.
   const trueScale = useMemo(() => {
@@ -316,20 +353,28 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
   };
 
   const format = (unit: GeoUnitRecord, metric: 'population' | 'area'): string =>
-    metric === 'population' ? `${formatNumber(metricValue(unit, metric))} people` : `${formatNumber(metricValue(unit, metric))} km²`;
+    metric === 'population' ? `${formatNumber(metricValue(unit, metric))}\u00a0people` : `${formatNumber(metricValue(unit, metric))}\u00a0km²`;
 
   return (
     <main className={pair && over ? 'app-shell in-round round-summary screen-fit' : pair ? 'app-shell in-round' : 'app-shell game-intro'}>
       {pair ? (
-        <RoundBar scope={scope} title="Size Off">
-          <span aria-label={`Chain ${chain}`}>Chain {chain}</span>
-          <span className="round-score" aria-label={`Best ${best.best ?? 'none yet'}`}>
-            Best {best.best ?? '–'}
+        <RoundBar
+          scope={scope}
+          title="Size Off"
+          leave={over ? undefined : { onQuit: leaveIntro, note: LEAVE_NOTE }}
+          help={over ? undefined : <HelpButton how={howSizeOff()} help="bigger" skip="bigger" />}
+        >
+          {/* As in every round bar: the plain stat first, then the running score (the chain). */}
+          <span aria-label={`Best ${best.best ?? 'none yet'}`}>Best {best.best ?? 0}</span>
+          <span className="round-score chain" aria-label={`Chain ${chain}`}>
+            {chain}
           </span>
         </RoundBar>
       ) : (
         <h1 className="page-title">Size Off · {scope === 'world' ? 'World' : 'China'}</h1>
       )}
+
+      {intro ? <GameIntro how={howSizeOff()} skip="bigger" onPlay={playFromIntro} onLeave={leaveIntro} /> : null}
 
       <section className="card quiz-card bigger">
         {failed ? (
@@ -337,46 +382,30 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
         ) : !registry ? (
           <p aria-live="polite">Loading…</p>
         ) : !pair ? (
-          <>
-            <h2>How long a chain can you build?</h2>
-            <p>
-              Which has more people, or the larger area? Each right answer is worth {formatNumber(PAIR_POINTS)}; one wrong answer ends the chain.
-            </p>
-            <SheetButton label="How it works" title="How Size Off works" help="bigger">
-              <p>
-                Two places, one question: which has more people, or which has the larger area. Each right answer is worth{' '}
-                {formatNumber(PAIR_POINTS)}, and the place you picked stays on for the next pair (three pairs at most). One wrong answer
-                ends the chain. Pairs get closer as the chain grows; near-ties (within 20%) are never asked. Keys: 1 or ← for the left place, 2 or → for the right.
-              </p>
-            </SheetButton>
-            {best.best !== null ? <p className="meta">Your best chain: {best.best}</p> : null}
-            <div className="actions-row">
-              {saved ? (
-                <button type="button" className="button primary" onClick={() => resume(saved)}>
-                  Resume (chain of {saved.chain})
-                </button>
-              ) : null}
-              <button type="button" className={saved ? 'button secondary' : 'button primary'} onClick={start}>
-                {saved ? 'Start a new chain' : 'Play'}
+          opened ? (
+            <div className="actions">
+              <button type="button" className="button primary" onClick={() => start()}>
+                Play
               </button>
             </div>
-          </>
+          ) : (
+            <p aria-live="polite">Loading…</p>
+          )
         ) : over ? (
           <>
-            <p className="eyebrow">Chain over · {scope === 'world' ? 'World' : 'China'}</p>
+            <p className="eyebrow">Size Off complete · {scope === 'world' ? 'World' : 'China'}</p>
             <h2 ref={headingRef} tabIndex={-1}>
-              Chain of {chain}
+              Chain of {chain}{' '}
+              {/* The serif subline under the heading, as every summary has; here, the best to beat. */}
+              {!best.isNew && best.best !== null ? <span className="summary-sub">Your best: {best.best}</span> : null}
             </h2>
             {/* A record is gold (WM, 9 Dec 2026), with the bonus XP it earned; a first chain sets the record quietly. */}
             {best.isNew ? (
               <p className="badge badge-record">New best chain!{recordBonus ? ` +${formatNumber(recordBonus)} XP bonus` : ''}</p>
-            ) : (
-              <>
-                {best.best !== null ? <p className="meta">Your best chain: {best.best}</p> : null}
-                {recordBonus ? <p className="meta">First best chain: +{formatNumber(recordBonus)} XP bonus</p> : null}
-              </>
-            )}
+            ) : null}
             {xp ? <LevelProgress info={xp.after} gained={xp.gained} levelledUp={xp.after.level > xp.before.level} /> : null}
+            {/* An XP note goes under the level row, as Name It's does. */}
+            {!best.isNew && recordBonus ? <p className="meta xp-catch-up">First best chain: +{formatNumber(recordBonus)} XP bonus</p> : null}
             <div className="actions-row">
               <button type="button" className="button primary" onClick={start}>
                 Play again
@@ -390,7 +419,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
           <>
             {/* One line: the pair number beside the question, to leave the height to the outlines. */}
             <div className="pair-head">
-              <p className="eyebrow">Pair {chain + 1}</p>
+              <p className="eyebrow">Pair {chain + (choice && isRight(pair, choice) ? 0 : 1)}</p>
               <h2 className={`pair-question ${pair.metric}`}>
                 <MetricIcon metric={pair.metric} />
                 {question(pair)}
@@ -401,7 +430,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
               {choice
                 ? isRight(pair, choice)
                   ? `Right: chain of ${chain}. ${name(pair.a)} ${format(pair.a, pair.metric)}, ${name(pair.b)} ${format(pair.b, pair.metric)}.`
-                  : `Not this time: ${name(winner(pair))} ${because(pair)}. ${name(pair.a)} ${format(pair.a, pair.metric)}, ${name(pair.b)} ${format(pair.b, pair.metric)}.`
+                  : `${name(winner(pair))} ${because(pair)}. ${name(pair.a)} ${format(pair.a, pair.metric)}, ${name(pair.b)} ${format(pair.b, pair.metric)}.`
                 : ''}
             </p>
             <div className="pair" role="group" aria-label={question(pair)}>
@@ -473,10 +502,13 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
                         <span className="pair-figure">
                           <MetricIcon metric={pair.metric} />
                           {formatNumber(metricValue(unit, pair.metric))}
+                          {right ? (
+                            <span className="pair-tick" aria-label="the right answer"> ✓</span>
+                          ) : picked ? (
+                            <span className="pair-tick wrong" aria-label="your pick"> ✕</span>
+                          ) : null}
                         </span>
-                        <span className="pair-unit">
-                          {pair.metric === 'population' ? 'people' : 'km²'} {right ? <span className="pair-tick" aria-label="the right answer">✓</span> : null}
-                        </span>
+                        <span className="pair-unit">{pair.metric === 'population' ? 'people' : 'km²'}</span>
                       </span>
                     ) : (
                       <span className="pair-value-unknown">
@@ -494,18 +526,30 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
             {/* The result has its place before choosing too (a hint, and room for Next), so the cards keep
                 their size and position when it appears (WM, 7 Dec 2026). */}
             {choice ? (
-              <section className={`feedback pair-step ${isRight(pair, choice) ? 'great' : 'miss'}`}>
-                <p>
-                  <strong>{isRight(pair, choice) ? `Right: chain of ${chain}.` : `Not this time: ${name(winner(pair))} ${because(pair)}.`}</strong>
-                </p>
+              <section className="pair-step">
+                {/* Next first, then the result, as in every game's answer dock. */}
                 <button type="button" className="button primary" ref={nextRef} onClick={next}>
-                  {isRight(pair, choice) ? 'Next pair →' : 'See the result'}
+                  {isRight(pair, choice) ? 'Next pair →' : 'See results'}
                 </button>
+                <div className={`feedback ${isRight(pair, choice) ? 'right' : 'miss'}`}>
+                  <div className="feedback-row">
+                  {/* The chip every game's feedback has: here the chain so far. Not points, so not a score band:
+                      teal, the app's "right", as the winning card's edge is (visual consistency, 12 Dec 2026). */}
+                  <span className={`score-chip ${isRight(pair, choice) ? 'right' : 'miss'}`} aria-hidden="true">
+                    {isRight(pair, choice) ? '✓' : BAND_GLYPH.miss} {chain}
+                  </span>
+                  <p>
+                    <strong>{isRight(pair, choice) ? `Right: chain of ${chain}.` : `${name(winner(pair))} ${because(pair)}.`}</strong>
+                  </p>
+                  </div>
+                </div>
               </section>
             ) : (
               <section className="pair-step pair-step-waiting" aria-hidden="true">
-                <p>Choose one: you'll see both {pair.metric === 'population' ? 'populations' : 'areas'} and their outlines at true scale.</p>
                 <span className="button primary pair-step-ghost">Next pair →</span>
+                <div className="feedback pair-step-hint">
+                  <p>Choose one: you’ll see both {pair.metric === 'population' ? 'populations' : 'areas'} and their outlines at true scale.</p>
+                </div>
               </section>
             )}
           </>

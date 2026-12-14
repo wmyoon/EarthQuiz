@@ -1,0 +1,10 @@
+{
+  // The unit and browser-free tests (scripts/run-tests.ts and scripts/tests/), which `npm test` runs with tsx.
+  // Typechecked too, so a wrong type in a test is caught (audit C-05, 13 Dec 2026).
+  "extends": "./tsconfig.server.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "useDefineForClassFields": true
+  },
+  "include": ["scripts/run-tests.ts", "scripts/tests/*.ts", "src/vite-env.d.ts"]
+}

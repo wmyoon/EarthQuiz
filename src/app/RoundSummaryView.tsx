@@ -1,11 +1,13 @@
 // The end of a Classic, Daily, Pinpoint or Review round (or a practice pass): the score, best and level,
 // new Passport stamps, each answer, the Daily's share card, and what to play next.
+import { ScoreLegend } from '../ui/ScoreLegend';
+import { ScoreChip } from '../ui/ScoreChip';
 import { ReactNode, RefObject } from 'react';
 import { msUntilNextDaily } from '../engine/daily';
 import type { LevelInfo } from '../engine/levels';
 import type { RoundQuestion } from '../engine/picker';
 import { dimensionLabel } from '../engine/questions';
-import { BAND_GLYPH, ROUND_MAX, STRONG_SCORE } from '../engine/scoring';
+import { ROUND_MAX, STRONG_SCORE } from '../engine/scoring';
 import { duePlaceCount, REVIEW_SIZE } from '../engine/srs';
 import { shortEnglishName } from '../lib/strings';
 import { loadCards, loadLevel } from '../store/progress';
@@ -13,7 +15,7 @@ import type { GeoScope } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
 import { Route, routeHash } from './router';
 import type { RoundSummary } from './roundReducer';
-import { AppMode, formatScore, hoursMinutes, missCount, scopeLabel, scoreChipClass, sumScores } from './roundHelpers';
+import { AppMode, formatScore, hoursMinutes, missCount,  sumScores } from './roundHelpers';
 
 export type XpResult = { gained: number; before: LevelInfo; after: LevelInfo };
 
@@ -64,15 +66,12 @@ export const RoundSummaryView = ({
   const canShare = typeof navigator !== 'undefined' && 'share' in navigator;
   return (
     <>
+      {/* One pattern in every game: "<Game> complete · <setting> · <World|China>" (visual consistency, 12 Dec 2026). */}
       <p className="eyebrow">
         {summary.isRetry
           ? 'Practice complete (not counted in stats)'
-          : isDaily || isPinpoint
-            ? `${modeTitle} complete`
-            : isReview
-              ? 'Review complete'
-              : 'Round complete'}{' '}
-        · {scopeLabel(summary.scope)}
+          : (([game, ...rest]) => [`${game} complete`, ...rest].join(' · '))(modeTitle.split(' · '))}{' '}
+        · {summary.scope === 'world' ? 'World' : 'China'}
       </p>
       <h2 ref={headingRef} tabIndex={-1}>
         <span className="sr-only">{summary.isRetry ? 'Practice complete, score ' : 'Round complete, score '}</span>
@@ -112,12 +111,7 @@ export const RoundSummaryView = ({
           <a className="mini-button" href={`#/passport/${scope}`}>See your Passport</a>
         </p>
       ) : null}
-      <p className="score-legend" aria-hidden="true">
-        <span className="score-chip great">{BAND_GLYPH.great}</span> 4,000+ great{' '}
-        <span className="score-chip good">{BAND_GLYPH.good}</span> 2,000+ good{' '}
-        <span className="score-chip close">{BAND_GLYPH.close}</span> 500+ close{' '}
-        <span className="score-chip miss">{BAND_GLYPH.miss}</span> under 500
-      </p>
+      <ScoreLegend />
 
       <ol className="result-list" aria-label="Your answers: swipe for more" tabIndex={0}>
         {summary.results.map((item, index) => {
@@ -143,7 +137,7 @@ export const RoundSummaryView = ({
                   )}
                 </span>
               </div>
-              <span className={scoreChipClass(item.finalScore)}>{formatScore(item.finalScore)}</span>
+              <ScoreChip score={item.finalScore} />
             </li>
           );
         })}
@@ -200,17 +194,23 @@ export const RoundSummaryView = ({
               Play again
             </button>
             <button type="button" className="button secondary" onClick={onChangeSetup}>
-              Change difficulty or region
+              Change setup
             </button>
           </>
         ) : (
           <button type="button" className="button primary" onClick={onStart}>
-            New Round
+            Play again
           </button>
         )}
         {summary.results.some((item) => item.finalScore < STRONG_SCORE) ? (
-          <button type="button" className="button secondary" onClick={onPractise}>
-            Practise {missCount(summary.results)} {missCount(summary.results) === 1 ? 'miss' : 'misses'} (unscored)
+          // A short label, so it stays on one line in a two-column row; "unscored" is in its name (and the practice says so).
+          <button
+            type="button"
+            className="button secondary"
+            onClick={onPractise}
+            aria-label={`Practise ${missCount(summary.results)} ${missCount(summary.results) === 1 ? 'miss' : 'misses'} (unscored)`}
+          >
+            Practise {missCount(summary.results)} {missCount(summary.results) === 1 ? 'miss' : 'misses'}
           </button>
         ) : null}
       </div>

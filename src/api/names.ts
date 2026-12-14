@@ -17,6 +17,12 @@ export const NAME_ANIMALS = [
 
 const pick = <T>(list: readonly T[], random: () => number): T => list[Math.floor(random() * list.length)];
 
+/** The longest name of the player's own; made-up ones can be longer ("Wandering Albatross 99" is 22). */
+export const OWN_NAME_MAX = 20;
+
+/** NFKC, trimmed, inner runs of spaces collapsed: how the server stores a name. */
+export const normaliseName = (raw: string): string => raw.normalize('NFKC').trim().replace(/\s+/g, ' ');
+
 /** A fresh made-up name. Pass a seeded random for tests. */
 export const madeUpName = (random: () => number = Math.random): string =>
   `${pick(NAME_ADJECTIVES, random)} ${pick(NAME_ANIMALS, random)} ${10 + Math.floor(random() * 90)}`;

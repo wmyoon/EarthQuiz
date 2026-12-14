@@ -218,7 +218,7 @@ export const evaluateOutlineTextQuestion = (
     isExact
       ? 'Correct!'
       : confusedWith
-        ? `That's ${shortEnglishName(confusedWith.name)}. This is ${shortEnglishName(unit.name)}.`
+        ? `That’s ${shortEnglishName(confusedWith.name)}. This is ${shortEnglishName(unit.name)}.`
         : rawScore > 0
           ? 'Close: check the spelling.'
           : 'Not a match this time.',
@@ -299,8 +299,18 @@ export const evaluateTextQuestion = (
   );
 };
 
+/**
+ * The place a point falls in. Its box is checked first, so a tap tests the shape of only the few places whose
+ * box it is in (audit P-06, 13 Dec 2026). A box wider than half the globe (a shape across ±180°) isn't used to
+ * rule out longitudes.
+ */
 export const unitAtPoint = (point: Point, units: GeoUnitRecord[]): GeoUnitRecord | null =>
-  units.find((candidate) => isPointInsideGeometry(point, candidate.geometry)) ?? null;
+  units.find((candidate) => {
+    const [w, s, e, n] = bboxOf(candidate.geometry);
+    if (point.lat < s || point.lat > n) return false;
+    if (e - w <= 180 && !inLngRange(point.lng, w, e)) return false;
+    return isPointInsideGeometry(point, candidate.geometry);
+  }) ?? null;
 
 const bboxCache = new WeakMap<object, [number, number, number, number]>();
 /** [west, south, east, north] of a shape, cached (a quick filter before exact distances). */
@@ -322,6 +332,10 @@ const bboxOf = (geometry: RegionGeometry): [number, number, number, number] => {
   return box;
 };
 
+/** Whether a longitude falls in [west, east], also one turn of the globe either way (a tap across ±180°: audit C-01). */
+const inLngRange = (lng: number, west: number, east: number): boolean =>
+  [lng, lng + 360, lng - 360].some((x) => x >= west && x <= east);
+
 /** The nearest shape within `toleranceKm` of a point (bbox prefilter, then exact distance). */
 const nearestWithin = <T,>(
   point: Point,
@@ -333,7 +347,7 @@ const nearestWithin = <T,>(
   const padLng = padLat / Math.max(0.05, Math.cos((point.lat * Math.PI) / 180));
   for (const item of items) {
     const [w, s, e, n] = bboxOf(item.geometry);
-    if (point.lat < s - padLat || point.lat > n + padLat || point.lng < w - padLng || point.lng > e + padLng) continue;
+    if (point.lat < s - padLat || point.lat > n + padLat || !inLngRange(point.lng, w - padLng, e + padLng)) continue;
     const km = distanceToGeometryKm(point, item.geometry);
     if (km <= toleranceKm && (!best || km < best.km)) best = { value: item.value, km };
   }
@@ -359,7 +373,7 @@ export const unitNearPoint = (point: Point, units: GeoUnitRecord[], toleranceKm 
   const padLng = padLat / Math.max(0.05, Math.cos((point.lat * Math.PI) / 180));
   for (const unit of units) {
     const [w, s, e, n] = bboxOf(unit.geometry);
-    if (point.lat < s - padLat || point.lat > n + padLat || point.lng < w - padLng || point.lng > e + padLng) continue;
+    if (point.lat < s - padLat || point.lat > n + padLat || !inLngRange(point.lng, w - padLng, e + padLng)) continue;
     const km = distanceToGeometryKm(point, unit.geometry);
     if (km <= bestKm) {
       best = unit;

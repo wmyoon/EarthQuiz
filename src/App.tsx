@@ -13,7 +13,7 @@ import {
 import { buildRoundQuestions, RoundQuestion, shuffled } from './engine/picker';
 import { buildDailyQuestions, dailyNumber, utcDay } from './engine/daily';
 import { dailyLabel, shareText } from './engine/share';
-import { buildPinpointRound, pinpointBestKey, Tier, TIER_LABEL } from './engine/pinpoint';
+import { buildPinpointRound, pinpointBestKey, Tier, TIER_LABEL, playableRegion } from './engine/pinpoint';
 import { buildReviewQuestions, unitSrsWeight } from './engine/srs';
 import { STRONG_SCORE } from './engine/scoring';
 import {
@@ -25,18 +25,20 @@ import {
   saveDailyProgress,
   STORE_KEY,
   loadDayStreak,
+  saveSettings,
+  type StartGame,
 } from './store/progress';
 import { shortEnglishName } from './lib/strings';
 import { GeoScope, GeoUnitRecord, ProgressState, QuestionResult, QuizDimension } from './types';
 import { mergeForward, readSavedRound, SavedRound, writeSavedRound } from './store/round';
 import { newRunId, publishRun, readSharedRun, runGone } from './store/sharedRun';
-import { Route } from './app/router';
+import { Route, routeHash } from './app/router';
 import { PickerOption } from './ui/NamePicker';
 import { play, playScore } from './ui/sound';
 import { initialRoundState, roundReducer } from './app/roundReducer';
-import { ClassicIntro } from './app/ClassicIntro';
+import { howClassic, howPinpoint, howReview } from './app/howToPlay';
 import { dailyInScope, markDailyPlaying } from './app/dailyLink';
-import { PinpointIntro } from './app/PinpointIntro';
+import { PinpointSetup } from './app/PinpointIntro';
 import { ReviewIntro } from './app/ReviewIntro';
 import { QuestionRefs, QuestionView } from './app/QuestionView';
 import { RoundSummaryView, XpResult } from './app/RoundSummaryView';
@@ -54,7 +56,8 @@ import { useRoundRecord } from './beta/roundRecord';
 import { activeBeta } from './beta/state';
 import { DailyRules } from './app/DailyRules';
 import { PostScore } from './app/PostScore';
-import { SheetButton } from './ui/Sheet';
+import { LEAVE_NOTE } from './ui/LeaveRound';
+import { GameIntro, HelpButton, skipsStart } from './ui/StartScreen';
 import {
   parseGuess,
   averageScore,
@@ -179,13 +182,27 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const { registries, loadError, ensureRegistry } = useRegistries(selectedScope);
 
   const activeRegistry = registries[selectedScope] ?? null;
+  // Pinpoint: a region that can't be played at this level (an old link, or a change of level) goes to the one the
+  // intro shows, by its own address, so Play always has a round (audit C-09, 13 Dec 2026).
+  useEffect(() => {
+    if (!isPinpoint || !activeRegistry) return;
+    const playable = playableRegion(selectedScope, activeRegistry.units, pinTier, pinRegion);
+    if (playable !== pinRegion) {
+      window.location.replace(routeHash({ name: 'pinpoint', scope: selectedScope, tier: pinTier, region: playable, ...(autoStart ? { start: autoStart } : {}) }));
+    }
+  }, [isPinpoint, activeRegistry, selectedScope, pinTier, pinRegion, autoStart]);
   const progress = progressByScope[selectedScope];
   const inRound = phase === 'quiz';
+  // The window that says how to play is over a round drawn behind it (WM, 13 Dec 2026). Until Play, the round
+  // hasn't begun: it isn't kept or recorded. (The screen is the round's all the same: one bar at the top, its own.)
+  const [intro, setIntro] = useState(false);
+  /** The first start has been tried: an intro phase after that is a round that couldn't begin or was ended. */
+  const [settled, setSettled] = useState(false);
   useInRound(inRound);
   // Beta: this round, from its start to each answer. Not "practise my misses", which repeats a round just played.
   const recordId = isDaily ? dailyRoundId(scope, dailyDay) : roundRunId.current;
   useRoundRecord(
-    inRound && !isRetryRound && recordId
+    inRound && !intro && !isRetryRound && recordId
       ? { roundId: recordId, mode, scope, questions: roundQuestions.length, answered: questionIndex + (submittedResult ? 1 : 0) }
       : null,
   );
@@ -299,10 +316,27 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     }
   };
 
-  /** Start, dropping any round saved on this screen (Classic and Pinpoint offer both). */
-  const startNewRound = (): void => {
+  /** A new round behind the window that says how to play: from the summary's "Change setup", or after a round that couldn't carry on. */
+  const openRound = (): void => {
     setSavedRound(null);
     startRound();
+    setIntro(isPinpoint || !skipsStart(mode as StartGame));
+  };
+  /** Play, in that window: the round begins. */
+  const playFromIntro = (): void => {
+    if (isPinpoint) saveSettings({ pinTier: { [selectedScope]: pinTier } }); // Play starts at this difficulty next time
+    setIntro(false);
+  };
+  /** The window put away without Play: nothing was begun (and a round kept by another game is left alone). */
+  const leaveIntro = (): void => {
+    dispatch({ type: 'reset' });
+    roundStartDay.current = null;
+    onNavigate({ name: 'home', scope: selectedScope });
+  };
+  /** Quit round: back to Play. */
+  const quitRound = (): void => {
+    resetToIntro();
+    onNavigate({ name: 'home', scope: selectedScope });
   };
 
   const currentQuestion = inRound ? roundQuestions[questionIndex] ?? null : null;
@@ -370,7 +404,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       const target = card?.querySelector<HTMLElement>(coarse ? '.dimension-picker' : '.world-map, .dimension-picker');
       target?.focus({ preventScroll: true });
     }
-  }, [inRound, questionIndex, submittedResult]);
+  }, [inRound, questionIndex, submittedResult, intro]); // and once the window before the round is put away
 
   // Stable between renders, so the globe plays its reveal once rather than restarting it on every render.
   const locationReveal = useMemo(
@@ -522,6 +556,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     playScore(next.finalScore);
   };
 
+  const proceededFrom = useRef<{ questions: RoundQuestion[] | null; index: number }>({ questions: null, index: -1 });
   const proceed = (): void => {
     if (!submittedResult || roundQuestions.length === 0) {
       return;
@@ -531,6 +566,10 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     if (performance.now() - submittedAtRef.current < 450) {
       return;
     }
+    // Once per question: two presses in one moment (before React re-renders) would otherwise skip a question
+    // or score the round twice (audit C-03, 13 Dec 2026). The questions array is new for every round.
+    if (proceededFrom.current.questions === roundQuestions && proceededFrom.current.index === questionIndex) return;
+    proceededFrom.current = { questions: roundQuestions, index: questionIndex };
 
     // Daily: the shared copy is the source of truth (first answer stands, every hint penalty applied).
     const shared = sharedRound();
@@ -604,7 +643,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   }, [isDaily, phase, isRetryRound, questionIndex, selectedScope, dailyDay]);
 
   useEffect(() => {
-    if (phase !== 'quiz') {
+    if (phase !== 'quiz' || intro) {
       return;
     }
     // Beta: when this question appeared (a resumed one keeps its time).
@@ -635,7 +674,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     }
     // The Daily's attempt is also kept in localStorage, so no tab can start it afresh (practice excluded).
     if (isDaily && !isRetryRound) saveDailyProgress(selectedScope, dailyDay, snapshot);
-  }, [phase, selectedScope, mode, isDaily, dailyDay, isPinpoint, setupKey, roundQuestions, questionIndex, results, isRetryRound, submittedResult, hintUsed]);
+  }, [phase, intro, selectedScope, mode, isDaily, dailyDay, isPinpoint, setupKey, roundQuestions, questionIndex, results, isRetryRound, submittedResult, hintUsed]);
 
   /** Resumes this screen's saved round, or `override` (a Daily another tab started since this loaded). */
   const resumeSavedRound = (override?: SavedRound | null): void => {
@@ -718,30 +757,39 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   }, [isDaily, dailyRecord, activeRegistry, phase, selectedScope]);
 
 
-  // Play / Resume pressed on Home: begin as soon as the data is ready, so Home → first guess is two taps.
+  // Opened: a round left under way here carries on; otherwise one is drawn as soon as the data is ready, behind
+  // the window that says how to play (unless its box says skip it, or a link asked to start straight away).
+  // Pinpoint's window holds its setup, so it always shows. The Daily's is on Home: it starts only when asked.
   const autoStarted = useRef(false);
   useEffect(() => {
-    if (!autoStart || autoStarted.current || !activeRegistry || phase !== 'intro') {
+    if (autoStarted.current || !activeRegistry || phase !== 'intro' || (isDaily && !autoStart)) {
       return;
     }
     autoStarted.current = true;
-    if (autoStart === 'resume' && savedHere) {
+    setSettled(true);
+    if (isDaily) {
+      if (autoStart === 'resume' && savedHere) resumeSavedRound();
+      else startRound();
+    } else if (savedHere) {
       resumeSavedRound();
-    } else if (autoStart === 'new' || (autoStart === 'resume' && isDaily)) {
+    } else {
       startRound();
+      setIntro(!autoStart && (isPinpoint || !skipsStart(mode as StartGame)));
     }
     // Drop the start flag from the URL, so a refresh resumes rather than starting again.
-    window.history.replaceState(
-      null,
-      '',
-      isDaily
-        ? `#/daily/${selectedScope}/${dailyDay}`
-        : isPinpoint
-          ? `#/pinpoint/${selectedScope}/${pinTier}/${pinRegion}`
-          : isReview
-            ? `#/review/${selectedScope}`
-            : `#/classic/${selectedScope}`,
-    );
+    if (autoStart) {
+      window.history.replaceState(
+        null,
+        '',
+        isDaily
+          ? `#/daily/${selectedScope}/${dailyDay}`
+          : isPinpoint
+            ? `#/pinpoint/${selectedScope}/${pinTier}/${pinRegion}`
+            : isReview
+              ? `#/review/${selectedScope}`
+              : `#/classic/${selectedScope}`,
+      );
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoStart, activeRegistry, phase]);
 
@@ -843,12 +891,25 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
           index={questionIndex}
           total={roundQuestions.length}
           liveRoundResults={liveRoundResults}
+          leave={
+            !inRound
+              ? undefined
+              : isDaily && !isRetryRound
+                ? { onQuit: null, note: 'Your Daily is kept, and you can come back to finish it. Its clock keeps running while you’re away.' }
+                : { onQuit: quitRound, note: LEAVE_NOTE }
+          }
           help={
-            isDaily && inRound ? (
-              <SheetButton label="?" title="How to play" help="daily" className="help-toggle" buttonProps={{ 'aria-label': 'How to play' }}>
+            !inRound ? undefined : isDaily ? (
+              <HelpButton help="daily">
                 <DailyRules scope={selectedScope} />
-              </SheetButton>
-            ) : undefined
+              </HelpButton>
+            ) : isPinpoint ? (
+              <HelpButton how={howPinpoint(selectedScope)} help="pinpoint" />
+            ) : isReview ? (
+              <HelpButton how={howReview()} help="review" skip="review" />
+            ) : (
+              <HelpButton how={howClassic(selectedScope, questionOrder.length)} help="classic" skip="classic" />
+            )
           }
         />
       ) : (
@@ -862,36 +923,34 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
           {tabNotice}
         </p>
       ) : null}
+      {intro && activeRegistry && (inRound || isPinpoint) ? (
+        <GameIntro
+          how={isPinpoint ? howPinpoint(selectedScope) : isReview ? howReview() : howClassic(selectedScope, questionOrder.length)}
+          skip={isPinpoint ? undefined : (mode as StartGame)}
+          setup={
+            isPinpoint ? (
+              <PinpointSetup scope={selectedScope} units={activeRegistry.units} tier={pinTier} region={pinRegion} onNavigate={onNavigate} />
+            ) : undefined
+          }
+          onPlay={playFromIntro}
+          onLeave={leaveIntro}
+        />
+      ) : null}
       <section className="layout-grid">
-        <article className={phase === 'intro' && isPinpoint ? 'card quiz-card intro-cards' : 'card quiz-card'} ref={quizCardRef}>
+        <article className="card quiz-card" ref={quizCardRef}>
           {/* The Daily has no intro screen (WM, 10 Dec 2026): links open Home with a dialog (dailyLink.ts). */}
-
-          {phase === 'intro' && isPinpoint && activeRegistry ? (
-            <PinpointIntro
-              scope={selectedScope}
-              units={activeRegistry.units}
-              tier={pinTier}
-              region={pinRegion}
-              best={pinBest.best}
-              saved={savedHere}
-              onResume={resumeSavedRound}
-              onStart={startNewRound}
-              onNavigate={onNavigate}
-            />
-          ) : null}
 
           {phase === 'intro' && isReview ? (
             <ReviewIntro scope={selectedScope} saved={savedHere} onResume={resumeSavedRound} onStart={startRound} onNavigate={onNavigate} />
           ) : null}
 
-          {phase === 'intro' && mode === 'classic' ? (
-            <ClassicIntro
-              scope={selectedScope}
-              questionCount={questionOrder.length}
-              saved={savedHere}
-              onResume={resumeSavedRound}
-              onStart={startNewRound}
-            />
+          {/* A round that couldn't begin or carry on (ended in another tab, say): one button starts another. */}
+          {phase === 'intro' && settled && !isDaily && !isReview ? (
+            <div className="actions">
+              <button type="button" className="button primary" onClick={openRound}>
+                Play
+              </button>
+            </div>
           ) : null}
 
           {inRound && activeUnit && currentQuestion && currentDimension ? (
@@ -914,7 +973,6 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
               onPinMethod={setPinMethod}
               onSubmit={submitAnswer}
               onNext={proceed}
-              onQuit={isDaily && !isRetryRound ? null : resetToIntro}
             />
           ) : null}
 
@@ -942,7 +1000,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
               }
               headingRef={summaryHeadingRef}
               onStart={startRound}
-              onChangeSetup={resetToIntro}
+              onChangeSetup={openRound}
               onPractise={retryMisses}
               onNavigate={onNavigate}
             />

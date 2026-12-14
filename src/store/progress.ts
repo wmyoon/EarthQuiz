@@ -1,9 +1,10 @@
+import { isDayText as isDay, shiftDay, utcDayOf } from '../lib/days';
 import { GeoScope, ProgressState, QuestionResult, QuizDimension } from '../types';
 import { mergeForward, SavedRound } from './round';
 import { applyRoundToCards, StoredCard } from '../engine/srs';
 import { applyRoundToPassport, Passport, sanitizePassport } from '../engine/passport';
 import { answersXp, convertOldXp, currentDayStreak, dailyXp, DayStreak, levelFromXp, LevelInfo, practiceXp, replayStreak, xpForScore } from '../engine/levels';
-import type { DailyAnswer, DailyPostResponse, NameKind } from '../api/contract';
+import { ANSWER_TEXT_MAX, type DailyAnswer, type DailyPostResponse, type NameKind } from '../api/contract';
 
 const LEGACY_STORAGE_KEY = 'geo-fusion-progress-v1';
 const storageKey = (scope: GeoScope): string => `geo-fusion-progress-v2-${scope}`;
@@ -75,7 +76,20 @@ export type Settings = {
   sound?: 'on' | 'off';
   /** How to play the Daily has been read on this device (it comes up before the first one only). */
   dailyHelp?: 'seen';
+  /**
+   * Games whose start screen is skipped from Play ("Skip this screen next time", WM, 13 Dec 2026). Per game:
+   * ticking it in one never hides another's. Never the Daily: a mis-tap there would spend the day's one go.
+   */
+  skipStart?: Partial<Record<StartGame, boolean>>;
+  /** Pinpoint's last difficulty in each scope, so Play starts where the player left off. */
+  pinTier?: Partial<Record<GeoScope, 'easy' | 'medium' | 'hard'>>;
+  /** Characters' last level. */
+  charLevel?: 'easy' | 'advanced';
 };
+
+/** The games with a start screen that can be skipped. */
+export type StartGame = 'classic' | 'pinpoint' | 'review' | 'choice' | 'bigger' | 'silhouette' | 'characters';
+export const START_GAMES: StartGame[] = ['classic', 'pinpoint', 'review', 'choice', 'bigger', 'silhouette', 'characters'];
 
 /** A finished Daily Challenge. Scores only: enough for the summary and the share card. */
 export type DailyRecord = {
@@ -192,7 +206,6 @@ export const sanitizeHistory = (input: unknown): HistoryEntry[] | undefined => {
 };
 
 const isScope = (value: unknown): value is GeoScope => value === 'world' || value === 'china';
-const isDay = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
 
 const sanitizeDailies = (input: unknown): Record<string, DailyRecord> => {
   const out: Record<string, DailyRecord> = {};
@@ -238,7 +251,7 @@ export const sanitizeDailyAnswer = (input: unknown): DailyAnswer | null => {
   if (!raw || typeof raw !== 'object' || !DAILY_DIMENSIONS.has(String(raw.dimension))) return null;
   const given = (raw.input && typeof raw.input === 'object' ? raw.input : {}) as DailyAnswer['input'];
   const answer: DailyAnswer['input'] = {};
-  if (typeof given.text === 'string') answer.text = given.text.slice(0, 200);
+  if (typeof given.text === 'string') answer.text = given.text.slice(0, ANSWER_TEXT_MAX);
   if (typeof given.number === 'number' && Number.isFinite(given.number)) answer.number = given.number;
   if (Array.isArray(given.point) && given.point.length === 2 && given.point.every((n) => typeof n === 'number' && Number.isFinite(n))) {
     answer.point = [given.point[0], given.point[1]];
@@ -306,11 +319,6 @@ const sanitizeStreak = (input: unknown): DayStreak | undefined => {
   };
 };
 
-const DAY_MS = 86_400_000;
-const shiftDay = (day: string, by: number): string => {
-  const [y, m, d] = day.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d) + by * DAY_MS).toISOString().slice(0, 10);
-};
 
 /**
  * v1/v2 counted any round on a local calendar day. Carry an unbroken streak over once (best of the two
@@ -334,6 +342,19 @@ const sanitizeSettings = (input: unknown): Settings => {
   if (Object.keys(surfaces).length) out.surfaces = surfaces;
   if (raw.sound === 'on' || raw.sound === 'off') out.sound = raw.sound;
   if (raw.dailyHelp === 'seen') out.dailyHelp = 'seen';
+  const skipStart: Partial<Record<StartGame, boolean>> = {};
+  for (const game of START_GAMES) {
+    const value = raw.skipStart?.[game];
+    if (typeof value === 'boolean') skipStart[game] = value;
+  }
+  if (Object.keys(skipStart).length) out.skipStart = skipStart;
+  const pinTier: Settings['pinTier'] = {};
+  for (const scope of ['world', 'china'] as const) {
+    const value = raw.pinTier?.[scope];
+    if (value === 'easy' || value === 'medium' || value === 'hard') pinTier[scope] = value;
+  }
+  if (Object.keys(pinTier).length) out.pinTier = pinTier;
+  if (raw.charLevel === 'easy' || raw.charLevel === 'advanced') out.charLevel = raw.charLevel;
   return out;
 };
 
@@ -403,6 +424,57 @@ export const migrateLegacy = (read: (key: string) => unknown): ProgressStore => 
   return { version: STORE_VERSION, savedAt: new Date().toISOString(), scopes };
 };
 
+// Imported files are checked field by field (audit S-01, 13 Dec 2026): a damaged or hand-made file could
+// otherwise put NaN into a card's schedule or a Daily that can't be resumed.
+const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0;
+const isTime = (value: unknown): boolean => typeof value === 'string' && !Number.isNaN(Date.parse(value));
+
+/** A spaced-repetition card, its numbers finite; counts missing from an older card start at 0. */
+export const sanitizeCard = (input: unknown): StoredCard | null => {
+  const card = input as Partial<StoredCard> | null;
+  if (!card || typeof card !== 'object' || !isTime(card.due) || !isCount(card.stability) || !isCount(card.difficulty)) return null;
+  if (!Number.isInteger(card.state) || (card.state as number) < 0 || (card.state as number) > 3) return null;
+  const count = (value: unknown): number => (isCount(value) ? Math.floor(value) : 0);
+  return {
+    due: card.due as string,
+    stability: card.stability,
+    difficulty: card.difficulty,
+    scheduled_days: count(card.scheduled_days),
+    reps: count(card.reps),
+    lapses: count(card.lapses),
+    learning_steps: count(card.learning_steps),
+    state: card.state as number,
+    ...(isTime(card.last_review) ? { last_review: card.last_review } : {}),
+  };
+};
+
+const isResult = (input: unknown): input is QuestionResult => {
+  const r = input as Partial<QuestionResult> | null;
+  return (
+    !!r &&
+    typeof r === 'object' &&
+    typeof r.dimension === 'string' &&
+    isCount(r.rawScore) &&
+    isCount(r.finalScore) &&
+    typeof r.isCorrect === 'boolean' &&
+    typeof r.guessLabel === 'string' &&
+    typeof r.answerLabel === 'string'
+  );
+};
+
+/** A Daily under way: its questions, a whole-number place in them, and well-formed answers so far. */
+export const sanitizeSavedDaily = (input: unknown): SavedRound | null => {
+  const round = input as Partial<SavedRound> | null;
+  if (!round || typeof round !== 'object' || (round.scope !== 'world' && round.scope !== 'china')) return null;
+  const { questions, results, index } = round;
+  if (!Array.isArray(questions) || !questions.length || !questions.every((q) => q && typeof q.dimension === 'string' && typeof q.unitId === 'string')) return null;
+  // Up to the length: a resume clamps it to the last question.
+  if (!Number.isInteger(index) || (index as number) < 0 || (index as number) > questions.length) return null;
+  if (!Array.isArray(results) || results.length > questions.length || !results.every(isResult)) return null;
+  if (round.submitted != null && !isResult(round.submitted)) return null;
+  return round as SavedRound;
+};
+
 const parseStore = (input: unknown): ProgressStore | null => {
   const raw = input as Partial<ProgressStore> | null;
   if (!raw || typeof raw !== 'object' || raw.version !== STORE_VERSION || !raw.scopes || typeof raw.scopes !== 'object') {
@@ -427,18 +499,19 @@ const parseStore = (input: unknown): ProgressStore | null => {
       : {}),
     streakBase: sanitizeStreak(raw.streakBase),
     srs: Object.fromEntries(
-      Object.entries(raw.srs && typeof raw.srs === 'object' ? raw.srs : {}).filter(
-        ([key, card]) => /^(world|china):[^:]+:[a-zA-Z]+$/.test(key) && card && typeof card === 'object' && !Number.isNaN(Date.parse(String((card as StoredCard).due))),
-      ),
+      Object.entries(raw.srs && typeof raw.srs === 'object' ? raw.srs : {})
+        .filter(([key]) => /^(world|china):[^:]+:[a-zA-Z]+$/.test(key))
+        .map(([key, card]) => [key, sanitizeCard(card)] as const)
+        .filter((entry): entry is readonly [string, StoredCard] => entry[1] !== null),
     ),
     streakDays: Array.isArray(raw.streakDays) ? raw.streakDays.filter(isDay) : undefined,
     passport: sanitizePassport(raw.passport),
     history: sanitizeHistory(raw.history),
     beta: sanitizeBeta(raw.beta),
     dailyProgress: Object.fromEntries(
-      Object.entries(raw.dailyProgress && typeof raw.dailyProgress === 'object' ? raw.dailyProgress : {}).filter(
-        ([, round]) => round && typeof round === 'object' && Array.isArray(round.questions) && Array.isArray(round.results),
-      ),
+      Object.entries(raw.dailyProgress && typeof raw.dailyProgress === 'object' ? raw.dailyProgress : {})
+        .map(([key, round]) => [key, sanitizeSavedDaily(round)] as const)
+        .filter((entry): entry is readonly [string, SavedRound] => entry[1] !== null),
     ),
   };
 };
@@ -595,7 +668,7 @@ export const loadSettings = (): Settings => loadStore().settings ?? {};
 /** This game's globe / flat map choice ('auto' unless the player chose the flat map here). */
 export const mapChoice = (game: MapGame): MapChoice => loadSettings().surfaces?.[game] ?? 'auto';
 
-const utcToday = (): string => new Date().toISOString().slice(0, 10);
+const utcToday = (): string => utcDayOf(Date.now());
 
 /**
  * Yesterday's Daily in this scope (or any scope) that was started on its own day and isn't finished:
@@ -868,8 +941,16 @@ export const hasPostedDaily = (): boolean => Object.values(loadStore().dailies ?
 export const saveSettings = (settings: Settings): void => {
   const store = loadStore();
   const clean = sanitizeSettings(settings);
-  store.settings = { ...store.settings, ...clean, surfaces: { ...store.settings?.surfaces, ...clean.surfaces } };
+  store.settings = {
+    ...store.settings,
+    ...clean,
+    surfaces: { ...store.settings?.surfaces, ...clean.surfaces },
+    skipStart: { ...store.settings?.skipStart, ...clean.skipStart },
+    pinTier: { ...store.settings?.pinTier, ...clean.pinTier },
+  };
   if (!Object.keys(store.settings.surfaces ?? {}).length) delete store.settings.surfaces;
+  if (!Object.keys(store.settings.skipStart ?? {}).length) delete store.settings.skipStart;
+  if (!Object.keys(store.settings.pinTier ?? {}).length) delete store.settings.pinTier;
   writeStore(store);
   settingsChanged();
 };

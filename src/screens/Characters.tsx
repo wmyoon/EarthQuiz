@@ -1,27 +1,33 @@
+import './results.css'; // the setup card and its tiles, as Pinpoint's
 // Characters (China only): ten places to find on the map (two tries), each given by its Chinese name
 // (Easy) or by a one-character short name (简称) alone (Advanced). Rules: engine/characters.ts.
+import { ScoreLegend } from '../ui/ScoreLegend';
+import { ScoreChip } from '../ui/ScoreChip';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Route, routeHash } from '../app/router';
 import { placeToStudy } from '../engine/study';
 import { WorldMapPicker } from '../components/WorldMapPicker';
 import { describePosition } from '../surfaces/describe';
-import { abbreviationFor, buildCharacterRound, CharacterLevel, CharacterQuestion, CHARACTERS_SIZE, characterScore, MAP_TRIES } from '../engine/characters';
+import { abbreviationFor, buildCharacterRound, CharacterLevel, CharacterQuestion, characterScore, MAP_TRIES } from '../engine/characters';
 import { answersXp, type LevelInfo } from '../engine/levels';
 import { clickedPlace, resolveClick } from '../engine/questions';
-import { ROUND_MAX } from '../engine/scoring';
+import { ROUND_MAX, scoreBand } from '../engine/scoring';
+import { chinaDockAtTop } from '../lib/geo';
 import { loadRegistry } from '../lib/registry';
 import { formatNumber, shortEnglishName } from '../lib/strings';
-import { awardPracticeXp, loadBest, recordBest } from '../store/progress';
+import { awardPracticeXp, loadSettings, recordBest, saveSettings } from '../store/progress';
 import { recordRound } from '../beta/records';
 import { useRoundRecord } from '../beta/roundRecord';
 import { GeoRegistryBundle, GeoUnitRecord, Point } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
 import { latestRun, newRunId, publishRun, advanceRun, Versioned } from '../store/sharedRun';
 import { useInRound } from '../ui/AppShell';
+import { LEAVE_NOTE } from '../ui/LeaveRound';
 import { RoundBar } from '../ui/RoundBar';
 import { play } from '../ui/sound';
 import { appWidth } from '../ui/column';
-import { SheetButton } from '../ui/Sheet';
+import { howCharacters } from '../app/howToPlay';
+import { GameIntro, HelpButton } from '../ui/StartScreen';
 
 const SAVE_KEY = 'geofusion-characters-round';
 
@@ -71,6 +77,17 @@ type Props = { autoStart?: 'new' | 'resume'; onNavigate: (route: Route) => void 
 export const Characters = ({ autoStart, onNavigate }: Props) => {
   const [registry, setRegistry] = useState<GeoRegistryBundle | null>(null);
   const [failed, setFailed] = useState(false);
+  // The window that says how to play, over a round drawn behind it: until Play, nothing has begun.
+  const [intro, setIntro] = useState(false);
+  /** The first start has been tried: no round after that is one ended elsewhere, and Play starts another. */
+  const [opened, setOpened] = useState(false);
+  const introUp = useRef(false);
+  introUp.current = intro;
+  // Left by some other way with the window still up (the browser's Back): nothing is kept.
+  useEffect(() => () => {
+    if (introUp.current) writeSaved(null);
+  }, []);
+  const [level, setLevel] = useState<CharacterLevel>(() => loadSettings().charLevel ?? 'easy');
   const [round, setRound] = useState<Saved | null>(null);
   const [savedForResume, setSavedForResume] = useState<Saved | null>(() => readSaved());
   const [pin, setPin] = useState<Point | null>(null);
@@ -78,7 +95,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
   const [best, setBest] = useState<{ best: number | null; isNew: boolean }>({ best: null, isNew: false });
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const stepRef = useRef<HTMLDivElement | null>(null);
-  const promptRef = useRef<HTMLParagraphElement | null>(null);
+  const promptRef = useRef<HTMLHeadingElement | null>(null);
   const cardRef = useRef<HTMLElement | null>(null);
   const lastClick = useRef(0);
   const recorded = useRef(false);
@@ -122,6 +139,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
     if (!registry) return;
     const items = buildCharacterRound(registry.units, Date.now() % 2_147_483_647, level).map((q) => ({ ...q, misses: [], found: false }));
     recorded.current = false;
+    saveSettings({ charLevel: level });
     const fresh: Saved = { runId: newRunId(), v: 0, level, items, index: 0 };
     publishRun(fresh);
     setRound(fresh);
@@ -143,20 +161,36 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
     setSavedForResume(null);
   };
 
+  // Opened from Play: a round left under way carries on; otherwise one is drawn at once at the last level played,
+  // behind the window that says how to play and asks the level (never skipped: it is the game's setup).
   const autoStarted = useRef(false);
   useEffect(() => {
-    if (!registry || autoStarted.current || !autoStart) return;
+    if (!registry || autoStarted.current) return;
     autoStarted.current = true;
-    if (autoStart === 'resume' && savedForResume) resume();
-    else start('easy');
+    setOpened(true);
+    const saved = savedForResume ? latestRun(savedForResume) : null;
+    if (saved && !saved.gone) resume();
+    else {
+      start(level);
+      setIntro(!autoStart);
+    }
     window.history.replaceState(null, '', '#/characters');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [registry, autoStart]);
+  const playFromIntro = (): void => {
+    if (round?.level !== level) start(level);
+    setIntro(false);
+  };
+  /** The window put away without Play, or Quit round: nothing is kept. */
+  const leaveIntro = (): void => {
+    writeSaved(null);
+    onNavigate({ name: 'home', scope: 'china' });
+  };
 
   const finished = round !== null && round.index >= round.items.length;
   useInRound(round !== null && !finished);
   useRoundRecord(
-    round && !finished
+    round && !finished && !intro
       ? { roundId: round.runId, mode: 'characters', scope: 'china', questions: round.items.length, answered: round.items.filter(itemDone).length }
       : null,
   );
@@ -198,7 +232,6 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
     if (step === 'done') {
       // Keep the answer on the map in view: focus the result without scrolling, show the card (R8-5).
       stepRef.current?.focus({ preventScroll: true });
-      cardRef.current?.scrollIntoView({ block: 'start' });
     }
   }, [step, round?.index]);
   // Each question, the first included, starts at its prompt (focus and view; Gate 2, R2-4).
@@ -209,7 +242,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
       cardRef.current?.scrollIntoView({ block: 'start' });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per question: `round` changes on every answer and would refocus and scroll the prompt
-  }, [round?.index, finished]);
+  }, [round?.index, finished, intro]);
 
   const clickMap = (point: Point | null): void => {
     if (!round || !item || !target || !registry || !point || mapDone(item)) return;
@@ -235,7 +268,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
   const zh = (u: GeoUnitRecord | undefined | null): string => u?.nameLocal ?? '';
   const en = (u: GeoUnitRecord | undefined | null): string => (u ? shortEnglishName(u.name) : '');
   const nameOf = (id: string | null): string => {
-    if (!id) return 'the sea or outside China’s divisions';
+    if (!id) return 'outside China';
     const u = byId.get(id);
     // English only: the Chinese name of a missed place would teach later name questions (Gate 2, R9-3).
     return u ? en(u) : id;
@@ -247,7 +280,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
     : item.found
       ? `Right: ${en(target)}.`
       : mapDone(item)
-        ? `That’s ${nameOf(lastMiss ?? null)}. The answer was ${en(target)}, shown on the map.`
+        ? `That’s ${nameOf(lastMiss ?? null)}. This is ${en(target)}.`
         : lastMiss !== undefined
           ? `That’s ${nameOf(lastMiss)}. One more try.`
           : '';
@@ -256,11 +289,14 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
   return (
     <main className={finished ? 'app-shell in-round round-summary screen-fit' : round ? 'app-shell in-round' : 'app-shell game-intro'}>
       {round ? (
-        <RoundBar scope="china" title="Characters">
+        <RoundBar scope="china" title={<>Characters <span className="round-scope">· {LEVEL_LABEL[round.level]}</span></>} showScope={false}
+          help={finished ? undefined : <HelpButton how={howCharacters()} help="characters" />}
+          leave={finished ? undefined : { onQuit: leaveIntro, note: LEAVE_NOTE }}
+        >
           <span>
             {Math.min(round.index + 1, round.items.length)}/{round.items.length}
           </span>
-          <span className="round-score" aria-label={`Score ${formatNumber(total)}`}>
+          <span className="round-score points" data-one={total === 1 || undefined} aria-label={`Score ${formatNumber(total)}`}>
             {formatNumber(total)}
           </span>
         </RoundBar>
@@ -268,83 +304,106 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
         <h1 className="page-title">Characters · China</h1>
       )}
 
+      {intro ? (
+        <GameIntro
+          how={howCharacters()}
+          onPlay={playFromIntro}
+          onLeave={leaveIntro}
+          setup={
+            <section className="intro-setup" aria-labelledby="characters-difficulty">
+              <h3 id="characters-difficulty" className="results-label">
+                Difficulty
+              </h3>
+              <div className="setup-options segmented" role="group" aria-labelledby="characters-difficulty">
+                {LEVELS.map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    className={option === level ? 'mode-button active' : 'mode-button'}
+                    aria-pressed={option === level}
+                    onClick={() => setLevel(option)}
+                  >
+                    {LEVEL_LABEL[option]}
+                  </button>
+                ))}
+              </div>
+            </section>
+          }
+        />
+      ) : null}
+
       <section className="card quiz-card characters" ref={cardRef}>
         {failed ? (
           <p role="alert">Couldn’t load the map. Check the connection and reload.</p>
         ) : !registry ? (
           <p aria-live="polite">Loading…</p>
         ) : !round ? (
-          <>
-            <p className="eyebrow">China · {CHARACTERS_SIZE} questions</p>
-            <h2>Read the characters, find the place</h2>
-            <p>
-              {formatNumber(ROUND_MAX)} points on the first try, 2,500 on the second.
-            </p>
-            <SheetButton label="How it works" title="How Characters works" help="characters">
-              <p>
-                Each question gives a province-level division: in Easy by its name in Chinese (吉林省), in Advanced by a
-                one-character short name alone (简称: 吉). Find it on the map: {formatNumber(ROUND_MAX)} points on the first try, 2,500 on the second.
-              </p>
-              <p>
-                Some places have two 简称 (Sichuan: 川 and 蜀); Advanced can ask either. They’re all in Learn’s Tables. Macau is
-                left out: it’s too small to tap fairly on this map.
-              </p>
-            </SheetButton>
-            {LEVELS.some((level) => loadBest(BEST_KEY(level)) !== null) ? (
-              <p className="meta">
-                Your best:{' '}
-                {LEVELS.filter((level) => loadBest(BEST_KEY(level)) !== null)
-                  .map((level) => `${LEVEL_LABEL[level]} ${formatNumber(loadBest(BEST_KEY(level))!)}`)
-                  .join(' · ')}
-              </p>
-            ) : null}
-            <div className="actions-row">
-              <button type="button" className="button primary" onClick={() => start('easy')}>
-                Easy: full names (吉林省)
+          opened ? (
+            <div className="actions">
+              <button type="button" className="button primary" onClick={() => start(level)}>
+                Play
               </button>
-              <button type="button" className="button primary" onClick={() => start('advanced')}>
-                Advanced: 简称 (吉)
-              </button>
-              {savedForResume ? (
-                <button type="button" className="button secondary" onClick={resume}>
-                  Resume {LEVEL_LABEL[savedForResume.level]} (question {Math.min(savedForResume.index + 1, savedForResume.items.length)})
-                </button>
-              ) : null}
             </div>
-          </>
+          ) : (
+            <p aria-live="polite">Loading…</p>
+          )
         ) : finished ? (
           <>
             <p className="eyebrow">Characters complete · {LEVEL_LABEL[round.level]}</p>
             <h2 ref={headingRef} tabIndex={-1}>
-              {formatNumber(total)} / {formatNumber(round.items.length * ROUND_MAX)}
+              {formatNumber(total)} / {formatNumber(round.items.length * ROUND_MAX)}{' '}
+              <span className="summary-sub">
+                {round.items.filter((it) => itemScore(it) > 0).length} of {round.items.length} found
+              </span>
             </h2>
-            {best.isNew ? <p className="badge">New best!</p> : best.best !== null ? <p className="meta">Your best: {formatNumber(best.best)}</p> : null}
+            {best.isNew ? (
+              <p className="badge">New best for this setup!</p>
+            ) : best.best !== null ? (
+              <p className="meta">Your best with this setup: {formatNumber(best.best)}</p>
+            ) : null}
+            {xp ? <LevelProgress info={xp.after} gained={xp.gained} levelledUp={xp.after.level > xp.before.level} /> : null}
+            <ScoreLegend />
             <ol className="characters-summary result-list" aria-label="Your answers: swipe for more" tabIndex={0}>
               {round.items.map((it) => {
                 const u = byId.get(it.unitId);
+                const short = abbreviationFor(it.unitId);
                 return (
                   <li key={it.unitId}>
-                    <a href={routeHash({ name: 'learn', scope: 'china', place: it.unitId })}>
-                      <span lang="zh-Hans" className="cjk">
-                        {zh(u)}
-                      </span>{' '}
-                      {en(u)}
-                    </a>
-                    {abbreviationFor(it.unitId) ? (
-                      <>
-                        {' · '}
+                    <div className="result-main">
+                      <a className="result-title" href={routeHash({ name: 'learn', scope: 'china', place: it.unitId })}>
+                        {en(u)}
+                      </a>
+                      {/* What you tapped, then the answer, as every game's answer card reads. */}
+                      <span className="result-answers">
+                        {it.misses.length === 0 ? (
+                          '✓ Found first try'
+                        ) : (
+                          <>
+                            {(([first, ...rest]) => [first.toUpperCase(), ...rest].join(''))(nameOf(it.misses[it.misses.length - 1]))}
+                            {' → '}
+                            <strong>{it.found ? '✓ found' : en(u)}</strong>
+                          </>
+                        )}
+                      </span>
+                      <span className="result-answers">
                         <span lang="zh-Hans" className="cjk">
-                          {abbreviationFor(it.unitId)!.names.map((n) => n.char).join(' / ')}
+                          {zh(u)}
                         </span>
-                      </>
-                    ) : null}
-                    {' — '}
-                    {formatNumber(itemScore(it))}
+                        {short ? (
+                          <>
+                            {' · 简称 '}
+                            <span lang="zh-Hans" className="cjk">
+                              {short.names.map((n) => n.char).join(' / ')}
+                            </span>
+                          </>
+                        ) : null}
+                      </span>
+                    </div>
+                    <ScoreChip score={itemScore(it)} />
                   </li>
                 );
               })}
             </ol>
-            {xp ? <LevelProgress info={xp.after} gained={xp.gained} levelledUp={xp.after.level > xp.before.level} /> : null}
             <div className="actions-row">
               <button type="button" className="button primary" onClick={() => start(round.level)}>
                 Play again
@@ -365,26 +424,33 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
           </>
         ) : item && target ? (
           <>
-            <p className="characters-prompt" ref={promptRef} tabIndex={-1}>
+            <h2 className="characters-prompt" ref={promptRef} tabIndex={-1}>
               {item.char ? (
                 <>
-                  Find the place whose 简称 is{' '}
+                  Which place’s 简称 is{' '}
                   <strong lang="zh-Hans" className="cjk characters-name characters-abbr">
                     {item.char}
                   </strong>
+                  {/* The question mark at the characters' size, outside the name itself. */}
+                  <span lang="zh-Hans" className="cjk characters-q abbr" aria-hidden="true">？</span>
                 </>
               ) : (
                 <>
-                  Find:{' '}
+                  Where is{' '}
                   <strong lang="zh-Hans" className="cjk characters-name">
                     {zh(target)}
                   </strong>
+                  {/* The question mark at the characters' size, outside the name itself. */}
+                  <span lang="zh-Hans" className="cjk characters-q" aria-hidden="true">？</span>
                 </>
               )}
-            </p>
+            </h2>
             <p className="sr-only" role="status">
               {mapFeedback}
             </p>
+            {/* As in Name It, the answer lies over the map (at its foot, or its top for a place in the south), so
+                nothing moves or scrolls when it appears (visual consistency, 12 Dec 2026). */}
+            <div className="spot-stage characters-stage">
             <WorldMapPicker
               units={registry.units}
               projection="china"
@@ -407,33 +473,46 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
               ariaLabel="Map of China’s province-level divisions. Tap the named place, or move the pin with the arrow keys and press Enter."
               helpText="Tap the named place. Pinch or +/− to zoom."
             />
-            <p className="characters-feedback" aria-hidden="true">
-              {mapFeedback}
-            </p>
             {step === 'done' ? (
-              <div className="characters-step" ref={stepRef} tabIndex={-1} role="status">
-                <p>
-                  <span lang="zh-Hans" className="cjk">
-                    {zh(target)}
-                  </span>{' '}
-                  ({en(target)})
-                  {abbr ? (
-                    <>
-                      {': 简称 '}
-                      <strong lang="zh-Hans" className="cjk">
-                        {abbr.names.map((n) => n.char).join(' / ')}
-                      </strong>{' '}
-                      ({abbr.names.map((n) => n.pinyin).join(' / ')})
-                    </>
-                  ) : null}
-                  .
-                </p>
-                <p className="meta">+{formatNumber(itemScore(item))} points</p>
-                <button type="button" className="button primary" onClick={next}>
-                  {round.index + 1 < round.items.length ? 'Next' : 'See results'}
-                </button>
+              // The shared answer dock: Next first, then the feedback card with its score chip (as in Classic).
+              <div className={`answer-dock characters-step${chinaDockAtTop(target.geometry) ? ' top' : ''}`} ref={stepRef} tabIndex={-1} role="status">
+                <div className="actions-row">
+                  <button type="button" className="button primary" onClick={next}>
+                    {round.index + 1 < round.items.length ? 'Next question →' : 'See results'}
+                  </button>
+                </div>
+                <section className={`feedback ${scoreBand(itemScore(item))}`}>
+                  <div className="feedback-row">
+                    <ScoreChip score={itemScore(item)} />
+                    <p className="characters-feedback">
+                      <strong>{mapFeedback}</strong>
+                    </p>
+                  </div>
+                  <p className="feedback-detail">
+                    <span lang="zh-Hans" className="cjk">
+                      {zh(target)}
+                    </span>{' '}
+                    ({en(target)})
+                    {abbr ? (
+                      <>
+                        {': 简称 '}
+                        <strong lang="zh-Hans" className="cjk">
+                          {abbr.names.map((n) => n.char).join(' / ')}
+                        </strong>{' '}
+                        ({abbr.names.map((n) => n.pinyin).join(' / ')})
+                      </>
+                    ) : null}
+                    .
+                  </p>
+                </section>
               </div>
             ) : null}
+            </div>
+            {step === 'done' ? null : (
+              <p className="characters-feedback" aria-hidden="true">
+                {mapFeedback}
+              </p>
+            )}
           </>
         ) : null}
       </section>

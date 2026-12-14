@@ -5,14 +5,13 @@ import { GlobeShapes, loadGlobe } from '../data/globe';
 import { chinaAlbers } from '../lib/projection';
 import { RegionGeometry } from '../types';
 
-let shapes: Promise<GlobeShapes> | null = null;
 const W = 360;
 
 export const AlbersPainted = ({ fills, targetId }: { fills: Map<string, string>; targetId?: string }) => {
   const [data, setData] = useState<GlobeShapes | null>(null);
   useEffect(() => {
     let alive = true;
-    (shapes ??= loadGlobe('china')).then((s) => alive && setData(s)).catch(() => undefined);
+    loadGlobe('china').then((s) => alive && setData(s)).catch(() => undefined);
     return () => {
       alive = false;
     };

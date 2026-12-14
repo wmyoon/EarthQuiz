@@ -108,6 +108,41 @@ export const buildLandBuffers = (parts: LandPart[], resolution: number): LandBuf
   return { positions: new Float32Array(positions), index: new Uint32Array(index), ranges, contextIds, lines: new Float32Array(lines) };
 };
 
+/**
+ * The same buffers as buildLandBuffers(those parts) gives, for some places only, cut from buffers already built
+ * for all of them (the world's, from the worker). No triangulating, so it is quick on the main thread (audit P-02,
+ * 13 Dec 2026: the Passport built its stamped places afresh each time). Each part's triangles use only its own
+ * vertices, so they move across with them; the borders are redrawn, which is cheap.
+ */
+export const sliceLandBuffers = (all: LandBuffers, parts: LandPart[], ids: Set<string>, resolution: number): LandBuffers => {
+  const spans = [...ids].flatMap((id) => all.ranges.get(id) ?? []).sort((a, b) => a[0] - b[0]);
+  const vertexCount = all.positions.length / 3;
+  const moved = new Int32Array(vertexCount).fill(-1);
+  const positions = new Float32Array(spans.reduce((sum, [, count]) => sum + count, 0) * 3);
+  const ranges = new Map<string, Array<[number, number]>>();
+  const owner = new Map(spans.map(([start]) => [start, ''] as [number, string]));
+  for (const id of ids) for (const [start] of all.ranges.get(id) ?? []) owner.set(start, id);
+  let next = 0;
+  for (const [start, count] of spans) {
+    positions.set(all.positions.subarray(start * 3, (start + count) * 3), next * 3);
+    for (let v = 0; v < count; v += 1) moved[start + v] = next + v;
+    const id = owner.get(start)!;
+    const list = ranges.get(id) ?? [];
+    list.push([next, count]);
+    ranges.set(id, list);
+    next += count;
+  }
+  const index: number[] = [];
+  for (let i = 0; i < all.index.length; i += 1) {
+    const to = moved[all.index[i]];
+    if (to >= 0) index.push(to);
+  }
+  const lines: number[] = [];
+  for (const part of parts) if (ids.has(part.id)) for (const ring of part.rings) ringSegments(ring, resolution, lines);
+  const contextIds = new Set([...ids].filter((id) => all.contextIds.has(id) && ranges.has(id)));
+  return { positions, index: new Uint32Array(index), ranges, contextIds, lines: new Float32Array(lines) };
+};
+
 /** LandBuffers as a worker message: typed arrays are transferred, the rest is cloned. */
 export type LandMessage = Omit<LandBuffers, 'ranges' | 'contextIds'> & { ranges: Array<[string, Array<[number, number]>]>; contextIds: string[] };
 export const toMessage = (b: LandBuffers): LandMessage => ({ ...b, ranges: [...b.ranges], contextIds: [...b.contextIds] });

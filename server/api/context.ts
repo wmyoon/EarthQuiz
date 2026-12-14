@@ -1,0 +1,110 @@
+// The beta API's shared parts: the request context, keys and players, and small helpers.
+// Split out of server/routes.ts by topic, which keeps the routing (audit A-01, 13 Dec 2026).
+import { BETA_TERMS_VERSION, type Me, type NameKind, type Scope, type VisitCount } from '../../src/api/contract';
+import { type QuizDimension } from '../../src/types';
+import { type AnswerKeys } from '../answerKeys';
+import { fail } from '../http';
+import { checkLimits, type LimitName } from '../rateLimit';
+import { utcDay } from '../time';
+import { type D1Database, type D1PreparedStatement, type Env } from '../types';
+import { integer } from '../validate';
+
+/** `publicBoardsFrom`: the tests' own PUBLIC_BOARDS_FROM. */
+export type Deps = { keys: AnswerKeys; now?: () => number; publicBoardsFrom?: string | null };
+
+export type PlayerRow = {
+  id: string;
+  key_hash: string;
+  name: string;
+  name_kind: NameKind;
+  terms_version: number;
+  name_changed_at: string | null;
+  reported: number;
+  last_seen_day: string;
+};
+
+export type Ctx = {
+  request: Request;
+  db: D1Database;
+  env: Env & { DB: D1Database };
+  deps: Deps;
+  now: number;
+  ip: string;
+};
+
+export const SCOPES: readonly Scope[] = ['world', 'china'];
+export const DIMENSIONS: readonly QuizDimension[] = ['outline', 'location', 'capital', 'population', 'area', 'chineseName'];
+export const NOT_OPEN = "The beta isn't open yet.";
+
+// ---- Keys and players ----------------------------------------------------------------------------
+
+export const KEY_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+
+export const hex = (buffer: ArrayBuffer): string => [...new Uint8Array(buffer)].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+export const sha256Hex = async (text: string): Promise<string> => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+
+export const randomHex = (bytes: number): string => hex(crypto.getRandomValues(new Uint8Array(bytes)).buffer as ArrayBuffer);
+
+/** The device key from `Authorization: Device <key>`, or null when there is no such header. */
+export const deviceKey = (request: Request): string | null => {
+  const header = request.headers.get('Authorization');
+  if (!header) return null;
+  const match = /^Device (\S+)$/.exec(header.trim());
+  if (!match || !KEY_PATTERN.test(match[1])) return fail('unauthorised', 'The device key is not valid.');
+  return match[1];
+};
+
+export const keyHashOf = async (ctx: Ctx): Promise<string> => {
+  const key = deviceKey(ctx.request);
+  return key ? sha256Hex(key) : fail('unauthorised', 'This needs a device key.');
+};
+
+export const findPlayer = (db: D1Database, keyHash: string): Promise<PlayerRow | null> =>
+  db.prepare('SELECT * FROM players WHERE key_hash = ?').bind(keyHash).first<PlayerRow>();
+
+/** The player behind the request's key; with `terms`, also requires the current welcome text. */
+export const playerOf = async (ctx: Ctx, terms = true): Promise<PlayerRow & { keyHash: string }> => {
+  const keyHash = await keyHashOf(ctx);
+  const player = await findPlayer(ctx.db, keyHash);
+  if (!player) return fail('not_joined', "You're not in the beta.");
+  if (terms && player.terms_version < BETA_TERMS_VERSION) fail('terms_outdated', 'What the beta records has changed. Please accept the new text first.');
+  return { ...player, keyHash };
+};
+
+export const meOf = (player: Pick<PlayerRow, 'id' | 'name' | 'name_kind' | 'terms_version'>): Me => ({
+  playerId: player.id,
+  name: player.name,
+  nameKind: player.name_kind,
+  termsVersion: player.terms_version,
+});
+
+export const limit = (ctx: Ctx, name: LimitName, keyHash?: string): Promise<void> => checkLimits(ctx.env, name, { keyHash, ip: ctx.ip }, ctx.now);
+
+export const iso = (ms: number): string => new Date(ms).toISOString();
+
+/** Marks the player active today (at most one write a day); idle players are deleted after 12 months. */
+export const touch = (ctx: Ctx, playerId: string) =>
+  ctx.db.prepare('UPDATE players SET last_seen_day = ?1 WHERE id = ?2 AND last_seen_day <> ?1').bind(utcDay(ctx.now), playerId);
+
+/** One more in today's total of `what` (daily_counts): a plain number, with nothing about anyone. */
+export const countToday = (ctx: Ctx, what: 'joined' | 'left' | VisitCount, max = 1_000_000) =>
+  ctx.db
+    .prepare('INSERT INTO daily_counts (day, what, count) VALUES (?1, ?2, 1) ON CONFLICT (day, what) DO UPDATE SET count = count + 1 WHERE count < ?3')
+    .bind(utcDay(ctx.now), what, max);
+
+/** Counting never gets in a player's way: if it fails, what they were doing still goes ahead. */
+export const bestEffort = async (statement: D1PreparedStatement): Promise<void> => {
+  try {
+    await statement.run();
+  } catch (error) {
+    console.error('Not counted:', error);
+  }
+};
+
+export const termsVersionOf = (value: unknown): number => {
+  const version = integer(value, 'termsVersion', 0, 1000);
+  if (version < BETA_TERMS_VERSION) fail('terms_outdated', 'What the beta records has changed. Please reload EarthQuiz.');
+  if (version > BETA_TERMS_VERSION) fail('bad_request', 'Unknown version of the welcome text.');
+  return version;
+};

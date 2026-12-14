@@ -1,4 +1,6 @@
 // Plain words for the beta's screens, kept apart from the components so they can be unit-tested.
+import { mondayOf } from '../lib/days';
+import { normaliseCode as normaliseLeagueCode } from '../api/codes';
 import { isPublicDay, type DailyPostResponse, type LeagueSummary, type Scope } from '../api/contract';
 import { utcDay } from '../engine/daily';
 import type { Route } from '../app/router';
@@ -8,7 +10,7 @@ import type { GeoScope } from '../types';
 export const boardsOpen = (): boolean => isPublicDay(utcDay());
 
 /**
- * Where a league's way back goes: Awards, whose leagues card lists them (WM, 11 Dec 2026: the Leagues page went);
+ * Where a league's way back goes: Results, whose leagues card lists them (WM, 11 Dec 2026: the Leagues page went);
  * the Leaderboards page once the public boards open.
  */
 export const leaguesHome = (scope: GeoScope): Route => (boardsOpen() ? { name: 'boards', scope } : { name: 'results', scope });
@@ -23,13 +25,13 @@ export const boardWords = (open = boardsOpen()) =>
         open: 'Leaderboards',
         compete: 'climb the leaderboards or start a league with friends',
         seen: 'Your player name and posted Daily scores appear on leaderboards and in your leagues.',
-        name: 'It’s shown on the boards and in leagues. You can change it later in Awards.',
+        name: 'It’s shown on the boards and in leagues. You can change it later in Results.',
         freeze: 'Leaderboard stats',
       }
     : {
         title: 'Leagues',
         about: 'Play the Daily against friends in a private league.',
-        back: 'Back to Awards',
+        back: 'Back to Results',
         open: 'Your leagues',
         compete: 'start a league and take on your friends', // WM, 11 Dec 2026
         seen: 'Only people in your leagues can see your player name and the Daily scores you post.',
@@ -97,11 +99,7 @@ export const leaguePostSummary = (result: DailyPostResponse, leagues: LeagueSumm
 };
 
 /** Monday (UTC) of the week containing `day`, as YYYY-MM-DD: the weekly boards run Monday to Sunday, UTC. */
-export const weekStart = (day: string): string => {
-  const ms = Date.parse(`${day}T00:00:00Z`);
-  const weekday = (new Date(ms).getUTCDay() + 6) % 7; // Monday 0 … Sunday 6
-  return new Date(ms - weekday * 86_400_000).toISOString().slice(0, 10);
-};
+export const weekStart = mondayOf;
 
 /** How much of the week (Monday to Sunday, UTC) is left, today included. */
 export const weekLeft = (day: string): string => {
@@ -109,5 +107,5 @@ export const weekLeft = (day: string): string => {
   return left === 1 ? 'last day this week' : `${left} days left this week`;
 };
 
-/** A league code as typed: upper case, letters and digits only (6 characters). */
-export const normaliseCode = (input: string): string => input.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+/** A league code as typed, as the server reads it (api/codes.ts), at most 6 characters for the box. */
+export const normaliseCode = (input: string): string => normaliseLeagueCode(input).slice(0, 6);

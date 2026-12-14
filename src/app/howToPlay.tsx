@@ -1,0 +1,68 @@
+// How to play each game, for its intro window and its ? (ui/StartScreen). Only how to play: no scoring
+// (WM, 13 Dec 2026). The Daily's own is DailyRules.
+import { SPOT_SECONDS } from '../engine/choice';
+import type { GeoScope } from '../types';
+import type { HowTo } from '../ui/StartScreen';
+import { Kinds } from './DailyRules';
+
+const place = (scope: GeoScope): string => (scope === 'world' ? 'country' : 'province');
+
+export const howClassic = (scope: GeoScope, questions: number): HowTo => ({
+  lead: `${questions === 6 ? 'Six' : 'Five'} questions, each about a different ${place(scope)}.`,
+  steps: [
+    { title: `Answer ${questions === 6 ? 'six' : 'five'} questions, one of each kind`, body: <Kinds scope={scope} /> },
+    { title: 'Type, choose or pin your answer', body: 'Names are typed or picked from a list, numbers are your best estimate, and the pin goes on the map.' },
+    { title: 'Stuck? Take the hint', body: 'There is no clock: take as long as you like.' },
+  ],
+});
+
+export const howPinpoint = (scope: GeoScope): HowTo => ({
+  lead: `Find each ${place(scope)} on the map.`,
+  steps: [
+    { title: scope === 'world' ? 'Turn the globe to the place named' : 'Find the place named on the map' },
+    { title: 'Drop your pin on it', body: scope === 'world' ? 'Line it up under the crosshair and press Drop pin, or tap the place.' : 'Tap the place, then confirm.' },
+  ],
+});
+
+export const howReview = (): HowTo => ({
+  lead: 'Places you found hard come back, just before you’d forget them.',
+  steps: [
+    { title: 'Answer each question as in Classic' },
+    { title: 'What you get right comes back less often' },
+    { title: 'A finished Review keeps your day streak' },
+  ],
+});
+
+export const howNameIt = (scope: GeoScope): HowTo => ({
+  lead: 'Name the place filled in on the map, against the clock.',
+  steps: [
+    { title: `One ${place(scope)} is filled in on the map` },
+    { title: 'Pick from four choices' },
+    { title: `Be quick: ${SPOT_SECONDS} seconds a question`, body: 'The clock starts when you press Play. A question you leave counts as time’s up.' },
+  ],
+});
+
+export const howSizeOff = (): HowTo => ({
+  lead: 'Two places, one question. How long a chain can you build?',
+  steps: [
+    { title: 'Which is bigger?', body: 'More people, or the larger area: the question says which.' },
+    { title: 'Each correct answer builds your chain' },
+  ],
+});
+
+export const howSilhouette = (scope: GeoScope): HowTo => ({
+  lead: `Name the ${place(scope)} from its outline.`,
+  steps: [
+    { title: 'Guess the place', body: 'Six guesses for each of five outlines.' },
+    { title: 'Each wrong guess gives a clue', body: 'How far away it is, and an arrow from your guess towards the mystery outline.' },
+    { title: 'A near miss also adds its outline', body: 'If you pick a neighbour, its position will be drawn next to the mystery place.' },
+  ],
+});
+
+export const howCharacters = (): HowTo => ({
+  lead: 'Read the Chinese name, then find the place on the map.',
+  steps: [
+    { title: 'Read the name', body: <p>Easy gives the full name (<span lang="zh-Hans">吉林省</span>); Advanced its one-character short name (<span lang="zh-Hans">吉</span>).</p> },
+    { title: 'Tap that place on the map', body: 'You get two tries.' },
+  ],
+});

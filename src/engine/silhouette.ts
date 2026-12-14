@@ -1,6 +1,7 @@
 // Silhouette: name the outline in up to six guesses. Each wrong guess shows how far it is (km between the
-// two places' label points, which lie inside each place), where the guess lies from the mystery place (an
-// arrow and a compass word: "Japan 1,200 km ↗" reads "Japan is 1,200 km north-east of it"; WM, 8 Dec 2026)
+// two places' label points, which lie inside each place), which way the mystery place lies from the guess (an
+// arrow and a compass word: "Japan 1,200 km ↗" reads "it is 1,200 km north-east of Japan"; WM, 13 Dec 2026,
+// reversing 8 Dec 2026)
 // and a proximity percentage.
 // Scoring: 5,000 for a first-guess solve, −800 per extra guess (scoreByGuesses in scoring.ts).
 import { haversineDistanceKm, outlinePolygons } from '../lib/geo';
@@ -47,8 +48,8 @@ export const evaluateSilhouetteGuess = (scope: GeoScope, target: GeoUnitRecord, 
   }
   // Label points, not `centroid`: the World data stores the capital there (Gate 2, R3-5).
   const distanceKm = haversineDistanceKm(guess.labelPoint, target.labelPoint);
-  // From the mystery place to the guess: the arrow shows where the guess lies (WM, 8 Dec 2026).
-  const sector = Math.round(bearingDeg(target.labelPoint, guess.labelPoint) / 45) % 8;
+  // From the guess to the mystery place: the arrow shows which way to go (WM, 13 Dec 2026).
+  const sector = Math.round(bearingDeg(guess.labelPoint, target.labelPoint) / 45) % 8;
   return {
     unit: guess,
     correct: false,
@@ -105,7 +106,7 @@ export const landNeighbours = (target: GeoUnitRecord, links: NeighbourLink[], un
   const seenSample = partial ? sampleVertices(seen, 400, true) : [];
   const land = links
     .filter((l) => l.kind === 'land' && !l.id.startsWith('ctx:') && byId.has(l.id) && l.id !== target.id)
-    .filter((l) => !partial || gapKm(seenSample, sampleVertices(byId.get(l.id)!.geometry, 400)) <= OUTLINE_BORDER_KM)
+    .filter((l) => !partial || comesWithin(seenSample, sampleVertices(byId.get(l.id)!.geometry, 400), OUTLINE_BORDER_KM))
     .sort((a, b) => (a.borderKm ?? 0) - (b.borderKm ?? 0) || a.id.localeCompare(b.id))
     .map((l) => byId.get(l.id)!);
   return land.map((unit) => ({ unit, relation: 'border' }));
@@ -125,10 +126,25 @@ const sampleVertices = (g: RegionGeometry, limit: number, holes = false): Point[
   return out;
 };
 
-const gapKm = (a: Point[], b: Point[]): number => {
-  let best = Infinity;
-  for (const p of a) for (const q of b) best = Math.min(best, haversineDistanceKm(p, q));
-  return best;
+/**
+ * Whether any vertex of `a` comes within `km` of any vertex of `b`. Stops at the first such pair, and skips a
+ * vertex of `a` whose latitude alone is too far from all of `b` (audit P-03, 13 Dec 2026: comparing every pair
+ * took 383 ms for Russia on a laptop, more on a phone, as the round began).
+ */
+const comesWithin = (a: Point[], b: Point[], km: number): boolean => {
+  if (!a.length || !b.length) return false;
+  const latPad = km / 111 + 0.01;
+  let south = Infinity;
+  let north = -Infinity;
+  for (const q of b) {
+    if (q.lat < south) south = q.lat;
+    if (q.lat > north) north = q.lat;
+  }
+  for (const p of a) {
+    if (p.lat < south - latPad || p.lat > north + latPad) continue;
+    for (const q of b) if (Math.abs(p.lat - q.lat) <= latPad && haversineDistanceKm(p, q) <= km) return true;
+  }
+  return false;
 };
 
 /** The outlines to show: the guesses (in the order made) that are among the answer's land neighbours. */

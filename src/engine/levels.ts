@@ -20,6 +20,7 @@
 //   year: one Daily a day at 70% with an unbroken streak, 30 practice rounds a day and a few chain
 //   records (tested in scripts/run-tests.ts). Stored XP isn't converted: it only ever buys a higher
 //   level than before, never a lower one.
+import { DAY_MS } from '../lib/days';
 import { ScoreBand, scoreBand } from './scoring';
 
 /** The old rule (score ÷ 100): still used to convert play from before XP existed. */
@@ -143,7 +144,6 @@ export const MAX_FREEZES = 2;
 
 export type DayStreak = { days: number; lastDay: string | null; freezes?: number };
 
-const DAY_MS = 86_400_000;
 const dayIndex = (day: string): number => Math.round(Date.parse(`${day}T00:00:00Z`) / DAY_MS);
 
 /** Days missed between the last counted day and `day` (0 when consecutive). */

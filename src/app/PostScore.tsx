@@ -137,7 +137,7 @@ export const PostScore = ({ record, onNavigate }: Props) => {
         </p>
       );
     }
-    // In no league: nothing here (WM, 11 Dec 2026). Leagues are started from Awards.
+    // In no league: nothing here (WM, 11 Dec 2026). Leagues are started from Results.
     if (!mine.length) return null;
     if (!result) return postButton;
     return (

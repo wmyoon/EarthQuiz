@@ -26,12 +26,12 @@ export const SpotTimer = ({ startedAt, seconds, stoppedAfter, onExpire }: Props)
 
   useEffect(() => {
     const paint = (elapsed: number): void => {
-      const left = Math.max(0, 1 - elapsed / total);
+      const left = Math.min(1, Math.max(0, 1 - elapsed / total)); // a start still to come (the "Ready" beat) shows a full bar
       if (fill.current) {
         fill.current.style.transform = `scaleX(${left})`;
         fill.current.style.background = heat(left);
       }
-      setShown(Math.ceil((total - Math.min(total, elapsed)) / 1000));
+      setShown(Math.ceil((total - Math.min(total, Math.max(0, elapsed))) / 1000));
     };
     if (stoppedAfter !== null) {
       paint(stoppedAfter);
