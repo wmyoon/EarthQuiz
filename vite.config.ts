@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv, Plugin } from 'vite';
+import { VitePWA } from 'vite-plugin-pwa';
 import { parseStage, stageHeaders, stageMetaTags } from './scripts/stage.ts';
 
 const stub = (file: string): string => fileURLToPath(new URL(`./src/surfaces/stubs/${file}`, import.meta.url));
@@ -51,6 +52,59 @@ const stageBuild = (stage: string | undefined, commit: string | undefined): Plug
   };
 };
 
+/**
+ * The service worker's mode (src/app/serviceWorker.ts): 'kill' or 'off' when VITE_SW asks for it; otherwise 'on'
+ * for builds, except PR previews. Development never has one (the plugin only acts on builds).
+ */
+const serviceWorkerMode = (stage: string | undefined, value: string | undefined): 'on' | 'off' | 'kill' =>
+  value === 'kill' ? 'kill' : value === 'off' || stage === 'preview' ? 'off' : 'on';
+
+/** VITE_SW=kill: ships scripts/sw/kill-switch.js as dist/sw.js, which removes the worker from every device. */
+const killSwitch = (mode: string): Plugin => {
+  let outDir = 'dist';
+  return {
+    name: 'geofusion-sw-kill-switch',
+    apply: 'build',
+    configResolved: (config) => {
+      outDir = path.resolve(config.root, config.build.outDir);
+    },
+    closeBundle: () => {
+      if (mode === 'kill') fs.copyFileSync(new URL('./scripts/sw/kill-switch.js', import.meta.url), path.join(outDir, 'sw.js'));
+    },
+  };
+};
+
+/**
+ * The offline copy (docs/OFFLINE-PLAN.md, PR 2). Precaches everything a player can open: every screen's code,
+ * the fonts and images, and both scopes' simplified data (about 2.3 MB gzipped). Not the full-resolution
+ * registries (16 MB, never loaded in production) or the social preview image. /api/* is never touched.
+ * A new version waits until every EarthQuiz tab is closed (no skipWaiting, no clientsClaim): never mid-round.
+ */
+const offlineCopy = (mode: string) =>
+  VitePWA({
+    disable: mode !== 'on',
+    strategies: 'generateSW',
+    filename: 'sw.js',
+    registerType: 'prompt', // nothing prompts: the new version simply waits for the next cold start
+    injectRegister: false, // src/app/serviceWorker.ts registers it
+    manifest: false, // public/manifest.webmanifest
+    workbox: {
+      globPatterns: ['**/*.{html,js,css,woff2,webp,png,json,webmanifest}'],
+      globIgnores: ['data/country-registry.json', 'data/prc-province-registry.json', 'og-image.png', '_routes.json'],
+      // The world registry is 1.4 MB uncompressed; Workbox's default limit is 2 MB.
+      maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
+      // Hashed names never change, so they need no revision.
+      dontCacheBustURLsMatching: /^assets\//,
+      navigateFallback: 'index.html',
+      navigateFallbackDenylist: [/^\/api\//],
+      cleanupOutdatedCaches: true,
+      inlineWorkboxRuntime: true, // one file, sw.js, which public/_headers keeps uncached
+      skipWaiting: false,
+      clientsClaim: false,
+      sourcemap: false,
+    },
+  });
+
 /** The app version for the beta's records of play: package version and short commit, e.g. "0.1.0+1a2b3c4". */
 const appVersion = (commit: string | undefined): string => {
   const { version } = JSON.parse(fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
@@ -65,16 +119,18 @@ const appVersion = (commit: string | undefined): string => {
   return /^[0-9a-f]{7,40}$/.test(sha) ? `${version}+${sha.slice(0, 7)}` : version;
 };
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), 'VITE_'), ...process.env };
   const stage = parseStage(env.VITE_STAGE);
+  const sw = command === 'serve' ? 'off' : serviceWorkerMode(stage, env.VITE_SW);
   return {
-    plugins: [preloadFonts(), stageBuild(stage, env.VITE_COMMIT)],
+    plugins: [preloadFonts(), stageBuild(stage, env.VITE_COMMIT), offlineCopy(sw), killSwitch(sw)],
     // Fixed at build time, so the live bundle has no staging badge code or text (src/app/stage.ts).
     define: {
       'import.meta.env.VITE_STAGE': JSON.stringify(stage ?? ''),
       // The beta switch (src/beta/switch.ts): 'off' only when asked for (the live deploy, until BETA_LIVE).
       'import.meta.env.VITE_BETA': JSON.stringify(env.VITE_BETA === 'off' ? 'off' : 'on'),
+      'import.meta.env.VITE_SW': JSON.stringify(sw),
       __APP_VERSION__: JSON.stringify(appVersion(env.VITE_COMMIT)),
       'import.meta.env.VITE_PR_NUMBER': JSON.stringify(stage === 'preview' && /^\d+$/.test(env.VITE_PR_NUMBER ?? '') ? env.VITE_PR_NUMBER : ''),
     },
