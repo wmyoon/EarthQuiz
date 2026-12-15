@@ -17,10 +17,10 @@ export const useOverflowTrim = (active: boolean): number => {
       // Give back room when there's slack, take it when there's overflow; settles at 0 overflow or no trim.
       setTrim((t) => Math.max(0, Math.round(t + over)));
     };
+    // It also checks once on starting; a check of our own as well would take the same overflow off twice.
     const observer = new ResizeObserver(check);
     observer.observe(document.body);
     window.addEventListener('resize', check);
-    check();
     return () => {
       observer.disconnect();
       window.removeEventListener('resize', check);

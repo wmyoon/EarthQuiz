@@ -47,10 +47,14 @@ type WorldMapPickerProps = {
   /** Smallest height/width ratio for the frame; pads above and below to reach it (Gate 3, R2-4). */
   minAspect?: number;
   /** On a phone, how tall the drawing should be (px): the frame gets sea above and below to reach it, and a
-   *  world map opens zoomed so its land fills that height (WM, 7 Dec 2026: “reclaim the wasted space”). */
+   *  world map opens zoomed so its land fills that height (WM, 7 Dec 2026: “reclaim the wasted space”). It is
+   *  never taller: China's fixed shape is letterboxed on a short phone, where it pushed the page past the screen. */
   fillHeight?: number;
   /** Caps the drawing's height; the map letterboxes inside it (taps use the screen transform, so they stay exact). */
   maxHeight?: number;
+  /** What lies over the foot of the map once the answer is in (a selector in the same card): the answer is
+   *  framed in what is left in view above it. */
+  coveredBy?: string;
   /** Non-quizzable land drawn for context so the map has no holes. */
   contextGeometries?: RegionGeometry[];
   /** Equal Earth for the world, Albers conic for China. */
@@ -101,6 +105,20 @@ const zoomAround = (view: View, factor: number, px: number, py: number, mapHeigh
   return clampView({ w, h, x: px - ((px - view.x) / view.w) * w, y: py - ((py - view.y) / view.h) * h }, mapHeight);
 };
 
+/**
+ * The view that shows `size` (drawing units) around a centre, inside the top `share` of the map: the rest is
+ * under the answer card. It may run past the map's foot, or be wider than the map, only as far as that needs.
+ */
+const frameView = (centre: { x: number; y: number }, size: { w: number; h: number }, closest: number, mapHeight: number, share: number): View => {
+  const w = Math.min(MAP_WIDTH / share, Math.max(size.w, (size.h / share) * (MAP_WIDTH / mapHeight), closest));
+  const h = (w / MAP_WIDTH) * mapHeight;
+  return {
+    w,
+    h,
+    x: w > MAP_WIDTH ? (MAP_WIDTH - w) / 2 : clamp(centre.x - w / 2, 0, MAP_WIDTH - w),
+    y: clamp(centre.y - (h * share) / 2, 0, Math.max(0, mapHeight - h * share)),
+  };
+};
 
 const PROJECTIONS: Record<MapProjectionKind, Projection> = { world: equalEarth, china: chinaAlbers };
 
@@ -373,6 +391,7 @@ export const WorldMapPicker = ({
   minAspect = 0,
   fillHeight,
   maxHeight,
+  coveredBy,
 }: WorldMapPickerProps) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -465,6 +484,14 @@ export const WorldMapPicker = ({
     }
   }, [selectedPoint, revealTarget, startView]);
 
+  /** The share of the map's height in view above what covers its foot (1: all of it). */
+  const shareInView = (): number => {
+    const map = svgRef.current?.getBoundingClientRect();
+    const cover = coveredBy ? wrapRef.current?.closest('.quiz-card')?.querySelector(coveredBy)?.getBoundingClientRect() : undefined;
+    if (!map?.height || !cover?.height) return 1;
+    return clamp((cover.top - map.top) / map.height, 0.4, 1);
+  };
+
   // Learn, or a right answer (no pin drawn): the place itself, with about as much again around it, so a
   // big province isn't cut off and a small one isn't lost (WM, 11 Dec 2026; it was six times for every place).
   // Framed again if the map changes height: Learn's does on the first tap, to make room for the details.
@@ -473,9 +500,8 @@ export const WorldMapPicker = ({
     if (!targetUnit) return;
     const box = mainShapeBox(targetUnit.geometry, bounds);
     const closest = MAP_WIDTH / (projection === 'china' ? 4 : 6);
-    const w = Math.min(MAP_WIDTH, Math.max((box.maxX - box.minX) * 2.2, (box.maxY - box.minY) * 2.2 * (MAP_WIDTH / MAP_HEIGHT), closest));
-    const h = (w / MAP_WIDTH) * MAP_HEIGHT;
-    setView(clampView({ w, h, x: (box.minX + box.maxX) / 2 - w / 2, y: (box.minY + box.maxY) / 2 - h / 2 }, MAP_HEIGHT));
+    const size = { w: (box.maxX - box.minX) * 2.2, h: (box.maxY - box.minY) * 2.2 };
+    setView(frameView({ x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 }, size, closest, MAP_HEIGHT, shareInView()));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `bounds` changes with its height; `targetUnit` is found afresh each render
   }, [targetUnit?.id, MAP_HEIGHT, projection]);
 
@@ -488,13 +514,8 @@ export const WorldMapPicker = ({
     const t = project(targetPoint, bounds);
     const g = selectedPoint ? project(selectedPoint, bounds) : t;
     const pad = 40;
-    const w = Math.max(Math.abs(t.x - g.x) + pad * 2, (Math.abs(t.y - g.y) + pad * 2) * (MAP_WIDTH / MAP_HEIGHT), MAP_WIDTH / 6);
-    setView(
-      clampView(
-        { w, h: (w / MAP_WIDTH) * MAP_HEIGHT, x: (t.x + g.x) / 2 - w / 2, y: (t.y + g.y) / 2 - ((w / MAP_WIDTH) * MAP_HEIGHT) / 2 },
-        MAP_HEIGHT,
-      ),
-    );
+    const size = { w: Math.abs(t.x - g.x) + pad * 2, h: Math.abs(t.y - g.y) + pad * 2 };
+    setView(frameView({ x: (t.x + g.x) / 2, y: (t.y + g.y) / 2 }, size, MAP_WIDTH / 6, MAP_HEIGHT, shareInView()));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [revealTarget, targetPoint?.lat, targetPoint?.lng]);
 
@@ -665,7 +686,7 @@ export const WorldMapPicker = ({
       <svg
         ref={svgRef}
         className="world-map"
-        style={maxHeight ? { height: maxHeight } : undefined}
+        style={maxHeight ? { height: maxHeight } : fillHeight ? { maxHeight: fillHeight } : undefined}
         viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
         role={interactive ? 'application' : 'img'}
         tabIndex={0}
