@@ -1,15 +1,19 @@
-// The public pages (src/pages: the quizzes, About, How to play) as the built site serves them, to someone who has never
-// been here: readable with scripts off, light, on any screen, and a way into the app. Their words are checked by
-// scripts/tests/pages.test.ts; that the offline copy leaves them alone, by offline.spec.ts.
+// The public pages (src/pages: the quizzes, the places, About, How to play) as the built site serves them, to someone who
+// has never been here: readable with scripts off, light, on any screen, and a way into the app. Their words are checked by
+// scripts/tests/pages.test.ts and places.test.ts; that the offline copy leaves them alone, by offline.spec.ts.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, mutedTest as test, test as playerTest } from './fixtures';
 
-/** One of each kind: every page in the site map is opened below. */
-const PAGES = [
+/** One of each kind: every page in the site map is asked for below. A place's page is reached from a list. */
+const PAGES: Array<{ path: string; from?: string; title: string; heading: string; line: string | RegExp }> = [
   { path: '/europe', title: 'Europe map quiz: find the countries · EarthQuiz', heading: 'Europe map quiz', line: /^EarthQuiz asks about \d+ countries and territories in Europe\./ },
   { path: '/china', title: 'China provinces quiz: map, outlines and names · EarthQuiz', heading: 'China provinces quiz', line: '广西壮族自治区' },
   { path: '/china-characters', title: 'Chinese province characters (简称) quiz · EarthQuiz', heading: 'Chinese province characters quiz', line: 'You see them on number plates' },
   { path: '/country-outlines', title: 'Country outline quiz: name it by its shape · EarthQuiz', heading: 'Country outline quiz', line: 'Try these six.' },
+  { path: '/world/capitals', title: 'Capitals of the world, A to Z · EarthQuiz', heading: 'Capitals of the world', line: 'Where more than one capital is given' },
+  { path: '/china/population', title: 'China’s provinces by population, 2020 · EarthQuiz', heading: 'China’s provinces by population', line: 'Guangdong has the most people' },
+  { path: '/world/france', from: '/world/capitals', title: 'Where is France? Map and capital · EarthQuiz', heading: 'Where is France?', line: 'France is in Europe. Its capital is Paris.' },
+  { path: '/china/inner-mongolia', from: '/china', title: 'Where is Inner Mongolia (内蒙古)? Map and capital · EarthQuiz', heading: 'Where is Inner Mongolia?', line: 'is an autonomous region in the north of China.' },
   { path: '/about', title: 'About EarthQuiz, the daily geography quiz', heading: 'About EarthQuiz', line: 'A new Daily starts at 00:00 UTC.' },
   { path: '/how-to-play', title: 'How to play EarthQuiz: the Daily and every game', heading: 'How to play EarthQuiz', line: 'The closer you get, the more you score' },
 ];
@@ -56,12 +60,19 @@ test.describe('public pages', () => {
     });
   }
 
-  test('every page in the site map opens, and neither it nor its tables scroll sideways on the smallest phone', async ({ page, request }) => {
+  test('every page in the site map is there, and neither it nor its tables scroll sideways on the smallest phone', async ({ page, request }) => {
     const siteMap = await (await request.get('/sitemap.xml')).text();
     const paths = [...siteMap.matchAll(/<loc>https:\/\/earthquiz\.org(\/[^<]+)<\/loc>/g)].map((m) => m[1]);
     expect(paths).toEqual(expect.arrayContaining(PAGES.map(({ path }) => path)));
+    // The places' pages are alike: each is fetched, and the ones with the longest names are opened too.
+    const places = paths.filter((path) => /^\/\w+\/(?!(capitals|population|area)$)/.test(path));
+    expect(places.length).toBeGreaterThan(200);
+    for (const path of places) {
+      expect(await (await request.get(path)).text(), path).toContain(`<link rel="canonical" href="https://earthquiz.org${path}"/>`);
+    }
+    const long = [...places].sort((a, b) => b.length - a.length).slice(0, 8);
     await page.setViewportSize({ width: 320, height: 568 });
-    for (const path of paths) {
+    for (const path of paths.filter((path) => !places.includes(path) || long.includes(path))) {
       const response = await page.goto(path);
       expect(response?.status(), path).toBe(200);
       await expect(page.getByRole('heading', { level: 1 }), path).toBeVisible();
@@ -88,6 +99,18 @@ test.describe('public pages', () => {
   });
 });
 
+playerTest('a place’s page opens its card in Learn, and Pinpoint for its region at a level that asks about it', async ({ page }) => {
+  await page.goto('/world/fiji');
+  await page.getByRole('link', { name: 'Open the map' }).click();
+  await expect(page).toHaveURL(/\/#\/learn\/world\/FJI$/);
+  await expect(page.getByRole('heading', { level: 2, name: /^Fiji/ })).toBeVisible();
+  await page.goBack();
+  await page.getByRole('link', { name: 'Play Pinpoint' }).click();
+  await expect(page).toHaveURL(/\/#\/pinpoint\/world\/medium\/oceania$/);
+  await expect(page.getByRole('button', { name: 'Normal' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByLabel('Region')).toHaveValue('oceania');
+});
+
 playerTest('a region’s page opens its games for that region', async ({ page }) => {
   await page.goto('/oceania');
   await page.getByRole('link', { name: 'Play Pinpoint' }).click();
@@ -103,10 +126,11 @@ playerTest('a region’s page opens its games for that region', async ({ page })
 test.describe('public pages, with scripts off', () => {
   test.use({ javaScriptEnabled: false });
 
-  test('every page reads in full, and the home page’s own words lead to each', async ({ page }) => {
-    for (const { path, heading, line } of PAGES) {
+  test('every page reads in full, and the home page’s own words lead to each, or to a list that does', async ({ page }) => {
+    for (const { path, from, heading, line } of PAGES) {
       await page.goto('/');
-      await page.locator(`.site-about a[href="${path}"]`).click();
+      await page.locator(`.site-about a[href="${from ?? path}"]`).click();
+      if (from) await page.locator(`.page-table a[href="${path}"]`).click();
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(heading);
       await expect(page.getByText(line)).toBeVisible();
     }

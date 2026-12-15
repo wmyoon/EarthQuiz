@@ -124,6 +124,9 @@ test.describe('offline', () => {
       ['/about', 'About EarthQuiz'],
       ['/how-to-play', 'How to play EarthQuiz'],
       ['/about?utm_source=somewhere', 'About EarthQuiz'],
+      ['/world', 'Countries of the world quiz'],
+      ['/world/france', 'Where is France?'],
+      ['/about', 'About EarthQuiz'],
     ]) {
       await tab.goto(path);
       await expect(tab.getByRole('heading', { level: 1 }), path).toHaveText(heading);
