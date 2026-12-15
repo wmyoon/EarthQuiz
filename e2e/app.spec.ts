@@ -1709,6 +1709,46 @@ test.describe('phase 3c: play', () => {
     await expect(page.getByRole('button', { name: 'Europe', exact: true })).toHaveAttribute('aria-pressed', 'true');
   });
 
+  test('globe: the next question starts over the right answer just shown, not over the last pin (WM, 15 Dec 2026)', async ({ page }) => {
+    test.setTimeout(120_000); // the 3D globe renders in software here: slow under parallel load
+    await page.goto('/#/pinpoint/world/easy/all/play');
+    await page.locator('.globe-canvas, .world-map').first().waitFor({ timeout: 60_000 });
+    const globe = page.locator('.globe-canvas');
+    if (!(await globe.count())) test.skip(true, 'no globe in this browser');
+    await globe.locator('canvas').waitFor({ timeout: 60_000 });
+    await page.waitForTimeout(1500); // the opening view settles
+    /** Drops a pin at the centre of the globe by keyboard, and says where that is. */
+    const pinAtCentre = async (): Promise<{ lat: number; lng: number }> => {
+      await globe.focus();
+      await page.keyboard.press('Enter');
+      const status = page.locator('#globe-pin-status');
+      await expect(status).toContainText(/Pin at/);
+      const [, lat, ns, lng, ew] = /Pin at (\d+\.\d)° ([NS]), (\d+\.\d)° ([EW])/.exec((await status.textContent())!)!;
+      return { lat: Number(lat) * (ns === 'S' ? -1 : 1), lng: Number(lng) * (ew === 'W' ? -1 : 1) };
+    };
+    const apart = (a: { lat: number; lng: number }, b: { lat: number; lng: number }): number =>
+      Math.max(Math.abs(a.lat - b.lat), Math.abs(((((a.lng - b.lng + 180) % 360) + 360) % 360) - 180));
+    // Far from anything asked about: the empty South Pacific.
+    await globe.focus();
+    for (let i = 0; i < 8; i += 1) await page.keyboard.press('ArrowDown');
+    for (let i = 0; i < 13; i += 1) await page.keyboard.press('ArrowLeft');
+    await page.waitForTimeout(600);
+    const pin = await pinAtCentre();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.feedback')).toBeVisible();
+    const answer = await page.evaluate(async () => {
+      const key = Object.keys(localStorage).find((k) => k.startsWith('geofusion-run:'))!;
+      const run = JSON.parse(localStorage.getItem(key)!) as { questions: { unitId: string }[] };
+      const data = (await (await fetch('/data/country-registry.min.json')).json()) as { countries: { iso3: string; labelPoint: { lat: number; lng: number } }[] };
+      return data.countries.find((c) => c.iso3 === run.questions[0].unitId)!.labelPoint;
+    });
+    expect(apart(pin, answer), 'the pin was nowhere near').toBeGreaterThan(15);
+    await next(page); // before the fly-to has ended
+    await expect(page.locator('.feedback')).toHaveCount(0);
+    await page.waitForTimeout(1500);
+    expect(apart(await pinAtCentre(), answer)).toBeLessThan(3);
+  });
+
   test('@fallback tapping the flat globe picks the region under the finger', async ({ page }, info) => {
     test.skip(info.project.name !== 'no-webgl', 'the flat globe is the no-WebGL path');
     await page.goto('/');
