@@ -2673,6 +2673,10 @@ details > summary {
 .daily-clock.over svg {
   display: none;
 }
+.post-time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .quiz-head:has(.daily-clock) {
   gap: 0.5rem;
 }

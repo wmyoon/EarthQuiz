@@ -758,6 +758,8 @@ test.describe('beta', () => {
     expect(api.count('POST', `/api/daily/world/${TODAY}`)).toBe(0);
     const postButton = page.getByRole('button', { name: 'Post to your league' });
     await expect(postButton).toBeVisible();
+    // The five minutes run until the score is posted, so the button carries the time left (WM, 15 Dec 2026).
+    await expect(postButton.locator('.post-time')).toHaveText(/^ · \d:\d\d$/);
     // Sharing is the one highlighted (Copy where the browser can't share); posting is plain (WM, 11 Dec 2026).
     await expect(postButton).toHaveClass(/\bsecondary\b/);
     const canShare = await page.evaluate(() => 'share' in navigator);
@@ -862,6 +864,32 @@ test.describe('beta', () => {
     await answerByKeyboard(page);
     await next(page);
     await expect(clock).toHaveText('Over time');
+  });
+
+  test('the Post button: the time left, then over time; none on a Daily begun offline', async ({ page }) => {
+    await page.clock.install({ time: new Date(`${TODAY}T12:00:00Z`) });
+    await seedJoined(page, finishedDaily(TODAY, { clockFrom: Date.parse(`${TODAY}T11:55:30Z`) }));
+    await mockApi(page, { leagues: [FRIDAY] });
+    await page.setViewportSize({ width: 375, height: 548 });
+    await page.goto(`/#/daily/world/${TODAY}`);
+    const button = page.getByRole('button', { name: /^Post to your league/ });
+    await expect(button).toHaveText(/^Post to your league · 0:[0-3]\d, less than a minute left$/);
+    await expect(button).toHaveAccessibleName(/^Post to your league ?, less than a minute left$/);
+    expect((await button.boundingBox())!.height, 'on one line').toBeLessThan(60);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight), 'no scrolling').toBeLessThanOrEqual(0);
+    expect(await axeViolations(page)).toEqual([]);
+    await page.clock.fastForward(31_000);
+    await shoot(page, 'daily-post-time');
+    await expect(button.locator('.post-time')).toHaveText(' · over time');
+    await expect(button).toBeEnabled(); // it can still be posted, untimed
+
+    await page.evaluate(() => {
+      const store = JSON.parse(localStorage.getItem('geofusion-v3')!);
+      for (const daily of Object.values(store.dailies) as Array<{ startId?: string }>) delete daily.startId;
+      localStorage.setItem('geofusion-v3', JSON.stringify(store));
+    });
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Post to your league', exact: true })).toBeVisible();
   });
 
   test('no clock where time decides nothing: an old Daily, or Classic', async ({ page }) => {

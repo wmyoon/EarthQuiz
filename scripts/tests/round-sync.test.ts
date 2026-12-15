@@ -8,7 +8,7 @@ import {
   adopted, afterUnplayable, emptyMeta, PLACES_CHANGED_DAILY, PLACES_CHANGED_ROUND, hintCounts, initialSavedRound, mergeWithShared, metaForBegin, planAdoption, planDailyStart, planResume,
   publishedRun, roundSnapshot, RoundMeta, savedRoundHere, sharedRunIdOf, SharedView, withDailyAnswer,
 } from '../../src/app/roundSync.ts';
-import { clockFace, digits, spoken } from '../../src/app/clockFace.ts';
+import { clockFace, digits, spoken, spokenRoughly } from '../../src/app/clockFace.ts';
 import { readSharedView } from '../../src/app/roundHelpers.ts';
 import { DailyRecord, loadDaily, loadDailyProgress, recordDaily, saveDailyProgress } from '../../src/store/progress.ts';
 import type { SavedRound } from '../../src/store/round.ts';
@@ -265,6 +265,9 @@ export const roundSyncTests = [
       same(at({ index: 4, shownAt: 246_000 }, 295), { kind: 'daily', seconds: 5 }, 'the Daily ends first');
       same(at({ index: 4, submitted: result(0) }, 301), { kind: 'over' }, 'over five minutes');
       same(clockFace(round({ shownAt: 1000 }), 2000), null, 'an attempt from before the start was kept: no clock');
+      same(clockFace(record({ clockFrom: 1000, answers: [given(50)] }), 281_000), { kind: 'daily', seconds: 20 }, 'finished, not posted: it still runs');
+      same(clockFace(record({ clockFrom: 1000, answers: [given(61)] }), 100_000), { kind: 'over' }, 'finished, with one question over 60 s');
+      same([125, 60, 59].map((seconds) => spokenRoughly({ kind: 'daily', seconds })), ['2 minutes left', '1 minute left', 'less than a minute left'], 'on the Post button');
       same([digits(300), digits(65), digits(9)], ['5:00', '1:05', '0:09'], 'digits');
       same([spoken({ kind: 'daily', seconds: 61 }), spoken({ kind: 'question', seconds: 1 })], ['1 minute 1 second left for the Daily', '1 second left on this question'], 'spoken');
     },

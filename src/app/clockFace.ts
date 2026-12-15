@@ -11,7 +11,7 @@ export type ClockFace = { kind: 'daily' | 'question'; seconds: number } | { kind
  * What the clock shows, by the server's own limits (server/api/daily.ts). Null for an attempt begun before its
  * start was kept. Pure.
  */
-export const clockFace = (round: Pick<SavedRound, 'clockFrom' | 'shownAt' | 'submitted' | 'answers'> | null, now: number): ClockFace | null => {
+export const clockFace = (round: Partial<Pick<SavedRound, 'clockFrom' | 'shownAt' | 'submitted' | 'answers'>> | null, now: number): ClockFace | null => {
   if (!round || round.clockFrom === undefined) return null;
   const left = DAILY_MAX_SECONDS - (now - round.clockFrom) / 1000;
   const questionLeft = round.submitted || round.shownAt === undefined ? Infinity : QUESTION_MAX_SECONDS - (now - round.shownAt) / 1000;
@@ -31,3 +31,7 @@ export const spoken = (face: ClockFace): string => {
   const time = [minutes ? count(minutes, 'minute') : '', seconds || !minutes ? count(seconds, 'second') : ''].filter(Boolean).join(' ');
   return `${time} left ${face.kind === 'question' ? 'on this question' : 'for the Daily'}`;
 };
+
+/** On the Post button, for a screen reader: by the minute, so the button's name doesn't change every second. */
+export const spokenRoughly = (face: ClockFace): string =>
+  face.kind === 'over' ? 'over time' : face.seconds < 60 ? 'less than a minute left' : `${count(Math.floor(face.seconds / 60), 'minute')} left`;
