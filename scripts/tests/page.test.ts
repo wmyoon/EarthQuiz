@@ -1,6 +1,7 @@
 // The page as search engines and AI crawlers read it (search and AI visibility audit, 15 Dec 2026): index.html's
-// title, description, structured data and own words; public/robots.txt, sitemap.xml and llms.txt; and the title
-// each screen gives the browser tab (src/app/pageTitle.ts). Run by scripts/run-tests.ts.
+// title, description, structured data and own words; public/robots.txt and llms.txt; and the title each screen gives
+// the browser tab (src/app/pageTitle.ts). Run by scripts/run-tests.ts. The public pages and the site map are in
+// pages.test.ts.
 import fs from 'node:fs';
 import { pageTitle, screenTitle, SITE_TITLE } from '../../src/app/pageTitle.ts';
 import { parseHash } from '../../src/app/router.ts';
@@ -99,9 +100,6 @@ export const pageTests: TestCase[] = [
         .map((line) => line.trim())
         .filter((line) => line && !line.startsWith('#'));
       assertEqual(rules.join(' | '), `User-Agent: * | Content-Signal: search=yes, ai-input=yes | Allow: / | Sitemap: ${SITE}sitemap.xml`, 'robots.txt rules');
-
-      const listed = [...read('public/sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-      assertEqual(listed.join(' '), SITE, 'sitemap.xml lists the one address search engines can list');
     },
   },
   {
@@ -117,8 +115,9 @@ export const pageTests: TestCase[] = [
       for (const link of links) {
         assert(link === SITE.slice(0, -1) || link.startsWith(SITE), `${link} isn't on the site`);
         const hash = link.slice(SITE.length);
-        // An address the router doesn't know opens Home: only Home's own addresses may do that.
-        if (hash && hash !== '#/china') assert(parseHash(hash).name !== 'home', `${link} would open Home`);
+        // An address the router doesn't know opens Home: only Home's own addresses may do that. (The addresses with
+        // no # are the public pages': pages.test.ts.)
+        if (hash.startsWith('#') && hash !== '#/china') assert(parseHash(hash).name !== 'home', `${link} would open Home`);
       }
     },
   },

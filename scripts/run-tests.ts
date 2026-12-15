@@ -27,6 +27,7 @@ import { studyTests } from './tests/study.test.ts';
 import { headersTests } from './tests/headers.test.ts';
 import { manifestTests } from './tests/manifest.test.ts';
 import { pageTests } from './tests/page.test.ts';
+import { pagesTests } from './tests/pages.test.ts';
 import { registryArcsTests } from './tests/registry-arcs.test.ts';
 import { stageTests } from './tests/stage.test.ts';
 import { roundReducerTests } from './tests/round-reducer.test.ts';
@@ -62,6 +63,7 @@ const suites: Record<string, TestCase[]> = {
   'headers': headersTests,
   'manifest': manifestTests,
   'page': pageTests,
+  'pages': pagesTests,
   'registry-arcs': registryArcsTests,
   'stage': stageTests,
   'round-reducer': roundReducerTests,
