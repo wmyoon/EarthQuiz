@@ -462,6 +462,16 @@ input[type='text']:focus, select:focus {
   border: var(--line-w) solid var(--color-line);
 }
 
+/* "545 of 5,000" on the answer just given: one width too, for "● 5,000 of 5,000". */
+.score-chip.with-max {
+  width: 8.5rem;
+  text-transform: none;
+}
+.score-max {
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
 /* Four score bands; each chip also carries its glyph (●◐○✕), so colour is never the only signal. */
 .score-chip.great { color: var(--color-band-great-ink); background: var(--color-band-great); }
 .score-chip.good { color: var(--color-band-good-ink); background: var(--color-band-good); }

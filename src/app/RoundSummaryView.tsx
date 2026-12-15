@@ -18,7 +18,8 @@ import type { RoundSummary } from './roundReducer';
 import { AppMode, formatScore, hoursMinutes, missCount,  sumScores } from './roundHelpers';
 import { BestLine } from '../ui/BestLine';
 
-export type XpResult = { gained: number; before: LevelInfo; after: LevelInfo };
+/** `note`: where it came from, in words. */
+export type XpResult = { gained: number; before: LevelInfo; after: LevelInfo; note: string };
 
 type Props = {
   mode: AppMode;
@@ -91,6 +92,7 @@ export const RoundSummaryView = ({
           <LevelProgress
             info={xpResult.after}
             gained={xpResult.gained}
+            note={xpResult.note}
             levelledUp={xpResult.after.level > xpResult.before.level}
           />
         ) : (

@@ -367,7 +367,7 @@ export const QuestionView = ({
         {submittedResult ? (
           <section className={`feedback ${bandClass(submittedResult.finalScore)}`}>
             <div className="feedback-row">
-              <ScoreChip score={submittedResult.finalScore} />
+              <ScoreChip score={submittedResult.finalScore} of={ROUND_MAX} />
               <p>
                 <strong>{submittedResult.feedback}</strong>
               </p>

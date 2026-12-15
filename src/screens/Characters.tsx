@@ -9,7 +9,7 @@ import { placeToStudy } from '../engine/study';
 import { WorldMapPicker } from '../components/WorldMapPicker';
 import { describePosition } from '../surfaces/describe';
 import { abbreviationFor, buildCharacterRound, CharacterLevel, CharacterQuestion, characterScore, MAP_TRIES } from '../engine/characters';
-import { answersXp, type LevelInfo } from '../engine/levels';
+import { answersXp, answersXpNote, type LevelInfo } from '../engine/levels';
 import { clickedPlace, resolveClick } from '../engine/questions';
 import { ROUND_MAX, scoreBand } from '../engine/scoring';
 import { chinaDockAtTop } from '../lib/geo';
@@ -358,7 +358,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
               </span>
             </h2>
             <BestLine best={best} setup />
-            {xp ? <LevelProgress info={xp.after} gained={xp.gained} levelledUp={xp.after.level > xp.before.level} /> : null}
+            {xp ? <LevelProgress info={xp.after} gained={xp.gained} note={answersXpNote(round.items.map(itemScore), xp.gained)} levelledUp={xp.after.level > xp.before.level} /> : null}
             <ScoreLegend />
             <ol className="characters-summary result-list" aria-label="Your answers: swipe for more" tabIndex={0}>
               {round.items.map((it) => {
@@ -480,7 +480,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
                 </div>
                 <section className={`feedback ${scoreBand(itemScore(item))}`}>
                   <div className="feedback-row">
-                    <ScoreChip score={itemScore(item)} />
+                    <ScoreChip score={itemScore(item)} of={ROUND_MAX} />
                     <p className="characters-feedback">
                       <strong>{mapFeedback}</strong>
                     </p>

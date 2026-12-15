@@ -171,6 +171,7 @@ test.describe('classic', () => {
     // Level progress on every result screen.
     await expect(page.getByRole('progressbar', { name: /Progress to level/ })).toBeVisible();
     await expect(page.locator('.xp-gain')).toContainText('XP');
+    await expect(page.locator('.level-note')).toHaveText(/^\d+ for \d+ (great|good|close) answers?|^Answers scoring 500 or more earn XP\.$/);
     await expectSummaryFits(page, 'classic summary');
     await expectNoAxeViolations(page, 'classic summary');
     await shot(page, { path: `${SHOTS}/${info.project.name}-classic-summary.png`, fullPage: true });
@@ -2050,7 +2051,7 @@ test.describe('Name It countdown', () => {
     await expect(page.locator('.spot-timer-seconds')).toHaveAccessibleName('5 seconds left');
     await page.clock.runFor(6_000);
     await expect(page.locator('.feedback')).toContainText('Time’s up: it was');
-    await expect(page.locator('.feedback .score-chip')).toHaveText('✕ 0');
+    await expect(page.locator('.feedback .score-chip')).toHaveText('✕ 0 of 5,000');
     await expect(page.locator('.choice-option.right')).toHaveCount(1);
     await expect(page.locator('.spot-timer-seconds')).toHaveText('0 s');
     await unmoved();
