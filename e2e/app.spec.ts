@@ -1591,8 +1591,59 @@ test.describe('phase 3c: play', () => {
       await page.locator('.prompt').evaluate((p) => (p.textContent = 'Put your pin on South Georgia and the South Sandwich Islands.'));
       await expect.poll(() => page.locator('.prompt').evaluate((p) => Math.round(p.getBoundingClientRect().height))).toBeGreaterThan(30);
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
-      const last = (await page.locator(surface === 'globe' ? '.globe-options' : '.world-map').first().boundingBox())!;
+      const last = (await page.locator(surface === 'globe' ? '.globe-options' : '.surface-note').first().boundingBox())!;
       expect(last.y + last.height).toBeLessThanOrEqual(548);
+    });
+  }
+
+  for (const [scope, height] of [['world', 664], ['world', 548], ['china', 664], ['china', 548]] as const) {
+    test(`flat map, ${scope}, ${height} px tall: a tap places the pin, another moves it, Submit sends it (WM, 15 Dec 2026)`, async ({ page }, info) => {
+      test.skip(!isPhone(info) && height === 548, 'phone layout');
+      if (isPhone(info)) await page.setViewportSize({ width: height === 548 ? 375 : 390, height });
+      await page.addInitScript(() => {
+        if (sessionStorage.getItem('seeded')) return;
+        sessionStorage.setItem('seeded', '1');
+        localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, settings: { muted: true, surfaces: { pinpoint: 'flat' } } }));
+      });
+      const map = page.locator('.world-map').first();
+      const submit = page.getByRole('button', { name: 'Submit', exact: true });
+      const pin = page.locator('.world-map .guess-marker');
+      const at = async (x: number, y: number) => {
+        const box = (await map.boundingBox())!;
+        await page.mouse.click(box.x + box.width * x, box.y + box.height * y);
+      };
+      await page.goto(`/#/pinpoint/${scope}/easy/all/play`);
+      await map.waitFor();
+      await page.waitForTimeout(500); // past the double-tap guard
+      if (isPhone(info)) {
+        expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), 'the question fits').toBeLessThanOrEqual(0);
+        const box = (await submit.boundingBox())!;
+        expect(box.y + box.height, 'Submit is on screen').toBeLessThanOrEqual(height);
+      }
+      await submit.click();
+      await expect(page.locator('#answer-error')).toHaveText('Tap the map to drop your pin first.');
+      await at(0.5, 0.5);
+      await expect(pin).toHaveCount(1);
+      await expect(page.locator('#answer-error')).toHaveCount(0);
+      const first = (await pin.boundingBox())!;
+      await at(0.1, 0.1);
+      await expect.poll(async () => (await pin.boundingBox())!.x).toBeLessThan(first.x - 50);
+      await expect(page.locator('.feedback'), 'neither tap was the answer').toHaveCount(0);
+      await submit.click();
+      await expect(page.locator('.feedback')).toBeVisible();
+      await expect(submit).toBeHidden();
+      // The answer, and the pin if one is drawn, are in sight: inside the map and clear of Next over its foot.
+      await expect(async () => {
+        const out = await page.evaluate(() => {
+          const frame = document.querySelector('.world-map')!.getBoundingClientRect();
+          const foot = Math.min(frame.bottom, document.querySelector('.answer-dock')!.getBoundingClientRect().top);
+          return [...document.querySelectorAll('.world-map .marker')]
+            .map((m) => m.getBoundingClientRect())
+            .map((r) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 }))
+            .filter((c) => c.x < frame.left || c.x > frame.right || c.y < frame.top || c.y > foot);
+        });
+        expect(out).toEqual([]);
+      }).toPass({ timeout: 5000 });
     });
   }
 

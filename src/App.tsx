@@ -165,7 +165,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const textGuess = guessText(roundState);
   // How the map takes a pin right now (the globe's crosshair, or a tap), for the "pin first" message.
   const [pinMethod, setPinMethod] = useState<PinMethod>('tap');
-  // Set by a tap on the map: the pin is sent as soon as it is in state.
+  // Set by a tap on the globe: the pin is sent as soon as it is in state.
   const submitOnPin = useRef(false);
   useEffect(() => {
     if (!submitOnPin.current || !locationGuess) return;
@@ -794,7 +794,8 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const onPin: SurfaceProps['onGuess'] = (point, via) => {
     if (!submittedResult && !isGhostTap()) {
       dispatch({ type: 'pin', point });
-      // A tap or click on the place answers at once (WM, 7 Dec 2026); sent once the pin is in state.
+      // A tap or click on the globe answers at once (WM, 7 Dec 2026); sent once the pin is in state. On the
+      // flat map it only places the pin (Map2D).
       submitOnPin.current = via === 'pointer';
     }
   };

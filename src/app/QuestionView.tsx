@@ -187,7 +187,10 @@ export const QuestionView = ({
                 ? 'Pin placed: press Enter to send it, or move it with the arrow keys.'
                 : 'Tap the place to answer: your tap is your answer. Pinch, Ctrl+scroll or +/− to zoom; drag to pan.'
           }
-          onSubmitRequest={() => formRef.current?.requestSubmit()}
+          // The map's Submit can sit where Next was: the second tap of a double tap is not a Submit.
+          onSubmitRequest={() => {
+            if (!isGhostTap()) formRef.current?.requestSubmit();
+          }}
           pinDescription={pinDescription}
           onPinMethod={onPinMethod}
         />
@@ -334,7 +337,7 @@ export const QuestionView = ({
         ) : null}
         {/* Next comes first, above the feedback: at the foot of an iPhone screen Safari's toolbar
             can cover the bottom of the dock, and Next must never need scrolling (WM, 6 Dec 2026). */}
-        {/* A map question has no Submit here: a tap answers, or Drop pin turns into Submit. */}
+        {/* A map question has no Submit here: the map or globe has its own, under it. */}
         {!submittedResult && currentDimension === 'location' ? null : (
         <div className="actions-row">
           {!submittedResult ? (
