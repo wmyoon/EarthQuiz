@@ -256,8 +256,13 @@ const askedLater = (): boolean => {
   }
 };
 
-/** Where the tab goes when Not now is chosen on the first question: the app doesn't start (WM, 8 Dec 2026; Wikipedia, 10 Dec 2026). */
-export const NOT_NOW_URL = 'https://www.wikipedia.org';
+/**
+ * Where the tab goes when Not now is chosen on the first question: the app doesn't start (WM, 8 Dec 2026). About says
+ * what EarthQuiz is, and its Play button asks again (WM, 15 Dec 2026; Wikipedia before that).
+ */
+export const NOT_NOW_URL = '/about';
+/** Where Close sends the tab, on the last screen after leaving the beta (WM, 10 Dec 2026). */
+const LEFT_URL = 'https://www.wikipedia.org';
 
 /** As long as the guard on a new question (App.tsx): past this, a tap is meant for what's now on screen. */
 const STRAY_TAP_MS = 350;
@@ -367,7 +372,7 @@ const Root = () => {
   // The browser tab is named after the screen the bars name (app/pageTitle.ts).
   usePageTitle(leftBeta ? null : bars);
   // Left the beta: the final screen, and nothing else (no play continues).
-  if (leftBeta) return <LeftBeta onClose={() => leaveFor(NOT_NOW_URL)} />;
+  if (leftBeta) return <LeftBeta onClose={() => leaveFor(LEFT_URL)} />;
   return (
     <>
       <div className="beta-behind" inert={showWelcome}>
