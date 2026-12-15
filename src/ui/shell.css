@@ -442,6 +442,13 @@ th[aria-sort='descending'] .sort-mark {
 .sheet::backdrop {
   background: rgba(0, 0, 0, 0.45);
 }
+/* A sheet with a typed field stands on the on-screen keyboard (ui/keyboard.ts), and scrolls inside itself when
+   that leaves it too little room. */
+html[data-keyboard] .sheet {
+  inset-block: auto var(--kb-inset, 0px);
+  max-height: var(--vv-height, 80dvh);
+  scroll-padding-bottom: 4.5rem; /* the pinned button (beta.css) */
+}
 .sheet-body {
   display: grid;
   gap: var(--space-2);
@@ -690,23 +697,36 @@ main:not(.in-round) > .quiz-card > p {
   min-width: var(--tap-min);
   padding: 0 var(--space-2);
 }
-/* Search results drop over the map and scroll inside themselves. */
+/* Search results drop over the map. The list scrolls under its count, and ends where the box does. */
 .learn-results {
   position: absolute;
   top: calc(100% + 4px);
   left: 0;
   right: 0;
   z-index: 4;
+  display: flex;
+  flex-direction: column;
   max-height: 50dvh;
-  overflow-y: auto;
   padding: var(--space-2);
   border: var(--line-w) solid var(--color-line-strong);
   border-radius: var(--radius-md);
   background: var(--color-surface);
   box-shadow: var(--shadow-card);
 }
+/* The keyboard is up while searching: the list ends at its edge (the bar above is the site bar, the
+   screen's padding and the search row). */
+html[data-keyboard] .learn-results {
+  max-height: calc(
+    var(--vv-top, 0px) + var(--vv-height, 100dvh) - var(--site-bar-h) - env(safe-area-inset-top) - var(--space-2) - var(--tap-min) - 12px
+  );
+}
 .learn-results .meta {
   margin: 0 0 var(--space-1);
+}
+.learn-results .place-list {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: none;
 }
 .learn-map {
   flex: 1;
@@ -1230,6 +1250,12 @@ main:not(.in-round) > .quiz-card > p {
   max-height: 100dvh;
   margin: 0 auto;
   border-radius: 0;
+}
+/* With the keyboard up it is as tall as what's left above, so the list's last match can be reached. */
+html[data-keyboard] .sheet.sheet-full {
+  inset-block: var(--vv-top, 0px) auto;
+  height: var(--vv-height, 100dvh);
+  max-height: none;
 }
 .sheet.sheet-full .sheet-body {
   box-sizing: border-box;

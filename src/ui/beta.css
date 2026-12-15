@@ -31,6 +31,22 @@
   box-shadow: 0 12px 40px rgb(0 0 0 / 0.25);
   color: var(--color-ink);
 }
+/* The on-screen keyboard is up (ui/keyboard.ts): the window moves into the space above it. Its text scrolls
+   inside it if it must; its buttons stay. */
+html[data-keyboard] .join-overlay {
+  inset: var(--vv-top, 0px) 0 auto;
+  height: var(--vv-height, 100%);
+  padding-block: var(--space-2);
+}
+html[data-keyboard] .join-card .welcome-text {
+  padding-block: var(--space-2);
+}
+html[data-keyboard] .join-card .welcome-text :is(h2, p) {
+  margin-block: 0 var(--space-2);
+}
+html[data-keyboard] .join-card .welcome-actions {
+  padding-block: var(--space-2);
+}
 .join-card:focus {
   outline: none; /* focus moves to the window itself when it opens; its buttons show their own rings */
 }
@@ -197,6 +213,21 @@
 .beta-sheet .beta-form {
   display: grid;
   gap: var(--space-2);
+}
+/* With the keyboard up, the form's button (or row of them) stays at the sheet's foot, above the keyboard. */
+html[data-keyboard] .beta-sheet .beta-form > :last-child {
+  position: sticky;
+  bottom: var(--space-2);
+  z-index: 1;
+  box-shadow: 0 0 0 var(--space-2) var(--color-surface);
+}
+html[data-keyboard] .beta-sheet .beta-form > .actions-row {
+  flex-flow: row nowrap; /* side by side: stacked, they'd leave the field no room on the smallest phones */
+  background: var(--color-surface);
+}
+html[data-keyboard] .beta-sheet .beta-form > .actions-row .button {
+  flex: 1 1 0;
+  width: auto;
 }
 /* The name's box, with Suggest another under it. */
 .name-fields {
