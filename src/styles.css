@@ -2640,6 +2640,43 @@ details > summary {
   content: ' pt';
 }
 
+/* The Daily's clock, left of the progress squares. Claret for a question's last seconds. */
+.daily-clock {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-left: auto;
+  padding: 0.15rem 0.4rem;
+  border: var(--line-w) solid var(--color-line);
+  background: var(--surface);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.daily-clock svg {
+  width: 0.9em;
+  height: 0.9em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+.daily-clock.question {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+  font-weight: var(--weight-strong);
+}
+.daily-clock.over {
+  color: var(--color-ink-soft);
+}
+/* Beside a word the picture gives way, so "Chinese Name" keeps to one line at 375 px. */
+.daily-clock.question svg,
+.daily-clock.over svg {
+  display: none;
+}
+.quiz-head:has(.daily-clock) {
+  gap: 0.5rem;
+}
+
 /* Number-key chips only help with a keyboard: not shown on touch screens. */
 @media (hover: none) and (pointer: coarse) {
   .choice-key { display: none; }

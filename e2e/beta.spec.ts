@@ -807,6 +807,74 @@ test.describe('beta', () => {
     expect(api.calls.filter((c) => c.path.startsWith('/api/board'))).toEqual([]);
   });
 
+  test('the Daily’s clock: on screen from question 1, kept over a reload, a question’s last seconds, and over time', async ({ page }, info) => {
+    test.setTimeout(180_000);
+    await page.clock.install({ time: new Date(`${TODAY}T12:00:00Z`) });
+    await seedJoined(page);
+    await mockApi(page, { leagues: [FRIDAY] });
+    await page.goto(`/#/daily/china/${TODAY}/play`); // its maps are flat: no globe to wait for
+    const clock = page.getByRole('timer');
+    const left = async (): Promise<number> => {
+      const [, m, s] = (await clock.innerText()).match(/^(\d):(\d\d)$/)!;
+      return Number(m) * 60 + Number(s);
+    };
+    await expect(clock).toHaveText(/^(5:00|4:5\d)$/);
+    expect(await axeViolations(page)).toEqual([]);
+
+    // It runs on while the page is away, and never starts again.
+    await page.clock.fastForward(20_000);
+    await expect.poll(left).toBeLessThanOrEqual(280);
+    const before = await left();
+    await page.reload();
+    await expect(clock).toBeVisible();
+    expect(await left()).toBeLessThanOrEqual(before);
+
+    // A question's last seconds take its place; the longest heading there is still fits beside it.
+    await page.clock.fastForward(28_000);
+    await expect(clock).toHaveText(/^Question 0:\d\d$/);
+    await expect(clock).toHaveAccessibleName(/^\d+ seconds? left on this question$/);
+    const size = page.viewportSize()!;
+    for (const width of info.project.name === 'desktop' ? [size.width] : [size.width, 375]) {
+      await page.setViewportSize({ width, height: size.height });
+      const row = await page.locator('.quiz-head').evaluate((head) => {
+        const h2 = head.querySelector('h2')!;
+        const was = h2.textContent;
+        h2.textContent = 'Chinese Name';
+        const out = { over: head.scrollWidth - head.clientWidth, lines: h2.getBoundingClientRect().height / parseFloat(getComputedStyle(h2).fontSize) };
+        h2.textContent = was;
+        return out;
+      });
+      expect(row.over, `${width} px`).toBeLessThanOrEqual(0);
+      expect(row.lines, `${width} px: the heading on one line`).toBeLessThan(2);
+    }
+    await page.setViewportSize(size);
+
+    // Answered in time: back to the Daily's own time, which runs on.
+    await answerByKeyboard(page);
+    await expect(clock).toHaveText(/^4:0\d$/);
+    await next(page);
+    await expect(clock).toHaveText(/^[34]:\d\d$/);
+
+    // Over 60 seconds on a question: it says so, for good, and the Daily can still be played.
+    await page.clock.fastForward(61_000);
+    await expect(clock).toHaveText('Over time');
+    await expect(clock).toHaveAccessibleName('Over time: this Daily won’t count in your leagues');
+    await answerByKeyboard(page);
+    await next(page);
+    await expect(clock).toHaveText('Over time');
+  });
+
+  test('no clock where time decides nothing: an old Daily, or Classic', async ({ page }) => {
+    await seedJoined(page);
+    await mockApi(page, { leagues: [FRIDAY] });
+    for (const path of ['/#/daily/china/2026-12-02/play', '/#/classic/china/play']) {
+      await page.goto(path);
+      await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+      await page.waitForTimeout(600);
+      await expect(page.getByRole('timer'), path).toHaveCount(0);
+    }
+  });
+
   /** A Daily already finished on this device: today's (which can be posted), or an old one. */
   const finishedDaily = (day: string, extra: Record<string, unknown> = {}) => ({
     dailies: {
