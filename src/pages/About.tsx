@@ -101,8 +101,8 @@ export const about: PublicPage = {
       </p>
       <h3>Is this the EarthQuiz with satellite images?</h3>
       <p>
-        No. That’s an earlier project of the same name, which asks geoscience questions about Street View, satellite and
-        other online images, for teaching. The two aren’t connected.
+        No. That’s an earlier project of the same name, for teaching geoscience with Street View, satellite and other
+        online images. The two aren’t connected.
       </p>
 
       <p className="page-buttons">
