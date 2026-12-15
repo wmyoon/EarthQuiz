@@ -9,6 +9,7 @@ import {
   evaluateOutlineTextQuestion,
   evaluateTextQuestion,
   questionOrderForScope,
+  skippedResult,
 } from './engine/questions';
 import { buildRoundQuestions, RoundQuestion } from './engine/picker';
 import { buildDailyQuestions, dailyNumber, utcDay } from './engine/daily';
@@ -69,7 +70,7 @@ import { useDailyClock } from './app/useDaily';
 import { useOnSharedChange } from './app/useSharedRoundSync';
 import type { SurfaceProps } from './surfaces/types';
 import { isPublicDay } from './api/contract';
-import { rawAnswer, startDaily } from './beta/daily';
+import { NOTHING_GIVEN, rawAnswer, startDaily, type GivenAnswer } from './beta/daily';
 import { dailyRoundId } from './beta/records';
 import { useRoundRecord } from './beta/roundRecord';
 import { activeBeta } from './beta/state';
@@ -463,6 +464,16 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   };
   useOnSharedChange(() => void adoptSharedDaily());
 
+  /** The question on screen has its answer, or was skipped: just after it, a second tap doesn't press Next. */
+  const noteAnswer = (given: GivenAnswer, hint: boolean): void => {
+    submittedAtRef.current = performance.now();
+    // Beta: the Daily's answer as given, for Post my score (testers only; the first answer stands).
+    if (currentDimension && isDaily && !isRetryRound && activeBeta() && !meta.current.dailyAnswers[questionIndex]) {
+      const shownAt = meta.current.shownAt?.index === questionIndex ? meta.current.shownAt.at : Date.now();
+      meta.current = withDailyAnswer(meta.current, questionIndex, rawAnswer(currentDimension, given, hint, (Date.now() - shownAt) / 1000));
+    }
+  };
+
   const submitAnswer = (event?: FormEvent): void => {
     event?.preventDefault();
     // Another tab already answered this question (or went further): show that instead.
@@ -510,19 +521,19 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       return;
     }
 
-    submittedAtRef.current = performance.now();
-    // Beta: the Daily's answer as given, for Post my score (testers only; the first answer stands).
-    if (isDaily && !isRetryRound && activeBeta() && !meta.current.dailyAnswers[questionIndex]) {
-      const shownAt = meta.current.shownAt?.index === questionIndex ? meta.current.shownAt.at : Date.now();
-      meta.current = withDailyAnswer(meta.current, questionIndex, rawAnswer(
-        currentDimension,
-        { text: textGuess, number: parsedRaw, point: locationGuess, pickedId: choiceGuessId },
-        hint,
-        (Date.now() - shownAt) / 1000,
-      ));
-    }
+    noteAnswer({ text: textGuess, number: parsedRaw, point: locationGuess, pickedId: choiceGuessId }, hint);
     dispatch({ type: 'answer', result: next });
     playScore(next.finalScore);
+  };
+
+  /** Skip: no points, and the right answer is shown (WM, 15 Dec 2026). Silent, like Silhouette's Give up. */
+  const skipQuestion = (): void => {
+    if (adoptSharedDaily()) return;
+    // Skip can sit where Next was: the second tap of a double tap must not lose the next question.
+    if (!activeUnit || !currentDimension || submittedResult || isGhostTap()) return;
+    const hint = hintCounts(hintUsed, questionIndex, sharedRound());
+    noteAnswer(NOTHING_GIVEN, hint);
+    dispatch({ type: 'skip', result: skippedResult(currentDimension, activeUnit, hint) });
   };
 
   const proceededFrom = useRef<{ questions: RoundQuestion[] | null; index: number }>({ questions: null, index: -1 });
@@ -894,6 +905,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
               onPin={onPin}
               onPinMethod={setPinMethod}
               onSubmit={submitAnswer}
+              onSkip={skipQuestion}
               onNext={proceed}
             />
           ) : null}

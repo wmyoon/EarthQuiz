@@ -1944,13 +1944,16 @@ details > summary {
   .in-round .quiz-head h2 {
     font-size: var(--text-lg);
   }
-  /* Submit and Hint side by side; Next full width. */
+  /* Skip and Submit side by side, a third and two thirds (WM, 15 Dec 2026); Next full width. */
   .in-round .answer-dock .actions-row {
     flex-direction: row;
   }
   .in-round .answer-dock .actions-row .button {
     flex: 1 1 0;
     width: auto;
+  }
+  .in-round .answer-dock .actions-row .skip + .button {
+    flex-grow: 2;
   }
   /* The dock sticks within the whole question card, not just its form: on map questions the form holds
      only the dock, so it had no room to stick and Next could sit below the screen (WM, 6 Dec 2026). The
@@ -2076,8 +2079,8 @@ details > summary {
     padding-bottom: 0.5rem;
   }
   /* Little room above the keyboard (under 330 px: a small iPhone with a suggestions bar or a taller
-     keyboard; tested down to 212): the section name is hidden visually (still read), the outline goes, and Submit moves up
-     beside the box (a capital) or beside the number's total, so all of them stay above the keyboard. */
+     keyboard; tested down to 212): the section name is hidden visually (still read), the outline goes, and Skip and Submit
+     move up beside the box (a capital) or beside the number's total, so all of them stay above the keyboard. */
   html[data-keyboard='short'] .in-round .quiz-card.typed > .quiz-head {
     position: absolute;
     width: 1px;
@@ -2122,8 +2125,12 @@ details > summary {
   html[data-keyboard='short'] .in-round .quiz-card.typed .answer-entry .error-text { grid-area: error; }
   html[data-keyboard='short'] .in-round .quiz-card.typed .answer-dock:has(.unit-buttons) .error-text { grid-area: total; }
   html[data-keyboard='short'] .in-round .quiz-card.typed .answer-dock > .actions-row { grid-area: submit; }
-  html[data-keyboard='short'] .in-round .quiz-card.typed .answer-dock > .actions-row .button {
-    min-width: 7rem;
+  /* Both kept narrow, so that a long name ("Bandar Seri Begawan") still fits the box beside them at 375 px. */
+  html[data-keyboard='short'] .in-round .quiz-card.typed .answer-dock > .actions-row .button.primary {
+    min-width: 6.25rem;
+  }
+  html[data-keyboard='short'] .in-round .quiz-card.typed .answer-dock > .actions-row .skip {
+    padding-inline: 0.75rem;
   }
 }
 .map-help-fold summary {
@@ -2149,6 +2156,13 @@ details > summary {
   .globe-controls .button {
     width: auto;
     flex: 1 1 auto;
+  }
+  /* Skip beside Drop pin or Submit: the same thirds as in the answer dock. */
+  .globe-controls .skip {
+    flex: 1 1 0;
+  }
+  .globe-controls .skip + .button {
+    flex: 2 1 0;
   }
   /* Share the one row: a label takes two lines rather than run off the screen. */
   .globe-controls .mini-button {

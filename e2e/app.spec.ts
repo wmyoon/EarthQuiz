@@ -1,4 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
+import { beginAnswer } from './begin';
 import { expect, Page, test } from './fixtures';
 import { lowerKeyboard, raiseKeyboard } from './keyboard';
 import { expectMainOnRight } from './layout';
@@ -2321,7 +2322,7 @@ test.describe('typed answers', () => {
   });
 
   for (const size of [{ width: 390, height: 664, ios: 18 }, { width: 375, height: 548, ios: 17 }] as const) {
-    test(`the box and Submit stay above the keyboard at ${size.width}×${size.height} (iOS ${size.ios})`, async ({ page }, info) => {
+    test(`the box, Skip and Submit stay above the keyboard at ${size.width}×${size.height} (iOS ${size.ios})`, async ({ page }, info) => {
       test.skip(!isPhone(info), 'phone layout');
       test.setTimeout(180_000);
       await page.setViewportSize({ width: size.width, height: size.height });
@@ -2334,13 +2335,14 @@ test.describe('typed answers', () => {
         const visible = size.height - keyboard;
         const aboveKeyboard = async (what: string): Promise<void> => {
           // The question itself stays readable too, with nothing to scroll.
-          for (const selector of ['.round-bar', '.prompt', '.answer-entry input', submit, ...(kind === 'Capital' ? [] : ['.unit-buttons'])]) {
+          for (const selector of ['.round-bar', '.prompt', '.answer-entry input', submit, '.answer-dock .skip', ...(kind === 'Capital' ? [] : ['.unit-buttons'])]) {
             const at = await box(page, selector);
             expect(at.y, `${kind}, ${what}: ${selector} top`).toBeGreaterThanOrEqual(0);
             expect(at.y + at.height, `${kind}, ${what}: ${selector} foot, with ${visible} px above the keyboard`).toBeLessThanOrEqual(visible + 0.5);
           }
           const [prompt, entry] = [await box(page, '.prompt'), await box(page, '.answer-entry input')];
           expect(prompt.y + prompt.height, `${kind}, ${what}: the question clears the box`).toBeLessThanOrEqual(entry.y + 0.5);
+          await expectMainOnRight(page.locator(submit), page.locator('.answer-dock .skip'));
         };
 
         await raiseKeyboard(page, keyboard, size.ios);
@@ -2354,6 +2356,10 @@ test.describe('typed answers', () => {
         const [hint, entry] = [await box(page, '.answer-form > .hint'), await box(page, '.answer-entry input')];
         expect(hint.y + hint.height, `${kind}: the hint is above the box`).toBeLessThanOrEqual(entry.y + 0.5);
 
+        // A long answer shows whole in the box.
+        await page.locator('.answer-entry input').fill(kind === 'Capital' ? 'Bandar Seri Begawan' : '1,234,567,890');
+        expect(await page.locator('.answer-entry input').evaluate((el) => el.scrollWidth - el.clientWidth), `${kind}: cut off`).toBeLessThanOrEqual(0);
+
         // Submit works with the keyboard up, and the page is whole again once it goes.
         await page.locator('.answer-entry input').fill(kind === 'Capital' ? 'Paris' : '2');
         await page.locator(submit).click();
@@ -2365,6 +2371,75 @@ test.describe('typed answers', () => {
       expect(seen).toBe(3);
     });
   }
+});
+
+// Not knowing an answer takes one tap, not an invented answer (WM, 15 Dec 2026).
+test.describe('Skip', () => {
+  const skip = (page: Page) => page.getByRole('button', { name: 'Skip', exact: true });
+
+  for (const [scope, kinds] of [['world', 5], ['china', 6]] as const) {
+    test(`${scope}: every kind of question can be skipped: no points, the right answer shown, and nothing said`, async ({ page }, info) => {
+      test.setTimeout(240_000); // the 3D globe renders in software here: slow under parallel load
+      await page.goto(`/#/classic/${scope}/play`);
+      for (let i = 0; i < kinds; i += 1) {
+        await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+        await expect(skip(page)).toBeVisible({ timeout: 60_000 }); // the globe has its own, once it has loaded
+        // Left of the main button, at a third of the row.
+        const main = page.getByRole('button', { name: /^(Submit|Drop pin)/ });
+        await expectMainOnRight(main, skip(page));
+        const [mainBox, skipBox] = [(await main.boundingBox())!, (await skip(page).boundingBox())!];
+        expect(mainBox.width / skipBox.width, 'two thirds and a third').toBeGreaterThan(1.5);
+        await page.waitForTimeout(500); // past the double-tap guard
+        const kind = await beginAnswer(page);
+        // The keyboard is up when a phone's player gives up on a typed answer.
+        const typed = isPhone(info) && /^(Capital|Population|Area)$/.test(kind);
+        if (typed) await raiseKeyboard(page, 336, 18);
+        await skip(page).click();
+        if (typed) await lowerKeyboard(page);
+        const feedback = page.locator('.feedback');
+        await expect(feedback, kind).toContainText('Skipped.');
+        await expect(feedback, kind).toContainText('0 of 5,000');
+        await expect(feedback.locator('dt'), `${kind}: no "You said"`).toHaveText(['Answer']);
+        await expect(feedback.locator('dd'), kind).not.toBeEmpty();
+        // What was begun isn't shown as the answer given.
+        await expect(page.locator('.option-button.wrong, .option-button.selected, .world-map .guess-marker'), kind).toHaveCount(0);
+        if (kind === 'Outline') await expect(page.locator('.name-picker-field')).toHaveText('—');
+        await expect(skip(page), kind).toBeHidden();
+        await next(page);
+      }
+      await expect(page.getByRole('heading', { name: `score 0 / ${kinds * 5},000` })).toBeVisible();
+      await expect(page.locator('.result-answers')).toHaveText(Array.from({ length: kinds }, () => /^Skipped → \S/));
+    });
+  }
+
+  test('a double tap on Skip still shows the answer; one on Next never skips the question it brings', async ({ page }) => {
+    await page.goto('/#/classic/china/play'); // its map is flat: no globe to wait for
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    const [SKIP, NEXT] = ['.skip', '.answer-dock .button.primary:not([type="submit"])'];
+    /** Two presses as quick as a double tap: the second the moment its button is there, wherever on the screen. */
+    const pressBoth = async (first: string, second: string): Promise<void> => {
+      const gap = await page.evaluate(async ([a, b]) => {
+        const shown = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)].find((el) => getComputedStyle(el).visibility === 'visible');
+        const from = performance.now();
+        shown(a)!.click();
+        while (!shown(b)) await new Promise(requestAnimationFrame);
+        shown(b)!.click();
+        return performance.now() - from;
+      }, [first, second]);
+      expect(gap, 'as quick as a double tap').toBeLessThan(350);
+      await page.waitForTimeout(600);
+    };
+    const number = async () => Number((await page.locator('.progress-pill').getAttribute('aria-label'))?.match(/Question (\d+)/)?.[1]);
+    await page.waitForTimeout(500); // past the double-tap guard
+    await pressBoth(SKIP, NEXT);
+    expect(await number()).toBe(1);
+    await expect(page.locator('.feedback')).toContainText('Skipped.');
+    await pressBoth(NEXT, SKIP);
+    expect(await number()).toBe(2);
+    await expect(page.locator('.feedback')).toHaveCount(0);
+    await skip(page).click(); // meant this time
+    await expect(page.locator('.feedback')).toContainText('Skipped.');
+  });
 });
 
 // The Daily's full-screen intro is gone (WM, 10 Dec 2026, option D): a link opens Home with a small
