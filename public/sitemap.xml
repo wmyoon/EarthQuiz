@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Every address a search engine can list. One for now: the app's screens are all #/ addresses, which
+     search engines read as this one. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://earthquiz.org/</loc>
+  </url>
+</urlset>
