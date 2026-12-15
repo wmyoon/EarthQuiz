@@ -138,7 +138,7 @@ export const RoundSummaryView = ({
                         <>✓ {item.answerLabel}</>
                       ) : (
                         <>
-                          {item.guessLabel} → <strong>{item.answerLabel}</strong>
+                          {item.guessLabel || 'Skipped'} → <strong>{item.answerLabel}</strong>
                         </>
                       )}
                     </span>

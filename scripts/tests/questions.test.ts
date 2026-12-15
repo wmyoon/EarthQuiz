@@ -2,7 +2,7 @@
 // Run by scripts/run-tests.ts (moved there from run-tests.ts itself, MNT-1).
 import { sampleChinaRegistry } from '../../src/data/sample-china-registry.ts';
 import { sampleWorldRegistry } from '../../src/data/sample-world-registry.ts';
-import { evaluateLocationQuestion, evaluateOutlineTextQuestion, evaluateTextQuestion, clickedPlace, resolveClick, unitAtPoint, unitNearPoint } from '../../src/engine/questions.ts';
+import { evaluateChineseNameChoiceQuestion, evaluateLocationQuestion, evaluateOutlineTextQuestion, evaluateTextQuestion, clickedPlace, resolveClick, skippedResult, unitAtPoint, unitNearPoint } from '../../src/engine/questions.ts';
 import { markersFor } from '../../src/lib/smallPlaces.ts';
 import { sprintPool } from '../../src/engine/sprint.ts';
 import { haversineDistanceKm, distanceToGeometryKm, isPointInsideGeometry } from '../../src/lib/geo.ts';
@@ -29,6 +29,31 @@ export const questionsTests: TestCase[] = [
       const gdResult = evaluateTextQuestion('capital', guangdong, 'Canton', false);
       assert(gdResult !== null, 'Guangdong capital result should not be null');
       assert(gdResult.isCorrect, 'Guangdong alias should be marked correct');
+    },
+  },
+  {
+    name: 'A skipped question, of any kind: no points, hint or not, nothing said, and the right answer as after a wrong one',
+    run: () => {
+      const elsewhere = sampleChinaRegistry.units.find((unit) => unit.id !== guangdong.id)!;
+      for (const hint of [false, true]) {
+        const wrong = [
+          [usa, evaluateOutlineTextQuestion(usa, 'Atlantis', hint)],
+          [usa, evaluateLocationQuestion(usa, { lat: -80, lng: 100 }, hint)],
+          [usa, evaluateTextQuestion('capital', usa, 'Atlantis', hint)],
+          [usa, evaluateTextQuestion('population', usa, '1', hint)],
+          [usa, evaluateTextQuestion('area', usa, '1', hint)],
+          [guangdong, evaluateChineseNameChoiceQuestion(guangdong, elsewhere, hint)],
+        ] as const;
+        assertEqual(new Set(wrong.map(([, result]) => result!.dimension)).size, 6, 'all six kinds');
+        for (const [unit, result] of wrong) {
+          const skipped = skippedResult(result!.dimension, unit, hint);
+          const what = `${skipped.dimension}${hint ? ', hint used' : ''}`;
+          assertEqual(`${skipped.rawScore} ${skipped.finalScore} ${skipped.isCorrect}`, '0 0 false', `${what}: no points`);
+          assertEqual(skipped.hintUsed, hint, `${what}: the hint is kept`);
+          assertEqual(skipped.guessLabel, '', `${what}: nothing said`);
+          assertEqual(skipped.answerLabel, result!.answerLabel, `${what}: the right answer`);
+        }
+      }
     },
   },
   {

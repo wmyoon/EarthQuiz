@@ -1,6 +1,6 @@
 // The question on screen in a Classic, Daily, Pinpoint or Review round: the prompt and hint, the outline,
 // map or options, the answer form, and the answer dock: a typed answer's box (with the unit buttons for a
-// number), Submit or Next, and the feedback.
+// number), Skip and Submit or Next, and the feedback.
 import { ScoreChip } from '../ui/ScoreChip';
 import { Dispatch, FormEvent, ReactNode, RefObject } from 'react';
 import { OutlinePreview } from '../components/OutlinePreview';
@@ -65,6 +65,7 @@ type Props = {
   onPin: SurfaceProps['onGuess'];
   onPinMethod: (method: PinMethod) => void;
   onSubmit: (event?: FormEvent) => void;
+  onSkip: () => void;
   onNext: () => void;
 };
 
@@ -87,6 +88,7 @@ export const QuestionView = ({
   onPin,
   onPinMethod,
   onSubmit,
+  onSkip,
   onNext,
 }: Props) => {
   const { textGuess, unitGuess, choiceGuessId, locationGuess, hintUsed, submitted: submittedResult, inputError } = round;
@@ -195,6 +197,7 @@ export const QuestionView = ({
           onSubmitRequest={() => {
             if (!isGhostTap()) formRef.current?.requestSubmit();
           }}
+          onSkip={onSkip}
           pinDescription={pinDescription}
           onPinMethod={onPinMethod}
         />
@@ -341,13 +344,18 @@ export const QuestionView = ({
         ) : null}
         {/* Next comes first, above the feedback: at the foot of an iPhone screen Safari's toolbar
             can cover the bottom of the dock, and Next must never need scrolling (WM, 6 Dec 2026). */}
-        {/* A map question has no Submit here: the map or globe has its own, under it. */}
+        {/* A map question has no Skip and Submit here: the map or globe has its own, under it. */}
         {!submittedResult && currentDimension === 'location' ? null : (
         <div className="actions-row">
           {!submittedResult ? (
-            <button key="submit" type="submit" className="button primary">
-              Submit
-            </button>
+            <>
+              <button type="button" className="button secondary skip" onClick={onSkip}>
+                Skip
+              </button>
+              <button key="submit" type="submit" className="button primary">
+                Submit
+              </button>
+            </>
           ) : (
             <button
               key="next"
@@ -380,10 +388,12 @@ export const QuestionView = ({
               <p className="feedback-correct">✓ {submittedResult.answerLabel}</p>
             ) : (
               <dl className="feedback-answers">
-                <div>
-                  <dt>You said</dt>
-                  <dd>{submittedResult.guessLabel}</dd>
-                </div>
+                {submittedResult.guessLabel ? (
+                  <div>
+                    <dt>You said</dt>
+                    <dd>{submittedResult.guessLabel}</dd>
+                  </div>
+                ) : null}
                 <div>
                   <dt>Answer</dt>
                   <dd>{submittedResult.answerLabel}</dd>

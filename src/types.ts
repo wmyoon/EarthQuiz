@@ -63,6 +63,7 @@ export type QuestionResult = {
   finalScore: number;
   hintUsed: boolean;
   isCorrect: boolean;
+  /** What the player said; empty when they skipped the question. */
   guessLabel: string;
   answerLabel: string;
   feedback: string;

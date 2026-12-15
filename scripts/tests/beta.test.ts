@@ -6,7 +6,7 @@ import {
   BATCH_BYTES, dailyRoundId, deviceClass, enqueue, errorText, nextBatch, QUEUE_CAP, readQueue, recordInRound, recordOpen, recordRound, screenOf, withoutSent,
 } from '../../src/beta/records.ts';
 import { betaStatus, changesSince, wipeAppStorage } from '../../src/beta/state.ts';
-import { alreadyPosted, dailyPostBody, postableDay, rawAnswer } from '../../src/beta/daily.ts';
+import { alreadyPosted, dailyPostBody, NOTHING_GIVEN, postableDay, rawAnswer } from '../../src/beta/daily.ts';
 import { leagueTable, ordinal, placeOf, placeText, rowsAround } from '../../src/beta/league.ts';
 import { normaliseCode, OFFLINE_START_NOTE, boardWords, LEAGUE_HELP, leagueInvite, leaguePostSummary, postSummary, UNTIMED_NOTE, weekLeft, weekStart } from '../../src/beta/text.ts';
 import { exportProgress, importProgress, loadBeta, loadStore, parseProgressFile, saveBeta, sanitizeBeta, STORE_KEY } from '../../src/store/progress.ts';
@@ -308,6 +308,18 @@ export const betaTests = [
       same(rawAnswer('outline', { ...given, pickedId: null }, false, 4).input, { text: 'Paris' }, 'outline typed');
       same(rawAnswer('capital', given, false, 4.04).seconds, 4, 'seconds to a tenth');
       same(rawAnswer('area', { ...given, text: '', number: null }, false, 1).input, {}, 'nothing given');
+    },
+  },
+  {
+    name: 'Beta: a skipped question is an answer with nothing in it, of any kind, and stays so through a reload',
+    run: () => {
+      freshStorage();
+      const dimensions = ['outline', 'location', 'capital', 'population', 'area', 'chineseName'] as const;
+      const answers = dimensions.map((dimension) => rawAnswer(dimension, NOTHING_GIVEN, true, 2.04));
+      same(answers, dimensions.map((dimension) => ({ dimension, input: {}, hintUsed: true, seconds: 2 })), 'as sent');
+      const record = { scope: 'china', day: '2026-12-15', number: 8, dimensions: [], unitIds: [], scores: [0], max: 30000, completedAt: '2026-12-15T08:00:00Z', answers };
+      localStorage.setItem(STORE_KEY, JSON.stringify({ version: 3, scopes: { world: {}, china: {} }, dailies: { 'china:2026-12-15': record } }));
+      same(loadStore().dailies?.['china:2026-12-15']?.answers, answers, 'kept');
     },
   },
   {
