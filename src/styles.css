@@ -138,8 +138,12 @@ button, input, select {
   border-right: none;
 }
 
-.mode-button:hover, .option-button:hover {
-  background: var(--surface-soft);
+/* For a real pointer only, on every answer and list option (as .button below): iOS keeps :hover on the spot last
+   tapped, so whichever option appeared where Next had been looked chosen (WM, 15 Dec 2026). */
+@media (hover: hover) {
+  .mode-button:hover, .option-button:hover {
+    background: var(--surface-soft);
+  }
 }
 
 .mode-button.active, .option-button.selected {
@@ -1432,8 +1436,10 @@ input[type='text']:focus, select:focus {
   border-bottom: var(--line-w) solid var(--color-line);
   cursor: pointer;
 }
-.place-option:hover {
-  background: var(--color-surface-2);
+@media (hover: hover) {
+  .place-option:hover {
+    background: var(--color-surface-2);
+  }
 }
 .place-option.active {
   background: var(--color-accent);
@@ -1567,8 +1573,10 @@ details > summary {
   border-radius: 0;
   cursor: pointer;
 }
-.pair-option:hover:not([aria-disabled='true']) {
-  border-color: var(--color-accent);
+@media (hover: hover) {
+  .pair-option:hover:not([aria-disabled='true']) {
+    border-color: var(--color-accent);
+  }
 }
 .pair-option:focus-visible {
   outline: 3px solid var(--color-focus);
@@ -2373,8 +2381,10 @@ details > summary {
   border-radius: 0;
   cursor: pointer;
 }
-.choice-option:hover:not([aria-disabled='true']) {
-  border-color: var(--color-ink);
+@media (hover: hover) {
+  .choice-option:hover:not([aria-disabled='true']) {
+    border-color: var(--color-ink);
+  }
 }
 .choice-option.right {
   /* State shows as a thicker edge drawn inside (inset shadow), so the button's size never changes and

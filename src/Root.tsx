@@ -259,6 +259,23 @@ const askedLater = (): boolean => {
 /** Where the tab goes when Not now is chosen on the first question: the app doesn't start (WM, 8 Dec 2026; Wikipedia, 10 Dec 2026). */
 export const NOT_NOW_URL = 'https://www.wikipedia.org';
 
+/** As long as the guard on a new question (App.tsx): past this, a tap is meant for what's now on screen. */
+const STRAY_TAP_MS = 350;
+
+/** The second tap of a double tap on the sign-up's last button does nothing to the screen that replaces it. */
+const ignoreStrayTaps = (): void => {
+  const ignore = (event: Event): void => {
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  // Both: the globe on Home answers a press, everything else a click.
+  const kinds = ['pointerdown', 'click'];
+  for (const kind of kinds) window.addEventListener(kind, ignore, true);
+  window.setTimeout(() => {
+    for (const kind of kinds) window.removeEventListener(kind, ignore, true);
+  }, STRAY_TAP_MS);
+};
+
 const Root = () => {
   useKeyboard();
   const asked = useRoute();
@@ -307,6 +324,19 @@ const Root = () => {
       });
     }
   }, [showWelcome]);
+  // Signing up for the first time (WM, 15 Dec 2026: nothing confusing on first entry). A link that starts a game at
+  // once loses that part of its address while they're asked, so they arrive at the game's how to play; a Daily's
+  // /play already shows its own (needsHowTo). Testers asked again about a changed text keep their link as it was.
+  useEffect(() => {
+    if (!showWelcome || status !== 'unasked' || !('start' in route) || !route.start) return;
+    if (route.name === 'daily' && route.start === 'new') return;
+    window.location.replace(routeHash({ ...route, start: undefined }));
+  }, [showWelcome, status, route]);
+  const signingUp = useRef(false);
+  useLayoutEffect(() => {
+    if (status === 'joined' && signingUp.current) ignoreStrayTaps();
+    signingUp.current = status === 'unasked';
+  }, [status]);
   const [howToRead, setHowToRead] = useState(false);
   // Play from a link: the window stays until the address says /play, or the link's own window would show meanwhile.
   const [starting, setStarting] = useState<string | null>(null);
