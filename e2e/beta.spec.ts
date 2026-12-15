@@ -8,6 +8,7 @@ import { readFile } from 'node:fs/promises';
 import AxeBuilder from '@axe-core/playwright';
 import type { Page, Request, Route } from '@playwright/test';
 import { expect, mutedTest as test } from './fixtures';
+import { beginAnswer } from './begin';
 import { raiseKeyboard } from './keyboard';
 import { expectMainOnRight } from './layout';
 import { shot } from './shot';
@@ -805,6 +806,31 @@ test.describe('beta', () => {
     await posted.getByRole('button', { name: 'Go to the league' }).click();
     await expect(page).toHaveURL(/#\/league\/world\/FRND42$/);
     expect(api.calls.filter((c) => c.path.startsWith('/api/board'))).toEqual([]);
+  });
+
+  test('the Daily’s skipped questions stay skipped over a reload, and are posted as no answer, whatever was begun', async ({ page }) => {
+    test.setTimeout(180_000);
+    await seedJoined(page);
+    const api = await mockApi(page, { leagues: [FRIDAY] });
+    await page.goto(`/#/daily/world/${TODAY}/play`);
+    const skip = page.getByRole('button', { name: 'Skip', exact: true });
+    for (let i = 0; i < 5; i += 1) {
+      await skip.waitFor({ timeout: 60_000 }); // a map question's comes with the globe
+      await page.waitForTimeout(500);
+      await beginAnswer(page);
+      if (i === 0) await page.locator('.hint-button').click();
+      await skip.click();
+      await expect(page.locator('.feedback')).toContainText('Skipped.');
+      if (i === 0) {
+        await page.reload();
+        await expect(page.locator('.feedback')).toContainText('Skipped.');
+      }
+      await next(page);
+    }
+    await page.getByRole('button', { name: 'Post to your league' }).click();
+    await expect.poll(() => api.count('POST', `/api/daily/world/${TODAY}`)).toBe(1);
+    const [post] = api.bodies('POST', `/api/daily/world/${TODAY}`) as Array<{ answers: Array<{ input: object; hintUsed: boolean }> }>;
+    expect(post.answers.map((a) => [a.input, a.hintUsed])).toEqual([[{}, true], [{}, false], [{}, false], [{}, false], [{}, false]]);
   });
 
   /** A Daily already finished on this device: today's (which can be posted), or an old one. */

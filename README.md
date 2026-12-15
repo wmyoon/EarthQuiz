@@ -148,6 +148,7 @@ All rules are pure functions in `src/engine/scoring.ts`, covered by `npm test`. 
 - **Names (outline, capital):** exact or alias match 5,000; close spellings get partial credit (outline 3,500
   / 2,000, capital 4,000 / 2,500); another place's exact name (e.g. Hebei for Hubei) scores 0.
 - **Hints** cost 750 (15% of 5,000).
+- **Skip** scores 0 and shows the answer. In the Daily it is sent as an answer with nothing in it.
 - **XP, Daily:** (600 + score ÷ 40) × the streak multiplier, which grows by 0.25 for every 7 days of streak, up
   to ×2 from day 28.
 - **XP, practice:** per answer, great 4, good 2, close 1, miss 0. Size Off pays 4 a right answer plus a bonus for

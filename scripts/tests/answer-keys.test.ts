@@ -10,6 +10,7 @@ import {
   evaluateLocationQuestion,
   evaluateOutlineTextQuestion,
   evaluateTextQuestion,
+  skippedResult,
 } from '../../src/engine/questions.ts';
 import { mulberry32 } from '../../src/lib/random.ts';
 import { parseHumanNumber, shortEnglishName } from '../../src/lib/strings.ts';
@@ -176,6 +177,39 @@ export const answerKeysTests = [
           check(threw || answers.every((a, i) => a.dimension === answers[answers.length - 1 - i].dimension), 'answers in the wrong order are rejected');
         }
       }
+    },
+  },
+  {
+    name: 'Beta API: a skipped question scores 0 on the server as in the app; a blank or unreadable answer is still refused',
+    run: () => {
+      const keys = yearOfKeys();
+      const refused: Record<DailyAnswer['dimension'], Array<DailyAnswer['input']>> = {
+        outline: [{ text: '' }, { text: '  ' }, { pickedId: 'XXX' }],
+        location: [{ text: 'France' }, { pickedId: 'FRA' }],
+        capital: [{ text: '' }, { text: '  ' }, { point: [0, 0] }],
+        population: [{ text: ' ' }, { text: 'lots' }, { number: 0 }, { number: -5 }],
+        area: [{ text: ' ' }, { text: 'lots' }, { number: 0 }, { number: -5 }],
+        chineseName: [{ pickedId: 'CN-XX' }, { text: 'Hebei' }],
+      };
+      const seen = new Set<string>();
+      for (const scope of ['world', 'china'] as const) {
+        const byId = new Map(registries[scope].units.map((u) => [u.id, u]));
+        for (const [day, questions] of Object.entries(keys.scopes[scope].days).slice(0, 30)) {
+          for (const question of questions) {
+            const [dimension, unitId] = question;
+            const score = (input: DailyAnswer['input'], hintUsed = false) => scoreAnswer(keys.scopes[scope], question, { dimension, input, hintUsed, seconds: 3 });
+            for (const hint of [false, true]) {
+              const [server, app] = [score({}, hint), skippedResult(dimension, byId.get(unitId)!, hint)];
+              check(server?.finalScore === 0 && JSON.stringify(server) === JSON.stringify(app), `${scope} ${day} ${dimension}: ${JSON.stringify(server)} is not ${JSON.stringify(app)}`);
+            }
+            for (const input of refused[dimension]) {
+              check(score(input) === null, `${scope} ${day} ${dimension}: ${JSON.stringify(input)} was taken as an answer`);
+            }
+            seen.add(`${scope} ${dimension}`);
+          }
+        }
+      }
+      check(seen.size === 11, `every kind of question, World's five and China's six: ${[...seen].join(', ')}`);
     },
   },
   {

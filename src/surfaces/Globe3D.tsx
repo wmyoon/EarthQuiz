@@ -84,7 +84,7 @@ const globeHelp = (event: MouseEvent<HTMLElement>): void => {
   if (!event.currentTarget.closest('details')?.open) recordOpen('globe');
 };
 
-const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitRequest, ariaLabel, pinDescription, helpText, browse = false, onFallback, maxHeight, onPinMethod }: Props) => {
+const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitRequest, onSkip, ariaLabel, pinDescription, helpText, browse = false, onFallback, maxHeight, onPinMethod }: Props) => {
   const globeRef = useRef<GlobeMethods | undefined>(undefined);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const [shapes, setShapes] = useState<GlobeShapes | null>(null);
@@ -515,6 +515,11 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
       </div>
 
       <div className="globe-controls">
+        {onSkip ? (
+          <button type="button" className="button secondary skip" style={reveal ? { visibility: 'hidden' } : undefined} onClick={onSkip}>
+            Skip
+          </button>
+        ) : null}
         {crosshair ? (
           // Drop pin, then the same button sends it: there is no separate Submit for a map question (WM,
           // 7 Dec 2026). One button, so focus stays on it; turning the globe makes it Drop pin again.

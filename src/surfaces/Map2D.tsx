@@ -37,6 +37,7 @@ export const Map2D = ({
   onGuess,
   reveal,
   onSubmitRequest,
+  onSkip,
   ariaLabel,
   pinDescription,
   helpText,
@@ -73,6 +74,11 @@ export const Map2D = ({
   {browse ? null : (
     // Where the globe has Drop pin. Kept in place (hidden) once the answer is in, so nothing moves.
     <div className="globe-controls">
+      {onSkip ? (
+        <button type="button" className="button secondary skip" style={reveal ? { visibility: 'hidden' } : undefined} onClick={onSkip}>
+          Skip
+        </button>
+      ) : null}
       <button type="button" className="button primary drop-pin" style={reveal ? { visibility: 'hidden' } : undefined} onClick={onSubmitRequest}>
         Submit
       </button>

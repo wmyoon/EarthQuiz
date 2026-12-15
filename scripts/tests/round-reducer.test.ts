@@ -102,6 +102,25 @@ export const roundReducerTests = [
     },
   },
   {
+    name: 'Round reducer: a skipped question keeps its hint, and nothing that was typed, picked or pinned',
+    run: () => {
+      let state = roundReducer(initialRoundState, { type: 'begin', questions, retry: false });
+      for (const action of [
+        { type: 'text', value: '45' },
+        { type: 'unit', value: 'm' },
+        { type: 'choose', id: 'FRA' },
+        { type: 'pin', point: { lat: 48, lng: 2 } },
+        { type: 'hint' },
+        { type: 'error', message: 'e' },
+      ] as const) state = roundReducer(state, action);
+      const skipped = roundReducer(state, { type: 'skip', result: result(0, true) });
+      same(question(skipped), { ...fresh, hintUsed: true, submitted: result(0, true) }, 'the result and the hint only');
+      same([skipped.phase, skipped.index, skipped.results.length], ['quiz', 0, 0], 'the same question, with its answer showing');
+      same(roundReducer({ ...state, hintUsed: false }, { type: 'skip', result: result(0) }).hintUsed, false, 'no hint used');
+      same(question(roundReducer(skipped, { type: 'next', results: [result(0, true)] })), fresh, 'next question');
+    },
+  },
+  {
     name: 'D1: round reducer: next question, then finish on the summary',
     run: () => {
       let state = roundReducer(initialRoundState, { type: 'begin', questions, retry: false });

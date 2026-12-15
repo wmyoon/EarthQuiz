@@ -58,6 +58,8 @@ export type RoundAction =
   | { type: 'error'; message: string }
   /** The answer to the question on screen, scored. */
   | { type: 'answer'; result: QuestionResult }
+  /** The question on screen skipped: scored 0. */
+  | { type: 'skip'; result: QuestionResult }
   /** On to the next question; `results` now includes the one just answered. */
   | { type: 'next'; results: QuestionResult[] }
   /** The round is over: show its summary. */
@@ -155,6 +157,9 @@ export const roundReducer = (state: RoundState, action: RoundAction): RoundState
       return { ...state, inputError: action.message };
     case 'answer':
       return { ...state, inputError: '', submitted: action.result };
+    case 'skip':
+      // What was typed, picked or pinned is not an answer, so none of it is shown as one.
+      return { ...state, ...freshQuestion, hintUsed: state.hintUsed, submitted: action.result };
     case 'next':
       return { ...state, results: action.results, index: state.index + 1, ...freshQuestion };
     case 'finish':
