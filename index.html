@@ -3,9 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- The title and description are the two lines a search result shows (search and AI visibility audit,
+         15 Dec 2026). scripts/tests/page.test.ts keeps them, the link preview and the structured data in step. -->
     <meta
       name="description"
-      content="EarthQuiz: daily geography quizzes for world countries and China's provinces: outlines, map placement, capitals, population and area."
+      content="A daily geography quiz in your browser. Find countries on a 3D globe, name them by outline, and guess capitals, population and area. World and China."
     />
     <meta name="theme-color" content="#fff1e5" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#1c1f24" media="(prefers-color-scheme: dark)" />
@@ -20,17 +22,92 @@
     <link rel="canonical" href="https://earthquiz.org/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="EarthQuiz" />
-    <meta property="og:title" content="EarthQuiz" />
-    <meta property="og:description" content="Daily geography quizzes: world countries and China's provinces." />
+    <meta property="og:title" content="EarthQuiz: daily geography quiz and map games" />
+    <meta
+      property="og:description"
+      content="A daily geography quiz in your browser. Find countries on a 3D globe, name them by outline, and guess capitals, population and area. World and China."
+    />
     <meta property="og:url" content="https://earthquiz.org/" />
     <meta property="og:image" content="https://earthquiz.org/og-image.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
-    <title>EarthQuiz</title>
+    <title>EarthQuiz: daily geography quiz and map games</title>
+    <!-- The same, for machines (schema.org): the site's name, and what it is. Not run as a script. -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://earthquiz.org/#website",
+            "url": "https://earthquiz.org/",
+            "name": "EarthQuiz",
+            "description": "EarthQuiz is the daily geography quiz at earthquiz.org.",
+            "inLanguage": "en"
+          },
+          {
+            "@type": "WebApplication",
+            "@id": "https://earthquiz.org/#app",
+            "url": "https://earthquiz.org/",
+            "name": "EarthQuiz",
+            "description": "A daily geography quiz in your browser. Find countries on a 3D globe, name them by outline, and guess capitals, population and area. World and China.",
+            "applicationCategory": "GameApplication",
+            "genre": "Geography quiz",
+            "operatingSystem": "Any",
+            "browserRequirements": "Requires JavaScript",
+            "inLanguage": "en",
+            "isAccessibleForFree": true,
+            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+            "image": "https://earthquiz.org/og-image.png",
+            "isPartOf": { "@id": "https://earthquiz.org/#website" }
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- The page's own words (search and AI visibility audit, 15 Dec 2026): what search engines and AI crawlers
+           that don't run the app read, and what a browser with scripts off shows. The app replaces all of it as
+           it starts, so a player never sees it (src/ui/shell.css). The first list is the welcome window's, word
+           for word (src/screens/Welcome.tsx); scripts/tests/page.test.ts checks that. -->
+      <div class="site-about">
+        <h1>EarthQuiz</h1>
+        <p>
+          EarthQuiz is the daily geography quiz at earthquiz.org. It’s free and runs in your browser, with games for
+          the countries of the world and for China’s provinces.
+        </p>
+        <ul>
+          <li><strong>Play:</strong> quick geography games, from pinning places on a map to naming them by shape</li>
+          <li><strong>The Daily:</strong> five new questions every day, the same for everyone</li>
+          <li><strong>Compete:</strong> start a league and take on your friends</li>
+          <li><strong>Explore:</strong> read up on places and fill your passport with stamps</li>
+        </ul>
+        <p>The games:</p>
+        <ul>
+          <li>
+            <strong>The Daily and Classic:</strong> questions about a place’s outline, where it is on the map, its
+            capital, its population and its area, each about a different place
+          </li>
+          <li><strong>Pinpoint:</strong> find each country on a 3D globe, or each province on a map of China</li>
+          <li><strong>Name It:</strong> name the place filled in on the map from four choices, against the clock</li>
+          <li><strong>Size Off:</strong> which of two places is bigger, by population or by area</li>
+          <li><strong>Silhouette:</strong> name a place from its outline, in six guesses</li>
+          <li><strong>Characters:</strong> read a province’s Chinese name, then find it on the map</li>
+          <li><strong>Review:</strong> places you found hard come back, just before you’d forget them</li>
+        </ul>
+        <p>
+          Learn has a page for every country and province, with its outline, capital, population, area, neighbours
+          and sourced facts, and study tables of capitals, area and population.
+        </p>
+        <p>
+          Boundaries: Natural Earth (World) and World Bank Official Boundaries (China). Figures: World Bank, CIA World
+          Factbook corrections, and national statistics offices.
+        </p>
+        <noscript><p>EarthQuiz needs JavaScript. Turn it on, then reload this page.</p></noscript>
+      </div>
+    </div>
     <!-- A phone held sideways (the app is made for upright phones; a web page can't lock the
          orientation): shown instead of the app by src/ui/shell.css until the phone is turned back. -->
     <div class="turn-upright" role="alert">

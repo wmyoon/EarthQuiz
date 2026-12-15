@@ -13,6 +13,7 @@ import { GeoScope } from '../types';
 import './shell.css';
 import { SoundToggle } from './SoundToggle';
 import { dailyInScope } from '../app/dailyLink';
+import { screenTitle } from '../app/pageTitle';
 import logoUrl from './logo.webp';
 import { untilReloaded } from './Recovery';
 
@@ -110,27 +111,6 @@ const skipToContent = (): void => {
   if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
   target.focus();
 };
-
-/** What the top bar calls each screen. Visual only: each screen's own h1 names it for screen readers. */
-const SCREEN_TITLE: Record<Route['name'], string> = {
-  home: 'EarthQuiz',
-  classic: 'Classic',
-  daily: 'Daily',
-  pinpoint: 'Pinpoint',
-  review: 'Review',
-  silhouette: 'Silhouette',
-  bigger: 'Size Off',
-  characters: 'Characters',
-  choice: 'Name It',
-  learn: 'Learn',
-  passport: 'Passport',
-  results: 'Results',
-  beta: 'The beta',
-  boards: 'Leaderboards',
-  league: 'League',
-  join: 'Invitation',
-};
-const screenTitle = (route: Route): string => (route.name === 'boards' ? boardWords().title : SCREEN_TITLE[route.name]);
 
 const GAME_SCREENS: Array<Route['name']> = ['classic', 'daily', 'pinpoint', 'review', 'silhouette', 'bigger', 'characters', 'choice'];
 

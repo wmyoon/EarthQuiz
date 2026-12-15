@@ -1452,6 +1452,44 @@ html[data-keyboard] .sheet.sheet-full {
   }
 }
 
+/* The page's own words (index.html, inside #root): what search engines and AI crawlers that don't run the app
+   read. The app replaces them as it starts, so a player never sees them: they stay clear for three seconds, and
+   show only if the app still hasn't started by then; at once where scripts are off. */
+.site-about {
+  padding: calc(var(--space-6) + env(safe-area-inset-top)) var(--space-5) calc(var(--space-6) + env(safe-area-inset-bottom));
+  opacity: 0;
+  animation: site-about-show 0.2s linear 3s forwards;
+}
+@keyframes site-about-show {
+  to {
+    opacity: 1;
+  }
+}
+@media (scripting: none) {
+  .site-about {
+    opacity: 1;
+    animation: none;
+  }
+}
+.site-about h1 {
+  margin-bottom: var(--space-4);
+  font-size: var(--text-xl);
+}
+.site-about p,
+.site-about ul {
+  margin: 0 0 var(--space-4);
+}
+.site-about ul {
+  padding-left: 1.25em;
+}
+.site-about li {
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+.site-about li + li {
+  margin-top: var(--space-1);
+}
+
 /* A small red label over a part of a card: Results' (results.css), and a setup's in the window before a round. */
 .results-card .results-label,
 .intro-setup .results-label {

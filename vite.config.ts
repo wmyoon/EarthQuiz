@@ -96,7 +96,9 @@ const offlineCopy = (mode: string) =>
       // Hashed names never change, so they need no revision.
       dontCacheBustURLsMatching: /^assets\//,
       navigateFallback: 'index.html',
-      navigateFallbackDenylist: [/^\/api\//],
+      // Not the app: the API, and the plain files written for crawlers (robots.txt, sitemap.xml, llms.txt),
+      // which would otherwise open as Home in a browser that has the offline copy.
+      navigateFallbackDenylist: [/^\/api\//, /\.(?:txt|xml)(?:\?.*)?$/],
       cleanupOutdatedCaches: true,
       inlineWorkboxRuntime: true, // one file, sw.js, which public/_headers keeps uncached
       skipWaiting: false,
