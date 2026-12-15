@@ -447,6 +447,25 @@ export const apiTests = [
     },
   },
   {
+    name: 'Beta API: a skipped question in a posted Daily counts 0 and the rest as ever; a Daily can be all skips',
+    run: async () => {
+      const h = harness();
+      const p = await h.join();
+      const right = rightAnswers('world');
+      const full = scoreDaily(keys().scopes.world, DAY, right);
+      for (let i = 0; i < right.length; i += 1) check(full.perQuestion[i] > 0, `question ${i + 1} scores when answered`);
+      const posted = await play(h, p.key, 'world', right.map((a, i) => (i === 2 ? { ...a, input: {} } : a)));
+      equal(posted.status, 200, `posted ${JSON.stringify(posted.body)}`);
+      equal(posted.body.perQuestion, full.perQuestion.map((score, i) => (i === 2 ? 0 : score)), 'each question');
+      equal(posted.body.score, full.score - full.perQuestion[2], 'the total');
+      const stored = h.db.sqlite.prepare('SELECT answers FROM daily_scores').get() as { answers: string };
+      equal(JSON.parse(stored.answers)[2].input, {}, 'kept as skipped');
+      const q = await h.join();
+      const none = await play(h, q.key, 'china', rightAnswers('china').map((a) => ({ ...a, input: {} })));
+      equal([none.status, none.body.score, none.body.untimed], [200, 0, false], 'all skipped');
+    },
+  },
+  {
     name: 'Beta API: Daily day, data version and answers are checked (wrong day, 1 hour grace, stale data, bad answers)',
     run: async () => {
       const h = harness();

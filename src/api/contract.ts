@@ -161,7 +161,8 @@ export type StartResponse = { startId: string; startedAt: string };
 
 /**
  * One Daily answer as the player gave it, before any scoring. The server rebuilds the question from
- * (scope, day, index) and scores `input` with the same engine code the app uses.
+ * (scope, day, index) and scores `input` with the same engine code the app uses. An `input` with nothing in
+ * it is a skipped question: 0 points.
  */
 export type DailyAnswer = {
   dimension: QuizDimension;

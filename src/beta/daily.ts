@@ -13,25 +13,30 @@ const utcDayOf = (ms: number): string => new Date(ms).toISOString().slice(0, 10)
 /** The server takes today's Daily (UTC), and yesterday's for an hour after midnight. */
 export const postableDay = (day: string, now = Date.now()): boolean => day === utcDayOf(now) || day === utcDayOf(now - HOUR_MS);
 
+/** What the player put in for a question, in whichever way it is answered. */
+export type GivenAnswer = { text: string; number: number | null; point: Point | null; pickedId: string | null };
+/** A skipped question. */
+export const NOTHING_GIVEN: GivenAnswer = { text: '', number: null, point: null, pickedId: null };
+
 /** One answer as the player gave it, before any scoring (api/contract.ts DailyAnswer). Pure. */
 export const rawAnswer = (
   dimension: QuizDimension,
-  given: { text: string; number: number | null; point: Point | null; pickedId: string | null },
+  given: GivenAnswer,
   hintUsed: boolean,
   seconds: number,
 ): DailyAnswer => {
   const input: DailyAnswer['input'] = {};
+  const text = given.text.trim().slice(0, ANSWER_TEXT_MAX);
   if (dimension === 'location') {
     if (given.point) input.point = [given.point.lng, given.point.lat];
   } else if (dimension === 'population' || dimension === 'area') {
     // The text as typed (the server scores it as the game does) and the number read from it.
-    const text = given.text.trim().slice(0, ANSWER_TEXT_MAX);
     if (text) input.text = text;
     if (given.number !== null) input.number = given.number;
   } else if ((dimension === 'chineseName' || dimension === 'outline') && given.pickedId) {
     input.pickedId = given.pickedId; // picked from options (the Chinese name, or the outline's picker)
-  } else if (dimension !== 'chineseName') {
-    input.text = given.text.trim().slice(0, ANSWER_TEXT_MAX);
+  } else if (dimension !== 'chineseName' && text) {
+    input.text = text;
   }
   return { dimension, input, hintUsed, seconds: Math.max(0, Math.round(seconds * 10) / 10) };
 };
