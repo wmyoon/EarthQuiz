@@ -161,7 +161,7 @@ button, input, select {
   /* no negative margin tricks, just simple grid */
 }
 
-/* ACTIONS ROW */
+/* ACTIONS ROW. Side by side, the main (highlighted) button is on the right (WM, 15 Dec 2026); stacked, it is on top. */
 .actions-row {
   display: flex;
   flex-wrap: wrap;

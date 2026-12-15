@@ -586,6 +586,9 @@ const LeagueWelcome = ({ league, scope, you, name, onNavigate }: { league: Leagu
         <LeagueCard name={league.name} today={todayHeading(scope)} rows={leagueTable(league, scope)} me={you} />
       )}
       <div className="league-next">
+        <button type="button" className={`button ${turn || started ? 'secondary' : 'primary'}`} onClick={() => window.location.replace(page)}>
+          Go to the league
+        </button>
         {turn && !started ? (
           <button
             type="button"
@@ -598,9 +601,6 @@ const LeagueWelcome = ({ league, scope, you, name, onNavigate }: { league: Leagu
             {turn.label}
           </button>
         ) : null}
-        <button type="button" className={`button ${turn || started ? 'secondary' : 'primary'}`} onClick={() => window.location.replace(page)}>
-          Go to the league
-        </button>
       </div>
     </>
   );

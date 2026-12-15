@@ -168,14 +168,14 @@ export const RoundSummaryView = ({
           // Copy and Share sit below the share card. With the public boards hidden, Share is the one to press
           // (WM, 11 Dec 2026), or Copy where the browser can't share; otherwise it's Post your score (9 Dec).
           <>
+            <button type="button" className={`button ${daily.shareFirst && !canShare ? 'primary' : 'secondary'}`} onClick={daily.onCopy}>
+              Copy result
+            </button>
             {canShare ? (
               <button type="button" className={`button ${daily.shareFirst ? 'primary' : 'secondary'} share-button`} onClick={daily.onShare}>
                 Share…
               </button>
             ) : null}
-            <button type="button" className={`button ${daily.shareFirst && !canShare ? 'primary' : 'secondary'}`} onClick={daily.onCopy}>
-              Copy result
-            </button>
             <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'classic', scope, start: 'new' })}>
               Play a Classic round
             </button>
