@@ -2089,6 +2089,71 @@ test.describe('one press, one count (audit C-03, 13 Dec 2026)', () => {
   });
 });
 
+test.describe('a light tap on a Name It button (WM, 15 Dec 2026)', () => {
+  type Point = { x: number; y: number };
+  /** A real touch, for Chromium: the finger lands at one point, slides to another and lifts. */
+  const slide = async (page: Page, from: Point, to: Point): Promise<void> => {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] });
+    for (const part of [0.25, 0.5, 0.75, 1]) {
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part }],
+      });
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await cdp.detach();
+  };
+  const middle = async (page: Page, selector: string): Promise<Point> => {
+    const box = (await page.locator(selector).first().boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  const NEXT = '.answer-dock .button';
+
+  test('a finger that slides a little still answers, and moves on, once; sliding off a name or scrolling doesn’t answer', async ({ page }, info) => {
+    test.skip(info.project.name !== 'phone', 'real touches: Chromium only');
+    await page.goto('/#/choice/world/all/play');
+    await expect(page.locator('.choice-option')).toHaveCount(4);
+    await page.waitForTimeout(400); // presses in a question's first moments don't count
+    let at = await middle(page, '.choice-option');
+    await slide(page, at, { x: at.x, y: at.y - 90 }); // up, onto the map
+    await page.waitForTimeout(200);
+    await expect(page.locator('.feedback')).toHaveCount(0);
+    await slide(page, at, { x: at.x + 22, y: at.y + 12 });
+    await expect(page.locator('.feedback p')).toHaveText(/^(Right: |That’s )/);
+
+    at = await middle(page, NEXT);
+    await slide(page, at, { x: at.x + 22, y: at.y + 12 });
+    await expect(page.locator('.round-bar')).toContainText('2/10');
+    await page.waitForTimeout(400);
+    await expect(page.locator('.round-bar')).toContainText('2/10');
+    await expect(page.locator('.feedback')).toHaveCount(0);
+
+    // Too short a screen for the whole question: dragging a name scrolls it.
+    await page.setViewportSize({ width: 320, height: 420 });
+    at = await middle(page, '.choice-option');
+    await slide(page, at, { x: at.x, y: at.y - 90 });
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    await expect(page.locator('.feedback')).toHaveCount(0);
+  });
+
+  // What an iPhone goes by: it can't be given real touches here. Tried in the iOS Simulator, 15 Dec 2026.
+  test('a touch on its buttons is never a scroll where a question fits the screen, and never waits for a second tap', async ({ page }, info) => {
+    test.skip(!isPhone(info), 'phone layout');
+    const touch = (selector: string) => page.locator(selector).first().evaluate((el) => getComputedStyle(el).touchAction);
+    await page.goto('/#/choice/world/all/play');
+    await expect(page.locator('.choice-option')).toHaveCount(4);
+    expect(await touch('.choice-option')).toBe('pinch-zoom');
+    expect(await touch('.round-bar button')).toBe('manipulation');
+    await page.waitForTimeout(400);
+    await page.locator('.choice-option').first().click();
+    expect(await touch(NEXT)).toBe('pinch-zoom');
+    await page.setViewportSize({ width: 320, height: 420 });
+    expect(await touch('.choice-option')).toBe('manipulation');
+    expect(await touch(NEXT)).toBe('manipulation');
+  });
+});
+
 test.describe('gate 3 fixes', () => {
   test('R1-5: at 375×667 Name It and Silhouette fit without scrolling; the Characters map stays put after a miss', async ({ page }, info) => {
     test.skip(!isPhone(info), 'phone layout');
