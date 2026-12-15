@@ -13,6 +13,7 @@ export const about: PublicPage = {
   description:
     'What EarthQuiz is, how its daily geography quiz works, where its populations, areas and borders come from, and answers to common questions.',
   name: 'About EarthQuiz',
+  group: 'EarthQuiz',
   heading: 'About EarthQuiz',
   body: (
     <>
@@ -25,8 +26,8 @@ export const about: PublicPage = {
 
       <h2>What’s in it</h2>
       <p>
-        World covers {WORLD_PLACES} countries and territories, and China {CHINA_PLACES} places. Both have their own Daily,
-        and games you can play as often as you like. <a href="/how-to-play">How to play</a> explains them all.
+        <a href="/world">World</a> covers {WORLD_PLACES} countries and territories, and <a href="/china">China</a> {CHINA_PLACES} places.
+        Both have their own Daily, and games you can play as often as you like. <a href="/how-to-play">How to play</a> explains them all.
       </p>
       <p>
         Learn has a page for every place, with its outline, capital, population, area and neighbours, and tables to study

@@ -2,7 +2,7 @@
 // for search engines to list and AI assistants to read. Every screen of the app is a #/ address, which both take for
 // Home. They are drawn when the site is built (scripts/pages.ts), in the app's own wording, colours and fonts. They
 // have no scripts of their own: no join window, and no play to record. None of this is in the app's bundle.
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import sans from '@fontsource-variable/source-sans-3/index.css?inline';
 import serif from '@fontsource-variable/source-serif-4/index.css?inline';
@@ -10,7 +10,10 @@ import rules from '../app/daily-rules.css?inline';
 import logo from '../ui/logo.webp';
 import tokens from '../ui/tokens.css?inline';
 import { about } from './About';
+import { siteData } from './data';
 import { howToPlay, oneDown } from './HowToPlay';
+import { mapQuizzes } from './MapQuizzes';
+import { otherQuizzes } from './OtherQuizzes';
 import own from './pages.css?inline';
 
 export const SITE = 'https://earthquiz.org/';
@@ -23,14 +26,21 @@ export type PublicPage = {
   description: string;
   /** What it is to a machine (schema.org). */
   type: 'AboutPage' | 'WebPage';
-  /** What the links at the foot of each page call it. */
+  /** What the links at the foot of each page call it, and which of the two lists there it's in. */
   name: string;
+  group: 'Quizzes' | 'EarthQuiz';
   heading: string;
   body: ReactNode;
 };
 
-/** Every public page. The site map and the links at the foot of each page come from this list. */
-export const PAGES: PublicPage[] = [about, howToPlay];
+/**
+ * Every public page, its figures from the app's own data: `read` gives a file of public/data. The site map and the
+ * links at the foot of each page come from this list.
+ */
+export const allPages = (read: (file: string) => unknown): PublicPage[] => {
+  const data = siteData(read);
+  return [...mapQuizzes(data), ...otherQuizzes(data), about, howToPlay];
+};
 
 export type Build = {
   /** The built address of one of the app's files (a font, the logo), from its address in development. */
@@ -66,8 +76,8 @@ const structuredData = (page: PublicPage): string =>
     ],
   }).replace(/</g, '\\u003c');
 
-/** One page, as the file that is served. `styles` is pageStyles, made smaller by the build. */
-export const renderPage = (page: PublicPage, styles: string, { asset, tags }: Build): string => {
+/** One of the pages, as the file that is served. `styles` is pageStyles, made smaller by the build. */
+export const renderPage = (page: PublicPage, pages: PublicPage[], styles: string, { asset, tags }: Build): string => {
   const url = `${SITE}${page.path}`;
   const html = renderToStaticMarkup(
     <html lang="en">
@@ -116,12 +126,27 @@ export const renderPage = (page: PublicPage, styles: string, { asset, tags }: Bu
         </main>
         <footer>
           <nav aria-label="EarthQuiz pages">
-            {PAGES.map(({ path, name }) => (
-              <a key={path} href={`/${path}`} aria-current={path === page.path ? 'page' : undefined}>
-                {name}
-              </a>
+            {(['Quizzes', 'EarthQuiz'] as const).map((group) => (
+              <Fragment key={group}>
+                <p id={`in-${group}`}>{group}</p>
+                <ul aria-labelledby={`in-${group}`}>
+                  {pages
+                    .filter((other) => other.group === group)
+                    .map(({ path, name }) => (
+                      <li key={path}>
+                        <a href={`/${path}`} aria-current={path === page.path ? 'page' : undefined}>
+                          {name}
+                        </a>
+                      </li>
+                    ))}
+                  {group === 'EarthQuiz' ? (
+                    <li>
+                      <a href="/#/beta">Data policy</a>
+                    </li>
+                  ) : null}
+                </ul>
+              </Fragment>
             ))}
-            <a href="/#/beta">Data policy</a>
           </nav>
         </footer>
       </body>
@@ -131,11 +156,11 @@ export const renderPage = (page: PublicPage, styles: string, { asset, tags }: Bu
 };
 
 /** sitemap.xml: every address a search engine can list. The app's screens are all #/ addresses, which it reads as one. */
-export const siteMap = (): string =>
+export const siteMap = (pages: PublicPage[]): string =>
   [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-    ...['', ...PAGES.map(({ path }) => path)].map((path) => `  <url><loc>${SITE}${path}</loc></url>`),
+    ...['', ...pages.map(({ path }) => path)].map((path) => `  <url><loc>${SITE}${path}</loc></url>`),
     '</urlset>',
     '',
   ].join('\n');
