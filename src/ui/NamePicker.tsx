@@ -136,7 +136,11 @@ export const NamePicker = ({ fieldLabel, title, options, value, onPick, used, di
               close={() => {
                 close();
                 // After a pick, the round's Guess / Submit is next (closing put focus back on the field).
-                wrap.current?.closest('form')?.querySelector<HTMLButtonElement>('button[type="submit"]')?.focus({ preventScroll: true });
+                const submit = wrap.current?.closest('form')?.querySelector<HTMLButtonElement>('button[type="submit"]');
+                // Measured first, for Safari: while a stylesheet is loading (another screen's, in the background) it
+                // otherwise still counts the page as behind the sheet, and the focus went nowhere: Enter did nothing.
+                submit?.getBoundingClientRect();
+                submit?.focus({ preventScroll: true });
               }}
             />
           )}
