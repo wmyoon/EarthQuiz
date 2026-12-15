@@ -3,15 +3,15 @@
 import { Fragment, type ReactNode } from 'react';
 import { routeHash } from '../app/router';
 import { CHINA_ABBREVIATIONS } from '../data/china-abbreviations';
-import { formatNumber, shortChineseName } from '../lib/strings';
+import { shortChineseName } from '../lib/strings';
 import type { GeoUnitRecord } from '../types';
 import { nameOf, top, type SiteData } from './data';
 import { Outline } from './maps';
-import { WorldSources } from './PlaceTable';
+import { PlaceName, Ranking, WorldSources } from './PlaceTable';
 import type { PublicPage } from './render';
 
 /** Text with any Chinese in it marked as Chinese, so that it's drawn and read out as such. */
-const withChinese = (text: string): ReactNode =>
+export const withChinese = (text: string): ReactNode =>
   text.split(/(\p{Script=Han}+)/u).map((part, index) =>
     index % 2 ? (
       <span key={index} lang="zh-Hans">
@@ -23,7 +23,7 @@ const withChinese = (text: string): ReactNode =>
   );
 
 /** A place's short names and where each comes from, as the app's tables have them. */
-const shortNames = (unit: GeoUnitRecord): Array<{ char: string; pinyin: string; origin: string }> => {
+export const shortNames = (unit: GeoUnitRecord): Array<{ char: string; pinyin: string; origin: string }> => {
   const { names, origin = '' } = CHINA_ABBREVIATIONS[unit.id];
   const origins = names.length > 1 ? origin.split(' / ') : [origin];
   return names.map(({ char, pinyin }, index) => {
@@ -77,7 +77,7 @@ const characters = ({ china }: SiteData): PublicPage => ({
                     <span lang="zh-Hans">{char}</span> {pinyin}
                   </th>
                   <td>
-                    {nameOf(unit)}
+                    <PlaceName unit={unit} />
                     <span className="page-local" lang="zh-Hans">
                       {unit.nameLocal}
                     </span>
@@ -166,36 +166,6 @@ export const SURPRISES: { areaKm2: Array<[string, string]>; population: Array<[s
   ],
 };
 
-const Ranking = ({ id, heading, column, places, value }: { id: string; heading: string; column: string; places: GeoUnitRecord[]; value: (unit: GeoUnitRecord) => string }) => (
-  <>
-    <h2 id={id}>{heading}</h2>
-    <div className="page-table" role="region" aria-labelledby={id} tabIndex={0}>
-      <table>
-        <thead>
-          <tr>
-            <th scope="col" className="num">
-              #
-            </th>
-            <th scope="col">Country</th>
-            <th scope="col" className="num">
-              {column}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {places.map((unit, index) => (
-            <tr key={unit.id}>
-              <td className="num">{index + 1}</td>
-              <th scope="row">{nameOf(unit)}</th>
-              <td className="num">{value(unit)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  </>
-);
-
 const bigger = ({ world }: SiteData): PublicPage => {
   const name = (id: string): string => nameOf(world.units.find((unit) => unit.id === id)!);
   const [land, people] = [top(world.units, 'areaKm2', 10), top(world.units, 'population', 10)];
@@ -235,9 +205,13 @@ const bigger = ({ world }: SiteData): PublicPage => {
           ))}
         </ul>
         <p>The game never asks about two places that are nearly the same size: one is always at least a fifth bigger.</p>
-        <Ranking id="area" heading="The ten largest countries" column="Area, km²" places={land} value={(unit) => formatNumber(unit.areaKm2.value)} />
-        <Ranking id="people" heading="The ten with the most people" column="People" places={people} value={(unit) => formatNumber(unit.population.value)} />
-        <WorldSources data={world} places={[...new Set([...land, ...people])]} map={false} />
+        <Ranking id="area" heading="The ten largest countries" first="Country" of="areaKm2" places={land} all={world.units} />
+        <Ranking id="people" heading="The ten with the most people" first="Country" of="population" places={people} all={world.units} />
+        <p>
+          The full lists: <a href="/world/area">countries by area</a> and <a href="/world/population">by population</a>, and China’s provinces{' '}
+          <a href="/china/area">by area</a> and <a href="/china/population">by population</a>.
+        </p>
+        <WorldSources data={world} places={[...new Set([...land, ...people])]} shown={['people', 'area']} />
       </>
     ),
   };

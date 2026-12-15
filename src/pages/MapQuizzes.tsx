@@ -7,7 +7,7 @@ import { ALL_REGIONS, PINPOINT_ROUND, inRegion, inTier, regionOptions } from '..
 import { GeoScope, GeoUnitRecord } from '../types';
 import { inWords, nameOf, top, type ScopeData, type SiteData } from './data';
 import { RegionMap, WholeMap, type Frame } from './maps';
-import { ChinaSources, PlaceTable, WorldSources } from './PlaceTable';
+import { AlsoAccepted, ChinaSources, PlaceName, PlaceTable, WorldSources } from './PlaceTable';
 import type { PublicPage } from './render';
 
 type Region = {
@@ -16,33 +16,27 @@ type Region = {
   territories?: true;
   /** What its list leaves out, or shares with another. (The data puts three countries in no region: the open ocean.) */
   note?: string;
-  /** Its capitals with a second right answer (data/world-aliases.ts): a second capital, or where the capital was. */
-  also?: string;
 };
 // What is said here of the data is checked by scripts/tests/pages.test.ts.
 const REGIONS: Record<string, Region> = {
   africa: {
     frame: { centre: { lat: 2, lng: 18 }, reach: 4200 },
     note: 'Mauritius and Seychelles come up only when you play the whole world.',
-    also: 'Cotonou for Benin, Bujumbura for Burundi, Malabo for Equatorial Guinea, Lobamba for Eswatini, and Cape Town or Bloemfontein for South Africa',
   },
   asia: {
     frame: { centre: { lat: 32, lng: 88 }, reach: 4970 },
     note: 'Russia spans Europe and Asia, so it’s in both quizzes. The Maldives comes up only when you play the whole world.',
-    also: 'Putrajaya for Malaysia, Sri Jayawardenepura Kotte for Sri Lanka, and Tel Aviv for Israel, as the status of Jerusalem is contested',
   },
   europe: {
     frame: { centre: { lat: 54, lng: 16 }, reach: 2230 },
     territories: true,
     note: 'Russia spans Europe and Asia, so it’s in both quizzes.',
-    also: 'The Hague for the Netherlands',
   },
   'north-america': { frame: { centre: { lat: 44, lng: -92 }, reach: 4330 }, territories: true },
   oceania: { frame: { centre: { lat: -14, lng: 166 }, reach: 4590 }, territories: true },
   'south-america': {
     frame: { centre: { lat: -21, lng: -60 }, reach: 4010 },
     note: 'French Guiana is part of France, so it isn’t asked about on its own.',
-    also: 'Sucre for Bolivia',
   },
 };
 
@@ -112,7 +106,7 @@ const InFigures = ({ data, places, where }: { data: ScopeData; places: GeoUnitRe
 const regionQuiz = (data: ScopeData, region: string, label: string): PublicPage => {
   const places = data.units.filter((unit) => inRegion(unit, 'world', region));
   if (!REGIONS[region]) throw new Error(`src/pages/MapQuizzes.tsx has no map for ${label}`);
-  const { frame, territories, note, also } = REGIONS[region];
+  const { frame, territories, note } = REGIONS[region];
   const what = territories ? 'countries and territories' : 'countries';
   return {
     path: region,
@@ -141,8 +135,8 @@ const regionQuiz = (data: ScopeData, region: string, label: string): PublicPage 
           <p>
             These are the {places.length} places in the quiz. {note}
           </p>
+          <AlsoAccepted places={places} />
         </PlaceTable>
-        {also ? <p>When EarthQuiz asks for a capital, it also accepts {also}.</p> : null}
         <WorldSources data={data} places={places} />
       </>
     ),
@@ -151,6 +145,7 @@ const regionQuiz = (data: ScopeData, region: string, label: string): PublicPage 
 
 const worldQuiz = (data: ScopeData, regions: PublicPage[]): PublicPage => {
   const { units } = data;
+  const [maldives, mauritius, seychelles] = ['MDV', 'MUS', 'SYC'].map((id) => <PlaceName key={id} unit={units.find((unit) => unit.id === id)!} inSentence />);
   return {
     path: 'world',
     type: 'WebPage',
@@ -164,7 +159,7 @@ const worldQuiz = (data: ScopeData, regions: PublicPage[]): PublicPage => {
         <p className="page-lead">
           EarthQuiz asks about {units.length} countries and territories. Play the whole world at once, or one region at a time.
         </p>
-        <WholeMap data={data} scope="world" label="Map of the world, with borders and no names" />
+        <WholeMap data={data} label="Map of the world, with borders and no names" />
         <PlayButtons scope="world" region={ALL_REGIONS} />
         <h2>On the map</h2>
         <HowItPlays scope="world" units={units} region={ALL_REGIONS} levels={worldLevels(units)} />
@@ -177,8 +172,22 @@ const worldQuiz = (data: ScopeData, regions: PublicPage[]): PublicPage => {
             </li>
           ))}
         </ul>
-        <p>The Maldives, Mauritius and Seychelles aren’t in a region. They come up only when you play the whole world.</p>
+        <p>
+          Three countries aren’t in a region, and come up only when you play the whole world: {maldives}, {mauritius} and {seychelles}.
+        </p>
         <InFigures data={data} places={units} where="The world" />
+        <h2>Lists to study</h2>
+        <ul>
+          <li>
+            <a href="/world/capitals">Capitals of the world</a>, A to Z
+          </li>
+          <li>
+            <a href="/world/population">Countries by population</a>, most people first
+          </li>
+          <li>
+            <a href="/world/area">Countries by area</a>, largest first
+          </li>
+        </ul>
         <h2>More quizzes</h2>
         <ul>
           <li>
@@ -216,7 +225,7 @@ const chinaQuiz = (data: ScopeData): PublicPage => {
           EarthQuiz’s China games ask about {units.length} places. Find them on the map, name them from their outlines, or read their Chinese
           names.
         </p>
-        <WholeMap data={data} scope="china" label="Map of China, with provincial borders and no names" />
+        <WholeMap data={data} label="Map of China, with provincial borders and no names" />
         <PlayButtons scope="china" region={ALL_REGIONS} />
         <h2>On the map</h2>
         <HowItPlays
@@ -246,7 +255,11 @@ const chinaQuiz = (data: ScopeData): PublicPage => {
           <a href="/how-to-play">How to play</a> explains every game, and the Daily: China has its own, with five new questions every day.
         </p>
         <InFigures data={data} places={units} where="China" />
-        <PlaceTable id="places" heading="Places and capitals" first="Place" places={units} />
+        <PlaceTable id="places" heading="Places and capitals" first="Place" places={units}>
+          <p>
+            The same places are listed <a href="/china/population">by population</a> and <a href="/china/area">by area</a> too.
+          </p>
+        </PlaceTable>
         <ChinaSources />
       </>
     ),
