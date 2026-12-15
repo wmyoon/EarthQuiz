@@ -17,19 +17,22 @@ const load = (server: ViteDevServer): Promise<Render> => server.ssrLoadModule('/
 /** The app's own data, which the pages' places and figures come from. */
 const readData = (file: string): unknown => JSON.parse(fs.readFileSync(new URL(`../public/data/${file}`, import.meta.url), 'utf8'));
 
-/** The pages, and the files to serve by name: europe.html, about.html and so on, and sitemap.xml. */
-const drawPages = async ({ allPages, pageStyles, renderPage, siteMap }: Render, build: Build): Promise<{ pages: PublicPage[]; files: Map<string, string> }> => {
+/** The pages, and what draws each file to serve: europe.html, world/france.html and so on, and sitemap.xml. */
+const planPages = async ({ allPages, pageStyles, renderPage, siteMap }: Render, build: Build): Promise<{ pages: PublicPage[]; drawers: Map<string, () => string> }> => {
   const { code: styles } = await transformWithEsbuild(pageStyles(build.asset), 'pages.css', { loader: 'css', minify: true });
   const pages = allPages(readData);
-  const files = new Map([
-    ...pages.map((page): [string, string] => [`${page.path}.html`, renderPage(page, pages, styles.trim(), build)]),
-    ['sitemap.xml', siteMap(pages)],
+  const drawers = new Map<string, () => string>([
+    ...pages.map((page): [string, () => string] => [`${page.path}.html`, () => renderPage(page, pages, styles.trim(), build)]),
+    ['sitemap.xml', () => siteMap(pages)],
   ]);
-  return { pages, files };
+  return { pages, drawers };
 };
 
-/** The same, with no server running: the pages are part of the app's source (TSX, stylesheets), so Vite reads them. */
-export const buildPages = async (build: Build): ReturnType<typeof drawPages> => {
+/**
+ * The files, drawn with no server running: the pages are part of the app's source (TSX, stylesheets), so Vite reads them.
+ * `only` draws just the ones named, for tests.
+ */
+export const buildPages = async (build: Build, only?: string[]): Promise<{ pages: PublicPage[]; files: Map<string, string> }> => {
   const server = await createServer({
     configFile: false,
     root: fileURLToPath(new URL('..', import.meta.url)),
@@ -39,7 +42,9 @@ export const buildPages = async (build: Build): ReturnType<typeof drawPages> => 
     optimizeDeps: { noDiscovery: true, include: [] },
   });
   try {
-    return await drawPages(await load(server), build);
+    const { pages, drawers } = await planPages(await load(server), build);
+    const wanted = [...drawers].filter(([name]) => !only || only.includes(name));
+    return { pages, files: new Map(wanted.map(([name, draw]) => [name, draw()])) };
   } finally {
     await server.close();
   }
@@ -47,18 +52,18 @@ export const buildPages = async (build: Build): ReturnType<typeof drawPages> => 
 
 export const publicPages = (stage: string | undefined, commit: string | undefined): Plugin => ({
   name: 'geofusion-public-pages',
-  // Development: the pages at the addresses they have on the site.
+  // Development: the pages at the addresses they have on the site, each drawn when it's asked for.
   configureServer: (server) => {
     server.middlewares.use((request, response, next) => {
       const name = (request.url ?? '').split(/[?#]/)[0].slice(1);
-      if (!/^[\w-]+(\.xml)?$/.test(name)) return next();
+      if (!/^[\w-]+(\/[\w-]+|\.xml)?$/.test(name)) return next();
       load(server)
-        .then((render) => drawPages(render, { asset: (url) => url, tags: [] }))
-        .then(({ files }) => {
-          const file = files.get(name) ?? files.get(`${name}.html`);
-          if (file === undefined) return next();
+        .then((render) => planPages(render, { asset: (url) => url, tags: [] }))
+        .then(({ drawers }) => {
+          const draw = drawers.get(name) ?? drawers.get(`${name}.html`);
+          if (!draw) return next();
           response.setHeader('Content-Type', name.endsWith('.xml') ? 'application/xml' : 'text/html; charset=utf-8');
-          response.end(file);
+          response.end(draw());
         })
         .catch(next);
     });

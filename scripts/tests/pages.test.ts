@@ -1,46 +1,27 @@
 // The public pages (src/pages), as the build makes them (search and AI visibility audit, 15 Dec 2026, Stage 2): what a
 // search result shows, where every link goes, and that the words agree with the app and its data. Run by
-// scripts/run-tests.ts. How they look and read in a browser is in e2e/pages.spec.ts.
+// scripts/run-tests.ts. The places' own pages and the tables are in places.test.ts; how they all look and read in a
+// browser is in e2e/pages.spec.ts.
 import fs from 'node:fs';
 import { parseHash, type Route } from '../../src/app/router.ts';
 import { CHINA_ABBREVIATIONS } from '../../src/data/china-abbreviations.ts';
 import { MIN_RATIO } from '../../src/engine/bigger.ts';
 import { choiceRoundSize } from '../../src/engine/choice.ts';
 import { ALL_REGIONS, OPEN_OCEAN, inRegion, regionOptions, regionsOf } from '../../src/engine/pinpoint.ts';
-import { evaluateTextQuestion } from '../../src/engine/questions.ts';
 import { isPointInsideGeometry } from '../../src/lib/geo.ts';
 import { formatNumber } from '../../src/lib/strings.ts';
 import { inWords, nameOf } from '../../src/pages/data.ts';
+import { ALSO } from '../../src/pages/notes.ts';
 import type { GeoUnitRecord } from '../../src/types.ts';
-import { buildPages } from '../pages.ts';
-import { stageMetaTags } from '../stage.ts';
+import { PREVIEWED, attr, drawn, rowsUnder, unescape, wordsOf } from './drawn.ts';
 import { TestCase, assert, assertEqual, realChina, realWorld } from './harness.ts';
 
 const SITE = 'https://earthquiz.org/';
 const read = (file: string): string => fs.readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
 
-const unescape = (text: string): string =>
-  text.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-/** The words of a page, as read: no head, tags or comments, single spaces. */
-const wordsOf = (html: string): string =>
-  unescape(html.slice(html.indexOf('<body>')).replace(/<!--[\s\S]*?-->/g, '').replace(/<\/?(?:strong|span|small|em)\b[^>]*>/g, '').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
-/** The one tag that matches, and one of its attributes. */
-const attr = (html: string, tag: RegExp, name: string): string => {
-  const [found, ...more] = html.match(new RegExp(tag, 'g')) ?? [];
-  assert(found && !more.length, `there should be one tag like ${tag}`);
-  return unescape(new RegExp(`\\b${name}="([^"]*)"`).exec(found)?.[1] ?? '');
-};
-
-/** The rows of the table under a heading, each as its cells' words. */
-const rowsUnder = (html: string, id: string): string[][] => {
-  const table = /<tbody>([\s\S]*?)<\/tbody>/.exec(html.slice(html.indexOf(`id="${id}"`)))?.[1] ?? '';
-  return [...table.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map(([, row]) =>
-    [...row.matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/g)].map(([, cell]) => unescape(cell.replace(/<span class="page-local"/g, ' $&').replace(/<[^>]+>/g, '')).trim()),
-  );
-};
 /** A place's row in a quiz page's table. */
 const rowOf = (unit: GeoUnitRecord): string =>
-  [unit.nameLocal ? `${nameOf(unit)} ${unit.nameLocal}` : nameOf(unit), unit.capitalPrimary, formatNumber(unit.population.value), formatNumber(unit.areaKm2.value)].join(' | ');
+  [unit.nameLocal ? `${nameOf(unit)} ${unit.nameLocal}` : nameOf(unit), [unit.capitalPrimary, ...(ALSO[unit.id] ?? [])].join(' or '), formatNumber(unit.population.value), formatNumber(unit.areaKm2.value)].join(' | ');
 const lines = (all: string[]): string => [...all].sort().join('\n');
 
 const WORLD = realWorld.units;
@@ -53,16 +34,6 @@ const howMany = (region: string): string => {
   const places = WORLD.filter((unit) => inRegion(unit, 'world', region));
   return `${places.length} countries${places.some((unit) => TERRITORIES.includes(unit.id)) ? ' and territories' : ''}`;
 };
-
-/** Built once for the whole suite: the live site's, and a pull request's preview. */
-let built: ReturnType<typeof build> | undefined;
-const build = async () => {
-  const asset = (url: string): string => `/assets/${url.split('/').pop()}`;
-  const live = await buildPages({ asset, tags: [] });
-  const preview = await buildPages({ asset, tags: stageMetaTags('preview', '0123456789abcdef') });
-  return { ...live, preview: preview.files };
-};
-const drawn = () => (built ??= build());
 
 export const pagesTests: TestCase[] = [
   {
@@ -102,6 +73,8 @@ export const pagesTests: TestCase[] = [
         assertEqual((html.match(/<script\b/g) ?? []).length, 1, `${path}: the structured data is the only script tag`);
         assert(!/\son[a-z]+="/.test(html), `${path}: no script in an attribute`);
         assert(!/noindex|geofusion-commit/.test(html), `${path}: the live page can be listed`);
+      }
+      for (const path of PREVIEWED) {
         assertEqual(attr(preview.get(`${path}.html`) ?? '', /<meta name="robots"[^>]*>/, 'content'), 'noindex', `${path}: a preview's page can't`);
       }
     },
@@ -111,10 +84,12 @@ export const pagesTests: TestCase[] = [
     run: async () => {
       const { files, pages } = await drawn();
       const addresses = new Set(pages.map(({ path }) => `/${path}`));
-      for (const { path } of pages) {
+      const main = pages.filter(({ group }) => group).map(({ path }) => `/${path}`);
+      const linksOf = (path: string): string[] => [...(files.get(`${path}.html`) ?? '').matchAll(/<a\b[^>]*\bhref="([^"]*)"/g)].map((m) => unescape(m[1]));
+      for (const { path, group, within } of pages) {
         const html = files.get(`${path}.html`) ?? '';
         const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
-        const links = [...html.matchAll(/<a\b[^>]*\bhref="([^"]*)"/g)].map((m) => unescape(m[1]));
+        const links = linksOf(path);
         assert(links.length >= 5, `${path}: found ${links.length} links`);
         for (const link of links) {
           const ok = link.startsWith('#')
@@ -124,8 +99,11 @@ export const pagesTests: TestCase[] = [
               : link === '/' || addresses.has(link) || (link.startsWith('https://') && !link.startsWith(SITE));
           assert(ok, `${path}: ${link} goes nowhere`);
         }
-        // Every page can be reached from every other.
-        for (const address of addresses) assert(links.includes(address), `${path}: no link to ${address}`);
+        // The main pages can be reached from every page, and a place or a table from the page it's within.
+        for (const address of main) assert(links.includes(address), `${path}: no link to ${address}`);
+        const above = within?.[within.length - 1].path;
+        assert(group ? !above : above, `${path}: should be at the foot of every page, or within another`);
+        if (above) assert(linksOf(above).includes(`/${path}`), `${above}: no link to ${path}`);
       }
     },
   },
@@ -171,18 +149,21 @@ export const pagesTests: TestCase[] = [
     },
   },
   {
-    name: 'Public pages: the site map lists Home and each page once; the home page’s own words and llms.txt link to each',
+    name: 'Public pages: the site map lists Home and each page once; the home page’s own words and llms.txt link to all but the places’',
     run: async () => {
       const { files, pages } = await drawn();
       const listed = [...(files.get('sitemap.xml') ?? '').matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
       assertEqual(listed.join(' '), [SITE, ...pages.map(({ path }) => `${SITE}${path}`)].join(' '), 'sitemap.xml');
       assertEqual([...files.keys()].join(), [...pages.map(({ path }) => `${path}.html`), 'sitemap.xml'].join(), 'the files made');
       assert(!fs.existsSync(new URL('../../public/sitemap.xml', import.meta.url)), 'the site map is made by the build, not kept in public/');
-      const paths = pages.map(({ path }) => path).join();
+      const paths = lines(pages.map(({ path }) => path).filter((path) => !path.includes('/') || /\/(capitals|population|area)$/.test(path)));
       const home = [...read('index.html').matchAll(/<a href="\/([^"]*)">/g)].map((m) => m[1]);
-      assertEqual(home.join(), paths, 'the pages index.html links to');
-      const llms = [...read('public/llms.txt').matchAll(/\]\(https:\/\/earthquiz\.org\/([^)#]+)\)/g)].map((m) => m[1]);
-      assertEqual(llms.join(), paths, 'the pages llms.txt links to');
+      assertEqual(lines(home), paths, 'the pages index.html links to');
+      const llms = read('public/llms.txt');
+      assertEqual(lines([...llms.matchAll(/\]\(https:\/\/earthquiz\.org\/([^)#]+)\)/g)].map((m) => m[1])), paths, 'the pages llms.txt links to');
+      const named = [...llms.matchAll(/https:\/\/earthquiz\.org\/((?:world|china)\/[a-z-]+)(?= and|\.)/g)].map((m) => m[1]);
+      assertEqual(named.join(), 'world/france,china/guangdong', 'the places’ pages llms.txt gives as examples');
+      for (const path of named) assert(files.has(`${path}.html`), `llms.txt: there is no ${path}`);
     },
   },
   {
@@ -217,16 +198,12 @@ export const pagesTests: TestCase[] = [
         return unit;
       };
 
-      // A capital's second right answers: the quiz takes each of them.
-      const also = REGIONS.flatMap(({ id }) => /it also accepts ([^.]*)\./.exec(words(id))?.[1].replace(/, as the status of Jerusalem is contested/, '').split(/, (?:and )?/) ?? []);
-      assertEqual(also.length, 10, 'countries with a second right answer');
-      for (const phrase of also) {
-        const [capitals, country] = phrase.replace(/ for the /, ' for ').replace(/^and /, '').split(' for ');
-        for (const capital of capitals.split(' or ')) {
-          assert(evaluateTextQuestion('capital', named(country), capital, false, WORLD)?.isCorrect, `the quiz takes ${capital} for ${country}`);
-          assert(capital !== named(country).capitalPrimary, `${country}: ${capital} is a second answer, not the one in the table`);
-        }
+      // A capital's second right answers are in the tables, each with the line that says so.
+      for (const { id, label } of REGIONS) {
+        const second = WORLD.some((unit) => inRegion(unit, 'world', id) && ALSO[unit.id]);
+        assertEqual(words(id).includes('Where more than one capital is given, EarthQuiz accepts any of them.'), second, `${label}: says what a second capital is`);
       }
+      assert(words('asia').includes('The status of Jerusalem is contested.'), 'Asia says the status of Jerusalem is contested');
 
       // What's outside the regions, in two of them, or part of another country.
       const which = (units: GeoUnitRecord[]): string => units.map(nameOf).sort().join(', ');
@@ -249,6 +226,8 @@ export const pagesTests: TestCase[] = [
       const says = (text: string): void => assert(llms.includes(text), `llms.txt should say "${text}"`);
       says(`(${SITE}world): ${WORLD.length} countries and territories,`);
       says(`(${SITE}china): ${realChina.units.length} places,`);
+      says(`(${SITE}world/capitals): ${WORLD.length} countries and territories,`);
+      says(`(${SITE}china/population): ${realChina.units.length} places,`);
       for (const { id } of REGIONS) says(`(${SITE}${id}): ${howMany(id)},`);
     },
   },

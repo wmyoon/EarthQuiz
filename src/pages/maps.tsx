@@ -1,9 +1,10 @@
 // The pictures on the public pages: the app's own maps (Name It's, and Passport's of China) and outlines, standing
 // still. Same projections, shapes and colours, and the same plain grey for land that isn't asked about, which is
 // never named. Coordinates are whole numbers, ten to the pixel, to keep the pages small.
-import { geometryToFittedPath, localScene } from '../lib/geo';
+import { geometryToFittedPath, localScene, outlineSpan } from '../lib/geo';
 import { chinaAlbers, equalEarth } from '../lib/projection';
-import type { GeoScope, GeoUnitRecord, Point, RegionGeometry } from '../types';
+import { spotHalfSpan } from '../lib/spotFrame';
+import type { GeoUnitRecord, Point, RegionGeometry } from '../types';
 import type { ScopeData } from './data';
 
 const PX = 10;
@@ -61,10 +62,47 @@ export const RegionMap = ({ data, places, frame, label }: { data: ScopeData; pla
   );
 };
 
-/** Every place at once: the world (Equal Earth), or China (Albers). */
-export const WholeMap = ({ data, scope, label }: { data: ScopeData; scope: GeoScope; label: string }) => {
-  const { forward } = scope === 'world' ? equalEarth : chinaAlbers;
-  const pad = (scope === 'world' ? 4 : 12) * PX;
+/** The ring round a place too small to see, as Name It draws it (components/SpotMap.tsx). */
+const Ring = ({ at: [x, y] }: { at: [number, number] }) =>
+  ['map-ring-edge', 'map-ring'].map((name) => <circle key={name} className={name} cx={Math.round(x)} cy={Math.round(y)} r={26 * PX} />);
+
+/** Whether a place's shape, as drawn, is too small to see: under 28 px across, or under about 25 px square in all. */
+const isSpeck = (path: string): boolean => {
+  const [xs, ys]: [number[], number[]] = [[], []];
+  let area = 0;
+  for (const ring of path.split('Z').filter(Boolean)) {
+    const points = ring.slice(1).split('L').map((pair) => pair.split(' ').map(Number));
+    area += Math.abs(points.reduce((sum, [x, y], i) => sum + x * points[(i + 1) % points.length][1] - y * points[(i + 1) % points.length][0], 0)) / 2;
+    for (const [x, y] of points) {
+      xs.push(x);
+      ys.push(y);
+    }
+  }
+  const across = (all: number[]): number => all.reduce((high, n) => Math.max(high, n), -Infinity) - all.reduce((low, n) => Math.min(low, n), Infinity);
+  return !xs.length || across(xs) < 28 * PX || across(ys) < 28 * PX || area < 600 * PX * PX;
+};
+
+/** One of the world's places, filled in, and the land around it: as much of it as Name It shows. */
+export const PlaceMap = ({ data, unit, label }: { data: ScopeData; unit: GeoUnitRecord; label: string }) => {
+  const around = data.units.filter((other) => other !== unit).map((other) => other.geometry);
+  const start = Math.min(0.9, Math.max(0.12, outlineSpan(unit.outlineGeometry ?? unit.geometry) * 1.5));
+  const reach = spotHalfSpan(unit.labelPoint, start, W / H, [...data.otherLand, ...around]);
+  const { paths, toScreen } = localScene(unit.labelPoint, reach, [unit.geometry, ...around, ...data.otherLand], W, H);
+  const draw = (from: number, to?: number): string => lighter(paths.slice(from, to).join(''), 0.8);
+  return (
+    <svg className="page-map" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
+      <path className="map-other" d={draw(1 + around.length)} />
+      <path className="map-land" d={draw(1, 1 + around.length)} />
+      <path className="map-here" d={draw(0, 1)} />
+      {isSpeck(paths[0]) ? <Ring at={toScreen(unit.labelPoint)} /> : null}
+    </svg>
+  );
+};
+
+/** Every place at once: the world (Equal Earth), or China (Albers), with one of them filled in if it's given. */
+export const WholeMap = ({ data, label, here }: { data: ScopeData; label: string; here?: GeoUnitRecord }) => {
+  const { forward } = data.scope === 'world' ? equalEarth : chinaAlbers;
+  const pad = (data.scope === 'world' ? 4 : 12) * PX;
   const rings = (geometry: RegionGeometry): number[][][] =>
     ((geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates) as number[][][][]).flat().map((ring) => ring.map(([lng, lat]) => forward(lng, lat)));
   const land = shapesOf(data, data.units).flatMap(rings);
@@ -72,12 +110,15 @@ export const WholeMap = ({ data, scope, label }: { data: ScopeData; scope: GeoSc
     land.flat().reduce(([low, high], point) => [Math.min(low, point[axis]), Math.max(high, point[axis])], [Infinity, -Infinity]),
   );
   const scale = (W - 2 * pad) / (right - left);
-  const draw = (all: number[][][]): string =>
-    lighter(all.map((ring) => `M${ring.map(([x, y]) => `${pad + (x - left) * scale} ${pad + (top - y) * scale}`).join('L')}Z`).join(''), 1);
+  const toScreen = ([x, y]: number[]): [number, number] => [pad + (x - left) * scale, pad + (top - y) * scale];
+  const path = (all: number[][][]): string => all.map((ring) => `M${ring.map((point) => toScreen(point).join(' ')).join('L')}Z`).join('');
+  const target = here ? path(shapesOf(data, [here]).flatMap(rings)) : '';
   return (
     <svg className="page-map" viewBox={`0 0 ${W} ${Math.round((top - bottom) * scale + 2 * pad)}`} role="img" aria-label={label}>
-      <path className="map-other" d={draw(otherLand(data).flatMap(rings))} />
-      <path className="map-land" d={draw(land)} />
+      <path className="map-other" d={lighter(path(otherLand(data).flatMap(rings)), 1)} />
+      <path className="map-land" d={lighter(path(land), 1)} />
+      {here ? <path className="map-here" d={lighter(target, 1)} /> : null}
+      {here && isSpeck(target) ? <Ring at={toScreen(forward(here.labelPoint.lng, here.labelPoint.lat))} /> : null}
     </svg>
   );
 };

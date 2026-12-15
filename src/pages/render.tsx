@@ -14,7 +14,9 @@ import { siteData } from './data';
 import { howToPlay, oneDown } from './HowToPlay';
 import { mapQuizzes } from './MapQuizzes';
 import { otherQuizzes } from './OtherQuizzes';
+import { placePages } from './Places';
 import own from './pages.css?inline';
+import { tables } from './Tables';
 
 export const SITE = 'https://earthquiz.org/';
 
@@ -26,9 +28,12 @@ export type PublicPage = {
   description: string;
   /** What it is to a machine (schema.org). */
   type: 'AboutPage' | 'WebPage';
-  /** What the links at the foot of each page call it, and which of the two lists there it's in. */
+  /** What links to it call it. */
   name: string;
-  group: 'Quizzes' | 'EarthQuiz';
+  /** Which of the two lists at the foot of each page it's in. The places and the tables aren't: the pages they're within lead to them. */
+  group?: 'Quizzes' | 'EarthQuiz';
+  /** The pages it belongs to, widest first: World, then Europe. Shown above its heading. */
+  within?: Array<Pick<PublicPage, 'path' | 'name'>>;
   heading: string;
   body: ReactNode;
 };
@@ -39,7 +44,8 @@ export type PublicPage = {
  */
 export const allPages = (read: (file: string) => unknown): PublicPage[] => {
   const data = siteData(read);
-  return [...mapQuizzes(data), ...otherQuizzes(data), about, howToPlay];
+  const main = [...mapQuizzes(data), ...otherQuizzes(data), about, howToPlay];
+  return [...main, ...tables(data, main), ...placePages(data, main)];
 };
 
 export type Build = {
@@ -72,6 +78,12 @@ const structuredData = (page: PublicPage): string =>
         description: page.description,
         inLanguage: 'en',
         isPartOf: { '@id': `${SITE}#website` },
+        ...(page.within && {
+          breadcrumb: {
+            '@type': 'BreadcrumbList',
+            itemListElement: [...page.within, page].map(({ path, name }, index) => ({ '@type': 'ListItem', position: index + 1, name, item: `${SITE}${path}` })),
+          },
+        }),
       },
     ],
   }).replace(/</g, '\\u003c');
@@ -121,6 +133,17 @@ export const renderPage = (page: PublicPage, pages: PublicPage[], styles: string
           </a>
         </header>
         <main>
+          {page.within ? (
+            <nav className="page-within" aria-label="You are in">
+              <ul>
+                {page.within.map(({ path, name }) => (
+                  <li key={path}>
+                    <a href={`/${path}`}>{name}</a>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          ) : null}
           <h1>{page.heading}</h1>
           {page.body}
         </main>

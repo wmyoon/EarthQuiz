@@ -152,8 +152,26 @@ a {
   stroke: var(--color-target-edge);
   stroke-width: 7;
 }
+/* Round a place too small to see, as in Name It. */
+.page-map circle.map-ring-edge,
+.page-map circle.map-ring {
+  fill: none;
+  stroke-width: 60;
+}
+.page-map circle.map-ring-edge {
+  stroke: var(--color-target-edge);
+  stroke-width: 120;
+}
+.page-map circle.map-ring {
+  stroke: var(--color-target);
+}
 .page-map + .page-buttons {
   margin-top: var(--space-4);
+}
+.page-shape {
+  max-width: 17.5rem;
+  background: var(--color-surface);
+  border: var(--line-w) solid var(--color-line);
 }
 main > ul.page-outlines {
   display: grid;
@@ -237,14 +255,40 @@ th[scope='row'] {
   font-weight: 400;
 }
 
-/* How to play: the games to jump to, then each one. */
+/* A place's page: the pages it's within, above its name. */
+.page-within ul {
+  margin: 0;
+}
+.page-within + h1 {
+  margin-top: 0;
+}
+.page-within li + li::before {
+  content: '›';
+  margin-right: var(--space-2);
+  color: var(--color-ink-soft);
+}
+
+/* Short lists of links: the games on How to play, the places next to a place, the pages at the foot of each. */
 .page-jumps,
+.page-within ul,
 footer ul {
   display: flex;
   flex-wrap: wrap;
   gap: 0 var(--space-4);
 }
+main > ul.page-jumps,
+.page-within ul {
+  padding: 0;
+  list-style: none;
+}
+.page-within ul {
+  gap: 0 var(--space-2);
+}
+.page-jumps li {
+  margin: 0;
+}
 .page-jumps a,
+.page-within a,
 footer a {
   display: inline-flex;
   align-items: center;

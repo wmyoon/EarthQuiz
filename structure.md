@@ -66,6 +66,8 @@ src/
                            and search engines. The build draws them (scripts/pages.ts); the app doesn't load them
     render.tsx             the list of pages, and what they share: head, top bar, footer, site map
     MapQuizzes.tsx         /world, each region's page (/europe…) and /china; OtherQuizzes.tsx has the rest
+    Places.tsx             a page for each place (/world/france, /china/guangdong); Tables.tsx has the lists of them all
+                           (/world/capitals, /world/population…); notes.ts has what is written by hand about a few
     data.ts, maps.tsx      the places, from public/data, and their maps and outlines; PlaceTable.tsx lists them
     About.tsx, HowToPlay.tsx, pages.css
   assets/tiles/            mode tile pictures

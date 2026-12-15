@@ -1,8 +1,32 @@
-// The places a quiz asks about, with their capitals and figures, and where the figures come from.
+// The tables of places, with their capitals and figures, and where the figures come from.
 import type { ReactNode } from 'react';
 import { formatNumber } from '../lib/strings';
 import type { GeoUnitRecord } from '../types';
-import { nameOf, type ScopeData } from './data';
+import { inText, listed, nameOf, pathOf, rankOf, type ScopeData } from './data';
+import { ALSO } from './notes';
+
+/** A place's name, as a link to its own page where it has one. */
+export const PlaceName = ({ unit, inSentence }: { unit: GeoUnitRecord; inSentence?: boolean }) => {
+  const [path, name] = [pathOf(unit), inSentence ? inText(unit) : nameOf(unit)];
+  return path ? <a href={`/${path}`}>{name}</a> : <>{name}</>;
+};
+
+/** A place's capital, and any other that the quiz takes. The longest only fits a phone's column if it can break. */
+export const Capital = ({ unit }: { unit: GeoUnitRecord }) => (
+  <>
+    {unit.capitalPrimary}
+    {ALSO[unit.id] ? <span className="page-local">or {listed(ALSO[unit.id], 'or').replace('Jayawardenepura', 'Jaya\u00adwardene\u00adpura')}</span> : null}
+  </>
+);
+
+/** The line above a table that has any of those. */
+export const AlsoAccepted = ({ places }: { places: GeoUnitRecord[] }) =>
+  places.some(({ id }) => ALSO[id]) ? (
+    <p>
+      Where more than one capital is given, EarthQuiz accepts any of them.
+      {places.some(({ id }) => id === 'ISR') ? ' The status of Jerusalem is contested.' : ''}
+    </p>
+  ) : null;
 
 /** A heading and the table under it, which takes its name from the heading. */
 export const PlaceTable = ({ id, heading, first, places, children }: { id: string; heading: string; first: string; places: GeoUnitRecord[]; children?: ReactNode }) => (
@@ -28,14 +52,16 @@ export const PlaceTable = ({ id, heading, first, places, children }: { id: strin
           {places.map((unit) => (
             <tr key={unit.id}>
               <th scope="row">
-                {nameOf(unit)}
+                <PlaceName unit={unit} />
                 {unit.nameLocal ? (
                   <span className="page-local" lang="zh-Hans">
                     {unit.nameLocal}
                   </span>
                 ) : null}
               </th>
-              <td>{unit.capitalPrimary}</td>
+              <td>
+                <Capital unit={unit} />
+              </td>
               <td className="num">{formatNumber(unit.population.value)}</td>
               <td className="num">{formatNumber(unit.areaKm2.value)}</td>
             </tr>
@@ -46,37 +72,93 @@ export const PlaceTable = ({ id, heading, first, places, children }: { id: strin
   </>
 );
 
+/** The places with the most people, or the most land, first. `all` are the ones they're ranked among. */
+export const Ranking = ({ id, heading, first, of, places, all }: { id: string; heading: string; first: string; of: 'population' | 'areaKm2'; places: GeoUnitRecord[]; all: GeoUnitRecord[] }) => (
+  <>
+    <h2 id={id}>{heading}</h2>
+    <div className="page-table" role="region" aria-labelledby={id} tabIndex={0}>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col" className="num">
+              #
+            </th>
+            <th scope="col">{first}</th>
+            <th scope="col" className="num">
+              {of === 'population' ? 'People' : 'Area, km²'}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {places.map((unit) => (
+            <tr key={unit.id}>
+              <td className="num">{rankOf(unit, all, of)}</td>
+              <th scope="row">
+                <PlaceName unit={unit} />
+              </th>
+              <td className="num">{formatNumber(unit[of].value)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  </>
+);
+
 const OpenStreetMap = () => <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>;
 
+/** What a page shows of them, for its line of sources. */
+type Shown = 'people' | 'area' | 'map';
+const EVERYTHING: Shown[] = ['people', 'area', 'map'];
+
 /** Where the World's figures and map come from: the year most of the populations are for, and any others by name. */
-export const WorldSources = ({ data, places, map = true }: { data: ScopeData; places: GeoUnitRecord[]; map?: boolean }) => {
+export const WorldSources = ({ data, places, shown = EVERYTHING }: { data: ScopeData; places: GeoUnitRecord[]; shown?: Shown[] }) => {
   const years = new Map<string, string[]>();
   for (const unit of places) {
     const year = unit.population.refDate.slice(0, 4);
     years.set(year, [...(years.get(year) ?? []), nameOf(unit)]);
   }
   const [[year], ...others] = [...years].sort((a, b) => b[1].length - a[1].length);
-  const corrected = places.some((unit) => data.facts.get(unit.id)?.area.source);
+  const corrected = places.filter((unit) => data.facts.get(unit.id)?.area.source).length;
+  const areas = corrected === places.length ? 'CIA World Factbook' : `World Bank${corrected ? ', with some figures corrected from the CIA World Factbook' : ''}`;
+  const map = shown.includes('map');
   return (
     <p className="page-small">
-      People: World Bank, {year}
-      {others.length ? ` (${others.map(([other, names]) => `${other} for ${names.join(' and ')}`).join('; ')})` : ''}. Area: World Bank
-      {corrected ? ', with some figures corrected from the CIA World Factbook' : ''}.
-      {map ? ' Map: Natural Earth' : ''}
+      {shown.includes('people') ? `People: World Bank, ${year}${others.length ? ` (${others.map(([other, names]) => `${other} for ${names.join(' and ')}`).join('; ')})` : ''}. ` : ''}
+      {shown.includes('area') ? `Area: ${areas}. ` : ''}
+      {map ? 'Map: Natural Earth' : ''}
       {map && places.some((unit) => unit.id === 'MCO') ? (
         <>
           ; Monaco © <OpenStreetMap />
         </>
       ) : null}
-      {map ? '.' : ''} <a href="/about">About EarthQuiz</a> says more{map ? ', and how borders are drawn' : ''}.
+      {map ? '. ' : ''}
+      <a href="/about">About EarthQuiz</a> says more{map ? ', and how borders are drawn' : ''}.
     </p>
   );
 };
 
-export const ChinaSources = () => (
-  <p className="page-small">
-    People: the 2020 census, and official 2020 figures for Hong Kong, Macau and Taiwan. Area: official figures, most of them from China’s
-    National Bureau of Statistics. Map: World Bank Official Boundaries; Macau © <OpenStreetMap />. <a href="/about">About EarthQuiz</a> says
-    more.
-  </p>
-);
+/** The same for China's, or for one place of it. */
+export const ChinaSources = ({ unit, shown = EVERYTHING }: { unit?: GeoUnitRecord; shown?: Shown[] }) => {
+  const apart = unit && /^CN-(HK|MO)$/.test(unit.id);
+  const people = !unit ? 'the 2020 census, and official 2020 figures for Hong Kong, Macau and Taiwan' : apart ? 'the official figure for 2020' : 'the 2020 census';
+  const area = !unit ? 'official figures, most of them from China’s National Bureau of Statistics' : apart ? 'the official figure' : 'China’s National Bureau of Statistics';
+  return (
+    <p className="page-small">
+      {shown.includes('people') ? `People: ${people}. ` : ''}
+      {shown.includes('area') ? `Area: ${area}. ` : ''}
+      {shown.includes('map') ? (
+        <>
+          Map: World Bank Official Boundaries
+          {!unit || unit.id === 'CN-MO' ? (
+            <>
+              ; Macau © <OpenStreetMap />
+            </>
+          ) : null}
+          .{' '}
+        </>
+      ) : null}
+      <a href="/about">About EarthQuiz</a> says more.
+    </p>
+  );
+};
