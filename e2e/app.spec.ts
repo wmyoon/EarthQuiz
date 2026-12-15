@@ -1261,6 +1261,41 @@ test.describe('gate 1 fixes', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   });
 
+  test('an option under the last tap is not shaded on a phone; with a mouse it is (WM, 15 Dec 2026)', async ({ page }, info) => {
+    test.setTimeout(150_000);
+    // iOS keeps :hover where Next was tapped, so the option that appeared there looked chosen. The test's
+    // mouse leaves :hover on an option in the same way.
+    const expectHoverShading = async (selector: string): Promise<void> => {
+      const option = page.locator(selector).nth(1);
+      const look = () => option.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).borderTopColor].join(' / '));
+      await page.mouse.move(0, 0);
+      await page.waitForTimeout(250); // let any colour transition finish
+      const before = await look();
+      await option.hover();
+      expect(await option.evaluate((el) => el.matches(':hover')), `${selector} is under the pointer`).toBe(true);
+      await page.waitForTimeout(250);
+      if (isPhone(info)) expect(await look(), selector).toBe(before);
+      else expect(await look(), selector).not.toBe(before);
+    };
+
+    await page.goto('/#/classic/china/play');
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    for (let i = 0; i < 6 && (await questionHeading(page).innerText()).trim() !== 'Chinese Name'; i += 1) {
+      await answerByKeyboard(page);
+      await next(page);
+      await expect(page.locator('.feedback')).toHaveCount(0);
+    }
+    await expect(questionHeading(page)).toHaveText('Chinese Name');
+    await expectHoverShading('.option-button');
+    await page.goto('/#/choice/world/all/play');
+    await expectHoverShading('.choice-option');
+    await page.goto('/#/bigger/world/play');
+    await expectHoverShading('.pair-option');
+    await page.goto('/#/learn/world');
+    await page.getByRole('button', { name: 'A–Z' }).click();
+    await expectHoverShading('.place-option');
+  });
+
   test('F10: the Home link on every mode screen is a 44 px target', async ({ page }) => {
     // Phase 3d: intros show the site bar; the round bar's way back is checked mid-round.
     for (const hash of ['#/classic/world/play', '#/pinpoint/world/easy/all/play']) {
