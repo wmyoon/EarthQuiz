@@ -57,9 +57,7 @@ export const Map2D = ({
     projection={scope}
     contextGeometries={contextGeometries}
     selectedPoint={showGuessOnReveal(reveal, browse) ? guess : null}
-    // In a round a tap only places the pin, and a second one moves it: Submit sends it, as on the globe
-    // (WM, 15 Dec 2026; a tap used to be the answer, so a slip cost the question). Learn acts on the tap.
-    onSelect={browse ? onGuess : (point) => onGuess(point)}
+    onSelect={onGuess}
     // The target is handed over only at reveal, so nothing in the page can give it away earlier.
     targetPoint={reveal?.targetPoint}
     revealTarget={Boolean(reveal)}

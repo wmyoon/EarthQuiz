@@ -266,20 +266,21 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
       // Resize the pin only on a real change of zoom (each resize rebuilds three small meshes).
       const scale = pinScaleFor(pov.altitude);
       setPinScale((current) => (Math.abs(scale / current - 1) > 0.06 ? scale : current));
-      if (touchingRef.current) {
+      // With clicks, turning the globe leaves the pin where it was put, so Enter still sends it.
+      if (touchingRef.current && crosshair) {
         movedSinceDropRef.current = true;
         setAtDrop(false);
       }
       window.clearTimeout(describeTimer.current);
       describeTimer.current = window.setTimeout(describeCentre, 350);
     },
-    [describeCentre, reveal],
+    [describeCentre, reveal, crosshair],
   );
   useEffect(() => () => window.clearTimeout(describeTimer.current), []);
 
-  const pick = (point: Point, via?: 'pointer'): void => {
+  const pick = (point: Point): void => {
     if (reveal && !browse) return;
-    onGuess({ lat: point.lat, lng: wrapLng(point.lng) }, via);
+    onGuess({ lat: point.lat, lng: wrapLng(point.lng) });
   };
 
   // Ends the glide (damping) left over from a swipe or pinch, so the globe stands still under the pin.
@@ -311,7 +312,11 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
       skipFlight();
       return;
     }
-    if (!crosshair) pick(coords, 'pointer');
+    if (crosshair) return;
+    pick(coords);
+    // The pin is where the player put it: Enter sends it, rather than dropping another at the centre.
+    movedSinceDropRef.current = false;
+    setAtDrop(false);
   };
 
   // --- Reveal: fly to the answer, draw the arc, burst a ring --------------------------------------
@@ -532,18 +537,17 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
             )}
           </button>
         ) : browse ? null : (
-          // In Drop pin's place, so it is clear before the first tap that the tap is sent at once: the quick way
-          // to answer, for players who know the game (WM, 15 Dec 2026).
-          <p className="one-tap-note" style={reveal ? { visibility: 'hidden' } : undefined}>
-            <strong>One {usesCoarsePointer() ? 'tap' : 'click'} is your answer:</strong> there’s no Submit.
-          </p>
+          // With a mouse: a click places the pin, another moves it, and this sends it.
+          <button type="button" className="button primary drop-pin" style={reveal ? { visibility: 'hidden' } : undefined} onClick={onSubmitRequest}>
+            Submit
+          </button>
         )}
       </div>
       {crosshair && !reveal && !browse ? (
         // Folded away on phones, where it pushed Submit off a 667 px screen (Gate 3, R1-4).
         <details className="map-help-fold" open={appWidth() >= 761}>
           <summary onClick={globeHelp}>How to use the globe</summary>
-          <p className="map-help">Drag to turn the globe until the reticle is on the place, then drop the pin and press Submit. Pinch to zoom. “Answer in one tap” is quicker, once you know the game: the place you tap is sent at once.</p>
+          <p className="map-help">Drag to turn the globe until the reticle is on the place, then drop the pin and press Submit. Pinch to zoom.</p>
         </details>
       ) : helpText ? (
         // Folded away on phones, where it took a fifth of the screen (Phase 3d); open on larger screens.
@@ -554,9 +558,12 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
       ) : null}
       {/* Other ways to answer, under the help (WM, 13 Dec 2026): the main button has its row to itself. */}
       <div className="globe-controls globe-options">
-        <button type="button" className="mini-button" onClick={() => setCrosshair((value) => !value)} aria-pressed={crosshair}>
-          {crosshair ? (browse ? 'Tap to place instead' : 'Answer in one tap') : 'Use the crosshair'}
-        </button>
+        {/* In a round a touch screen has the crosshair only: no answers by a tap (WM, 15 Dec 2026). */}
+        {browse || !usesCoarsePointer() ? (
+          <button type="button" className="mini-button" onClick={() => setCrosshair((value) => !value)} aria-pressed={crosshair}>
+            {crosshair ? (browse ? 'Tap to place instead' : 'Click to place instead') : 'Use the crosshair'}
+          </button>
+        ) : null}
         <button type="button" className="mini-button" onClick={() => onFallback('user')}>
           Use the flat map
         </button>

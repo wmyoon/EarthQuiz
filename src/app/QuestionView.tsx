@@ -32,7 +32,7 @@ const UNITS: { unit: NumberUnit; label: string }[] = [
   { unit: 'b', label: 'billion' },
 ];
 
-/** The elements App focuses and submits from outside (keyboard flow, a tap on the map). */
+/** The elements App focuses and submits from outside (keyboard flow, the map's own Submit). */
 export type QuestionRefs = {
   form: RefObject<HTMLFormElement | null>;
   answerInput: RefObject<HTMLInputElement | null>;
@@ -184,8 +184,8 @@ export const QuestionView = ({
             submittedResult
               ? undefined
               : locationGuess
-                ? 'Pin placed: press Enter to send it, or move it with the arrow keys.'
-                : 'Tap the place to answer: your tap is your answer. Pinch, Ctrl+scroll or +/− to zoom; drag to pan.'
+                ? 'Click again to move your pin, then press Submit.'
+                : 'Click the place to drop your pin, then press Submit. Drag to turn the globe; scroll to zoom.'
           }
           // The map's Submit can sit where Next was: the second tap of a double tap is not a Submit.
           onSubmitRequest={() => {

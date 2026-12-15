@@ -165,13 +165,6 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const textGuess = guessText(roundState);
   // How the map takes a pin right now (the globe's crosshair, or a tap), for the "pin first" message.
   const [pinMethod, setPinMethod] = useState<PinMethod>('tap');
-  // Set by a tap on the globe: the pin is sent as soon as it is in state.
-  const submitOnPin = useRef(false);
-  useEffect(() => {
-    if (!submitOnPin.current || !locationGuess) return;
-    submitOnPin.current = false;
-    formRef.current?.requestSubmit();
-  }, [locationGuess]);
   // On a short phone the message can land under the sticky answer dock: bring it into view (its scroll
   // margin clears the dock). 'nearest' leaves the page alone when it's already in view. A typed answer's
   // message is in the dock itself, always in view: scrolling to it would push the question off.
@@ -791,13 +784,8 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     [activeRegistry],
   );
   const questionRefs: QuestionRefs = { form: formRef, answerInput: answerInputRef, pickerButton: pickerButtonRef, nextButton: nextButtonRef };
-  const onPin: SurfaceProps['onGuess'] = (point, via) => {
-    if (!submittedResult && !isGhostTap()) {
-      dispatch({ type: 'pin', point });
-      // A tap or click on the globe answers at once (WM, 7 Dec 2026); sent once the pin is in state. On the
-      // flat map it only places the pin (Map2D).
-      submitOnPin.current = via === 'pointer';
-    }
+  const onPin: SurfaceProps['onGuess'] = (point) => {
+    if (!submittedResult && !isGhostTap()) dispatch({ type: 'pin', point });
   };
 
   if (!activeRegistry) {

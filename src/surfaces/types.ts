@@ -29,11 +29,10 @@ export type SurfaceProps = {
   contextGeometries?: RegionGeometry[];
   guess: Point | null;
   /**
-   * `via: 'pointer'` is an answer in one tap: the globe's "Answer in one tap", or a mouse click on it (the round
-   * submits it at once, WM 7 Dec 2026; kept as the quick way for players who know the game, 15 Dec 2026). A pin dropped at the crosshair, tapped on the flat map or moved by keys is left
-   * for the player to send.
+   * Places the pin, or moves it. In a round it never answers: Submit sends it, on the globe and the flat map
+   * alike (WM, 15 Dec 2026: no single-tap answers; a slip cost the question).
    */
-  onGuess: (point: Point, via?: 'pointer' | 'keyboard') => void;
+  onGuess: (point: Point) => void;
   /** Null until the answer is scored. Surfaces must not show anything about the target before then. */
   reveal: SurfaceReveal | null;
   /** The surface's own Submit, and Enter on it, once a pin is placed. */

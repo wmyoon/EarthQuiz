@@ -1596,35 +1596,54 @@ test.describe('phase 3c: play', () => {
     });
   }
 
-  test('globe: “Answer in one tap” says what it does before a tap is sent (WM, 15 Dec 2026)', async ({ page }, info) => {
-    test.setTimeout(120_000); // the 3D globe renders in software here: slow under parallel load
-    if (isPhone(info)) await page.setViewportSize({ width: 375, height: 548 });
-    await page.goto('/#/pinpoint/world/easy/all/play');
-    await page.locator('.globe-canvas, .world-map').first().waitFor({ timeout: 60_000 });
-    if (!(await page.locator('.globe-canvas').count())) test.skip(true, 'no globe in this browser');
-    await page.locator('.globe-canvas canvas').waitFor({ timeout: 60_000 });
-    await page.waitForTimeout(1500); // the opening view settles
-    const note = page.locator('.one-tap-note');
-    if (isPhone(info)) {
-      // A phone starts with the crosshair: Drop pin, then Submit. The quick way is a choice.
-      await expect(page.locator('.drop-pin')).toContainText('Drop pin');
-      await expect(note).toHaveCount(0);
-      await page.getByRole('button', { name: 'Answer in one tap' }).click();
-      await expect(note).toHaveText('One tap is your answer: there’s no Submit.');
-      expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
-    } else {
-      await expect(note).toHaveText('One click is your answer: there’s no Submit.');
-    }
-    await expect(page.locator('.drop-pin')).toHaveCount(0);
-    const box = (await page.locator('.globe-canvas').boundingBox())!;
-    // Held as long as a finger's tap: the globe finds what is under it once a frame, so an instant one is missed.
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await page.mouse.down();
-    await page.waitForTimeout(100);
-    await page.mouse.up();
-    await expect(page.locator('.feedback')).toBeVisible();
-    await expect(note).toBeHidden();
-  });
+  for (const send of ['Submit', 'Enter'] as const) {
+    test(`globe: no tap or click is the answer until ${send} sends it (WM, 15 Dec 2026)`, async ({ page }, info) => {
+      test.setTimeout(120_000); // the 3D globe renders in software here: slow under parallel load
+      if (isPhone(info)) await page.setViewportSize({ width: 375, height: 548 });
+      await page.goto('/#/pinpoint/world/easy/all/play');
+      await page.locator('.globe-canvas, .world-map').first().waitFor({ timeout: 60_000 });
+      if (!(await page.locator('.globe-canvas').count())) test.skip(true, 'no globe in this browser');
+      await page.locator('.globe-canvas canvas').waitFor({ timeout: 60_000 });
+      await page.waitForTimeout(1500); // the opening view settles
+      // Held as long as a finger's tap: the globe finds what is under it once a frame, so an instant one is missed.
+      const press = async (x: number, y: number) => {
+        const box = (await page.locator('.globe-canvas').boundingBox())!;
+        await page.mouse.move(box.x + box.width * x, box.y + box.height * y);
+        await page.mouse.down();
+        await page.waitForTimeout(100);
+        await page.mouse.up();
+        await page.waitForTimeout(400);
+      };
+      const where = async () => /Pin at .*?° [EW]/.exec((await page.locator('#globe-pin-status').textContent()) ?? '')?.[0] ?? '';
+      const main = page.locator('.drop-pin');
+      await expect(page.getByRole('button', { name: /one tap|Tap to place/ })).toHaveCount(0);
+      if (isPhone(info)) {
+        // The crosshair only: a tap does nothing, Drop pin places the pin and turns into Submit.
+        await expect(page.getByRole('button', { name: 'Use the crosshair' })).toHaveCount(0);
+        await press(0.6, 0.4);
+        expect(await where()).toBe('');
+        await main.click();
+        await expect(main).toHaveText('Submit');
+      } else {
+        await main.click();
+        await expect(page.locator('#answer-error')).toHaveText('Tap the map to drop your pin first.');
+        await press(0.5, 0.5);
+        await expect.poll(where).not.toBe('');
+        const first = await where();
+        await press(0.6, 0.4);
+        await expect.poll(where).not.toBe(first);
+      }
+      const pin = await where();
+      await expect(page.locator('.feedback'), 'nothing is sent yet').toHaveCount(0);
+      if (send === 'Submit') await main.click();
+      else {
+        await page.locator('.globe-canvas').focus();
+        await page.keyboard.press('Enter'); // the pin as placed: no new one at the centre
+      }
+      await expect(page.locator('.feedback')).toBeVisible();
+      expect(pin).not.toBe('');
+    });
+  }
 
   for (const [scope, height] of [['world', 664], ['world', 548], ['china', 664], ['china', 548]] as const) {
     test(`flat map, ${scope}, ${height} px tall: a tap places the pin, another moves it, Submit sends it (WM, 15 Dec 2026)`, async ({ page }, info) => {
