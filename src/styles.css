@@ -1229,6 +1229,15 @@ input[type='text']:focus, select:focus {
 .globe-controls .mini-button {
   min-height: 44px;
 }
+.one-tap-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: center;
+  column-gap: 0.3em;
+  min-height: 44px;
+  font-size: var(--text-sm);
+}
 .surface-note {
   font-size: 0.85rem;
   margin-top: 6px;

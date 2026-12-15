@@ -29,8 +29,8 @@ export type SurfaceProps = {
   contextGeometries?: RegionGeometry[];
   guess: Point | null;
   /**
-   * `via: 'pointer'` is an answer in one tap: the globe's "Tap to place instead" (the round submits it at
-   * once, WM 7 Dec 2026). A pin dropped at the crosshair, tapped on the flat map or moved by keys is left
+   * `via: 'pointer'` is an answer in one tap: the globe's "Answer in one tap", or a mouse click on it (the round
+   * submits it at once, WM 7 Dec 2026; kept as the quick way for players who know the game, 15 Dec 2026). A pin dropped at the crosshair, tapped on the flat map or moved by keys is left
    * for the player to send.
    */
   onGuess: (point: Point, via?: 'pointer' | 'keyboard') => void;

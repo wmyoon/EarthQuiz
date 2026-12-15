@@ -531,13 +531,19 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
               </>
             )}
           </button>
-        ) : null}
+        ) : browse ? null : (
+          // In Drop pin's place, so it is clear before the first tap that the tap is sent at once: the quick way
+          // to answer, for players who know the game (WM, 15 Dec 2026).
+          <p className="one-tap-note" style={reveal ? { visibility: 'hidden' } : undefined}>
+            <strong>One {usesCoarsePointer() ? 'tap' : 'click'} is your answer:</strong> there’s no Submit.
+          </p>
+        )}
       </div>
       {crosshair && !reveal && !browse ? (
         // Folded away on phones, where it pushed Submit off a 667 px screen (Gate 3, R1-4).
         <details className="map-help-fold" open={appWidth() >= 761}>
           <summary onClick={globeHelp}>How to use the globe</summary>
-          <p className="map-help">Drag to turn the globe until the reticle is on the place, then drop the pin. Pinch to zoom.</p>
+          <p className="map-help">Drag to turn the globe until the reticle is on the place, then drop the pin and press Submit. Pinch to zoom. “Answer in one tap” is quicker, once you know the game: the place you tap is sent at once.</p>
         </details>
       ) : helpText ? (
         // Folded away on phones, where it took a fifth of the screen (Phase 3d); open on larger screens.
@@ -549,7 +555,7 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
       {/* Other ways to answer, under the help (WM, 13 Dec 2026): the main button has its row to itself. */}
       <div className="globe-controls globe-options">
         <button type="button" className="mini-button" onClick={() => setCrosshair((value) => !value)} aria-pressed={crosshair}>
-          {crosshair ? 'Tap to place instead' : 'Use the crosshair'}
+          {crosshair ? (browse ? 'Tap to place instead' : 'Answer in one tap') : 'Use the crosshair'}
         </button>
         <button type="button" className="mini-button" onClick={() => onFallback('user')}>
           Use the flat map
