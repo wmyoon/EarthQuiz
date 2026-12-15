@@ -32,6 +32,16 @@ A page for each, readable without JavaScript: what it asks about, the places wit
 - [Country outlines](https://earthquiz.org/country-outlines): six outlines to name, with the answers.
 - [Which is bigger?](https://earthquiz.org/which-is-bigger): the ten largest countries and the ten with the most people.
 
+## Places
+
+A page for each place the games ask about, readable without JavaScript: where it is on the map, its capital, population, area, neighbours and outline. Its address is its name, as in https://earthquiz.org/world/france and https://earthquiz.org/china/guangdong. These lists link to every one.
+
+- [Capitals of the world](https://earthquiz.org/world/capitals): 212 countries and territories, A to Z.
+- [Countries by population](https://earthquiz.org/world/population): the same, most people first.
+- [Countries by area](https://earthquiz.org/world/area): the same, largest first.
+- [China's provinces by population](https://earthquiz.org/china/population): 34 places, most people first.
+- [China's provinces by area](https://earthquiz.org/china/area): the same, largest first.
+
 ## About
 
 - [About EarthQuiz](https://earthquiz.org/about): what it is, how the Daily works, where the facts and borders come from, and common questions. Readable without JavaScript.
