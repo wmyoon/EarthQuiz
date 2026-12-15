@@ -62,9 +62,11 @@ src/
   api/                     shared with the server: contract.ts (the API's types and limits), names.ts, codes.ts
   data/                    decoders for public/data (facts.ts, globe.ts, graph.ts), answer aliases,
                            China 简称, and small sample registries for tests and dev
-  pages/                   the public pages, /about and /how-to-play: plain HTML, no scripts of their own, for people
+  pages/                   the public pages, such as /about and /europe: plain HTML, no scripts of their own, for people
                            and search engines. The build draws them (scripts/pages.ts); the app doesn't load them
     render.tsx             the list of pages, and what they share: head, top bar, footer, site map
+    MapQuizzes.tsx         /world, each region's page (/europe…) and /china; OtherQuizzes.tsx has the rest
+    data.ts, maps.tsx      the places, from public/data, and their maps and outlines; PlaceTable.tsx lists them
     About.tsx, HowToPlay.tsx, pages.css
   assets/tiles/            mode tile pictures
 functions/api/[[path]].ts  Cloudflare Pages Function: hands every /api/* request to server/routes.ts
