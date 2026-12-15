@@ -30,6 +30,7 @@ import { newRunId } from '../store/sharedRun';
 import { SheetButton } from '../ui/Sheet';
 import { readSavedChoice, SavedChoice, writeSavedChoice } from '../store/savedRuns';
 import { howNameIt } from '../app/howToPlay';
+import { onPress } from '../ui/press';
 import { GameIntro, HelpButton, skipsStart } from '../ui/StartScreen';
 import { SpotTimer } from '../ui/SpotTimer';
 
@@ -397,7 +398,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
                 <div className={scope === 'china' && chinaDockAtTop(target.geometry) ? 'answer-dock top' : 'answer-dock'}>
                   {/* The shared answer dock: Next first, then the feedback card with its score chip (as in Classic). */}
                   <div className="actions-row">
-                    <button type="button" className="button primary" ref={nextRef} onClick={next}>
+                    <button type="button" className="button primary" ref={nextRef} {...onPress(next)}>
                       {index >= round.length - 1 ? 'See results' : 'Next question →'}
                     </button>
                   </div>
@@ -435,7 +436,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
                     type="button"
                     ref={i === 0 ? firstRef : undefined}
                     className={`choice-option${state}${countIn || waiting ? ' waiting' : ''}`}
-                    onClick={() => pick(id)}
+                    {...onPress(() => pick(id))}
                     aria-disabled={Boolean(picked) || countIn || waiting}
                     aria-keyshortcuts={KEYS[i]}
                   >
