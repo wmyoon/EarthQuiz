@@ -14,9 +14,10 @@ import { installTabletFit } from './app/tabletFit';
 import { registerServiceWorker } from './app/serviceWorker';
 
 // After a deploy, an open tab asks for screen files that no longer exist. Reload once to get the new
-// version (B1); if that already happened moments ago, the error boundary shows a Reload button.
+// version (B1); if that already happened moments ago, the error boundary shows a Reload button. Safari also
+// sends this for files cancelled by leaving the page: reloadOnce tells the two apart.
 window.addEventListener('vite:preloadError', (event) => {
-  if (reloadOnce()) event.preventDefault();
+  if (reloadOnce(event.payload)) event.preventDefault();
 });
 
 // On a tablet held upright, the column is drawn larger to fill the screen (src/app/tabletFit.ts).
