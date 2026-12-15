@@ -505,6 +505,60 @@ test.describe('beta', () => {
     });
   }
 
+  for (const hash of ['#/classic/world/play', '#/pinpoint/world/easy/all/play', '#/silhouette/world/play', '#/bigger/world/play', '#/choice/world/all/play', '#/characters/play', '#/classic/world/resume'] as const) {
+    test(`someone new with a link that starts a game at once (${hash}): how to play first (WM, 15 Dec 2026)`, async ({ page }) => {
+      await mockApi(page);
+      await page.goto(`/${hash}`);
+      await joinFromPrompt(page);
+      const how = page.getByRole('dialog', { name: 'How to play' });
+      await expect(how).toBeVisible();
+      await expect(page).toHaveURL(new RegExp(`${hash.replace(/\/(play|resume)$/, '')}$`));
+      await page.waitForTimeout(500); // at human speed: taps just after joining are ignored (Root.tsx)
+      await how.getByRole('button', { name: 'Play', exact: true }).click();
+      await expect(how).toHaveCount(0);
+      await expect(page.locator('.round-bar')).toBeVisible();
+    });
+  }
+
+  test('a tester’s link that starts a game at once still does, asked again about a newer text or not', async ({ page }) => {
+    await seedJoined(page, {}, 1);
+    await mockApi(page);
+    await page.goto('/#/classic/world/play');
+    await page.getByRole('button', { name: 'Stay in the beta' }).click();
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.goto('/#/silhouette/world/play');
+    await expect(page.locator('.guess-form')).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  test('a double tap on Confirm: the second tap does nothing to the screen they arrive at (WM, 15 Dec 2026)', async ({ page }) => {
+    await mockApi(page);
+    await page.goto('/');
+    await prompt(page).getByRole('button', { name: 'Join the beta' }).click();
+    // The worst moment for the second tap: as soon as the window has gone, on a game's tile.
+    await page.evaluate(() => {
+      const seen = { presses: 0, opened: false };
+      Object.assign(window, { seen });
+      new MutationObserver((_changes, observer) => {
+        if (document.querySelector('.join-overlay')) return;
+        observer.disconnect();
+        const tile = document.querySelector<HTMLElement>('nav.mode-tiles a, nav.mode-tiles button')!;
+        tile.addEventListener('click', () => (seen.presses += 1));
+        tile.click();
+        seen.opened = true;
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    await nameStep(page).getByRole('button', { name: 'Confirm' }).click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { seen: unknown }).seen)).toEqual({ presses: 0, opened: true });
+    await page.waitForTimeout(500);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page).toHaveURL(/\/(#\/)?$/);
+    // A moment later the same tile works as usual.
+    await page.locator('nav.mode-tiles').locator('a, button').first().click();
+    await expect(page.getByRole('dialog', { name: 'How to play' })).toBeVisible();
+  });
+
   test('Not now while the app is still loading: a file cut off by leaving doesn’t reload the app instead', async ({ page }) => {
     const api = await mockApi(page);
     await fakeWikipedia(page);
@@ -1290,6 +1344,7 @@ test.describe('beta', () => {
     await page.getByRole('button', { name: 'Accept' }).click();
     await page.getByRole('button', { name: 'Join the league' }).click();
     await expect(page.getByRole('alert')).toHaveText('That league is full.');
+    await page.waitForTimeout(500); // at human speed: taps just after joining are ignored (Root.tsx)
     await page.getByRole('button', { name: 'Not now' }).click();
     await expect(page).toHaveURL(/#\/results\/world$/);
     await expect(page.locator('.tab-bar')).toBeVisible();
