@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv, Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { publicPages } from './scripts/pages.ts';
 import { parseStage, stageHeaders, stageMetaTags } from './scripts/stage.ts';
 
 const stub = (file: string): string => fileURLToPath(new URL(`./src/surfaces/stubs/${file}`, import.meta.url));
@@ -89,16 +90,18 @@ const offlineCopy = (mode: string) =>
     injectRegister: false, // src/app/serviceWorker.ts registers it
     manifest: false, // public/manifest.webmanifest
     workbox: {
-      globPatterns: ['**/*.{html,js,css,woff2,webp,png,json,webmanifest}'],
-      globIgnores: ['data/country-registry.json', 'data/prc-province-registry.json', 'og-image.png', '_routes.json', '404.html'],
+      // index.html is the app. Every other page (404.html, the public pages of scripts/pages.ts) is left to the network.
+      globPatterns: ['index.html', '**/*.{js,css,woff2,webp,png,json,webmanifest}'],
+      globIgnores: ['data/country-registry.json', 'data/prc-province-registry.json', 'og-image.png', '_routes.json'],
       // The world registry is 1.4 MB uncompressed; Workbox's default limit is 2 MB.
       maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
       // Hashed names never change, so they need no revision.
       dontCacheBustURLsMatching: /^assets\//,
       navigateFallback: 'index.html',
-      // Not the app: the API, and the plain files written for crawlers (robots.txt, sitemap.xml, llms.txt),
-      // which would otherwise open as Home in a browser that has the offline copy.
-      navigateFallbackDenylist: [/^\/api\//, /\.(?:txt|xml)(?:\?.*)?$/],
+      // The app is at / alone (its screens are #/ addresses). Any other address is something else: the API, a public
+      // page, a file written for crawlers (robots.txt, sitemap.xml, llms.txt) or a mistake. With the offline copy in
+      // the browser, each would otherwise open as Home.
+      navigateFallbackAllowlist: [/^\/(?:index\.html)?(?:\?.*)?$/],
       cleanupOutdatedCaches: true,
       inlineWorkboxRuntime: true, // one file, sw.js, which public/_headers keeps uncached
       skipWaiting: false,
@@ -126,7 +129,7 @@ export default defineConfig(({ command, mode }) => {
   const stage = parseStage(env.VITE_STAGE);
   const sw = command === 'serve' ? 'off' : serviceWorkerMode(stage, env.VITE_SW);
   return {
-    plugins: [preloadFonts(), stageBuild(stage, env.VITE_COMMIT), offlineCopy(sw), killSwitch(sw)],
+    plugins: [preloadFonts(), stageBuild(stage, env.VITE_COMMIT), publicPages(stage, env.VITE_COMMIT), offlineCopy(sw), killSwitch(sw)],
     // Fixed at build time, so the live bundle has no staging badge code or text (src/app/stage.ts).
     define: {
       'import.meta.env.VITE_STAGE': JSON.stringify(stage ?? ''),

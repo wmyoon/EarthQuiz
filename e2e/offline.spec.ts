@@ -66,6 +66,8 @@ test.describe('offline', () => {
       expect(urls, file).toContain(file);
     }
     expect(urls.filter((url) => /registry\.json$|og-image|_routes|_headers/.test(url))).toEqual([]);
+    // One page: the app. The public pages (src/pages) and the not-found page stay on the network.
+    expect(urls.filter((url) => url.endsWith('.html'))).toEqual(['index.html']);
     // Every lazily loaded screen and the land worker: all of assets/ is on the list.
     expect(urls.filter((url) => url.startsWith('assets/')).length).toBeGreaterThan(50);
     // The size a first visit stores (uncompressed; about 2.3 MB gzipped today). A jump means something big crept in.
@@ -112,5 +114,23 @@ test.describe('offline', () => {
       expect(response?.headers()['content-type'], path).not.toMatch(/html/);
       expect(await response?.text(), path).toContain(line);
     }
+  });
+
+  test('the worker leaves the public pages alone: their addresses open as themselves, not as the app', async ({ page, context }) => {
+    await page.goto('/');
+    await waitForOfflineCopy(page);
+    const tab = await context.newPage(); // a tab of its own, as above
+    for (const [path, heading] of [
+      ['/about', 'About EarthQuiz'],
+      ['/how-to-play', 'How to play EarthQuiz'],
+      ['/about?utm_source=somewhere', 'About EarthQuiz'],
+    ]) {
+      await tab.goto(path);
+      await expect(tab.getByRole('heading', { level: 1 }), path).toHaveText(heading);
+    }
+    // And back to the app, which the worker does answer.
+    await tab.getByRole('link', { name: 'Play EarthQuiz' }).click();
+    await expect(tab.getByRole('heading', { name: /^Play/ })).toBeVisible();
+    expect(await tab.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
   });
 });

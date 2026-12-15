@@ -1499,6 +1499,9 @@ html[data-keyboard] .sheet.sheet-full {
 .site-about li + li {
   margin-top: var(--space-1);
 }
+.site-about a {
+  color: var(--color-link);
+}
 
 /* A small red label over a part of a card: Results' (results.css), and a setup's in the window before a round. */
 .results-card .results-label,
