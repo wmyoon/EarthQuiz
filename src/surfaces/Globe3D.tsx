@@ -52,7 +52,8 @@ const FPS_WINDOW_MS = 1000;
 const FPS_WINDOWS = 3;
 const FPS_FLOOR = 30;
 
-// Shared across questions: the camera stays where the player left it, never jumps toward a target.
+// Shared across questions: the camera stays where the player left it, or on the last right answer once it has
+// been shown. It never moves toward a target that is still being asked.
 // It starts close enough that the globe nearly fills the canvas's height, with the glow still showing
 // round it (WM, 7 Dec 2026: "the globe could be bigger"; it showed at the library's 2.5, about two
 // thirds of the height, because the first view change overwrote this before the globe was ready).
@@ -325,6 +326,9 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
   };
 
   useEffect(() => {
+    // The next question starts from the right answer just shown, at the player's own zoom (WM, 15 Dec 2026): it
+    // used to swing back to where their pin was. Learn keeps its own view.
+    if (reveal && !browse) lastView = { lat: clamp(reveal.targetPoint.lat, -85, 85), lng: wrapLng(reveal.targetPoint.lng), altitude: lastView.altitude };
     const globe = globeRef.current;
     if (!reveal || !globe || !ready) return undefined;
     const target = { ...reveal.targetPoint, altitude: altitudeFor(reveal.target.areaKm2.value) };
@@ -356,8 +360,9 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
     return () => window.clearTimeout(flightTimer.current);
   }, [reveal, guess, reducedMotion, ready, browse]);
 
-  // Next question: hand the camera back where the player had it (no drift toward the last answer).
+  // Next question: the player's zoom again, over the last right answer (see the reveal above).
   useEffect(() => {
+    if (!reveal) flyingRef.current = false; // Next was pressed before the fly-to ended
     if (!reveal && globeRef.current) {
       globeRef.current.pointOfView(lastView, reducedMotion ? 0 : 600);
     }
