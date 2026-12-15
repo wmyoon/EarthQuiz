@@ -75,6 +75,27 @@ export const questionsTests: TestCase[] = [
     },
   },
   {
+    name: 'Capitals that moved, or have a second name: the current one is shown, and both are right',
+    run: () => {
+      // [place, the capital shown, another right answer]: checked against Wikidata's list, 15 Dec 2026.
+      const capitals: Array<[string, string, string]> = [
+        ['BDI', 'Gitega', 'Bujumbura'],
+        ['GNQ', 'Ciudad de la Paz', 'Malabo'],
+        ['ALB', 'Tirana', 'Tirane'],
+        ['KIR', 'Tarawa', 'South Tarawa'],
+        ['TCA', 'Grand Turk', 'Cockburn Town'],
+      ];
+      for (const [id, shown, other] of capitals) {
+        const unit = realWorld.units.find((u) => u.id === id)!;
+        assertEqual(unit.capitalPrimary, shown, `${unit.name}: the capital shown`);
+        for (const answer of [shown, other]) {
+          const r = evaluateTextQuestion('capital', unit, answer, false, realWorld.units);
+          assert(r !== null && r.isCorrect && r.rawScore === 5000, `${unit.name}: "${answer}" should be right, not ${r?.rawScore}`);
+        }
+      }
+    },
+  },
+  {
     name: 'Accents and punctuation are ignored when matching names',
     run: () => {
       const gd = evaluateTextQuestion('capital', guangdong, 'guangzhou', false);
