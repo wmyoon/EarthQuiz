@@ -2,7 +2,8 @@
 // Run by scripts/run-tests.ts.
 import { sampleWorldRegistry } from '../../src/data/sample-world-registry.ts';
 import type { RoundQuestion } from '../../src/engine/picker.ts';
-import { initialRoundState, roundReducer, RoundState, RoundSummary } from '../../src/app/roundReducer.ts';
+import { guessText, initialRoundState, roundReducer, RoundState, RoundSummary } from '../../src/app/roundReducer.ts';
+import { parseGuess } from '../../src/app/roundHelpers.ts';
 import type { QuestionResult } from '../../src/types.ts';
 
 const check = (condition: boolean, message: string): void => {
@@ -29,13 +30,14 @@ const result = (finalScore: number, hintUsed = false): QuestionResult => ({
 });
 const question = (state: RoundState) => ({
   textGuess: state.textGuess,
+  unitGuess: state.unitGuess,
   choiceGuessId: state.choiceGuessId,
   locationGuess: state.locationGuess,
   hintUsed: state.hintUsed,
   submitted: state.submitted,
   inputError: state.inputError,
 });
-const fresh = { textGuess: '', choiceGuessId: null, locationGuess: null, hintUsed: false, submitted: null, inputError: '' };
+const fresh = { textGuess: '', unitGuess: '', choiceGuessId: null, locationGuess: null, hintUsed: false, submitted: null, inputError: '' };
 
 export const roundReducerTests = [
   {
@@ -52,6 +54,33 @@ export const roundReducerTests = [
       const retry = roundReducer(busy, { type: 'begin', questions: questions.slice(0, 1), retry: true });
       same([retry.phase, retry.isRetry, retry.confirmQuit, retry.index, retry.results.length], ['quiz', true, false, 0, 0], 'retry');
       same(question(retry), fresh, 'retry question');
+    },
+  },
+  {
+    name: 'Number answers: the unit buttons join what is typed (iPhone’s number keypad has no letters)',
+    run: () => {
+      const start = roundReducer(initialRoundState, { type: 'begin', questions, retry: false });
+      const typed = (value: string, state = start): RoundState => roundReducer(state, { type: 'text', value });
+      const unit = (value: 'k' | 'm' | 'b', state: RoundState): RoundState => roundReducer(state, { type: 'unit', value });
+      const number = (state: RoundState): number | null => parseGuess('population', guessText(state)).parsedPreview;
+      same(number(unit('m', typed('2.8'))), 2_800_000, '2.8 and million');
+      same(number(unit('b', typed('1,4'))), 1_400_000_000, 'a decimal comma (the European keypad)');
+      same(number(unit('k', typed('1,200'))), 1_200_000, 'a thousands comma');
+      same(number(typed('650000')), 650_000, 'no unit');
+      same(guessText(unit('m', start)), '', 'a unit on its own is no answer yet');
+      // The unit can come first, and a second tap lets go.
+      const million = unit('m', start);
+      same(number(typed('45', million)), 45_000_000, 'million first, then the number');
+      same([unit('m', million).unitGuess, number(typed('45', unit('m', million)))], ['', 45], 'tapped again: no unit');
+      same(number(unit('b', typed('45', million))), 45_000_000_000, 'another unit takes over');
+      // Letters typed in the box are a unit too, and never doubled up with a button.
+      same([typed('45k', million).unitGuess, number(typed('45k', million))], ['', 45_000], 'a typed unit replaces the button');
+      same(number(unit('m', typed('1.2 billion'))), 1_200_000, 'a button replaces a typed unit');
+      // Pressing a unit clears an error; the next question starts with none.
+      const failed = roundReducer(typed('45'), { type: 'error', message: 'e' });
+      same(unit('m', failed).inputError, '', 'the error goes');
+      const answered = roundReducer(unit('m', typed('45')), { type: 'answer', result: result(90) });
+      same(question(roundReducer(answered, { type: 'next', results: [result(90)] })), fresh, 'next question');
     },
   },
   {
