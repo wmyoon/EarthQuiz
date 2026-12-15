@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, Page, test } from './fixtures';
 import { lowerKeyboard, raiseKeyboard } from './keyboard';
+import { expectMainOnRight } from './layout';
 import { shot } from './shot';
 
 const SHOTS = 'docs/screenshots/phase1-4a';
@@ -517,6 +518,7 @@ test.describe('silhouette', () => {
     await page.getByRole('button', { name: 'Play', exact: true }).click(); // its start screen first (13 Dec 2026)
     await expect(page.getByRole('heading', { name: /Which country is this/ })).toBeVisible();
     await expectNoAxeViolations(page, 'silhouette question');
+    await expectMainOnRight(page.getByRole('button', { name: 'Guess', exact: true }), page.getByRole('button', { name: 'Give up', exact: true }));
 
     // Guess with nothing chosen doesn't use a guess; a made-up name isn't in the list.
     await page.waitForTimeout(400);
@@ -1591,8 +1593,108 @@ test.describe('phase 3c: play', () => {
       await page.locator('.prompt').evaluate((p) => (p.textContent = 'Put your pin on South Georgia and the South Sandwich Islands.'));
       await expect.poll(() => page.locator('.prompt').evaluate((p) => Math.round(p.getBoundingClientRect().height))).toBeGreaterThan(30);
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
-      const last = (await page.locator(surface === 'globe' ? '.globe-options' : '.world-map').first().boundingBox())!;
+      const last = (await page.locator(surface === 'globe' ? '.globe-options' : '.surface-note').first().boundingBox())!;
       expect(last.y + last.height).toBeLessThanOrEqual(548);
+    });
+  }
+
+  for (const send of ['Submit', 'Enter'] as const) {
+    test(`globe: no tap or click is the answer until ${send} sends it (WM, 15 Dec 2026)`, async ({ page }, info) => {
+      test.setTimeout(120_000); // the 3D globe renders in software here: slow under parallel load
+      if (isPhone(info)) await page.setViewportSize({ width: 375, height: 548 });
+      await page.goto('/#/pinpoint/world/easy/all/play');
+      await page.locator('.globe-canvas, .world-map').first().waitFor({ timeout: 60_000 });
+      if (!(await page.locator('.globe-canvas').count())) test.skip(true, 'no globe in this browser');
+      await page.locator('.globe-canvas canvas').waitFor({ timeout: 60_000 });
+      await page.waitForTimeout(1500); // the opening view settles
+      // Held as long as a finger's tap: the globe finds what is under it once a frame, so an instant one is missed.
+      const press = async (x: number, y: number) => {
+        const box = (await page.locator('.globe-canvas').boundingBox())!;
+        await page.mouse.move(box.x + box.width * x, box.y + box.height * y);
+        await page.mouse.down();
+        await page.waitForTimeout(100);
+        await page.mouse.up();
+        await page.waitForTimeout(400);
+      };
+      const where = async () => /Pin at .*?° [EW]/.exec((await page.locator('#globe-pin-status').textContent()) ?? '')?.[0] ?? '';
+      const main = page.locator('.drop-pin');
+      await expect(page.getByRole('button', { name: /one tap|Tap to place/ })).toHaveCount(0);
+      if (isPhone(info)) {
+        // The crosshair only: a tap does nothing, Drop pin places the pin and turns into Submit.
+        await expect(page.getByRole('button', { name: 'Use the crosshair' })).toHaveCount(0);
+        await press(0.6, 0.4);
+        expect(await where()).toBe('');
+        await main.click();
+        await expect(main).toHaveText('Submit');
+      } else {
+        await main.click();
+        await expect(page.locator('#answer-error')).toHaveText('Tap the map to drop your pin first.');
+        await press(0.5, 0.5);
+        await expect.poll(where).not.toBe('');
+        const first = await where();
+        await press(0.6, 0.4);
+        await expect.poll(where).not.toBe(first);
+      }
+      const pin = await where();
+      await expect(page.locator('.feedback'), 'nothing is sent yet').toHaveCount(0);
+      if (send === 'Submit') await main.click();
+      else {
+        await page.locator('.globe-canvas').focus();
+        await page.keyboard.press('Enter'); // the pin as placed: no new one at the centre
+      }
+      await expect(page.locator('.feedback')).toBeVisible();
+      expect(pin).not.toBe('');
+    });
+  }
+
+  for (const [scope, height] of [['world', 664], ['world', 548], ['china', 664], ['china', 548]] as const) {
+    test(`flat map, ${scope}, ${height} px tall: a tap places the pin, another moves it, Submit sends it (WM, 15 Dec 2026)`, async ({ page }, info) => {
+      test.skip(!isPhone(info) && height === 548, 'phone layout');
+      if (isPhone(info)) await page.setViewportSize({ width: height === 548 ? 375 : 390, height });
+      await page.addInitScript(() => {
+        if (sessionStorage.getItem('seeded')) return;
+        sessionStorage.setItem('seeded', '1');
+        localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, settings: { muted: true, surfaces: { pinpoint: 'flat' } } }));
+      });
+      const map = page.locator('.world-map').first();
+      const submit = page.getByRole('button', { name: 'Submit', exact: true });
+      const pin = page.locator('.world-map .guess-marker');
+      const at = async (x: number, y: number) => {
+        const box = (await map.boundingBox())!;
+        await page.mouse.click(box.x + box.width * x, box.y + box.height * y);
+      };
+      await page.goto(`/#/pinpoint/${scope}/easy/all/play`);
+      await map.waitFor();
+      await page.waitForTimeout(500); // past the double-tap guard
+      if (isPhone(info)) {
+        expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), 'the question fits').toBeLessThanOrEqual(0);
+        const box = (await submit.boundingBox())!;
+        expect(box.y + box.height, 'Submit is on screen').toBeLessThanOrEqual(height);
+      }
+      await submit.click();
+      await expect(page.locator('#answer-error')).toHaveText('Tap the map to drop your pin first.');
+      await at(0.5, 0.5);
+      await expect(pin).toHaveCount(1);
+      await expect(page.locator('#answer-error')).toHaveCount(0);
+      const first = (await pin.boundingBox())!;
+      await at(0.1, 0.1);
+      await expect.poll(async () => (await pin.boundingBox())!.x).toBeLessThan(first.x - 50);
+      await expect(page.locator('.feedback'), 'neither tap was the answer').toHaveCount(0);
+      await submit.click();
+      await expect(page.locator('.feedback')).toBeVisible();
+      await expect(submit).toBeHidden();
+      // The answer, and the pin if one is drawn, are in sight: inside the map and clear of Next over its foot.
+      await expect(async () => {
+        const out = await page.evaluate(() => {
+          const frame = document.querySelector('.world-map')!.getBoundingClientRect();
+          const foot = Math.min(frame.bottom, document.querySelector('.answer-dock')!.getBoundingClientRect().top);
+          return [...document.querySelectorAll('.world-map .marker')]
+            .map((m) => m.getBoundingClientRect())
+            .map((r) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 }))
+            .filter((c) => c.x < frame.left || c.x > frame.right || c.y < frame.top || c.y > foot);
+        });
+        expect(out).toEqual([]);
+      }).toPass({ timeout: 5000 });
     });
   }
 
@@ -1607,6 +1709,46 @@ test.describe('phase 3c: play', () => {
     await page.goBack();
     // Kept for the session.
     await expect(page.getByRole('button', { name: 'Europe', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('globe: the next question starts over the right answer just shown, not over the last pin (WM, 15 Dec 2026)', async ({ page }) => {
+    test.setTimeout(120_000); // the 3D globe renders in software here: slow under parallel load
+    await page.goto('/#/pinpoint/world/easy/all/play');
+    await page.locator('.globe-canvas, .world-map').first().waitFor({ timeout: 60_000 });
+    const globe = page.locator('.globe-canvas');
+    if (!(await globe.count())) test.skip(true, 'no globe in this browser');
+    await globe.locator('canvas').waitFor({ timeout: 60_000 });
+    await page.waitForTimeout(1500); // the opening view settles
+    /** Drops a pin at the centre of the globe by keyboard, and says where that is. */
+    const pinAtCentre = async (): Promise<{ lat: number; lng: number }> => {
+      await globe.focus();
+      await page.keyboard.press('Enter');
+      const status = page.locator('#globe-pin-status');
+      await expect(status).toContainText(/Pin at/);
+      const [, lat, ns, lng, ew] = /Pin at (\d+\.\d)° ([NS]), (\d+\.\d)° ([EW])/.exec((await status.textContent())!)!;
+      return { lat: Number(lat) * (ns === 'S' ? -1 : 1), lng: Number(lng) * (ew === 'W' ? -1 : 1) };
+    };
+    const apart = (a: { lat: number; lng: number }, b: { lat: number; lng: number }): number =>
+      Math.max(Math.abs(a.lat - b.lat), Math.abs(((((a.lng - b.lng + 180) % 360) + 360) % 360) - 180));
+    // Far from anything asked about: the empty South Pacific.
+    await globe.focus();
+    for (let i = 0; i < 8; i += 1) await page.keyboard.press('ArrowDown');
+    for (let i = 0; i < 13; i += 1) await page.keyboard.press('ArrowLeft');
+    await page.waitForTimeout(600);
+    const pin = await pinAtCentre();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.feedback')).toBeVisible();
+    const answer = await page.evaluate(async () => {
+      const key = Object.keys(localStorage).find((k) => k.startsWith('geofusion-run:'))!;
+      const run = JSON.parse(localStorage.getItem(key)!) as { questions: { unitId: string }[] };
+      const data = (await (await fetch('/data/country-registry.min.json')).json()) as { countries: { iso3: string; labelPoint: { lat: number; lng: number } }[] };
+      return data.countries.find((c) => c.iso3 === run.questions[0].unitId)!.labelPoint;
+    });
+    expect(apart(pin, answer), 'the pin was nowhere near').toBeGreaterThan(15);
+    await next(page); // before the fly-to has ended
+    await expect(page.locator('.feedback')).toHaveCount(0);
+    await page.waitForTimeout(1500);
+    expect(apart(await pinAtCentre(), answer)).toBeLessThan(3);
   });
 
   test('@fallback tapping the flat globe picks the region under the finger', async ({ page }, info) => {

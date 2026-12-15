@@ -556,11 +556,11 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                   {error}
                 </p>
                 <div className="actions-row">
-                  <button type="submit" className="button primary">
-                    Guess
-                  </button>
                   <button type="button" className="button secondary give-up" onClick={giveUp}>
                     Give up
+                  </button>
+                  <button type="submit" className="button primary">
+                    Guess
                   </button>
                 </div>
               </form>

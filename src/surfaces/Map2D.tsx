@@ -5,9 +5,18 @@ import { appWidth } from '../ui/column';
 import { useOverflowTrim } from './fitScreen';
 import { showGuessOnReveal, SurfaceProps } from './types';
 
-/** Room the round keeps around the drawing: the question above it, the help, note and Quit below. It matches
- *  the globe's reserve (315 px) plus the flat map's taller footer, so both surfaces fill the same space. */
-const RESERVE = 368;
+/** Room the round keeps around the drawing: the question above it, the help and Submit below, and on the World
+ *  map the line that offers the globe. Measured, so the map gets all the rest (WM, 15 Dec 2026). */
+const RESERVE = { world: 322, china: 272 };
+/** The page's side padding and the map's frame. The drawing is never taller than it is wide. */
+const SIDES = 26;
+
+/** What the footer says in a round: two short lines, so the map keeps the room (WM, 15 Dec 2026). */
+const pinHelp = (placed: boolean): string => {
+  const touch = window.matchMedia?.('(pointer: coarse)').matches;
+  if (placed) return touch ? 'Tap again to move your pin, then Submit.' : 'Click again to move your pin, then Submit.';
+  return touch ? 'Tap the place to drop your pin. Pinch to zoom.' : 'Click the place to drop your pin. Ctrl+scroll to zoom.';
+};
 
 const useScreenHeight = (): number => {
   const read = (): number => window.visualViewport?.height ?? window.innerHeight;
@@ -40,8 +49,9 @@ export const Map2D = ({
   const trim = useOverflowTrim(phoneFill && !reveal);
   // On a phone the flat map takes the height the screen has to spare, like the globe (WM, 7 Dec 2026).
   // Learn hands over the height it has free (maxHeight): the map fills all of it (WM, 9 Dec 2026).
-  const fillHeight = browse && maxHeight ? maxHeight : phoneFill ? Math.min(560, screenH - RESERVE - trim) : undefined;
+  const fillHeight = browse && maxHeight ? maxHeight : phoneFill ? Math.min(560, appWidth() - SIDES, screenH - RESERVE[scope]) - trim : undefined;
   return (
+  <>
   <WorldMapPicker
     units={units}
     projection={scope}
@@ -52,12 +62,22 @@ export const Map2D = ({
     targetPoint={reveal?.targetPoint}
     revealTarget={Boolean(reveal)}
     highlightUnitId={reveal?.target.id}
-    ariaLabel={`${ariaLabel} ${browse ? 'Tap a place, or move the marker with the arrow keys; plus and minus zoom.' : 'Tap to place your pin; arrow keys move it, plus and minus zoom.'}`}
-    helpText={helpText}
+    ariaLabel={`${ariaLabel} ${browse ? 'Tap a place, or move the marker with the arrow keys; plus and minus zoom.' : 'Tap to place your pin; arrow keys move it, plus and minus zoom, Enter submits.'}`}
+    helpText={browse || reveal ? helpText : pinHelp(Boolean(guess))}
     onSubmitRequest={onSubmitRequest}
     pinDescription={pinDescription}
     maxHeight={maxHeight}
     fillHeight={fillHeight}
+    coveredBy={browse ? undefined : '.answer-dock'}
   />
+  {browse ? null : (
+    // Where the globe has Drop pin. Kept in place (hidden) once the answer is in, so nothing moves.
+    <div className="globe-controls">
+      <button type="button" className="button primary drop-pin" style={reveal ? { visibility: 'hidden' } : undefined} onClick={onSubmitRequest}>
+        Submit
+      </button>
+    </div>
+  )}
+  </>
   );
 };

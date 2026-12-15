@@ -20,7 +20,7 @@ export const howPinpoint = (scope: GeoScope): HowTo => ({
   lead: `Find each ${place(scope)} on the map.`,
   steps: [
     { title: scope === 'world' ? 'Turn the globe to the place named' : 'Find the place named on the map' },
-    { title: 'Drop your pin on it', body: scope === 'world' ? 'Line it up under the crosshair and press Drop pin, or tap the place.' : 'Tap the place, then confirm.' },
+    { title: 'Drop your pin on it', body: scope === 'world' ? 'Line it up under the crosshair and press Drop pin, or click it with a mouse. Then press Submit.' : 'Tap the place, then press Submit.' },
   ],
 });
 

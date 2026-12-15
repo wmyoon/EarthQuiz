@@ -52,7 +52,8 @@ const FPS_WINDOW_MS = 1000;
 const FPS_WINDOWS = 3;
 const FPS_FLOOR = 30;
 
-// Shared across questions: the camera stays where the player left it, never jumps toward a target.
+// Shared across questions: the camera stays where the player left it, or on the last right answer once it has
+// been shown. It never moves toward a target that is still being asked.
 // It starts close enough that the globe nearly fills the canvas's height, with the glow still showing
 // round it (WM, 7 Dec 2026: "the globe could be bigger"; it showed at the library's 2.5, about two
 // thirds of the height, because the first view change overwrote this before the globe was ready).
@@ -266,20 +267,21 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
       // Resize the pin only on a real change of zoom (each resize rebuilds three small meshes).
       const scale = pinScaleFor(pov.altitude);
       setPinScale((current) => (Math.abs(scale / current - 1) > 0.06 ? scale : current));
-      if (touchingRef.current) {
+      // With clicks, turning the globe leaves the pin where it was put, so Enter still sends it.
+      if (touchingRef.current && crosshair) {
         movedSinceDropRef.current = true;
         setAtDrop(false);
       }
       window.clearTimeout(describeTimer.current);
       describeTimer.current = window.setTimeout(describeCentre, 350);
     },
-    [describeCentre, reveal],
+    [describeCentre, reveal, crosshair],
   );
   useEffect(() => () => window.clearTimeout(describeTimer.current), []);
 
-  const pick = (point: Point, via?: 'pointer'): void => {
+  const pick = (point: Point): void => {
     if (reveal && !browse) return;
-    onGuess({ lat: point.lat, lng: wrapLng(point.lng) }, via);
+    onGuess({ lat: point.lat, lng: wrapLng(point.lng) });
   };
 
   // Ends the glide (damping) left over from a swipe or pinch, so the globe stands still under the pin.
@@ -311,7 +313,11 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
       skipFlight();
       return;
     }
-    if (!crosshair) pick(coords, 'pointer');
+    if (crosshair) return;
+    pick(coords);
+    // The pin is where the player put it: Enter sends it, rather than dropping another at the centre.
+    movedSinceDropRef.current = false;
+    setAtDrop(false);
   };
 
   // --- Reveal: fly to the answer, draw the arc, burst a ring --------------------------------------
@@ -325,6 +331,9 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
   };
 
   useEffect(() => {
+    // The next question starts from the right answer just shown, at the player's own zoom (WM, 15 Dec 2026): it
+    // used to swing back to where their pin was. Learn keeps its own view.
+    if (reveal && !browse) lastView = { lat: clamp(reveal.targetPoint.lat, -85, 85), lng: wrapLng(reveal.targetPoint.lng), altitude: lastView.altitude };
     const globe = globeRef.current;
     if (!reveal || !globe || !ready) return undefined;
     const target = { ...reveal.targetPoint, altitude: altitudeFor(reveal.target.areaKm2.value) };
@@ -356,8 +365,9 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
     return () => window.clearTimeout(flightTimer.current);
   }, [reveal, guess, reducedMotion, ready, browse]);
 
-  // Next question: hand the camera back where the player had it (no drift toward the last answer).
+  // Next question: the player's zoom again, over the last right answer (see the reveal above).
   useEffect(() => {
+    if (!reveal) flyingRef.current = false; // Next was pressed before the fly-to ended
     if (!reveal && globeRef.current) {
       globeRef.current.pointOfView(lastView, reducedMotion ? 0 : 600);
     }
@@ -531,13 +541,18 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
               </>
             )}
           </button>
-        ) : null}
+        ) : browse ? null : (
+          // With a mouse: a click places the pin, another moves it, and this sends it.
+          <button type="button" className="button primary drop-pin" style={reveal ? { visibility: 'hidden' } : undefined} onClick={onSubmitRequest}>
+            Submit
+          </button>
+        )}
       </div>
       {crosshair && !reveal && !browse ? (
         // Folded away on phones, where it pushed Submit off a 667 px screen (Gate 3, R1-4).
         <details className="map-help-fold" open={appWidth() >= 761}>
           <summary onClick={globeHelp}>How to use the globe</summary>
-          <p className="map-help">Drag to turn the globe until the reticle is on the place, then drop the pin. Pinch to zoom.</p>
+          <p className="map-help">Drag to turn the globe until the reticle is on the place, then drop the pin and press Submit. Pinch to zoom.</p>
         </details>
       ) : helpText ? (
         // Folded away on phones, where it took a fifth of the screen (Phase 3d); open on larger screens.
@@ -548,9 +563,12 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
       ) : null}
       {/* Other ways to answer, under the help (WM, 13 Dec 2026): the main button has its row to itself. */}
       <div className="globe-controls globe-options">
-        <button type="button" className="mini-button" onClick={() => setCrosshair((value) => !value)} aria-pressed={crosshair}>
-          {crosshair ? 'Tap to place instead' : 'Use the crosshair'}
-        </button>
+        {/* In a round a touch screen has the crosshair only: no answers by a tap (WM, 15 Dec 2026). */}
+        {browse || !usesCoarsePointer() ? (
+          <button type="button" className="mini-button" onClick={() => setCrosshair((value) => !value)} aria-pressed={crosshair}>
+            {crosshair ? (browse ? 'Tap to place instead' : 'Click to place instead') : 'Use the crosshair'}
+          </button>
+        ) : null}
         <button type="button" className="mini-button" onClick={() => onFallback('user')}>
           Use the flat map
         </button>
