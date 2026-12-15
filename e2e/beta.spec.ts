@@ -9,6 +9,7 @@ import AxeBuilder from '@axe-core/playwright';
 import type { Page, Request, Route } from '@playwright/test';
 import { expect, mutedTest as test } from './fixtures';
 import { raiseKeyboard } from './keyboard';
+import { expectMainOnRight } from './layout';
 import { shot } from './shot';
 
 const SHOTS = 'docs/screenshots/feature-beta-ui';
@@ -625,6 +626,8 @@ test.describe('beta', () => {
     await page.goto(`/#/daily/world/${TODAY}`);
     await page.getByRole('button', { name: 'Post to your league' }).click();
     await check('Post to your league', 'Post');
+    const post = page.getByRole('dialog', { name: 'Post to your league' });
+    await expectMainOnRight(post.getByRole('button', { name: 'Post', exact: true }), post.getByRole('button', { name: 'Not now' }));
     await page.goto('/#/results/world');
     await page.reload();
     await check('Choose your player name', 'Use this name');
@@ -757,6 +760,7 @@ test.describe('beta', () => {
     await expect(postButton).toHaveClass(/\bsecondary\b/);
     const canShare = await page.evaluate(() => 'share' in navigator);
     await expect(page.getByRole('button', { name: canShare ? 'Share…' : 'Copy result' })).toHaveClass(/\bprimary\b/);
+    if (canShare) await expectMainOnRight(page.getByRole('button', { name: 'Share…' }), page.getByRole('button', { name: 'Copy result' }));
     await expect(page.locator('.round-summary .button.primary:visible')).toHaveCount(1);
     await shoot(page, 'daily-summary-post');
     await postButton.click(); // one tap: the name was chosen on joining
@@ -1316,6 +1320,7 @@ test.describe('beta', () => {
     await expect(page.locator('.button.primary:visible')).toHaveCount(1);
     await expect(play).toBeInViewport({ ratio: 1 });
     await expect(league).toBeInViewport({ ratio: 1 });
+    await expectMainOnRight(play, league);
     expect(await axeViolations(page)).toEqual([]);
     await page.waitForTimeout(2500); // the confetti has landed
     await shoot(page, 'invite-new-3');

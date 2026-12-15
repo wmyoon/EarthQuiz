@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, Page, test } from './fixtures';
 import { lowerKeyboard, raiseKeyboard } from './keyboard';
+import { expectMainOnRight } from './layout';
 import { shot } from './shot';
 
 const SHOTS = 'docs/screenshots/phase1-4a';
@@ -517,6 +518,7 @@ test.describe('silhouette', () => {
     await page.getByRole('button', { name: 'Play', exact: true }).click(); // its start screen first (13 Dec 2026)
     await expect(page.getByRole('heading', { name: /Which country is this/ })).toBeVisible();
     await expectNoAxeViolations(page, 'silhouette question');
+    await expectMainOnRight(page.getByRole('button', { name: 'Guess', exact: true }), page.getByRole('button', { name: 'Give up', exact: true }));
 
     // Guess with nothing chosen doesn't use a guess; a made-up name isn't in the list.
     await page.waitForTimeout(400);

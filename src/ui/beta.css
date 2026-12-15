@@ -222,7 +222,7 @@ html[data-keyboard] .beta-sheet .beta-form > :last-child {
   box-shadow: 0 0 0 var(--space-2) var(--color-surface);
 }
 html[data-keyboard] .beta-sheet .beta-form > .actions-row {
-  flex-flow: row nowrap; /* side by side: stacked, they'd leave the field no room on the smallest phones */
+  flex-flow: row-reverse nowrap; /* side by side: stacked, they'd leave the field no room on the smallest phones; the main one, first when stacked, goes on the right */
   background: var(--color-surface);
 }
 html[data-keyboard] .beta-sheet .beta-form > .actions-row .button {
