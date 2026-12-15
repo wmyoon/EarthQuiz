@@ -1,10 +1,15 @@
-// The public pages (src/pages: About, How to play) as the built site serves them, to someone who has never been here:
-// readable with scripts off, light, on any screen, and a way into the app. Their words are checked by
+// The public pages (src/pages: the quizzes, About, How to play) as the built site serves them, to someone who has never
+// been here: readable with scripts off, light, on any screen, and a way into the app. Their words are checked by
 // scripts/tests/pages.test.ts; that the offline copy leaves them alone, by offline.spec.ts.
 import AxeBuilder from '@axe-core/playwright';
-import { expect, mutedTest as test } from './fixtures';
+import { expect, mutedTest as test, test as playerTest } from './fixtures';
 
+/** One of each kind: every page in the site map is opened below. */
 const PAGES = [
+  { path: '/europe', title: 'Europe map quiz: find the countries · EarthQuiz', heading: 'Europe map quiz', line: /^EarthQuiz asks about \d+ countries and territories in Europe\./ },
+  { path: '/china', title: 'China provinces quiz: map, outlines and names · EarthQuiz', heading: 'China provinces quiz', line: '广西壮族自治区' },
+  { path: '/china-characters', title: 'Chinese province characters (简称) quiz · EarthQuiz', heading: 'Chinese province characters quiz', line: 'You see them on number plates' },
+  { path: '/country-outlines', title: 'Country outline quiz: name it by its shape · EarthQuiz', heading: 'Country outline quiz', line: 'Try these six.' },
   { path: '/about', title: 'About EarthQuiz, the daily geography quiz', heading: 'About EarthQuiz', line: 'A new Daily starts at 00:00 UTC.' },
   { path: '/how-to-play', title: 'How to play EarthQuiz: the Daily and every game', heading: 'How to play EarthQuiz', line: 'The closer you get, the more you score' },
 ];
@@ -51,6 +56,21 @@ test.describe('public pages', () => {
     });
   }
 
+  test('every page in the site map opens, and neither it nor its tables scroll sideways on the smallest phone', async ({ page, request }) => {
+    const siteMap = await (await request.get('/sitemap.xml')).text();
+    const paths = [...siteMap.matchAll(/<loc>https:\/\/earthquiz\.org(\/[^<]+)<\/loc>/g)].map((m) => m[1]);
+    expect(paths).toEqual(expect.arrayContaining(PAGES.map(({ path }) => path)));
+    await page.setViewportSize({ width: 320, height: 568 });
+    for (const path of paths) {
+      const response = await page.goto(path);
+      expect(response?.status(), path).toBe(200);
+      await expect(page.getByRole('heading', { level: 1 }), path).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      const over = await page.evaluate(() => [document.documentElement, ...document.querySelectorAll('.page-table')].map((box) => box.scrollWidth - box.clientWidth));
+      expect(Math.max(...over), `${path}: sideways scroll`).toBeLessThanOrEqual(0);
+    }
+  });
+
   test('from a page into the app and back: Play opens Home with the welcome, and a game’s own button opens that game', async ({ page }) => {
     await page.goto('/about');
     await page.getByRole('navigation', { name: 'EarthQuiz pages' }).getByRole('link', { name: 'How to play' }).click();
@@ -68,6 +88,18 @@ test.describe('public pages', () => {
   });
 });
 
+playerTest('a region’s page opens its games for that region', async ({ page }) => {
+  await page.goto('/oceania');
+  await page.getByRole('link', { name: 'Play Pinpoint' }).click();
+  await expect(page).toHaveURL(/\/#\/pinpoint\/world\/easy\/oceania$/);
+  await expect(page.getByLabel('Region')).toHaveValue('oceania');
+  await page.goBack();
+  await page.getByRole('link', { name: 'Play Name It' }).click();
+  await expect(page).toHaveURL(/\/#\/choice\/world\/oceania$/);
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page.getByText('1/4', { exact: true })).toBeVisible(); // Oceania's round is four questions; the whole world's is ten
+});
+
 test.describe('public pages, with scripts off', () => {
   test.use({ javaScriptEnabled: false });
 
@@ -78,5 +110,13 @@ test.describe('public pages, with scripts off', () => {
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(heading);
       await expect(page.getByText(line)).toBeVisible();
     }
+  });
+
+  test('Country outlines keeps its answers until they’re asked for', async ({ page }) => {
+    await page.goto('/country-outlines');
+    await expect(page.getByRole('img', { name: 'Outline 6' })).toBeVisible();
+    await expect(page.getByText('Iceland')).toBeHidden();
+    await page.getByText('Answers', { exact: true }).click();
+    await expect(page.getByText('Iceland')).toBeVisible();
   });
 });
