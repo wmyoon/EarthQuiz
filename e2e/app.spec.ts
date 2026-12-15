@@ -1897,6 +1897,22 @@ test.describe('phase 3e: other modes in the round frame', () => {
 });
 
 test.describe('phase 3e′: Silhouette neighbour clues', () => {
+  test('a place picked while a stylesheet is still loading, then Enter: it is guessed (Safari lost the focus, 15 Dec 2026)', async ({ page }) => {
+    await page.route('**/still-loading.css', () => undefined); // never answered, as on a slow connection
+    await page.goto('/#/silhouette/world/play');
+    await expect(page.locator('.guess-form')).toBeVisible();
+    await page.evaluate(() => {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = '/still-loading.css';
+      document.head.append(link);
+    });
+    await pickPlace(page, 'Iceland', false);
+    await expect(page.locator('.guess-form button[type="submit"]')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.guess-table tbody tr, .feedback').first()).toBeVisible();
+  });
+
   test('only a wrong guess that borders the answer is outlined; any other guess adds nothing (WM, 9 Dec 2026)', async ({ page }) => {
     // A fixed round: South Africa first. Guessing South Korea once showed Zimbabwe's outline.
     await page.goto('/');
