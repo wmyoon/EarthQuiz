@@ -1596,6 +1596,19 @@ test.describe('phase 3c: play', () => {
     });
   }
 
+  test('a region button narrows Pinpoint, and says so', async ({ page }) => {
+    await page.goto('/');
+    const chips = page.getByRole('group', { name: 'Region', exact: true });
+    await chips.getByRole('button', { name: 'Europe', exact: true }).click();
+    await expect(chips.getByRole('button', { name: 'Europe', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('status').filter({ hasText: 'Europe: Pinpoint and Name It play this region.' })).toBeVisible();
+    await page.getByRole('button', { name: /^Pinpoint\s*Find places in Europe/ }).click();
+    await expect(page).toHaveURL(/#\/pinpoint\/world\/easy\/europe$/);
+    await page.goBack();
+    // Kept for the session.
+    await expect(page.getByRole('button', { name: 'Europe', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  });
+
   test('globe: the next question starts over the right answer just shown, not over the last pin (WM, 15 Dec 2026)', async ({ page }) => {
     test.setTimeout(120_000); // the 3D globe renders in software here: slow under parallel load
     await page.goto('/#/pinpoint/world/easy/all/play');
@@ -1634,19 +1647,6 @@ test.describe('phase 3c: play', () => {
     await expect(page.locator('.feedback')).toHaveCount(0);
     await page.waitForTimeout(1500);
     expect(apart(await pinAtCentre(), answer)).toBeLessThan(3);
-  });
-
-  test('a region button narrows Pinpoint, and says so', async ({ page }) => {
-    await page.goto('/');
-    const chips = page.getByRole('group', { name: 'Region', exact: true });
-    await chips.getByRole('button', { name: 'Europe', exact: true }).click();
-    await expect(chips.getByRole('button', { name: 'Europe', exact: true })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('status').filter({ hasText: 'Europe: Pinpoint and Name It play this region.' })).toBeVisible();
-    await page.getByRole('button', { name: /^Pinpoint\s*Find places in Europe/ }).click();
-    await expect(page).toHaveURL(/#\/pinpoint\/world\/easy\/europe$/);
-    await page.goBack();
-    // Kept for the session.
-    await expect(page.getByRole('button', { name: 'Europe', exact: true })).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('@fallback tapping the flat globe picks the region under the finger', async ({ page }, info) => {
