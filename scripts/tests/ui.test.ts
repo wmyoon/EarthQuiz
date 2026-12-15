@@ -5,7 +5,7 @@ import { loadSettings, saveMapChoice, saveSettings } from '../../src/store/progr
 import { filterOptions } from '../../src/ui/NamePicker.tsx';
 import { CUES } from '../../src/ui/sound.ts';
 import { chooseSurface } from '../../src/surfaces/capability.ts';
-import { untilReloaded } from '../../src/ui/Recovery.tsx';
+import { reloadOnce, untilReloaded } from '../../src/ui/Recovery.tsx';
 import { TestCase, assertEqual, assert, memoryStorage } from './harness.ts';
 
 export const uiTests: TestCase[] = [
@@ -21,6 +21,54 @@ export const uiTests: TestCase[] = [
         .then((m) => m.Learn);
       const settled = await Promise.race([waiting.then(() => 'settled', () => 'threw'), new Promise((r) => setTimeout(() => r('waiting'), 20))]);
       assertEqual(settled, 'waiting', 'undefined neither resolves nor throws');
+    },
+  },
+  {
+    // Safari words both the same way (15 Dec 2026). GitHub's checks have no Safari, hence its message here;
+    // the real thing is in e2e/leaving.spec.ts.
+    name: 'Screen loading: a file Safari cut off because the tab is leaving never reloads the page; one gone from the server does, once',
+    run: async () => {
+      const SAFARI = new Error('Importing a module script failed.');
+      const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+      let reloads = 0;
+      let answer: () => Promise<Response> = () => Promise.reject(new TypeError('Load failed'));
+      const asked: string[] = [];
+      const notes = new Map<string, string>();
+      const stubs: Record<string, unknown> = {
+        window: { location: { origin: 'https://earthquiz.org', reload: () => (reloads += 1) } },
+        sessionStorage: { getItem: (key: string) => notes.get(key) ?? null, setItem: (key: string, value: string) => void notes.set(key, value) },
+        performance: { getEntriesByType: () => [{ name: 'https://earthquiz.org/assets/Learn-abc.js' }, { name: 'https://earthquiz.org/data/x.json' }] },
+        fetch: (url: string) => {
+          asked.push(url);
+          return answer();
+        },
+      };
+      const before = Object.keys(stubs).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const);
+      for (const [key, value] of Object.entries(stubs)) Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
+      try {
+        // Leaving: first no answer (Safari refuses the request), then the file turns out to be there.
+        assert(reloadOnce(SAFARI), 'taken care of');
+        const screen = Promise.resolve(untilReloaded(undefined)).then(() => 'loaded', () => 'message');
+        await pause(400);
+        answer = () => Promise.resolve(new Response('', { headers: { 'content-type': 'text/javascript' } }));
+        assertEqual(await screen, 'message', 'still here after a while: the message, not an endless Loading…');
+        assertEqual(reloads, 0, 'never reloaded');
+        assert(asked.length > 1 && asked.every((url) => url === '/assets/Learn-abc.js'), 'asked again, and only for its own files');
+
+        // A deploy removed it.
+        answer = () => Promise.resolve(new Response('', { status: 404 }));
+        assert(reloadOnce(SAFARI), 'taken care of');
+        assert(reloadOnce(SAFARI), 'a second failed file joins the first');
+        await pause(600);
+        assertEqual(reloads, 1, 'reloaded once');
+        assert(!reloadOnce(new Error('error loading dynamically imported module')), 'not again straight after');
+        assertEqual(reloads, 1, 'no loop');
+      } finally {
+        for (const [key, descriptor] of before) {
+          if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+          else delete (globalThis as Record<string, unknown>)[key];
+        }
+      }
     },
   },
   {
