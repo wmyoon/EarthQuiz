@@ -49,6 +49,7 @@ src/
   ui/                      the app frame and shared widgets
     AppShell.tsx           top bar and tab bar
     keyboard.ts            where the on-screen keyboard is, so it never covers a typed field
+    press.ts               a button that still counts a touch when the finger slides a little (Name It)
     tokens.css, shell.css  design tokens (light and dark) and the shared layout
     RoundBar.tsx, Sheet.tsx, NamePicker.tsx, LevelProgress.tsx, NewStamps.tsx, SpotTimer.tsx,
     SoundToggle.tsx, sound.ts, MetricIcon.tsx, people.tsx, column.ts, theme.ts
@@ -61,6 +62,14 @@ src/
   api/                     shared with the server: contract.ts (the API's types and limits), names.ts, codes.ts
   data/                    decoders for public/data (facts.ts, globe.ts, graph.ts), answer aliases,
                            China 简称, and small sample registries for tests and dev
+  pages/                   the public pages, such as /about and /europe: plain HTML, no scripts of their own, for people
+                           and search engines. The build draws them (scripts/pages.ts); the app doesn't load them
+    render.tsx             the list of pages, and what they share: head, top bar, footer, site map
+    MapQuizzes.tsx         /world, each region's page (/europe…) and /china; OtherQuizzes.tsx has the rest
+    Places.tsx             a page for each place (/world/france, /china/guangdong); Tables.tsx has the lists of them all
+                           (/world/capitals, /world/population…); notes.ts has what is written by hand about a few
+    data.ts, maps.tsx      the places, from public/data, and their maps and outlines; PlaceTable.tsx lists them
+    About.tsx, HowToPlay.tsx, pages.css
   assets/tiles/            mode tile pictures
 functions/api/[[path]].ts  Cloudflare Pages Function: hands every /api/* request to server/routes.ts
 server/                    the beta API (Cloudflare D1)
@@ -70,9 +79,10 @@ server/                    the beta API (Cloudflare D1)
   boards.ts                the ranked board queries; answerKeys.ts re-scores the Daily; names.ts, rateLimit.ts,
                            time.ts, validate.ts, http.ts
 migrations/                the D1 tables
-public/                    robots.txt, sitemap.xml and llms.txt (for crawlers), 404.html, icons, _headers
+public/                    robots.txt and llms.txt (for crawlers), 404.html, icons, _headers
 public/data/               generated JSON: *-registry(.min).json, *-facts.json, *-globe.json, *-graph.json
-scripts/                   data build scripts (npm run build:data*) and run-tests.ts (the unit tests)
+scripts/                   data build scripts (npm run build:data*), run-tests.ts (the unit tests), and pages.ts (makes
+                           the public pages and sitemap.xml in every build)
 e2e/                       Playwright tests (app.spec.ts); shots.spec.ts takes PR screenshots on request
 docs/                      redesign plans, gate reports and PR screenshots
 .github/workflows/deploy.yml   tests, builds and deploys to Cloudflare Pages on push to master

@@ -1,5 +1,5 @@
 // The closed beta (docs/LEADERBOARD-PLAN.md, with WM's changes of 8 Dec 2026): the join prompt over Home,
-// Not now (the tab leaves for wikipedia.org, nothing stored), joining, links (which ask like any first launch),
+// Not now (the tab leaves for About, nothing stored), joining, links (which ask like any first launch),
 // records of play, the Daily's start token and posting to leagues (the public boards are hidden: WM,
 // 11 Dec 2026), leagues, Leave the beta, a
 // changed text, and a beta that isn't open yet. There is no server here: /api/* is answered by a mock
@@ -196,7 +196,7 @@ const mockApi = async (page: Page, options: MockOptions = {}): Promise<Mock> => 
   };
 };
 
-/** Not now sends the tab to wikipedia.org: answered here, so no test ever loads the real site. */
+/** Close, after leaving the beta, sends the tab to wikipedia.org: answered here, so no test ever loads the real site. */
 const WIKIPEDIA = /^https:\/\/www\.wikipedia\.org\/?$/;
 const fakeWikipedia = async (page: Page): Promise<string[]> => {
   const visits: string[] = [];
@@ -205,6 +205,12 @@ const fakeWikipedia = async (page: Page): Promise<string[]> => {
     return route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>Wikipedia</title><p>Somewhere else</p>' });
   });
   return visits;
+};
+
+/** Not now sends the tab to About, a plain page with no app in it. */
+const expectAbout = async (page: Page): Promise<void> => {
+  await page.waitForURL(/\/about$/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('About EarthQuiz');
 };
 
 const prompt = (page: Page) => page.getByRole('dialog', { name: 'Welcome to EarthQuiz! beta' });
@@ -453,15 +459,13 @@ test.describe('beta', () => {
     expect([...fields].sort()).toEqual(['answered', 'appVersion', 'at', 'device', 'kind', 'mode', 'questions', 'roundId', 'scope']);
   });
 
-  test('Not now: the tab goes to wikipedia.org, only the visit totals are sent and nothing is stored, and the prompt shows again next time', async ({ page }) => {
+  test('Not now: the tab goes to About, only the visit totals are sent and nothing is stored, and Play there asks again', async ({ page }) => {
     const api = await mockApi(page);
-    const wikipedia = await fakeWikipedia(page);
     await page.goto('/');
     await prompt(page).getByRole('button', { name: 'Not now' }).click();
-    await page.waitForURL(WIKIPEDIA);
-    expect(wikipedia).toHaveLength(1);
+    await expectAbout(page);
     await expect.poll(() => api.visits).toEqual(['shown', 'notnow']); // two daily totals, nothing about them
-    await page.goto('/');
+    await page.getByRole('link', { name: 'Play EarthQuiz' }).click();
     await expect(prompt(page)).toBeVisible();
     await expect.poll(() => api.visits).toEqual(['shown', 'notnow', 'shown']);
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3') ?? '{}').beta ?? null)).toBeNull();
@@ -562,7 +566,6 @@ test.describe('beta', () => {
 
   test('Not now while the app is still loading: a file cut off by leaving doesn’t reload the app instead', async ({ page }) => {
     const api = await mockApi(page);
-    await fakeWikipedia(page);
     await page.goto('/');
     await expect(prompt(page)).toBeVisible();
     // Leaving cancels files still on their way: to the app that looks like one it couldn't load.
@@ -572,16 +575,15 @@ test.describe('beta', () => {
         button.click();
         window.dispatchEvent(new Event('vite:preloadError', { cancelable: true }));
       });
-    await page.waitForURL(WIKIPEDIA);
+    await expectAbout(page);
     expect(api.calls).toEqual([]);
   });
 
-  test('a link opened first, then Not now: the tab goes to wikipedia.org, nothing sent or stored', async ({ page }) => {
+  test('a link opened first, then Not now: the tab goes to About, nothing sent or stored', async ({ page }) => {
     const api = await mockApi(page);
-    await fakeWikipedia(page);
     await page.goto(`/#/daily/world/${TODAY}`);
     await prompt(page).getByRole('button', { name: 'Not now' }).click();
-    await page.waitForURL(WIKIPEDIA);
+    await expectAbout(page);
     expect(api.calls).toEqual([]);
   });
 
@@ -762,6 +764,9 @@ test.describe('beta', () => {
     await expect(page.getByRole('button', { name: canShare ? 'Share…' : 'Copy result' })).toHaveClass(/\bprimary\b/);
     if (canShare) await expectMainOnRight(page.getByRole('button', { name: 'Share…' }), page.getByRole('button', { name: 'Copy result' }));
     await expect(page.locator('.round-summary .button.primary:visible')).toHaveCount(1);
+    // Where the XP came from, shown with the league part in place too (WM, 15 Dec 2026).
+    await expect(page.locator('.level-note')).toBeVisible();
+    await expect(page.locator('.level-note')).toHaveText(/^600 for playing the Daily( \+ \d+ for your score)?$/);
     await shoot(page, 'daily-summary-post');
     await postButton.click(); // one tap: the name was chosen on joining
     await expect.poll(() => api.count('POST', `/api/daily/world/${TODAY}`)).toBe(1);
@@ -899,6 +904,8 @@ test.describe('beta', () => {
       await page.setViewportSize({ width, height });
       // All of it on one screen, nothing under the button or scrolled out of sight.
       expect(await page.locator('.glass-body').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
+      // The marks a round uses (gold, silver, bronze, claret), not the share text's squares (WM, 15 Dec 2026).
+      await expect(page.locator('.how-score .score-chip')).toHaveText(['●', '◐', '○', '✕']);
       const [last, buttons] = await Promise.all([page.locator('.how-steps').boundingBox(), page.locator('.glass-foot').boundingBox()]);
       expect(last!.y + last!.height).toBeLessThanOrEqual(buttons!.y + 1);
       expect(buttons!.y + buttons!.height).toBeLessThanOrEqual(height + 1);

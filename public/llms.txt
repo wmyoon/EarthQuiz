@@ -14,7 +14,38 @@ Boundaries: Natural Earth (World) and World Bank Official Boundaries (China). Fi
 - [Name It](https://earthquiz.org/#/choice/world/all): name the place filled in on the map from four choices, against the clock.
 - [Size Off](https://earthquiz.org/#/bigger/world): which of two places is bigger, by population or by area.
 - [Silhouette](https://earthquiz.org/#/silhouette/world): name a place from its outline, in six guesses.
-- [China](https://earthquiz.org/#/china): the same games for China's provinces, and Characters, which asks for a province by its Chinese name.
+- [China's games](https://earthquiz.org/#/china): the same for China's provinces, and Characters, which asks for a province by its Chinese name.
+
+## Quizzes
+
+A page for each, readable without JavaScript: what it asks about, the places with their figures, and a link to play.
+
+- [World](https://earthquiz.org/world): 212 countries and territories, and how the map quizzes work.
+- [Africa](https://earthquiz.org/africa): 52 countries, with their capitals, populations and areas.
+- [Asia](https://earthquiz.org/asia): 47 countries, with the same.
+- [Europe](https://earthquiz.org/europe): 46 countries and territories, with the same.
+- [North America](https://earthquiz.org/north-america): 34 countries and territories, with the same.
+- [Oceania](https://earthquiz.org/oceania): 19 countries and territories, with the same.
+- [South America](https://earthquiz.org/south-america): 12 countries, with the same.
+- [China](https://earthquiz.org/china): 34 places, with their Chinese names, capitals, populations and areas.
+- [Chinese characters](https://earthquiz.org/china-characters): the one-character short names (简称) of China's provinces, how to say them and where they come from.
+- [Country outlines](https://earthquiz.org/country-outlines): six outlines to name, with the answers.
+- [Which is bigger?](https://earthquiz.org/which-is-bigger): the ten largest countries and the ten with the most people.
+
+## Places
+
+A page for each place the games ask about, readable without JavaScript: where it is on the map, its capital, population, area, neighbours and outline. Its address is its name, as in https://earthquiz.org/world/france and https://earthquiz.org/china/guangdong. These lists link to every one.
+
+- [Capitals of the world](https://earthquiz.org/world/capitals): 212 countries and territories, A to Z.
+- [Countries by population](https://earthquiz.org/world/population): the same, most people first.
+- [Countries by area](https://earthquiz.org/world/area): the same, largest first.
+- [China's provinces by population](https://earthquiz.org/china/population): 34 places, most people first.
+- [China's provinces by area](https://earthquiz.org/china/area): the same, largest first.
+
+## About
+
+- [About EarthQuiz](https://earthquiz.org/about): what it is, how the Daily works, where the facts and borders come from, and common questions. Readable without JavaScript.
+- [How to play](https://earthquiz.org/how-to-play): each game in a few short steps. Readable without JavaScript.
 
 ## Learn
 

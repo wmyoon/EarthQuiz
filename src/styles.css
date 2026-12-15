@@ -49,6 +49,12 @@ button, input, select {
   border-radius: 0;
 }
 
+/* Whenever the page is zoomed in at all, Safari holds a tap back for a third of a second in case a second one follows (a
+   double tap zooms). Not on a button (WM, 15 Dec 2026); pinching still zooms. */
+button {
+  touch-action: manipulation;
+}
+
 :focus-visible {
   /* 2 px in the focus colour: the 1 px line colour was faint in dark mode (Gate 2, R13-3). */
   outline: 2px solid var(--color-focus);
@@ -460,6 +466,16 @@ input[type='text']:focus, select:focus {
   font-weight: 800;
   text-transform: uppercase;
   border: var(--line-w) solid var(--color-line);
+}
+
+/* "545 of 5,000" on the answer just given: one width too, for "● 5,000 of 5,000". */
+.score-chip.with-max {
+  width: 8.5rem;
+  text-transform: none;
+}
+.score-max {
+  font-size: 0.75rem;
+  font-weight: 600;
 }
 
 /* Four score bands; each chip also carries its glyph (●◐○✕), so colour is never the only signal. */
@@ -2380,10 +2396,23 @@ details > summary {
   border: var(--line-w) solid var(--color-line);
   border-radius: 0;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent; /* the shading below instead of iOS's grey flash */
 }
 @media (hover: hover) {
   .choice-option:hover:not([aria-disabled='true']) {
     border-color: var(--color-ink);
+  }
+}
+/* While the finger is down, so a press shows at once (WM, 15 Dec 2026). It ends as the finger lifts, unlike iOS's :hover. */
+.choice-option:active:not([aria-disabled='true']) {
+  background: var(--color-surface-2);
+}
+/* A finger often slides a little as it taps. Where a question needs no scrolling, a touch on its buttons is only ever a
+   press (see ui/press.ts) or a pinch. On a shorter screen, or with very large text, dragging them still scrolls. */
+@media (min-height: 500px) {
+  .choice-option,
+  .quiz-card.spot .answer-dock .button {
+    touch-action: pinch-zoom;
   }
 }
 .choice-option.right {

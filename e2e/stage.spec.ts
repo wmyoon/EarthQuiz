@@ -34,6 +34,8 @@ test.describe('stage badge', () => {
     await expect(page.locator('.stage-badge')).toHaveText('PR #123');
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
     await expect(page.locator('meta[name="geofusion-commit"]')).toHaveAttribute('content', '0123456789abcdef0123456789abcdef01234567');
+    // The public pages too (scripts/pages.ts).
+    expect(await (await request.get('/about')).text()).toContain('<meta name="robots" content="noindex"/>');
     const headers = await (await request.get('/_headers')).text();
     expect(headers).toMatch(/^\/\*\n {2}X-Robots-Tag: noindex$/m);
     expect(headers).toContain('/assets/*\n  Cache-Control: public, max-age=31536000, immutable');

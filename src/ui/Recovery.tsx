@@ -11,7 +11,7 @@ const RELOAD_GUARD_MS = 10_000;
 let leftAt = -Infinity;
 
 /**
- * Leaves EarthQuiz for another site. Leaving cancels any screen file still loading, which looks like a
+ * Leaves the app for another page. Leaving cancels any screen file still loading, which looks like a
  * failed one: reloading for it would stop the tab from leaving, so for a few seconds nothing reloads.
  */
 export const leaveFor = (url: string): void => {
@@ -104,7 +104,7 @@ const reloadIfGone = async (error: unknown): Promise<never> => {
  * Reloads the page once, to pick up the files of a new deploy, for this `error` from loading a screen. Returns
  * false (and does nothing) if the page already reloaded itself in the last few seconds, or if it can't keep
  * track, so it can never loop. If the file may only have been cut off by the tab leaving, it first finds out
- * (reloadIfGone). While the tab is leaving for another site through leaveFor it does nothing either, and
+ * (reloadIfGone). While the tab is leaving the app through leaveFor it does nothing either, and
  * there's nothing to recover.
  */
 export const reloadOnce = (error?: unknown): boolean => {

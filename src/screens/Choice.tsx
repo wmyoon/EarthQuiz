@@ -30,6 +30,7 @@ import { newRunId } from '../store/sharedRun';
 import { SheetButton } from '../ui/Sheet';
 import { readSavedChoice, SavedChoice, writeSavedChoice } from '../store/savedRuns';
 import { howNameIt } from '../app/howToPlay';
+import { onPress } from '../ui/press';
 import { GameIntro, HelpButton, skipsStart } from '../ui/StartScreen';
 import { SpotTimer } from '../ui/SpotTimer';
 
@@ -397,13 +398,13 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
                 <div className={scope === 'china' && chinaDockAtTop(target.geometry) ? 'answer-dock top' : 'answer-dock'}>
                   {/* The shared answer dock: Next first, then the feedback card with its score chip (as in Classic). */}
                   <div className="actions-row">
-                    <button type="button" className="button primary" ref={nextRef} onClick={next}>
+                    <button type="button" className="button primary" ref={nextRef} {...onPress(next)}>
                       {index >= round.length - 1 ? 'See results' : 'Next question →'}
                     </button>
                   </div>
                   <section className={`feedback ${scoreBand(pointsAt(index))}`}>
                     <div className="feedback-row">
-                      <ScoreChip score={pointsAt(index)} />
+                      <ScoreChip score={pointsAt(index)} of={CHOICE_POINTS} />
                       <p>
                         <strong>
                           {picked === target.id ? `Right: ${name(target)}, in ${seconds(times[index] ?? 0)}.` : picked === TIMED_OUT ? `Time’s up: it was ${name(target)}.` : picked && byId.get(picked) ? `That’s ${name(byId.get(picked)!)}. This is ${name(target)}.` : `This is ${name(target)}.`}
@@ -435,7 +436,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
                     type="button"
                     ref={i === 0 ? firstRef : undefined}
                     className={`choice-option${state}${countIn || waiting ? ' waiting' : ''}`}
-                    onClick={() => pick(id)}
+                    {...onPress(() => pick(id))}
                     aria-disabled={Boolean(picked) || countIn || waiting}
                     aria-keyshortcuts={KEYS[i]}
                   >

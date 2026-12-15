@@ -21,6 +21,7 @@
 //   records (tested in scripts/run-tests.ts). Stored XP isn't converted: it only ever buys a higher
 //   level than before, never a lower one.
 import { DAY_MS } from '../lib/days';
+import { formatNumber } from '../lib/strings';
 import { ScoreBand, scoreBand } from './scoring';
 
 /** The old rule (score ÷ 100): still used to convert play from before XP existed. */
@@ -69,6 +70,40 @@ export const practiceXp = (roundXp: number, earnedToday: number): { xp: number; 
   const after = earnedToday + roundXp;
   return { xp: Math.round(practiceCurve(after)) - Math.round(practiceCurve(earnedToday)), earnedToday: after };
 };
+
+// --- Where a round's XP came from, in words (WM, 15 Dec 2026) -------------------------------------------
+// The parts add up to the XP beside them, so "+17 XP" and "+963 XP" explain themselves.
+
+/** "600 for playing the Daily + 363 for your score", or with a streak "600 for playing + 363 for your score + 240 for
+ * your streak": short enough for one line on the smallest phone, where the results have no room for two. */
+export const dailyXpNote = (score: number, streakDays: number): string => {
+  const forScore = Math.round(Math.max(0, score) / DAILY_SCORE_PER_XP);
+  const forStreak = dailyXp(score, streakDays) - DAILY_BASE_XP - forScore;
+  return [
+    `${formatNumber(DAILY_BASE_XP)} for playing${forStreak > 0 ? '' : ' the Daily'}`,
+    ...(forScore ? [`${formatNumber(forScore)} for your score`] : []),
+    ...(forStreak > 0 ? [`${formatNumber(forStreak)} for your streak`] : []),
+  ].join(' + ');
+};
+
+/** Added when the day's practice limit took some of it. */
+const overLimit = (gained: number, full: number): string =>
+  gained < full ? `, less after ${formatNumber(PRACTICE_FULL_RATE_XP)} practice XP in a day` : '';
+
+/** "12 for 3 great answers + 2 for 1 good"; `gained` is what the round paid. */
+export const answersXpNote = (scores: number[], gained: number): string => {
+  const parts = (['great', 'good', 'close'] as const).flatMap((band) => {
+    const count = scores.filter((score) => scoreBand(score) === band).length;
+    return count ? [{ xp: count * ANSWER_XP[band], count, band }] : [];
+  });
+  if (!parts.length) return 'Answers scoring 500 or more earn XP.';
+  const words = parts.map(({ xp, count, band }, i) => `${xp} for ${count} ${band}${i ? '' : count === 1 ? ' answer' : ' answers'}`);
+  return words.join(' + ') + overLimit(gained, answersXp(scores));
+};
+
+/** Review pays the same whatever the score. */
+export const reviewXpNote = (points: number, gained: number): string =>
+  points > 0 ? `${REVIEW_ROUND_XP} for a Review, whatever the score${overLimit(gained, REVIEW_ROUND_XP)}` : 'A Review that scores earns XP.';
 
 export const CHAIN_LINK_XP = 5;
 

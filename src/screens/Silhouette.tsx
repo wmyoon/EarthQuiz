@@ -13,7 +13,7 @@ import { evaluateSilhouetteGuess, findPlace, GuessFeedback, MAX_GUESSES, guessed
 import { answerFieldLabel } from '../app/roundHelpers';
 import { FactsFile, loadFacts } from '../data/facts';
 import { unitSrsWeight } from '../engine/srs';
-import type { LevelInfo } from '../engine/levels';
+import { answersXpNote, type LevelInfo } from '../engine/levels';
 import { loadRegistry } from '../lib/registry';
 import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
 import { loadCards, recordScoredRound, recordBest } from '../store/progress';
@@ -347,7 +347,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
               </span>
             </h2>
             <BestLine best={best} />
-            {xp ? <LevelProgress info={xp.after} gained={xp.gained} levelledUp={xp.after.level > xp.before.level} /> : null}
+            {xp ? <LevelProgress info={xp.after} gained={xp.gained} note={answersXpNote(round.items.map(itemScore), xp.gained)} levelledUp={xp.after.level > xp.before.level} /> : null}
                 {xp?.newStamps?.length && registry ? (
                   <NewStamps scope={scope} names={xp.newStamps.map((id) => shortEnglishName(registry.units.find((u) => u.id === id)?.name ?? id))} />
                 ) : null}
@@ -505,7 +505,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                 </div>
                 <section className={`feedback ${solved ? scoreBand(itemScore(item)) : 'miss'}`}>
                   <div className="feedback-row">
-                  <ScoreChip score={solved ? itemScore(item) : 0} />
+                  <ScoreChip score={solved ? itemScore(item) : 0} of={ROUND_MAX} />
                   <p>
                     <strong>
                       {solved

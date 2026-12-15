@@ -1,7 +1,7 @@
 // XP and levels (src/engine/levels.ts): Daily and practice XP, chain records, streak freezes.
 // Run by scripts/run-tests.ts (moved there from run-tests.ts itself, MNT-1).
 import { currentDayStreak, extendStreak, migrateLegacy, legacyXp } from '../../src/store/progress.ts';
-import { answersXp, chainRecordXp, chainXp, convertOldXp, dailyXp, levelFromXp, levelStep, practiceXp, replayStreak, reviewXp, streakMultiplier, xpForScore, xpToReach } from '../../src/engine/levels.ts';
+import { answersXp, answersXpNote, chainRecordXp, chainXp, convertOldXp, dailyXp, dailyXpNote, levelFromXp, levelStep, practiceXp, replayStreak, reviewXp, reviewXpNote, streakMultiplier, xpForScore, xpToReach } from '../../src/engine/levels.ts';
 import { TestCase, assertEqual, assert } from './harness.ts';
 
 export const levelsTests: TestCase[] = [
@@ -123,6 +123,26 @@ export const levelsTests: TestCase[] = [
       const todayFirst = extendStreak(undefined, day(1));
       assertEqual(extendStreak(todayFirst, day(0)).days, 2, 'the day before the run joins it');
       assertEqual(extendStreak(todayFirst, day(0)).lastDay, day(1), 'last day unchanged');
+    },
+  },
+  {
+    name: 'Where a round’s XP came from: the parts add up to the XP paid',
+    run: () => {
+      assertEqual(dailyXpNote(14_508, 1), '600 for playing the Daily + 363 for your score', 'the mockup');
+      assertEqual(dailyXpNote(14_508, 7), '600 for playing + 363 for your score + 240 for your streak', 'a streak');
+      assertEqual(dailyXpNote(0, 1), '600 for playing the Daily', 'no score');
+      for (let score = 0; score <= 25_000; score += 37) {
+        for (const streak of [0, 1, 6, 7, 14, 21, 28, 400]) {
+          const sum = [...dailyXpNote(score, streak).matchAll(/([\d,]+) for/g)].reduce((total, m) => total + Number(m[1].replace(/,/g, '')), 0);
+          assertEqual(sum, dailyXp(score, streak), `Daily ${score}, streak ${streak}`);
+        }
+      }
+      assertEqual(answersXpNote([5000, 4200, 4000, 2500, 100], 14), '12 for 3 great answers + 2 for 1 good', 'Classic');
+      assertEqual(answersXpNote([4000, 600, 600], 6), '4 for 1 great answer + 2 for 2 close', 'one great');
+      assertEqual(answersXpNote([0, 499], 0), 'Answers scoring 500 or more earn XP.', 'nothing earned');
+      assertEqual(answersXpNote([5000, 5000], 2), '8 for 2 great answers, less after 600 practice XP in a day', 'past the day’s limit');
+      assertEqual(reviewXpNote(9000, 18), '18 for a Review, whatever the score', 'Review');
+      assertEqual(reviewXpNote(0, 0), 'A Review that scores earns XP.', 'Review with no points');
     },
   },
 ];

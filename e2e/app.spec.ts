@@ -171,6 +171,7 @@ test.describe('classic', () => {
     // Level progress on every result screen.
     await expect(page.getByRole('progressbar', { name: /Progress to level/ })).toBeVisible();
     await expect(page.locator('.xp-gain')).toContainText('XP');
+    await expect(page.locator('.level-note')).toHaveText(/^\d+ for \d+ (great|good|close) answers?|^Answers scoring 500 or more earn XP\.$/);
     await expectSummaryFits(page, 'classic summary');
     await expectNoAxeViolations(page, 'classic summary');
     await shot(page, { path: `${SHOTS}/${info.project.name}-classic-summary.png`, fullPage: true });
@@ -1897,6 +1898,22 @@ test.describe('phase 3e: other modes in the round frame', () => {
 });
 
 test.describe('phase 3e′: Silhouette neighbour clues', () => {
+  test('a place picked while a stylesheet is still loading, then Enter: it is guessed (Safari lost the focus, 15 Dec 2026)', async ({ page }) => {
+    await page.route('**/still-loading.css', () => undefined); // never answered, as on a slow connection
+    await page.goto('/#/silhouette/world/play');
+    await expect(page.locator('.guess-form')).toBeVisible();
+    await page.evaluate(() => {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = '/still-loading.css';
+      document.head.append(link);
+    });
+    await pickPlace(page, 'Iceland', false);
+    await expect(page.locator('.guess-form button[type="submit"]')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.guess-table tbody tr, .feedback').first()).toBeVisible();
+  });
+
   test('only a wrong guess that borders the answer is outlined; any other guess adds nothing (WM, 9 Dec 2026)', async ({ page }) => {
     // A fixed round: South Africa first. Guessing South Korea once showed Zimbabwe's outline.
     await page.goto('/');
@@ -2034,7 +2051,7 @@ test.describe('Name It countdown', () => {
     await expect(page.locator('.spot-timer-seconds')).toHaveAccessibleName('5 seconds left');
     await page.clock.runFor(6_000);
     await expect(page.locator('.feedback')).toContainText('Time’s up: it was');
-    await expect(page.locator('.feedback .score-chip')).toHaveText('✕ 0');
+    await expect(page.locator('.feedback .score-chip')).toHaveText('✕ 0 of 5,000');
     await expect(page.locator('.choice-option.right')).toHaveCount(1);
     await expect(page.locator('.spot-timer-seconds')).toHaveText('0 s');
     await unmoved();
@@ -2070,6 +2087,103 @@ test.describe('one press, one count (audit C-03, 13 Dec 2026)', () => {
     });
     await expect(page.getByText(/^Name It complete/)).toBeVisible();
     expect(await history()).toBe(before + 1);
+  });
+});
+
+test.describe('a light tap on a Name It button (WM, 15 Dec 2026)', () => {
+  type Point = { x: number; y: number };
+  /** A real touch, for Chromium: the finger lands at one point, slides to another and lifts. */
+  const slide = async (page: Page, from: Point, to: Point): Promise<void> => {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] });
+    for (const part of [0.25, 0.5, 0.75, 1]) {
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part }],
+      });
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await cdp.detach();
+  };
+  const middle = async (page: Page, selector: string): Promise<Point> => {
+    const box = (await page.locator(selector).first().boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  const NEXT = '.answer-dock .button';
+
+  test('a finger that slides a little still answers, and moves on, once; sliding off a name or scrolling doesn’t answer', async ({ page }, info) => {
+    test.skip(info.project.name !== 'phone', 'real touches: Chromium only');
+    await page.goto('/#/choice/world/all/play');
+    await expect(page.locator('.choice-option')).toHaveCount(4);
+    await page.waitForTimeout(400); // presses in a question's first moments don't count
+    let at = await middle(page, '.choice-option');
+    await slide(page, at, { x: at.x, y: at.y - 90 }); // up, onto the map
+    await page.waitForTimeout(200);
+    await expect(page.locator('.feedback')).toHaveCount(0);
+    await slide(page, at, { x: at.x + 22, y: at.y + 12 });
+    await expect(page.locator('.feedback p')).toHaveText(/^(Right: |That’s )/);
+
+    at = await middle(page, NEXT);
+    await slide(page, at, { x: at.x + 22, y: at.y + 12 });
+    await expect(page.locator('.round-bar')).toContainText('2/10');
+    await page.waitForTimeout(400);
+    await expect(page.locator('.round-bar')).toContainText('2/10');
+    await expect(page.locator('.feedback')).toHaveCount(0);
+
+    // Too short a screen for the whole question: dragging a name scrolls it.
+    await page.setViewportSize({ width: 320, height: 420 });
+    at = await middle(page, '.choice-option');
+    await slide(page, at, { x: at.x, y: at.y - 90 });
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    await expect(page.locator('.feedback')).toHaveCount(0);
+  });
+
+  // What an iPhone goes by: it can't be given real touches here. Tried in the iOS Simulator, 15 Dec 2026.
+  test('a touch on its buttons is never a scroll where a question fits the screen, and never waits for a second tap', async ({ page }, info) => {
+    test.skip(!isPhone(info), 'phone layout');
+    const touch = (selector: string) => page.locator(selector).first().evaluate((el) => getComputedStyle(el).touchAction);
+    await page.goto('/#/choice/world/all/play');
+    await expect(page.locator('.choice-option')).toHaveCount(4);
+    expect(await touch('.choice-option')).toBe('pinch-zoom');
+    expect(await touch('.round-bar button')).toBe('manipulation');
+    await page.waitForTimeout(400);
+    await page.locator('.choice-option').first().click();
+    expect(await touch(NEXT)).toBe('pinch-zoom');
+    await page.setViewportSize({ width: 320, height: 420 });
+    expect(await touch('.choice-option')).toBe('manipulation');
+    expect(await touch(NEXT)).toBe('manipulation');
+  });
+});
+
+// A page pulled down springs back after the finger lifts, and Safari drops a tap on it while it moves. No engine here
+// springs, so this checks the setting an iPhone goes by. Tried in the iOS Simulator, 15 Dec 2026.
+test.describe('the page pulled down by mistake (WM, 15 Dec 2026)', () => {
+  test('it holds still in every game’s round, but not over the keyboard or outside a round', async ({ page }, info) => {
+    test.skip(!isPhone(info), 'phone layout');
+    const held = (what: string) =>
+      expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorY), { message: what });
+    for (const [hash, title] of [
+      ['#/choice/world/all/play', 'Name It'],
+      ['#/bigger/world/play', 'Size Off'],
+      ['#/silhouette/world/play', 'Silhouette'],
+      ['#/characters/play', 'Characters'],
+      ['#/pinpoint/world/easy/all/play', 'Pinpoint'],
+      [`#/daily/world/${new Date().toISOString().slice(0, 10)}/play`, 'Daily'],
+      ['#/classic/world/play', 'Classic'],
+    ] as const) {
+      await page.goto(`/${hash}`);
+      await expect(page.locator('.round-title')).toContainText(title);
+      await held(title).toBe('none');
+    }
+    await raiseKeyboard(page, 336, 18);
+    await held('keyboard up').toBe('auto');
+    await lowerKeyboard(page);
+    await held('keyboard down').toBe('none');
+    for (const hash of ['#/', '#/results/world']) {
+      await page.goto(`/${hash}`);
+      await expect(page.locator('.site-bar')).toBeVisible();
+      await held(hash).toBe('auto');
+    }
   });
 });
 

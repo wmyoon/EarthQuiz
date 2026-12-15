@@ -3,9 +3,9 @@
 import { LevelInfo } from '../engine/levels';
 import { formatNumber } from '../lib/strings';
 
-type Props = { info: LevelInfo; gained?: number; levelledUp?: boolean; compact?: boolean; totalXp?: number };
+type Props = { info: LevelInfo; gained?: number; levelledUp?: boolean; compact?: boolean; totalXp?: number; /** Where a round's XP came from, in place of what the level still needs (the bar shows that). */ note?: string };
 
-export const LevelProgress = ({ info, gained, levelledUp = false, compact = false, totalXp }: Props) => (
+export const LevelProgress = ({ info, gained, levelledUp = false, compact = false, totalXp, note }: Props) => (
   <div className={compact ? 'level-progress compact' : 'level-progress'}>
     <p className="level-line">
       <strong>Level {info.level}</strong>
@@ -25,8 +25,8 @@ export const LevelProgress = ({ info, gained, levelledUp = false, compact = fals
       <span style={{ width: `${Math.round(info.progress * 100)}%` }} />
     </div>
     {compact ? null : (
-      <p className="level-note">
-        {formatNumber(info.into)} / {formatNumber(info.needed)} XP to level {info.level + 1}
+      <p className={note ? 'level-note xp-from' : 'level-note'}>
+        {note ?? `${formatNumber(info.into)} / ${formatNumber(info.needed)} XP to level ${info.level + 1}`}
       </p>
     )}
   </div>

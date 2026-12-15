@@ -1,0 +1,119 @@
+// About EarthQuiz (/about): what it is, how the Daily works, where the facts and borders come from, and common
+// questions. Neutral about borders and disputed places, like the rest of the app (engine/facts.ts).
+import type { PublicPage } from './render';
+
+// What the data holds: scripts/tests/pages.test.ts checks each of these, and the years below, against public/data.
+const WORLD_PLACES = 212;
+const CHINA_PLACES = 34;
+
+export const about: PublicPage = {
+  path: 'about',
+  type: 'AboutPage',
+  title: 'About EarthQuiz, the daily geography quiz',
+  description:
+    'What EarthQuiz is, how its daily geography quiz works, where its populations, areas and borders come from, and answers to common questions.',
+  name: 'About EarthQuiz',
+  group: 'EarthQuiz',
+  heading: 'About EarthQuiz',
+  body: (
+    <>
+      {/* The first sentences are the home page's own (index.html): the same words wherever EarthQuiz is described. */}
+      <p className="page-lead">
+        EarthQuiz is the daily geography quiz at earthquiz.org. It’s free and runs in your browser, with games for the
+        countries of the world and for China’s provinces.
+      </p>
+      <p>It’s made by one person, and it’s in beta testing, for adults (18+).</p>
+
+      <h2>What’s in it</h2>
+      <p>
+        <a href="/world">World</a> covers {WORLD_PLACES} countries and territories, and <a href="/china">China</a> {CHINA_PLACES} places.
+        Both have their own Daily, and games you can play as often as you like. <a href="/how-to-play">How to play</a> explains them all.
+      </p>
+      <p>
+        Learn has a page for every place, with its outline, capital, population, area and neighbours, and tables to study
+        from.
+      </p>
+
+      <h2>How the Daily works</h2>
+      <p>
+        Everyone gets the same five questions. The date alone decides them, so nothing about you or how you’ve played
+        changes what comes up. You get one go.
+      </p>
+      <p>
+        A new Daily starts at 00:00 UTC. That’s midnight in London in winter and 1am in summer, 8am in Beijing, and 7pm
+        the evening before in New York (8pm in summer).
+      </p>
+
+      <h2>Where the facts come from</h2>
+      <h3>World</h3>
+      <ul>
+        <li>
+          <strong>Population:</strong> <a href="https://data.worldbank.org/indicator/SP.POP.TOTL">World Bank</a>, 2024
+          (2022 for Kosovo and South Sudan)
+        </li>
+        <li>
+          <strong>Area:</strong> <a href="https://data.worldbank.org/indicator/AG.SRF.TOTL.K2">World Bank</a>, with some
+          figures corrected from the CIA World Factbook
+        </li>
+        <li>
+          <strong>Borders:</strong> <a href="https://www.naturalearthdata.com/">Natural Earth</a>, and OpenStreetMap for
+          Monaco
+        </li>
+      </ul>
+      <h3>China</h3>
+      <ul>
+        <li>
+          <strong>Population:</strong> the 2020 census, and official 2020 figures for Hong Kong, Macau and Taiwan
+        </li>
+        <li>
+          <strong>Area:</strong> official figures, most of them from China’s National Bureau of Statistics
+        </li>
+        <li>
+          <strong>Borders:</strong> World Bank Official Boundaries, and OpenStreetMap for Macau
+        </li>
+      </ul>
+      <p>In Learn, every population has its year and every fact its source.</p>
+      <p className="page-small">
+        Monaco’s and Macau’s outlines are ©{' '}
+        <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, under the Open Database Licence.
+        Monaco’s comes by way of geoBoundaries.
+      </p>
+
+      <h2>How borders are drawn</h2>
+      <p>
+        On the world map, borders follow Natural Earth, which draws them as they stand in practice (de facto), not as they
+        are claimed. On the China map, they follow World Bank Official Boundaries. Shapes are simplified so that maps load
+        quickly, which leaves out the smallest details.
+      </p>
+
+      <h2>Common questions</h2>
+      <h3>Is EarthQuiz free?</h3>
+      <p>Yes. There are no ads, and your data is never sold.</p>
+      <h3>Do I need an account?</h3>
+      <p>No email or password. You join the beta test with a player name, which can be made up.</p>
+      <h3>What do I need to play?</h3>
+      <p>A web browser, on a phone, tablet or computer. There’s nothing to install.</p>
+      <h3>Can I play without a connection?</h3>
+      <p>Yes, after your first visit: EarthQuiz keeps a copy of itself on your device. Leagues need a connection.</p>
+      <h3>What does EarthQuiz record?</h3>
+      <p>
+        How you play, so that problems can be fixed and the games made better. Never your email or exact location. The{' '}
+        <a href="/#/beta">data policy</a> has the details.
+      </p>
+      <h3>Is this the EarthQuiz with satellite images?</h3>
+      <p>
+        No. That’s an earlier project of the same name, for teaching geoscience with Street View, satellite and other
+        online images. The two aren’t connected.
+      </p>
+
+      <p className="page-buttons">
+        <a className="button secondary" href="/how-to-play">
+          How to play
+        </a>
+        <a className="button primary" href="/">
+          Play EarthQuiz
+        </a>
+      </p>
+    </>
+  ),
+};
