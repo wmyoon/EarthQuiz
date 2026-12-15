@@ -268,10 +268,10 @@ test.describe('daily', () => {
 
     // Summary with the share card.
     await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
-    const share = (await page.locator('.share-text').innerText()).trim();
+    const share = (await page.locator('.share-text').textContent())!.trim();
     expect(share).toMatch(/^EarthQuiz World (#\d+|preview \d+ \w+) • [\d,]+\/25,000( • 🔥\d+)?\n[🟩🟨🟧⬛]{5}\nhttp:\/\/localhost:4173\/#\/daily\/world\/\d{4}-\d{2}-\d{2}$/u);
     // No answer from the round may appear in it.
-    for (const answer of await page.locator('.result-answers strong, .result-title').allInnerTexts()) {
+    for (const answer of await page.locator('.answer-row-what').allInnerTexts()) {
       for (const word of answer.split(/[·→,]/).map((w) => w.trim()).filter((w) => w.length > 3 && !/^(Outline|Location|Capital|Population|Area)$/.test(w))) {
         expect(share.toLowerCase()).not.toContain(word.toLowerCase());
       }
@@ -2408,7 +2408,13 @@ test.describe('Skip', () => {
         await next(page);
       }
       await expect(page.getByRole('heading', { name: `score 0 / ${kinds * 5},000` })).toBeVisible();
-      await expect(page.locator('.result-answers')).toHaveText(Array.from({ length: kinds }, () => /^Skipped → \S/));
+      const rows = page.locator('.answer-rows').getByRole('button');
+      await expect(rows).toHaveCount(kinds);
+      await rows.first().click();
+      const detail = page.getByRole('dialog');
+      await expect(detail).toContainText('Skipped.');
+      await expect(detail.locator('dt'), 'no "You said"').toHaveText(['Answer']);
+      await expect(detail.locator('dd')).not.toBeEmpty();
     });
   }
 
@@ -2439,6 +2445,56 @@ test.describe('Skip', () => {
     await expect(page.locator('.feedback')).toHaveCount(0);
     await skip(page).click(); // meant this time
     await expect(page.locator('.feedback')).toContainText('Skipped.');
+  });
+});
+
+// Every answer shows at once, and a tap opens what was said and the answer (WM, 15 Dec 2026).
+test.describe('a round’s answers as rows', () => {
+  test('a row opens its detail, with a way to Learn; a long round scrolls inside the list, the buttons staying put', async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.goto('/#/classic/china/play'); // its map is flat: no globe to wait for
+    const kinds: string[] = [];
+    for (let i = 0; i < 6; i += 1) {
+      await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+      kinds.push((await questionHeading(page).innerText()).trim());
+      await answerByKeyboard(page);
+      await next(page);
+    }
+    const rows = page.locator('.answer-rows').getByRole('button');
+    await expect(rows).toHaveCount(6);
+    for (const [i, kind] of kinds.entries()) await expect(rows.nth(i)).toHaveAccessibleName(new RegExp(`^${kind} · .+ [\\d,]+$`));
+    expect(await axeViolations(page)).toEqual([]);
+
+    const capital = rows.nth(kinds.indexOf('Capital'));
+    await capital.press('Enter');
+    const detail = page.getByRole('dialog', { name: /^Capital · / });
+    await expect(detail).toContainText('of 5,000');
+    await expect(detail.locator('dt')).toHaveText(['You said', 'Answer']);
+    await expect(detail.locator('dd').first()).toHaveText('Paris');
+    await expect(detail.locator('dd').last()).not.toBeEmpty();
+    expect(await axeViolations(page)).toEqual([]);
+    await detail.getByRole('button', { name: 'Close' }).click();
+    await expect(detail).toHaveCount(0);
+    await expect(capital).toBeFocused();
+
+    // Ten answers, as in a full Review, on the smallest iPhone.
+    const size = page.viewportSize()!;
+    await page.setViewportSize({ width: 375, height: 548 });
+    const long = await page.locator('.answer-rows').evaluate((list) => {
+      for (let i = 0; i < 4; i += 1) list.append(list.children[i].cloneNode(true));
+      const card = list.closest('.quiz-card')!;
+      const out = { list: list.scrollHeight - list.clientHeight, card: card.scrollHeight - card.clientHeight, shown: list.clientHeight };
+      while (list.children.length > 6) list.lastElementChild!.remove();
+      return out;
+    });
+    expect(long.list, 'the list scrolls').toBeGreaterThan(0);
+    expect(long.card, 'the page part doesn’t').toBeLessThanOrEqual(1);
+    expect(long.shown).toBeGreaterThanOrEqual(84);
+    await page.setViewportSize(size);
+
+    await capital.click();
+    await detail.getByRole('link', { name: /^See .+ in Learn$/ }).click();
+    await expect(page).toHaveURL(/#\/learn\/china\/.+/);
   });
 });
 

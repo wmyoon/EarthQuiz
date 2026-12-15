@@ -979,6 +979,7 @@ html[data-keyboard] .learn-results {
   min-height: 0;
   display: flex;
   flex-direction: column;
+  align-items: stretch;
 }
 .round-summary .side-card {
   display: none;
@@ -1043,6 +1044,75 @@ html[data-keyboard] .learn-results {
   align-items: flex-start;
   gap: 0.5rem;
   min-width: 0;
+}
+/* Classic, Daily, Pinpoint and Review: a row each. Rows give up height before anything leaves the screen, and
+   a long round (a Review of ten) then scrolls inside its own list, so the buttons stay put. */
+.round-summary .quiz-card > .answer-rows {
+  flex: 0 1 auto;
+  min-height: 5.25rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border-top: var(--line-w) solid var(--color-line);
+  list-style: none;
+}
+.answer-rows li {
+  flex: 0 1 44px;
+  min-height: 28px;
+  display: flex;
+  border-bottom: var(--line-w) solid var(--color-line);
+}
+.answer-row {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.25rem;
+  border: 0;
+  background: none;
+  color: var(--color-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.answer-row:focus-visible {
+  outline-offset: -3px; /* the list would clip it */
+}
+.answer-row .score-chip {
+  flex: none;
+  width: 1.4rem;
+  min-width: 0;
+  padding: 0;
+  text-align: center;
+}
+.answer-row-what {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.answer-row-score {
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+}
+.answer-row-more {
+  color: var(--color-ink-soft);
+}
+.answer-detail {
+  display: grid;
+  gap: 0.75rem;
+}
+.answer-detail > * {
+  margin: 0;
+}
+.answer-detail a.button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
 }
 .round-summary .characters-summary {
   line-height: 1.5;
@@ -1148,14 +1218,26 @@ html[data-keyboard] .learn-results {
   .round-summary .quiz-card:has(.post-score) .level-note:not(.xp-from) {
     display: none;
   }
-  /* The long names and the link keep to one line. */
-  .round-summary .quiz-card:has(.post-score) .result-title {
+}
+/* Every answer shows as a row, so on a short screen the share text gives way: Copy and Share… still send it. */
+@media (max-height: 600px) {
+  .round-summary .share-card .share-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
     overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    clip: rect(0 0 0 0);
   }
+}
+@media (max-height: 800px) {
   .round-summary .share-card:has(.post-score) .share-text {
-    font-size: 0.68rem;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
   }
 }
 /* The SE's short frame: the line under the level bar (unless it says where the XP came from) and the band key give way. */
@@ -1170,10 +1252,6 @@ html[data-keyboard] .learn-results {
   .app-shell.in-round.round-summary .quiz-card {
     gap: 0.4rem;
   }
-  .round-summary .share-card .share-text,
-  .round-summary .share-card:has(.post-score) .share-text {
-    font-size: 0.65rem; /* the link on one line, which leaves one for where the XP came from */
-  }
   /* A Daily with Post your score in it (every tester's): the gaps make room. Its "Daily complete" line shows,
      as on every game's summary (WM, 13 Dec 2026). */
   .round-summary .share-card .post-score {
@@ -1186,18 +1264,6 @@ html[data-keyboard] .learn-results {
   .round-summary .share-card:has(.post-score) {
     padding-block: 0.35rem;
     gap: 0.25rem;
-  }
-  .round-summary .quiz-card:has(.post-score) .result-list li {
-    padding-block: 0.15rem;
-  }
-  /* Long names (Bosnia and Herzegovina): wider cards and a one-line title, or the bottom buttons go under the tab bar. */
-  .round-summary .quiz-card:has(.post-score) .result-list {
-    grid-auto-columns: 88%;
-  }
-  .round-summary .quiz-card:has(.post-score) .result-title {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
   }
   .round-summary .share-card h3:not(.sheet *) {
     position: absolute;
