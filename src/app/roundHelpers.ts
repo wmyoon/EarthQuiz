@@ -69,11 +69,9 @@ export const answerFieldLabel = (dimension: QuizDimension, scope: GeoScope): str
 };
 
 export const answerPlaceholder = (dimension: QuizDimension): string => {
-  if (dimension === 'population') {
-    return 'e.g. 45m, 8.2 million, 1.4b';
-  }
-  if (dimension === 'area') {
-    return 'e.g. 650k, 1.2m, 30000';
+  // A number goes beside the thousand / million / billion buttons, in a narrow box.
+  if (dimension === 'population' || dimension === 'area') {
+    return 'Your estimate';
   }
   return 'Start typing…';
 };
