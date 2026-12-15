@@ -762,6 +762,9 @@ test.describe('beta', () => {
     await expect(page.getByRole('button', { name: canShare ? 'Share…' : 'Copy result' })).toHaveClass(/\bprimary\b/);
     if (canShare) await expectMainOnRight(page.getByRole('button', { name: 'Share…' }), page.getByRole('button', { name: 'Copy result' }));
     await expect(page.locator('.round-summary .button.primary:visible')).toHaveCount(1);
+    // Where the XP came from, shown with the league part in place too (WM, 15 Dec 2026).
+    await expect(page.locator('.level-note')).toBeVisible();
+    await expect(page.locator('.level-note')).toHaveText(/^600 for playing the Daily( \+ \d+ for your score)?$/);
     await shoot(page, 'daily-summary-post');
     await postButton.click(); // one tap: the name was chosen on joining
     await expect.poll(() => api.count('POST', `/api/daily/world/${TODAY}`)).toBe(1);
@@ -899,6 +902,8 @@ test.describe('beta', () => {
       await page.setViewportSize({ width, height });
       // All of it on one screen, nothing under the button or scrolled out of sight.
       expect(await page.locator('.glass-body').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
+      // The marks a round uses (gold, silver, bronze, claret), not the share text's squares (WM, 15 Dec 2026).
+      await expect(page.locator('.how-score .score-chip')).toHaveText(['●', '◐', '○', '✕']);
       const [last, buttons] = await Promise.all([page.locator('.how-steps').boundingBox(), page.locator('.glass-foot').boundingBox()]);
       expect(last!.y + last!.height).toBeLessThanOrEqual(buttons!.y + 1);
       expect(buttons!.y + buttons!.height).toBeLessThanOrEqual(height + 1);

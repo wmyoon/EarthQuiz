@@ -2,7 +2,7 @@
 // of NYT Games' How To Play: three short steps, drawn rather than explained. In the window before someone's first
 // Daily (DailyIntro), and behind the ? in the Daily's header ever after.
 import { DAILY_MAX_SECONDS, QUESTION_MAX_SECONDS } from '../api/contract';
-import { BAND_LABEL, BAND_SQUARE, type ScoreBand } from '../engine/scoring';
+import { BAND_GLYPH, BAND_LABEL, type ScoreBand } from '../engine/scoring';
 import type { GeoScope } from '../types';
 import { MetricIcon } from '../ui/MetricIcon';
 import './daily-rules.css';
@@ -79,7 +79,10 @@ export const DailyRules = ({ scope }: { scope: GeoScope }) => (
         <ul>
           {BANDS.map(([band, points]) => (
             <li key={band}>
-              <span aria-hidden="true">{BAND_SQUARE[band]}</span> <strong>{BAND_LABEL[band]}</strong> {points}
+              <span className={`score-chip ${band}`} aria-hidden="true">
+                {BAND_GLYPH[band]}
+              </span>{' '}
+              <strong>{BAND_LABEL[band]}</strong> {points}
             </li>
           ))}
         </ul>

@@ -1,5 +1,6 @@
-/* How to play the Daily: the window before the first one, and the sheet behind its ?. Tokens only, but for the
-   target, whose rings are the colours of the squares beside them (🟩 🟨 🟧 ⬛) in either theme. */
+/* How to play the Daily: the window before the first one, and the sheet behind its ?. Tokens only, but for
+   the pin and line on the target. Its rings are the marks beside them: the game's gold, silver, bronze and claret
+   (WM, 15 Dec 2026; they were the share text's 🟩 🟨 🟧 ⬛, which nothing in a round uses). */
 .how-steps {
   display: grid;
   gap: var(--space-3);
@@ -111,17 +112,25 @@
   line-height: 1.45;
   color: var(--color-ink);
 }
+/* The mark alone, as in the key on a summary. */
+.how-score .score-chip {
+  display: inline-block;
+  width: 1.6rem;
+  margin-right: 0.15rem;
+  padding: 0;
+  line-height: 1.3;
+}
 .how-great {
-  fill: #3fa34d;
+  fill: var(--color-band-great);
 }
 .how-good {
-  fill: #f2c230;
+  fill: var(--color-band-good);
 }
 .how-close {
-  fill: #ee8434;
+  fill: var(--color-band-close);
 }
 .how-miss {
-  fill: #33302e;
+  fill: var(--color-band-miss);
 }
 .how-gap {
   fill: none;

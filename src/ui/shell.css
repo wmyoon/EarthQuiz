@@ -1132,11 +1132,14 @@ html[data-keyboard] .learn-results {
 .round-summary .result-list li {
   padding: 0.45rem 0.6rem;
 }
+.round-summary .xp-from {
+  line-height: 1.2;
+}
 /* A Daily with its league part in it, on an iPhone in Safari (390×664): the band key and the line the top
    bar already says give way, or Copy result goes under the tab bar (WM, 11 Dec 2026). */
 @media (max-height: 700px) {
   .round-summary .quiz-card:has(.post-score) > .score-legend,
-  .round-summary .quiz-card:has(.post-score) .level-note {
+  .round-summary .quiz-card:has(.post-score) .level-note:not(.xp-from) {
     display: none;
   }
   /* The long names and the link keep to one line. */
@@ -1149,9 +1152,9 @@ html[data-keyboard] .learn-results {
     font-size: 0.68rem;
   }
 }
-/* The SE's short frame: the line under the level bar and the band key give way. */
+/* The SE's short frame: the line under the level bar (unless it says where the XP came from) and the band key give way. */
 @media (max-height: 600px) {
-  .round-summary .level-note,
+  .round-summary .level-note:not(.xp-from),
   .round-summary .score-legend {
     display: none;
   }
@@ -1161,8 +1164,9 @@ html[data-keyboard] .learn-results {
   .app-shell.in-round.round-summary .quiz-card {
     gap: 0.4rem;
   }
-  .round-summary .share-card .share-text {
-    font-size: 0.68rem;
+  .round-summary .share-card .share-text,
+  .round-summary .share-card:has(.post-score) .share-text {
+    font-size: 0.65rem; /* the link on one line, which leaves one for where the XP came from */
   }
   /* A Daily with Post your score in it (every tester's): the gaps make room. Its "Daily complete" line shows,
      as on every game's summary (WM, 13 Dec 2026). */
