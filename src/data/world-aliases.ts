@@ -4,7 +4,7 @@
 //
 // display: short everyday name shown in prompts and feedback (the official name stays an accepted answer)
 // names:   extra accepted answers for the country name
-// capital: corrected primary capital spelling (the old value becomes an alias)
+// capital: corrected primary capital, in spelling or since it moved (the old value becomes an alias)
 // capitals: extra accepted answers for the capital
 
 type AliasEntry = {
@@ -41,6 +41,9 @@ export const WORLD_ALIASES: Record<string, AliasEntry> = {
   MYS: { capitals: ['Putrajaya'] }, // federal administrative capital
   // WM decision (Gate 1): accept both, since the status of Jerusalem is contested.
   ISR: { capitals: ['Tel Aviv', 'Tel Aviv-Yafo', 'Tel Aviv-Jaffa'] },
+  // Moved since the registry's source list was made. The old capital is still accepted.
+  BDI: { capital: 'Gitega' }, // political capital since 16 January 2019; Bujumbura is the economic one
+  GNQ: { capital: 'Ciudad de la Paz' }, // by decree of 2 January 2026, from Malabo
   MKD: { names: ['Macedonia'] },
   TUR: { names: ['Türkiye', 'Turkiye'] },
   CZE: { names: ['Czechia'] },
@@ -58,6 +61,9 @@ export const WORLD_ALIASES: Record<string, AliasEntry> = {
   LAO: { names: ['Lao PDR'] },
   STP: { names: ['Sao Tome'] },
   UKR: { capital: 'Kyiv', capitals: ['Kiev'] },
+  ALB: { capital: 'Tirana' },
+  KIR: { capitals: ['South Tarawa'] },
+  TCA: { capitals: ['Cockburn Town'] }, // the town on Grand Turk
   IND: { capitals: ['Delhi'] },
   KAZ: { capitals: ['Nur-Sultan', 'Nursultan'] },
   ATG: { capitals: ["St John's", "St. John's", 'St Johns'] },
