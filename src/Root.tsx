@@ -5,6 +5,7 @@ import { navigate, Route, routeHash, useRoute } from './app/router';
 import { dailyLinkTarget } from './app/dailyLink';
 import { utcDay } from './engine/daily';
 import { SiteBar, TabBar } from './ui/AppShell';
+import { useKeyboard } from './ui/keyboard';
 import { Home } from './screens/Home';
 import { heroShapes } from './screens/HeroGlobe';
 import { primeSound } from './ui/sound';
@@ -258,6 +259,7 @@ const askedLater = (): boolean => {
 export const NOT_NOW_URL = 'https://www.wikipedia.org';
 
 const Root = () => {
+  useKeyboard();
   const asked = useRoute();
   // No Leagues page while the public boards are hidden (WM, 11 Dec 2026): Results' card lists the leagues, so an
   // old link to the page opens Results, under its own address.

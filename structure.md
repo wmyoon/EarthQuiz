@@ -46,6 +46,7 @@ src/
   components/              WorldMapPicker.tsx (flat map), SpotMap.tsx (Name It map), OutlinePreview.tsx
   ui/                      the app frame and shared widgets
     AppShell.tsx           top bar and tab bar
+    keyboard.ts            where the on-screen keyboard is, so it never covers a typed field
     tokens.css, shell.css  design tokens (light and dark) and the shared layout
     RoundBar.tsx, Sheet.tsx, NamePicker.tsx, LevelProgress.tsx, NewStamps.tsx, SpotTimer.tsx,
     SoundToggle.tsx, sound.ts, MetricIcon.tsx, people.tsx, column.ts, theme.ts

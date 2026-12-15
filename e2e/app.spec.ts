@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, Page, test } from './fixtures';
+import { lowerKeyboard, raiseKeyboard } from './keyboard';
 import { shot } from './shot';
 
 const SHOTS = 'docs/screenshots/phase1-4a';
@@ -1966,30 +1967,10 @@ test.describe('gate 3 fixes', () => {
 });
 
 // A typed answer (Capital, Population, Area) and its Submit stay above the iPhone keyboard (WM, 15 Dec 2026).
-// Playwright can't raise the on-screen keyboard, so the page is told what iOS would: a visual viewport that is
-// shorter than the window, the rest of it covered.
+// The fields outside a round have their own tests: keyboard.spec.ts.
 test.describe('typed answers', () => {
   /** Taller than a plain iPhone keyboard (182 px of Safari's page on an iPhone SE), to leave room for a suggestions bar. */
   const KEYBOARDS = { number: 291, text: 336 };
-
-  /** iOS 17 shrinks window.innerHeight along with the visual viewport; iOS 18 leaves it whole. */
-  const raiseKeyboard = (page: Page, covered: number, ios: 17 | 18) =>
-    page.evaluate(
-      ([height, version]) => {
-        const left = document.documentElement.clientHeight - height;
-        Object.defineProperty(window.visualViewport!, 'height', { configurable: true, get: () => left });
-        if (version === 17) Object.defineProperty(window, 'innerHeight', { configurable: true, get: () => left });
-        window.visualViewport!.dispatchEvent(new Event('resize'));
-      },
-      [covered, ios],
-    );
-  const lowerKeyboard = (page: Page) =>
-    page.evaluate(() => {
-      const full = document.documentElement.clientHeight;
-      Object.defineProperty(window.visualViewport!, 'height', { configurable: true, get: () => full });
-      Object.defineProperty(window, 'innerHeight', { configurable: true, get: () => full });
-      window.visualViewport!.dispatchEvent(new Event('resize'));
-    });
 
   /** Plays the round on screen up to its next question of one of these kinds; false when it has no more. */
   const playTo = async (page: Page, kinds: readonly string[], from: number): Promise<number> => {
