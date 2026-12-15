@@ -1,5 +1,6 @@
 // The question on screen in a Classic, Daily, Pinpoint or Review round: the prompt and hint, the outline,
-// map or options, the answer form, and the answer dock with Next and the feedback.
+// map or options, the answer form, and the answer dock: a typed answer's box (with the unit buttons for a
+// number), Submit or Next, and the feedback.
 import { ScoreChip } from '../ui/ScoreChip';
 import { Dispatch, FormEvent, RefObject } from 'react';
 import { OutlinePreview } from '../components/OutlinePreview';
@@ -12,7 +13,8 @@ import type { MapGame } from '../store/progress';
 import type { PinMethod, SurfaceProps, SurfaceReveal } from '../surfaces/types';
 import type { GeoScope, GeoUnitRecord, QuestionResult } from '../types';
 import { NamePicker, PickerOption } from '../ui/NamePicker';
-import type { RoundAction, RoundState } from './roundReducer';
+import { guessText } from './roundReducer';
+import type { NumberUnit, RoundAction, RoundState } from './roundReducer';
 import {
   answerFieldLabel,
   answerPlaceholder,
@@ -22,6 +24,13 @@ import {
   ROUND_LENGTH_LABEL,
   scopeLabel,
 } from './roundHelpers';
+
+/** The unit buttons beside a number answer: a tap saves typing the zeros (the number keypad has no letters). */
+const UNITS: { unit: NumberUnit; label: string }[] = [
+  { unit: 'k', label: 'thousand' },
+  { unit: 'm', label: 'million' },
+  { unit: 'b', label: 'billion' },
+];
 
 /** The elements App focuses and submits from outside (keyboard flow, a tap on the map). */
 export type QuestionRefs = {
@@ -77,22 +86,19 @@ export const QuestionView = ({
   onSubmit,
   onNext,
 }: Props) => {
-  const { textGuess, choiceGuessId, locationGuess, hintUsed, submitted: submittedResult, inputError } = round;
+  const { textGuess, unitGuess, choiceGuessId, locationGuess, hintUsed, submitted: submittedResult, inputError } = round;
   const { form: formRef, answerInput: answerInputRef, pickerButton: pickerButtonRef, nextButton: nextButtonRef } = refs;
   const currentDimension = question.dimension;
   const activeUnit = question.unit;
   const questionIndex = round.index;
   const roundQuestions = round.questions;
-  const { isNumeric: isNumericQuestion, parsedRaw, parsedPreview } = parseGuess(currentDimension, textGuess);
+  const { isNumeric: isNumericQuestion, parsedRaw, parsedPreview } = parseGuess(currentDimension, guessText(round));
   const chineseNameDisplay =
     currentDimension === 'chineseName' && activeUnit.nameLocal ? shortChineseName(activeUnit.nameLocal) : '';
-  const usesTextInput =
-    currentDimension === 'outline' || currentDimension === 'capital' || currentDimension === 'population' || currentDimension === 'area';
-  const showTargetOutline = currentDimension === 'capital' || currentDimension === 'population' || currentDimension === 'area';
-  const boxFirst = currentDimension === 'area' || currentDimension === 'population';
-  const targetOutline = showTargetOutline ? (
-    <OutlinePreview geometry={activeUnit.outlineGeometry ?? activeUnit.geometry} label={`Outline of ${activeUnit.name}`} compact />
-  ) : null;
+  // Capital, Population and Area are typed: the box lives in the answer dock, which stays above the
+  // on-screen keyboard, and the place's outline takes the room above it (WM, 15 Dec 2026).
+  const isTyped = currentDimension === 'capital' || currentDimension === 'population' || currentDimension === 'area';
+  const pressedUnit = UNITS.find((item) => item.unit === unitGuess);
 
   return (
     <>
@@ -152,8 +158,9 @@ export const QuestionView = ({
         <OutlinePreview geometry={activeUnit.outlineGeometry ?? activeUnit.geometry} label={`Outline of the mystery ${ROUND_LENGTH_LABEL[scope]}`} />
       ) : null}
 
-      {/* Area and Population put their answer box first and the outline under it (WM, 9 and 10 Dec 2026). */}
-      {showTargetOutline && !boxFirst ? targetOutline : null}
+      {isTyped ? (
+        <OutlinePreview geometry={activeUnit.outlineGeometry ?? activeUnit.geometry} label={`Outline of ${activeUnit.name}`} compact />
+      ) : null}
 
       {currentDimension === 'chineseName' ? (
         <section className="local-name-card" aria-label="Chinese name">
@@ -201,49 +208,7 @@ export const QuestionView = ({
               dispatch({ type: 'text', value: name });
             }}
           />
-        ) : usesTextInput ? (
-          <label className="field">
-            <span>{answerFieldLabel(currentDimension, scope)}</span>
-            <input
-              ref={answerInputRef}
-              type="text"
-              inputMode={isNumericQuestion ? 'decimal' : 'text'}
-              autoComplete="off"
-              autoCorrect="off"
-              autoCapitalize={isNumericQuestion ? 'none' : 'words'}
-              spellCheck={false}
-              enterKeyHint="go"
-              value={textGuess}
-              placeholder={answerPlaceholder(currentDimension)}
-              onChange={(event) => {
-                dispatch({ type: 'text', value: event.target.value });
-              }}
-              disabled={Boolean(submittedResult)}
-              aria-invalid={Boolean(inputError)}
-              aria-describedby={inputError ? 'answer-error' : isNumericQuestion ? 'parsed-preview' : undefined}
-            />
-            {/* Kept (hidden) after Submit, so the panel above doesn't jump up when the answer appears. */}
-            {isNumericQuestion ? (
-              <small
-                id="parsed-preview"
-                className="parsed-preview"
-                aria-live="polite"
-                aria-hidden={submittedResult ? true : undefined}
-                style={submittedResult ? { visibility: 'hidden' } : undefined}
-              >
-                {parsedPreview !== null
-                  ? `= ${formatNumber(parsedPreview)}${currentDimension === 'area' ? ' km²' : ' people'}`
-                  : parsedRaw !== null
-                    ? 'Must be more than 0.'
-                    : textGuess.trim()
-                      ? 'Not a number yet. Try 45m, 1.2 million or 650000.'
-                      : 'Use k, m or b (or bn, mn) for thousand, million, billion.'}
-              </small>
-            ) : null}
-          </label>
         ) : null}
-
-        {boxFirst ? targetOutline : null}
 
         {currentDimension === 'chineseName' ? (
           <fieldset className="dimension-picker" tabIndex={-1}>
@@ -290,7 +255,7 @@ export const QuestionView = ({
           </fieldset>
         ) : null}
 
-        {inputError ? (
+        {inputError && !isTyped ? (
           <p id="answer-error" className="error-text" role="alert">
             {inputError}
           </p>
@@ -305,6 +270,68 @@ export const QuestionView = ({
       {/* The answer dock: the next action and the feedback stay pinned to the bottom of a phone screen,
           so Next never needs scrolling (Phase 3d, WM #1/#3). */}
       <div className={!submittedResult && currentDimension === 'location' ? 'answer-dock empty' : 'answer-dock'}>
+        {/* A typed answer's box is in the dock too, with Submit under it: the dock rises with the on-screen
+            keyboard, so the keyboard never covers what is being typed (WM, 15 Dec 2026). Once the answer
+            is in, the feedback's "You said" takes its place. */}
+        {isTyped && !submittedResult ? (
+          <div className="answer-entry">
+            <div className="answer-entry-row">
+              <label className="field">
+                <span className="sr-only">{answerFieldLabel(currentDimension, scope)}</span>
+                <input
+                  ref={answerInputRef}
+                  type="text"
+                  inputMode={isNumericQuestion ? 'decimal' : 'text'}
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize={isNumericQuestion ? 'none' : 'words'}
+                  spellCheck={false}
+                  enterKeyHint="go"
+                  value={textGuess}
+                  placeholder={answerPlaceholder(currentDimension)}
+                  onChange={(event) => {
+                    dispatch({ type: 'text', value: event.target.value });
+                  }}
+                  aria-invalid={Boolean(inputError)}
+                  aria-describedby={inputError ? 'answer-error' : isNumericQuestion ? 'parsed-preview' : undefined}
+                />
+              </label>
+              {isNumericQuestion ? (
+                <div className="seg unit-buttons" role="group" aria-label="Unit">
+                  {UNITS.map(({ unit, label }) => (
+                    <button
+                      key={unit}
+                      type="button"
+                      aria-pressed={unitGuess === unit}
+                      // The box keeps the keyboard: a unit is picked without closing it.
+                      onPointerDown={(event) => event.preventDefault()}
+                      onClick={() => dispatch({ type: 'unit', value: unit })}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+            {inputError ? (
+              <p id="answer-error" className="error-text" role="alert">
+                {inputError}
+              </p>
+            ) : isNumericQuestion ? (
+              <small id="parsed-preview" className="parsed-preview" aria-live="polite">
+                {parsedPreview !== null
+                  ? `= ${formatNumber(parsedPreview)}${currentDimension === 'area' ? ' km²' : ' people'}`
+                  : parsedRaw !== null
+                    ? 'Must be more than 0.'
+                    : textGuess.trim()
+                      ? 'Not a number yet. Try 1.2 or 650000.'
+                      : pressedUnit
+                        ? `How many ${pressedUnit.label}?`
+                        : 'Tap a unit to save typing the zeros.'}
+              </small>
+            ) : null}
+          </div>
+        ) : null}
         {/* Next comes first, above the feedback: at the foot of an iPhone screen Safari's toolbar
             can cover the bottom of the dock, and Next must never need scrolling (WM, 6 Dec 2026). */}
         {/* A map question has no Submit here: a tap answers, or Drop pin turns into Submit. */}

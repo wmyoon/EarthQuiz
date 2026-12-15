@@ -1,0 +1,28 @@
+# EarthQuiz
+
+> EarthQuiz is the daily geography quiz at https://earthquiz.org: a free game that runs in a web browser, about the countries of the world and China's provinces.
+
+EarthQuiz is an app: its screens need a browser that runs JavaScript, and each has its own address after the `#`. It is in English, and the China games also use Chinese place names.
+
+Boundaries: Natural Earth (World) and World Bank Official Boundaries (China). Figures: World Bank, CIA World Factbook corrections, and national statistics offices. Learn gives the source of each fact.
+
+## Games
+
+- [The Daily](https://earthquiz.org/#/daily/world): five new questions every day, the same for everyone. A new one starts at 00:00 UTC.
+- [Classic](https://earthquiz.org/#/classic/world): questions about a place's outline, where it is on the map, its capital, its population and its area, each about a different place. No clock.
+- [Pinpoint](https://earthquiz.org/#/pinpoint/world): find each country on a 3D globe.
+- [Name It](https://earthquiz.org/#/choice/world/all): name the place filled in on the map from four choices, against the clock.
+- [Size Off](https://earthquiz.org/#/bigger/world): which of two places is bigger, by population or by area.
+- [Silhouette](https://earthquiz.org/#/silhouette/world): name a place from its outline, in six guesses.
+- [China](https://earthquiz.org/#/china): the same games for China's provinces, and Characters, which asks for a province by its Chinese name.
+
+## Learn
+
+- [World countries](https://earthquiz.org/#/learn/world): a page for each country, with its outline, capital, population, area, neighbours and sourced facts. A place's page ends in its code, as in https://earthquiz.org/#/learn/world/FRA for France.
+- [World study tables](https://earthquiz.org/#/learn/world/tables): capitals, area and population.
+- [China's provinces](https://earthquiz.org/#/learn/china): the same for each province.
+- [China study tables](https://earthquiz.org/#/learn/china/tables): capitals, area and population.
+
+## Optional
+
+- [Data policy](https://earthquiz.org/#/beta): what the beta test records, and how to leave it.

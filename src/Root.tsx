@@ -3,6 +3,7 @@ import { ComponentProps, lazy, Suspense, useEffect, useLayoutEffect, useMemo, us
 import type AppType from './App';
 import { navigate, Route, routeHash, useRoute } from './app/router';
 import { dailyLinkTarget } from './app/dailyLink';
+import { usePageTitle } from './app/pageTitle';
 import { utcDay } from './engine/daily';
 import { SiteBar, TabBar } from './ui/AppShell';
 import { Home } from './screens/Home';
@@ -317,9 +318,7 @@ const Root = () => {
   useEffect(() => {
     if (!howTo) cameFrom.current = behindHowTo(route);
   }, [howTo, route]);
-  // Left the beta: the final screen, and nothing else (no play continues).
   const leftBeta = useLeftBeta();
-  if (leftBeta) return <LeftBeta onClose={() => leaveFor(NOT_NOW_URL)} />;
   // While the prompt is open, Home is drawn behind it (inert): no game screen runs until it's answered.
   // Likewise how to play, before a first Daily: the screen they came from stays behind it, or Home.
   const shown: Route =
@@ -333,6 +332,10 @@ const Root = () => {
     shown.name === 'daily' && !shown.start && ['dialog', 'home'].includes(dailyLinkTarget(shown.scope, shown.day))
       ? { name: 'home', scope: shown.scope }
       : shown;
+  // The browser tab is named after the screen the bars name (app/pageTitle.ts).
+  usePageTitle(leftBeta ? null : bars);
+  // Left the beta: the final screen, and nothing else (no play continues).
+  if (leftBeta) return <LeftBeta onClose={() => leaveFor(NOT_NOW_URL)} />;
   return (
     <>
       <div className="beta-behind" inert={showWelcome}>

@@ -96,4 +96,21 @@ test.describe('offline', () => {
     });
     expect(status).toBe('failed');
   });
+
+  test('the worker leaves the files written for crawlers alone: their addresses open as themselves, not as the app', async ({ page, context }) => {
+    await page.goto('/');
+    await waitForOfflineCopy(page);
+    // In a tab of their own, which the worker answers too: leaving the app while its files are still loading can
+    // make it reload in Safari instead (src/ui/Recovery.tsx), and that isn't what this checks.
+    const tab = await context.newPage();
+    for (const [path, line] of [
+      ['/robots.txt', 'User-Agent: *'],
+      ['/sitemap.xml', '<urlset'],
+      ['/llms.txt', '# EarthQuiz'],
+    ]) {
+      const response = await tab.goto(path);
+      expect(response?.headers()['content-type'], path).not.toMatch(/html/);
+      expect(await response?.text(), path).toContain(line);
+    }
+  });
 });

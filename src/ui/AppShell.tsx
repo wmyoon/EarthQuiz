@@ -13,6 +13,7 @@ import { GeoScope } from '../types';
 import './shell.css';
 import { SoundToggle } from './SoundToggle';
 import { dailyInScope } from '../app/dailyLink';
+import { screenTitle } from '../app/pageTitle';
 import logoUrl from './logo.webp';
 import { untilReloaded } from './Recovery';
 
@@ -98,13 +99,21 @@ export const useInRound = (inRound: boolean): void => {
     // dock rises by the covered height (--kb-inset), so the guess box and its button stay in view.
     const vv = window.visualViewport;
     const update = (): void => {
-      const covered = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
+      // The page's own height: iOS 17 shrinks innerHeight along with the keyboard, clientHeight stays whole.
+      const full = Math.max(window.innerHeight, root.clientHeight);
+      const covered = vv ? Math.max(0, full - vv.height - vv.offsetTop) : 0;
       root.style.setProperty('--kb-inset', `${Math.round(covered)}px`);
+      // The part of the page on show, for a typed answer's frame (styles.css): iOS slides the page under
+      // the keyboard to keep the box in view, and the frame follows it.
+      root.style.setProperty('--vv-top', `${Math.round(vv?.offsetTop ?? 0)}px`);
+      root.style.setProperty('--vv-height', `${Math.round(vv?.height ?? window.innerHeight)}px`);
       // Layouts that shrink for the keyboard key off this, not focus: a focused field with no keyboard
       // (a hardware keyboard, or focus set by the page) shouldn't cost the outline its space (Gate 3, R3-3).
       // The keyboard's height, whatever the visual viewport's pan (offsetTop) — iOS pans it while typing.
       // Pinch-zoom also shrinks the visual viewport: not a keyboard (Gate 3, R6-1).
-      if (vv && vv.scale <= 1.01 && window.innerHeight - vv.height > 80) root.dataset.keyboard = 'up';
+      // 'short' when little is left above it (an iPhone SE has 365 px over the plain keyboard, less with a
+      // suggestions bar or a taller keyboard): a typed answer's layout drops to its tightest (styles.css).
+      if (vv && vv.scale <= 1.01 && full - vv.height > 80) root.dataset.keyboard = vv.height < 330 ? 'short' : 'up';
       else delete root.dataset.keyboard;
     };
     update();
@@ -114,6 +123,8 @@ export const useInRound = (inRound: boolean): void => {
       vv?.removeEventListener('resize', update);
       vv?.removeEventListener('scroll', update);
       root.style.removeProperty('--kb-inset');
+      root.style.removeProperty('--vv-top');
+      root.style.removeProperty('--vv-height');
       delete root.dataset.keyboard;
       delete root.dataset.inRound;
     };
@@ -130,27 +141,6 @@ const skipToContent = (): void => {
   if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
   target.focus();
 };
-
-/** What the top bar calls each screen. Visual only: each screen's own h1 names it for screen readers. */
-const SCREEN_TITLE: Record<Route['name'], string> = {
-  home: 'EarthQuiz',
-  classic: 'Classic',
-  daily: 'Daily',
-  pinpoint: 'Pinpoint',
-  review: 'Review',
-  silhouette: 'Silhouette',
-  bigger: 'Size Off',
-  characters: 'Characters',
-  choice: 'Name It',
-  learn: 'Learn',
-  passport: 'Passport',
-  results: 'Results',
-  beta: 'The beta',
-  boards: 'Leaderboards',
-  league: 'League',
-  join: 'Invitation',
-};
-const screenTitle = (route: Route): string => (route.name === 'boards' ? boardWords().title : SCREEN_TITLE[route.name]);
 
 const GAME_SCREENS: Array<Route['name']> = ['classic', 'daily', 'pinpoint', 'review', 'silhouette', 'bigger', 'characters', 'choice'];
 

@@ -34,7 +34,7 @@ import { newRunId, publishRun, readSharedRun, runGone } from './store/sharedRun'
 import { Route, routeHash } from './app/router';
 import { PickerOption } from './ui/NamePicker';
 import { play, playScore } from './ui/sound';
-import { initialRoundState, roundReducer } from './app/roundReducer';
+import { guessText, initialRoundState, roundReducer } from './app/roundReducer';
 import {
   adopted,
   emptyMeta,
@@ -155,13 +155,14 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     index: questionIndex,
     results,
     summary,
-    textGuess,
     choiceGuessId,
     locationGuess,
     hintUsed,
     submitted: submittedResult,
     inputError,
   } = roundState;
+  // What's typed, with a number answer's unit button after it (thousand, million, billion).
+  const textGuess = guessText(roundState);
   // How the map takes a pin right now (the globe's crosshair, or a tap), for the "pin first" message.
   const [pinMethod, setPinMethod] = useState<PinMethod>('tap');
   // Set by a tap on the map: the pin is sent as soon as it is in state.
@@ -172,9 +173,11 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     formRef.current?.requestSubmit();
   }, [locationGuess]);
   // On a short phone the message can land under the sticky answer dock: bring it into view (its scroll
-  // margin clears the dock). 'nearest' leaves the page alone when it's already in view.
+  // margin clears the dock). 'nearest' leaves the page alone when it's already in view. A typed answer's
+  // message is in the dock itself, always in view: scrolling to it would push the question off.
   useEffect(() => {
-    if (inputError) document.getElementById('answer-error')?.scrollIntoView({ block: 'nearest' });
+    const message = inputError ? document.getElementById('answer-error') : null;
+    if (message && !message.closest('.answer-dock')) message.scrollIntoView({ block: 'nearest' });
   }, [inputError]);
 
   const answerInputRef = useRef<HTMLInputElement | null>(null);
@@ -380,6 +383,8 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   );
 
   const { isNumeric: isNumericQuestion, parsedRaw } = parseGuess(currentDimension, textGuess);
+  // Capital, Population and Area: the answer is typed, in the dock above the keyboard (QuestionView).
+  const isTypedQuestion = isNumericQuestion || currentDimension === 'capital';
 
   // Keyboard flow: focus the answer on each new question, then "Next" once feedback shows,
   // so a desktop player can type → Enter → Enter. On phones, bring the question card into view.
@@ -503,7 +508,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
         emptyMessage =
           parsedRaw !== null && parsedRaw <= 0
             ? 'Must be more than 0.'
-            : 'Couldn’t read that number. Try formats like 45m, 1.2 million or 650000.';
+            : 'Couldn’t read that number. Try 1.2 or 650000.';
       }
     }
 
@@ -865,7 +870,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
         />
       ) : null}
       <section className="layout-grid">
-        <article className="card quiz-card" ref={quizCardRef}>
+        <article className={inRound && isTypedQuestion ? 'card quiz-card typed' : 'card quiz-card'} ref={quizCardRef}>
           {/* The Daily has no intro screen (WM, 10 Dec 2026): links open Home with a dialog (dailyLink.ts). */}
 
           {phase === 'intro' && isReview ? (

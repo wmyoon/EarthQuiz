@@ -1,7 +1,8 @@
 # Geofusion source map
 
 ```
-index.html                 entry page
+index.html                 entry page: title, description and structured data, and the words search engines and AI
+                           crawlers read (the app replaces them as it starts)
 src/
   main.tsx                 mounts <Root>; loads fonts and the global CSS (tokens, styles, home)
   Root.tsx                 one screen per route; lazy-loads every screen except Home and the core round
@@ -9,6 +10,7 @@ src/
   types.ts                 shared types: GeoScope, QuizDimension, registry records, QuestionResult
   styles.css               global styles (rounds, cards, maps, Learn, Passport, Characters…)
   app/router.ts            hash routes (#/classic/world, #/learn/china/CN-GD…): parseHash / routeHash
+  app/pageTitle.ts         the name of each screen, for the top bar and the browser tab
   screens/                 one file per page or mode
     Home.tsx, home.css     Play: hero globe, Daily card, mode tiles
     HeroGlobe.tsx          Home's globe: static SVG first, then HeroGlobe3D.tsx where the device can run it
@@ -67,6 +69,7 @@ server/                    the beta API (Cloudflare D1)
   boards.ts                the ranked board queries; answerKeys.ts re-scores the Daily; names.ts, rateLimit.ts,
                            time.ts, validate.ts, http.ts
 migrations/                the D1 tables
+public/                    robots.txt, sitemap.xml and llms.txt (for crawlers), 404.html, icons, _headers
 public/data/               generated JSON: *-registry(.min).json, *-facts.json, *-globe.json, *-graph.json
 scripts/                   data build scripts (npm run build:data*) and run-tests.ts (the unit tests)
 e2e/                       Playwright tests (app.spec.ts); shots.spec.ts takes PR screenshots on request
