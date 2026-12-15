@@ -12,6 +12,12 @@
 html[data-in-round] .app-frame {
   padding-bottom: 0;
 }
+/* A round holds still when it's pulled down by mistake (WM, 15 Dec 2026). Otherwise the page springs back for half a
+   second, and Safari drops a tap on a moving page: an answer was shaded but not sent. Taller content still scrolls.
+   Not over the keyboard, where Safari with this on lost the next tap after a typed number. */
+html[data-in-round]:not([data-keyboard]) {
+  overscroll-behavior-y: none;
+}
 :root {
   /* As short as the icons and labels allow (WM, 7 Dec 2026). */
   --tab-bar-h: 48px;

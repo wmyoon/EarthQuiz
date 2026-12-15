@@ -2155,6 +2155,38 @@ test.describe('a light tap on a Name It button (WM, 15 Dec 2026)', () => {
   });
 });
 
+// A page pulled down springs back after the finger lifts, and Safari drops a tap on it while it moves. No engine here
+// springs, so this checks the setting an iPhone goes by. Tried in the iOS Simulator, 15 Dec 2026.
+test.describe('the page pulled down by mistake (WM, 15 Dec 2026)', () => {
+  test('it holds still in every game’s round, but not over the keyboard or outside a round', async ({ page }, info) => {
+    test.skip(!isPhone(info), 'phone layout');
+    const held = (what: string) =>
+      expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorY), { message: what });
+    for (const [hash, title] of [
+      ['#/choice/world/all/play', 'Name It'],
+      ['#/bigger/world/play', 'Size Off'],
+      ['#/silhouette/world/play', 'Silhouette'],
+      ['#/characters/play', 'Characters'],
+      ['#/pinpoint/world/easy/all/play', 'Pinpoint'],
+      [`#/daily/world/${new Date().toISOString().slice(0, 10)}/play`, 'Daily'],
+      ['#/classic/world/play', 'Classic'],
+    ] as const) {
+      await page.goto(`/${hash}`);
+      await expect(page.locator('.round-title')).toContainText(title);
+      await held(title).toBe('none');
+    }
+    await raiseKeyboard(page, 336, 18);
+    await held('keyboard up').toBe('auto');
+    await lowerKeyboard(page);
+    await held('keyboard down').toBe('none');
+    for (const hash of ['#/', '#/results/world']) {
+      await page.goto(`/${hash}`);
+      await expect(page.locator('.site-bar')).toBeVisible();
+      await held(hash).toBe('auto');
+    }
+  });
+});
+
 test.describe('gate 3 fixes', () => {
   test('R1-5: at 375×667 Name It and Silhouette fit without scrolling; the Characters map stays put after a miss', async ({ page }, info) => {
     test.skip(!isPhone(info), 'phone layout');
