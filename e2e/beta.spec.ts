@@ -8,6 +8,7 @@ import { readFile } from 'node:fs/promises';
 import AxeBuilder from '@axe-core/playwright';
 import type { Page, Request, Route } from '@playwright/test';
 import { expect, mutedTest as test } from './fixtures';
+import { raiseKeyboard } from './keyboard';
 import { shot } from './shot';
 
 const SHOTS = 'docs/screenshots/feature-beta-ui';
@@ -546,6 +547,33 @@ test.describe('beta', () => {
     await page.goto('/#/results/world');
     await expect(page.locator('.beta-card').getByRole('button', { name: 'Leave the beta test', exact: true })).toBeVisible();
     await expect(nameStep(page)).toHaveCount(0);
+  });
+
+  // The other typed fields are in keyboard.spec.ts; these two windows need a tester who hasn't chosen a name.
+  test('the name step and the name for a first post stay above the iPhone keyboard', async ({ page }, info) => {
+    test.skip(!isPhone(info), 'phone layout');
+    await page.setViewportSize({ width: 375, height: 548 }); // an iPhone SE, which keeps 321 px above its keyboard
+    await seedJoined(page, { ...finishedDaily(TODAY), beta: { key: KEY, playerId: '42', name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: 2, acceptedAt: '2026-12-08T09:00:00.000Z', joinedVia: 'deeplink', nameUnchosen: true } });
+    await mockApi(page, { leagues: [FRIDAY] });
+    const check = async (title: string, button: string): Promise<void> => {
+      const sheet = page.getByRole('dialog', { name: title });
+      const field = sheet.getByRole('textbox', { name: 'Player name' });
+      await field.focus();
+      await raiseKeyboard(page, 227, 17);
+      for (const item of [field, sheet.getByRole('button', { name: button, exact: true })]) {
+        const box = (await item.boundingBox())!;
+        expect(box.y, title).toBeGreaterThanOrEqual(0);
+        expect(box.y + box.height, title).toBeLessThanOrEqual(321.5);
+        // Nothing lies over it.
+        expect(await item.evaluate((el, [x, y]) => el.contains(document.elementFromPoint(x, y)), [box.x + box.width / 2, box.y + box.height / 2] as const)).toBe(true);
+      }
+    };
+    await page.goto(`/#/daily/world/${TODAY}`);
+    await page.getByRole('button', { name: 'Post to your league' }).click();
+    await check('Post to your league', 'Post');
+    await page.goto('/#/results/world');
+    await page.reload();
+    await check('Choose your player name', 'Use this name');
   });
 
   test('Join: a device key and a made-up name; a finished round is sent as a record of play', async ({ page }) => {

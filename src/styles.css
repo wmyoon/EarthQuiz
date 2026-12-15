@@ -2011,7 +2011,7 @@ details > summary {
   }
   /* While the on-screen keyboard is up, the screen is what's left above it: the round bar, the question,
      and the dock ending at the keyboard's top edge. The frame follows the part of the page on show
-     (--vv-top, --vv-height from ui/AppShell), because iOS slides the page to keep the box in view. */
+     (--vv-top, --vv-height from ui/keyboard.ts), because iOS slides the page to keep the box in view. */
   html[data-keyboard] main.in-round:has(.quiz-card.typed) {
     position: fixed;
     top: var(--vv-top, 0px);

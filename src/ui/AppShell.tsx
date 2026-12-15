@@ -95,37 +95,7 @@ export const useInRound = (inRound: boolean): void => {
     root.dataset.inRound = 'true';
     // The round's clock for the beta's records of play (how long it took).
     noteRoundStart();
-    // The on-screen keyboard covers the bottom of the page without resizing it (iOS): the pinned answer
-    // dock rises by the covered height (--kb-inset), so the guess box and its button stay in view.
-    const vv = window.visualViewport;
-    const update = (): void => {
-      // The page's own height: iOS 17 shrinks innerHeight along with the keyboard, clientHeight stays whole.
-      const full = Math.max(window.innerHeight, root.clientHeight);
-      const covered = vv ? Math.max(0, full - vv.height - vv.offsetTop) : 0;
-      root.style.setProperty('--kb-inset', `${Math.round(covered)}px`);
-      // The part of the page on show, for a typed answer's frame (styles.css): iOS slides the page under
-      // the keyboard to keep the box in view, and the frame follows it.
-      root.style.setProperty('--vv-top', `${Math.round(vv?.offsetTop ?? 0)}px`);
-      root.style.setProperty('--vv-height', `${Math.round(vv?.height ?? window.innerHeight)}px`);
-      // Layouts that shrink for the keyboard key off this, not focus: a focused field with no keyboard
-      // (a hardware keyboard, or focus set by the page) shouldn't cost the outline its space (Gate 3, R3-3).
-      // The keyboard's height, whatever the visual viewport's pan (offsetTop) — iOS pans it while typing.
-      // Pinch-zoom also shrinks the visual viewport: not a keyboard (Gate 3, R6-1).
-      // 'short' when little is left above it (an iPhone SE has 365 px over the plain keyboard, less with a
-      // suggestions bar or a taller keyboard): a typed answer's layout drops to its tightest (styles.css).
-      if (vv && vv.scale <= 1.01 && full - vv.height > 80) root.dataset.keyboard = vv.height < 330 ? 'short' : 'up';
-      else delete root.dataset.keyboard;
-    };
-    update();
-    vv?.addEventListener('resize', update);
-    vv?.addEventListener('scroll', update);
     return () => {
-      vv?.removeEventListener('resize', update);
-      vv?.removeEventListener('scroll', update);
-      root.style.removeProperty('--kb-inset');
-      root.style.removeProperty('--vv-top');
-      root.style.removeProperty('--vv-height');
-      delete root.dataset.keyboard;
       delete root.dataset.inRound;
     };
   }, [inRound]);
