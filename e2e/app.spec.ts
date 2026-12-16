@@ -626,6 +626,7 @@ test.describe('bigger or smaller', () => {
     test.setTimeout(180_000);
     const KEY = 'geofusion-bigger-chain';
     for (const length of [0, 8, 13, 30, 90]) {
+      await page.goto('about:blank'); // off the last results, so a new chain starts
       await page.goto('/#/bigger/china/play');
       // The chain under way, made that long; then one wrong answer ends it (a right one: set it back, try the next pair).
       for (;;) {
