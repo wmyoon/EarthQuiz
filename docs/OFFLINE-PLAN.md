@@ -87,6 +87,13 @@ We deploy several times a day, so this matters. A new version downloads in the b
 keeps running. **Recommended:** it takes over at the next cold start (the app closed and reopened), and never
 mid-round. A **"New version — Reload"** button on Home is the alternative (**WM**).
 
+**WM, 16 Dec 2026: both.** An open tab now looks for a new version when the player comes back to it or opens Play.
+Once it's stored, Play shows "A new version is ready" with **Later** and **Update** (`src/app/appUpdate.ts`). Ignored,
+it takes over by itself when the player comes back after a minute or more, or refreshes: on the same screen, never
+during a round or while something is being typed, and not for an hour after Later. Both wait while another tab has a
+round under way. The notice's second line is `public/whats-new.json`: change it in a release players would notice;
+left as it is, nothing extra is shown.
+
 A side effect: once the worker is live, **B1 goes away** ("Failed to fetch dynamically imported module" after a
 deploy), because the old version's files stay in the cache until the tab is closed.
 
