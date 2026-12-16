@@ -123,9 +123,14 @@ export const WholeMap = ({ data, label, here }: { data: ScopeData; label: string
   );
 };
 
-/** A place's outline alone, as Silhouette shows it. */
-export const Outline = ({ unit, label }: { unit: GeoUnitRecord; label: string }) => (
-  <svg className="page-outline" viewBox={`0 0 ${280 * PX} ${220 * PX}`} role="img" aria-label={label}>
-    <path d={lighter(geometryToFittedPath(unit.outlineGeometry ?? unit.geometry, 280 * PX, 220 * PX, 12 * PX), 0.8)} />
-  </svg>
-);
+/** A place's outline alone, as Silhouette shows it. An island that is partly grey on the maps (Cyprus) is here too. */
+export const Outline = ({ data, unit, label }: { data: ScopeData; unit: GeoUnitRecord; label: string }) => {
+  const { geometry, counted } = data.outlines.get(unit.id) ?? { geometry: unit.outlineGeometry ?? unit.geometry, counted: undefined };
+  const draw = (part?: RegionGeometry): string => lighter(geometryToFittedPath(geometry, 280 * PX, 220 * PX, 12 * PX, undefined, part), 0.8);
+  return (
+    <svg className="page-outline" viewBox={`0 0 ${280 * PX} ${220 * PX}`} role="img" aria-label={label}>
+      <path className={counted && 'outline-rest'} d={draw()} />
+      {counted ? <path d={draw(counted)} /> : null}
+    </svg>
+  );
+};

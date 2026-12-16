@@ -237,7 +237,7 @@ const placePage = (data: ScopeData, unit: GeoUnitRecord, within: NonNullable<Pub
         <NextTo data={data} unit={unit} />
         <h2>{capitalised(its)} outline</h2>
         <p className="page-shape">
-          <Outline unit={unit} label={`Outline of ${the}`} />
+          <Outline data={data} unit={unit} label={`Outline of ${the}`} />
         </p>
         <h2>More</h2>
         <ul>
@@ -264,7 +264,7 @@ const placePage = (data: ScopeData, unit: GeoUnitRecord, within: NonNullable<Pub
             <a href="/country-outlines">Country outlines</a>: six to name
           </li>
         </ul>
-        {china ? <ChinaSources unit={unit} /> : <WorldSources data={data} places={[unit]} />}
+        {china ? <ChinaSources unit={unit} /> : <WorldSources data={data} places={[unit]} shown={['people', 'area', 'map', 'outline']} />}
       </>
     ),
   };

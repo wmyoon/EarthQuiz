@@ -197,6 +197,13 @@ main > ul.page-outlines {
   height: auto;
   fill: var(--color-target);
 }
+/* An island that is partly grey on the maps: the whole of it, grey and edged, under the part that isn't. */
+.outline-rest {
+  fill: var(--color-context-land);
+  stroke: var(--color-target);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
 details ol {
   margin: var(--space-3) 0 0;
   padding-left: 1.75rem;
