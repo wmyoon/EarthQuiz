@@ -53,7 +53,10 @@ const smoke: PlaywrightTestConfig = {
 // The smoke tests need a deployed site; the local projects never pick them up.
 // Every test is silent: e2e/fixtures.ts mutes the game's Web Audio in each page, and Chromium also runs
 // muted (WebKit has no such switch).
-const MUTED = { launchOptions: { args: ['--mute-audio'] } };
+// On a Mac, Chromium also draws with the GPU (WM, 16 Dec 2026). With no window it draws on the processor unless it
+// is told to: the globe then keeps several cores busy and shows 11 to 18 frames a second, not 60. GitHub's machines
+// have no GPU, so the checks there are as before.
+const MUTED = { launchOptions: { args: ['--mute-audio', ...(process.platform === 'darwin' ? ['--enable-gpu'] : [])] } };
 const LOCAL_IGNORE = /smoke\.spec\.ts$/;
 
 /** The desktop's share (see the top). Taking pictures (SHOTS=1) still covers everything on both. */
