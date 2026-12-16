@@ -2420,6 +2420,9 @@ test.describe('the globe at full zoom', () => {
     const near = async (x: number, y: number, what: string): Promise<void> => {
       await expect.poll(async () => { const at = await pinAt(page); return at ? Math.hypot(at.x - x, at.y - y) : 999; }, { message: what, timeout: 10_000 }).toBeLessThan(8);
     };
+    // The dot that marks the drop shrinks away, leaving the pin at its own size (it was too big with the globe zoomed out).
+    const dot = () => page.locator('.globe-reticle').evaluate((el) => ({ moving: el.getAnimations({ subtree: true }).length, opacity: getComputedStyle(el, '::before').opacity }));
+    await expect.poll(dot, { timeout: 5_000 }).toEqual({ moving: 0, opacity: '0' });
     await near(0, 0, 'the pin shows where it was dropped');
 
     const box = (await globe.boundingBox())!;

@@ -1234,13 +1234,29 @@ input[type='text']:focus, select:focus {
   height: 2px;
   margin-top: -1px;
 }
-/* The pin is down, here: its dot takes the cross's place, as the pin itself is small under it (WM, 16 Dec 2026). */
-.globe-reticle.dropped {
-  background: radial-gradient(circle, var(--color-pin) 7px, var(--color-pin-halo-light) 8px 10px, transparent 11px);
-}
-.globe-reticle.dropped::before,
+/* The pin is down, here: the cross makes way for it, and a dot lands, shrinks to the pin's own size and is gone,
+   leaving the pin (WM, 16 Dec 2026: the pin is small, so a drop was easy to miss; a dot that stayed was too big
+   with the globe zoomed out). With reduced motion the cross just makes way. */
 .globe-reticle.dropped::after {
   display: none;
+}
+.globe-reticle.dropped::before {
+  inset: 50% auto auto 50%;
+  width: 20px;
+  height: 20px;
+  margin: -10px 0 0 -10px;
+  box-sizing: border-box;
+  border: 3px solid var(--color-pin-halo-light);
+  border-radius: 50%;
+  background: var(--color-pin);
+  opacity: 0;
+  animation: pin-lands 800ms ease-in-out;
+}
+@keyframes pin-lands {
+  0% { opacity: 1; transform: scale(1.5); }
+  25% { opacity: 1; transform: scale(1); }
+  85% { opacity: 1; transform: scale(0.42); }
+  100% { opacity: 0; transform: scale(0.42); }
 }
 .globe-controls {
   display: flex;
