@@ -968,7 +968,7 @@ html[data-keyboard] .learn-results {
 }
 
 /* Round summaries (Phase 4): one screen between the top bar and the tab bar. The score and level stay
-   at the top, each answer is a card in a row you swipe, and the buttons sit at the foot in a grid.
+   at the top, each answer is a row, and the buttons sit at the foot in a grid.
    If a very small screen still runs out of room, the card scrolls inside itself, never the page. */
 .round-summary.screen-fit {
   padding: 0.25rem 0.75rem 0.5rem;
@@ -1019,34 +1019,45 @@ html[data-keyboard] .learn-results {
   width: auto;
   padding: 0 0.3rem;
 }
-/* The answers: a row of cards, swiped sideways. */
-.round-summary .result-list {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 78%;
-  gap: 0.5rem;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scroll-snap-type: x mandatory;
-  border: 0;
-  padding: 0 0 0.25rem;
-  list-style: none;
+/* Size Off's chain, drawn (ui/ChainLinks.tsx). */
+.chain-links {
+  display: block;
+  width: 100%;
+  height: auto;
+  fill: none;
 }
-.round-summary .result-list li {
-  scroll-snap-align: start;
-  border: var(--line-w) solid var(--color-line);
-  border-bottom: var(--line-w) solid var(--color-line);
-  padding: 0.6rem 0.7rem;
-  background: var(--surface);
-  display: flex;
-  justify-content: space-between;
-  /* Cards in a row share the tallest card's height: content starts at the top, not floating in the middle. */
-  align-items: flex-start;
-  gap: 0.5rem;
-  min-width: 0;
+.round-summary .quiz-card > .chain-links {
+  margin-block: var(--space-2);
 }
-/* Classic, Daily, Pinpoint and Review: a row each. Rows give up height before anything leaves the screen, and
-   a long round (a Review of ten) then scrolls inside its own list, so the buttons stay put. */
+.chain-link {
+  stroke: var(--color-correct);
+}
+.chain-break {
+  stroke: var(--color-band-miss);
+}
+.chain-edge {
+  stroke: var(--color-bg);
+}
+/* Links drop in one after another, then the last springs open. Their resting look is the plain one, so with
+   reduced motion (which turns animations off) the chain is simply there. */
+.chain-drop {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: chain-drop 260ms ease-out backwards;
+}
+@keyframes chain-drop {
+  from { opacity: 0; transform: translateY(-40%); }
+}
+.chain-snap {
+  transform-box: view-box;
+  transform-origin: 0 0;
+  animation: chain-snap 320ms cubic-bezier(0.3, 1.8, 0.5, 1) backwards;
+}
+@keyframes chain-snap {
+  from { transform: rotate(-16deg) translate(calc(var(--pitch) * -0.12), calc(var(--pitch) * -0.04)); }
+}
+/* Every game but Size Off: a row each. Rows give up height before anything leaves the screen, and
+   a round of ten (Name It, Characters, a Review) then scrolls inside its own list, so the buttons stay put. */
 .round-summary .quiz-card > .answer-rows {
   flex: 0 1 auto;
   min-height: 5.25rem;
@@ -1056,6 +1067,10 @@ html[data-keyboard] .learn-results {
   padding: 0;
   border-top: var(--line-w) solid var(--color-line);
   list-style: none;
+  /* A shade at the foot while there are more rows below: the first layer moves with the rows and covers it at the end. */
+  background:
+    linear-gradient(transparent, var(--color-bg) 60%) bottom / 100% 28px no-repeat local,
+    linear-gradient(transparent, color-mix(in srgb, var(--color-ink) 28%, transparent)) bottom / 100% 14px no-repeat scroll;
 }
 .answer-rows li {
   flex: 0 1 44px;
@@ -1113,9 +1128,6 @@ html[data-keyboard] .learn-results {
   align-items: center;
   justify-content: center;
   text-decoration: none;
-}
-.round-summary .characters-summary {
-  line-height: 1.5;
 }
 .round-summary .share-card {
   padding: 0.6rem 0.7rem;
@@ -1205,9 +1217,6 @@ html[data-keyboard] .learn-results {
   grid-column: 1 / -1;
   font-size: 0.8rem;
 }
-.round-summary .result-list li {
-  padding: 0.45rem 0.6rem;
-}
 .round-summary .xp-from {
   line-height: 1.2;
 }
@@ -1217,6 +1226,25 @@ html[data-keyboard] .learn-results {
   .round-summary .quiz-card:has(.post-score) > .score-legend,
   .round-summary .quiz-card:has(.post-score) .level-note:not(.xp-from) {
     display: none;
+  }
+}
+/* A round of ten (Name It, Characters, a Review) on a short screen: the key, the line under the level and some of
+   the gaps give way to the rows; where there are just two buttons they share a line, the main one on the right. */
+@media (max-height: 800px) {
+  .app-shell.in-round.round-summary .quiz-card:has(> .answer-rows > :nth-child(8)) {
+    gap: 0.25rem;
+  }
+  .round-summary .quiz-card:has(> .answer-rows > :nth-child(8)) > .score-legend,
+  .round-summary .quiz-card:has(> .answer-rows > :nth-child(8)) .level-note:not(.xp-from) {
+    display: none;
+  }
+  .round-summary .answer-rows:has(> :nth-child(8)) ~ .actions-row:has(> :nth-child(2):last-child) > .button.primary {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .round-summary .answer-rows:has(> :nth-child(8)) ~ .actions-row:has(> :nth-child(2):last-child) > .button.secondary {
+    grid-column: 1;
+    grid-row: 1;
   }
 }
 /* Every answer shows as a row, so on a short screen the share text gives way: Copy and Share… still send it. */

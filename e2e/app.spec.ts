@@ -563,12 +563,91 @@ test.describe('silhouette', () => {
     await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
     await expect(page.getByRole('progressbar', { name: /Progress to level/ })).toBeVisible();
     await expectSummaryFits(page, 'silhouette summary');
+    // A row for each outline, as in Classic (WM, 16 Dec 2026); a tap says which places were guessed.
+    const rows = page.locator('.answer-rows').getByRole('button');
+    await expect(rows).toHaveCount(5);
+    await expect(rows.first()).toHaveAccessibleName(/^.+ · (\d guess(es)?|not solved) [\d,]+$/);
+    await rows.first().click();
+    await expect(page.getByRole('dialog').locator('dt').first()).toHaveText(/^Your guess(es)?$/);
+    await expect(page.getByRole('dialog').locator('dd').last()).not.toBeEmpty();
+    await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
     await expectNoAxeViolations(page, 'silhouette summary');
     await shot(page, { path: `${SIL_SHOTS}/${info.project.name}-silhouette-summary.png`, fullPage: true });
   });
 });
 
+/** Size Off's results draw the chain: a link for each right answer, then the broken one, all inside the picture. */
+const expectChainDrawn = async (page: Page): Promise<number> => {
+  const length = Number((await page.getByRole('heading', { name: /Chain of \d+/ }).innerText()).match(/Chain of (\d+)/)![1]);
+  await expect(page.locator('.chain-links > g')).toHaveCount(length + 1);
+  await expect(page.locator('.chain-break')).toHaveCount(1);
+  // It builds up link by link, and is soon done however long it is.
+  await expect.poll(() => page.locator('.chain-links').evaluate((svg) => svg.getAnimations({ subtree: true }).length), { timeout: 4_000 }).toBe(0);
+  const cut = await page.locator('.chain-links').evaluate((svg) => {
+    const box = svg.getBoundingClientRect();
+    return [...svg.querySelectorAll('path')].filter((path) => {
+      const r = path.getBoundingClientRect();
+      return r.left < box.left - 0.5 || r.right > box.right + 0.5 || r.top < box.top - 0.5 || r.bottom > box.bottom + 0.5;
+    }).length;
+  });
+  expect(cut, `chain of ${length}: links cut off`).toBe(0);
+  return length;
+};
+
 test.describe('bigger or smaller', () => {
+  test('the chain builds up link by link; with reduced motion it is simply there', async ({ page }) => {
+    for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+      await page.emulateMedia({ reducedMotion });
+      await page.goto('/#/bigger/china/play');
+      for (;;) {
+        await expect(page.locator('.pair-option')).toHaveCount(2);
+        await page.waitForTimeout(450); // past the double-tap guard
+        await page.keyboard.press('1');
+        await expect(page.locator('.pair-value')).toHaveCount(2);
+        const over = (await page.locator('.feedback.miss').count()) > 0;
+        await page.waitForTimeout(100);
+        if (over) break;
+        await page.keyboard.press('Enter');
+      }
+      // Read in the moment the results appear.
+      const moving = await page.evaluate(async () => {
+        document.querySelector<HTMLElement>('.pair-step .button.primary')!.click();
+        while (!document.querySelector('.chain-links')) await new Promise(requestAnimationFrame);
+        return document.querySelector('.chain-links')!.getAnimations({ subtree: true }).length;
+      });
+      if (reducedMotion === 'reduce') expect(moving).toBe(0);
+      else expect(moving).toBeGreaterThan(1);
+      await expectChainDrawn(page);
+      await page.goto('about:blank');
+    }
+  });
+
+  test('a chain of any length is drawn whole, and the results still fit', async ({ page }) => {
+    test.setTimeout(180_000);
+    const KEY = 'geofusion-bigger-chain';
+    for (const length of [0, 8, 13, 30, 90]) {
+      await page.goto('/#/bigger/china/play');
+      // The chain under way, made that long; then one wrong answer ends it (a right one: set it back, try the next pair).
+      for (;;) {
+        await expect(page.locator('.pair-option')).toHaveCount(2);
+        await expect.poll(() => page.evaluate((key) => sessionStorage.getItem(key) !== null, KEY)).toBe(true);
+        await page.evaluate(([key, chain]) => sessionStorage.setItem(key as string, JSON.stringify({ ...JSON.parse(sessionStorage.getItem(key as string)!), chain, choice: null })), [KEY, length]);
+        await page.goto('about:blank');
+        await page.goto('/#/bigger/china/resume');
+        await expect(page.locator('.pair-option')).toHaveCount(2);
+        await page.waitForTimeout(450); // past the double-tap guard
+        await page.keyboard.press('1');
+        await expect(page.locator('.pair-value')).toHaveCount(2);
+        const over = (await page.locator('.feedback.miss').count()) > 0;
+        await page.waitForTimeout(100);
+        await page.keyboard.press('Enter');
+        if (over) break;
+      }
+      expect(await expectChainDrawn(page)).toBe(length);
+      await expectSummaryFits(page, `chain of ${length}`);
+    }
+  });
+
   test('keyboard chain until the first wrong answer; values and true scale only after choosing', async ({ page }, info) => {
     test.setTimeout(180_000);
     await page.goto('/');
@@ -614,6 +693,7 @@ test.describe('bigger or smaller', () => {
     await expect(page.getByRole('heading', { name: /Chain of \d+/ })).toBeVisible();
     await expect(page.getByRole('progressbar', { name: /Progress to level/ })).toBeVisible();
     await expectSummaryFits(page, 'bigger summary');
+    await expectChainDrawn(page);
     await expectNoAxeViolations(page, 'bigger summary');
     await shot(page, { path: `${BIG_SHOTS}/${info.project.name}-bigger-summary.png`, fullPage: true });
   });
@@ -726,7 +806,20 @@ test.describe('characters', () => {
       await page.getByRole('button', { name: q < 9 ? 'Next' : 'See results' }).click();
     }
     await expect(page.getByText('Characters complete')).toBeVisible();
-    await expect(page.locator('.characters-summary li')).toHaveCount(10);
+    // A row for each, as in every game (WM, 16 Dec 2026): the place in both languages and how it went.
+    const rows = page.locator('.answer-rows').getByRole('button');
+    await expect(rows).toHaveCount(10);
+    for (const text of await rows.allInnerTexts()) expect(text.replace(/\s+/g, ' ')).toMatch(/^✕ .+ · \p{Script=Han}+ · not found 0 ›$/u);
+    await rows.first().click();
+    const detail = page.getByRole('dialog');
+    await expect(detail.locator('dt')).toHaveText(['You tapped', 'Answer', /^简称/].slice(0, await detail.locator('dt').count()));
+    await expect(detail.locator('dd').first()).toHaveText('Outside China, outside China');
+    await expect(detail.locator('dd [lang="zh-Hans"]').first()).toHaveText(/\p{Script=Han}/u);
+    await detail.getByRole('button', { name: 'Close' }).click();
+    const size = page.viewportSize()!;
+    await page.setViewportSize({ width: 390, height: 664 });
+    expect(await page.locator('.answer-rows').evaluate((el) => el.scrollHeight - el.clientHeight), 'no row out of sight').toBeLessThanOrEqual(1);
+    await page.setViewportSize(size);
     await expectSummaryFits(page, 'characters summary');
     await expectNoAxeViolations(page, 'characters summary');
     await shot(page, { path: `${CHAR_SHOTS}/${info.project.name}-characters-summary.png`, fullPage: true });
@@ -2450,6 +2543,39 @@ test.describe('Skip', () => {
 
 // Every answer shows at once, and a tap opens what was said and the answer (WM, 15 Dec 2026).
 test.describe('a round’s answers as rows', () => {
+  test('Name It: ten rows, all on screen on an iPhone; on the smallest the list scrolls, the buttons staying put', async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.goto('/#/choice/world/all/play');
+    for (let i = 0; i < 10; i += 1) {
+      await expect(page.locator('.choice-option')).toHaveCount(4);
+      await page.waitForTimeout(700); // past "Ready" and the double-tap guard
+      await page.keyboard.press(String((i % 4) + 1));
+      await expect(page.locator('.choice-option.right')).toHaveCount(1);
+      await page.waitForTimeout(300);
+      await page.keyboard.press('Enter');
+    }
+    const rows = page.locator('.answer-rows').getByRole('button');
+    await expect(rows).toHaveCount(10);
+    for (const name of await rows.allInnerTexts()) expect(name.replace(/\s+/g, ' ')).toMatch(/ · (not .+|\d\.\d s) [\d,]+ ›$/);
+    expect(await axeViolations(page)).toEqual([]);
+    const size = page.viewportSize()!;
+    const hidden = () => page.locator('.answer-rows').evaluate((el) => el.scrollHeight - el.clientHeight);
+    await page.setViewportSize({ width: 390, height: 664 });
+    expect(await hidden(), 'no row out of sight').toBeLessThanOrEqual(1);
+    await expectMainOnRight(page.getByRole('button', { name: 'Play again' }), page.getByRole('button', { name: /^Study / }));
+    await page.setViewportSize({ width: 375, height: 548 });
+    expect(await hidden(), 'the list scrolls').toBeGreaterThan(1);
+    await rows.last().scrollIntoViewIfNeeded();
+    await expect(rows.last()).toBeInViewport({ ratio: 0.9 });
+    await page.setViewportSize(size);
+    await expectSummaryFits(page, 'name it summary');
+    await rows.first().click();
+    const detail = page.getByRole('dialog');
+    await expect(detail.locator('dt').last()).toHaveText('Answer');
+    await expect(detail).toContainText(/Right in|Wrong\./);
+    await expect(detail.getByRole('link', { name: /^See .+ in Learn$/ })).toBeVisible();
+  });
+
   test('a row opens its detail, with a way to Learn; a long round scrolls inside the list, the buttons staying put', async ({ page }) => {
     test.setTimeout(180_000);
     await page.goto('/#/classic/china/play'); // its map is flat: no globe to wait for
@@ -2681,7 +2807,7 @@ test.describe('a place changed by a data update (U2)', () => {
     await page.reload();
     await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toHaveText(score ?? '');
     await expect(page.getByRole('status').filter({ hasText: 'This Daily’s questions can’t be shown' })).toBeVisible();
-    await expect(page.locator('.result-list')).toHaveCount(0);
+    await expect(page.locator('.answer-rows')).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^Practise/ })).toHaveCount(0);
     await expect(page.locator('.share-text')).toBeVisible();
   });

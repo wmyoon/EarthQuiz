@@ -4,7 +4,8 @@
 import { ScoreLegend } from '../ui/ScoreLegend';
 import { ScoreChip } from '../ui/ScoreChip';
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
-import { Route, routeHash } from '../app/router';
+import { AnswerRows } from '../app/AnswerRows';
+import { Route } from '../app/router';
 import { placeToStudy } from '../engine/study';
 import { OutlinePreview } from '../components/OutlinePreview';
 import { buildRoundQuestions } from '../engine/picker';
@@ -352,34 +353,28 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                   <NewStamps scope={scope} names={xp.newStamps.map((id) => shortEnglishName(registry.units.find((u) => u.id === id)?.name ?? id))} />
                 ) : null}
             <ScoreLegend />
-            <ol className="result-list" aria-label="Your answers: swipe for more" tabIndex={0}>
-              {round.items.map((it) => {
+            <AnswerRows
+              scope={scope}
+              rows={round.items.map((it) => {
                 const t = byId.get(it.unitId);
-                const score = itemScore(it);
-                const solvedAt = t ? it.guesses.indexOf(t.id) + 1 : 0;
-                return (
-                  <li key={it.unitId}>
-                    <div className="result-main">
-                      <a className="result-title" href={routeHash({ name: 'learn', scope, place: it.unitId })}>
-                        {t ? label(t) : it.unitId}
-                      </a>
-                      <span className="result-answers">
-                        {/* As every game's answer card: ✓ when right, else your last guess → the answer. */}
-                        {solvedAt ? (
-                          `✓ Solved in ${solvedAt} ${solvedAt === 1 ? 'guess' : 'guesses'}`
-                        ) : (
-                          <>
-                            {it.guesses.length ? (byId.get(it.guesses[it.guesses.length - 1]) ? label(byId.get(it.guesses[it.guesses.length - 1])!) : '—') : 'No guess'} →{' '}
-                            <strong>{t ? label(t) : it.unitId}</strong>
-                          </>
-                        )}
-                      </span>
-                    </div>
-                    <ScoreChip score={score} />
-                  </li>
-                );
+                const place = t ? label(t) : it.unitId;
+                const guesses = it.guesses.map((id) => byId.get(id)).filter((u): u is GeoUnitRecord => Boolean(u)).map(label);
+                const count = `${guesses.length} ${guesses.length === 1 ? 'guess' : 'guesses'}`;
+                const solvedIt = it.guesses.includes(it.unitId);
+                return {
+                  key: it.unitId,
+                  lead: place,
+                  rest: solvedIt ? count : guesses.length ? 'not solved' : 'no guess',
+                  score: itemScore(it),
+                  headline: solvedIt ? `Solved in ${count}.` : 'Not solved.',
+                  facts: [
+                    ...(guesses.length ? [[guesses.length === 1 ? 'Your guess' : 'Your guesses', guesses.join(', ')] as [string, string]] : []),
+                    ['Answer', place],
+                  ],
+                  place: t ? { id: t.id, name: place } : undefined,
+                };
               })}
-            </ol>
+            />
             <div className="actions-row">
               <button type="button" className="button primary" onClick={start}>
                 Play again

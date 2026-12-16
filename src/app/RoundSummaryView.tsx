@@ -11,7 +11,7 @@ import { shortEnglishName } from '../lib/strings';
 import { loadCards, loadLevel } from '../store/progress';
 import type { GeoScope } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
-import { AnswerRows } from './AnswerRows';
+import { AnswerRows, roundRows } from './AnswerRows';
 import { Route } from './router';
 import type { RoundSummary } from './roundReducer';
 import { AppMode, formatScore, hoursMinutes, missCount,  sumScores } from './roundHelpers';
@@ -118,7 +118,7 @@ export const RoundSummaryView = ({
         <>
           <ScoreLegend />
 
-          <AnswerRows summary={summary} scope={scope} />
+          <AnswerRows rows={roundRows(summary)} scope={scope} />
         </>
       )}
       {daily && !summary.isRetry ? (

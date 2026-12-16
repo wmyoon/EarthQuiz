@@ -1,5 +1,6 @@
 // The answers of a finished round, a row each, so all of them show at once (WM's usability plan, item 6, 15 Dec
 // 2026: a strip swiped sideways showed one and a half of five). A tap on a row opens what was said and the answer.
+import type { ReactNode } from 'react';
 import { BAND_GLYPH, ROUND_MAX, scoreBand } from '../engine/scoring';
 import { dimensionLabel } from '../engine/questions';
 import { shortEnglishName } from '../lib/strings';
@@ -10,27 +11,41 @@ import { routeHash } from './router';
 import { formatScore } from './roundHelpers';
 import type { RoundSummary } from './roundReducer';
 
-export const AnswerRows = ({ summary, scope }: { summary: RoundSummary; scope: GeoScope }) => (
+export type AnswerRow = {
+  key: string;
+  /** In bold, then the plain part: "Capital · Peru" where the kinds differ, "Peru · 3.2 s" where they don't. */
+  lead: string;
+  rest: ReactNode;
+  /** The detail's heading, when it isn't the lead alone. */
+  title?: string;
+  score: number;
+  /** How it went, in the detail. */
+  headline: string;
+  /** What was said and the answer, in the detail. */
+  facts: Array<[label: string, value: ReactNode]>;
+  note?: string;
+  /** Its page in Learn. */
+  place?: { id: string; name: string };
+};
+
+export const AnswerRows = ({ rows, scope }: { rows: AnswerRow[]; scope: GeoScope }) => (
   <ol className="answer-rows" aria-label="Your answers">
-    {summary.results.map((item, index) => {
-      const unit = summary.questions[index]?.unit;
-      const kind = dimensionLabel(item.dimension);
-      const place = unit ? shortEnglishName(unit.name) : 'Unknown';
-      const band = scoreBand(item.finalScore);
+    {rows.map((row) => {
+      const band = scoreBand(row.score);
       return (
-        <li key={`${item.dimension}-${unit?.id ?? 'unknown'}-${index}`}>
+        <li key={row.key}>
           <SheetButton
             className="answer-row"
-            title={`${kind} · ${place}`}
+            title={row.title ?? row.lead}
             label={
               <>
                 <span className={`score-chip ${band}`} aria-hidden="true">
                   {BAND_GLYPH[band]}
                 </span>
                 <span className="answer-row-what">
-                  <strong>{kind}</strong> · {place}
+                  <strong>{row.lead}</strong> · {row.rest}
                 </span>
-                <span className="answer-row-score">{formatScore(item.finalScore)}</span>
+                <span className="answer-row-score">{formatScore(row.score)}</span>
                 <span className="answer-row-more" aria-hidden="true">
                   ›
                 </span>
@@ -39,24 +54,20 @@ export const AnswerRows = ({ summary, scope }: { summary: RoundSummary; scope: G
           >
             <div className="answer-detail">
               <p>
-                <ScoreChip score={item.finalScore} of={ROUND_MAX} /> <strong>{item.feedback}</strong>
+                <ScoreChip score={row.score} of={ROUND_MAX} /> <strong>{row.headline}</strong>
               </p>
               <dl className="feedback-answers">
-                {item.guessLabel && item.finalScore < ROUND_MAX ? (
-                  <div>
-                    <dt>You said</dt>
-                    <dd>{item.guessLabel}</dd>
+                {row.facts.map(([label, value]) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>{value}</dd>
                   </div>
-                ) : null}
-                <div>
-                  <dt>Answer</dt>
-                  <dd>{item.answerLabel}</dd>
-                </div>
+                ))}
               </dl>
-              {item.detail ? <p className="meta">{item.detail}</p> : null}
-              {unit ? (
-                <a className="button secondary" href={routeHash({ name: 'learn', scope, place: unit.id })}>
-                  See {place} in Learn
+              {row.note ? <p className="meta">{row.note}</p> : null}
+              {row.place ? (
+                <a className="button secondary" href={routeHash({ name: 'learn', scope, place: row.place.id })}>
+                  See {row.place.name} in Learn
                 </a>
               ) : null}
             </div>
@@ -66,3 +77,24 @@ export const AnswerRows = ({ summary, scope }: { summary: RoundSummary; scope: G
     })}
   </ol>
 );
+
+/** The rows of a Classic, Daily, Pinpoint or Review round. */
+export const roundRows = (summary: RoundSummary): AnswerRow[] =>
+  summary.results.map((item, index) => {
+    const unit = summary.questions[index]?.unit;
+    const place = unit ? shortEnglishName(unit.name) : 'Unknown';
+    return {
+      key: `${item.dimension}-${unit?.id ?? 'unknown'}-${index}`,
+      lead: dimensionLabel(item.dimension),
+      rest: place,
+      title: `${dimensionLabel(item.dimension)} · ${place}`,
+      score: item.finalScore,
+      headline: item.feedback,
+      facts: [
+        ...(item.guessLabel && item.finalScore < ROUND_MAX ? [['You said', item.guessLabel] as [string, string]] : []),
+        ['Answer', item.answerLabel],
+      ],
+      note: item.detail,
+      place: unit ? { id: unit.id, name: place } : undefined,
+    };
+  });
