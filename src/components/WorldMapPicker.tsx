@@ -764,8 +764,8 @@ export const WorldMapPicker = ({
 
         {selectedXY ? (
           <g className="marker guess-marker" transform={`translate(${selectedXY.x}, ${selectedXY.y}) scale(${markerScale})`}>
-            <circle r={8} />
-            <circle r={2.8} />
+            <circle r={11} />
+            <circle r={2.2} />
           </g>
         ) : null}
 

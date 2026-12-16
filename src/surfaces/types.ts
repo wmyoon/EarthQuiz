@@ -29,14 +29,17 @@ export type SurfaceProps = {
   contextGeometries?: RegionGeometry[];
   guess: Point | null;
   /**
-   * Places the pin, or moves it. In a round it never answers: Submit sends it, on the globe and the flat map
-   * alike (WM, 15 Dec 2026: no single-tap answers; a slip cost the question).
+   * Places the pin, or moves it. A tap or click on a map never answers: Submit sends it (WM, 15 Dec 2026: no
+   * single-tap answers; a slip cost the question). The globe's Drop pin does, once the pin has landed, and moving
+   * the globe before then calls it off (WM, 16 Dec 2026).
    */
   onGuess: (point: Point) => void;
   /** Null until the answer is scored. Surfaces must not show anything about the target before then. */
   reveal: SurfaceReveal | null;
   /** The surface's own Submit, and Enter on it, once a pin is placed. */
   onSubmitRequest?: () => void;
+  /** True just after a question appears, when a press is the second half of a double tap on Next. */
+  ignoreTap?: () => boolean;
   /** In a round: the Skip button beside it. */
   onSkip?: () => void;
   ariaLabel: string;

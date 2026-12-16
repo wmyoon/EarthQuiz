@@ -91,9 +91,7 @@ const answerByKeyboard = async (page: Page): Promise<string> => {
     const globe = page.locator('.globe-canvas');
     if (await globe.count()) {
       await globe.focus();
-      await page.keyboard.press('Enter'); // drop a pin at the reticle
-      await page.waitForTimeout(300);
-      await page.keyboard.press('Enter'); // submit
+      await page.keyboard.press('Enter'); // drop a pin at the reticle: the answer, once it lands
     } else {
       const map = page.locator('.world-map').first();
       await map.focus();
@@ -389,7 +387,7 @@ test.describe('pinpoint', () => {
     await page.locator('#pinpoint-region-select').selectOption({ label: 'Larger only, 100,000 km² or more (25)' });
     await expect(page).toHaveURL(/#\/pinpoint\/china\/easy\/larger$/);
     await page.getByRole('button', { name: 'Play', exact: true }).click();
-    await expect(page.locator('.prompt')).toHaveText(/^Put your pin on [A-Z]/);
+    await expect(page.locator('.prompt')).toHaveText(/^Drop your pin on [A-Z]/);
     await expect(page.locator('.prompt-chinese')).toHaveCount(0);
   });
 });
@@ -1481,7 +1479,7 @@ test.describe('phase 3c: play', () => {
       await expect(questionHeading(page)).toHaveText('Location');
       await page.locator(surface === 'globe' ? '.globe-canvas' : '.world-map').first().waitFor();
       // CI drew such a name and the page scrolled by the second line (21 px): any long name does it.
-      await page.locator('.prompt').evaluate((p) => (p.textContent = 'Put your pin on South Georgia and the South Sandwich Islands.'));
+      await page.locator('.prompt').evaluate((p) => (p.textContent = 'Drop your pin on South Georgia and the South Sandwich Islands.'));
       await expect.poll(() => page.locator('.prompt').evaluate((p) => Math.round(p.getBoundingClientRect().height))).toBeGreaterThan(30);
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
       const last = (await page.locator(surface === 'globe' ? '.globe-options' : '.surface-note').first().boundingBox())!;
@@ -1489,7 +1487,7 @@ test.describe('phase 3c: play', () => {
     });
   }
 
-  test('globe: no tap or click is the answer until it is sent, by Submit on a phone or Enter on a computer (WM, 15 Dec 2026)', { tag: '@desktop' }, async ({ page }, info) => {
+  test('globe: no tap or click is the answer: Drop pin is on a phone, Enter or Submit on a computer (WM, 15 and 16 Dec 2026)', { tag: '@desktop' }, async ({ page }, info) => {
     test.setTimeout(120_000); // the 3D globe renders in software here: slow under parallel load
     if (isPhone(info)) await page.setViewportSize({ width: 375, height: 548 });
     await page.goto('/#/pinpoint/world/easy/all/play');
@@ -1510,12 +1508,10 @@ test.describe('phase 3c: play', () => {
     const main = page.locator('.drop-pin');
     await expect(page.getByRole('button', { name: /one tap|Tap to place/ })).toHaveCount(0);
     if (isPhone(info)) {
-      // The crosshair only: a tap does nothing, Drop pin places the pin and turns into Submit.
+      // The crosshair only: a tap does nothing.
       await expect(page.getByRole('button', { name: 'Use the crosshair' })).toHaveCount(0);
       await press(0.6, 0.4);
       expect(await where()).toBe('');
-      await main.click();
-      await expect(main).toHaveText('Submit');
     } else {
       await main.click();
       await expect(page.locator('#answer-error')).toHaveText('Tap the map to drop your pin first.');
@@ -1533,7 +1529,7 @@ test.describe('phase 3c: play', () => {
       await page.keyboard.press('Enter'); // the pin as placed: no new one at the centre
     }
     await expect(page.locator('.feedback')).toBeVisible();
-    expect(pin).not.toBe('');
+    expect(pin !== '').toBe(!isPhone(info));
   });
 
   for (const [scope, height] of [['world', 664], ['world', 548], ['china', 664], ['china', 548]] as const) {
@@ -1610,13 +1606,14 @@ test.describe('phase 3c: play', () => {
     if (!(await globe.count())) test.skip(true, 'no globe in this browser');
     await globe.locator('canvas').waitFor({ timeout: 60_000 });
     await page.waitForTimeout(1500); // the opening view settles
-    /** Drops a pin at the centre of the globe by keyboard, and says where that is. */
-    const pinAtCentre = async (): Promise<{ lat: number; lng: number }> => {
+    /** Where the centre of the globe is, as a screen reader is told after a key (zooming leaves it where it is). */
+    const centre = async (): Promise<{ lat: number; lng: number }> => {
       await globe.focus();
-      await page.keyboard.press('Enter');
+      await page.keyboard.press('+');
+      await page.waitForTimeout(1000);
       const status = page.locator('#globe-pin-status');
-      await expect(status).toContainText(/Pin at/);
-      const [, lat, ns, lng, ew] = /Pin at (\d+\.\d)° ([NS]), (\d+\.\d)° ([EW])/.exec((await status.textContent())!)!;
+      await expect(status).toContainText(/Reticle at/);
+      const [, lat, ns, lng, ew] = /Reticle at (\d+\.\d)° ([NS]), (\d+\.\d)° ([EW])/.exec((await status.textContent())!)!;
       return { lat: Number(lat) * (ns === 'S' ? -1 : 1), lng: Number(lng) * (ew === 'W' ? -1 : 1) };
     };
     const apart = (a: { lat: number; lng: number }, b: { lat: number; lng: number }): number =>
@@ -1626,8 +1623,8 @@ test.describe('phase 3c: play', () => {
     for (let i = 0; i < 8; i += 1) await page.keyboard.press('ArrowDown');
     for (let i = 0; i < 13; i += 1) await page.keyboard.press('ArrowLeft');
     await page.waitForTimeout(600);
-    const pin = await pinAtCentre();
-    await page.keyboard.press('Enter');
+    const pin = await centre();
+    await page.keyboard.press('Enter'); // the answer, once the pin lands
     await expect(page.locator('.feedback')).toBeVisible();
     const answer = await page.evaluate(async () => {
       const key = Object.keys(localStorage).find((k) => k.startsWith('geofusion-run:'))!;
@@ -1639,7 +1636,7 @@ test.describe('phase 3c: play', () => {
     await next(page); // before the fly-to has ended
     await expect(page.locator('.feedback')).toHaveCount(0);
     await page.waitForTimeout(1500);
-    expect(apart(await pinAtCentre(), answer)).toBeLessThan(3);
+    expect(apart(await centre(), answer)).toBeLessThan(3);
   });
 
   test('@fallback tapping the flat globe picks the region under the finger', async ({ page }, info) => {
@@ -2260,6 +2257,142 @@ test.describe('typed answers', () => {
       expect(seen).toBe(3);
     });
   }
+});
+
+// WM, 16 Dec 2026, on an iPhone: zoomed right in, a dropped pin didn't show and the globe was hard to steer.
+test.describe('the globe at full zoom', () => {
+  /** Where the pin is, in px from the middle of the globe: the average of its blue pixels, with the crosshair hidden. */
+  const pinAt = async (page: Page): Promise<{ x: number; y: number } | null> => {
+    const hide = await page.addStyleTag({ content: '.globe-reticle { visibility: hidden !important; }' });
+    const png = (await page.locator('.globe-canvas').screenshot({ scale: 'css' })).toString('base64');
+    await hide.evaluate((el) => (el as Element).remove());
+    return page.evaluate(async (data) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${data}`;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      [canvas.width, canvas.height] = [image.width, image.height];
+      const ctx = canvas.getContext('2d')!;
+      ctx.drawImage(image, 0, 0);
+      const { data: px } = ctx.getImageData(0, 0, image.width, image.height);
+      let [n, x, y] = [0, 0, 0];
+      for (let i = 0; i < px.length; i += 4) {
+        if (px[i + 2] - px[i] < 80) continue;
+        n += 1;
+        x += (i / 4) % image.width;
+        y += Math.floor(i / 4 / image.width);
+      }
+      return n ? { x: x / n - image.width / 2, y: y / n - image.height / 2 } : null;
+    }, png);
+  };
+
+  const zoomRightIn = async (page: Page): Promise<void> => {
+    await page.goto('/#/pinpoint/world/easy/all/play');
+    await expect(page.locator('.drop-pin')).toBeVisible({ timeout: 60_000 });
+    await page.waitForTimeout(1_000);
+    await page.locator('.globe-canvas').focus();
+    for (let i = 0; i < 12; i += 1) {
+      await page.keyboard.press('+'); // over the Sahara
+      await page.waitForTimeout(250);
+    }
+  };
+  const drag = async (page: Page, x: number, y: number): Promise<void> => {
+    const box = (await page.locator('.globe-canvas').boundingBox())!;
+    const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    await page.mouse.move(cx + x, cy + y, { steps: 10 });
+    await page.mouse.up();
+  };
+
+  test('Drop pin is the answer once the pin lands; moving the globe before then calls it off (WM, 16 Dec 2026)', async ({ page }) => {
+    test.setTimeout(180_000);
+    await zoomRightIn(page);
+    const drop = page.locator('.drop-pin');
+    const reticle = page.locator('.globe-reticle');
+    const tones = () => page.evaluate(() => (window as unknown as { __audio: { oscillators: number } }).__audio.oscillators);
+    expect(await tones()).toBe(0);
+    // Moved while the pin is on its way down: no answer, no mark left, and Drop pin again.
+    await page.evaluate(() => {
+      // The drop's clock is held, so a slow machine can't land the pin before the drag below.
+      const real = window.setTimeout;
+      const w = window as unknown as { __land?: () => void; setTimeout: unknown };
+      w.setTimeout = (fn: () => void, ms?: number, ...rest: unknown[]) => {
+        if (ms !== 800) return real(fn, ms, ...rest);
+        w.__land = fn;
+        return real(() => undefined, 0);
+      };
+    });
+    await drop.click();
+    await expect(reticle).toHaveClass(/dropped/);
+    await expect.poll(tones).toBe(2); // a falling note and a tap
+    await expect(drop).toHaveText(/^Drop pin/); // no Submit
+    await drag(page, 60, 50);
+    await expect(reticle).not.toHaveClass(/dropped/);
+    expect(await pinAt(page), 'no mark').toBeNull();
+    await expect(page.locator('.feedback')).toHaveCount(0);
+    // So is pressing another button.
+    await drop.click();
+    await expect(reticle).toHaveClass(/dropped/);
+    await page.getByRole('button', { name: /^Hint/ }).click();
+    await expect(reticle).not.toHaveClass(/dropped/);
+    await expect(page.locator('.feedback')).toHaveCount(0);
+    // Left alone, it lands and is scored.
+    await drop.click();
+    await expect(reticle).toHaveClass(/dropped/);
+    await page.evaluate(() => (window as unknown as { __land: () => void }).__land());
+    await expect(page.locator('.feedback')).toBeVisible();
+    await expect(drop).toBeHidden();
+  });
+
+  test('a drop called off stays off, and one left alone is scored in its own time', async ({ page }) => {
+    test.setTimeout(180_000);
+    await zoomRightIn(page);
+    const drop = page.locator('.drop-pin');
+    await drop.click();
+    await page.keyboard.press('ArrowRight'); // focus is on the button: not a move of the globe
+    await expect(page.locator('.feedback')).toBeVisible({ timeout: 10_000 });
+    await next(page);
+    await expect(page.locator('.feedback')).toHaveCount(0);
+    await page.waitForTimeout(1_200);
+    await page.locator('.globe-canvas').focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('ArrowRight');
+    await page.waitForTimeout(1_500);
+    await expect(page.locator('.feedback')).toHaveCount(0);
+  });
+
+  test('a pin shows, keeps pace with a drag, and stays put in a pinch', { tag: '@desktop-only' }, async ({ page }) => {
+    test.setTimeout(180_000);
+    await zoomRightIn(page);
+    expect(await pinAt(page)).toBeNull();
+    const near = async (x: number, y: number, what: string): Promise<void> => {
+      await expect.poll(async () => { const at = await pinAt(page); return at ? Math.hypot(at.x - x, at.y - y) : 999; }, { message: what, timeout: 10_000 }).toBeLessThan(8);
+    };
+    const box = (await page.locator('.globe-canvas').boundingBox())!;
+    const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    await page.waitForTimeout(100);
+    await page.mouse.up();
+    await near(0, 0, 'the pin shows where it was put');
+    await page.getByRole('button', { name: 'Use the crosshair' }).click(); // a phone's way to steer
+    const cdp = await page.context().newCDPSession(page);
+    const fingers = (gap: number) => [[cx + 60 - gap / 2, cy + 50], [cx + 60 + gap / 2, cy + 50]].map(([x, y], id) => ({ x, y, id }));
+    const pinch = async (from: number, to: number): Promise<void> => {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: fingers(from) });
+      for (let i = 1; i <= 10; i += 1) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: fingers(from + ((to - from) * i) / 10) });
+        await page.waitForTimeout(30);
+      }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+    await pinch(180, 60); // out, and in again, to one side of the crosshair
+    await pinch(60, 200);
+    await near(0, 0, 'the place under the crosshair stayed there');
+    await drag(page, 70, 60);
+    await near(70, 60, 'the pin went as far as the finger');
+  });
 });
 
 // Not knowing an answer takes one tap, not an invented answer (WM, 15 Dec 2026).

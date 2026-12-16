@@ -7,8 +7,8 @@ export const beginAnswer = async (page: Page): Promise<string> => {
   if (kind === 'Location') {
     const onGlobe = (await page.locator('.globe-canvas').count()) > 0;
     await page.locator(onGlobe ? '.globe-canvas' : '.world-map').first().focus();
-    await page.keyboard.press(onGlobe ? 'Enter' : 'ArrowRight'); // a pin, at the centre
-    await expect(page.getByText(/Pin at .*Press Enter to submit/)).toBeAttached();
+    await page.keyboard.press('ArrowRight'); // on the flat map, a pin; the globe only turns (a pin dropped there is the answer)
+    if (!onGlobe) await expect(page.getByText(/Pin at .*Press Enter to submit/)).toBeAttached();
   } else if (kind === 'Outline') {
     await page.locator('.name-picker-field').click();
     await page.getByRole('searchbox', { name: 'Search places' }).fill('a');
