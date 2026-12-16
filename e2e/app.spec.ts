@@ -933,7 +933,7 @@ test.describe('passport', () => {
     await page.mouse.move(cx + 40, cy);
     expect(await land.getAttribute('d')).toBe(turned);
   });
-  test('started places are painted lighter than stamped ones, and the screen fits both phone sizes', async ({ page }) => {
+  test('started places are painted lighter than stamped ones, and the screen fits three phone sizes', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' }); // the drawn globe, whose places can be read
     await page.addInitScript(() => {
       const place = (i: number, stamped?: string) => ({ strong: { location: ['2026-12-01'] }, recent: [[Date.UTC(2026, 11, 1) + i, 4000]], ...(stamped ? { stamped } : {}) });
@@ -942,7 +942,8 @@ test.describe('passport', () => {
       localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, passport }));
     });
     for (const scope of ['world', 'china']) {
-      for (const [width, height] of [[390, 664], [375, 548]]) {
+      // An iPhone 13, a 13 mini and an SE, as Safari shows them.
+      for (const [width, height] of [[390, 664], [375, 629], [375, 548]]) {
         const at = `${scope} at ${width}×${height}`;
         await page.setViewportSize({ width, height });
         await page.goto(`/#/passport/${scope}`);
@@ -960,8 +961,10 @@ test.describe('passport', () => {
             allRows: document.querySelector('.passport-regions')!.scrollHeight <= document.querySelector('.passport-regions')!.clientHeight,
           };
         });
-        // On the shortest phone the rows scroll inside themselves, as before.
-        expect(fit, at).toEqual({ pageScrolls: false, ruleLines: 1, globe: true, allRows: height === 664 });
+        // Every region in view at once (WM, 7 Dec 2026); on the shortest phone the rows scroll inside themselves.
+        expect(fit, at).toEqual({ pageScrolls: false, ruleLines: 1, globe: true, allRows: height > 548 });
+        // The names only where there is room for them.
+        await expect(page.locator('.passport-next-places'), at).toBeVisible({ visible: width === 390 });
       }
     }
   });
