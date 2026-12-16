@@ -9,7 +9,7 @@
 //   mutes the game. The app never overrides the switch.
 // - The audio context starts only on a tap or key press (browsers' autoplay rules). It is suspended
 //   while the page is hidden, to save battery.
-// - One on/off switch, kept on this device, and shown in the top bar and every round's header.
+// - One on/off switch, kept on this device: in Settings, and beside the title all through a game.
 // - Quiet and short: soft attack and release (no clicks), at most about half a second (the pin's drop
 //   lasts as long as its animation: 0.8 s).
 import { useSyncExternalStore } from 'react';
