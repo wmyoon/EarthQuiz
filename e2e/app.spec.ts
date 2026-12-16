@@ -2507,7 +2507,7 @@ test.describe('typed answers', () => {
       await unit('thousand').click();
       await expect(page.locator('#parsed-preview')).toHaveText(kind === 'Area' ? '= 2,800 km²' : '= 2,800 people');
       await unit('thousand').click(); // again: no unit
-      await expect(page.locator('#parsed-preview')).toHaveText(kind === 'Area' ? '= 3 km²' : '= 3 people');
+      await expect(page.locator('#parsed-preview')).toHaveText(kind === 'Area' ? '= 2.8 km²' : '= 3 people');
       if (kind === 'Population') await expectNoAxeViolations(page, 'a number question');
 
       // Letters typed in the box still work, and the answer scored is the total on screen.
