@@ -1630,6 +1630,13 @@ details > summary {
 .pair-outline > .pair-shape {
   vector-effect: non-scaling-stroke;
 }
+/* An island that is partly grey on the maps (Cyprus): the whole of it, grey and edged, under the part that isn't. */
+.pair-outline > .partly {
+  fill: var(--color-context-land);
+  stroke: var(--color-ink);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
 /* After the answer the population shape is a pale ground under the row of people. */
 .pair-outline.population.to-scale > path {
   fill: color-mix(in srgb, var(--color-ink) 14%, transparent);

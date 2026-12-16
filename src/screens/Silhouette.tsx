@@ -10,17 +10,17 @@ import { placeToStudy } from '../engine/study';
 import { OutlinePreview } from '../components/OutlinePreview';
 import { buildRoundQuestions } from '../engine/picker';
 import { ROUND_MAX, scoreBand } from '../engine/scoring';
-import { evaluateSilhouetteGuess, findPlace, GuessFeedback, MAX_GUESSES, guessedNeighbours, landNeighbours, silhouetteScore } from '../engine/silhouette';
+import { evaluateSilhouetteGuess, findPlace, GuessFeedback, MAX_GUESSES, guessedNeighbours, landNeighbours, NeighbourClue, silhouetteScore } from '../engine/silhouette';
 import { answerFieldLabel } from '../app/roundHelpers';
 import { FactsFile, loadFacts } from '../data/facts';
 import { unitSrsWeight } from '../engine/srs';
 import { answersXpNote, type LevelInfo } from '../engine/levels';
-import { loadRegistry } from '../lib/registry';
+import { hasShape, prefetchOutlines, shapeOf, useOutlines, usePlaces } from '../app/useOutlines';
 import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
 import { loadCards, recordScoredRound, recordBest } from '../store/progress';
 import { recordRound } from '../beta/records';
 import { useRoundRecord } from '../beta/roundRecord';
-import { GeoRegistryBundle, GeoScope, GeoUnitRecord, QuestionResult } from '../types';
+import { GeoScope, GeoUnitRecord, QuestionResult } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
 import { advanceRun, latestRun, newRunId, publishRun, Versioned } from '../store/sharedRun';
 import { NewStamps } from '../ui/NewStamps';
@@ -69,8 +69,6 @@ const unitWord = (scope: GeoScope): string => (scope === 'world' ? 'country' : '
 type Props = { scope: GeoScope; autoStart?: 'new' | 'resume'; onNavigate: (route: Route) => void };
 
 export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
-  const [registry, setRegistry] = useState<GeoRegistryBundle | null>(null);
-  const [failed, setFailed] = useState(false);
   const [best, setBest] = useState<Best>({ best: null, isNew: false });
   // The window that says how to play, over a round drawn behind it: until Play, nothing has begun.
   const [intro, setIntro] = useState(false);
@@ -93,12 +91,16 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   const nextRef = useRef<HTMLButtonElement | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
 
+  const item = round ? round.items[round.index] : null;
+  const [outline] = useOutlines(scope, item ? [item.unitId] : []);
+  const { registry, failed } = usePlaces(scope, outline === null);
+  // The round's outlines at once, then the neighbours' of the one on screen, so that none of them is waited for.
+  useEffect(() => prefetchOutlines(scope, round?.items.map((it) => it.unitId) ?? []), [scope, round]);
+  useEffect(() => prefetchOutlines(scope, outline?.near ?? []), [scope, outline]);
+
   const [facts, setFacts] = useState<FactsFile | null>(null);
   useEffect(() => {
     let alive = true;
-    loadRegistry(scope)
-      .then((bundle) => alive && setRegistry(bundle))
-      .catch(() => alive && setFailed(true));
     // The neighbour clues need the border graph; without it the round still plays, with no clue outlines.
     loadFacts(scope)
       .then((file) => alive && setFacts(file))
@@ -157,8 +159,8 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
     onNavigate({ name: 'home', scope });
   };
 
-  const item = round ? round.items[round.index] : null;
   const target = item ? byId.get(item.unitId) ?? null : null;
+  const shape = target ? shapeOf(target, outline) : undefined;
   const feedback: GuessFeedback[] = useMemo(
     () =>
       item && target
@@ -168,15 +170,27 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   );
   const solved = feedback.some((f) => f.correct);
   // Phase 3e′: a wrong guess that borders the mystery place is outlined beside it (unnamed); nothing else is.
-  const neighbours = useMemo(() => {
-    if (!target || !registry || !facts) return [];
+  const neighbours = useMemo<NeighbourClue[]>(() => {
+    if (!target || !registry) return [];
+    // An accurate outline comes with its neighbours.
+    if (outline) return outline.near.flatMap((id) => byId.get(id) ?? []).map((unit) => ({ unit, relation: 'border' }));
+    if (!facts || !hasShape(target)) return [];
     const links = facts.units.find((u) => u.id === target.id)?.neighbours ?? [];
     return landNeighbours(target, links, registry.units);
-  }, [target, registry, facts]);
-  const clues = useMemo(() => guessedNeighbours(neighbours, item?.guesses ?? []), [neighbours, item]);
+  }, [target, outline, registry, byId, facts]);
+  const guessed = useMemo(() => guessedNeighbours(neighbours, item?.guesses ?? []), [neighbours, item]);
+  const guessedOutlines = useOutlines(scope, guessed.map((c) => c.unit.id));
   // A neighbour is drawn whole, not as its outline frame (mainland France): the part that is near is what
-  // made it a neighbour (Martinique beside Dominica), and the frame clips the rest (WM, 7 Dec 2026).
-  const clueShapes = useMemo(() => clues.map((c) => c.unit.geometry), [clues]);
+  // made it a neighbour (French Guiana beside Suriname), and the frame clips the rest (WM, 7 Dec 2026).
+  const clues = useMemo(
+    () =>
+      guessed.flatMap((clue, i) => {
+        const beside = outline ? guessedOutlines[i]?.beside : clue.unit.geometry;
+        return beside ? [{ ...clue, beside }] : [];
+      }),
+    [guessed, guessedOutlines, outline],
+  );
+  const clueShapes = useMemo(() => clues.map((c) => c.beside), [clues]);
   const finishedItem = Boolean(item?.done);
   // The summary waits for "See results", so the last outline gets its reveal too (Gate 2, R5-3).
   const [showSummary, setShowSummary] = useState(false);
@@ -324,7 +338,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
       {intro ? <GameIntro how={howSilhouette(scope)} skip="silhouette" onPlay={() => setIntro(false)} onLeave={leaveIntro} /> : null}
 
       <section className="card quiz-card silhouette">
-        {failed ? (
+        {failed && (!registry || outline === null) ? (
           <p role="alert">Couldn’t load the maps. Check the connection and reload.</p>
         ) : !registry ? (
           <p aria-live="polite">Loading…</p>
@@ -402,7 +416,8 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
               <h2>Which {unitWord(scope)} is this?</h2>
             </div>
             <OutlinePreview
-              geometry={target.outlineGeometry ?? target.geometry}
+              geometry={shape?.geometry}
+              counted={shape?.counted}
               around={clueShapes}
               label={`Outline of the mystery ${unitWord(scope)}${clues.length ? `, filled, with ${clues.length} unnamed ${clues.length === 1 ? 'neighbour' : 'neighbours'} in outline` : ''}`}
             />
