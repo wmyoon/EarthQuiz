@@ -22,7 +22,6 @@ import { SheetButton } from '../ui/Sheet';
 import { untilReloaded } from '../ui/Recovery';
 
 const PaintedGlobe3D = lazy(() => import('./PaintedGlobe3D').then(untilReloaded));
-const SIZE = 340;
 const MEDAL_LABEL = { gold: 'Gold', silver: 'Silver', bronze: 'Bronze' } as const;
 
 type Props = { scope: GeoScope; onNavigate: (route: Route) => void };
@@ -64,13 +63,17 @@ const medalSentence = (s: RegionStanding): string => {
 
 export const Passport = ({ scope, onNavigate }: Props) => {
   const [registry, setRegistry] = useState<GeoRegistryBundle | null>(null);
-  // The globe fills the space between the summary and the region cards (Phase 4: no page scroll).
+  // The picture's window: the full width, and the height the summary and the regions leave (Phase 4: no page scroll).
   const stage = useRef<HTMLDivElement | null>(null);
-  const [size, setSize] = useState(220);
+  const [width, setWidth] = useState(340);
+  const [height, setHeight] = useState(220);
   useLayoutEffect(() => {
     const el = stage.current;
     if (!el) return undefined;
-    const measure = (): void => setSize(Math.round(Math.max(120, Math.min(SIZE, el.clientWidth, el.clientHeight))));
+    const measure = (): void => {
+      setWidth(Math.max(120, el.clientWidth));
+      setHeight(Math.max(120, el.clientHeight));
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
@@ -125,6 +128,7 @@ export const Passport = ({ scope, onNavigate }: Props) => {
     }
     return { lat: Math.atan2(z, Math.hypot(x, y)) / r, lng: Math.atan2(y, x) / r };
   }, [registry, stamped, started]);
+  const drawnGlobe = <MiniGlobe scope="world" centre={centre} size={Math.min(width, height)} fills={fills} draggable glow />;
   const nameOf = (id: string): string => {
     const u = registry?.units.find((x) => x.id === id);
     return u ? shortEnglishName(u.name) : id;
@@ -176,11 +180,11 @@ export const Passport = ({ scope, onNavigate }: Props) => {
           <div className="passport-surface" ref={stage}>
             {scope === 'world' ? (
               use3d && shapes ? (
-                <Suspense fallback={<MiniGlobe scope="world" centre={centre} size={size} fills={fills} draggable />}>
-                  <PaintedGlobe3D shapes={shapes} fills={fills} focus={centre} size={size} />
+                <Suspense fallback={drawnGlobe}>
+                  <PaintedGlobe3D fills={fills} focus={centre} width={width} height={height} />
                 </Suspense>
               ) : (
-                <MiniGlobe scope="world" centre={centre} size={size} fills={fills} draggable />
+                drawnGlobe
               )
             ) : (
               <AlbersPainted fills={fills} />

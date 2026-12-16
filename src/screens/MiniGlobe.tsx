@@ -19,6 +19,7 @@ export const MiniGlobe = ({
   size = 180,
   fills,
   draggable = false,
+  glow = false,
   zoom = 1,
 }: {
   scope: GeoScope;
@@ -29,6 +30,8 @@ export const MiniGlobe = ({
   fills?: Map<string, string>;
   /** A drag turns the globe (one finger or the mouse). */
   draggable?: boolean;
+  /** Light round the edge, as on Home's drawn globe: for a background as dark as the sea, which hides the edge. */
+  glow?: boolean;
   /** Draws the land this many times bigger, cut off at the circle's edge. */
   zoom?: number;
 }) => {
@@ -69,7 +72,7 @@ export const MiniGlobe = ({
       alive = false;
     };
   }, [scope]);
-  const r = size / 2 - 4;
+  const r = glow ? size * 0.44 : size / 2 - 4;
   const drawn = useMemo(() => {
     if (!shapes) return null;
     const project = orthographic(view.lng, view.lat);
@@ -98,6 +101,15 @@ export const MiniGlobe = ({
       onPointerUp={onPointerEnd}
       onPointerCancel={onPointerEnd}
     >
+      {glow ? (
+        <>
+          <radialGradient id={`${clipId}-glow`}>
+            <stop offset="88%" stopColor="var(--color-atmosphere)" stopOpacity="0.5" />
+            <stop offset="100%" stopColor="var(--color-atmosphere)" stopOpacity="0" />
+          </radialGradient>
+          <circle cx={size / 2} cy={size / 2} r={size / 2} fill={`url(#${clipId}-glow)`} />
+        </>
+      ) : null}
       <circle cx={size / 2} cy={size / 2} r={r} className="hero-ocean" />
       {zoom > 1 ? (
         <clipPath id={clipId}>

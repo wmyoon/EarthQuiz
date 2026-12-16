@@ -10,6 +10,7 @@ import { questionsTests } from './tests/questions.test.ts';
 import { geoTests } from './tests/geo.test.ts';
 import { dataTests } from './tests/data.test.ts';
 import { globeLandTests } from './tests/globe-land.test.ts';
+import { globeCameraTests } from './tests/globe-camera.test.ts';
 import { dailyTests } from './tests/daily.test.ts';
 import { storeTests } from './tests/store.test.ts';
 import { levelsTests } from './tests/levels.test.ts';
@@ -48,6 +49,7 @@ const suites: Record<string, TestCase[]> = {
   'geo': geoTests,
   'data': dataTests,
   'globe-land': globeLandTests,
+  'globe-camera': globeCameraTests,
   'daily': dailyTests,
   'store': storeTests,
   'levels': levelsTests,

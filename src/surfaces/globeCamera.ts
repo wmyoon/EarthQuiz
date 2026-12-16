@@ -1,9 +1,19 @@
-// How a 3D globe moves under a finger, and how near its camera goes. Altitudes are in globe radii above the ground.
+// How a 3D globe moves under a finger, and how near and far its camera goes: shared by the question globe
+// (Globe3D.tsx) and the Passport's (screens/PaintedGlobe3D.tsx). Altitudes are in globe radii above the ground.
 import type { GlobeMethods } from 'react-globe.gl';
 import type { PerspectiveCamera } from 'three';
+import type { Point } from '../types';
 
 /** As close as the question globe can be zoomed in. */
 export const MIN_ALTITUDE = 0.12;
+/** The same scale in a window of another height, where that one is about 350 px high on a phone. */
+export const closestAltitude = (height: number): number => MIN_ALTITUDE * Math.min(1, height / 350);
+
+/** The whole globe with its glow, in a window at least as wide as it is high. */
+const WHOLE = 1.8;
+/** The same in a window of any shape: one higher than it is wide needs the camera further back. */
+export const wholeGlobeAltitude = (width: number, height: number): number =>
+  Math.hypot(1, Math.sqrt((1 + WHOLE) ** 2 - 1) * Math.max(1, height / width)) - 1;
 
 /**
  * Close in, the ground follows the finger: the library turns the globe about twice as far as the finger goes, which
@@ -44,5 +54,100 @@ export const followFinger = (globe: GlobeMethods): (() => void) => {
   return () => {
     controls.removeEventListener('change', setSpeed);
     if (rotateLeft) turnable._rotateLeft = rotateLeft;
+  };
+};
+
+const RAD = Math.PI / 180;
+export type View = Point & { altitude: number };
+
+/**
+ * Where a line of sight meets the globe: how far right of its centre, up, and towards the camera, in globe radii. `x`
+ * and `y` are the line's slopes from straight ahead. Null if it misses.
+ */
+const meet = (x: number, y: number, altitude: number): { right: number; up: number; near: number } | null => {
+  const away = 1 + altitude;
+  const slope = 1 + x * x + y * y;
+  const inside = away ** 2 - slope * (away ** 2 - 1);
+  if (inside < 0) return null;
+  const length = (away - Math.sqrt(inside)) / slope;
+  return { right: length * x, up: length * y, near: away - length };
+};
+
+/** The place in that line of sight. */
+export const placeAt = (x: number, y: number, { lat, lng, altitude }: View): Point | null => {
+  const at = meet(x, y, altitude);
+  if (!at) return null;
+  const [sin, cos] = [Math.sin(lat * RAD), Math.cos(lat * RAD)];
+  return { lat: Math.asin(at.up * cos + at.near * sin) / RAD, lng: lng + Math.atan2(at.right, at.near * cos - at.up * sin) / RAD };
+};
+
+/** The view turned to have this place in that line of sight, from the same altitude. */
+export const turnedTo = (place: Point, x: number, y: number, { lng, altitude }: View): View | null => {
+  const at = meet(x, y, altitude);
+  if (!at) return null;
+  const [sin, cos] = [Math.sin(place.lat * RAD), Math.cos(place.lat * RAD)];
+  const east = Math.asin(Math.max(-1, Math.min(1, at.right / cos)));
+  const turn = Math.cos((place.lng - lng) * RAD) < 0 ? Math.PI - east : east; // or past the pole
+  const lat = (Math.atan2(sin, cos * Math.cos(turn)) - Math.atan2(at.up, at.near)) / RAD;
+  return { lat: Math.max(-89, Math.min(89, lat)), lng: place.lng - turn / RAD, altitude };
+};
+
+/**
+ * A pinch keeps the place between the fingers there, and the wheel the place under the mouse, as on a map. The
+ * library's own zoom goes towards each finger in turn, and Safari reports them one at a time: a pinch on Germany ended
+ * in the Atlantic. Returns the way to undo it.
+ */
+export const zoomOnPlace = (globe: GlobeMethods): (() => void) => {
+  const controls = globe.controls();
+  const canvas = globe.renderer().domElement;
+  const edge = Math.tan(((globe.camera() as PerspectiveCamera).fov * RAD) / 2); // the slope at the top of the window
+  /** A spot on the screen as a line of sight. */
+  const sight = (clientX: number, clientY: number): [number, number] => {
+    const box = canvas.getBoundingClientRect();
+    const scale = edge / box.height;
+    return [((clientX - box.left) * 2 - box.width) * scale, (box.height - (clientY - box.top) * 2) * scale];
+  };
+  const between = (two: TouchList): [number, number] =>
+    sight((two[0].clientX + two[1].clientX) / 2, (two[0].clientY + two[1].clientY) / 2);
+  let held: { place: Point; at: [number, number] } | null = null;
+  const hold = (at: [number, number]): void => {
+    const place = placeAt(...at, globe.pointOfView());
+    held = place && { place, at };
+  };
+  const letGo = (): void => {
+    held = null;
+  };
+  const keep = (): void => {
+    const view = held && turnedTo(held.place, ...held.at, globe.pointOfView());
+    if (!view) return;
+    globe.pointOfView(view);
+    globe.camera().lookAt(0, 0, 0);
+  };
+  // Held from where both fingers came down, not where the first to move has got to: on the whole globe a few pixels is
+  // a country. Only fingers on the globe count.
+  const onFingers = ({ targetTouches }: TouchEvent): void => {
+    if (targetTouches.length === 2) hold(between(targetTouches));
+    else letGo();
+  };
+  const onMove = ({ targetTouches }: TouchEvent): void => {
+    if (!held || targetTouches.length !== 2) return;
+    held.at = between(targetTouches);
+    keep();
+  };
+  controls.zoomToCursor = false;
+  controls.addEventListener('change', keep);
+  const listeners = new AbortController();
+  const options = { passive: true, signal: listeners.signal };
+  canvas.addEventListener('touchstart', onFingers, options);
+  canvas.addEventListener('touchmove', onMove, options);
+  canvas.addEventListener('touchend', onFingers, options);
+  canvas.addEventListener('touchcancel', onFingers, options);
+  // Held before the library's own listener zooms, and let go after it.
+  canvas.addEventListener('wheel', ({ clientX, clientY }) => hold(sight(clientX, clientY)), { ...options, capture: true });
+  canvas.addEventListener('wheel', letGo, options);
+  return () => {
+    listeners.abort();
+    controls.removeEventListener('change', keep);
+    controls.zoomToCursor = true;
   };
 };
