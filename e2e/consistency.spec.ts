@@ -30,9 +30,7 @@ const answer = async (page: Page): Promise<void> => {
     await page.locator('.globe-canvas, .world-map').first().waitFor();
     if (await globe.count()) {
       await globe.focus();
-      await page.keyboard.press('Enter');
-      await page.waitForTimeout(300);
-      await page.keyboard.press('Enter');
+      await page.keyboard.press('Enter'); // the answer, once the pin lands
     } else {
       await page.locator('.world-map').first().focus();
       await page.keyboard.press('ArrowRight');

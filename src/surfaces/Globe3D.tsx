@@ -8,7 +8,7 @@
 //   "Drop pin", so small countries don't depend on finger size.
 import { KeyboardEvent, MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Globe, { GlobeMethods } from 'react-globe.gl';
-import { MeshPhongMaterial } from 'three';
+import { MeshPhongMaterial, type PerspectiveCamera } from 'three';
 import { GlobeShapes, loadGlobe } from '../data/globe';
 import { unitAtPoint } from '../engine/questions';
 import { shortEnglishName } from '../lib/strings';
@@ -19,6 +19,7 @@ import { buildLandBuffers, LandBuffers, landParts } from './landBuild';
 import { LAND_RESOLUTION, loadWorldLand } from './landLoader';
 import { LAND_ALTITUDE, LandLayer, RAISED_ALTITUDE, useSceneObject } from './landMesh';
 import { describePosition } from './describe';
+import { DROP_MS, play } from '../ui/sound';
 import { token } from '../ui/theme';
 import { FallbackReason, showGuessOnReveal, SurfaceProps } from './types';
 import { appWidth } from '../ui/column';
@@ -72,6 +73,16 @@ const usesCoarsePointer = (): boolean => Boolean(window.matchMedia?.('(pointer: 
 const PIN_REF_ALTITUDE = 2.2;
 const pinScaleFor = (altitude: number): number => clamp(altitude / PIN_REF_ALTITUDE, 0.04, 1.5);
 
+/**
+ * Close in, the ground follows the finger: the library turns the globe about twice as far as the finger goes, which
+ * suits spinning the whole world but overshoots when a country fills the view (WM, 16 Dec 2026: movement at full
+ * zoom was unreliable). Exact from FOLLOW_BELOW down, the library's own from SPIN_ABOVE up, blended between.
+ */
+const FOLLOW_BELOW = 0.35;
+const SPIN_ABOVE = 1.1;
+const SPIN = 0.3; // the library's rotateSpeed per unit of altitude
+const followAt = (altitude: number): number => clamp((SPIN_ABOVE - altitude) / (SPIN_ABOVE - FOLLOW_BELOW), 0, 1);
+
 /** Altitude that frames a place of this area (km²) after the fly-to. */
 const altitudeFor = (areaKm2: number): number => clamp(Math.sqrt(Math.max(areaKm2, 1)) / 1800, 0.25, 1.6);
 
@@ -84,7 +95,7 @@ const globeHelp = (event: MouseEvent<HTMLElement>): void => {
   if (!event.currentTarget.closest('details')?.open) recordOpen('globe');
 };
 
-const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitRequest, onSkip, ariaLabel, pinDescription, helpText, browse = false, onFallback, maxHeight, onPinMethod }: Props) => {
+const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitRequest, ignoreTap, onSkip, ariaLabel, pinDescription, helpText, browse = false, onFallback, maxHeight, onPinMethod }: Props) => {
   const globeRef = useRef<GlobeMethods | undefined>(undefined);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const [shapes, setShapes] = useState<GlobeShapes | null>(null);
@@ -106,11 +117,13 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
   const markers = useMemo(() => scopeMarkers(units).map((m) => ({ id: m.id, ring: markerRing(m) })), [units]);
   const flyingRef = useRef(false);
   const movedSinceDropRef = useRef(true);
-  // A finger or mouse is on the globe (between the controls' start and end). Only a move while it is, or
-  // a key, turns Submit back into Drop pin: the glide after a swipe never does (WM, 7 Dec 2026).
+  // A finger or mouse is on the globe (between the controls' start and end). Only a move while it is, the
+  // mouse's wheel or a key calls off a drop: the glide after a swipe never does (WM, 7 Dec 2026).
   const touchingRef = useRef(false);
-  // The pin is at the crosshair and the globe hasn't moved since: Drop pin becomes Submit (WM, 7 Dec 2026).
-  const [atDrop, setAtDrop] = useState(false);
+  // Drop pin was pressed and the pin is on its way down: once it lands it is the answer, with no Submit, and moving
+  // the globe before then calls it off, leaving no mark (WM, 16 Dec 2026).
+  const [dropping, setDropping] = useState(false);
+  const landedRef = useRef(false);
   const reducedMotion = useMemo(prefersReducedMotion, []);
   const COLOURS = useMemo(readColours, []);
   const watchdogAlive = useRef(true);
@@ -196,6 +209,29 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
     controls.addEventListener('start', () => {
       touchingRef.current = true;
     });
+    // How fast a drag turns the globe, after the library has set its own (see FOLLOW_BELOW).
+    const fov = (globe.camera() as PerspectiveCamera).fov;
+    const setSpeed = (): void => {
+      const { altitude } = globe.pointOfView();
+      const follow = followAt(altitude);
+      // At this speed the ground at the centre keeps pace with the finger.
+      const exact = Math.tan((fov * Math.PI) / 360) / Math.PI;
+      controls.rotateSpeed = altitude * (SPIN + (exact - SPIN) * follow);
+      controls.dampingFactor = 0.1 + 0.1 * follow; // and less glide
+    };
+    controls.addEventListener('change', setSpeed);
+    setSpeed();
+    // Away from the equator a degree of longitude is a shorter distance, so a sideways drag turns further. A private
+    // method of three's: if a version renames it, sideways drags there are just slower.
+    const turnable = controls as unknown as { _rotateLeft?: (angle: number) => void };
+    const rotateLeft = turnable._rotateLeft;
+    if (rotateLeft) {
+      turnable._rotateLeft = (angle) => {
+        const { lat, altitude } = globe.pointOfView();
+        const stretch = 1 / Math.max(0.2, Math.cos((lat * Math.PI) / 180));
+        rotateLeft.call(controls, angle * (1 + (stretch - 1) * followAt(altitude)));
+      };
+    }
     controls.addEventListener('end', () => {
       touchingRef.current = false;
     });
@@ -239,6 +275,13 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
     requestAnimationFrame(tick);
   }, [onFallback, reducedMotion]);
 
+  // With the crosshair, a pinch keeps the place under it. The library zooms towards the fingers, and Safari reports
+  // them one at a time, so even a pinch on the crosshair slid the map sideways (WM, 16 Dec 2026).
+  useEffect(() => {
+    const controls = ready ? globeRef.current?.controls() : undefined;
+    if (controls) controls.zoomToCursor = !crosshair;
+  }, [crosshair, ready]);
+
   const centre = (): Point => {
     const pov = globeRef.current?.pointOfView() ?? lastView;
     return { lat: pov.lat, lng: wrapLng(pov.lng) };
@@ -270,7 +313,7 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
       // With clicks, turning the globe leaves the pin where it was put, so Enter still sends it.
       if (touchingRef.current && crosshair) {
         movedSinceDropRef.current = true;
-        setAtDrop(false);
+        setDropping(false);
       }
       window.clearTimeout(describeTimer.current);
       describeTimer.current = window.setTimeout(describeCentre, 350);
@@ -286,7 +329,7 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
 
   // Ends the glide (damping) left over from a swipe or pinch, so the globe stands still under the pin.
   // three's OrbitControls keeps the leftover motion in these fields; if a version renames them, the
-  // glide simply runs out as before, and still can't turn Submit back (see touchingRef).
+  // glide simply runs out as before, and still can't call off the drop (see touchingRef).
   const stopGlide = (): void => {
     const controls = globeRef.current?.controls() as unknown as
       | { _sphericalDelta?: { set: (a: number, b: number, c: number) => void }; _panOffset?: { set: (a: number, b: number, c: number) => void }; _scale?: number }
@@ -298,15 +341,50 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
   };
 
   const dropAtCentre = (): void => {
+    if (dropping || ignoreTap?.()) return;
     stopGlide();
-    pick(centre());
-    movedSinceDropRef.current = false;
-    setAtDrop(true);
+    if (browse) {
+      pick(centre());
+      return;
+    }
+    landedRef.current = false;
+    setDropping(true);
   };
-  // A new question (no pin yet) starts with Drop pin again.
+  // Called with the latest props when the pin lands, not those of the moment it was dropped.
+  const landRef = useRef<() => void>(() => undefined);
+  landRef.current = () => {
+    landedRef.current = true;
+    pick(centre());
+  };
   useEffect(() => {
-    if (!guess) setAtDrop(false);
-  }, [guess]);
+    if (!dropping) return undefined;
+    const stopSound = play('drop');
+    const timer = window.setTimeout(() => landRef.current(), DROP_MS);
+    // Any other button (Hint, Back, Skip) is a change of mind too.
+    const onClick = (event: Event): void => {
+      const control = (event.target as Element | null)?.closest?.('button, a, summary');
+      if (control && !control.classList.contains('drop-pin')) setDropping(false);
+    };
+    document.addEventListener('click', onClick, true);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('click', onClick, true);
+      stopSound();
+    };
+  }, [dropping]);
+  // The pin has landed and the round has it: that is the answer.
+  useEffect(() => {
+    if (!guess || !landedRef.current) return;
+    landedRef.current = false;
+    onSubmitRequest?.();
+    setDropping(false);
+  }, [guess, onSubmitRequest]);
+  // Answered some other way (Skip, the Daily's clock, another tab).
+  useEffect(() => {
+    if (!reveal) return;
+    landedRef.current = false;
+    setDropping(false);
+  }, [reveal]);
 
   const onSurfaceClick = (coords: { lat: number; lng: number }): void => {
     if (flyingRef.current) {
@@ -317,7 +395,6 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
     pick(coords);
     // The pin is where the player put it: Enter sends it, rather than dropping another at the centre.
     movedSinceDropRef.current = false;
-    setAtDrop(false);
   };
 
   // --- Reveal: fly to the answer, draw the arc, burst a ring --------------------------------------
@@ -373,7 +450,7 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
     }
   }, [reveal, reducedMotion]);
 
-  // --- Keyboard: arrows rotate, +/− zoom, Enter drops a pin at the reticle (again: submit) ----------
+  // --- Keyboard: arrows rotate, +/− zoom, Enter drops a pin at the reticle (or sends a clicked one) --
   // Each key steps from the previous key's target, not from the camera mid-animation; otherwise fast
   // presses (or a held key) all start from nearly the same place and collapse into one small step.
   const keyView = useRef<{ lat: number; lng: number; altitude: number } | null>(null);
@@ -384,7 +461,10 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
       event.preventDefault();
       if (reveal && !browse) return;
       if (!browse && guess && !movedSinceDropRef.current) onSubmitRequest?.();
-      else dropAtCentre();
+      else {
+        setKeyboardActive(true); // the reticle shows where
+        dropAtCentre();
+      }
       return;
     }
     const globe = globeRef.current;
@@ -419,9 +499,9 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
     }
     event.preventDefault();
     setKeyboardActive(true);
-    // A key turns the globe away from the pin: Submit becomes Drop pin again.
+    // A key turns the globe away from the pin, and calls off a drop.
     movedSinceDropRef.current = true;
-    setAtDrop(false);
+    setDropping(false);
     keyView.current = { lat: pov.lat, lng: pov.lng, altitude: pov.altitude, ...next };
     keyAt.current = now;
     globe.pointOfView(keyView.current, reducedMotion ? 0 : 200);
@@ -440,6 +520,7 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
         aria-describedby="globe-pin-status"
         tabIndex={0}
         onKeyDown={onKeyDown}
+        onWheel={() => crosshair && setDropping(false)}
         onFocus={(event) => {
           if (event.currentTarget.matches(':focus-visible')) setKeyboardActive(true);
         }}
@@ -469,7 +550,9 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
             }}
             pointAltitude={(d) => {
               const halo = (d as { halo?: string }).halo;
-              return (halo === 'light' ? 0.03 : halo === 'dark' ? 0.034 : 0.04) * pinScale;
+              // It stands on the land (on the raised answer, once shown), not on the sea under it: scaled down for a
+              // close zoom, the whole pin was lower than the land and hidden by it (WM, 16 Dec 2026).
+              return (reveal ? RAISED_ALTITUDE : LAND_ALTITUDE) + (halo === 'light' ? 0.03 : halo === 'dark' ? 0.034 : 0.04) * pinScale;
             }}
             pointRadius={(d) => {
               const halo = (d as { halo?: string }).halo;
@@ -511,7 +594,7 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
         ) : (
           <p className="globe-loading">Loading the globe…</p>
         )}
-        {showReticle ? <span className="globe-reticle" aria-hidden="true" /> : null}
+        {showReticle ? <span className={dropping ? 'globe-reticle dropped' : 'globe-reticle'} aria-hidden="true" /> : null}
       </div>
 
       <div className="globe-controls">
@@ -521,15 +604,14 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
           </button>
         ) : null}
         {crosshair ? (
-          // Drop pin, then the same button sends it: there is no separate Submit for a map question (WM,
-          // 7 Dec 2026). One button, so focus stays on it; turning the globe makes it Drop pin again.
+          // Drop pin is the answer once the pin lands: there is no Submit (WM, 16 Dec 2026; see `dropping`).
           <button
             type="button"
             // Claret from the start in a question (WM, 13 Dec 2026): a pin question has a main button like any other.
             className={`button ${browse ? 'secondary' : 'primary'} drop-pin`}
             // Kept in place (hidden) once the answer is in, so the row below the globe doesn't close up.
             style={reveal && !browse ? { visibility: 'hidden' } : undefined}
-            onClick={() => (!browse && guess && atDrop ? onSubmitRequest?.() : dropAtCentre())}
+            onClick={dropAtCentre}
           >
             {browse ? (
               <>
@@ -537,8 +619,6 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
                     the full words stay for screen readers. */}
                 Choose<span className="phone-sr-only"> the place</span>
               </>
-            ) : guess && atDrop ? (
-              'Submit'
             ) : (
               <>
                 {/* Short on phones (it wrapped to three lines); the full name stays for screen readers. */}
@@ -557,7 +637,7 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
         // Folded away on phones, where it pushed Submit off a 667 px screen (Gate 3, R1-4).
         <details className="map-help-fold" open={appWidth() >= 761}>
           <summary onClick={globeHelp}>How to use the globe</summary>
-          <p className="map-help">Drag to turn the globe until the reticle is on the place, then drop the pin and press Submit. Pinch to zoom.</p>
+          <p className="map-help">Drag to turn the globe until the reticle is on the place, then press Drop pin. Moving the globe before the pin lands calls it off. Pinch to zoom.</p>
         </details>
       ) : helpText ? (
         // Folded away on phones, where it took a fifth of the screen (Phase 3d); open on larger screens.
@@ -579,7 +659,7 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
         </button>
       </div>
       <p id="globe-pin-status" className="sr-only" aria-live="polite">
-        {[reticleText, pinDescription].filter(Boolean).join(' ')}
+        {[dropping ? 'Dropping the pin. Move the globe to call it off.' : reticleText, pinDescription].filter(Boolean).join(' ')}
       </p>
     </div>
   );

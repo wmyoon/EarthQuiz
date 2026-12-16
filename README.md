@@ -52,10 +52,18 @@ npm run preview      # serve dist/
 
 ```bash
 npm test             # unit tests (scripts/run-tests.ts): scoring, engines, store, router
-npm run test:e2e     # Playwright: builds, serves on port 4173, runs e2e/ on desktop, phone and no-WebGL
+npm run test:e2e     # Playwright: builds, serves on port 4173, runs e2e/ on phone, desktop and no-WebGL
 ```
 
 The first e2e run needs browsers: `npx playwright install chromium`.
+
+A browser test runs on the phone only, unless its title carries a tag. The layout is the same at every width
+above 420px, so a second run on a computer rarely finds anything new.
+
+- `@desktop`: on both. For what a mouse, a keyboard or a wide window changes.
+- `@desktop-only`: on the computer only. For what depends on no screen at all, such as a Daily across midnight.
+
+`SHOTS=1` ignores `@desktop`, so pictures are still taken at both sizes.
 
 ### Screenshots
 

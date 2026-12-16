@@ -3,6 +3,9 @@
 //   SHOTS=1 npx playwright test e2e/app.spec.ts --project=phone
 type Shootable = { screenshot(options: { path: string }): Promise<unknown> };
 
-export const shot = async (target: Shootable, options: { path: string; fullPage?: boolean }): Promise<void> => {
-  if (process.env.SHOTS) await target.screenshot(options);
+/** `settle`: how long to wait first for the picture's sake (a globe still turning, confetti still falling). */
+export const shot = async (target: Shootable, { settle = 0, ...options }: { path: string; fullPage?: boolean; settle?: number }): Promise<void> => {
+  if (!process.env.SHOTS) return;
+  await new Promise((done) => setTimeout(done, settle));
+  await target.screenshot(options);
 };
