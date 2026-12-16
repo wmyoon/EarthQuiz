@@ -22,15 +22,18 @@ type Note = { freq: number; at: number; length: number; type?: OscillatorType; l
 
 /** The sounds, as notes: frequency (Hz), start and length (seconds). A note fades from its start, or after `hold`. */
 export const CUES: Record<Cue, Note[]> = {
-  // Great: a rising major third.
+  // Great: a quick, bright run up a G major chord, its top note left to ring. It is in the key the pin's tap ends on,
+  // a breath after it: a score often follows a drop, and the two clashed (WM, 16 Dec 2026).
   great: [
-    { freq: 659.25, at: 0, length: 0.12, type: 'triangle' },
-    { freq: 830.61, at: 0.09, length: 0.22, type: 'triangle' },
+    { freq: 783.99, at: 0.05, length: 0.12, type: 'triangle', level: 0.8 },
+    { freq: 987.77, at: 0.12, length: 0.12, type: 'triangle', level: 0.85 },
+    { freq: 1174.66, at: 0.19, length: 0.12, type: 'triangle', level: 0.9 },
+    { freq: 1567.98, at: 0.26, length: 0.38, type: 'triangle', level: 0.9 },
   ],
-  // Good: a rising whole tone, a little quieter.
+  // Good: the same spring, in two notes.
   good: [
-    { freq: 587.33, at: 0, length: 0.1, type: 'triangle', level: 0.8 },
-    { freq: 659.25, at: 0.08, length: 0.18, type: 'triangle', level: 0.8 },
+    { freq: 783.99, at: 0.05, length: 0.12, type: 'triangle', level: 0.8 },
+    { freq: 1174.66, at: 0.14, length: 0.28, type: 'triangle', level: 0.8 },
   ],
   // Close: one soft middle note.
   close: [{ freq: 523.25, at: 0, length: 0.2, type: 'sine', level: 0.8 }],
