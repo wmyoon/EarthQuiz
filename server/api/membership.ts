@@ -52,6 +52,12 @@ export const accept = async (ctx: Ctx): Promise<Response> => {
   return json(meOf({ ...player, terms_version: termsVersion }));
 };
 
+/**
+ * Kept as the day of the first change after joining, which is free (WM, 16 Dec 2026: the name offered may have been
+ * taken by mistake): so long ago that the next change can follow at once, and counts.
+ */
+const FREE_CHANGE = '1970-01-01T00:00:00.000Z';
+
 export const rename = async (ctx: Ctx): Promise<Response> => {
   const player = await playerOf(ctx);
   const body = await readJson(ctx.request);
@@ -64,7 +70,7 @@ export const rename = async (ctx: Ctx): Promise<Response> => {
   // A made-up name needs no review; a new own name of a reported player stays hidden until reviewed.
   await ctx.db
     .prepare('UPDATE players SET name = ?, name_kind = ?, name_changed_at = ?, reported = CASE WHEN ? = \'madeup\' THEN 0 ELSE reported END WHERE id = ?')
-    .bind(name, kind, iso(ctx.now), kind, player.id)
+    .bind(name, kind, player.name_changed_at ? iso(ctx.now) : FREE_CHANGE, kind, player.id)
     .run();
   return json(meOf({ ...player, name, name_kind: kind }));
 };

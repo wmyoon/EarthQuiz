@@ -202,7 +202,7 @@ export const apiTests = [
     },
   },
   {
-    name: 'Beta API: accept a newer text; outdated terms block posting; one rename a day',
+    name: 'Beta API: accept a newer text; outdated terms block posting; one rename a day, after a free first one',
     run: async () => {
       const h = harness();
       const p = await h.join();
@@ -217,16 +217,20 @@ export const apiTests = [
       const renamed = await h.call('PATCH', 'player', { key: p.key, body: { name: 'Zoë', nameKind: 'own' } });
       equal([renamed.status, renamed.body.name, renamed.body.nameKind], [200, 'Zoë', 'own'], 'renamed');
       equal((await h.call('PATCH', 'player', { key: p.key, body: { name: 'Zoë', nameKind: 'own' } })).status, 200, 'same name: no change');
+      // WM, 16 Dec 2026: the first change after joining doesn't count, so the day's own change is still to come.
+      const counted = await h.call('PATCH', 'player', { key: p.key, body: { name: 'Zoe', nameKind: 'own' } });
+      equal([counted.status, counted.body.name], [200, 'Zoe'], 'the first one was free');
       const again = await h.call('PATCH', 'player', { key: p.key, body: { name: 'Zed', nameKind: 'own' } });
-      equal([again.status, again.body.error], [429, 'rate_limited'], 'second rename today');
+      equal([again.status, again.body.error], [429, 'rate_limited'], 'the next one today');
       // The bug (WM, 10 Dec 2026): after the refused change, the app sent the own name back as made-up and
       // got "That is not one of the made-up names.", so the Daily couldn't be posted. Now it is the same
       // own name: no change, no error.
-      const back = await h.call('PATCH', 'player', { key: p.key, body: { name: 'Zoë', nameKind: 'madeup' } });
-      equal([back.status, back.body.name, back.body.nameKind], [200, 'Zoë', 'own'], 'own name sent as made-up: unchanged, not refused');
+      const back = await h.call('PATCH', 'player', { key: p.key, body: { name: 'Zoe', nameKind: 'madeup' } });
+      equal([back.status, back.body.name, back.body.nameKind], [200, 'Zoe', 'own'], 'own name sent as made-up: unchanged, not refused');
       equal((await h.call('PATCH', 'player', { key: p.key, body: { name: 'f.u.c.k', nameKind: 'own' } })).body.error, 'name_rejected', 'blocked');
       h.now += 86_400_000;
       equal((await h.call('PATCH', 'player', { key: p.key, body: { name: 'Zed', nameKind: 'own' } })).body.name, 'Zed', 'next day');
+      equal((await h.call('PATCH', 'player', { key: p.key, body: { name: 'Zoe', nameKind: 'own' } })).status, 429, 'and only one is free, ever');
     },
   },
   {
