@@ -2,7 +2,7 @@
 // Run by scripts/run-tests.ts.
 import { Vector3 } from 'three';
 import { decodeGlobe, GlobeShapes } from '../../src/data/globe.ts';
-import { buildLandBuffers, GLOBE_RADIUS, LandBuffers, LandPart, landParts } from '../../src/surfaces/landBuild.ts';
+import { buildLandBuffers, GLOBE_RADIUS, LandBuffers, LandPart, landParts, sliceLandBuffers } from '../../src/surfaces/landBuild.ts';
 import { LAND_RESOLUTION } from '../../src/surfaces/landLoader.ts';
 import { LAND_ALTITUDE } from '../../src/surfaces/landMesh.ts';
 import { RegionGeometry } from '../../src/types.ts';
@@ -162,6 +162,25 @@ export const globeLandTests: TestCase[] = [
           [-16.5, 179.95, 'FJI'], [-16.8, -179.9, 'FJI'], [-17.5, 179.9, 'sea'], [-17.5, -179.9, 'sea'],
           [49.05, -113.9, 'CAN'], [48.95, -113.9, 'USA'], [11.7, -70.1, 'VEN'],
         ] as const) assertEqual(placesAt(lat, lng), expected, `${name}: at ${lat}, ${lng}`);
+      }
+    },
+  },
+  {
+    name: 'A place cut from the globe’s land, as the answer is when it rises, is exactly what building it alone gives',
+    run: () => {
+      for (const { name, shapes, land } of tiers()) {
+        for (const id of ['CAN', 'RUS', 'FJI', 'FRA', 'ctx:Antarctica']) {
+          const alone = landParts({
+            ...shapes,
+            units: new Map([...shapes.units].filter(([unit]) => unit === id)),
+            contextLand: shapes.contextLand.filter((context) => `ctx:${context.name}` === id),
+          });
+          const cut = sliceLandBuffers(land, alone, new Set([id]), LAND_RESOLUTION);
+          const whole = buildLandBuffers(alone, LAND_RESOLUTION);
+          const same = (a: ArrayLike<number>, b: ArrayLike<number>): boolean => a.length > 0 && a.length === b.length && Array.from(a).every((v, i) => v === b[i]);
+          assert(same(cut.positions, whole.positions) && same(cut.index, whole.index) && same(cut.lines, whole.lines), `${name}: ${id} differs`);
+          assertEqual(JSON.stringify([...cut.ranges]), JSON.stringify([...whole.ranges]), `${name}: ${id}'s ranges`);
+        }
       }
     },
   },

@@ -15,7 +15,7 @@ import { shortEnglishName } from '../lib/strings';
 import { Point } from '../types';
 import { prefersReducedMotion } from './capability';
 import { useOverflowTrim } from './fitScreen';
-import { buildLandBuffers, LandBuffers, landParts } from './landBuild';
+import { LandBuffers, landParts, sliceLandBuffers } from './landBuild';
 import { LAND_RESOLUTION, loadWorldLand } from './landLoader';
 import { LAND_ALTITUDE, LandLayer, RAISED_ALTITUDE, useSceneObject } from './landMesh';
 import { describePosition } from './describe';
@@ -173,7 +173,8 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
   );
 
   // All the land as one mesh (built once, shared with the other globes); the answer, once revealed, is
-  // a second small mesh lifted out of the map in the answer colour.
+  // a second small mesh lifted out of the map in the answer colour. It is cut from the land on screen, so the two
+  // match, and the page isn't held up filling it in again.
   const land = useMemo(() => (landBuffers ? new LandLayer(landBuffers, () => COLOURS.land, COLOURS.border) : null), [landBuffers, COLOURS]);
   useEffect(() => () => land?.dispose(), [land]);
   const targetId = reveal?.target.id;
@@ -181,10 +182,12 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
     land?.recolour((id, context) => (id === targetId ? COLOURS.target : context ? COLOURS.context : COLOURS.land));
   }, [land, targetId, COLOURS]);
   const raised = useMemo(() => {
-    if (!shapes || !targetId) return null;
-    const parts = landParts(shapes).filter((part) => part.id === targetId);
-    return parts.length ? new LandLayer(buildLandBuffers(parts, LAND_RESOLUTION), () => COLOURS.target, COLOURS.border, LAND_ALTITUDE) : null;
-  }, [shapes, targetId, COLOURS]);
+    if (!shapes || !landBuffers || !targetId) return null;
+    const geometry = shapes.units.get(targetId);
+    if (!geometry) return null;
+    const parts = landParts({ ...shapes, units: new Map([[targetId, geometry]]), contextLand: [] });
+    return new LandLayer(sliceLandBuffers(landBuffers, parts, new Set([targetId]), LAND_RESOLUTION), () => COLOURS.target, COLOURS.border, LAND_ALTITUDE);
+  }, [shapes, landBuffers, targetId, COLOURS]);
   useEffect(() => {
     raised?.raise(RAISED_ALTITUDE, reducedMotion ? 0 : 400);
     return () => raised?.dispose();
