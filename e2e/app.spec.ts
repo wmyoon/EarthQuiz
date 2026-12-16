@@ -1236,7 +1236,7 @@ test.describe('gate 1 fixes', () => {
     await page.goto('/');
     await expect(page.locator('.daily-card')).toBeVisible();
     await page.waitForTimeout(1500); // facts loaded
-    await expect(page.locator('.hero-caption')).toHaveText('');
+    await expect(page.locator('.hero-caption')).toHaveText('Tap a continent, or pick a region below.');
 
     // Finish it: it counts, and now its answer may be shown.
     await page.getByRole('button', { name: 'Finish yesterday’s Daily' }).click();
