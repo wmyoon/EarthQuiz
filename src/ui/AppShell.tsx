@@ -12,6 +12,7 @@ import { boardWords, leaguesHome } from '../beta/text';
 import { GeoScope } from '../types';
 import './shell.css';
 import { SoundToggle } from './SoundToggle';
+import { holdRound } from '../app/appUpdate';
 import { dailyInScope } from '../app/dailyLink';
 import { screenTitle } from '../app/pageTitle';
 import logoUrl from './logo.webp';
@@ -95,7 +96,10 @@ export const useInRound = (inRound: boolean): void => {
     root.dataset.inRound = 'true';
     // The round's clock for the beta's records of play (how long it took).
     noteRoundStart();
+    // Other tabs can tell that a round is under way here, and don't update EarthQuiz underneath it.
+    const release = holdRound();
     return () => {
+      release();
       delete root.dataset.inRound;
     };
   }, [inRound]);

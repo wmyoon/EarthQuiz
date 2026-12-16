@@ -5,9 +5,12 @@
 // (each push would otherwise show the previous version until the app is closed) and when asked for; 'kill'
 // for the kill switch (scripts/sw/kill-switch.js), which also unregisters from the page.
 //
-// Updates: a new deploy downloads in the background, then waits. It takes over only once every EarthQuiz
-// tab or Home Screen app has been closed, so never mid-round (WM, 14 Dec 2026). Until then the open app keeps
-// its own version's files, so a deploy can no longer break the next screen it opens (B1).
+// Updates: a new deploy downloads in the background, then waits. It takes over once every EarthQuiz tab or Home
+// Screen app has been closed, or when the player presses Update on Play (src/app/appUpdate.ts, WM, 16 Dec 2026),
+// so never mid-round. Until then the open app keeps its own version's files, so a deploy can't break the next
+// screen it opens (B1).
+import { watchForUpdates } from './appUpdate';
+
 const MODE = import.meta.env.VITE_SW;
 
 export const registerServiceWorker = (): void => {
@@ -22,9 +25,12 @@ export const registerServiceWorker = (): void => {
   if (MODE !== 'on') return;
   // After the page has loaded, so storing the copy never competes with the first screen.
   const register = () => {
-    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {
-      // No worker (private browsing, storage off): the app still works online, as before.
-    });
+    navigator.serviceWorker
+      .register('/sw.js', { scope: '/' })
+      .then(watchForUpdates)
+      .catch(() => {
+        // No worker (private browsing, storage off): the app still works online, as before.
+      });
   };
   if (document.readyState === 'complete') register();
   else window.addEventListener('load', register, { once: true });

@@ -20,6 +20,13 @@ type Manifest = Record<string, unknown> & { icons: Icon[] };
 
 export const manifestTests: TestCase[] = [
   {
+    name: "What's new: one line, short enough for the notice on the smallest phone (src/app/appUpdate.ts)",
+    run: () => {
+      const { line } = JSON.parse(fs.readFileSync(publicFile('whats-new.json'), 'utf8')) as { line: unknown };
+      check(typeof line === 'string' && line.length > 0 && line.length <= 45, "public/whats-new.json: `line` must be 1 to 45 characters");
+    },
+  },
+  {
     name: 'Manifest: opens EarthQuiz standalone at /, with no orientation lock (tablets play sideways)',
     run: () => {
       const manifest = JSON.parse(fs.readFileSync(publicFile('manifest.webmanifest'), 'utf8')) as Manifest;

@@ -22,6 +22,7 @@ import { GeoScope, Point } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
 import { HeroGlobe, heroShapes, HeroRing } from './HeroGlobe';
 import { DailyLinkDialog } from './DailyLinkDialog';
+import { UpdateNotice } from './UpdateNotice';
 import tileBigger from '../assets/tiles/bigger-192.webp';
 import tileCharacters from '../assets/tiles/characters-192.webp';
 import tileClassic from '../assets/tiles/classic-192.webp';
@@ -342,6 +343,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
       ) : null}
 
       <section className="play-stage" aria-label="Choose a region">
+        <UpdateNotice />
         <HeroGlobe centre={centre} ring={marker} highlight={highlight} chosen={Boolean(chosen)} onPick={(point) => void pick(point)} />
         {/* Straight under the globe, and never empty (WM, 15 Dec 2026): it says the globe can be tapped. Its line is
             kept while the regions load, so text arriving later never shifts the page. The hint is for eyes only:
