@@ -46,7 +46,7 @@ If you must change one, keep the edit minimal, commit it separately and say so i
   otherwise changing.
 - Large refactors, renames and moves go in their own PR, landed before the feature work that depends on them.
 - Commit in small logical steps with clear messages. Commit often, push in batches: each push to an open PR
-  starts a new round of checks (10 to 15 minutes) and cancels the one running.
+  starts a new round of checks (6 to 10 minutes) and cancels the one running.
 - Never push to another session's branch.
 
 ### Testing
