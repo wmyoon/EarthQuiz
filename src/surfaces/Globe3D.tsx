@@ -8,12 +8,13 @@
 //   "Drop pin", so small countries don't depend on finger size.
 import { KeyboardEvent, MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Globe, { GlobeMethods } from 'react-globe.gl';
-import { MeshPhongMaterial, type PerspectiveCamera } from 'three';
+import { MeshPhongMaterial } from 'three';
 import { unitAtPoint } from '../engine/questions';
 import { shortEnglishName } from '../lib/strings';
 import { Point } from '../types';
 import { prefersReducedMotion } from './capability';
 import { useOverflowTrim } from './fitScreen';
+import { followFinger, MIN_ALTITUDE } from './globeCamera';
 import { landParts, sliceLandBuffers } from './landBuild';
 import { LAND_RESOLUTION, loadQuestionLand, sharpenLand, WorldLand } from './landLoader';
 import { LAND_ALTITUDE, LandLayer, RAISED_ALTITUDE, useSceneObject } from './landMesh';
@@ -41,7 +42,6 @@ const readColours = () => ({
 });
 const RING_RGB = '153, 15, 61';
 
-const MIN_ALTITUDE = 0.12;
 const MAX_ALTITUDE = 3.2;
 const FLY_MS = 1100; // brief: ≤ 1.2 s
 // Frame-rate watchdog: skip the warm-up (shaders compile and buffers upload in the first frames; when
@@ -71,16 +71,6 @@ const usesCoarsePointer = (): boolean => Boolean(window.matchMedia?.('(pointer: 
  */
 const PIN_REF_ALTITUDE = 2.2;
 const pinScaleFor = (altitude: number): number => clamp(altitude / PIN_REF_ALTITUDE, 0.04, 1.5);
-
-/**
- * Close in, the ground follows the finger: the library turns the globe about twice as far as the finger goes, which
- * suits spinning the whole world but overshoots when a country fills the view (WM, 16 Dec 2026: movement at full
- * zoom was unreliable). Exact from FOLLOW_BELOW down, the library's own from SPIN_ABOVE up, blended between.
- */
-const FOLLOW_BELOW = 0.35;
-const SPIN_ABOVE = 1.1;
-const SPIN = 0.3; // the library's rotateSpeed per unit of altitude
-const followAt = (altitude: number): number => clamp((SPIN_ABOVE - altitude) / (SPIN_ABOVE - FOLLOW_BELOW), 0, 1);
 
 /** Altitude that frames a place of this area (km²) after the fly-to. */
 const altitudeFor = (areaKm2: number): number => clamp(Math.sqrt(Math.max(areaKm2, 1)) / 1800, 0.25, 1.6);
@@ -222,29 +212,7 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
     controls.addEventListener('start', () => {
       touchingRef.current = true;
     });
-    // How fast a drag turns the globe, after the library has set its own (see FOLLOW_BELOW).
-    const fov = (globe.camera() as PerspectiveCamera).fov;
-    const setSpeed = (): void => {
-      const { altitude } = globe.pointOfView();
-      const follow = followAt(altitude);
-      // At this speed the ground at the centre keeps pace with the finger.
-      const exact = Math.tan((fov * Math.PI) / 360) / Math.PI;
-      controls.rotateSpeed = altitude * (SPIN + (exact - SPIN) * follow);
-      controls.dampingFactor = 0.1 + 0.1 * follow; // and less glide
-    };
-    controls.addEventListener('change', setSpeed);
-    setSpeed();
-    // Away from the equator a degree of longitude is a shorter distance, so a sideways drag turns further. A private
-    // method of three's: if a version renames it, sideways drags there are just slower.
-    const turnable = controls as unknown as { _rotateLeft?: (angle: number) => void };
-    const rotateLeft = turnable._rotateLeft;
-    if (rotateLeft) {
-      turnable._rotateLeft = (angle) => {
-        const { lat, altitude } = globe.pointOfView();
-        const stretch = 1 / Math.max(0.2, Math.cos((lat * Math.PI) / 180));
-        rotateLeft.call(controls, angle * (1 + (stretch - 1) * followAt(altitude)));
-      };
-    }
+    followFinger(globe);
     controls.addEventListener('end', () => {
       touchingRef.current = false;
     });

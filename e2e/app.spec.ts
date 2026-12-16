@@ -70,6 +70,53 @@ const expectSummaryFits = async (page: Page, label: string): Promise<void> => {
 };
 const questionHeading = (page: Page) => page.locator('.quiz-card h2').first();
 
+/**
+ * A colour in the picture of an element: the pixels with one channel (0 red, 1 green, 2 blue) at least `by` above
+ * another. How many there are, and where their middle is, in px from the element's. Null if there are none.
+ */
+const colourIn = async (page: Page, selector: string, high: number, low: number, by: number): Promise<{ n: number; x: number; y: number } | null> => {
+  const png = (await page.locator(selector).screenshot({ scale: 'css' })).toString('base64');
+  return page.evaluate(
+    async ({ png, high, low, by }) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${png}`;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      [canvas.width, canvas.height] = [image.width, image.height];
+      const ctx = canvas.getContext('2d')!;
+      ctx.drawImage(image, 0, 0);
+      const { data: px } = ctx.getImageData(0, 0, image.width, image.height);
+      let [n, x, y] = [0, 0, 0];
+      for (let i = 0; i < px.length; i += 4) {
+        if (px[i + high] - px[i + low] < by) continue;
+        n += 1;
+        x += (i / 4) % image.width;
+        y += Math.floor(i / 4 / image.width);
+      }
+      return n ? { n, x: x / n - image.width / 2, y: y / n - image.height / 2 } : null;
+    },
+    { png, high, low, by },
+  );
+};
+
+/** A pinch, in Chromium: two fingers side by side, `gap` px apart, with x, y between them. */
+type Fingers = { x: number; y: number; gap: number };
+const pinch = async (page: Page, from: Fingers, to: Fingers): Promise<void> => {
+  const cdp = await page.context().newCDPSession(page);
+  const touch = async (type: 'touchStart' | 'touchMove' | 'touchEnd', { x, y, gap }: Fingers): Promise<void> => {
+    const touchPoints = type === 'touchEnd' ? [] : [{ x: x - gap / 2, y, id: 0 }, { x: x + gap / 2, y, id: 1 }];
+    await cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+  };
+  await touch('touchStart', from);
+  for (let i = 1; i <= 10; i += 1) {
+    const way = (a: number, b: number): number => a + ((b - a) * i) / 10;
+    await touch('touchMove', { x: way(from.x, to.x), y: way(from.y, to.y), gap: way(from.gap, to.gap) });
+    await page.waitForTimeout(30);
+  }
+  await touch('touchEnd', to);
+  await cdp.detach();
+};
+
 /** Picks a place in the outline answer's sheet (search, then tap the name), then sends it with Enter. */
 const pickPlace = async (page: Page, name: string, submit = true): Promise<void> => {
   await page.locator('.name-picker-field').first().click();
@@ -872,6 +919,72 @@ test.describe('passport', () => {
     await page.goto('/#/passport/world');
     await expect(page.locator('.passport-surface canvas')).toBeVisible({ timeout: 60_000 });
     await expect(page.locator('.passport-surface svg.mini-globe')).toHaveCount(0);
+    // It fills its window, which is the full width (WM, 16 Dec 2026).
+    const size = async (selector: string) => (await page.locator(selector).boundingBox())!;
+    const surface = await size('.passport-surface');
+    expect(surface.width).toBe((await size('.passport-regions')).width);
+    await expect.poll(async () => Math.abs((await size('.passport-surface canvas')).width - surface.width)).toBeLessThanOrEqual(1);
+    await expect.poll(async () => Math.abs((await size('.passport-surface canvas')).height - surface.height)).toBeLessThanOrEqual(1);
+  });
+
+  test('the globe zooms on the place under the mouse or between the fingers, from the whole globe to a full window (WM, 16 Dec 2026)', { tag: '@desktop-only' }, async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.addInitScript(() => {
+      const passport = { 'world:CZE': { strong: { location: ['2026-12-01'], capital: ['2026-12-02'] }, recent: [[Date.UTC(2026, 11, 2), 5000]], stamped: '2026-12-02' } };
+      localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, passport }));
+    });
+    await page.goto('/#/passport/world');
+    const surface = page.locator('.passport-surface');
+    await expect(surface.locator('canvas')).toBeVisible({ timeout: 60_000 });
+    /** Czechia, the one place in the stamp's colour, once the globe is still. */
+    const still = async (): Promise<{ n: number; x: number; y: number }> => {
+      let last: { n: number; x: number; y: number } | null = null;
+      await expect
+        .poll(async () => {
+          const before = last;
+          last = await colourIn(page, '.passport-surface', 0, 1, 110);
+          return Boolean(before && last && Math.hypot(last.x - before.x, last.y - before.y) < 0.2 && Math.abs(last.n - before.n) < 2);
+        }, { message: 'Czechia is in sight, and still', intervals: [500], timeout: 30_000 })
+        .toBe(true);
+      return last!;
+    };
+    const apart = (a: { x: number; y: number }, b: { x: number; y: number }): number => Math.hypot(a.x - b.x, a.y - b.y);
+    expect(apart(await still(), { x: 0, y: 0 }), 'it opens in the middle').toBeLessThan(4);
+    const box = (await surface.boundingBox())!;
+    const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    await page.mouse.move(cx + 30, cy - 20, { steps: 10 });
+    await page.mouse.up();
+    const whole = await still();
+    expect(apart(whole, { x: 0, y: 0 }), 'turned to one side').toBeGreaterThan(20);
+    const wheel = async (deltaY: number): Promise<void> => {
+      await page.mouse.move(cx + whole.x, cy + whole.y);
+      for (let i = 0; i < 12; i += 1) {
+        await page.mouse.wheel(0, deltaY);
+        await page.waitForTimeout(50);
+      }
+    };
+    await wheel(1000);
+    const out = await still();
+    expect(Math.abs(out.n - whole.n), 'it opens as small as it gets').toBeLessThanOrEqual(whole.n * 0.05);
+    expect(apart(out, whole)).toBeLessThan(1);
+    await wheel(-1000);
+    const close = await still();
+    expect(close.n, 'zoomed in').toBeGreaterThan(whole.n * 50);
+    // To within the test's own reading: a pixel of the whole globe is about 15 px here. Zoomed on the middle instead, Czechia is out of sight.
+    expect(apart(close, whole), 'on the place under the mouse').toBeLessThan(60);
+    // Inland, so there is no sea in sight: a window full of land has no dark left at its sides.
+    expect((await colourIn(page, '.passport-surface', 0, 2, 15))!.n).toBeGreaterThan(box.width * box.height * 0.95);
+    const at = { x: cx + close.x, y: cy + close.y };
+    await pinch(page, { ...at, gap: 200 }, { ...at, gap: 100 });
+    const back = await still();
+    expect(back.n, 'zoomed out').toBeLessThan(close.n * 0.7);
+    expect(apart(back, close), 'the place between the fingers stayed there').toBeLessThan(10);
+    await pinch(page, { ...at, gap: 100 }, { x: at.x - 60, y: at.y + 40, gap: 200 });
+    const moved = await still();
+    expect(moved.n, 'and in again').toBeGreaterThan(back.n * 1.3);
+    expect(apart(moved, { x: close.x - 60, y: close.y + 40 }), 'it went with them').toBeLessThan(10);
   });
 
   test('the flat map chosen in Pinpoint stays in Pinpoint; Learn keeps the globe (WM, 9 Dec 2026)', async ({ page }) => {
@@ -933,6 +1046,44 @@ test.describe('passport', () => {
     await page.mouse.move(cx + 40, cy);
     expect(await land.getAttribute('d')).toBe(turned);
   });
+  test('started places are painted lighter than stamped ones, and the screen fits three phone sizes', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' }); // the drawn globe, whose places can be read
+    await page.addInitScript(() => {
+      const place = (i: number, stamped?: string) => ({ strong: { location: ['2026-12-01'] }, recent: [[Date.UTC(2026, 11, 1) + i, 4000]], ...(stamped ? { stamped } : {}) });
+      const many = ['USA', 'CAN', 'MEX', 'BIH', 'COD', 'KAZ', 'RUS', 'SAU', 'DZA', 'PNG', 'ZAF', 'GBR'];
+      const passport = { 'world:FRA': place(0, '2026-12-02'), 'china:CN-XJ': place(0, '2026-12-02'), 'china:CN-XZ': place(1), ...Object.fromEntries(many.map((id, i) => [`world:${id}`, place(i + 1)])) };
+      localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, passport }));
+    });
+    for (const scope of ['world', 'china']) {
+      // An iPhone 13, a 13 mini and an SE, as Safari shows them.
+      for (const [width, height] of [[390, 664], [375, 629], [375, 548]]) {
+        const at = `${scope} at ${width}×${height}`;
+        await page.setViewportSize({ width, height });
+        await page.goto(`/#/passport/${scope}`);
+        const painted = page.locator('.passport-surface .painted');
+        await expect(painted, at).toHaveCount(scope === 'world' ? 13 : 2);
+        expect(new Set(await painted.evaluateAll((all) => all.map((el) => el.getAttribute('fill')))).size, `${at}: two colours`).toBe(2);
+        await expect(page.locator('.passport-head .meta'), at).toContainText(scope === 'world' ? '12 started' : '1 started');
+        const fit = await page.evaluate(() => {
+          const height = (selector: string): number => document.querySelector(selector)!.getBoundingClientRect().height;
+          const width = (selector: string): number => document.querySelector(selector)!.getBoundingClientRect().width;
+          const rule = document.querySelector('.passport-next-rule')!;
+          return {
+            pageScrolls: document.documentElement.scrollHeight > innerHeight,
+            ruleLines: Math.round(height('.passport-next-rule') / parseFloat(getComputedStyle(rule).lineHeight)),
+            globe: height('.passport-surface') >= 120,
+            fullWidth: width('.passport-surface') === width('.passport-regions'),
+            allRows: document.querySelector('.passport-regions')!.scrollHeight <= document.querySelector('.passport-regions')!.clientHeight,
+          };
+        });
+        // Every region in view at once (WM, 7 Dec 2026); on the shortest phone the rows scroll inside themselves.
+        expect(fit, at).toEqual({ pageScrolls: false, ruleLines: 1, globe: true, fullWidth: true, allRows: height > 548 });
+        // The names only where there is room for them.
+        await expect(page.locator('.passport-next-places'), at).toBeVisible({ visible: width === 390 });
+      }
+    }
+  });
+
   test('Home links to the Passport; stamps and a medal are listed in text', async ({ page }, info) => {
     test.setTimeout(180_000); // the World Passport's 3D globe renders in software in headless Chromium: slow
     await page.addInitScript(() => {
@@ -958,10 +1109,14 @@ test.describe('passport', () => {
     await expect(page).toHaveURL(/#\/passport\/world$/);
     await expect(page.getByRole('heading', { name: 'World Passport' })).toBeAttached();
     await expect(page.locator('.passport-head .meta')).toContainText('1 of');
+    // Started places count too, and the stamp rule is on the screen (WM, 15 Dec 2026).
+    await expect(page.locator('.passport-head .meta')).toContainText('1 started');
+    await expect(page.locator('.passport-next')).toContainText('Started: Germany');
+    await expect(page.locator('.passport-next')).toContainText('A second kind of question, on another day, stamps it.');
     // Every region is a row: stamps as "1/46", the last 10 answers as a medal and a share of full marks
     // (WM, 7 Dec 2026), and the whole row is read out as one sentence.
     const europe = page.getByRole('button', { name: /^Europe:/ });
-    await expect(europe).toHaveAccessibleName(/^Europe:\s*1 of \d+ stamped\.\s*Gold medal: last 10 answers average 96%\.$/);
+    await expect(europe).toHaveAccessibleName(/^Europe:\s*1 of \d+ stamped, 1 started\.\s*Gold medal: last 10 answers average 96%\.$/);
     await expect(europe).toContainText('Gold');
     await expect(europe).toContainText('96%');
     await expect(page.getByRole('button', { name: /^Africa:/ })).toContainText('None yet');
@@ -975,7 +1130,8 @@ test.describe('passport', () => {
     await page.keyboard.press('Enter');
     const sheet = page.getByRole('dialog', { name: 'Europe' });
     await expect(sheet).toContainText('France');
-    await expect(sheet).not.toContainText('Germany');
+    await expect(sheet.locator('.passport-stamps')).toHaveText(['France', 'Germany']); // stamped, then started
+    await expect(sheet).toContainText('Found it on the map already? Classic, the Daily and Silhouette ask other kinds.');
     await expect(sheet).toContainText('Gold medal: your last 10 answers here average 96% of full marks');
     await expectNoAxeViolations(page, 'passport region sheet');
     await sheet.getByRole('button', { name: 'Play Pinpoint: Europe' }).focus();
@@ -984,6 +1140,8 @@ test.describe('passport', () => {
     await page.goto('/#/passport/china');
     await expect(page.getByRole('heading', { name: 'China Passport' })).toBeAttached();
     await expect(page.locator('.passport-head .meta')).toContainText('0 of 34 stamped');
+    await expect(page.locator('.passport-head .meta')).not.toContainText('started');
+    await expect(page.locator('.passport-next')).toHaveText('A stamp takes two right answers: two kinds, two days.');
     await page.getByRole('button', { name: 'How it works' }).click();
     await expect(page.getByRole('dialog', { name: 'Stamps and medals' })).toContainText('two kinds of question on two different days');
     await page.getByRole('button', { name: 'Close' }).click();
@@ -2358,26 +2516,9 @@ test.describe('the globe at full zoom', () => {
   /** Where the pin is, in px from the middle of the globe: the average of its blue pixels, with the crosshair hidden. */
   const pinAt = async (page: Page): Promise<{ x: number; y: number } | null> => {
     const hide = await page.addStyleTag({ content: '.globe-reticle { visibility: hidden !important; }' });
-    const png = (await page.locator('.globe-canvas').screenshot({ scale: 'css' })).toString('base64');
+    const pin = await colourIn(page, '.globe-canvas', 2, 0, 80);
     await hide.evaluate((el) => (el as Element).remove());
-    return page.evaluate(async (data) => {
-      const image = new Image();
-      image.src = `data:image/png;base64,${data}`;
-      await image.decode();
-      const canvas = document.createElement('canvas');
-      [canvas.width, canvas.height] = [image.width, image.height];
-      const ctx = canvas.getContext('2d')!;
-      ctx.drawImage(image, 0, 0);
-      const { data: px } = ctx.getImageData(0, 0, image.width, image.height);
-      let [n, x, y] = [0, 0, 0];
-      for (let i = 0; i < px.length; i += 4) {
-        if (px[i + 2] - px[i] < 80) continue;
-        n += 1;
-        x += (i / 4) % image.width;
-        y += Math.floor(i / 4 / image.width);
-      }
-      return n ? { x: x / n - image.width / 2, y: y / n - image.height / 2 } : null;
-    }, png);
+    return pin;
   };
 
   const zoomRightIn = async (page: Page): Promise<void> => {
@@ -2471,18 +2612,9 @@ test.describe('the globe at full zoom', () => {
     await page.mouse.up();
     await near(0, 0, 'the pin shows where it was put');
     await page.getByRole('button', { name: 'Use the crosshair' }).click(); // a phone's way to steer
-    const cdp = await page.context().newCDPSession(page);
-    const fingers = (gap: number) => [[cx + 60 - gap / 2, cy + 50], [cx + 60 + gap / 2, cy + 50]].map(([x, y], id) => ({ x, y, id }));
-    const pinch = async (from: number, to: number): Promise<void> => {
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: fingers(from) });
-      for (let i = 1; i <= 10; i += 1) {
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: fingers(from + ((to - from) * i) / 10) });
-        await page.waitForTimeout(30);
-      }
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    };
-    await pinch(180, 60); // out, and in again, to one side of the crosshair
-    await pinch(60, 200);
+    const aside = { x: cx + 60, y: cy + 50 };
+    await pinch(page, { ...aside, gap: 180 }, { ...aside, gap: 60 }); // out, and in again, to one side of the crosshair
+    await pinch(page, { ...aside, gap: 60 }, { ...aside, gap: 200 });
     await near(0, 0, 'the place under the crosshair stayed there');
     await drag(page, 70, 60);
     await near(70, 60, 'the pin went as far as the finger');

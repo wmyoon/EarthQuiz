@@ -90,6 +90,18 @@ export const stampedIds = (passport: Passport, scope: GeoScope): Set<string> =>
       .map(([key]) => key.slice(scope.length + 1)),
   );
 
+/** Answered strongly once, not stamped yet: one right answer of another kind, on another day, stamps it. */
+const isStarted = (rec: PlaceRecord): boolean => !rec.stamped && Object.values(rec.strong).some((days) => days && days.length > 0);
+
+const lastAnswered = (rec: PlaceRecord): number => rec.recent[rec.recent.length - 1]?.[0] ?? 0;
+
+/** Places started but not stamped, the one answered last first. */
+export const startedIds = (passport: Passport, scope: GeoScope): string[] =>
+  Object.entries(passport)
+    .filter(([key, rec]) => key.startsWith(`${scope}:`) && isStarted(rec))
+    .sort(([, a], [, b]) => lastAnswered(b) - lastAnswered(a))
+    .map(([key]) => key.slice(scope.length + 1));
+
 /** An average score as a share of full marks (5,000), rounded down so 89.98% never reads as gold's 90%. */
 export const percentOfFull = (average: number): number => Math.floor(average / 50);
 /** Each medal's threshold as a share of full marks: gold 90, silver 75, bronze 60. */
@@ -111,6 +123,8 @@ export type RegionStanding = {
   ids: string[];
   places: number;
   stamps: number;
+  /** Places one answer away from a stamp. */
+  started: number;
   answers: number;
   average: number | null;
   medal: Medal | null;
@@ -134,6 +148,7 @@ export const regionStandings = (passport: Passport, scope: GeoScope, units: GeoU
         ids,
         places: ids.length,
         stamps: recs.filter((rec) => rec.stamped).length,
+        started: recs.filter(isStarted).length,
         answers: last.length,
         average,
         medal: average === null ? null : medalFor(average, last.length),
