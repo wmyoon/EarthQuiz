@@ -9,7 +9,7 @@ import { Route } from '../app/router';
 import { askFor, Carry, firstPair, isRight, metricValue, nextInChain, Pair, biggerPool, winner } from '../engine/bigger';
 import { chainRecordXp, chainXp, LevelInfo } from '../engine/levels';
 import { geometryToFittedPath, outlineSpan } from '../lib/geo';
-import { loadRegistry } from '../lib/registry';
+import { prefetchOutlines, shapeOf, useOutlines, usePlaces } from '../app/useOutlines';
 import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
 import { ChainLinks } from '../ui/ChainLinks';
 import { MetricIcon } from '../ui/MetricIcon';
@@ -17,7 +17,7 @@ import { FIGURE, PeoplePattern, PEOPLE_COLOURS } from '../ui/people';
 import { awardPracticeXp, loadBest, recordBest } from '../store/progress';
 import { recordRound } from '../beta/records';
 import { useRoundRecord } from '../beta/roundRecord';
-import { GeoRegistryBundle, GeoScope, GeoUnitRecord } from '../types';
+import { GeoScope, GeoUnitRecord, RegionGeometry } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
 import { advanceRun, latestRun, newRunId, publishRun, Versioned } from '../store/sharedRun';
 import { useInRound } from '../ui/AppShell';
@@ -88,11 +88,33 @@ const question = (pair: Pair): string =>
 const because = (pair: Pair): string =>
   pair.metric === 'population' ? (pair.ask === 'less' ? 'has fewer people' : 'has more people') : pair.ask === 'less' ? 'is smaller' : 'has the larger area';
 
+/** The reveal's progress, 0 → 1 (eased) over REVEAL_MS once `on`, for each pair; at once with reduced motion. */
+const useReveal = (on: boolean, pair: Pair | null): number => {
+  const [progress, setProgress] = useState(1);
+  // A layout effect, so the first frame after answering is already the start of the reveal.
+  useLayoutEffect(() => {
+    if (!on) return undefined;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      setProgress(1);
+      return undefined;
+    }
+    let frame = 0;
+    const begin = performance.now();
+    const tick = (now: number): void => {
+      const t = Math.min(1, (now - begin) / REVEAL_MS);
+      setProgress(t);
+      if (t < 1) frame = requestAnimationFrame(tick);
+    };
+    setProgress(0);
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [on, pair]);
+  return ease(progress);
+};
+
 type Props = { scope: GeoScope; autoStart?: 'new' | 'resume'; onNavigate: (route: Route) => void };
 
 export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
-  const [registry, setRegistry] = useState<GeoRegistryBundle | null>(null);
-  const [failed, setFailed] = useState(false);
   // The window that says how to play, over a round drawn behind it: until Play, nothing has begun.
   const [intro, setIntro] = useState(false);
   /** The first start has been tried: no round after that is one ended elsewhere, and Play starts another. */
@@ -104,6 +126,8 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
     if (introUp.current) writeSaved(null);
   }, []);
   const [pair, setPair] = useState<Pair | null>(null);
+  const outlines = useOutlines(scope, pair ? [pair.a.id, pair.b.id] : []);
+  const { registry, failed } = usePlaces(scope, outlines.includes(null));
   const [chain, setChain] = useState(0);
   const [used, setUsed] = useState<string[]>([]);
   const [choice, setChoice] = useState<string | null>(null);
@@ -126,16 +150,6 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
   useRoundRecord(
     pair && !over && !intro && chainRight && run.current ? { roundId: run.current.runId, mode: 'bigger', scope, questions: 0, answered: chain } : null,
   );
-
-  useEffect(() => {
-    let alive = true;
-    loadRegistry(scope)
-      .then((bundle) => alive && setRegistry(bundle))
-      .catch(() => alive && setFailed(true));
-    return () => {
-      alive = false;
-    };
-  }, [scope]);
 
   const pool = useMemo(() => (registry ? biggerPool(scope, registry.units) : []), [registry, scope]);
   const byId = useMemo(() => new Map((registry?.units ?? []).map((u) => [u.id, u])), [registry]);
@@ -269,6 +283,16 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
     }
   };
 
+  /** After a right answer, the pair to come: the place you picked stays on, for at most three pairs in a row; then a fresh pair, without it. */
+  const following = (now: Pair): { pair: Pair; carry: Carry } => nextInChain(pool, seed + (step.current + 1) * 7919, now, carry, chain, new Set(used));
+  // Its outlines are loaded while the answer is on screen, so that they aren't waited for.
+  useEffect(() => {
+    if (!pair || !choice || !isRight(pair, choice)) return;
+    const { pair: ahead } = following(pair);
+    prefetchOutlines(scope, [ahead.a.id, ahead.b.id]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each answer
+  }, [pair, choice]);
+
   const movedFrom = useRef<Pair | null>(null);
   const next = (): void => {
     if (!pair || !choice || movedFrom.current === pair) return;
@@ -279,14 +303,13 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
       play('round');
       return;
     }
-    step.current += 1;
-    // The place you picked stays on, for at most three pairs in a row; then a fresh pair, without it.
     const picked = winner(pair);
-    const { pair: following, carry: carried } = nextInChain(pool, seed + step.current * 7919, pair, carry, chain, new Set(used));
+    const { pair: ahead, carry: carried } = following(pair);
+    step.current += 1;
     // Usually one newcomer; two when the pair started afresh (R6-1).
-    const usedNow = [...used, ...[following.a.id, following.b.id].filter((id) => id !== picked.id && !used.includes(id))];
+    const usedNow = [...used, ...[ahead.a.id, ahead.b.id].filter((id) => id !== picked.id && !used.includes(id))];
     setUsed(usedNow);
-    showPair(following, chain, usedNow, false, carried);
+    showPair(ahead, chain, usedNow, false, carried);
   };
 
   // Keyboard: 1 / ← picks the left place, 2 / → the right; Enter goes on. One listener for the screen's life,
@@ -303,45 +326,38 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  // One shared scale after the answer: the two outlines at true relative size.
-  const trueScale = useMemo(() => {
-    if (!pair || !choice) return undefined;
-    const span = Math.max(outlineSpan(pair.a.outlineGeometry ?? pair.a.geometry), outlineSpan(pair.b.outlineGeometry ?? pair.b.geometry));
-    return (BOX - 24) / span;
-  }, [pair, choice]);
+  /** Both outlines, each with its size; undefined until it comes. */
+  const shapes = useMemo(
+    () =>
+      (pair ? [pair.a, pair.b] : []).map((unit, i) => {
+        const shape = shapeOf(byId.get(unit.id) ?? unit, outlines[i]);
+        return shape && { ...shape, span: outlineSpan(shape.geometry) };
+      }),
+    [pair, outlines, byId],
+  );
+  /** The larger of the two sizes: after the answer it sets one scale for both. */
+  const largest = Math.max(...shapes.map((shape) => shape?.span ?? 0));
+  /** Answered, and both are here to compare. One that comes later is revealed then. */
+  const toScale = Boolean(choice) && shapes.every(Boolean);
+  // Before the answer each shape fills its box; after it, both are at true relative size.
+  const paths = useMemo(() => {
+    const scale = toScale ? (BOX - 24) / largest : undefined;
+    return shapes.map((shape) => {
+      if (!shape) return undefined;
+      const draw = (part?: RegionGeometry): string => geometryToFittedPath(shape.geometry, BOX, BOX, 12, scale, part);
+      return { whole: draw(), counted: shape.counted && draw(shape.counted) };
+    });
+  }, [shapes, largest, toScale]);
 
-  // Before the answer each shape fills its box; after it, both at true relative scale.
-  const outline = (unit: GeoUnitRecord): string => geometryToFittedPath(unit.outlineGeometry ?? unit.geometry, BOX, BOX, 12, trueScale);
-
-  // The reveal's progress, 0 → 1 over REVEAL_MS once answered (at once with reduced motion).
-  const [reveal, setReveal] = useState(1);
-  // A layout effect, so the first frame after answering is already the start of the reveal.
-  useLayoutEffect(() => {
-    if (!choice) return undefined;
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      setReveal(1);
-      return undefined;
-    }
-    let frame = 0;
-    const begin = performance.now();
-    const tick = (now: number): void => {
-      const t = Math.min(1, (now - begin) / REVEAL_MS);
-      setReveal(t);
-      if (t < 1) frame = requestAnimationFrame(tick);
-    };
-    setReveal(0);
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [pair, choice]);
-  const eased = ease(reveal);
+  const rowReveal = useReveal(Boolean(choice), pair);
+  const shapeReveal = useReveal(toScale, pair);
 
   /** The shape's scale during the reveal: from filling its box (as before the answer) down to true scale. */
-  const revealTransform = (unit: GeoUnitRecord): string | undefined => {
-    if (!pair || !choice || eased >= 1) return undefined;
-    const own = outlineSpan(unit.outlineGeometry ?? unit.geometry);
-    const most = Math.max(outlineSpan(pair.a.outlineGeometry ?? pair.a.geometry), outlineSpan(pair.b.outlineGeometry ?? pair.b.geometry));
-    const from = own > 0 ? most / own : 1;
-    const scale = from + (1 - from) * eased;
+  const revealTransform = (index: number): string | undefined => {
+    if (!toScale || shapeReveal >= 1) return undefined;
+    const own = shapes[index]?.span ?? 0;
+    const from = own > 0 ? largest / own : 1;
+    const scale = from + (1 - from) * shapeReveal;
     return Math.abs(scale - 1) < 0.001 ? undefined : `translate(${BOX / 2} ${BOX / 2}) scale(${scale.toFixed(4)}) translate(${-BOX / 2} ${-BOX / 2})`;
   };
 
@@ -350,7 +366,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
     if (!pair) return BOX;
     const most = Math.max(metricValue(pair.a, 'population'), metricValue(pair.b, 'population'));
     const share = most > 0 ? metricValue(unit, 'population') / most : 1;
-    return Math.max(2, BOX * (1 + (share - 1) * eased));
+    return Math.max(2, BOX * (1 + (share - 1) * rowReveal));
   };
 
   const format = (unit: GeoUnitRecord, metric: 'population' | 'area'): string =>
@@ -378,7 +394,8 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
       {intro ? <GameIntro how={howSizeOff()} skip="bigger" onPlay={playFromIntro} onLeave={leaveIntro} /> : null}
 
       <section className="card quiz-card bigger">
-        {failed ? (
+        {/* Without the maps and an outline, a pair is played by its names. */}
+        {failed && !registry ? (
           <p role="alert">Couldn’t load the maps. Check the connection and reload.</p>
         ) : !registry ? (
           <p aria-live="polite">Loading…</p>
@@ -439,6 +456,11 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
               {[pair.a, pair.b].map((unit, index) => {
                 const right = choice ? winner(pair).id === unit.id : false;
                 const picked = choice === unit.id;
+                // Area: the part of an island that isn't grey on the maps, over the whole of it in grey (Cyprus, whose figures are
+                // for the whole island). People fill all of it.
+                const partly = pair.metric === 'area' ? paths[index]?.counted : undefined;
+                // On its way, unless neither it nor the maps can be had. After a population answer the people have its place.
+                const coming = !paths[index] && !(failed && outlines[index] === null) && !(choice && pair.metric === 'population');
                 return (
                   <button
                     key={unit.id}
@@ -468,11 +490,17 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
                         </defs>
                       ) : null}
                       <path
-                        className="pair-shape"
-                        d={outline(unit)}
-                        transform={revealTransform(unit)}
+                        className={partly ? 'pair-shape partly' : 'pair-shape'}
+                        d={paths[index]?.whole}
+                        transform={revealTransform(index)}
                         style={pair.metric === 'population' && !choice ? { fill: `url(#${patternId}-${index})` } : undefined}
                       />
+                      {partly ? <path className="pair-shape" d={partly} transform={revealTransform(index)} /> : null}
+                      {coming ? (
+                        <text className="outline-loading" x={BOX / 2} y={BOX / 2}>
+                          Loading…
+                        </text>
+                      ) : null}
                       {/* After the answer, population is a row of people across the whole box, as long as its
                           share of the larger population (WM, 9 Dec 2026). */}
                       {pair.metric === 'population' && choice ? (

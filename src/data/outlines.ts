@@ -26,7 +26,13 @@ export type OutlineFile = {
   away?: OutlineShape;
 };
 
-export type PlaceOutline = { near: string[]; geometry: RegionGeometry; counted?: RegionGeometry; away?: RegionGeometry };
+export type PlaceOutline = {
+  near: string[];
+  geometry: RegionGeometry;
+  counted?: RegionGeometry;
+  /** The place as it's drawn beside another, as a clue: `geometry`, and the land `away` from it. */
+  beside: RegionGeometry;
+};
 
 /** The grids a line's points can be on, in degrees. Each line uses the coarsest one that can't be seen. */
 const GRIDS = [5e-2, 2e-2, 1e-2, 5e-3, 2e-3, 1e-3, 5e-4, 2e-4, 1e-4, 5e-5, 2e-5, 1e-5, 5e-6, 2e-6, 1e-6];
@@ -73,11 +79,122 @@ const ringOf = (lines: OutlineLine[]): number[][] => {
   return ring;
 };
 
-const geometryOf = (shape: OutlineShape): RegionGeometry => ({ type: 'MultiPolygon', coordinates: shape.map((rings) => rings.map(ringOf)) });
+const geometryOf = (shape: OutlineShape): RegionGeometry => ({ type: 'MultiPolygon', coordinates: shape.map((rings) => rings.map(ringOf)), settled: true });
 
-export const decodeOutline = (file: OutlineFile): PlaceOutline => ({
-  near: file.near,
-  geometry: geometryOf(file.polygons),
-  ...(file.counted ? { counted: geometryOf(file.counted) } : {}),
-  ...(file.away ? { away: geometryOf(file.away) } : {}),
-});
+export const decodeOutline = (file: OutlineFile): PlaceOutline => {
+  const geometry = geometryOf(file.polygons);
+  return {
+    near: file.near,
+    geometry,
+    ...(file.counted ? { counted: geometryOf(file.counted) } : {}),
+    beside: file.away ? geometryOf([...file.polygons, ...file.away]) : geometry,
+  };
+};
+
+const address = (file: string): string => `${import.meta.env?.BASE_URL ?? '/'}data/${file}`;
+const fetchFile = async <T>(file: string): Promise<T> => {
+  const response = await fetch(address(file));
+  if (!response.ok) throw new Error(`Could not load ${file}`);
+  return (await response.json()) as T;
+};
+/** A file from the offline copy. On a first visit that is on the device before it is in charge of the page. */
+const storedFile = async <T>(file: string): Promise<T> => {
+  const response = await caches.match(address(file), { ignoreSearch: true }); // its version is in the address
+  if (!response) throw new Error(`No offline copy of ${file}`);
+  return (await response.json()) as T;
+};
+
+/** How long one file is waited for before the other is asked for too. */
+const SLOW_MS = 5000;
+/** `first` or, once that has failed or is slow, `second` as well: whichever comes. */
+const orElse = <T>(first: Promise<T>, second: () => Promise<T>): Promise<T> =>
+  new Promise((resolve, reject) => {
+    const trySecond = new Promise<void>((go) => {
+      const timer = setTimeout(go, SLOW_MS);
+      first.then(() => clearTimeout(timer), () => go());
+    });
+    first.then(resolve, () => undefined);
+    trySecond.then(second).then(resolve, () => first.catch(reject));
+  });
+
+/** The file with all of them: read once for the page's life, and forgotten if it fails so that the next ask tries again. */
+let all: Promise<Record<string, OutlineFile>> | null = null;
+let allHere = false;
+const loadAll = (): Promise<Record<string, OutlineFile>> => {
+  all ??= storedFile<Record<string, OutlineFile>>('outlines.json')
+    .catch(() => fetchFile<Record<string, OutlineFile>>('outlines.json'))
+    .then(
+      (files) => {
+        allHere = true;
+        return files;
+      },
+      (error: unknown) => {
+        all = null;
+        throw error;
+      },
+    );
+  return all;
+};
+const fromAll = async (id: string): Promise<OutlineFile> => {
+  const file = (await loadAll())[id];
+  if (!file) throw new Error(`No outline of ${id}`);
+  return file;
+};
+
+/**
+ * A place's own small file or, if that fails or is slow, the same outline from the file with all of them. The offline
+ * copy has only the second (vite.config.ts), so once that is on the device it comes first: it needs no connection.
+ */
+const fetchOutline = (id: string): Promise<OutlineFile> => {
+  const own = (): Promise<OutlineFile> => fetchFile(`outlines/${id}.json`);
+  return allHere || navigator.serviceWorker?.controller ? orElse(fromAll(id), own) : orElse(own(), () => fromAll(id));
+};
+
+const KEEP_AFTER_MS = 5000;
+/**
+ * For a game that draws outlines and has no maps: a little after its start it loads the file with all of them, so that
+ * it can go on if the connection is lost. Not where an offline copy is on its way, which has that file (some apps' own
+ * browsers can't have one). Returns what calls it off.
+ */
+export const keepOutlines = (): (() => void) => {
+  const timer = setTimeout(() => {
+    void Promise.resolve(navigator.serviceWorker?.getRegistration())
+      .catch(() => undefined)
+      .then((offlineCopy) => (offlineCopy ? undefined : loadAll()))
+      .catch(() => undefined);
+  }, KEEP_AFTER_MS);
+  return () => clearTimeout(timer);
+};
+
+const outlines = new Map<string, PlaceOutline | null>();
+const loading = new Map<string, Promise<void>>();
+const asked = new Map<string, number>();
+const listeners = new Set<() => void>();
+
+/** A World place's outline: undefined until it has been loaded, and null if it couldn't be. */
+export const outlineOf = (id: string): PlaceOutline | null | undefined => outlines.get(id);
+/** How long ago a World place's outline was first asked for, in ms. */
+export const askedFor = (id: string): number => performance.now() - (asked.get(id) ?? performance.now());
+
+/** Loads a World place's outline, once for the page's life. One that couldn't be had is tried again at the next ask. */
+export const loadOutline = (id: string): Promise<void> => {
+  let pending = loading.get(id);
+  if (!asked.has(id)) asked.set(id, performance.now());
+  if (!pending) {
+    pending = fetchOutline(id)
+      .then((file) => void outlines.set(id, decodeOutline(file)))
+      .catch(() => {
+        outlines.set(id, null);
+        loading.delete(id);
+      })
+      .finally(() => listeners.forEach((listener) => listener()));
+    loading.set(id, pending);
+  }
+  return pending;
+};
+
+/** Calls `listener` each time an outline has come, or couldn't be had. Returns what stops it. */
+export const watchOutlines = (listener: () => void): (() => void) => {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+};

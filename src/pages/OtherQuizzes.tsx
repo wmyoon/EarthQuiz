@@ -7,7 +7,7 @@ import { shortChineseName } from '../lib/strings';
 import type { GeoUnitRecord } from '../types';
 import { nameOf, top, type SiteData } from './data';
 import { Outline } from './maps';
-import { PlaceName, Ranking, WorldSources } from './PlaceTable';
+import { OutlineSources, PlaceName, Ranking, WorldSources } from './PlaceTable';
 import type { PublicPage } from './render';
 
 /** Text with any Chinese in it marked as Chinese, so that it's drawn and read out as such. */
@@ -117,7 +117,7 @@ const outlines = ({ world }: SiteData): PublicPage => {
           {shown.map((unit, index) => (
             <li key={unit.id}>
               <span aria-hidden="true">{index + 1}</span>
-              <Outline unit={unit} label={`Outline ${index + 1}`} />
+              <Outline data={world} unit={unit} label={`Outline ${index + 1}`} />
             </li>
           ))}
         </ul>
@@ -144,8 +144,8 @@ const outlines = ({ world }: SiteData): PublicPage => {
           </a>
         </p>
         <p className="page-small">
-          Outlines: Natural Earth for the world; World Bank Official Boundaries for China. <a href="/about">About EarthQuiz</a> says how borders
-          are drawn.
+          Outlines: <OutlineSources /> for the world; World Bank Official Boundaries for China.{' '}
+          <a href="/about">About EarthQuiz</a> says how borders are drawn.
         </p>
       </>
     ),

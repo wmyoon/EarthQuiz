@@ -51,10 +51,28 @@ test.describe('offline', () => {
       await expect(page.locator('main h1').first()).toBeVisible();
       await expect(page.getByText('This screen didn’t load')).toHaveCount(0);
     }
+    // The World's outlines, from the one file that has them all.
+    await page.goto('/#/silhouette/world/play');
+    await expect(page.locator('.outline-preview svg > path').first()).toHaveAttribute('d', /^M/);
     await page.goto('/#/china');
     await expect(tile(page, 'Characters')).toBeVisible();
 
     expect(failed).toEqual([]);
+  });
+
+  test('on the first visit a game goes on once the copy is stored, though the worker isn’t in charge of the page yet', async ({ page, context }) => {
+    await page.goto('/#/silhouette/world/play');
+    const shape = page.locator('.outline-preview svg > path').last();
+    await expect(shape).toHaveAttribute('d', /^M/);
+    await waitForOfflineCopy(page);
+    await context.setOffline(true);
+    for (let left = 5; left > 0; left -= 1) {
+      await page.getByRole('button', { name: 'Give up' }).click();
+      await page.getByRole('button', { name: left > 1 ? 'Next outline →' : 'See results' }).click();
+    }
+    await page.getByRole('button', { name: 'Play again' }).click();
+    await expect(shape).toHaveAttribute('d', /^M/);
+    expect(await page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(false);
   });
 
   test('the copy has every file a player can open, and not the full-resolution registries', async ({ page, request }) => {

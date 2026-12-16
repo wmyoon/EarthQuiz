@@ -2,10 +2,11 @@
 // Run by scripts/run-tests.ts.
 import fs from 'node:fs';
 import zlib from 'node:zlib';
-import { decodeOutline, OutlineFile, OutlineShape, PlaceOutline } from '../../src/data/outlines.ts';
-import { landNeighbours } from '../../src/engine/silhouette.ts';
-import { isPointInsideGeometry, outlinePolygons } from '../../src/lib/geo.ts';
-import type { RegionGeometry } from '../../src/types.ts';
+import { decodeOutline, loadOutline, OutlineFile, outlineOf, OutlineShape, PlaceOutline, watchOutlines } from '../../src/data/outlines.ts';
+import { evaluateSilhouetteGuess, findPlace, landNeighbours } from '../../src/engine/silhouette.ts';
+import { geometryToFittedPath, isPointInsideGeometry, outlinePolygons } from '../../src/lib/geo.ts';
+import { lightUnitsFromFacts } from '../../src/lib/registry.ts';
+import type { GeoUnitRecord, RegionGeometry } from '../../src/types.ts';
 import { assert, assertEqual, factsFile, gzipKb, realWorld, TestCase } from './harness.ts';
 
 const FOLDER = 'public/data/outlines/';
@@ -52,8 +53,8 @@ export const outlinesTests: TestCase[] = [
   {
     name: 'Outlines: every ring closes and every point is on the map',
     run: () => {
-      for (const [id, { geometry, counted, away }] of outlines) {
-        for (const ring of [geometry, counted, away].flatMap((g) => (g ? polygonsOf(g).flat() : []))) {
+      for (const [id, { geometry, counted, beside }] of outlines) {
+        for (const ring of [geometry, counted, beside].flatMap((g) => (g ? polygonsOf(g).flat() : []))) {
           assert(ring.length >= 4 && ring[0] === ring[ring.length - 1], `${id}: a ring of ${ring.length} points`);
           assert(ring.every(([lng, lat]) => Math.abs(lng) <= 180.01 && Math.abs(lat) <= 90), `${id}: a point off the map`);
         }
@@ -240,8 +241,101 @@ export const outlinesTests: TestCase[] = [
           assert([...lines.get(unit.id)!].some((line) => lines.get(id)!.has(line)), `${unit.id} and ${id} share a line`);
         }
       }
-      assertEqual([...outlines].filter(([, o]) => o.away).map(([id]) => id).join(), 'ESP,FRA', 'only they have land far from home that borders someone');
-      assert(isPointInsideGeometry({ lat: 4, lng: -53 }, outlines.get('FRA')!.away!), 'French Guiana, for when France is drawn beside Brazil');
+      assertEqual([...outlines].filter(([, o]) => o.beside !== o.geometry).map(([id]) => id).join(), 'ESP,FRA', 'only they have land far from home that borders someone');
+      assert(isPointInsideGeometry({ lat: 4, lng: -53 }, outlines.get('FRA')!.beside) && !has('FRA', 4, -53), 'French Guiana, only for when France is drawn beside Brazil');
+    },
+  },
+  {
+    name: 'Outlines: drawn as they are, with no island left out, and Cyprus’s part at its size and place in the whole island',
+    run: () => {
+      for (const [id, { geometry }] of outlines) assertEqual(outlinePolygons(geometry), geometry.coordinates as number[][][][], `${id}: every island is drawn`);
+      const { geometry, counted } = outlines.get('CYP')!;
+      const draw = (part?: RegionGeometry): string => geometryToFittedPath(geometry, 280, 220, 18, undefined, part);
+      assertEqual(draw(geometry), draw(), 'all of it as a part is the whole');
+      const box = (path: string): number[] => {
+        const points = path.match(/[\d.]+ [\d.]+/g)!.map((pair) => pair.split(' ').map(Number));
+        return [0, 1].flatMap((axis) => [Math.min(...points.map((p) => p[axis])), Math.max(...points.map((p) => p[axis]))]);
+      };
+      const [whole, part] = [box(draw()), box(draw(counted))];
+      assertEqual([part[0], part[3]].join(), [whole[0], whole[3]].join(), 'its west and south are the island’s own');
+      assert(part[1] < whole[1] - 20 && part[2] > whole[2] + 20, 'and the north and the Karpas peninsula aren’t in it');
+    },
+  },
+  {
+    name: 'Outlines: without the maps, Silhouette and Size Off have the same places, figures, names and distances',
+    run: () => {
+      const light = lightUnitsFromFacts(factsFile('world'));
+      // All that the two games read of a place, but its shape.
+      const read = ({ id, name, nameLocal, aliases, regionHint, labelPoint, population, areaKm2 }: GeoUnitRecord): string =>
+        JSON.stringify({ id, name, nameLocal, aliases, regionHint, labelPoint, population, areaKm2 });
+      assertEqual(light.length, units.length, 'places');
+      units.forEach((unit, i) => assertEqual(read(light[i]), read(unit), `${unit.name}, in the same order`));
+      for (const [i, guess] of units.entries()) {
+        assertEqual(findPlace(guess.name, light)?.id, findPlace(guess.name, units)?.id, `${guess.name} typed`);
+        const told = (all: GeoUnitRecord[]): string =>
+          all.map((target) => Object.values({ ...evaluateSilhouetteGuess('world', target, all[i]), unit: '' }).join(' ')).join();
+        assertEqual(told(light), told(units), `${guess.name} guessed for every other place`);
+      }
+    },
+  },
+  {
+    name: 'Outlines: a place’s own file, or the one with all of them if that fails or is slow; from the offline copy first; null if neither can be had',
+    run: async () => {
+      const asked: string[] = [];
+      let answers = /nothing/;
+      let stalls = /nothing/;
+      let stored = false;
+      const read = (file: string): unknown => JSON.parse(fs.readFileSync(`public/data/${file}`, 'utf8'));
+      const real = { fetch: globalThis.fetch, setTimeout: globalThis.setTimeout, caches: Object.getOwnPropertyDescriptor(globalThis, 'caches') };
+      globalThis.fetch = ((url: string) => {
+        const file = url.replace('/data/', '');
+        asked.push(file);
+        if (stalls.test(file)) return new Promise(() => undefined);
+        return Promise.resolve({ ok: answers.test(file), json: () => Promise.resolve(read(file)) });
+      }) as unknown as typeof fetch;
+      globalThis.setTimeout = ((run: () => void, ms: number) => real.setTimeout(run, ms / 100)) as unknown as typeof setTimeout;
+      Object.defineProperty(globalThis, 'caches', {
+        configurable: true,
+        value: { match: (url: string) => Promise.resolve(stored && url === '/data/outlines.json' ? { json: () => Promise.resolve(read('outlines.json')) } : undefined) },
+      });
+      let heard = 0;
+      const stop = watchOutlines(() => (heard += 1));
+      const load = async (id: string): Promise<string> => {
+        asked.length = 0;
+        await loadOutline(id);
+        return asked.join();
+      };
+      try {
+        assertEqual(outlineOf('FRA'), undefined, 'not loaded yet');
+        assertEqual(await load('FRA'), 'outlines/FRA.json,outlines.json', 'both are tried');
+        assertEqual(outlineOf('FRA'), null, 'and neither can be had');
+
+        answers = /^outlines\//;
+        assertEqual(await load('CYP'), 'outlines/CYP.json', 'its own file is enough');
+        assert(outlineOf('CYP')!.counted, 'Cyprus');
+        assertEqual(await load('CYP'), '', 'and is asked for once');
+
+        Object.defineProperty(navigator, 'serviceWorker', { value: { controller: {} }, configurable: true });
+        assertEqual(await load('ISL'), 'outlines.json,outlines/ISL.json', 'with the offline copy in charge the one file comes first, and its own after that');
+        assert(outlineOf('ISL'), 'Iceland');
+        delete (navigator as { serviceWorker?: unknown }).serviceWorker;
+
+        stalls = /NZL/;
+        stored = true;
+        assertEqual(await load('NZL'), 'outlines/NZL.json', 'its own file never comes; the offline copy, not in charge yet, has the other');
+        assert(outlineOf('NZL'), 'New Zealand');
+        assertEqual(await load('SMR'), '', 'and from then on no connection is needed');
+        assert(outlineOf('SMR')!.near.includes('ITA'), 'San Marino');
+        await load('FRA');
+        assert(outlineOf('FRA')!.near.includes('BEL'), 'France, which couldn’t be had at first');
+        assertEqual(heard, 6, 'the screens hear of each');
+      } finally {
+        stop();
+        globalThis.fetch = real.fetch;
+        globalThis.setTimeout = real.setTimeout;
+        if (real.caches) Object.defineProperty(globalThis, 'caches', real.caches);
+        else delete (globalThis as { caches?: unknown }).caches;
+      }
     },
   },
 ];

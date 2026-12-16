@@ -2,8 +2,8 @@
 // map or options, the answer form, and the answer dock: a typed answer's box (with the unit buttons for a
 // number), Skip and Submit or Next, and the feedback.
 import { ScoreChip } from '../ui/ScoreChip';
-import { Dispatch, FormEvent, ReactNode, RefObject } from 'react';
-import { OutlinePreview } from '../components/OutlinePreview';
+import { Dispatch, FormEvent, ReactNode, RefObject, useEffect } from 'react';
+import { PlaceOutline } from '../components/OutlinePreview';
 import { dimensionLabel, HINT_PENALTY_POINTS, questionHint, questionPrompt } from '../engine/questions';
 import type { RoundQuestion } from '../engine/picker';
 import { BAND_GLYPH, ROUND_MAX, scoreBand } from '../engine/scoring';
@@ -11,7 +11,7 @@ import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings
 import { LocationSurface } from '../surfaces/LocationSurface';
 import type { MapGame } from '../store/progress';
 import type { PinMethod, SurfaceProps, SurfaceReveal } from '../surfaces/types';
-import type { GeoScope, GeoUnitRecord, QuestionResult } from '../types';
+import type { GeoScope, GeoUnitRecord, QuestionResult, QuizDimension } from '../types';
 import { NamePicker, PickerOption } from '../ui/NamePicker';
 import { guessText } from './roundReducer';
 import type { NumberUnit, RoundAction, RoundState } from './roundReducer';
@@ -24,6 +24,7 @@ import {
   ROUND_LENGTH_LABEL,
   scopeLabel,
 } from './roundHelpers';
+import { prefetchOutlines } from './useOutlines';
 
 /** The unit buttons beside a number answer: a tap saves typing the zeros (the number keypad has no letters). */
 const UNITS: { unit: NumberUnit; label: string }[] = [
@@ -31,6 +32,8 @@ const UNITS: { unit: NumberUnit; label: string }[] = [
   { unit: 'm', label: 'million' },
   { unit: 'b', label: 'billion' },
 ];
+
+const TYPED: ReadonlySet<QuizDimension> = new Set<QuizDimension>(['capital', 'population', 'area']);
 
 /** The elements App focuses and submits from outside (keyboard flow, the map's own Submit). */
 export type QuestionRefs = {
@@ -102,7 +105,12 @@ export const QuestionView = ({
     currentDimension === 'chineseName' && activeUnit.nameLocal ? shortChineseName(activeUnit.nameLocal) : '';
   // Capital, Population and Area are typed: the box lives in the answer dock, which stays above the
   // on-screen keyboard, and the place's outline takes the room above it (WM, 15 Dec 2026).
-  const isTyped = currentDimension === 'capital' || currentDimension === 'population' || currentDimension === 'area';
+  const isTyped = TYPED.has(currentDimension);
+  // The whole round's outlines at once, so that none of them is waited for.
+  useEffect(
+    () => prefetchOutlines(scope, roundQuestions.filter((q) => q.dimension === 'outline' || TYPED.has(q.dimension)).map((q) => q.unit.id)),
+    [scope, roundQuestions],
+  );
   const pressedUnit = UNITS.find((item) => item.unit === unitGuess);
 
   return (
@@ -161,11 +169,11 @@ export const QuestionView = ({
       </div>
 
       {currentDimension === 'outline' ? (
-        <OutlinePreview geometry={activeUnit.outlineGeometry ?? activeUnit.geometry} label={`Outline of the mystery ${ROUND_LENGTH_LABEL[scope]}`} />
+        <PlaceOutline scope={scope} unit={activeUnit} label={`Outline of the mystery ${ROUND_LENGTH_LABEL[scope]}`} />
       ) : null}
 
       {isTyped ? (
-        <OutlinePreview geometry={activeUnit.outlineGeometry ?? activeUnit.geometry} label={`Outline of ${activeUnit.name}`} compact />
+        <PlaceOutline scope={scope} unit={activeUnit} label={`Outline of ${activeUnit.name}`} compact />
       ) : null}
 
       {currentDimension === 'chineseName' ? (

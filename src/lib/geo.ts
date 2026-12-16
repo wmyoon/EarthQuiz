@@ -153,12 +153,13 @@ const boxDiagKm = (box: Box): number =>
  * A big part far away is kept too: at least a quarter of the largest and over 10,000 km² (Malaysia's
  * peninsula, 600 km across the South China Sea from Borneo). Remote atolls stay out: they're small.
  * Specks below 0.05% of the largest polygon are left out (they'd render as sub-pixel dust).
+ * An accurate outline has its islands chosen already, by the same rule (scripts/build-outlines.py).
  */
 const BIG_PART_KM2 = 10_000;
 
 export const outlinePolygons = (geometry: RegionGeometry): number[][][][] => {
   const polygons = geometry.type === 'Polygon' ? [geometry.coordinates as number[][][]] : (geometry.coordinates as number[][][][]);
-  if (polygons.length <= 1) {
+  if (polygons.length <= 1 || geometry.settled) {
     return polygons;
   }
 
@@ -244,7 +245,8 @@ export const outlineSpan = (geometry: RegionGeometry): number => {
 
 /**
  * SVG path of an outline in a width×height box. By default it is scaled to fill the box; pass `scale`
- * (pixels per projected unit) to draw several outlines at true relative size (Bigger or Smaller).
+ * (pixels per projected unit) to draw several outlines at true relative size (Bigger or Smaller). Pass
+ * `part` to draw only that part of the shape, at the size and in the place it has in the whole (Cyprus).
  */
 export const geometryToFittedPath = (
   geometry: RegionGeometry,
@@ -252,8 +254,10 @@ export const geometryToFittedPath = (
   height: number,
   padding = 16,
   scale?: number,
+  part?: RegionGeometry,
 ): string => {
-  const { projected, minX, maxY, width: dataWidth, height: dataHeight } = projectOutline(geometry);
+  const { project, projected: whole, minX, maxY, width: dataWidth, height: dataHeight } = projectOutline(geometry);
+  const projected = part ? outlinePolygons(part).flatMap((polygon) => polygon.map((ring) => ring.map(([lng, lat]) => project(lng, lat)))) : whole;
   const fit = scale ?? Math.min((width - padding * 2) / dataWidth, (height - padding * 2) / dataHeight);
   const xOffset = (width - dataWidth * fit) / 2;
   const yOffset = (height - dataHeight * fit) / 2;

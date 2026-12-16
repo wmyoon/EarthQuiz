@@ -7,6 +7,7 @@ import { formatNumber } from '../../src/lib/strings.ts';
 import { inText, listed, nameOf, pathOf } from '../../src/pages/data.ts';
 import { ALSO, BESIDE, CAPITALS, PARTS_OF_CHINA, WHERE } from '../../src/pages/notes.ts';
 import type { FactsFile } from '../../src/data/facts.ts';
+import type { OutlineFile } from '../../src/data/outlines.ts';
 import type { GeoScope, GeoUnitRecord } from '../../src/types.ts';
 import { drawn, rowsUnder, unescape, wordsOf } from './drawn.ts';
 import { TestCase, assert, assertEqual, readData, realChina, realWorld } from './harness.ts';
@@ -100,6 +101,20 @@ export const placesTests: TestCase[] = [
       (await opened('world/mauritius')).says('In Pinpoint: asked on Normal and Hard, when you play the whole world');
       (await opened('world/lesotho')).says('Landlocked: South Africa surrounds it');
       (await opened('china/guangdong')).says('Guangdong (广东省) is a province in the south of China. Its capital is Guangzhou (广州).');
+    },
+  },
+  {
+    // An atoll's islets are smaller than a pixel: before, the Maldives' page had one speck.
+    name: 'Place pages: the outline has every island of the place, however small, and Cyprus’s the part that counts over the whole',
+    run: async () => {
+      const outlines = readData('outlines.json') as unknown as Record<string, OutlineFile>;
+      for (const { scope, unit, path } of PLACES) {
+        if (scope !== 'world' || !path) continue;
+        const svg = /<svg class="page-outline"[\s\S]*?<\/svg>/.exec((await opened(path)).html)?.[0] ?? '';
+        const rings = [...svg.matchAll(/ d="([^"]*)"/g)].map(([, d]) => d.split('M').length - 1);
+        const { polygons, counted } = outlines[unit.id];
+        assertEqual(rings.join(), [polygons, counted].flatMap((shape) => (shape ? [shape.flat().length] : [])).join(), `/${path}: its islands`);
+      }
     },
   },
   {
