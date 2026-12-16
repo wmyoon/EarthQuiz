@@ -91,8 +91,8 @@ export const about: PublicPage = {
         quickly, which leaves out the smallest details.
       </p>
       <p>
-        A country’s outline on its own is more detailed, with disputed borders where the map has them. An island is always
-        drawn whole, with any land the games don’t ask about in grey, as on the map.
+        A country’s outline on its own is more detailed, with disputed borders where the map has them. Grey in an outline
+        is land on the same island that the games don’t ask about.
       </p>
 
       <h2>Common questions</h2>

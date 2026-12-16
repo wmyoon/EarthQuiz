@@ -3,9 +3,10 @@
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { decodeOutline, loadOutline, OutlineFile, outlineOf, OutlineShape, PlaceOutline, watchOutlines } from '../../src/data/outlines.ts';
-import { landNeighbours } from '../../src/engine/silhouette.ts';
+import { evaluateSilhouetteGuess, findPlace, landNeighbours } from '../../src/engine/silhouette.ts';
 import { geometryToFittedPath, isPointInsideGeometry, outlinePolygons } from '../../src/lib/geo.ts';
-import type { RegionGeometry } from '../../src/types.ts';
+import { lightUnitsFromFacts } from '../../src/lib/registry.ts';
+import type { GeoUnitRecord, RegionGeometry } from '../../src/types.ts';
 import { assert, assertEqual, factsFile, gzipKb, realWorld, TestCase } from './harness.ts';
 
 const FOLDER = 'public/data/outlines/';
@@ -258,6 +259,23 @@ export const outlinesTests: TestCase[] = [
       const [whole, part] = [box(draw()), box(draw(counted))];
       assertEqual([part[0], part[3]].join(), [whole[0], whole[3]].join(), 'its west and south are the island’s own');
       assert(part[1] < whole[1] - 20 && part[2] > whole[2] + 20, 'and the north and the Karpas peninsula aren’t in it');
+    },
+  },
+  {
+    name: 'Outlines: without the maps, Silhouette and Size Off have the same places, figures, names and distances',
+    run: () => {
+      const light = lightUnitsFromFacts(factsFile('world'));
+      // All that the two games read of a place, but its shape.
+      const read = ({ id, name, nameLocal, aliases, regionHint, labelPoint, population, areaKm2 }: GeoUnitRecord): string =>
+        JSON.stringify({ id, name, nameLocal, aliases, regionHint, labelPoint, population, areaKm2 });
+      assertEqual(light.length, units.length, 'places');
+      units.forEach((unit, i) => assertEqual(read(light[i]), read(unit), `${unit.name}, in the same order`));
+      for (const [i, guess] of units.entries()) {
+        assertEqual(findPlace(guess.name, light)?.id, findPlace(guess.name, units)?.id, `${guess.name} typed`);
+        const told = (all: GeoUnitRecord[]): string =>
+          all.map((target) => Object.values({ ...evaluateSilhouetteGuess('world', target, all[i]), unit: '' }).join(' ')).join();
+        assertEqual(told(light), told(units), `${guess.name} guessed for every other place`);
+      }
     },
   },
   {
