@@ -69,12 +69,12 @@ for (const phone of PHONES) {
     });
 
     test('change name, a league’s name and its code stay above the keyboard', async ({ page }) => {
-      await page.goto('/#/results/world');
-      for (const [opener, title, label, buttons] of [
-        ['Start a league', 'Start a league', 'League name', ['Start', 'Close']],
-        ['Join a league', 'Join a league', 'Code', ['Join', 'Close']],
-        ['Change name', 'Change your name', 'Player name', ['Suggest another', 'Save', 'Cancel']],
+      for (const [screen, opener, title, label, buttons] of [
+        ['results', 'Start a league', 'Start a league', 'League name', ['Start', 'Close']],
+        ['results', 'Join a league', 'Join a league', 'Code', ['Join', 'Close']],
+        ['settings', 'Change name', 'Change your name', 'Player name', ['Suggest another', 'Save', 'Cancel']],
       ] as const) {
+        await page.goto(`/#/${screen}/world`);
         await page.getByRole('button', { name: opener }).click();
         const sheet = page.getByRole('dialog', { name: title });
         await checkWindow(
@@ -95,7 +95,7 @@ for (const phone of PHONES) {
           ? route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: { code: 'bad_request', message: 'No.' } }) })
           : route.fallback(),
       );
-      await page.goto('/#/results/world');
+      await page.goto('/#/settings/world');
       await page.getByRole('button', { name: 'Change name' }).click();
       const sheet = page.getByRole('dialog', { name: 'Change your name' });
       const field = sheet.getByRole('textbox', { name: 'Player name' });
