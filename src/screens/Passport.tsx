@@ -271,7 +271,11 @@ export const Passport = ({ scope, onNavigate }: Props) => {
                           <>
                             <h3>Started</h3>
                             <p className="passport-stamps">{started.filter((id) => s.ids.includes(id)).map(nameOf).sort().join(', ')}</p>
-                            <p className="meta">A right answer of another kind, on another day, stamps each one.</p>
+                            {/* The button below plays Pinpoint, which asks one kind only: it can't stamp a place found there. */}
+                            <p className="meta">
+                              A right answer of another kind, on another day, stamps each one. Found it on the map already? Classic, the Daily and
+                              Silhouette ask other kinds.
+                            </p>
                           </>
                         ) : null}
                         <button

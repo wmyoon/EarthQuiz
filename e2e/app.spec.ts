@@ -1016,6 +1016,7 @@ test.describe('passport', () => {
     const sheet = page.getByRole('dialog', { name: 'Europe' });
     await expect(sheet).toContainText('France');
     await expect(sheet.locator('.passport-stamps')).toHaveText(['France', 'Germany']); // stamped, then started
+    await expect(sheet).toContainText('Found it on the map already? Classic, the Daily and Silhouette ask other kinds.');
     await expect(sheet).toContainText('Gold medal: your last 10 answers here average 96% of full marks');
     await expectNoAxeViolations(page, 'passport region sheet');
     await sheet.getByRole('button', { name: 'Play Pinpoint: Europe' }).focus();
