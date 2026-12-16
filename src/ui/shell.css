@@ -873,6 +873,28 @@ html[data-keyboard] .learn-results {
   width: 100%;
   max-width: none;
 }
+.passport-started-count {
+  margin-left: var(--space-2);
+  white-space: nowrap;
+}
+/* What to do next, between the picture and the rows: the started places on one line, then the rule. */
+.passport-next {
+  flex: none;
+  font-size: var(--text-sm);
+  line-height: 1.35;
+  text-align: center;
+}
+.passport-next p {
+  margin: 0;
+}
+.passport-next-places {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.passport-next-rule {
+  color: var(--color-ink-soft);
+}
 /* The region rows (WM, 7 Dec 2026): all in view under labelled columns, in place of the swipe cards.
    On a short screen the rows scroll inside themselves and the globe keeps at least 140px. */
 .passport-regions-wrap {
@@ -883,6 +905,16 @@ html[data-keyboard] .learn-results {
 }
 .passport-screen .passport-surface {
   min-height: 140px;
+}
+/* A short phone (375×548): the rule alone, and a slightly smaller globe, so the rows keep their room. The
+   regions' sheets still name every started place. */
+@media (max-height: 600px) {
+  .passport-next-places {
+    display: none;
+  }
+  .passport-screen .passport-surface {
+    min-height: 120px;
+  }
 }
 .passport-screen .passport-regions {
   list-style: none;
@@ -898,7 +930,8 @@ html[data-keyboard] .learn-results {
 }
 .region-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 6.75rem 6.5rem;
+  /* The last: the arrow that says a row opens. */
+  grid-template-columns: minmax(0, 1fr) 6.25rem 6rem 0.5rem;
   align-items: center;
   column-gap: var(--space-2);
   width: 100%;
@@ -953,6 +986,11 @@ html[data-keyboard] .learn-results {
   gap: 6px;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+.region-open {
+  color: var(--color-ink-soft);
+  font-size: var(--text-md);
+  line-height: 1;
 }
 .region-pending {
   color: var(--color-ink-soft);

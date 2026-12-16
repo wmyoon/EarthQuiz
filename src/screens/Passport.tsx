@@ -9,7 +9,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Route } from '../app/router';
 import { GlobeShapes, loadGlobe } from '../data/globe';
-import { MEDAL_PERCENT, MEDAL_WINDOW, MEDALS, nextMedal, percentOfFull, RegionStanding, regionStandings, stampedIds } from '../engine/passport';
+import { MEDAL_PERCENT, MEDAL_WINDOW, MEDALS, nextMedal, percentOfFull, RegionStanding, regionStandings, startedIds, stampedIds } from '../engine/passport';
 import { loadRegistry } from '../lib/registry';
 import { shortEnglishName } from '../lib/strings';
 import { hasWebGL, isLowPower, prefersReducedMotion } from '../surfaces/capability';
@@ -27,16 +27,20 @@ const MEDAL_LABEL = { gold: 'Gold', silver: 'Silver', bronze: 'Bronze' } as cons
 
 type Props = { scope: GeoScope; onNavigate: (route: Route) => void };
 
-/** A thin bar in the stamp colour: the share of a region's places stamped. */
-const Bar = ({ done, of }: { done: number; of: number }) => (
+/** Started places named on the screen itself; the regions' own sheets name them all. */
+const NAMED = 8;
+
+/** A thin bar: the share of a region's places stamped, then, in the lighter colour, started. */
+const Bar = ({ done, started, of }: { done: number; started: number; of: number }) => (
   <span className="stamp-bar" aria-hidden="true">
-    <span style={{ width: `${of ? (100 * done) / of : 0}%` }} />
+    {done ? <span style={{ width: `${(100 * done) / of}%` }} /> : null}
+    {started ? <span className="stamp-bar-started" style={{ width: `${(100 * started) / of}%` }} /> : null}
   </span>
 );
 
-/** One row, read out whole: "Europe: 12 of 46 stamped. Gold medal: last 10 answers average 94%." */
+/** One row, read out whole: "Europe: 12 of 46 stamped, 3 started. Gold medal: last 10 answers average 94%." */
 const rowLabel = (s: RegionStanding): string => {
-  const stamps = `${s.label}: ${s.stamps} of ${s.places} stamped.`;
+  const stamps = `${s.label}: ${s.stamps} of ${s.places} stamped${s.started ? `, ${s.started} started` : ''}.`;
   if (s.answers < MEDAL_WINDOW || s.average === null) {
     return `${stamps} ${s.answers ? `${s.answers} of the ${MEDAL_WINDOW} answers a medal needs so far.` : `No answers yet: a medal needs ${MEDAL_WINDOW}.`}`;
   }
@@ -98,13 +102,19 @@ export const Passport = ({ scope, onNavigate }: Props) => {
   const stamped = useMemo(() => stampedIds(passport, scope), [passport, scope]);
   const standings = useMemo(() => (registry ? regionStandings(passport, scope, registry.units) : []), [passport, scope, registry]);
   const stampColour = useMemo(() => token('--color-stamp', '#990f3d'), []);
-  const fills = useMemo(() => new Map([...stamped].map((id) => [id, stampColour])), [stamped, stampColour]);
+  const started = useMemo(() => startedIds(passport, scope), [passport, scope]);
+  const startedColour = useMemo(() => token('--color-started', '#d56c92'), []);
+  const fills = useMemo(
+    () => new Map([...started.map((id) => [id, startedColour] as const), ...[...stamped].map((id) => [id, stampColour] as const)]),
+    [started, startedColour, stamped, stampColour],
+  );
   // Not the Pinpoint flat-map choice (WM, 9 Dec 2026): that's where you answer, and Passport has no flat map of
   // the world, so choosing it to find Tajikistan left Passport a still picture until "Use the globe" in Pinpoint.
   const use3d = useMemo(() => scope === 'world' && !prefersReducedMotion() && hasWebGL() && !isLowPower(), [scope]);
-  // Face the stamps: the mean of their label points (on a unit vector, so it works across the date line).
+  // Face the stamps (before the first one, the started places): the mean of their label points (on a unit vector, so it works across the date line).
   const centre = useMemo(() => {
-    const pts = (registry?.units ?? []).filter((u) => stamped.has(u.id)).map((u) => u.labelPoint);
+    const facing = stamped.size ? stamped : new Set(started);
+    const pts = (registry?.units ?? []).filter((u) => facing.has(u.id)).map((u) => u.labelPoint);
     if (!pts.length) return { lat: 20, lng: 10 };
     const r = Math.PI / 180;
     let x = 0, y = 0, z = 0;
@@ -114,7 +124,7 @@ export const Passport = ({ scope, onNavigate }: Props) => {
       z += Math.sin(p.lat * r);
     }
     return { lat: Math.atan2(z, Math.hypot(x, y)) / r, lng: Math.atan2(y, x) / r };
-  }, [registry, stamped]);
+  }, [registry, stamped, started]);
   const nameOf = (id: string): string => {
     const u = registry?.units.find((x) => x.id === id);
     return u ? shortEnglishName(u.name) : id;
@@ -131,11 +141,18 @@ export const Passport = ({ scope, onNavigate }: Props) => {
           <span className="legend-swatch" aria-hidden="true" style={{ background: stampColour }} />
           {stamped.size}
           {unitCount ? ` of ${unitCount}` : ''} stamped
+          {started.length ? (
+            <span className="passport-started-count">
+              <span className="legend-swatch" aria-hidden="true" style={{ background: startedColour }} />
+              {started.length} started
+            </span>
+          ) : null}
         </p>
         <SheetButton label="How it works" title="Stamps and medals" help="passport">
           <p>
             <strong>Stamps</strong> are for keeps. A place is stamped once you’ve answered it well (right, with no hint: the
-            exact answer, or a pin inside or right by the border) in <strong>two kinds of question on two different days</strong>.
+            exact answer, or a pin inside or right by the border) in <strong>two kinds of question on two different days</strong>. After
+            the first of those answers it counts as started, in the lighter colour.
           </p>
           <p>
             <strong>Medals</strong> show how you’re doing now. Each region’s medal comes from your last {MEDAL_WINDOW} answers
@@ -170,6 +187,21 @@ export const Passport = ({ scope, onNavigate }: Props) => {
             )}
           </div>
 
+          {/* The stamp rule in one sentence, and the places it would stamp next (WM, 15 Dec 2026). */}
+          <div className="passport-next">
+            {started.length ? (
+              <p className="passport-next-places">
+                <strong>Started:</strong> {started.slice(0, NAMED).map(nameOf).join(', ')}
+                {started.length > NAMED ? ` and ${started.length - NAMED} more` : ''}
+              </p>
+            ) : null}
+            <p className="passport-next-rule">
+              {started.length
+                ? 'A second kind of question, on another day, stamps it.'
+                : 'A stamp takes two right answers: two kinds, two days.'}
+            </p>
+          </div>
+
           <section aria-labelledby="regions-heading" className="passport-regions-wrap">
             <h2 id="regions-heading" className="sr-only">
               By region
@@ -178,6 +210,7 @@ export const Passport = ({ scope, onNavigate }: Props) => {
               <span>Region</span>
               <span>Stamped</span>
               <span>Last {MEDAL_WINDOW} answers</span>
+              <span />
             </div>
             <ul className="passport-regions">
               {standings.map((s) => (
@@ -194,7 +227,7 @@ export const Passport = ({ scope, onNavigate }: Props) => {
                           {s.label}
                         </span>
                         <span className="region-stamps" aria-hidden="true">
-                          <Bar done={s.stamps} of={s.places} />
+                          <Bar done={s.stamps} started={s.started} of={s.places} />
                           <span className="region-count">
                             {s.stamps}/{s.places}
                           </span>
@@ -209,6 +242,9 @@ export const Passport = ({ scope, onNavigate }: Props) => {
                             </>
                           )}
                         </span>
+                        <span className="region-open" aria-hidden="true">
+                          ›
+                        </span>
                         <span className="sr-only">{rowLabel(s)}</span>
                       </>
                     }
@@ -219,9 +255,9 @@ export const Passport = ({ scope, onNavigate }: Props) => {
                           <strong>
                             {s.stamps} of {s.places}
                           </strong>{' '}
-                          {word} stamped
+                          {word} stamped{s.started ? `, ${s.started} started` : ''}
                         </p>
-                        <Bar done={s.stamps} of={s.places} />
+                        <Bar done={s.stamps} started={s.started} of={s.places} />
                         <p>{medalSentence(s)}</p>
                         {s.stamps ? (
                           <>
@@ -231,6 +267,13 @@ export const Passport = ({ scope, onNavigate }: Props) => {
                         ) : (
                           <p className="meta">No stamps here yet.</p>
                         )}
+                        {s.started ? (
+                          <>
+                            <h3>Started</h3>
+                            <p className="passport-stamps">{started.filter((id) => s.ids.includes(id)).map(nameOf).sort().join(', ')}</p>
+                            <p className="meta">A right answer of another kind, on another day, stamps each one.</p>
+                          </>
+                        ) : null}
                         <button
                           type="button"
                           className="button primary"
