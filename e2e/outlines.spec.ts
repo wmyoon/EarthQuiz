@@ -36,6 +36,14 @@ const openSilhouette = (page: Page, unitIds: string[], guesses: string[] = []): 
 const openSizeOff = (page: Page, aId: string, bId: string, metric: 'area' | 'population'): Promise<void> =>
   openSaved(page, '/#/bigger/world/resume', 'geofusion-bigger-chain', { runId: `e2e-${metric}`, v: 1, scope: 'world', chain: 0, aId, bId, metric, used: [aId, bId], choice: null });
 
+/** Answers the pair on screen with its second place. */
+const pickSecond = async (page: Page): Promise<void> => {
+  await expect(page.locator('.pair-option')).toHaveCount(2);
+  await page.waitForTimeout(450); // past the double-tap guard
+  await page.keyboard.press('2');
+  await expect(page.locator('.pair-value')).toHaveCount(2);
+};
+
 const FIVE = ['CYP', 'ISL', 'VNM', 'CUB', 'NZL'];
 const outline = (page: Page) => page.locator('.outline-preview svg > path');
 const firstCard = (page: Page) => page.locator('.pair-option').first().locator('.pair-shape');
@@ -121,16 +129,13 @@ test.describe('accurate outlines', () => {
     await openSizeOff(page, 'CYP', 'LBN', 'area');
     await expect(firstCard(page)).toHaveCount(1);
     await expect(firstCard(page)).toHaveAttribute('d', /^M/);
-    await page.waitForTimeout(450); // past the double-tap guard
-    await page.keyboard.press('2');
-    await expect(page.locator('.pair-value')).toHaveCount(2);
+    await pickSecond(page);
 
     // With no shapes at all, Size Off is played by the names; Silhouette can't be.
     await page.route(BLOCKED.maps, (route) => route.abort());
     await page.goto('about:blank');
     await openSizeOff(page, 'CYP', 'LBN', 'area');
-    await page.waitForTimeout(450); // past the double-tap guard
-    await page.keyboard.press('2');
+    await pickSecond(page);
     await expect(page.locator('.feedback.right')).toBeVisible();
     await page.goto('about:blank');
     await openSilhouette(page, FIVE);
@@ -171,9 +176,7 @@ test.describe('accurate outlines', () => {
     const files = dataAskedFor(page);
     await openSizeOff(page, 'CYP', 'LBN', 'area');
     await expect(firstCard(page).first()).toHaveAttribute('d', /^M/);
-    await page.waitForTimeout(450); // past the double-tap guard
-    await page.keyboard.press('2');
-    await expect(page.locator('.feedback.right')).toBeVisible();
+    await pickSecond(page);
     await expect.poll(() => outlinesIn(files).length).toBeGreaterThan(2);
     await page.waitForTimeout(300);
     const before = outlinesIn(files);
