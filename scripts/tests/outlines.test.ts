@@ -102,7 +102,7 @@ export const outlinesTests: TestCase[] = [
   {
     name: 'Outlines: an island is never drawn with a piece missing (WM, 16 Dec 2026)',
     run: () => {
-      // The only land outside the quiz that shares an island with a quiz place (docs/OUTLINES-PLAN.md).
+      // The only land outside the quiz that shares an island with a quiz place.
       const pieces: Array<[name: string, id: string]> = [
         ['Turkish Republic of Northern Cyprus', 'CYP'],
         ['United Nations Buffer Zone in Cyprus', 'CYP'],
@@ -171,6 +171,9 @@ export const outlinesTests: TestCase[] = [
         ['Hargeisa', 9.5, 44.0, 'SOM', ['ETH']],
         ['Laayoune', 27.1, -13.1, 'MAR', []],
         ['Bhutan’s north', 28.15, 90.4, 'BTN', ['CHN']],
+        ['Karki', 39.79, 44.95, 'ARM', ['AZE']],
+        ['Barkhudarli', 41, 45.21, 'ARM', ['AZE']],
+        ['Mbamba Bay, on Lake Malawi', -11.28, 34.77, 'TZA', ['MWI']],
       ];
       for (const [name, lat, lng, on, off] of land) {
         assert(isPointInsideGeometry({ lat, lng }, units.find((u) => u.id === on)!.geometry), `${name} is ${on} on the maps`);
@@ -190,6 +193,36 @@ export const outlinesTests: TestCase[] = [
         ['the Caspian', 42, 50, ['KAZ', 'AZE', 'RUS']],
       ];
       for (const [name, lat, lng, ids] of nobodys) for (const id of ids) assert(!has(id, lat, lng), `${name} isn’t in the outline of ${id}`);
+    },
+  },
+  {
+    // Malawi once had a strip of Tanzania's shore, 80 km long, as an island of its own.
+    name: 'Outlines: no piece of a country is land that the maps give to another',
+    run: () => {
+      const boxOf = (ring: number[][]): number[] => [0, 1].flatMap((k) => [Math.min(...ring.map((p) => p[k])), Math.max(...ring.map((p) => p[k]))]);
+      const boxes = new Map(units.map((unit) => [unit, polygonsOf(unit.geometry).map(([edge]) => boxOf(edge))]));
+      const wrong: string[] = [];
+      for (const [id, { geometry }] of outlines) {
+        for (const piece of polygonsOf(geometry)) {
+          if (km2([piece]) < 5) continue;
+          const [west, east, south, north] = boxOf(piece[0]);
+          const shape: RegionGeometry = { type: 'Polygon', coordinates: piece };
+          // At least ten points in it, from a grid as fine as a thin piece needs.
+          let points: Array<{ lat: number; lng: number }> = [];
+          for (let n = 5; points.length < 10 && n < 200; n *= 2) {
+            const steps = Array.from({ length: n }, (_, i) => (i + 0.5) / n);
+            points = steps.flatMap((x) => steps.map((y) => ({ lng: west + (east - west) * x, lat: south + (north - south) * y }))).filter((p) => isPointInsideGeometry(p, shape));
+          }
+          const owners = points.map((p) => {
+            const here = units.filter((unit) => boxes.get(unit)!.some(([w, e, s, n]) => p.lng >= w && p.lng <= e && p.lat >= s && p.lat <= n) && isPointInsideGeometry(p, unit.geometry));
+            return here.some((unit) => unit.id === id) ? id : here[0]?.id;
+          });
+          const others = owners.filter((owner) => owner && owner !== id);
+          if (others.length > points.length / 2) wrong.push(`${id} on ${others[0]} near ${points[0].lat.toFixed(1)}, ${points[0].lng.toFixed(1)}`);
+        }
+      }
+      // Dahagram is Bangladesh's, inside India. The maps lack it.
+      assertEqual(wrong.join('; '), 'BGD on IND near 26.3, 88.9', 'pieces on another country’s land');
     },
   },
   {

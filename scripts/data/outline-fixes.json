@@ -13,7 +13,10 @@
     { "box": [-15.1, 9.9, -13.95, 11.05], "why": "Guinea's coast: the same" },
     { "box": [-16.8, 13.7, -16.55, 14.0], "why": "Senegal, the Saloum delta: the same" },
     { "box": [90.2, 21.7, 91.9, 23.65], "why": "Bangladesh, the mouth of the Meghna: the source closes it and drops its islands" },
-    { "box": [-88.05, 17.1, -87.7, 17.65], "why": "Belize, Turneffe: an atoll, which the source fills in" }
+    { "box": [-88.05, 17.1, -87.7, 17.65], "why": "Belize, Turneffe: an atoll, which the source fills in" },
+    { "box": [34.45, -11.53, 35.1, -10.7], "why": "Tanzania's shore of Lake Malawi, Mbamba Bay included: the source's border runs up to 5 km inland, so a strip of it came out as Malawi" },
+    { "box": [44.92, 39.772, 44.985, 39.82], "why": "Karki, inside Armenia: on Armenia's side, as on the maps" },
+    { "box": [45.176, 40.975, 45.234, 41.013], "why": "Barkhudarli, inside Armenia: the same" }
   ],
   "outsideTheQuiz": [
     { "place": "CHL", "land": "Southern Patagonian Ice Field" },
