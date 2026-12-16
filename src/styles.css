@@ -607,8 +607,10 @@ input[type='text']:focus, select:focus {
   stroke-width: 2;
 }
 
+/* Filled, with a white rim and a white point at its middle, where it marks (WM, 16 Dec 2026; it was a thin ring). */
 .guess-marker circle:first-child {
-  stroke: var(--color-pin);
+  fill: var(--color-pin-map);
+  stroke: #fff;
 }
 
 /* A dark halo, so the pin keeps 3:1 against light land in dark mode too (Gate 2, R13-2). */
@@ -623,7 +625,7 @@ input[type='text']:focus, select:focus {
 }
 
 .guess-marker circle:last-child {
-  fill: var(--color-pin);
+  fill: #fff;
 }
 
 .target-marker circle:last-child {
@@ -951,7 +953,8 @@ input[type='text']:focus, select:focus {
 }
 
 .legend-dot:first-child { margin-left: 0; }
-.legend-dot.guess { background: var(--color-pin); }
+/* Like the pin, white in the middle: the answer's dot beside it is a red too. */
+.legend-dot.guess { background: radial-gradient(circle, #fff 1.5px, var(--color-pin-map) 2px); }
 .legend-dot.target { background: var(--color-target); }
 
 .option-button {

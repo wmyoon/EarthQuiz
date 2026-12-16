@@ -137,7 +137,7 @@ export const uiTests: TestCase[] = [
         ['--color-on-ocean', '--color-ocean'],
       ];
       // Shapes, not text (WCAG 1.4.11, 3:1): Passport stamps painted on land.
-      const shapes: Array<[string, string]> = [['--color-stamp', '--color-land']];
+      const shapes: Array<[string, string]> = [['--color-stamp', '--color-land'], ['--color-pin-map', '--color-land']];
       const failures: string[] = [];
       for (const [theme, vars] of [['light', light], ['dark', dark]] as const) {
         for (const [fg, bg] of pairs) {
