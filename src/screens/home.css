@@ -198,6 +198,11 @@
   font-weight: 700;
   line-height: 1.3;
 }
+.update-notice small {
+  display: block;
+  font-weight: 400;
+  color: var(--color-ink-soft);
+}
 .update-status .update-notice .button {
   border-radius: var(--radius-md);
   letter-spacing: 0;

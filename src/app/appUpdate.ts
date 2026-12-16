@@ -5,6 +5,9 @@
 // - Ready: only once every file of the new version is stored, so switching needs no connection.
 // - Switching: the waiting worker takes over every EarthQuiz tab at once and deletes the old version's files. So it
 //   never starts while a round is under way in another tab, and the other tabs then reload at their next safe screen.
+// - Ignored: a version already stored when the player left, or when the page was refreshed, is switched to without a
+//   tap as they come back (WM, 16 Dec 2026), on the same screen. Not during a round, and not if they pressed Later.
+// - What's new: public/whats-new.json, one line. Shown only if it differs from this version's own line.
 import { useSyncExternalStore } from 'react';
 import { isOffline } from '../ui/Recovery';
 import { parseHash } from './router';
@@ -13,17 +16,27 @@ import { parseHash } from './router';
 export type UpdateState = 'none' | 'ready' | 'updating' | 'busy' | 'stuck';
 
 const LOOK_EVERY_MS = 60_000;
+/** Coming back sooner than this isn't coming back: a glance at another app shouldn't reload the page. */
+const AWAY_MS = 60_000;
 /** "Later" puts the notice away until the player comes back to EarthQuiz at least this long after. */
 const LATER_MS = 60 * 60_000;
 const TAKE_OVER_MS = 8_000;
 const ROUND_LOCK = 'earthquiz-round';
+const LATER_KEY = 'geofusion-update-later';
+const NEWS = '/whats-new.json';
 
 let registration: ServiceWorkerRegistration | null = null;
 let state: UpdateState = 'none';
+let news = '';
+/** When Later was pressed in this tab; kept over a refresh. */
 let putAwayAt: number | null = null;
+/** When the player left, if the new version was on offer by then. */
+let leftAt: number | null = null;
 let lookedAt = 0;
 /** Another version is in charge of this tab, whose own files are gone: it reloads at the next safe screen. */
 let outdated = false;
+let asked = false;
+let stuckTimer = 0;
 const listeners = new Set<() => void>();
 
 const set = (next: UpdateState): void => {
@@ -31,14 +44,41 @@ const set = (next: UpdateState): void => {
   listeners.forEach((tell) => tell());
 };
 
-/** Screens with nothing to lose in a reload: no round, no result just earned, nothing being typed. */
-export const isSafeToReload = (hash: string, inRound: boolean, typing: boolean): boolean =>
-  !inRound && !typing && ['home', 'learn', 'passport', 'results'].includes(parseHash(hash).name);
+/** A screen with nothing to lose in a reload: no round, no result just earned, no window open, nothing being typed. */
+const isSafe = (): boolean => {
+  const fields = [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')];
+  return (
+    !document.documentElement.dataset.inRound &&
+    ['home', 'learn', 'passport', 'results'].includes(parseHash(window.location.hash).name) &&
+    !document.querySelector('dialog[open]') &&
+    !fields.some((field) => field === document.activeElement || (!['checkbox', 'radio'].includes(field.type) && field.value))
+  );
+};
 
 const reloadIfSafe = (): void => {
-  const field = document.activeElement;
-  const typing = field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement;
-  if (outdated && isSafeToReload(window.location.hash, Boolean(document.documentElement.dataset.inRound), typing)) window.location.reload();
+  if (outdated && (asked || isSafe())) window.location.reload();
+};
+
+const lineFrom = async (url: string): Promise<string> => {
+  const { line } = (await (await fetch(url, { cache: 'no-store' })).json()) as { line?: unknown };
+  return typeof line === 'string' ? line : '';
+};
+
+/** The new version's line. The address with ?latest isn't in the offline copy, so it comes from the server. */
+const loadNews = async (): Promise<void> => {
+  try {
+    const [own, latest] = await Promise.all([lineFrom(NEWS), lineFrom(`${NEWS}?latest`)]);
+    news = latest === own ? '' : latest;
+    set(state);
+  } catch {
+    // No connection: the notice does without.
+  }
+};
+
+const ready = (): void => {
+  if (state !== 'none') return;
+  set('ready');
+  void loadNews();
 };
 
 /** Asks the server whether there is a new version, at most once a minute and never during a round. */
@@ -54,7 +94,7 @@ const follow = (worker: ServiceWorker | null): void => {
   if (!worker || !registration?.active || worker === registration.active) return;
   const check = (): void => {
     // On a first visit the worker isn't in charge of the page, so the new one doesn't wait: it's active at once.
-    if (state === 'none' && (worker.state === 'installed' || worker.state === 'activated')) set('ready');
+    if (worker.state === 'installed' || worker.state === 'activated') ready();
   };
   worker.addEventListener('statechange', check);
   check();
@@ -64,25 +104,37 @@ const follow = (worker: ServiceWorker | null): void => {
 export const watchForUpdates = (found: ServiceWorkerRegistration): void => {
   registration = found;
   lookedAt = Date.now(); // registering has just looked
+  try {
+    putAwayAt = Number(sessionStorage.getItem(LATER_KEY)) || null;
+  } catch {
+    // storage off: Later lasts until the next refresh
+  }
+  const stored = Boolean(found.waiting);
   follow(found.waiting);
   follow(found.installing);
   found.addEventListener('updatefound', () => follow(found.installing));
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     outdated = true;
+    window.clearTimeout(stuckTimer);
     reloadIfSafe();
   });
   // Not at once: the screen being left puts its round away first.
   window.addEventListener('hashchange', () => window.setTimeout(reloadIfSafe));
   const back = (): void => {
-    if (document.visibilityState !== 'visible') return;
-    if (putAwayAt !== null && Date.now() - putAwayAt >= LATER_MS) {
-      putAwayAt = null;
-      set(state);
+    if (document.visibilityState !== 'visible') {
+      leftAt ??= state !== 'none' && putAwayAt === null ? Date.now() : null;
+      return;
     }
+    const away = leftAt === null ? 0 : Date.now() - leftAt;
+    leftAt = null;
+    if (putAwayAt !== null && Date.now() - putAwayAt >= LATER_MS) putAway(null);
+    if (away >= AWAY_MS) void switchUnasked();
     lookForUpdate();
   };
   document.addEventListener('visibilitychange', back);
   window.addEventListener('pageshow', back);
+  if (putAwayAt !== null) back(); // Later may have run out by now
+  else if (stored) void switchUnasked();
 };
 
 /** Marks a round as under way for the other tabs, until the returned function is called or the tab goes. */
@@ -103,25 +155,51 @@ const roundElsewhere = async (): Promise<boolean> => {
   }
 };
 
-export const updateNow = async (): Promise<void> => {
-  if (state === 'updating') return;
+const takeOver = (): void => {
   set('updating');
-  if (await roundElsewhere()) {
-    set('busy');
-    return;
-  }
   const waiting = registration?.waiting;
   if (!waiting) {
     window.location.reload(); // already in charge (a first visit, or another tab pressed Update)
     return;
   }
-  window.setTimeout(() => set('stuck'), TAKE_OVER_MS);
+  stuckTimer = window.setTimeout(() => {
+    // Nobody asked for this one, so there's nothing to explain: the notice stays.
+    set(asked ? 'stuck' : 'ready');
+    asked = false;
+  }, TAKE_OVER_MS);
   waiting.postMessage({ type: 'SKIP_WAITING' }); // answered by `controllerchange`, which reloads
 };
 
+/** Update was pressed. */
+export const updateNow = async (): Promise<void> => {
+  if (state === 'updating') return;
+  if (await roundElsewhere()) {
+    set('busy');
+    return;
+  }
+  asked = true;
+  takeOver();
+};
+
+const switchUnasked = async (): Promise<void> => {
+  if (state === 'none' || state === 'updating' || !isSafe() || (await roundElsewhere())) return;
+  if (isSafe()) takeOver(); // they may have started a game meanwhile
+};
+
+const putAway = (at: number | null): void => {
+  putAwayAt = at;
+  try {
+    if (at === null) sessionStorage.removeItem(LATER_KEY);
+    else sessionStorage.setItem(LATER_KEY, String(at));
+  } catch {
+    // storage off
+  }
+  set(state);
+};
+
 export const updateLater = (): void => {
-  putAwayAt = Date.now();
-  set(state === 'updating' ? state : 'ready');
+  if (state !== 'updating') state = 'ready';
+  putAway(Date.now());
 };
 
 const subscribe = (tell: () => void): (() => void) => {
@@ -130,3 +208,5 @@ const subscribe = (tell: () => void): (() => void) => {
 };
 const shown = (): UpdateState => (putAwayAt === null ? state : 'none');
 export const useUpdateState = (): UpdateState => useSyncExternalStore(subscribe, shown);
+/** What's new, in one line; '' if there's nothing to say. */
+export const useWhatsNew = (): string => useSyncExternalStore(subscribe, () => news);

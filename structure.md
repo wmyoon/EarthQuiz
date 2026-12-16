@@ -82,6 +82,7 @@ server/                    the beta API (Cloudflare D1)
                            time.ts, validate.ts, http.ts
 migrations/                the D1 tables
 public/                    robots.txt and llms.txt (for crawlers), 404.html, icons, _headers
+public/whats-new.json       the update notice's line: change it in a release players would notice
 public/data/               generated JSON: *-registry(.min).json, *-facts.json, *-globe.json, *-graph.json, and
                            outlines/ (an accurate outline per World place; outlines.json has them all in one)
 scripts/                   data build scripts (npm run build:data*), run-tests.ts (the unit tests), and pages.ts (makes

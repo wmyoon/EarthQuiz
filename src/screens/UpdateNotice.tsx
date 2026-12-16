@@ -1,6 +1,6 @@
 // "A new version is ready", on Play only (WM, 16 Dec 2026): Later puts it away, Update switches to it and reloads.
 import { useEffect } from 'react';
-import { lookForUpdate, updateLater, updateNow, useUpdateState } from '../app/appUpdate';
+import { lookForUpdate, updateLater, updateNow, useUpdateState, useWhatsNew } from '../app/appUpdate';
 
 const TEXT = {
   ready: 'A new version is ready',
@@ -11,13 +11,17 @@ const TEXT = {
 
 export const UpdateNotice = () => {
   const state = useUpdateState();
+  const news = useWhatsNew();
   useEffect(lookForUpdate, []);
   // The live region is always there, so a screen reader hears the notice arrive.
   return (
     <div className="update-status" role="status">
       {state === 'none' ? null : (
         <div className="update-notice">
-          <p>{TEXT[state]}</p>
+          <p>
+            {TEXT[state]}
+            {state === 'ready' && news ? <small>{news}</small> : null}
+          </p>
           <button type="button" className="button secondary" onClick={updateLater} disabled={state === 'updating'}>
             Later
           </button>
