@@ -2,11 +2,11 @@
 // Run by scripts/run-tests.ts.
 import { Vector3 } from 'three';
 import { decodeGlobe, GlobeShapes } from '../../src/data/globe.ts';
-import { buildLandBuffers, GLOBE_RADIUS, LandBuffers, LandPart, landParts, sliceLandBuffers } from '../../src/surfaces/landBuild.ts';
+import { buildLandBuffers, GLOBE_RADIUS, LandBuffers, LandPart, landParts, packShapes, scoringShapes, sliceLandBuffers, unpackShapes } from '../../src/surfaces/landBuild.ts';
 import { LAND_RESOLUTION } from '../../src/surfaces/landLoader.ts';
-import { LAND_ALTITUDE } from '../../src/surfaces/landMesh.ts';
+import { LAND_ALTITUDE, LandLayer, RAISED_ALTITUDE } from '../../src/surfaces/landMesh.ts';
 import { RegionGeometry } from '../../src/types.ts';
-import { TestCase, assert, assertEqual, globeFile } from './harness.ts';
+import { TestCase, assert, assertEqual, globeFile, realWorld } from './harness.ts';
 
 const EARTH_RADIUS_KM = 6371;
 
@@ -34,9 +34,15 @@ const build = (name: string, shapes: GlobeShapes): Tier => {
   return { name, shapes, parts, land, triangles };
 };
 
-/** Built once, when the first test asks. */
+/** The land a globe starts with, and the sharper land that takes over. Built once, when the first test asks. */
 let built: Tier[] | null = null;
-const tiers = (): Tier[] => (built ??= [build('first land', decodeGlobe(globeFile('world')))]);
+const tiers = (): Tier[] => {
+  if (!built) {
+    const globe = decodeGlobe(globeFile('world'));
+    built = [build('first land', globe), build('sharper land', scoringShapes(realWorld, globe))];
+  }
+  return built;
+};
 
 /** Every polygon of the data, untouched, in the order landParts gives them. */
 const polygonsIn = (shapes: GlobeShapes): number[][][][] => {
@@ -101,7 +107,7 @@ export const globeLandTests: TestCase[] = [
     },
   },
   {
-    // Until 16 Dec 2026, 42 patches of over 2,000 km² showed as sea, and bays elsewhere were drawn as land.
+    // It once drew 42 patches of over 2,000 km² as sea, and filled in bays elsewhere.
     name: 'The globe’s land has no holes and covers no sea: each polygon is filled to its outline, with the area it has on the map',
     run: () => {
       for (const { name, shapes, parts, land, triangles } of tiers()) {
@@ -181,6 +187,52 @@ export const globeLandTests: TestCase[] = [
           assert(same(cut.positions, whole.positions) && same(cut.index, whole.index) && same(cut.lines, whole.lines), `${name}: ${id} differs`);
           assertEqual(JSON.stringify([...cut.ranges]), JSON.stringify([...whole.ranges]), `${name}: ${id}'s ranges`);
         }
+      }
+    },
+  },
+  {
+    name: 'The sharper land is drawn from the very shapes answers are scored against, plus Antarctica, and they reach the worker unchanged',
+    run: () => {
+      const [first, sharper] = tiers();
+      for (const unit of realWorld.units) assert(sharper.shapes.units.get(unit.id) === unit.geometry, `${unit.id} is the scored shape`);
+      const places = (tier: Tier): string => [...tier.shapes.units.keys()].sort().join(', ');
+      assertEqual(places(sharper), places(first), 'the same places');
+      const others = (tier: Tier): string => tier.shapes.contextLand.map((land) => land.name).sort().join(', ');
+      assertEqual(others(sharper), others(first), 'and the same land outside the quiz, Antarctica included');
+      assertEqual(JSON.stringify(landParts(unpackShapes(packShapes(sharper.shapes)))), JSON.stringify(sharper.parts), 'packed and unpacked');
+    },
+  },
+  {
+    name: 'An answer’s rise carries on when the sharper land takes over: its new copy starts as high as the old one had got, and never sinks back',
+    run: () => {
+      const browser = globalThis as { requestAnimationFrame?: unknown; cancelAnimationFrame?: unknown };
+      const { requestAnimationFrame, cancelAnimationFrame } = browser;
+      let nextFrame = (_now: number): void => undefined;
+      const ask = (step: typeof nextFrame): number => {
+        nextFrame = step;
+        return 1;
+      };
+      Object.assign(browser, { requestAnimationFrame: ask, cancelAnimationFrame: () => undefined });
+      try {
+        const [{ land, parts }] = tiers();
+        const answer = sliceLandBuffers(land, parts, new Set(['JPN']), LAND_RESOLUTION);
+        const begunAgo = (ms: number): (() => number) => {
+          const layer = new LandLayer(answer, () => '#990f3d', '#1d2b3a');
+          layer.raise(RAISED_ALTITUDE, 400, performance.now() - ms);
+          return () => layer.group.children[0].scale.x - 1;
+        };
+        const near = (height: number, expected: number, what: string): void => assert(Math.abs(height - expected) < 4e-4, `${what}: ${height}`);
+        near(begunAgo(0)(), LAND_ALTITUDE, 'just begun');
+        near(begunAgo(5000)(), RAISED_ALTITUDE, 'long since up');
+        const halfWay = begunAgo(200);
+        near(halfWay(), (LAND_ALTITUDE + RAISED_ALTITUDE) / 2, 'half way');
+        const height = halfWay();
+        nextFrame(performance.now() - 100); // a frame whose clock is behind
+        assertEqual(halfWay(), height, 'no lower than it was');
+        nextFrame(performance.now() + 400);
+        near(halfWay(), RAISED_ALTITUDE, 'then all the way up');
+      } finally {
+        Object.assign(browser, { requestAnimationFrame, cancelAnimationFrame });
       }
     },
   },

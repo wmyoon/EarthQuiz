@@ -2,9 +2,9 @@
 //
 // three-globe's polygon layer makes a mesh and an outline for every polygon: ~1,360 islands and
 // mainlands, so ~2,700 draw calls a frame (5,400 with the invisible sides it also drew). One mesh and
-// one line set draw the same picture in two calls. The land is built once per page load, off the main
-// thread (landLoader.ts), and shared by every globe (Play, questions, Passport); each globe only gets
-// its own colours.
+// one line set draw the same picture in two calls. The land is built off the main thread (landLoader.ts), once
+// per page load and once more, sharper, for questions, and shared by every globe (Play, questions, Passport);
+// each globe only gets its own colours.
 import { RefObject, useEffect } from 'react';
 import type { GlobeMethods } from 'react-globe.gl';
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, Object3D } from 'three';
@@ -92,21 +92,22 @@ export class LandLayer {
     (this.geometry.getAttribute('color') as BufferAttribute).needsUpdate = true;
   }
 
-  /** Lifts the layer to this altitude, over `ms` (an answer rising out of the map). */
-  raise(altitude: number, ms: number): void {
+  /** Lifts the layer to this altitude, over `ms` (an answer rising out of the map). Begun earlier, it is already part-way. */
+  raise(altitude: number, ms: number, start = performance.now()): void {
     const [mesh, lines] = this.group.children;
     const from = mesh.scale.x - 1;
-    const start = performance.now();
     cancelAnimationFrame(this.raiseFrame);
+    let latest = performance.now();
     const step = (now: number): void => {
-      const t = ms > 0 ? Math.min(1, (now - start) / ms) : 1;
+      latest = Math.max(latest, now); // a frame's own clock can be a little behind, and an answer mustn't sink back
+      const t = ms > 0 ? Math.min(1, (latest - start) / ms) : 1;
       const eased = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
       const alt = from + (altitude - from) * eased;
       mesh.scale.setScalar(1 + alt);
       lines.scale.setScalar(1 + alt + 1e-4);
       if (t < 1) this.raiseFrame = requestAnimationFrame(step);
     };
-    step(start);
+    step(latest);
   }
 
   dispose(): void {

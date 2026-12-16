@@ -9,14 +9,13 @@
 import { KeyboardEvent, MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Globe, { GlobeMethods } from 'react-globe.gl';
 import { MeshPhongMaterial, type PerspectiveCamera } from 'three';
-import { GlobeShapes, loadGlobe } from '../data/globe';
 import { unitAtPoint } from '../engine/questions';
 import { shortEnglishName } from '../lib/strings';
 import { Point } from '../types';
 import { prefersReducedMotion } from './capability';
 import { useOverflowTrim } from './fitScreen';
-import { LandBuffers, landParts, sliceLandBuffers } from './landBuild';
-import { LAND_RESOLUTION, loadWorldLand } from './landLoader';
+import { landParts, sliceLandBuffers } from './landBuild';
+import { LAND_RESOLUTION, loadQuestionLand, sharpenLand, WorldLand } from './landLoader';
 import { LAND_ALTITUDE, LandLayer, RAISED_ALTITUDE, useSceneObject } from './landMesh';
 import { describePosition } from './describe';
 import { DROP_MS, play } from '../ui/sound';
@@ -98,8 +97,7 @@ const globeHelp = (event: MouseEvent<HTMLElement>): void => {
 const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitRequest, ignoreTap, onSkip, ariaLabel, pinDescription, helpText, browse = false, onFallback, maxHeight, onPinMethod }: Props) => {
   const globeRef = useRef<GlobeMethods | undefined>(undefined);
   const wrapRef = useRef<HTMLDivElement | null>(null);
-  const [shapes, setShapes] = useState<GlobeShapes | null>(null);
-  const [landBuffers, setLandBuffers] = useState<LandBuffers | null>(null);
+  const [world, setWorld] = useState<WorldLand | null>(null);
   const [width, setWidth] = useState(0);
   const [crosshair, setCrosshair] = useState(() => !browse && usesCoarsePointer());
   // The page says how to place a pin when Submit comes first: with the crosshair, a tap on the globe does
@@ -136,17 +134,22 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
 
   useEffect(() => {
     let alive = true;
-    Promise.all([loadGlobe('world'), loadWorldLand()])
-      .then(([loaded, built]) => {
-        if (!alive) return;
-        setShapes(loaded);
-        setLandBuffers(built);
-      })
+    loadQuestionLand()
+      .then((first) => alive && setWorld(first))
       .catch(() => onFallback('error'));
     return () => {
       alive = false;
     };
   }, [onFallback]);
+  // The sharper coasts take over once the globe is on screen. If they can't be built, the first ones stay.
+  useEffect(() => {
+    if (!ready) return undefined;
+    let alive = true;
+    void sharpenLand().then((sharper) => alive && sharper && setWorld(sharper));
+    return () => {
+      alive = false;
+    };
+  }, [ready]);
 
   // Responsive square-ish canvas; the height is fixed per width so results never shift the layout.
   useEffect(() => {
@@ -172,26 +175,33 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
     maxHeight ? clamp(Math.min(width, maxHeight), 140, 560) : clamp(Math.min(width, screenH - 315 - trim), Math.max(180, 220 - trim), 560),
   );
 
-  // All the land as one mesh (built once, shared with the other globes); the answer, once revealed, is
+  // All the land as one mesh (its buffers are shared with the other globes); the answer, once revealed, is
   // a second small mesh lifted out of the map in the answer colour. It is cut from the land on screen, so the two
   // match, and the page isn't held up filling it in again.
-  const land = useMemo(() => (landBuffers ? new LandLayer(landBuffers, () => COLOURS.land, COLOURS.border) : null), [landBuffers, COLOURS]);
+  const land = useMemo(() => (world ? new LandLayer(world.buffers, () => COLOURS.land, COLOURS.border) : null), [world, COLOURS]);
   useEffect(() => () => land?.dispose(), [land]);
   const targetId = reveal?.target.id;
   useEffect(() => {
     land?.recolour((id, context) => (id === targetId ? COLOURS.target : context ? COLOURS.context : COLOURS.land));
   }, [land, targetId, COLOURS]);
   const raised = useMemo(() => {
-    if (!shapes || !landBuffers || !targetId) return null;
-    const geometry = shapes.units.get(targetId);
+    if (!world || !targetId) return null;
+    const geometry = world.shapes.units.get(targetId);
     if (!geometry) return null;
-    const parts = landParts({ ...shapes, units: new Map([[targetId, geometry]]), contextLand: [] });
-    return new LandLayer(sliceLandBuffers(landBuffers, parts, new Set([targetId]), LAND_RESOLUTION), () => COLOURS.target, COLOURS.border, LAND_ALTITUDE);
-  }, [shapes, landBuffers, targetId, COLOURS]);
+    const parts = landParts({ ...world.shapes, units: new Map([[targetId, geometry]]), contextLand: [] });
+    return new LandLayer(sliceLandBuffers(world.buffers, parts, new Set([targetId]), LAND_RESOLUTION), () => COLOURS.target, COLOURS.border, LAND_ALTITUDE);
+  }, [world, targetId, COLOURS]);
+  // When this answer began to rise: if the sharper land takes over meanwhile, its copy carries on from there.
+  const rise = useRef<{ id: string; at: number } | null>(null);
   useEffect(() => {
-    raised?.raise(RAISED_ALTITUDE, reducedMotion ? 0 : 400);
-    return () => raised?.dispose();
-  }, [raised, reducedMotion]);
+    if (!raised || !targetId) {
+      rise.current = null;
+      return undefined;
+    }
+    if (rise.current?.id !== targetId) rise.current = { id: targetId, at: performance.now() };
+    raised.raise(RAISED_ALTITUDE, reducedMotion ? 0 : 400, rise.current.at);
+    return () => raised.dispose();
+  }, [raised, targetId, reducedMotion]);
   useSceneObject(globeRef, land?.group ?? null);
   useSceneObject(globeRef, raised?.group ?? null);
   const globeMaterial = useMemo(() => new MeshPhongMaterial({ color: COLOURS.ocean, shininess: 4 }), [COLOURS]);

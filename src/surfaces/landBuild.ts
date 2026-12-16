@@ -3,7 +3,7 @@
 // can be shared by every globe.
 import { Quaternion, ShapeUtils, Vector2, Vector3 } from 'three';
 import { GlobeShapes } from '../data/globe';
-import { RegionGeometry } from '../types';
+import { GeoRegistryBundle, RegionGeometry } from '../types';
 import { rewindForD3 } from './winding';
 
 /** three-globe's globe radius: its layers and camera all work in these units. */
@@ -63,6 +63,53 @@ export const landParts = (shapes: GlobeShapes): LandPart[] => {
   for (const land of shapes.contextLand) add(`ctx:${land.name}`, true, land.geometry);
   partsCache.set(shapes, parts);
   return parts;
+};
+
+/**
+ * The shapes answers are scored against, for the globe to draw. Antarctica is never asked about, so the registry hasn't
+ * got it: it comes from the globe file, as does any other land only that file has.
+ */
+export const scoringShapes = ({ units, contextLand = [] }: GeoRegistryBundle, globe: GlobeShapes): GlobeShapes => ({
+  scope: 'world',
+  units: new Map(units.map((unit) => [unit.id, unit.geometry])),
+  contextLand: [...contextLand, ...globe.contextLand.filter(({ name }) => !contextLand.some((land) => land.name === name))],
+});
+
+/**
+ * Shapes as a worker message: all their numbers in one array, which is handed over rather than copied. With the
+ * processor slowed 4×, that holds up the page for 12 ms; sending them as they are took 66.
+ */
+type PackedLand = [name: string, polygons: number[][]]; // how many points each ring has
+export type PackedShapes = { units: PackedLand[]; contextLand: PackedLand[]; numbers: Float64Array };
+export const packShapes = ({ units, contextLand }: GlobeShapes): PackedShapes => {
+  const rings = [...units.values(), ...contextLand.map((land) => land.geometry)].flatMap((geometry) => polygonsOf(geometry).flat());
+  const numbers = new Float64Array(rings.reduce((sum, ring) => sum + ring.length * 2, 0));
+  let at = 0;
+  for (const ring of rings) {
+    for (const point of ring) {
+      numbers[at] = point[0];
+      numbers[at + 1] = point[1];
+      at += 2;
+    }
+  }
+  const pack = (name: string, geometry: RegionGeometry): PackedLand => [name, polygonsOf(geometry).map((polygon) => polygon.map((ring) => ring.length))];
+  return { units: [...units].map(([id, geometry]) => pack(id, geometry)), contextLand: contextLand.map(({ name, geometry }) => pack(name, geometry)), numbers };
+};
+export const unpackShapes = ({ units, contextLand, numbers }: PackedShapes): GlobeShapes => {
+  let at = 0;
+  const nextPoint = (): number[] => {
+    at += 2;
+    return [numbers[at - 2], numbers[at - 1]];
+  };
+  const unpack = (polygons: number[][]): RegionGeometry => ({
+    type: 'MultiPolygon',
+    coordinates: polygons.map((rings) => rings.map((length) => Array.from({ length }, nextPoint))),
+  });
+  return {
+    scope: 'world',
+    units: new Map(units.map(([id, polygons]) => [id, unpack(polygons)])),
+    contextLand: contextLand.map(([name, polygons]) => ({ name, geometry: unpack(polygons) })),
+  };
 };
 
 const toXyz = (lng: number, lat: number, out: number[]): void => {
