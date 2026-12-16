@@ -46,6 +46,8 @@ const pickSecond = async (page: Page): Promise<void> => {
 
 const FIVE = ['CYP', 'ISL', 'VNM', 'CUB', 'NZL'];
 const outline = (page: Page) => page.locator('.outline-preview svg > path');
+const waiting = (page: Page) => page.getByRole('img', { name: 'Loading…' });
+const alone = (page: Page) => page.getByRole('img', { name: /^Outline of the mystery country/ });
 const firstCard = (page: Page) => page.locator('.pair-option').first().locator('.pair-shape');
 
 /** The colour and the box, on the screen, of each of a picture's paths. */
@@ -85,11 +87,10 @@ test.describe('accurate outlines', () => {
 
   test('a neighbour that only touches far from home is drawn there: France beside Suriname, by French Guiana', async ({ page }) => {
     await openSilhouette(page, ['SUR', 'ISL', 'VNM', 'CUB', 'NZL'], ['FRA']);
-    const clue = page.locator('.outline-around');
-    await expect(clue).toHaveCount(1);
-    // In the picture, which is 280 by 220, and not all beyond its edge.
-    const inside = await clue.evaluate((path) => [...path.getAttribute('d')!.matchAll(/([\d.-]+) ([\d.-]+)/g)].filter(([, x, y]) => +x > 0 && +x < 280 && +y > 0 && +y < 220).length);
-    expect(inside).toBeGreaterThan(20);
+    await expect(page.locator('.outline-around')).toHaveCount(1);
+    // Suriname takes up a third of the picture, which is 220 high. Without French Guiana there, it would be 14.
+    const height = await outline(page).last().evaluate((path) => (path as SVGPathElement).getBBox().height);
+    expect(height).toBeGreaterThan(50);
   });
 
   test('Cyprus is a whole island, grey where the maps have it grey; people fill all of it (WM, 16 Dec 2026)', async ({ page }) => {
@@ -142,6 +143,46 @@ test.describe('accurate outlines', () => {
     await expect(page.getByRole('alert')).toHaveText('Couldn’t load the maps. Check the connection and reload.');
   });
 
+  test('a request that gets no answer: the frame says it is loading, then the file with all of them has the outline', async ({ page }) => {
+    await page.route('**/data/outlines/BOL.json', () => undefined);
+    await openSilhouette(page, ['BOL', 'ISL', 'VNM', 'CUB', 'NZL'], ['PER']);
+    await expect(waiting(page).getByText('Loading…')).toBeVisible();
+    // Its neighbour's outline is in, but there is nothing yet to draw it beside.
+    await expect(page.locator('.outline-around')).toHaveCount(0);
+    await expect(page.getByRole('status').first()).not.toContainText('outline is shown');
+    await expect(alone(page)).toHaveAttribute('aria-label', /with 1 unnamed neighbour in outline$/, { timeout: 10_000 });
+    await expect(page.locator('.outline-around')).toHaveCount(1);
+    await expect(page.locator('.outline-loading')).toHaveCount(0);
+  });
+
+  test('a connection lost in mid-game, with no offline copy: the game goes on, and so does the next', async ({ page, context }) => {
+    const all = page.waitForResponse('**/data/outlines.json');
+    await openSaved(page, '/#/silhouette/world/resume', 'geofusion-silhouette-round', {
+      runId: 'e2e-outlines', v: 1, scope: 'world', index: 4, items: FIVE.map((unitId, i) => ({ unitId, guesses: [], done: i < 4 })),
+    });
+    await expect(outline(page)).toHaveAttribute('d', /^M/);
+    await (await all).finished(); // a few seconds into the game
+    await context.setOffline(true);
+    await page.getByRole('button', { name: 'Give up' }).click();
+    await page.getByRole('button', { name: 'See results' }).click();
+    const files = dataAskedFor(page);
+    await page.getByRole('button', { name: 'Play again' }).click();
+    await expect(alone(page)).toBeVisible();
+    await expect(outline(page).last()).toHaveAttribute('d', /^M/);
+    expect(files.filter((file) => file.startsWith('outlines') || isMaps(file))).toEqual([]);
+  });
+
+  test('with no connection and nothing on the device there is a message, and the outline comes when the connection is back', async ({ page }) => {
+    for (const files of Object.values(BLOCKED)) await page.route(files, (route) => route.abort());
+    await openSilhouette(page, FIVE);
+    const message = page.getByRole('alert').filter({ hasText: 'Couldn’t load the maps' });
+    await expect(message).toBeVisible();
+    for (const files of Object.values(BLOCKED)) await page.unroute(files);
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect(message).toHaveCount(0);
+    await expectWholeCyprus(page, outline(page));
+  });
+
   test('where the maps are in already, an outline that is slow to come gives way to their shape', async ({ page }) => {
     let answer = (): void => undefined;
     const held = new Promise<void>((resolve) => (answer = resolve));
@@ -156,6 +197,26 @@ test.describe('accurate outlines', () => {
     await expect(card).toHaveCount(1);
     answer();
     await expectWholeCyprus(page, card);
+  });
+
+  test('Size Off: an outline that comes after the answer is compared then, and until it does the other stays as it was', async ({ page }) => {
+    let answer = (): void => undefined;
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    await page.route('**/data/outlines/RUS.json', async (route) => {
+      await held;
+      await route.continue();
+    });
+    await openSizeOff(page, 'LBN', 'RUS', 'area');
+    await expect(firstCard(page)).toHaveAttribute('d', /^M/);
+    const height = (): Promise<number> => firstCard(page).evaluate((path) => path.getBoundingClientRect().height);
+    const before = await height();
+    await pickSecond(page);
+    await page.waitForTimeout(1000); // the reveal takes 0.9 s
+    expect(Math.abs((await height()) - before)).toBeLessThan(3);
+    await expect(page.locator('.pair-option').nth(1).getByText('Loading…')).toBeVisible();
+    answer();
+    await expect(page.locator('.pair-option').nth(1).locator('.pair-shape')).toHaveAttribute('d', /^M/);
+    await expect.poll(height).toBeLessThan(before / 5); // Lebanon beside Russia
   });
 
   test('a quiz round has its four outlines from the start, and China none', async ({ page }) => {
