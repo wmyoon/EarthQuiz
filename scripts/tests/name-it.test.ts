@@ -78,7 +78,12 @@ export const nameItTests: TestCase[] = [
         d
           .split('Z')
           .filter((part) => part.trim())
-          .map((part) => (part.match(/-?\d+(\.\d+)?/g) ?? []).map(Number).reduce<Array<[number, number]>>((acc, v, i, all) => (i % 2 ? acc : [...acc, [v, all[i + 1]]]), []));
+          .map((part) => {
+            const numbers = (part.match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
+            const points: Array<[number, number]> = [];
+            for (let i = 0; i + 1 < numbers.length; i += 2) points.push([numbers[i], numbers[i + 1]]);
+            return points;
+          });
       const winding = (x: number, y: number, list: Array<Array<[number, number]>>): number => {
         let w = 0;
         for (const ring of list) {
