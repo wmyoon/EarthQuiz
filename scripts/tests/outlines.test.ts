@@ -1,0 +1,214 @@
+// The accurate outlines (public/data/outlines/, made by scripts/build-outlines.py): complete, small, and true to the maps.
+// Run by scripts/run-tests.ts.
+import fs from 'node:fs';
+import zlib from 'node:zlib';
+import { decodeOutline, OutlineFile, OutlineShape, PlaceOutline } from '../../src/data/outlines.ts';
+import { landNeighbours } from '../../src/engine/silhouette.ts';
+import { isPointInsideGeometry, outlinePolygons } from '../../src/lib/geo.ts';
+import type { RegionGeometry } from '../../src/types.ts';
+import { assert, assertEqual, factsFile, gzipKb, realWorld, TestCase } from './harness.ts';
+
+const FOLDER = 'public/data/outlines/';
+const all = JSON.parse(fs.readFileSync('public/data/outlines.json', 'utf8')) as Record<string, OutlineFile>;
+const outlines = new Map<string, PlaceOutline>(Object.entries(all).map(([id, file]) => [id, decodeOutline(file)]));
+const units = realWorld.units;
+
+const polygonsOf = (g: RegionGeometry): number[][][][] => (g.type === 'Polygon' ? [g.coordinates as number[][][]] : (g.coordinates as number[][][][]));
+/** Edges count as positive and holes as negative, whichever way round they run. */
+const km2 = (polygons: number[][][][]): number => {
+  const ring = (r: number[][]): number =>
+    Math.abs(r.reduce((sum, [x, y], i) => {
+      const [a, b] = r[(i + 1) % r.length];
+      const cos = (lat: number): number => Math.cos((lat * Math.PI) / 180);
+      return sum + (x * cos(y) + a * cos(b)) * (b - y);
+    }, 0) / 2) * 111.195 ** 2;
+  return polygons.reduce((sum, [edge, ...holes]) => sum + ring(edge) - holes.reduce((h, hole) => h + ring(hole), 0), 0);
+};
+const drawnToday = (id: string): number[][][][] => {
+  const unit = units.find((u) => u.id === id)!;
+  return outlinePolygons(unit.outlineGeometry ?? unit.geometry);
+};
+const has = (id: string, lat: number, lng: number): boolean => isPointInsideGeometry({ lat, lng }, outlines.get(id)!.geometry);
+const linesOf = (shape: OutlineShape = []): string[] => shape.flat(2).map(([text]) => text);
+
+export const outlinesTests: TestCase[] = [
+  {
+    name: 'Outlines: one small file for each World place, and the same files in one for the offline copy',
+    run: () => {
+      const ids = units.map((u) => u.id).sort();
+      assertEqual(ids.length, 212, 'World places');
+      assertEqual(fs.readdirSync(FOLDER).filter((f) => f.endsWith('.json')).sort().join(), ids.map((id) => `${id}.json`).join(), 'one file each');
+      assertEqual(Object.keys(all).sort().join(), ids.join(), 'and all of them in the one file');
+      for (const id of ids) {
+        const text = fs.readFileSync(`${FOLDER}${id}.json`, 'utf8');
+        assertEqual(text, JSON.stringify(all[id]), `${id}: the two copies are the same`);
+        const size = zlib.gzipSync(text, { level: 9 }).length;
+        assert(size <= 8000, `${id}: ${size} bytes compressed, over 8,000`);
+      }
+      assert(gzipKb('outlines.json') <= 270, `all in one: ${gzipKb('outlines.json')} kB compressed, over 270`);
+      assert(/Open Database License/.test(fs.readFileSync(`${FOLDER}LICENSE.txt`, 'utf8')), 'the licence is beside them');
+    },
+  },
+  {
+    name: 'Outlines: every ring closes and every point is on the map',
+    run: () => {
+      for (const [id, { geometry, counted, away }] of outlines) {
+        for (const ring of [geometry, counted, away].flatMap((g) => (g ? polygonsOf(g).flat() : []))) {
+          assert(ring.length >= 4 && ring[0] === ring[ring.length - 1], `${id}: a ring of ${ring.length} points`);
+          assert(ring.every(([lng, lat]) => Math.abs(lng) <= 180.01 && Math.abs(lat) <= 90), `${id}: a point off the map`);
+        }
+      }
+    },
+  },
+  {
+    name: 'Outlines: San Marino, Venezuela and the rest are the size they should be',
+    run: () => {
+      assert(Math.abs(km2(polygonsOf(outlines.get('SMR')!.geometry)) - 61) < 1.5, 'San Marino is 61 km²');
+      assert(polygonsOf(outlines.get('SMR')!.geometry).flat(2).length > 120, 'in more than the 15 points it had');
+      // Small places were drawn too roughly before to compare with; an island drawn whole can be bigger (Cyprus).
+      for (const { id } of units) {
+        const [now, before] = [km2(polygonsOf(outlines.get(id)!.geometry)), km2(drawnToday(id))];
+        if (before > 5000 && id !== 'CYP') assert(Math.abs(now / before - 1) < 0.06, `${id}: ${Math.round(now)} km², ${Math.round(before)} on the maps`);
+      }
+    },
+  },
+  {
+    name: 'Outlines: the same islands as before, and those close by that the maps lack (India with the Andamans, France without Guiana)',
+    run: () => {
+      // Nearly all of the coast of every island that shows on a phone is in the new outline, or within 30 km of its edge.
+      for (const { id } of units) {
+        const now = polygonsOf(outlines.get(id)!.geometry).map(([edge]) => edge);
+        const islands = drawnToday(id);
+        const largest = km2([islands[0]]);
+        for (const island of islands.filter((p) => km2([p]) > Math.max(largest * 0.002, 50))) {
+          // The maps draw an island of 84 km² here. It is a reef: OpenStreetMap has 0.005 km² of land on it.
+          if (id === 'FJI' && Math.hypot(island[0][0][0] + 178.3, island[0][0][1] + 17.92) < 0.1) continue;
+          const coast = island[0].filter((_, i) => i % Math.ceil(island[0].length / 40) === 0);
+          const kept = coast.filter(([lng, lat]) => {
+            const km = Math.cos((lat * Math.PI) / 180) * 111;
+            return has(id, lat, lng) || now.some((edge) => edge.some(([x, y]) => Math.abs(y - lat) < 0.27 && Math.abs(x - lng) * km < 30));
+          });
+          assert(kept.length >= coast.length * 0.8, `${id}: the island near ${coast[0].map((v) => v.toFixed(1))} (${Math.round(km2([island]))} km²) is missing`);
+        }
+      }
+      assert(has('IND', 12.5, 92.9), 'the Andamans');
+      // Land close by that today's map lacks or puts elsewhere.
+      assert(has('SXM', 18.041, -63.109) && has('MAF', 18.065, -63.14), 'the west of Saint Martin, with Sint Maarten’s airport');
+      assert(has('SGP', 1.266, 103.699) && has('SGP', 1.41, 104.05), 'Jurong Island and Tekong');
+      assert(has('BRA', -0.9, -49.6) && has('BRA', 0.15, -50), 'Marajó and Caviana, in the Amazon’s mouth');
+      assert(!has('FRA', 4, -53) && !has('ECU', -0.5, -91) && !has('ESP', 28.3, -16.6), 'not Guiana, the Galápagos or the Canaries');
+    },
+  },
+  {
+    name: 'Outlines: an island is never drawn with a piece missing (WM, 16 Dec 2026)',
+    run: () => {
+      // The only land outside the quiz that shares an island with a quiz place (docs/OUTLINES-PLAN.md).
+      const pieces: Array<[name: string, id: string]> = [
+        ['Turkish Republic of Northern Cyprus', 'CYP'],
+        ['United Nations Buffer Zone in Cyprus', 'CYP'],
+        ['Akrotiri Sovereign Base Area', 'CYP'],
+        ['Dhekelia Cantonment', 'CYP'],
+        ['Guantanamo Bay Naval Base', 'CUB'],
+      ];
+      for (const [name, id] of pieces) {
+        const land = realWorld.contextLand!.find((c) => c.name === name)!.geometry;
+        const points = polygonsOf(land).flat(2);
+        const [west, east] = [Math.min(...points.map((p) => p[0])), Math.max(...points.map((p) => p[0]))];
+        const [south, north] = [Math.min(...points.map((p) => p[1])), Math.max(...points.map((p) => p[1]))];
+        let inside = 0;
+        let drawn = 0;
+        for (let i = 0.5; i < 60; i += 1) {
+          for (let j = 0.5; j < 60; j += 1) {
+            const [lng, lat] = [west + ((east - west) * i) / 60, south + ((north - south) * j) / 60];
+            if (!isPointInsideGeometry({ lat, lng }, land)) continue;
+            inside += 1;
+            if (has(id, lat, lng)) drawn += 1;
+          }
+        }
+        // The rest is coast that the two sources draw differently.
+        assert(inside > 100 && drawn / inside > 0.85, `${name}: ${Math.round((100 * drawn) / inside)}% is in the outline of ${id}`);
+      }
+    },
+  },
+  {
+    name: 'Outlines: Cyprus is one whole island; the north and the UN buffer zone are the part that doesn’t count',
+    run: () => {
+      for (const [id, outline] of outlines) assertEqual(Boolean(outline.counted), id === 'CYP', `${id}: grey land`);
+      const { geometry, counted } = outlines.get('CYP')!;
+      assertEqual(polygonsOf(geometry).length, 1, 'one island');
+      assertEqual(polygonsOf(geometry)[0].length, 1, 'with no holes');
+      const area = km2(polygonsOf(geometry));
+      assert(area > 9150 && area < 9350, `the whole island is 9,250 km²: ${Math.round(area)}`);
+      const places: Array<[name: string, lat: number, lng: number, counts: boolean]> = [
+        ['Limassol', 34.72, 33.02, true],
+        ['Paphos', 34.8, 32.46, true],
+        ['the Akrotiri base', 34.6, 32.97, true],
+        ['the Dhekelia base', 35.0, 33.75, true],
+        ['Kyrenia', 35.32, 33.32, false],
+        ['Famagusta', 35.14, 33.9, false],
+        ['the Karpas peninsula', 35.6, 34.35, false],
+        ['Nicosia airport, in the buffer zone', 35.15, 33.28, false],
+      ];
+      for (const [name, lat, lng, counts] of places) {
+        assert(isPointInsideGeometry({ lat, lng }, geometry), `${name} is on the island`);
+        assertEqual(isPointInsideGeometry({ lat, lng }, counted!), counts, `${name} counts`);
+      }
+      // The counted part runs along the same coast, so no grey shows along the edge of the south.
+      const coast = new Set(linesOf(all.CYP.polygons));
+      assert(linesOf(all.CYP.counted).some((line) => coast.has(line)), 'they share the south coast');
+    },
+  },
+  {
+    name: 'Outlines: disputed land is on the side the maps have it, and rivers and gulfs stay open',
+    run: () => {
+      const land: Array<[name: string, lat: number, lng: number, on: string, off: string[]]> = [
+        ['Crimea', 45.2, 34.3, 'RUS', ['UKR']],
+        ['the Golan Heights', 33.0, 35.8, 'ISR', ['SYR']],
+        ['Srinagar', 34.08, 74.8, 'IND', ['PAK']],
+        ['Gilgit', 35.9, 74.3, 'PAK', ['IND']],
+        ['Aksai Chin', 35.2, 79.3, 'CHN', ['IND']],
+        ['Sukhumi', 43.02, 41.05, 'GEO', ['RUS']],
+        ['Hargeisa', 9.5, 44.0, 'SOM', ['ETH']],
+        ['Laayoune', 27.1, -13.1, 'MAR', []],
+        ['Bhutan’s north', 28.15, 90.4, 'BTN', ['CHN']],
+      ];
+      for (const [name, lat, lng, on, off] of land) {
+        assert(isPointInsideGeometry({ lat, lng }, units.find((u) => u.id === on)!.geometry), `${name} is ${on} on the maps`);
+        assert(has(on, lat, lng), `${name} is in the outline of ${on}`);
+        for (const id of off) assert(!has(id, lat, lng), `${name} isn’t in the outline of ${id}`);
+      }
+      const nobodys: Array<[name: string, lat: number, lng: number, ids: string[]]> = [
+        ['Tifariti, in the east of Western Sahara', 26.16, -10.57, ['MAR', 'MRT', 'DZA']],
+        ['the Southern Patagonian Ice Field', -49.5, -73.3, ['CHL', 'ARG']],
+        ['the Gambia river', 13.31, -16.42, ['GMB', 'SEN']],
+        ['the Garabogazköl', 41.4, 53.5, ['TKM', 'KAZ']],
+        ['the Eastern Scheldt', 51.49, 4.14, ['NLD', 'BEL']],
+        ['the Amazon, west of Marajó', -0.38, -50.85, ['BRA']],
+        ['the Orinoco’s mouth', 8.72, -60.65, ['VEN', 'GUY']],
+        ['the lagoon of Turneffe', 17.26, -87.87, ['BLZ']],
+        ['Lake Victoria', -1, 33, ['UGA', 'TZA', 'KEN']],
+        ['the Caspian', 42, 50, ['KAZ', 'AZE', 'RUS']],
+      ];
+      for (const [name, lat, lng, ids] of nobodys) for (const id of ids) assert(!has(id, lat, lng), `${name} isn’t in the outline of ${id}`);
+    },
+  },
+  {
+    name: 'Outlines: the neighbours in each file are the ones Silhouette shows, and their shared line is the same line',
+    run: () => {
+      const facts = factsFile('world');
+      const lines = new Map(Object.entries(all).map(([id, f]) => [id, new Set([...linesOf(f.polygons), ...linesOf(f.away)])]));
+      for (const unit of units) {
+        const links = facts.units.find((u) => u.id === unit.id)!.neighbours;
+        const { near } = outlines.get(unit.id)!;
+        assertEqual(near.join(), landNeighbours(unit, links, units).map((n) => n.unit.id).join(), `${unit.id}: neighbour clues`);
+        for (const id of near) {
+          // Botswana and Zambia meet for 150 metres, which no map of this size shows.
+          if (`${unit.id}${id}` === 'BWAZMB' || `${unit.id}${id}` === 'ZMBBWA') continue;
+          assert([...lines.get(unit.id)!].some((line) => lines.get(id)!.has(line)), `${unit.id} and ${id} share a line`);
+        }
+      }
+      assertEqual([...outlines].filter(([, o]) => o.away).map(([id]) => id).join(), 'ESP,FRA', 'only they have land far from home that borders someone');
+      assert(isPointInsideGeometry({ lat: 4, lng: -53 }, outlines.get('FRA')!.away!), 'French Guiana, for when France is drawn beside Brazil');
+    },
+  },
+];

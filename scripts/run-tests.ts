@@ -30,6 +30,7 @@ import { pageTests } from './tests/page.test.ts';
 import { pagesTests } from './tests/pages.test.ts';
 import { placesTests } from './tests/places.test.ts';
 import { registryArcsTests } from './tests/registry-arcs.test.ts';
+import { outlinesTests } from './tests/outlines.test.ts';
 import { stageTests } from './tests/stage.test.ts';
 import { roundReducerTests } from './tests/round-reducer.test.ts';
 import { roundSyncTests } from './tests/round-sync.test.ts';
@@ -67,6 +68,7 @@ const suites: Record<string, TestCase[]> = {
   'pages': pagesTests,
   'places': placesTests,
   'registry-arcs': registryArcsTests,
+  'outlines': outlinesTests,
   'stage': stageTests,
   'round-reducer': roundReducerTests,
   'round-sync': roundSyncTests,

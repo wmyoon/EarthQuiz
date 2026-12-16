@@ -1,0 +1,24 @@
+The outlines in this folder, and in outlines.json in the folder above (the same ones in a single file), are a
+database that EarthQuiz (https://earthquiz.org) made from other open data.
+
+This database is made available under the Open Database License 1.0:
+  https://opendatacommons.org/licenses/odbl/1-0/
+Any rights in individual contents of the database are licensed under the Database Contents License 1.0:
+  https://opendatacommons.org/licenses/dbcl/1-0/
+
+In short: you may copy, share and change it, for any purpose, if you keep this notice, credit the sources below, and
+publish any changed version of it under the same licence.
+
+Credit: © OpenStreetMap contributors, U.S. Department of State, FieldMaps
+
+Sources
+  Coasts: OpenStreetMap, https://www.openstreetmap.org/copyright (ODbL 1.0)
+  Borders: U.S. Department of State, Large Scale International Boundaries
+  Joined by FieldMaps, https://fieldmaps.io (the OpenStreetMap edition of 29 July 2025, ODbL 1.0)
+  Lakes, and some stretches of border and coast: Natural Earth, https://www.naturalearthdata.com (public domain)
+
+What EarthQuiz changed: simplified to what shows on a phone; far-off islands left out; and some disputed borders,
+rivers, deltas and lakes drawn as on EarthQuiz's own maps. The steps are in scripts/build-outlines.py and
+scripts/data/outline-fixes.json in its source code.
+
+The other data files on earthquiz.org are not part of this database.

@@ -60,7 +60,7 @@ src/
     days.ts                UTC days (YYYY-MM-DD) for the app and the server
     random.ts, strings.ts, smallPlaces.ts, spotFrame.ts
   api/                     shared with the server: contract.ts (the API's types and limits), names.ts, codes.ts
-  data/                    decoders for public/data (facts.ts, globe.ts, graph.ts), answer aliases,
+  data/                    decoders for public/data (facts.ts, globe.ts, graph.ts, outlines.ts), answer aliases,
                            China 简称, and small sample registries for tests and dev
   pages/                   the public pages, such as /about and /europe: plain HTML, no scripts of their own, for people
                            and search engines. The build draws them (scripts/pages.ts); the app doesn't load them
@@ -80,7 +80,8 @@ server/                    the beta API (Cloudflare D1)
                            time.ts, validate.ts, http.ts
 migrations/                the D1 tables
 public/                    robots.txt and llms.txt (for crawlers), 404.html, icons, _headers
-public/data/               generated JSON: *-registry(.min).json, *-facts.json, *-globe.json, *-graph.json
+public/data/               generated JSON: *-registry(.min).json, *-facts.json, *-globe.json, *-graph.json, and
+                           outlines/ (an accurate outline per World place; outlines.json has them all in one)
 scripts/                   data build scripts (npm run build:data*), run-tests.ts (the unit tests), and pages.ts (makes
                            the public pages and sitemap.xml in every build)
 e2e/                       Playwright tests (app.spec.ts); shots.spec.ts takes PR screenshots on request
