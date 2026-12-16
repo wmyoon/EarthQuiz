@@ -10,13 +10,27 @@ import { rewindForD3 } from './winding';
 export const GLOBE_RADIUS = 100;
 export type LandPart = { id: string; context: boolean; rings: number[][][] };
 
-/** Positions and indices for the caps; vertex ranges per place id; border segments. */
+/**
+ * Positions and indices for the caps; vertex ranges per place id; border segments. Triangles and segments are kept in
+ * order of tile: `tiles` says where in `index` and `lines` each one starts, and it ends where the next starts.
+ */
 export type LandBuffers = {
   positions: Float32Array;
   index: Uint32Array;
   ranges: Map<string, Array<[start: number, count: number]>>;
   contextIds: Set<string>;
   lines: Float32Array;
+  tiles: { index: Uint32Array; lines: Uint32Array };
+};
+
+/** Tiles of 10° by 10°, so that a globe can draw only the land in sight (landMesh.ts). In rows, from the south. */
+export const TILE = 10;
+export const TILES_IN_ROW = 360 / TILE;
+export const TILE_COUNT = TILES_IN_ROW * (180 / TILE);
+const tileAt = (x: number, y: number, z: number): number => {
+  const row = Math.floor((90 + (Math.atan2(y, Math.sqrt(x * x + z * z)) * 180) / Math.PI) / TILE);
+  const column = Math.floor((180 + (Math.atan2(x, z) * 180) / Math.PI) / TILE);
+  return Math.min(row, 180 / TILE - 1) * TILES_IN_ROW + Math.min(column, TILES_IN_ROW - 1);
 };
 
 const polygonsOf = (geometry: RegionGeometry): number[][][][] =>
@@ -204,7 +218,41 @@ const fill = (rings: number[][][], resolution: number): { points: Vector3[]; tri
   return { points, triangles };
 };
 
-/** Fills these parts and draws their borders (the slow step: ~0.05 s for the world on an M1 Max). */
+/** Puts pieces of `size` numbers each in order of tile, and says where each tile starts. */
+const sortByTile = <T extends Uint32Array | Float32Array>(pieces: T, size: number, tileOf: (at: number) => number): { sorted: T; starts: Uint32Array } => {
+  const tiles = new Uint16Array(pieces.length / size);
+  const starts = new Uint32Array(TILE_COUNT + 1);
+  for (let i = 0; i < tiles.length; i += 1) {
+    tiles[i] = tileOf(i * size);
+    starts[tiles[i] + 1] += size;
+  }
+  for (let tile = 0; tile < TILE_COUNT; tile += 1) starts[tile + 1] += starts[tile];
+  const sorted = pieces.slice() as T;
+  const next = starts.slice();
+  for (let i = 0; i < tiles.length; i += 1) {
+    for (let k = 0; k < size; k += 1) sorted[next[tiles[i]] + k] = pieces[i * size + k];
+    next[tiles[i]] += size;
+  }
+  return { sorted, starts };
+};
+
+/** The last step of a build: a triangle or a border segment goes in the tile that its middle is in. */
+const inTiles = (land: Omit<LandBuffers, 'tiles'>): LandBuffers => {
+  const { positions: p, index, lines } = land;
+  const triangles = sortByTile(index, 3, (at) => {
+    const a = index[at] * 3;
+    const b = index[at + 1] * 3;
+    const c = index[at + 2] * 3;
+    return tileAt(p[a] + p[b] + p[c], p[a + 1] + p[b + 1] + p[c + 1], p[a + 2] + p[b + 2] + p[c + 2]);
+  });
+  const segments = sortByTile(lines, 6, (at) => tileAt(lines[at] + lines[at + 3], lines[at + 1] + lines[at + 4], lines[at + 2] + lines[at + 5]));
+  return { ...land, index: triangles.sorted, lines: segments.sorted, tiles: { index: triangles.starts, lines: segments.starts } };
+};
+
+/**
+ * Fills these parts and draws their borders (the slow step: on an M1 Max, ~0.06 s for the first land and ~0.13 s for
+ * the sharper).
+ */
 export const buildLandBuffers = (parts: LandPart[], resolution: number): LandBuffers => {
   const positions: number[] = [];
   const index: number[] = [];
@@ -222,7 +270,7 @@ export const buildLandBuffers = (parts: LandPart[], resolution: number): LandBuf
     if (part.context) contextIds.add(part.id);
     for (const ring of part.rings) ringSegments(ring, resolution, lines);
   }
-  return { positions: new Float32Array(positions), index: new Uint32Array(index), ranges, contextIds, lines: new Float32Array(lines) };
+  return inTiles({ positions: new Float32Array(positions), index: new Uint32Array(index), ranges, contextIds, lines: new Float32Array(lines) });
 };
 
 /**
@@ -257,7 +305,7 @@ export const sliceLandBuffers = (all: LandBuffers, parts: LandPart[], ids: Set<s
   const lines: number[] = [];
   for (const part of parts) if (ids.has(part.id)) for (const ring of part.rings) ringSegments(ring, resolution, lines);
   const contextIds = new Set([...ids].filter((id) => all.contextIds.has(id) && ranges.has(id)));
-  return { positions, index: new Uint32Array(index), ranges, contextIds, lines: new Float32Array(lines) };
+  return inTiles({ positions, index: new Uint32Array(index), ranges, contextIds, lines: new Float32Array(lines) });
 };
 
 /** LandBuffers as a worker message: typed arrays are transferred, the rest is cloned. */

@@ -1,6 +1,6 @@
 // The 3D globe's land (src/surfaces/landBuild.ts): drawn where the map has it, and nowhere else.
 // Run by scripts/run-tests.ts.
-import { Vector3 } from 'three';
+import { BufferGeometry, Mesh, PerspectiveCamera, Vector3 } from 'three';
 import { decodeGlobe, GlobeShapes } from '../../src/data/globe.ts';
 import { buildLandBuffers, GLOBE_RADIUS, LandBuffers, LandPart, landParts, packShapes, scoringShapes, sliceLandBuffers, unpackShapes } from '../../src/surfaces/landBuild.ts';
 import { LAND_RESOLUTION } from '../../src/surfaces/landLoader.ts';
@@ -185,7 +185,52 @@ export const globeLandTests: TestCase[] = [
           const whole = buildLandBuffers(alone, LAND_RESOLUTION);
           const same = (a: ArrayLike<number>, b: ArrayLike<number>): boolean => a.length > 0 && a.length === b.length && Array.from(a).every((v, i) => v === b[i]);
           assert(same(cut.positions, whole.positions) && same(cut.index, whole.index) && same(cut.lines, whole.lines), `${name}: ${id} differs`);
+          assert(same(cut.tiles.index, whole.tiles.index) && same(cut.tiles.lines, whole.tiles.lines), `${name}: ${id}'s tiles differ`);
           assertEqual(JSON.stringify([...cut.ranges]), JSON.stringify([...whole.ranges]), `${name}: ${id}'s ranges`);
+        }
+      }
+    },
+  },
+  {
+    name: 'A globe leaves out only land nobody can see: from afar, right in, over a pole, on the 180° line, or looking past the middle',
+    run: () => {
+      for (const { name, land } of tiers()) {
+        const layer = new LandLayer(land, () => '#f2dfce', '#1d2b3a');
+        const height = 1 + RAISED_ALTITUDE; // as high as land ever stands: what is hidden there is hidden lower down
+        for (const child of layer.group.children) child.scale.setScalar(height);
+        for (const [lat, lng, altitude, most, ...lookAt] of [
+          [20, 10, 1.6, 0.75, 0, 0, 0], [0, -160, 3.2, 0.75, 0, 0, 0], [11.7, -70, 0.12, 0.2, 0, 0, 0], [65, 13, 0.12, 0.2, 0, 0, 0],
+          [-89, 0, 0.6, 0.2, 0, 0, 0], [52, 179.5, 0.3, 0.2, 0, 0, 0], [48, 5, 0.5, 0.5, 40, 60, 20],
+        ]) {
+          const camera = new PerspectiveCamera(50, 1.2, 0.1, 10_000);
+          camera.position.setFromSphericalCoords(GLOBE_RADIUS * (1 + altitude), ((90 - lat) * Math.PI) / 180, (lng * Math.PI) / 180);
+          camera.lookAt(lookAt[0], lookAt[1], lookAt[2]);
+          camera.updateMatrixWorld();
+          layer.group.update(camera);
+          const eye = camera.position;
+          const [point, way] = [new Vector3(), new Vector3()];
+          const inSight = (values: Float32Array, at: number): boolean => {
+            point.fromArray(values, at).multiplyScalar(height);
+            way.subVectors(point, eye);
+            // The closest that the line from the eye comes to the middle of the globe: inside the sea, or not.
+            const nearest = -eye.dot(way) / way.lengthSq();
+            if (nearest < 1 && eye.lengthSq() - nearest ** 2 * way.lengthSq() < (GLOBE_RADIUS * 0.998) ** 2) return false;
+            point.project(camera);
+            return Math.abs(point.x) <= 1 && Math.abs(point.y) <= 1;
+          };
+          const where = `${name}, from ${lat}, ${lng} at ${altitude}`;
+          const [caps, borders] = layer.group.children.map((child) => (child as Mesh<BufferGeometry>).geometry.groups);
+          const check = (runs: typeof caps, length: number, size: number, seen: (at: number) => boolean, what: string): void => {
+            let [at, drawn] = [0, 0];
+            for (const { start, count } of [...runs, { start: length, count: 0 }]) {
+              for (; at < start; at += size) assert(!seen(at), `${where}: ${what} in sight is left out`);
+              at = start + count;
+              drawn += count;
+            }
+            assert(drawn > 0 && drawn < length * most, `${where}: ${Math.round((drawn / length) * 100)}% of the ${what}s drawn`);
+          };
+          check(caps, land.index.length, 3, (at) => [0, 1, 2].some((k) => inSight(land.positions, land.index[at + k] * 3)), 'triangle');
+          check(borders, land.lines.length / 3, 2, (at) => inSight(land.lines, at * 3) || inSight(land.lines, at * 3 + 3), 'border piece');
         }
       }
     },
