@@ -16,6 +16,8 @@ export type Point = {
 export type RegionGeometry = {
   type: 'Polygon' | 'MultiPolygon';
   coordinates: number[][][] | number[][][][];
+  /** An accurate outline (data/outlines.ts): which islands it has is settled, so it's drawn as it is (lib/geo.ts, outlinePolygons). */
+  settled?: true;
 };
 
 export type TimedMetric = {

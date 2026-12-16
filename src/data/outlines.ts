@@ -26,7 +26,13 @@ export type OutlineFile = {
   away?: OutlineShape;
 };
 
-export type PlaceOutline = { near: string[]; geometry: RegionGeometry; counted?: RegionGeometry; away?: RegionGeometry };
+export type PlaceOutline = {
+  near: string[];
+  geometry: RegionGeometry;
+  counted?: RegionGeometry;
+  /** The place as it's drawn beside another, as a clue: `geometry`, and the land `away` from it. */
+  beside: RegionGeometry;
+};
 
 /** The grids a line's points can be on, in degrees. Each line uses the coarsest one that can't be seen. */
 const GRIDS = [5e-2, 2e-2, 1e-2, 5e-3, 2e-3, 1e-3, 5e-4, 2e-4, 1e-4, 5e-5, 2e-5, 1e-5, 5e-6, 2e-6, 1e-6];
@@ -73,11 +79,68 @@ const ringOf = (lines: OutlineLine[]): number[][] => {
   return ring;
 };
 
-const geometryOf = (shape: OutlineShape): RegionGeometry => ({ type: 'MultiPolygon', coordinates: shape.map((rings) => rings.map(ringOf)) });
+const geometryOf = (shape: OutlineShape): RegionGeometry => ({ type: 'MultiPolygon', coordinates: shape.map((rings) => rings.map(ringOf)), settled: true });
 
-export const decodeOutline = (file: OutlineFile): PlaceOutline => ({
-  near: file.near,
-  geometry: geometryOf(file.polygons),
-  ...(file.counted ? { counted: geometryOf(file.counted) } : {}),
-  ...(file.away ? { away: geometryOf(file.away) } : {}),
-});
+export const decodeOutline = (file: OutlineFile): PlaceOutline => {
+  const geometry = geometryOf(file.polygons);
+  return {
+    near: file.near,
+    geometry,
+    ...(file.counted ? { counted: geometryOf(file.counted) } : {}),
+    beside: file.away ? geometryOf([...file.polygons, ...file.away]) : geometry,
+  };
+};
+
+const fetchFile = async <T>(file: string): Promise<T> => {
+  const response = await fetch(`${import.meta.env?.BASE_URL ?? '/'}data/${file}`);
+  if (!response.ok) throw new Error(`Could not load ${file}`);
+  return (await response.json()) as T;
+};
+
+/** The file with all of them: one download for the page's life, forgotten if it fails so the next ask tries again. */
+let all: Promise<Record<string, OutlineFile>> | null = null;
+const fromAll = async (id: string): Promise<OutlineFile> => {
+  all ??= fetchFile<Record<string, OutlineFile>>('outlines.json').catch((error: unknown) => {
+    all = null;
+    throw error;
+  });
+  return (await all)[id];
+};
+
+/**
+ * A place's own small file or, failing that, the same outline from the file with all of them. The offline copy has only
+ * the second (vite.config.ts), so once that is in charge of the page it comes first: it answers with or without a connection.
+ */
+const fetchOutline = (id: string): Promise<OutlineFile> => {
+  const own = (): Promise<OutlineFile> => fetchFile(`outlines/${id}.json`);
+  return navigator.serviceWorker?.controller ? fromAll(id).catch(own) : own().catch(() => fromAll(id));
+};
+
+const outlines = new Map<string, PlaceOutline | null>();
+const loading = new Map<string, Promise<void>>();
+const listeners = new Set<() => void>();
+
+/** A World place's outline: undefined until it has been loaded, and null if it couldn't be. */
+export const outlineOf = (id: string): PlaceOutline | null | undefined => outlines.get(id);
+
+/** Loads a World place's outline, once for the page's life. One that couldn't be had is tried again at the next ask. */
+export const loadOutline = (id: string): Promise<void> => {
+  let pending = loading.get(id);
+  if (!pending) {
+    pending = fetchOutline(id)
+      .then((file) => void outlines.set(id, decodeOutline(file)))
+      .catch(() => {
+        outlines.set(id, null);
+        loading.delete(id);
+      })
+      .finally(() => listeners.forEach((listener) => listener()));
+    loading.set(id, pending);
+  }
+  return pending;
+};
+
+/** Calls `listener` each time an outline has come, or couldn't be had. Returns what stops it. */
+export const watchOutlines = (listener: () => void): (() => void) => {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+};

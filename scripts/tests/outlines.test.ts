@@ -2,9 +2,9 @@
 // Run by scripts/run-tests.ts.
 import fs from 'node:fs';
 import zlib from 'node:zlib';
-import { decodeOutline, OutlineFile, OutlineShape, PlaceOutline } from '../../src/data/outlines.ts';
+import { decodeOutline, loadOutline, OutlineFile, outlineOf, OutlineShape, PlaceOutline, watchOutlines } from '../../src/data/outlines.ts';
 import { landNeighbours } from '../../src/engine/silhouette.ts';
-import { isPointInsideGeometry, outlinePolygons } from '../../src/lib/geo.ts';
+import { geometryToFittedPath, isPointInsideGeometry, outlinePolygons } from '../../src/lib/geo.ts';
 import type { RegionGeometry } from '../../src/types.ts';
 import { assert, assertEqual, factsFile, gzipKb, realWorld, TestCase } from './harness.ts';
 
@@ -52,8 +52,8 @@ export const outlinesTests: TestCase[] = [
   {
     name: 'Outlines: every ring closes and every point is on the map',
     run: () => {
-      for (const [id, { geometry, counted, away }] of outlines) {
-        for (const ring of [geometry, counted, away].flatMap((g) => (g ? polygonsOf(g).flat() : []))) {
+      for (const [id, { geometry, counted, beside }] of outlines) {
+        for (const ring of [geometry, counted, beside].flatMap((g) => (g ? polygonsOf(g).flat() : []))) {
           assert(ring.length >= 4 && ring[0] === ring[ring.length - 1], `${id}: a ring of ${ring.length} points`);
           assert(ring.every(([lng, lat]) => Math.abs(lng) <= 180.01 && Math.abs(lat) <= 90), `${id}: a point off the map`);
         }
@@ -240,8 +240,64 @@ export const outlinesTests: TestCase[] = [
           assert([...lines.get(unit.id)!].some((line) => lines.get(id)!.has(line)), `${unit.id} and ${id} share a line`);
         }
       }
-      assertEqual([...outlines].filter(([, o]) => o.away).map(([id]) => id).join(), 'ESP,FRA', 'only they have land far from home that borders someone');
-      assert(isPointInsideGeometry({ lat: 4, lng: -53 }, outlines.get('FRA')!.away!), 'French Guiana, for when France is drawn beside Brazil');
+      assertEqual([...outlines].filter(([, o]) => o.beside !== o.geometry).map(([id]) => id).join(), 'ESP,FRA', 'only they have land far from home that borders someone');
+      assert(isPointInsideGeometry({ lat: 4, lng: -53 }, outlines.get('FRA')!.beside) && !has('FRA', 4, -53), 'French Guiana, only for when France is drawn beside Brazil');
+    },
+  },
+  {
+    name: 'Outlines: drawn as they are, with no island left out, and Cyprus’s part at its size and place in the whole island',
+    run: () => {
+      for (const [id, { geometry }] of outlines) assertEqual(outlinePolygons(geometry), geometry.coordinates as number[][][][], `${id}: every island is drawn`);
+      const { geometry, counted } = outlines.get('CYP')!;
+      const draw = (part?: RegionGeometry): string => geometryToFittedPath(geometry, 280, 220, 18, undefined, part);
+      assertEqual(draw(geometry), draw(), 'all of it as a part is the whole');
+      const box = (path: string): number[] => {
+        const points = path.match(/[\d.]+ [\d.]+/g)!.map((pair) => pair.split(' ').map(Number));
+        return [0, 1].flatMap((axis) => [Math.min(...points.map((p) => p[axis])), Math.max(...points.map((p) => p[axis]))]);
+      };
+      const [whole, part] = [box(draw()), box(draw(counted))];
+      assertEqual([part[0], part[3]].join(), [whole[0], whole[3]].join(), 'its west and south are the island’s own');
+      assert(part[1] < whole[1] - 20 && part[2] > whole[2] + 20, 'and the north and the Karpas peninsula aren’t in it');
+    },
+  },
+  {
+    name: 'Outlines: a place’s own file first, then the file with all of them; with the offline copy, the other way round; null if neither can be had',
+    run: async () => {
+      const asked: string[] = [];
+      let answers = /nothing/;
+      const realFetch = globalThis.fetch;
+      globalThis.fetch = ((url: string) => {
+        const file = url.replace('/data/', '');
+        asked.push(file);
+        return Promise.resolve({ ok: answers.test(file), json: () => Promise.resolve(JSON.parse(fs.readFileSync(`public/data/${file}`, 'utf8'))) });
+      }) as unknown as typeof fetch;
+      let heard = 0;
+      const stop = watchOutlines(() => (heard += 1));
+      const load = async (id: string): Promise<string> => {
+        asked.length = 0;
+        await loadOutline(id);
+        return asked.join();
+      };
+      try {
+        assertEqual(outlineOf('FRA'), undefined, 'not loaded yet');
+        assertEqual(await load('FRA'), 'outlines/FRA.json,outlines.json', 'both are tried');
+        assertEqual(outlineOf('FRA'), null, 'and neither can be had');
+        answers = /^outlines\.json$/;
+        Object.defineProperty(navigator, 'serviceWorker', { value: { controller: {} }, configurable: true });
+        assertEqual(await load('FRA'), 'outlines.json', 'tried again, and with the offline copy the one file comes first');
+        assert(outlineOf('FRA')!.near.includes('BEL'), 'France');
+        delete (navigator as { serviceWorker?: unknown }).serviceWorker;
+        assertEqual(await load('SMR'), 'outlines/SMR.json', 'its own file can’t be had; the other is here already');
+        assert(outlineOf('SMR')!.near.includes('ITA'), 'San Marino');
+        answers = /CYP/;
+        assertEqual(await load('CYP'), 'outlines/CYP.json', 'its own file is enough');
+        assert(outlineOf('CYP')!.counted, 'Cyprus');
+        assertEqual(await load('CYP'), '', 'and is asked for once');
+        assertEqual(heard, 4, 'the screens hear of each');
+      } finally {
+        stop();
+        globalThis.fetch = realFetch;
+      }
     },
   },
 ];
