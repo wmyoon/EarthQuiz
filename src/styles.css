@@ -1666,6 +1666,8 @@ details > summary {
 }
 .pair-text {
   display: grid;
+  /* As wide as its place and no wider: a long figure (the USA's population) would stretch the name's box too. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1);
   justify-items: center;
   text-align: center;
