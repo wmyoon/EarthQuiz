@@ -279,16 +279,25 @@ export const outlinesTests: TestCase[] = [
     },
   },
   {
-    name: 'Outlines: a place’s own file first, then the file with all of them; with the offline copy, the other way round; null if neither can be had',
+    name: 'Outlines: a place’s own file, or the one with all of them if that fails or is slow; from the offline copy first; null if neither can be had',
     run: async () => {
       const asked: string[] = [];
       let answers = /nothing/;
-      const realFetch = globalThis.fetch;
+      let stalls = /nothing/;
+      let stored = false;
+      const read = (file: string): unknown => JSON.parse(fs.readFileSync(`public/data/${file}`, 'utf8'));
+      const real = { fetch: globalThis.fetch, setTimeout: globalThis.setTimeout, caches: Object.getOwnPropertyDescriptor(globalThis, 'caches') };
       globalThis.fetch = ((url: string) => {
         const file = url.replace('/data/', '');
         asked.push(file);
-        return Promise.resolve({ ok: answers.test(file), json: () => Promise.resolve(JSON.parse(fs.readFileSync(`public/data/${file}`, 'utf8'))) });
+        if (stalls.test(file)) return new Promise(() => undefined);
+        return Promise.resolve({ ok: answers.test(file), json: () => Promise.resolve(read(file)) });
       }) as unknown as typeof fetch;
+      globalThis.setTimeout = ((run: () => void, ms: number) => real.setTimeout(run, ms / 100)) as unknown as typeof setTimeout;
+      Object.defineProperty(globalThis, 'caches', {
+        configurable: true,
+        value: { match: (url: string) => Promise.resolve(stored && url === '/data/outlines.json' ? { json: () => Promise.resolve(read('outlines.json')) } : undefined) },
+      });
       let heard = 0;
       const stop = watchOutlines(() => (heard += 1));
       const load = async (id: string): Promise<string> => {
@@ -300,21 +309,32 @@ export const outlinesTests: TestCase[] = [
         assertEqual(outlineOf('FRA'), undefined, 'not loaded yet');
         assertEqual(await load('FRA'), 'outlines/FRA.json,outlines.json', 'both are tried');
         assertEqual(outlineOf('FRA'), null, 'and neither can be had');
-        answers = /^outlines\.json$/;
-        Object.defineProperty(navigator, 'serviceWorker', { value: { controller: {} }, configurable: true });
-        assertEqual(await load('FRA'), 'outlines.json', 'tried again, and with the offline copy the one file comes first');
-        assert(outlineOf('FRA')!.near.includes('BEL'), 'France');
-        delete (navigator as { serviceWorker?: unknown }).serviceWorker;
-        assertEqual(await load('SMR'), 'outlines/SMR.json', 'its own file can’t be had; the other is here already');
-        assert(outlineOf('SMR')!.near.includes('ITA'), 'San Marino');
-        answers = /CYP/;
+
+        answers = /^outlines\//;
         assertEqual(await load('CYP'), 'outlines/CYP.json', 'its own file is enough');
         assert(outlineOf('CYP')!.counted, 'Cyprus');
         assertEqual(await load('CYP'), '', 'and is asked for once');
-        assertEqual(heard, 4, 'the screens hear of each');
+
+        Object.defineProperty(navigator, 'serviceWorker', { value: { controller: {} }, configurable: true });
+        assertEqual(await load('ISL'), 'outlines.json,outlines/ISL.json', 'with the offline copy in charge the one file comes first, and its own after that');
+        assert(outlineOf('ISL'), 'Iceland');
+        delete (navigator as { serviceWorker?: unknown }).serviceWorker;
+
+        stalls = /NZL/;
+        stored = true;
+        assertEqual(await load('NZL'), 'outlines/NZL.json', 'its own file never comes; the offline copy, not in charge yet, has the other');
+        assert(outlineOf('NZL'), 'New Zealand');
+        assertEqual(await load('SMR'), '', 'and from then on no connection is needed');
+        assert(outlineOf('SMR')!.near.includes('ITA'), 'San Marino');
+        await load('FRA');
+        assert(outlineOf('FRA')!.near.includes('BEL'), 'France, which couldn’t be had at first');
+        assertEqual(heard, 6, 'the screens hear of each');
       } finally {
         stop();
-        globalThis.fetch = realFetch;
+        globalThis.fetch = real.fetch;
+        globalThis.setTimeout = real.setTimeout;
+        if (real.caches) Object.defineProperty(globalThis, 'caches', real.caches);
+        else delete (globalThis as { caches?: unknown }).caches;
       }
     },
   },

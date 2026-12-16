@@ -2,7 +2,7 @@
 // and Learn. They are the World's only: China's provinces are drawn as the map has them.
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { loadFacts } from '../data/facts';
-import { loadOutline, outlineOf, PlaceOutline, watchOutlines } from '../data/outlines';
+import { keepOutlines, loadOutline, outlineOf, PlaceOutline, watchOutlines } from '../data/outlines';
 import { lightUnitsFromFacts, loadRegistry } from '../lib/registry';
 import type { GeoRegistryBundle, GeoScope, GeoUnitRecord } from '../types';
 
@@ -19,7 +19,12 @@ export const useOutlines = (scope: GeoScope, ids: string[]): Array<PlaceOutline 
   const key = ids.join();
   const now = (): Array<PlaceOutline | null | undefined> => (key ? key.split(',') : []).map((id) => (scope === 'world' ? outlineOf(id) : null));
   const state = useSyncExternalStore(watchOutlines, () => now().map((outline) => (outline ? 'here' : String(outline))).join());
-  useEffect(() => prefetchOutlines(scope, key ? key.split(',') : []), [scope, key]);
+  useEffect(() => {
+    const ask = (): void => prefetchOutlines(scope, key ? key.split(',') : []);
+    ask();
+    window.addEventListener('online', ask); // the connection is back: one that couldn't be had is tried again
+    return () => window.removeEventListener('online', ask);
+  }, [scope, key]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `state` is what `now` reads
   return useMemo(now, [scope, key, state]);
 };
@@ -42,6 +47,7 @@ export const usePlaces = (scope: GeoScope, missing: boolean): { registry: Pick<G
   const [failed, setFailed] = useState(false);
   const [maps, setMaps] = useState(false);
   if (missing && !maps) setMaps(true); // and they stay, for the outlines after it
+  useEffect(() => (scope === 'world' ? keepOutlines() : undefined), [scope]);
   const fromMaps = maps || scope === 'china';
   useEffect(() => {
     let alive = true;
