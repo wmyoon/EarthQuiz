@@ -2,10 +2,9 @@
 //
 // three-globe's polygon layer makes a mesh and an outline for every polygon: ~1,360 islands and
 // mainlands, so ~2,700 draw calls a frame (5,400 with the invisible sides it also drew). One mesh and
-// one line set draw the same picture in two calls. The caps are the same ConicPolygonGeometry
-// three-globe uses, so shapes and curvature are unchanged. The land is built once per page load, off the
-// main thread (landLoader.ts), and shared by every globe (Play, questions, Passport); each globe only
-// gets its own colours.
+// one line set draw the same picture in two calls. The land is built once per page load, off the main
+// thread (landLoader.ts), and shared by every globe (Play, questions, Passport); each globe only gets
+// its own colours.
 import { RefObject, useEffect } from 'react';
 import type { GlobeMethods } from 'react-globe.gl';
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, Object3D } from 'three';
@@ -66,7 +65,7 @@ export class LandLayer {
     lines.scale.setScalar(1 + altitude + 1e-4);
 
     // Taps go to the globe underneath (same place to within a few hundred metres), as they did when the
-    // polygons were part of three-globe; and the pointer never has to test ~45k triangles.
+    // polygons were part of three-globe; and the pointer never has to test every triangle.
     mesh.raycast = () => undefined;
     lines.raycast = () => undefined;
     this.group.add(mesh, lines);

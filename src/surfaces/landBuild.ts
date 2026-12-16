@@ -1,7 +1,7 @@
-// Builds the land of the 3D globe: every polygon's cap (the same ConicPolygonGeometry three-globe
-// uses, so shapes and curvature are unchanged) and its outline, packed into plain arrays. No three.js
-// objects, so it can run in a worker (landWorker.ts) and the result can be shared by every globe.
-import ConicPolygonGeometry from 'three-conic-polygon-geometry';
+// Builds the land of the 3D globe: every polygon filled with triangles that follow the sphere, and its outline,
+// packed into plain arrays. No three.js objects come out, so it can run in a worker (landWorker.ts) and the result
+// can be shared by every globe.
+import { Quaternion, ShapeUtils, Vector2, Vector3 } from 'three';
 import { GlobeShapes } from '../data/globe';
 import { RegionGeometry } from '../types';
 import { rewindForD3 } from './winding';
@@ -48,7 +48,10 @@ const addPoints = (ring: number[][]): number[][] => {
 };
 
 const partsCache = new WeakMap<GlobeShapes, LandPart[]>();
-/** One entry per polygon (islands separately), wound for the sphere as three-globe needs, its long edges split. */
+/**
+ * One entry per polygon (islands separately), its long edges split. Wound for the sphere, as three-globe's filler needed;
+ * `fill` takes either way round.
+ */
 export const landParts = (shapes: GlobeShapes): LandPart[] => {
   const cached = partsCache.get(shapes);
   if (cached) return cached;
@@ -108,7 +111,53 @@ const ringSegments = (ring: number[][], resolution: number, out: number[]): void
   }
 };
 
-/** Builds caps and borders for these parts (the slow step: ~0.15 s for the world on an M1). */
+const onGlobe = ([lng, lat]: number[]): Vector3 => {
+  const xyz: number[] = [];
+  toXyz(lng, lat, xyz);
+  return new Vector3().fromArray(xyz);
+};
+
+/**
+ * One polygon filled with triangles facing outwards, with no edge over `resolution` degrees. It is flattened onto the
+ * plane that touches the globe at its middle, where the shortest way between two points is a straight line, so the
+ * fill ends exactly at the outline. (Russia reaches furthest, 38° from its middle; the plane could take 90.)
+ * three-globe's own filler joined a big country's points without regard to its outline: bays came out as land, and
+ * Venezuela's Paraguaná peninsula was cut off from the mainland.
+ */
+const fill = (rings: number[][][], resolution: number): { points: Vector3[]; triangles: number[] } => {
+  const outlines = rings.map((ring) => ring.slice(0, -1).map(onGlobe)); // the last point repeats the first
+  const points = outlines.flat();
+  const middle = points.reduce((sum, point) => sum.add(point), new Vector3()).normalize();
+  const turn = new Quaternion().setFromUnitVectors(middle, new Vector3(0, 0, 1));
+  const [outer, ...holes] = outlines.map((ring) =>
+    ring.map((point) => {
+      const { x, y, z } = point.clone().applyQuaternion(turn);
+      return new Vector2(x / z, y / z);
+    }),
+  );
+  // A triangle is flat, so a wide one sinks into the globe until the sea covers it: long edges are cut in half. Both
+  // triangles on an edge use the same halfway point, or a crack would open between them. An outline's own edges are
+  // never long enough to be cut, so neighbours still meet.
+  const limit = GLOBE_RADIUS ** 2 * Math.cos((resolution * Math.PI) / 180);
+  const halfway = new Map<string, number>();
+  const triangles: number[] = [];
+  const add = (a: number, b: number, c: number): void => {
+    const [ab, bc, ca] = [points[a].dot(points[b]), points[b].dot(points[c]), points[c].dot(points[a])];
+    if (Math.min(ab, bc, ca) >= limit) triangles.push(a, b, c);
+    else if (ab > Math.min(bc, ca)) add(b, c, a); // until its longest edge is a to b
+    else {
+      const edge = `${Math.min(a, b)} ${Math.max(a, b)}`;
+      const half = halfway.get(edge) ?? points.push(points[a].clone().add(points[b]).setLength(GLOBE_RADIUS)) - 1;
+      halfway.set(edge, half);
+      add(a, half, c);
+      add(half, b, c);
+    }
+  };
+  for (const [a, b, c] of ShapeUtils.triangulateShape(outer, holes)) add(a, b, c);
+  return { points, triangles };
+};
+
+/** Fills these parts and draws their borders (the slow step: ~0.05 s for the world on an M1 Max). */
 export const buildLandBuffers = (parts: LandPart[], resolution: number): LandBuffers => {
   const positions: number[] = [];
   const index: number[] = [];
@@ -116,15 +165,12 @@ export const buildLandBuffers = (parts: LandPart[], resolution: number): LandBuf
   const ranges = new Map<string, Array<[number, number]>>();
   const contextIds = new Set<string>();
   for (const part of parts) {
-    const geometry = new ConicPolygonGeometry(part.rings, 0, GLOBE_RADIUS, false, true, false, resolution);
-    const pos = geometry.getAttribute('position').array as ArrayLike<number>;
-    const idx = geometry.getIndex()?.array as ArrayLike<number>;
+    const { points, triangles } = fill(part.rings, resolution);
     const base = positions.length / 3;
-    for (let i = 0; i < pos.length; i += 1) positions.push(pos[i]);
-    for (let i = 0; i < idx.length; i += 1) index.push(idx[i] + base);
-    geometry.dispose();
+    for (const { x, y, z } of points) positions.push(x, y, z);
+    for (const point of triangles) index.push(base + point);
     const list = ranges.get(part.id) ?? [];
-    list.push([base, pos.length / 3]);
+    list.push([base, points.length]);
     ranges.set(part.id, list);
     if (part.context) contextIds.add(part.id);
     for (const ring of part.rings) ringSegments(ring, resolution, lines);

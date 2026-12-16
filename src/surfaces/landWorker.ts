@@ -1,4 +1,4 @@
-// Builds the globe's land off the main thread (~0.15 s on an M1, several times that on a phone),
+// Builds the globe's land off the main thread (~0.05 s on an M1 Max, several times that on a phone),
 // so the page keeps responding while the 3D globe gets ready.
 import './workerWindow';
 import { decodeGlobe, GlobeFile } from '../data/globe';
