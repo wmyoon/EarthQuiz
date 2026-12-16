@@ -11,7 +11,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { SheetButton } from '../ui/Sheet';
 import { Route, routeHash } from '../app/router';
-import { OutlinePreview } from '../components/OutlinePreview';
+import { PlaceOutline } from '../components/OutlinePreview';
 import { FactsFile, loadFacts } from '../data/facts';
 import { placeFacts } from '../engine/facts';
 import { unitAtPoint } from '../engine/questions';
@@ -175,7 +175,8 @@ export const Learn = ({ scope, place, view, onNavigate }: LearnProps) => {
           <SheetButton label="ⓘ" title="About the data" help="learn" className="button secondary learn-about">
             <p>
               Boundaries: Natural Earth (World) and World Bank Official Boundaries (China). Monaco © OpenStreetMap contributors
-              (ODbL), via geoBoundaries. Macau’s outline © OpenStreetMap contributors (ODbL). Figures: World Bank, CIA World
+              (ODbL), via geoBoundaries. Macau’s outline © OpenStreetMap contributors (ODbL). Countries’ outlines ©
+              OpenStreetMap contributors, U.S. Department of State, FieldMaps (ODbL). Figures: World Bank, CIA World
               Factbook corrections, and national statistics offices. Your progress stays on this device.
             </p>
             <p>{registry.dataNote}</p>
@@ -258,7 +259,7 @@ export const Learn = ({ scope, place, view, onNavigate }: LearnProps) => {
                 </h2>
                 <div className="learn-cards" ref={cardsRef} role="group" aria-label={`About ${shortEnglishName(selected.name)}: swipe for more`}>
                   <section className="learn-card" aria-label="Overview" tabIndex={0}>
-                    <OutlinePreview geometry={selected.outlineGeometry ?? selected.geometry} label={`Outline of ${shortEnglishName(selected.name)}`} compact />
+                    <PlaceOutline scope={scope} unit={selected} label={`Outline of ${shortEnglishName(selected.name)}`} compact />
                     <dl className="place-facts">
                       <div>
                         <dt>Population</dt>

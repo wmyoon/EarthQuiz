@@ -11,6 +11,7 @@ src/
   styles.css               global styles (rounds, cards, maps, Learn, Passport, Characters…)
   app/router.ts            hash routes (#/classic/world, #/learn/china/CN-GD…): parseHash / routeHash
   app/pageTitle.ts         the name of each screen, for the top bar and the browser tab
+  app/useOutlines.ts       the accurate outlines on a screen: loaded once, with the map's shape if one can't be had
   screens/                 one file per page or mode
     Home.tsx, home.css     Play: hero globe, Daily card, mode tiles
     HeroGlobe.tsx          Home's globe: static SVG first, then HeroGlobe3D.tsx where the device can run it
@@ -45,7 +46,7 @@ src/
     Map2D.tsx              flat map (Equal Earth / Albers, drawn by components/WorldMapPicker.tsx)
     describe.ts            screen-reader text for the pin
     stubs/                 empty modules for three.js entry points the app never uses (see vite.config.ts)
-  components/              WorldMapPicker.tsx (flat map), SpotMap.tsx (Name It map), OutlinePreview.tsx
+  components/              WorldMapPicker.tsx (flat map), SpotMap.tsx (Name It map), OutlinePreview.tsx (a place on its own)
   ui/                      the app frame and shared widgets
     AppShell.tsx           top bar and tab bar
     keyboard.ts            where the on-screen keyboard is, so it never covers a typed field
@@ -60,7 +61,7 @@ src/
     days.ts                UTC days (YYYY-MM-DD) for the app and the server
     random.ts, strings.ts, smallPlaces.ts, spotFrame.ts
   api/                     shared with the server: contract.ts (the API's types and limits), names.ts, codes.ts
-  data/                    decoders for public/data (facts.ts, globe.ts, graph.ts), answer aliases,
+  data/                    decoders for public/data (facts.ts, globe.ts, graph.ts, outlines.ts), answer aliases,
                            China 简称, and small sample registries for tests and dev
   pages/                   the public pages, such as /about and /europe: plain HTML, no scripts of their own, for people
                            and search engines. The build draws them (scripts/pages.ts); the app doesn't load them
@@ -80,7 +81,8 @@ server/                    the beta API (Cloudflare D1)
                            time.ts, validate.ts, http.ts
 migrations/                the D1 tables
 public/                    robots.txt and llms.txt (for crawlers), 404.html, icons, _headers
-public/data/               generated JSON: *-registry(.min).json, *-facts.json, *-globe.json, *-graph.json
+public/data/               generated JSON: *-registry(.min).json, *-facts.json, *-globe.json, *-graph.json, and
+                           outlines/ (an accurate outline per World place; outlines.json has them all in one)
 scripts/                   data build scripts (npm run build:data*), run-tests.ts (the unit tests), and pages.ts (makes
                            the public pages and sitemap.xml in every build)
 e2e/                       Playwright tests (app.spec.ts); shots.spec.ts takes PR screenshots on request

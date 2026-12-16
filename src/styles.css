@@ -503,6 +503,17 @@ input[type='text']:focus, select:focus {
   color: var(--color-ink);
 }
 
+/* In the frame of an outline that is a while coming. Only a delay, so Reduce Motion keeps it. */
+.outline-loading {
+  fill: var(--color-ink-soft);
+  font-size: 15px;
+  text-anchor: middle;
+  animation: outline-loading 0.01s 1s backwards !important;
+}
+@keyframes outline-loading {
+  from { visibility: hidden; }
+}
+
 /* MAP STYLING */
 .world-map-wrap {
   position: relative;
@@ -1630,6 +1641,16 @@ details > summary {
 .pair-outline > .pair-shape {
   vector-effect: non-scaling-stroke;
 }
+.pair-outline > .outline-loading {
+  font-size: 20px; /* its picture is drawn smaller */
+}
+/* An island that is partly grey on the maps (Cyprus): the whole of it, grey and edged, under the part that isn't. */
+.pair-outline > .partly {
+  fill: var(--color-context-land);
+  stroke: var(--color-ink);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
 /* After the answer the population shape is a pale ground under the row of people. */
 .pair-outline.population.to-scale > path {
   fill: color-mix(in srgb, var(--color-ink) 14%, transparent);
@@ -1659,6 +1680,8 @@ details > summary {
 }
 .pair-text {
   display: grid;
+  /* As wide as its place and no wider: a long figure (the USA's population) would stretch the name's box too. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1);
   justify-items: center;
   text-align: center;

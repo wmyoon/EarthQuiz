@@ -279,13 +279,14 @@ export const loadRegistries = async (): Promise<Record<GeoScope, GeoRegistryBund
   return { world, china };
 };
 
-/** No shape: light units are for picking questions and labels, never for drawing or scoring. */
+/** No shape: light units are never for drawing, nor for scoring a place on the map. */
 const NO_GEOMETRY: RegionGeometry = { type: 'Polygon', coordinates: [] };
 
 /**
  * Units built from the facts file (≈19 kB) instead of the detailed registry (≈550 kB), for screens
- * that need names, figures and points but no shapes (Home's Daily card). Same ids, names and figures
- * as the registry, so the Daily built from either is identical (tested).
+ * that need names, figures and points but no shapes (Home's Daily card; Silhouette and Size Off, which draw
+ * outlines of their own). Same ids, names, figures and label points as the registry, so the Daily and those
+ * games built from either are identical (tested).
  */
 export const lightUnitsFromFacts = (facts: FactsFile): GeoUnitRecord[] =>
   facts.units

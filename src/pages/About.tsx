@@ -59,6 +59,10 @@ export const about: PublicPage = {
           <strong>Borders:</strong> <a href="https://www.naturalearthdata.com/">Natural Earth</a>, and OpenStreetMap for
           Monaco
         </li>
+        <li>
+          <strong>Outlines:</strong> OpenStreetMap’s coasts and the U.S. Department of State’s borders, joined by{' '}
+          <a href="https://fieldmaps.io/data">FieldMaps</a>
+        </li>
       </ul>
       <h3>China</h3>
       <ul>
@@ -74,9 +78,10 @@ export const about: PublicPage = {
       </ul>
       <p>In Learn, every population has its year and every fact its source.</p>
       <p className="page-small">
-        Monaco’s and Macau’s outlines are ©{' '}
-        <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, under the Open Database Licence.
-        Monaco’s comes by way of geoBoundaries.
+        Countries’ outlines are © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, U.S.
+        Department of State, FieldMaps, under the <a href="/data/outlines/LICENSE.txt">Open Database Licence</a>. On the
+        maps, Monaco and Macau are © OpenStreetMap contributors, under the same licence. Monaco comes by way of
+        geoBoundaries.
       </p>
 
       <h2>How borders are drawn</h2>
@@ -84,6 +89,10 @@ export const about: PublicPage = {
         On the world map, borders follow Natural Earth, which draws them as they stand in practice (de facto), not as they
         are claimed. On the China map, they follow World Bank Official Boundaries. Shapes are simplified so that maps load
         quickly, which leaves out the smallest details.
+      </p>
+      <p>
+        A country’s outline on its own is more detailed, with disputed borders where the map has them. Grey in an outline
+        is land on the same island that the games don’t ask about.
       </p>
 
       <h2>Common questions</h2>

@@ -2,6 +2,7 @@
 // so the two can't disagree.
 import type { FactsFile, PlaceFacts } from '../data/facts';
 import { decodeGlobe, type GlobeFile, type GlobeShapes } from '../data/globe';
+import { decodeOutline, type OutlineFile, type PlaceOutline } from '../data/outlines';
 import { normalizeChina, normalizeWorld } from '../lib/registry';
 import { decodeRegistryShapes } from '../lib/registryArcs';
 import { shortEnglishName } from '../lib/strings';
@@ -17,6 +18,8 @@ export type ScopeData = {
   shapes: GlobeShapes;
   /** Land the games don't ask about, in as much detail as the places' own shapes. */
   otherLand: RegionGeometry[];
+  /** The World's accurate outlines, for a place drawn on its own. A province is drawn as the map has it. */
+  outlines: Map<string, PlaceOutline>;
 };
 export type SiteData = Record<GeoScope, ScopeData>;
 
@@ -56,7 +59,7 @@ export const listed = (items: string[], last = 'and'): string =>
 
 /** `read` gives one file of public/data, parsed. */
 export const siteData = (read: (file: string) => unknown): SiteData => {
-  const scope = (name: GeoScope, { units, contextLand = [] }: GeoRegistryBundle): ScopeData => {
+  const scope = (name: GeoScope, { units, contextLand = [] }: GeoRegistryBundle, outlines: Record<string, OutlineFile> = {}): ScopeData => {
     const factsFile = read(`${name}-facts.json`) as FactsFile;
     return {
       scope: name,
@@ -65,12 +68,13 @@ export const siteData = (read: (file: string) => unknown): SiteData => {
       facts: new Map(factsFile.units.map((place) => [place.id, place])),
       shapes: decodeGlobe(read(`${name}-globe.json`) as GlobeFile),
       otherLand: contextLand.map(({ geometry }) => geometry),
+      outlines: new Map(Object.entries(outlines).map(([id, file]) => [id, decodeOutline(file)])),
     };
   };
   const world = read('country-registry.min.json') as Parameters<typeof normalizeWorld>[0];
   const china = read('prc-province-registry.min.json') as Parameters<typeof normalizeChina>[0];
   return {
-    world: scope('world', normalizeWorld(decodeRegistryShapes(world))),
+    world: scope('world', normalizeWorld(decodeRegistryShapes(world)), read('outlines.json') as Record<string, OutlineFile>),
     china: scope('china', normalizeChina(decodeRegistryShapes(china))),
   };
 };

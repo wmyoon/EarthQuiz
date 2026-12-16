@@ -107,8 +107,15 @@ export const Ranking = ({ id, heading, first, of, places, all }: { id: string; h
 
 const OpenStreetMap = () => <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>;
 
+/** Where the World's accurate outlines come from (public/data/outlines/LICENSE.txt). */
+export const OutlineSources = () => (
+  <>
+    © <OpenStreetMap />, U.S. Department of State, FieldMaps
+  </>
+);
+
 /** What a page shows of them, for its line of sources. */
-type Shown = 'people' | 'area' | 'map';
+type Shown = 'people' | 'area' | 'map' | 'outline';
 const EVERYTHING: Shown[] = ['people', 'area', 'map'];
 
 /** Where the World's figures and map come from: the year most of the populations are for, and any others by name. */
@@ -133,6 +140,11 @@ export const WorldSources = ({ data, places, shown = EVERYTHING }: { data: Scope
         </>
       ) : null}
       {map ? '. ' : ''}
+      {shown.includes('outline') ? (
+        <>
+          Outline: <OutlineSources />.{' '}
+        </>
+      ) : null}
       <a href="/about">About EarthQuiz</a> says more{map ? ', and how borders are drawn' : ''}.
     </p>
   );

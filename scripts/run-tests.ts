@@ -9,6 +9,7 @@ import { scoringTests } from './tests/scoring.test.ts';
 import { questionsTests } from './tests/questions.test.ts';
 import { geoTests } from './tests/geo.test.ts';
 import { dataTests } from './tests/data.test.ts';
+import { globeLandTests } from './tests/globe-land.test.ts';
 import { dailyTests } from './tests/daily.test.ts';
 import { storeTests } from './tests/store.test.ts';
 import { levelsTests } from './tests/levels.test.ts';
@@ -30,6 +31,7 @@ import { pageTests } from './tests/page.test.ts';
 import { pagesTests } from './tests/pages.test.ts';
 import { placesTests } from './tests/places.test.ts';
 import { registryArcsTests } from './tests/registry-arcs.test.ts';
+import { outlinesTests } from './tests/outlines.test.ts';
 import { stageTests } from './tests/stage.test.ts';
 import { roundReducerTests } from './tests/round-reducer.test.ts';
 import { roundSyncTests } from './tests/round-sync.test.ts';
@@ -45,6 +47,7 @@ const suites: Record<string, TestCase[]> = {
   'questions': questionsTests,
   'geo': geoTests,
   'data': dataTests,
+  'globe-land': globeLandTests,
   'daily': dailyTests,
   'store': storeTests,
   'levels': levelsTests,
@@ -67,6 +70,7 @@ const suites: Record<string, TestCase[]> = {
   'pages': pagesTests,
   'places': placesTests,
   'registry-arcs': registryArcsTests,
+  'outlines': outlinesTests,
   'stage': stageTests,
   'round-reducer': roundReducerTests,
   'round-sync': roundSyncTests,
