@@ -13,8 +13,8 @@ import { unitAtPoint } from '../engine/questions';
 import { shortEnglishName } from '../lib/strings';
 import { Point } from '../types';
 import { prefersReducedMotion } from './capability';
-import { useOverflowTrim } from './fitScreen';
-import { followFinger, MIN_ALTITUDE } from './globeCamera';
+import { shareInView, useOverflowTrim } from './fitScreen';
+import { followFinger, MIN_ALTITUDE, slideUp } from './globeCamera';
 import { landParts, sliceLandBuffers } from './landBuild';
 import { LAND_RESOLUTION, loadQuestionLand, sharpenLand, WorldLand } from './landLoader';
 import { LAND_ALTITUDE, LandLayer, RAISED_ALTITUDE, useSceneObject } from './landMesh';
@@ -374,11 +374,18 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
   };
 
   // --- Reveal: fly to the answer, draw the arc, burst a ring --------------------------------------
-  const flightTarget = useRef<{ lat: number; lng: number; altitude: number } | null>(null);
+  const flightTarget = useRef<{ lat: number; lng: number; altitude: number; lift: number } | null>(null);
   const flightTimer = useRef<number | undefined>(undefined);
+  const stopSlide = useRef<() => void>(() => undefined);
+  const slide = useCallback((to: number, ms: number) => {
+    stopSlide.current();
+    if (globeRef.current) stopSlide.current = slideUp(globeRef.current, to, ms);
+  }, []);
+  useEffect(() => () => stopSlide.current(), []);
   const skipFlight = (): void => {
     if (!flyingRef.current || !flightTarget.current) return;
     globeRef.current?.pointOfView(flightTarget.current, 0);
+    slide(flightTarget.current.lift, 0);
     flyingRef.current = false;
     window.clearTimeout(flightTimer.current);
   };
@@ -389,7 +396,13 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
     if (reveal && !browse) lastView = { lat: clamp(reveal.targetPoint.lat, -85, 85), lng: wrapLng(reveal.targetPoint.lng), altitude: lastView.altitude };
     const globe = globeRef.current;
     if (!reveal || !globe || !ready) return undefined;
-    const target = { ...reveal.targetPoint, altitude: altitudeFor(reveal.target.areaKm2.value) };
+    // Next and the feedback card lie over the map's foot: the globe slides up to the middle of what is still in view,
+    // so neither the answer nor the pin is left under the card. Where that is little (an iPhone SE), it is seen from
+    // further back, so that both still fit.
+    const inView = browse ? 1 : shareInView(wrapRef.current?.firstElementChild);
+    const back = Math.max(1, 0.6 / inView);
+    const lift = (1 - inView) / 2;
+    const target = { ...reveal.targetPoint, altitude: altitudeFor(reveal.target.areaKm2.value) * back };
     // Frame both the guess and the answer when they are far apart, but not when they are half a world
     // apart: the midpoint would leave both on the globe's rim, so the answer itself is centred instead.
     const farSide = guess ? Math.hypot(guess.lat - reveal.targetPoint.lat, wrapLng(guess.lng - reveal.targetPoint.lng)) > 80 : false;
@@ -398,33 +411,29 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
     } else if (guess) {
       const dLat = Math.abs(guess.lat - target.lat);
       const dLng = Math.abs(wrapLng(guess.lng - target.lng));
-      target.altitude = clamp(Math.max(target.altitude, Math.hypot(dLat, dLng) / 28), 0.3, 2.4);
+      target.altitude = clamp(Math.max(target.altitude, Math.hypot(dLat * back, dLng) / 28), 0.3, inView < 1 ? MAX_ALTITUDE : 2.4);
       target.lat = (guess.lat + target.lat) / 2;
       target.lng = wrapLng(target.lng + wrapLng(guess.lng - target.lng) / 2);
     }
-    // On a phone, Next and the feedback card lie over the map's lower third: aim at the middle of what is
-    // still in view, not of the whole frame, so the answer isn't pushed against the top edge and the pin
-    // isn't left under the card. (The view's half-height is about 27° per unit of altitude.)
-    if (!browse && appWidth() <= 600) {
-      target.lat = clamp(target.lat - 9 * target.altitude, -80, 80);
-    }
-    flightTarget.current = target;
+    flightTarget.current = { ...target, lift };
     const duration = reducedMotion ? 0 : FLY_MS;
     flyingRef.current = duration > 0;
     globe.pointOfView(target, duration);
+    slide(lift, duration);
     flightTimer.current = window.setTimeout(() => {
       flyingRef.current = false;
     }, duration);
     return () => window.clearTimeout(flightTimer.current);
-  }, [reveal, guess, reducedMotion, ready, browse]);
+  }, [reveal, guess, reducedMotion, ready, browse, slide]);
 
   // Next question: the player's zoom again, over the last right answer (see the reveal above).
   useEffect(() => {
     if (!reveal) flyingRef.current = false; // Next was pressed before the fly-to ended
     if (!reveal && globeRef.current) {
       globeRef.current.pointOfView(lastView, reducedMotion ? 0 : 600);
+      slide(0, reducedMotion ? 0 : 600);
     }
-  }, [reveal, reducedMotion]);
+  }, [reveal, reducedMotion, slide]);
 
   // --- Keyboard: arrows rotate, +/− zoom, Enter drops a pin at the reticle (or sends a clicked one) --
   // Each key steps from the previous key's target, not from the camera mid-animation; otherwise fast

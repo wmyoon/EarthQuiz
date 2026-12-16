@@ -1792,6 +1792,37 @@ test.describe('phase 3c: play', () => {
     await expect(options).toHaveCount(0);
   });
 
+  test('globe: the pin and the answer show in the middle of what the feedback card leaves in view', async ({ page }) => {
+    test.setTimeout(120_000); // the 3D globe renders in software here: slow under parallel load
+    await page.setViewportSize({ width: 375, height: 548 });
+    await page.goto('/#/pinpoint/world/easy/all/play');
+    await expect(page.locator('.globe-canvas canvas')).toBeVisible({ timeout: 60_000 });
+    // Kazakhstan, with the pin where the globe opens, in Niger: at this size it ended up on the globe's rim.
+    await page.evaluate(() => {
+      const key = Object.keys(localStorage).find((k) => k.startsWith('geofusion-run:'))!;
+      const run = JSON.parse(localStorage.getItem(key)!) as { questions: { unitId: string }[] };
+      run.questions[0].unitId = 'KAZ';
+      localStorage.setItem(key, JSON.stringify(run));
+    });
+    await page.goto('about:blank');
+    await page.goto('/#/pinpoint/world/easy/all/resume');
+    await expect(page.locator('.prompt')).toContainText('Kazakhstan');
+    await expect(page.locator('.globe-canvas canvas')).toBeVisible({ timeout: 60_000 });
+    await page.locator('.drop-pin').click();
+    await expect(page.locator('.feedback')).toBeVisible();
+    const [frame, card] = [(await page.locator('.globe-canvas').boundingBox())!, (await page.locator('.answer-dock').boundingBox())!];
+    const inView = card.y - frame.y;
+    // The card has both colours too: hidden, it keeps its place.
+    await page.addStyleTag({ content: '.answer-dock { visibility: hidden !important; }' });
+    await expect(async () => {
+      const [answer, pin] = [await colourIn(page, '.globe-canvas', 0, 1, 90), await colourIn(page, '.globe-canvas', 2, 0, 80)];
+      const [a, b] = [answer!.y + frame.height / 2, pin!.y + frame.height / 2];
+      expect(Math.min(a, b), 'below the top').toBeGreaterThan(inView * 0.1);
+      expect(Math.max(a, b), 'above the card').toBeLessThan(inView * 0.9);
+      expect(Math.abs((a + b) / 2 - inView / 2), 'in the middle').toBeLessThan(inView * 0.15);
+    }).toPass({ timeout: 20_000 });
+  });
+
   test('globe: no tap or click is the answer: Drop pin is on a phone, Enter or Submit on a computer (WM, 15 and 16 Dec 2026)', { tag: '@desktop' }, async ({ page }, info) => {
     test.setTimeout(120_000); // the 3D globe renders in software here: slow under parallel load
     if (isPhone(info)) await page.setViewportSize({ width: 375, height: 548 });

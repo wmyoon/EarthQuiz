@@ -2,7 +2,16 @@
 // A long place name ("Bosnia and Herzegovina") wraps the question onto a second line and the page then
 // scrolled by that line (21 px at 375×548; WM, 9 Dec 2026). This measures what's actually on screen and
 // takes any overflow back off the map, so the whole question fits whatever the name.
+// Once the answer is in, Next and the feedback lie over the map's foot: shareInView says how much is left to show it in.
 import { useEffect, useState } from 'react';
+
+/** The share of a map's height still in view above what lies over its foot in a round (1: all of it). */
+export const shareInView = (map: Element | null | undefined, coveredBy = '.answer-dock'): number => {
+  const frame = map?.getBoundingClientRect();
+  const over = map?.closest('.quiz-card')?.querySelector(coveredBy)?.getBoundingClientRect();
+  if (!frame?.height || !over?.height) return 1;
+  return Math.min(1, Math.max(0.4, (over.top - frame.top) / frame.height));
+};
 
 /**
  * Pixels to take off the map so the page doesn't scroll. Only while `active` (a question being answered):
