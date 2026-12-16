@@ -1,7 +1,8 @@
 name: Checks
 
 # Typecheck, unit tests, build and the Chromium end-to-end suite on every pull request (B3), so they
-# run before a merge, not only in the deploy.
+# run before a merge, not only in the deploy. The fast checks (job `checks`) and the browser suite (job
+# `browser`, shared between two machines) run side by side.
 # Also builds a preview of each pull request from this repository (job `preview`) and deletes it when
 # the pull request closes (job `remove-preview`). See "Releasing" in README.md.
 on:
@@ -17,11 +18,13 @@ permissions:
   contents: read
 
 jobs:
-  checks:
+  scope:
     # Not when a pull request closes: that event only removes its preview.
     if: github.event_name != 'pull_request' || github.event.action != 'closed'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 5
+    outputs:
+      e2e: ${{ steps.scope.outputs.e2e }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -50,6 +53,14 @@ jobs:
             fi
           fi
           echo "e2e=$e2e" >> "$GITHUB_OUTPUT"
+
+  checks:
+    if: github.event_name != 'pull_request' || github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -80,14 +91,41 @@ jobs:
           tail -3 unit-tests.log
           [ "$build" -eq 0 ] && [ "$tests" -eq 0 ]
 
+  # The browser suite, shared between two machines. Each builds the site for itself: waiting for a build
+  # from `checks` would take longer.
+  browser:
+    name: browser tests (${{ matrix.machine }} of 2)
+    needs: scope
+    if: needs.scope.outputs.e2e == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      # A failure on one machine doesn't stop the other, so one run shows every failure.
+      fail-fast: false
+      matrix:
+        machine: [1, 2]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npx vite build
+
       # The browser download is cached by Playwright version; the system libraries are installed each time.
       - name: Playwright version
-        if: steps.scope.outputs.e2e == 'true'
         id: pw
         run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
 
       - name: Cache Playwright's Chromium
-        if: steps.scope.outputs.e2e == 'true'
         id: pw-cache
         uses: actions/cache@v4
         with:
@@ -95,22 +133,28 @@ jobs:
           key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
 
       - name: Install Chromium for Playwright
-        if: steps.scope.outputs.e2e == 'true' && steps.pw-cache.outputs.cache-hit != 'true'
+        if: steps.pw-cache.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps chromium
 
       - name: Install Chromium's system libraries
-        if: steps.scope.outputs.e2e == 'true' && steps.pw-cache.outputs.cache-hit == 'true'
+        if: steps.pw-cache.outputs.cache-hit == 'true'
         run: npx playwright install-deps chromium
 
       - name: End-to-end tests (desktop, phone, no WebGL, PR-preview badge)
-        if: steps.scope.outputs.e2e == 'true'
-        run: npx playwright test --project=desktop --project=phone --project=no-webgl --project=stage-build --reporter=list,html
+        env:
+          # How much of the suite each machine takes. Playwright shares it out in order, by number of tests, and
+          # the slowest (app.spec.ts) come first: at 43 to 57 both take about as long. If one machine is often a
+          # minute behind the other, adjust this. Every test still runs on one of them, whatever it says.
+          PWTEST_SHARD_WEIGHTS: "43:57"
+        run: >-
+          npx playwright test --shard=${{ matrix.machine }}/2
+          --project=desktop --project=phone --project=no-webgl --project=stage-build --reporter=list,html
 
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.machine }}
           path: |
             playwright-report/
             test-results/
