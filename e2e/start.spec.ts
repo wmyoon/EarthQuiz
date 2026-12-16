@@ -13,13 +13,20 @@ const roundBar = (page: Page) => page.locator('.round-bar');
 const help = (page: Page) => roundBar(page).getByRole('button', { name: 'How to play' });
 
 test.describe('how a game starts', () => {
-  test('every game opens behind the same window: how to play, Play, and nothing about scoring', async ({ page }) => {
+  test('every game opens behind the same window: how to play, Play, and nothing about scoring; put away, nothing has begun', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Classic', 'Pinpoint', 'Name It', 'Size Off', 'Silhouette']) {
+    for (const [name, says] of [
+      ['Classic', ''],
+      ['Pinpoint', ''],
+      ['Name It', ''],
+      ['Size Off', 'Each correct answer builds your chain'],
+      ['Silhouette', 'Each wrong guess gives a clue'],
+    ]) {
       await tile(page, name).click();
       await expect(intro(page)).toHaveClass(/glass-dialog/);
       await expect(intro(page)).toHaveClass(/daily-intro/);
       await expect(intro(page).locator('.how-steps > li').first()).toBeVisible();
+      await expect(intro(page)).toContainText(says);
       await expect(intro(page).getByRole('button')).toHaveText(name === 'Pinpoint' ? ['Easy', 'Normal', 'Hard', 'Play'] : ['Play']);
       await expect(intro(page)).not.toContainText(/5,000|points|score/i);
       // The game itself is behind it.
@@ -28,23 +35,15 @@ test.describe('how a game starts', () => {
       else await expect(skipBox(page)).not.toBeChecked();
       await page.keyboard.press('Escape');
       await expect(page).toHaveURL(/#\/$/);
-    }
-    await page.goto('/#/china');
-    await tile(page, 'Characters').click();
-    await expect(intro(page).getByRole('button')).toHaveText(['Easy', 'Advanced', 'Play']);
-    await expect(intro(page).getByRole('checkbox')).toHaveCount(0);
-  });
-
-  test('put away without Play, nothing has begun', async ({ page }) => {
-    await page.goto('/');
-    for (const name of ['Classic', 'Name It', 'Size Off', 'Silhouette']) {
-      await tile(page, name).click();
-      await expect(play(page)).toBeVisible();
-      await page.keyboard.press('Escape');
-      await expect(page).toHaveURL(/#\/$/);
+      await expect(page.locator('nav.mode-tiles')).toBeVisible();
       await expect(page.locator('.mode-tile-paused')).toHaveCount(0);
       await expect(page.locator('main')).not.toContainText('In progress');
     }
+    await page.goto('/#/china');
+    await tile(page, 'Characters').click();
+    await expect(intro(page)).toContainText('You get two tries.');
+    await expect(intro(page).getByRole('button')).toHaveText(['Easy', 'Advanced', 'Play']);
+    await expect(intro(page).getByRole('checkbox')).toHaveCount(0);
   });
 
   test('Name It gives nothing away behind the window: map covered, names hidden, clock still', async ({ page }) => {
@@ -173,11 +172,12 @@ test.describe('how a game starts', () => {
     await expect(intro(page).getByRole('button', { name: 'Hard', exact: true })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  test('Characters asks its level in the window, and remembers it', async ({ page }) => {
+  test('Characters asks its level in the window, starts on its first question, and remembers it', async ({ page }) => {
     await page.goto('/#/characters');
     await intro(page).getByRole('button', { name: 'Advanced', exact: true }).click();
     await play(page).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('.characters-prompt')).toBeFocused();
     await expect(roundBar(page)).toBeVisible();
     await page.evaluate(() => sessionStorage.clear());
     await page.goto('/#/china');
