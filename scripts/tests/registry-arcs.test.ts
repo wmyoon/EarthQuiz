@@ -8,6 +8,8 @@
 // If the shapes change on purpose (a data rebuild), regenerate registry-shapes.json and set PLAIN_COMMIT to
 // the commit that carries the rebuilt files:
 //   npx tsx scripts/tests/registry-arcs.test.ts --write
+// Outlines added since (scripts/add-china-outlines.mjs), and the credit that came with them, aren't in that commit: the
+// comparison with it leaves them out, so it still shows that the map's own shapes and figures haven't moved.
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -21,6 +23,7 @@ type Bundle = Record<string, unknown> & { contextLand?: Array<{ name: string; ge
 
 /** The last commit with plain (unencoded) registries. */
 export const PLAIN_COMMIT = 'f74492a';
+const ADDED_OUTLINES = new Set(['CN-BJ', 'CN-TJ', 'CN-SH', 'CN-HK', 'CN-HE', 'CN-JS', 'CN-ZJ'].map((id) => `${id}.outlineGeometry`));
 const FILES = [
   { file: 'country-registry.min.json', listKey: 'countries', idKey: 'iso3' },
   { file: 'prc-province-registry.min.json', listKey: 'divisions', idKey: 'divisionId' },
@@ -106,7 +109,7 @@ export const registryArcsTests = FILES.flatMap(({ file, listKey, idKey }) => [
       check(got.sha256 === fixture.sha256, `decoded coordinates hash ${got.sha256}, expected ${fixture.sha256}`);
       const plainText = plainFromGit(file);
       if (plainText) {
-        const error = maxError(decoded, shapes(JSON.parse(plainText) as Bundle, listKey, idKey));
+        const error = maxError(decoded.filter(([label]) => !ADDED_OUTLINES.has(label)), shapes(JSON.parse(plainText) as Bundle, listKey, idKey));
         check(error <= 1e-6, `max coordinate error ${error}° against ${PLAIN_COMMIT}`);
       }
     },
@@ -122,7 +125,8 @@ export const registryArcsTests = FILES.flatMap(({ file, listKey, idKey }) => [
       const plainText = plainFromGit(file);
       if (plainText) {
         const strip = (b: Bundle): string =>
-          JSON.stringify(b, (key, value) => (key === 'geometry' || key === 'outlineGeometry' ? undefined : value));
+          JSON.stringify(b, (key, value) => (key === 'geometry' || key === 'outlineGeometry' || key === 'cityOutlines' ? undefined : value))
+            .replace(/ Outlines of Beijing, [^"]*ODbL 1\.0\)\./, '');
         check(strip(decodedApp) === strip(JSON.parse(plainText) as Bundle), `non-shape fields identical to ${PLAIN_COMMIT}`);
       }
     },

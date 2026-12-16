@@ -114,6 +114,13 @@ export const OutlineSources = () => (
   </>
 );
 
+/** And of China's. */
+export const ChinaOutlineSources = () => (
+  <>
+    World Bank Official Boundaries for China, with Beijing, Tianjin, Shanghai, Hong Kong and Macau © <OpenStreetMap />
+  </>
+);
+
 /** What a page shows of them, for its line of sources. */
 type Shown = 'people' | 'area' | 'map' | 'outline';
 const EVERYTHING: Shown[] = ['people', 'area', 'map'];
@@ -150,6 +157,9 @@ export const WorldSources = ({ data, places, shown = EVERYTHING }: { data: Scope
   );
 };
 
+/** The places of China whose outlines are OpenStreetMap's (scripts/add-china-outlines.mjs, add-macau-outline.mjs). */
+const CITIES = ['CN-BJ', 'CN-TJ', 'CN-SH', 'CN-HK', 'CN-MO'];
+
 /** The same for China's, or for one place of it. */
 export const ChinaSources = ({ unit, shown = EVERYTHING }: { unit?: GeoUnitRecord; shown?: Shown[] }) => {
   const apart = unit && /^CN-(HK|MO)$/.test(unit.id);
@@ -162,12 +172,12 @@ export const ChinaSources = ({ unit, shown = EVERYTHING }: { unit?: GeoUnitRecor
       {shown.includes('map') ? (
         <>
           Map: World Bank Official Boundaries
-          {!unit || unit.id === 'CN-MO' ? (
+          .{' '}
+          {unit && CITIES.includes(unit.id) ? (
             <>
-              ; Macau © <OpenStreetMap />
+              Outline: © <OpenStreetMap />.{' '}
             </>
           ) : null}
-          .{' '}
         </>
       ) : null}
       <a href="/about">About EarthQuiz</a> says more.

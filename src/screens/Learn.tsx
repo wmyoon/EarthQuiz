@@ -175,8 +175,8 @@ export const Learn = ({ scope, place, view, onNavigate }: LearnProps) => {
           <SheetButton label="ⓘ" title="About the data" help="learn" className="button secondary learn-about">
             <p>
               Boundaries: Natural Earth (World) and World Bank Official Boundaries (China). Monaco © OpenStreetMap contributors
-              (ODbL), via geoBoundaries. Macau’s outline © OpenStreetMap contributors (ODbL). Countries’ outlines ©
-              OpenStreetMap contributors, U.S. Department of State, FieldMaps (ODbL). Figures: World Bank, CIA World
+              (ODbL), via geoBoundaries. The outlines of Beijing, Tianjin, Shanghai, Hong Kong and Macau ©
+              OpenStreetMap contributors (ODbL). Countries’ outlines © OpenStreetMap contributors, U.S. Department of State, FieldMaps (ODbL). Figures: World Bank, CIA World
               Factbook corrections, and national statistics offices. Your progress stays on this device.
             </p>
             <p>{registry.dataNote}</p>
