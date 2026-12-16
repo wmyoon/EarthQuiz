@@ -250,7 +250,8 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
 
   const classicDetail = resumable
     ? `In progress: question ${Math.min(resumable.index + 1, resumable.questions.length)} of ${resumable.questions.length}`
-    : `${count} ${place === 'country' ? 'countries' : 'provinces'}, ${count} question types`;
+    : // The no-break space keeps the second number with its words when the tile takes two lines.
+      `${count} ${place === 'country' ? 'countries' : 'provinces'}, ${count}\u00a0question types`;
   // Every game opens at its start screen, unless its "Skip this screen next time" is ticked (WM, 13 Dec 2026).
   // A screen with a round under way shows itself anyway, to offer it.
   const playClassic = (): void => onNavigate(resumable ? { name: 'classic', scope } : { name: 'classic', scope });
