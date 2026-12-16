@@ -88,6 +88,30 @@ const question = (pair: Pair): string =>
 const because = (pair: Pair): string =>
   pair.metric === 'population' ? (pair.ask === 'less' ? 'has fewer people' : 'has more people') : pair.ask === 'less' ? 'is smaller' : 'has the larger area';
 
+/** The reveal's progress, 0 → 1 (eased) over REVEAL_MS once `on`, for each pair; at once with reduced motion. */
+const useReveal = (on: boolean, pair: Pair | null): number => {
+  const [progress, setProgress] = useState(1);
+  // A layout effect, so the first frame after answering is already the start of the reveal.
+  useLayoutEffect(() => {
+    if (!on) return undefined;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      setProgress(1);
+      return undefined;
+    }
+    let frame = 0;
+    const begin = performance.now();
+    const tick = (now: number): void => {
+      const t = Math.min(1, (now - begin) / REVEAL_MS);
+      setProgress(t);
+      if (t < 1) frame = requestAnimationFrame(tick);
+    };
+    setProgress(0);
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [on, pair]);
+  return ease(progress);
+};
+
 type Props = { scope: GeoScope; autoStart?: 'new' | 'resume'; onNavigate: (route: Route) => void };
 
 export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
@@ -313,44 +337,27 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
   );
   /** The larger of the two sizes: after the answer it sets one scale for both. */
   const largest = Math.max(...shapes.map((shape) => shape?.span ?? 0));
+  /** Answered, and both are here to compare. One that comes later is revealed then. */
+  const toScale = Boolean(choice) && shapes.every(Boolean);
   // Before the answer each shape fills its box; after it, both are at true relative size.
   const paths = useMemo(() => {
-    const scale = choice ? (BOX - 24) / largest : undefined;
+    const scale = toScale ? (BOX - 24) / largest : undefined;
     return shapes.map((shape) => {
       if (!shape) return undefined;
       const draw = (part?: RegionGeometry): string => geometryToFittedPath(shape.geometry, BOX, BOX, 12, scale, part);
       return { whole: draw(), counted: shape.counted && draw(shape.counted) };
     });
-  }, [shapes, largest, choice]);
+  }, [shapes, largest, toScale]);
 
-  // The reveal's progress, 0 → 1 over REVEAL_MS once answered (at once with reduced motion).
-  const [reveal, setReveal] = useState(1);
-  // A layout effect, so the first frame after answering is already the start of the reveal.
-  useLayoutEffect(() => {
-    if (!choice) return undefined;
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      setReveal(1);
-      return undefined;
-    }
-    let frame = 0;
-    const begin = performance.now();
-    const tick = (now: number): void => {
-      const t = Math.min(1, (now - begin) / REVEAL_MS);
-      setReveal(t);
-      if (t < 1) frame = requestAnimationFrame(tick);
-    };
-    setReveal(0);
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [pair, choice]);
-  const eased = ease(reveal);
+  const rowReveal = useReveal(Boolean(choice), pair);
+  const shapeReveal = useReveal(toScale, pair);
 
   /** The shape's scale during the reveal: from filling its box (as before the answer) down to true scale. */
   const revealTransform = (index: number): string | undefined => {
-    if (!choice || eased >= 1) return undefined;
+    if (!toScale || shapeReveal >= 1) return undefined;
     const own = shapes[index]?.span ?? 0;
     const from = own > 0 ? largest / own : 1;
-    const scale = from + (1 - from) * eased;
+    const scale = from + (1 - from) * shapeReveal;
     return Math.abs(scale - 1) < 0.001 ? undefined : `translate(${BOX / 2} ${BOX / 2}) scale(${scale.toFixed(4)}) translate(${-BOX / 2} ${-BOX / 2})`;
   };
 
@@ -359,7 +366,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
     if (!pair) return BOX;
     const most = Math.max(metricValue(pair.a, 'population'), metricValue(pair.b, 'population'));
     const share = most > 0 ? metricValue(unit, 'population') / most : 1;
-    return Math.max(2, BOX * (1 + (share - 1) * eased));
+    return Math.max(2, BOX * (1 + (share - 1) * rowReveal));
   };
 
   const format = (unit: GeoUnitRecord, metric: 'population' | 'area'): string =>
@@ -452,6 +459,8 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
                 // Area: the part of an island that isn't grey on the maps, over the whole of it in grey (Cyprus, whose figures are
                 // for the whole island). People fill all of it.
                 const partly = pair.metric === 'area' ? paths[index]?.counted : undefined;
+                // On its way, unless neither it nor the maps can be had. After a population answer the people have its place.
+                const coming = !paths[index] && !(failed && outlines[index] === null) && !(choice && pair.metric === 'population');
                 return (
                   <button
                     key={unit.id}
@@ -487,6 +496,11 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
                         style={pair.metric === 'population' && !choice ? { fill: `url(#${patternId}-${index})` } : undefined}
                       />
                       {partly ? <path className="pair-shape" d={partly} transform={revealTransform(index)} /> : null}
+                      {coming ? (
+                        <text className="outline-loading" x={BOX / 2} y={BOX / 2}>
+                          Loading…
+                        </text>
+                      ) : null}
                       {/* After the answer, population is a row of people across the whole box, as long as its
                           share of the larger population (WM, 9 Dec 2026). */}
                       {pair.metric === 'population' && choice ? (

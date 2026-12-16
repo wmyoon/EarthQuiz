@@ -182,13 +182,14 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   const guessedOutlines = useOutlines(scope, guessed.map((c) => c.unit.id));
   // A neighbour is drawn whole, not as its outline frame (mainland France): the part that is near is what
   // made it a neighbour (French Guiana beside Suriname), and the frame clips the rest (WM, 7 Dec 2026).
+  const drawn = Boolean(shape);
   const clues = useMemo(
     () =>
-      guessed.flatMap((clue, i) => {
+      (drawn ? guessed : []).flatMap((clue, i) => {
         const beside = outline ? guessedOutlines[i]?.beside : clue.unit.geometry;
         return beside ? [{ ...clue, beside }] : [];
       }),
-    [guessed, guessedOutlines, outline],
+    [drawn, guessed, guessedOutlines, outline],
   );
   const clueShapes = useMemo(() => clues.map((c) => c.beside), [clues]);
   const finishedItem = Boolean(item?.done);

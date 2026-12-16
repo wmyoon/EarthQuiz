@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { shapeOf, useOutlines } from '../app/useOutlines';
+import { askedFor } from '../data/outlines';
 import { GeoScope, GeoUnitRecord, RegionGeometry } from '../types';
 import { fittedScene, geometryToFittedPath } from '../lib/geo';
 
 type OutlinePreviewProps = {
-  /** Undefined while it's on its way: the frame is there, at its full size, with nothing in it. */
+  /** Undefined while it's on its way: the frame is there, at its full size, and soon says so. */
   geometry?: RegionGeometry;
   label?: string;
   compact?: boolean;
@@ -32,7 +33,7 @@ export const OutlinePreview = ({ geometry, label = 'Outline shape', compact = fa
 
   return (
     <figure className={compact ? 'outline-preview compact' : 'outline-preview'}>
-      <svg viewBox={`0 0 ${VIEWBOX_WIDTH} ${VIEWBOX_HEIGHT}`} role="img" aria-label={label}>
+      <svg viewBox={`0 0 ${VIEWBOX_WIDTH} ${VIEWBOX_HEIGHT}`} role="img" aria-label={geometry ? label : 'Loading…'}>
         {scene.others.slice(0, around.length).map((d, i) => (
           <path key={i} d={d} className="outline-around" fill="none" stroke="currentColor" strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
         ))}
@@ -41,6 +42,11 @@ export const OutlinePreview = ({ geometry, label = 'Outline shape', compact = fa
         {'marker' in scene && scene.marker ? (
           <circle className="outline-marker" cx={scene.marker.cx} cy={scene.marker.cy} r={scene.marker.r} fill="none" strokeWidth={2} vectorEffect="non-scaling-stroke" />
         ) : null}
+        {geometry ? null : (
+          <text className="outline-loading" x={VIEWBOX_WIDTH / 2} y={VIEWBOX_HEIGHT / 2}>
+            Loading…
+          </text>
+        )}
       </svg>
     </figure>
   );
@@ -56,7 +62,7 @@ export const PlaceOutline = ({ scope, unit, label, compact }: { scope: GeoScope;
   const [late, setLate] = useState<string | null>(null);
   useEffect(() => {
     if (!waiting) return undefined;
-    const timer = window.setTimeout(() => setLate(unit.id), WAIT_MS);
+    const timer = window.setTimeout(() => setLate(unit.id), WAIT_MS - askedFor(unit.id)); // a round asks for its outlines at its start
     return () => window.clearTimeout(timer);
   }, [waiting, unit.id]);
   const shape = shapeOf(unit, waiting && late === unit.id ? null : outline);

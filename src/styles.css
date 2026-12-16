@@ -503,6 +503,17 @@ input[type='text']:focus, select:focus {
   color: var(--color-ink);
 }
 
+/* In the frame of an outline that is a while coming. Only a delay, so Reduce Motion keeps it. */
+.outline-loading {
+  fill: var(--color-ink-soft);
+  font-size: 15px;
+  text-anchor: middle;
+  animation: outline-loading 0.01s 1s backwards !important;
+}
+@keyframes outline-loading {
+  from { visibility: hidden; }
+}
+
 /* MAP STYLING */
 .world-map-wrap {
   position: relative;
@@ -1629,6 +1640,9 @@ details > summary {
 /* The reveal scales the smaller shape down; its edge keeps its width while it does. */
 .pair-outline > .pair-shape {
   vector-effect: non-scaling-stroke;
+}
+.pair-outline > .outline-loading {
+  font-size: 20px; /* its picture is drawn smaller */
 }
 /* An island that is partly grey on the maps (Cyprus): the whole of it, grey and edged, under the part that isn't. */
 .pair-outline > .partly {
