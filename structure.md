@@ -44,6 +44,7 @@ src/
   surfaces/                where a location answer is given
     LocationSurface.tsx    picks the 3D globe or the flat map (capability.ts)
     Globe3D.tsx            3D globe (lazy; land built by landWorker.ts, landBuild.ts, landMesh.ts)
+    globeCamera.ts         how the 3D globes follow a finger, and how near and far they go (Globe3D, Passport)
     Map2D.tsx              flat map (Equal Earth / Albers, drawn by components/WorldMapPicker.tsx)
     describe.ts            screen-reader text for the pin
     stubs/                 empty modules for three.js entry points the app never uses (see vite.config.ts)

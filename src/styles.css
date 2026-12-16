@@ -1858,8 +1858,9 @@ details > summary {
 .medal.medal-compact::before { width: 0.7rem; height: 0.7rem; flex: none; }
 .medal-key .medal.medal-compact { font-weight: inherit; color: inherit; }
 /* A share of a region's places stamped, in the stamp colour (the summary's swatch is its key). */
-.stamp-bar { display: block; height: 6px; min-width: 2rem; border-radius: 3px; background: var(--color-line); overflow: hidden; }
-.stamp-bar > span { display: block; height: 100%; background: var(--color-stamp); }
+.stamp-bar { display: flex; height: 6px; min-width: 2rem; border-radius: 3px; background: var(--color-line); overflow: hidden; }
+.stamp-bar > span { flex: none; min-width: 3px; height: 100%; background: var(--color-stamp); }
+.stamp-bar > .stamp-bar-started { background: var(--color-started); }
 .region-detail { display: grid; gap: 0.6rem; }
 .region-detail p, .region-detail h3 { margin: 0; }
 .region-detail h3 { font-size: var(--text-md); }

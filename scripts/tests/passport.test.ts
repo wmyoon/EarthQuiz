@@ -1,6 +1,7 @@
 // The Passport (src/engine/passport.ts): stamps and medals.
 // Run by scripts/run-tests.ts (moved there from run-tests.ts itself, MNT-1).
-import { applyRoundToPassport, earnsStamp, MEDAL_PERCENT, medalFor, nextMedal, percentOfFull, regionStandings, sanitizePassport, stampedIds } from '../../src/engine/passport.ts';
+import { applyRoundToPassport, earnsStamp, MEDAL_PERCENT, medalFor, nextMedal, percentOfFull, regionStandings, sanitizePassport, startedIds, stampedIds } from '../../src/engine/passport.ts';
+import type { QuestionResult, QuizDimension } from '../../src/types.ts';
 import { TestCase, assertEqual, assert, realWorld } from './harness.ts';
 
 export const passportTests: TestCase[] = [
@@ -57,6 +58,23 @@ export const passportTests: TestCase[] = [
       // Import keeps good records and drops junk.
       const clean = sanitizePassport({ 'world:FRA': p['world:FRA'], bad: 1, 'world:X': { recent: [[1, 9999]], strong: { location: ['nope'] } } });
       assert(clean['world:FRA'].stamped === '2026-12-02' && clean['world:X'].recent.length === 0 && !('bad' in clean), 'sanitised');
+    },
+  },
+  {
+    name: 'Passport: a place with one strong answer is started until it is stamped, the latest answered first',
+    run: () => {
+      const q = (id: string, dimension: QuizDimension) => ({ dimension, unit: { id } });
+      const right = (dimension: QuizDimension, isCorrect = true): QuestionResult => ({ dimension, isCorrect, finalScore: isCorrect ? 5000 : 0 }) as QuestionResult;
+      const on = (day: string): Date => new Date(`${day}T09:00:00Z`);
+      let p = applyRoundToPassport({}, 'world', [q('FRA', 'location'), q('FJI', 'capital'), q('PER', 'capital')], [right('location'), right('capital'), right('capital', false)], on('2026-12-01')).passport;
+      assertEqual(startedIds(p, 'world').join(), 'FJI,FRA', 'started: right answers only, newest first');
+      assertEqual(startedIds(p, 'china').join(), '', 'per scope');
+      // Another kind on another day is all a started place needs.
+      p = applyRoundToPassport(p, 'world', [q('FJI', 'location')], [right('location')], on('2026-12-02')).passport;
+      assertEqual(startedIds(p, 'world').join(), 'FRA', 'stamped, so no longer started');
+      assert(stampedIds(p, 'world').has('FJI'), 'stamped');
+      // A kept record with an emptied list of days is not a start.
+      assertEqual(startedIds(sanitizePassport({ 'world:PER': { strong: { capital: ['nope'] }, recent: [] } }), 'world').length, 0, 'no valid day, not started');
     },
   },
 ];
