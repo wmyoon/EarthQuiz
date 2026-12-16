@@ -28,6 +28,9 @@ type LearnProps = { scope: GeoScope; place?: string; view?: 'tables'; onNavigate
 
 const SCOPE_TITLE: Record<GeoScope, string> = { world: 'World countries', china: 'China’s provinces' };
 
+/** The most an outline takes of the overview card: its height inside the card, and a width that leaves the facts room on a small phone. */
+const OUTLINE_ROOM = { width: 132, height: 122 };
+
 const matches = (unit: GeoUnitRecord, query: string): boolean => {
   const q = normalizeGuess(query);
   if (!q) return true;
@@ -259,7 +262,7 @@ export const Learn = ({ scope, place, view, onNavigate }: LearnProps) => {
                 </h2>
                 <div className="learn-cards" ref={cardsRef} role="group" aria-label={`About ${shortEnglishName(selected.name)}: swipe for more`}>
                   <section className="learn-card" aria-label="Overview" tabIndex={0}>
-                    <PlaceOutline scope={scope} unit={selected} label={`Outline of ${shortEnglishName(selected.name)}`} compact />
+                    <PlaceOutline scope={scope} unit={selected} label={`Outline of ${shortEnglishName(selected.name)}`} within={OUTLINE_ROOM} />
                     <dl className="place-facts">
                       <div>
                         <dt>Population</dt>

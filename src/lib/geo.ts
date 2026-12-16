@@ -237,9 +237,15 @@ const projectOutline = (geometry: RegionGeometry) => {
   return { project, projected, minX, maxX, minY, maxY, width: Math.max(1e-12, maxX - minX), height: Math.max(1e-12, maxY - minY) };
 };
 
+/** An outline's projected width and height (radians on the unit sphere): its proportions. */
+export const outlineExtent = (geometry: RegionGeometry): { width: number; height: number } => {
+  const { width, height } = projectOutline(geometry);
+  return { width, height };
+};
+
 /** The larger side of an outline's projected extent (radians on the unit sphere): used to share one scale. */
 export const outlineSpan = (geometry: RegionGeometry): number => {
-  const { width, height } = projectOutline(geometry);
+  const { width, height } = outlineExtent(geometry);
   return Math.max(width, height);
 };
 
