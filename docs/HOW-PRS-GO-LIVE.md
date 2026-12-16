@@ -37,13 +37,13 @@ Claude works either in the main project folder or in a *worktree*: an extra fold
 - **A clean start:** a change can begin from GitHub's latest version, leaving unfinished work alone.
 - **Comparison:** a fault can be tested against an untouched copy.
 
-Worktrees are often placed beside the main folder to keep the two sets of files apart. The location makes no difference to Git, the version-tracking tool: all their commits go into the same project history.
+Worktrees go in `.claude/worktrees/`, inside the main folder, where Git ignores them. The location makes no difference to Git, the version-tracking tool: all their commits go into the same project history.
 
 ### Are checks done before committing?
 Usually, but nothing forces it. For #131, Claude ran many of the same tests on the Mac first, which caught two problems early.
 
 ## 2. Commit, push and pull request (💻 Mac → ☁️ GitHub)
-Claude does all three when WM asks:
+Claude does all three without being asked, once a change is built and checked. Merging is different: that waits for WM's word.
 
 | Action | What it does | Where |
 |---|---|---|
@@ -90,7 +90,7 @@ No, only when it matters. A few words are enough: "Add this to #131", "Make this
 - **Pushing to an open PR:** a new round starts and cancels any still running. It's one round per push, however many commits it contains.
 
 ### How long do they take?
-About 12 to 18 minutes. Changes that only touch documents, and the final release to `master`, skip the slow browser tests and are much quicker.
+About 6 to 10 minutes: the browser tests are shared between two machines, side by side with the fast checks. Changes that only touch documents, and the final release to `master`, skip the slow browser tests and are much quicker.
 
 ### Is that a reason to bundle commits?
 It's a reason to bundle pushes, but not to make bigger PRs:
@@ -225,7 +225,7 @@ These work like a proofreader.
 2. **Do:** ask the game for the multiplier
 3. **Compare:** is it 2?
 
-EarthQuiz's 167 unit tests take about two minutes.
+EarthQuiz's 239 unit tests take less than a minute.
 
 ### Tools that use the website
 **End-to-end tests (Playwright)** open a private copy of the site in a real browser, normally with no visible window, and operate it like a remote control:

@@ -37,6 +37,8 @@ export type SurfaceProps = {
   reveal: SurfaceReveal | null;
   /** The surface's own Submit, and Enter on it, once a pin is placed. */
   onSubmitRequest?: () => void;
+  /** In a round: the Skip button beside it. */
+  onSkip?: () => void;
   ariaLabel: string;
   /** Screen-reader text describing where the pin is. */
   pinDescription?: string;

@@ -53,8 +53,7 @@ test('a phone held sideways asks to be turned upright; upright, the app shows', 
   }
 });
 
-test('a computer with a short window never sees the turn-upright screen', async ({ browser }, testInfo) => {
-  test.skip(testInfo.project.name !== 'desktop', 'a computer: the desktop project');
+test('a computer with a short window never sees the turn-upright screen', { tag: '@desktop-only' }, async ({ browser }) => {
   const context = await browser.newContext({ baseURL: test.info().project.use.baseURL, viewport: { width: 1000, height: 450 } });
   const page = await context.newPage();
   await page.goto('/');

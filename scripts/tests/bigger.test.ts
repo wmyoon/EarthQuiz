@@ -62,18 +62,17 @@ export const biggerTests: TestCase[] = [
         }
         const rate = wins / shown;
         assert(rate > 0.45 && rate < 0.55, `${scope}: carried place wins ${(rate * 100).toFixed(1)}%`);
-        // R6-1: in a real chain, the carried place wins about half the time whether or not the metric
-        // repeats, so "pick it when the metric repeats" can't beat chance.
+        // R6-1: in a long chain, the carried place wins about half the time whether or not the metric
+        // repeats, so "pick it when the metric repeats" can't beat chance. R7-4: and "always pick the
+        // carried place" is at chance (within 1.5 points).
         const tally = { same: [0, 0], switched: [0, 0] };
-        let carry = pool[0];
+        let carry = pool[3];
         let lastMetric: string | null = null;
-        for (let seed = 1; seed <= n; seed += 1) {
-          const pair = nextPair(pool, seed * 31, carry);
-          const won = winner(pair).id === carry.id;
-          const shownCarry = pair.a.id === carry.id || pair.b.id === carry.id;
-          if (lastMetric && shownCarry) {
+        for (let seed = 1; seed <= 2 * n; seed += 1) {
+          const pair = nextPair(pool, seed * 17, carry);
+          if (lastMetric && (pair.a.id === carry.id || pair.b.id === carry.id)) {
             const t = pair.metric === lastMetric ? tally.same : tally.switched;
-            t[0] += won ? 1 : 0;
+            t[0] += winner(pair).id === carry.id ? 1 : 0;
             t[1] += 1;
           }
           lastMetric = pair.metric;
@@ -82,26 +81,17 @@ export const biggerTests: TestCase[] = [
         for (const [k, [w, c]] of Object.entries(tally)) {
           assert(w / c > 0.44 && w / c < 0.56, `${scope}: metric ${k}, carried wins ${((w / c) * 100).toFixed(1)}%`);
         }
-        // R7-4: over long chains, "always pick the carried place" is at chance (within 1.5 points).
-        let cw = 0;
-        let cn = 0;
-        let c2 = pool[3];
-        for (let seed = 1; seed <= 20000; seed += 1) {
-          const pair = nextPair(pool, seed * 17, c2);
-          if (pair.a.id === c2.id || pair.b.id === c2.id) {
-            cn += 1;
-            if (winner(pair).id === c2.id) cw += 1;
-          }
-          c2 = winner(pair);
-        }
-        assert(Math.abs(cw / cn - 0.5) < 0.015, `${scope}: chain carry wins ${((cw / cn) * 100).toFixed(1)}%`);
+        const chainRate = (tally.same[0] + tally.switched[0]) / (tally.same[1] + tally.switched[1]);
+        assert(Math.abs(chainRate - 0.5) < 0.015, `${scope}: chain carry wins ${(chainRate * 100).toFixed(1)}%`);
         // R9-1 / R10-1: along chains played as the app plays them, the shorter name wins half the time
-        // in every cell of (English, Chinese) name lengths, not just overall.
+        // in every cell of (English, Chinese) name lengths, not just overall. Every third country is plenty for
+        // the World: a fresh pair compares every place with every other, so all 175 took over a minute.
+        const some = scope === 'world' ? pool.filter((_, i) => i % 3 === 0) : pool;
         const cells: Record<string, [number, number]> = {};
         let c3: (typeof pool)[number] | undefined;
         let usedNow = new Set<string>();
-        for (let step = 1; step <= 40000; step += 1) {
-          const pair = nextPair(pool, 99 + step * 7919, c3, usedNow);
+        for (let step = 1; step <= 12000; step += 1) {
+          const pair = nextPair(some, 99 + step * 7919, c3, usedNow);
           const ka = `${shortEnglishName(pair.a.name).length}|${[...shortChineseName(pair.a.nameLocal ?? '')].length}`;
           const kb = `${shortEnglishName(pair.b.name).length}|${[...shortChineseName(pair.b.nameLocal ?? '')].length}`;
           if (ka !== kb) {
@@ -120,8 +110,11 @@ export const biggerTests: TestCase[] = [
             usedNow = new Set([...usedNow, pair.a.id, pair.b.id]);
           }
         }
-        for (const [key, [w, n]] of Object.entries(cells)) {
-          if (n > 1500) assert(Math.abs(w / n - 0.5) < 0.035, `${scope}: names ${key}, first wins ${((w / n) * 100).toFixed(1)}% of ${n}`);
+        const checked = Object.entries(cells).filter(([, [, count]]) => count > 300);
+        assert(checked.length >= 8, `${scope}: only ${checked.length} name-length cells with enough pairs`);
+        for (const [key, [w, count]] of checked) {
+          // Within four standard errors of half: 11 points at 300 pairs, 5 at 1,500. Unbalanced names are 20 or more out.
+          assert(Math.abs(w / count - 0.5) < 2 / Math.sqrt(count), `${scope}: names ${key}, first wins ${((w / count) * 100).toFixed(1)}% of ${count}`);
         }
       }
     },

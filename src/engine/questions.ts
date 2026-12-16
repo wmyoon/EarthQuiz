@@ -146,6 +146,14 @@ const ratioDetail = (guess: number, actual: number): string => {
   return `${pct.toFixed(0)}% ${direction}${times}. ${ESTIMATE_SCORING_TEXT}`;
 };
 
+/** The right answer, as the feedback and the summary show it. */
+const rightAnswer = (dimension: QuizDimension, unit: GeoUnitRecord): string => {
+  if (dimension === 'capital') return unit.capitalPrimary;
+  if (dimension === 'population') return formatNumber(unit.population.value);
+  if (dimension === 'area') return `${formatNumber(unit.areaKm2.value)} km²`;
+  return shortEnglishName(unit.name);
+};
+
 const textResult = (
   dimension: QuizDimension,
   rawScore: number,
@@ -166,6 +174,10 @@ const textResult = (
   feedback,
   detail,
 });
+
+/** A skipped question, of any kind: no points, nothing said, and the right answer shown (WM, 15 Dec 2026). */
+export const skippedResult = (dimension: QuizDimension, unit: GeoUnitRecord, hintUsed: boolean): QuestionResult =>
+  textResult(dimension, 0, hintUsed, '', rightAnswer(dimension, unit), 'Skipped.', false);
 
 // Registry identifiers such as "CN-BJ", "CHN002" or "HKG001" are not answers a player would give.
 // (Plain ISO-3 codes like "USA" or "GBR" stay accepted.)
@@ -214,7 +226,7 @@ export const evaluateOutlineTextQuestion = (
     rawScore,
     hintUsed,
     trimmedGuess,
-    shortEnglishName(unit.name),
+    rightAnswer('outline', unit),
     isExact
       ? 'Correct!'
       : confusedWith
@@ -251,7 +263,7 @@ export const evaluateTextQuestion = (
       rawScore,
       hintUsed,
       trimmedGuess,
-      unit.capitalPrimary,
+      rightAnswer('capital', unit),
       isExact
         ? 'Correct!'
         : confusedWith
@@ -277,7 +289,7 @@ export const evaluateTextQuestion = (
       rawScore,
       hintUsed,
       formatNumber(parsed),
-      formatNumber(actual),
+      rightAnswer('population', unit),
       bandFeedback(rawScore, 'Strong population estimate.', 'Not bad, but some way off.', 'Population estimate was well off.'),
       rawScore >= STRONG_SCORE,
       ratioDetail(parsed, actual),
@@ -292,7 +304,7 @@ export const evaluateTextQuestion = (
     rawScore,
     hintUsed,
     `${formatNumber(parsed)} km²`,
-    `${formatNumber(actual)} km²`,
+    rightAnswer('area', unit),
     bandFeedback(rawScore, 'Strong area estimate.', 'Not bad, but some way off.', 'Area estimate was well off.'),
     rawScore >= STRONG_SCORE,
     ratioDetail(parsed, actual),
@@ -439,7 +451,7 @@ export const evaluateLocationQuestion = (
     rawScore,
     hintUsed,
     guessLabel,
-    shortEnglishName(unit.name),
+    rightAnswer('location', unit),
     nearSmall
       ? `Bullseye: right by its islands (within ${NEAR_KM} km counts for small places).`
       : insideBoundary
@@ -469,7 +481,7 @@ export const evaluateChineseNameChoiceQuestion = (
     rawScore,
     hintUsed,
     shortEnglishName(guess.name),
-    shortEnglishName(unit.name),
+    rightAnswer('chineseName', unit),
     isCorrect ? 'Correct!' : 'Not this one.',
     isCorrect,
     undefined,

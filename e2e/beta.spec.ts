@@ -8,6 +8,7 @@ import { readFile } from 'node:fs/promises';
 import AxeBuilder from '@axe-core/playwright';
 import type { Page, Request, Route } from '@playwright/test';
 import { expect, mutedTest as test } from './fixtures';
+import { beginAnswer } from './begin';
 import { raiseKeyboard } from './keyboard';
 import { expectMainOnRight } from './layout';
 import { shot } from './shot';
@@ -26,7 +27,7 @@ const axeViolations = async (page: Page): Promise<string[]> => {
 
 /** Screenshots for the PR, at 390×664 and 375×548, from the Chromium phone profile only. */
 const shoot = async (page: Page, name: string, prepare?: () => Promise<unknown>): Promise<void> => {
-  if (test.info().project.name !== 'phone') return;
+  if (!process.env.SHOTS || test.info().project.name !== 'phone') return;
   const before = page.viewportSize();
   for (const [width, height] of [
     [390, 664],
@@ -339,7 +340,7 @@ test.describe('beta', () => {
       const text = document.querySelector('.welcome-text')!;
       const inView = (el: Element | null) => {
         const r = el!.getBoundingClientRect();
-        return r.top >= 0 && r.bottom <= window.innerHeight && r.left >= 0 && r.right <= window.innerWidth;
+        return r.top >= 0 && r.bottom <= window.innerHeight && r.left >= 0 && r.right <= document.documentElement.clientWidth;
       };
       return {
         text: text.scrollHeight - text.clientHeight,
@@ -441,6 +442,7 @@ test.describe('beta', () => {
 
   test('a round left unfinished: its start and how many questions were answered are sent, never the answers', async ({ page }) => {
     test.setTimeout(90_000);
+    await page.clock.install();
     await seedJoined(page);
     const api = await mockApi(page);
     await page.goto('/#/classic/world/play');
@@ -449,7 +451,8 @@ test.describe('beta', () => {
     await answerByKeyboard(page);
     await next(page);
     await answerByKeyboard(page);
-    await expect.poll(() => api.stored.filter((e) => e.kind === 'progress').at(-1)?.answered, { timeout: 20_000 }).toBe(2);
+    await page.clock.fastForward(10_000); // progress waits this long, so a quick player's answers go in one request
+    await expect.poll(() => api.stored.filter((e) => e.kind === 'progress').at(-1)?.answered).toBe(2);
     // A reload takes the same round up again.
     await page.reload();
     await expect.poll(() => api.stored.filter((e) => e.kind === 'start').length).toBe(2);
@@ -476,12 +479,11 @@ test.describe('beta', () => {
     expect(api.calls).toEqual([]);
   });
 
+  // (A link to Learn: the test above on the data policy. A link to a game: the next one.)
   for (const [label, hash] of [
     ['today’s Daily', `#/daily/world/${TODAY}`],
-    ['Learn', '#/learn/world'],
     ['a league', '#/league/world/FRND42'],
     ['the leagues (an invitation)', '#/boards/world'],
-    ['a game', '#/silhouette/world'],
   ] as const) {
     test(`a link to ${label}, opened first: asks like any first launch (nothing sent), and shows the screen after joining`, async ({ page }) => {
       const api = await mockApi(page);
@@ -499,10 +501,8 @@ test.describe('beta', () => {
       // A Daily link shows Home with a window over it, not a screen of its own: for someone new, how to play
       // (WM, 11 Dec 2026), in place of the window asking to play it (10 Dec 2026).
       if (hash.startsWith('#/daily')) await expect(page.getByRole('dialog', { name: 'How to play' })).toBeVisible();
-      else if (hash.startsWith('#/learn')) await expect(page.getByRole('searchbox', { name: /Search/ })).toBeVisible();
       else if (hash.startsWith('#/league')) await expect(page.getByRole('table', { name: 'Friday quiz: scores' })).toBeVisible();
-      else if (hash.startsWith('#/boards')) await expect(page.getByRole('button', { name: 'Join a league' })).toBeVisible();
-      else await expect(page.getByRole('dialog', { name: 'How to play' }).getByRole('button', { name: 'Play' })).toBeVisible();
+      else await expect(page.getByRole('button', { name: 'Join a league' })).toBeVisible();
       // The Leagues page has gone (WM, 11 Dec 2026): its old address opens Results, whose card lists them.
       expect(page.url()).toContain(hash.startsWith('#/boards') ? '#/results/world' : hash);
       expect(api.count('POST', '/api/beta/join')).toBe(1);
@@ -510,8 +510,10 @@ test.describe('beta', () => {
     });
   }
 
-  for (const hash of ['#/classic/world/play', '#/pinpoint/world/easy/all/play', '#/silhouette/world/play', '#/bigger/world/play', '#/choice/world/all/play', '#/characters/play', '#/classic/world/resume'] as const) {
-    test(`someone new with a link that starts a game at once (${hash}): how to play first (WM, 15 Dec 2026)`, async ({ page }) => {
+  // One place takes /play or /resume off the address, whatever the game (Root.tsx); that every game then opens
+  // behind how to play is in start.spec.ts.
+  for (const hash of ['#/classic/world/play', '#/choice/world/all/play', '#/classic/world/resume'] as const) {
+    test(`someone new with a link that starts a game at once (${hash}): how to play first (WM, 15 Dec 2026)`, { tag: '@desktop' }, async ({ page }) => {
       await mockApi(page);
       await page.goto(`/${hash}`);
       await joinFromPrompt(page);
@@ -758,6 +760,8 @@ test.describe('beta', () => {
     expect(api.count('POST', `/api/daily/world/${TODAY}`)).toBe(0);
     const postButton = page.getByRole('button', { name: 'Post to your league' });
     await expect(postButton).toBeVisible();
+    // The five minutes run until the score is posted, so the button carries the time left (WM, 15 Dec 2026).
+    await expect(postButton.locator('.post-time')).toHaveText(/^ · \d:\d\d$/);
     // Sharing is the one highlighted (Copy where the browser can't share); posting is plain (WM, 11 Dec 2026).
     await expect(postButton).toHaveClass(/\bsecondary\b/);
     const canShare = await page.evaluate(() => 'share' in navigator);
@@ -805,6 +809,125 @@ test.describe('beta', () => {
     await posted.getByRole('button', { name: 'Go to the league' }).click();
     await expect(page).toHaveURL(/#\/league\/world\/FRND42$/);
     expect(api.calls.filter((c) => c.path.startsWith('/api/board'))).toEqual([]);
+  });
+
+  test('the Daily’s clock: on screen from question 1, kept over a reload, a question’s last seconds, and over time', async ({ page }, info) => {
+    test.setTimeout(180_000);
+    await page.clock.install({ time: new Date(`${TODAY}T12:00:00Z`) });
+    await seedJoined(page);
+    await mockApi(page, { leagues: [FRIDAY] });
+    await page.goto(`/#/daily/china/${TODAY}/play`); // its maps are flat: no globe to wait for
+    const clock = page.getByRole('timer');
+    const left = async (): Promise<number> => {
+      const [, m, s] = (await clock.innerText()).match(/^(\d):(\d\d)$/)!;
+      return Number(m) * 60 + Number(s);
+    };
+    await expect(clock).toHaveText(/^(5:00|4:5\d)$/);
+    expect(await axeViolations(page)).toEqual([]);
+
+    // It runs on while the page is away, and never starts again.
+    await page.clock.fastForward(20_000);
+    await expect.poll(left).toBeLessThanOrEqual(280);
+    const before = await left();
+    await page.reload();
+    await expect(clock).toBeVisible();
+    expect(await left()).toBeLessThanOrEqual(before);
+
+    // A question's last seconds take its place; the longest heading there is still fits beside it.
+    await page.clock.fastForward(28_000);
+    await expect(clock).toHaveText(/^Question 0:\d\d$/);
+    await expect(clock).toHaveAccessibleName(/^\d+ seconds? left on this question$/);
+    const size = page.viewportSize()!;
+    for (const width of info.project.name === 'desktop' ? [size.width] : [size.width, 375]) {
+      await page.setViewportSize({ width, height: size.height });
+      const row = await page.locator('.quiz-head').evaluate((head) => {
+        const h2 = head.querySelector('h2')!;
+        const was = h2.textContent;
+        h2.textContent = 'Chinese Name';
+        const out = { over: head.scrollWidth - head.clientWidth, lines: h2.getBoundingClientRect().height / parseFloat(getComputedStyle(h2).fontSize) };
+        h2.textContent = was;
+        return out;
+      });
+      expect(row.over, `${width} px`).toBeLessThanOrEqual(0);
+      expect(row.lines, `${width} px: the heading on one line`).toBeLessThan(2);
+    }
+    await page.setViewportSize(size);
+
+    // Answered in time: back to the Daily's own time, which runs on.
+    await answerByKeyboard(page);
+    await expect(clock).toHaveText(/^4:0\d$/);
+    await next(page);
+    await expect(clock).toHaveText(/^[34]:\d\d$/);
+
+    // Over 60 seconds on a question: it says so, for good, and the Daily can still be played.
+    await page.clock.fastForward(61_000);
+    await expect(clock).toHaveText('Over time');
+    await expect(clock).toHaveAccessibleName('Over time: this Daily won’t count in your leagues');
+    await answerByKeyboard(page);
+    await next(page);
+    await expect(clock).toHaveText('Over time');
+  });
+
+  test('the Post button: the time left, then over time; none on a Daily begun offline', async ({ page }) => {
+    await page.clock.install({ time: new Date(`${TODAY}T12:00:00Z`) });
+    await seedJoined(page, finishedDaily(TODAY, { clockFrom: Date.parse(`${TODAY}T11:55:30Z`) }));
+    await mockApi(page, { leagues: [FRIDAY] });
+    await page.setViewportSize({ width: 375, height: 548 });
+    await page.goto(`/#/daily/world/${TODAY}`);
+    const button = page.getByRole('button', { name: /^Post to your league/ });
+    await expect(button).toHaveText(/^Post to your league · 0:[0-3]\d, less than a minute left$/);
+    await expect(button).toHaveAccessibleName(/^Post to your league ?, less than a minute left$/);
+    expect((await button.boundingBox())!.height, 'on one line').toBeLessThan(60);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight), 'no scrolling').toBeLessThanOrEqual(0);
+    expect(await axeViolations(page)).toEqual([]);
+    await page.clock.fastForward(31_000);
+    await shoot(page, 'daily-post-time');
+    await expect(button.locator('.post-time')).toHaveText(' · over time');
+    await expect(button).toBeEnabled(); // it can still be posted, untimed
+
+    await page.evaluate(() => {
+      const store = JSON.parse(localStorage.getItem('geofusion-v3')!);
+      for (const daily of Object.values(store.dailies) as Array<{ startId?: string }>) delete daily.startId;
+      localStorage.setItem('geofusion-v3', JSON.stringify(store));
+    });
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Post to your league', exact: true })).toBeVisible();
+  });
+
+  test('no clock where time decides nothing: an old Daily, or Classic', async ({ page }) => {
+    await seedJoined(page);
+    await mockApi(page, { leagues: [FRIDAY] });
+    for (const path of ['/#/daily/china/2026-12-02/play', '/#/classic/china/play']) {
+      await page.goto(path);
+      await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+      await page.waitForTimeout(600);
+      await expect(page.getByRole('timer'), path).toHaveCount(0);
+    }
+  });
+
+  test('the Daily’s skipped questions stay skipped over a reload, and are posted as no answer, whatever was begun', async ({ page }) => {
+    test.setTimeout(180_000);
+    await seedJoined(page);
+    const api = await mockApi(page, { leagues: [FRIDAY] });
+    await page.goto(`/#/daily/world/${TODAY}/play`);
+    const skip = page.getByRole('button', { name: 'Skip', exact: true });
+    for (let i = 0; i < 5; i += 1) {
+      await skip.waitFor({ timeout: 60_000 }); // a map question's comes with the globe
+      await page.waitForTimeout(500);
+      await beginAnswer(page);
+      if (i === 0) await page.locator('.hint-button').click();
+      await skip.click();
+      await expect(page.locator('.feedback')).toContainText('Skipped.');
+      if (i === 0) {
+        await page.reload();
+        await expect(page.locator('.feedback')).toContainText('Skipped.');
+      }
+      await next(page);
+    }
+    await page.getByRole('button', { name: 'Post to your league' }).click();
+    await expect.poll(() => api.count('POST', `/api/daily/world/${TODAY}`)).toBe(1);
+    const [post] = api.bodies('POST', `/api/daily/world/${TODAY}`) as Array<{ answers: Array<{ input: object; hintUsed: boolean }> }>;
+    expect(post.answers.map((a) => [a.input, a.hintUsed])).toEqual([[{}, true], [{}, false], [{}, false], [{}, false], [{}, false]]);
   });
 
   /** A Daily already finished on this device: today's (which can be posted), or an old one. */
@@ -1009,11 +1132,10 @@ test.describe('beta', () => {
     await expect(page.getByRole('button', { name: 'Post to your league', exact: true })).toBeVisible();
   });
 
-  for (const [width, height] of [[375, 548], [390, 664]] as const) test(`the Daily’s result fits ${width}×${height} in every case, all its buttons above the tab bar`, async ({ page }) => {
+  test('the Daily’s result fits 375×548 and 390×664 in every case, all its buttons above the tab bar', async ({ page }) => {
     await page.addInitScript(() => {
       if (!('share' in navigator)) Object.defineProperty(navigator, 'share', { value: async () => undefined });
     });
-    await page.setViewportSize({ width, height });
     const long = { code: 'L0NG42', name: 'The Thursday Night Map Society', members: 3 }; // 30 characters, the longest
     const options: MockOptions = {};
     const untimed = { ...POSTED, untimed: true, rank: null, beatPercent: null };
@@ -1038,20 +1160,24 @@ test.describe('beta', () => {
       await page.goto(`/#/daily/world/${TODAY}`);
       // With no league, nothing about leagues: the result and its Share button alone.
       await expect((what === 'no league' ? page.locator('.share-text') : page.locator('.post-score').locator('button, a')).first()).toBeVisible();
-      await page.waitForTimeout(300);
-      const hidden = await page.evaluate(() => {
-        const bar = document.querySelector('.tab-bar')!.getBoundingClientRect().top;
-        return [...document.querySelectorAll('.round-summary .quiz-card > .actions-row .button, .post-score button, .post-score a, .post-score p')]
-          .filter((el) => {
-            const r = el.getBoundingClientRect();
-            return r.top < 0 || r.left < 0 || r.right > window.innerWidth + 1 || r.bottom > bar + 1;
-          })
-          .map((el) => el.textContent);
-      });
-      const shotDir = process.env.SUMMARY_SHOTS;
-      if (shotDir) await page.screenshot({ path: `${shotDir}/${test.info().project.name}-${what.replace(/\W+/g, '-')}.png` });
-      expect(hidden, what).toEqual([]);
-      expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), `${what}: scrolls`).toBeLessThanOrEqual(0);
+      for (const [width, height] of [[375, 548], [390, 664]] as const) {
+        const at = `${what} at ${width}×${height}`;
+        await page.setViewportSize({ width, height });
+        await page.waitForTimeout(300);
+        const hidden = await page.evaluate(() => {
+          const bar = document.querySelector('.tab-bar')!.getBoundingClientRect().top;
+          return [...document.querySelectorAll('.round-summary .quiz-card > .actions-row .button, .post-score button, .post-score a, .post-score p')]
+            .filter((el) => {
+              const r = el.getBoundingClientRect();
+              return r.top < 0 || r.left < 0 || r.right > document.documentElement.clientWidth + 1 || r.bottom > bar + 1;
+            })
+            .map((el) => el.textContent);
+        });
+        const shotDir = process.env.SUMMARY_SHOTS;
+        if (shotDir) await page.screenshot({ path: `${shotDir}/${test.info().project.name}-${what.replace(/\W+/g, '-')}-${width}x${height}.png` });
+        expect(hidden, at).toEqual([]);
+        expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), `${at}: scrolls`).toBeLessThanOrEqual(0);
+      }
     }
   });
 
@@ -1329,8 +1455,7 @@ test.describe('beta', () => {
     await expect(league).toBeInViewport({ ratio: 1 });
     await expectMainOnRight(play, league);
     expect(await axeViolations(page)).toEqual([]);
-    await page.waitForTimeout(2500); // the confetti has landed
-    await shoot(page, 'invite-new-3');
+    await shoot(page, 'invite-new-3', () => page.waitForTimeout(2500)); // the confetti has landed
     // How to play (their first), then the Daily; Back comes to the league, not to the welcome again.
     await play.click();
     await page.getByRole('button', { name: 'Play', exact: true }).click();
@@ -1748,8 +1873,7 @@ test.describe('beta', () => {
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta.key)).toBe(key);
   });
 
-  test('an imported backup whose key the server no longer knows drops the beta', async ({ page }, info) => {
-    test.skip(isPhone(info), 'the import control is the same on every profile; desktop is enough');
+  test('an imported backup whose key the server no longer knows drops the beta', { tag: '@desktop-only' }, async ({ page }) => {
     await seedJoined(page);
     const calls: string[] = [];
     await page.context().route('**/api/**', (route) => {

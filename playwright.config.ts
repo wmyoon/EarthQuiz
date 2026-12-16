@@ -1,7 +1,14 @@
 import { defineConfig, devices, PlaywrightTestConfig } from '@playwright/test';
 
-// End-to-end checks against the production build (`vite preview`), on a desktop profile and a phone profile
-// in Chromium and in WebKit (iPhone), plus a desktop profile with WebGL switched off to exercise the 2D fallback.
+// End-to-end checks against the production build (`vite preview`), on a phone profile in Chromium and in WebKit
+// (iPhone), a desktop profile, and a desktop profile with WebGL switched off to exercise the 2D fallback.
+//
+// Every test runs on the phone. EarthQuiz has one layout, a phone-width column, on every screen (its widest CSS
+// breakpoint is 420 px), so the desktop runs only what a mouse, a keyboard or a wide window changes, by tag:
+//   test('…', { tag: '@desktop' }, …)       on the phone and the desktop
+//   test('…', { tag: '@desktop-only' }, …)  on the desktop, not the phone
+// A test for the desktop needs its tag: skipping the phone inside the test would leave it running nowhere.
+//
 // `stage-build` runs e2e/stage.spec.ts against a PR-preview build (VITE_STAGE=preview, PR #123) on the next port.
 //
 // With BASE_URL set (the smoke job after a staging deploy), no local server is started and only the @smoke
@@ -49,8 +56,15 @@ const smoke: PlaywrightTestConfig = {
 const MUTED = { launchOptions: { args: ['--mute-audio'] } };
 const LOCAL_IGNORE = /smoke\.spec\.ts$/;
 
+/** The desktop's share (see the top). Taking pictures (SHOTS=1) still covers everything on both. */
+const ON_DESKTOP = process.env.SHOTS ? undefined : /@desktop/;
+const NOT_ON_PHONES = /@desktop-only/;
+
 const local: PlaywrightTestConfig = {
   ...shared,
+  // Tests are handed out one by one, not file by file: app.spec.ts alone is half the suite, and the other
+  // workers stood idle while one finished it. Each test has its own page and storage, so order doesn't matter.
+  fullyParallel: true,
   use: {
     baseURL: `http://localhost:${PORT}`,
     trace: 'retain-on-failure',
@@ -76,11 +90,11 @@ const local: PlaywrightTestConfig = {
     },
   ],
   projects: [
-    { name: 'desktop', testIgnore: LOCAL_IGNORE, use: { ...devices['Desktop Chrome'], ...MUTED, viewport: { width: 1280, height: 900 } } },
-    { name: 'phone', testIgnore: LOCAL_IGNORE, use: { ...devices['Pixel 7'], ...MUTED, viewport: { width: 390, height: 844 } } },
+    { name: 'desktop', testIgnore: LOCAL_IGNORE, grep: ON_DESKTOP, use: { ...devices['Desktop Chrome'], ...MUTED, viewport: { width: 1280, height: 900 } } },
+    { name: 'phone', testIgnore: LOCAL_IGNORE, grepInvert: NOT_ON_PHONES, use: { ...devices['Pixel 7'], ...MUTED, viewport: { width: 390, height: 844 } } },
     // Safari on an iPhone (WebKit): the same checks as `phone` (tests pick both up with isPhone). 390×664 is
     // what an iPhone 13 shows in Safari with its bars; several checks also resize to 375×548 (iPhone SE).
-    { name: 'phone-webkit', testIgnore: LOCAL_IGNORE, use: { ...devices['iPhone 13'], viewport: { width: 390, height: 664 } } },
+    { name: 'phone-webkit', testIgnore: LOCAL_IGNORE, grepInvert: NOT_ON_PHONES, use: { ...devices['iPhone 13'], viewport: { width: 390, height: 664 } } },
     {
       name: 'no-webgl',
       testIgnore: LOCAL_IGNORE,

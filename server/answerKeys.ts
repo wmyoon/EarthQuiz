@@ -15,6 +15,7 @@ import {
   evaluateLocationQuestion,
   evaluateOutlineTextQuestion,
   evaluateTextQuestion,
+  skippedResult,
 } from '../src/engine/questions';
 import type { GeoUnitRecord, QuestionResult, QuizDimension, RegionGeometry } from '../src/types';
 import { fail } from './http';
@@ -100,8 +101,9 @@ const textOf = (answer: DailyAnswer): string | null =>
   typeof answer.input.text === 'string' ? answer.input.text : typeof answer.input.number === 'number' ? String(answer.input.number) : null;
 
 /**
- * Scores one Daily answer with the app's own code, exactly as App.tsx's submitAnswer does. Null when the
- * app would not have accepted the answer (empty text, a number that isn't one, no pin, no pick).
+ * Scores one Daily answer with the app's own code, exactly as App.tsx's submitAnswer and skipQuestion do.
+ * Nothing given at all is a skip (0 points). Null when the app would not have accepted the answer (blank
+ * text, a number that isn't one, a pick that wasn't offered, or the answer to another kind of question).
  */
 export const scoreAnswer = (keys: ScopeKeys, question: KeyQuestion, answer: DailyAnswer): QuestionResult | null => {
   const [dimension, unitId, optionIds] = question;
@@ -110,6 +112,7 @@ export const scoreAnswer = (keys: ScopeKeys, question: KeyQuestion, answer: Dail
   if (!key) return fail('server_error', "The Daily can't be checked right now.");
   const hint = answer.hintUsed;
 
+  if (Object.keys(answer.input).length === 0) return skippedResult(dimension, unitFromKey(key), hint);
   if (dimension === 'outline') {
     // The name picker fills the text box with the picked place's name (App.tsx pickerOptions: u.name).
     const picked = answer.input.pickedId !== undefined ? byId.get(answer.input.pickedId) : undefined;

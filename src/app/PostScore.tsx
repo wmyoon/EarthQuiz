@@ -18,6 +18,7 @@ import { BetaSheet } from '../ui/BetaSheet';
 import { BoardList } from '../ui/BoardList';
 import { LeagueResult } from '../ui/LeagueResult';
 import { useLoad } from '../ui/useLoad';
+import { PostTime } from './PostTime';
 import { Route } from './router';
 // Its own styles (the name links' spacing, the result line): the Daily page doesn't load them otherwise.
 import '../ui/beta.css';
@@ -114,7 +115,15 @@ export const PostScore = ({ record, onNavigate }: Props) => {
   const postButton = (
     <>
       <button type="button" className={`button ${publicDay ? 'primary' : 'secondary'} post-button`} onClick={start} disabled={busy}>
-        {busy ? 'Posting…' : postLabel}
+        {busy ? (
+          'Posting…'
+        ) : (
+          <>
+            {postLabel}
+            {/* Begun offline: it can't count, however quick. */}
+            {noStart ? null : <PostTime record={record} />}
+          </>
+        )}
       </button>
       {error && !nameSheet ? (
         <p className="form-error" role="alert">
