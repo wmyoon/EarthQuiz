@@ -29,9 +29,9 @@ const openSaved = async (page: Page, hash: string, key: string, run: { runId: st
   await page.goto(hash);
 };
 /** A Silhouette round of these places, with guesses made at the first. */
-const openSilhouette = (page: Page, unitIds: string[], guesses: string[] = []): Promise<void> =>
-  openSaved(page, '/#/silhouette/world/resume', 'geofusion-silhouette-round', {
-    runId: 'e2e-outlines', v: 1, scope: 'world', index: 0, items: unitIds.map((unitId, i) => ({ unitId, guesses: i ? [] : guesses, done: false })),
+const openSilhouette = (page: Page, unitIds: string[], guesses: string[] = [], scope = 'world'): Promise<void> =>
+  openSaved(page, `/#/silhouette/${scope}/resume`, 'geofusion-silhouette-round', {
+    runId: 'e2e-outlines', v: 1, scope, index: 0, items: unitIds.map((unitId, i) => ({ unitId, guesses: i ? [] : guesses, done: false })),
   });
 const openSizeOff = (page: Page, aId: string, bId: string, metric: 'area' | 'population'): Promise<void> =>
   openSaved(page, '/#/bigger/world/resume', 'geofusion-bigger-chain', { runId: `e2e-${metric}`, v: 1, scope: 'world', chain: 0, aId, bId, metric, used: [aId, bId], choice: null });
@@ -231,6 +231,17 @@ test.describe('accurate outlines', () => {
     await page.goto('/#/bigger/china/play');
     await expect(firstCard(page)).toHaveAttribute('d', /^M/);
     expect(files.filter((file) => file.startsWith('outlines'))).toEqual([]);
+  });
+
+  test('China: Beijing has its accurate outline, and Hebei, once guessed, has the same line round it', async ({ page }) => {
+    await openSilhouette(page, ['CN-BJ', 'CN-GD', 'CN-HB'], ['CN-HE'], 'china');
+    await expect(outline(page)).toHaveCount(2);
+    const [hebei, beijing] = await outline(page).evaluateAll((all) =>
+      all.map((path) => (path.getAttribute('d') ?? '').split(/[MLZ]/).map((point) => point.trim()).filter(Boolean)),
+    );
+    expect(beijing.length).toBeGreaterThan(300); // the map's has 80
+    const line = new Set(hebei);
+    expect(beijing.filter((point) => line.has(point)).length).toBeGreaterThan(beijing.length * 0.6); // the rest is Tianjin's
   });
 
   test('Size Off: the next pair’s outlines are in before Next is pressed', async ({ page }) => {

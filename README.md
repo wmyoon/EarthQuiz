@@ -148,6 +148,11 @@ Department of State's borders, joined by FieldMaps, so they have a licence of th
 `scripts/data/outline-fixes.json` lists where they keep the maps' line instead, such as disputed borders. The maps, the
 globe and the scoring don't use them.
 
+China's places are drawn as on its map, except five: Beijing, Tianjin, Shanghai, Hong Kong and Macau have an
+`outlineGeometry` from OpenStreetMap (ODbL 1.0) in the China registry, and Hebei, Jiangsu and Zhejiang one whose edges fit
+the cities'. `scripts/build-china-outlines.py` and `scripts/add-china-outlines.mjs` make them (Macau's:
+`derive-macau-outline.py`, `add-macau-outline.mjs`). Run the two `add-` scripts again after `npm run build:data`.
+
 ## Scoring rules
 
 All rules are pure functions in `src/engine/scoring.ts`, covered by `npm test`. Every question is worth up to

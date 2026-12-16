@@ -186,10 +186,12 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   const clues = useMemo(
     () =>
       (drawn ? guessed : []).flatMap((clue, i) => {
-        const beside = outline ? guessedOutlines[i]?.beside : clue.unit.geometry;
+        // China's outlines aren't frames: where a province has one, its edges fit the cities' (scripts/build-china-outlines.py).
+        const { geometry, outlineGeometry } = clue.unit;
+        const beside = outline ? guessedOutlines[i]?.beside : scope === 'china' ? (outlineGeometry ?? geometry) : geometry;
         return beside ? [{ ...clue, beside }] : [];
       }),
-    [drawn, guessed, guessedOutlines, outline],
+    [drawn, guessed, guessedOutlines, outline, scope],
   );
   const clueShapes = useMemo(() => clues.map((c) => c.beside), [clues]);
   const finishedItem = Boolean(item?.done);

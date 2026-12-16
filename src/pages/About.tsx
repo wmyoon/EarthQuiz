@@ -73,15 +73,18 @@ export const about: PublicPage = {
           <strong>Area:</strong> official figures, most of them from China’s National Bureau of Statistics
         </li>
         <li>
-          <strong>Borders:</strong> World Bank Official Boundaries, and OpenStreetMap for Macau
+          <strong>Borders:</strong> World Bank Official Boundaries
+        </li>
+        <li>
+          <strong>Outlines:</strong> the same, and OpenStreetMap for Beijing, Tianjin, Shanghai, Hong Kong and Macau
         </li>
       </ul>
       <p>In Learn, every population has its year and every fact its source.</p>
       <p className="page-small">
         Countries’ outlines are © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, U.S.
-        Department of State, FieldMaps, under the <a href="/data/outlines/LICENSE.txt">Open Database Licence</a>. On the
-        maps, Monaco and Macau are © OpenStreetMap contributors, under the same licence. Monaco comes by way of
-        geoBoundaries.
+        Department of State, FieldMaps, under the <a href="/data/outlines/LICENSE.txt">Open Database Licence</a>. Monaco
+        on the maps, and the outlines of Beijing, Tianjin, Shanghai, Hong Kong and Macau, are © OpenStreetMap contributors,
+        under the same licence. Monaco comes by way of geoBoundaries.
       </p>
 
       <h2>How borders are drawn</h2>
