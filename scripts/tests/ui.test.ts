@@ -29,12 +29,33 @@ export const uiTests: TestCase[] = [
     name: 'Screen loading: a file Safari cut off because the tab is leaving never reloads the page; one gone from the server does, once',
     run: async () => {
       const SAFARI = new Error('Importing a module script failed.');
-      const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+      // The app waits up to 5 seconds here, so time is moved on by hand: each timer runs when its moment comes.
+      let now = Date.now();
+      let timers: Array<{ at: number; run: () => void }> = [];
+      const settle = () => new Promise((r) => setImmediate(r));
+      const pass = async (ms: number): Promise<void> => {
+        const end = now + ms;
+        await settle();
+        for (;;) {
+          const next = timers.filter((timer) => timer.at <= end).sort((a, b) => a.at - b.at)[0];
+          if (!next) break;
+          timers = timers.filter((timer) => timer !== next);
+          now = next.at;
+          next.run();
+          await settle();
+        }
+        now = end;
+      };
+      class FakeDate extends Date {
+        static now = () => now;
+      }
       let reloads = 0;
       let answer: () => Promise<Response> = () => Promise.reject(new TypeError('Load failed'));
       const asked: string[] = [];
       const notes = new Map<string, string>();
       const stubs: Record<string, unknown> = {
+        Date: FakeDate,
+        setTimeout: (run: () => void, ms = 0) => void timers.push({ at: now + ms, run }),
         window: { location: { origin: 'https://earthquiz.org', reload: () => (reloads += 1) } },
         sessionStorage: { getItem: (key: string) => notes.get(key) ?? null, setItem: (key: string, value: string) => void notes.set(key, value) },
         performance: { getEntriesByType: () => [{ name: 'https://earthquiz.org/assets/Learn-abc.js' }, { name: 'https://earthquiz.org/data/x.json' }] },
@@ -49,8 +70,11 @@ export const uiTests: TestCase[] = [
         // Leaving: first no answer (Safari refuses the request), then the file turns out to be there.
         assert(reloadOnce(SAFARI), 'taken care of');
         const screen = Promise.resolve(untilReloaded(undefined)).then(() => 'loaded', () => 'message');
-        await pause(400);
+        await pass(400);
         answer = () => Promise.resolve(new Response('', { headers: { 'content-type': 'text/javascript' } }));
+        await pass(4_500);
+        assertEqual(await Promise.race([screen, settle().then(() => 'waiting')]), 'waiting', 'Loading… for five seconds');
+        await pass(200);
         assertEqual(await screen, 'message', 'still here after a while: the message, not an endless Loading…');
         assertEqual(reloads, 0, 'never reloaded');
         assert(asked.length > 1 && asked.every((url) => url === '/assets/Learn-abc.js'), 'asked again, and only for its own files');
@@ -59,7 +83,7 @@ export const uiTests: TestCase[] = [
         answer = () => Promise.resolve(new Response('', { status: 404 }));
         assert(reloadOnce(SAFARI), 'taken care of');
         assert(reloadOnce(SAFARI), 'a second failed file joins the first');
-        await pause(600);
+        await pass(600);
         assertEqual(reloads, 1, 'reloaded once');
         assert(!reloadOnce(new Error('error loading dynamically imported module')), 'not again straight after');
         assertEqual(reloads, 1, 'no loop');

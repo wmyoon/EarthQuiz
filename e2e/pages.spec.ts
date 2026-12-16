@@ -45,9 +45,9 @@ test.describe('public pages', () => {
     test(`${path} fits every screen and meets WCAG 2.2 AA, light and dark`, async ({ page }) => {
       await page.goto(path);
       const asOpened = page.viewportSize()!;
-      for (const size of [{ width: 320, height: 568 }, { width: 844, height: 390 }, asOpened]) {
+      for (const size of [{ width: 320, height: 568 }, { width: 844, height: 390 }, { width: 1280, height: 900 }, asOpened]) {
         await page.setViewportSize(size);
-        const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         expect(wide, `sideways scroll at ${size.width}`).toBeLessThanOrEqual(0);
         // Held sideways, a phone still shows the page: the turn-upright notice is the app's.
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
