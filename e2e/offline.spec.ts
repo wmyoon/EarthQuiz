@@ -51,6 +51,9 @@ test.describe('offline', () => {
       await expect(page.locator('main h1').first()).toBeVisible();
       await expect(page.getByText('This screen didn’t load')).toHaveCount(0);
     }
+    // The World's outlines, from the one file that has them all.
+    await page.goto('/#/silhouette/world/play');
+    await expect(page.locator('.outline-preview svg > path').first()).toHaveAttribute('d', /^M/);
     await page.goto('/#/china');
     await expect(tile(page, 'Characters')).toBeVisible();
 
