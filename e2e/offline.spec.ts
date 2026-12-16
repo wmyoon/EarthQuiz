@@ -62,10 +62,12 @@ test.describe('offline', () => {
     await waitForOfflineCopy(page);
     const sw = await (await request.get('/sw.js')).text();
     const urls = [...sw.matchAll(/url:"([^"]+)"/g)].map((match) => match[1]);
-    for (const file of ['index.html', 'manifest.webmanifest', 'data/country-registry.min.json', 'data/prc-province-registry.min.json', 'data/world-globe.json', 'data/china-facts.json']) {
+    for (const file of ['index.html', 'manifest.webmanifest', 'data/country-registry.min.json', 'data/prc-province-registry.min.json', 'data/world-globe.json', 'data/china-facts.json', 'data/outlines.json']) {
       expect(urls, file).toContain(file);
     }
     expect(urls.filter((url) => /registry\.json$|og-image|_routes|_headers/.test(url))).toEqual([]);
+    // data/outlines.json has the 212 outlines in one file: the copy needs none of the single ones.
+    expect(urls.filter((url) => url.startsWith('data/outlines/'))).toEqual([]);
     // One page: the app. The public pages (src/pages) and the not-found page stay on the network.
     expect(urls.filter((url) => url.endsWith('.html'))).toEqual(['index.html']);
     // Every lazily loaded screen and the land worker: all of assets/ is on the list.
