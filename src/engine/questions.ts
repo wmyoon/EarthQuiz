@@ -76,7 +76,7 @@ export const questionPrompt = (
 
   if (dimension === 'location') {
     // Not "Tap": with the globe's crosshair (the phone default) a tap does nothing; Drop pin places it.
-    return `Put your pin on ${shortEnglishName(unit.name)}.`;
+    return `Drop your pin on ${shortEnglishName(unit.name)}.`;
   }
 
   if (dimension === 'capital') {

@@ -11,6 +11,7 @@ import { chainRecordXp, chainXp, LevelInfo } from '../engine/levels';
 import { geometryToFittedPath, outlineSpan } from '../lib/geo';
 import { loadRegistry } from '../lib/registry';
 import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
+import { ChainLinks } from '../ui/ChainLinks';
 import { MetricIcon } from '../ui/MetricIcon';
 import { FIGURE, PeoplePattern, PEOPLE_COLOURS } from '../ui/people';
 import { awardPracticeXp, loadBest, recordBest } from '../store/progress';
@@ -406,6 +407,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
             {xp ? <LevelProgress info={xp.after} gained={xp.gained} levelledUp={xp.after.level > xp.before.level} /> : null}
             {/* An XP note goes under the level row, as Name It's does. */}
             {!best.isNew && recordBonus ? <p className="meta xp-catch-up">First best chain: +{formatNumber(recordBonus)} XP bonus</p> : null}
+            <ChainLinks length={chain} />
             <div className="actions-row">
               <button type="button" className="button primary" onClick={start}>
                 Play again

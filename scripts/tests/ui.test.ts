@@ -137,7 +137,7 @@ export const uiTests: TestCase[] = [
         ['--color-on-ocean', '--color-ocean'],
       ];
       // Shapes, not text (WCAG 1.4.11, 3:1): Passport stamps painted on land.
-      const shapes: Array<[string, string]> = [['--color-stamp', '--color-land']];
+      const shapes: Array<[string, string]> = [['--color-stamp', '--color-land'], ['--color-pin-map', '--color-land']];
       const failures: string[] = [];
       for (const [theme, vars] of [['light', light], ['dark', dark]] as const) {
         for (const [fg, bg] of pairs) {
@@ -203,7 +203,12 @@ export const uiTests: TestCase[] = [
       for (const [cue, notes] of Object.entries(CUES)) {
         assert(notes.length > 0, `${cue} has notes`);
         const end = Math.max(...notes.map((n) => n.at + n.length));
-        assert(end <= 0.65, `${cue} lasts ${end}s`);
+        if (cue === 'drop') {
+          // The pin's drop starts and ends with its animation (WM, 16 Dec 2026).
+          const ms = /animation: pin-lands (\d+)ms/.exec(fs.readFileSync('src/styles.css', 'utf8'))?.[1];
+          assertEqual(Math.min(...notes.map((n) => n.at)), 0, 'the drop starts with its animation');
+          assertEqual(Math.round(end * 1000), Number(ms), 'the drop ends with its animation');
+        } else assert(end <= 0.65, `${cue} lasts ${end}s`);
         for (const n of notes) assert(n.freq >= 60 && n.freq <= 2000 && (n.level ?? 1) <= 1, `${cue} note in range`);
       }
       // One sound per score band, so the sound says what the coloured chip says.

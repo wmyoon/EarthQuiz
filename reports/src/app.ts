@@ -1,18 +1,20 @@
-// Every request to the reports site. `allowed` decides who gets in (src/access.ts on the real site); only GET
-// is answered, so in this stage nothing here can change anything.
+// Every request to the reports site. `allowed` decides who gets in (src/access.ts on the real site). Pages only
+// read; the one thing that writes is the button that marks an account as WM's own (src/actions.ts).
 import type { D1Database } from '../../server/types';
 import { utcDay } from '../../server/time';
+import { fromThisSite, setMine } from './actions';
 import { CSS, JS } from './assets';
 import { account, accounts, errorsReport, overview, overviewMark, Reader } from './data';
 import type { Raw } from './html';
 import { accountPage, accountsPage, errorsPage, messagePage, overviewLive, overviewPage, page } from './pages';
 
-export type Site = { db?: D1Database; staging: boolean; own: ReadonlySet<string>; now: number; allowed: (request: Request) => Promise<boolean> };
+export type Site = { db?: D1Database; staging: boolean; now: number; allowed: (request: Request) => Promise<boolean> };
 
 const SECURITY: Record<string, string> = {
   'Cache-Control': 'private, no-store',
   'Content-Security-Policy': "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
-  'Referrer-Policy': 'no-referrer',
+  // Not no-referrer: browsers would then hide where a posted form came from, and fromThisSite needs it.
+  'Referrer-Policy': 'same-origin',
   'X-Content-Type-Options': 'nosniff',
   'X-Robots-Tag': 'noindex',
 };
@@ -24,14 +26,22 @@ const daysOf = (url: URL): number => (url.searchParams.get('days') === '90' ? 90
 export const handleReports = async (request: Request, site: Site): Promise<Response> => {
   try {
     if (!(await site.allowed(request))) return reply('This site is private.', 403, 'text/plain');
-    if (request.method !== 'GET') return reply('Not allowed.', 405, 'text/plain', { Allow: 'GET' });
     const url = new URL(request.url);
     const path = url.pathname;
+    const mark = /^\/account\/([0-9a-f]{16})\/(mine|not-mine)$/.exec(path);
+    if (mark && request.method === 'POST') {
+      if (!fromThisSite(request)) return reply('Not allowed.', 403, 'text/plain');
+      if (!site.db) return reply('The database isn’t connected.', 503, 'text/plain');
+      await setMine(site.db, mark[1], mark[2] === 'mine');
+      // Back to the account, or to "No such account" if it has just left.
+      return new Response(null, { status: 303, headers: { ...SECURITY, Location: `/account/${mark[1]}` } });
+    }
+    if (request.method !== 'GET') return reply('Not allowed.', 405, 'text/plain', { Allow: 'GET' });
     if (path === '/style.css') return reply(CSS, 200, 'text/css');
     if (path === '/app.js') return reply(JS, 200, 'text/javascript');
     if (!site.db) return reply('The database isn’t connected.', 503, 'text/plain');
 
-    const reader = new Reader(site.db, site.now, site.own);
+    const reader = new Reader(site.db, site.now);
     const today = utcDay(site.now);
     const send = (title: string, current: string, body: Raw, status = 200): Response =>
       reply(page(title, current, body, { staging: site.staging, rows: reader.rows, now: site.now }), status, 'text/html');
@@ -39,7 +49,7 @@ export const handleReports = async (request: Request, site: Site): Promise<Respo
     if (path === '/') {
       const mark = await overviewMark(reader);
       const report = await overview(reader);
-      return send('Overview', '/', overviewPage(report, mark, site.own.size));
+      return send('Overview', '/', overviewPage(report, mark));
     }
     if (path === '/live') {
       const mark = await overviewMark(reader);
@@ -49,7 +59,7 @@ export const handleReports = async (request: Request, site: Site): Promise<Respo
     if (path === '/accounts') {
       const days = daysOf(url);
       const search = (url.searchParams.get('q') ?? '').trim().slice(0, 40);
-      return send('Accounts', '/accounts', accountsPage(await accounts(reader, days), days, search, url.searchParams.get('sort') || '-seen'));
+      return send('Accounts', '/accounts', accountsPage(await accounts(reader, days), days, search, url.searchParams.get('sort') || '-seen', url.searchParams.get('mine') === '1'));
     }
     if (path === '/errors') {
       const days = daysOf(url);

@@ -43,6 +43,7 @@ label{display:inline-flex;flex-direction:column;font-size:.875rem;color:var(--so
 input,select,button{min-height:44px;padding:.25rem .75rem;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);font:inherit;max-width:100%}
 button{border-color:var(--accent);color:var(--accent);font-weight:700;cursor:pointer}
 .search,.filters{display:flex;flex-wrap:wrap;align-items:end;gap:.75rem}
+.mine{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem}
 .choices{margin:.25rem 0}
 .steps a{margin-right:1.25rem}
 .history,.scores,.errors{list-style:none;margin:0;padding:0}

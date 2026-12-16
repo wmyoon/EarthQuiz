@@ -151,6 +151,8 @@ export const apiTests = [
       check(!JSON.stringify(stored).includes(key), 'the key itself is never stored');
       equal((await h.call('POST', 'beta/join', { key, body: { name: 'Bold Fox 11', nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION } })).body.playerId, joined.body.playerId, 'joining again: same player');
       equal((await h.call('GET', 'beta/me', { key })).body.name, 'Amber Heron 27', 'me');
+      h.db.exec('UPDATE players SET is_mine = 1');
+      equal(Object.keys((await h.call('GET', 'beta/me', { key })).body).sort(), ['name', 'nameKind', 'playerId', 'termsVersion'], 'WM’s own mark is never sent');
       equal((await h.call('GET', 'beta/me', { key: h.newKey() })).body.error, 'not_joined', 'unknown key: not joined');
       equal((await h.call('GET', 'beta/me', { key: h.newKey() })).status, 401, '401');
     },
@@ -916,7 +918,7 @@ export const apiTests = [
       const intervals = [...sql.matchAll(/'-(\d+) days'/g)].map((m) => Number(m[1]));
       check(intervals.filter((d) => d > 2).every((d) => d === RETENTION_DAYS), `every long interval is RETENTION_DAYS (${intervals})`);
       const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
-      const insertPlayer = db.prepare("INSERT INTO players VALUES (?, ?, 'N', 'own', 1, 'x', 'x', NULL, 0, ?)");
+      const insertPlayer = db.prepare("INSERT INTO players VALUES (?, ?, 'N', 'own', 1, 'x', 'x', NULL, 0, ?, 0)");
       insertPlayer.run('idle', 'h1', daysAgo(400).slice(0, 10));
       insertPlayer.run('active', 'h2', daysAgo(1).slice(0, 10));
       const insertEvent = db.prepare("INSERT INTO events (player_id, at, received_at, kind, app_version, data) VALUES (?, ?, ?, 'round', '1', '{}')");

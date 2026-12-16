@@ -91,9 +91,7 @@ const answerByKeyboard = async (page: Page): Promise<string> => {
     const globe = page.locator('.globe-canvas');
     if (await globe.count()) {
       await globe.focus();
-      await page.keyboard.press('Enter'); // drop a pin at the reticle
-      await page.waitForTimeout(300);
-      await page.keyboard.press('Enter'); // submit
+      await page.keyboard.press('Enter'); // drop a pin at the reticle: the answer, once it lands
     } else {
       const map = page.locator('.world-map').first();
       await map.focus();
@@ -264,10 +262,10 @@ test.describe('daily', () => {
 
     // Summary with the share card.
     await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
-    const share = (await page.locator('.share-text').innerText()).trim();
+    const share = (await page.locator('.share-text').textContent())!.trim();
     expect(share).toMatch(/^EarthQuiz World (#\d+|preview \d+ \w+) • [\d,]+\/25,000( • 🔥\d+)?\n[🟩🟨🟧⬛]{5}\nhttp:\/\/localhost:4173\/#\/daily\/world\/\d{4}-\d{2}-\d{2}$/u);
     // No answer from the round may appear in it.
-    for (const answer of await page.locator('.result-answers strong, .result-title').allInnerTexts()) {
+    for (const answer of await page.locator('.answer-row-what').allInnerTexts()) {
       for (const word of answer.split(/[·→,]/).map((w) => w.trim()).filter((w) => w.length > 3 && !/^(Outline|Location|Capital|Population|Area)$/.test(w))) {
         expect(share.toLowerCase()).not.toContain(word.toLowerCase());
       }
@@ -389,7 +387,7 @@ test.describe('pinpoint', () => {
     await page.locator('#pinpoint-region-select').selectOption({ label: 'Larger only, 100,000 km² or more (25)' });
     await expect(page).toHaveURL(/#\/pinpoint\/china\/easy\/larger$/);
     await page.getByRole('button', { name: 'Play', exact: true }).click();
-    await expect(page.locator('.prompt')).toHaveText(/^Put your pin on [A-Z]/);
+    await expect(page.locator('.prompt')).toHaveText(/^Drop your pin on [A-Z]/);
     await expect(page.locator('.prompt-chinese')).toHaveCount(0);
   });
 });
@@ -561,12 +559,92 @@ test.describe('silhouette', () => {
     await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
     await expect(page.getByRole('progressbar', { name: /Progress to level/ })).toBeVisible();
     await expectSummaryFits(page, 'silhouette summary');
+    // A row for each outline, as in Classic (WM, 16 Dec 2026); a tap says which places were guessed.
+    const rows = page.locator('.answer-rows').getByRole('button');
+    await expect(rows).toHaveCount(5);
+    await expect(rows.first()).toHaveAccessibleName(/^.+ · (\d guess(es)?|not solved) [\d,]+$/);
+    await rows.first().click();
+    await expect(page.getByRole('dialog').locator('dt').first()).toHaveText(/^Your guess(es)?$/);
+    await expect(page.getByRole('dialog').locator('dd').last()).not.toBeEmpty();
+    await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
     await expectNoAxeViolations(page, 'silhouette summary');
     await shot(page, { path: `${SIL_SHOTS}/${info.project.name}-silhouette-summary.png`, fullPage: true });
   });
 });
 
+/** Size Off's results draw the chain: a link for each right answer, then the broken one, all inside the picture. */
+const expectChainDrawn = async (page: Page): Promise<number> => {
+  const length = Number((await page.getByRole('heading', { name: /Chain of \d+/ }).innerText()).match(/Chain of (\d+)/)![1]);
+  await expect(page.locator('.chain-links > g')).toHaveCount(length + 1);
+  await expect(page.locator('.chain-break')).toHaveCount(1);
+  // It builds up link by link, and is soon done however long it is.
+  await expect.poll(() => page.locator('.chain-links').evaluate((svg) => svg.getAnimations({ subtree: true }).length), { timeout: 4_000 }).toBe(0);
+  const cut = await page.locator('.chain-links').evaluate((svg) => {
+    const box = svg.getBoundingClientRect();
+    return [...svg.querySelectorAll('path')].filter((path) => {
+      const r = path.getBoundingClientRect();
+      return r.left < box.left - 0.5 || r.right > box.right + 0.5 || r.top < box.top - 0.5 || r.bottom > box.bottom + 0.5;
+    }).length;
+  });
+  expect(cut, `chain of ${length}: links cut off`).toBe(0);
+  return length;
+};
+
 test.describe('bigger or smaller', () => {
+  test('the chain builds up link by link; with reduced motion it is simply there', async ({ page }) => {
+    for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+      await page.emulateMedia({ reducedMotion });
+      await page.goto('/#/bigger/china/play');
+      for (;;) {
+        await expect(page.locator('.pair-option')).toHaveCount(2);
+        await page.waitForTimeout(450); // past the double-tap guard
+        await page.keyboard.press('1');
+        await expect(page.locator('.pair-value')).toHaveCount(2);
+        const over = (await page.locator('.feedback.miss').count()) > 0;
+        await page.waitForTimeout(100);
+        if (over) break;
+        await page.keyboard.press('Enter');
+      }
+      // Read in the moment the results appear.
+      const moving = await page.evaluate(async () => {
+        document.querySelector<HTMLElement>('.pair-step .button.primary')!.click();
+        while (!document.querySelector('.chain-links')) await new Promise(requestAnimationFrame);
+        return document.querySelector('.chain-links')!.getAnimations({ subtree: true }).length;
+      });
+      if (reducedMotion === 'reduce') expect(moving).toBe(0);
+      else expect(moving).toBeGreaterThan(1);
+      await expectChainDrawn(page);
+      await page.goto('about:blank');
+    }
+  });
+
+  test('a chain of any length is drawn whole, and the results still fit', async ({ page }) => {
+    test.setTimeout(180_000);
+    const KEY = 'geofusion-bigger-chain';
+    for (const length of [0, 8, 13, 30, 90]) {
+      await page.goto('about:blank'); // off the last results, so a new chain starts
+      await page.goto('/#/bigger/china/play');
+      // The chain under way, made that long; then one wrong answer ends it (a right one: set it back, try the next pair).
+      for (;;) {
+        await expect(page.locator('.pair-option')).toHaveCount(2);
+        await expect.poll(() => page.evaluate((key) => sessionStorage.getItem(key) !== null, KEY)).toBe(true);
+        await page.evaluate(([key, chain]) => sessionStorage.setItem(key as string, JSON.stringify({ ...JSON.parse(sessionStorage.getItem(key as string)!), chain, choice: null })), [KEY, length]);
+        await page.goto('about:blank');
+        await page.goto('/#/bigger/china/resume');
+        await expect(page.locator('.pair-option')).toHaveCount(2);
+        await page.waitForTimeout(450); // past the double-tap guard
+        await page.keyboard.press('1');
+        await expect(page.locator('.pair-value')).toHaveCount(2);
+        const over = (await page.locator('.feedback.miss').count()) > 0;
+        await page.waitForTimeout(100);
+        await page.keyboard.press('Enter');
+        if (over) break;
+      }
+      expect(await expectChainDrawn(page)).toBe(length);
+      await expectSummaryFits(page, `chain of ${length}`);
+    }
+  });
+
   test('keyboard chain until the first wrong answer; values and true scale only after choosing', async ({ page }, info) => {
     test.setTimeout(180_000);
     await page.goto('/');
@@ -612,6 +690,7 @@ test.describe('bigger or smaller', () => {
     await expect(page.getByRole('heading', { name: /Chain of \d+/ })).toBeVisible();
     await expect(page.getByRole('progressbar', { name: /Progress to level/ })).toBeVisible();
     await expectSummaryFits(page, 'bigger summary');
+    await expectChainDrawn(page);
     await expectNoAxeViolations(page, 'bigger summary');
     await shot(page, { path: `${BIG_SHOTS}/${info.project.name}-bigger-summary.png`, fullPage: true });
   });
@@ -703,7 +782,20 @@ test.describe('characters', () => {
       await page.getByRole('button', { name: q < 9 ? 'Next' : 'See results' }).click();
     }
     await expect(page.getByText('Characters complete')).toBeVisible();
-    await expect(page.locator('.characters-summary li')).toHaveCount(10);
+    // A row for each, as in every game (WM, 16 Dec 2026): the place in both languages and how it went.
+    const rows = page.locator('.answer-rows').getByRole('button');
+    await expect(rows).toHaveCount(10);
+    for (const text of await rows.allInnerTexts()) expect(text.replace(/\s+/g, ' ')).toMatch(/^✕ .+ · \p{Script=Han}+ · not found 0 ›$/u);
+    await rows.first().click();
+    const detail = page.getByRole('dialog');
+    await expect(detail.locator('dt')).toHaveText(['You tapped', 'Answer', /^简称/].slice(0, await detail.locator('dt').count()));
+    await expect(detail.locator('dd').first()).toHaveText('Outside China, outside China');
+    await expect(detail.locator('dd [lang="zh-Hans"]').first()).toHaveText(/\p{Script=Han}/u);
+    await detail.getByRole('button', { name: 'Close' }).click();
+    const size = page.viewportSize()!;
+    await page.setViewportSize({ width: 390, height: 664 });
+    expect(await page.locator('.answer-rows').evaluate((el) => el.scrollHeight - el.clientHeight), 'no row out of sight').toBeLessThanOrEqual(1);
+    await page.setViewportSize(size);
     await expectSummaryFits(page, 'characters summary');
     await expectNoAxeViolations(page, 'characters summary');
     await shot(page, { path: `${CHAR_SHOTS}/${info.project.name}-characters-summary.png`, fullPage: true });
@@ -1481,7 +1573,7 @@ test.describe('phase 3c: play', () => {
       await expect(questionHeading(page)).toHaveText('Location');
       await page.locator(surface === 'globe' ? '.globe-canvas' : '.world-map').first().waitFor();
       // CI drew such a name and the page scrolled by the second line (21 px): any long name does it.
-      await page.locator('.prompt').evaluate((p) => (p.textContent = 'Put your pin on South Georgia and the South Sandwich Islands.'));
+      await page.locator('.prompt').evaluate((p) => (p.textContent = 'Drop your pin on South Georgia and the South Sandwich Islands.'));
       await expect.poll(() => page.locator('.prompt').evaluate((p) => Math.round(p.getBoundingClientRect().height))).toBeGreaterThan(30);
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
       const last = (await page.locator(surface === 'globe' ? '.globe-options' : '.surface-note').first().boundingBox())!;
@@ -1489,7 +1581,7 @@ test.describe('phase 3c: play', () => {
     });
   }
 
-  test('globe: no tap or click is the answer until it is sent, by Submit on a phone or Enter on a computer (WM, 15 Dec 2026)', { tag: '@desktop' }, async ({ page }, info) => {
+  test('globe: no tap or click is the answer: Drop pin is on a phone, Enter or Submit on a computer (WM, 15 and 16 Dec 2026)', { tag: '@desktop' }, async ({ page }, info) => {
     test.setTimeout(120_000); // the 3D globe renders in software here: slow under parallel load
     if (isPhone(info)) await page.setViewportSize({ width: 375, height: 548 });
     await page.goto('/#/pinpoint/world/easy/all/play');
@@ -1510,12 +1602,10 @@ test.describe('phase 3c: play', () => {
     const main = page.locator('.drop-pin');
     await expect(page.getByRole('button', { name: /one tap|Tap to place/ })).toHaveCount(0);
     if (isPhone(info)) {
-      // The crosshair only: a tap does nothing, Drop pin places the pin and turns into Submit.
+      // The crosshair only: a tap does nothing.
       await expect(page.getByRole('button', { name: 'Use the crosshair' })).toHaveCount(0);
       await press(0.6, 0.4);
       expect(await where()).toBe('');
-      await main.click();
-      await expect(main).toHaveText('Submit');
     } else {
       await main.click();
       await expect(page.locator('#answer-error')).toHaveText('Tap the map to drop your pin first.');
@@ -1533,7 +1623,7 @@ test.describe('phase 3c: play', () => {
       await page.keyboard.press('Enter'); // the pin as placed: no new one at the centre
     }
     await expect(page.locator('.feedback')).toBeVisible();
-    expect(pin).not.toBe('');
+    expect(pin !== '').toBe(!isPhone(info));
   });
 
   for (const [scope, height] of [['world', 664], ['world', 548], ['china', 664], ['china', 548]] as const) {
@@ -1610,13 +1700,14 @@ test.describe('phase 3c: play', () => {
     if (!(await globe.count())) test.skip(true, 'no globe in this browser');
     await globe.locator('canvas').waitFor({ timeout: 60_000 });
     await page.waitForTimeout(1500); // the opening view settles
-    /** Drops a pin at the centre of the globe by keyboard, and says where that is. */
-    const pinAtCentre = async (): Promise<{ lat: number; lng: number }> => {
+    /** Where the centre of the globe is, as a screen reader is told after a key (zooming leaves it where it is). */
+    const centre = async (): Promise<{ lat: number; lng: number }> => {
       await globe.focus();
-      await page.keyboard.press('Enter');
+      await page.keyboard.press('+');
+      await page.waitForTimeout(1000);
       const status = page.locator('#globe-pin-status');
-      await expect(status).toContainText(/Pin at/);
-      const [, lat, ns, lng, ew] = /Pin at (\d+\.\d)° ([NS]), (\d+\.\d)° ([EW])/.exec((await status.textContent())!)!;
+      await expect(status).toContainText(/Reticle at/);
+      const [, lat, ns, lng, ew] = /Reticle at (\d+\.\d)° ([NS]), (\d+\.\d)° ([EW])/.exec((await status.textContent())!)!;
       return { lat: Number(lat) * (ns === 'S' ? -1 : 1), lng: Number(lng) * (ew === 'W' ? -1 : 1) };
     };
     const apart = (a: { lat: number; lng: number }, b: { lat: number; lng: number }): number =>
@@ -1626,8 +1717,8 @@ test.describe('phase 3c: play', () => {
     for (let i = 0; i < 8; i += 1) await page.keyboard.press('ArrowDown');
     for (let i = 0; i < 13; i += 1) await page.keyboard.press('ArrowLeft');
     await page.waitForTimeout(600);
-    const pin = await pinAtCentre();
-    await page.keyboard.press('Enter');
+    const pin = await centre();
+    await page.keyboard.press('Enter'); // the answer, once the pin lands
     await expect(page.locator('.feedback')).toBeVisible();
     const answer = await page.evaluate(async () => {
       const key = Object.keys(localStorage).find((k) => k.startsWith('geofusion-run:'))!;
@@ -1639,7 +1730,7 @@ test.describe('phase 3c: play', () => {
     await next(page); // before the fly-to has ended
     await expect(page.locator('.feedback')).toHaveCount(0);
     await page.waitForTimeout(1500);
-    expect(apart(await pinAtCentre(), answer)).toBeLessThan(3);
+    expect(apart(await centre(), answer)).toBeLessThan(3);
   });
 
   test('@fallback tapping the flat globe picks the region under the finger', async ({ page }, info) => {
@@ -2262,6 +2353,142 @@ test.describe('typed answers', () => {
   }
 });
 
+// WM, 16 Dec 2026, on an iPhone: zoomed right in, a dropped pin didn't show and the globe was hard to steer.
+test.describe('the globe at full zoom', () => {
+  /** Where the pin is, in px from the middle of the globe: the average of its blue pixels, with the crosshair hidden. */
+  const pinAt = async (page: Page): Promise<{ x: number; y: number } | null> => {
+    const hide = await page.addStyleTag({ content: '.globe-reticle { visibility: hidden !important; }' });
+    const png = (await page.locator('.globe-canvas').screenshot({ scale: 'css' })).toString('base64');
+    await hide.evaluate((el) => (el as Element).remove());
+    return page.evaluate(async (data) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${data}`;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      [canvas.width, canvas.height] = [image.width, image.height];
+      const ctx = canvas.getContext('2d')!;
+      ctx.drawImage(image, 0, 0);
+      const { data: px } = ctx.getImageData(0, 0, image.width, image.height);
+      let [n, x, y] = [0, 0, 0];
+      for (let i = 0; i < px.length; i += 4) {
+        if (px[i + 2] - px[i] < 80) continue;
+        n += 1;
+        x += (i / 4) % image.width;
+        y += Math.floor(i / 4 / image.width);
+      }
+      return n ? { x: x / n - image.width / 2, y: y / n - image.height / 2 } : null;
+    }, png);
+  };
+
+  const zoomRightIn = async (page: Page): Promise<void> => {
+    await page.goto('/#/pinpoint/world/easy/all/play');
+    await expect(page.locator('.drop-pin')).toBeVisible({ timeout: 60_000 });
+    await page.waitForTimeout(1_000);
+    await page.locator('.globe-canvas').focus();
+    for (let i = 0; i < 12; i += 1) {
+      await page.keyboard.press('+'); // over the Sahara
+      await page.waitForTimeout(250);
+    }
+  };
+  const drag = async (page: Page, x: number, y: number): Promise<void> => {
+    const box = (await page.locator('.globe-canvas').boundingBox())!;
+    const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    await page.mouse.move(cx + x, cy + y, { steps: 10 });
+    await page.mouse.up();
+  };
+
+  test('Drop pin is the answer once the pin lands; moving the globe before then calls it off (WM, 16 Dec 2026)', async ({ page }) => {
+    test.setTimeout(180_000);
+    await zoomRightIn(page);
+    const drop = page.locator('.drop-pin');
+    const reticle = page.locator('.globe-reticle');
+    const tones = () => page.evaluate(() => (window as unknown as { __audio: { oscillators: number } }).__audio.oscillators);
+    expect(await tones()).toBe(0);
+    // Moved while the pin is on its way down: no answer, no mark left, and Drop pin again.
+    await page.evaluate(() => {
+      // The drop's clock is held, so a slow machine can't land the pin before the drag below.
+      const real = window.setTimeout;
+      const w = window as unknown as { __land?: () => void; setTimeout: unknown };
+      w.setTimeout = (fn: () => void, ms?: number, ...rest: unknown[]) => {
+        if (ms !== 800) return real(fn, ms, ...rest);
+        w.__land = fn;
+        return real(() => undefined, 0);
+      };
+    });
+    await drop.click();
+    await expect(reticle).toHaveClass(/dropped/);
+    await expect.poll(tones).toBe(2); // a falling note and a tap
+    await expect(drop).toHaveText(/^Drop pin/); // no Submit
+    await drag(page, 60, 50);
+    await expect(reticle).not.toHaveClass(/dropped/);
+    expect(await pinAt(page), 'no mark').toBeNull();
+    await expect(page.locator('.feedback')).toHaveCount(0);
+    // So is pressing another button.
+    await drop.click();
+    await expect(reticle).toHaveClass(/dropped/);
+    await page.getByRole('button', { name: /^Hint/ }).click();
+    await expect(reticle).not.toHaveClass(/dropped/);
+    await expect(page.locator('.feedback')).toHaveCount(0);
+    // Left alone, it lands and is scored.
+    await drop.click();
+    await expect(reticle).toHaveClass(/dropped/);
+    await page.evaluate(() => (window as unknown as { __land: () => void }).__land());
+    await expect(page.locator('.feedback')).toBeVisible();
+    await expect(drop).toBeHidden();
+  });
+
+  test('a drop called off stays off, and one left alone is scored in its own time', async ({ page }) => {
+    test.setTimeout(180_000);
+    await zoomRightIn(page);
+    const drop = page.locator('.drop-pin');
+    await drop.click();
+    await page.keyboard.press('ArrowRight'); // focus is on the button: not a move of the globe
+    await expect(page.locator('.feedback')).toBeVisible({ timeout: 10_000 });
+    await next(page);
+    await expect(page.locator('.feedback')).toHaveCount(0);
+    await page.waitForTimeout(1_200);
+    await page.locator('.globe-canvas').focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('ArrowRight');
+    await page.waitForTimeout(1_500);
+    await expect(page.locator('.feedback')).toHaveCount(0);
+  });
+
+  test('a pin shows, keeps pace with a drag, and stays put in a pinch', { tag: '@desktop-only' }, async ({ page }) => {
+    test.setTimeout(180_000);
+    await zoomRightIn(page);
+    expect(await pinAt(page)).toBeNull();
+    const near = async (x: number, y: number, what: string): Promise<void> => {
+      await expect.poll(async () => { const at = await pinAt(page); return at ? Math.hypot(at.x - x, at.y - y) : 999; }, { message: what, timeout: 10_000 }).toBeLessThan(8);
+    };
+    const box = (await page.locator('.globe-canvas').boundingBox())!;
+    const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    await page.waitForTimeout(100);
+    await page.mouse.up();
+    await near(0, 0, 'the pin shows where it was put');
+    await page.getByRole('button', { name: 'Use the crosshair' }).click(); // a phone's way to steer
+    const cdp = await page.context().newCDPSession(page);
+    const fingers = (gap: number) => [[cx + 60 - gap / 2, cy + 50], [cx + 60 + gap / 2, cy + 50]].map(([x, y], id) => ({ x, y, id }));
+    const pinch = async (from: number, to: number): Promise<void> => {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: fingers(from) });
+      for (let i = 1; i <= 10; i += 1) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: fingers(from + ((to - from) * i) / 10) });
+        await page.waitForTimeout(30);
+      }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+    await pinch(180, 60); // out, and in again, to one side of the crosshair
+    await pinch(60, 200);
+    await near(0, 0, 'the place under the crosshair stayed there');
+    await drag(page, 70, 60);
+    await near(70, 60, 'the pin went as far as the finger');
+  });
+});
+
 // Not knowing an answer takes one tap, not an invented answer (WM, 15 Dec 2026).
 test.describe('Skip', () => {
   const skip = (page: Page) => page.getByRole('button', { name: 'Skip', exact: true });
@@ -2297,7 +2524,13 @@ test.describe('Skip', () => {
         await next(page);
       }
       await expect(page.getByRole('heading', { name: `score 0 / ${kinds * 5},000` })).toBeVisible();
-      await expect(page.locator('.result-answers')).toHaveText(Array.from({ length: kinds }, () => /^Skipped → \S/));
+      const rows = page.locator('.answer-rows').getByRole('button');
+      await expect(rows).toHaveCount(kinds);
+      await rows.first().click();
+      const detail = page.getByRole('dialog');
+      await expect(detail).toContainText('Skipped.');
+      await expect(detail.locator('dt'), 'no "You said"').toHaveText(['Answer']);
+      await expect(detail.locator('dd')).not.toBeEmpty();
     });
   }
 
@@ -2328,6 +2561,89 @@ test.describe('Skip', () => {
     await expect(page.locator('.feedback')).toHaveCount(0);
     await skip(page).click(); // meant this time
     await expect(page.locator('.feedback')).toContainText('Skipped.');
+  });
+});
+
+// Every answer shows at once, and a tap opens what was said and the answer (WM, 15 Dec 2026).
+test.describe('a round’s answers as rows', () => {
+  test('Name It: ten rows, all on screen on an iPhone; on the smallest the list scrolls, the buttons staying put', async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.goto('/#/choice/world/all/play');
+    for (let i = 0; i < 10; i += 1) {
+      await expect(page.locator('.choice-option')).toHaveCount(4);
+      await page.waitForTimeout(700); // past "Ready" and the double-tap guard
+      await page.keyboard.press(String((i % 4) + 1));
+      await expect(page.locator('.choice-option.right')).toHaveCount(1);
+      await page.waitForTimeout(300);
+      await page.keyboard.press('Enter');
+    }
+    const rows = page.locator('.answer-rows').getByRole('button');
+    await expect(rows).toHaveCount(10);
+    for (const name of await rows.allInnerTexts()) expect(name.replace(/\s+/g, ' ')).toMatch(/ · (not .+|\d\.\d s) [\d,]+ ›$/);
+    expect(await axeViolations(page)).toEqual([]);
+    const size = page.viewportSize()!;
+    const hidden = () => page.locator('.answer-rows').evaluate((el) => el.scrollHeight - el.clientHeight);
+    await page.setViewportSize({ width: 390, height: 664 });
+    expect(await hidden(), 'no row out of sight').toBeLessThanOrEqual(1);
+    await expectMainOnRight(page.getByRole('button', { name: 'Play again' }), page.getByRole('button', { name: /^Study / }));
+    await page.setViewportSize({ width: 375, height: 548 });
+    expect(await hidden(), 'the list scrolls').toBeGreaterThan(1);
+    await rows.last().scrollIntoViewIfNeeded();
+    await expect(rows.last()).toBeInViewport({ ratio: 0.9 });
+    await page.setViewportSize(size);
+    await expectSummaryFits(page, 'name it summary');
+    await rows.first().click();
+    const detail = page.getByRole('dialog');
+    await expect(detail.locator('dt').last()).toHaveText('Answer');
+    await expect(detail).toContainText(/Right in|Wrong\./);
+    await expect(detail.getByRole('link', { name: /^See .+ in Learn$/ })).toBeVisible();
+  });
+
+  test('a row opens its detail, with a way to Learn; a long round scrolls inside the list, the buttons staying put', async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.goto('/#/classic/china/play'); // its map is flat: no globe to wait for
+    const kinds: string[] = [];
+    for (let i = 0; i < 6; i += 1) {
+      await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+      kinds.push((await questionHeading(page).innerText()).trim());
+      await answerByKeyboard(page);
+      await next(page);
+    }
+    const rows = page.locator('.answer-rows').getByRole('button');
+    await expect(rows).toHaveCount(6);
+    for (const [i, kind] of kinds.entries()) await expect(rows.nth(i)).toHaveAccessibleName(new RegExp(`^${kind} · .+ [\\d,]+$`));
+    expect(await axeViolations(page)).toEqual([]);
+
+    const capital = rows.nth(kinds.indexOf('Capital'));
+    await capital.press('Enter');
+    const detail = page.getByRole('dialog', { name: /^Capital · / });
+    await expect(detail).toContainText('of 5,000');
+    await expect(detail.locator('dt')).toHaveText(['You said', 'Answer']);
+    await expect(detail.locator('dd').first()).toHaveText('Paris');
+    await expect(detail.locator('dd').last()).not.toBeEmpty();
+    expect(await axeViolations(page)).toEqual([]);
+    await detail.getByRole('button', { name: 'Close' }).click();
+    await expect(detail).toHaveCount(0);
+    await expect(capital).toBeFocused();
+
+    // Ten answers, as in a full Review, on the smallest iPhone.
+    const size = page.viewportSize()!;
+    await page.setViewportSize({ width: 375, height: 548 });
+    const long = await page.locator('.answer-rows').evaluate((list) => {
+      for (let i = 0; i < 4; i += 1) list.append(list.children[i].cloneNode(true));
+      const card = list.closest('.quiz-card')!;
+      const out = { list: list.scrollHeight - list.clientHeight, card: card.scrollHeight - card.clientHeight, shown: list.clientHeight };
+      while (list.children.length > 6) list.lastElementChild!.remove();
+      return out;
+    });
+    expect(long.list, 'the list scrolls').toBeGreaterThan(0);
+    expect(long.card, 'the page part doesn’t').toBeLessThanOrEqual(1);
+    expect(long.shown).toBeGreaterThanOrEqual(84);
+    await page.setViewportSize(size);
+
+    await capital.click();
+    await detail.getByRole('link', { name: /^See .+ in Learn$/ }).click();
+    await expect(page).toHaveURL(/#\/learn\/china\/.+/);
   });
 });
 
@@ -2515,7 +2831,7 @@ test.describe('a place changed by a data update (U2)', () => {
     await page.reload();
     await expect(page.getByRole('heading', { name: '15,000 / 25,000' })).toBeVisible();
     await expect(page.getByRole('status').filter({ hasText: 'This Daily’s questions can’t be shown' })).toBeVisible();
-    await expect(page.locator('.result-list')).toHaveCount(0);
+    await expect(page.locator('.answer-rows')).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^Practise/ })).toHaveCount(0);
     await expect(page.locator('.share-text')).toBeVisible();
   });

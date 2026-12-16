@@ -2,7 +2,6 @@
 import { NodeD1 } from '../scripts/tests/d1-shim.ts';
 import { addDays, utcDay } from '../server/time.ts';
 
-export const SAMPLE_OWN = 'a'.repeat(15) + '0';
 const NAMES = ['Your Own Phone', 'Amber Heron 27', 'Coral Lynx 8', '<b>Sly</b> & "Co"', 'Jade Otter 51', 'Misty Falcon 3', 'Quiet Ibex 90', '小熊猫'];
 export const sampleId = (i: number): string => 'a'.repeat(15) + i.toString(16);
 
@@ -43,7 +42,7 @@ export const sampleDb = (now: number): NodeD1 => {
         run('INSERT OR IGNORE INTO daily_questions VALUES (?,?,?,?)', 'world', day, 'v', questions);
       } else streak = 0;
     }
-    run('INSERT INTO players VALUES (?,?,?,?,?,?,?,?,?,?)', id, `hash${i}`, name, i === 3 ? 'own' : 'madeup', 2, `${joined}T00:30:00.000Z`, `${joined}T00:30:00.000Z`, null, i === 3 ? 1 : 0, last);
+    run('INSERT INTO players VALUES (?,?,?,?,?,?,?,?,?,?,?)', id, `hash${i}`, name, i === 3 ? 'own' : 'madeup', 2, `${joined}T00:30:00.000Z`, `${joined}T00:30:00.000Z`, null, i === 3 ? 1 : 0, last, i === 0 ? 1 : 0);
     if (joined >= '2026-12-10') run('INSERT INTO daily_counts VALUES (?,?,1) ON CONFLICT DO UPDATE SET count = count + 1', joined, 'joined');
     run('INSERT INTO opens (player_id, at, received_at, what, screen, before_joining, device, app_version) VALUES (?,?,?,?,?,?,?,?)', id, `${joined}T00:30:00.000Z`, `${joined}T00:30:00.000Z`, 'policy', 'welcome', 1, devices[i % 3], 'abc1234');
   });

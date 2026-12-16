@@ -24,14 +24,12 @@ const values = {
   ACCESS_TEAM: env('ACCESS_TEAM'),
   ACCESS_AUD: env('ACCESS_AUD'),
   REPORTS_EMAIL: env('REPORTS_EMAIL'),
-  OWN_ACCOUNTS: env('OWN_ACCOUNTS').replace(/\s/g, ''),
 };
 const rules = {
   DATABASE_ID: /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i,
   ACCESS_TEAM: /^([a-z0-9-]+\.cloudflareaccess\.com)?$/,
   ACCESS_AUD: /^([0-9a-f]{64})?$/,
   REPORTS_EMAIL: /^([^\s"\\@]+@[^\s"\\@]+)?$/,
-  OWN_ACCOUNTS: /^([0-9a-f]{16}(,[0-9a-f]{16})*)?$/,
 };
 // Names the setting, never its value: these logs are public.
 for (const [name, rule] of Object.entries(rules)) if (!rule.test(values[name])) stop(`${name} isn't in the right form.`);
