@@ -161,7 +161,7 @@ export const roundSnapshot = ({ round, mode, scope, dailyDay, setupKey, meta, be
     submitted: round.submitted,
     hintUsed: round.hintUsed,
     runId: isDaily ? undefined : meta.runId ?? undefined,
-    ...(betaDaily ? { answers: [...meta.dailyAnswers], shownAt: shownAt.at } : {}),
+    ...(betaDaily ? { answers: [...meta.dailyAnswers], shownAt: shownAt.at, ...(round.index === 0 ? { clockFrom: shownAt.at } : {}) } : {}),
   };
   return { snapshot, meta: { ...meta, shownAt, startDay } };
 };

@@ -91,7 +91,7 @@ export const DailyRules = ({ scope }: { scope: GeoScope }) => (
     <li>
       <h2>Finish in {MINUTES} minutes</h2>
       <p>
-        Any longer, or over {QUESTION_MAX_SECONDS} seconds on one question, and it won’t count in your leagues.
+        Any longer, or over {QUESTION_MAX_SECONDS} seconds on one question, and it won’t count in your leagues. A clock shows the time left.
       </p>
     </li>
   </ol>

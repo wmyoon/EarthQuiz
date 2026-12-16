@@ -130,6 +130,7 @@ const scoreInStore = (
       results,
       ...(answers.length === questions.length ? { answers } : {}),
       ...(attempt?.startId ? { startId: attempt.startId } : {}),
+      ...(attempt?.clockFrom !== undefined ? { clockFrom: attempt.clockFrom } : {}),
       // Beta: the data this Daily was played with (COR-5); a resume after a data deploy is caught by its unit ids.
       ...(loadedDataVersion(scope) ? { dataVersion: loadedDataVersion(scope)! } : {}),
     }, undefined, attempt?.startedDay);

@@ -70,10 +70,11 @@ import { useDailyClock } from './app/useDaily';
 import { useOnSharedChange } from './app/useSharedRoundSync';
 import type { SurfaceProps } from './surfaces/types';
 import { isPublicDay } from './api/contract';
-import { NOTHING_GIVEN, rawAnswer, startDaily, type GivenAnswer } from './beta/daily';
+import { NOTHING_GIVEN, postableDay, rawAnswer, startDaily, type GivenAnswer } from './beta/daily';
 import { dailyRoundId } from './beta/records';
 import { useRoundRecord } from './beta/roundRecord';
 import { activeBeta } from './beta/state';
+import { DailyClock } from './app/DailyClock';
 import { DailyRules } from './app/DailyRules';
 import { PostScore } from './app/PostScore';
 import { LEAVE_NOTE } from './ui/LeaveRound';
@@ -894,6 +895,12 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
               round={roundState}
               dispatch={dispatch}
               question={currentQuestion}
+              clock={
+                // Only while this Daily can still be posted to a league.
+                isDaily && !isRetryRound && activeBeta() && postableDay(dailyDay) ? (
+                  <DailyClock scope={selectedScope} day={dailyDay} index={questionIndex} answered={Boolean(submittedResult)} />
+                ) : undefined
+              }
               liveRoundResults={liveRoundResults}
               choiceOptions={choiceOptions}
               pickerOptions={pickerOptions}

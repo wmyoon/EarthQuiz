@@ -8,8 +8,9 @@ import {
   adopted, afterUnplayable, emptyMeta, PLACES_CHANGED_DAILY, PLACES_CHANGED_ROUND, hintCounts, initialSavedRound, mergeWithShared, metaForBegin, planAdoption, planDailyStart, planResume,
   publishedRun, roundSnapshot, RoundMeta, savedRoundHere, sharedRunIdOf, SharedView, withDailyAnswer,
 } from '../../src/app/roundSync.ts';
+import { clockFace, digits, spoken, spokenRoughly } from '../../src/app/clockFace.ts';
 import { readSharedView } from '../../src/app/roundHelpers.ts';
-import { DailyRecord, loadDaily, recordDaily, saveDailyProgress } from '../../src/store/progress.ts';
+import { DailyRecord, loadDaily, loadDailyProgress, recordDaily, saveDailyProgress } from '../../src/store/progress.ts';
 import type { SavedRound } from '../../src/store/round.ts';
 import type { DailyAnswer } from '../../src/api/contract.ts';
 import type { QuestionResult } from '../../src/types.ts';
@@ -246,6 +247,46 @@ export const roundSyncTests = [
       same(afterUnplayable({ ...left, mode: 'daily' }), { kind: 'restartDaily', notice: PLACES_CHANGED_DAILY }, 'U2: the Daily starts again, with a note');
       same(afterUnplayable({ ...left, mode: 'daily', isRetry: true }).kind, 'dropped', 'a Daily practice pass is dropped');
       same(afterUnplayable(classic), { kind: 'dropped', notice: PLACES_CHANGED_ROUND }, 'U2: any other round is dropped, with a note');
+    },
+  },
+  {
+    name: 'The Daily’s clock: five minutes from question 1, a question’s last 15 seconds, and over time by the server’s limits',
+    run: () => {
+      const at = (over: Partial<SavedRound>, seconds: number) => clockFace(round({ clockFrom: 1000, shownAt: 1000, ...over }), 1000 + seconds * 1000);
+      const given = (seconds: number): DailyAnswer => ({ ...answer('Paris'), seconds });
+      same(at({}, 0), { kind: 'daily', seconds: 300 }, 'starts full');
+      same(at({}, -50), { kind: 'daily', seconds: 300 }, 'a device clock put back');
+      same(at({}, 44), { kind: 'daily', seconds: 256 }, 'the Daily’s time');
+      same(at({}, 46), { kind: 'question', seconds: 14 }, 'the question’s last seconds');
+      same(at({}, 60), { kind: 'question', seconds: 0 }, 'exactly 60 s still counts');
+      same(at({}, 60.1), { kind: 'over' }, 'over 60 s on a question');
+      same(at({ submitted: result(0), answers: [given(50)] }, 100), { kind: 'daily', seconds: 200 }, 'answered: only the Daily’s time runs');
+      same(at({ index: 1, shownAt: 100_000, answers: [given(61)] }, 101), { kind: 'over' }, 'over time stays over');
+      same(at({ index: 4, shownAt: 246_000 }, 295), { kind: 'daily', seconds: 5 }, 'the Daily ends first');
+      same(at({ index: 4, submitted: result(0) }, 301), { kind: 'over' }, 'over five minutes');
+      same(clockFace(round({ shownAt: 1000 }), 2000), null, 'an attempt from before the start was kept: no clock');
+      same(clockFace(record({ clockFrom: 1000, answers: [given(50)] }), 281_000), { kind: 'daily', seconds: 20 }, 'finished, not posted: it still runs');
+      same(clockFace(record({ clockFrom: 1000, answers: [given(61)] }), 100_000), { kind: 'over' }, 'finished, with one question over 60 s');
+      same([125, 60, 59].map((seconds) => spokenRoughly({ kind: 'daily', seconds })), ['2 minutes left', '1 minute left', 'less than a minute left'], 'on the Post button');
+      same([digits(300), digits(65), digits(9)], ['5:00', '1:05', '0:09'], 'digits');
+      same([spoken({ kind: 'daily', seconds: 61 }), spoken({ kind: 'question', seconds: 1 })], ['1 minute 1 second left for the Daily', '1 second left on this question'], 'spoken');
+    },
+  },
+  {
+    name: 'The Daily’s clock keeps the first start: later questions, a reload and another tab never restart it',
+    run: () => {
+      memoryStorage();
+      const save = (index: number, now: number, meta = emptyMeta) => {
+        const s = roundSnapshot({ round: playing(index), mode: 'daily', scope: 'world', dailyDay: DAY, setupKey: 'easy:all', meta, betaDaily: true, now, today: DAY });
+        saveDailyProgress('world', DAY, s.snapshot);
+        return s.meta;
+      };
+      save(0, 1000);
+      save(0, 9000); // another tab, opened later
+      same(loadDailyProgress('world', DAY)?.clockFrom, 1000, 'question 1');
+      save(1, 50_000);
+      same(loadDailyProgress('world', DAY)?.clockFrom, 1000, 'question 2');
+      same(roundSnapshot({ round: playing(0), mode: 'daily', scope: 'world', dailyDay: DAY, setupKey: 'easy:all', meta: emptyMeta, betaDaily: false, now: 1, today: DAY }).snapshot.clockFrom, undefined, 'not joined: none kept');
     },
   },
   {

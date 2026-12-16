@@ -266,7 +266,7 @@ export const betaTests = [
         STORE_KEY,
         JSON.stringify({
           version: 3, scopes: { world: {}, china: {} },
-          dailies: { 'world:2026-12-08': { scope: 'world', day: '2026-12-08', number: 1, dimensions: [], unitIds: [], scores: [1], max: 25000, completedAt: '2026-12-08T10:00:00Z', answers, startId: 'abc', post } },
+          dailies: { 'world:2026-12-08': { scope: 'world', day: '2026-12-08', number: 1, dimensions: [], unitIds: [], scores: [1], max: 25000, completedAt: '2026-12-08T10:00:00Z', answers, startId: 'abc', clockFrom: 1234, post } },
         }),
       );
       const record = loadStore().dailies?.['world:2026-12-08'];
@@ -274,6 +274,7 @@ export const betaTests = [
       same(record?.answers?.[0].input.point, [2.35, 48.86], 'point kept');
       same(record?.answers?.[0].seconds, 7.3, 'seconds to a tenth');
       same(record?.startId, 'abc', 'start id');
+      same(record?.clockFrom, 1234, 'when it began');
       same(record?.post, post, 'posted result');
     },
   },
