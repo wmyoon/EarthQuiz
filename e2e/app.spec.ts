@@ -2595,9 +2595,12 @@ test.describe('typed answers', () => {
 
 // WM, 16 Dec 2026, on an iPhone: zoomed right in, a dropped pin didn't show and the globe was hard to steer.
 test.describe('the globe at full zoom', () => {
-  /** Where the pin is, in px from the middle of the globe: the average of its blue pixels, with the crosshair hidden. */
+  /**
+   * Where the pin is, in px from the middle of the globe: the average of its blue pixels, with what lies over the globe
+   * hidden (Linux draws the letters of Map options with blue edges).
+   */
   const pinAt = async (page: Page): Promise<{ x: number; y: number } | null> => {
-    const hide = await page.addStyleTag({ content: '.globe-reticle { visibility: hidden !important; }' });
+    const hide = await page.addStyleTag({ content: '.globe-reticle, .map-options { visibility: hidden !important; }' });
     const pin = await colourIn(page, '.globe-canvas', 2, 0, 80);
     await hide.evaluate((el) => (el as Element).remove());
     return pin;
