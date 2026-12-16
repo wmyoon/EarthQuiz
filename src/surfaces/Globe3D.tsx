@@ -8,7 +8,7 @@
 //   "Drop pin", so small countries don't depend on finger size.
 import { KeyboardEvent, MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Globe, { GlobeMethods } from 'react-globe.gl';
-import { MeshPhongMaterial } from 'three';
+import { MeshPhongMaterial, type PerspectiveCamera } from 'three';
 import { GlobeShapes, loadGlobe } from '../data/globe';
 import { unitAtPoint } from '../engine/questions';
 import { shortEnglishName } from '../lib/strings';
@@ -71,6 +71,16 @@ const usesCoarsePointer = (): boolean => Boolean(window.matchMedia?.('(pointer: 
  */
 const PIN_REF_ALTITUDE = 2.2;
 const pinScaleFor = (altitude: number): number => clamp(altitude / PIN_REF_ALTITUDE, 0.04, 1.5);
+
+/**
+ * Close in, the ground follows the finger: the library turns the globe about twice as far as the finger goes, which
+ * suits spinning the whole world but overshoots when a country fills the view (WM, 16 Dec 2026: movement at full
+ * zoom was unreliable). Exact from FOLLOW_BELOW down, the library's own from SPIN_ABOVE up, blended between.
+ */
+const FOLLOW_BELOW = 0.35;
+const SPIN_ABOVE = 1.1;
+const SPIN = 0.3; // the library's rotateSpeed per unit of altitude
+const followAt = (altitude: number): number => clamp((SPIN_ABOVE - altitude) / (SPIN_ABOVE - FOLLOW_BELOW), 0, 1);
 
 /** Altitude that frames a place of this area (km²) after the fly-to. */
 const altitudeFor = (areaKm2: number): number => clamp(Math.sqrt(Math.max(areaKm2, 1)) / 1800, 0.25, 1.6);
@@ -196,6 +206,29 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
     controls.addEventListener('start', () => {
       touchingRef.current = true;
     });
+    // How fast a drag turns the globe, after the library has set its own (see FOLLOW_BELOW).
+    const fov = (globe.camera() as PerspectiveCamera).fov;
+    const setSpeed = (): void => {
+      const { altitude } = globe.pointOfView();
+      const follow = followAt(altitude);
+      // At this speed the ground at the centre keeps pace with the finger.
+      const exact = Math.tan((fov * Math.PI) / 360) / Math.PI;
+      controls.rotateSpeed = altitude * (SPIN + (exact - SPIN) * follow);
+      controls.dampingFactor = 0.1 + 0.1 * follow; // and less glide
+    };
+    controls.addEventListener('change', setSpeed);
+    setSpeed();
+    // Away from the equator a degree of longitude is a shorter distance, so a sideways drag turns further. A private
+    // method of three's: if a version renames it, sideways drags there are just slower.
+    const turnable = controls as unknown as { _rotateLeft?: (angle: number) => void };
+    const rotateLeft = turnable._rotateLeft;
+    if (rotateLeft) {
+      turnable._rotateLeft = (angle) => {
+        const { lat, altitude } = globe.pointOfView();
+        const stretch = 1 / Math.max(0.2, Math.cos((lat * Math.PI) / 180));
+        rotateLeft.call(controls, angle * (1 + (stretch - 1) * followAt(altitude)));
+      };
+    }
     controls.addEventListener('end', () => {
       touchingRef.current = false;
     });
@@ -238,6 +271,13 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
     };
     requestAnimationFrame(tick);
   }, [onFallback, reducedMotion]);
+
+  // With the crosshair, a pinch keeps the place under it. The library zooms towards the fingers, and Safari reports
+  // them one at a time, so even a pinch on the crosshair slid the map sideways (WM, 16 Dec 2026).
+  useEffect(() => {
+    const controls = ready ? globeRef.current?.controls() : undefined;
+    if (controls) controls.zoomToCursor = !crosshair;
+  }, [crosshair, ready]);
 
   const centre = (): Point => {
     const pov = globeRef.current?.pointOfView() ?? lastView;
@@ -469,7 +509,9 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
             }}
             pointAltitude={(d) => {
               const halo = (d as { halo?: string }).halo;
-              return (halo === 'light' ? 0.03 : halo === 'dark' ? 0.034 : 0.04) * pinScale;
+              // It stands on the land (on the raised answer, once shown), not on the sea under it: scaled down for a
+              // close zoom, the whole pin was lower than the land and hidden by it (WM, 16 Dec 2026).
+              return (reveal ? RAISED_ALTITUDE : LAND_ALTITUDE) + (halo === 'light' ? 0.03 : halo === 'dark' ? 0.034 : 0.04) * pinScale;
             }}
             pointRadius={(d) => {
               const halo = (d as { halo?: string }).halo;
@@ -511,7 +553,7 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
         ) : (
           <p className="globe-loading">Loading the globe…</p>
         )}
-        {showReticle ? <span className="globe-reticle" aria-hidden="true" /> : null}
+        {showReticle ? <span className={guess && atDrop ? 'globe-reticle dropped' : 'globe-reticle'} aria-hidden="true" /> : null}
       </div>
 
       <div className="globe-controls">

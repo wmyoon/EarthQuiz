@@ -2373,6 +2373,84 @@ test.describe('typed answers', () => {
   }
 });
 
+// WM, 16 Dec 2026, on an iPhone: zoomed right in, a dropped pin didn't show and the globe was hard to steer.
+test.describe('the globe at full zoom', () => {
+  /** Where the pin is, in px from the middle of the globe: the average of its blue pixels, with the crosshair hidden. */
+  const pinAt = async (page: Page): Promise<{ x: number; y: number } | null> => {
+    const hide = await page.addStyleTag({ content: '.globe-reticle { visibility: hidden !important; }' });
+    const png = (await page.locator('.globe-canvas').screenshot({ scale: 'css' })).toString('base64');
+    await hide.evaluate((el) => (el as Element).remove());
+    return page.evaluate(async (data) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${data}`;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      [canvas.width, canvas.height] = [image.width, image.height];
+      const ctx = canvas.getContext('2d')!;
+      ctx.drawImage(image, 0, 0);
+      const { data: px } = ctx.getImageData(0, 0, image.width, image.height);
+      let [n, x, y] = [0, 0, 0];
+      for (let i = 0; i < px.length; i += 4) {
+        if (px[i + 2] - px[i] < 80) continue;
+        n += 1;
+        x += (i / 4) % image.width;
+        y += Math.floor(i / 4 / image.width);
+      }
+      return n ? { x: x / n - image.width / 2, y: y / n - image.height / 2 } : null;
+    }, png);
+  };
+
+  test('a dropped pin shows, keeps pace with a drag, and stays put in a pinch', async ({ page, browserName }, info) => {
+    test.skip(!isPhone(info), 'the crosshair is for touch screens');
+    test.setTimeout(180_000);
+    await page.goto('/#/pinpoint/world/easy/all/play');
+    const globe = page.locator('.globe-canvas');
+    const drop = page.locator('.drop-pin');
+    await expect(drop).toBeVisible({ timeout: 60_000 });
+    await page.waitForTimeout(1_000);
+    await globe.focus();
+    for (let i = 0; i < 12; i += 1) {
+      await page.keyboard.press('+'); // all the way in, over the Sahara
+      await page.waitForTimeout(250);
+    }
+    expect(await pinAt(page)).toBeNull();
+    await drop.click();
+    await expect(drop).toHaveText('Submit');
+    await expect(page.locator('.globe-reticle')).toHaveClass(/dropped/);
+    const near = async (x: number, y: number, what: string): Promise<void> => {
+      await expect.poll(async () => { const at = await pinAt(page); return at ? Math.hypot(at.x - x, at.y - y) : 999; }, { message: what, timeout: 10_000 }).toBeLessThan(8);
+    };
+    await near(0, 0, 'the pin shows where it was dropped');
+
+    const box = (await globe.boundingBox())!;
+    const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    await page.mouse.move(cx + 70, cy + 60, { steps: 10 });
+    await page.mouse.up();
+    await near(70, 60, 'the pin went as far as the finger');
+    await expect(drop).toHaveText(/^Drop pin/);
+    await expect(page.locator('.globe-reticle')).not.toHaveClass(/dropped/);
+
+    if (browserName !== 'chromium') return; // two fingers need its protocol
+    await drop.click();
+    await near(0, 0, 'dropped again');
+    const cdp = await page.context().newCDPSession(page);
+    const fingers = (gap: number) => [[cx + 60 - gap / 2, cy + 50], [cx + 60 + gap / 2, cy + 50]].map(([x, y], id) => ({ x, y, id }));
+    const pinch = async (from: number, to: number): Promise<void> => {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: fingers(from) });
+      for (let i = 1; i <= 10; i += 1) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: fingers(from + ((to - from) * i) / 10) });
+        await page.waitForTimeout(30);
+      }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+    await pinch(180, 60); // out, and in again, to one side of the crosshair
+    await pinch(60, 200);
+    await near(0, 0, 'the place under the crosshair stayed there');
+  });
+});
+
 // Not knowing an answer takes one tap, not an invented answer (WM, 15 Dec 2026).
 test.describe('Skip', () => {
   const skip = (page: Page) => page.getByRole('button', { name: 'Skip', exact: true });

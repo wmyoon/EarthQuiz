@@ -1234,6 +1234,14 @@ input[type='text']:focus, select:focus {
   height: 2px;
   margin-top: -1px;
 }
+/* The pin is down, here: its dot takes the cross's place, as the pin itself is small under it (WM, 16 Dec 2026). */
+.globe-reticle.dropped {
+  background: radial-gradient(circle, var(--color-pin) 7px, var(--color-pin-halo-light) 8px 10px, transparent 11px);
+}
+.globe-reticle.dropped::before,
+.globe-reticle.dropped::after {
+  display: none;
+}
 .globe-controls {
   display: flex;
   flex-wrap: wrap;
