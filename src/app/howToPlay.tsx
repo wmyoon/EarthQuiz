@@ -10,7 +10,7 @@ const place = (scope: GeoScope): string => (scope === 'world' ? 'country' : 'pro
 export const howClassic = (scope: GeoScope, questions: number): HowTo => ({
   lead: `${questions === 6 ? 'Six' : 'Five'} questions, each about a different ${place(scope)}.`,
   steps: [
-    { title: `Answer ${questions === 6 ? 'six' : 'five'} questions, one of each kind`, body: <Kinds scope={scope} /> },
+    { title: 'Answer one question of each type', body: <Kinds scope={scope} /> },
     { title: 'Type, choose or pin your answer', body: 'Names are typed or picked from a list, numbers are your best estimate, and the pin goes on the map.' },
     { title: 'Stuck? Take the hint', body: 'There is no clock: take as long as you like.' },
   ],
