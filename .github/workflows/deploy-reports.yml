@@ -35,7 +35,6 @@ jobs:
           DATABASE_ID: ${{ github.ref == 'refs/heads/master' && vars.D1_PRODUCTION_ID || vars.D1_STAGING_ID }}
           ACCESS_AUD: ${{ github.ref == 'refs/heads/master' && vars.REPORTS_AUD || vars.REPORTS_AUD_STAGING }}
           ACCESS_TEAM: ${{ vars.ACCESS_TEAM }}
-          OWN_ACCOUNTS: ${{ vars.OWN_ACCOUNTS }}
           REPORTS_EMAIL: ${{ secrets.REPORTS_EMAIL }}
         run: node scripts/write-reports-config.mjs "$COPY"
 
