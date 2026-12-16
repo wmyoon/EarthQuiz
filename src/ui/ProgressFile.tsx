@@ -1,21 +1,15 @@
-// Progress as a file, at the bottom of Results (B5c; WM, 10 Dec 2026): progress stays on the device, and a
+// Progress as a file, in Settings (B5c; WM, 10 Dec 2026, then on Results): progress stays on the device, and a
 // file is the only way to keep a copy or move it to another one.
 import { ChangeEvent, useState } from 'react';
 import { checkMembership } from '../beta/membership';
 import { activeBeta } from '../beta/state';
-import { BetaState, clearProgress, exportFileName, exportProgress, importProgress } from '../store/progress';
-import type { GeoScope } from '../types';
+import { BetaState, exportFileName, exportProgress, importProgress } from '../store/progress';
 
-/**
- * `onImported`: progress on this device has been replaced. `reset`: the map whose progress the Reset button
- * clears, if it has any (moved here from Classic's start page, which has gone: WM, 13 Dec 2026).
- */
-export const ProgressFile = ({ onImported, reset }: { onImported: () => void; reset?: GeoScope }) => {
+/** `onImported`: progress on this device has been replaced. */
+export const ProgressFile = ({ onImported }: { onImported: () => void }) => {
   const [message, setMessage] = useState('');
-  const [confirmReset, setConfirmReset] = useState(false);
   // A file for a different beta account waits here until the tester picks which key this device keeps (COR-2).
   const [clash, setClash] = useState<{ text: string; device: BetaState; file: BetaState } | null>(null);
-  const resetName = reset === 'china' ? 'China' : 'World';
 
   const download = (): void => {
     const url = URL.createObjectURL(new Blob([exportProgress()], { type: 'application/json' }));
@@ -69,31 +63,7 @@ export const ProgressFile = ({ onImported, reset }: { onImported: () => void; re
           Import progress
           <input type="file" accept="application/json,.json" className="sr-only" onChange={upload} />
         </label>
-        {reset && !confirmReset ? (
-          <button type="button" className="mini-button" onClick={() => setConfirmReset(true)}>
-            Reset {resetName} progress
-          </button>
-        ) : null}
       </div>
-      {reset && confirmReset ? (
-        <div className="actions-row" role="group" aria-label={`Reset ${resetName} progress?`}>
-          <button
-            type="button"
-            className="button secondary danger"
-            onClick={() => {
-              clearProgress(reset);
-              setConfirmReset(false);
-              setMessage(`${resetName} progress reset.`);
-              onImported();
-            }}
-          >
-            Yes, reset
-          </button>
-          <button type="button" className="button secondary" onClick={() => setConfirmReset(false)}>
-            Cancel
-          </button>
-        </div>
-      ) : null}
       {clash ? (
         <div role="group" aria-label="Which beta account should this device use?">
           <p className="meta">

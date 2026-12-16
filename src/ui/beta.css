@@ -190,13 +190,8 @@ html[data-keyboard] .join-card .welcome-actions {
   color: var(--color-link);
 }
 
-/* Results › The beta. */
-.beta-card p,
 .boards-card p {
   margin: 0;
-}
-.beta-card a:not(.mini-button) {
-  color: var(--color-link);
 }
 /* Sheets: a name to choose, a confirmation. */
 .beta-sheet .sheet-head h2 {
@@ -213,6 +208,18 @@ html[data-keyboard] .join-card .welcome-actions {
 .beta-sheet .beta-form {
   display: grid;
   gap: var(--space-2);
+}
+/* Two buttons side by side, the main one on the right (WM, 15 Dec 2026): it's first in the page, so it has the focus first. */
+.beta-sheet .side-by-side {
+  flex-flow: row-reverse nowrap;
+}
+.beta-sheet .side-by-side .button {
+  flex: 1 1 0;
+  width: auto;
+  padding-inline: var(--space-2);
+}
+.beta-sheet .side-by-side .button.danger {
+  flex-grow: 1.4; /* the longer words */
 }
 /* With the keyboard up, the form's button (or row of them) stays at the sheet's foot, above the keyboard. */
 html[data-keyboard] .beta-sheet .beta-form > :last-child {

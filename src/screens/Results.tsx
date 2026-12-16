@@ -1,8 +1,9 @@
-// Achievements (WM, 7 Dec 2026; called Results until 8 Dec, still at #/results): play history and progress. Opened from Home: the level bar opens it at
+// Results (WM, 7 Dec 2026): leagues, play history and progress. Opened from Home: the level bar opens it at
 // Level, the streak chip at Streak. Level and streak are one for the player; skills and the history
 // follow the World / China switch. Everything here is read from this device's own store.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ResultsFocus, Route } from '../app/router';
+import { activeBeta, useBeta } from '../beta/state';
 import { boardWords } from '../beta/text';
 import { utcDay } from '../engine/daily';
 import { levelFromXp } from '../engine/levels';
@@ -23,10 +24,10 @@ import { ROUND_MAX } from '../engine/scoring';
 import { formatNumber } from '../lib/strings';
 import { HistoryEntry, loadDayStreak, loadFreezes, loadResultsData } from '../store/progress';
 import { GeoScope, QuizDimension } from '../types';
+import { JumpBar, Part, useJumps } from '../ui/JumpBar';
 import { LevelProgress } from '../ui/LevelProgress';
-import { BetaSection } from '../ui/BetaSection';
+import { NameGate } from '../ui/NameGate';
 import { LeaguesSection } from './Boards';
-import { ProgressFile } from '../ui/ProgressFile';
 import { BETA_ON } from '../beta/switch';
 import './results.css';
 
@@ -101,8 +102,14 @@ const XpChart = ({ days }: { days: Array<{ day: string; xp: number }> }) => {
   );
 };
 
-/** What the player does that means they've taken over the scrolling. */
-const LET_GO = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
+/** The page's parts, in order, for the row of buttons at its top. The leagues' card is a joined tester's only. */
+const OWN_PARTS: Part[] = [
+  { id: 'results-level', label: 'Level' },
+  { id: 'results-streak', label: 'Streak' },
+  { id: 'results-skills', label: 'Skills' },
+  { id: 'results-history', label: 'History' },
+];
+const TESTER_PARTS: Part[] = [{ id: 'league-welcome', label: 'Leagues' }, ...OWN_PARTS];
 
 export const Results = ({ scope, focus, onNavigate }: Props) => {
   const [tick, setTick] = useState(0);
@@ -136,47 +143,28 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
   const groups = recentByDay(history, scope);
   const scopeName = scope === 'world' ? 'World' : 'China';
 
+  const tester = activeBeta(useBeta()) !== null;
+  const parts = BETA_ON && tester ? TESTER_PARTS : OWN_PARTS;
+  const jumps = useJumps(parts);
+  const { go } = jumps;
   const headingRef = useRef<HTMLHeadingElement | null>(null);
-  const levelRef = useRef<HTMLHeadingElement | null>(null);
-  const streakRef = useRef<HTMLHeadingElement | null>(null);
   useEffect(() => {
-    const beta = focus === 'beta' ? document.getElementById('results-beta') : null;
-    const target = focus === 'level' ? levelRef.current : focus === 'streak' ? streakRef.current : (beta ?? headingRef.current);
-    target?.focus({ preventScroll: true });
-    // Level (from Play's level bar), Streak and the beta test are scrolled to. The leagues' card above them loads
-    // after this, so the section is kept in place as the page above it grows, until the player scrolls or taps
-    // (WM, 11 Dec 2026: the level bar opened Results at its top, with Level out of sight under the leagues).
-    const section = focus === 'level' || focus === 'streak' || beta ? target?.closest('section') : null;
-    if (!section) return;
-    const place = () => section.scrollIntoView({ block: 'start' });
-    place();
-    const page = section.closest('main');
-    const watch = page ? new ResizeObserver(place) : null;
-    if (page) watch?.observe(page);
-    const stop = () => {
-      watch?.disconnect();
-      for (const type of LET_GO) window.removeEventListener(type, stop);
-    };
-    for (const type of LET_GO) window.addEventListener(type, stop, { passive: true, once: true });
-    const timer = window.setTimeout(stop, 3000);
-    return () => {
-      window.clearTimeout(timer);
-      stop();
-    };
-  }, [focus]);
+    if (focus) go(`results-${focus}`);
+    else headingRef.current?.focus({ preventScroll: true });
+  }, [focus, go]);
 
   return (
     <main className="app-shell results">
       <h1 className="page-title" tabIndex={-1} ref={headingRef}>
         Results
       </h1>
+      <JumpBar parts={parts} {...jumps} />
 
+      {BETA_ON ? <NameGate /> : null}
       {BETA_ON ? <LeaguesSection scope={scope} onNavigate={onNavigate} /> : null}
 
       <section className="results-card" aria-labelledby="results-level" data-focus={focus === 'level' || undefined}>
-        <h2 id="results-level" tabIndex={-1} ref={levelRef}>
-          Level
-        </h2>
+        <h2 id="results-level">Level</h2>
         <LevelProgress info={level} />
         <dl className="results-stats">
           <div>
@@ -196,9 +184,7 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
       </section>
 
       <section className="results-card" aria-labelledby="results-streak" data-focus={focus === 'streak' || undefined}>
-        <h2 id="results-streak" tabIndex={-1} ref={streakRef}>
-          Streak
-        </h2>
+        <h2 id="results-streak">Streak</h2>
         <p className="streak-now">
           <span aria-hidden="true">🔥</span> <strong>{streak}</strong> {streak === 1 ? 'day' : 'days'}
         </p>
@@ -322,10 +308,6 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
           <p className="meta">No rounds yet. Rounds you finish from now on show here.</p>
         )}
       </section>
-
-      {BETA_ON ? <BetaSection onNavigate={onNavigate} /> : null}
-
-      <ProgressFile onImported={() => setTick((n) => n + 1)} reset={progress.roundsPlayed > 0 ? scope : undefined} />
     </main>
   );
 };

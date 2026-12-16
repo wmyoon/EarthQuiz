@@ -10,7 +10,55 @@
   background: var(--color-surface);
   border: var(--line-w) solid var(--color-line);
   border-radius: var(--radius-md);
-  scroll-margin-top: var(--space-4);
+}
+/* The row of jump buttons (ui/JumpBar.tsx): it stays at the top as the cards go under it. Each button is 44px to the
+   finger and 32px to the eye. */
+.jump-bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  gap: 6px;
+  margin-bottom: calc(-1 * var(--space-2));
+  background: var(--color-bg);
+}
+.jump-bar button {
+  flex: 1 1 auto;
+  min-height: var(--tap-min);
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+.jump-bar span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 0 clamp(1px, 1.5vw, 6px);
+  border: var(--line-w) solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+  white-space: nowrap;
+}
+.jump-bar [aria-current] span {
+  background: var(--color-ink);
+  color: var(--color-bg);
+}
+.jump-bar button:focus-visible {
+  outline: none;
+}
+.jump-bar button:focus-visible span {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+/* Under the bar, with a gap, when a part is gone to. */
+.jump-bar ~ .results-card {
+  scroll-margin-top: calc(var(--tap-min) + var(--space-1));
 }
 /* The part opened from Home is marked by a stronger rule (not colour alone: it is also focused). */
 .results-card[data-focus] {
