@@ -90,7 +90,7 @@ No, only when it matters. A few words are enough: "Add this to #131", "Make this
 - **Pushing to an open PR:** a new round starts and cancels any still running. It's one round per push, however many commits it contains.
 
 ### How long do they take?
-About 15 to 25 minutes. Changes that only touch documents, and the final release to `master`, skip the slow browser tests and are much quicker.
+About 10 to 15 minutes. Changes that only touch documents, and the final release to `master`, skip the slow browser tests and are much quicker.
 
 ### Is that a reason to bundle commits?
 It's a reason to bundle pushes, but not to make bigger PRs:
@@ -225,7 +225,7 @@ These work like a proofreader.
 2. **Do:** ask the game for the multiplier
 3. **Compare:** is it 2?
 
-EarthQuiz's 167 unit tests take about two minutes.
+EarthQuiz's 239 unit tests take less than a minute.
 
 ### Tools that use the website
 **End-to-end tests (Playwright)** open a private copy of the site in a real browser, normally with no visible window, and operate it like a remote control:

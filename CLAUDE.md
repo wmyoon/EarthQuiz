@@ -46,7 +46,7 @@ If you must change one, keep the edit minimal, commit it separately and say so i
   otherwise changing.
 - Large refactors, renames and moves go in their own PR, landed before the feature work that depends on them.
 - Commit in small logical steps with clear messages. Commit often, push in batches: each push to an open PR
-  starts a new round of checks (15 to 25 minutes) and cancels the one running.
+  starts a new round of checks (10 to 15 minutes) and cancels the one running.
 - Never push to another session's branch.
 
 ### Testing
@@ -57,10 +57,11 @@ Before every push, run:
 npm run lint && npm run typecheck && npm test
 ```
 
-`npm test` runs all unit tests (about two minutes). While working, `npx tsx scripts/run-tests.ts <suite>` runs
+`npm test` runs all unit tests (under a minute). While working, `npx tsx scripts/run-tests.ts <suite>` runs
 one suite. For the browser (end-to-end) suite, run only the files your change affects, e.g.
 `npx playwright test e2e/<file>`. Leave the full browser suite (`npm run test:e2e`) to the checks on GitHub
-unless WM asks.
+unless WM asks. A new browser test runs on the phone only; tag it `@desktop` only if a mouse, a keyboard or a wide
+window changes what it checks (see "Tests" in the README).
 
 - Finish editing, then run once. Don't push or rebase underneath a running test.
 - If a test fails, check whether it also fails on a clean `origin/staging` before changing code. Report
