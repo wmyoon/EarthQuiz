@@ -43,6 +43,7 @@ src/
     spotLedger.ts          Name It's XP balance
   surfaces/                where a location answer is given
     LocationSurface.tsx    picks the 3D globe or the flat map (capability.ts)
+    MapOptions.tsx         the one button on the map: globe or flat map, tap or crosshair, how to use the globe
     Globe3D.tsx            3D globe (lazy; land built by landWorker.ts, landBuild.ts, landMesh.ts)
     globeCamera.ts         how the 3D globes follow a finger, and how near and far they go (Globe3D, Passport)
     Map2D.tsx              flat map (Equal Earth / Albers, drawn by components/WorldMapPicker.tsx)

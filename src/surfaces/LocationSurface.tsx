@@ -2,8 +2,9 @@
 // otherwise the flat map. Either way the round sees the same props and the same scores.
 import { Component, lazy, ReactNode, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { MapGame, mapChoice, saveMapChoice } from '../store/progress';
-import { chooseSurface, clearGlobeUnfit, markGlobeUnfit } from './capability';
+import { chooseSurface, clearGlobeUnfit, markGlobeUnfit, usesCoarsePointer } from './capability';
 import { Map2D } from './Map2D';
+import { MapKind, MapOptions } from './MapOptions';
 import { FALLBACK_MESSAGE, FallbackReason, SurfaceProps } from './types';
 import { untilReloaded } from '../ui/Recovery';
 
@@ -25,12 +26,15 @@ class GlobeBoundary extends Component<{ onError: () => void; children: ReactNode
 
 /** `game`: whose globe / flat map choice this is (each game keeps its own, WM 9 Dec 2026). */
 export const LocationSurface = ({ game, ...props }: SurfaceProps & { game: MapGame }) => {
-  const [choice, setChoice] = useState(() => chooseSurface(props.scope, mapChoice(game)));
-  const [lastScope, setLastScope] = useState(props.scope);
-  if (lastScope !== props.scope) {
-    setLastScope(props.scope);
-    setChoice(chooseSurface(props.scope, mapChoice(game)));
+  const { scope, reveal, browse = false } = props;
+  const [choice, setChoice] = useState(() => chooseSurface(scope, mapChoice(game)));
+  const [lastScope, setLastScope] = useState(scope);
+  if (lastScope !== scope) {
+    setLastScope(scope);
+    setChoice(chooseSurface(scope, mapChoice(game)));
   }
+  // How a place is chosen on the globe. In a round a touch screen always has the crosshair.
+  const [crosshair, setCrosshair] = useState(() => !browse && usesCoarsePointer());
 
   // If the globe is swapped out while it has keyboard focus (e.g. the frame-rate check fires
   // mid-question), focus follows to the flat map instead of falling back to <body>.
@@ -39,7 +43,7 @@ export const LocationSurface = ({ game, ...props }: SurfaceProps & { game: MapGa
   const fallBack = useCallback((reason: FallbackReason) => {
     if (reason === 'user') saveMapChoice(game, 'flat');
     markGlobeUnfit(reason);
-    refocus.current = Boolean(wrapRef.current?.contains(document.activeElement));
+    refocus.current = Boolean(wrapRef.current?.querySelector('.globe-surface')?.contains(document.activeElement));
     setChoice({ kind: 'map2d', reason });
   }, [game]);
   useEffect(() => {
@@ -48,40 +52,39 @@ export const LocationSurface = ({ game, ...props }: SurfaceProps & { game: MapGa
     wrapRef.current?.querySelector<HTMLElement>('.world-map, [tabindex="0"]')?.focus({ preventScroll: true });
   }, [choice]);
 
-  const useGlobe = (): void => {
-    saveMapChoice(game, 'auto');
-    clearGlobeUnfit();
-    setChoice(chooseSurface(props.scope, 'auto'));
+  const onMap = (map: MapKind): void => {
+    if (map === 'flat') fallBack('user');
+    else if (choice.kind !== 'globe') {
+      saveMapChoice(game, 'auto');
+      clearGlobeUnfit();
+      setChoice(chooseSurface(scope, 'auto'));
+    }
   };
 
-  if (choice.kind === 'globe') {
-    return (
-      <div className="location-surface" ref={wrapRef}>
-        <GlobeBoundary onError={() => fallBack('error')}>
-          <Suspense fallback={<div className="globe-surface globe-placeholder"><p className="globe-loading">Loading the globe…</p></div>}>
-            <Globe3D {...props} onFallback={fallBack} />
-          </Suspense>
-        </GlobeBoundary>
-      </div>
-    );
-  }
+  // Map options only where there is something to choose: never the globe against a reduced-motion preference or a
+  // missing WebGL, and China has one map. There, as after a slow globe, the note says why the flat map is showing.
+  const onGlobe = choice.kind === 'globe';
+  const hasOptions = scope === 'world' && (onGlobe || choice.reason === 'user' || choice.reason === 'slow');
+  const note = scope === 'world' && choice.reason && choice.reason !== 'user' ? FALLBACK_MESSAGE[choice.reason] : undefined;
 
-  // Only offer the globe back when the player chose the flat map themselves (or it was too slow);
-  // never re-offer it against a reduced-motion preference or a missing WebGL.
-  const canOfferGlobe = props.scope === 'world' && (choice.reason === 'user' || choice.reason === 'slow');
   return (
     <div className="location-surface" ref={wrapRef}>
-      <Map2D {...props} />
-      {choice.reason && props.scope === 'world' ? (
-        <p className="surface-note">
-          {FALLBACK_MESSAGE[choice.reason]}{' '}
-          {canOfferGlobe ? (
-            <button type="button" className="mini-button" onClick={useGlobe}>
-              Use the globe
-            </button>
-          ) : null}
-        </p>
+      {/* Not once the answer is in: it could cover the pin. Learn's map stays in use while it shows a place. */}
+      {hasOptions && (!reveal || browse) ? (
+        <MapOptions map={onGlobe ? 'globe' : 'flat'} onMap={onMap} crosshair={crosshair} onCrosshair={setCrosshair} browse={browse} />
       ) : null}
+      {onGlobe ? (
+        <GlobeBoundary onError={() => fallBack('error')}>
+          <Suspense fallback={<div className="globe-surface globe-placeholder"><p className="globe-loading">Loading the globe…</p></div>}>
+            <Globe3D {...props} crosshair={crosshair} onFallback={fallBack} />
+          </Suspense>
+        </GlobeBoundary>
+      ) : (
+        <>
+          <Map2D {...props} hasNote={Boolean(note)} />
+          {note ? <p className="surface-note">{note}</p> : null}
+        </>
+      )}
     </div>
   );
 };

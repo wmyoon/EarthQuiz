@@ -45,6 +45,7 @@ export type SurfaceProps = {
   ariaLabel: string;
   /** Screen-reader text describing where the pin is. */
   pinDescription?: string;
+  /** Learn: what the flat map's foot says. (The globe's help is in MapOptions.) */
   helpText?: string;
   /**
    * Learn mode: picking stays live while `reveal` highlights the chosen place, no pin is drawn, and
@@ -64,11 +65,11 @@ export type PinMethod = 'crosshair' | 'tap';
 
 export type FallbackReason = 'no-webgl' | 'low-power' | 'reduced-motion' | 'slow' | 'error' | 'user';
 
-export const FALLBACK_MESSAGE: Record<FallbackReason, string> = {
+/** Why the flat map is showing, where the player didn't choose it. */
+export const FALLBACK_MESSAGE: Record<Exclude<FallbackReason, 'user'>, string> = {
   'no-webgl': 'This browser can’t draw the 3D globe, so you’re on the flat map.',
   'low-power': 'Using the flat map to save battery on this device.',
   'reduced-motion': 'Using the flat map because your device asks for reduced motion.',
-  slow: 'The globe was running slowly here, so you’re on the flat map.',
+  slow: 'The globe was running slowly here, so you’re on the flat map. Map options can bring it back.',
   error: 'The globe couldn’t load, so you’re on the flat map.',
-  user: 'Using the flat map.',
 };

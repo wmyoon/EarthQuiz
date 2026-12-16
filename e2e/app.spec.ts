@@ -117,6 +117,14 @@ const pinch = async (page: Page, from: Fingers, to: Fingers): Promise<void> => {
   await cdp.detach();
 };
 
+/** Chooses something in the sheet behind the map's one button (surfaces/MapOptions.tsx). */
+const mapOption = async (page: Page, name: string): Promise<void> => {
+  await page.getByRole('button', { name: 'Map options' }).click({ timeout: 60_000 }); // in a round it waits for the question
+  const sheet = page.getByRole('dialog', { name: 'Map options' });
+  await sheet.getByRole('button', { name, exact: true }).click();
+  await expect(sheet).toBeHidden();
+};
+
 /** Picks a place in the outline answer's sheet (search, then tap the name), then sends it with Enter. */
 const pickPlace = async (page: Page, name: string, submit = true): Promise<void> => {
   await page.locator('.name-picker-field').first().click();
@@ -999,7 +1007,7 @@ test.describe('passport', () => {
     });
     await page.goto('/#/pinpoint/world/easy/all/play');
     await page.locator('.globe-canvas, .world-map').first().waitFor({ timeout: 60_000 });
-    await page.getByRole('button', { name: 'Use the flat map' }).click();
+    await mapOption(page, 'Flat map');
     await expect(page.locator('.world-map').first()).toBeVisible();
     await page.goto('/#/learn/world');
     await expect(page.locator('.globe-canvas').first()).toBeVisible({ timeout: 60_000 });
@@ -1734,10 +1742,86 @@ test.describe('phase 3c: play', () => {
       await page.locator('.prompt').evaluate((p) => (p.textContent = 'Drop your pin on South Georgia and the South Sandwich Islands.'));
       await expect.poll(() => page.locator('.prompt').evaluate((p) => Math.round(p.getBoundingClientRect().height))).toBeGreaterThan(30);
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
-      const last = (await page.locator(surface === 'globe' ? '.globe-options' : '.surface-note').first().boundingBox())!;
+      const last = (await page.getByRole('button', { name: /^(Drop pin|Submit)/ }).boundingBox())!;
       expect(last.y + last.height).toBeLessThanOrEqual(548);
     });
   }
+
+  test('Map options: one button on the map has the rest, and the map the room (WM, 16 Dec 2026)', async ({ page }) => {
+    test.setTimeout(180_000); // the 3D globe renders in software here: slow under parallel load
+    await page.setViewportSize({ width: 375, height: 548 });
+    await page.goto('/#/pinpoint/world/easy/all/play');
+    const globe = page.locator('.globe-canvas');
+    await expect(globe.locator('canvas')).toBeVisible({ timeout: 60_000 });
+    const options = page.getByRole('button', { name: 'Map options' });
+    // In the map's top right corner, with room for a finger. Under the map, Skip and Drop pin and no more.
+    const [frame, button, main] = [(await globe.boundingBox())!, (await options.boundingBox())!, (await page.locator('.drop-pin').boundingBox())!];
+    expect(Math.abs(button.x + button.width - (frame.x + frame.width))).toBeLessThanOrEqual(1);
+    expect(Math.abs(button.y - frame.y)).toBeLessThanOrEqual(1);
+    expect(button.height).toBeGreaterThanOrEqual(44);
+    expect(548 - (main.y + main.height), 'no more than the page’s margin left over').toBeLessThanOrEqual(24);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
+
+    const sheet = page.getByRole('dialog', { name: 'Map options' });
+    const help = sheet.getByRole('heading', { name: 'How to use the globe' });
+    await options.click();
+    // No tap as a way to answer: a phone has the crosshair only in a round (WM, 15 Dec 2026).
+    await expect(sheet.getByRole('button')).toHaveText(['Close', 'Globe', 'Flat map']);
+    await expect(sheet.getByRole('button', { name: 'Globe', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(help).toBeVisible();
+    await expectNoAxeViolations(page, 'map options');
+    await sheet.getByRole('button', { name: 'Flat map' }).click();
+    await expect(sheet).toBeHidden();
+    await expect(page.locator('.world-map')).toBeVisible();
+    await expect(options).toBeFocused();
+    await options.click();
+    await expect(sheet.getByRole('button', { name: 'Flat map' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(help).toHaveCount(0);
+    await sheet.getByRole('button', { name: 'Globe', exact: true }).click();
+    await expect(globe.locator('canvas')).toBeVisible({ timeout: 60_000 });
+
+    // Out of the way of the answer, and back for the next question.
+    await page.locator('.drop-pin').click();
+    await expect(page.locator('.feedback')).toBeVisible();
+    await expect(options).toHaveCount(0);
+    await next(page);
+    await expect(options).toBeVisible();
+    // China has one map, so nothing to choose.
+    await page.goto('/#/pinpoint/china/easy/all/play');
+    await expect(page.locator('.world-map')).toBeVisible();
+    await expect(options).toHaveCount(0);
+  });
+
+  test('globe: the pin and the answer show in the middle of what the feedback card leaves in view', async ({ page }) => {
+    test.setTimeout(120_000); // the 3D globe renders in software here: slow under parallel load
+    await page.setViewportSize({ width: 375, height: 548 });
+    await page.goto('/#/pinpoint/world/easy/all/play');
+    await expect(page.locator('.globe-canvas canvas')).toBeVisible({ timeout: 60_000 });
+    // Kazakhstan, with the pin where the globe opens, in Niger: at this size it ended up on the globe's rim.
+    await page.evaluate(() => {
+      const key = Object.keys(localStorage).find((k) => k.startsWith('geofusion-run:'))!;
+      const run = JSON.parse(localStorage.getItem(key)!) as { questions: { unitId: string }[] };
+      run.questions[0].unitId = 'KAZ';
+      localStorage.setItem(key, JSON.stringify(run));
+    });
+    await page.goto('about:blank');
+    await page.goto('/#/pinpoint/world/easy/all/resume');
+    await expect(page.locator('.prompt')).toContainText('Kazakhstan');
+    await expect(page.locator('.globe-canvas canvas')).toBeVisible({ timeout: 60_000 });
+    await page.locator('.drop-pin').click();
+    await expect(page.locator('.feedback')).toBeVisible();
+    const [frame, card] = [(await page.locator('.globe-canvas').boundingBox())!, (await page.locator('.answer-dock').boundingBox())!];
+    const inView = card.y - frame.y;
+    // The card has both colours too: hidden, it keeps its place.
+    await page.addStyleTag({ content: '.answer-dock { visibility: hidden !important; }' });
+    await expect(async () => {
+      const [answer, pin] = [await colourIn(page, '.globe-canvas', 0, 1, 90), await colourIn(page, '.globe-canvas', 2, 0, 80)];
+      const [a, b] = [answer!.y + frame.height / 2, pin!.y + frame.height / 2];
+      expect(Math.min(a, b), 'below the top').toBeGreaterThan(inView * 0.1);
+      expect(Math.max(a, b), 'above the card').toBeLessThan(inView * 0.9);
+      expect(Math.abs((a + b) / 2 - inView / 2), 'in the middle').toBeLessThan(inView * 0.15);
+    }).toPass({ timeout: 20_000 });
+  });
 
   test('globe: no tap or click is the answer: Drop pin is on a phone, Enter or Submit on a computer (WM, 15 and 16 Dec 2026)', { tag: '@desktop' }, async ({ page }, info) => {
     test.setTimeout(120_000); // the 3D globe renders in software here: slow under parallel load
@@ -1758,10 +1842,8 @@ test.describe('phase 3c: play', () => {
     };
     const where = async () => /Pin at .*?° [EW]/.exec((await page.locator('#globe-pin-status').textContent()) ?? '')?.[0] ?? '';
     const main = page.locator('.drop-pin');
-    await expect(page.getByRole('button', { name: /one tap|Tap to place/ })).toHaveCount(0);
     if (isPhone(info)) {
-      // The crosshair only: a tap does nothing.
-      await expect(page.getByRole('button', { name: 'Use the crosshair' })).toHaveCount(0);
+      // The crosshair only (Map options has no other way to offer): a tap does nothing.
       await press(0.6, 0.4);
       expect(await where()).toBe('');
     } else {
@@ -1915,6 +1997,7 @@ test.describe('fallback', () => {
       if ((await questionHeading(page).innerText()).trim() === 'Location') {
         await expect(page.locator('.world-map').first()).toBeVisible();
         await expect(page.locator('.surface-note')).toContainText('can’t draw the 3D globe');
+        await expect(page.getByRole('button', { name: 'Map options' }), 'nothing to choose').toHaveCount(0);
         await answerByKeyboard(page);
         await shot(page, { path: `${SHOTS}/no-webgl-classic-location.png`, fullPage: true });
         return;
@@ -1997,12 +2080,12 @@ test.describe('phase 3e: other modes in the round frame', () => {
     await expect(page.getByRole('heading', { level: 2, name: /Japan/ })).toBeVisible();
   });
 
-  test('Learn with the crosshair: "Choose" fits its button and the buttons under it stay whole (WM, 9 Dec 2026)', async ({ page }, info) => {
+  test('Learn with the crosshair: "Choose" fits its button, all of it in view under the map (WM, 9 Dec 2026)', async ({ page }, info) => {
     test.skip(!isPhone(info), 'phone layout');
     await page.goto('/#/learn/world');
-    await page.getByRole('button', { name: 'Use the crosshair' }).click(); // waits for the globe
+    await mapOption(page, 'The crosshair');
     const choose = page.getByRole('button', { name: 'Choose the place' });
-    await expect(choose).toBeVisible();
+    await expect(choose).toBeVisible({ timeout: 60_000 }); // waits for the globe
     const fit = await page.evaluate(() => {
       const button = document.querySelector('.globe-controls .drop-pin') as HTMLElement;
       const box = button.getBoundingClientRect();
@@ -2012,14 +2095,13 @@ test.describe('phase 3e: other modes in the round frame', () => {
         range.selectNodeContents(n);
         return range.getBoundingClientRect();
       });
-      const links = [...document.querySelectorAll('.globe-controls .mini-button')].map((l) => l.getBoundingClientRect());
+      const map = document.querySelector('.learn-map')!.getBoundingClientRect(); // it clips what runs past its edge
       return {
         textInside: widths.every((w) => w.left >= box.left - 0.5 && w.right <= box.right + 0.5),
-        noOverlap: links.length === 2 && links.every((l) => l.left >= box.right - 0.5 || l.top >= box.bottom - 0.5),
-        linksInView: links.every((l) => l.right <= document.documentElement.clientWidth + 0.5),
+        inView: box.left >= map.left - 0.5 && box.right <= map.right + 0.5 && box.bottom <= map.bottom + 0.5,
       };
     });
-    expect(fit).toEqual({ textInside: true, noOverlap: true, linksInView: true });
+    expect(fit).toEqual({ textInside: true, inView: true });
   });
 
   test('the logo in the top bar is 40 px (WM, 9 Dec 2026)', async ({ page }) => {
@@ -2513,9 +2595,12 @@ test.describe('typed answers', () => {
 
 // WM, 16 Dec 2026, on an iPhone: zoomed right in, a dropped pin didn't show and the globe was hard to steer.
 test.describe('the globe at full zoom', () => {
-  /** Where the pin is, in px from the middle of the globe: the average of its blue pixels, with the crosshair hidden. */
+  /**
+   * Where the pin is, in px from the middle of the globe: the average of its blue pixels, with what lies over the globe
+   * hidden (Linux draws the letters of Map options with blue edges).
+   */
   const pinAt = async (page: Page): Promise<{ x: number; y: number } | null> => {
-    const hide = await page.addStyleTag({ content: '.globe-reticle { visibility: hidden !important; }' });
+    const hide = await page.addStyleTag({ content: '.globe-reticle, .map-options { visibility: hidden !important; }' });
     const pin = await colourIn(page, '.globe-canvas', 2, 0, 80);
     await hide.evaluate((el) => (el as Element).remove());
     return pin;
@@ -2611,7 +2696,7 @@ test.describe('the globe at full zoom', () => {
     await page.waitForTimeout(100);
     await page.mouse.up();
     await near(0, 0, 'the pin shows where it was put');
-    await page.getByRole('button', { name: 'Use the crosshair' }).click(); // a phone's way to steer
+    await mapOption(page, 'The crosshair'); // a phone's way to steer
     const aside = { x: cx + 60, y: cy + 50 };
     await pinch(page, { ...aside, gap: 180 }, { ...aside, gap: 60 }); // out, and in again, to one side of the crosshair
     await pinch(page, { ...aside, gap: 60 }, { ...aside, gap: 200 });

@@ -3,6 +3,7 @@ import { KeyboardEvent, PointerEvent, useEffect, useLayoutEffect, useMemo, useRe
 import { GeoUnitRecord, Point, RegionGeometry } from '../types';
 import { chinaAlbers, equalEarth, Projection } from '../lib/projection';
 import { appWidth } from '../ui/column';
+import { shareInView } from '../surfaces/fitScreen';
 
 /**
  * Projected drawing frame: width is fixed, height follows the projected shape of the data, so the
@@ -485,12 +486,7 @@ export const WorldMapPicker = ({
   }, [selectedPoint, revealTarget, startView]);
 
   /** The share of the map's height in view above what covers its foot (1: all of it). */
-  const shareInView = (): number => {
-    const map = svgRef.current?.getBoundingClientRect();
-    const cover = coveredBy ? wrapRef.current?.closest('.quiz-card')?.querySelector(coveredBy)?.getBoundingClientRect() : undefined;
-    if (!map?.height || !cover?.height) return 1;
-    return clamp((cover.top - map.top) / map.height, 0.4, 1);
-  };
+  const inView = (): number => (coveredBy ? shareInView(svgRef.current, coveredBy) : 1);
 
   // Learn, or a right answer (no pin drawn): the place itself, with about as much again around it, so a
   // big province isn't cut off and a small one isn't lost (WM, 11 Dec 2026; it was six times for every place).
@@ -501,7 +497,7 @@ export const WorldMapPicker = ({
     const box = mainShapeBox(targetUnit.geometry, bounds);
     const closest = MAP_WIDTH / (projection === 'china' ? 4 : 6);
     const size = { w: (box.maxX - box.minX) * 2.2, h: (box.maxY - box.minY) * 2.2 };
-    setView(frameView({ x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 }, size, closest, MAP_HEIGHT, shareInView()));
+    setView(frameView({ x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 }, size, closest, MAP_HEIGHT, inView()));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `bounds` changes with its height; `targetUnit` is found afresh each render
   }, [targetUnit?.id, MAP_HEIGHT, projection]);
 
@@ -515,7 +511,7 @@ export const WorldMapPicker = ({
     const g = selectedPoint ? project(selectedPoint, bounds) : t;
     const pad = 40;
     const size = { w: Math.abs(t.x - g.x) + pad * 2, h: Math.abs(t.y - g.y) + pad * 2 };
-    setView(frameView({ x: (t.x + g.x) / 2, y: (t.y + g.y) / 2 }, size, MAP_WIDTH / 6, MAP_HEIGHT, shareInView()));
+    setView(frameView({ x: (t.x + g.x) / 2, y: (t.y + g.y) / 2 }, size, MAP_WIDTH / 6, MAP_HEIGHT, inView()));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [revealTarget, targetPoint?.lat, targetPoint?.lng]);
 
