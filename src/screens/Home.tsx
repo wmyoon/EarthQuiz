@@ -35,6 +35,9 @@ const CENTRE: Record<GeoScope, [number, number]> = { world: [15, 22], china: [10
 const QUESTION_COUNT: Record<GeoScope, number> = { world: 5, china: 6 };
 /** Not offered as a region to play from the globe: scattered islands with no shape to point at. */
 const NOT_A_CHIP = new Set([OPEN_OCEAN]);
+/** A region's name on a game tile, short enough for one about 55 px wide; the tile's own text has it in full. */
+const TAG: Record<string, string> = { 'north-america': 'N. America', 'south-america': 'S. America', 'hk-macau-taiwan': 'HK·MO·TW' };
+const regionTag = (id: string, label: string): string => TAG[id] ?? label.replace(/ region$/, '');
 const REGION_KEY = (scope: GeoScope): string => `geofusion-play-region:${scope}`;
 
 type HomeProps = {
@@ -219,7 +222,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
     }
     const found = id ? regions.find((r) => r.ids.has(id!)) : undefined;
     if (found) choose(found.id === region ? ALL_REGIONS : found.id);
-    else setPickNote(scope === 'world' ? 'Tap a country, or choose a region below.' : 'Tap inside China, or choose a region below.');
+    else setPickNote(scope === 'world' ? 'No region there. Tap a continent, or pick one below.' : 'No region there. Tap inside China, or pick one below.');
   };
 
   // World: the chosen region is painted on the globe. China: no province lines are drawn on the world
@@ -252,7 +255,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
 
   // The other games: one row of picture tiles, no carousel (WM, 7 Dec 2026). The detail is read out, not shown.
   // Order (WM, 9 Dec 2026): Pinpoint, Name It, Bigger or Smaller, Silhouette, then Characters and Review.
-  type Tile = { id: string; title: string; detail: string; image: string; badge?: string; go: () => void };
+  type Tile = { id: string; title: string; detail: string; image: string; badge?: string; region?: string; go: () => void };
   // A round left under way shows on its tile (WM, 13 Dec 2026); the tap opens the start screen, which offers it.
   const underWay = useMemo(
     () =>
@@ -263,12 +266,15 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
       ]),
     [inScope, scope, tick], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  // The games a chosen region changes carry its name (WM, 15 Dec 2026). China's Name It always plays all of China.
+  const tag = chosen ? regionTag(chosen.id, chosen.label) : undefined;
   const games: Tile[] = [
     {
       id: 'pinpoint',
       title: 'Pinpoint',
       detail: chosen ? `Find places in ${chosen.label}` : `Find ${place === 'country' ? 'countries' : 'provinces'} on the map`,
       image: tilePinpoint,
+      region: tag,
       go: () => onNavigate({ name: 'pinpoint', scope, tier: loadSettings().pinTier?.[scope] ?? 'easy', region: pinpointRegion }),
     },
     {
@@ -276,6 +282,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
       title: 'Name It',
       detail: chosen && scope === 'world' ? `Pick from four in ${chosen.label}` : 'Which place is it? Pick from four',
       image: tileNameIt,
+      region: scope === 'world' ? tag : undefined,
       go: () => onNavigate({ name: 'choice', scope, region: pinpointRegion }),
     },
     { id: 'bigger', title: 'Size Off', detail: 'Keep the chain going', image: tileBigger, go: () => onNavigate({ name: 'bigger', scope }) },
@@ -336,6 +343,21 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
 
       <section className="play-stage" aria-label="Choose a region">
         <HeroGlobe centre={centre} ring={marker} highlight={highlight} chosen={Boolean(chosen)} onPick={(point) => void pick(point)} />
+        {/* Straight under the globe, and never empty (WM, 15 Dec 2026): it says the globe can be tapped. Its line is
+            kept while the regions load, so text arriving later never shifts the page. The hint is for eyes only:
+            the globe is hidden from screen readers, which have the region buttons. */}
+        <p className="hero-caption" role="status">
+          {pickNote ||
+            (chosen ? (
+              `${chosen.label}: ${scope === 'world' ? 'Pinpoint and Name It play' : 'Pinpoint plays'} this region.`
+            ) : ring ? (
+              <>
+                Yesterday’s map answer: {ring.label}
+              </>
+            ) : regions.length ? (
+              <span aria-hidden="true">{scope === 'world' ? 'Tap a continent, or pick a region below.' : 'Tap a part of China, or pick a region below.'}</span>
+            ) : null)}
+        </p>
         <div className="region-chips" role="group" aria-label={scope === 'world' ? 'Region' : 'Region of China'}>
           {/* Tile-shaped chips (WM, 8 Dec 2026): a small face inside a 40 px tall target. */}
           <button type="button" className="region-chip" aria-pressed={!chosen} onClick={() => choose(ALL_REGIONS)}>
@@ -347,17 +369,6 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
             </button>
           ))}
         </div>
-        {/* Always rendered (space reserved), so text arriving later never shifts the page. */}
-        <p className="hero-caption" role="status">
-          {pickNote ||
-            (chosen ? (
-              `${chosen.label}: ${scope === 'world' ? 'Pinpoint and Name It play' : 'Pinpoint plays'} this region.`
-            ) : ring ? (
-              <>
-                Yesterday’s map answer: {ring.label}
-              </>
-            ) : null)}
-        </p>
       </section>
 
       {yesterdayPending?.day ? (
@@ -435,6 +446,11 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
           <button key={tile.id} type="button" className={`mode-tile mode-${tile.id}`} onClick={tile.go}>
             <span className="mode-tile-art">
               <img src={tile.image} alt="" width={64} height={64} />
+              {tile.region ? (
+                <span className="mode-tile-badge mode-tile-region" aria-hidden="true">
+                  {tile.region}
+                </span>
+              ) : null}
               {tile.paused ? (
                 <span className="mode-tile-badge mode-tile-paused" aria-hidden="true">
                   Resume
