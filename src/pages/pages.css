@@ -197,12 +197,22 @@ main > ul.page-outlines {
   height: auto;
   fill: var(--color-target);
 }
-/* An island that is partly grey on the maps: the whole of it, grey and edged, under the part that isn't. */
-.outline-rest {
-  fill: var(--color-context-land);
+/* An edge line, as in the app: the islets of an atoll are too small to show without one. */
+.page-outline path {
   stroke: var(--color-target);
-  stroke-width: 1.5;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
+}
+/* An island that is partly grey on the maps: the whole of it, grey and edged, under the part that isn't, with a line
+   between them (in dark mode the two colours are as light as each other). */
+.page-outline .outline-rest {
+  fill: var(--color-context-land);
+}
+.page-outline .outline-rest + path {
+  stroke: var(--color-target-edge);
+  stroke-width: 2; /* wide enough to hide the edge line under it, along the coast they share */
 }
 details ol {
   margin: var(--space-3) 0 0;

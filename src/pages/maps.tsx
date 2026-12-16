@@ -11,8 +11,11 @@ const PX = 10;
 const W = 640 * PX;
 const H = 480 * PX;
 
-/** A path of straight lines, made smaller: points within `step` px of the last go, and the rest are written as moves. */
-const lighter = (path: string, step: number): string =>
+/**
+ * A path of straight lines, made smaller: points within `step` px of the last go, and the rest are written as moves.
+ * A ring left with no area is dropped or, with `dots`, kept as a dot, for an edge line to draw.
+ */
+const lighter = (path: string, step: number, dots = false): string =>
   path
     .split('Z')
     .map((ring) => ring.trim())
@@ -24,7 +27,7 @@ const lighter = (path: string, step: number): string =>
         const last = points[points.length - 1];
         if (!last || Math.abs(x - last[0]) >= step * PX || Math.abs(y - last[1]) >= step * PX) points.push([x, y]);
       }
-      if (points.length < 3) return '';
+      if (points.length < 3) return dots ? `M${points[0].join(' ')}h1` : '';
       const moves = points.slice(1).map(([x, y], i) => `${x - points[i][0]} ${y - points[i][1]}`);
       return `M${points[0].join(' ')}l${moves.join(' ')}z`.replace(/ -/g, '-');
     })
@@ -126,7 +129,7 @@ export const WholeMap = ({ data, label, here }: { data: ScopeData; label: string
 /** A place's outline alone, as Silhouette shows it. An island that is partly grey on the maps (Cyprus) is here too. */
 export const Outline = ({ data, unit, label }: { data: ScopeData; unit: GeoUnitRecord; label: string }) => {
   const { geometry, counted } = data.outlines.get(unit.id) ?? { geometry: unit.outlineGeometry ?? unit.geometry, counted: undefined };
-  const draw = (part?: RegionGeometry): string => lighter(geometryToFittedPath(geometry, 280 * PX, 220 * PX, 12 * PX, undefined, part), 0.8);
+  const draw = (part?: RegionGeometry): string => lighter(geometryToFittedPath(geometry, 280 * PX, 220 * PX, 12 * PX, undefined, part), 0.8, true);
   return (
     <svg className="page-outline" viewBox={`0 0 ${280 * PX} ${220 * PX}`} role="img" aria-label={label}>
       <path className={counted && 'outline-rest'} d={draw()} />
