@@ -5,10 +5,11 @@
 // never a name.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { localScene, outlineSpan } from '../lib/geo';
-import { formatNumber } from '../lib/strings';
+import { areaText } from '../lib/measure';
 import { formatLatLng } from '../surfaces/describe';
 import { spotHalfSpan } from '../lib/spotFrame';
 import { GeoScope, GeoUnitRecord, RegionGeometry } from '../types';
+import { useMeasure } from '../ui/measure';
 
 const W = 320;
 /** The drawing takes the shape of its box, so the sea and land fill it edge to edge (Gate 3, R2-2): no
@@ -89,11 +90,10 @@ export const SpotMap = ({
     return { targetPath, contextPaths, land, ring: small ? toScreen(target.labelPoint) : null };
   }, [scope, target, units, context, H]);
 
+  const measure = useMeasure();
   // No region name: some are place names ("Hong Kong, Macau and Taiwan", "Australia and New Zealand"),
   // which would hint at an option (Gate 3, R4-1). Position and size are what the picture shows.
-  const label = `Map with one place filled in, centred near ${formatLatLng(target.labelPoint)}, about ${formatNumber(
-    target.areaKm2.value,
-  )} km².`;
+  const label = `Map with one place filled in, centred near ${formatLatLng(target.labelPoint)}, about ${areaText(target.areaKm2.value, measure)}.`;
 
   return (
     <figure className={`spot-map ${scope}`} ref={boxRef}>

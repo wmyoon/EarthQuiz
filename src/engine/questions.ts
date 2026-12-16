@@ -16,6 +16,7 @@ import {
   STRONG_SCORE,
   WORLD_DIAGONAL_KM,
 } from './scoring';
+import { areaHint, type Measure } from '../lib/measure';
 import { equalsAlias, formatCompact, formatNumber, parseHumanNumber, shortEnglishName, similarityScore } from '../lib/strings';
 import { GeoScope, GeoUnitRecord, Point, QuestionResult, QuizDimension, RegionGeometry } from '../types';
 
@@ -94,7 +95,7 @@ export const questionPrompt = (
   return `Estimate ${shortEnglishName(unit.name)}'s area in km² (${unit.areaKm2.refDate}).`;
 };
 
-const magnitudeHint = (value: number, suffix: 'people' | 'km²'): string => {
+const magnitudeHint = (value: number, suffix: string): string => {
   if (value <= 0) {
     return `Around 0 ${suffix}.`;
   }
@@ -106,7 +107,7 @@ const magnitudeHint = (value: number, suffix: 'people' | 'km²'): string => {
   return `Order of magnitude: ${formatCompact(lower)} to ${formatCompact(upper)} ${suffix}.`;
 };
 
-export const questionHint = (dimension: QuizDimension, unit: GeoUnitRecord): string => {
+export const questionHint = (dimension: QuizDimension, unit: GeoUnitRecord, measure: Measure = 'metric'): string => {
   if (dimension === 'outline' || dimension === 'location') {
     return `Region hint: ${unit.regionHint}.`;
   }
@@ -123,7 +124,7 @@ export const questionHint = (dimension: QuizDimension, unit: GeoUnitRecord): str
     return `Region: ${unit.regionHint}.`;
   }
 
-  return magnitudeHint(unit.areaKm2.value, 'km²');
+  return magnitudeHint(...areaHint(unit.areaKm2.value, measure));
 };
 
 export const HINT_PENALTY_POINTS = HINT_COST;
@@ -303,7 +304,8 @@ export const evaluateTextQuestion = (
     'area',
     rawScore,
     hintUsed,
-    `${formatNumber(parsed)} km²`,
+    // To a hundredth when it's small, so one typed in square miles reads back as it was typed (lib/measure.ts).
+    `${parsed < 100 ? Number(parsed.toFixed(2)) : formatNumber(parsed)} km²`,
     rightAnswer('area', unit),
     bandFeedback(rawScore, 'Strong area estimate.', 'Not bad, but some way off.', 'Area estimate was well off.'),
     rawScore >= STRONG_SCORE,

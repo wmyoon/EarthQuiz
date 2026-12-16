@@ -7,11 +7,13 @@ import { PlaceOutline } from '../components/OutlinePreview';
 import { dimensionLabel, HINT_PENALTY_POINTS, questionHint, questionPrompt } from '../engine/questions';
 import type { RoundQuestion } from '../engine/picker';
 import { BAND_GLYPH, ROUND_MAX, scoreBand } from '../engine/scoring';
+import { areaText, inMeasure } from '../lib/measure';
 import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
 import { LocationSurface } from '../surfaces/LocationSurface';
 import type { MapGame } from '../store/progress';
 import type { PinMethod, SurfaceProps, SurfaceReveal } from '../surfaces/types';
 import type { GeoScope, GeoUnitRecord, QuestionResult, QuizDimension } from '../types';
+import { useMeasure } from '../ui/measure';
 import { NamePicker, PickerOption } from '../ui/NamePicker';
 import { guessText } from './roundReducer';
 import type { NumberUnit, RoundAction, RoundState } from './roundReducer';
@@ -100,7 +102,10 @@ export const QuestionView = ({
   const activeUnit = question.unit;
   const questionIndex = round.index;
   const roundQuestions = round.questions;
-  const { isNumeric: isNumericQuestion, parsedRaw, parsedPreview } = parseGuess(currentDimension, guessText(round));
+  const measure = useMeasure();
+  /** A question, an answer or its feedback, all made in kilometres, in the player's units. */
+  const read = (text: string): string => inMeasure(text, measure);
+  const { isNumeric: isNumericQuestion, parsedRaw, parsedPreview } = parseGuess(currentDimension, guessText(round), measure);
   const chineseNameDisplay =
     currentDimension === 'chineseName' && activeUnit.nameLocal ? shortChineseName(activeUnit.nameLocal) : '';
   // Capital, Population and Area are typed: the box lives in the answer dock, which stays above the
@@ -148,7 +153,7 @@ export const QuestionView = ({
               </span>
             </>
           ) : (
-            questionPrompt(currentDimension, activeUnit, scope)
+            read(questionPrompt(currentDimension, activeUnit, scope))
           )}
         </p>
         <button
@@ -275,7 +280,7 @@ export const QuestionView = ({
 
         {hintUsed && !submittedResult ? (
           <p className="hint" role="status">
-            Hint: {questionHint(currentDimension, activeUnit)}
+            Hint: {questionHint(currentDimension, activeUnit, measure)}
           </p>
         ) : null}
 
@@ -289,7 +294,7 @@ export const QuestionView = ({
           <div className="answer-entry">
             <div className="answer-entry-row">
               <label className="field">
-                <span className="sr-only">{answerFieldLabel(currentDimension, scope)}</span>
+                <span className="sr-only">{read(answerFieldLabel(currentDimension, scope))}</span>
                 <input
                   ref={answerInputRef}
                   type="text"
@@ -332,7 +337,7 @@ export const QuestionView = ({
             ) : isNumericQuestion ? (
               <small id="parsed-preview" className="parsed-preview" aria-live="polite">
                 {parsedPreview !== null
-                  ? `= ${formatNumber(parsedPreview)}${currentDimension === 'area' ? ' km²' : ' people'}`
+                  ? `= ${currentDimension === 'area' ? areaText(parsedPreview, measure) : `${formatNumber(parsedPreview)} people`}`
                   : parsedRaw !== null
                     ? 'Must be more than 0.'
                     : textGuess.trim()
@@ -383,7 +388,7 @@ export const QuestionView = ({
             <div className="feedback-row">
               <ScoreChip score={submittedResult.finalScore} of={ROUND_MAX} />
               <p>
-                <strong>{submittedResult.feedback}</strong>
+                <strong>{read(submittedResult.feedback)}</strong>
               </p>
             </div>
             {submittedResult.rawScore === ROUND_MAX && submittedResult.dimension !== 'population' && submittedResult.dimension !== 'area' ? (
@@ -393,23 +398,23 @@ export const QuestionView = ({
                 {submittedResult.guessLabel ? (
                   <div>
                     <dt>You said</dt>
-                    <dd>{submittedResult.guessLabel}</dd>
+                    <dd>{read(submittedResult.guessLabel)}</dd>
                   </div>
                 ) : null}
                 <div>
                   <dt>Answer</dt>
-                  <dd>{submittedResult.answerLabel}</dd>
+                  <dd>{read(submittedResult.answerLabel)}</dd>
                 </div>
               </dl>
             )}
             <details className="feedback-more">
               <summary>About this answer</summary>
-            {submittedResult.detail ? <p className="feedback-detail">{submittedResult.detail}</p> : null}
+            {submittedResult.detail ? <p className="feedback-detail">{read(submittedResult.detail)}</p> : null}
             <p className="feedback-facts">
               {shortEnglishName(activeUnit.name)}
               {activeUnit.nameLocal && activeUnit.nameLocal !== activeUnit.name ? ` (${activeUnit.nameLocal})` : ''} · capital{' '}
               {activeUnit.capitalPrimary} · {formatNumber(activeUnit.population.value)} people ({activeUnit.population.refDate}) ·{' '}
-              {formatNumber(activeUnit.areaKm2.value)} km²
+              {areaText(activeUnit.areaKm2.value, measure)}
             </p>
             </details>
             {submittedResult.hintUsed ? (

@@ -11,6 +11,7 @@ import { shortEnglishName } from '../lib/strings';
 import { loadCards, loadLevel } from '../store/progress';
 import type { GeoScope } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
+import { useMeasure } from '../ui/measure';
 import { AnswerRows, roundRows } from './AnswerRows';
 import { Route } from './router';
 import type { RoundSummary } from './roundReducer';
@@ -65,6 +66,7 @@ export const RoundSummaryView = ({
   const isPinpoint = mode === 'pinpoint';
   const isReview = mode === 'review';
   const canShare = typeof navigator !== 'undefined' && 'share' in navigator;
+  const measure = useMeasure();
   return (
     <>
       {/* One pattern in every game: "<Game> complete · <setting> · <World|China>" (visual consistency, 12 Dec 2026). */}
@@ -118,7 +120,7 @@ export const RoundSummaryView = ({
         <>
           <ScoreLegend />
 
-          <AnswerRows rows={roundRows(summary)} scope={scope} />
+          <AnswerRows rows={roundRows(summary, measure)} scope={scope} />
         </>
       )}
       {daily && !summary.isRetry ? (
