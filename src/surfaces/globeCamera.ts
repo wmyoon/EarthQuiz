@@ -57,6 +57,26 @@ export const followFinger = (globe: GlobeMethods): (() => void) => {
   };
 };
 
+/**
+ * Slides the picture up by this share of its height (0: back again), in step with the library's own flights. Where
+ * something lies over the window's foot, the globe's middle is then in the middle of what is left, and still seen face
+ * on; turning the globe instead left the answer out on the rim. Returns the way to stop.
+ */
+export const slideUp = (globe: GlobeMethods, to: number, ms: number): (() => void) => {
+  const camera = globe.camera() as PerspectiveCamera;
+  const from = camera.view ? camera.view.offsetY / camera.view.fullHeight : 0;
+  const started = performance.now();
+  let frame = 0;
+  const step = (): void => {
+    const t = ms ? Math.min(1, (performance.now() - started) / ms) : 1;
+    const eased = t < 0.5 ? 4 * t ** 3 : 1 - 4 * (1 - t) ** 3;
+    camera.setViewOffset(camera.aspect, 1, 0, from + (to - from) * eased, camera.aspect, 1);
+    if (t < 1) frame = requestAnimationFrame(step);
+  };
+  step();
+  return () => cancelAnimationFrame(frame);
+};
+
 const RAD = Math.PI / 180;
 export type View = Point & { altitude: number };
 

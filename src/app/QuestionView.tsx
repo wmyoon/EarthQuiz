@@ -194,13 +194,6 @@ export const QuestionView = ({
           onGuess={onPin}
           reveal={locationReveal}
           ariaLabel={`Map of ${scopeLabel(scope)}.`}
-          helpText={
-            submittedResult
-              ? undefined
-              : locationGuess
-                ? 'Click again to move your pin, then press Submit.'
-                : 'Click the place to drop your pin, then press Submit. Drag to turn the globe; scroll to zoom.'
-          }
           // The map's Submit can sit where Next was: the second tap of a double tap is not a Submit.
           onSubmitRequest={() => {
             if (!isGhostTap()) formRef.current?.requestSubmit();

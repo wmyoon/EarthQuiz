@@ -31,7 +31,40 @@ export const dataTests: TestCase[] = [
       assert(polygons.flat(2).length > 500, 'far more detail than the 67-point map shape');
       assertEqual(macau.geometry.type, 'Polygon', 'the China map keeps its shared-border shape');
       assert(/OpenStreetMap contributors/.test(realChina.dataNote), 'ODbL credit in the data note');
-      assert(realChina.units.filter((u) => u.outlineGeometry).length === 1, 'only Macau');
+    },
+  },
+  {
+    name: 'Beijing, Tianjin, Shanghai and Hong Kong have accurate outlines, their neighbours fit beside them, and the map keeps its shapes',
+    run: () => {
+      const unit = (id: string) => realChina.units.find((u) => u.id === id)!;
+      assertEqual(
+        realChina.units.filter((u) => u.outlineGeometry).map((u) => u.id).sort().join(),
+        'CN-BJ,CN-HE,CN-HK,CN-JS,CN-MO,CN-SH,CN-TJ,CN-ZJ',
+        'these and no others',
+      );
+      const inside = (id: string, lat: number, lng: number): boolean => isPointInsideGeometry({ lat, lng }, unit(id).outlineGeometry!);
+      // Shanghai isn't cut up by the Huangpu any more; its airport at Pudong and the new port land at Nanhui are in it.
+      assert(inside('CN-SH', 31.2397, 121.4925), 'Shanghai: the Huangpu at the Bund');
+      assert(inside('CN-SH', 31.1434, 121.8052) && inside('CN-SH', 30.9, 121.93), 'Shanghai: Pudong airport and Lingang');
+      assert(inside('CN-TJ', 39.0, 117.75), 'Tianjin: the port');
+      assert(inside('CN-HK', 22.3247, 113.915), "Hong Kong: the airport's third runway");
+      assert(inside('CN-BJ', 40.4319, 116.5704) && inside('CN-BJ', 39.9042, 116.4074), 'Beijing: the Great Wall at Mutianyu and the centre');
+      // Sanhe, the piece of Hebei between Beijing and Tianjin.
+      assert(inside('CN-HE', 39.98, 117.07) && !inside('CN-BJ', 39.98, 117.07) && !inside('CN-TJ', 39.98, 117.07), 'Sanhe is Hebei');
+      // Beside each other, with no gap and no overlap: a grid of points round the cities, each in exactly one place.
+      for (const [ids, [west, south, east, north]] of [
+        [['CN-BJ', 'CN-TJ', 'CN-HE'], [115.6, 39.5, 117.4, 40.9]],
+        [['CN-SH', 'CN-JS', 'CN-ZJ'], [120.95, 31.06, 121.3, 31.4]], // north of the river the map has as water
+      ] as Array<[string[], number[]]>) {
+        for (let i = 0; i < 60; i += 1) {
+          for (let j = 0; j < 60; j += 1) {
+            const lng = west + ((east - west) * (i + 0.37)) / 60;
+            const lat = south + ((north - south) * (j + 0.41)) / 60;
+            assertEqual(ids.filter((id) => inside(id, lat, lng)).length, 1, `${ids.join()} at ${lat.toFixed(3)}, ${lng.toFixed(3)}`);
+          }
+        }
+      }
+      assert(gzipKb('prc-province-registry.min.json') <= 175, `China's map: ${gzipKb('prc-province-registry.min.json')} kB gzip > 175`);
     },
   },
   {

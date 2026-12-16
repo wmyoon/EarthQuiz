@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { shapeOf, useOutlines } from '../app/useOutlines';
+import { hasShape, shapeOf, useOutlines } from '../app/useOutlines';
 import { askedFor } from '../data/outlines';
 import { GeoScope, GeoUnitRecord, RegionGeometry } from '../types';
-import { fittedScene, geometryToFittedPath } from '../lib/geo';
+import { fittedScene, geometryToFittedPath, outlineExtent } from '../lib/geo';
 
 type OutlinePreviewProps = {
   /** Undefined while it's on its way: the frame is there, at its full size, and soon says so. */
@@ -16,24 +16,45 @@ type OutlinePreviewProps = {
    * clues). Never named: no title, label or id on them.
    */
   around?: RegionGeometry[];
+  /**
+   * The most room it may take, in pixels. The frame is then only as wide and as tall as the shape, so there is no
+   * empty space beside Chile or above Indonesia (Learn's card; WM, 16 Dec 2026).
+   */
+  within?: Size;
+  /** With `within`: the shape whose proportions the frame has until the geometry comes. */
+  standIn?: RegionGeometry;
 };
+type Size = { width: number; height: number };
 
 const NONE: RegionGeometry[] = [];
-const VIEWBOX_WIDTH = 280;
-const VIEWBOX_HEIGHT = 220;
+const VIEWBOX: Size = { width: 280, height: 220 };
+/** Room for the line round a shape that fills its frame. */
+const LINE_ROOM = 1;
+/** "Loading…" needs about this much width. */
+const LOADING_WIDTH = 64;
 
-export const OutlinePreview = ({ geometry, label = 'Outline shape', compact = false, counted, around = NONE }: OutlinePreviewProps) => {
+/** The largest frame within `most` that has the shape's own proportions. */
+const frameOf = (geometry: RegionGeometry, most: Size): Size => {
+  const { width, height } = outlineExtent(geometry);
+  const scale = Math.min((most.width - LINE_ROOM * 2) / width, (most.height - LINE_ROOM * 2) / height);
+  return { width: Math.ceil(width * scale) + LINE_ROOM * 2, height: Math.ceil(height * scale) + LINE_ROOM * 2 };
+};
+
+export const OutlinePreview = ({ geometry, label = 'Outline shape', compact = false, counted, around = NONE, within, standIn }: OutlinePreviewProps) => {
+  const proportions = geometry ?? standIn;
+  const frame = useMemo(() => (within ? (proportions ? frameOf(proportions, within) : within) : VIEWBOX), [within, proportions]);
+  const padding = within ? LINE_ROOM : 18;
   const scene = useMemo(() => {
     if (!geometry) return { target: '', others: [] };
     const others = counted ? [...around, counted] : around;
     return others.length
-      ? fittedScene(geometry, others, VIEWBOX_WIDTH, VIEWBOX_HEIGHT, 18)
-      : { target: geometryToFittedPath(geometry, VIEWBOX_WIDTH, VIEWBOX_HEIGHT, 18), others: [] };
-  }, [geometry, counted, around]);
+      ? fittedScene(geometry, others, frame.width, frame.height, padding)
+      : { target: geometryToFittedPath(geometry, frame.width, frame.height, padding), others: [] };
+  }, [geometry, counted, around, frame, padding]);
 
   return (
     <figure className={compact ? 'outline-preview compact' : 'outline-preview'}>
-      <svg viewBox={`0 0 ${VIEWBOX_WIDTH} ${VIEWBOX_HEIGHT}`} role="img" aria-label={geometry ? label : 'Loading…'}>
+      <svg viewBox={`0 0 ${frame.width} ${frame.height}`} style={within ? { width: frame.width } : undefined} role="img" aria-label={geometry ? label : 'Loading…'}>
         {scene.others.slice(0, around.length).map((d, i) => (
           <path key={i} d={d} className="outline-around" fill="none" stroke="currentColor" strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
         ))}
@@ -42,8 +63,8 @@ export const OutlinePreview = ({ geometry, label = 'Outline shape', compact = fa
         {'marker' in scene && scene.marker ? (
           <circle className="outline-marker" cx={scene.marker.cx} cy={scene.marker.cy} r={scene.marker.r} fill="none" strokeWidth={2} vectorEffect="non-scaling-stroke" />
         ) : null}
-        {geometry ? null : (
-          <text className="outline-loading" x={VIEWBOX_WIDTH / 2} y={VIEWBOX_HEIGHT / 2}>
+        {geometry || frame.width < LOADING_WIDTH ? null : (
+          <text className="outline-loading" x={frame.width / 2} y={frame.height / 2}>
             Loading…
           </text>
         )}
@@ -56,7 +77,7 @@ export const OutlinePreview = ({ geometry, label = 'Outline shape', compact = fa
 const WAIT_MS = 3000;
 
 /** One place's outline in the quiz and Learn, which have the maps too: their shape is drawn if the accurate one can't be had or is slow. */
-export const PlaceOutline = ({ scope, unit, label, compact }: { scope: GeoScope; unit: GeoUnitRecord; label: string; compact?: boolean }) => {
+export const PlaceOutline = ({ scope, unit, label, compact, within }: { scope: GeoScope; unit: GeoUnitRecord; label: string; compact?: boolean; within?: Size }) => {
   const [outline] = useOutlines(scope, [unit.id]);
   const waiting = outline === undefined;
   const [late, setLate] = useState<string | null>(null);
@@ -66,5 +87,14 @@ export const PlaceOutline = ({ scope, unit, label, compact }: { scope: GeoScope;
     return () => window.clearTimeout(timer);
   }, [waiting, unit.id]);
   const shape = shapeOf(unit, waiting && late === unit.id ? null : outline);
-  return <OutlinePreview geometry={shape?.geometry} counted={shape?.counted} label={label} compact={compact} />;
+  return (
+    <OutlinePreview
+      geometry={shape?.geometry}
+      counted={shape?.counted}
+      label={label}
+      compact={compact}
+      within={within}
+      standIn={hasShape(unit) ? (unit.outlineGeometry ?? unit.geometry) : undefined}
+    />
+  );
 };

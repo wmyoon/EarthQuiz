@@ -739,9 +739,6 @@ html[data-keyboard] .learn-results {
   min-height: 0;
   overflow: hidden;
 }
-.learn-map .map-help-fold {
-  display: none;
-}
 .learn-panel {
   flex: none;
   display: grid;
@@ -800,25 +797,24 @@ html[data-keyboard] .learn-results {
   border-radius: var(--radius-md);
   background: var(--color-surface);
 }
-/* Overview: the outline on a tinted square at the left, the three facts stacked on the right. */
+/* Overview: the outline at the left, straight on the card and taking only the room its shape needs; the three
+   facts stacked on the right (WM, 16 Dec 2026). Its largest size is OUTLINE_ROOM in Learn.tsx. */
 .learn-card:first-child {
   max-width: 88cqi;
   display: grid;
-  grid-template-columns: 124px minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
   gap: var(--space-4);
-  align-items: stretch;
+  align-items: center;
 }
-.learn-card .outline-preview,
-.learn-card .outline-preview.compact {
-  width: 124px;
-  max-width: none;
-  margin: 0;
-  padding: var(--space-2);
+.learn-card .outline-preview {
+  width: auto;
+  padding: 0;
   border: 0;
-  border-radius: var(--radius-md);
+  background: none;
 }
-.learn-card .outline-preview.compact svg {
-  width: 80%;
+.learn-card .outline-preview svg {
+  display: block;
+  max-width: 38cqi; /* leaves the facts room on the narrowest phones (320 px) */
 }
 .learn-card:first-child .place-facts {
   align-content: center;

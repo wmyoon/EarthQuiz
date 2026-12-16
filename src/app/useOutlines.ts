@@ -1,5 +1,6 @@
 // The accurate outlines (data/outlines.ts) in the screens that draw a place on its own: Silhouette, Size Off, the quiz
-// and Learn. They are the World's only: China's provinces are drawn as the map has them.
+// and Learn. They are the World's only: China's provinces are drawn as the map has
+// them, or by their `outlineGeometry` in the same file (Macau, Beijing, Tianjin, Shanghai, Hong Kong and the provinces round them).
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { loadFacts } from '../data/facts';
 import { keepOutlines, loadOutline, outlineOf, PlaceOutline, watchOutlines } from '../data/outlines';

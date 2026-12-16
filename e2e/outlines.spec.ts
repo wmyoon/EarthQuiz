@@ -29,9 +29,9 @@ const openSaved = async (page: Page, hash: string, key: string, run: { runId: st
   await page.goto(hash);
 };
 /** A Silhouette round of these places, with guesses made at the first. */
-const openSilhouette = (page: Page, unitIds: string[], guesses: string[] = []): Promise<void> =>
-  openSaved(page, '/#/silhouette/world/resume', 'geofusion-silhouette-round', {
-    runId: 'e2e-outlines', v: 1, scope: 'world', index: 0, items: unitIds.map((unitId, i) => ({ unitId, guesses: i ? [] : guesses, done: false })),
+const openSilhouette = (page: Page, unitIds: string[], guesses: string[] = [], scope = 'world'): Promise<void> =>
+  openSaved(page, `/#/silhouette/${scope}/resume`, 'geofusion-silhouette-round', {
+    runId: 'e2e-outlines', v: 1, scope, index: 0, items: unitIds.map((unitId, i) => ({ unitId, guesses: i ? [] : guesses, done: false })),
   });
 const openSizeOff = (page: Page, aId: string, bId: string, metric: 'area' | 'population'): Promise<void> =>
   openSaved(page, '/#/bigger/world/resume', 'geofusion-bigger-chain', { runId: `e2e-${metric}`, v: 1, scope: 'world', chain: 0, aId, bId, metric, used: [aId, bId], choice: null });
@@ -183,6 +183,32 @@ test.describe('accurate outlines', () => {
     await expectWholeCyprus(page, outline(page));
   });
 
+  test('Learn’s card gives an outline only the room its shape needs: Chile’s is narrow, Indonesia’s is low (WM, 16 Dec 2026)', async ({ page }) => {
+    const room = async (id: string): Promise<{ width: number; height: number; spare: number; card: number }> => {
+      await page.goto(`/#/learn/world/${id}`);
+      await expect(page.locator('.learn-card svg').first()).toHaveAttribute('aria-label', /^Outline of/);
+      return page.locator('.learn-card').first().evaluate((card) => {
+        const frame = card.querySelector('svg')!.getBoundingClientRect();
+        const shape = card.querySelector('path')!.getBoundingClientRect();
+        return {
+          width: frame.width,
+          height: frame.height,
+          spare: Math.max(frame.width - shape.width, frame.height - shape.height),
+          card: card.getBoundingClientRect().width,
+        };
+      });
+    };
+    const chile = await room('CHL');
+    await page.goto('about:blank');
+    const indonesia = await room('IDN');
+    expect(chile.height).toBeGreaterThan(110);
+    expect(chile.width).toBeLessThan(40);
+    expect(indonesia.width).toBeGreaterThan(110);
+    expect(indonesia.height).toBeLessThan(60);
+    for (const { spare } of [chile, indonesia]) expect(spare).toBeLessThan(5);
+    expect(chile.card).toBeLessThan(indonesia.card - 80); // so more of the neighbours shows
+  });
+
   test('where the maps are in already, an outline that is slow to come gives way to their shape', async ({ page }) => {
     let answer = (): void => undefined;
     const held = new Promise<void>((resolve) => (answer = resolve));
@@ -231,6 +257,17 @@ test.describe('accurate outlines', () => {
     await page.goto('/#/bigger/china/play');
     await expect(firstCard(page)).toHaveAttribute('d', /^M/);
     expect(files.filter((file) => file.startsWith('outlines'))).toEqual([]);
+  });
+
+  test('China: Beijing has its accurate outline, and Hebei, once guessed, has the same line round it', async ({ page }) => {
+    await openSilhouette(page, ['CN-BJ', 'CN-GD', 'CN-HB'], ['CN-HE'], 'china');
+    await expect(outline(page)).toHaveCount(2);
+    const [hebei, beijing] = await outline(page).evaluateAll((all) =>
+      all.map((path) => (path.getAttribute('d') ?? '').split(/[MLZ]/).map((point) => point.trim()).filter(Boolean)),
+    );
+    expect(beijing.length).toBeGreaterThan(300); // the map's has 80
+    const line = new Set(hebei);
+    expect(beijing.filter((point) => line.has(point)).length).toBeGreaterThan(beijing.length * 0.6); // the rest is Tianjin's
   });
 
   test('Size Off: the next pair’s outlines are in before Next is pressed', async ({ page }) => {

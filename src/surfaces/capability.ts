@@ -9,6 +9,9 @@ export type SurfaceKind = 'globe' | 'map2d';
 export const prefersReducedMotion = (): boolean =>
   typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 
+/** A finger, not a mouse, is what points here. */
+export const usesCoarsePointer = (): boolean => Boolean(window.matchMedia?.('(pointer: coarse)').matches);
+
 let webglCache: boolean | null = null;
 export const hasWebGL = (): boolean => {
   if (webglCache !== null) return webglCache;

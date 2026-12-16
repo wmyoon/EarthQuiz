@@ -26,6 +26,7 @@ import { UpdateNotice } from './UpdateNotice';
 import tileBigger from '../assets/tiles/bigger-192.webp';
 import tileCharacters from '../assets/tiles/characters-192.webp';
 import tileClassic from '../assets/tiles/classic-192.webp';
+import tileClassicChina from '../assets/tiles/classic-china-192.webp';
 import tileDaily from '../assets/tiles/daily-192.webp';
 import tileNameIt from '../assets/tiles/name-it-192.webp';
 import tilePinpoint from '../assets/tiles/pinpoint-192.webp';
@@ -249,7 +250,8 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
 
   const classicDetail = resumable
     ? `In progress: question ${Math.min(resumable.index + 1, resumable.questions.length)} of ${resumable.questions.length}`
-    : `${count} questions, one of each kind`;
+    : // The no-break space keeps the second number with its words when the tile takes two lines.
+      `${count} ${place === 'country' ? 'countries' : 'provinces'}, ${count}\u00a0question types`;
   // Every game opens at its start screen, unless its "Skip this screen next time" is ticked (WM, 13 Dec 2026).
   // A screen with a round under way shows itself anyway, to offer it.
   const playClassic = (): void => onNavigate(resumable ? { name: 'classic', scope } : { name: 'classic', scope });
@@ -392,7 +394,8 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
       {/* Classic and the Daily share one row (WM, 7 Dec 2026): the Daily is one tile, not a card of its own. */}
       <section className="featured" aria-label="Classic and the Daily">
         <button type="button" className="feature-tile mode-classic" onClick={playClassic}>
-          <img src={tileClassic} alt="" width={48} height={48} />
+          {/* As many cards as questions: China's has a sixth, 中 (WM, 16 Dec 2026). */}
+          <img src={scope === 'china' ? tileClassicChina : tileClassic} alt="" width={48} height={48} />
           <span className="feature-text">
             <span className="feature-title">Classic</span>
             <span className="feature-detail">{classicDetail}</span>
