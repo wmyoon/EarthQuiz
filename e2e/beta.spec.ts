@@ -27,7 +27,7 @@ const axeViolations = async (page: Page): Promise<string[]> => {
 
 /** Screenshots for the PR, at 390×664 and 375×548, from the Chromium phone profile only. */
 const shoot = async (page: Page, name: string, prepare?: () => Promise<unknown>): Promise<void> => {
-  if (test.info().project.name !== 'phone') return;
+  if (!process.env.SHOTS || test.info().project.name !== 'phone') return;
   const before = page.viewportSize();
   for (const [width, height] of [
     [390, 664],
@@ -340,7 +340,7 @@ test.describe('beta', () => {
       const text = document.querySelector('.welcome-text')!;
       const inView = (el: Element | null) => {
         const r = el!.getBoundingClientRect();
-        return r.top >= 0 && r.bottom <= window.innerHeight && r.left >= 0 && r.right <= window.innerWidth;
+        return r.top >= 0 && r.bottom <= window.innerHeight && r.left >= 0 && r.right <= document.documentElement.clientWidth;
       };
       return {
         text: text.scrollHeight - text.clientHeight,
@@ -442,6 +442,7 @@ test.describe('beta', () => {
 
   test('a round left unfinished: its start and how many questions were answered are sent, never the answers', async ({ page }) => {
     test.setTimeout(90_000);
+    await page.clock.install();
     await seedJoined(page);
     const api = await mockApi(page);
     await page.goto('/#/classic/world/play');
@@ -450,7 +451,8 @@ test.describe('beta', () => {
     await answerByKeyboard(page);
     await next(page);
     await answerByKeyboard(page);
-    await expect.poll(() => api.stored.filter((e) => e.kind === 'progress').at(-1)?.answered, { timeout: 20_000 }).toBe(2);
+    await page.clock.fastForward(10_000); // progress waits this long, so a quick player's answers go in one request
+    await expect.poll(() => api.stored.filter((e) => e.kind === 'progress').at(-1)?.answered).toBe(2);
     // A reload takes the same round up again.
     await page.reload();
     await expect.poll(() => api.stored.filter((e) => e.kind === 'start').length).toBe(2);
@@ -477,12 +479,11 @@ test.describe('beta', () => {
     expect(api.calls).toEqual([]);
   });
 
+  // (A link to Learn: the test above on the data policy. A link to a game: the next one.)
   for (const [label, hash] of [
     ['today’s Daily', `#/daily/world/${TODAY}`],
-    ['Learn', '#/learn/world'],
     ['a league', '#/league/world/FRND42'],
     ['the leagues (an invitation)', '#/boards/world'],
-    ['a game', '#/silhouette/world'],
   ] as const) {
     test(`a link to ${label}, opened first: asks like any first launch (nothing sent), and shows the screen after joining`, async ({ page }) => {
       const api = await mockApi(page);
@@ -500,10 +501,8 @@ test.describe('beta', () => {
       // A Daily link shows Home with a window over it, not a screen of its own: for someone new, how to play
       // (WM, 11 Dec 2026), in place of the window asking to play it (10 Dec 2026).
       if (hash.startsWith('#/daily')) await expect(page.getByRole('dialog', { name: 'How to play' })).toBeVisible();
-      else if (hash.startsWith('#/learn')) await expect(page.getByRole('searchbox', { name: /Search/ })).toBeVisible();
       else if (hash.startsWith('#/league')) await expect(page.getByRole('table', { name: 'Friday quiz: scores' })).toBeVisible();
-      else if (hash.startsWith('#/boards')) await expect(page.getByRole('button', { name: 'Join a league' })).toBeVisible();
-      else await expect(page.getByRole('dialog', { name: 'How to play' }).getByRole('button', { name: 'Play' })).toBeVisible();
+      else await expect(page.getByRole('button', { name: 'Join a league' })).toBeVisible();
       // The Leagues page has gone (WM, 11 Dec 2026): its old address opens Results, whose card lists them.
       expect(page.url()).toContain(hash.startsWith('#/boards') ? '#/results/world' : hash);
       expect(api.count('POST', '/api/beta/join')).toBe(1);
@@ -511,8 +510,10 @@ test.describe('beta', () => {
     });
   }
 
-  for (const hash of ['#/classic/world/play', '#/pinpoint/world/easy/all/play', '#/silhouette/world/play', '#/bigger/world/play', '#/choice/world/all/play', '#/characters/play', '#/classic/world/resume'] as const) {
-    test(`someone new with a link that starts a game at once (${hash}): how to play first (WM, 15 Dec 2026)`, async ({ page }) => {
+  // One place takes /play or /resume off the address, whatever the game (Root.tsx); that every game then opens
+  // behind how to play is in start.spec.ts.
+  for (const hash of ['#/classic/world/play', '#/choice/world/all/play', '#/classic/world/resume'] as const) {
+    test(`someone new with a link that starts a game at once (${hash}): how to play first (WM, 15 Dec 2026)`, { tag: '@desktop' }, async ({ page }) => {
       await mockApi(page);
       await page.goto(`/${hash}`);
       await joinFromPrompt(page);
@@ -1131,11 +1132,10 @@ test.describe('beta', () => {
     await expect(page.getByRole('button', { name: 'Post to your league', exact: true })).toBeVisible();
   });
 
-  for (const [width, height] of [[375, 548], [390, 664]] as const) test(`the Daily’s result fits ${width}×${height} in every case, all its buttons above the tab bar`, async ({ page }) => {
+  test('the Daily’s result fits 375×548 and 390×664 in every case, all its buttons above the tab bar', async ({ page }) => {
     await page.addInitScript(() => {
       if (!('share' in navigator)) Object.defineProperty(navigator, 'share', { value: async () => undefined });
     });
-    await page.setViewportSize({ width, height });
     const long = { code: 'L0NG42', name: 'The Thursday Night Map Society', members: 3 }; // 30 characters, the longest
     const options: MockOptions = {};
     const untimed = { ...POSTED, untimed: true, rank: null, beatPercent: null };
@@ -1160,20 +1160,24 @@ test.describe('beta', () => {
       await page.goto(`/#/daily/world/${TODAY}`);
       // With no league, nothing about leagues: the result and its Share button alone.
       await expect((what === 'no league' ? page.locator('.share-text') : page.locator('.post-score').locator('button, a')).first()).toBeVisible();
-      await page.waitForTimeout(300);
-      const hidden = await page.evaluate(() => {
-        const bar = document.querySelector('.tab-bar')!.getBoundingClientRect().top;
-        return [...document.querySelectorAll('.round-summary .quiz-card > .actions-row .button, .post-score button, .post-score a, .post-score p')]
-          .filter((el) => {
-            const r = el.getBoundingClientRect();
-            return r.top < 0 || r.left < 0 || r.right > window.innerWidth + 1 || r.bottom > bar + 1;
-          })
-          .map((el) => el.textContent);
-      });
-      const shotDir = process.env.SUMMARY_SHOTS;
-      if (shotDir) await page.screenshot({ path: `${shotDir}/${test.info().project.name}-${what.replace(/\W+/g, '-')}.png` });
-      expect(hidden, what).toEqual([]);
-      expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), `${what}: scrolls`).toBeLessThanOrEqual(0);
+      for (const [width, height] of [[375, 548], [390, 664]] as const) {
+        const at = `${what} at ${width}×${height}`;
+        await page.setViewportSize({ width, height });
+        await page.waitForTimeout(300);
+        const hidden = await page.evaluate(() => {
+          const bar = document.querySelector('.tab-bar')!.getBoundingClientRect().top;
+          return [...document.querySelectorAll('.round-summary .quiz-card > .actions-row .button, .post-score button, .post-score a, .post-score p')]
+            .filter((el) => {
+              const r = el.getBoundingClientRect();
+              return r.top < 0 || r.left < 0 || r.right > document.documentElement.clientWidth + 1 || r.bottom > bar + 1;
+            })
+            .map((el) => el.textContent);
+        });
+        const shotDir = process.env.SUMMARY_SHOTS;
+        if (shotDir) await page.screenshot({ path: `${shotDir}/${test.info().project.name}-${what.replace(/\W+/g, '-')}-${width}x${height}.png` });
+        expect(hidden, at).toEqual([]);
+        expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), `${at}: scrolls`).toBeLessThanOrEqual(0);
+      }
     }
   });
 
@@ -1451,8 +1455,7 @@ test.describe('beta', () => {
     await expect(league).toBeInViewport({ ratio: 1 });
     await expectMainOnRight(play, league);
     expect(await axeViolations(page)).toEqual([]);
-    await page.waitForTimeout(2500); // the confetti has landed
-    await shoot(page, 'invite-new-3');
+    await shoot(page, 'invite-new-3', () => page.waitForTimeout(2500)); // the confetti has landed
     // How to play (their first), then the Daily; Back comes to the league, not to the welcome again.
     await play.click();
     await page.getByRole('button', { name: 'Play', exact: true }).click();
@@ -1870,8 +1873,7 @@ test.describe('beta', () => {
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta.key)).toBe(key);
   });
 
-  test('an imported backup whose key the server no longer knows drops the beta', async ({ page }, info) => {
-    test.skip(isPhone(info), 'the import control is the same on every profile; desktop is enough');
+  test('an imported backup whose key the server no longer knows drops the beta', { tag: '@desktop-only' }, async ({ page }) => {
     await seedJoined(page);
     const calls: string[] = [];
     await page.context().route('**/api/**', (route) => {

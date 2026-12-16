@@ -70,7 +70,7 @@ test.describe('stage badge', () => {
       // The "beta" mark after EarthQuiz shows whole: the title isn't cut short (WM, 9 Dec 2026).
       const clipped = await page.locator('.site-title').evaluate((el) => el.scrollWidth > el.clientWidth);
       expect(clipped, `${label}: the title (and its beta mark) is cut short`).toBe(false);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `${label}: sideways scroll`).toBeLessThanOrEqual(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${label}: sideways scroll`).toBeLessThanOrEqual(0);
       if (process.env.STAGE_SHOTS) await page.screenshot({ path: `${SHOTS}/badge-${label}.png` });
     }
 

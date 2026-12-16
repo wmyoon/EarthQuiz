@@ -1,7 +1,7 @@
 // Routes (src/app/router.ts): retired modes, Results and Learn addresses.
 // Run by scripts/run-tests.ts (moved there from run-tests.ts itself, MNT-1).
 import { parseHash, routeHash } from '../../src/app/router.ts';
-import { TestCase, assertEqual } from './harness.ts';
+import { TestCase, assert, assertEqual } from './harness.ts';
 
 export const routesTests: TestCase[] = [
   {
@@ -28,6 +28,22 @@ export const routesTests: TestCase[] = [
       for (const hash of ['#/learn/world/tables', '#/learn/china/tables', '#/learn/world/FRA', '#/learn/china']) assertEqual(routeHash(parseHash(hash)), hash, hash);
       assertEqual(routeHash(parseHash('#/tables')), '#/learn/world/tables', 'bare');
       assertEqual(routeHash(parseHash('#/tables/china')), '#/learn/china/tables', 'scoped');
+    },
+  },
+  {
+    name: 'Links that start a game: every one is read, and its address without the start part opens the same game',
+    run: () => {
+      // How src/Root.tsx shows the sign-up window first to someone new who opens one of these links.
+      const games = ['classic/world', 'daily/world/2026-12-01', 'pinpoint/world/easy/all', 'silhouette/china', 'bigger/world', 'characters', 'choice/world/all', 'review/world'];
+      for (const game of games) {
+        for (const [part, start] of [['play', 'new'], ['resume', 'resume']]) {
+          if (part === 'resume' && (game.startsWith('choice') || game.startsWith('review'))) continue; // nothing to resume
+          const route = parseHash(`#/${game}/${part}`);
+          assert('start' in route && route.start === start, `${game}/${part} starts`);
+          assertEqual(routeHash(route), `#/${game}/${part}`, 'round-trips');
+          assertEqual(routeHash({ ...route, start: undefined }), `#/${game}`, 'without the start part');
+        }
+      }
     },
   },
 ];
