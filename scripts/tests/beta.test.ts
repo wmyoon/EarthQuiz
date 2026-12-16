@@ -428,8 +428,10 @@ export const betaTests = [
       same(parseHash('#/join/k7qx2m.'), { name: 'join', scope: 'world', code: 'K7QX2M' }, 'an invitation, tidied');
       same(parseHash('#/join/bad'), { name: 'boards', scope: 'world' }, 'not a code: Leagues');
       same(parseHash('#/learn'), { name: 'learn', scope: 'world' }, 'a bare #/learn');
-      same(parseHash('#/results/china/beta'), { name: 'results', scope: 'china', focus: 'beta' }, 'Awards at the beta test');
-      for (const hash of ['#/beta', '#/boards/china', '#/league/china/K7QX2M', '#/join/K7QX2M', '#/join/china/K7QX2M', '#/results/world/beta']) same(routeHash(parseHash(hash)), hash, `round trip ${hash}`);
+      same(parseHash('#/settings/china'), { name: 'settings', scope: 'china' }, 'Settings');
+      same(parseHash('#/settings'), { name: 'settings', scope: 'world' }, 'a bare #/settings');
+      same(parseHash('#/results/china/beta'), { name: 'settings', scope: 'china' }, 'an old link to the beta test’s part of Results');
+      for (const hash of ['#/beta', '#/boards/china', '#/league/china/K7QX2M', '#/join/K7QX2M', '#/join/china/K7QX2M', '#/settings/china']) same(routeHash(parseHash(hash)), hash, `round trip ${hash}`);
     },
   },
 ];
