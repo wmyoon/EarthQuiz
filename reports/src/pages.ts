@@ -118,12 +118,15 @@ ${signUps(o.signUps)}
 <section aria-labelledby="active">
 <h2 id="active">Active accounts, last 28 days</h2>
 ${chart(o.chart)}
-</section>`;
+</section>
+<p class="meta">${ownNote(o.own)}</p>`;
 
-export const overviewPage = (o: Overview, mark: string, own: number): Raw => html`<h1>Overview</h1>
+const ownNote = (own: number): string =>
+  own ? `Your own ${own === 1 ? 'account is' : `${own} accounts are`} left out, except from Joined, Left and sign-ups, which can’t tell who.` : 'Your own accounts are counted until you mark them: open one in Accounts and choose This is mine.';
+
+export const overviewPage = (o: Overview, mark: string): Raw => html`<h1>Overview</h1>
 <p class="meta" role="status" data-live-status>Updates every 30 seconds.</p>
-<div data-live="${mark}">${overviewLive(o)}</div>
-<p class="meta">${own ? `Your own ${own === 1 ? 'account is' : `${own} accounts are`} left out, except from Joined and Left, which can’t tell who.` : 'Your own accounts are counted: they aren’t set up to be left out yet.'}</p>`;
+<div data-live="${mark}">${overviewLive(o)}</div>`;
 
 // ---- Accounts ------------------------------------------------------------------------------------
 
@@ -140,29 +143,34 @@ const COLUMNS: Column[] = [
   { key: 'version', name: 'App', value: (a) => a.version, show: (a) => a.version || '–' },
 ];
 
-export const accountsPage = (all: AccountRow[], days: number, search: string, sort: string): Raw => {
+export const accountsPage = (all: AccountRow[], days: number, search: string, sort: string, mine: boolean): Raw => {
   const descending = sort.startsWith('-');
   const column = COLUMNS.find((c) => c.key === sort.replace(/^-/, '')) ?? COLUMNS[2];
   const compare = (a: AccountRow, b: AccountRow): number => {
     const [x, y] = [column.value(a), column.value(b)];
     return typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y));
   };
-  const rows = all.filter((a) => a.name.toLowerCase().includes(search.toLowerCase())).sort((a, b) => (descending ? -1 : 1) * compare(a, b) || a.id.localeCompare(b.id));
+  // WM's own are hidden until asked for.
+  const own = all.filter((a) => a.own).length;
+  const listed = mine ? all : all.filter((a) => !a.own);
+  const address = (more: Record<string, string>): string => new URLSearchParams({ days: String(days), q: search, sort, ...(mine ? { mine: '1' } : {}), ...more }).toString();
+  const rows = listed.filter((a) => a.name.toLowerCase().includes(search.toLowerCase())).sort((a, b) => (descending ? -1 : 1) * compare(a, b) || a.id.localeCompare(b.id));
   const link = (c: Column): string => {
     // Numbers and dates start with the highest; names and devices at A.
     const next = c === column ? (descending ? c.key : `-${c.key}`) : c.number || c.key === 'joined' || c.key === 'seen' ? `-${c.key}` : c.key;
-    return `/accounts?${new URLSearchParams({ days: String(days), q: search, sort: next }).toString()}`;
+    return `/accounts?${address({ sort: next })}`;
   };
   return html`<h1>Accounts</h1>
-<form class="search" role="search" action="/accounts"><label>Search names <input type="search" name="q" value="${search}" maxlength="40"></label><input type="hidden" name="days" value="${days}"><input type="hidden" name="sort" value="${sort}"><button>Search</button></form>
-${period('/accounts', days, `&${new URLSearchParams({ q: search, sort }).toString()}`)}
-<p class="meta">${search ? `${num(rows.length)} of ${plural(all.length, 'account')}` : plural(all.length, 'account')}. Rounds, Dailies, device and app are from the last ${days} days.</p>
+<form class="search" role="search" action="/accounts"><label>Search names <input type="search" name="q" value="${search}" maxlength="40"></label><input type="hidden" name="days" value="${days}"><input type="hidden" name="sort" value="${sort}">${mine ? html`<input type="hidden" name="mine" value="1">` : null}<button>Search</button></form>
+${period('/accounts', days, `&${new URLSearchParams({ q: search, sort, ...(mine ? { mine: '1' } : {}) }).toString()}`)}
+<p class="meta">${search ? `${num(rows.length)} of ${plural(listed.length, 'account')}` : plural(listed.length, 'account')}${own ? (mine ? `, ${num(own)} of them yours` : `, and ${num(own)} of yours hidden`) : ''}. Rounds, Dailies, device and app are from the last ${days} days.</p>
+${own ? html`<form action="/accounts"><input type="hidden" name="days" value="${days}"><input type="hidden" name="q" value="${search}"><input type="hidden" name="sort" value="${sort}">${mine ? null : html`<input type="hidden" name="mine" value="1">`}<button>${mine ? 'Hide mine' : `Show mine (${num(own)})`}</button></form>` : null}
 ${rows.length ? html`<div class="scroll" role="region" aria-label="Accounts" tabindex="0"><table class="accounts">
 <thead><tr>${COLUMNS.map((c) => html`<th scope="col"${c.number ? new Raw(' class="n"') : null}${c === column ? new Raw(` aria-sort="${descending ? 'descending' : 'ascending'}"`) : null}><a href="${link(c)}">${c.name}${c === column ? html`<span aria-hidden="true"> ${descending ? '↓' : '↑'}</span>` : null}</a></th>`)}</tr></thead>
 <tbody>${rows.map((a) => html`<tr>${COLUMNS.map((c, i) => i === 0
     ? html`<th scope="row"><a href="/account/${a.id}">${person(a.name)}</a>${a.own ? html` <span class="tag">Yours</span>` : null}${a.reported ? html` <span class="tag warn">Reported</span>` : null}</th>`
     : html`<td${c.number ? new Raw(' class="n"') : null}>${c.show(a)}</td>`)}</tr>`)}</tbody>
-</table></div>` : html`<p>${search ? 'No account has a name like that.' : 'No accounts yet.'}</p>`}`;
+</table></div>` : html`<p>${search ? 'No account has a name like that.' : own && !mine ? 'No accounts but yours yet.' : 'No accounts yet.'}</p>`}`;
 };
 
 // ---- One account ---------------------------------------------------------------------------------
@@ -242,6 +250,7 @@ export const accountPage = (a: Account, f: Filter, today: string): Raw => {
   return html`<p class="steps"><a href="/accounts">All accounts</a>${a.previous ? html` <a href="/account/${a.previous.id}">Previous: ${person(a.previous.name)}</a>` : null}${a.next ? html` <a href="/account/${a.next.id}">Next: ${person(a.next.name)}</a>` : null}</p>
 <h1>${person(player.name)}${a.own ? html` <span class="tag">Yours</span>` : null}${player.reported ? html` <span class="tag warn">Reported</span>` : null}</h1>
 <p class="meta">Joined ${date(player.created_at, true)} · last seen ${date(player.last_seen_day, true)} · ${player.name_kind === 'own' ? 'chose their own name' : 'made-up name'} · beta text ${player.terms_version}${a.reports ? ` · name reported ${times(a.reports)}` : ''} · id <code>${player.id}</code></p>
+<form class="mine" method="post" action="${base}/${a.own ? 'not-mine' : 'mine'}"><button>${a.own ? 'Not mine' : 'This is mine'}</button> <span class="meta">${a.own ? 'Left out of the totals, and hidden in Accounts.' : 'Leaves it out of the totals, and hides it in Accounts.'}</span></form>
 <section aria-labelledby="days"><h2 id="days">Active days</h2>${calendar(a.activeDays, today)}</section>
 <section aria-labelledby="scores"><h2 id="scores">Scores, oldest to newest</h2>${scores(a.entries)}</section>
 <section aria-labelledby="history"><h2 id="history">History</h2>
