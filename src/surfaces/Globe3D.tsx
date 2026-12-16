@@ -19,6 +19,7 @@ import { buildLandBuffers, LandBuffers, landParts } from './landBuild';
 import { LAND_RESOLUTION, loadWorldLand } from './landLoader';
 import { LAND_ALTITUDE, LandLayer, RAISED_ALTITUDE, useSceneObject } from './landMesh';
 import { describePosition } from './describe';
+import { play } from '../ui/sound';
 import { token } from '../ui/theme';
 import { FallbackReason, showGuessOnReveal, SurfaceProps } from './types';
 import { appWidth } from '../ui/column';
@@ -468,6 +469,9 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
   };
 
   const showReticle = (crosshair || keyboardActive) && (!reveal || browse);
+  // The pin is down, under the crosshair: a dot lands there (styles.css), with its sound for as long as it shows.
+  const dropped = showReticle && guess !== null && atDrop;
+  useEffect(() => (dropped ? play('drop') : undefined), [dropped]);
 
   return (
     <div className="globe-surface" ref={wrapRef}>
@@ -553,7 +557,7 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
         ) : (
           <p className="globe-loading">Loading the globe…</p>
         )}
-        {showReticle ? <span className={guess && atDrop ? 'globe-reticle dropped' : 'globe-reticle'} aria-hidden="true" /> : null}
+        {showReticle ? <span className={dropped ? 'globe-reticle dropped' : 'globe-reticle'} aria-hidden="true" /> : null}
       </div>
 
       <div className="globe-controls">

@@ -10,16 +10,17 @@
 // - The audio context starts only on a tap or key press (browsers' autoplay rules). It is suspended
 //   while the page is hidden, to save battery.
 // - One on/off switch, kept on this device, and shown in the top bar and every round's header.
-// - Quiet and short: soft attack and release (no clicks), at most about half a second.
+// - Quiet and short: soft attack and release (no clicks), at most about half a second (the pin's drop
+//   lasts as long as its animation: 0.8 s).
 import { useSyncExternalStore } from 'react';
 import { loadSettings, onSettingsChange, saveSettings, STORE_KEY } from '../store/progress';
 import { scoreBand, ScoreBand } from '../engine/scoring';
 
-export type Cue = ScoreBand | 'round' | 'stamp';
+export type Cue = ScoreBand | 'round' | 'stamp' | 'drop';
 
-type Note = { freq: number; at: number; length: number; type?: OscillatorType; level?: number; slideTo?: number };
+type Note = { freq: number; at: number; length: number; type?: OscillatorType; level?: number; slideTo?: number; hold?: number };
 
-/** The sounds, as notes: frequency (Hz), start and length (seconds). */
+/** The sounds, as notes: frequency (Hz), start and length (seconds). A note fades from its start, or after `hold`. */
 export const CUES: Record<Cue, Note[]> = {
   // Great: a rising major third.
   great: [
@@ -46,6 +47,12 @@ export const CUES: Record<Cue, Note[]> = {
   stamp: [
     { freq: 140, at: 0, length: 0.1, type: 'sine', slideTo: 70 },
     { freq: 1567.98, at: 0.08, length: 0.45, type: 'sine', level: 0.5 },
+  ],
+  // A pin dropped at the crosshair: a soft falling whistle while its dot shrinks, then a tap as it settles. It
+  // starts and ends with the animation (pin-lands in styles.css, 800 ms; a test compares the two).
+  drop: [
+    { freq: 880, at: 0, length: 0.68, type: 'sine', level: 0.35, slideTo: 294, hold: 0.45 },
+    { freq: 587.33, at: 0.64, length: 0.16, type: 'triangle', level: 0.8, slideTo: 392, hold: 0.05 },
   ],
 };
 
@@ -113,12 +120,13 @@ export const primeSound = (): void => {
 };
 
 /** Plays a cue now, or after `delay` seconds. Silent when sound is off, the page is hidden, or no
- *  tap has unlocked audio yet (so nothing ever plays on load). */
-export const play = (cue: Cue, delay = 0): void => {
-  if (!enabled() || typeof document === 'undefined' || document.hidden) return;
+ *  tap has unlocked audio yet (so nothing ever plays on load). Returns a way to cut it short. */
+export const play = (cue: Cue, delay = 0): (() => void) => {
+  const nothing = (): void => undefined;
+  if (!enabled() || typeof document === 'undefined' || document.hidden) return nothing;
   unlock();
   const ctx = context;
-  if (!ctx || ctx.state === 'closed') return;
+  if (!ctx || ctx.state === 'closed') return nothing;
   try {
     const start = ctx.currentTime + 0.01 + delay;
     const out = ctx.createGain();
@@ -135,18 +143,23 @@ export const play = (cue: Cue, delay = 0): void => {
       // A 10 ms attack and an exponential release: no clicks.
       env.gain.setValueAtTime(0.0001, t0);
       env.gain.exponentialRampToValueAtTime(note.level ?? 1, t0 + 0.01);
+      if (note.hold) env.gain.setValueAtTime(note.level ?? 1, t0 + note.hold);
       env.gain.exponentialRampToValueAtTime(0.0001, t1);
       osc.connect(env).connect(out);
       osc.start(t0);
       osc.stop(t1 + 0.02);
     }
+    return () => {
+      out.gain.setTargetAtTime(0, ctx.currentTime, 0.01); // a quick fade: no click
+    };
   } catch {
     // Sound is extra: a failure never interrupts the game.
+    return nothing;
   }
 };
 
 /** The cue for an answer's score: the same four bands the screen shows. */
-export const playScore = (score: number): void => play(scoreBand(score));
+export const playScore = (score: number): void => void play(scoreBand(score));
 
 // --- The on/off switch -------------------------------------------------------------------------
 

@@ -2414,8 +2414,11 @@ test.describe('the globe at full zoom', () => {
       await page.waitForTimeout(250);
     }
     expect(await pinAt(page)).toBeNull();
+    const tones = () => page.evaluate(() => (window as unknown as { __audio: { oscillators: number } }).__audio.oscillators);
+    expect(await tones()).toBe(0);
     await drop.click();
     await expect(drop).toHaveText('Submit');
+    await expect.poll(tones).toBe(2); // the drop's sound: a falling note and a tap
     await expect(page.locator('.globe-reticle')).toHaveClass(/dropped/);
     const near = async (x: number, y: number, what: string): Promise<void> => {
       await expect.poll(async () => { const at = await pinAt(page); return at ? Math.hypot(at.x - x, at.y - y) : 999; }, { message: what, timeout: 10_000 }).toBeLessThan(8);
