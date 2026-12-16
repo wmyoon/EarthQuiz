@@ -7,7 +7,8 @@ import { chinaDockAtTop } from '../lib/geo';
 import { ScoreChip } from '../ui/ScoreChip';
 import { scoreBand } from '../engine/scoring';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Route, routeHash } from '../app/router';
+import { AnswerRows } from '../app/AnswerRows';
+import { Route } from '../app/router';
 import { placeToStudy } from '../engine/study';
 import { SpotMap } from '../components/SpotMap';
 import { buildChoiceRound, CHOICE_POINTS, ChoiceQuestion, choiceRoundSize, SPOT_SECONDS, timedPoints } from '../engine/choice';
@@ -329,33 +330,25 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
               </div>
             ) : null}
             <ScoreLegend />
-            <ol className="result-list" aria-label="Your answers: swipe for more" tabIndex={0}>
-              {round.map((q, i) => {
+            <AnswerRows
+              scope={scope}
+              rows={round.map((q, i) => {
                 const answer = byId.get(q.unitId);
                 const guess = byId.get(picks[i] ?? '');
+                const place = answer ? name(answer) : q.unitId;
                 const right = picks[i] === q.unitId;
-                const points = pointsAt(i);
-                return (
-                  <li key={q.unitId}>
-                    <div className="result-main">
-                      <a className="result-title" href={routeHash({ name: 'learn', scope, place: q.unitId })}>
-                        {answer ? name(answer) : q.unitId}
-                      </a>
-                      <span className="result-answers">
-                        {right ? (
-                          `✓ Right in ${seconds(times[i] ?? 0)}`
-                        ) : (
-                          <>
-                            {picks[i] === TIMED_OUT ? 'Time ran out' : guess ? name(guess) : '—'} → <strong>{answer ? name(answer) : q.unitId}</strong>
-                          </>
-                        )}
-                      </span>
-                    </div>
-                    <ScoreChip score={points} />
-                  </li>
-                );
+                const took = seconds(times[i] ?? 0);
+                return {
+                  key: q.unitId,
+                  lead: place,
+                  rest: right ? took : guess ? `not ${name(guess)}` : 'time ran out',
+                  score: pointsAt(i),
+                  headline: right ? `Right in ${took}.` : guess ? 'Wrong.' : 'Time ran out.',
+                  facts: [...(!right && guess ? [['You said', name(guess)] as [string, string]] : []), ['Answer', place]],
+                  place: answer ? { id: answer.id, name: place } : undefined,
+                };
               })}
-            </ol>
+            />
             <div className="actions-row">
               <button type="button" className="button primary" onClick={() => start()}>
                 Play again

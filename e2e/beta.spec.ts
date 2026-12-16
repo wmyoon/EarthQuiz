@@ -770,6 +770,21 @@ test.describe('beta', () => {
     await expect(page.locator('.level-note')).toBeVisible();
     await expect(page.locator('.level-note')).toHaveText(/^600 for playing the Daily( \+ \d+ for your score)?$/);
     await shoot(page, 'daily-summary-post');
+    // The fullest summary there is: every answer still shows as a whole row, with the buttons on screen, at the
+    // smallest iPhone's size too (WM, 15 Dec 2026).
+    const before = page.viewportSize()!;
+    for (const [width, height] of [[390, 760], [390, 664], [375, 548]]) {
+      await page.setViewportSize({ width, height });
+      const at = `${width}×${height}`;
+      const list = await page.locator('.answer-rows').evaluate((el) => ({ hidden: el.scrollHeight - el.clientHeight, rows: [...el.children].map((li) => li.getBoundingClientRect().height) }));
+      expect(list.rows, at).toHaveLength(5);
+      const [rows, main] = [(await page.locator('.answer-rows').boundingBox())!, (await page.locator('main').boundingBox())!];
+      expect(main.width - rows.width, `${at}: the full width`).toBeLessThan(30);
+      expect(Math.min(...list.rows), `${at}: row height`).toBeGreaterThanOrEqual(27.5);
+      expect(list.hidden, `${at}: no row out of sight`).toBeLessThanOrEqual(1);
+      expect(await page.locator('.quiz-card').evaluate((el) => el.scrollHeight - el.clientHeight), `${at}: nothing to scroll`).toBeLessThanOrEqual(1);
+    }
+    await page.setViewportSize(before);
     await postButton.click(); // one tap: the name was chosen on joining
     await expect.poll(() => api.count('POST', `/api/daily/world/${TODAY}`)).toBe(1);
     const [post] = api.bodies('POST', `/api/daily/world/${TODAY}`) as Array<{ startId: string; dataVersion: string; answers: Array<{ dimension: string; input: Record<string, unknown>; hintUsed: boolean; seconds: number }> }>;

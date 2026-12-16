@@ -1,19 +1,18 @@
 // The end of a Classic, Daily, Pinpoint or Review round (or a practice pass): the score, best and level,
 // new Passport stamps, each answer, the Daily's share card, and what to play next.
 import { ScoreLegend } from '../ui/ScoreLegend';
-import { ScoreChip } from '../ui/ScoreChip';
 import { ReactNode, RefObject } from 'react';
 import { msUntilNextDaily } from '../engine/daily';
 import type { LevelInfo } from '../engine/levels';
 import type { RoundQuestion } from '../engine/picker';
-import { dimensionLabel } from '../engine/questions';
 import { ROUND_MAX, STRONG_SCORE } from '../engine/scoring';
 import { duePlaceCount, REVIEW_SIZE } from '../engine/srs';
 import { shortEnglishName } from '../lib/strings';
 import { loadCards, loadLevel } from '../store/progress';
 import type { GeoScope } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
-import { Route, routeHash } from './router';
+import { AnswerRows, roundRows } from './AnswerRows';
+import { Route } from './router';
 import type { RoundSummary } from './roundReducer';
 import { AppMode, formatScore, hoursMinutes, missCount,  sumScores } from './roundHelpers';
 import { BestLine } from '../ui/BestLine';
@@ -119,35 +118,7 @@ export const RoundSummaryView = ({
         <>
           <ScoreLegend />
 
-          <ol className="result-list" aria-label="Your answers: swipe for more" tabIndex={0}>
-            {summary.results.map((item, index) => {
-              const question = summary.questions[index];
-              return (
-                <li key={`${item.dimension}-${question?.unit.id ?? 'unknown'}-${index}`}>
-                  <div className="result-main">
-                    <span className="result-title">
-                      {dimensionLabel(item.dimension)} ·{' '}
-                      {question ? (
-                        <a href={routeHash({ name: 'learn', scope, place: question.unit.id })}>{shortEnglishName(question.unit.name)}</a>
-                      ) : (
-                        'Unknown'
-                      )}
-                    </span>
-                    <span className="result-answers">
-                      {item.finalScore >= ROUND_MAX ? (
-                        <>✓ {item.answerLabel}</>
-                      ) : (
-                        <>
-                          {item.guessLabel || 'Skipped'} → <strong>{item.answerLabel}</strong>
-                        </>
-                      )}
-                    </span>
-                  </div>
-                  <ScoreChip score={item.finalScore} />
-                </li>
-              );
-            })}
-          </ol>
+          <AnswerRows rows={roundRows(summary)} scope={scope} />
         </>
       )}
       {daily && !summary.isRetry ? (

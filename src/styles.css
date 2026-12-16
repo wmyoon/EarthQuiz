@@ -731,7 +731,7 @@ input[type='text']:focus, select:focus {
 }
 
 /* LISTS */
-.result-list, .dimension-list {
+.dimension-list {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -740,7 +740,7 @@ input[type='text']:focus, select:focus {
   border: var(--line-w) solid var(--color-line);
 }
 
-.result-list li, .dimension-list li {
+.dimension-list li {
   border-bottom: var(--line-w) solid var(--color-line);
   padding: 0.8rem;
   display: flex;
@@ -750,7 +750,7 @@ input[type='text']:focus, select:focus {
   background: var(--surface);
 }
 
-.result-list li:last-child, .dimension-list li:last-child {
+.dimension-list li:last-child {
   border-bottom: none;
 }
 
@@ -1078,26 +1078,6 @@ input[type='text']:focus, select:focus {
   max-width: 100%;
   background: var(--color-band-great);
   color: var(--color-band-great-ink);
-}
-
-.result-list {
-  padding-left: 0;
-}
-
-.result-main {
-  display: grid;
-  gap: 0.15rem;
-  min-width: 0;
-}
-
-.result-title {
-  font-weight: 700;
-}
-
-.result-answers {
-  font-size: 0.88rem;
-  color: var(--ink-soft);
-  overflow-wrap: anywhere;
 }
 
 .dimension-score {
@@ -2641,12 +2621,6 @@ details > summary {
 .guess-key {
   margin: 0;
   font-size: var(--text-xs);
-}
-
-/* Each place in a round summary links to its Learn page (WM, 7 Dec 2026). */
-.result-list a {
-  color: var(--color-link);
-  text-underline-offset: 2px;
 }
 
 /* A chip sits level with the first line of its headline, however many lines that takes. */

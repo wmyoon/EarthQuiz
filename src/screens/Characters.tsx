@@ -3,8 +3,9 @@ import './results.css'; // the setup card and its tiles, as Pinpoint's
 // (Easy) or by a one-character short name (简称) alone (Advanced). Rules: engine/characters.ts.
 import { ScoreLegend } from '../ui/ScoreLegend';
 import { ScoreChip } from '../ui/ScoreChip';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Route, routeHash } from '../app/router';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { AnswerRows } from '../app/AnswerRows';
+import { Route } from '../app/router';
 import { placeToStudy } from '../engine/study';
 import { WorldMapPicker } from '../components/WorldMapPicker';
 import { describePosition } from '../surfaces/describe';
@@ -360,47 +361,51 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
             <BestLine best={best} setup />
             {xp ? <LevelProgress info={xp.after} gained={xp.gained} note={answersXpNote(round.items.map(itemScore), xp.gained)} levelledUp={xp.after.level > xp.before.level} /> : null}
             <ScoreLegend />
-            <ol className="characters-summary result-list" aria-label="Your answers: swipe for more" tabIndex={0}>
-              {round.items.map((it) => {
+            <AnswerRows
+              scope="china"
+              rows={round.items.map((it) => {
                 const u = byId.get(it.unitId);
                 const short = abbreviationFor(it.unitId);
-                return (
-                  <li key={it.unitId}>
-                    <div className="result-main">
-                      <a className="result-title" href={routeHash({ name: 'learn', scope: 'china', place: it.unitId })}>
-                        {en(u)}
-                      </a>
-                      {/* What you tapped, then the answer, as every game's answer card reads. */}
-                      <span className="result-answers">
-                        {it.misses.length === 0 ? (
-                          '✓ Found first try'
-                        ) : (
-                          <>
-                            {(([first, ...rest]) => [first.toUpperCase(), ...rest].join(''))(nameOf(it.misses[it.misses.length - 1]))}
-                            {' → '}
-                            <strong>{it.found ? '✓ found' : en(u)}</strong>
-                          </>
-                        )}
-                      </span>
-                      <span className="result-answers">
-                        <span lang="zh-Hans" className="cjk">
-                          {zh(u)}
-                        </span>
-                        {short ? (
-                          <>
-                            {' · 简称 '}
+                const tries = it.misses.length === 0 ? 'first try' : 'second try';
+                const tapped = it.misses.map(nameOf).join(', ');
+                const chinese = (
+                  <span lang="zh-Hans" className="cjk">
+                    {zh(u)}
+                  </span>
+                );
+                return {
+                  key: it.unitId,
+                  lead: en(u),
+                  rest: (
+                    <>
+                      {chinese} · {it.found ? tries : 'not found'}
+                    </>
+                  ),
+                  score: itemScore(it),
+                  headline: it.found ? `Found on the ${tries}.` : 'Not found.',
+                  facts: [
+                    ...(tapped ? [['You tapped', tapped.charAt(0).toUpperCase() + tapped.slice(1)] as [string, string]] : []),
+                    [
+                      'Answer',
+                      <>
+                        {en(u)} {chinese}
+                      </>,
+                    ],
+                    ...(short
+                      ? [
+                          [
+                            '简称 (short name)',
                             <span lang="zh-Hans" className="cjk">
                               {short.names.map((n) => n.char).join(' / ')}
-                            </span>
-                          </>
-                        ) : null}
-                      </span>
-                    </div>
-                    <ScoreChip score={itemScore(it)} />
-                  </li>
-                );
+                            </span>,
+                          ] as [string, ReactNode],
+                        ]
+                      : []),
+                  ],
+                  place: u ? { id: u.id, name: en(u) } : undefined,
+                };
               })}
-            </ol>
+            />
             <div className="actions-row">
               <button type="button" className="button primary" onClick={() => start(round.level)}>
                 Play again
