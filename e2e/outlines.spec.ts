@@ -183,6 +183,32 @@ test.describe('accurate outlines', () => {
     await expectWholeCyprus(page, outline(page));
   });
 
+  test('Learn’s card gives an outline only the room its shape needs: Chile’s is narrow, Indonesia’s is low (WM, 16 Dec 2026)', async ({ page }) => {
+    const room = async (id: string): Promise<{ width: number; height: number; spare: number; card: number }> => {
+      await page.goto(`/#/learn/world/${id}`);
+      await expect(page.locator('.learn-card svg').first()).toHaveAttribute('aria-label', /^Outline of/);
+      return page.locator('.learn-card').first().evaluate((card) => {
+        const frame = card.querySelector('svg')!.getBoundingClientRect();
+        const shape = card.querySelector('path')!.getBoundingClientRect();
+        return {
+          width: frame.width,
+          height: frame.height,
+          spare: Math.max(frame.width - shape.width, frame.height - shape.height),
+          card: card.getBoundingClientRect().width,
+        };
+      });
+    };
+    const chile = await room('CHL');
+    await page.goto('about:blank');
+    const indonesia = await room('IDN');
+    expect(chile.height).toBeGreaterThan(110);
+    expect(chile.width).toBeLessThan(40);
+    expect(indonesia.width).toBeGreaterThan(110);
+    expect(indonesia.height).toBeLessThan(60);
+    for (const { spare } of [chile, indonesia]) expect(spare).toBeLessThan(5);
+    expect(chile.card).toBeLessThan(indonesia.card - 80); // so more of the neighbours shows
+  });
+
   test('where the maps are in already, an outline that is slow to come gives way to their shape', async ({ page }) => {
     let answer = (): void => undefined;
     const held = new Promise<void>((resolve) => (answer = resolve));
