@@ -92,7 +92,8 @@ const offlineCopy = (mode: string) =>
     workbox: {
       // index.html is the app. Every other page (404.html, the public pages of scripts/pages.ts) is left to the network.
       globPatterns: ['index.html', '**/*.{js,css,woff2,webp,png,json,webmanifest}'],
-      globIgnores: ['data/country-registry.json', 'data/prc-province-registry.json', 'og-image.png', '_routes.json'],
+      // data/outlines.json has every file of data/outlines/ in it.
+      globIgnores: ['data/country-registry.json', 'data/prc-province-registry.json', 'data/outlines/*.json', 'og-image.png', '_routes.json'],
       // The world registry is 1.4 MB uncompressed; Workbox's default limit is 2 MB.
       maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
       // Hashed names never change, so they need no revision.
