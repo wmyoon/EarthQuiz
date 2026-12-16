@@ -14,6 +14,7 @@ src/
   app/useOutlines.ts       the accurate outlines on a screen: loaded once, with the map's shape if one can't be had
   screens/                 one file per page or mode
     Home.tsx, home.css     Play: hero globe, Daily card, mode tiles
+    UpdateNotice.tsx       Play's "A new version is ready" bar (src/app/appUpdate.ts)
     HeroGlobe.tsx          Home's globe: static SVG first, then HeroGlobe3D.tsx where the device can run it
     Choice.tsx             Name It
     Silhouette.tsx         Silhouette

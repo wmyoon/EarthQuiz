@@ -87,6 +87,10 @@ We deploy several times a day, so this matters. A new version downloads in the b
 keeps running. **Recommended:** it takes over at the next cold start (the app closed and reopened), and never
 mid-round. A **"New version — Reload"** button on Home is the alternative (**WM**).
 
+**WM, 16 Dec 2026: both.** An open tab now looks for a new version when the player comes back to it or opens Play.
+Once it's stored, Play shows "A new version is ready" with **Later** and **Update** (`src/app/appUpdate.ts`). Left
+alone, it still takes over at the next cold start. Update waits while another tab has a round under way.
+
 A side effect: once the worker is live, **B1 goes away** ("Failed to fetch dynamically imported module" after a
 deploy), because the old version's files stay in the cache until the tab is closed.
 
