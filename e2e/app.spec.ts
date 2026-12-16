@@ -193,7 +193,7 @@ test.describe('home', () => {
   test('China home shows the Chinese label and its own play card', async ({ page }) => {
     await page.goto('/#/china');
     await expect(page.getByRole('group', { name: 'World or China' }).getByRole('button', { name: /China/ })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('button', { name: /^Classic\s*6 questions, one of each kind/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Classic\s*6 provinces, 6\squestion types/ })).toBeVisible();
     await expectNoAxeViolations(page, 'china home');
   });
 });
