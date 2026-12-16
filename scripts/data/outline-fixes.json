@@ -12,7 +12,8 @@
     { "box": [-80.4, -3.6, -79.55, -2.0], "why": "Ecuador, the Guayas delta: the same" },
     { "box": [-15.1, 9.9, -13.95, 11.05], "why": "Guinea's coast: the same" },
     { "box": [-16.8, 13.7, -16.55, 14.0], "why": "Senegal, the Saloum delta: the same" },
-    { "box": [90.2, 21.7, 91.9, 23.65], "why": "Bangladesh, the mouth of the Meghna: the source closes it and drops its islands" }
+    { "box": [90.2, 21.7, 91.9, 23.65], "why": "Bangladesh, the mouth of the Meghna: the source closes it and drops its islands" },
+    { "box": [-88.05, 17.1, -87.7, 17.65], "why": "Belize, Turneffe: an atoll, which the source fills in" }
   ],
   "outsideTheQuiz": [
     { "place": "CHL", "land": "Southern Patagonian Ice Field" },
@@ -33,10 +34,16 @@
     { "box": [-58.8, 6.3, -58.25, 7.2], "why": "Guyana: the Essequibo" },
     { "box": [-58.6, -34.3, -58.0, -32.7], "why": "Uruguay and Argentina: the river between them" },
     { "box": [-52.4, -32.2, -50.3, -29.9], "why": "Brazil: the Lagoa dos Patos" },
+    { "box": [-52.6, -2.7, -47.8, 1.4], "why": "Brazil: the mouth of the Amazon, around Marajo" },
+    { "box": [-62.5, 8.3, -59.9, 10.15], "why": "Venezuela: the Orinoco delta" },
     { "box": [-83.95, 11.7, -83.45, 12.9], "why": "Nicaragua: Pearl Lagoon and Bluefields Bay" },
     { "box": [-83.5, 14.6, -83.15, 15.0], "why": "Nicaragua: the Bismuna lagoon" },
     { "box": [-84.75, 15.1, -83.4, 15.95], "why": "Honduras: the Caratasca and Brus lagoons" },
     { "box": [28.6, 44.4, 29.2, 45.1], "why": "Romania: the Razelm lagoon" },
+    { "box": [29.5, 45.53, 30.2, 45.95], "why": "Ukraine: the Sasyk and the lagoons beside it" },
+    { "box": [21.1, 38.28, 21.62, 38.55], "why": "Greece: the Messolonghi lagoon" },
+    { "box": [19.34, 40.48, 19.5, 40.61], "why": "Albania: the Narta lagoon" },
+    { "box": [19.41, 40.85, 19.56, 41.01], "why": "Albania: the Karavasta lagoon" },
     { "box": [30.4, 31.0, 32.45, 31.65], "why": "Egypt: lakes Burullus and Manzala" },
     { "box": [100.05, 7.05, 100.65, 7.9], "why": "Thailand: Songkhla Lake" }
   ]

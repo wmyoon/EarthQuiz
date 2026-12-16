@@ -271,20 +271,36 @@ def counted_part(polys, places, outside):
 
 # --- What is drawn -----------------------------------------------------------------------------------------
 
-def chosen(polys, today):
-    """The same islands as today, each of them whole, and any others inside the same frame that are big enough to see."""
+def chosen(polys, today, left_out):
+    """The same islands as today, each of them whole, with any others inside the same frame that are big enough to see.
+
+    Then land within 10 km that today's map lacks, if it is a twentieth of the largest island (the west of Saint
+    Martin, Singapore's Jurong Island) or hardly changes the picture's size. What today leaves out stays out.
+    """
+    area = np.array([area_km2(p) for p in polys])
+    largest = area.max()
+    visible = min(largest * 0.0003, 1.5 * (EARTH_KM / Frame(today).scale) ** 2)  # 1.5 square units of the picture
     if crosses_180(np.concatenate([shapely.get_coordinates(p) for p in today])):
-        east, today = eastward(polys), eastward(np.array(today, dtype=object))
+        east, today, left_out = ([eastward(p) for p in some] for some in (polys, today, left_out))
     else:
-        east, today = np.array(polys, dtype=object), np.array(today, dtype=object)
+        east = polys
     west, south, right, north = shapely.total_bounds(today)
     frame = shapely.box(west, south, right, north).buffer(0.02 * max(right - west, north - south))
-    area = np.array([area_km2(p) for p in polys])
-    keep = (area >= area.max() * 0.0003) & shapely.within(east, frame)
+    keep = (area >= visible) & shapely.within(east, frame)
     tree = shapely.STRtree(east)
     for old in valid(today):
         for i in tree.query(old):
             keep[i] |= shapely.intersection(shapely.make_valid(east[i]), old).area >= 0.15 * old.area
+
+    close, far = shapely.union_all(valid(today)), shapely.union_all(valid(left_out))
+    others = [i for i in np.argsort(-area) if not keep[i] and area[i] >= largest * 0.003]
+    others = [i for i in others if shapely.dwithin(close, east[i], 10 / 111) and not far.intersects(east[i])]
+    for i in others:
+        keep[i] = area[i] >= largest * 0.05
+    for i in others:
+        if not keep[i]:
+            drawn = [p for p, k in zip(polys, keep) if k]
+            keep[i] = Frame([*drawn, polys[i]]).scale > 0.97 * Frame(drawn).scale
     return [p for p, k in zip(polys, keep) if k]
 
 
@@ -470,7 +486,8 @@ def build(pieces):
 
     shapes = compose(pieces, places, outside, fixes)
     shapes['CYP'], counted = counted_part(shapes['CYP'], places, outside)
-    drawn = {place: chosen(polys, drawn_today[place]) for place, polys in shapes.items()}
+    left_out = {place: [p for p in polys if not any(p is q for q in drawn_today[place])] for place, polys in all_today.items()}
+    drawn = {place: chosen(polys, drawn_today[place], left_out[place]) for place, polys in shapes.items()}
     near = clues(json.loads((DATA / 'world-facts.json').read_text()), drawn_today, all_today)
     away = far_parts(shapes, drawn, near)
 
