@@ -22,18 +22,42 @@ export type LandBuffers = {
 const polygonsOf = (geometry: RegionGeometry): number[][][][] =>
   geometry.type === 'Polygon' ? [geometry.coordinates as number[][][]] : (geometry.coordinates as number[][][][]);
 
+/** The furthest apart two points of an outline may be, in degrees on the flat map. */
+const MAX_STEP = 0.5;
+
+/**
+ * The ring with points added along its long edges. An edge is a straight line on the flat map, and the globe has to
+ * follow it: from one end to the other it takes the shortest way instead, which on the 49th parallel runs well inside
+ * Canada.
+ */
+const addPoints = (ring: number[][]): number[][] => {
+  const out = [ring[0]];
+  for (let i = 1; i < ring.length; i += 1) {
+    const from = ring[i - 1];
+    const to = ring[i];
+    const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    // Over half the map's width is Antarctica's step across the pole, from one side of the map to the other.
+    const steps = length > 180 ? 1 : Math.ceil(length / MAX_STEP);
+    for (let s = 1; s < steps; s += 1) {
+      // The same sum from either end, so a neighbour whose ring runs the other way gets the very same points.
+      out.push([(from[0] * (steps - s) + to[0] * s) / steps, (from[1] * (steps - s) + to[1] * s) / steps]);
+    }
+    out.push(to);
+  }
+  return out;
+};
+
 const partsCache = new WeakMap<GlobeShapes, LandPart[]>();
-/** One entry per polygon (islands separately), wound for the sphere as three-globe needs. */
+/** One entry per polygon (islands separately), wound for the sphere as three-globe needs, its long edges split. */
 export const landParts = (shapes: GlobeShapes): LandPart[] => {
   const cached = partsCache.get(shapes);
   if (cached) return cached;
   const parts: LandPart[] = [];
-  for (const [id, geometry] of shapes.units) {
-    for (const rings of polygonsOf(rewindForD3(geometry))) parts.push({ id, context: false, rings });
-  }
-  for (const land of shapes.contextLand) {
-    for (const rings of polygonsOf(rewindForD3(land.geometry))) parts.push({ id: `ctx:${land.name}`, context: true, rings });
-  }
+  const add = (id: string, context: boolean, geometry: RegionGeometry): void => {
+    for (const rings of polygonsOf(rewindForD3(geometry))) parts.push({ id, context, rings: rings.map(addPoints) });
+  };
+  for (const [id, geometry] of shapes.units) add(id, false, geometry);
+  for (const land of shapes.contextLand) add(`ctx:${land.name}`, true, land.geometry);
   partsCache.set(shapes, parts);
   return parts;
 };
