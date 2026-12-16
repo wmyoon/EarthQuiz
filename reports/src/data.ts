@@ -12,8 +12,6 @@ export class Reader {
   constructor(
     private readonly db: D1Database,
     readonly now: number,
-    /** WM's own accounts: left out of every total. */
-    readonly own: ReadonlySet<string>,
   ) {}
   async all<T>(sql: string, ...values: D1Value[]): Promise<T[]> {
     const result = await this.db.prepare(sql).bind(...values).all<T>();
@@ -35,12 +33,16 @@ export type Player = {
   name_changed_at: string | null;
   reported: number;
   last_seen_day: string;
+  /** 1 for WM's own accounts: left out of every total, and hidden in Accounts. */
+  is_mine: number;
 };
 
 export const players = (r: Reader): Promise<Player[]> =>
   r.all<Player>(
-    'SELECT id, name, name_kind, terms_version, terms_accepted_at, created_at, name_changed_at, reported, last_seen_day FROM players ORDER BY created_at, id',
+    'SELECT id, name, name_kind, terms_version, terms_accepted_at, created_at, name_changed_at, reported, last_seen_day, is_mine FROM players ORDER BY created_at, id',
   );
+
+const ownIds = (everyone: Player[]): Set<string> => new Set(everyone.filter((p) => p.is_mine).map((p) => p.id));
 
 type EventRow = { id: number; player_id: string; at: string; kind: 'round' | 'error'; app_version: string; data: string };
 export type EventData = { mode?: string; scope?: string; score?: number; max?: number; questions?: number; seconds?: number; device?: string; message?: string; screen?: string };
@@ -74,21 +76,21 @@ export type Measure = { label: string; now: number | null; before: number | null
 export type Attention = { text: string; href: string | null };
 /** What became of the join window (visits, not people). `from` is null until a full day has been counted. */
 export type SignUps = { from: string | null; shown: number; joined: number; notNow: number; leftUnanswered: number };
-export type Overview = { signUps: SignUps; accounts: number; measures: Measure[]; chart: Array<{ day: string; active: number }>; attention: Attention[] };
+export type Overview = { signUps: SignUps; accounts: number; own: number; measures: Measure[]; chart: Array<{ day: string; active: number }>; attention: Attention[] };
 
 /** Cheap to read: changes whenever Overview would. */
 export const overviewMark = async (r: Reader): Promise<string> => {
   const [row] = await r.all<Record<string, unknown>>(
     'SELECT (SELECT MAX(id) FROM events) AS e, (SELECT MAX(updated_at) FROM unfinished_rounds) AS u, ' +
-      '(SELECT COUNT(*) FROM daily_scores WHERE day >= ?1) AS d, (SELECT SUM(count) FROM daily_counts WHERE day >= ?1) AS c, (SELECT SUM(reported) FROM players) AS p',
+      '(SELECT COUNT(*) FROM daily_scores WHERE day >= ?1) AS d, (SELECT SUM(count) FROM daily_counts WHERE day >= ?1) AS c, (SELECT SUM(reported) FROM players) AS p, (SELECT SUM(is_mine) FROM players) AS m',
     addDays(r.today, -1),
   );
   // Rounds become abandoned, and days pass, with nothing new recorded: so it changes each hour too.
-  return [new Date(r.now).toISOString().slice(0, 13), row.e, row.u, row.d, row.c, row.p].join('|').replace(/[^\w|:.-]/g, '');
+  return [new Date(r.now).toISOString().slice(0, 13), row.e, row.u, row.d, row.c, row.p, row.m].join('|').replace(/[^\w|:.-]/g, '');
 };
 
 export const overview = async (r: Reader): Promise<Overview> => {
-  const { today, own, now } = r;
+  const { today, now } = r;
   const start = addDays(today, -27);
   const [everyone, events, dailies, unfinished, counts, [first]] = await Promise.all([
     players(r),
@@ -98,6 +100,7 @@ export const overview = async (r: Reader): Promise<Overview> => {
     r.all<{ day: string; what: string; count: number }>('SELECT day, what, count FROM daily_counts WHERE day >= ?', start),
     r.all<{ day: string | null }>("SELECT MIN(day) AS day FROM daily_counts WHERE what = 'shown'"),
   ]);
+  const own = ownIds(everyone);
   const not = <T extends { player_id: string }>(rows: T[]): T[] => rows.filter((x) => !own.has(x.player_id));
   const accounts = everyone.filter((p) => !own.has(p.id));
   const rounds = not(events).filter((e) => e.kind === 'round');
@@ -147,6 +150,7 @@ export const overview = async (r: Reader): Promise<Overview> => {
   return {
     signUps: { from, shown, joined, notNow, leftUnanswered: Math.max(0, shown - joined - notNow) },
     accounts: accounts.length,
+    own: own.size,
     measures: [
       measure('Active accounts', active),
       measure('Rounds finished', within(rounds.map((e) => e.at.slice(0, 10)))),
@@ -192,8 +196,9 @@ export const groupErrors = (errors: PlayEvent[]): ErrorGroup[] => {
 
 export const errorsReport = async (r: Reader, days: number): Promise<{ groups: ErrorGroup[]; names: Map<string, string> }> => {
   const [everyone, events] = await Promise.all([players(r), eventsSince(r, addDays(r.today, 1 - days))]);
+  const own = ownIds(everyone);
   return {
-    groups: groupErrors(events.filter((e) => e.kind === 'error' && !r.own.has(e.player_id))),
+    groups: groupErrors(events.filter((e) => e.kind === 'error' && !own.has(e.player_id))),
     names: new Map(everyone.map((p) => [p.id, p.name])),
   };
 };
@@ -216,7 +221,7 @@ export const accounts = async (r: Reader, days: number): Promise<AccountRow[]> =
     const latest = posts.at(-1);
     return {
       ...p,
-      own: r.own.has(p.id),
+      own: Boolean(p.is_mine),
       rounds: mine.filter((e) => e.kind === 'round').length,
       dailies: posts.length,
       // A streak stands until a whole day is missed.
@@ -324,5 +329,6 @@ export const account = async (r: Reader, id: string): Promise<Account | null> =>
   if (player.name_changed_at) entries.push({ type: 'account', at: player.name_changed_at, text: 'Last changed their name' });
   entries.sort((a, b) => b.at.localeCompare(a.at));
   const activeDays = new Set(entries.flatMap((e) => (e.type === 'round' ? [e.at.slice(0, 10)] : e.type === 'daily' ? [e.day] : [])));
-  return { player, own: r.own.has(id), previous: everyone[index - 1] ?? null, next: everyone[index + 1] ?? null, entries, activeDays, reports: Number(reports?.n ?? 0) };
+  const others = (list: Player[]): Player[] => list.filter((p) => !p.is_mine);
+  return { player, own: Boolean(player.is_mine), previous: others(everyone.slice(0, index)).at(-1) ?? null, next: others(everyone.slice(index + 1))[0] ?? null, entries, activeDays, reports: Number(reports?.n ?? 0) };
 };

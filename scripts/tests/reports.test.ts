@@ -7,7 +7,7 @@ import path from 'node:path';
 import { isAllowed, keyStore } from '../../reports/src/access.ts';
 import { handleReports, type Site } from '../../reports/src/app.ts';
 import { accounts, account, overview, Reader } from '../../reports/src/data.ts';
-import { sampleDb, sampleId, SAMPLE_OWN } from '../../reports/sample.ts';
+import { sampleDb, sampleId } from '../../reports/sample.ts';
 import { NodeD1 } from './d1-shim.ts';
 
 const check = (condition: boolean, message: string): void => {
@@ -19,14 +19,14 @@ const equal = <T>(actual: T, expected: T, message: string): void => {
 
 const NOW = Date.parse('2027-01-20T12:00:00Z');
 const SITE = 'https://reports.example.com';
-const site = (db: NodeD1 | undefined, more: Partial<Site> = {}): Site => ({ db, staging: false, own: new Set([SAMPLE_OWN]), now: NOW, allowed: async () => true, ...more });
+const site = (db: NodeD1 | undefined, more: Partial<Site> = {}): Site => ({ db, staging: false, now: NOW, allowed: async () => true, ...more });
 const get = (where: string, s: Site, method = 'GET') => handleReports(new Request(SITE + where, { method }), s);
-const PAGES = ['/', '/live', '/accounts', '/accounts?sort=-rounds&q=a&days=90', '/errors', ...[...Array(8).keys()].map((i) => `/account/${sampleId(i)}`), `/account/${sampleId(1)}?type=daily&game=daily&scope=world&page=9`, '/account/ffffffffffffffff', '/nothing'];
+const PAGES = ['/', '/live', '/accounts', '/accounts?mine=1', '/accounts?sort=-rounds&q=a&days=90', '/errors', ...[...Array(8).keys()].map((i) => `/account/${sampleId(i)}`), `/account/${sampleId(1)}?type=daily&game=daily&scope=world&page=9`, '/account/ffffffffffffffff', '/nothing'];
 
 /** A small database, every figure known. */
 const small = (): { db: NodeD1; reader: Reader } => {
   const db = NodeD1.migrated();
-  const player = (id: string, name: string): void => void db.sqlite.prepare('INSERT INTO players VALUES (?,?,?,?,2,?,?,NULL,0,?)').run(id, id, name, 'madeup', '2027-01-01T00:00:00.000Z', '2027-01-01T00:00:00.000Z', '2027-01-20');
+  const player = (id: string, name: string): void => void db.sqlite.prepare('INSERT INTO players VALUES (?,?,?,?,2,?,?,NULL,0,?,?)').run(id, id, name, 'madeup', '2027-01-01T00:00:00.000Z', '2027-01-01T00:00:00.000Z', '2027-01-20', name === 'Mine' ? 1 : 0);
   for (const [id, name] of [['a', 'Ann'], ['b', 'Bob'], ['m', 'Mine']]) player(id.repeat(16), name);
   const event = (id: string, at: string, kind: string, data: unknown, received = at): void => void db.sqlite.prepare('INSERT INTO events (player_id, at, received_at, kind, app_version, data) VALUES (?,?,?,?,?,?)').run(id.repeat(16), at, received, kind, 'v1', JSON.stringify(data));
   const round = { mode: 'classic', scope: 'world', score: 10, max: 50, questions: 5, seconds: 9, device: 'phone' };
@@ -44,7 +44,7 @@ const small = (): { db: NodeD1; reader: Reader } => {
   unfinished('a', 'r2', '2027-01-19T13:00:00.000Z'); // 23 hours ago: still in progress
   db.sqlite.prepare("INSERT INTO daily_scores VALUES (?, 'world', '2027-01-19', 4000, 5000, '[]', '[]', 'v', 60, '2027-01-19T10:00:00.000Z', 0, 3)").run('b'.repeat(16));
   db.sqlite.exec("INSERT INTO daily_counts VALUES ('2027-01-20','joined',2), ('2027-01-13','joined',1), ('2027-01-20','left',1), ('2027-01-20','policy',9), ('2027-01-19','shown',4), ('2027-01-20','shown',6), ('2027-01-20','notnow',3)");
-  return { db, reader: new Reader(db, NOW, new Set(['m'.repeat(16)])) };
+  return { db, reader: new Reader(db, NOW) };
 };
 
 const encode = (value: unknown): string => Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -102,7 +102,7 @@ export const reportsTests = [
     },
   },
   {
-    name: 'Reports: every page loads, only reads the database, and allows no script but its own; only GET is answered',
+    name: 'Reports: every page loads, only reads the database, and allows no script but its own; a page answers only GET',
     run: async () => {
       const db = sampleDb(NOW);
       db.log.length = 0;
@@ -148,7 +148,7 @@ export const reportsTests = [
       const uncounted = small();
       uncounted.db.sqlite.exec("DELETE FROM daily_counts WHERE what = 'shown'");
       equal((await overview(uncounted.reader)).signUps.from, null, 'no sign-up figures before counting');
-      const early = await overview(new Reader(small().db, Date.parse('2026-12-12T12:00:00Z'), new Set()));
+      const early = await overview(new Reader(small().db, Date.parse('2026-12-12T12:00:00Z')));
       equal(early.measures.filter((m) => m.before === null).map((m) => m.label), ['Rounds abandoned', 'Joined', 'Left'], 'not counted before 10 December 2026');
     },
   },
@@ -186,6 +186,51 @@ export const reportsTests = [
     },
   },
   {
+    name: 'Reports: This is mine leaves an account out of the totals and the list, and Not mine brings it back',
+    run: async () => {
+      const { db, reader } = small();
+      const s = site(db);
+      const post = (where: string, headers: Record<string, string> = { Origin: SITE }, to = s) => handleReports(new Request(SITE + where, { method: 'POST', headers }), to);
+      const marked = (): unknown[] => db.sqlite.prepare('SELECT name FROM players WHERE is_mine = 1 ORDER BY name').all().map((row) => row.name);
+      const [ann, bob] = ['a', 'b'].map((c) => `/account/${c.repeat(16)}`);
+
+      for (const [what, answer, status] of [
+        ['another website', post(`${ann}/mine`, { Origin: 'https://evil.example' }), 403],
+        ['a hidden origin', post(`${ann}/mine`, { Origin: 'null' }), 403],
+        ['no origin', post(`${ann}/mine`, {}), 403],
+        ['signed out', post(`${ann}/mine`, undefined, site(db, { allowed: async () => false })), 403],
+        ['a plain link', get(`${ann}/mine`, s), 404],
+        ['another method', get(`${ann}/mine`, s, 'DELETE'), 405],
+      ] as Array<[string, Promise<Response>, number]>) equal((await answer).status, status, what);
+      equal(marked(), ['Mine'], 'none of those changed anything');
+      equal((await get(ann, s)).headers.get('Referrer-Policy'), 'same-origin', 'browsers say where a button was pressed');
+
+      check((await (await get(ann, s)).text()).includes('<button>This is mine</button>'), 'the button');
+      const before = /data-live="([^"]+)"/.exec(await (await get('/', s)).text())![1];
+      const done = await post(`${ann}/mine`);
+      equal([done.status, done.headers.get('Location')], [303, ann], 'back to the account');
+      equal(marked(), ['Ann', 'Mine'], 'only that account');
+      equal((await get(`/live?seen=${encodeURIComponent(before)}`, s)).status, 200, 'an open Overview updates');
+      const report = await overview(reader);
+      equal([report.accounts, report.own, report.measures.find((m) => m.label === 'Errors')!.now], [1, 2, 0], 'left out of the totals');
+      check(!(await (await get('/errors', s)).text()).includes('Oops'), 'and of Errors');
+      const hidden = await (await get('/accounts', s)).text();
+      check(!hidden.includes('>Ann<') && hidden.includes('>Bob<') && hidden.includes('Show mine (2)'), 'hidden in Accounts');
+      const all = await (await get('/accounts?mine=1', s)).text();
+      check(all.includes('>Ann<') && all.includes('Hide mine') && all.includes('&amp;mine=1'), 'shown when asked for, and kept when sorting');
+      const own = await (await get(ann, s)).text();
+      check(own.includes('<button>Not mine</button>') && own.includes('>Yours<'), 'its page says so');
+      equal((await account(reader, 'b'.repeat(16)))!.previous, null, 'Previous and Next pass it by');
+      equal((await get(bob, s)).status, 200, 'the others are as they were');
+
+      equal((await post(`${ann}/not-mine`)).status, 303, 'undone');
+      equal(marked(), ['Mine'], 'back in the totals');
+      equal((await overview(reader)).accounts, 2, 'counted again');
+      await post('/account/ffffffffffffffff/mine');
+      equal(marked(), ['Mine'], 'an account that has left: nothing');
+    },
+  },
+  {
     name: 'Reports: deploy settings: right for each copy, empty Access allowed, wrong ones stopped without being printed',
     run: () => {
       const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'reports-')), 'wrangler.toml');
@@ -194,11 +239,11 @@ export const reportsTests = [
         execFileSync(process.execPath, [script, stage], { stdio: 'pipe', env: { PATH: process.env.PATH, WRANGLER_CONFIG_OUT: out, DATABASE_ID: '01234567-89ab-cdef-0123-456789abcdef', ...more } });
         return fs.readFileSync(out, 'utf8');
       };
-      const real = write('production', { ACCESS_TEAM: 'team.cloudflareaccess.com', ACCESS_AUD: 'a'.repeat(64), REPORTS_EMAIL: 'x@example.com', OWN_ACCOUNTS: `${sampleId(0)}, ${sampleId(1)}` });
-      for (const line of ['name = "earthquiz-reports"', 'workers_dev = false', 'database_name = "geofusion"', 'REPORTS_EMAIL = "x@example.com"', `OWN_ACCOUNTS = "${sampleId(0)},${sampleId(1)}"`]) check(real.includes(`${line}\n`), line);
+      const real = write('production', { ACCESS_TEAM: 'team.cloudflareaccess.com', ACCESS_AUD: 'a'.repeat(64), REPORTS_EMAIL: 'x@example.com' });
+      for (const line of ['name = "earthquiz-reports"', 'workers_dev = false', 'database_name = "geofusion"', 'REPORTS_EMAIL = "x@example.com"']) check(real.includes(`${line}\n`), line);
       const test = write('staging');
       for (const line of ['name = "earthquiz-reports-staging"', 'workers_dev = true', 'database_name = "geofusion-staging"', 'ACCESS_AUD = ""']) check(test.includes(`${line}\n`), line);
-      for (const [name, value] of [['DATABASE_ID', 'wrong'], ['ACCESS_TEAM', 'evil.example.com'], ['ACCESS_AUD', 'short'], ['REPORTS_EMAIL', 'a"b@example.com'], ['OWN_ACCOUNTS', 'Ann']]) {
+      for (const [name, value] of [['DATABASE_ID', 'wrong'], ['ACCESS_TEAM', 'evil.example.com'], ['ACCESS_AUD', 'short'], ['REPORTS_EMAIL', 'a"b@example.com']]) {
         let said = '';
         try {
           write('staging', { [name]: value });
