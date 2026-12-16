@@ -759,6 +759,8 @@ test.describe('beta', () => {
     expect(api.count('POST', `/api/daily/world/${TODAY}`)).toBe(0);
     const postButton = page.getByRole('button', { name: 'Post to your league' });
     await expect(postButton).toBeVisible();
+    // The five minutes run until the score is posted, so the button carries the time left (WM, 15 Dec 2026).
+    await expect(postButton.locator('.post-time')).toHaveText(/^ · \d:\d\d$/);
     // Sharing is the one highlighted (Copy where the browser can't share); posting is plain (WM, 11 Dec 2026).
     await expect(postButton).toHaveClass(/\bsecondary\b/);
     const canShare = await page.evaluate(() => 'share' in navigator);
@@ -806,6 +808,100 @@ test.describe('beta', () => {
     await posted.getByRole('button', { name: 'Go to the league' }).click();
     await expect(page).toHaveURL(/#\/league\/world\/FRND42$/);
     expect(api.calls.filter((c) => c.path.startsWith('/api/board'))).toEqual([]);
+  });
+
+  test('the Daily’s clock: on screen from question 1, kept over a reload, a question’s last seconds, and over time', async ({ page }, info) => {
+    test.setTimeout(180_000);
+    await page.clock.install({ time: new Date(`${TODAY}T12:00:00Z`) });
+    await seedJoined(page);
+    await mockApi(page, { leagues: [FRIDAY] });
+    await page.goto(`/#/daily/china/${TODAY}/play`); // its maps are flat: no globe to wait for
+    const clock = page.getByRole('timer');
+    const left = async (): Promise<number> => {
+      const [, m, s] = (await clock.innerText()).match(/^(\d):(\d\d)$/)!;
+      return Number(m) * 60 + Number(s);
+    };
+    await expect(clock).toHaveText(/^(5:00|4:5\d)$/);
+    expect(await axeViolations(page)).toEqual([]);
+
+    // It runs on while the page is away, and never starts again.
+    await page.clock.fastForward(20_000);
+    await expect.poll(left).toBeLessThanOrEqual(280);
+    const before = await left();
+    await page.reload();
+    await expect(clock).toBeVisible();
+    expect(await left()).toBeLessThanOrEqual(before);
+
+    // A question's last seconds take its place; the longest heading there is still fits beside it.
+    await page.clock.fastForward(28_000);
+    await expect(clock).toHaveText(/^Question 0:\d\d$/);
+    await expect(clock).toHaveAccessibleName(/^\d+ seconds? left on this question$/);
+    const size = page.viewportSize()!;
+    for (const width of info.project.name === 'desktop' ? [size.width] : [size.width, 375]) {
+      await page.setViewportSize({ width, height: size.height });
+      const row = await page.locator('.quiz-head').evaluate((head) => {
+        const h2 = head.querySelector('h2')!;
+        const was = h2.textContent;
+        h2.textContent = 'Chinese Name';
+        const out = { over: head.scrollWidth - head.clientWidth, lines: h2.getBoundingClientRect().height / parseFloat(getComputedStyle(h2).fontSize) };
+        h2.textContent = was;
+        return out;
+      });
+      expect(row.over, `${width} px`).toBeLessThanOrEqual(0);
+      expect(row.lines, `${width} px: the heading on one line`).toBeLessThan(2);
+    }
+    await page.setViewportSize(size);
+
+    // Answered in time: back to the Daily's own time, which runs on.
+    await answerByKeyboard(page);
+    await expect(clock).toHaveText(/^4:0\d$/);
+    await next(page);
+    await expect(clock).toHaveText(/^[34]:\d\d$/);
+
+    // Over 60 seconds on a question: it says so, for good, and the Daily can still be played.
+    await page.clock.fastForward(61_000);
+    await expect(clock).toHaveText('Over time');
+    await expect(clock).toHaveAccessibleName('Over time: this Daily won’t count in your leagues');
+    await answerByKeyboard(page);
+    await next(page);
+    await expect(clock).toHaveText('Over time');
+  });
+
+  test('the Post button: the time left, then over time; none on a Daily begun offline', async ({ page }) => {
+    await page.clock.install({ time: new Date(`${TODAY}T12:00:00Z`) });
+    await seedJoined(page, finishedDaily(TODAY, { clockFrom: Date.parse(`${TODAY}T11:55:30Z`) }));
+    await mockApi(page, { leagues: [FRIDAY] });
+    await page.setViewportSize({ width: 375, height: 548 });
+    await page.goto(`/#/daily/world/${TODAY}`);
+    const button = page.getByRole('button', { name: /^Post to your league/ });
+    await expect(button).toHaveText(/^Post to your league · 0:[0-3]\d, less than a minute left$/);
+    await expect(button).toHaveAccessibleName(/^Post to your league ?, less than a minute left$/);
+    expect((await button.boundingBox())!.height, 'on one line').toBeLessThan(60);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight), 'no scrolling').toBeLessThanOrEqual(0);
+    expect(await axeViolations(page)).toEqual([]);
+    await page.clock.fastForward(31_000);
+    await shoot(page, 'daily-post-time');
+    await expect(button.locator('.post-time')).toHaveText(' · over time');
+    await expect(button).toBeEnabled(); // it can still be posted, untimed
+
+    await page.evaluate(() => {
+      const store = JSON.parse(localStorage.getItem('geofusion-v3')!);
+      for (const daily of Object.values(store.dailies) as Array<{ startId?: string }>) delete daily.startId;
+      localStorage.setItem('geofusion-v3', JSON.stringify(store));
+    });
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Post to your league', exact: true })).toBeVisible();
+  });
+
+  test('no clock where time decides nothing: an old Daily, or Classic', async ({ page }) => {
+    await seedJoined(page);
+    await mockApi(page, { leagues: [FRIDAY] });
+    for (const path of ['/#/daily/china/2026-12-02/play', '/#/classic/china/play']) {
+      await page.goto(path);
+      await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+      await page.waitForTimeout(600);
+      await expect(page.getByRole('timer'), path).toHaveCount(0);
+    }
   });
 
   test('the Daily’s skipped questions stay skipped over a reload, and are posted as no answer, whatever was begun', async ({ page }) => {

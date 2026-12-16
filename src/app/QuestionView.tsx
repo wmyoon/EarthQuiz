@@ -2,7 +2,7 @@
 // map or options, the answer form, and the answer dock: a typed answer's box (with the unit buttons for a
 // number), Skip and Submit or Next, and the feedback.
 import { ScoreChip } from '../ui/ScoreChip';
-import { Dispatch, FormEvent, RefObject } from 'react';
+import { Dispatch, FormEvent, ReactNode, RefObject } from 'react';
 import { OutlinePreview } from '../components/OutlinePreview';
 import { dimensionLabel, HINT_PENALTY_POINTS, questionHint, questionPrompt } from '../engine/questions';
 import type { RoundQuestion } from '../engine/picker';
@@ -48,6 +48,8 @@ type Props = {
   round: RoundState;
   dispatch: Dispatch<RoundAction>;
   question: RoundQuestion;
+  /** The Daily's clock, beside the progress squares. */
+  clock?: ReactNode;
   /** The round's results so far, with the answer on screen once it's in. */
   liveRoundResults: QuestionResult[];
   /** Chinese Name: the options, in order. */
@@ -74,6 +76,7 @@ export const QuestionView = ({
   round,
   dispatch,
   question,
+  clock,
   liveRoundResults,
   choiceOptions,
   pickerOptions,
@@ -106,6 +109,7 @@ export const QuestionView = ({
     <>
       <div className="quiz-head">
         <h2>{dimensionLabel(currentDimension)}</h2>
+        {clock}
         <ol className="progress-pill" aria-label={`Question ${questionIndex + 1} of ${roundQuestions.length}`}>
           {roundQuestions.map((question, index) => {
             const result = liveRoundResults[index];
