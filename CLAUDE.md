@@ -34,8 +34,9 @@ Don't edit these unless the task is about them; they cause the most merge confli
 - `.github/workflows/`, `vite.config.ts`, `eslint.config.js`, `playwright.config.ts`, the `tsconfig*.json`
   files, `wrangler.template.toml`
 - `src/app/router.ts`, `migrations/`
-- Generated files, never edited by hand: `public/data` (rebuilt by `npm run build:data`), `dist`, and
-  `docs/screenshots`. Regenerate them once, at the end.
+- Generated files, never edited by hand: `public/data` (rebuild it once, at the end, with
+  `npm run build:data`), `dist`, and `docs/screenshots` (don't commit new ones for a PR; see "Screenshots"
+  in the README).
 
 If you must change one, keep the edit minimal, commit it separately and say so in the PR description.
 
@@ -45,8 +46,8 @@ If you must change one, keep the edit minimal, commit it separately and say so i
   otherwise changing.
 - Large refactors, renames and moves go in their own PR, landed before the feature work that depends on them.
 - Commit in small logical steps with clear messages. Commit often, push in batches: each push to an open PR
-  starts a new round of checks (12 to 18 minutes) and cancels the one running.
-- Only one session writes to a given branch. Never push to another session's branch.
+  starts a new round of checks (15 to 25 minutes) and cancels the one running.
+- Never push to another session's branch.
 
 ### Testing
 
@@ -56,9 +57,10 @@ Before every push, run:
 npm run lint && npm run typecheck && npm test
 ```
 
-`npm test` runs all unit tests (about two minutes); it has no filter. For the browser (end-to-end) suite,
-run only the files your change affects, e.g. `npx playwright test e2e/<file>`. Leave the full browser suite
-(`npm run test:e2e`) to the checks on GitHub unless WM asks.
+`npm test` runs all unit tests (about two minutes). While working, `npx tsx scripts/run-tests.ts <suite>` runs
+one suite. For the browser (end-to-end) suite, run only the files your change affects, e.g.
+`npx playwright test e2e/<file>`. Leave the full browser suite (`npm run test:e2e`) to the checks on GitHub
+unless WM asks.
 
 - Finish editing, then run once. Don't push or rebase underneath a running test.
 - If a test fails, check whether it also fails on a clean `origin/staging` before changing code. Report
@@ -72,6 +74,7 @@ run only the files your change affects, e.g. `npx playwright test e2e/<file>`. L
   GitHub, never locally.
 - When a PR's checks matter, tell WM the moment they pass or fail. Set something that will actually wake you
   (a background `gh pr checks <number> --watch`); don't rely on the app's monitor.
+  `gh pr checks` can exit 0 when a check failed: confirm with `gh run view <id> --json conclusion` before reporting or merging.
 - The description says what changed and why, any file outside the stated scope you touched, the tests you
   ran, and anything the next session needs to know.
 
@@ -83,7 +86,8 @@ run only the files your change affects, e.g. `npx playwright test e2e/<file>`. L
   rerun the fast checks and push normally.
 - Don't do either repeatedly while working; only when there is a conflict or right before review.
 - Watch for clashes Git can't see: two PRs that merge cleanly but change the same behaviour (e.g. one cuts a
-  round's questions while another makes XP depend on each answer). Run the tests after merging staging in (see "Find and fix conflicts" in HOW-PRS-GO-LIVE).
+  round's questions while another makes XP depend on each answer). See "Find and fix conflicts" in
+  HOW-PRS-GO-LIVE.
 - On a conflict you don't fully understand, especially in files another session may own, stop and ask WM.
   Don't guess a resolution.
 
@@ -94,16 +98,12 @@ run only the files your change affects, e.g. `npx playwright test e2e/<file>`. L
 - Don't skip hooks (`--no-verify`) or disable or weaken tests to get green.
 - Don't leave dev servers, previews or test watchers running when you finish.
 
-## Project commands
+## Other commands
+
+Lint, typecheck and test commands are under "Testing".
 
 | Task | Command |
 |---|---|
 | Install | `npm install` (first browser run: `npx playwright install chromium`) |
 | Dev server | `npm run dev` |
-| Lint | `npm run lint` |
-| Typecheck | `npm run typecheck` |
-| Unit tests | `npm test` |
-| Browser tests, some | `npx playwright test e2e/<file>` |
-| Browser tests, all (CI) | `npm run test:e2e` |
 | Build | `npm run build` |
-| Rebuild data | `npm run build:data` |
