@@ -6,7 +6,7 @@
 // - nothing about the target is drawn until `reveal` is set;
 // - on touch screens the default is a crosshair: rotate the globe under a fixed reticle and press
 //   "Drop pin", so small countries don't depend on finger size.
-import { KeyboardEvent, MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Globe, { GlobeMethods } from 'react-globe.gl';
 import { MeshPhongMaterial } from 'three';
 import { unitAtPoint } from '../engine/questions';
@@ -23,7 +23,6 @@ import { DROP_MS, play } from '../ui/sound';
 import { token } from '../ui/theme';
 import { FallbackReason, showGuessOnReveal, SurfaceProps } from './types';
 import { appWidth } from '../ui/column';
-import { recordOpen } from '../beta/records';
 import { markerRing, scopeMarkers } from '../lib/smallPlaces';
 
 // Colours come from the design tokens (light or dark theme), read once per mount.
@@ -62,7 +61,6 @@ let lastView = { lat: 20, lng: 10, altitude: START_ALTITUDE };
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 const wrapLng = (lng: number): number => ((((lng + 180) % 360) + 360) % 360) - 180;
-const usesCoarsePointer = (): boolean => Boolean(window.matchMedia?.('(pointer: coarse)').matches);
 
 /**
  * The pin is drawn in degrees on the globe, so a fixed size would cover a whole country once you zoom
@@ -75,21 +73,19 @@ const pinScaleFor = (altitude: number): number => clamp(altitude / PIN_REF_ALTIT
 /** Altitude that frames a place of this area (km²) after the fly-to. */
 const altitudeFor = (areaKm2: number): number => clamp(Math.sqrt(Math.max(areaKm2, 1)) / 1800, 0.25, 1.6);
 
-type Props = SurfaceProps & { onFallback: (reason: FallbackReason) => void };
+type Props = SurfaceProps & {
+  /** Turn the globe under a crosshair and press the button, rather than tap or click the place (MapOptions). */
+  crosshair: boolean;
+  onFallback: (reason: FallbackReason) => void;
+};
 
 const NO_MARKERS: object[] = [];
 
-/** The help fold, opened by hand (on a larger screen it starts open, which isn't recorded). Before the fold toggles. */
-const globeHelp = (event: MouseEvent<HTMLElement>): void => {
-  if (!event.currentTarget.closest('details')?.open) recordOpen('globe');
-};
-
-const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitRequest, ignoreTap, onSkip, ariaLabel, pinDescription, helpText, browse = false, onFallback, maxHeight, onPinMethod }: Props) => {
+const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitRequest, ignoreTap, onSkip, ariaLabel, pinDescription, browse = false, crosshair, onFallback, maxHeight, onPinMethod }: Props) => {
   const globeRef = useRef<GlobeMethods | undefined>(undefined);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const [world, setWorld] = useState<WorldLand | null>(null);
   const [width, setWidth] = useState(0);
-  const [crosshair, setCrosshair] = useState(() => !browse && usesCoarsePointer());
   // The page says how to place a pin when Submit comes first: with the crosshair, a tap on the globe does
   // nothing and Drop pin is the way (WM, 7 Dec 2026). Back to 'tap' if the flat map takes over.
   useEffect(() => {
@@ -149,10 +145,9 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  // As tall as the screen allows with the question and the controls under it still in view (Phase 3d).
-  // 315 px is kept for the round bar, the question, the Drop pin row, the help fold and Quit round, so
-  // the whole question fits a 375×548 phone without scrolling (WM, 8 Dec 2026; was 300, and Quit round
-  // sat 25 px below the screen; before that 390).
+  // As tall as the screen allows with the question above it and the Drop pin row under it still in view (Phase 3d):
+  // they take 214 px, so the whole question fits a 375×548 phone without scrolling (WM, 8 Dec 2026; it was 315 px
+  // until the controls under that row went into Map options, 16 Dec 2026).
   const [screenH, setScreenH] = useState(() => window.visualViewport?.height ?? window.innerHeight);
   useEffect(() => {
     const onResize = (): void => setScreenH(window.visualViewport?.height ?? window.innerHeight);
@@ -162,7 +157,7 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
   // Less any overflow a two-line question causes (fitScreen.ts); held still once the answer shows.
   const trim = useOverflowTrim(!maxHeight && !browse && !reveal && appWidth() <= 600);
   const height = Math.round(
-    maxHeight ? clamp(Math.min(width, maxHeight), 140, 560) : clamp(Math.min(width, screenH - 315 - trim), Math.max(180, 220 - trim), 560),
+    maxHeight ? clamp(Math.min(width, maxHeight), 140, 560) : clamp(Math.min(width, screenH - 214 - trim), Math.max(180, 220 - trim), 560),
   );
 
   // All the land as one mesh (its buffers are shared with the other globes); the answer, once revealed, is
@@ -613,31 +608,6 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
             Submit
           </button>
         )}
-      </div>
-      {crosshair && !reveal && !browse ? (
-        // Folded away on phones, where it pushed Submit off a 667 px screen (Gate 3, R1-4).
-        <details className="map-help-fold" open={appWidth() >= 761}>
-          <summary onClick={globeHelp}>How to use the globe</summary>
-          <p className="map-help">Drag to turn the globe until the reticle is on the place, then press Drop pin. Moving the globe before the pin lands calls it off. Pinch to zoom.</p>
-        </details>
-      ) : helpText ? (
-        // Folded away on phones, where it took a fifth of the screen (Phase 3d); open on larger screens.
-        <details className="map-help-fold" open={appWidth() >= 761}>
-          <summary onClick={globeHelp}>How to use the globe</summary>
-          <p className="map-help">{helpText}</p>
-        </details>
-      ) : null}
-      {/* Other ways to answer, under the help (WM, 13 Dec 2026): the main button has its row to itself. */}
-      <div className="globe-controls globe-options">
-        {/* In a round a touch screen has the crosshair only: no answers by a tap (WM, 15 Dec 2026). */}
-        {browse || !usesCoarsePointer() ? (
-          <button type="button" className="mini-button" onClick={() => setCrosshair((value) => !value)} aria-pressed={crosshair}>
-            {crosshair ? (browse ? 'Tap to place instead' : 'Click to place instead') : 'Use the crosshair'}
-          </button>
-        ) : null}
-        <button type="button" className="mini-button" onClick={() => onFallback('user')}>
-          Use the flat map
-        </button>
       </div>
       <p id="globe-pin-status" className="sr-only" aria-live="polite">
         {[dropping ? 'Dropping the pin. Move the globe to call it off.' : reticleText, pinDescription].filter(Boolean).join(' ')}

@@ -739,9 +739,6 @@ html[data-keyboard] .learn-results {
   min-height: 0;
   overflow: hidden;
 }
-.learn-map .map-help-fold {
-  display: none;
-}
 .learn-panel {
   flex: none;
   display: grid;

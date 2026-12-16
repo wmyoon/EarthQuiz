@@ -5,9 +5,10 @@ import { appWidth } from '../ui/column';
 import { useOverflowTrim } from './fitScreen';
 import { showGuessOnReveal, SurfaceProps } from './types';
 
-/** Room the round keeps around the drawing: the question above it, the help and Submit below, and on the World
- *  map the line that offers the globe. Measured, so the map gets all the rest (WM, 15 Dec 2026). */
-const RESERVE = { world: 322, china: 272 };
+/** Room the round keeps around the drawing: the question above it, the help and Submit below, and any note saying
+ *  why it's the flat map. Measured, so the map gets all the rest (WM, 15 Dec 2026). */
+const RESERVE = 272;
+const NOTE = 50;
 /** The page's side padding and the map's frame. The drawing is never taller than it is wide. */
 const SIDES = 26;
 
@@ -43,14 +44,15 @@ export const Map2D = ({
   helpText,
   browse = false,
   maxHeight,
-}: SurfaceProps) => {
+  hasNote = false,
+}: SurfaceProps & { hasNote?: boolean }) => {
   const screenH = useScreenHeight();
   // Less any overflow a two-line question causes (fitScreen.ts); held still once the answer shows.
   const phoneFill = !browse && !maxHeight && appWidth() <= 600;
   const trim = useOverflowTrim(phoneFill && !reveal);
   // On a phone the flat map takes the height the screen has to spare, like the globe (WM, 7 Dec 2026).
   // Learn hands over the height it has free (maxHeight): the map fills all of it (WM, 9 Dec 2026).
-  const fillHeight = browse && maxHeight ? maxHeight : phoneFill ? Math.min(560, appWidth() - SIDES, screenH - RESERVE[scope]) - trim : undefined;
+  const fillHeight = browse && maxHeight ? maxHeight : phoneFill ? Math.min(560, appWidth() - SIDES, screenH - RESERVE - (hasNote ? NOTE : 0)) - trim : undefined;
   return (
   <>
   <WorldMapPicker
