@@ -143,9 +143,9 @@ jobs:
       - name: End-to-end tests (desktop, phone, no WebGL, PR-preview badge)
         env:
           # How much of the suite each machine takes. Playwright shares it out in order, by number of tests, and
-          # the slowest (app.spec.ts) come first: at 43 to 57 both take about as long. If one machine is often a
+          # the slowest (app.spec.ts) come first: at 40 to 60 both take about as long. If one machine is often a
           # minute behind the other, adjust this. Every test still runs on one of them, whatever it says.
-          PWTEST_SHARD_WEIGHTS: "43:57"
+          PWTEST_SHARD_WEIGHTS: "40:60"
         run: >-
           npx playwright test --shard=${{ matrix.machine }}/2
           --project=desktop --project=phone --project=no-webgl --project=stage-build --reporter=list,html
