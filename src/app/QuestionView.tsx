@@ -134,7 +134,7 @@ export const QuestionView = ({
         <p className="prompt">
           {question.askedAs && currentDimension === 'location' ? (
             <>
-              Put your pin on{' '}
+              Drop your pin on{' '}
               <span lang="zh-Hans" className="cjk prompt-chinese">
                 {question.askedAs}
               </span>
@@ -197,6 +197,7 @@ export const QuestionView = ({
           onSubmitRequest={() => {
             if (!isGhostTap()) formRef.current?.requestSubmit();
           }}
+          ignoreTap={isGhostTap}
           onSkip={onSkip}
           pinDescription={pinDescription}
           onPinMethod={onPinMethod}

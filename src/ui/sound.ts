@@ -56,6 +56,9 @@ export const CUES: Record<Cue, Note[]> = {
   ],
 };
 
+/** How long a pin takes to land: its sound, its animation, and the time to change your mind (Globe3D.tsx). */
+export const DROP_MS = Math.round(1000 * Math.max(...CUES.drop.map((n) => n.at + n.length)));
+
 const MASTER = 0.2;
 
 let context: AudioContext | null = null;

@@ -326,7 +326,7 @@ button {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
-/* Drop pin and the Submit it turns into: one width, so the row never shifts. */
+/* Drop pin, and a mouse's Submit: one width. */
 .globe-controls .drop-pin {
   min-width: 7rem;
   white-space: nowrap;
@@ -1237,9 +1237,9 @@ input[type='text']:focus, select:focus {
   height: 2px;
   margin-top: -1px;
 }
-/* The pin is down, here: the cross makes way for it, and a dot lands, shrinks to the pin's own size and is gone,
-   leaving the pin (WM, 16 Dec 2026: the pin is small, so a drop was easy to miss; a dot that stayed was too big
-   with the globe zoomed out). With reduced motion the cross just makes way. */
+/* The pin is on its way down, here: the cross makes way, and a dot lands and shrinks to the pin's own size. Then it
+   is the answer; moving the globe first calls it off (WM, 16 Dec 2026). With reduced motion the dot is the pin's
+   size from the start. The time is DROP_MS in sound.ts. */
 .globe-reticle.dropped::after {
   display: none;
 }
@@ -1252,14 +1252,13 @@ input[type='text']:focus, select:focus {
   border: 3px solid var(--color-pin-halo-light);
   border-radius: 50%;
   background: var(--color-pin);
-  opacity: 0;
+  transform: scale(0.42);
   animation: pin-lands 800ms ease-in-out;
 }
 @keyframes pin-lands {
-  0% { opacity: 1; transform: scale(1.5); }
-  25% { opacity: 1; transform: scale(1); }
-  85% { opacity: 1; transform: scale(0.42); }
-  100% { opacity: 0; transform: scale(0.42); }
+  0% { transform: scale(1.5); }
+  25% { transform: scale(1); }
+  90%, 100% { transform: scale(0.42); }
 }
 .globe-controls {
   display: flex;
