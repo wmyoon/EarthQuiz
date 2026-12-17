@@ -17,6 +17,8 @@ import { shot } from './shot';
 const SHOTS = 'docs/screenshots/feature-beta-ui';
 const DIMENSIONS = /^(Outline|Location|Capital|Population|Area|Chinese Name)$/;
 const KEY = 'k'.repeat(43);
+/** The account in a backup from before. */
+const OLD_KEY = 'o'.repeat(43);
 const TODAY = new Date().toISOString().slice(0, 10);
 
 const isPhone = (info: { project: { name: string } }): boolean => info.project.name.startsWith('phone');
@@ -67,6 +69,8 @@ type MockOptions = {
   newcomer?: boolean;
   /** Read on each request: while true, GET /api/leagues/me fails as if offline. */
   leaguesOffline?: boolean;
+  /** Read on each request: the account in a backup (OLD_KEY), by its name; 'gone', or no answer. */
+  oldAccount?: { name: string } | 'gone' | 'offline';
 };
 
 const FRIDAY = { code: 'FRND42', name: 'Friday quiz', members: 4 };
@@ -134,6 +138,11 @@ const mockApi = async (page: Page, options: MockOptions = {}): Promise<Mock> => 
     }
     if (method === 'POST' && path === '/api/beta/accept') return json(route, 200, { playerId: '42', name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: (body as { termsVersion: number }).termsVersion });
     if (method === 'POST' && path === '/api/count/policy') return json(route, 200, { counted: true });
+    if (method === 'GET' && path === '/api/beta/me' && request.headers().authorization === `Device ${OLD_KEY}`) {
+      if (options.oldAccount === 'offline') return route.abort('internetdisconnected');
+      if (!options.oldAccount || options.oldAccount === 'gone') return json(route, 401, { error: 'not_joined', message: 'You’re not in the beta.' });
+      return json(route, 200, { playerId: '9', name: options.oldAccount.name, nameKind: 'madeup', termsVersion: 2 });
+    }
     if (method === 'GET' && path === '/api/beta/me') return json(route, 200, { playerId: '42', name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: 2 });
     if (method === 'PATCH' && path === '/api/player') {
       const rename = body as { name: string; nameKind: string };
@@ -1903,7 +1912,7 @@ test.describe('beta', () => {
 
   test('export and import: in Settings', async ({ page }) => {
     await seedJoined(page);
-    await mockApi(page);
+    await mockApi(page, { oldAccount: { name: 'Old Name 10' } });
     await page.goto('/#/settings/world');
     const card = page.locator('main.settings > section').filter({ has: page.getByRole('heading', { name: 'Back up your progress' }) });
     await expect(card).toBeVisible();
@@ -1936,42 +1945,71 @@ test.describe('beta', () => {
     for (const name of ['Imperial', 'Off']) await expect(page.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true');
     expect(await xpOnResults()).toBe('4,321');
     expect(await axeViolations(page)).toEqual([]);
-    // A file for another beta account asks which key this device keeps (COR-2); Keep brings the progress in.
-    const key = await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta.key);
-    await choose(JSON.stringify({ ...saved, xp: 5555, beta: { ...saved.beta, key: 'o'.repeat(43), name: 'Old Name 10' } }));
+    // A file for another beta account asks which this device keeps (COR-2). Keep brings only the progress in.
+    const account = () => page.evaluate(() => { const { key, name } = JSON.parse(localStorage.getItem('geofusion-v3')!).beta; return [key, name]; });
+    const older = (xp: number, name = 'Older Name') => JSON.stringify({ ...saved, xp, beta: { ...saved.beta, key: OLD_KEY, name } });
+    await choose(older(5555));
     const which = card.getByRole('group', { name: 'Which beta account should this device use?' });
-    await expect(which).toContainText('This device: Amber Heron 27 · File: Old Name 10');
+    await expect(which).toContainText('This device: Amber Heron 27 · File: Old Name 10'); // its name now, not when the file was made
+    await expect(which).toContainText('If you use Old Name 10, the scores of Amber Heron 27 stay on league boards; leave the beta first to delete them.');
     expect(await axeViolations(page)).toEqual([]);
     await which.getByRole('button', { name: 'Keep Amber Heron 27' }).click();
     await expect(card.getByRole('status')).toHaveText('Progress imported.');
     expect(await xpOnResults()).toBe('5,555');
-    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta.key)).toBe(key);
+    expect(await account()).toEqual([KEY, 'Amber Heron 27']);
+    // Use: the file's account comes too, and play goes on under it.
+    await choose(older(6666));
+    await which.getByRole('button', { name: 'Use Old Name 10' }).click();
+    await expect(card.getByRole('status')).toHaveText('Progress imported. Your name is now Old Name 10.');
+    await expect(page.locator('.setting').filter({ hasText: 'Player name' })).toContainText('Old Name 10');
+    expect(await xpOnResults()).toBe('6,666');
+    expect(await account()).toEqual([OLD_KEY, 'Old Name 10']);
   });
 
-  test('an imported backup whose key the server no longer knows drops the beta', { tag: '@desktop-only' }, async ({ page }) => {
+  test('a backup whose account has gone: its name can still be used, and nobody is asked to sign up again (WM, 17 Dec 2026)', async ({ page }) => {
     await seedJoined(page);
-    const calls: string[] = [];
-    await page.context().route('**/api/**', (route) => {
-      calls.push(new URL(route.request().url()).pathname);
-      return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'not_joined', message: 'Not in the beta.' }) });
-    });
+    const server: MockOptions = { oldAccount: 'gone' };
+    const api = await mockApi(page, server);
     await page.goto('/#/settings/world');
-    const file = JSON.stringify({ app: 'geofusion', version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, beta: { key: 'o'.repeat(43), playerId: '9', name: 'Old Name 10', nameKind: 'madeup', termsVersion: 2, acceptedAt: '2026-12-01T00:00:00Z' } });
-    const choose = () => page.locator('input[type="file"]').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(file) });
-    // Another account's key: nothing changes until the tester chooses (COR-2). Cancel leaves the device as it was.
-    const before = await page.evaluate(() => localStorage.getItem('geofusion-v3'));
-    await choose();
-    const which = page.getByRole('group', { name: 'Which beta account should this device use?' });
+    const card = page.locator('main.settings > section').filter({ has: page.getByRole('heading', { name: 'Back up your progress' }) });
+    const file = (xp: number, name: string) => JSON.stringify({ app: 'geofusion', version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, xp, xpCurve: 2, beta: { key: OLD_KEY, playerId: '9', name, nameKind: 'madeup', termsVersion: 2, acceptedAt: '2026-12-01T00:00:00Z' } });
+    const choose = (xp: number, name = 'Old Name 10') => card.locator('input[type="file"]').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(file(xp, name)) });
+    const now = () => page.evaluate(() => { const { beta, xp } = JSON.parse(localStorage.getItem('geofusion-v3')!); return [beta?.key, beta?.name, xp ?? 0]; });
+    const which = card.getByRole('group', { name: 'Which player name should this device use?' });
+    // Cancel leaves the device as it was.
+    await choose(1111);
+    await expect(which).toContainText('EarthQuiz can’t find the beta account in this file, but you can still use its name. This device: Amber Heron 27 · File: Old Name 10');
+    await expect(which).toContainText('Either way the file’s progress comes in, and you stay in your leagues.');
+    expect(await axeViolations(page)).toEqual([]);
     await which.getByRole('button', { name: 'Cancel' }).click();
     await expect(which).toHaveCount(0);
-    expect(await page.evaluate(() => localStorage.getItem('geofusion-v3'))).toBe(before);
-    expect(calls).toEqual([]);
-    await choose();
+    expect(await now()).toEqual([KEY, 'Amber Heron 27', 0]);
+    // Use: this device's own account takes the name.
+    await choose(2222);
     await which.getByRole('button', { name: 'Use Old Name 10' }).click();
-    await expect.poll(() => calls[0]).toBe('/api/beta/me');
-    await expect(prompt(page)).toBeVisible();
-    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta ?? null)).toBeNull();
-    // Dropped, not joined again from the screen it was on: only the join window's anonymous total is added to.
-    await expect.poll(() => calls).toEqual(['/api/beta/me', '/api/count/shown']);
+    await expect(card.getByRole('status')).toHaveText('Progress imported. Your name is now Old Name 10.');
+    expect(await now()).toEqual([KEY, 'Old Name 10', 2222]);
+    expect(api.bodies('PATCH', '/api/player')).toEqual([{ name: 'Old Name 10', nameKind: 'madeup' }]);
+    // The same name here and in the file: nothing to choose.
+    await choose(3333);
+    await expect(card.getByRole('status')).toHaveText('Progress imported.');
+    expect((await now())[2]).toBe(3333);
+    // The name is refused: it says why, nothing has changed, and Keep still works.
+    await choose(4444, 'Tomorrow 10');
+    await which.getByRole('button', { name: 'Use Tomorrow 10' }).click();
+    await expect(which.getByRole('alert')).toHaveText('You can change your name once a day. Try again tomorrow.');
+    expect((await now())[2]).toBe(3333);
+    await which.getByRole('button', { name: /^Keep / }).click();
+    await expect(card.getByRole('status')).toHaveText('Progress imported.');
+    expect((await now())[2]).toBe(4444);
+    // No connection: the file's account can't be looked up, so it isn't taken over on trust (that ended in signing up later).
+    server.oldAccount = 'offline';
+    await choose(5555, 'Older Name');
+    await page.getByRole('button', { name: 'Use Older Name' }).click();
+    await expect(page.getByRole('alert')).toHaveText('Couldn’t reach EarthQuiz. Check your connection and try again.');
+    expect((await now()).slice(0, 1)).toEqual([KEY]);
+    expect((await now())[2]).toBe(4444);
+    await expect(page.locator('.join-overlay')).toHaveCount(0);
+    expect(api.count('POST', '/api/beta/join')).toBe(0);
   });
 });
