@@ -405,7 +405,7 @@ test.describe('beta', () => {
     // Settings, from Results for China: back to it, and from there to Results.
     await page.goto('/#/results/china');
     await page.getByRole('link', { name: 'Settings' }).click();
-    await page.getByRole('link', { name: 'Data policy' }).click();
+    await page.getByRole('region', { name: 'Delete' }).getByRole('link', { name: 'Data policy' }).click();
     await expect(heading).toBeVisible();
     await back.click();
     await expect(page).toHaveURL(/#\/settings\/china$/);
@@ -431,7 +431,7 @@ test.describe('beta', () => {
     await page.getByRole('button', { name: 'How to play' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Back to the game' }).click();
     await page.goto('/#/settings/world');
-    await page.getByRole('link', { name: 'Data policy' }).click();
+    await page.getByRole('region', { name: 'Back up your progress' }).getByRole('link', { name: 'data policy' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Data policy' })).toBeVisible();
     await expect.poll(() => api.stored.filter((e) => e.kind === 'open').map((e) => [e.kind, e.what, e.screen])).toEqual([
       ['open', 'classic', '#/classic/world'],
@@ -1872,6 +1872,10 @@ test.describe('beta', () => {
     await page.goto('/#/settings/world');
     const card = page.locator('main.settings > section').filter({ has: page.getByRole('heading', { name: 'Back up your progress' }) });
     await expect(card).toBeVisible();
+    // Why a copy is worth having (WM, 17 Dec 2026).
+    await expect(card).toContainText(
+      'Some browsers, such as Safari, can delete your progress after 7 days without a visit. EarthQuiz’s data policy is not to ask who you are or keep a copy, so export one now and then to be safe.',
+    );
     // The file holds the beta key, and says so (audit S-02, 13 Dec 2026).
     await expect(card.locator('.file-key')).toHaveText('The file also holds your beta key, which lets anyone with it play as you. Keep it to yourself.');
     // Export: the file holds this device's progress.

@@ -44,7 +44,7 @@
 .setting-done:focus {
   outline: none;
 }
-.setting-text a {
+.settings .meta a {
   color: var(--color-link);
 }
 .setting-done {
