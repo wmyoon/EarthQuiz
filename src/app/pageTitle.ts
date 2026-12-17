@@ -27,7 +27,7 @@ const SCREEN_TITLE: Record<Route['name'], string> = {
   passport: 'Passport',
   results: 'Results',
   settings: 'Settings',
-  beta: 'The beta',
+  beta: 'Data policy',
   boards: 'Leaderboards',
   league: 'League',
   join: 'Invitation',
@@ -48,7 +48,6 @@ export const pageTitle = (route: Route, place?: string): string => {
     case 'learn':
       return titled(`${route.view ? 'Tables' : 'Learn'}: ${place ?? SCOPE_NAME[route.scope]}`);
     case 'beta':
-      return titled('Data policy'); // the page's own heading; the top bar says "The beta"
     case 'settings':
     case 'boards':
     case 'league':

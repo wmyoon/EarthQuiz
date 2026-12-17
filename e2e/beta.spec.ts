@@ -431,7 +431,7 @@ test.describe('beta', () => {
     expect(api.count('POST', '/api/count/policy')).toBe(1);
   });
 
-  test('the data policy’s Back: to wherever it was opened from, or Home', async ({ page }) => {
+  test('the data policy’s Back, and the arrow at the top: to wherever it was opened from, or Home', async ({ page }) => {
     await seedJoined(page);
     await mockApi(page);
     const heading = page.getByRole('heading', { level: 1, name: 'Data policy' });
@@ -439,16 +439,20 @@ test.describe('beta', () => {
     // Its own address, opened first: Home.
     await page.goto('/#/beta');
     await expect(heading).toBeVisible();
+    await expect(page.getByRole('group', { name: 'World or China' })).toHaveCount(0); // nothing here depends on the map
     await back.click();
     await expect(page).toHaveURL(/\/#\/$/);
     await expect(page.locator('nav.mode-tiles')).toBeVisible();
-    // Settings, from Results for China: back to it, and from there to Results.
+    // Settings, from Results for China: back to it, and from there to Results. The arrow (WM, 17 Dec 2026) needs no scrolling.
     await page.goto('/#/results/china');
     await page.getByRole('link', { name: 'Settings' }).click();
-    await page.getByRole('region', { name: 'Delete' }).getByRole('link', { name: 'Data policy' }).click();
-    await expect(heading).toBeVisible();
-    await back.click();
-    await expect(page).toHaveURL(/#\/settings\/china$/);
+    for (const way of [back, page.getByRole('button', { name: 'Data policy, back to Settings' })]) {
+      await page.getByRole('region', { name: 'Delete' }).getByRole('link', { name: 'Data policy' }).click();
+      await expect(heading).toBeVisible();
+      if (way !== back) await expect(way).toBeInViewport({ ratio: 1 });
+      await way.click();
+      await expect(page).toHaveURL(/#\/settings\/china$/);
+    }
     await page.getByRole('button', { name: 'Settings, back to Results' }).click();
     await expect(page).toHaveURL(/#\/results\/china$/);
   });
@@ -456,9 +460,11 @@ test.describe('beta', () => {
   test('a link opened first, then the data policy and Back: the linked screen still shows after joining', async ({ page }) => {
     await mockApi(page);
     await page.goto('/#/learn/world');
-    await prompt(page).getByRole('link', { name: 'Data policy' }).click();
-    await page.getByRole('link', { name: 'Back', exact: true }).click();
-    await expect(prompt(page)).toBeVisible();
+    for (const way of [page.getByRole('link', { name: 'Back', exact: true }), page.getByRole('button', { name: 'Data policy, back to Learn' })]) {
+      await prompt(page).getByRole('link', { name: 'Data policy' }).click();
+      await way.click();
+      await expect(prompt(page)).toBeVisible();
+    }
     await joinFromPrompt(page);
     await expect(page).toHaveURL(/#\/learn\/world$/);
     await expect(page.getByRole('searchbox', { name: /Search/ })).toBeVisible();

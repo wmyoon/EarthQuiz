@@ -73,13 +73,14 @@ test('each choice holds after a reload, and How to play comes back for the games
 
   await option(page, 'Sound', 'Off').click();
   await option(page, 'Measurements', 'Imperial').click();
+  await expect(page.getByText('Show instructions, before a game')).toBeVisible();
   await expect(page.getByText('Skipped for Classic and Name It')).toBeVisible();
   await page.getByRole('button', { name: 'Show again' }).click();
-  await expect(page.getByText('No games skip it.')).toBeFocused(); // the button has gone
+  await expect(page.getByText('No games skip them.')).toBeFocused(); // the button has gone
   await page.reload();
   await expect(option(page, 'Sound', 'Off')).toHaveAttribute('aria-pressed', 'true');
   await expect(option(page, 'Measurements', 'Imperial')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByText('No games skip it.')).toBeVisible();
+  await expect(page.getByText('No games skip them.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Show again' })).toHaveCount(0);
   await tab(page, 'Play').click();
   await page.getByRole('button', { name: /^Classic/ }).click();
