@@ -26,6 +26,8 @@ html[data-in-round]:not([data-keyboard]) {
      reaches the screen's foot (viewport-fit=cover in index.html), so this is the only gap left. */
   --tab-bar-foot: max(0px, calc(env(safe-area-inset-bottom) - 20px));
   --site-bar-h: 56px;
+  /* On Results, with the row of buttons in it. */
+  --results-bar-h: calc(var(--site-bar-h) + env(safe-area-inset-top) + var(--tap-min));
 }
 /* A tablet's home indicator is lower and thinner than a phone's, and its inset (20px) is all of it: the
    whole inset is kept, so the labels aren't drawn under the indicator line (src/app/tabletFit.ts). */
@@ -122,6 +124,20 @@ html[data-in-round] .tab-bar {
   padding-top: max(var(--space-2), env(safe-area-inset-top));
   padding-left: max(clamp(0.5rem, 1.6vw, 1.4rem), env(safe-area-inset-left));
   padding-right: max(clamp(0.5rem, 1.6vw, 1.4rem), env(safe-area-inset-right));
+}
+/* Results: the bar stays as the cards go under it, with the row of buttons at its foot (ui/JumpBar.tsx). Fixed, not sticky:
+   an iPhone left a sticky bar out for a frame at most jumps, and both rows blinked (17 Dec 2026). */
+.site-bar-stays {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  max-width: 480px;
+  height: var(--results-bar-h);
+  background: var(--color-bg);
+}
+.site-bar-stays + .app-frame {
+  padding-top: var(--results-bar-h);
 }
 .site-bar-row {
   display: flex;

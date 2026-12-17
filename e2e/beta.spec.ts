@@ -1531,11 +1531,15 @@ test.describe('beta', () => {
     await expect(page.locator('.leagues-box .league-list')).toBeVisible();
     const level = page.getByRole('heading', { name: 'Level', level: 2 });
     await expect(level).toBeFocused();
-    // Still in view once the leagues' card has loaded above it: at the top of the screen (the top bar has scrolled away).
+    // Still in view once the leagues' card has loaded above it: right under the top bar and the row of buttons, which stay.
     await page.waitForTimeout(500);
-    const top = (await level.boundingBox())!.y;
-    expect(top).toBeGreaterThanOrEqual(0);
-    expect(top).toBeLessThan(80);
+    const under = async (): Promise<number> => {
+      const row = (await page.getByRole('navigation', { name: 'Parts of this page' }).boundingBox())!;
+      return (await level.boundingBox())!.y - (row.y + row.height);
+    };
+    const before = await under();
+    expect(before).toBeGreaterThanOrEqual(0);
+    expect(before).toBeLessThan(40);
     // A slow leagues' card, loading after the page has scrolled: Level stays where it was put.
     await page.context().route('**/api/leagues/me', async (route) => {
       await new Promise((done) => setTimeout(done, 800));
@@ -1544,9 +1548,9 @@ test.describe('beta', () => {
     await page.goto('/#/results/world/level');
     await expect(page.locator('.leagues-box .league-list')).toBeVisible();
     await page.waitForTimeout(300);
-    const after = (await level.boundingBox())!.y;
+    const after = await under();
     expect(after).toBeGreaterThanOrEqual(0);
-    expect(after).toBeLessThan(80);
+    expect(after).toBeLessThan(40);
   });
 
   test('in ten leagues: all of them in Results’ card, and none cut off', async ({ page }) => {

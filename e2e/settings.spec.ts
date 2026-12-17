@@ -189,10 +189,42 @@ test('Results: a button for each part puts it just under them, with the focus on
     const [under, top] = [(await bar.boundingBox())!, (await heading.boundingBox())!];
     expect(top.y, `${button}: not under the bar`).toBeGreaterThanOrEqual(under.y + under.height);
   }
-  // Leagues is at the very top, so the top bar is back as well.
+  // Leagues is at the very top.
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
   // Scrolled by hand, the part being read is the one filled in.
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await expect(bar.locator('[aria-current="true"]')).toHaveText(['History']);
   await expect(bar).toBeInViewport({ ratio: 1 });
+});
+
+test('Results: the top bar stays in view however far the page is scrolled, with the buttons right under it (WM, 17 Dec 2026)', async ({ page }) => {
+  await seed(page, PLAYED);
+  await page.setViewportSize({ width: 375, height: 548 });
+  await page.goto('/#/results/world');
+  const top = page.locator('.site-bar');
+  const bar = page.getByRole('navigation', { name: 'Parts of this page' });
+  await expect(bar.getByRole('button')).toHaveCount(5);
+  // Not sticky: an iPhone then leaves both rows out for a frame at each jump, which no browser here shows.
+  await expect(top).toHaveCSS('position', 'fixed');
+  const end = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+  expect(end, 'a page that scrolls').toBeGreaterThan(400);
+  for (const y of [0, 8, 120, end / 2, end]) {
+    await page.evaluate((to) => window.scrollTo(0, to), y);
+    await expect(top, `at ${y}`).toBeInViewport({ ratio: 1 });
+    await expect(bar, `at ${y}`).toBeInViewport({ ratio: 1 });
+    const [above, under] = [(await top.locator('.scope-switch').boundingBox())!, (await bar.boundingBox())!];
+    expect(under.y - (above.y + above.height), `at ${y}: one above the other`).toBeGreaterThanOrEqual(0);
+    // Nothing lies over either: a tap would land (checked, not tapped).
+    for (const name of ['Settings', 'EarthQuiz, Play']) await top.getByRole('link', { name }).click({ trial: true });
+    await top.getByRole('button', { name: /China/ }).click({ trial: true });
+    await bar.getByRole('button', { name: 'Skills' }).click({ trial: true });
+  }
+  // The other way: with the Tab key, nothing that has the focus is left behind the two bars.
+  for (const name of ['Join a league', 'Start a league']) {
+    const button = page.getByRole('button', { name });
+    const y = await button.evaluate((el) => el.getBoundingClientRect().top + window.scrollY - 30);
+    await page.evaluate((to) => window.scrollTo(0, to), y);
+    await button.focus();
+    await expect.poll(async () => (await button.boundingBox())!.y - (await bar.boundingBox())!.y, name).toBeGreaterThanOrEqual(44);
+  }
 });

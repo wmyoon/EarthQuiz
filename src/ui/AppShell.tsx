@@ -150,7 +150,8 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
   const inLeague = route.name === 'league' && !route.welcome;
   const inGame = GAME_SCREENS.includes(route.name);
   return (
-    <header className="site-bar">
+    // On Results it stays in view as the page scrolls, with the row of buttons in it (ui/JumpBar.tsx; WM, 17 Dec 2026).
+    <header className={route.name === 'results' ? 'site-bar site-bar-stays' : 'site-bar'}>
       {/* A button, not an in-page link: the app's links are hash routes. */}
       <button type="button" className="skip-link" onClick={skipToContent}>
         Skip to content

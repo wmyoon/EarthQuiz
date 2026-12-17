@@ -1,6 +1,7 @@
 /* Results (play history and progress). Tokens only. */
 .results {
   max-width: 560px;
+  padding-top: var(--space-1);
   gap: var(--space-3);
 }
 .results-card {
@@ -11,16 +12,15 @@
   border: var(--line-w) solid var(--color-line);
   border-radius: var(--radius-md);
 }
-/* The row of jump buttons (ui/JumpBar.tsx): it stays at the top as the cards go under it. Each button is 44px to the
-   finger and 32px to the eye. */
+/* The row of jump buttons (ui/JumpBar.tsx), at the foot of the top bar (shell.css) and as wide as the cards. Each button is
+   44px to the finger and 32px to the eye. */
 .jump-bar {
-  position: sticky;
-  top: 0;
-  z-index: 2;
+  position: absolute;
+  bottom: 0;
+  left: 1rem;
+  right: 1rem;
   display: flex;
   gap: 6px;
-  margin-bottom: calc(-1 * var(--space-2));
-  background: var(--color-bg);
 }
 .jump-bar button {
   flex: 1 1 auto;
@@ -56,9 +56,10 @@
   outline: 2px solid var(--color-focus);
   outline-offset: 1px;
 }
-/* Under the bar, with a gap, when a part is gone to. */
-.jump-bar ~ .results-card {
-  scroll-margin-top: calc(var(--tap-min) + var(--space-1));
+/* Under the row, with a gap, when a part is gone to; likewise a link or button in one, when it's reached with the Tab key. */
+.results .results-card,
+.results .results-card :is(a, button) {
+  scroll-margin-top: calc(var(--results-bar-h) + var(--space-1));
 }
 /* The part opened from Home is marked by a stronger rule (not colour alone: it is also focused). */
 .results-card[data-focus] {

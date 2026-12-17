@@ -1,6 +1,7 @@
 // A row of buttons that stays at the top of a long page, each going to one of its parts, with the part being read
 // filled in (Results; WM's usability plan, item 10, 16 Dec 2026: its cards could only be reached by scrolling).
-import { RefObject, useCallback, useEffect, useRef, useState } from 'react';
+import { RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 /** A part of the page: the id of its heading, and its name on the button. */
 export type Part = { id: string; label: string };
@@ -56,7 +57,7 @@ export const useJumps = (parts: Part[]): { bar: RefObject<HTMLElement | null>; c
     heading.focus({ preventScroll: true });
     const first = page.querySelector('section') === section;
     const place = (): void => {
-      if (first) window.scrollTo(0, 0); // the top bar comes back with it
+      if (first) window.scrollTo(0, 0); // the top of the page, not only of its card
       else section.scrollIntoView({ block: 'start' });
       placedAt.current = window.scrollY;
       setCurrent(id);
@@ -81,13 +82,19 @@ export const useJumps = (parts: Part[]): { bar: RefObject<HTMLElement | null>; c
   return { bar, current, go };
 };
 
-/** Buttons, not in-page links: the app's links are hash routes. */
-export const JumpBar = ({ parts, bar, current, go }: { parts: Part[] } & ReturnType<typeof useJumps>) => (
-  <nav className="jump-bar" aria-label="Parts of this page" ref={bar}>
-    {parts.map(({ id, label }) => (
-      <button key={id} type="button" aria-current={id === current ? 'true' : undefined} onClick={() => go(id)}>
-        <span>{label}</span>
-      </button>
-    ))}
-  </nav>
-);
+/** Drawn in the top bar (AppShell.tsx), so the two stay in view as one. Buttons, not in-page links: the app's links are hash routes. */
+export const JumpBar = ({ parts, bar, current, go }: { parts: Part[] } & ReturnType<typeof useJumps>) => {
+  const [topBar, setTopBar] = useState<Element | null>(null);
+  useLayoutEffect(() => setTopBar(document.querySelector('.site-bar')), []);
+  if (!topBar) return null;
+  return createPortal(
+    <nav className="jump-bar" aria-label="Parts of this page" ref={bar}>
+      {parts.map(({ id, label }) => (
+        <button key={id} type="button" aria-current={id === current ? 'true' : undefined} onClick={() => go(id)}>
+          <span>{label}</span>
+        </button>
+      ))}
+    </nav>,
+    topBar,
+  );
+};
