@@ -1,0 +1,154 @@
+// The window an answer is picked in (src/ui/NamePicker.tsx): a place, for an outline in Classic or Silhouette, or a city, for
+// a capital. WM, 15 and 17 Dec 2026: what's asked stays in view above it, and the keyboard waits until the search is tapped.
+// That the list's last match can be reached above the keyboard is in keyboard.spec.ts.
+import { expect, Page, test } from './fixtures';
+import { lowerKeyboard, raiseKeyboard } from './keyboard';
+import { openSaved } from './saved';
+
+/** A Classic round at its first question: this one. */
+const openQuestion = async (page: Page, dimension: 'outline' | 'capital', unitId: string): Promise<void> => {
+  const rest = ['PER', 'MNG', 'CHL', 'NZL'].map((id, i) => ({ dimension: i % 2 ? 'area' : 'population', unitId: id }));
+  await openSaved(page, '/#/classic/world/resume', 'geo-fusion-round-in-progress', {
+    runId: `e2e-${dimension}-${unitId}`, scope: 'world', mode: 'classic', isRetry: false, index: 0, results: [], questions: [{ dimension, unitId }, ...rest],
+  });
+  await expect(page.locator('.outline-preview path').first()).toBeVisible();
+  await page.waitForTimeout(500); // past the double-tap guard
+};
+/** A Silhouette round at its first outline, with these guesses made. */
+const openSilhouette = async (page: Page, unitId: string, guesses: string[]): Promise<void> => {
+  await openSaved(page, '/#/silhouette/world/resume', 'geofusion-silhouette-round', {
+    runId: `e2e-${unitId}`, v: 1, scope: 'world', index: 0, items: [unitId, 'PER', 'MNG', 'CHL', 'NZL'].map((id, i) => ({ unitId: id, guesses: i ? [] : guesses, done: false })),
+  });
+  await expect(page.locator('.outline-preview path').first()).toBeVisible();
+  await page.waitForTimeout(500);
+};
+
+const field = (page: Page) => page.locator('.name-picker-field');
+const pickWindow = (page: Page) => page.getByRole('dialog');
+const search = (page: Page) => pickWindow(page).getByRole('searchbox');
+const pick = async (page: Page, name: string): Promise<void> => {
+  await field(page).click();
+  await search(page).fill(name);
+  await pickWindow(page).getByRole('button', { name, exact: true }).click();
+  await expect(pickWindow(page)).toHaveCount(0);
+};
+/** The names wholly in view in the list. */
+const inList = (page: Page): Promise<string[]> =>
+  pickWindow(page).getByRole('list').evaluate((list) => {
+    const { top, bottom } = list.getBoundingClientRect();
+    return [...list.children].filter((row) => row.getBoundingClientRect().top >= top - 1 && row.getBoundingClientRect().bottom <= bottom + 1).map((row) => row.textContent ?? '');
+  });
+/** How far the page could be scrolled, down and across. */
+const overflow = (page: Page): Promise<number[]> =>
+  page.evaluate(() => [document.documentElement.scrollHeight - window.innerHeight, document.documentElement.scrollWidth - document.documentElement.clientWidth].map((px) => Math.max(0, px)));
+
+test.describe('picking an answer on a phone', () => {
+  test.skip(({ isMobile }) => !isMobile, 'phone layout');
+
+  for (const { width, height, ios, left } of [{ width: 390, height: 664, ios: 18, left: 328 }, { width: 375, height: 548, ios: 17, left: 212 }] as const) {
+    for (const { kind, open, asked, name, send } of [
+      { kind: 'Outline', open: (page: Page) => openQuestion(page, 'outline', 'KEN'), asked: ['.prompt'], name: 'Kenya', send: 'Submit' },
+      { kind: 'Capital', open: (page: Page) => openQuestion(page, 'capital', 'AUS'), asked: ['.prompt'], name: 'Canberra', send: 'Submit' },
+      { kind: 'Silhouette', open: (page: Page) => openSilhouette(page, 'HUN', ['ESP', 'CAF', 'AUT']), asked: ['.guess-chip'], name: 'Hungary', send: 'Guess' },
+    ]) {
+      test(`${kind} at ${width}×${height}: what’s asked stays in view, with and without the keyboard, and nothing scrolls`, async ({ page }) => {
+        await page.setViewportSize({ width, height });
+        await open(page);
+        await field(page).tap();
+        // It opens on the list: the search, focused, would raise the keyboard.
+        await expect(search(page)).toBeVisible();
+        await expect(search(page)).not.toBeFocused();
+        const frame = (await pickWindow(page).boundingBox())!;
+        expect(frame.y + frame.height, 'the window’s foot').toBeLessThanOrEqual(height);
+        for (const selector of [...asked, '.quiz-card > .outline-preview']) {
+          for (const item of await page.locator(selector).all()) {
+            const box = (await item.boundingBox())!;
+            expect(box.y, `${selector}, top`).toBeGreaterThanOrEqual(0);
+            expect(box.y + box.height, `${selector}, foot, and the window’s top`).toBeLessThanOrEqual(frame.y + 0.5);
+          }
+        }
+        expect((await page.locator('.quiz-card > .outline-preview').boundingBox())!.height, 'a picture worth looking at').toBeGreaterThan(100);
+        expect((await inList(page)).length, 'names in view').toBeGreaterThanOrEqual(3);
+        expect(await overflow(page), 'the window open').toEqual([0, 0]);
+
+        // A tap on the round puts it away, with nothing picked.
+        await page.touchscreen.tap(width / 2, frame.y / 2);
+        await expect(pickWindow(page)).toHaveCount(0);
+        await expect(field(page)).toContainText('Tap to choose');
+
+        // The keyboard: the window is all there is above it, with the outline, or "Capital of Australia", by the search.
+        await field(page).tap();
+        await search(page).tap();
+        await raiseKeyboard(page, height - left, ios);
+        await search(page).fill(name.slice(0, 3));
+        for (const item of [pickWindow(page), pickWindow(page).locator('.pick-recap'), search(page), pickWindow(page).getByRole('button', { name, exact: true })]) {
+          await expect(item).toBeVisible();
+          const box = (await item.boundingBox())!;
+          expect(box.y).toBeGreaterThanOrEqual(0);
+          expect(box.y + box.height).toBeLessThanOrEqual(left);
+        }
+        await pickWindow(page).getByRole('button', { name, exact: true }).tap();
+        await expect(pickWindow(page)).toHaveCount(0);
+        await lowerKeyboard(page);
+        await expect(field(page)).toContainText(name);
+        await expect(field(page)).toBeInViewport({ ratio: 1 });
+        await page.getByRole('button', { name: send, exact: true }).tap();
+        await expect(page.locator('.feedback')).toBeVisible();
+        // (Silhouette's answer, with guesses above it, has always been a little longer than the smallest phone.)
+        expect(await overflow(page), 'answered').toEqual([kind === 'Silhouette' && height < 600 ? expect.any(Number) : 0, 0]);
+      });
+    }
+  }
+
+  test('a letter goes to its names; the list scrolled by hand marks the letter it’s at', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 664 });
+    await openQuestion(page, 'capital', 'AUS');
+    await field(page).tap();
+    const letters = pickWindow(page).getByRole('group', { name: 'Jump to a letter' });
+    const marked = letters.locator('[aria-current]');
+    await expect(marked).toHaveText('A');
+    await letters.getByRole('button', { name: 'S', exact: true }).tap();
+    await expect(marked).toHaveText('S');
+    expect((await inList(page))[0]).toMatch(/^S/);
+    // The last names can't come up to the top of the list.
+    await letters.getByRole('button', { name: 'Z', exact: true }).tap();
+    await expect(marked).toHaveText('Z');
+    expect((await inList(page)).at(-1)).toMatch(/^Z/);
+    await pickWindow(page).getByRole('list').evaluate((list) => list.scrollTo(0, 0));
+    await expect(marked).toHaveText('A');
+  });
+
+  test('a capital: a famous city is there to pick, and wrong; where a second city is right, it’s the one shown', async ({ page }) => {
+    await openQuestion(page, 'capital', 'AUS');
+    await pick(page, 'Sydney');
+    await page.getByRole('button', { name: 'Submit' }).click();
+    await expect(page.locator('.feedback')).toContainText('Not the capital.');
+    await expect(page.locator('.feedback dd')).toHaveText(['Sydney', 'Canberra']);
+    await openQuestion(page, 'capital', 'ZAF');
+    await pick(page, 'Cape Town');
+    await page.getByRole('button', { name: 'Submit' }).click();
+    await expect(page.locator('.feedback')).toContainText('5,000 of 5,000');
+    await expect(page.locator('.feedback')).toContainText('✓ Cape Town');
+  });
+});
+
+test('picking with a keyboard alone: type at once, Enter picks, Enter sends, and never before something is picked', { tag: '@desktop-only' }, async ({ page }) => {
+  await openQuestion(page, 'capital', 'AUS');
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(search(page)).toBeFocused();
+  for (const typed of ['', 'Atlantis']) {
+    await page.keyboard.type(typed);
+    await page.keyboard.press('Enter');
+    await expect(pickWindow(page)).toBeVisible();
+  }
+  await expect(pickWindow(page)).toContainText('No matches');
+  await expect(page.locator('#answer-error, .feedback')).toHaveCount(0);
+  await search(page).fill('');
+  await page.keyboard.type('canb');
+  await page.keyboard.press('Enter');
+  await expect(pickWindow(page)).toHaveCount(0);
+  await expect(field(page)).toContainText('Canberra');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.feedback')).toContainText('5,000 of 5,000');
+});

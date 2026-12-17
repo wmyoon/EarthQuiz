@@ -9,9 +9,9 @@ export const beginAnswer = async (page: Page): Promise<string> => {
     await page.locator(onGlobe ? '.globe-canvas' : '.world-map').first().focus();
     await page.keyboard.press('ArrowRight'); // on the flat map, a pin; the globe only turns (a pin dropped there is the answer)
     if (!onGlobe) await expect(page.getByText(/Pin at .*Press Enter to submit/)).toBeAttached();
-  } else if (kind === 'Outline') {
+  } else if (kind === 'Outline' || kind === 'Capital') {
     await page.locator('.name-picker-field').click();
-    await page.getByRole('searchbox', { name: 'Search places' }).fill('a');
+    await page.getByRole('dialog').getByRole('searchbox').fill('a');
     await page.keyboard.press('Enter'); // the first match
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.locator('.name-picker-field')).not.toContainText('Tap to choose');
@@ -19,7 +19,7 @@ export const beginAnswer = async (page: Page): Promise<string> => {
     await page.keyboard.press('1');
     await expect(page.locator('.option-button.selected')).toHaveCount(1);
   } else {
-    await page.locator('.answer-entry input').fill(kind === 'Capital' ? 'Atlantis' : '2m');
+    await page.locator('.answer-entry input').fill('2m');
   }
   return kind;
 };
