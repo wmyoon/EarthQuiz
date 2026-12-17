@@ -73,13 +73,14 @@ test('each choice holds after a reload, and How to play comes back for the games
 
   await option(page, 'Sound', 'Off').click();
   await option(page, 'Measurements', 'Imperial').click();
+  await expect(page.getByText('Show instructions, before a game')).toBeVisible();
   await expect(page.getByText('Skipped for Classic and Name It')).toBeVisible();
   await page.getByRole('button', { name: 'Show again' }).click();
-  await expect(page.getByText('No games skip it.')).toBeFocused(); // the button has gone
+  await expect(page.getByText('No games skip them.')).toBeFocused(); // the button has gone
   await page.reload();
   await expect(option(page, 'Sound', 'Off')).toHaveAttribute('aria-pressed', 'true');
   await expect(option(page, 'Measurements', 'Imperial')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByText('No games skip it.')).toBeVisible();
+  await expect(page.getByText('No games skip them.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Show again' })).toHaveCount(0);
   await tab(page, 'Play').click();
   await page.getByRole('button', { name: /^Classic/ }).click();
@@ -160,6 +161,15 @@ test('Reset your skills: one map’s average scores go; level and history stay (
   await expect(page.locator('.skill-list li')).toHaveCount(0);
 });
 
+/** Until the page is still: a tap on one of Results' buttons scrolls it. */
+const atRest = (page: Page): Promise<void> =>
+  page.evaluate(async () => {
+    for (let still = 0, y = -1; still < 15; y = window.scrollY) {
+      await new Promise(requestAnimationFrame);
+      still = window.scrollY === y ? still + 1 : 0;
+    }
+  });
+
 test('Results: a button for each part puts it just under them, with the focus on it', async ({ page }) => {
   await seed(page, PLAYED);
   await page.setViewportSize({ width: 375, height: 548 });
@@ -182,6 +192,7 @@ test('Results: a button for each part puts it just under them, with the focus on
     ['Leagues', 'Leagues'],
   ]) {
     await bar.getByRole('button', { name: button }).click();
+    await atRest(page);
     const heading = page.getByRole('heading', { level: 2, name: title });
     await expect(heading).toBeFocused();
     await expect(bar.locator('[aria-current="true"]')).toHaveText([button]);
@@ -195,6 +206,89 @@ test('Results: a button for each part puts it just under them, with the focus on
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await expect(bar.locator('[aria-current="true"]')).toHaveText(['History']);
   await expect(bar).toBeInViewport({ ratio: 1 });
+});
+
+test('Results: a button scrolls the page to its part, so it’s seen to be one long page (WM, 17 Dec 2026)', async ({ page }) => {
+  await seed(page, PLAYED);
+  await page.setViewportSize({ width: 375, height: 548 });
+  await page.goto('/#/results/world');
+  await expect(page.locator('.jump-bar button')).toHaveCount(5);
+  await atRest(page);
+  /** Presses a button. Until the page is still: each place it was seen at, and each button seen filled in. */
+  const ride = (button: string): Promise<{ places: number[]; filled: string[] }> =>
+    page.evaluate(async (name) => {
+      const places = [window.scrollY];
+      const filled = new Set<string>();
+      [...document.querySelectorAll<HTMLElement>('.jump-bar button')].find((b) => b.textContent === name)!.click();
+      for (let still = 0; still < 15; ) {
+        await new Promise(requestAnimationFrame);
+        still = window.scrollY === places[places.length - 1] ? still + 1 : 0;
+        if (!still) places.push(window.scrollY);
+        filled.add(document.querySelector('.jump-bar [aria-current]')!.textContent!);
+      }
+      return { places, filled: [...filled] };
+    }, button);
+  for (const [button, way] of [['History', 1], ['Level', -1], ['Skills', 1], ['Leagues', -1]] as const) {
+    const { places, filled } = await ride(button);
+    expect(places.length, `${button}: seen on its way (${places.join(', ')})`).toBeGreaterThan(4);
+    expect(places.slice(1).every((y, n) => (y - places[n]) * way > 0), `${button}: straight there (${places.join(', ')})`).toBe(true);
+    expect(filled, `${button}: the parts it passes aren’t filled in`).toEqual([button]);
+  }
+  // Asked for less motion, it's there at once.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  expect((await ride('History')).places).toHaveLength(2);
+});
+
+test('Results: while the page scrolls itself, taps still count, and a finger on it stops it', async ({ page }) => {
+  await seed(page, PLAYED);
+  await page.setViewportSize({ width: 375, height: 548 });
+  await page.goto('/#/results/world');
+  const current = page.locator('.jump-bar [aria-current="true"]');
+  await expect(current).toHaveText(['Leagues']);
+  await atRest(page);
+  /** Presses a button and, once the page moves, touches something else. No click follows: an iPhone drops it when the page has moved. */
+  const touchOnTheWay = (button: string, other: string): Promise<void> =>
+    page.evaluate(
+      async ([name, selector]) => {
+        const from = window.scrollY;
+        [...document.querySelectorAll<HTMLElement>('.jump-bar button')].find((b) => b.textContent === name)!.click();
+        while (window.scrollY === from) await new Promise(requestAnimationFrame);
+        const target = document.querySelector(selector)!;
+        const { x, y, width, height } = target.getBoundingClientRect();
+        const finger = { clientX: x + width / 2, clientY: y + height / 2 };
+        target.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', ...finger }));
+        await new Promise(requestAnimationFrame);
+        target.dispatchEvent(Object.assign(new Event('touchend', { bubbles: true, cancelable: true }), { changedTouches: [finger] }));
+      },
+      [button, other],
+    );
+  const y = () => page.evaluate(() => window.scrollY);
+
+  // The same button twice: still there.
+  await touchOnTheWay('History', '.jump-bar button:last-child');
+  await atRest(page);
+  await expect(current).toHaveText(['History']);
+  await expect(page.getByRole('heading', { level: 2, name: 'World · recent rounds' })).toBeInViewport({ ratio: 1 });
+  // Another one: there instead.
+  await touchOnTheWay('Leagues', '.jump-bar button:nth-child(2)');
+  await atRest(page);
+  await expect(current).toHaveText(['Level']);
+  await expect(page.getByRole('heading', { level: 2, name: 'Level', exact: true })).toBeFocused();
+  // The other map: its page opens at the part asked for.
+  await touchOnTheWay('Skills', '.scope-option:not(.active)');
+  await expect(page).toHaveURL(/#\/results\/china$/);
+  await expect(current).toHaveText(['Skills']);
+  await expect(page.getByRole('heading', { level: 2, name: 'China · skills' })).toBeInViewport({ ratio: 1 });
+  // The page itself: it stops there, and the part it stopped at is filled in.
+  await touchOnTheWay('Leagues', 'main');
+  const stopped = await y();
+  expect(stopped).toBeGreaterThan(0);
+  await atRest(page);
+  expect(await y()).toBe(stopped);
+  await expect(current).not.toHaveText(['Leagues']);
+  // A tab.
+  await touchOnTheWay('Leagues', '.tab-bar a');
+  await expect(page).toHaveURL(/#\/china$/);
 });
 
 test('Results: the top bar stays in view however far the page is scrolled, with the buttons right under it (WM, 17 Dec 2026)', async ({ page }) => {

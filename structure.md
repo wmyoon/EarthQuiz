@@ -29,6 +29,7 @@ src/
   engine/                  pure game rules, no DOM (covered by `npm test`)
     scoring.ts             every scoring curve
     questions.ts           answer checking for each question type
+    capitals.ts            the cities a capital is picked from
     picker.ts              which places a round asks about
     daily.ts, share.ts     the Daily puzzle and its share text
     pinpoint.ts, choice.ts, silhouette.ts, bigger.ts, characters.ts   one per mode
@@ -56,7 +57,8 @@ src/
     keyboard.ts            where the on-screen keyboard is, so it never covers a typed field
     press.ts               a button that still counts a touch when the finger slides a little (Name It)
     tokens.css, shell.css  design tokens (light and dark) and the shared layout
-    RoundBar.tsx, Sheet.tsx, NamePicker.tsx, LevelProgress.tsx, NewStamps.tsx, SpotTimer.tsx,
+    NamePicker.tsx         the window a place or a city is picked in, over the round
+    RoundBar.tsx, Sheet.tsx, LevelProgress.tsx, NewStamps.tsx, SpotTimer.tsx,
     SoundToggle.tsx, sound.ts, Segmented.tsx (one of a few choices), MetricIcon.tsx, people.tsx, column.ts, theme.ts
     measure.ts             the player's choice of metric or imperial
   lib/

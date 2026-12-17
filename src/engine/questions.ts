@@ -1,3 +1,4 @@
+import { capitalsOf, cityNamed, otherCitiesOf } from './capitals';
 import { closeEnoughToSmallPlace, NEAR_KM } from '../lib/smallPlaces';
 import { distanceToGeometryKm, haversineDistanceKm, isPointInsideGeometry } from '../lib/geo';
 import {
@@ -113,7 +114,7 @@ export const questionHint = (dimension: QuizDimension, unit: GeoUnitRecord, meas
   }
 
   if (dimension === 'capital') {
-    return `Starts with "${unit.capitalPrimary[0]}", ${unit.capitalPrimary.replace(/[^\p{L}]/gu, '').length} letters.`;
+    return `Starts with “${unit.capitalPrimary[0]}”.`;
   }
 
   if (dimension === 'population') {
@@ -204,6 +205,13 @@ const acceptedCapitalNames = (unit: GeoUnitRecord): string[] => [
   ...unit.capitalAliases,
 ];
 
+/** What to say of a city that is in another place than the one asked about (undefined if it isn't). */
+const cityElsewhere = (guess: string, asked: GeoUnitRecord, place: GeoUnitRecord | null | undefined): string | undefined => {
+  if (!place || place.id === asked.id) return undefined;
+  const city = cityNamed(guess, capitalsOf(place));
+  return city === place.capitalPrimary ? `${city} is the capital of ${shortEnglishName(place.name)}.` : `${city ?? guess} is in ${shortEnglishName(place.name)}.`;
+};
+
 export const evaluateOutlineTextQuestion = (
   unit: GeoUnitRecord,
   guessText: string,
@@ -255,7 +263,9 @@ export const evaluateTextQuestion = (
     const options = acceptedCapitalNames(unit);
     const isExact = equalsAlias(trimmedGuess, options);
     const confusedWith = isExact ? null : otherUnitWithCapital(trimmedGuess, unit, allUnits);
-    const bestSimilarity = Math.max(...options.map((value) => similarityScore(trimmedGuess, value)));
+    // A famous city that is no capital: from the list, so right or wrong, and its spelling (Suzhou, Fuzhou) is no near miss.
+    const famousIn = isExact || confusedWith ? undefined : allUnits?.find((candidate) => cityNamed(trimmedGuess, otherCitiesOf(candidate)));
+    const bestSimilarity = famousIn ? 0 : Math.max(...options.map((value) => similarityScore(trimmedGuess, value)));
 
     const rawScore = scoreName('capital', { exact: isExact, confused: Boolean(confusedWith), similarity: bestSimilarity });
 
@@ -264,14 +274,9 @@ export const evaluateTextQuestion = (
       rawScore,
       hintUsed,
       trimmedGuess,
-      rightAnswer('capital', unit),
-      isExact
-        ? 'Correct!'
-        : confusedWith
-          ? `${confusedWith.capitalPrimary} is the capital of ${shortEnglishName(confusedWith.name)}.`
-          : rawScore > 0
-            ? 'Close: check the spelling.'
-            : 'Not the capital.',
+      // Where two cities are right, the one picked.
+      (isExact && cityNamed(trimmedGuess, capitalsOf(unit))) || rightAnswer('capital', unit),
+      isExact ? 'Correct!' : (cityElsewhere(trimmedGuess, unit, confusedWith ?? famousIn) ?? (rawScore > 0 ? 'Close: check the spelling.' : 'Not the capital.')),
       isExact,
     );
   }

@@ -1,8 +1,8 @@
 // Joining, accepting a newer text, and checking membership after an Import: the beta calls that change
 // who the tester is. Each is made on the tester's own action, or right after they imported a file.
-import { BETA_TERMS_VERSION, NameKind } from '../api/contract';
+import { BETA_TERMS_VERSION, Me, NameKind } from '../api/contract';
 import { api, isApiError, makeDeviceKey } from '../api/client';
-import { loadBeta, saveBeta } from '../store/progress';
+import { BetaState, importProgress, loadBeta, saveBeta } from '../store/progress';
 import { recordPolicyReadBefore } from './policy';
 
 /**
@@ -56,19 +56,29 @@ export const acceptTerms = async (): Promise<void> => {
 };
 
 /**
- * After an Import: an old backup can hold a device key the server no longer knows (the tester left).
- * Then the key is dropped and the player is treated as not in the beta. Offline: checked another time.
+ * The account a key belongs to, as the server has it now. Null when the server doesn't know it: the tester left, or the
+ * backup is from another site (staging's accounts aren't the live site's). Throws an ApiError when there's no answer.
+ */
+export const findAccount = async (key: string): Promise<Me | null> => {
+  try {
+    return await api.me(key);
+  } catch (error) {
+    if (isApiError(error) && (error.code === 'not_joined' || error.code === 'unauthorised')) return null;
+    throw error;
+  }
+};
+
+/**
+ * After an Import that kept this device's account: it can have been deleted elsewhere. Then the key is dropped and the
+ * player is treated as not in the beta. Offline: checked another time.
  */
 export const checkMembership = async (): Promise<void> => {
   const beta = loadBeta();
   if (!beta?.key) return;
-  try {
-    const me = await api.me(beta.key);
-    const current = loadBeta();
-    if (current?.key === beta.key) saveBeta({ ...current, playerId: me.playerId, name: me.name, nameKind: me.nameKind });
-  } catch (error) {
-    if (isApiError(error) && (error.code === 'not_joined' || error.code === 'unauthorised') && loadBeta()?.key === beta.key) saveBeta(undefined);
-  }
+  const me = await findAccount(beta.key).catch(() => undefined);
+  const current = loadBeta();
+  if (me === undefined || current?.key !== beta.key) return;
+  saveBeta(me ? { ...current, playerId: me.playerId, name: me.name, nameKind: me.nameKind } : undefined);
 };
 
 /**
@@ -84,4 +94,21 @@ export const chooseName = async (choice: { name: string; kind: NameKind }): Prom
   }
   const me = await api.rename(beta.key, choice.name, choice.kind);
   saveBeta({ ...(loadBeta() ?? beta), name: me.name, nameKind: me.nameKind, nameUnchosen: undefined });
+};
+
+/**
+ * A backup from another account, and the tester chose the name in it. They get that name, and never sign up again (WM,
+ * 17 Dec 2026: when the server didn't know the file's account, this device's own was dropped as well). The account comes
+ * with the name if the server has it; if not, this device keeps its own, which takes the name. Throws an ApiError, with
+ * nothing imported, when there's no connection or the name is refused (one change a day).
+ */
+export const importWithItsName = async (text: string, file: BetaState): Promise<void> => {
+  const account = file.key ? await findAccount(file.key) : null;
+  if (account) {
+    importProgress(text, 'file');
+    saveBeta({ ...file, ...account, nameUnchosen: undefined });
+  } else {
+    await chooseName({ name: file.name ?? '', kind: file.nameKind ?? 'madeup' });
+    importProgress(text, 'device');
+  }
 };

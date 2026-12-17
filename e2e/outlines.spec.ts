@@ -2,6 +2,7 @@
 // maps, an island is drawn whole, and if an outline can't be had, the maps' shape is drawn as it was before.
 // Offline they come from the installed copy: e2e/offline.spec.ts.
 import { expect, Page, test } from './fixtures';
+import { openSaved } from './saved';
 
 /** The data files asked for from now on. */
 const dataAskedFor = (page: Page): string[] => {
@@ -16,18 +17,6 @@ const outlinesIn = (files: string[]): string[] => files.filter((file) => file.st
 const isMaps = (file: string): boolean => /registry/.test(file);
 const BLOCKED = { own: '**/data/outlines/*.json', all: '**/data/outlines.json', maps: '**/data/country-registry*.json' };
 
-/** Opens a game where a saved round or chain left it. The page before it has none of the app, so nothing is loaded yet. */
-const openSaved = async (page: Page, hash: string, key: string, run: { runId: string; [field: string]: unknown }): Promise<void> => {
-  await page.goto('/about');
-  await page.evaluate(
-    ([key, saved]) => {
-      sessionStorage.setItem(key as string, JSON.stringify(saved));
-      localStorage.setItem(`geofusion-run:${(saved as { runId: string }).runId}`, JSON.stringify(saved));
-    },
-    [key, run] as const,
-  );
-  await page.goto(hash);
-};
 /** A Silhouette round of these places, with guesses made at the first. */
 const openSilhouette = (page: Page, unitIds: string[], guesses: string[] = [], scope = 'world'): Promise<void> =>
   openSaved(page, `/#/silhouette/${scope}/resume`, 'geofusion-silhouette-round', {

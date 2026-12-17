@@ -4,6 +4,7 @@
 // the questions are identical, and every per-question score of many generated answers is exactly equal.
 import fs from 'node:fs';
 import type { DailyAnswer, Scope } from '../../src/api/contract.ts';
+import { cityList } from '../../src/engine/capitals.ts';
 import { buildDailyQuestions, DAILY_EPOCH } from '../../src/engine/daily.ts';
 import {
   evaluateChineseNameChoiceQuestion,
@@ -30,6 +31,9 @@ let cachedKeys: AnswerKeys | null = null;
 /** Keys for a year from Daily #1 (built once; a deploy builds 367). */
 export const yearOfKeys = (): AnswerKeys => (cachedKeys ??= buildAnswerKeys(files, DAILY_EPOCH, lastDay, 'test'));
 const registries: Record<Scope, GeoRegistryBundle> = { world: registryFromBytes('world', files.world), china: registryFromBytes('china', files.china) };
+
+/** What a capital is picked from in the app. */
+const cities: Record<Scope, string[]> = { world: cityList(registries.world.units).map((city) => city.label), china: cityList(registries.china.units).map((city) => city.label) };
 
 /** For an answer sent as a parsed number: the text the player typed, which is what the app scored. */
 const typedText = new WeakMap<DailyAnswer, string>();
@@ -74,7 +78,14 @@ const answersFor = (scope: Scope, unit: GeoUnitRecord, dimension: DailyAnswer['d
       return [...names.map((text) => make({ text })), make({ pickedId: unit.id }), make({ pickedId: other().id })];
     }
     case 'capital':
-      return [unit.capitalPrimary, ...unit.capitalAliases.slice(0, 2), misspell(unit.capitalPrimary, rng), other().capitalPrimary, unit.capitalPrimary.toLowerCase(), 'Nowhere'].map((text) => make({ text }));
+      return [
+        unit.capitalPrimary,
+        ...unit.capitalAliases.slice(0, 2),
+        misspell(unit.capitalPrimary, rng),
+        unit.capitalPrimary.toLowerCase(),
+        'Nowhere',
+        ...Array.from({ length: 3 }, () => cities[scope][Math.floor(rng() * cities[scope].length)]),
+      ].map((text) => make({ text }));
     case 'population':
     case 'area': {
       const actual = dimension === 'population' ? unit.population.value : unit.areaKm2.value;

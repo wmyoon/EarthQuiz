@@ -40,15 +40,14 @@ const answer = async (page: Page): Promise<void> => {
   } else if (dimension === 'Chinese Name') {
     await page.keyboard.press('1');
     await page.keyboard.press('Enter');
-  } else if (dimension === 'Outline') {
+  } else if (dimension === 'Outline' || dimension === 'Capital') {
     await page.keyboard.press('Enter');
-    await page.getByRole('searchbox', { name: 'Search places' }).waitFor();
-    await page.keyboard.type('a');
+    await page.getByRole('dialog').getByRole('searchbox').fill('a');
     await page.keyboard.press('Enter');
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await page.keyboard.press('Enter');
   } else {
-    await page.keyboard.type(dimension === 'Population' || dimension === 'Area' ? '2m' : 'Paris');
+    await page.keyboard.type('2m');
     await page.keyboard.press('Enter');
   }
   await expect(page.locator('.feedback')).toBeVisible();

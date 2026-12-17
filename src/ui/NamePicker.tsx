@@ -1,9 +1,10 @@
-// The place-name answer (outline questions in Classic and Silhouette), WM 7 Dec 2026: on an iPhone
-// the keyboard scrolled the round. Now the answer field is a button that opens a full-height sheet with
-// a search box and the list of places; the keyboard only ever appears inside the sheet, which is fixed,
-// so the round underneath never moves. Picking a name fills the answer and closes the sheet; the
-// round's own Guess / Submit button then sends it, as before.
-import { Ref, useId, useMemo, useRef, useState } from 'react';
+// The answer picked from a list: a place's name (Outline, Silhouette) or a capital. The field is a button that opens a
+// glass window over the lower half of the round (WM, 15 and 17 Dec 2026), so what's being asked stays in view: the
+// question's card ends where the window starts, and its picture gives up the height (shell.css). The window opens
+// without the on-screen keyboard, with letters to jump by. The search box raises it, and the window then takes the room
+// left above it, with a small copy of the question (`recap`), as the round is out of sight. Picking a name fills the
+// answer and closes the window; the round's own Guess / Submit button then sends it.
+import { ReactNode, Ref, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { normalizeGuess } from '../lib/strings';
 import { SheetButton } from './Sheet';
 
@@ -17,45 +18,91 @@ export type PickerOption = {
 type Props = {
   /** The visible field label ("Your guess", "Country or territory"). */
   fieldLabel: string;
-  /** The sheet's title. */
+  /** The window's title, for screen readers: the question itself is on show. */
   title: string;
+  /** What's listed. */
+  what?: 'places' | 'cities';
+  /** What's being asked, small, for when the keyboard hides the round. */
+  recap?: ReactNode;
+  /** A hint already paid for: in the window, so it's there while choosing. */
+  hint?: string;
   options: PickerOption[];
   value: string;
   onPick: (label: string) => void;
   /** Already-guessed labels: shown, but marked and not pickable. */
   used?: Set<string>;
-  disabled?: boolean;
   describedBy?: string;
   invalid?: boolean;
   buttonRef?: Ref<HTMLButtonElement>;
 };
 
-/** Prefix matches on any word first, then anything containing the text; alphabetical within each. */
+/** The name itself first, then names that start this way, then a word or another name that does, then anything with the
+ * text in it; alphabetical within each. */
 export const filterOptions = (options: PickerOption[], query: string): PickerOption[] => {
   const q = normalizeGuess(query);
   if (!q) return options;
-  const starts: PickerOption[] = [];
-  const contains: PickerOption[] = [];
+  const ranks: PickerOption[][] = [[], [], [], []];
   for (const option of options) {
     const keys = [option.label, ...option.keys].map(normalizeGuess);
-    if (keys.some((k) => k.startsWith(q) || k.split(' ').some((w) => w.startsWith(q)))) starts.push(option);
-    else if (keys.some((k) => k.includes(q))) contains.push(option);
+    if (keys.includes(q)) ranks[0].push(option);
+    else if (keys[0].startsWith(q)) ranks[1].push(option);
+    else if (keys.some((k) => k.startsWith(q) || k.split(' ').some((w) => w.startsWith(q)))) ranks[2].push(option);
+    else if (keys.some((k) => k.includes(q))) ranks[3].push(option);
   }
-  return [...starts, ...contains];
+  return ranks.flat();
 };
 
-const PickerList = ({ options, used, onPick, close }: { options: PickerOption[]; used?: Set<string>; onPick: (label: string) => void; close: () => void }) => {
+/** The letter a name is listed under: "Ōsaka" under O. */
+const letterOf = (label: string): string => label.normalize('NFD')[0].toUpperCase();
+
+/** A mouse means a real keyboard: the search is ready at once. A touch screen's keyboard waits to be asked for. */
+const hasMouse = (): boolean => window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+type ListProps = Pick<Props, 'options' | 'used' | 'onPick' | 'recap' | 'hint'> & { what: 'places' | 'cities' };
+
+const PickerList = ({ options, used, onPick, what, recap, hint }: ListProps) => {
   const [query, setQuery] = useState('');
   const shown = useMemo(() => filterOptions(options, query), [options, query]);
+  const letters = useMemo(() => [...new Set(options.map((option) => letterOf(option.label)))], [options]);
+  const [at, setAt] = useState(letters[0]);
+  const list = useRef<HTMLUListElement | null>(null);
+  const jumped = useRef(false);
+  const [mouse] = useState(hasMouse);
+  // A search starts at the top of what it found, wherever the list had been scrolled to.
+  useLayoutEffect(() => {
+    if (list.current) list.current.scrollTop = 0;
+    setAt(letters[0]);
+  }, [query, letters]);
+  const rows = (el: HTMLUListElement): HTMLElement[] => [...el.children] as HTMLElement[];
+  const jump = (letter: string): void => {
+    setAt(letter);
+    const el = list.current;
+    if (!el) return;
+    const from = el.scrollTop;
+    el.scrollTop = rows(el)[shown.findIndex((option) => letterOf(option.label) === letter)].offsetTop;
+    jumped.current = el.scrollTop !== from;
+  };
+  /** Scrolled by hand, the list marks the letter it's at. A jump has marked its own: the last few can't reach the top. */
+  const follow = (): void => {
+    const el = list.current;
+    if (jumped.current || query || !el) {
+      jumped.current = false;
+      return;
+    }
+    const first = rows(el).findIndex((row) => row.offsetTop + row.offsetHeight > el.scrollTop + 4);
+    if (first >= 0) setAt(letterOf(shown[first].label));
+  };
   return (
     <>
+      {recap ? <div className="pick-recap">{recap}</div> : null}
+      {hint ? <p className="pick-hint">Hint: {hint}</p> : null}
       <label className="field name-picker-search">
-        <span className="sr-only">Search places</span>
+        <span className="sr-only">Search {what}</span>
         <input
           type="search"
-          data-autofocus
+          data-autofocus={mouse || undefined}
           value={query}
-          placeholder="Search places"
+          placeholder={`Search ${options.length} ${what}`}
           autoComplete="off"
           autoCorrect="off"
           autoCapitalize="words"
@@ -64,88 +111,96 @@ const PickerList = ({ options, used, onPick, close }: { options: PickerOption[];
           aria-controls="name-picker-list"
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
-            // Enter picks the only (or first) match, so a keyboard user can type and go.
-            if (event.key === 'Enter' && shown.length && !used?.has(shown[0].label)) {
-              event.preventDefault();
-              onPick(shown[0].label);
-              close();
-            }
+            if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+            // Enter picks the only (or first) match, so a keyboard user can type and go. It never sends the round's form.
+            event.preventDefault();
+            if (query.trim() && shown.length && !used?.has(shown[0].label)) onPick(shown[0].label);
           }}
         />
       </label>
-      <p className="meta name-picker-count" aria-live="polite">
-        {shown.length === options.length ? `${options.length} places` : shown.length ? `${shown.length} ${shown.length === 1 ? 'match' : 'matches'}` : 'No matches'}
+      {query ? null : (
+        <div className="pick-letters" role="group" aria-label="Jump to a letter" style={{ ['--across' as string]: Math.ceil(letters.length / 2) }}>
+          {letters.map((letter) => (
+            <button key={letter} type="button" aria-current={letter === at ? 'true' : undefined} onClick={() => jump(letter)}>
+              {letter}
+            </button>
+          ))}
+        </div>
+      )}
+      <p className="sr-only" aria-live="polite">
+        {shown.length === options.length ? `${options.length} ${what}` : `${shown.length} ${shown.length === 1 ? 'match' : 'matches'}`}
       </p>
-      <ul id="name-picker-list" className="name-picker-list" aria-label="Places">
+      <ul
+        id="name-picker-list"
+        ref={list}
+        // On a touch screen the window opens on its list, not its search box: that would raise the keyboard.
+        data-autofocus={mouse ? undefined : true}
+        tabIndex={-1}
+        className="name-picker-list"
+        aria-label={what === 'cities' ? 'Cities' : 'Places'}
+        onScroll={follow}
+      >
         {shown.map((option) => {
           const taken = used?.has(option.label) ?? false;
           return (
             <li key={option.label}>
-              <button
-                type="button"
-                className="name-picker-option"
-                disabled={taken}
-                onClick={() => {
-                  onPick(option.label);
-                  close();
-                }}
-              >
+              <button type="button" className="name-picker-option" disabled={taken} onClick={() => onPick(option.label)}>
                 {option.label}
                 {taken ? <span className="meta"> · guessed</span> : null}
               </button>
             </li>
           );
         })}
+        {shown.length ? null : <li className="meta pick-none">No matches</li>}
       </ul>
     </>
   );
 };
 
-export const NamePicker = ({ fieldLabel, title, options, value, onPick, used, disabled, describedBy, invalid, buttonRef }: Props) => {
+export const NamePicker = ({ fieldLabel, title, what = 'places', recap, hint, options, value, onPick, used, describedBy, invalid, buttonRef }: Props) => {
   const wrap = useRef<HTMLDivElement | null>(null);
   const labelId = useId();
   const buttonId = useId();
   return (
     <div className="field name-picker" ref={wrap}>
       <span id={labelId}>{fieldLabel}</span>
-      {disabled ? (
-        <p className="name-picker-field">{value || '—'}</p>
-      ) : (
-        <SheetButton
-          title={title}
-          className={value ? 'name-picker-field' : 'name-picker-field empty'}
-          dialogClassName="sheet-full"
-          buttonRef={buttonRef}
-          buttonProps={{ 'aria-describedby': describedBy, 'aria-invalid': invalid || undefined, id: buttonId, 'aria-labelledby': `${labelId} ${buttonId}` }}
-          // iOS can leave the page shifted after its keyboard closes (iOS 26): put it back.
-          onClosed={() => window.scrollTo(0, 0)}
-          label={
-            <>
-              <span>{value || 'Tap to choose a place'}</span>
-              <span aria-hidden="true" className="name-picker-chevron">
-                ▾
-              </span>
-            </>
-          }
-        >
-          {(close) => (
-            <PickerList
-              options={options}
-              used={used}
-              onPick={onPick}
-              close={() => {
-                close();
-                // After a pick, the round's Guess / Submit is next (closing put focus back on the field).
-                const submit = wrap.current?.closest('form')?.querySelector<HTMLButtonElement>('button[type="submit"]');
-                // Measured first, for Safari: while a stylesheet is loading (another screen's, in the background) it
-                // otherwise still counts the page as behind the sheet, and the focus went nowhere: Enter did nothing.
-                submit?.getBoundingClientRect();
-                submit?.focus({ preventScroll: true });
-              }}
-            />
-          )}
-        </SheetButton>
-      )}
+      <SheetButton
+        title={title}
+        className={value ? 'name-picker-field' : 'name-picker-field empty'}
+        dialogClassName="pick-window"
+        buttonRef={buttonRef}
+        buttonProps={{ 'aria-describedby': describedBy, 'aria-invalid': invalid || undefined, id: buttonId, 'aria-labelledby': `${labelId} ${buttonId}` }}
+        // iOS can leave the page shifted after its keyboard closes (iOS 26): put it back.
+        onClosed={() => window.scrollTo(0, 0)}
+        label={
+          <>
+            <span>{value || `Tap to choose a ${what === 'cities' ? 'city' : 'place'}`}</span>
+            <span aria-hidden="true" className="name-picker-chevron">
+              ▾
+            </span>
+          </>
+        }
+      >
+        {(close) => (
+          <PickerList
+            options={options}
+            used={used}
+            what={what}
+            recap={recap}
+            hint={hint}
+            onPick={(label) => {
+              onPick(label);
+              close();
+              // After a pick, the round's Guess / Submit is next (closing put focus back on the field).
+              const submit = wrap.current?.closest('form')?.querySelector<HTMLButtonElement>('button[type="submit"]');
+              // Measured first, for Safari: while a stylesheet is loading (another screen's, in the background) it
+              // otherwise still counts the page as behind the sheet, and the focus went nowhere: Enter did nothing.
+              submit?.getBoundingClientRect();
+              submit?.focus({ preventScroll: true });
+            }}
+          />
+        )}
+      </SheetButton>
     </div>
   );
 };

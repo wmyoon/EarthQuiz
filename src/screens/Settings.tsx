@@ -39,10 +39,10 @@ const HowToPlay = () => {
   const skipped = START_GAMES.filter((game) => skip?.[game]);
   return (
     <Setting
-      name="How to play, before a game"
+      name="Show instructions, before a game"
       about={
         <p className="meta" tabIndex={-1} ref={about}>
-          {skipped.length ? `Skipped for ${listNames(skipped.map((game) => MODE_LABEL[game]))}` : 'No games skip it.'}
+          {skipped.length ? `Skipped for ${listNames(skipped.map((game) => MODE_LABEL[game]))}` : 'No games skip them.'}
         </p>
       }
     >

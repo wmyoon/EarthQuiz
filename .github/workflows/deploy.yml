@@ -6,15 +6,22 @@ on:
       - master
   workflow_dispatch:
 
-# One deploy at a time, in push order: a newer commit waits for the running deploy instead of racing
-# it, so an older commit can never finish last (B2). Not cancelled: every merge still deploys.
+# One deploy at a time: a newer commit waits for the running deploy instead of racing it, so an older
+# commit can never finish last (B2). The running deploy is never cancelled, but only one waits: when a
+# third commit arrives, GitHub cancels the waiting run and keeps the newest, so master's tip still deploys.
 concurrency:
   group: deploy-production
   cancel-in-progress: false
 
 jobs:
   deploy:
+    # Only master: a hand-started run from another branch would otherwise publish that branch as the
+    # live site (it deploys with --branch master).
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
+    # A normal deploy takes 2 to 5 minutes, including up to 3 waiting for /api/health. A hung step would
+    # otherwise hold the queue for 6 hours.
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:

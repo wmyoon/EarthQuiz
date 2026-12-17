@@ -165,8 +165,10 @@ All rules are pure functions in `src/engine/scoring.ts`, covered by `npm test`. 
 - **Estimates (population, area):** a smooth, monotone curve on the symmetric ratio
   `max(guess / true, true / guess)`, so half and double score the same: ×1.1 → 5,000, ×1.25 → 3,750,
   ×1.5 → 2,500, ×2 → 1,500, ×3 → 500, ×4 → 0.
-- **Names (outline, capital):** exact or alias match 5,000; close spellings get partial credit (outline 3,500
-  / 2,000, capital 4,000 / 2,500); another place's exact name (e.g. Hebei for Hubei) scores 0.
+- **Names (outline, capital):** picked from a list, so right (5,000) or wrong (0). A capital's list
+  (`src/engine/capitals.ts`) has every capital, the second cities that are right too, and famous cities that are no
+  capital. A name typed in a version from before the lists still gets partial credit for a close spelling (outline 3,500
+  / 2,000, capital 4,000 / 2,500).
 - **Hints** cost 750 (15% of 5,000).
 - **Skip** scores 0 and shows the answer. In the Daily it is sent as an answer with nothing in it.
 - **XP, Daily:** (600 + score ÷ 40) × the streak multiplier, which grows by 0.25 for every 7 days of streak, up
@@ -196,14 +198,16 @@ Token scope should include Cloudflare Pages edit permissions for the target acco
    It is deleted when the pull request closes (merged or not).
 2. **Merge into `staging`.** `.github/workflows/deploy-staging.yml` deploys it to
    `https://staging.geofusion.pages.dev` (with a "Staging" badge) and runs the `@smoke` tests there
-   (`e2e/smoke.spec.ts`).
+   (`e2e/smoke.spec.ts`). Beside it, the full browser suite (`browser-tests.yml`) runs on staging's tip,
+   where every merged pull request is combined. The check `staging-verified` passes only when the deploy,
+   the smoke tests and the browser suite all passed for that commit; wait for it before releasing.
 3. **Test by hand** on the staging address.
 4. **Merge `staging` into `master`** for production.
 
 Previews and staging sit behind Cloudflare Access (Pages → Settings → access policy for preview
 deployments). Nothing is deployed to them until the repository variable `PREVIEWS_ENABLED` is `true`.
 The smoke tests reach staging with an Access service token in the secrets `CF_ACCESS_CLIENT_ID` and
-`CF_ACCESS_CLIENT_SECRET`; without them the smoke job is skipped.
+`CF_ACCESS_CLIENT_SECRET`; without them the smoke job fails.
 
 To check the badge locally: `npx playwright test --project=stage-build` (a preview build of "PR #123").
 

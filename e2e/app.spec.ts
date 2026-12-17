@@ -125,7 +125,7 @@ const mapOption = async (page: Page, name: string): Promise<void> => {
   await expect(sheet).toBeHidden();
 };
 
-/** Picks a place in the outline answer's sheet (search, then tap the name), then sends it with Enter. */
+/** Picks a place in the answer's window (search, then tap the name), then sends it with Enter. */
 const pickPlace = async (page: Page, name: string, submit = true): Promise<void> => {
   await page.locator('.name-picker-field').first().click();
   const sheet = page.getByRole('dialog');
@@ -157,16 +157,16 @@ const answerByKeyboard = async (page: Page): Promise<string> => {
   } else if (dimension === 'Chinese Name') {
     await page.keyboard.press('1');
     await page.keyboard.press('Enter');
-  } else if (dimension === 'Outline') {
-    // Keyboard only: Enter opens the sheet, type, Enter picks the first match, Enter submits.
+  } else if (dimension === 'Outline' || dimension === 'Capital') {
+    // Keyboard only: Enter opens the window, type, Enter picks the first match, Enter submits. (That a mouse's player can
+    // type at once is in picker.spec.ts: on a phone the search has to be tapped.)
     await page.keyboard.press('Enter');
-    await page.getByRole('searchbox', { name: 'Search places' }).waitFor();
-    await page.keyboard.type('a'); // matches places in World and China
+    await page.getByRole('dialog').getByRole('searchbox').fill('a'); // matches places and cities in World and China
     await page.keyboard.press('Enter');
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await page.keyboard.press('Enter');
   } else {
-    await page.keyboard.type(dimension === 'Population' || dimension === 'Area' ? '2m' : 'Paris');
+    await page.keyboard.type('2m');
     await page.keyboard.press('Enter');
   }
   await expect(page.locator('.feedback')).toBeVisible();
@@ -231,15 +231,13 @@ test.describe('classic', () => {
   test('double taps on Submit and Next never skip a question', async ({ page }) => {
     await page.goto('/#/classic/world/play');
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
-    // Move to the first typed question so Submit can be double-clicked directly.
+    // Move to the first question with a Submit button, so it can be double-clicked directly.
     for (let i = 0; i < 5 && (await questionHeading(page).innerText()).trim() === 'Location'; i += 1) {
       await answerByKeyboard(page);
       await next(page);
     }
     const before = await page.locator('.progress-pill').getAttribute('aria-label');
-    const dimension = (await questionHeading(page).innerText()).trim();
-    if (dimension === 'Outline') await pickPlace(page, 'France', false);
-    else await page.locator('.quiz-card input').first().fill(dimension === 'Population' || dimension === 'Area' ? '2m' : 'Paris');
+    await beginAnswer(page);
     await page.waitForTimeout(500); // past the 350 ms new-question guard, so the first click counts
     await page.getByRole('button', { name: 'Submit' }).dblclick();
     await expect(page.locator('.feedback')).toBeVisible();
@@ -2460,11 +2458,11 @@ test.describe('gate 3 fixes', () => {
   });
 });
 
-// A typed answer (Capital, Population, Area) and its Submit stay above the iPhone keyboard (WM, 15 Dec 2026).
-// The fields outside a round have their own tests: keyboard.spec.ts.
+// A typed answer (Population, Area) and its Submit stay above the iPhone keyboard (WM, 15 Dec 2026).
+// The fields outside a round have their own tests (keyboard.spec.ts), and so does the search in one (picker.spec.ts).
 test.describe('typed answers', () => {
-  /** Taller than a plain iPhone keyboard (182 px of Safari's page on an iPhone SE), to leave room for a suggestions bar. */
-  const KEYBOARDS = { number: 291, text: 336 };
+  /** Taller than a plain iPhone number keypad, to leave room for a suggestions bar. */
+  const KEYBOARD = 291;
 
   /** Plays the round on screen up to its next question of one of these kinds; false when it has no more. */
   const playTo = async (page: Page, kinds: readonly string[], from: number): Promise<number> => {
@@ -2530,14 +2528,13 @@ test.describe('typed answers', () => {
       await page.setViewportSize({ width: size.width, height: size.height });
       await page.goto('/#/classic/world/play');
       let seen = 0;
-      for (let at = 0; (at = await playTo(page, ['Capital', 'Area', 'Population'], at)) < 5; at += 1) {
+      for (let at = 0; (at = await playTo(page, ['Area', 'Population'], at)) < 5; at += 1) {
         seen += 1;
         const kind = (await questionHeading(page).innerText()).trim();
-        const keyboard = kind === 'Capital' ? KEYBOARDS.text : KEYBOARDS.number;
-        const visible = size.height - keyboard;
+        const visible = size.height - KEYBOARD;
         const aboveKeyboard = async (what: string): Promise<void> => {
           // The question itself stays readable too, with nothing to scroll.
-          for (const selector of ['.round-bar', '.prompt', '.answer-entry input', submit, '.answer-dock .skip', ...(kind === 'Capital' ? [] : ['.unit-buttons'])]) {
+          for (const selector of ['.round-bar', '.prompt', '.answer-entry input', submit, '.answer-dock .skip', '.unit-buttons']) {
             const at = await box(page, selector);
             expect(at.y, `${kind}, ${what}: ${selector} top`).toBeGreaterThanOrEqual(0);
             expect(at.y + at.height, `${kind}, ${what}: ${selector} foot, with ${visible} px above the keyboard`).toBeLessThanOrEqual(visible + 0.5);
@@ -2547,7 +2544,7 @@ test.describe('typed answers', () => {
           await expectMainOnRight(page.locator(submit), page.locator('.answer-dock .skip'));
         };
 
-        await raiseKeyboard(page, keyboard, size.ios);
+        await raiseKeyboard(page, KEYBOARD, size.ios);
         await aboveKeyboard('keyboard up');
         await page.evaluate(() => document.querySelector<HTMLFormElement>('.answer-form')!.requestSubmit()); // nothing typed
         await expect(page.locator('#answer-error')).toHaveText('Type an answer first.');
@@ -2559,18 +2556,18 @@ test.describe('typed answers', () => {
         expect(hint.y + hint.height, `${kind}: the hint is above the box`).toBeLessThanOrEqual(entry.y + 0.5);
 
         // A long answer shows whole in the box.
-        await page.locator('.answer-entry input').fill(kind === 'Capital' ? 'Bandar Seri Begawan' : '1,234,567,890');
+        await page.locator('.answer-entry input').fill('1,234,567,890');
         expect(await page.locator('.answer-entry input').evaluate((el) => el.scrollWidth - el.clientWidth), `${kind}: cut off`).toBeLessThanOrEqual(0);
 
         // Submit works with the keyboard up, and the page is whole again once it goes.
-        await page.locator('.answer-entry input').fill(kind === 'Capital' ? 'Paris' : '2');
+        await page.locator('.answer-entry input').fill('2');
         await page.locator(submit).click();
         await lowerKeyboard(page);
         await expect(page.locator('.feedback')).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), `${kind}: answered`).toBeLessThanOrEqual(0);
         await next(page);
       }
-      expect(seen).toBe(3);
+      expect(seen).toBe(2);
     });
   }
 });
@@ -2707,7 +2704,7 @@ test.describe('Skip', () => {
         await page.waitForTimeout(500); // past the double-tap guard
         const kind = await beginAnswer(page);
         // The keyboard is up when a phone's player gives up on a typed answer.
-        const typed = isPhone(info) && /^(Capital|Population|Area)$/.test(kind);
+        const typed = isPhone(info) && /^(Population|Area)$/.test(kind);
         if (typed) await raiseKeyboard(page, 336, 18);
         await skip(page).click();
         if (typed) await lowerKeyboard(page);
@@ -2718,7 +2715,7 @@ test.describe('Skip', () => {
         await expect(feedback.locator('dd'), kind).not.toBeEmpty();
         // What was begun isn't shown as the answer given.
         await expect(page.locator('.option-button.wrong, .option-button.selected, .world-map .guess-marker'), kind).toHaveCount(0);
-        if (kind === 'Outline') await expect(page.locator('.name-picker-field')).toHaveText('—');
+        await expect(page.locator('.name-picker-field'), `${kind}: no field once it’s answered`).toHaveCount(0);
         await expect(skip(page), kind).toBeHidden();
         await next(page);
       }
@@ -2818,7 +2815,7 @@ test.describe('a round’s answers as rows', () => {
     const detail = page.getByRole('dialog', { name: /^Capital · / });
     await expect(detail).toContainText('of 5,000');
     await expect(detail.locator('dt')).toHaveText(['You said', 'Answer']);
-    await expect(detail.locator('dd').first()).toHaveText('Paris');
+    await expect(detail.locator('dd').first()).toHaveText('Xiamen'); // the first city found for an A: it was Amoy
     await expect(detail.locator('dd').last()).not.toBeEmpty();
     expect(await axeViolations(page)).toEqual([]);
     await detail.getByRole('button', { name: 'Close' }).click();

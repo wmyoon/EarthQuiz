@@ -7,6 +7,7 @@ import { uiTests } from './tests/ui.test.ts';
 import '../src/surfaces/workerWindow.ts';
 import { scoringTests } from './tests/scoring.test.ts';
 import { questionsTests } from './tests/questions.test.ts';
+import { capitalsTests } from './tests/capitals.test.ts';
 import { geoTests } from './tests/geo.test.ts';
 import { dataTests } from './tests/data.test.ts';
 import { globeLandTests } from './tests/globe-land.test.ts';
@@ -47,6 +48,7 @@ import { betaTests } from './tests/beta.test.ts';
 const suites: Record<string, TestCase[]> = {
   'scoring': scoringTests,
   'questions': questionsTests,
+  'capitals': capitalsTests,
   'geo': geoTests,
   'data': dataTests,
   'globe-land': globeLandTests,

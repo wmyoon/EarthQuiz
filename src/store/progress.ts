@@ -1085,9 +1085,10 @@ export const parseProgressFile = (text: string): { ok: true; store: ProgressStor
 };
 
 /**
- * Imports a file over this device's progress, keeping this device's beta key (COR-2, 14 Dec 2026): a file
- * without one never drops it. When the file holds a different key, nothing is written and `clash` names
- * both accounts; the tester then chooses which key this device keeps (`keep`).
+ * Imports a file over this device's progress, keeping this device's beta account (COR-2, 14 Dec 2026): a file
+ * without one never drops it, and one with an older copy of it (its name, the text agreed to) never puts that back.
+ * When the file holds a different key, nothing is written and `clash` names both accounts; the tester then
+ * chooses which this device keeps (`keep`). 'file' only once the server has said it knows that account (importWithItsName).
  */
 export const importProgress = (
   text: string,
@@ -1100,7 +1101,7 @@ export const importProgress = (
     if (device?.key && file?.key && file.key !== device.key && !keep) {
       return { ok: false, error: 'This file is for a different beta account.', clash: { device, file } };
     }
-    if (device?.key && (!file?.key || keep === 'device')) result.store.beta = device;
+    if (device?.key && keep !== 'file') result.store.beta = device;
     writeStore(result.store);
     settingsChanged();
     betaChanged();

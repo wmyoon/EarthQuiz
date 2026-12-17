@@ -4,7 +4,7 @@
 // the screen sets data-in-round on <html> and both bars step aside (CSS): the question gets the space,
 // and the screen's own header has the way out.
 import { lazy, ReactNode, Suspense, useEffect } from 'react';
-import { Route, routeBeforeSettings, routeHash } from '../app/router';
+import { hashBeforePolicy, parseHash, Route, routeBeforeSettings, routeHash } from '../app/router';
 import { STAGE_LABEL } from '../app/stage';
 import { BETA_ON } from '../beta/switch';
 import { noteRoundStart } from '../beta/records';
@@ -119,7 +119,7 @@ const skipToContent = (): void => {
   target.focus();
 };
 
-/** The title as the way back, small and out of the page's way (a league: WM, 11 Dec 2026; Settings). */
+/** The title as the way back, small and out of the page's way (a league: WM, 11 Dec 2026; Settings; the data policy: WM, 17 Dec 2026). */
 const BackTitle = ({ title, back, onNavigate, children }: { title: string; back: Route; onNavigate: (route: Route) => void; children: ReactNode }) => (
   <button
     type="button"
@@ -149,6 +149,9 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
   const scope = routeScope(route);
   const inLeague = route.name === 'league' && !route.welcome;
   const inGame = GAME_SCREENS.includes(route.name);
+  // Opened from another screen and nothing on them depends on the map: the arrow beside their title, and no World / 中国
+  // switch (WM, 16 and 17 Dec 2026). No gear either: the data policy can be read before joining, with nothing to set yet.
+  const aside = route.name === 'settings' || route.name === 'beta';
   return (
     // On Results it stays in view as the page scrolls, with the row of buttons in it (ui/JumpBar.tsx; WM, 17 Dec 2026).
     <header className={route.name === 'results' ? 'site-bar site-bar-stays' : 'site-bar'}>
@@ -174,8 +177,12 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
           <BackTitle title={boardWords().title} back={leaguesHome(scope)} onNavigate={onNavigate}>
             <span>{boardWords().title}</span>{/* WM, 12 Dec 2026: a league page is titled Leagues; the arrow goes back to Results */}
           </BackTitle>
-        ) : route.name === 'settings' ? (
-          <BackTitle title={screenTitle(route)} back={routeBeforeSettings(scope)} onNavigate={onNavigate}>
+        ) : aside ? (
+          <BackTitle
+            title={screenTitle(route)}
+            back={route.name === 'settings' ? routeBeforeSettings(scope) : parseHash(hashBeforePolicy())}
+            onNavigate={onNavigate}
+          >
             {screenTitle(route)}
           </BackTitle>
         ) : (
@@ -199,8 +206,7 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
         ) : null}
         {inGame ? (
           <SoundToggle />
-        ) : route.name === 'settings' || route.name === 'beta' ? null : (
-          // Not on the data policy either: it can be read before joining, when there's nothing to set.
+        ) : aside ? null : (
           <a className="settings-link" href={routeHash({ name: 'settings', scope })} aria-label="Settings" title="Settings">
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <path d={GEAR} />
@@ -208,8 +214,7 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
             </svg>
           </a>
         )}
-        {/* Nothing in Settings depends on the map. */}
-        {route.name === 'settings' ? null : (
+        {aside ? null : (
           <div className="scope-switch" role="group" aria-label="World or China">
             {SCOPES.map((item) => (
               <button

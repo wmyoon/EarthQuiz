@@ -12,16 +12,16 @@ import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings
 import { LocationSurface } from '../surfaces/LocationSurface';
 import type { MapGame } from '../store/progress';
 import type { PinMethod, SurfaceProps, SurfaceReveal } from '../surfaces/types';
-import type { GeoScope, GeoUnitRecord, QuestionResult, QuizDimension } from '../types';
+import type { GeoScope, GeoUnitRecord, QuestionResult } from '../types';
 import { useMeasure } from '../ui/measure';
 import { NamePicker, PickerOption } from '../ui/NamePicker';
 import { guessText } from './roundReducer';
 import type { NumberUnit, RoundAction, RoundState } from './roundReducer';
 import {
   answerFieldLabel,
-  answerPlaceholder,
   bandClass,
   formatScore,
+  isPicked,
   parseGuess,
   ROUND_LENGTH_LABEL,
   scopeLabel,
@@ -34,8 +34,6 @@ const UNITS: { unit: NumberUnit; label: string }[] = [
   { unit: 'm', label: 'million' },
   { unit: 'b', label: 'billion' },
 ];
-
-const TYPED: ReadonlySet<QuizDimension> = new Set<QuizDimension>(['capital', 'population', 'area']);
 
 /** The elements App focuses and submits from outside (keyboard flow, the map's own Submit). */
 export type QuestionRefs = {
@@ -59,8 +57,9 @@ type Props = {
   liveRoundResults: QuestionResult[];
   /** Chinese Name: the options, in order. */
   choiceOptions: GeoUnitRecord[];
-  /** Outline: every place, for the name picker. */
+  /** What an answer is picked from: every place for an outline, every city for a capital. */
   pickerOptions: PickerOption[];
+  cityOptions: PickerOption[];
   contextGeometries: SurfaceProps['contextGeometries'];
   locationReveal: SurfaceReveal | null;
   pinDescription: string | undefined;
@@ -85,6 +84,7 @@ export const QuestionView = ({
   liveRoundResults,
   choiceOptions,
   pickerOptions,
+  cityOptions,
   contextGeometries,
   locationReveal,
   pinDescription,
@@ -108,14 +108,19 @@ export const QuestionView = ({
   const { isNumeric: isNumericQuestion, parsedRaw, parsedPreview } = parseGuess(currentDimension, guessText(round), measure);
   const chineseNameDisplay =
     currentDimension === 'chineseName' && activeUnit.nameLocal ? shortChineseName(activeUnit.nameLocal) : '';
-  // Capital, Population and Area are typed: the box lives in the answer dock, which stays above the
-  // on-screen keyboard, and the place's outline takes the room above it (WM, 15 Dec 2026).
-  const isTyped = TYPED.has(currentDimension);
+  const picked = isPicked(currentDimension);
+  const isCapital = currentDimension === 'capital';
   // The whole round's outlines at once, so that none of them is waited for.
   useEffect(
-    () => prefetchOutlines(scope, roundQuestions.filter((q) => q.dimension === 'outline' || TYPED.has(q.dimension)).map((q) => q.unit.id)),
+    () => prefetchOutlines(scope, roundQuestions.filter((q) => q.dimension !== 'location' && q.dimension !== 'chineseName').map((q) => q.unit.id)),
     [scope, roundQuestions],
   );
+  const hint = hintUsed && !submittedResult ? questionHint(currentDimension, activeUnit, measure) : undefined;
+  const hintLine = hint ? (
+    <p className="hint" role="status">
+      Hint: {hint}
+    </p>
+  ) : null;
   const pressedUnit = UNITS.find((item) => item.unit === unitGuess);
 
   return (
@@ -177,8 +182,8 @@ export const QuestionView = ({
         <PlaceOutline scope={scope} unit={activeUnit} label={`Outline of the mystery ${ROUND_LENGTH_LABEL[scope]}`} />
       ) : null}
 
-      {isTyped ? (
-        <PlaceOutline scope={scope} unit={activeUnit} label={`Outline of ${activeUnit.name}`} compact />
+      {isNumericQuestion || isCapital ? (
+        <PlaceOutline scope={scope} unit={activeUnit} label={`Outline of ${activeUnit.name}`} compact={isNumericQuestion} />
       ) : null}
 
       {currentDimension === 'chineseName' ? (
@@ -211,13 +216,18 @@ export const QuestionView = ({
       ) : null}
 
       <form ref={formRef} className="answer-form" onSubmit={onSubmit} noValidate>
-        {currentDimension === 'outline' ? (
+        {/* Once the answer is in, the feedback's "You said" takes the field's place, as it does a typed answer's. */}
+        {picked ? hintLine : null}
+        {picked && !submittedResult ? (
           <NamePicker
+            key={questionIndex}
             fieldLabel={answerFieldLabel(currentDimension, scope)}
-            title={scope === 'world' ? 'Which country or territory?' : 'Which division?'}
-            options={pickerOptions}
+            title={isCapital ? 'Which city is the capital?' : scope === 'world' ? 'Which country or territory?' : 'Which division?'}
+            what={isCapital ? 'cities' : 'places'}
+            recap={isCapital ? `Capital of ${shortEnglishName(activeUnit.name)}` : <PlaceOutline scope={scope} unit={activeUnit} label="" compact />}
+            hint={hint}
+            options={isCapital ? cityOptions : pickerOptions}
             value={textGuess}
-            disabled={Boolean(submittedResult)}
             buttonRef={pickerButtonRef}
             describedBy={inputError ? 'answer-error' : undefined}
             invalid={Boolean(inputError)}
@@ -272,25 +282,21 @@ export const QuestionView = ({
           </fieldset>
         ) : null}
 
-        {inputError && !isTyped ? (
+        {inputError && !isNumericQuestion ? (
           <p id="answer-error" className="error-text" role="alert">
             {inputError}
           </p>
         ) : null}
 
-        {hintUsed && !submittedResult ? (
-          <p className="hint" role="status">
-            Hint: {questionHint(currentDimension, activeUnit, measure)}
-          </p>
-        ) : null}
+        {picked ? null : hintLine}
 
       {/* The answer dock: the next action and the feedback stay pinned to the bottom of a phone screen,
           so Next never needs scrolling (Phase 3d, WM #1/#3). */}
       <div className={!submittedResult && currentDimension === 'location' ? 'answer-dock empty' : 'answer-dock'}>
-        {/* A typed answer's box is in the dock too, with Submit under it: the dock rises with the on-screen
-            keyboard, so the keyboard never covers what is being typed (WM, 15 Dec 2026). Once the answer
+        {/* A typed answer's box (Population, Area) is in the dock too, with Submit under it: the dock rises with the
+            on-screen keyboard, so the keyboard never covers what is being typed (WM, 15 Dec 2026). Once the answer
             is in, the feedback's "You said" takes its place. */}
-        {isTyped && !submittedResult ? (
+        {isNumericQuestion && !submittedResult ? (
           <div className="answer-entry">
             <div className="answer-entry-row">
               <label className="field">
@@ -298,43 +304,41 @@ export const QuestionView = ({
                 <input
                   ref={answerInputRef}
                   type="text"
-                  inputMode={isNumericQuestion ? 'decimal' : 'text'}
+                  inputMode="decimal"
                   autoComplete="off"
                   autoCorrect="off"
-                  autoCapitalize={isNumericQuestion ? 'none' : 'words'}
+                  autoCapitalize="none"
                   spellCheck={false}
                   enterKeyHint="go"
                   value={textGuess}
-                  placeholder={answerPlaceholder(currentDimension)}
+                  placeholder="Your estimate"
                   onChange={(event) => {
                     dispatch({ type: 'text', value: event.target.value });
                   }}
                   aria-invalid={Boolean(inputError)}
-                  aria-describedby={inputError ? 'answer-error' : isNumericQuestion ? 'parsed-preview' : undefined}
+                  aria-describedby={inputError ? 'answer-error' : 'parsed-preview'}
                 />
               </label>
-              {isNumericQuestion ? (
-                <div className="seg unit-buttons" role="group" aria-label="Unit">
-                  {UNITS.map(({ unit, label }) => (
-                    <button
-                      key={unit}
-                      type="button"
-                      aria-pressed={unitGuess === unit}
-                      // The box keeps the keyboard: a unit is picked without closing it.
-                      onPointerDown={(event) => event.preventDefault()}
-                      onClick={() => dispatch({ type: 'unit', value: unit })}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
+              <div className="seg unit-buttons" role="group" aria-label="Unit">
+                {UNITS.map(({ unit, label }) => (
+                  <button
+                    key={unit}
+                    type="button"
+                    aria-pressed={unitGuess === unit}
+                    // The box keeps the keyboard: a unit is picked without closing it.
+                    onPointerDown={(event) => event.preventDefault()}
+                    onClick={() => dispatch({ type: 'unit', value: unit })}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
             {inputError ? (
               <p id="answer-error" className="error-text" role="alert">
                 {inputError}
               </p>
-            ) : isNumericQuestion ? (
+            ) : (
               <small id="parsed-preview" className="parsed-preview" aria-live="polite">
                 {parsedPreview !== null
                   ? `= ${currentDimension === 'area' ? areaText(parsedPreview, measure) : `${formatNumber(parsedPreview)} people`}`
@@ -346,7 +350,7 @@ export const QuestionView = ({
                         ? `How many ${pressedUnit.label}?`
                         : 'Tap a unit to save typing the zeros.'}
               </small>
-            ) : null}
+            )}
           </div>
         ) : null}
         {/* Next comes first, above the feedback: at the foot of an iPhone screen Safari's toolbar
