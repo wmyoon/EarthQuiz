@@ -15,7 +15,7 @@ const PHONES = [
 type Phone = (typeof PHONES)[number];
 
 /** Each is wholly within the part of the page on show: not under the keyboard, nor slid off the top. */
-const inView = async (phone: Phone, top: number, what: string, items: Record<string, Locator>): Promise<void> => {
+const inView = async (phone: { height: number; covered: number }, top: number, what: string, items: Record<string, Locator>): Promise<void> => {
   for (const [name, item] of Object.entries(items)) {
     await expect(item, `${what}: ${name}`).toBeVisible();
     const box = (await item.boundingBox())!;
@@ -146,3 +146,51 @@ for (const phone of PHONES) {
     });
   });
 }
+
+// Some Android browsers (those inside other apps; Firefox before version 132) shrink the page itself for the keyboard. On a
+// small phone that leaves it wider than tall, so the turn-upright screen hid the box and the keyboard shut: nothing could be
+// typed (a tester's report, 17 Dec 2026). Both heights are from the Android emulator, for a 360×640 phone.
+const SHRINKS = { width: 360, height: 536 };
+const LEFT = { width: 360, height: 261 };
+
+/** The box has the focus, the keyboard takes its part of the page, and what's typed goes in. */
+const typeAsPageShrinks = async (page: Page, what: string, field: Locator, buttons: Record<string, Locator>): Promise<void> => {
+  await field.focus();
+  await page.setViewportSize(LEFT);
+  await expect(page.locator('html'), what).toHaveAttribute('data-keyboard', 'short');
+  await expect(field, what).toBeFocused();
+  await page.keyboard.type('Ana');
+  await expect(field, what).toHaveValue(/^ana$/i); // a league's code is in capitals
+  await inView({ height: LEFT.height, covered: 0 }, 0, what, { field, ...buttons });
+  for (const item of [field, ...Object.values(buttons)]) await tappable(item);
+  await page.setViewportSize(SHRINKS);
+  await expect(page.locator('html'), what).not.toHaveAttribute('data-keyboard');
+};
+
+mutedTest('a new player can type a name where the keyboard shrinks the page', async ({ page }, info) => {
+  mutedTest.skip(!info.project.name.startsWith('phone'), 'phone layout');
+  await page.setViewportSize(SHRINKS);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Join the beta' }).click();
+  const step = page.getByRole('dialog', { name: 'Choose your player name' });
+  await typeAsPageShrinks(page, 'welcome', step.getByRole('textbox', { name: 'Player name' }), {
+    Back: step.getByRole('button', { name: 'Back' }),
+    Confirm: step.getByRole('button', { name: 'Confirm' }),
+  });
+});
+
+test('a league’s name and its code can be typed where the keyboard shrinks the page', async ({ page }, info) => {
+  test.skip(!info.project.name.startsWith('phone'), 'phone layout');
+  await page.setViewportSize(SHRINKS);
+  await page.goto('/#/results/world');
+  for (const [opener, label, button] of [
+    ['Start a league', 'League name', 'Start'],
+    ['Join a league', 'Code', 'Join'],
+  ] as const) {
+    await page.getByRole('button', { name: opener }).click();
+    const sheet = page.getByRole('dialog', { name: opener });
+    await typeAsPageShrinks(page, opener, sheet.getByRole('textbox', { name: label }), { [button]: sheet.getByRole('button', { name: button, exact: true }) });
+    await page.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0);
+  }
+});

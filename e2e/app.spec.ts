@@ -2541,17 +2541,26 @@ test.describe('typed answers', () => {
     expect(seen, 'one Area and one Population question').toBe(2);
   });
 
-  for (const size of [{ width: 390, height: 664, ios: 18 }, { width: 375, height: 548, ios: 17 }] as const) {
-    test(`the box, Skip and Submit stay above the keyboard at ${size.width}×${size.height} (iOS ${size.ios})`, async ({ page }, info) => {
+  const PHONES: { width: number; height: number; ios?: 17 | 18; shrinks?: number }[] = [
+    { width: 390, height: 664, ios: 18 },
+    { width: 375, height: 548, ios: 17 },
+    // A 360×640 phone, in a browser inside another Android app: its keyboard shrinks the page (measured in the emulator, 17 Dec 2026).
+    { width: 360, height: 536, shrinks: 275 },
+  ];
+  for (const { ios, shrinks, ...size } of PHONES) {
+    test(`the box, Skip and Submit stay above the keyboard at ${size.width}×${size.height} (${ios ? `iOS ${ios}` : 'the page shrinks'})`, async ({ page }, info) => {
       test.skip(!isPhone(info), 'phone layout');
       test.setTimeout(180_000);
-      await page.setViewportSize({ width: size.width, height: size.height });
+      const raise = (covered: number): Promise<void> =>
+        ios ? raiseKeyboard(page, covered, ios) : page.setViewportSize({ width: size.width, height: size.height - covered });
+      const lower = (): Promise<void> => (ios ? lowerKeyboard(page) : page.setViewportSize(size));
+      await page.setViewportSize(size);
       await page.goto('/#/classic/world/play');
       let seen = 0;
       for (let at = 0; (at = await playTo(page, ['Capital', 'Area', 'Population'], at)) < 5; at += 1) {
         seen += 1;
         const kind = (await questionHeading(page).innerText()).trim();
-        const keyboard = kind === 'Capital' ? KEYBOARDS.text : KEYBOARDS.number;
+        const keyboard = shrinks ?? (kind === 'Capital' ? KEYBOARDS.text : KEYBOARDS.number);
         const visible = size.height - keyboard;
         const aboveKeyboard = async (what: string): Promise<void> => {
           // The question itself stays readable too, with nothing to scroll.
@@ -2565,7 +2574,7 @@ test.describe('typed answers', () => {
           await expectMainOnRight(page.locator(submit), page.locator('.answer-dock .skip'));
         };
 
-        await raiseKeyboard(page, keyboard, size.ios);
+        await raise(keyboard);
         await aboveKeyboard('keyboard up');
         await page.evaluate(() => document.querySelector<HTMLFormElement>('.answer-form')!.requestSubmit()); // nothing typed
         await expect(page.locator('#answer-error')).toHaveText('Type an answer first.');
@@ -2576,14 +2585,14 @@ test.describe('typed answers', () => {
         const [hint, entry] = [await box(page, '.answer-form > .hint'), await box(page, '.answer-entry input')];
         expect(hint.y + hint.height, `${kind}: the hint is above the box`).toBeLessThanOrEqual(entry.y + 0.5);
 
-        // A long answer shows whole in the box.
-        await page.locator('.answer-entry input').fill(kind === 'Capital' ? 'Bandar Seri Begawan' : '1,234,567,890');
+        // A long answer shows whole in the box (a capital's box at 360 px is too narrow for this one, and scrolls).
+        await page.locator('.answer-entry input').fill(kind === 'Capital' ? (size.width < 375 ? 'Port Moresby' : 'Bandar Seri Begawan') : '1,234,567,890');
         expect(await page.locator('.answer-entry input').evaluate((el) => el.scrollWidth - el.clientWidth), `${kind}: cut off`).toBeLessThanOrEqual(0);
 
         // Submit works with the keyboard up, and the page is whole again once it goes.
         await page.locator('.answer-entry input').fill(kind === 'Capital' ? 'Paris' : '2');
         await page.locator(submit).click();
-        await lowerKeyboard(page);
+        await lower();
         await expect(page.locator('.feedback')).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), `${kind}: answered`).toBeLessThanOrEqual(0);
         await next(page);
