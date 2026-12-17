@@ -1,6 +1,8 @@
 import { regionOptions, Tier, TIER_LABEL, TIER_RULE, TIERS } from '../engine/pinpoint';
+import { areaLimit, inMeasure } from '../lib/measure';
 import '../screens/results.css';
 import type { GeoScope, GeoUnitRecord } from '../types';
+import { useMeasure } from '../ui/measure';
 import type { Route } from './router';
 
 type Props = {
@@ -18,6 +20,7 @@ type Props = {
  */
 export const PinpointSetup = ({ scope, units, tier, region, onNavigate }: Props) => {
   const regions = regionOptions(scope, units, tier);
+  const measure = useMeasure();
   return (
     <section className="intro-setup" aria-label="Setup">
       <h3 id="pinpoint-difficulty" className="results-label">
@@ -36,7 +39,7 @@ export const PinpointSetup = ({ scope, units, tier, region, onNavigate }: Props)
           </button>
         ))}
       </div>
-      <p className="setup-help">{TIER_RULE[scope][tier]}</p>
+      <p className="setup-help">{inMeasure(TIER_RULE[scope][tier], measure, areaLimit)}</p>
       <h3 className="results-label">
         <label htmlFor="pinpoint-region-select">Region</label>
       </h3>
@@ -48,7 +51,7 @@ export const PinpointSetup = ({ scope, units, tier, region, onNavigate }: Props)
       >
         {regions.map((option) => (
           <option key={option.id} value={option.id} disabled={!option.playable}>
-            {option.label} ({option.count}
+            {inMeasure(option.label, measure, areaLimit)} ({option.count}
             {option.playable ? '' : ', too few to play'})
           </option>
         ))}

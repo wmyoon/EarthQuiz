@@ -10,8 +10,10 @@ import { askFor, Carry, firstPair, isRight, metricValue, nextInChain, Pair, bigg
 import { chainRecordXp, chainXp, LevelInfo } from '../engine/levels';
 import { geometryToFittedPath, outlineSpan } from '../lib/geo';
 import { prefetchOutlines, shapeOf, useOutlines, usePlaces } from '../app/useOutlines';
+import { areaFigure, areaUnit } from '../lib/measure';
 import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
 import { ChainLinks } from '../ui/ChainLinks';
+import { useMeasure } from '../ui/measure';
 import { MetricIcon } from '../ui/MetricIcon';
 import { FIGURE, PeoplePattern, PEOPLE_COLOURS } from '../ui/people';
 import { awardPracticeXp, loadBest, recordBest } from '../store/progress';
@@ -369,8 +371,11 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
     return Math.max(2, BOX * (1 + (share - 1) * rowReveal));
   };
 
-  const format = (unit: GeoUnitRecord, metric: 'population' | 'area'): string =>
-    metric === 'population' ? `${formatNumber(metricValue(unit, metric))}\u00a0people` : `${formatNumber(metricValue(unit, metric))}\u00a0km²`;
+  const measure = useMeasure();
+  const figure = (unit: GeoUnitRecord, metric: 'population' | 'area'): string =>
+    metric === 'population' ? formatNumber(metricValue(unit, metric)) : areaFigure(metricValue(unit, metric), measure);
+  const unitName = (metric: 'population' | 'area'): string => (metric === 'population' ? 'people' : areaUnit(measure));
+  const format = (unit: GeoUnitRecord, metric: 'population' | 'area'): string => `${figure(unit, metric)}\u00a0${unitName(metric)}`;
 
   return (
     <main className={pair && over ? 'app-shell in-round round-summary screen-fit' : pair ? 'app-shell in-round' : 'app-shell game-intro'}>
@@ -531,21 +536,21 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
                       <span className="pair-value">
                         <span className="pair-figure">
                           <MetricIcon metric={pair.metric} />
-                          {formatNumber(metricValue(unit, pair.metric))}
+                          {figure(unit, pair.metric)}
                           {right ? (
                             <span className="pair-tick" aria-label="the right answer"> ✓</span>
                           ) : picked ? (
                             <span className="pair-tick wrong" aria-label="your pick"> ✕</span>
                           ) : null}
                         </span>
-                        <span className="pair-unit">{pair.metric === 'population' ? 'people' : 'km²'}</span>
+                        <span className="pair-unit">{unitName(pair.metric)}</span>
                       </span>
                     ) : (
                       <span className="pair-value-unknown">
                         <span className="pair-figure">
                           <MetricIcon metric={pair.metric} />?
                         </span>
-                        <span className="pair-unit">{pair.metric === 'population' ? 'people' : 'km²'}</span>
+                        <span className="pair-unit">{unitName(pair.metric)}</span>
                       </span>
                     )}
                     </span>

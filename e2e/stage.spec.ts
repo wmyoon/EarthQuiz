@@ -51,7 +51,7 @@ test.describe('stage badge', () => {
       // taps go through it.
       const boxes = await page.evaluate(() =>
         Object.fromEntries(
-          ['.stage-badge', '.site-title', '.sound-toggle', '.scope-switch', '.site-bar'].map((sel) => {
+          ['.stage-badge', '.site-title', '.settings-link', '.scope-switch', '.site-bar'].map((sel) => {
             const r = document.querySelector(sel)!.getBoundingClientRect();
             return [sel, { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width }];
           }),
@@ -63,7 +63,7 @@ test.describe('stage badge', () => {
       expect(badge.top, `${label}: badge not at the top`).toBeLessThanOrEqual(1);
       expect(badge.right, `${label}: badge reaches the title`).toBeLessThanOrEqual(boxes['.site-title'].left + 8);
       expect(await page.locator('.stage-badge').evaluate((el) => getComputedStyle(el).pointerEvents), `${label}: badge blocks taps`).toBe('none');
-      expect(boxes['.sound-toggle'].right, `${label}: sound button overlaps the switch`).toBeLessThanOrEqual(boxes['.scope-switch'].left);
+      expect(boxes['.settings-link'].right, `${label}: the gear overlaps the switch`).toBeLessThanOrEqual(boxes['.scope-switch'].left);
       expect(boxes['.scope-switch'].right, `${label}: switch off screen`).toBeLessThanOrEqual(size.width);
       expect(badge.bottom, `${label}: badge below the bar`).toBeLessThanOrEqual(boxes['.site-bar'].bottom);
       expect(boxes['.site-title'].width, `${label}: no room left for the title`).toBeGreaterThan(40);

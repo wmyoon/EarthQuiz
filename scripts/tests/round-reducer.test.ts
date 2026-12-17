@@ -62,7 +62,7 @@ export const roundReducerTests = [
       const start = roundReducer(initialRoundState, { type: 'begin', questions, retry: false });
       const typed = (value: string, state = start): RoundState => roundReducer(state, { type: 'text', value });
       const unit = (value: 'k' | 'm' | 'b', state: RoundState): RoundState => roundReducer(state, { type: 'unit', value });
-      const number = (state: RoundState): number | null => parseGuess('population', guessText(state)).parsedPreview;
+      const number = (state: RoundState): number | null => parseGuess('population', guessText(state), 'metric').parsedPreview;
       same(number(unit('m', typed('2.8'))), 2_800_000, '2.8 and million');
       same(number(unit('b', typed('1,4'))), 1_400_000_000, 'a decimal comma (the European keypad)');
       same(number(unit('k', typed('1,200'))), 1_200_000, 'a thousands comma');

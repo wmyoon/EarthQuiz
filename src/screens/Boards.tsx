@@ -15,6 +15,7 @@ import { leagueTable, placeOf } from '../beta/league';
 import { loadDaily, loadDailyProgress } from '../store/progress';
 import { GeoScope } from '../types';
 import { NameGate } from '../ui/NameGate';
+import { Segmented } from '../ui/Segmented';
 import { BetaSheet } from '../ui/BetaSheet';
 import { BoardList } from '../ui/BoardList';
 import { useFocused } from '../ui/AppShell';
@@ -43,23 +44,12 @@ const Loaded = <T,>({ load, retry, children }: { load: Load<T>; retry: () => voi
     <>{children(load.data)}</>
   );
 
-/** A row of buttons, one pressed: the site's own switch (shell.css), as wide as its card. */
-const Segmented = <T extends string>({ label, value, options, onChange }: { label: string; value: T; options: Array<[T, string]>; onChange: (v: T) => void }) => (
-  <div className="seg board-seg" role="group" aria-label={label}>
-    {options.map(([id, text]) => (
-      <button key={id} type="button" aria-pressed={id === value} onClick={() => onChange(id)}>
-        {text}
-      </button>
-    ))}
-  </div>
-);
-
 const NotJoined = ({ scope, onNavigate }: { scope: GeoScope; onNavigate: (route: Route) => void }) => (
   <section className="results-card">
     <p>{boardWords().title} are for beta testers.</p>
     <div className="actions-row">
-      <button type="button" className="button primary" onClick={() => onNavigate({ name: 'results', scope })}>
-        Join the beta in Results
+      <button type="button" className="button primary" onClick={() => onNavigate({ name: 'settings', scope })}>
+        Join the beta in Settings
       </button>
     </div>
   </section>
@@ -75,7 +65,7 @@ const WEEK_HELP: Record<WeekBoardKind, string> = {
 const WeekCard = ({ kind, onKind, children }: { kind: WeekBoardKind; onKind: (kind: WeekBoardKind) => void; children: ReactNode }) => (
   <section className="results-card" aria-labelledby="board-week">
     <h2 id="board-week">This week</h2>
-    <Segmented label="Which weekly scores" value={kind} options={[['points', WEEK_LABEL.points], ['streak', WEEK_LABEL.streak]]} onChange={onKind} />
+    <Segmented className="board-seg" label="Which weekly scores" value={kind} options={[['points', WEEK_LABEL.points], ['streak', WEEK_LABEL.streak]]} onChange={onKind} />
     <p className="meta">{WEEK_HELP[kind]}</p>
     {children}
   </section>
@@ -416,6 +406,7 @@ export const Boards = ({ scope, onNavigate }: { scope: GeoScope; onNavigate: (ro
         <>
           {open ? (
             <Segmented
+              className="board-seg"
               label="Which boards"
               value={view}
               options={[

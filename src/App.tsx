@@ -33,6 +33,7 @@ import { GeoScope, GeoUnitRecord, ProgressState, QuestionResult, QuizDimension }
 import { readSavedRound, SavedRound, writeSavedRound } from './store/round';
 import { newRunId, publishRun, readSharedRun, runGone } from './store/sharedRun';
 import { Route, routeHash } from './app/router';
+import { useMeasure } from './ui/measure';
 import { PickerOption } from './ui/NamePicker';
 import { play, playScore } from './ui/sound';
 import { guessText, initialRoundState, roundReducer } from './app/roundReducer';
@@ -377,7 +378,8 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     [activeRegistry],
   );
 
-  const { isNumeric: isNumericQuestion, parsedRaw } = parseGuess(currentDimension, textGuess);
+  const measure = useMeasure();
+  const { isNumeric: isNumericQuestion, typed, parsedRaw } = parseGuess(currentDimension, textGuess, measure);
   // Capital, Population and Area: the answer is typed, in the dock above the keyboard (QuestionView).
   const isTypedQuestion = isNumericQuestion || currentDimension === 'capital';
 
@@ -508,7 +510,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       next = evaluateChineseNameChoiceQuestion(activeUnit, selectedUnit, hint);
       emptyMessage = 'Pick one of the options first.';
     } else {
-      next = evaluateTextQuestion(currentDimension, activeUnit, textGuess, hint, activeRegistry.units);
+      next = evaluateTextQuestion(currentDimension, activeUnit, typed, hint, activeRegistry.units);
       if (isNumericQuestion && textGuess.trim()) {
         emptyMessage =
           parsedRaw !== null && parsedRaw <= 0
@@ -522,7 +524,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       return;
     }
 
-    noteAnswer({ text: textGuess, number: parsedRaw, point: locationGuess, pickedId: choiceGuessId }, hint);
+    noteAnswer({ text: typed, number: parsedRaw, point: locationGuess, pickedId: choiceGuessId }, hint);
     dispatch({ type: 'answer', result: next });
     playScore(next.finalScore);
   };

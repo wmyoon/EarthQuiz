@@ -25,7 +25,7 @@ export const boardWords = (open = boardsOpen()) =>
         open: 'Leaderboards',
         compete: 'climb the leaderboards or start a league with friends',
         seen: 'Your player name and posted Daily scores appear on leaderboards and in your leagues.',
-        name: 'It’s shown on the boards and in leagues. You can change it later in Results.',
+        name: 'It’s shown on the boards and in leagues. You can change it later in Settings.',
         freeze: 'Leaderboard stats',
       }
     : {

@@ -9,7 +9,7 @@ export type Fact = { text: string; source: string };
 const WORLD_YARDSTICKS = ['RUS', 'USA', 'AUS', 'IND', 'EGY', 'FRA', 'JPN', 'DEU', 'GBR', 'NZL', 'NLD', 'CHE', 'LUX', 'SGP', 'MLT'];
 const CHINA_YARDSTICKS = ['CN-XJ', 'CN-SC', 'CN-GD', 'CN-ZJ', 'CN-HI', 'CN-BJ', 'CN-SH', 'CN-HK', 'CN-MO'];
 
-const listNames = (names: string[]): string =>
+export const listNames = (names: string[]): string =>
   names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 
 const areaSource = (place: PlaceFacts, scope: FactsFile['scope']): string =>

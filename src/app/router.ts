@@ -12,7 +12,8 @@
 //   #/characters[/play|/resume]                        (China only)
 //   #/passport/world                                  #/passport/china
 //   #/choice/world/all[/play]                          Name It (#/choice/world/europe: one region)
-//   #/results/world[/level|/streak|/beta]              Achievements (opened at the level, streak or beta test part)
+//   #/results/world[/level|/streak]                   Results (opened at the level or streak part)
+//   #/settings/world                                  Settings (#/results/world/beta, an old link, opens it too)
 //   #/beta                                             The data policy
 //   #/boards/world                                     Boards (beta testers)   #/league/world/K7QX2M  a league (/welcome: just joined)
 //   #/join/K7QX2M  (#/join/china/K7QX2M)              An invitation to a league: its name, and Join
@@ -23,7 +24,7 @@ import { BETA_ON } from '../beta/switch';
 import { GeoScope } from '../types';
 
 export type Start = 'new' | 'resume';
-export type ResultsFocus = 'level' | 'streak' | 'beta';
+export type ResultsFocus = 'level' | 'streak';
 export type Route =
   | { name: 'home'; scope: GeoScope; retired?: string }
   | { name: 'classic'; scope: GeoScope; start?: Start }
@@ -36,6 +37,7 @@ export type Route =
   | { name: 'characters'; scope: 'china'; start?: Start }
   | { name: 'passport'; scope: GeoScope }
   | { name: 'results'; scope: GeoScope; focus?: ResultsFocus }
+  | { name: 'settings'; scope: GeoScope }
   | { name: 'choice'; scope: GeoScope; region: string; start?: Start }
   | { name: 'beta' }
   | { name: 'boards'; scope: GeoScope }
@@ -93,8 +95,11 @@ export const parseHash = (hash: string): Route => {
     const code = (raw ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     return code.length === 6 ? { name: 'join', scope, code } : { name: 'boards', scope };
   }
+  if (parts[0] === 'settings') return { name: 'settings', scope: isScope(parts[1]) ? parts[1] : 'world' };
   if (parts[0] === 'results' && isScope(parts[1])) {
-    return parts[2] === 'level' || parts[2] === 'streak' || (parts[2] === 'beta' && BETA_ON)
+    // The beta test's part of Results moved to Settings (16 Dec 2026): an old link to it opens there.
+    if (parts[2] === 'beta') return { name: 'settings', scope: parts[1] };
+    return parts[2] === 'level' || parts[2] === 'streak'
       ? { name: 'results', scope: parts[1], focus: parts[2] }
       : { name: 'results', scope: parts[1] };
   }
@@ -146,6 +151,7 @@ export const routeHash = (route: Route): string => {
   if (route.name === 'league') return `#/league/${route.scope}/${route.code}${route.welcome ? '/welcome' : ''}`;
   if (route.name === 'join') return `#/join/${route.scope === 'world' ? '' : `${route.scope}/`}${route.code}`;
   if (route.name === 'results') return `#/results/${route.scope}${route.focus ? `/${route.focus}` : ''}`;
+  if (route.name === 'settings') return `#/settings/${route.scope}`;
   if (route.name === 'choice') return `#/choice/${route.scope}/${route.region}${startSuffix(route.start)}`;
   if (route.name === 'characters') return `#/characters${startSuffix(route.start)}`;
   if (route.name === 'bigger') return `#/bigger/${route.scope}${startSuffix(route.start)}`;
@@ -166,13 +172,18 @@ export const navigate = (route: Route): void => {
 /** The address of the screen the data policy was opened from, in this page load; Home's if it was opened directly. */
 let beforePolicy = '#/';
 export const hashBeforePolicy = (): string => beforePolicy;
+/** Likewise the screen Settings was opened from, whatever was read from there since (the data policy). */
+let beforeSettings: Route | null = null;
+export const routeBeforeSettings = (scope: GeoScope): Route => beforeSettings ?? { name: 'home', scope };
 
 export const useRoute = (): Route => {
   const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash));
   useEffect(() => {
     const onChange = (event: HashChangeEvent): void => {
       const from = new URL(event.oldURL).hash || '#/';
-      if (parseHash(from).name !== 'beta') beforePolicy = from;
+      const left = parseHash(from);
+      if (left.name !== 'beta') beforePolicy = from;
+      if (left.name !== 'beta' && left.name !== 'settings') beforeSettings = left;
       setRoute(parseHash(window.location.hash));
       // A new screen starts at the top, and focus moves to its heading (set by the screen).
       window.scrollTo({ top: 0 });

@@ -16,6 +16,7 @@ import { FactsFile, loadFacts } from '../data/facts';
 import { unitSrsWeight } from '../engine/srs';
 import { answersXpNote, type LevelInfo } from '../engine/levels';
 import { hasShape, prefetchOutlines, shapeOf, useOutlines, usePlaces } from '../app/useOutlines';
+import { areaFigure, areaUnit, distanceText } from '../lib/measure';
 import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
 import { loadCards, recordScoredRound, recordBest } from '../store/progress';
 import { recordRound } from '../beta/records';
@@ -28,6 +29,7 @@ import { MiniGlobe } from './MiniGlobe';
 import { useInRound } from '../ui/AppShell';
 import { LEAVE_NOTE } from '../ui/LeaveRound';
 import { Best, BestLine } from '../ui/BestLine';
+import { useMeasure } from '../ui/measure';
 import { RoundBar } from '../ui/RoundBar';
 import { NamePicker, PickerOption } from '../ui/NamePicker';
 import { play } from '../ui/sound';
@@ -69,6 +71,7 @@ const unitWord = (scope: GeoScope): string => (scope === 'world' ? 'country' : '
 type Props = { scope: GeoScope; autoStart?: 'new' | 'resume'; onNavigate: (route: Route) => void };
 
 export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
+  const measure = useMeasure();
   const [best, setBest] = useState<Best>({ best: null, isNew: false });
   // The window that says how to play, over a round drawn behind it: until Play, nothing has begun.
   const [intro, setIntro] = useState(false);
@@ -431,7 +434,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                 const last = feedback[feedback.length - 1];
                 if (!last) return finishedItem ? `It was ${label(target)}.` : '';
                 if (last.correct) return `${label(last.unit)}: right. Solved in ${item.guesses.length} ${item.guesses.length === 1 ? 'guess' : 'guesses'}, ${formatNumber(itemScore(item))} points.`;
-                const clue = `The mystery place is ${formatNumber(Math.round(last.distanceKm))} km to the ${last.direction} of ${label(last.unit)}, ${last.proximity}% proximity.`;
+                const clue = `The mystery place is ${distanceText(last.distanceKm, measure)} to the ${last.direction} of ${label(last.unit)}, ${last.proximity}% proximity.`;
                 return finishedItem
                   ? `${clue} It was ${label(target)}.`
                   : `${clue}${clues.some((c) => c.unit.id === last.unit.id) ? ' It borders the mystery place: its outline is shown beside it.' : ''} Guess ${item.guesses.length + 1} of ${MAX_GUESSES}.`;
@@ -447,7 +450,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                       '✓'
                     ) : (
                       <>
-                        {formatNumber(Math.round(f.distanceKm))} km <span className="arrow">{f.arrow}</span> {f.proximity}%
+                        {distanceText(f.distanceKm, measure)} <span className="arrow">{f.arrow}</span> {f.proximity}%
                       </>
                     )}
                   </li>
@@ -469,7 +472,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                   {feedback.map((f) => (
                     <tr key={f.unit.id} className={f.correct ? 'correct' : ''}>
                       <td>{label(f.unit)}</td>
-                      <td>{f.correct ? '–' : `${formatNumber(Math.round(f.distanceKm))} km`}</td>
+                      <td>{f.correct ? '–' : distanceText(f.distanceKm, measure)}</td>
                       <td>
                         <span aria-hidden="true" className="arrow">
                           {f.arrow}
@@ -544,7 +547,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                       zoom={scope === 'china' ? 2 : 1}
                     />
                     <p className="reveal-fact">
-                      Capital <strong>{target.capitalPrimary}</strong> · <strong>{formatNumber(target.areaKm2.value)}</strong>{'\u00a0'}km²
+                      Capital <strong>{target.capitalPrimary}</strong> · <strong>{areaFigure(target.areaKm2.value, measure)}</strong>{'\u00a0'}{areaUnit(measure)}
                     </p>
                   </div>
                 </section>

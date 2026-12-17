@@ -9,6 +9,7 @@
 // Learn › Tables (WM, 8 Dec 2026: Tables was a tab of its own): a Map / Tables switch heads the screen,
 // and #/learn/{scope}/tables shows the study tables in the space the map uses.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useMeasure } from '../ui/measure';
 import { SheetButton } from '../ui/Sheet';
 import { Route, routeHash } from '../app/router';
 import { PlaceOutline } from '../components/OutlinePreview';
@@ -16,6 +17,7 @@ import { FactsFile, loadFacts } from '../data/facts';
 import { placeFacts } from '../engine/facts';
 import { unitAtPoint } from '../engine/questions';
 import { isPointInsideGeometry } from '../lib/geo';
+import { areaText, inMeasure } from '../lib/measure';
 import { loadRegistry } from '../lib/registry';
 import { smallPlaceAt } from '../lib/smallPlaces';
 import { equalsAlias, formatNumber, normalizeGuess, shortChineseName, shortEnglishName } from '../lib/strings';
@@ -40,6 +42,7 @@ const matches = (unit: GeoUnitRecord, query: string): boolean => {
 
 export const Learn = ({ scope, place, view, onNavigate }: LearnProps) => {
   const tables = view === 'tables';
+  const measure = useMeasure();
   const [table, setTable] = useState<Table>('capitals');
   // The Map side of the switch goes back to the place last shown.
   const [lastPlace, setLastPlace] = useState(place);
@@ -272,7 +275,7 @@ export const Learn = ({ scope, place, view, onNavigate }: LearnProps) => {
                       </div>
                       <div>
                         <dt>Area</dt>
-                        <dd>{formatNumber(selected.areaKm2.value)} km²</dd>
+                        <dd>{areaText(selected.areaKm2.value, measure)}</dd>
                       </div>
                       <div>
                         <dt>Region</dt>
@@ -305,7 +308,7 @@ export const Learn = ({ scope, place, view, onNavigate }: LearnProps) => {
                       <ul className="fact-lines">
                         {lines.map((line) => (
                           <li key={line.text}>
-                            {line.text} <small className="source">Source: {line.source}</small>
+                            {inMeasure(line.text, measure)} <small className="source">Source: {line.source}</small>
                           </li>
                         ))}
                       </ul>

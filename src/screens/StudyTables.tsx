@@ -9,8 +9,10 @@
 import { useMemo, useState } from 'react';
 import { routeHash } from '../app/router';
 import { CHINA_ABBREVIATIONS } from '../data/china-abbreviations';
+import { areaFigure, areaUnit } from '../lib/measure';
 import { formatNumber, shortEnglishName } from '../lib/strings';
 import { GeoScope, GeoUnitRecord } from '../types';
+import { useMeasure } from '../ui/measure';
 
 export type Table = 'capitals' | 'ranks';
 export type SortKey = 'name' | 'capital' | 'area' | 'population';
@@ -84,6 +86,7 @@ const SortHeading = ({ label, column, sort, onSort, numeric = false }: { label: 
 
 /** The chosen table, sortable by its headings; it fills the space it is given and scrolls inside itself. */
 export const StudyTables = ({ scope, units, table }: { scope: GeoScope; units: GeoUnitRecord[]; table: Table }) => {
+  const measure = useMeasure();
   const [sorts, setSorts] = useState<Record<Table, Sort>>(DEFAULT_SORT);
   const sort = sorts[table];
   const onSort = (key: SortKey): void => setSorts((all) => ({ ...all, [table]: nextSort(all[table], key) }));
@@ -155,7 +158,7 @@ export const StudyTables = ({ scope, units, table }: { scope: GeoScope; units: G
                   #
                 </th>
                 <SortHeading label={scope === 'china' ? 'Province' : 'Country'} column="name" sort={sort} onSort={onSort} />
-                <SortHeading label="Area km²" column="area" sort={sort} onSort={onSort} numeric />
+                <SortHeading label={`Area ${areaUnit(measure)}`} column="area" sort={sort} onSort={onSort} numeric />
                 <SortHeading label="People" column="population" sort={sort} onSort={onSort} numeric />
               </tr>
             </thead>
@@ -164,7 +167,7 @@ export const StudyTables = ({ scope, units, table }: { scope: GeoScope; units: G
                 <tr key={unit.id}>
                   <td className="num">{index + 1}</td>
                   <td>{placeLink(unit)}</td>
-                  <td className="num">{formatNumber(unit.areaKm2.value)}</td>
+                  <td className="num">{areaFigure(unit.areaKm2.value, measure)}</td>
                   <td className="num">{formatNumber(unit.population.value)}</td>
                 </tr>
               ))}

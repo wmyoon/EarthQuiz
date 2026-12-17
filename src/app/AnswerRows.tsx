@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { BAND_GLYPH, ROUND_MAX, scoreBand } from '../engine/scoring';
 import { dimensionLabel } from '../engine/questions';
+import { inMeasure, Measure } from '../lib/measure';
 import { shortEnglishName } from '../lib/strings';
 import type { GeoScope } from '../types';
 import { ScoreChip } from '../ui/ScoreChip';
@@ -78,8 +79,8 @@ export const AnswerRows = ({ rows, scope }: { rows: AnswerRow[]; scope: GeoScope
   </ol>
 );
 
-/** The rows of a Classic, Daily, Pinpoint or Review round. */
-export const roundRows = (summary: RoundSummary): AnswerRow[] =>
+/** The rows of a Classic, Daily, Pinpoint or Review round, in the player's units (its results are kept in kilometres). */
+export const roundRows = (summary: RoundSummary, measure: Measure): AnswerRow[] =>
   summary.results.map((item, index) => {
     const unit = summary.questions[index]?.unit;
     const place = unit ? shortEnglishName(unit.name) : 'Unknown';
@@ -89,12 +90,12 @@ export const roundRows = (summary: RoundSummary): AnswerRow[] =>
       rest: place,
       title: `${dimensionLabel(item.dimension)} · ${place}`,
       score: item.finalScore,
-      headline: item.feedback,
+      headline: inMeasure(item.feedback, measure),
       facts: [
-        ...(item.guessLabel && item.finalScore < ROUND_MAX ? [['You said', item.guessLabel] as [string, string]] : []),
-        ['Answer', item.answerLabel],
+        ...(item.guessLabel && item.finalScore < ROUND_MAX ? [['You said', inMeasure(item.guessLabel, measure)] as [string, string]] : []),
+        ['Answer', inMeasure(item.answerLabel, measure)],
       ],
-      note: item.detail,
+      note: item.detail && inMeasure(item.detail, measure),
       place: unit ? { id: unit.id, name: place } : undefined,
     };
   });

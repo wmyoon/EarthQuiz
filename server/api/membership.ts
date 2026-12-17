@@ -52,19 +52,26 @@ export const accept = async (ctx: Ctx): Promise<Response> => {
   return json(meOf({ ...player, terms_version: termsVersion }));
 };
 
+/**
+ * The first change after joining is free (WM, 16 Dec 2026: the name offered may have been taken by mistake). Its time is
+ * kept with this after it, so the next change can follow at once, and counts. (The reports site shows the time.)
+ */
+const FREE = ' (free)';
+
 export const rename = async (ctx: Ctx): Promise<Response> => {
   const player = await playerOf(ctx);
   const body = await readJson(ctx.request);
   onlyKeys(body, ['name', 'nameKind'], 'the request');
   const { name, kind } = checkPlayerName(string(body.name, 'name', 100), oneOf(body.nameKind, ['madeup', 'own'] as const, 'nameKind'));
   if (name === player.name && kind === player.name_kind) return json(meOf(player));
-  if (player.name_changed_at && player.name_changed_at.slice(0, 10) === utcDay(ctx.now)) {
+  const last = player.name_changed_at;
+  if (last && !last.endsWith(FREE) && last.slice(0, 10) === utcDay(ctx.now)) {
     fail('rate_limited', 'You can change your name once a day. Try again tomorrow.');
   }
   // A made-up name needs no review; a new own name of a reported player stays hidden until reviewed.
   await ctx.db
     .prepare('UPDATE players SET name = ?, name_kind = ?, name_changed_at = ?, reported = CASE WHEN ? = \'madeup\' THEN 0 ELSE reported END WHERE id = ?')
-    .bind(name, kind, iso(ctx.now), kind, player.id)
+    .bind(name, kind, last ? iso(ctx.now) : iso(ctx.now) + FREE, kind, player.id)
     .run();
   return json(meOf({ ...player, name, name_kind: kind }));
 };

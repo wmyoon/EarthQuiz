@@ -35,6 +35,7 @@ import { registryArcsTests } from './tests/registry-arcs.test.ts';
 import { outlinesTests } from './tests/outlines.test.ts';
 import { stageTests } from './tests/stage.test.ts';
 import { roundReducerTests } from './tests/round-reducer.test.ts';
+import { measureTests } from './tests/measure.test.ts';
 import { roundSyncTests } from './tests/round-sync.test.ts';
 import { roundEndTests, roundEndNewerStoreTests } from './tests/round-end.test.ts';
 import { answerKeysTests } from './tests/answer-keys.test.ts';
@@ -75,6 +76,7 @@ const suites: Record<string, TestCase[]> = {
   'outlines': outlinesTests,
   'stage': stageTests,
   'round-reducer': roundReducerTests,
+  'measure': measureTests,
   'round-sync': roundSyncTests,
   'round-end': [...roundEndTests, ...roundEndNewerStoreTests],
   'answer-keys': answerKeysTests,

@@ -10,7 +10,7 @@ import { BetaSheet } from './BetaSheet';
 export const LEAVE_FAILED = 'Couldn’t reach EarthQuiz. Nothing has been deleted; try again when you’re online.';
 
 type Props = {
-  /** 'button' (the join prompt) or a small one (Achievements). */
+  /** 'button' (the join prompt) or a small one (Settings, beside what it does). */
   variant?: 'button' | 'small';
   className?: string;
 };
@@ -43,13 +43,14 @@ export const LeaveBeta = ({ variant = 'button', className = 'button secondary' }
     <>
       <button
         type="button"
-        className={small ? 'mini-button' : className}
+        className={small ? 'mini-button danger' : className}
+        aria-label={small ? 'Leave the beta test' : undefined}
         onClick={() => {
           setError('');
           setOpen(true);
         }}
       >
-        {small ? 'Leave the beta test' : 'Leave the beta'}
+        {small ? 'Leave' : 'Leave the beta'}
       </button>
       <BetaSheet open={open} title={small ? 'Leave the beta test?' : 'Leave the beta?'} onClose={() => !busy && setOpen(false)} noClose role="alertdialog">
         <p>

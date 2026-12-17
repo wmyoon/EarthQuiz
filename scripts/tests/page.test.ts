@@ -139,6 +139,7 @@ export const pageTests: TestCase[] = [
         '#/learn/china/tables': 'Tables: China · EarthQuiz',
         '#/passport/world': 'Passport: World · EarthQuiz',
         '#/results/china/streak': 'Results: China · EarthQuiz',
+        '#/settings/china': 'Settings · EarthQuiz',
         '#/beta': 'Data policy · EarthQuiz',
         '#/boards/world': `${boardWords().title} · EarthQuiz`,
         '#/league/world/K7QX2M': 'League · EarthQuiz',

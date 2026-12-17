@@ -1,4 +1,5 @@
 import { isDayText as isDay, shiftDay, utcDayOf } from '../lib/days';
+import type { Measure } from '../lib/measure';
 import { GeoScope, ProgressState, QuestionResult, QuizDimension } from '../types';
 import { mergeForward, SavedRound } from './round';
 import { applyRoundToCards, StoredCard } from '../engine/srs';
@@ -74,6 +75,8 @@ export type Settings = {
   surface?: MapChoice;
   /** Sound effects; on unless turned off. */
   sound?: 'on' | 'off';
+  /** Kilometres or miles on screen; metric unless changed (WM, 16 Dec 2026). Nothing is scored or kept in miles. */
+  measure?: Measure;
   /** How to play the Daily has been read on this device (it comes up before the first one only). */
   dailyHelp?: 'seen';
   /**
@@ -347,6 +350,7 @@ const sanitizeSettings = (input: unknown): Settings => {
   }
   if (Object.keys(surfaces).length) out.surfaces = surfaces;
   if (raw.sound === 'on' || raw.sound === 'off') out.sound = raw.sound;
+  if (raw.measure === 'metric' || raw.measure === 'imperial') out.measure = raw.measure;
   if (raw.dailyHelp === 'seen') out.dailyHelp = 'seen';
   const skipStart: Partial<Record<StartGame, boolean>> = {};
   for (const game of START_GAMES) {

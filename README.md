@@ -28,8 +28,8 @@ The scope switch in the top bar changes every screen at once.
 - **Review**: spaced repetition (FSRS), one card per place and question type; on Home when cards are due.
 
 Around the games: **Learn** (a page per place, and sortable **Tables**), **Passport** (stamps and
-regional medals), and **Results** (play history, level, XP and streak). Progress can be exported to
-a file and imported again from the Classic page.
+regional medals), **Results** (play history, level, XP and streak), and **Settings**, behind the gear
+(sound, metric or imperial, the player's name, and a file to export progress to and import it from).
 
 ## Stack
 

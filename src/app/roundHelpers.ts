@@ -1,5 +1,6 @@
 // Small helpers shared by the App screen (Classic, Daily, Pinpoint, Review) and its parts.
 import { ScoreBand, scoreBand, STRONG_SCORE } from '../engine/scoring';
+import { typedInKm2, type Measure } from '../lib/measure';
 import { formatNumber, parseHumanNumber } from '../lib/strings';
 import { loadDaily, loadDailyProgress, loadProgress } from '../store/progress';
 import { SavedRound } from '../store/round';
@@ -76,15 +77,20 @@ export const answerPlaceholder = (dimension: QuizDimension): string => {
   return 'Start typing…';
 };
 
-/** What's typed for a population or area estimate, read as a number (null when it isn't one yet). */
+/**
+ * What's typed, as it's scored and sent (`typed`: an area is in km², whichever it's typed in), and a population or
+ * area estimate read as a number (null when it isn't one yet).
+ */
 export const parseGuess = (
   dimension: QuizDimension | null,
   textGuess: string,
-): { isNumeric: boolean; parsedRaw: number | null; parsedPreview: number | null } => {
+  measure: Measure,
+): { isNumeric: boolean; typed: string; parsedRaw: number | null; parsedPreview: number | null } => {
   const isNumeric = dimension === 'population' || dimension === 'area';
-  const parsedRaw = isNumeric && textGuess.trim() ? parseHumanNumber(textGuess) : null;
+  const typed = dimension === 'area' ? typedInKm2(textGuess, measure) : textGuess;
+  const parsedRaw = isNumeric && typed.trim() ? parseHumanNumber(typed) : null;
   const parsedPreview = parsedRaw !== null && parsedRaw > 0 ? parsedRaw : null;
-  return { isNumeric, parsedRaw, parsedPreview };
+  return { isNumeric, typed, parsedRaw, parsedPreview };
 };
 
 export const scrollBehavior = (): ScrollBehavior =>

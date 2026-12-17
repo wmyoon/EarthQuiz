@@ -65,7 +65,7 @@ export type MeResponse = Me;
 /** POST /api/beta/accept [key] */
 export type AcceptRequest = { termsVersion: number };
 
-/** PATCH /api/player [key] → Me. At most one name change per day. */
+/** PATCH /api/player [key] → Me. At most one name change per day, not counting the first after joining. */
 export type RenameRequest = { name: string; nameKind: NameKind };
 
 /** DELETE /api/player [key] → { deleted: true }. Leave the beta: everything for this key, at once. */
