@@ -209,7 +209,8 @@ request of its own: `npm install --save-dev --save-exact wrangler@<version>`.
    where every merged pull request is combined. The check `staging-verified` passes only when the deploy,
    the smoke tests and the browser suite all passed for that commit; wait for it before releasing.
 3. **Test by hand** on the staging address.
-4. **Merge `staging` into `master`** for production.
+4. **Merge `staging` into `master`** for production, in a `Release vX.Y.Z` pull request. Numbering, tags,
+   GitHub Releases and the changelog are in `docs/VERSIONING.md`.
 
 Previews and staging sit behind Cloudflare Access (Pages → Settings → access policy for preview
 deployments). Nothing is deployed to them until the repository variable `PREVIEWS_ENABLED` is `true`.

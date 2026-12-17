@@ -6,11 +6,13 @@ How EarthQuiz releases are numbered, tagged and recorded on GitHub. This adds to
 
 ## Why
 
-- `package.json` has said `0.1.0` since the start, so every live build reports itself as `0.1.0+<commit>` in the
-  beta's records (`__APP_VERSION__`, set in `vite.config.ts`). Two releases a week apart look the same.
-- The repository has no tags or GitHub Releases. Nothing names what was live on a given day, or gives a known-good
-  point to compare against when something breaks.
-- What's new lines, the saved-progress version, the beta terms version and the database migrations each count
+Until 17 December 2026:
+
+- `package.json` said `0.1.0` from the start, so every live build reported itself as `0.1.0+<commit>` in the
+  beta's records (`__APP_VERSION__`, set in `vite.config.ts`). Two releases a week apart looked the same.
+- The repository had no tags or GitHub Releases. Nothing named what was live on a given day, or gave a known-good
+  point to compare against when something broke.
+- What's new lines, the saved-progress version, the beta terms version and the database migrations each counted
   separately, with nothing tying them to a release.
 
 ## 1. What gets a version
@@ -30,11 +32,13 @@ EarthQuiz stays below 1.0 for as long as it's in beta (WM, 17 Dec 2026).
 | **MINOR** | adds or changes something players can see, worth a What's new line, **or** breaks something (see "Breaking" below) | a new mode, the Settings page, China outlines |
 | **PATCH** | everything else: bug fixes, boundary and figure corrections, wording, performance, dependencies, tests, tooling | the Results top bar fix, a corrected area |
 
-- Numbering starts at **`0.1.0`**: the release of 17 December 2026 (PR #233, commit `8e7b8b1`), tagged `v0.1.0`.
-  `package.json` already said `0.1.0`, so that build reports itself as `0.1.0+8e7b8b1` and nothing has to be released
-  again. Anything lower would look like a step back from what earlier builds report.
+- Numbering starts at **`0.1.0`**: the release of 17 December 2026 (PR #233 in the old repository, section 9),
+  tagged `v0.1.0` on commit `bb07017`. `package.json` already said `0.1.0`, so that build reports itself as
+  `0.1.0+8e7b8b1`, its commit's ID before the move, and nothing had to be released again. Anything lower would look
+  like a step back from what earlier builds report.
 - In the live site's records, `0.1.0` with any other commit is an earlier build, from before releases were numbered.
-- The next release is `0.2.0` if it brings something new, or `0.1.1` if it's only fixes.
+- For example, `0.1.0` was followed by `0.1.1`, a release of fixes only; one with something new would have been
+  `0.2.0`.
 - The numbers don't run out: after `0.9.0` comes `0.10.0`, and so on for as long as the beta lasts.
 - Below 1.0 the number can't show a breaking change, so the changelog must: start that entry's line with
   **Breaking:**.
@@ -96,11 +100,16 @@ The release branch is the only place the version number changes. Feature PRs nev
 - Tag only commits on `master`, and only after their deploy succeeded, so every tag is something that was really
   live.
 - Never move, delete or reuse a tag. A mistake gets a new PATCH release instead.
-- Publish a GitHub Release from each tag, marked Latest; below 1.0 also tick "Set as a pre-release":
+- Publish a GitHub Release from each tag, with the changelog entry as its notes. Below 1.0, tick "Set as a
+  pre-release" (GitHub never marks a pre-release Latest); from 1.0, mark it Latest instead:
 
   ```bash
   gh release create v0.2.0 --title v0.2.0 --notes-file <entry> --prerelease
   ```
+
+  `<entry>` is a file with the entry's text, without its `## X.Y.Z` heading and with each paragraph and list item
+  on one line, as in the release PR's description. Copied straight from `CHANGELOG.md`, whose lines are wrapped,
+  the notes would break in mid-sentence on GitHub.
 
 - Worth automating later: a last step in `deploy.yml` that reads the version from `package.json` and creates the tag
   and Release if they don't exist yet. That job needs `permissions: contents: write`, and as a workflow change it
@@ -155,16 +164,33 @@ These keep their own numbers. The changelog says whenever one changes.
 
 ## 8. Guard rails on GitHub
 
-In force as of 17 December 2026, under Settings → Rules → Rulesets: `master` and `staging` change only through a
-pull request, and can't be force-pushed or deleted. Nobody can bypass this. The checks that must pass:
+In force since 17 December 2026, and set up again in this repository when the project moved to it (section 9):
 
-- into `staging`: `checks` and `browser-ok`;
-- into `master`: `checks` and `staging-verified`.
+- **Rulesets** (Settings → Rules → Rulesets), which nobody can bypass, WM included:
+  - `protect master` and `protect staging`: the branch changes only through a pull request, and can't be
+    force-pushed or deleted. The checks that must pass: into `staging`, `checks` and `browser-ok`; into `master`,
+    `checks` and `staging-verified`.
+  - `protect release tags`: a `v*` tag can't be moved or deleted.
+- **Merge commits only** (Settings → General → Pull Requests): squash and rebase merging are off, so `master` and
+  `staging` keep the same history.
+- A merged pull request's branch is deleted automatically. `protect staging` is what stops a release PR deleting
+  `staging`.
 
-Still to set up:
+## 9. The move to this repository
 
-- Allow merge commits only, which matches how PRs are merged today and keeps the two branches' histories identical.
-- A tag ruleset for `v*` that blocks updates and deletion, so a release tag can't be moved.
+Until 17 December 2026 the project lived in `wmyoon/Geofusion`, now private and archived. Its history was copied
+here, and every commit got a new ID in the process; messages and dates are as they were.
+
+- **Pull request numbers** started again at #1 here. A PR number from before the move (#1 to #237), in a doc, a
+  commit message or `CHANGELOG.md`, is the old repository's, and its link opens only for people with access to it.
+- **Commit IDs:** builds deployed before the move report the old ones. `0.1.0+8e7b8b1` is `v0.1.0` (`bb07017` here)
+  and `0.1.1+b3017a5` is `v0.1.1` (`1d20018` here). For any other old ID, look here for the commit with the same
+  message and date.
+- **Tags and Releases:** `v0.1.0`, `v0.1.1` and `sprint-parked` were made again here, on the same commits under
+  their new IDs, and so were the two Releases.
+- **The first release from here** also carries the old repository's #236, "Live deploys now check that
+  earthquiz.org is serving the new version", merged into `staging` after `v0.1.1`. `gh pr list` here doesn't show
+  it; `git log v0.1.1..origin/staging` does.
 
 ## Release checklist
 
