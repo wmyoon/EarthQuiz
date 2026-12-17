@@ -8,6 +8,21 @@ EarthQuiz (formerly Geofusion). How a change reaches players, from branch to liv
 - `staging`: where every pull request goes. Merging into it deploys the private staging site.
 - `master`: the live site, earthquiz.org. It only changes through a release PR from `staging`.
 - There is no `main`. Never commit or push directly to `staging` or `master`.
+- The one exception: an urgent fix when `staging` isn't ready to release goes from `origin/master` straight into
+  `master`, on WM's word each time, and `master` is then merged back into `staging` (see
+  [docs/VERSIONING.md](docs/VERSIONING.md), "Urgent fixes and rollbacks").
+
+## Versions and releases
+
+Version numbers, tags, `CHANGELOG.md` and What's new are covered in [docs/VERSIONING.md](docs/VERSIONING.md). In
+short:
+
+- One version per release to `master`, `0.MINOR.PATCH` until the beta goes live, then `1.0.0`.
+- The version in `package.json`, `CHANGELOG.md` and `public/whats-new.json` change only on a `release/vX.Y.Z`
+  branch, and only on WM's word. Feature and fix PRs never touch them.
+- Release tags (`vX.Y.Z`) go on `master` once the deploy has succeeded, and are never moved or deleted.
+- Saved-progress format, beta terms and migrations keep their own counters; a change to any of them is listed in
+  the release's changelog entry.
 
 ## Parallel sessions: how we work
 
@@ -17,7 +32,8 @@ time isn't wasted.
 ### Before you start
 
 - One session = one branch = one task. Branch name: `<type>/<short-task>`, where type is `feature`, `fix`,
-  `docs` or `refactor` (e.g. `fix/join-unreachable`).
+  `docs` or `refactor` (e.g. `fix/join-unreachable`), or `release` for a release (`release/v0.3.0`, only on
+  WM's word).
 - Start from the latest staging: `git fetch origin && git switch -c <branch> origin/staging`.
 - When more than one session is running, work in your own worktree, under `.claude/worktrees/`:
   `git worktree add -b <branch> .claude/worktrees/<name> origin/staging`. Never put a worktree in a
@@ -30,7 +46,7 @@ time isn't wasted.
 
 Don't edit these unless the task is about them; they cause the most merge conflicts:
 
-- `package.json`, `package-lock.json`
+- `package.json`, `package-lock.json` (their `version` changes only in a release; see "Versions and releases")
 - `.github/workflows/`, `vite.config.ts`, `eslint.config.js`, `playwright.config.ts`, the `tsconfig*.json`
   files, `wrangler.template.toml`
 - `src/app/router.ts`, `migrations/`
@@ -76,6 +92,8 @@ window changes what it checks (see "Tests" in the README).
 - When a PR's checks matter, tell WM the moment they pass or fail. Set something that will actually wake you
   (a background `gh pr checks <number> --watch`); don't rely on the app's monitor.
   `gh pr checks` can exit 0 when a check failed: confirm with `gh run view <id> --json conclusion` before reporting or merging.
+- Write the PR title as a changelog line: what changed, for players, in plain words. Release notes are built from
+  these titles.
 - The description says what changed and why, any file outside the stated scope you touched, the tests you
   ran, and anything the next session needs to know.
 
