@@ -21,6 +21,9 @@ permissions:
 jobs:
   clean-up:
     if: vars.BETA_API_ENABLED == 'true'
+    # CLOUDFLARE_API_TOKEN, for both databases, comes from the `production` environment, which only master
+    # may use; scheduled runs are on master. README, "Cloudflare tokens".
+    environment: production
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:

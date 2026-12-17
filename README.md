@@ -185,12 +185,37 @@ deploys `dist/` to Cloudflare Pages on every push to `master`. The full-resoluti
 It then waits, up to about 3 minutes, until earthquiz.org serves the new build (its `index.html` names the commit in
 a `geofusion-commit` meta tag), and fails if it doesn't: a green deploy means the live site really changed.
 
-Required GitHub repository secrets:
+### Cloudflare tokens
 
-1. `CLOUDFLARE_API_TOKEN`
-2. `CLOUDFLARE_ACCOUNT_ID`
+Two Cloudflare API tokens, so code from an unmerged pull request never gets one that can change a database:
 
-Token scope should include Cloudflare Pages edit permissions for the target account.
+| Token | Permissions (Account) | Stored on GitHub as | Used by |
+|---|---|---|---|
+| **Deploy** | Cloudflare Pages Edit, D1 Edit, Workers Scripts Edit | `CLOUDFLARE_API_TOKEN` in the environments `production` (only `master` may use it) and `staging` (only `staging`) | live and staging deploys and their migrations, the reports Worker, the daily clean-up |
+| **Previews** | Cloudflare Pages Edit | `CLOUDFLARE_API_TOKEN`, repository secret | PR previews and their removal (`ci.yml`) |
+
+Cloudflare's Pages and D1 permissions cover the whole account, not one project or database, so a token for staging
+alone could still change the live database. What can be limited is the token a pull request's code can reach: the preview job installs
+and builds that code before it deploys. The previews token can still publish to any branch of the Pages project, the
+live one included; a rollback in Cloudflare undoes that.
+
+A job with an environment uses that environment's `CLOUDFLARE_API_TOKEN`, or the repository's if the environment has
+none. So, to set the tokens up or replace them:
+
+1. Create each token in Cloudflare (My Profile → API Tokens → Create Token → Custom token), for the EarthQuiz account
+   only.
+2. On GitHub, Settings → Environments (`production` and `staging` appear after the first deploy that uses them, or
+   use New environment): under "Deployment branches and tags", choose "Selected branches and tags" and add `master`
+   for `production`, `staging` for `staging`. Add the deploy token to each as the secret `CLOUDFLARE_API_TOKEN`.
+3. Only then, and only if `deploy.yml` on `master` already has `environment: production`, make the repository
+   secret `CLOUDFLARE_API_TOKEN` the previews token. Otherwise the deploys and the daily clean-up would get the
+   previews token, and every step that changes a database or the reports Worker would fail.
+4. Check a pull request's preview, the next staging and live deploys with their reports deploys, and the next daily
+   clean-up. If the preview fails on a D1 permission, the previews token needs D1 Read as well.
+5. Delete the tokens they replace in Cloudflare.
+
+The other secrets are repository secrets: `CLOUDFLARE_ACCOUNT_ID`; `CF_ACCESS_CLIENT_ID` and
+`CF_ACCESS_CLIENT_SECRET` (Releasing, below); `REPORTS_EMAIL` (`reports/README.md`).
 
 Wrangler, which every workflow uses to deploy and to run migrations, is a dev dependency pinned to an exact
 version, so `npm ci` installs the same copy each time (locally, `npx wrangler` uses it too). The workflows call
@@ -257,7 +282,8 @@ answers 503. Staging and PR previews always have the beta. Set `BETA_LIVE` to `t
 (Actions → Deploy to Cloudflare Pages → Run workflow) to open it on the live site. Migrations run in `deploy.yml` (production) and
 `deploy-staging.yml` (staging) only; PR previews never run them.
 
-The API token in `CLOUDFLARE_API_TOKEN` needs **Account → D1 → Edit** as well as Pages edit.
+The deploy token needs **Account → D1 → Edit** as well as Pages edit, for the migrations and the daily clean-up;
+the previews token has Pages edit only (see "Cloudflare tokens").
 
 ### Local testing
 
