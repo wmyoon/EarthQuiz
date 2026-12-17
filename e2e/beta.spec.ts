@@ -439,6 +439,7 @@ test.describe('beta', () => {
     // Its own address, opened first: Home.
     await page.goto('/#/beta');
     await expect(heading).toBeVisible();
+    await expect(page.getByRole('group', { name: 'World or China' })).toHaveCount(0); // nothing here depends on the map
     await back.click();
     await expect(page).toHaveURL(/\/#\/$/);
     await expect(page.locator('nav.mode-tiles')).toBeVisible();

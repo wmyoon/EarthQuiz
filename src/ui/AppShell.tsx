@@ -149,6 +149,9 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
   const scope = routeScope(route);
   const inLeague = route.name === 'league' && !route.welcome;
   const inGame = GAME_SCREENS.includes(route.name);
+  // Opened from another screen and nothing on them depends on the map: the arrow beside their title, and no World / 中国
+  // switch (WM, 16 and 17 Dec 2026). No gear either: the data policy can be read before joining, with nothing to set yet.
+  const aside = route.name === 'settings' || route.name === 'beta';
   return (
     // On Results it stays in view as the page scrolls, with the row of buttons in it (ui/JumpBar.tsx; WM, 17 Dec 2026).
     <header className={route.name === 'results' ? 'site-bar site-bar-stays' : 'site-bar'}>
@@ -174,7 +177,7 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
           <BackTitle title={boardWords().title} back={leaguesHome(scope)} onNavigate={onNavigate}>
             <span>{boardWords().title}</span>{/* WM, 12 Dec 2026: a league page is titled Leagues; the arrow goes back to Results */}
           </BackTitle>
-        ) : route.name === 'settings' || route.name === 'beta' ? (
+        ) : aside ? (
           <BackTitle
             title={screenTitle(route)}
             back={route.name === 'settings' ? routeBeforeSettings(scope) : parseHash(hashBeforePolicy())}
@@ -203,8 +206,7 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
         ) : null}
         {inGame ? (
           <SoundToggle />
-        ) : route.name === 'settings' || route.name === 'beta' ? null : (
-          // Not on the data policy either: it can be read before joining, when there's nothing to set.
+        ) : aside ? null : (
           <a className="settings-link" href={routeHash({ name: 'settings', scope })} aria-label="Settings" title="Settings">
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <path d={GEAR} />
@@ -212,8 +214,7 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
             </svg>
           </a>
         )}
-        {/* Nothing in Settings depends on the map. */}
-        {route.name === 'settings' ? null : (
+        {aside ? null : (
           <div className="scope-switch" role="group" aria-label="World or China">
             {SCOPES.map((item) => (
               <button
