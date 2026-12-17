@@ -203,7 +203,7 @@ Token scope should include Cloudflare Pages edit permissions for the target acco
 Previews and staging sit behind Cloudflare Access (Pages → Settings → access policy for preview
 deployments). Nothing is deployed to them until the repository variable `PREVIEWS_ENABLED` is `true`.
 The smoke tests reach staging with an Access service token in the secrets `CF_ACCESS_CLIENT_ID` and
-`CF_ACCESS_CLIENT_SECRET`; without them the smoke job is skipped.
+`CF_ACCESS_CLIENT_SECRET`; without them the smoke job fails.
 
 To check the badge locally: `npx playwright test --project=stage-build` (a preview build of "PR #123").
 
