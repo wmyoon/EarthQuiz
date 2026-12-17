@@ -69,13 +69,8 @@ export const answerFieldLabel = (dimension: QuizDimension, scope: GeoScope): str
   return 'Area in km²';
 };
 
-export const answerPlaceholder = (dimension: QuizDimension): string => {
-  // A number goes beside the thousand / million / billion buttons, in a narrow box.
-  if (dimension === 'population' || dimension === 'area') {
-    return 'Your estimate';
-  }
-  return 'Start typing…';
-};
+/** Answered from a list, in a window over the round (ui/NamePicker). */
+export const isPicked = (dimension: QuizDimension | null): boolean => dimension === 'outline' || dimension === 'capital';
 
 /**
  * What's typed, as it's scored and sent (`typed`: an area is in km², whichever it's typed in), and a population or

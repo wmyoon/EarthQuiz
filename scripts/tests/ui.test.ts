@@ -171,7 +171,7 @@ export const uiTests: TestCase[] = [
     },
   },
   {
-    name: 'Place picker search: word starts first, then anywhere; aliases and accents count',
+    name: 'Picker search: the name itself, names that start so, words that do, then anywhere; aliases and accents count',
     run: () => {
       const options = [
         { label: 'Bhutan', keys: [] },
@@ -185,6 +185,8 @@ export const uiTests: TestCase[] = [
       assertEqual(filterOptions(options, 'cote')[0]?.label, 'Côte d’Ivoire', 'accents folded');
       assertEqual(filterOptions(options, 'brit')[0]?.label, 'United Kingdom', 'alias word');
       assertEqual(filterOptions(options, 'atlantis').length, 0, 'no match');
+      const guineas = ['Equatorial Guinea', 'Guinea', 'Guinea-Bissau', 'Papua New Guinea'].map((label) => ({ label, keys: [] }));
+      assertEqual(filterOptions(guineas, 'guinea').map((o) => o.label).join(), 'Guinea,Guinea-Bissau,Equatorial Guinea,Papua New Guinea', 'the name itself first');
     },
   },
   {

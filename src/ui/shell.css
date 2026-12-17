@@ -1375,8 +1375,8 @@ html[data-keyboard] .learn-results {
   }
 }
 
-/* The place picker (outline answers): a field-like button that opens a full-height sheet with a search
-   box and the list. The keyboard only appears inside the sheet, so the round never scrolls (iPhone). */
+/* The picker (Outline, Capital and Silhouette's answers): a field-like button that opens a window with a search box, letters
+   to jump by and the list. The keyboard only appears inside the window, so the round never scrolls (iPhone). */
 .name-picker {
   display: grid;
   gap: 0.4rem; /* the same label gap as a typed answer field (.field) */
@@ -1421,24 +1421,202 @@ html[data-keyboard] .learn-results {
   flex: none;
   color: var(--color-ink-soft);
 }
-/* Full height: a fixed sheet over the round, the list scrolls inside it. */
-.sheet.sheet-full {
-  height: 100dvh;
-  max-height: 100dvh;
-  margin: 0 auto;
-  border-radius: 0;
+/* The window: glass, over the lower half of the round, whose question and picture stay in view above it. About half the
+   screen's height, and never too short for three names, unless the screen is. */
+.quiz-card {
+  --pick-foot: max(var(--space-2), env(safe-area-inset-bottom));
+  --pick-height: clamp(min(17.5rem, 100svh - 2 * var(--pick-foot)), 52svh, 25rem);
 }
-/* With the keyboard up it is as tall as what's left above, so the list's last match can be reached. */
-html[data-keyboard] .sheet.sheet-full {
-  inset-block: var(--vv-top, 0px) auto;
-  height: var(--vv-height, 100dvh);
+.sheet.pick-window {
+  visibility: visible;
+  inset: auto 0 var(--pick-foot);
+  width: calc(100% - 2 * var(--space-2));
+  max-width: 26rem;
+  height: var(--pick-height);
   max-height: none;
+  margin: 0 auto;
+  border: var(--line-w) solid var(--color-line-strong);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--color-surface) 90%, transparent);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.3);
+  overflow: hidden;
 }
-.sheet.sheet-full .sheet-body {
+.sheet.pick-window::backdrop {
+  background: transparent;
+}
+/* With the keyboard up the window takes the room left above it, and the round, which iOS has slid up under it, is hidden. */
+html[data-keyboard] .sheet.pick-window::backdrop {
+  background: var(--color-bg);
+}
+html[data-keyboard] .sheet.pick-window {
+  inset-block: calc(var(--vv-top, 0px) + var(--space-1)) auto;
+  height: calc(var(--vv-height, 100dvh) - 2 * var(--space-1));
+}
+.pick-window .sheet-body {
   box-sizing: border-box;
   height: 100%;
-  grid-template-rows: auto auto auto minmax(0, 1fr);
-  padding-top: max(var(--space-3), env(safe-area-inset-top));
+  grid-template: 'recap recap' auto 'hint hint' auto 'search close' auto 'letters letters' auto 'list list' minmax(0, 1fr) / minmax(0, 1fr) auto;
+  gap: 0 var(--space-2);
+  padding: var(--space-2) var(--space-2) 0;
+}
+.pick-window .sheet-head {
+  display: contents;
+}
+/* The question is on show above the window: its title is for screen readers. */
+.pick-window .sheet-head h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+.pick-window .sheet-close {
+  grid-area: close;
+  min-height: 48px;
+}
+.pick-window .name-picker-search {
+  grid-area: search;
+  margin: 0;
+}
+/* Only when the keyboard has hidden the round. */
+.pick-recap {
+  display: none;
+  grid-area: recap;
+  padding: 0 var(--space-1) var(--space-1);
+  font-weight: var(--weight-strong);
+}
+html[data-keyboard] .pick-recap {
+  display: block;
+}
+.pick-recap .outline-preview {
+  display: none;
+}
+html[data-keyboard] .pick-window .sheet-body:has(.pick-recap .outline-preview) {
+  grid-template: 'hint hint hint' auto 'recap search close' auto 'letters letters letters' auto 'list list list' minmax(0, 1fr) / 48px minmax(0, 1fr) auto;
+}
+html[data-keyboard] .pick-recap:has(.outline-preview) {
+  padding: 0;
+}
+html[data-keyboard] .in-round .quiz-card .pick-recap .outline-preview {
+  display: grid;
+  min-height: 0;
+  width: 48px;
+  height: 48px;
+  box-sizing: border-box;
+  padding: 3px;
+}
+.in-round .quiz-card .pick-recap .outline-preview svg {
+  position: static;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+}
+.pick-hint {
+  grid-area: hint;
+  margin: 0;
+  padding: 0 var(--space-1) var(--space-1);
+  font-size: var(--text-sm);
+}
+.pick-letters {
+  grid-area: letters;
+  display: grid;
+  grid-template-columns: repeat(var(--across), minmax(0, 1fr));
+  padding-top: var(--space-1);
+}
+html[data-keyboard] .pick-letters {
+  display: none; /* typing has taken over, and the room is for the list */
+}
+.pick-letters button {
+  min-height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-link);
+  font: inherit;
+  font-weight: var(--weight-strong);
+  cursor: pointer;
+}
+.pick-letters button[aria-current] {
+  background: var(--color-ink);
+  color: var(--color-surface);
+}
+.pick-letters button:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+.pick-window .name-picker-list {
+  grid-area: list;
+  position: relative;
+  margin-top: var(--space-1);
+  border-top: var(--line-w) solid var(--color-line);
+  padding-bottom: var(--space-2);
+}
+.pick-window .name-picker-list:focus {
+  outline: none;
+}
+.pick-none {
+  padding: 0.75rem var(--space-2);
+}
+/* While it's open the question's card ends where the window starts: the field and the buttons, behind the window, take no
+   room, and the picture gets what the rest leaves. 60px: the round bar above the card. */
+.in-round .quiz-card:has(.pick-window[open]) {
+  box-sizing: border-box;
+  min-height: 0;
+  height: calc(100svh - var(--pick-height) - var(--pick-foot) - 60px);
+}
+.in-round .quiz-card:has(.pick-window[open]) :is(.name-picker, .answer-dock) {
+  position: absolute;
+  visibility: hidden;
+}
+.in-round .quiz-card:has(.pick-window[open]) > .outline-preview {
+  min-height: 0;
+}
+/* The hint is in the window meanwhile, and the arrows have been explained. */
+.in-round .quiz-card:has(.pick-window[open]) :is(.answer-form > .hint, .guess-key) {
+  display: none;
+}
+/* Silhouette with guesses made: the outline and its clues side by side, or six guesses would leave it no room. */
+.in-round .quiz-card.silhouette:has(.pick-window[open]):has(.guess-chips) {
+  display: grid;
+  grid-template: 'head head' auto 'picture clues' minmax(0, 1fr) / minmax(0, 2fr) minmax(0, 3fr);
+  align-items: stretch;
+}
+.in-round .quiz-card.silhouette:has(.pick-window[open]) > .silhouette-head {
+  grid-area: head;
+}
+.in-round .quiz-card.silhouette:has(.pick-window[open]) > .outline-preview {
+  grid-area: picture;
+}
+.in-round .quiz-card.silhouette:has(.pick-window[open]) > .guess-chips {
+  grid-area: clues;
+  flex-flow: column nowrap;
+  align-items: start;
+  gap: var(--space-1);
+  overflow-y: auto;
+}
+/* One line each, so five fit: a long name is cut short, never its distance, arrow or percentage. */
+.in-round .quiz-card.silhouette:has(.pick-window[open]) .guess-chip {
+  display: flex;
+  gap: 0.3em;
+  flex: none;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding-block: 2px;
+  white-space: nowrap;
+}
+.in-round .quiz-card.silhouette:has(.pick-window[open]) .guess-chip strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-height: 600px) {
+  /* A short phone: the kind of question and the squares make way, so the picture is still worth looking at. */
+  .quiz-card:has(.pick-window[open]) > :is(.quiz-head, .silhouette-head) {
+    display: none;
+  }
 }
 .name-picker-search input {
   width: 100%;
@@ -1452,9 +1630,6 @@ html[data-keyboard] .sheet.sheet-full {
   background: var(--color-bg);
   color: var(--color-ink);
   font-family: var(--font-body);
-}
-.name-picker-count {
-  margin: 0;
 }
 .name-picker-list {
   margin: 0;

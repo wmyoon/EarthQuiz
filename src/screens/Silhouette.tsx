@@ -458,6 +458,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
               </ul>
             ) : null}
             {feedback.length ? (
+              <div className="guess-table-box">
               <table className="guess-table">
                 <caption className="sr-only">Your guesses so far</caption>
                 <thead>
@@ -488,6 +489,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                   ))}
                 </tbody>
               </table>
+              </div>
             ) : null}
             {feedback.some((f) => !f.correct) ? (
               <p className="meta guess-key" aria-hidden="true">
@@ -556,7 +558,8 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
               <form className="guess-form" onSubmit={guess} noValidate>
                 <NamePicker
                   fieldLabel={answerFieldLabel('outline', scope)}
-                  title="Which country is it?"
+                  title={`Which ${unitWord(scope)} is it?`}
+                  recap={<OutlinePreview geometry={shape?.geometry} counted={shape?.counted} label="" compact />}
                   options={options}
                   value={text}
                   used={used}
