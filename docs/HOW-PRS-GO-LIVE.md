@@ -109,6 +109,8 @@ At the same time, another runner *builds* the PR's version of the site (see [Bui
 - **Who serves it:** Cloudflare. GitHub builds it and posts the link, but visitors never connect to GitHub.
 - **Who can see it:** anyone WM allows through *Cloudflare Access*, a sign-in page.
 - **How long it lasts:** until the PR closes.
+- **What it's for:** trying the change by hand before it's merged. Day to day, this is where WM tries each PR.
+- **Its data:** what a preview saves on the server, such as beta accounts and scores, goes to the staging database, which the staging site and every other preview share. Changes to that database's tables (*migrations*) run only when a PR is merged into `staging`. Until then, a PR that adds one is previewed with the old tables, so the parts that need the new ones won't work in its preview.
 
 ### How was this set up?
 It was done once, and now every PR uses it:
@@ -139,7 +141,9 @@ PRs written separately may have to be reconciled, as #130 and #131 were. There a
 **In short:** the conflict was fixed on the Mac, but both merges *into* `staging` happened on GitHub. For those, the Mac only sent the instruction, like pressing a remote control. The two talk over an encrypted internet connection, signed in to WM's GitHub account.
 
 ## 7. Deploy to staging (☁️ GitHub → ☁️ Cloudflare)
-Each merge into `staging` automatically starts a deploy script. The deploy itself takes about three minutes, and quick *smoke tests* then visit the staging site. Meanwhile the full browser tests run on `staging` as a whole, where every merged PR meets the others; they take about fifteen minutes. When all of them pass, the script gives `staging` a check called `staging-verified`. WM then tries the changes together on the private staging site.
+Each merge into `staging` automatically starts a deploy script. The deploy itself takes two or three minutes, and quick *smoke tests* then visit the staging site. Meanwhile the full browser tests run on `staging` as a whole, where every merged PR meets the others; they usually take about ten minutes, sometimes fifteen. When all of them pass, the script gives `staging` a check called `staging-verified`.
+
+Before each release, WM tries the changes together by hand on the private staging site (step 4 of "Cutting a release" in [VERSIONING.md](VERSIONING.md)). Staging is also the site that invited testers will use; "Before inviting testers" in the README lists what to set up first.
 
 ## 8. Release to live (☁️ GitHub → ☁️ Cloudflare)
 When WM approves, a final PR merges `staging` into `master`. GitHub allows it only once `checks` and `staging-verified` have passed for that same version of `staging`. Another script then publishes to **earthquiz.org**, and waits until the site really serves the new version. Finally the release is tagged with its number on GitHub, as [VERSIONING.md](VERSIONING.md) describes.
@@ -188,7 +192,7 @@ A site can also be served without being deployed. When Claude tests on the Mac, 
 | Version | What starts it | Tests | Who can see it |
 |---|---|---|---|
 | **Preview** | Opening or updating a PR | Run separately, so a preview can appear even if they fail | Approved people |
-| **Staging** | A merge into `staging` | Unit tests first; a failure stops the deploy. Smoke tests and the full browser tests follow | Approved people |
+| **Staging** | A merge into `staging` | Unit tests first; a failure stops the deploy. Smoke tests follow, and the full browser tests run alongside | Approved people |
 | **Live** | A merge into `master` | Unit tests first; a failure stops the deploy. Then a check that earthquiz.org serves the new version | Everyone |
 
 Each script has the runner download the code, build it and upload it to Cloudflare with a tool called *Wrangler*.
@@ -225,7 +229,7 @@ These work like a proofreader.
 2. **Do:** ask the game for the multiplier
 3. **Compare:** is it 2?
 
-EarthQuiz's 239 unit tests take less than a minute.
+EarthQuiz's unit tests, 279 of them in December 2026, take less than a minute.
 
 ### Tools that use the website
 **End-to-end tests (Playwright)** open a private copy of the site in a real browser, normally with no visible window, and operate it like a remote control:
