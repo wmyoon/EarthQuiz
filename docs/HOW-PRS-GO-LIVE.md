@@ -114,7 +114,7 @@ At the same time, another runner *builds* the PR's version of the site (see [Bui
 It was done once, and now every PR uses it:
 
 1. **Hosting (Cloudflare):** a project called `geofusion` holds the site.
-2. **Permission (Cloudflare → GitHub):** an *API token*, a long password for software, was created on Cloudflare. It's stored on GitHub as an encrypted *secret*, with the Cloudflare account number.
+2. **Permission (Cloudflare → GitHub):** an *API token*, a long password for software, was created on Cloudflare. It's stored on GitHub as an encrypted *secret*, with the Cloudflare account number. Previews have a token of their own, which can publish the site but can't change its database, because a preview is built from code that hasn't been accepted yet ("Cloudflare tokens" in the README).
 3. **Recipe (Mac → GitHub):** a script was added telling the runner to build the PR's version, upload it and post the link.
 4. **Privacy (Cloudflare):** WM set up Cloudflare Access so that only approved people can open previews.
 5. **Switch (GitHub):** a setting, `PREVIEWS_ENABLED`, was set to `true`. It keeps previews off until the privacy step is done.
@@ -193,7 +193,7 @@ A site can also be served without being deployed. When Claude tests on the Mac, 
 
 Each script has the runner download the code, build it and upload it to Cloudflare with a tool called *Wrangler*.
 
-**How Cloudflare knows to trust it:** the runner presents the API token from step 4 with each upload. Cloudflare checks it, then accepts the files.
+**How Cloudflare knows to trust it:** the runner presents an API token (see [How was this set up?](#how-was-this-set-up)) with each upload. Cloudflare checks it, then accepts the files. Staging and live deploys use a token that GitHub hands only to those two branches, because it can also change the database; previews use their own.
 
 # Part 2: The tests
 
