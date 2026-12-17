@@ -674,7 +674,7 @@ test.describe('beta', () => {
     // Choosing a name comes before joining: nothing is sent until then.
     const step = nameStep(page);
     await expect(step).toBeFocused();
-    await expect(step).toContainText('Your leagues will see it. Keep this one or type your own.');
+    await expect(step).toContainText('Your leagues will see it. Keep this one or type another. No need to use your real name.');
     expect(api.calls).toEqual([]);
     expect(await axeViolations(page)).toEqual([]);
     await page.setViewportSize({ width: 375, height: 548 });
@@ -1776,8 +1776,10 @@ test.describe('beta', () => {
     const dialog = page.getByRole('dialog', { name: 'EarthQuiz beta update' });
     await expect(dialog).toBeVisible();
     await expect(dialog.locator('.welcome-text')).toContainText('What’s new');
-    await expect(dialog.getByRole('listitem')).toHaveCount(3);
-    await expect(dialog.getByRole('listitem').first()).toHaveText('The app now also records rounds you start but don’t finish, and how far you got.');
+    await expect(dialog.getByRole('listitem')).toHaveText([
+      'The app now also records rounds you start but don’t finish, and how far you got.',
+      'It records when you open a help page or the data policy.',
+    ]);
     await expect(dialog.locator('.welcome-text')).toContainText('As a tester, the app records how you play');
     await expect(page.getByRole('button', { name: 'Leave the beta' })).toBeVisible();
     expect(await axeViolations(page)).toEqual([]);

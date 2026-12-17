@@ -37,13 +37,16 @@ export const useBeta = (): BetaState | undefined => {
   return beta;
 };
 
-/** The texts' "what changed" lists, by version: shown first when a tester is asked again. */
+/**
+ * The texts' "what changed" lists, by version: shown first when a tester is asked again. Version 2 also named an AI
+ * reading how testers play, until 17 Dec 2026: it was never built. If one ever is, the data policy says so first, in a
+ * new version.
+ */
 export const TERMS_CHANGES: Record<number, string[]> = {
   1: ['The first version: rounds you finish, Daily posts, your player name, errors and your type of device.'],
   2: [
     'The app now also records rounds you start but don’t finish, and how far you got.',
     'It records when you open a help page or the data policy.',
-    'An AI on my own computer reads how testers play, to help me spot problems. It isn’t given names.',
   ],
 };
 
