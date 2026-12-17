@@ -165,8 +165,10 @@ All rules are pure functions in `src/engine/scoring.ts`, covered by `npm test`. 
 - **Estimates (population, area):** a smooth, monotone curve on the symmetric ratio
   `max(guess / true, true / guess)`, so half and double score the same: ×1.1 → 5,000, ×1.25 → 3,750,
   ×1.5 → 2,500, ×2 → 1,500, ×3 → 500, ×4 → 0.
-- **Names (outline, capital):** exact or alias match 5,000; close spellings get partial credit (outline 3,500
-  / 2,000, capital 4,000 / 2,500); another place's exact name (e.g. Hebei for Hubei) scores 0.
+- **Names (outline, capital):** picked from a list, so right (5,000) or wrong (0). A capital's list
+  (`src/engine/capitals.ts`) has every capital, the second cities that are right too, and famous cities that are no
+  capital. A name typed in a version from before the lists still gets partial credit for a close spelling (outline 3,500
+  / 2,000, capital 4,000 / 2,500).
 - **Hints** cost 750 (15% of 5,000).
 - **Skip** scores 0 and shows the answer. In the Daily it is sent as an answer with nothing in it.
 - **XP, Daily:** (600 + score ÷ 40) × the streak multiplier, which grows by 0.25 for every 7 days of streak, up

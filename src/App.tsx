@@ -35,6 +35,7 @@ import { newRunId, publishRun, readSharedRun, runGone } from './store/sharedRun'
 import { Route, routeHash } from './app/router';
 import { useMeasure } from './ui/measure';
 import { PickerOption } from './ui/NamePicker';
+import { cityList } from './engine/capitals';
 import { play, playScore } from './ui/sound';
 import { guessText, initialRoundState, roundReducer } from './app/roundReducer';
 import {
@@ -81,6 +82,7 @@ import { PostScore } from './app/PostScore';
 import { LEAVE_NOTE } from './ui/LeaveRound';
 import { GameIntro, HelpButton, skipsStart } from './ui/StartScreen';
 import {
+  isPicked,
   parseGuess,
   loadAllProgress,
   otherScope,
@@ -380,8 +382,9 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
 
   const measure = useMeasure();
   const { isNumeric: isNumericQuestion, typed, parsedRaw } = parseGuess(currentDimension, textGuess, measure);
-  // Capital, Population and Area: the answer is typed, in the dock above the keyboard (QuestionView).
-  const isTypedQuestion = isNumericQuestion || currentDimension === 'capital';
+  // How it's answered shapes the card (styles.css): a number is typed in the dock, above the keyboard; a place or a city is
+  // picked in a window over the round. In both the outline takes the room that's left.
+  const answerKind = isNumericQuestion ? 'typed' : isPicked(currentDimension) ? 'picked' : '';
 
   // Keyboard flow: focus the answer on each new question, then "Next" once feedback shows,
   // so a desktop player can type → Enter → Enter. On phones, bring the question card into view.
@@ -511,7 +514,9 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       emptyMessage = 'Pick one of the options first.';
     } else {
       next = evaluateTextQuestion(currentDimension, activeUnit, typed, hint, activeRegistry.units);
-      if (isNumericQuestion && textGuess.trim()) {
+      if (currentDimension === 'capital') {
+        emptyMessage = 'Choose a city first.';
+      } else if (textGuess.trim()) {
         emptyMessage =
           parsedRaw !== null && parsedRaw <= 0
             ? 'Must be more than 0.'
@@ -789,7 +794,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   };
 
 
-  // Outline answers are picked from a list in a sheet (no keyboard over the round on an iPhone).
+  // What an outline's and a capital's answers are picked from (ui/NamePicker).
   const pickerOptions = useMemo<PickerOption[]>(
     () =>
       [...(activeRegistry?.units ?? [])]
@@ -797,6 +802,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
         .sort((a, b) => a.label.localeCompare(b.label)),
     [activeRegistry],
   );
+  const cityOptions = useMemo<PickerOption[]>(() => cityList(activeRegistry?.units ?? []), [activeRegistry]);
   const questionRefs: QuestionRefs = { form: formRef, answerInput: answerInputRef, pickerButton: pickerButtonRef, nextButton: nextButtonRef };
   const onPin: SurfaceProps['onGuess'] = (point) => {
     if (!submittedResult && !isGhostTap()) dispatch({ type: 'pin', point });
@@ -873,7 +879,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
         />
       ) : null}
       <section className="layout-grid">
-        <article className={inRound && isTypedQuestion ? 'card quiz-card typed' : 'card quiz-card'} ref={quizCardRef}>
+        <article className={inRound && answerKind ? `card quiz-card ${answerKind}` : 'card quiz-card'} ref={quizCardRef}>
           {/* The Daily has no intro screen (WM, 10 Dec 2026): links open Home with a dialog (dailyLink.ts). */}
 
           {phase === 'intro' && isReview ? (
@@ -906,6 +912,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
               liveRoundResults={liveRoundResults}
               choiceOptions={choiceOptions}
               pickerOptions={pickerOptions}
+              cityOptions={cityOptions}
               contextGeometries={contextGeometries}
               locationReveal={locationReveal}
               pinDescription={pinDescription}

@@ -15,7 +15,7 @@ type Props = {
   className?: string;
   /** A help panel: opening it is one of the beta's records of play (joined testers only). */
   help?: HelpPage;
-  /** Extra class for the dialog (e.g. a full-height sheet). */
+  /** Extra class for the dialog (e.g. the answer's window, NamePicker). */
   dialogClassName?: string;
   /** Called once the sheet has closed. */
   onClosed?: () => void;
