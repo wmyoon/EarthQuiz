@@ -21,6 +21,8 @@ const AWAY_MS = 60_000;
 /** "Later" puts the notice away until the player comes back to EarthQuiz at least this long after. */
 const LATER_MS = 60 * 60_000;
 const TAKE_OVER_MS = 8_000;
+/** A switch takes a fraction of this. If the new version is still waiting by then, Chrome is asked again (`nudge`). */
+const NUDGE_MS = 1_000;
 const ROUND_LOCK = 'earthquiz-round';
 const LATER_KEY = 'geofusion-update-later';
 const NEWS = '/whats-new.json';
@@ -37,6 +39,7 @@ let lookedAt = 0;
 let outdated = false;
 let asked = false;
 let stuckTimer = 0;
+let nudgeTimer = 0;
 const listeners = new Set<() => void>();
 
 const set = (next: UpdateState): void => {
@@ -116,6 +119,7 @@ export const watchForUpdates = (found: ServiceWorkerRegistration): void => {
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     outdated = true;
     window.clearTimeout(stuckTimer);
+    window.clearInterval(nudgeTimer);
     reloadIfSafe();
   });
   // Not at once: the screen being left puts its round away first.
@@ -155,6 +159,21 @@ const roundElsewhere = async (): Promise<boolean> => {
   }
 };
 
+/**
+ * Chrome (159 at least) can lose a switch it has begun. It asks the old worker to stop, and if the page asks that
+ * worker for a file while it is stopping (Play still loading its globe, say), the worker starts again and forgets it
+ * was to stop. The new version then waits until the old worker has had nothing to do for 30 s, or for 5 minutes
+ * while DevTools is open. Chrome asks again whenever a page of the app opens, so one of the app's files is opened in
+ * a hidden frame. In other browsers it is just a frame that loads and goes.
+ */
+const nudge = (): void => {
+  const frame = document.createElement('iframe');
+  frame.hidden = true;
+  frame.src = NEWS; // in the stored copy, so it opens with no connection, and it loads nothing else
+  frame.addEventListener('load', () => frame.remove());
+  document.body.append(frame);
+};
+
 const takeOver = (): void => {
   set('updating');
   const waiting = registration?.waiting;
@@ -163,10 +182,14 @@ const takeOver = (): void => {
     return;
   }
   stuckTimer = window.setTimeout(() => {
+    window.clearInterval(nudgeTimer);
     // Nobody asked for this one, so there's nothing to explain: the notice stays.
     set(asked ? 'stuck' : 'ready');
     asked = false;
   }, TAKE_OVER_MS);
+  nudgeTimer = window.setInterval(() => {
+    if (waiting.state === 'installed') nudge(); // not taking over yet
+  }, NUDGE_MS);
   waiting.postMessage({ type: 'SKIP_WAITING' }); // answered by `controllerchange`, which reloads
 };
 
