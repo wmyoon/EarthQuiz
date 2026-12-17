@@ -147,15 +147,22 @@ These keep their own numbers. The changelog says whenever one changes.
 - If `staging` holds work that isn't ready: branch `fix/…` from `origin/master`, PR it straight into `master` as the
   next PATCH (version bump and changelog in the same PR), tag it, then merge `master` back into `staging` at once.
   This is the one exception to "`master` only changes through `staging`", and needs WM's word each time.
+  GitHub blocks that PR as it stands: `master` requires the check `staging-verified`, which only a commit on `staging`
+  gets, and nobody can bypass it. WM has to take that check off the `protect master` ruleset first, and put it back
+  straight after.
 - Don't `git revert` a release merge on `master`, which would split it from `staging`. Revert the faulty PR on
   `staging` and release that as a PATCH.
 
-## 8. Guard rails on GitHub (to set up)
+## 8. Guard rails on GitHub
 
-Nothing currently blocks a merge (see HOW-PRS-GO-LIVE). Recommended, under Settings → Rules → Rulesets:
+In force as of 17 December 2026, under Settings → Rules → Rulesets: `master` and `staging` change only through a
+pull request, and can't be force-pushed or deleted. Nobody can bypass this. The checks that must pass:
 
-- `master` and `staging`: require a pull request, require the **Checks** and **Browser tests** workflows to pass,
-  block force pushes and deletion.
+- into `staging`: `checks` and `browser-ok`;
+- into `master`: `checks` and `staging-verified`.
+
+Still to set up:
+
 - Allow merge commits only, which matches how PRs are merged today and keeps the two branches' histories identical.
 - A tag ruleset for `v*` that blocks updates and deletion, so a release tag can't be moved.
 
