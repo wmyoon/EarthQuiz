@@ -14,7 +14,8 @@
 // passport stamps you earn", not "your passport": each could be taken for the real thing.
 //
 // Reached from the welcome, the beta update window and Settings, or by its own address. Back (WM, 10 Dec 2026)
-// returns to wherever it was opened from, or Home.
+// returns to wherever it was opened from, or Home; so does the arrow in the top bar, which has the page's title
+// (ui/AppShell.tsx; WM, 17 Dec 2026).
 import { useEffect, useRef, useState } from 'react';
 import { hashBeforePolicy } from '../app/router';
 import { KEPT } from '../beta/kept';
@@ -38,7 +39,7 @@ export const BetaInfo = () => {
   const words = boardWords();
   return (
     <main className="app-shell beta-info">
-      <h1 className="beta-title" tabIndex={-1} ref={headingRef}>
+      <h1 className="page-title" tabIndex={-1} ref={headingRef}>
         Data policy
       </h1>
       <div>
