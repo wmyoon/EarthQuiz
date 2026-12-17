@@ -18,6 +18,10 @@ jobs:
     # Only master: a hand-started run from another branch would otherwise publish that branch as the
     # live site (it deploys with --branch master).
     if: github.ref == 'refs/heads/master'
+    # CLOUDFLARE_API_TOKEN comes from the `production` environment, which only master may use: the deploy
+    # token (Pages, D1 and Workers edit). The repository secret of that name is the previews' token, which
+    # can't change a database. README, "Cloudflare tokens".
+    environment: production
     runs-on: ubuntu-latest
     # A normal deploy takes 2 to 5 minutes, including up to 3 waiting for /api/health. A hung step would
     # otherwise hold the queue for 6 hours.

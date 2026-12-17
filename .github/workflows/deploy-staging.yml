@@ -28,6 +28,9 @@ jobs:
   deploy:
     # Only the staging branch: a hand-started run from another branch would otherwise publish it as staging.
     if: vars.PREVIEWS_ENABLED == 'true' && github.ref == 'refs/heads/staging'
+    # CLOUDFLARE_API_TOKEN comes from the `staging` environment, which only the staging branch may use: the
+    # deploy token. README, "Cloudflare tokens".
+    environment: staging
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

@@ -18,6 +18,9 @@ permissions:
 jobs:
   deploy:
     if: vars.REPORTS_ENABLED == 'true' && (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/master')
+    # CLOUDFLARE_API_TOKEN comes from the `production` environment on master and `staging` on staging, each
+    # usable only from its own branch: the deploy token. README, "Cloudflare tokens".
+    environment: ${{ github.ref == 'refs/heads/master' && 'production' || 'staging' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
