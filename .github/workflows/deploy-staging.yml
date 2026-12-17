@@ -4,13 +4,19 @@ name: Deploy staging
 # steps) with VITE_STAGE=staging, deployed to https://staging.geofusion.pages.dev (behind Cloudflare
 # Access), then smoke-tested there. Runs only once the repository variable PREVIEWS_ENABLED is 'true',
 # so nothing is published before Access protects preview deployments; otherwise the jobs are skipped.
+#
+# The browser suite also runs on every push, beside the deploy: each pull request was tested against
+# staging as it was then, so staging's tip, with every merge combined, is only tested here. The job
+# `staging-verified` passes only when the deploy, the smoke tests and the browser suite all passed for this
+# commit. A release pull request's head is staging's tip, so master's ruleset can require that check.
 on:
   push:
     branches:
       - staging
   workflow_dispatch:
 
-# One staging deploy at a time, in push order (as production).
+# One staging deploy at a time (as production): the running one is never cancelled, but only the newest
+# waiting run is kept, so staging's tip always deploys.
 concurrency:
   group: deploy-staging
   cancel-in-progress: false
@@ -20,8 +26,10 @@ permissions:
 
 jobs:
   deploy:
-    if: vars.PREVIEWS_ENABLED == 'true'
+    # Only the staging branch: a hand-started run from another branch would otherwise publish it as staging.
+    if: vars.PREVIEWS_ENABLED == 'true' && github.ref == 'refs/heads/staging'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -90,40 +98,33 @@ jobs:
       CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
       CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
     steps:
-      # Without the Access service token the site can't be reached: skip the tests, don't fail.
+      # Without the Access service token the site can't be reached. That fails the job rather than
+      # skipping it: a skipped smoke test looked green while testing nothing.
       - name: Check for the Access service token
-        id: token
         run: |
           if [ -z "$CF_ACCESS_CLIENT_ID" ] || [ -z "$CF_ACCESS_CLIENT_SECRET" ]; then
-            echo "::notice title=Smoke tests skipped::Set the CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET secrets to smoke-test staging."
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "::error title=No smoke tests::Set the CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET secrets to smoke-test staging."
+            exit 1
           fi
 
       - name: Checkout
-        if: steps.token.outputs.ready == 'true'
         uses: actions/checkout@v7
 
       - name: Setup Node
-        if: steps.token.outputs.ready == 'true'
         uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
 
       - name: Install dependencies
-        if: steps.token.outputs.ready == 'true'
         run: npm ci
 
       - name: Install Chromium for Playwright
-        if: steps.token.outputs.ready == 'true'
         run: npx playwright install --with-deps chromium
 
       # The staging address can serve the previous deploy for a short while: wait (up to ~3 min) until
       # its index.html carries this commit (the geofusion-commit meta tag).
       - name: Wait for staging to serve this commit
-        if: steps.token.outputs.ready == 'true'
         run: |
           for attempt in $(seq 1 36); do
             if curl -fsS -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET" \
@@ -137,11 +138,10 @@ jobs:
           exit 1
 
       - name: Smoke tests
-        if: steps.token.outputs.ready == 'true'
         run: npx playwright test --project=smoke --reporter=list,html
 
       - name: Upload Playwright report
-        if: failure() && steps.token.outputs.ready == 'true'
+        if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: smoke-report
@@ -149,3 +149,28 @@ jobs:
             playwright-report/
             test-results/
           retention-days: 14
+
+  # The full browser suite on staging's tip (browser-tests.yml, as on pull requests).
+  browser:
+    if: github.ref == 'refs/heads/staging'
+    uses: ./.github/workflows/browser-tests.yml
+
+  # One result for this commit, for master's ruleset: deployed, smoke-tested and browser-tested.
+  # Runs even when a job before it failed or was skipped, so a failure shows here as a red check rather than
+  # a missing one.
+  staging-verified:
+    needs: [deploy, smoke, browser]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Deploy, smoke tests and browser suite all passed
+        env:
+          DEPLOY: ${{ needs.deploy.result }}
+          SMOKE: ${{ needs.smoke.result }}
+          BROWSER: ${{ needs.browser.result }}
+        run: |
+          echo "deploy: $DEPLOY, smoke: $SMOKE, browser suite: $BROWSER"
+          if [ "$DEPLOY" = "success" ] && [ "$SMOKE" = "success" ] && [ "$BROWSER" = "success" ]; then exit 0; fi
+          echo "::error::Staging isn't verified at this commit. A deploy skipped because PREVIEWS_ENABLED isn't 'true' counts as not verified."
+          exit 1
