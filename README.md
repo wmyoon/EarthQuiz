@@ -188,6 +188,11 @@ Required GitHub repository secrets:
 
 Token scope should include Cloudflare Pages edit permissions for the target account.
 
+Wrangler, which every workflow uses to deploy and to run migrations, is a dev dependency pinned to an exact
+version, so `npm ci` installs the same copy each time (locally, `npx wrangler` uses it too). The workflows call
+it as `npx --no -- wrangler`, which fails rather than download a different version. To upgrade it, in a pull
+request of its own: `npm install --save-dev --save-exact wrangler@<version>`.
+
 ## Releasing
 
 1. **Pull request → preview.** Each pull request from this repository is built (`VITE_STAGE=preview`) and

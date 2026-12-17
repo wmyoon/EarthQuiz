@@ -75,19 +75,21 @@ jobs:
           D1_STAGING_ID: ${{ vars.D1_STAGING_ID }}
         run: node scripts/write-wrangler-config.mjs
 
+      # wrangler is the copy npm ci installed, at the version pinned in package-lock.json (audit SEC-4).
+      # `--no` makes npx fail rather than download a different version if that copy is missing.
       # The staging database (shared with PR previews, which never run migrations themselves).
       - name: Apply database migrations (staging)
         if: steps.wrangler.outputs.configured == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx wrangler d1 migrations apply geofusion-staging --remote --env preview
+        run: npx --no -- wrangler d1 migrations apply geofusion-staging --remote --env preview
 
       - name: Deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx wrangler pages deploy dist --project-name geofusion --branch staging --commit-hash ${{ github.sha }}
+        run: npx --no -- wrangler pages deploy dist --project-name geofusion --branch staging --commit-hash ${{ github.sha }}
 
   smoke:
     needs: deploy
