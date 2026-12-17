@@ -182,13 +182,40 @@ All rules are pure functions in `src/engine/scoring.ts`, covered by `npm test`. 
 
 This repo includes `.github/workflows/deploy.yml`, which runs the tests, builds the simplified registries and
 deploys `dist/` to Cloudflare Pages on every push to `master`. The full-resolution registries are not shipped.
+It then waits, up to about 3 minutes, until earthquiz.org serves the new build (its `index.html` names the commit in
+a `geofusion-commit` meta tag), and fails if it doesn't: a green deploy means the live site really changed.
 
-Required GitHub repository secrets:
+### Cloudflare tokens
 
-1. `CLOUDFLARE_API_TOKEN`
-2. `CLOUDFLARE_ACCOUNT_ID`
+Two Cloudflare API tokens, so code from an unmerged pull request never gets one that can change a database:
 
-Token scope should include Cloudflare Pages edit permissions for the target account.
+| Token | Permissions (Account) | Stored on GitHub as | Used by |
+|---|---|---|---|
+| **Deploy** | Cloudflare Pages Edit, D1 Edit, Workers Scripts Edit | `CLOUDFLARE_API_TOKEN` in the environments `production` (only `master` may use it) and `staging` (only `staging`) | live and staging deploys and their migrations, the reports Worker, the daily clean-up |
+| **Previews** | Cloudflare Pages Edit | `CLOUDFLARE_API_TOKEN`, repository secret | PR previews and their removal (`ci.yml`) |
+
+Cloudflare's Pages and D1 permissions cover the whole account, not one project or database, so a token for staging
+alone could still change the live database. What can be limited is the token a pull request's code can reach: the preview job installs
+and builds that code before it deploys. The previews token can still publish to any branch of the Pages project, the
+live one included; a rollback in Cloudflare undoes that.
+
+A job with an environment uses that environment's `CLOUDFLARE_API_TOKEN`, or the repository's if the environment has
+none. So, to set the tokens up or replace them:
+
+1. Create each token in Cloudflare (My Profile → API Tokens → Create Token → Custom token), for the EarthQuiz account
+   only.
+2. On GitHub, Settings → Environments (`production` and `staging` appear after the first deploy that uses them, or
+   use New environment): under "Deployment branches and tags", choose "Selected branches and tags" and add `master`
+   for `production`, `staging` for `staging`. Add the deploy token to each as the secret `CLOUDFLARE_API_TOKEN`.
+3. Only then, and only if `deploy.yml` on `master` already has `environment: production`, make the repository
+   secret `CLOUDFLARE_API_TOKEN` the previews token. Otherwise the deploys and the daily clean-up would get the
+   previews token, and every step that changes a database or the reports Worker would fail.
+4. Check a pull request's preview, the next staging and live deploys with their reports deploys, and the next daily
+   clean-up. If the preview fails on a D1 permission, the previews token needs D1 Read as well.
+5. Delete the tokens they replace in Cloudflare.
+
+The other secrets are repository secrets: `CLOUDFLARE_ACCOUNT_ID`; `CF_ACCESS_CLIENT_ID` and
+`CF_ACCESS_CLIENT_SECRET` (Releasing, below); `REPORTS_EMAIL` (`reports/README.md`).
 
 Wrangler, which every workflow uses to deploy and to run migrations, is a dev dependency pinned to an exact
 version, so `npm ci` installs the same copy each time (locally, `npx wrangler` uses it too). The workflows call
@@ -207,7 +234,8 @@ request of its own: `npm install --save-dev --save-exact wrangler@<version>`.
    where every merged pull request is combined. The check `staging-verified` passes only when the deploy,
    the smoke tests and the browser suite all passed for that commit; wait for it before releasing.
 3. **Test by hand** on the staging address.
-4. **Merge `staging` into `master`** for production.
+4. **Merge `staging` into `master`** for production, in a `Release vX.Y.Z` pull request. Numbering, tags,
+   GitHub Releases and the changelog are in `docs/VERSIONING.md`.
 
 Previews and staging sit behind Cloudflare Access (Pages → Settings → access policy for preview
 deployments). Nothing is deployed to them until the repository variable `PREVIEWS_ENABLED` is `true`.
@@ -215,6 +243,31 @@ The smoke tests reach staging with an Access service token in the secrets `CF_AC
 `CF_ACCESS_CLIENT_SECRET`; without them the smoke job fails.
 
 To check the badge locally: `npx playwright test --project=stage-build` (a preview build of "PR #123").
+
+### Before inviting testers
+
+Testers will use staging. Staging and every preview share one Access policy, so adding testers to it would also let
+them into every preview, unfinished work included. Nothing here is needed until testers are invited:
+
+1. **Give staging an Access application of its own** (Zero Trust → Access controls → Applications, a self-hosted
+   application for `staging.geofusion.pages.dev`), with three policies: WM's own address; the testers, as a *rule
+   group* of their email addresses (Access controls → Policies → Rule groups); and the smoke tests' service token, in
+   a policy of its own with the action **Service Auth** (without it the smoke tests can't reach staging, so
+   `staging-verified` never passes). Cloudflare's docs don't say whether this application or the previews' one
+   (`*.geofusion.pages.dev`) applies to staging, so check before inviting anyone: signed in as an address from the
+   rule group, staging must open and a `pr-<number>` preview must not.
+2. **Sign-in by emailed code:** the **One-time PIN** login method (Zero Trust → Integrations → Identity providers),
+   so testers need no account. The code comes from `noreply@notify.cloudflare.com` and lasts 10 minutes.
+3. **Short sessions:** set the application's session duration to about a day. Taking someone off the list doesn't
+   end a session they already have.
+4. **To remove a tester,** take them out of the rule group, then revoke their session (Zero Trust → Team & Resources
+   → Users → the user → Revoke). The application's **Revoke existing tokens** signs everyone out of it.
+5. **During a round, hold merges into `staging`,** or tell testers when one goes in: each merge redeploys the site
+   they're using, and may change the staging database.
+6. **Tell testers what stays where.** Their progress is kept in their own browser, under the staging address: it
+   doesn't appear on earthquiz.org, and stays until they clear it. What they send (beta accounts, Daily scores,
+   leagues) goes to the staging database, which previews share; it shows in the staging copy of the reports site,
+   and the daily clean-up deletes it after 12 months.
 
 ## Beta API (Pages Functions + D1)
 
@@ -254,7 +307,8 @@ answers 503. Staging and PR previews always have the beta. Set `BETA_LIVE` to `t
 (Actions → Deploy to Cloudflare Pages → Run workflow) to open it on the live site. Migrations run in `deploy.yml` (production) and
 `deploy-staging.yml` (staging) only; PR previews never run them.
 
-The API token in `CLOUDFLARE_API_TOKEN` needs **Account → D1 → Edit** as well as Pages edit.
+The deploy token needs **Account → D1 → Edit** as well as Pages edit, for the migrations and the daily clean-up;
+the previews token has Pages edit only (see "Cloudflare tokens").
 
 ### Local testing
 

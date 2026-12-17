@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv, Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { publicPages } from './scripts/pages.ts';
-import { parseStage, stageHeaders, stageMetaTags } from './scripts/stage.ts';
+import { indexMetaTags, parseStage, stageHeaders } from './scripts/stage.ts';
 
 const stub = (file: string): string => fileURLToPath(new URL(`./src/surfaces/stubs/${file}`, import.meta.url));
 
@@ -32,7 +32,7 @@ const preloadFonts = (): Plugin => ({
 /**
  * Staging and PR-preview builds (VITE_STAGE=staging | preview): index.html gets a robots noindex meta tag
  * and the commit (VITE_COMMIT), and dist/_headers gets `X-Robots-Tag: noindex` for every path. The live
- * build (no VITE_STAGE) is left exactly as it was.
+ * build (no VITE_STAGE) is left as it was, except that index.html names the commit when the deploy gives one.
  */
 const stageBuild = (stage: string | undefined, commit: string | undefined): Plugin => {
   let outDir = 'dist';
@@ -43,7 +43,7 @@ const stageBuild = (stage: string | undefined, commit: string | undefined): Plug
       outDir = path.resolve(config.root, config.build.outDir);
     },
     transformIndexHtml: () =>
-      stageMetaTags(stage, commit).map((attrs) => ({ tag: 'meta', attrs, injectTo: 'head' as const })),
+      indexMetaTags(stage, commit).map((attrs) => ({ tag: 'meta', attrs, injectTo: 'head' as const })),
     // After the public folder has been copied into the output.
     closeBundle: () => {
       if (!parseStage(stage)) return;

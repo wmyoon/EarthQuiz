@@ -18,5 +18,6 @@ the totals and hides it in Accounts; **Not mine** undoes it. Buttons work only f
 | variables `REPORTS_AUD`, `REPORTS_AUD_STAGING` | each copy's Access Application Audience (AUD) tag |
 | secret `REPORTS_EMAIL` | the one address let in; a secret, because this repository is public |
 
-`CLOUDFLARE_API_TOKEN` also needs **Account → Workers Scripts → Edit**. Until the Access settings are there, the
-site answers 403 to everyone.
+The deploy token (root README, "Cloudflare tokens") also needs **Account → Workers Scripts → Edit**: on `staging`
+and `master` this workflow gets it from the GitHub environments `staging` and `production`. Until the Access settings
+are there, the site answers 403 to everyone.

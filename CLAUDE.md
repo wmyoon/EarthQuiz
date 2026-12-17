@@ -34,7 +34,8 @@ time isn't wasted.
 
 - One session = one branch = one task. Branch name: `<type>/<short-task>`, where type is `feature`, `fix`,
   `docs` or `refactor` (e.g. `fix/join-unreachable`), or `release` for a release (`release/v0.3.0`, only on
-  WM's word).
+  WM's word). A cloud session (Claude Code on the web) that was told to develop on a given branch uses that
+  branch instead.
 - Start from the latest staging: `git fetch origin && git switch -c <branch> origin/staging`.
 - When more than one session is running, work in your own worktree, under `.claude/worktrees/`:
   `git worktree add -b <branch> .claude/worktrees/<name> origin/staging`. Never put a worktree in a
@@ -93,6 +94,10 @@ window changes what it checks (see "Tests" in the README).
 - When a PR's checks matter, tell WM the moment they pass or fail. Set something that will actually wake you
   (a background `gh pr checks <number> --watch`); don't rely on the app's monitor.
   `gh pr checks` can exit 0 when a check failed: confirm with `gh run view <id> --json conclusion` before reporting or merging.
+- In a cloud session, `gh pr` and GitHub's GraphQL API are refused: use `gh api` (REST) for pull requests, and
+  watch checks with a background loop over `gh api "repos/wmyoon/EarthQuiz/actions/runs?head_sha=<sha>"` until
+  every run has finished. Then read each run's `conclusion`, and the check runs under
+  `repos/wmyoon/EarthQuiz/commits/<sha>/check-runs`.
 - Write the PR title as a changelog line: what changed, for players, in plain words. Release notes are built from
   these titles.
 - If players will notice the change, suggest a What's new line in the description, under **What's new:**: one short

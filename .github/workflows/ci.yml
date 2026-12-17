@@ -187,6 +187,9 @@ jobs:
 
       # wrangler is the copy npm ci installed, at the version pinned in package-lock.json (audit SEC-4).
       # `--no` makes npx fail rather than download a different version if that copy is missing.
+      # CLOUDFLARE_API_TOKEN here is the repository secret, the previews' token: Pages edit only, because
+      # this job installs and builds the pull request's own code first. Give this job no environment, so
+      # it never gets the deploy token. README, "Cloudflare tokens".
       - name: Deploy the preview
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

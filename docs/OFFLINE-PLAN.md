@@ -1,6 +1,6 @@
 # EarthQuiz offline: what it would take
 
-14 Dec 2026. Based on `fix/mnt-4-screenshots` at `ece1d02`. WM chose the recommended answers to the
+14 Dec 2026. Based on `fix/mnt-4-screenshots` at `17ac607`. WM chose the recommended answers to the
 decisions below (14 Dec 2026), and no Add to Home Screen hint for now (3). PR 1 (manifest and icons) is merged (#150),
 and so is PR 2 (service worker, with its offline e2e tests from item 5: #153). PR 3 (offline wording, #155) is merged too,
 without the optional Offline chip. The iOS Simulator run now has an offline check.

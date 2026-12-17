@@ -3,6 +3,22 @@
 Every release of EarthQuiz to earthquiz.org, newest first. How releases are numbered and recorded:
 [docs/VERSIONING.md](docs/VERSIONING.md).
 
+## 0.1.2 (17 December 2026)
+
+The first release from this repository (`docs/VERSIONING.md`, section 9). Nothing players will notice, so What's
+new keeps 0.1.0's line. Saved progress, the beta terms, the database and the data are as in 0.1.1: nothing to
+migrate.
+
+### Changed
+
+- Live deploys now check that earthquiz.org is serving the new version
+  ([#236](https://github.com/wmyoon/Geofusion/pull/236), in the old repository).
+- Pull request previews get their own Cloudflare token, which can't change a database
+  ([#2](https://github.com/wmyoon/EarthQuiz/pull/2)).
+- Docs describe the move to the EarthQuiz repository and the guard rails now in force
+  ([#1](https://github.com/wmyoon/EarthQuiz/pull/1)), when changes are tested by hand, and what to set up before
+  inviting testers to staging ([#3](https://github.com/wmyoon/EarthQuiz/pull/3)).
+
 ## 0.1.1 (17 December 2026)
 
 Fixes only, so What's new keeps 0.1.0's line and players aren't told about it. Saved progress, the beta terms, the
