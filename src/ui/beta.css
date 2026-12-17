@@ -218,6 +218,9 @@ html[data-keyboard] .join-card .welcome-actions {
   cursor: pointer;
   color: var(--color-link);
 }
+.beta-info details li + li {
+  margin-top: var(--space-2);
+}
 
 .boards-card p {
   margin: 0;

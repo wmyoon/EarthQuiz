@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { BETA_TERMS_VERSION, HELP_PAGES, isPublicDay, PUBLIC_BOARDS_FROM, RETENTION_DAYS, VISIT_COUNT_MAX, type DailyAnswer, type Scope } from '../../src/api/contract.ts';
 import { isMadeUpName, madeUpName } from '../../src/api/names.ts';
+import { KEPT } from '../../src/beta/kept.ts';
 import type { AnswerKeys } from '../../server/answerKeys.ts';
 import { scoreDaily } from '../../server/answerKeys.ts';
 import { checkPlayerName, standInName } from '../../server/names.ts';
@@ -838,6 +839,64 @@ export const apiTests = [
       }
       equal((await h.call('GET', 'beta/me', { key: p.key })).body.error, 'not_joined', 'the key is unknown now');
       equal((await h.call('DELETE', 'player', { key: p.key })).body.error, 'not_joined', 'leaving twice');
+    },
+  },
+  {
+    // The page says "If something isn't on this list, EarthQuiz doesn't keep it" (WM, 17 Dec 2026). A new column, or a new
+    // field inside one that holds JSON, fails here until the list (src/beta/kept.ts) names it.
+    name: 'Beta API: the data policy’s full list names everything the server stores',
+    run: async () => {
+      const h = harness();
+      const p = await h.join();
+      const about = { at: new Date(h.now).toISOString(), device: 'phone', appVersion: '1' };
+      const round = { ...about, kind: 'round', roundId: 'r1', mode: 'classic', scope: 'world', score: 18000, max: 25000, questions: 5, seconds: 95 };
+      const error = { ...about, kind: 'error', message: 'TypeError: x is undefined', screen: '#/learn' };
+      equal((await h.call('POST', 'events', { key: p.key, body: { events: [round, error] } })).body, { stored: 2 }, 'a game and an error');
+      equal((await play(h, p.key, 'world', rightAnswers('world'))).status, 200, 'a posted Daily');
+      const rows = (sql: string) => h.db.sqlite.prepare(sql).all() as Array<Record<string, string>>;
+      const stored = new Set(rows("SELECT t.name || '.' || c.name AS field FROM sqlite_master t JOIN pragma_table_info(t.name) c WHERE t.type = 'table'").map((r) => r.field));
+      rows('SELECT data FROM events').forEach((r) => Object.keys(JSON.parse(r.data)).forEach((field) => stored.add(`events.data.${field}`)));
+      rows('SELECT answers FROM daily_scores').forEach((r) =>
+        (JSON.parse(r.answers) as object[]).forEach((answer) => Object.keys(answer).forEach((field) => stored.add(`daily_scores.answers.${field}`))),
+      );
+
+      /** The list's words, then the fields they stand for. */
+      const listed: Array<[words: string, fields: string]> = [
+        ['its name, World or China, how many questions it had', 'events.kind events.data events.data.mode events.data.scope events.data.questions unfinished_rounds.mode unfinished_rounds.scope unfinished_rounds.questions'],
+        ['your score, the most you could get, how long it took and when it ended', 'events.data.score events.data.max events.data.seconds events.at'],
+        ['when you started, how many questions you answered and when you last answered one', 'unfinished_rounds.started_at unfinished_rounds.answered unfinished_rounds.updated_at'],
+        ['when you start it', 'daily_starts.scope daily_starts.day daily_starts.started_at'],
+        ['its date, your answers', 'daily_scores.scope daily_scores.day daily_scores.answers daily_scores.answers.input'],
+        ['the type, score and time of each question, any hint you used', 'daily_scores.answers.dimension daily_scores.per_question daily_scores.answers.seconds daily_scores.answers.hintUsed'],
+        ['your total score and time, whether you kept to the time limit', 'daily_scores.score daily_scores.max daily_scores.seconds daily_scores.untimed'],
+        ['when you posted, and how many days in a row you’ve posted', 'daily_scores.posted_at daily_scores.streak'],
+        ['player name, whether EarthQuiz made it up, when it last changed', 'players.name players.name_kind players.name_changed_at'],
+        ['when you joined, when you agreed to this page and which version of it, and the last day you used EarthQuiz', 'players.created_at players.terms_accepted_at players.terms_version players.last_seen_day'],
+        ['just one word, to say if it’s a phone, a tablet or a computer', 'events.data.device unfinished_rounds.device opens.device'],
+        ['which ones, and when you joined each', 'league_members.league_id league_members.joined_at'],
+        ['For one you start: its name, its code and when you started it', 'leagues.owner_id leagues.name leagues.code leagues.created_at'],
+        ['which help page you open, when, and from which screen', 'opens.what opens.at opens.screen'],
+        ['The same for this page, even if you read it just before joining', 'opens.before_joining'],
+        ['the error message, the screen it was on and when', 'events.data.message events.data.screen'],
+        ['the versions of EarthQuiz and its map data', 'events.app_version unfinished_rounds.app_version opens.app_version daily_scores.data_version'],
+        ['when each record arrives', 'events.received_at opens.received_at'],
+        ['ID numbers', 'players.id events.id events.player_id events.round_id unfinished_rounds.player_id unfinished_rounds.round_id daily_starts.player_id daily_starts.start_id daily_scores.player_id leagues.id league_members.player_id opens.id opens.player_id'],
+        ['a code made from the secret key on your device', 'players.key_hash'],
+        ['a mark on EarthQuiz’s own test players', 'players.is_mine'],
+        ['a code made from your IP address, and how many requests of each kind come from it and from your device, and when', 'rate_counters.key rate_counters.count rate_counters.window_start'],
+        // About no player: the day's totals (under "Counting visits") and what a Daily asked, the same for everyone.
+        ['', 'daily_counts.day daily_counts.what daily_counts.count daily_questions.scope daily_questions.day daily_questions.data_version daily_questions.questions'],
+        // Reported names: nothing in the app sends a report yet (checked below).
+        ['', 'players.reported name_reports.reporter_id name_reports.player_id name_reports.name name_reports.at'],
+      ];
+      const named = listed.flatMap(([, fields]) => fields.split(' '));
+      equal([...stored].filter((field) => !named.includes(field)), [], 'stored but not on the list: add it to src/beta/kept.ts, then here');
+      equal(named.filter((field) => !stored.has(field)), [], 'on the list but not stored any more');
+      const list = KEPT.map(([what, items]) => `${what}: ${items}`).join('\n');
+      for (const [words] of listed) check(list.includes(words), `the list says "${words}"`);
+      const src = new URL('../../src/', import.meta.url);
+      const reporting = (fs.readdirSync(src, { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f) && fs.readFileSync(new URL(f, src), 'utf8').includes('reportName'));
+      equal(reporting, [path.join('api', 'client.ts')], 'a screen that reports a name: the list has to say so');
     },
   },
   {

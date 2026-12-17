@@ -5,6 +5,7 @@
 // Every line is a promise, so it has to match what the app and the server do:
 // - "never leaves your device": nothing in api/contract.ts carries a level, XP, skills, stamps, the places someone finds
 //   hard or an answer, except the answers in a posted Daily. A new field there may make this page untrue.
+// - "the full list": beta/kept.ts, which a unit test compares with everything the server stores.
 // - "keeps" and "deleted": migrations/, server/rateLimit.ts (the code made from an IP address), scripts/retention.sql
 //   and leaving (server/api/membership.ts). The 7 days are Cloudflare's own backup on the free plan; on the paid one, 30.
 // A change of words moves TERMS_DATE. A change in what's recorded also raises BETA_TERMS_VERSION.
@@ -16,6 +17,7 @@
 // returns to wherever it was opened from, or Home.
 import { useEffect, useRef, useState } from 'react';
 import { hashBeforePolicy } from '../app/router';
+import { KEPT } from '../beta/kept';
 import { TERMS_DATE } from '../beta/state';
 import { boardWords } from '../beta/text';
 import '../ui/beta.css';
@@ -83,24 +85,16 @@ export const BetaInfo = () => {
         </p>
         <p>It’s kept under your player name, to run {words.run}, fix problems and make the games better.</p>
         <details>
-          <summary>The full list</summary>
+          <summary>The full list: everything that’s kept</summary>
+          <p>Every single item is here, not just the kinds of data. If something isn’t on this list, EarthQuiz doesn’t keep it.</p>
           <ul>
-            <li>
-              <strong>Each game:</strong> which one and when, your score, how long it took, and how far you got if you didn’t finish
-            </li>
-            <li>
-              <strong>The Daily:</strong> when you start it, and your answers if you post it
-            </li>
-            <li>
-              <strong>Your player:</strong> player name, leagues, and when you joined and last played
-            </li>
-            <li>
-              <strong>Help:</strong> when you open a help page or this page
-            </li>
-            <li>
-              <strong>Technical:</strong> phone, tablet or computer, the app version, and any errors
-            </li>
+            {KEPT.map(([what, items]) => (
+              <li key={what}>
+                <strong>{what}:</strong> {items}
+              </li>
+            ))}
           </ul>
+          <p>The records of games, Dailies, help pages and errors are deleted after 12&nbsp;months, even if you keep playing.</p>
         </details>
       </section>
 
@@ -132,9 +126,10 @@ export const BetaInfo = () => {
           a code made from it, which doesn’t show the address, so that nobody can flood the site. The code is deleted within 3&nbsp;days.
         </p>
         <p>
-          <strong>Counting visits:</strong> Cloudflare counts visits and times how fast pages load, without cookies. Visits are grouped by country,
-          browser, type of device and the site they came from. EarthQuiz counts how many new visitors see the welcome, choose Not now or open this
-          page, and nothing about who they are.
+          <strong>Counting visits:</strong> Cloudflare counts visits and times how fast pages load, without cookies. Visits are grouped by page,
+          country, the site they came from, type of device (phone, tablet or computer), and the browser and operating system, with their versions.
+          EarthQuiz counts how many new visitors see the welcome, choose Not now or open this page, and how many people join or leave. None of this
+          is linked to a player name.
         </p>
       </details>
 

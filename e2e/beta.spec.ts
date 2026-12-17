@@ -7,6 +7,7 @@
 import { readFile } from 'node:fs/promises';
 import AxeBuilder from '@axe-core/playwright';
 import type { Page, Request, Route } from '@playwright/test';
+import { KEPT } from '../src/beta/kept';
 import { expect, mutedTest as test } from './fixtures';
 import { beginAnswer } from './begin';
 import { raiseKeyboard } from './keyboard';
@@ -386,13 +387,18 @@ test.describe('beta', () => {
     }
     // Two lists are folded until they're asked for.
     for (const [fold, line] of [
-      ['The full list', 'which one and when, your score, how long it took, and how far you got if you didn’t finish'],
+      ['The full list: everything that’s kept', 'just one word, to say if it’s a phone, a tablet or a computer. No make, model number, IMEI or anything else about it.'],
       ['Technical details, including IP addresses', 'EarthQuiz never saves it. It keeps only a code made from it'],
     ]) {
       await expect(detail.getByText(line)).toBeHidden();
       await detail.getByText(fold, { exact: true }).click();
       await expect(detail.getByText(line)).toBeVisible();
     }
+    // The list says it's complete, and is (a unit test compares it with what the server stores).
+    await expect(detail).toContainText('If something isn’t on this list, EarthQuiz doesn’t keep it.');
+    await expect(detail.locator('details').first().getByRole('listitem')).toHaveText(KEPT.map(([what, items]) => `${what}: ${items}`));
+    await expect(detail).toContainText('are deleted after 12 months, even if you keep playing.');
+    await expect(detail).toContainText('the browser and operating system, with their versions');
     // Nobody speaks on it (WM, 17 Dec 2026): "EarthQuiz", never "I" or "me".
     expect(await detail.textContent()).not.toMatch(/\b(I|[Mm]e|[Mm]y|[Ww]e|[Oo]ur)\b/);
     await expect(detail).not.toContainText('@'); // no email address on the page
