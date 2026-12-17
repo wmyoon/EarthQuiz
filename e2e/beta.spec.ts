@@ -387,7 +387,7 @@ test.describe('beta', () => {
     }
     // Two lists are folded until they're asked for.
     for (const [fold, line] of [
-      ['The full list: everything that’s kept', 'just one word, to say if it’s a phone, a tablet or a computer. No make, model number, IMEI or anything else about it.'],
+      ['The full list: everything that’s kept', 'EarthQuiz keeps one word about it: phone, tablet or computer. It never records the browser type, model number or IMEI.'],
       ['Technical details, including IP addresses', 'EarthQuiz never saves it. It keeps only a code made from it'],
     ]) {
       await expect(detail.getByText(line)).toBeHidden();

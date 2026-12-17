@@ -872,7 +872,7 @@ export const apiTests = [
         ['when you posted, and how many days in a row you’ve posted', 'daily_scores.posted_at daily_scores.streak'],
         ['player name, whether EarthQuiz made it up, when it last changed', 'players.name players.name_kind players.name_changed_at'],
         ['when you joined, when you agreed to this page and which version of it, and the last day you used EarthQuiz', 'players.created_at players.terms_accepted_at players.terms_version players.last_seen_day'],
-        ['just one word, to say if it’s a phone, a tablet or a computer', 'events.data.device unfinished_rounds.device opens.device'],
+        ['EarthQuiz keeps one word about it: phone, tablet or computer', 'events.data.device unfinished_rounds.device opens.device'],
         ['which ones, and when you joined each', 'league_members.league_id league_members.joined_at'],
         ['For one you start: its name, its code and when you started it', 'leagues.owner_id leagues.name leagues.code leagues.created_at'],
         ['which help page you open, when, and from which screen', 'opens.what opens.at opens.screen'],

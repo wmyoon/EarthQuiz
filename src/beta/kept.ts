@@ -5,7 +5,12 @@
 
 /** A name, then every item under it, as the page shows them. */
 export const KEPT = [
-  ['Your device', 'just one word, to say if it’s a phone, a tablet or a computer. No make, model number, IMEI or anything else about it.'],
+  ['Your device', 'EarthQuiz keeps one word about it: phone, tablet or computer. It never records the browser type, model number or IMEI.'],
+  // Straight after the device, as it's the one exception to "never records the browser type".
+  [
+    'Visits',
+    'Cloudflare counts these, by country and browser type for example, but never links them to a player name. It’s the only place the browser type is noted. Everything it counts is under Technical details, below.',
+  ],
   [
     'Each game',
     'its name, World or China, how many questions it had, your score, the most you could get, how long it took and when it ended. If you stop partway: when you started, how many questions you answered and when you last answered one.',
@@ -28,9 +33,5 @@ export const KEPT = [
   [
     'To stop anyone flooding the site',
     'a code made from your IP address, and how many requests of each kind come from it and from your device, and when. Deleted within 3\u00a0days.',
-  ],
-  [
-    'Visits',
-    'how many there are, by country and browser for example, but never linked to a player name. Everything that’s counted is under Technical details, below.',
   ],
 ] as const;
