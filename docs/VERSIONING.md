@@ -68,7 +68,8 @@ Only on WM's word, as with every merge.
 3. Make one commit, `release: vX.Y.Z`, that:
    - runs `npm version X.Y.Z --no-git-tag-version` (updates `package.json` and `package-lock.json` together);
    - adds the `CHANGELOG.md` entry (section 5);
-   - updates `public/whats-new.json` if the release has a player-facing headline (section 5).
+   - updates `public/whats-new.json` with the line WM picked from the PRs' suggestions, if the release has a
+     player-facing headline (section 5).
 4. PR it into `staging`, merge on WM's word, and test the staging site by hand.
 5. Open the release PR `staging` → `master`, titled `Release vX.Y.Z`, with the changelog entry as its description.
    Merge it with a **merge commit**, never squash or rebase, so `master` and `staging` keep the same history.
@@ -112,6 +113,10 @@ The release branch is the only place the version number changes. Feature PRs nev
   Feature PRs don't edit it: with several sessions working in parallel, a shared "Unreleased" section would
   conflict on nearly every merge.
 - So **PR titles should read as changelog lines**: what changed, for players, in plain words.
+- Each feature PR that players will notice suggests a What's new line in its description, under a
+  **What's new:** heading, written while the feature is fresh. Feature PRs never edit `public/whats-new.json`.
+- At release time WM picks one of the suggested lines from the PRs in the release, or edits one, and it goes in
+  the release commit.
 - `public/whats-new.json` holds one player-facing line: that release's headline. Change it only when a release has
   something players will notice; leave it as it is for a release of fixes. The update notice shows the line only
   when it differs from the version being replaced (`src/app/appUpdate.ts`), so players aren't told about fixes.
@@ -151,7 +156,8 @@ Nothing currently blocks a merge (see HOW-PRS-GO-LIVE). Recommended, under Setti
 
 - [ ] WM has said to release
 - [ ] Number chosen from the PRs merged since the last tag
-- [ ] `release/vX.Y.Z`: version, changelog, What's new (if there's a headline)
+- [ ] What's new line picked from the PRs' suggestions (if there's a headline)
+- [ ] `release/vX.Y.Z`: version, changelog, What's new
 - [ ] Merged into `staging` and tested by hand there
 - [ ] `Release vX.Y.Z` PR from `staging` to `master`, merged with a merge commit
 - [ ] Production deploy passed

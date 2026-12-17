@@ -94,6 +94,8 @@ window changes what it checks (see "Tests" in the README).
   `gh pr checks` can exit 0 when a check failed: confirm with `gh run view <id> --json conclusion` before reporting or merging.
 - Write the PR title as a changelog line: what changed, for players, in plain words. Release notes are built from
   these titles.
+- If players will notice the change, suggest a What's new line in the description, under **What's new:**: one short
+  sentence, in the style of `public/whats-new.json`. Don't edit that file; WM picks a line at release time.
 - The description says what changed and why, any file outside the stated scope you touched, the tests you
   ran, and anything the next session needs to know.
 
