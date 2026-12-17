@@ -67,7 +67,7 @@ const PromptText = () => (
   <>
     <p>
       As a tester, the app records how you play (rounds, scores, help pages, your
-      player name, errors and type of device) to help me improve it. Never your
+      player name, errors and type of device) to help improve it. Never your
       email or exact location.
     </p>
     <p>

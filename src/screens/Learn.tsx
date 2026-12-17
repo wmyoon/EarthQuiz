@@ -183,7 +183,8 @@ export const Learn = ({ scope, place, view, onNavigate }: LearnProps) => {
               Boundaries: Natural Earth (World) and World Bank Official Boundaries (China). Monaco © OpenStreetMap contributors
               (ODbL), via geoBoundaries. The outlines of Beijing, Tianjin, Shanghai, Hong Kong and Macau ©
               OpenStreetMap contributors (ODbL). Countries’ outlines © OpenStreetMap contributors, U.S. Department of State, FieldMaps (ODbL). Figures: World Bank, CIA World
-              Factbook corrections, and national statistics offices. Your progress stays on this device.
+              Factbook corrections, and national statistics offices. Your level, skills and passport stamps never leave your
+              device.
             </p>
             <p>{registry.dataNote}</p>
           </SheetButton>

@@ -25,7 +25,9 @@ export const boardWords = (open = boardsOpen()) =>
         open: 'Leaderboards',
         compete: 'climb the leaderboards or start a league with friends',
         seen: 'Your player name and posted Daily scores appear on leaderboards and in your leagues.',
-        name: 'It’s shown on the boards and in leagues. You can change it later in Settings.',
+        postTo: 'the leaderboards or a league', // the data policy: where a Daily's answers can go
+        run: 'the leaderboards and leagues', // the data policy: what the scores are kept for
+        name: 'It’s shown on the boards and in leagues. No need to use your real name. You can change it later in Settings.',
         freeze: 'Leaderboard stats',
       }
     : {
@@ -35,7 +37,9 @@ export const boardWords = (open = boardsOpen()) =>
         open: 'Your leagues',
         compete: 'start a league and take on your friends', // WM, 11 Dec 2026
         seen: 'Only people in your leagues can see your player name and the Daily scores you post.',
-        name: 'Your leagues will see it. Keep this one or type your own.',
+        postTo: 'a league',
+        run: 'leagues',
+        name: 'Your leagues will see it. Keep this one or type another. No need to use your real name.',
         freeze: 'league streaks',
       };
 
