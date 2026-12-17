@@ -2,7 +2,7 @@
 
 An automated check failed because two buttons had been pushed off a phone screen by a long country name. The change being tested, to how points are awarded, was not at fault, but the problem was fixed before the change went further. Every change to EarthQuiz is submitted as a *pull request* (PR), a proposal to update the official version, and is tested before it is released to players.
 
-**Part 1** follows a PR step by step. **Part 2** explains the tests. The examples come from two real PRs: **#130**, which added features such as new Characters levels, and **#131**, which changed how players earn experience points (XP).
+**Part 1** follows a PR step by step. **Part 2** explains the tests. The examples come from two real PRs: **#130**, which added features such as new Characters levels, and **#131**, which changed how players earn experience points (XP). Their numbers are from the project's first GitHub repository, before it moved on 17 December 2026 (section 9 of [VERSIONING.md](VERSIONING.md)).
 
 ## The three places
 
@@ -101,7 +101,7 @@ It's a reason to bundle pushes, but not to make bigger PRs:
 Opening a PR early can still be useful, to get the preview or find problems sooner.
 
 ### Must the checks pass?
-Not at present: GitHub isn't set to block a merge into `staging`. A setting called *branch protection* could require it.
+Yes. GitHub won't merge a PR into `staging` until two of its checks, called `checks` and `browser-ok`, have passed, and nobody can skip them, WM included. The settings that enforce this are called *rulesets*; section 8 of [VERSIONING.md](VERSIONING.md) lists them.
 
 ## 4. Preview (☁️ GitHub → ☁️ Cloudflare)
 At the same time, another runner *builds* the PR's version of the site (see [Building, deploying and serving](#building-deploying-and-serving)) and sends it to Cloudflare, which takes about a minute. GitHub posts the link on the PR, such as `pr-131.geofusion.pages.dev`.
@@ -139,10 +139,10 @@ PRs written separately may have to be reconciled, as #130 and #131 were. There a
 **In short:** the conflict was fixed on the Mac, but both merges *into* `staging` happened on GitHub. For those, the Mac only sent the instruction, like pressing a remote control. The two talk over an encrypted internet connection, signed in to WM's GitHub account.
 
 ## 7. Deploy to staging (☁️ GitHub → ☁️ Cloudflare)
-Each merge into `staging` automatically starts a deploy script, which takes about five minutes. WM then tries the changes together on the private staging site.
+Each merge into `staging` automatically starts a deploy script. The deploy itself takes about three minutes, and quick *smoke tests* then visit the staging site. Meanwhile the full browser tests run on `staging` as a whole, where every merged PR meets the others; they take about fifteen minutes. When all of them pass, the script gives `staging` a check called `staging-verified`. WM then tries the changes together on the private staging site.
 
 ## 8. Release to live (☁️ GitHub → ☁️ Cloudflare)
-When WM approves, a final PR merges `staging` into `master`. Another script then publishes to **earthquiz.org**.
+When WM approves, a final PR merges `staging` into `master`. GitHub allows it only once `checks` and `staging-verified` have passed for that same version of `staging`. Another script then publishes to **earthquiz.org**, and waits until the site really serves the new version. Finally the release is tagged with its number on GitHub, as [VERSIONING.md](VERSIONING.md) describes.
 
 ## Building, deploying and serving
 These happen in order: **build → deploy → serve**.
@@ -188,8 +188,8 @@ A site can also be served without being deployed. When Claude tests on the Mac, 
 | Version | What starts it | Tests | Who can see it |
 |---|---|---|---|
 | **Preview** | Opening or updating a PR | Run separately, so a preview can appear even if they fail | Approved people |
-| **Staging** | A merge into `staging` | Unit tests first; a failure stops the deploy. Smoke tests follow | Approved people |
-| **Live** | A merge into `master` | Unit tests first; a failure stops the deploy | Everyone |
+| **Staging** | A merge into `staging` | Unit tests first; a failure stops the deploy. Smoke tests and the full browser tests follow | Approved people |
+| **Live** | A merge into `master` | Unit tests first; a failure stops the deploy. Then a check that earthquiz.org serves the new version | Everyone |
 
 Each script has the runner download the code, build it and upload it to Cloudflare with a tool called *Wrangler*.
 
