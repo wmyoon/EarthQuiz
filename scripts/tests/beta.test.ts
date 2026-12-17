@@ -5,6 +5,7 @@ import { BETA_TERMS_VERSION, PlayEvent, RoundEvent } from '../../src/api/contrac
 import {
   BATCH_BYTES, dailyRoundId, deviceClass, enqueue, errorText, nextBatch, QUEUE_CAP, readQueue, recordInRound, recordOpen, recordRound, screenOf, withoutSent,
 } from '../../src/beta/records.ts';
+import { importWithItsName } from '../../src/beta/membership.ts';
 import { betaStatus, changesSince, wipeAppStorage } from '../../src/beta/state.ts';
 import { alreadyPosted, dailyPostBody, NOTHING_GIVEN, postableDay, rawAnswer } from '../../src/beta/daily.ts';
 import { leagueTable, ordinal, placeOf, placeText, rowsAround } from '../../src/beta/league.ts';
@@ -233,6 +234,61 @@ export const betaTests = [
       freshStorage();
       check(importProgress(fileWith(joined(OTHER, 'File'))).ok, 'no key on the device');
       same(loadBeta()?.key, OTHER, 'the file moves the account to this device');
+      // A backup of this very account, from before a new name and a newer text: neither is put back.
+      freshStorage();
+      saveBeta({ ...joined(KEY, 'Device'), name: 'Newer', termsVersion: 2 });
+      check(importProgress(fileWith({ ...joined(KEY, 'Device'), name: 'Older' })).ok, 'the same account: no question');
+      same([loadStore().xp, loadBeta()?.name, loadBeta()?.termsVersion], [500, 'Newer', 2], 'the progress comes in; the account stays as it is here');
+    },
+  },
+  {
+    name: 'A backup from another account, under the name in it: the tester gets that name, and never loses their own account (WM, 17 Dec 2026)',
+    run: async () => {
+      const OTHER = 'B'.repeat(43);
+      const account = (key: string, playerId: string, name: string) => ({ key, playerId, name, nameKind: 'own' as const, termsVersion: 1, acceptedAt: '2026-12-08T00:00:00Z' });
+      const file = { ...account(OTHER, '2', 'File'), nameUnchosen: true as const };
+      const text = JSON.stringify({ app: 'earthquiz', version: 3, savedAt: '2026-12-01T00:00:00Z', scopes: { world: {}, china: {} }, xp: 500, xpCurve: 2, beta: file });
+      const answer = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
+      const real = globalThis.fetch;
+      /** Imports with a server that answers `me` and `rename` so. Returns what was asked, and what it threw. */
+      const bring = async (me: () => Response, rename = (): Response => answer(500, {})): Promise<[string[], string]> => {
+        freshStorage();
+        saveBeta(account(KEY, '1', 'Device'));
+        const asked: string[] = [];
+        globalThis.fetch = (async (path: unknown, init?: RequestInit) => {
+          const own = new Headers(init?.headers).get('Authorization') === `Device ${KEY}`;
+          asked.push(`${init?.method} ${String(path)} as ${own ? 'this device' : 'the file'}`);
+          return init?.method === 'PATCH' ? rename() : me();
+        }) as typeof fetch;
+        try {
+          await importWithItsName(text, file);
+          return [asked, ''];
+        } catch (error) {
+          return [asked, error instanceof ApiError ? error.code : String(error)];
+        } finally {
+          globalThis.fetch = real;
+        }
+      };
+      const now = () => [loadStore().xp, loadBeta()?.key === KEY ? 'this device' : 'the file', loadBeta()?.name, loadBeta()?.nameUnchosen ?? false];
+      const gone = () => answer(401, { error: 'not_joined', message: 'Not in the beta.' });
+
+      same(await bring(() => answer(200, { playerId: '2', name: 'File Now', nameKind: 'own', termsVersion: 2 })), [['GET /api/beta/me as the file'], ''], 'the server has the file’s account');
+      same([...now(), loadBeta()?.termsVersion], [500, 'the file', 'File Now', false, 2], 'the account moves here as the server has it now, with nothing left to choose');
+
+      same(
+        await bring(gone, () => answer(200, { playerId: '1', name: 'File', nameKind: 'own', termsVersion: 1 })),
+        [['GET /api/beta/me as the file', 'PATCH /api/player as this device'], ''],
+        'the file’s account has gone',
+      );
+      same([...now(), loadBeta()?.playerId], [500, 'this device', 'File', false, '1'], 'this device’s account stays, under the file’s name');
+
+      same((await bring(gone, () => answer(429, { error: 'rate_limited', message: 'Once a day.' })))[1], 'rate_limited', 'the name is refused');
+      same(now(), [0, 'this device', 'Device', false], 'then nothing has changed');
+      const offline = (): Response => {
+        throw new TypeError('no connection');
+      };
+      same((await bring(offline))[1], 'offline', 'no connection');
+      same(now(), [0, 'this device', 'Device', false], 'nor then');
     },
   },
   {
