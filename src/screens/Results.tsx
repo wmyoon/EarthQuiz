@@ -1,7 +1,7 @@
 // Results (WM, 7 Dec 2026): leagues, play history and progress. Opened from Home: the level bar opens it at
 // Level, the streak chip at Streak. Level and streak are one for the player; skills and the history
 // follow the World / China switch. Everything here is read from this device's own store.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ResultsFocus, Route } from '../app/router';
 import { activeBeta, useBeta } from '../beta/state';
 import { boardWords } from '../beta/text';
@@ -111,6 +111,12 @@ const OWN_PARTS: Part[] = [
 ];
 const TESTER_PARTS: Part[] = [{ id: 'league-welcome', label: 'Leagues' }, ...OWN_PARTS];
 
+/**
+ * The map and part being read as this page goes. The top bar stays in view (WM, 17 Dec 2026), so World / 中国 can be
+ * switched from any part: the other map's page takes this one's place at once, and opens at the same part.
+ */
+let wasReading: { scope: GeoScope; part: string } | null = null;
+
 export const Results = ({ scope, focus, onNavigate }: Props) => {
   const [tick, setTick] = useState(0);
   useEffect(() => {
@@ -146,12 +152,24 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
   const tester = activeBeta(useBeta()) !== null;
   const parts = BETA_ON && tester ? TESTER_PARTS : OWN_PARTS;
   const jumps = useJumps(parts);
-  const { go } = jumps;
-  const headingRef = useRef<HTMLHeadingElement | null>(null);
+  const { current, go } = jumps;
+  const part = useRef<string | null>(null);
   useEffect(() => {
+    part.current = current === parts[0].id ? null : current; // the first is the top of the page, where it opens anyway
+  }, [current, parts]);
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
+  // Before the page is drawn, or the first button is filled in for a moment.
+  useLayoutEffect(() => {
     if (focus) go(`results-${focus}`);
+    else if (wasReading && wasReading.scope !== scope) go(wasReading.part);
     else headingRef.current?.focus({ preventScroll: true });
-  }, [focus, go]);
+    return () => {
+      wasReading = part.current ? { scope, part: part.current } : null;
+      queueMicrotask(() => {
+        wasReading = null; // only for a page that opens at once
+      });
+    };
+  }, [focus, go, scope]);
 
   return (
     <main className="app-shell results">

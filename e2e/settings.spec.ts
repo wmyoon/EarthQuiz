@@ -228,3 +228,56 @@ test('Results: the top bar stays in view however far the page is scrolled, with 
     await expect.poll(async () => (await button.boundingBox())!.y - (await bar.boundingBox())!.y, name).toBeGreaterThanOrEqual(44);
   }
 });
+
+test('Results: World / 中国 switched from any part opens the other map at the same part (WM, 17 Dec 2026)', async ({ page }) => {
+  await seed(page, PLAYED);
+  await page.setViewportSize({ width: 375, height: 548 });
+  await page.goto('/#/results/world');
+  const bar = page.getByRole('navigation', { name: 'Parts of this page' });
+  const current = bar.locator('[aria-current="true"]');
+  const map = page.getByRole('group', { name: 'World or China' });
+  for (const [part, china, world] of [
+    ['Skills', 'China · skills', 'World · skills'],
+    ['History', 'China · recent rounds', 'World · recent rounds'],
+  ]) {
+    await bar.getByRole('button', { name: part }).click();
+    for (const [button, title] of [['China', china], ['World', world]]) {
+      await map.getByRole('button', { name: button }).click();
+      const heading = page.getByRole('heading', { level: 2, name: title });
+      await expect(heading).toBeFocused();
+      await expect(current, title).toHaveText([part]);
+      await expect(heading).toBeInViewport({ ratio: 1 });
+      const [under, at] = [(await bar.boundingBox())!, (await heading.boundingBox())!];
+      expect(at.y, `${title}: not under the bars`).toBeGreaterThanOrEqual(under.y + under.height);
+      // An iPhone reports for a moment where the page was before, then where it is: the part stays the one filled in.
+      await page.evaluate(async () => {
+        const y = window.scrollY;
+        for (const to of [y - 300, y]) {
+          window.scrollTo(0, to);
+          await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        }
+      });
+      await expect(current, title).toHaveText([part]);
+    }
+  }
+  // Any other way in starts at the top: switched from there, the Results tab from a part opened on Play, or by way of Play.
+  const atTop = async (what: string): Promise<void> => {
+    await expect(page.getByRole('heading', { level: 1, name: 'Results' }), what).toBeFocused();
+    await expect(current, what).toHaveText(['Leagues']);
+    expect(await page.evaluate(() => window.scrollY), what).toBe(0);
+  };
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(current).toHaveText(['Leagues']);
+  await map.getByRole('button', { name: 'China' }).click();
+  await expect(page).toHaveURL(/#\/results\/china$/);
+  await atTop('switched at the top');
+  await page.goto('/#/results/world/level');
+  await expect(current).toHaveText(['Level']);
+  await tab(page, 'Results').click();
+  await atTop('the Results tab');
+  await bar.getByRole('button', { name: 'Skills' }).click();
+  await tab(page, 'Play').click();
+  await map.getByRole('button', { name: 'China' }).click();
+  await tab(page, 'Results').click();
+  await atTop('by way of Play');
+});

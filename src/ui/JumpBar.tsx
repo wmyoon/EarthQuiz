@@ -30,25 +30,40 @@ const partBeingRead = (parts: Part[], bar: Element): string => {
 export const useJumps = (parts: Part[]): { bar: RefObject<HTMLElement | null>; current: string; go: (id: string) => void } => {
   const bar = useRef<HTMLElement | null>(null);
   const [current, setCurrent] = useState(parts[0].id);
-  const placedAt = useRef<number | null>(null);
-  const stop = useRef<() => void>(() => undefined);
+  /** The part gone to, and where that put the page: it's the current one there, even if the page's end kept it from the top. */
+  const placed = useRef<{ id: string; y: number } | null>(null);
+  /** Set while the part is being kept in place; calling it lets go. */
+  const stop = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     const read = (): void => {
-      if (!bar.current || (placedAt.current !== null && Math.abs(window.scrollY - placedAt.current) < 2)) return;
-      placedAt.current = null;
-      setCurrent(partBeingRead(parts, bar.current));
+      if (!bar.current) return;
+      const there = placed.current !== null && Math.abs(window.scrollY - placed.current.y) < 2 ? placed.current.id : null;
+      if (!there && !stop.current) placed.current = null;
+      setCurrent(there ?? partBeingRead(parts, bar.current));
     };
-    window.addEventListener('scroll', read, { passive: true });
-    window.addEventListener('resize', read);
+    // While a part is being kept in place, only a moment later: an iPhone first reports where the page was before, and
+    // another button blinked (seen when the map was switched from further down, 17 Dec 2026).
+    let due: number | null = null;
+    const moved = (): void => {
+      if (!stop.current) read();
+      else
+        due ??= window.setTimeout(() => {
+          due = null;
+          read();
+        }, 100);
+    };
+    window.addEventListener('scroll', moved, { passive: true });
+    window.addEventListener('resize', moved);
     return () => {
-      window.removeEventListener('scroll', read);
-      window.removeEventListener('resize', read);
+      if (due !== null) window.clearTimeout(due);
+      window.removeEventListener('scroll', moved);
+      window.removeEventListener('resize', moved);
     };
   }, [parts]);
 
   const go = useCallback((id: string): void => {
-    stop.current();
+    stop.current?.();
     const heading = document.getElementById(id);
     const section = heading?.closest('section');
     const page = section?.closest('main');
@@ -59,7 +74,7 @@ export const useJumps = (parts: Part[]): { bar: RefObject<HTMLElement | null>; c
     const place = (): void => {
       if (first) window.scrollTo(0, 0); // the top of the page, not only of its card
       else section.scrollIntoView({ block: 'start' });
-      placedAt.current = window.scrollY;
+      placed.current = { id, y: window.scrollY };
       setCurrent(id);
     };
     place();
@@ -67,17 +82,17 @@ export const useJumps = (parts: Part[]): { bar: RefObject<HTMLElement | null>; c
     // scrolls or taps (WM, 11 Dec 2026: the level bar opened Results with Level out of sight under the leagues).
     const watch = new ResizeObserver(place);
     watch.observe(page);
-    const timer = window.setTimeout(() => stop.current(), 3000);
-    const letGo = (): void => stop.current();
+    const timer = window.setTimeout(() => stop.current?.(), 3000);
+    const letGo = (): void => stop.current?.();
     for (const type of LET_GO) window.addEventListener(type, letGo, { passive: true });
     stop.current = () => {
       watch.disconnect();
       window.clearTimeout(timer);
       for (const type of LET_GO) window.removeEventListener(type, letGo);
-      stop.current = () => undefined;
+      stop.current = null;
     };
   }, []);
-  useEffect(() => () => stop.current(), []);
+  useEffect(() => () => stop.current?.(), []);
 
   return { bar, current, go };
 };
