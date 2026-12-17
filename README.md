@@ -219,6 +219,31 @@ The smoke tests reach staging with an Access service token in the secrets `CF_AC
 
 To check the badge locally: `npx playwright test --project=stage-build` (a preview build of "PR #123").
 
+### Before inviting testers
+
+Testers will use staging. Staging and every preview share one Access policy, so adding testers to it would also let
+them into every preview, unfinished work included. Nothing here is needed until testers are invited:
+
+1. **Give staging an Access application of its own** (Zero Trust → Access controls → Applications, a self-hosted
+   application for `staging.geofusion.pages.dev`), with three policies: WM's own address; the testers, as a *rule
+   group* of their email addresses (Access controls → Policies → Rule groups); and the smoke tests' service token, in
+   a policy of its own with the action **Service Auth** (without it the smoke tests can't reach staging, so
+   `staging-verified` never passes). Cloudflare's docs don't say whether this application or the previews' one
+   (`*.geofusion.pages.dev`) applies to staging, so check before inviting anyone: signed in as an address from the
+   rule group, staging must open and a `pr-<number>` preview must not.
+2. **Sign-in by emailed code:** the **One-time PIN** login method (Zero Trust → Integrations → Identity providers),
+   so testers need no account. The code comes from `noreply@notify.cloudflare.com` and lasts 10 minutes.
+3. **Short sessions:** set the application's session duration to about a day. Taking someone off the list doesn't
+   end a session they already have.
+4. **To remove a tester,** take them out of the rule group, then revoke their session (Zero Trust → Team & Resources
+   → Users → the user → Revoke). The application's **Revoke existing tokens** signs everyone out of it.
+5. **During a round, hold merges into `staging`,** or tell testers when one goes in: each merge redeploys the site
+   they're using, and may change the staging database.
+6. **Tell testers what stays where.** Their progress is kept in their own browser, under the staging address: it
+   doesn't appear on earthquiz.org, and stays until they clear it. What they send (beta accounts, Daily scores,
+   leagues) goes to the staging database, which previews share; it shows in the staging copy of the reports site,
+   and the daily clean-up deletes it after 12 months.
+
 ## Beta API (Pages Functions + D1)
 
 The closed beta's server (plan: `docs/LEADERBOARD-PLAN.md`; contract: `src/api/contract.ts`). Same origin,
