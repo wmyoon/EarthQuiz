@@ -23,21 +23,27 @@ How EarthQuiz releases are numbered, tagged and recorded on GitHub. This adds to
 
 ### Now: below 1.0 (`0.MINOR.PATCH`)
 
-EarthQuiz stays below 1.0 until the beta goes live (WM, 17 Dec 2026).
+EarthQuiz stays below 1.0 for as long as it's in beta (WM, 17 Dec 2026).
 
 | Part | Bump when the release… | Examples |
 |---|---|---|
 | **MINOR** | adds or changes something players can see, worth a What's new line, **or** breaks something (see "Breaking" below) | a new mode, the Settings page, China outlines |
 | **PATCH** | everything else: bug fixes, boundary and figure corrections, wording, performance, dependencies, tests, tooling | the Results top bar fix, a corrected area |
 
-- The first tagged release is **`0.2.0`**. `0.1.0` was a placeholder that was never tagged.
+- Numbering starts at **`0.1.0`**: the release of 17 December 2026 (PR #233, commit `8e7b8b1`), tagged `v0.1.0`.
+  `package.json` already said `0.1.0`, so that build reports itself as `0.1.0+8e7b8b1` and nothing has to be released
+  again. Anything lower would look like a step back from what earlier builds report.
+- In the live site's records, `0.1.0` with any other commit is an earlier build, from before releases were numbered.
+- The next release is `0.2.0` if it brings something new, or `0.1.1` if it's only fixes.
+- The numbers don't run out: after `0.9.0` comes `0.10.0`, and so on for as long as the beta lasts.
 - Below 1.0 the number can't show a breaking change, so the changelog must: start that entry's line with
   **Breaking:**.
 
 ### From 1.0 (`MAJOR.MINOR.PATCH`)
 
-`1.0.0` is the release that turns the beta on for the live site (the repository variable `BETA_LIVE` set to `true`).
-From then:
+`1.0.0` is the first release after the beta ends, whatever is in it (WM, 17 Dec 2026). The beta is already on for the
+live site (the repository variable `BETA_LIVE` is `true`), so that setting doesn't decide it: WM says when the beta is
+over. From then:
 
 | Part | Bump when the release… |
 |---|---|
@@ -103,7 +109,8 @@ The release branch is the only place the version number changes. Feature PRs nev
 ## 5. Changelog and What's new
 
 - `CHANGELOG.md` at the repository root, newest first: one section per version with its date, under **Added**,
-  **Changed**, **Fixed** and **Data**. The first release creates it.
+  **Changed**, **Fixed** and **Data**. The first release after `0.1.0` creates it, with a short entry for `0.1.0` below
+  its own.
 - It's written only in the release commit, from the titles of PRs merged since the last tag:
 
   ```bash

@@ -17,7 +17,8 @@ EarthQuiz (formerly Geofusion). How a change reaches players, from branch to liv
 Version numbers, tags, `CHANGELOG.md` and What's new are covered in [docs/VERSIONING.md](docs/VERSIONING.md). In
 short:
 
-- One version per release to `master`, `0.MINOR.PATCH` until the beta goes live, then `1.0.0`.
+- One version per release to `master`: `0.MINOR.PATCH` during the beta, starting at `0.1.0` (17 Dec 2026). `1.0.0` is
+  the first release after the beta.
 - The version in `package.json`, `CHANGELOG.md` and `public/whats-new.json` change only on a `release/vX.Y.Z`
   branch, and only on WM's word. Feature and fix PRs never touch them.
 - Release tags (`vX.Y.Z`) go on `master` once the deploy has succeeded, and are never moved or deleted.
