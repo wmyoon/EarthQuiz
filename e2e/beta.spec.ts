@@ -354,27 +354,52 @@ test.describe('beta', () => {
     await expect(page).toHaveURL(/#\/beta$/);
     const detail = page.locator('main.beta-info');
     await expect(page.getByRole('heading', { level: 1, name: 'Data policy' })).toBeVisible();
+    // What isn't collected comes first, and only that has ticks (WM, 17 Dec 2026).
+    await expect(detail.getByRole('heading', { level: 2 })).toHaveText([
+      'What’s not collected',
+      'What never leaves your device',
+      'What EarthQuiz keeps',
+      'What other players see',
+      'Delete it all, at once',
+    ]);
+    await expect(detail.locator('.policy-ticks').getByRole('listitem')).toHaveText([
+      'No real name, email or password. You get a player name like “Amber Heron 27”.',
+      'No cookies, unlike most popular websites.',
+      'No exact location, contacts or photos.',
+      'Nothing for advertisers. There are no ads, and your data is never sold.',
+    ]);
     for (const text of [
-      'when you start, plus your answers and score if you post them',
-      'Only people in your leagues can see your player name and the Daily scores you post.',
-      'a scrambled version of your IP address is kept for up to 3 days',
-      'EarthQuiz doesn’t use cookies. All your progress is stored on your device, along with a key that connects you to your scores. Clearing your browser’s data for this site erases both, so your progress is lost and you can’t get back to your scores.',
-      'Your email, exact location, contacts or photos.',
-      'Cloudflare counts visits and measures how fast EarthQuiz loads, without cookies.',
-      'including games you start but don’t finish and how far you got',
-      'when you open a help page or this data policy',
-      'Me, and an AI that runs on my own computer to help me spot problems. The AI isn’t given names.',
-      'Each day, EarthQuiz also counts how many people who haven’t joined see the welcome window, choose Not now or open this page, with nothing about who they are.',
-      'Western Europe',
-      'Game records are deleted after 12 months',
-      'Leave the beta test',
-      'Go to Settings → Leave the beta test.',
-      'Last updated 16 December 2026.',
+      'EarthQuiz never asks who you are.',
+      'Whatever it does keep, you can delete at once.',
+      'Only your browser keeps your level and XP, your skills, the passport stamps you earn, the places you find hard, and your answers in every game but the Daily.',
+      'EarthQuiz has no copy, so there’s nothing to sell, share or leak.',
+      'so export a copy in Settings to be safe.',
+      'A score sheet for each game: the name of the game, your score and how long it took. Your answers aren’t on it, unless you post a Daily to a league.',
+      'It’s kept under your player name, to run leagues, fix problems and make the games better.',
+      'Only people in your leagues can see your player name and the Daily scores you post. There’s no need to use your real name.',
+      'Go to Settings → Leave the beta test. Everything under your player name is deleted straight away, and so is your progress on this device.',
+      'The web host’s automatic backup clears within 7 days.',
+      'If you just stop playing, it’s all deleted after 12 months.',
+      'Last updated 17 December 2026.',
     ]) {
       await expect(detail).toContainText(text);
     }
+    // Two lists are folded until they're asked for.
+    for (const [fold, line] of [
+      ['The full list', 'which one and when, your score, how long it took, and how far you got if you didn’t finish'],
+      ['Technical details, including IP addresses', 'EarthQuiz never saves it. It keeps only a code made from it'],
+    ]) {
+      await expect(detail.getByText(line)).toBeHidden();
+      await detail.getByText(fold, { exact: true }).click();
+      await expect(detail.getByText(line)).toBeVisible();
+    }
+    // Nobody speaks on it (WM, 17 Dec 2026): "EarthQuiz", never "I" or "me".
+    expect(await detail.textContent()).not.toMatch(/\b(I|[Mm]e|[Mm]y|[Ww]e|[Oo]ur)\b/);
     await expect(detail).not.toContainText('@'); // no email address on the page
     expect(await axeViolations(page)).toEqual([]);
+    await page.emulateMedia({ colorScheme: 'dark' });
+    expect(await axeViolations(page), 'dark').toEqual([]);
+    await page.emulateMedia({ colorScheme: 'light' });
     await shoot(page, 'detail-page');
     await page.getByRole('link', { name: 'Back', exact: true }).click();
     await expect(prompt(page)).toBeVisible();
@@ -694,6 +719,8 @@ test.describe('beta', () => {
     expect(new Set(api.stored.map((e) => e.roundId)).size).toBe(1);
     const events = { events: api.stored.filter((e) => e.kind === 'round') };
     expect(events.events[0]).toMatchObject({ kind: 'round', mode: 'classic', scope: 'world', max: 25000, questions: 5 });
+    // And nothing else: the data policy says answers, level, XP, skills, stamps and hard places never leave the device.
+    expect(Object.keys(events.events[0]).sort()).toEqual(['appVersion', 'at', 'device', 'kind', 'max', 'mode', 'questions', 'roundId', 'scope', 'score', 'seconds']);
     expect(events.events[0].seconds).toBeGreaterThan(0);
     expect(['phone', 'tablet', 'desktop']).toContain(events.events[0].device);
     expect(String(events.events[0].appVersion)).toMatch(/^\d+\.\d+\.\d+/);
