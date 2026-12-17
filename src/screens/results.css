@@ -77,12 +77,10 @@
   font-family: var(--font-display);
   font-size: var(--text-xl);
 }
+/* Gone to, not pressed, so no ring, as on the app's other headings: iPhones drew one after a tap, not only for a
+   keyboard. The button that went there is the one filled in. */
 .results-card h2:focus {
   outline: none;
-}
-.results-card h2:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
 }
 .results-card .meta {
   margin: 0;
