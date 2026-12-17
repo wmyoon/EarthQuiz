@@ -1,0 +1,42 @@
+# Changelog
+
+Every release of EarthQuiz to earthquiz.org, newest first. How releases are numbered and recorded:
+[docs/VERSIONING.md](docs/VERSIONING.md).
+
+## 0.1.1 (17 December 2026)
+
+Fixes only, so What's new keeps 0.1.0's line and players aren't told about it. Saved progress, the beta terms, the
+database and the data are as in 0.1.0: nothing to migrate.
+
+### Fixed
+
+- Update no longer stalls when pressed while Play is still loading. Chrome could leave the new version waiting for
+  30 s, with "That didn't work" after 8 ([#234](https://github.com/wmyoon/Geofusion/pull/234)).
+
+### Changed
+
+- Deploys use a pinned copy of Wrangler, installed with the other dependencies, instead of downloading the newest
+  (SEC-4, [#230](https://github.com/wmyoon/Geofusion/pull/230)). Players won't notice it.
+- Releases are numbered, tagged and listed here ([#228](https://github.com/wmyoon/Geofusion/pull/228)).
+
+## 0.1.0 (17 December 2026)
+
+The first numbered release ([#233](https://github.com/wmyoon/Geofusion/pull/233)). Builds from before it report
+0.1.0 too, each with its own commit.
+
+### Changed
+
+- Answers are picked in a window over the round, and capitals from a list of cities instead of typed
+  ([#226](https://github.com/wmyoon/Geofusion/pull/226)). What's new: "Pick capitals from a list, no spelling
+  needed" ([#232](https://github.com/wmyoon/Geofusion/pull/232)).
+- A back arrow at the top of the Data policy page, no World / 中国 switch there, and clearer words in Settings
+  ([#231](https://github.com/wmyoon/Geofusion/pull/231)).
+- On Results, a tap on a button scrolls the page to its part
+  ([#227](https://github.com/wmyoon/Geofusion/pull/227)).
+- Guards on the deploy workflows, and the browser tests on every push to staging
+  ([#225](https://github.com/wmyoon/Geofusion/pull/225)).
+
+### Fixed
+
+- Importing a backup keeps the name you chose, without signing up again
+  ([#229](https://github.com/wmyoon/Geofusion/pull/229)).
