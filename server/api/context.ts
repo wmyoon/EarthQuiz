@@ -18,6 +18,7 @@ export type PlayerRow = {
   name: string;
   name_kind: NameKind;
   terms_version: number;
+  /** When it last changed; the first change, which is free, has a note after the time (membership.ts). */
   name_changed_at: string | null;
   reported: number;
   last_seen_day: string;

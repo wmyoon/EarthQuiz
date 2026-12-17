@@ -252,25 +252,6 @@ test.describe('classic', () => {
     await expect(page.locator('.feedback')).toHaveCount(0);
   });
 
-  test('Reset progress is on Results, beside the backup (WM, 13 Dec 2026)', async ({ page }) => {
-    await page.goto('/#/results/world');
-    await expect(page.getByRole('button', { name: 'Export progress' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Reset World progress' })).toHaveCount(0); // nothing to reset yet
-    await page.evaluate(() => {
-      const world = { roundsPlayed: 1, dimensions: { capital: { attempts: 4, totalScore: 16_000, bestScore: 5000 } }, bestRoundScore: 18_000 };
-      localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world, china: {} }, xp: 450, xpCurve: 2 }));
-    });
-    await page.reload();
-    await expect(page.locator('.skill-list li').first()).toBeVisible();
-    await page.getByRole('button', { name: 'Reset World progress' }).click();
-    await page.getByRole('button', { name: 'Cancel' }).click();
-    await page.getByRole('button', { name: 'Reset World progress' }).click();
-    await page.getByRole('button', { name: 'Yes, reset' }).click();
-    await expect(page.getByRole('status').filter({ hasText: 'World progress reset.' })).toBeVisible();
-    await expect(page.locator('.skill-list li')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Reset World progress' })).toHaveCount(0);
-  });
-
   test('refresh mid-round offers resume at the same question', async ({ page }) => {
     await page.goto('/#/classic/world/play');
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
@@ -752,7 +733,7 @@ test.describe('bigger or smaller', () => {
 });
 
 test.describe('sound', () => {
-  test('an answer plays a tone, silenced here; the speaker switch turns it off and stays off after a reload', async ({ page }) => {
+  test('an answer plays a tone, silenced here; the speaker switch turns it off, in Settings too, and stays off after a reload', async ({ page }) => {
     // e2e/fixtures.ts counts the tones the game makes (Web Audio oscillators: no audio files are ever fetched),
     // and mutes them on their way to the speakers.
     type Audio = { oscillators: number; connections: number; muted: number; gains: number[] };
@@ -763,11 +744,7 @@ test.describe('sound', () => {
       });
     const tones = async (): Promise<number> => (await audio()).oscillators;
     await page.goto('/');
-    const siteToggle = page.locator('.site-bar').getByRole('button', { name: 'Sound' });
-    await expect(siteToggle).toHaveAttribute('aria-pressed', 'true');
-    // Styled: a 44px target with its speaker icon showing (a lost } in shell.css once left a blank box).
-    expect((await siteToggle.boundingBox())!.width).toBeGreaterThanOrEqual(44);
-    expect((await siteToggle.locator('svg').boundingBox())!.width).toBeGreaterThan(10);
+    await expect(page.getByRole('button', { name: /^Size Off/ })).toBeVisible();
     expect(await tones()).toBe(0); // nothing plays on load
     await page.getByRole('button', { name: /^Size Off/ }).click();
     await page.getByRole('button', { name: 'Play', exact: true }).click(); // its start screen first (13 Dec 2026)
@@ -783,6 +760,9 @@ test.describe('sound', () => {
     expect(new Set(heard.gains)).toEqual(new Set([0]));
 
     const toggle = page.locator('.round-bar').getByRole('button', { name: 'Sound' });
+    // Styled: a 44px target with its speaker icon showing (a lost } in shell.css once left a blank box).
+    expect((await toggle.boundingBox())!.width).toBeGreaterThanOrEqual(44);
+    expect((await toggle.locator('svg').boundingBox())!.width).toBeGreaterThan(10);
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-pressed', 'false');
     // Play on with sound off (the next pair, or the end of the chain): no more tones.
@@ -795,6 +775,8 @@ test.describe('sound', () => {
     // The choice is kept on this device.
     await page.reload();
     await expect(page.getByRole('button', { name: 'Sound' }).first()).toHaveAttribute('aria-pressed', 'false');
+    await page.goto('/#/settings/world');
+    await expect(page.getByRole('group', { name: 'Sound' }).getByRole('button', { name: 'Off' })).toHaveAttribute('aria-pressed', 'true');
   });
 });
 
@@ -2525,7 +2507,7 @@ test.describe('typed answers', () => {
       await unit('thousand').click();
       await expect(page.locator('#parsed-preview')).toHaveText(kind === 'Area' ? '= 2,800 km²' : '= 2,800 people');
       await unit('thousand').click(); // again: no unit
-      await expect(page.locator('#parsed-preview')).toHaveText(kind === 'Area' ? '= 3 km²' : '= 3 people');
+      await expect(page.locator('#parsed-preview')).toHaveText(kind === 'Area' ? '= 2.8 km²' : '= 3 people');
       if (kind === 'Population') await expectNoAxeViolations(page, 'a number question');
 
       // Letters typed in the box still work, and the answer scored is the total on screen.

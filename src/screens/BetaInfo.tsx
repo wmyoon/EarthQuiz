@@ -1,13 +1,33 @@
-// The data policy (WM, 10 Dec 2026; first written as "What the beta collects", docs/LEADERBOARD-PLAN.md): what
-// is recorded and what isn't, what others see, device storage, how long it's kept, and leaving.
-// Must match the server: migrations/0001_init.sql, server/rateLimit.ts and scripts/retention.sql.
-// Reached from the welcome, the beta update window and Results, or by its own address. Back (WM, 10 Dec 2026)
+// The data policy (WM, 10 Dec 2026; rewritten 17 Dec 2026, its words approved by WM): what isn't collected, what never
+// leaves the device, what EarthQuiz keeps, what others see, and deleting it all. The full list and the technical
+// details are folded.
+//
+// Every line is a promise, so it has to match what the app and the server do:
+// - "never leaves your device": nothing in api/contract.ts carries a level, XP, skills, stamps, the places someone finds
+//   hard or an answer, except the answers in a posted Daily. A new field there may make this page untrue.
+// - "the full list": beta/kept.ts, which a unit test compares with everything the server stores.
+// - "keeps" and "deleted": migrations/, server/rateLimit.ts (the code made from an IP address), scripts/retention.sql
+//   and leaving (server/api/membership.ts). The 7 days are Cloudflare's own backup on the free plan; on the paid one, 30.
+// A change of words moves TERMS_DATE. A change in what's recorded also raises BETA_TERMS_VERSION.
+//
+// Impersonal on purpose (WM): "EarthQuiz", never "I", "me" or "we". It says "player name", not "your name", and "the
+// passport stamps you earn", not "your passport": each could be taken for the real thing.
+//
+// Reached from the welcome, the beta update window and Settings, or by its own address. Back (WM, 10 Dec 2026)
 // returns to wherever it was opened from, or Home.
 import { useEffect, useRef, useState } from 'react';
 import { hashBeforePolicy } from '../app/router';
+import { KEPT } from '../beta/kept';
 import { TERMS_DATE } from '../beta/state';
 import { boardWords } from '../beta/text';
 import '../ui/beta.css';
+
+const NOT_COLLECTED = [
+  ['No real name, email or password.', 'You get a player name like “Amber Heron 27”.'],
+  ['No cookies,', 'unlike most popular websites.'],
+  ['No exact location, contacts or photos.', ''],
+  ['Nothing for advertisers.', 'There are no ads, and your data is never sold.'],
+] as const;
 
 export const BetaInfo = () => {
   const [back] = useState(hashBeforePolicy);
@@ -15,85 +35,103 @@ export const BetaInfo = () => {
   useEffect(() => {
     headingRef.current?.focus({ preventScroll: true });
   }, []);
+  const words = boardWords();
   return (
     <main className="app-shell beta-info">
       <h1 className="beta-title" tabIndex={-1} ref={headingRef}>
         Data policy
       </h1>
-      <p>EarthQuiz records how you play so I can fix problems and make the games better. There are no ads, and your data is never sold.</p>
-
-      <section aria-labelledby="beta-what">
-        <h2 id="beta-what">What’s collected</h2>
-        <ul>
-          <li>
-            <strong>Your games:</strong> what you played, your score, how long it took and when, including games you start but don’t finish and how far you got
-          </li>
-          <li>
-            <strong>Your Daily:</strong> when you start, plus your answers and score if you post them
-          </li>
-          <li>
-            <strong>Your player details:</strong> your name, your leagues, when you joined and last played, and any names you report
-          </li>
-          <li>
-            <strong>Help pages:</strong> when you open a help page or this data policy
-          </li>
-          <li>
-            <strong>Technical details:</strong> phone, tablet or computer, the app version, and any errors
-          </li>
-        </ul>
-      </section>
-
-      <section aria-labelledby="beta-ai">
-        <h2 id="beta-ai">Who reads it</h2>
-        <p>Me, and an AI that runs on my own computer to help me spot problems. The AI isn’t given names.</p>
-      </section>
-
-      <section aria-labelledby="beta-seen">
-        <h2 id="beta-seen">What others can see</h2>
+      <div>
+        <p className="policy-lead">EarthQuiz never asks who you are.</p>
         <p>
-          {boardWords().seen} Pick a made-up name if you’d rather not use your own.
+          It’s built to work without knowing. Your level, your skills, the passport stamps you earn and the places you find hard never leave your
+          device, because EarthQuiz doesn’t need them. Whatever it does keep, you can delete at once.
         </p>
-      </section>
+      </div>
 
       <section aria-labelledby="beta-not">
         <h2 id="beta-not">What’s not collected</h2>
+        <ul className="policy-ticks" role="list">
+          {NOT_COLLECTED.map(([what, more]) => (
+            <li key={what}>
+              <svg viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M4 10.5l4 4 8-9" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <span>
+                <strong>{what}</strong> {more}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section aria-labelledby="beta-device">
+        <h2 id="beta-device">What never leaves your device</h2>
         <p>
-          Your email, exact location, contacts or photos. Your passport, level and results stay on your device. To prevent abuse, a scrambled version of your
-          IP address is kept for up to 3 days.
+          Only your browser keeps your level and XP, your skills, the passport stamps you earn, the places you find hard, and your answers in every
+          game but the Daily. EarthQuiz has no copy, so there’s nothing to sell, share or leak.
+        </p>
+        <p>
+          It also means that clearing your browser’s data erases them for good, along with your link to your leagues. Some browsers, such as Safari,
+          can do that after 7&nbsp;days without a visit, so export a copy in Settings to be safe.
         </p>
       </section>
 
-      <section aria-labelledby="beta-cookies">
-        <h2 id="beta-cookies">Cookies and storage</h2>
+      <section aria-labelledby="beta-kept">
+        <h2 id="beta-kept">What EarthQuiz keeps</h2>
         <p>
-          EarthQuiz doesn’t use cookies. All your progress is stored on your device, along with a key that connects you to your scores. Clearing your
-          browser’s data for this site erases both, so your progress is lost and you can’t get back to your scores.
+          A score sheet for each game: the name of the game, your score and how long it took. Your answers aren’t on it, unless you post a Daily to{' '}
+          {words.postTo}.
         </p>
+        <p>It’s kept under your player name, to run {words.run}, fix problems and make the games better.</p>
+        <details>
+          <summary>The full list: everything that’s kept</summary>
+          <p>Every single item is here, not just the kinds of data. If something isn’t on this list, EarthQuiz doesn’t keep it.</p>
+          <ul>
+            {KEPT.map(([what, items]) => (
+              <li key={what}>
+                <strong>{what}:</strong> {items}
+              </li>
+            ))}
+          </ul>
+          <p>The records of games, Dailies, help pages and errors are deleted after 12&nbsp;months, even if you keep playing.</p>
+        </details>
       </section>
 
-      <section aria-labelledby="beta-visits">
-        <h2 id="beta-visits">Visitor statistics</h2>
-        <p>
-          Cloudflare counts visits and measures how fast EarthQuiz loads, without cookies. For every visitor, it sees the site they came from, their
-          browser and type of device, and their country. Each day, EarthQuiz also counts how many people who haven’t joined see the welcome window, choose Not now or open this page, with nothing about who they are.
-        </p>
-      </section>
-
-      <section aria-labelledby="beta-where">
-        <h2 id="beta-where">Where it’s kept, and for how long</h2>
-        <p>
-          With Cloudflare, which hosts EarthQuiz, in Western Europe. Game records are deleted after 12 months. Your name and leagues are deleted after
-          12 months without playing.
-        </p>
+      <section aria-labelledby="beta-seen">
+        <h2 id="beta-seen">What other players see</h2>
+        <p>{words.seen} There’s no need to use your real name.</p>
       </section>
 
       <section aria-labelledby="beta-leave">
-        <h2 id="beta-leave">Leaving</h2>
+        <h2 id="beta-leave">Delete it all, at once</h2>
         <p>
-          Go to Results → This beta test → Leave the beta test. This deletes your data from the server and your progress on this device. A league you
-          started carries on for its other members.
+          Go to Settings → Leave the beta test. Everything under your player name is deleted straight away, and so is your progress on this device.
+          There’s no form to fill in. The web host’s automatic backup clears within 7&nbsp;days.
         </p>
+        <p>If you just stop playing, it’s all deleted after 12&nbsp;months. A league you started carries on for its other members.</p>
       </section>
+
+      <details>
+        <summary>Technical details, including IP addresses</summary>
+        <p>
+          <strong>Where it’s kept:</strong> with Cloudflare, which hosts EarthQuiz, in Western Europe.
+        </p>
+        <p>
+          <strong>How it’s protected:</strong> everything is encrypted on its way there. A secret key on your device connects you to your scores, and
+          EarthQuiz never stores the key itself.
+        </p>
+        <p>
+          <strong>Your internet (IP) address:</strong> every website needs this to know where to send the page. EarthQuiz never saves it. It keeps only
+          a code made from it, which doesn’t show the address, so that nobody can flood the site. The code is deleted within 3&nbsp;days.
+        </p>
+        <p>
+          <strong>Counting visits:</strong> Cloudflare counts visits and times how fast pages load, without cookies. Visits are grouped by page,
+          country, the site they came from, type of device (phone, tablet or computer), and the browser and operating system, with their versions.
+          EarthQuiz counts how many new visitors see the welcome, choose Not now or open this page, and how many people join or leave. None of this
+          is linked to a player name.
+        </p>
+      </details>
 
       <p className="meta beta-version">Last updated {TERMS_DATE}.</p>
       <p>

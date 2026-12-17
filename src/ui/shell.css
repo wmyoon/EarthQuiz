@@ -26,6 +26,8 @@ html[data-in-round]:not([data-keyboard]) {
      reaches the screen's foot (viewport-fit=cover in index.html), so this is the only gap left. */
   --tab-bar-foot: max(0px, calc(env(safe-area-inset-bottom) - 20px));
   --site-bar-h: 56px;
+  /* On Results, with the row of buttons in it. */
+  --results-bar-h: calc(var(--site-bar-h) + env(safe-area-inset-top) + var(--tap-min));
 }
 /* A tablet's home indicator is lower and thinner than a phone's, and its inset (20px) is all of it: the
    whole inset is kept, so the labels aren't drawn under the indicator line (src/app/tabletFit.ts). */
@@ -122,6 +124,20 @@ html[data-in-round] .tab-bar {
   padding-top: max(var(--space-2), env(safe-area-inset-top));
   padding-left: max(clamp(0.5rem, 1.6vw, 1.4rem), env(safe-area-inset-left));
   padding-right: max(clamp(0.5rem, 1.6vw, 1.4rem), env(safe-area-inset-right));
+}
+/* Results: the bar stays as the cards go under it, with the row of buttons at its foot (ui/JumpBar.tsx). Fixed, not sticky:
+   an iPhone left a sticky bar out for a frame at most jumps, and both rows blinked (17 Dec 2026). */
+.site-bar-stays {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  max-width: 480px;
+  height: var(--results-bar-h);
+  background: var(--color-bg);
+}
+.site-bar-stays + .app-frame {
+  padding-top: var(--results-bar-h);
 }
 .site-bar-row {
   display: flex;
@@ -524,7 +540,7 @@ html[data-keyboard] .sheet {
 .site-bar-row {
   flex-wrap: nowrap;
 }
-/* In a league, the title is the way back to the list. */
+/* In a league, the title is the way back to the list; in Settings, to the screen it was opened from. */
 .site-back {
   display: inline-flex;
   align-items: center;
@@ -1474,8 +1490,10 @@ html[data-keyboard] .sheet.sheet-full {
   outline-offset: -2px;
 }
 
-/* The sound switch (top bar and round headers): a 44px icon button. Off shows the speaker crossed. */
-.sound-toggle {
+/* The sound switch (games' top bar and round headers) and, elsewhere in the top bar, the gear that opens Settings: a
+   44px icon button. Sound off shows the speaker crossed. */
+.sound-toggle,
+.settings-link {
   flex: none;
   display: inline-grid;
   place-items: center;
@@ -1504,7 +1522,16 @@ html[data-keyboard] .sheet.sheet-full {
   stroke-width: 2;
   stroke-linecap: round;
 }
-.sound-toggle:focus-visible {
+.settings-link svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linejoin: round;
+}
+.sound-toggle:focus-visible,
+.settings-link:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
@@ -1541,8 +1568,9 @@ html[data-keyboard] .sheet.sheet-full {
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;
 }
-/* In the top bar it sits just before the World / 中国 switch. */
-.site-bar-row .sound-toggle {
+/* In the top bar they sit just before the World / 中国 switch. */
+.site-bar-row .sound-toggle,
+.settings-link {
   margin-left: auto;
   margin-right: calc(-1 * var(--space-2));
 }

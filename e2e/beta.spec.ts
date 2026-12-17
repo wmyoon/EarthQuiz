@@ -7,6 +7,7 @@
 import { readFile } from 'node:fs/promises';
 import AxeBuilder from '@axe-core/playwright';
 import type { Page, Request, Route } from '@playwright/test';
+import { KEPT } from '../src/beta/kept';
 import { expect, mutedTest as test } from './fixtures';
 import { beginAnswer } from './begin';
 import { raiseKeyboard } from './keyboard';
@@ -354,26 +355,57 @@ test.describe('beta', () => {
     await expect(page).toHaveURL(/#\/beta$/);
     const detail = page.locator('main.beta-info');
     await expect(page.getByRole('heading', { level: 1, name: 'Data policy' })).toBeVisible();
+    // What isn't collected comes first, and only that has ticks (WM, 17 Dec 2026).
+    await expect(detail.getByRole('heading', { level: 2 })).toHaveText([
+      'What’s not collected',
+      'What never leaves your device',
+      'What EarthQuiz keeps',
+      'What other players see',
+      'Delete it all, at once',
+    ]);
+    await expect(detail.locator('.policy-ticks').getByRole('listitem')).toHaveText([
+      'No real name, email or password. You get a player name like “Amber Heron 27”.',
+      'No cookies, unlike most popular websites.',
+      'No exact location, contacts or photos.',
+      'Nothing for advertisers. There are no ads, and your data is never sold.',
+    ]);
     for (const text of [
-      'when you start, plus your answers and score if you post them',
-      'Only people in your leagues can see your player name and the Daily scores you post.',
-      'a scrambled version of your IP address is kept for up to 3 days',
-      'EarthQuiz doesn’t use cookies. All your progress is stored on your device, along with a key that connects you to your scores. Clearing your browser’s data for this site erases both, so your progress is lost and you can’t get back to your scores.',
-      'Your email, exact location, contacts or photos.',
-      'Cloudflare counts visits and measures how fast EarthQuiz loads, without cookies.',
-      'including games you start but don’t finish and how far you got',
-      'when you open a help page or this data policy',
-      'Me, and an AI that runs on my own computer to help me spot problems. The AI isn’t given names.',
-      'Each day, EarthQuiz also counts how many people who haven’t joined see the welcome window, choose Not now or open this page, with nothing about who they are.',
-      'Western Europe',
-      'Game records are deleted after 12 months',
-      'Leave the beta test',
-      'Last updated 11 December 2026.',
+      'EarthQuiz never asks who you are.',
+      'Whatever it does keep, you can delete at once.',
+      'Only your browser keeps your level and XP, your skills, the passport stamps you earn, the places you find hard, and your answers in every game but the Daily.',
+      'EarthQuiz has no copy, so there’s nothing to sell, share or leak.',
+      'so export a copy in Settings to be safe.',
+      'A score sheet for each game: the name of the game, your score and how long it took. Your answers aren’t on it, unless you post a Daily to a league.',
+      'It’s kept under your player name, to run leagues, fix problems and make the games better.',
+      'Only people in your leagues can see your player name and the Daily scores you post. There’s no need to use your real name.',
+      'Go to Settings → Leave the beta test. Everything under your player name is deleted straight away, and so is your progress on this device.',
+      'The web host’s automatic backup clears within 7 days.',
+      'If you just stop playing, it’s all deleted after 12 months.',
+      'Last updated 17 December 2026.',
     ]) {
       await expect(detail).toContainText(text);
     }
+    // Two lists are folded until they're asked for.
+    for (const [fold, line] of [
+      ['The full list: everything that’s kept', 'EarthQuiz keeps one word about it: phone, tablet or computer. It never records the browser type, model number or IMEI.'],
+      ['Technical details, including IP addresses', 'EarthQuiz never saves it. It keeps only a code made from it'],
+    ]) {
+      await expect(detail.getByText(line)).toBeHidden();
+      await detail.getByText(fold, { exact: true }).click();
+      await expect(detail.getByText(line)).toBeVisible();
+    }
+    // The list says it's complete, and is (a unit test compares it with what the server stores).
+    await expect(detail).toContainText('If something isn’t on this list, EarthQuiz doesn’t keep it.');
+    await expect(detail.locator('details').first().getByRole('listitem')).toHaveText(KEPT.map(([what, items]) => `${what}: ${items}`));
+    await expect(detail).toContainText('are deleted after 12 months, even if you keep playing.');
+    await expect(detail).toContainText('the browser and operating system, with their versions');
+    // Nobody speaks on it (WM, 17 Dec 2026): "EarthQuiz", never "I" or "me".
+    expect(await detail.textContent()).not.toMatch(/\b(I|[Mm]e|[Mm]y|[Ww]e|[Oo]ur)\b/);
     await expect(detail).not.toContainText('@'); // no email address on the page
     expect(await axeViolations(page)).toEqual([]);
+    await page.emulateMedia({ colorScheme: 'dark' });
+    expect(await axeViolations(page), 'dark').toEqual([]);
+    await page.emulateMedia({ colorScheme: 'light' });
     await shoot(page, 'detail-page');
     await page.getByRole('link', { name: 'Back', exact: true }).click();
     await expect(prompt(page)).toBeVisible();
@@ -401,13 +433,15 @@ test.describe('beta', () => {
     await back.click();
     await expect(page).toHaveURL(/\/#\/$/);
     await expect(page.locator('nav.mode-tiles')).toBeVisible();
-    // Results, for China: back to it.
+    // Settings, from Results for China: back to it, and from there to Results.
     await page.goto('/#/results/china');
-    await page.locator('.beta-card').getByRole('link', { name: 'Data policy' }).click();
+    await page.getByRole('link', { name: 'Settings' }).click();
+    await page.getByRole('region', { name: 'Delete' }).getByRole('link', { name: 'Data policy' }).click();
     await expect(heading).toBeVisible();
     await back.click();
+    await expect(page).toHaveURL(/#\/settings\/china$/);
+    await page.getByRole('button', { name: 'Settings, back to Results' }).click();
     await expect(page).toHaveURL(/#\/results\/china$/);
-    await expect(page.locator('.beta-card')).toBeVisible();
   });
 
   test('a link opened first, then the data policy and Back: the linked screen still shows after joining', async ({ page }) => {
@@ -427,8 +461,8 @@ test.describe('beta', () => {
     await page.goto('/#/classic/world/play');
     await page.getByRole('button', { name: 'How to play' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Back to the game' }).click();
-    await page.goto('/#/results/world');
-    await page.locator('.beta-card').getByRole('link', { name: 'Data policy' }).click();
+    await page.goto('/#/settings/world');
+    await page.getByRole('region', { name: 'Back up your progress' }).getByRole('link', { name: 'data policy' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Data policy' })).toBeVisible();
     await expect.poll(() => api.stored.filter((e) => e.kind === 'open').map((e) => [e.kind, e.what, e.screen])).toEqual([
       ['open', 'classic', '#/classic/world'],
@@ -601,9 +635,12 @@ test.describe('beta', () => {
     await expect(step).toHaveCount(0);
     expect(api.bodies('PATCH', '/api/player')).toEqual([{ name: 'Mei', nameKind: 'own' }]);
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta.nameUnchosen ?? null)).toBeNull();
-    await page.goto('/#/results/world');
-    await expect(page.locator('.beta-card').getByRole('button', { name: 'Leave the beta test', exact: true })).toBeVisible();
-    await expect(nameStep(page)).toHaveCount(0);
+    for (const screen of ['results', 'settings']) {
+      await page.goto(`/#/${screen}/world`);
+      await expect(page.getByRole('heading', { level: 2 }).first()).toBeVisible();
+      await expect(nameStep(page)).toHaveCount(0);
+    }
+    await expect(page.locator('.setting').filter({ hasText: 'Player name' })).toContainText('Mei');
   });
 
   // The other typed fields are in keyboard.spec.ts; these two windows need a tester who hasn't chosen a name.
@@ -643,7 +680,7 @@ test.describe('beta', () => {
     // Choosing a name comes before joining: nothing is sent until then.
     const step = nameStep(page);
     await expect(step).toBeFocused();
-    await expect(step).toContainText('Your leagues will see it. Keep this one or type your own.');
+    await expect(step).toContainText('Your leagues will see it. Keep this one or type another. No need to use your real name.');
     expect(api.calls).toEqual([]);
     expect(await axeViolations(page)).toEqual([]);
     await page.setViewportSize({ width: 375, height: 548 });
@@ -688,6 +725,8 @@ test.describe('beta', () => {
     expect(new Set(api.stored.map((e) => e.roundId)).size).toBe(1);
     const events = { events: api.stored.filter((e) => e.kind === 'round') };
     expect(events.events[0]).toMatchObject({ kind: 'round', mode: 'classic', scope: 'world', max: 25000, questions: 5 });
+    // And nothing else: the data policy says answers, level, XP, skills, stamps and hard places never leave the device.
+    expect(Object.keys(events.events[0]).sort()).toEqual(['appVersion', 'at', 'device', 'kind', 'max', 'mode', 'questions', 'roundId', 'scope', 'score', 'seconds']);
     expect(events.events[0].seconds).toBeGreaterThan(0);
     expect(['phone', 'tablet', 'desktop']).toContain(events.events[0].device);
     expect(String(events.events[0].appVersion)).toMatch(/^\d+\.\d+\.\d+/);
@@ -1199,11 +1238,10 @@ test.describe('beta', () => {
     await seedJoined(page);
     const api = await mockApi(page);
     await page.goto('/#/results/world');
-    // A section of their own at the top of Achievements, above Level (WM, 9 Dec 2026).
-    await expect(page.getByRole('heading', { level: 2, name: 'This beta test' })).toBeVisible();
+    // A section of their own at the top of Results, above Level (WM, 9 Dec 2026).
+    await expect(page.getByRole('heading', { level: 2, name: 'Level' })).toBeVisible();
     const order = await page.evaluate(() => [...document.querySelectorAll('main h2')].map((h) => h.textContent));
-    expect(order[0]).toBe('Leagues');
-    expect(order.indexOf('This beta test')).toBeGreaterThan(order.indexOf('Leagues'));
+    expect(order).toEqual(['Leagues', 'Level', 'Streak', 'World · skills', 'World · recent rounds']);
     await expect(page.locator('main')).not.toContainText(/leaderboard/i);
     // The leagues' card (WM, 11 Dec 2026): Start and Join, and how they work behind the ? in its corner. No
     // league yet, so no way to a list of them.
@@ -1526,11 +1564,15 @@ test.describe('beta', () => {
     await expect(page.locator('.leagues-box .league-list')).toBeVisible();
     const level = page.getByRole('heading', { name: 'Level', level: 2 });
     await expect(level).toBeFocused();
-    // Still in view once the leagues' card has loaded above it: at the top of the screen (the top bar has scrolled away).
+    // Still in view once the leagues' card has loaded above it: right under the top bar and the row of buttons, which stay.
     await page.waitForTimeout(500);
-    const top = (await level.boundingBox())!.y;
-    expect(top).toBeGreaterThanOrEqual(0);
-    expect(top).toBeLessThan(80);
+    const under = async (): Promise<number> => {
+      const row = (await page.getByRole('navigation', { name: 'Parts of this page' }).boundingBox())!;
+      return (await level.boundingBox())!.y - (row.y + row.height);
+    };
+    const before = await under();
+    expect(before).toBeGreaterThanOrEqual(0);
+    expect(before).toBeLessThan(40);
     // A slow leagues' card, loading after the page has scrolled: Level stays where it was put.
     await page.context().route('**/api/leagues/me', async (route) => {
       await new Promise((done) => setTimeout(done, 800));
@@ -1539,9 +1581,9 @@ test.describe('beta', () => {
     await page.goto('/#/results/world/level');
     await expect(page.locator('.leagues-box .league-list')).toBeVisible();
     await page.waitForTimeout(300);
-    const after = (await level.boundingBox())!.y;
+    const after = await under();
     expect(after).toBeGreaterThanOrEqual(0);
-    expect(after).toBeLessThan(80);
+    expect(after).toBeLessThan(40);
   });
 
   test('in ten leagues: all of them in Results’ card, and none cut off', async ({ page }) => {
@@ -1593,15 +1635,18 @@ test.describe('beta', () => {
     await expect(page.getByRole('dialog', { name: /Today’s Daily/ })).toBeVisible();
   });
 
-  test('Results: the tester’s name and changing it; the server’s rules are shown on error', async ({ page }) => {
+  test('Settings: the tester’s name and changing it; the server’s rules are shown on error', async ({ page }) => {
     await seedJoined(page);
     const api = await mockApi(page);
-    await page.goto('/#/results/world');
-    const card = page.locator('.beta-card');
-    await expect(card).toContainText('You’re in the beta test as Amber Heron 27.');
-    await shoot(page, 'results-beta', () => card.evaluate((el) => el.scrollIntoView({ block: 'center' })));
-    await card.getByRole('button', { name: 'Change name' }).click();
+    await page.goto('/#/settings/world');
+    const setting = page.locator('.setting').filter({ hasText: 'Player name' });
+    await expect(setting).toContainText('Amber Heron 27');
+    await setting.getByRole('button', { name: 'Change name' }).click();
     const sheet = page.getByRole('dialog', { name: 'Change your name' });
+    // WM, 16 Dec 2026: the first change is free (server/api/membership.ts), and the rule is said up front.
+    await expect(sheet).toContainText('You can change your name once a day. The first change after you join doesn’t count.');
+    await expectMainOnRight(sheet.getByRole('button', { name: 'Save' }), sheet.getByRole('button', { name: 'Cancel' }));
+    await shoot(page, 'change-name');
     const box = sheet.getByRole('textbox', { name: 'Player name' });
     await expect(box).toHaveValue('Amber Heron 27');
     await sheet.getByRole('button', { name: 'Suggest another' }).click();
@@ -1611,11 +1656,12 @@ test.describe('beta', () => {
     await expect(sheet.getByRole('alert')).toHaveText('That name can’t be used. Try another.');
     await box.fill('Mei');
     await sheet.getByRole('button', { name: 'Save' }).click();
-    await expect(card).toContainText('You’re in the beta test as Mei.');
+    await expect(sheet).toHaveCount(0);
+    await expect(setting.locator('.meta')).toHaveText('Mei');
     expect(api.bodies('PATCH', '/api/player').at(-1)).toEqual({ name: 'Mei', nameKind: 'own' });
   });
 
-  test('the "beta" mark beside EarthQuiz: on Play only, and it opens the beta test part of Results', async ({ page }) => {
+  test('the "beta" mark beside EarthQuiz: on Play only, and it opens Settings, as the old link to it does', async ({ page }) => {
     await seedJoined(page);
     await mockApi(page);
     await page.goto('/');
@@ -1623,17 +1669,20 @@ test.describe('beta', () => {
     await expect(mark).toHaveText('beta');
     await shoot(page, 'home-beta-mark');
     await mark.click();
-    await expect(page).toHaveURL(/#\/results\/world\/beta$/);
-    const heading = page.getByRole('heading', { level: 2, name: 'This beta test' });
-    await expect(heading).toBeFocused();
-    await expect(heading).toBeInViewport();
-    // Not on any other screen, Achievements included.
+    await expect(page).toHaveURL(/#\/settings\/world$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Leave the beta test' })).toBeVisible();
+    // Not on any other screen, Settings included.
     await expect(page.locator('.beta-mark')).toHaveCount(0);
     await page.goto('/#/learn/world');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(page.locator('.beta-mark')).toHaveCount(0);
     await page.goto('/#/china');
-    await expect(page.locator('.site-bar').getByRole('link', { name: 'The beta test' })).toHaveAttribute('href', '#/results/china/beta');
+    await expect(page.locator('.site-bar').getByRole('link', { name: 'The beta test' })).toHaveAttribute('href', '#/settings/china');
+    // Until 16 Dec 2026 it was the foot of Results: that link opens Settings, at Settings' own address.
+    await page.goto('/#/results/china/beta');
+    await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+    await expect(page).toHaveURL(/#\/settings\/china$/);
   });
 
   test('Leave the beta: once the server confirms, everything on this device goes and play ends on a final screen', async ({ page }) => {
@@ -1649,8 +1698,8 @@ test.describe('beta', () => {
     });
     const api = await mockApi(page);
     const visits = await fakeWikipedia(page);
-    await page.goto('/#/results/world');
-    await page.locator('.beta-card').getByRole('button', { name: 'Leave the beta test', exact: true }).click();
+    await page.goto('/#/settings/world');
+    await page.getByRole('button', { name: 'Leave the beta test', exact: true }).click();
     const confirm = page.getByRole('alertdialog', { name: 'Leave the beta test?' });
     await expect(confirm).toContainText(
       'This deletes everything: your scores, name, leagues and records of play on the server, and all your progress on this device. You’ll start again from the beginning. This can’t be undone.',
@@ -1713,16 +1762,16 @@ test.describe('beta', () => {
   test('Leave the beta while offline: nothing is deleted anywhere, and it says so', async ({ page }) => {
     await seedJoined(page, { xp: 900 });
     const api = await mockApi(page, { leave: 'offline' });
-    await page.goto('/#/results/world');
+    await page.goto('/#/settings/world');
     const before = await page.evaluate(() => localStorage.getItem('geofusion-v3'));
-    await page.locator('.beta-card').getByRole('button', { name: 'Leave the beta test', exact: true }).click();
+    await page.getByRole('button', { name: 'Leave the beta test', exact: true }).click();
     const confirm = page.getByRole('alertdialog', { name: 'Leave the beta test?' });
     await confirm.getByRole('button', { name: 'Leave and delete everything' }).click();
     await expect(confirm.getByRole('alert')).toHaveText('Couldn’t reach EarthQuiz. Nothing has been deleted; try again when you’re online.');
     expect(api.count('DELETE', '/api/player')).toBe(1);
     expect(await page.evaluate(() => localStorage.getItem('geofusion-v3'))).toBe(before);
     await confirm.getByRole('button', { name: 'Stay' }).click();
-    await expect(page.locator('.beta-card')).toContainText('You’re in the beta test as Amber Heron 27.');
+    await expect(page.locator('.setting').filter({ hasText: 'Player name' })).toContainText('Amber Heron 27');
   });
 
   test('a newer beta text: asked again (with Leave offered), nothing sent until accepted', async ({ page }) => {
@@ -1733,8 +1782,10 @@ test.describe('beta', () => {
     const dialog = page.getByRole('dialog', { name: 'EarthQuiz beta update' });
     await expect(dialog).toBeVisible();
     await expect(dialog.locator('.welcome-text')).toContainText('What’s new');
-    await expect(dialog.getByRole('listitem')).toHaveCount(3);
-    await expect(dialog.getByRole('listitem').first()).toHaveText('The app now also records rounds you start but don’t finish, and how far you got.');
+    await expect(dialog.getByRole('listitem')).toHaveText([
+      'The app now also records rounds you start but don’t finish, and how far you got.',
+      'It records when you open a help page or the data policy.',
+    ]);
     await expect(dialog.locator('.welcome-text')).toContainText('As a tester, the app records how you play');
     await expect(page.getByRole('button', { name: 'Leave the beta' })).toBeVisible();
     expect(await axeViolations(page)).toEqual([]);
@@ -1850,12 +1901,16 @@ test.describe('beta', () => {
     await expect(land).toHaveAttribute('d', /^M/);
   });
 
-  test('export and import: at the bottom of Results', async ({ page }) => {
+  test('export and import: in Settings', async ({ page }) => {
     await seedJoined(page);
     await mockApi(page);
-    await page.goto('/#/results/world');
-    const card = page.locator('main.results > section').last();
-    await expect(card.getByRole('heading', { name: 'Back up your progress' })).toBeVisible();
+    await page.goto('/#/settings/world');
+    const card = page.locator('main.settings > section').filter({ has: page.getByRole('heading', { name: 'Back up your progress' }) });
+    await expect(card).toBeVisible();
+    // Why a copy is worth having (WM, 17 Dec 2026).
+    await expect(card).toContainText(
+      'Some browsers, such as Safari, can delete your progress after 7 days without a visit. EarthQuiz’s data policy is not to ask who you are or keep a copy, so export one now and then to be safe.',
+    );
     // The file holds the beta key, and says so (audit S-02, 13 Dec 2026).
     await expect(card.locator('.file-key')).toHaveText('The file also holds your beta key, which lets anyone with it play as you. Keep it to yourself.');
     // Export: the file holds this device's progress.
@@ -1867,12 +1922,19 @@ test.describe('beta', () => {
     const choose = (text: string) => card.locator('input[type="file"]').setInputFiles({ name: 'p.json', mimeType: 'application/json', buffer: Buffer.from(text) });
     await choose('{}');
     await expect(card.getByRole('status')).toHaveText('That isn’t an EarthQuiz progress file.');
-    // Import: Results shows the imported progress straight away.
-    const totalXp = page.locator('.results-stats').first().locator('dd').first();
-    await expect(totalXp).not.toHaveText('4,321');
-    await choose(JSON.stringify({ ...saved, xp: 4321 }));
+    // Import: the choices in the file are on the page straight away, and its progress is on Results.
+    const xpOnResults = async (): Promise<string> => {
+      await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Results' }).click();
+      const xp = await page.locator('.results-stats').first().locator('dd').first().innerText();
+      await page.getByRole('link', { name: 'Settings' }).click();
+      await expect(card).toBeVisible();
+      return xp;
+    };
+    expect(await xpOnResults()).not.toBe('4,321');
+    await choose(JSON.stringify({ ...saved, xp: 4321, settings: { ...saved.settings, measure: 'imperial', sound: 'off' } }));
     await expect(card.getByRole('status')).toHaveText('Progress imported.');
-    await expect(totalXp).toHaveText('4,321');
+    for (const name of ['Imperial', 'Off']) await expect(page.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true');
+    expect(await xpOnResults()).toBe('4,321');
     expect(await axeViolations(page)).toEqual([]);
     // A file for another beta account asks which key this device keeps (COR-2); Keep brings the progress in.
     const key = await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta.key);
@@ -1882,7 +1944,7 @@ test.describe('beta', () => {
     expect(await axeViolations(page)).toEqual([]);
     await which.getByRole('button', { name: 'Keep Amber Heron 27' }).click();
     await expect(card.getByRole('status')).toHaveText('Progress imported.');
-    await expect(totalXp).toHaveText('5,555');
+    expect(await xpOnResults()).toBe('5,555');
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta.key)).toBe(key);
   });
 
@@ -1890,13 +1952,10 @@ test.describe('beta', () => {
     await seedJoined(page);
     const calls: string[] = [];
     await page.context().route('**/api/**', (route) => {
-      const path = new URL(route.request().url()).pathname;
-      // Results' leagues card loads them first, with the key this device still has.
-      if (path === '/api/leagues/me') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ leagues: [] }) });
-      calls.push(path);
+      calls.push(new URL(route.request().url()).pathname);
       return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'not_joined', message: 'Not in the beta.' }) });
     });
-    await page.goto('/#/results/world');
+    await page.goto('/#/settings/world');
     const file = JSON.stringify({ app: 'geofusion', version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, beta: { key: 'o'.repeat(43), playerId: '9', name: 'Old Name 10', nameKind: 'madeup', termsVersion: 2, acceptedAt: '2026-12-01T00:00:00Z' } });
     const choose = () => page.locator('input[type="file"]').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(file) });
     // Another account's key: nothing changes until the tester chooses (COR-2). Cancel leaves the device as it was.

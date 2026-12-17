@@ -1,5 +1,5 @@
-// The sound switch: a speaker icon in the top bar and in every round's header (one setting, kept on
-// this device). A toggle button, so screen readers hear "Sound, on / off" (aria-pressed).
+// The speaker beside a game's title, from its start screen to its summary (one setting, kept on this device, and in
+// Settings too). A toggle button, so screen readers hear "Sound, on / off" (aria-pressed).
 import { setSoundOn, useSoundOn } from './sound';
 
 export const SoundToggle = () => {

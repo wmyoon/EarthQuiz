@@ -1,0 +1,71 @@
+/* Settings: Results' cards (results.css), filled with rows: a setting's name and what it's about, its control on the
+   right. Tokens only. */
+.settings {
+  max-width: 560px;
+  gap: var(--space-3);
+}
+/* Both classes, so it holds whichever of the two files loads last. */
+.results-card.settings-card {
+  gap: var(--space-1);
+}
+.setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: var(--line-w) solid var(--color-line);
+}
+.setting:first-of-type {
+  border-top: 0;
+  padding-top: 0;
+}
+.setting:last-of-type {
+  padding-bottom: 0;
+}
+.settings-card > h2 + .setting {
+  padding-top: var(--space-1);
+}
+.setting-text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.setting-text > strong {
+  display: block;
+  font-weight: var(--weight-strong);
+}
+.setting-text .meta {
+  font-size: var(--text-sm);
+  line-height: 1.35;
+  overflow-wrap: anywhere; /* a long name of the player's own */
+}
+.setting-text .meta:focus,
+.setting-done:focus {
+  outline: none;
+}
+.settings .meta a {
+  color: var(--color-link);
+}
+.setting-done {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+  color: var(--color-ink);
+}
+.setting .seg > button {
+  min-width: 52px;
+}
+.setting .mini-buttons {
+  flex: none;
+  flex-wrap: nowrap;
+}
+.setting > .mini-button {
+  flex: none;
+}
+/* What deletes: claret, outlined, so it stands apart without shouting. */
+.setting .mini-button.danger {
+  border-color: var(--color-accent);
+  background: var(--color-surface);
+  color: var(--color-accent);
+}

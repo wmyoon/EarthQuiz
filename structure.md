@@ -23,7 +23,8 @@ src/
     Learn.tsx              Learn: a page per place
     StudyTables.tsx        Learn › Tables
     Passport.tsx           Passport: stamps and medals (PaintedGlobe3D.tsx, AlbersPainted.tsx)
-    Results.tsx, results.css   Results: history, level, streak
+    Results.tsx, results.css   Results: leagues, level, streak, skills, history (ui/JumpBar.tsx goes to each)
+    Settings.tsx, settings.css   Settings, behind the gear: sound, metric or imperial, name, backup, reset, leaving
     MiniGlobe.tsx          small static globe for reveals
   engine/                  pure game rules, no DOM (covered by `npm test`)
     scoring.ts             every scoring curve
@@ -56,12 +57,14 @@ src/
     press.ts               a button that still counts a touch when the finger slides a little (Name It)
     tokens.css, shell.css  design tokens (light and dark) and the shared layout
     RoundBar.tsx, Sheet.tsx, NamePicker.tsx, LevelProgress.tsx, NewStamps.tsx, SpotTimer.tsx,
-    SoundToggle.tsx, sound.ts, MetricIcon.tsx, people.tsx, column.ts, theme.ts
+    SoundToggle.tsx, sound.ts, Segmented.tsx (one of a few choices), MetricIcon.tsx, people.tsx, column.ts, theme.ts
+    measure.ts             the player's choice of metric or imperial
   lib/
     registry.ts            loads and normalises the place registries from public/data
     geo.ts                 point-in-polygon, distances, bounds, fitted outlines
     projection.ts          Equal Earth, Albers, Lambert and orthographic projections
     days.ts                UTC days (YYYY-MM-DD) for the app and the server
+    measure.ts             km and km² as a player on miles reads and types them; everything is kept and scored in km
     random.ts, strings.ts, smallPlaces.ts, spotFrame.ts
   api/                     shared with the server: contract.ts (the API's types and limits), names.ts, codes.ts
   data/                    decoders for public/data (facts.ts, globe.ts, graph.ts, outlines.ts), answer aliases,

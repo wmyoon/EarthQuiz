@@ -4,7 +4,7 @@
 // the screen sets data-in-round on <html> and both bars step aside (CSS): the question gets the space,
 // and the screen's own header has the way out.
 import { lazy, ReactNode, Suspense, useEffect } from 'react';
-import { Route, routeHash } from '../app/router';
+import { Route, routeBeforeSettings, routeHash } from '../app/router';
 import { STAGE_LABEL } from '../app/stage';
 import { BETA_ON } from '../beta/switch';
 import { noteRoundStart } from '../beta/records';
@@ -23,15 +23,17 @@ const LeagueHelp = lazy(() => import('./LeagueHelp').then(untilReloaded).then((m
 
 export type Tab = 'play' | 'learn' | 'results' | 'passport';
 
-/** Which tab a screen belongs to: Learn includes its tables; leagues are under Results; every game screen is under Play. */
-export const tabOf = (route: Route): Tab =>
-  route.name === 'passport'
-    ? 'passport'
-    : route.name === 'learn'
-      ? 'learn'
-      : route.name === 'results' || route.name === 'boards' || route.name === 'league' || route.name === 'join'
-        ? 'results'
-        : 'play';
+/** Which tab a screen belongs to: Learn includes its tables; leagues are under Results; every game screen is under Play; Settings is under none. */
+export const tabOf = (route: Route): Tab | null =>
+  route.name === 'settings'
+    ? null
+    : route.name === 'passport'
+      ? 'passport'
+      : route.name === 'learn'
+        ? 'learn'
+        : route.name === 'results' || route.name === 'boards' || route.name === 'league' || route.name === 'join'
+          ? 'results'
+          : 'play';
 
 const SCOPES: Array<{ scope: GeoScope; label: string; local?: string }> = [
   { scope: 'world', label: 'World' },
@@ -46,7 +48,8 @@ export const inScope = (route: Route, scope: GeoScope): Route => {
     case 'passport':
       return { name: 'passport', scope };
     case 'results':
-      return { name: 'results', scope };
+    case 'settings':
+      return { name: route.name, scope };
     case 'classic':
     case 'review':
     case 'silhouette':
@@ -116,16 +119,39 @@ const skipToContent = (): void => {
   target.focus();
 };
 
+/** The title as the way back, small and out of the page's way (a league: WM, 11 Dec 2026; Settings). */
+const BackTitle = ({ title, back, onNavigate, children }: { title: string; back: Route; onNavigate: (route: Route) => void; children: ReactNode }) => (
+  <button
+    type="button"
+    className="site-title site-back"
+    aria-label={`${title}, back to ${back.name === 'home' ? 'Play' : screenTitle(back)}`}
+    onClick={() => onNavigate(back)}
+  >
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M15 4l-8 8 8 8" />
+    </svg>
+    {children}
+  </button>
+);
+
+/** Eight teeth, filling the icons' 18-unit box (TAB_ICONS, below). */
+const GEAR =
+  'M10.44 5.48L10.61 3.11L13.39 3.11L13.56 5.48L15.5 6.29L17.31 4.73L19.27 6.69L17.71 8.5L18.52 10.44L20.89 10.61L20.89 13.39L18.52 13.56L17.71 15.5L19.27 17.31L17.31 19.27L15.5 17.71L13.56 18.52L13.39 20.89L10.61 20.89L10.44 18.52L8.5 17.71L6.69 19.27L4.73 17.31L6.29 15.5L5.48 13.56L3.11 13.39L3.11 10.61L5.48 10.44L6.29 8.5L4.73 6.69L6.69 4.73L8.5 6.29Z';
+
 const GAME_SCREENS: Array<Route['name']> = ['classic', 'daily', 'pinpoint', 'review', 'silhouette', 'bigger', 'characters', 'choice'];
 
-/** The top bar: the logo, the screen's name and the one World / 中国 switch. Mid-round it steps aside (shell.css). */
+/**
+ * The top bar: the logo, the screen's name, the gear that opens Settings and the one World / 中国 switch. A game's start
+ * screen and summary have the speaker in the gear's place, as its rounds do: with both, "EarthQuiz" is cut short on Play
+ * (16 Dec 2026). Mid-round the bar steps aside (shell.css).
+ */
 export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (route: Route) => void }) => {
   const scope = routeScope(route);
-  // A league's way back is the title itself, small and out of the league's way (WM, 11 Dec 2026).
   const inLeague = route.name === 'league' && !route.welcome;
   const inGame = GAME_SCREENS.includes(route.name);
   return (
-    <header className="site-bar">
+    // On Results it stays in view as the page scrolls, with the row of buttons in it (ui/JumpBar.tsx; WM, 17 Dec 2026).
+    <header className={route.name === 'results' ? 'site-bar site-bar-stays' : 'site-bar'}>
       {/* A button, not an in-page link: the app's links are hash routes. */}
       <button type="button" className="skip-link" onClick={skipToContent}>
         Skip to content
@@ -145,18 +171,19 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
         {/* Long titles step down a size on narrow phones so they aren't cut off; the rest
             keep the full size (WM, 9 Dec 2026). */}
         {inLeague ? (
-          <button type="button" className="site-title site-back" aria-label={`${boardWords().title}, back to ${screenTitle(leaguesHome(scope))}`} onClick={() => onNavigate(leaguesHome(scope))}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="M15 4l-8 8 8 8" />
-            </svg>
+          <BackTitle title={boardWords().title} back={leaguesHome(scope)} onNavigate={onNavigate}>
             <span>{boardWords().title}</span>{/* WM, 12 Dec 2026: a league page is titled Leagues; the arrow goes back to Results */}
-          </button>
+          </BackTitle>
+        ) : route.name === 'settings' ? (
+          <BackTitle title={screenTitle(route)} back={routeBeforeSettings(scope)} onNavigate={onNavigate}>
+            {screenTitle(route)}
+          </BackTitle>
         ) : (
           <p className={screenTitle(route).length > 12 ? 'site-title site-title-long' : 'site-title'}>
             <span aria-hidden="true">{screenTitle(route)}</span>
-            {/* Play only, in builds with the beta test (WM, 9 Dec 2026): a "beta" mark that opens its part of Achievements. */}
+            {/* Play only, in builds with the beta test (WM, 9 Dec 2026): a "beta" mark that opens Settings, where the beta test's parts are. */}
             {route.name === 'home' && BETA_ON ? (
-              <a className="beta-mark" href={routeHash({ name: 'results', scope, focus: 'beta' })} aria-label="The beta test">
+              <a className="beta-mark" href={routeHash({ name: 'settings', scope })} aria-label="The beta test">
                 beta
               </a>
             ) : null}
@@ -170,30 +197,43 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
             <LeagueHelp />
           </Suspense>
         ) : null}
-        <SoundToggle />
-        <div className="scope-switch" role="group" aria-label="World or China">
-          {SCOPES.map((item) => (
-            <button
-              key={item.scope}
-              type="button"
-              className={item.scope === scope ? 'scope-option active' : 'scope-option'}
-              aria-pressed={item.scope === scope}
-              onClick={() => item.scope !== scope && onNavigate(inScope(route, item.scope))}
-            >
-              {/* China shows only 中国 (WM, 7 Dec 2026); "China" stays in its name for screen readers. */}
-              {item.local ? (
-                <>
-                  <span className="sr-only">{item.label} </span>
-                  <span lang="zh-Hans" className="cjk">
-                    {item.local}
-                  </span>
-                </>
-              ) : (
-                <span className="scope-label">{item.label}</span>
-              )}
-            </button>
-          ))}
-        </div>
+        {inGame ? (
+          <SoundToggle />
+        ) : route.name === 'settings' || route.name === 'beta' ? null : (
+          // Not on the data policy either: it can be read before joining, when there's nothing to set.
+          <a className="settings-link" href={routeHash({ name: 'settings', scope })} aria-label="Settings" title="Settings">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d={GEAR} />
+              <circle cx="12" cy="12" r="2.9" />
+            </svg>
+          </a>
+        )}
+        {/* Nothing in Settings depends on the map. */}
+        {route.name === 'settings' ? null : (
+          <div className="scope-switch" role="group" aria-label="World or China">
+            {SCOPES.map((item) => (
+              <button
+                key={item.scope}
+                type="button"
+                className={item.scope === scope ? 'scope-option active' : 'scope-option'}
+                aria-pressed={item.scope === scope}
+                onClick={() => item.scope !== scope && onNavigate(inScope(route, item.scope))}
+              >
+                {/* China shows only 中国 (WM, 7 Dec 2026); "China" stays in its name for screen readers. */}
+                {item.local ? (
+                  <>
+                    <span className="sr-only">{item.label} </span>
+                    <span lang="zh-Hans" className="cjk">
+                      {item.local}
+                    </span>
+                  </>
+                ) : (
+                  <span className="scope-label">{item.label}</span>
+                )}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </header>
   );
