@@ -217,9 +217,12 @@ export const apiTests = [
       const renamed = await h.call('PATCH', 'player', { key: p.key, body: { name: 'Zoë', nameKind: 'own' } });
       equal([renamed.status, renamed.body.name, renamed.body.nameKind], [200, 'Zoë', 'own'], 'renamed');
       equal((await h.call('PATCH', 'player', { key: p.key, body: { name: 'Zoë', nameKind: 'own' } })).status, 200, 'same name: no change');
-      // WM, 16 Dec 2026: the first change after joining doesn't count, so the day's own change is still to come.
+      // WM, 16 Dec 2026: the first change after joining doesn't count, so the day's own change is still to come. The
+      // reports site shows when the name last changed, so the time kept is the real one.
+      const kept = () => (h.db.sqlite.prepare('SELECT name_changed_at AS at FROM players WHERE id = ?').get(p.id) as { at: string }).at;
+      equal(kept().slice(0, 16), new Date(h.now).toISOString().slice(0, 16), 'when it was changed');
       const counted = await h.call('PATCH', 'player', { key: p.key, body: { name: 'Zoe', nameKind: 'own' } });
-      equal([counted.status, counted.body.name], [200, 'Zoe'], 'the first one was free');
+      equal([counted.status, counted.body.name, kept()], [200, 'Zoe', new Date(h.now).toISOString()], 'the first one was free');
       const again = await h.call('PATCH', 'player', { key: p.key, body: { name: 'Zed', nameKind: 'own' } });
       equal([again.status, again.body.error], [429, 'rate_limited'], 'the next one today');
       // The bug (WM, 10 Dec 2026): after the refused change, the app sent the own name back as made-up and
