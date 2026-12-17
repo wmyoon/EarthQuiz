@@ -196,7 +196,9 @@ Token scope should include Cloudflare Pages edit permissions for the target acco
    It is deleted when the pull request closes (merged or not).
 2. **Merge into `staging`.** `.github/workflows/deploy-staging.yml` deploys it to
    `https://staging.geofusion.pages.dev` (with a "Staging" badge) and runs the `@smoke` tests there
-   (`e2e/smoke.spec.ts`).
+   (`e2e/smoke.spec.ts`). Beside it, the full browser suite (`browser-tests.yml`) runs on staging's tip,
+   where every merged pull request is combined. The check `staging-verified` passes only when the deploy,
+   the smoke tests and the browser suite all passed for that commit; wait for it before releasing.
 3. **Test by hand** on the staging address.
 4. **Merge `staging` into `master`** for production.
 

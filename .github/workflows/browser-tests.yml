@@ -1,0 +1,76 @@
+name: Browser tests
+
+# The Chromium end-to-end suite, shared between two machines. Not started on its own: ci.yml runs it on
+# each pull request and deploy-staging.yml on each push to staging, so the two can't drift apart.
+# Each machine builds the site for itself: waiting for a build from another job would take longer.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    name: browser tests (${{ matrix.machine }} of 2)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      # A failure on one machine doesn't stop the other, so one run shows every failure.
+      fail-fast: false
+      matrix:
+        machine: [1, 2]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npx vite build
+
+      # The browser download is cached by Playwright version; the system libraries are installed each time.
+      - name: Playwright version
+        id: pw
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright's Chromium
+        id: pw-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+
+      - name: Install Chromium for Playwright
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+
+      - name: Install Chromium's system libraries
+        if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+
+      - name: End-to-end tests (desktop, phone, no WebGL, PR-preview badge)
+        env:
+          # How much of the suite each machine takes. Playwright shares it out in order, by number of tests, and
+          # the slowest (app.spec.ts) come first: at 40 to 60 both take about as long. If one machine is often a
+          # minute behind the other, adjust this. Every test still runs on one of them, whatever it says.
+          PWTEST_SHARD_WEIGHTS: "40:60"
+        run: >-
+          npx playwright test --shard=${{ matrix.machine }}/2
+          --project=desktop --project=phone --project=no-webgl --project=stage-build --reporter=list,html
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report-${{ matrix.machine }}
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14

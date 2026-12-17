@@ -4,6 +4,11 @@ name: Deploy staging
 # steps) with VITE_STAGE=staging, deployed to https://staging.geofusion.pages.dev (behind Cloudflare
 # Access), then smoke-tested there. Runs only once the repository variable PREVIEWS_ENABLED is 'true',
 # so nothing is published before Access protects preview deployments; otherwise the jobs are skipped.
+#
+# The browser suite also runs on every push, beside the deploy: each pull request was tested against
+# staging as it was then, so staging's tip, with every merge combined, is only tested here. The job
+# `staging-verified` passes only when the deploy, the smoke tests and the browser suite all passed for this
+# commit. A release pull request's head is staging's tip, so master's ruleset can require that check.
 on:
   push:
     branches:
@@ -144,3 +149,28 @@ jobs:
             playwright-report/
             test-results/
           retention-days: 14
+
+  # The full browser suite on staging's tip (browser-tests.yml, as on pull requests).
+  browser:
+    if: github.ref == 'refs/heads/staging'
+    uses: ./.github/workflows/browser-tests.yml
+
+  # One result for this commit, for master's ruleset: deployed, smoke-tested and browser-tested.
+  # Runs even when a job before it failed or was skipped, so a failure shows here as a red check rather than
+  # a missing one.
+  staging-verified:
+    needs: [deploy, smoke, browser]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Deploy, smoke tests and browser suite all passed
+        env:
+          DEPLOY: ${{ needs.deploy.result }}
+          SMOKE: ${{ needs.smoke.result }}
+          BROWSER: ${{ needs.browser.result }}
+        run: |
+          echo "deploy: $DEPLOY, smoke: $SMOKE, browser suite: $BROWSER"
+          if [ "$DEPLOY" = "success" ] && [ "$SMOKE" = "success" ] && [ "$BROWSER" = "success" ]; then exit 0; fi
+          echo "::error::Staging isn't verified at this commit. A deploy skipped because PREVIEWS_ENABLED isn't 'true' counts as not verified."
+          exit 1
