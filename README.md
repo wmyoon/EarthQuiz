@@ -182,6 +182,8 @@ All rules are pure functions in `src/engine/scoring.ts`, covered by `npm test`. 
 
 This repo includes `.github/workflows/deploy.yml`, which runs the tests, builds the simplified registries and
 deploys `dist/` to Cloudflare Pages on every push to `master`. The full-resolution registries are not shipped.
+It then waits, up to about 3 minutes, until earthquiz.org serves the new build (its `index.html` names the commit in
+a `geofusion-commit` meta tag), and fails if it doesn't: a green deploy means the live site really changed.
 
 Required GitHub repository secrets:
 

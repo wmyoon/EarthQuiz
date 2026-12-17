@@ -48,6 +48,8 @@ jobs:
       - name: Build (ship only the simplified registries)
         env:
           VITE_BETA: ${{ vars.BETA_LIVE == 'true' && 'on' || 'off' }}
+          # Named in index.html (the geofusion-commit meta tag), so the last steps can tell when earthquiz.org serves it.
+          VITE_COMMIT: ${{ github.sha }}
         run: |
           rm public/data/country-registry.json public/data/prc-province-registry.json
           npm run build
@@ -87,7 +89,22 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx --no -- wrangler pages deploy dist --project-name geofusion --branch master
+        run: npx --no -- wrangler pages deploy dist --project-name geofusion --branch master --commit-hash ${{ github.sha }}
+
+      # The deploy has worked only once earthquiz.org serves it: wait (up to about 3 minutes) until its index.html
+      # names this commit. Until then, a deploy that never took over still showed green, and the API check below
+      # couldn't tell two deploys on the same day apart (they build the same answer-key dates).
+      - name: Check earthquiz.org serves this commit
+        run: |
+          for attempt in $(seq 1 36); do
+            if curl -fsS "https://earthquiz.org/?deploy=$attempt" | grep -q "<meta name=\"geofusion-commit\" content=\"$GITHUB_SHA\">"; then
+              echo "earthquiz.org serves $GITHUB_SHA (attempt $attempt)."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::earthquiz.org didn't serve $GITHUB_SHA within 3 minutes. Cloudflare Pages › geofusion › Deployments shows which commit is live."
+          exit 1
 
       # The deployed API answers and its database is reachable (TST-1, 14 Dec 2026): /api/health reads one
       # row, and its answer keys must be the ones this run built. The new deploy can take a moment to
