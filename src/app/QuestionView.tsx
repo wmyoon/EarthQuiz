@@ -55,7 +55,7 @@ type Props = {
   clock?: ReactNode;
   /** The round's results so far, with the answer on screen once it's in. */
   liveRoundResults: QuestionResult[];
-  /** Chinese Name: the options, in order. */
+  /** Chinese name: the options, in order. */
   choiceOptions: GeoUnitRecord[];
   /** What an answer is picked from: every place for an outline, every city for a capital. */
   pickerOptions: PickerOption[];

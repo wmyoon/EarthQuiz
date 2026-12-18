@@ -2708,7 +2708,7 @@ details > summary {
 .daily-clock.over {
   color: var(--color-ink-soft);
 }
-/* Beside a word the picture gives way, so "Chinese Name" keeps to one line at 375 px. */
+/* Beside a word the picture gives way, so "Chinese name" keeps to one line at 375 px. */
 .daily-clock.question svg,
 .daily-clock.over svg {
   display: none;

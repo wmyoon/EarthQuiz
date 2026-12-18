@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { BETA_TERMS_VERSION } from '../src/api/contract';
 import { expect, test } from './fixtures';
 
-const DIMENSIONS = /^(Outline|Location|Capital|Population|Area|Chinese Name)$/;
+const DIMENSIONS = /^(Outline|Location|Capital|Population|Area|Chinese name)$/;
 
 let problems: string[] = [];
 

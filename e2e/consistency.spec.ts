@@ -37,7 +37,7 @@ const answer = async (page: Page): Promise<void> => {
       await page.waitForTimeout(200);
       await page.keyboard.press('Enter');
     }
-  } else if (dimension === 'Chinese Name') {
+  } else if (dimension === 'Chinese name') {
     await page.keyboard.press('1');
     await page.keyboard.press('Enter');
   } else if (dimension === 'Outline' || dimension === 'Capital') {

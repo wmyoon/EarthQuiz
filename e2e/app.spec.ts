@@ -14,7 +14,7 @@ const SIL_SHOTS = 'docs/screenshots/phase2-2b';
 const BIG_SHOTS = 'docs/screenshots/phase2-2c';
 const CHAR_SHOTS = 'docs/screenshots/phase2-2f';
 const PASSPORT_SHOTS = 'docs/screenshots/phase2-2g';
-const DIMENSIONS = /^(Outline|Location|Capital|Population|Area|Chinese Name)$/;
+const DIMENSIONS = /^(Outline|Location|Capital|Population|Area|Chinese name)$/;
 
 /** The phone profiles: Chromium (`phone`) and WebKit/iPhone (`phone-webkit`) run the same phone checks. */
 const isPhone = (info: { project: { name: string } }): boolean => info.project.name.startsWith('phone');
@@ -154,7 +154,7 @@ const answerByKeyboard = async (page: Page): Promise<string> => {
       await page.waitForTimeout(200);
       await page.keyboard.press('Enter');
     }
-  } else if (dimension === 'Chinese Name') {
+  } else if (dimension === 'Chinese name') {
     await page.keyboard.press('1');
     await page.keyboard.press('Enter');
   } else if (dimension === 'Outline' || dimension === 'Capital') {
@@ -880,6 +880,18 @@ test.describe('results', () => {
     await expect(page.locator('.skill-list')).toContainText('80%');
     await expectNoAxeViolations(page, 'results');
 
+    // The "?" in the corner of the Skills card explains its figures, in place of the line under the bars (WM, 18 Dec 2026).
+    await expect(page.locator('main')).not.toContainText('Average score per question.');
+    const help = page.getByRole('button', { name: 'How skills work' });
+    await help.click();
+    const sheet = page.getByRole('dialog', { name: 'Skills' });
+    await expect(sheet).toContainText('One bar per kind of question answered: Outline, Location, Capital, Population, Area, Chinese name.');
+    await expect(sheet).toContainText('The small number is the total number of questions answered, skipped ones included.');
+    await expect(sheet).toContainText('A hint takes 15% off that question; a skipped question scores 0.');
+    await expectNoAxeViolations(page, 'results-skills-help');
+    await sheet.getByRole('button', { name: 'Close' }).click();
+    await expect(sheet).toBeHidden();
+
     await page.goto('/');
     await page.getByRole('link', { name: /2-day streak.*See your streak/ }).click();
     await expect(page).toHaveURL(/#\/results\/world\/streak$/);
@@ -1429,12 +1441,12 @@ test.describe('gate 1 fixes', () => {
 
     await page.goto('/#/classic/china/play');
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
-    for (let i = 0; i < 6 && (await questionHeading(page).innerText()).trim() !== 'Chinese Name'; i += 1) {
+    for (let i = 0; i < 6 && (await questionHeading(page).innerText()).trim() !== 'Chinese name'; i += 1) {
       await answerByKeyboard(page);
       await next(page);
       await expect(page.locator('.feedback')).toHaveCount(0);
     }
-    await expect(questionHeading(page)).toHaveText('Chinese Name');
+    await expect(questionHeading(page)).toHaveText('Chinese name');
     await expectHoverShading('.option-button');
     await page.goto('/#/choice/world/all/play');
     await expectHoverShading('.choice-option');

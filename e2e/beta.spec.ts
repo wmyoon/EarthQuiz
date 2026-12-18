@@ -15,7 +15,7 @@ import { expectMainOnRight } from './layout';
 import { shot } from './shot';
 
 const SHOTS = 'docs/screenshots/feature-beta-ui';
-const DIMENSIONS = /^(Outline|Location|Capital|Population|Area|Chinese Name)$/;
+const DIMENSIONS = /^(Outline|Location|Capital|Population|Area|Chinese name)$/;
 const KEY = 'k'.repeat(43);
 /** The account in a backup from before. */
 const OLD_KEY = 'o'.repeat(43);
@@ -277,7 +277,7 @@ const answerByKeyboard = async (page: Page): Promise<void> => {
       await page.waitForTimeout(200);
       await page.keyboard.press('Enter');
     }
-  } else if (dimension === 'Chinese Name') {
+  } else if (dimension === 'Chinese name') {
     await page.keyboard.press('1');
     await page.keyboard.press('Enter');
   } else if (dimension === 'Outline' || dimension === 'Capital') {
@@ -909,7 +909,7 @@ test.describe('beta', () => {
       const row = await page.locator('.quiz-head').evaluate((head) => {
         const h2 = head.querySelector('h2')!;
         const was = h2.textContent;
-        h2.textContent = 'Chinese Name';
+        h2.textContent = 'Chinese name';
         const out = { over: head.scrollWidth - head.clientWidth, lines: h2.getBoundingClientRect().height / parseFloat(getComputedStyle(h2).fontSize) };
         h2.textContent = was;
         return out;
