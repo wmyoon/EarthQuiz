@@ -65,8 +65,7 @@ const WelcomeText = () => (
   </>
 );
 
-/** The name step's way in for someone who already plays (WM, 18 Dec 2026), word for word. */
-const IMPORT_OFFER = "Played EarthQuiz before? Import your progress to keep your name, scores and leagues.";
+/** The name step's way in for someone who already plays (WM, 18 Dec 2026), word for word; the offer itself is in the step. */
 const FILE_GONE = "EarthQuiz can’t find the beta account in this file. Choose a name to join again; your progress will be imported.";
 const FILE_OFFLINE = "Connect to the internet to import your progress.";
 
@@ -206,20 +205,22 @@ export const Welcome = ({
             <p>{boardWords().name}</p>
             <NameFields pick={pick} />
             <div className="welcome-import">
-              <p className="meta">
-                {IMPORT_OFFER}
+              {/* A link in the line, not a button (WM, 18 Dec 2026): most people here are new, and it isn't for them. */}
+              <p className="meta welcome-import-offer">
+                Played EarthQuiz before?{" "}
+                <label className="welcome-import-link">
+                  Import your progress
+                  <input
+                    type="file"
+                    accept="application/json,.json"
+                    className="sr-only"
+                    onChange={(event) => void importFile(event)}
+                    disabled={busy}
+                  />
+                </label>{" "}
+                to keep your name, scores and leagues.
                 {hasProgress ? " Importing replaces the progress on this device." : null}
               </p>
-              <label className="mini-button">
-                Import progress
-                <input
-                  type="file"
-                  accept="application/json,.json"
-                  className="sr-only"
-                  onChange={(event) => void importFile(event)}
-                  disabled={busy}
-                />
-              </label>
               {fileNote ? (
                 <p className="meta" role="status">
                   {fileNote}

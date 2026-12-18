@@ -281,6 +281,19 @@ html[data-keyboard] .beta-sheet .beta-form > .actions-row .button {
 .welcome-text .welcome-import p {
   margin: 0;
 }
+.welcome-import-offer {
+  font-style: italic;
+}
+.welcome-import-link {
+  color: var(--color-link, inherit);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.welcome-import-link:focus-within {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+  border-radius: 2px;
+}
 
 /* Post my score, inside the Daily's share card. */
 .post-score {
