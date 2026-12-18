@@ -14,7 +14,7 @@ const SIL_SHOTS = 'docs/screenshots/phase2-2b';
 const BIG_SHOTS = 'docs/screenshots/phase2-2c';
 const CHAR_SHOTS = 'docs/screenshots/phase2-2f';
 const PASSPORT_SHOTS = 'docs/screenshots/phase2-2g';
-const DIMENSIONS = /^(Outline|Location|Capital|Population|Area|Chinese Name)$/;
+const DIMENSIONS = /^(Outline|Location|Capital|Population|Area|Chinese name)$/;
 
 /** The phone profiles: Chromium (`phone`) and WebKit/iPhone (`phone-webkit`) run the same phone checks. */
 const isPhone = (info: { project: { name: string } }): boolean => info.project.name.startsWith('phone');
@@ -154,7 +154,7 @@ const answerByKeyboard = async (page: Page): Promise<string> => {
       await page.waitForTimeout(200);
       await page.keyboard.press('Enter');
     }
-  } else if (dimension === 'Chinese Name') {
+  } else if (dimension === 'Chinese name') {
     await page.keyboard.press('1');
     await page.keyboard.press('Enter');
   } else if (dimension === 'Outline' || dimension === 'Capital') {
@@ -1441,12 +1441,12 @@ test.describe('gate 1 fixes', () => {
 
     await page.goto('/#/classic/china/play');
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
-    for (let i = 0; i < 6 && (await questionHeading(page).innerText()).trim() !== 'Chinese Name'; i += 1) {
+    for (let i = 0; i < 6 && (await questionHeading(page).innerText()).trim() !== 'Chinese name'; i += 1) {
       await answerByKeyboard(page);
       await next(page);
       await expect(page.locator('.feedback')).toHaveCount(0);
     }
-    await expect(questionHeading(page)).toHaveText('Chinese Name');
+    await expect(questionHeading(page)).toHaveText('Chinese name');
     await expectHoverShading('.option-button');
     await page.goto('/#/choice/world/all/play');
     await expectHoverShading('.choice-option');

@@ -15,7 +15,7 @@ export const beginAnswer = async (page: Page): Promise<string> => {
     await page.keyboard.press('Enter'); // the first match
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.locator('.name-picker-field')).not.toContainText('Tap to choose');
-  } else if (kind === 'Chinese Name') {
+  } else if (kind === 'Chinese name') {
     await page.keyboard.press('1');
     await expect(page.locator('.option-button.selected')).toHaveCount(1);
   } else {

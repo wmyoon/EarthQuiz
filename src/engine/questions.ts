@@ -61,7 +61,7 @@ export const dimensionLabel = (dimension: QuizDimension): string => {
   }
 
   if (dimension === 'chineseName') {
-    return 'Chinese Name';
+    return 'Chinese name';
   }
 
   return 'Area';

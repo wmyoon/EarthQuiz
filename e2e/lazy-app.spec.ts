@@ -2,7 +2,7 @@
 // route that needs them still works from a cold load.
 import { expect, Page, test } from './fixtures';
 
-const DIMENSIONS = /^(Outline|Location|Capital|Population|Area|Chinese Name)$/;
+const DIMENSIONS = /^(Outline|Location|Capital|Population|Area|Chinese name)$/;
 const questionHeading = (page: Page) => page.locator('.quiz-card h2').first();
 
 test.describe('round screens load on demand', () => {
