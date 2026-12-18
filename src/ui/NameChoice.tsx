@@ -32,7 +32,7 @@ export const useNamePick = (initial?: string) => {
 
 export type NamePickState = ReturnType<typeof useNamePick>;
 
-/** The name's box and Suggest another. Goes inside a form whose submit takes `pick.value()`. */
+/** The name's box, and Suggest (another) beside it. Goes inside a form whose submit takes `pick.value()`. */
 export const NameFields = ({ pick }: { pick: NamePickState }) => {
   const chosen = normaliseName(pick.name);
   // Made-up names can be up to 22 characters, so the box allows 24; an own name is told its limit before sending
@@ -60,8 +60,9 @@ export const NameFields = ({ pick }: { pick: NamePickState }) => {
           Your own name can be up to {OWN_NAME_MAX} characters.
         </p>
       ) : null}
-      <button type="button" className="button secondary" onClick={pick.another}>
-        Suggest another
+      {/* Beside the box (WM, 18 Dec 2026), so short: the longest made-up name still fits on the narrowest phone. */}
+      <button type="button" className="button secondary" aria-label="Suggest another" onClick={pick.another}>
+        Suggest
       </button>
     </div>
   );

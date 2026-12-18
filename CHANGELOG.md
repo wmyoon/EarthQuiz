@@ -3,6 +3,24 @@
 Every release of EarthQuiz to earthquiz.org, newest first. How releases are numbered and recorded:
 [docs/VERSIONING.md](docs/VERSIONING.md).
 
+## 0.3.0 (18 December 2026)
+
+What's new: "Import your progress on the welcome screen". Saved progress, the beta terms, the database and the
+data are as in 0.2.0: nothing to migrate.
+
+### Added
+
+- Progress can be imported when you first open EarthQuiz, on the "Choose your player name" step. Your account moves
+  to the new browser or the Home Screen app with your name and leagues, and you don't join a second time
+  ([#11](https://github.com/wmyoon/EarthQuiz/pull/11)).
+
+### Changed
+
+- Where a player name is chosen, **Suggest** sits beside the name box on one line, and the name step no longer says
+  "No need to use your real name" ([#11](https://github.com/wmyoon/EarthQuiz/pull/11)).
+- Docs: a change the wiki describes names its wiki page in the pull request
+  ([#10](https://github.com/wmyoon/EarthQuiz/pull/10)).
+
 ## 0.2.0 (18 December 2026)
 
 What's new: "Results explains your skill scores". Saved progress, the beta terms, the database and
