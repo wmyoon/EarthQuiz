@@ -74,44 +74,17 @@
   letter-spacing: var(--tracking-label);
   color: var(--color-accent);
 }
-/* A card's heading with its "?" in the top right corner (Skills). The button is 44px to the finger and 28px to the eye,
-   and its margins take the difference back, so the card is no taller for it. */
+/* A card's heading with its "?" in the top right corner (Skills). The button's margins take back the difference between
+   its 44px and the circle's, so the card is no taller for it. */
 .results-card-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
 }
-.card-help {
-  position: relative;
-  isolation: isolate;
-  flex: none;
-  width: var(--tap-min);
-  height: var(--tap-min);
-  margin: calc((1.75rem - var(--tap-min)) / 2);
+.results-card-head > .help-toggle {
+  margin: calc((var(--help-circle) - var(--tap-min)) / 2);
   margin-left: 0;
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--color-ink);
-  font: inherit;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-strong);
-  cursor: pointer;
-}
-.card-help::before {
-  content: '';
-  position: absolute;
-  inset: calc((var(--tap-min) - 1.75rem) / 2);
-  border: var(--line-w) solid var(--color-line-strong);
-  border-radius: 50%;
-  background: var(--color-surface-2);
-  z-index: -1;
-}
-.card-help:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: -4px;
-  border-radius: 50%;
 }
 .results-card .level-line strong {
   font-family: var(--font-display);

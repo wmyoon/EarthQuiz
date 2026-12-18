@@ -271,7 +271,7 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
         <div className="results-card-head">
           <h2 id="results-skills">{scopeName} · skills</h2>
           {/* Wording approved by WM, 18 Dec 2026. Opening it isn't one of the beta's records (a decision left for the launch). */}
-          <SheetButton label="?" title="Skills" className="card-help" buttonProps={{ 'aria-label': 'How skills work' }}>
+          <SheetButton label="?" title="Skills" className="help-toggle" buttonProps={{ 'aria-label': 'How skills work' }}>
             <p>
               <strong>One bar per kind of question answered:</strong> Outline, Location, Capital, Population, Area, Chinese name.
             </p>
