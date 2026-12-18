@@ -880,6 +880,18 @@ test.describe('results', () => {
     await expect(page.locator('.skill-list')).toContainText('80%');
     await expectNoAxeViolations(page, 'results');
 
+    // The "?" in the corner of the Skills card explains its figures, in place of the line under the bars (WM, 18 Dec 2026).
+    await expect(page.locator('main')).not.toContainText('Average score per question.');
+    const help = page.getByRole('button', { name: 'How skills work' });
+    await help.click();
+    const sheet = page.getByRole('dialog', { name: 'Skills' });
+    await expect(sheet).toContainText('One bar per kind of question answered: Outline, Location, Capital, Population, Area, Chinese name.');
+    await expect(sheet).toContainText('The small number is the total number of questions answered, skipped ones included.');
+    await expect(sheet).toContainText('A hint takes 15% off that question; a skipped question scores 0.');
+    await expectNoAxeViolations(page, 'results-skills-help');
+    await sheet.getByRole('button', { name: 'Close' }).click();
+    await expect(sheet).toBeHidden();
+
     await page.goto('/');
     await page.getByRole('link', { name: /2-day streak.*See your streak/ }).click();
     await expect(page).toHaveURL(/#\/results\/world\/streak$/);

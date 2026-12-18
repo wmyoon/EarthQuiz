@@ -20,13 +20,14 @@ import {
   streakFacts,
   xpByDay,
 } from '../engine/results';
-import { ROUND_MAX } from '../engine/scoring';
+import { HINT_COST, ROUND_MAX } from '../engine/scoring';
 import { formatNumber } from '../lib/strings';
 import { HistoryEntry, loadDayStreak, loadFreezes, loadResultsData } from '../store/progress';
 import { GeoScope, QuizDimension } from '../types';
 import { JumpBar, Part, useJumps } from '../ui/JumpBar';
 import { LevelProgress } from '../ui/LevelProgress';
 import { NameGate } from '../ui/NameGate';
+import { SheetButton } from '../ui/Sheet';
 import { LeaguesSection } from './Boards';
 import { BETA_ON } from '../beta/switch';
 import './results.css';
@@ -267,7 +268,31 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
       </section>
 
       <section className="results-card" aria-labelledby="results-skills">
-        <h2 id="results-skills">{scopeName} · skills</h2>
+        <div className="results-card-head">
+          <h2 id="results-skills">{scopeName} · skills</h2>
+          {/* Wording approved by WM, 18 Dec 2026. Opening it isn't one of the beta's records (a decision left for the launch). */}
+          <SheetButton label="?" title="Skills" className="card-help" buttonProps={{ 'aria-label': 'How skills work' }}>
+            <p>
+              <strong>One bar per kind of question answered:</strong> Outline, Location, Capital, Population, Area, Chinese name.
+            </p>
+            <p>
+              <strong>The percentage</strong> is your average score per question, out of full marks.
+            </p>
+            <p>
+              <strong>The small number</strong> is the total number of questions answered, skipped ones included.
+            </p>
+            <p>
+              A hint takes {Math.round((HINT_COST / ROUND_MAX) * 100)}% off that question; a skipped question scores 0.
+            </p>
+            <p>
+              Classic, the Daily, Pinpoint, Review and Silhouette count. Name It, Size Off and Characters don’t: Name It and Size Off are
+              picks, which are easier than recalling.
+            </p>
+            <p>World and 中国 each have their own skills.</p>
+            <p>The row underneath shows rounds finished in each game on this map.</p>
+            <p>Settings › Reset your skills clears one map’s averages; level, streak and history stay.</p>
+          </SheetButton>
+        </div>
         {skills.length ? (
           <ul className="skill-list">
             {skills.map((d) => {
@@ -290,7 +315,6 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
         ) : (
           <p className="meta">Play a Classic round or the Daily to see how you do in each kind of question.</p>
         )}
-        {skills.length ? <p className="meta results-note">Average score per question.</p> : null}
         {modes.length ? (
           <ul className="mode-counts" aria-label="Rounds per game">
             {modes.map((m) => (
