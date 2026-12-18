@@ -1,8 +1,8 @@
 // Joining, accepting a newer text, and checking membership after an Import: the beta calls that change
 // who the tester is. Each is made on the tester's own action, or right after they imported a file.
-import { BETA_TERMS_VERSION, Me, NameKind } from '../api/contract';
+import { BETA_TERMS_VERSION, LeagueSummary, Me, NameKind } from '../api/contract';
 import { api, ApiError, isApiError, makeDeviceKey, OFFLINE_MESSAGE } from '../api/client';
-import { BetaState, importProgress, loadBeta, parseProgressFile, saveBeta } from '../store/progress';
+import { BetaState, importProgress, loadBeta, loadStore, parseProgressFile, saveBeta } from '../store/progress';
 import { recordPolicyReadBefore } from './policy';
 
 /**
@@ -146,4 +146,73 @@ export const importOnWelcome = async (text: string): Promise<WelcomeImport> => {
   importProgress(text, 'file');
   saveBeta({ ...file, ...account, nameUnchosen: undefined });
   return { state: 'moved' };
+};
+
+/**
+ * A file with less progress than this device has (WM, 18 Dec 2026): importing replaces, never merges, so the player is
+ * told before it does. XP only ever goes up, so it's the measure; the store's own date changes with every setting.
+ * Null when the file has as much or more, or can't be read (the import says why).
+ */
+export const lessProgressNote = (text: string): string | null => {
+  const parsed = parseProgressFile(text);
+  if (!parsed.ok) return null;
+  const [here, inFile] = [loadStore().xp ?? 0, parsed.store.xp ?? 0];
+  const xp = (n: number): string => n.toLocaleString('en-US');
+  return here > inFile ? `This device has more progress than this file (${xp(here)} XP here, ${xp(inFile)} XP in the file).` : null;
+};
+
+/** The server said no to these, and to nothing else: the reason a league couldn't be joined, not a failure. */
+const refused = (error: unknown, ...codes: string[]): boolean => isApiError(error) && codes.includes(error.code);
+
+/**
+ * Settings' Import, for a file whose account the server has and this device's isn't (WM, 18 Dec 2026). The device moves
+ * to the file's account without a question, as on the welcome, and what the device's own account had is not lost:
+ *   1. the file's account joins every league the device's account is in (membership only: scores stay with whoever
+ *      posted them);
+ *   2. the device takes the file's progress and account;
+ *   3. the device's old account, which nobody can reach any more, is deleted, so it doesn't stay on league tables as a
+ *      second copy of the same player. A league it filled the last place of is joined after that.
+ * Returns the names of leagues that couldn't be joined (the file's account is in as many as it may be, or the league is
+ * full). Throws an ApiError, with nothing changed on this device, when there's no connection before step 2.
+ * If either account's leagues can't be read (it has an older data policy to accept), nothing is carried over and the
+ * old account is left alone: deleting it then would lose its leagues.
+ */
+export const switchToFileAccount = async (text: string, file: BetaState & { key: string }, account: Me): Promise<{ missed: string[] }> => {
+  const device = loadBeta();
+  const old = device?.key && device.key !== file.key ? device.key : null;
+  let carried = false;
+  const missed: LeagueSummary[] = [];
+  const full: LeagueSummary[] = [];
+  if (old) {
+    try {
+      const [theirs, mine] = await Promise.all([api.myLeagues(old), api.myLeagues(file.key)]);
+      const already = new Set(mine.leagues.map((league) => league.code));
+      for (const league of theirs.leagues.filter((each) => !already.has(each.code))) {
+        try {
+          await api.joinLeague(file.key, league.code);
+        } catch (error) {
+          if (refused(error, 'league_full')) full.push(league);
+          else if (refused(error, 'too_many_leagues', 'not_found')) missed.push(league);
+          else throw error;
+        }
+      }
+      carried = true;
+    } catch (error) {
+      if (!refused(error, 'terms_outdated', 'not_joined', 'unauthorised')) throw error;
+    }
+  }
+  importProgress(text, 'file');
+  saveBeta({ ...file, ...account, nameUnchosen: undefined });
+  if (old && carried) {
+    // From here the device is on the file's account whatever happens: a failure leaves the old account to the idle clean-up.
+    const deleted = await api.leave(old).then(
+      () => true,
+      () => false,
+    );
+    for (const league of full) {
+      const joined = deleted && (await api.joinLeague(file.key, league.code).then(() => true, () => false));
+      if (!joined) missed.push(league);
+    }
+  }
+  return { missed: missed.map((league) => league.name) };
 };

@@ -71,6 +71,8 @@ type MockOptions = {
   leaguesOffline?: boolean;
   /** Read on each request: the account in a backup (OLD_KEY), by its name; 'gone', or no answer. */
   oldAccount?: { name: string } | 'gone' | 'offline';
+  /** The leagues the backup's account (OLD_KEY) is in, when they aren't the tester's own. It can't join TOOMNY: it's in as many as it may be. */
+  oldLeagues?: Array<{ code: string; name: string; members: number }>;
 };
 
 const FRIDAY = { code: 'FRND42', name: 'Friday quiz', members: 4 };
@@ -170,7 +172,16 @@ const mockApi = async (page: Page, options: MockOptions = {}): Promise<Mock> => 
     // The public boards are hidden: the server answers 404, and the app shouldn't ask.
     if (method === 'GET' && path.startsWith('/api/board/')) return json(route, 404, { error: 'not_found', message: 'There’s no public leaderboard at the moment. Your leagues are still here.' });
     if (method === 'GET' && path === '/api/leagues/me' && options.leaguesOffline) return route.abort('internetdisconnected');
+    const asOld = Boolean(options.oldLeagues) && request.headers().authorization === `Device ${OLD_KEY}`;
+    if (method === 'GET' && path === '/api/leagues/me' && asOld) return json(route, 200, { leagues: options.oldLeagues });
     if (method === 'GET' && path === '/api/leagues/me') return json(route, 200, { leagues });
+    if (method === 'POST' && path === '/api/league/join' && asOld) {
+      const wanted = leagues.find((l) => l.code === (body as { code: string }).code);
+      if (!wanted) return json(route, 404, { error: 'not_found', message: 'No league has that code.' });
+      if (wanted.code === 'TOOMNY') return json(route, 409, { error: 'too_many_leagues', message: 'You can be in at most 10 leagues.' });
+      options.oldLeagues!.push(wanted);
+      return json(route, 200, league(wanted.code, wanted.name, wanted.members));
+    }
     if (method === 'POST' && path === '/api/league') {
       const created = { code: 'K7QX2M', name: (body as { name: string }).name, members: 1 };
       leagues.push(created);
@@ -1917,7 +1928,7 @@ test.describe('beta', () => {
 
   test('export and import: in Settings', async ({ page }) => {
     await seedJoined(page);
-    await mockApi(page, { oldAccount: { name: 'Old Name 10' } });
+    const api = await mockApi(page, { oldAccount: { name: 'Old Name 10' }, leagues: [FRIDAY, { code: 'TOOMNY', name: 'Too Many', members: 3 }], oldLeagues: [OFFICE] });
     await page.goto('/#/settings/world');
     const card = page.locator('main.settings > section').filter({ has: page.getByRole('heading', { name: 'Back up your progress' }) });
     await expect(card).toBeVisible();
@@ -1950,25 +1961,62 @@ test.describe('beta', () => {
     for (const name of ['Imperial', 'Off']) await expect(page.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true');
     expect(await xpOnResults()).toBe('4,321');
     expect(await axeViolations(page)).toEqual([]);
-    // A file for another beta account asks which this device keeps (COR-2). Keep brings only the progress in.
+    // A file for another beta account that the server has (WM, 18 Dec 2026): the device moves to it, as on the welcome.
+    // There is no choice of account any more; its name differs, so it says what will happen first.
     const account = () => page.evaluate(() => { const { key, name } = JSON.parse(localStorage.getItem('geofusion-v3')!).beta; return [key, name]; });
     const older = (xp: number, name = 'Older Name') => JSON.stringify({ ...saved, xp, beta: { ...saved.beta, key: OLD_KEY, name } });
     await choose(older(5555));
-    const which = card.getByRole('group', { name: 'Which beta account should this device use?' });
-    await expect(which).toContainText('This device: Amber Heron 27 · File: Old Name 10'); // its name now, not when the file was made
-    await expect(which).toContainText('If you use Old Name 10, the scores of Amber Heron 27 stay on league boards; leave the beta first to delete them.');
+    const ask = card.getByRole('group', { name: 'Import this file?' });
+    // Its name now, not when the file was made.
+    await expect(ask).toContainText('This file is for the beta account Old Name 10. This device will switch to it and keep the leagues of both. Amber Heron 27 and its posted scores will be deleted.');
+    await expect(ask).not.toContainText('more progress'); // the file has more than this device
     expect(await axeViolations(page)).toEqual([]);
-    await which.getByRole('button', { name: 'Keep Amber Heron 27' }).click();
-    await expect(card.getByRole('status')).toHaveText('Progress imported.');
-    expect(await xpOnResults()).toBe('5,555');
+    await expectMainOnRight(ask.getByRole('button', { name: 'Import', exact: true }), ask.getByRole('button', { name: 'Cancel' }));
+    await ask.getByRole('button', { name: 'Cancel' }).click();
+    await expect(ask).toHaveCount(0);
     expect(await account()).toEqual([KEY, 'Amber Heron 27']);
-    // Use: the file's account comes too, and play goes on under it.
+    expect(api.count('POST', '/api/league/join')).toBe(0);
+    // Import: the file's account joins the leagues this device's account was in, the device moves to it, and the
+    // account left behind is deleted. A league it couldn't join is named.
     await choose(older(6666));
-    await which.getByRole('button', { name: 'Use Old Name 10' }).click();
-    await expect(card.getByRole('status')).toHaveText('Progress imported. Your name is now Old Name 10.');
+    await ask.getByRole('button', { name: 'Import', exact: true }).click();
+    await expect(card.getByRole('status')).toHaveText('Progress imported. Your name is now Old Name 10. These leagues couldn’t be joined: Too Many.');
     await expect(page.locator('.setting').filter({ hasText: 'Player name' })).toContainText('Old Name 10');
-    expect(await xpOnResults()).toBe('6,666');
     expect(await account()).toEqual([OLD_KEY, 'Old Name 10']);
+    expect(api.calls.filter((c) => c.path === '/api/league/join').map((c) => [c.auth, c.body])).toEqual([
+      [`Device ${OLD_KEY}`, { code: 'FRND42' }],
+      [`Device ${OLD_KEY}`, { code: 'TOOMNY' }],
+    ]);
+    expect(api.calls.filter((c) => c.method === 'DELETE' && c.path === '/api/player').map((c) => c.auth)).toEqual([`Device ${KEY}`]);
+    expect(await xpOnResults()).toBe('6,666');
+  });
+
+  test('importing in Settings: the same name asks nothing, and a file with less progress says so first (WM, 18 Dec 2026)', async ({ page }) => {
+    await seedJoined(page, { xp: 9000, xpCurve: 2 });
+    const api = await mockApi(page, { oldAccount: { name: 'Amber Heron 27' }, leagues: [FRIDAY], oldLeagues: [] });
+    await page.goto('/#/settings/world');
+    const card = page.locator('main.settings > section').filter({ has: page.getByRole('heading', { name: 'Back up your progress' }) });
+    const file = (xp: number) => JSON.stringify({ app: 'earthquiz', version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, xp, xpCurve: 2, beta: { key: OLD_KEY, playerId: '9', name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: 2, acceptedAt: '2026-12-01T00:00:00Z' } });
+    const choose = (xp: number) => card.locator('input[type="file"]').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(file(xp)) });
+    const now = () => page.evaluate(() => { const { beta, xp } = JSON.parse(localStorage.getItem('geofusion-v3')!); return [beta?.key, beta?.name, xp ?? 0]; });
+    const ask = card.getByRole('group', { name: 'Import this file?' });
+    // Another account under the same name, with more progress: one player to anyone who looks, so nothing is asked.
+    await choose(20000);
+    await expect(card.getByRole('status')).toHaveText('Progress imported.');
+    await expect(ask).toHaveCount(0);
+    expect(await now()).toEqual([OLD_KEY, 'Amber Heron 27', 20000]);
+    expect(api.bodies('POST', '/api/league/join')).toEqual([{ code: 'FRND42' }]);
+    expect(api.calls.filter((c) => c.method === 'DELETE' && c.path === '/api/player').map((c) => c.auth)).toEqual([`Device ${KEY}`]);
+    // A file with less progress than this device: it says so, and Cancel keeps what's here.
+    await choose(100);
+    await expect(ask).toHaveText(/^This device has more progress than this file \(20,000 XP here, 100 XP in the file\)\./);
+    expect(await axeViolations(page)).toEqual([]);
+    await ask.getByRole('button', { name: 'Cancel' }).click();
+    expect((await now())[2]).toBe(20000);
+    await choose(100);
+    await ask.getByRole('button', { name: 'Import', exact: true }).click();
+    await expect(card.getByRole('status')).toHaveText('Progress imported.');
+    expect((await now())[2]).toBe(100);
   });
 
   test('import on the welcome: the file’s account moves to this device, and nobody signs up twice (WM, 18 Dec 2026)', async ({ page }) => {
@@ -2053,15 +2101,16 @@ test.describe('beta', () => {
     // The name is refused: it says why, nothing has changed, and Keep still works.
     await choose(4444, 'Tomorrow 10');
     await which.getByRole('button', { name: 'Use Tomorrow 10' }).click();
-    await expect(which.getByRole('alert')).toHaveText('You can change your name once a day. Try again tomorrow.');
+    await expect(card.getByRole('alert')).toHaveText('You can change your name once a day. Try again tomorrow.');
     expect((await now())[2]).toBe(3333);
     await which.getByRole('button', { name: /^Keep / }).click();
     await expect(card.getByRole('status')).toHaveText('Progress imported.');
     expect((await now())[2]).toBe(4444);
-    // No connection: the file's account can't be looked up, so it isn't taken over on trust (that ended in signing up later).
+    // No connection: the file's account can't be looked up, so it isn't taken over on trust (that ended in signing up
+    // later), and there's nothing to choose until there is one.
     server.oldAccount = 'offline';
     await choose(5555, 'Older Name');
-    await page.getByRole('button', { name: 'Use Older Name' }).click();
+    await expect(which).toHaveCount(0);
     await expect(page.getByRole('alert')).toHaveText('Couldn’t reach EarthQuiz. Check your connection and try again.');
     expect((await now()).slice(0, 1)).toEqual([KEY]);
     expect((await now())[2]).toBe(4444);

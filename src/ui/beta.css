@@ -989,3 +989,14 @@ dialog.glass-dialog::backdrop {
   min-height: var(--league-row);
   box-sizing: border-box;
 }
+
+/* Settings' Import, asking first: Cancel and Import side by side on every width, Import on the right. */
+.actions-row.file-confirm {
+  margin-top: var(--space-2);
+  flex-direction: row;
+  align-items: stretch;
+}
+.actions-row.file-confirm .button {
+  flex: 1 1 0;
+  width: auto;
+}

@@ -11,6 +11,7 @@ import {
   acceptTerms,
   importOnWelcome,
   joinBeta,
+  lessProgressNote,
 } from "../beta/membership";
 import { policyLink } from "../beta/policy";
 import { changesSince } from "../beta/state";
@@ -103,6 +104,8 @@ export const Welcome = ({
   // in once they've joined; until then nothing of it is kept on this device.
   const [backup, setBackup] = useState<string>();
   const [fileNote, setFileNote] = useState("");
+  // A file with less progress than this device still holds: it says so, and waits for Import (WM, 18 Dec 2026).
+  const [lesser, setLesser] = useState<string>();
   // Signed out here by the server with progress still on this device: an import would replace it, so it says so.
   const [hasProgress] = useState(() => (loadStore().xp ?? 0) > 0);
   // The league they're invited to: undefined until the answer comes, null if its link no longer works (then it's
@@ -154,11 +157,20 @@ export const Welcome = ({
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
+    const text = await file.text();
+    const less = hasProgress ? lessProgressNote(text) : null;
+    if (!less) return bringIn(text);
+    setError("");
+    setFileNote(less);
+    setLesser(text);
+  };
+
+  const bringIn = async (text: string): Promise<void> => {
+    setLesser(undefined);
     setBusy(true);
     setError("");
     setFileNote("Checking the file…");
     try {
-      const text = await file.text();
       if (invited) acceptInvite(invite ?? null); // as on joining: the league's page joins it once they're in
       const result = await importOnWelcome(text);
       if (result.state === "moved") {
@@ -225,6 +237,23 @@ export const Welcome = ({
                 <p className="meta" role="status">
                   {fileNote}
                 </p>
+              ) : null}
+              {lesser ? (
+                <div className="mini-buttons">
+                  <button
+                    type="button"
+                    className="mini-button"
+                    onClick={() => {
+                      setLesser(undefined);
+                      setFileNote("");
+                    }}
+                  >
+                    Cancel
+                  </button>
+                  <button type="button" className="mini-button" onClick={() => void bringIn(lesser)}>
+                    Import
+                  </button>
+                </div>
               ) : null}
             </div>
             {error ? (
