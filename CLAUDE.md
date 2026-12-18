@@ -102,6 +102,10 @@ window changes what it checks (see "Tests" in the README).
   these titles.
 - If players will notice the change, suggest a What's new line in the description, under **What's new:**: one short
   sentence, in the style of `public/whats-new.json`. Don't edit that file; WM picks a line at release time.
+- If the change alters what the [wiki](https://github.com/wmyoon/EarthQuiz/wiki) describes (a game's rules, scoring,
+  XP, levels, streaks, Review, Passport, the data sources, how the maps are drawn, or how the site is built), name the
+  wiki page in the description, under **Wiki:**. Don't edit the wiki for a PR: it describes the live site, a push to it
+  (`EarthQuiz.wiki.git`) is live at once with no preview, and it is updated after the release, on WM's word.
 - The description says what changed and why, any file outside the stated scope you touched, the tests you
   ran, and anything the next session needs to know.
 
