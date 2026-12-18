@@ -268,6 +268,20 @@ html[data-keyboard] .beta-sheet .beta-form > .actions-row .button {
   width: 100%;
 }
 
+/* The welcome's name step: Import progress, for someone who already plays (WM, 18 Dec 2026). */
+.welcome-import {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+.welcome-text > .welcome-import {
+  margin-bottom: var(--space-2); /* its button isn't pressed against the line above Back and Confirm */
+}
+.welcome-text .welcome-import p {
+  margin: 0;
+}
+
 /* Post my score, inside the Daily's share card. */
 .post-score {
   display: grid;

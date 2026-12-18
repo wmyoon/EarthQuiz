@@ -3,19 +3,20 @@
 // "For adults (18+)" and the data policy link (WM, 10 Dec 2026). Shown before anything is sent. When what
 // the beta records has changed, it asks again with the privacy text instead. Joining is the agreement.
 // Not now: on first launch the app doesn't start (Root sends the tab away); from Results it just closes.
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { ChangeEvent, FormEvent, useEffect, useRef, useState } from "react";
 import type { LeagueInvitation } from "../api/contract";
 import { api, errorMessage, isApiError } from "../api/client";
 import { acceptInvite } from "../beta/invite";
 import {
   acceptTerms,
+  importOnWelcome,
   joinBeta,
 } from "../beta/membership";
 import { policyLink } from "../beta/policy";
 import { changesSince } from "../beta/state";
 import { boardWords, LEAGUE_HELP, playerCount } from "../beta/text";
 import { joinWindowDeclined, joinWindowShown } from "../beta/visits";
-import { BetaState } from "../store/progress";
+import { BetaState, loadStore } from "../store/progress";
 import { LeaveBeta } from "../ui/LeaveBeta";
 import { NameFields, useNamePick } from "../ui/NameChoice";
 import { NAME_STEP_TITLE } from "../ui/NameGate";
@@ -32,6 +33,8 @@ type Props = {
   onNotNow: () => void;
   /** Joined, or accepted the changed text. If that fails, the window stays: no playing without joining. */
   onDone: () => void;
+  /** A backup's progress has just been put on this device (the name step's Import progress). */
+  onImported: () => void;
   /** Asked again: not now, for this visit (nothing is sent meanwhile). */
   onLater: () => void;
 };
@@ -62,6 +65,11 @@ const WelcomeText = () => (
   </>
 );
 
+/** The name step's way in for someone who already plays (WM, 18 Dec 2026), word for word. */
+const IMPORT_OFFER = "Played EarthQuiz before? Import your progress to keep your name, scores and leagues.";
+const FILE_GONE = "EarthQuiz can’t find the beta account in this file. Choose a name to join again; your progress will be imported.";
+const FILE_OFFLINE = "Connect to the internet to import your progress.";
+
 /** Asked again, when what the beta records has changed: the privacy text in full. */
 const PromptText = () => (
   <>
@@ -84,6 +92,7 @@ export const Welcome = ({
   invite,
   onNotNow,
   onDone,
+  onImported,
   onLater,
 }: Props) => {
   const [busy, setBusy] = useState(false);
@@ -91,6 +100,12 @@ export const Welcome = ({
   // Joining asks for a name first (WM, 8 Dec 2026), then joins with it.
   const [naming, setNaming] = useState(false);
   const pick = useNamePick();
+  // A backup chosen on the name step (WM, 18 Dec 2026). `backup`: one whose account the server no longer has, brought
+  // in once they've joined; until then nothing of it is kept on this device.
+  const [backup, setBackup] = useState<string>();
+  const [fileNote, setFileNote] = useState("");
+  // Signed out here by the server with progress still on this device: an import would replace it, so it says so.
+  const [hasProgress] = useState(() => (loadStore().xp ?? 0) > 0);
   // The league they're invited to: undefined until the answer comes, null if its link no longer works (then it's
   // the plain welcome). Nothing about them is sent: only the code in the link.
   const [invitation, setInvitation] = useState<LeagueInvitation | null>();
@@ -124,12 +139,47 @@ export const Welcome = ({
       if (changed) await acceptTerms();
       else {
         if (invited) acceptInvite(invite ?? null); // the league's page joins it as soon as they're in (LeagueInvite)
-        await joinBeta(pick.value());
+        await joinBeta(pick.value(), backup);
+        if (backup) onImported();
       }
       onDone();
     } catch (e) {
       acceptInvite(null);
       setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const importFile = async (event: ChangeEvent<HTMLInputElement>): Promise<void> => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setBusy(true);
+    setError("");
+    setFileNote("Checking the file…");
+    try {
+      const text = await file.text();
+      if (invited) acceptInvite(invite ?? null); // as on joining: the league's page joins it once they're in
+      const result = await importOnWelcome(text);
+      if (result.state === "moved") {
+        onImported();
+        onDone(); // the welcome closes by itself: this device is in the beta again
+        return;
+      }
+      acceptInvite(null);
+      if (result.state === "invalid") {
+        setFileNote("");
+        setError(result.error);
+        return;
+      }
+      setBackup(text);
+      if (result.name) pick.reset(result.name);
+      setFileNote(FILE_GONE);
+    } catch (e) {
+      acceptInvite(null);
+      setFileNote("");
+      setError(isApiError(e) && e.code === "offline" ? FILE_OFFLINE : errorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -155,6 +205,27 @@ export const Welcome = ({
             <h2 id="join-title">{NAME_STEP_TITLE}</h2>
             <p>{boardWords().name}</p>
             <NameFields pick={pick} />
+            <div className="welcome-import">
+              <p className="meta">
+                {IMPORT_OFFER}
+                {hasProgress ? " Importing replaces the progress on this device." : null}
+              </p>
+              <label className="mini-button">
+                Import progress
+                <input
+                  type="file"
+                  accept="application/json,.json"
+                  className="sr-only"
+                  onChange={(event) => void importFile(event)}
+                  disabled={busy}
+                />
+              </label>
+              {fileNote ? (
+                <p className="meta" role="status">
+                  {fileNote}
+                </p>
+              ) : null}
+            </div>
             {error ? (
               <p className="form-error" role="alert">
                 {error}
