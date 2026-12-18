@@ -167,52 +167,85 @@ const refused = (error: unknown, ...codes: string[]): boolean => isApiError(erro
 /**
  * Settings' Import, for a file whose account the server has and this device's isn't (WM, 18 Dec 2026). The device moves
  * to the file's account without a question, as on the welcome, and what the device's own account had is not lost:
- *   1. the file's account joins every league the device's account is in (membership only: scores stay with whoever
- *      posted them);
- *   2. the device takes the file's progress and account;
- *   3. the device's old account, which nobody can reach any more, is deleted, so it doesn't stay on league tables as a
- *      second copy of the same player. A league it filled the last place of is joined after that.
- * Returns the names of leagues that couldn't be joined (the file's account is in as many as it may be, or the league is
- * full). Throws an ApiError, with nothing changed on this device, when there's no connection before step 2.
- * If either account's leagues can't be read (it has an older data policy to accept), nothing is carried over and the
- * old account is left alone: deleting it then would lose its leagues.
+ *   1. the device takes the file's progress and account, and notes the key of the account it had (`leftBehind`);
+ *   2. the file's account joins every league that account is in (membership only: scores stay with whoever posted them);
+ *   3. that account, which nobody can reach any more, is deleted, so it doesn't stay on league tables as a second copy
+ *      of the same player. A league it filled the last place of is joined after that.
+ * Steps 2 and 3 are finishSwitch. Returns the names of leagues that couldn't be joined (the file's account is in as many
+ * as it may be, or the league is full); `pending` when steps 2 and 3 couldn't be done now and will be tried again each
+ * time EarthQuiz opens (no connection, or the file's account has a newer data policy to accept first).
  */
-export const switchToFileAccount = async (text: string, file: BetaState & { key: string }, account: Me): Promise<{ missed: string[] }> => {
+export const switchToFileAccount = async (text: string, file: BetaState & { key: string }, account: Me): Promise<{ missed: string[]; pending: boolean }> => {
   const device = loadBeta();
-  const old = device?.key && device.key !== file.key ? device.key : null;
-  let carried = false;
+  const old = device?.key && device.key !== file.key ? device.key : undefined;
+  importProgress(text, 'file');
+  saveBeta({ ...file, ...account, nameUnchosen: undefined, leftBehind: old });
+  if (!old) return { missed: [], pending: false };
+  const missed = await finishSwitch().catch(() => null);
+  return { missed: missed ?? [], pending: Boolean(loadBeta()?.leftBehind) };
+};
+
+/** One at a time: the app also tries when it opens, and whenever the beta state changes (Root). */
+let finishing: Promise<string[] | null> | null = null;
+
+/**
+ * The rest of a switch (switchToFileAccount, steps 2 and 3), for the account this device left behind. Safe to run again
+ * after stopping anywhere: a league already joined is joined, and an account already deleted is gone. Returns the names
+ * of leagues that couldn't be joined; null when there's nothing to finish, or it must wait (an older data policy to
+ * accept on this device). Throws an ApiError when there's no answer: `leftBehind` stays, for the next time.
+ */
+export const finishSwitch = (): Promise<string[] | null> => {
+  finishing ??= finish().finally(() => {
+    finishing = null;
+  });
+  return finishing;
+};
+
+const finish = async (): Promise<string[] | null> => {
+  const beta = loadBeta();
+  const old = beta?.leftBehind;
+  if (!beta?.key || !old) return null;
+  if ((beta.termsVersion ?? 0) < BETA_TERMS_VERSION) return null; // asked to accept first (Welcome); then this runs again
+  const key = beta.key;
+  const settled = (): void => {
+    const now = loadBeta();
+    if (now?.leftBehind === old) saveBeta({ ...now, leftBehind: undefined });
+  };
   const missed: LeagueSummary[] = [];
   const full: LeagueSummary[] = [];
-  if (old) {
-    try {
-      const [theirs, mine] = await Promise.all([api.myLeagues(old), api.myLeagues(file.key)]);
-      const already = new Set(mine.leagues.map((league) => league.code));
-      for (const league of theirs.leagues.filter((each) => !already.has(each.code))) {
-        try {
-          await api.joinLeague(file.key, league.code);
-        } catch (error) {
-          if (refused(error, 'league_full')) full.push(league);
-          else if (refused(error, 'too_many_leagues', 'not_found')) missed.push(league);
-          else throw error;
-        }
+  // Its leagues. If the server won't list them, it has gone already, or it has an older data policy that nobody can
+  // accept for it now: then there's nothing to carry over, and what's left of it is still deleted.
+  const theirs = await api.myLeagues(old).then(
+    (answer) => answer.leagues,
+    (error: unknown) => {
+      if (refused(error, 'terms_outdated', 'not_joined', 'unauthorised')) return [];
+      throw error;
+    },
+  );
+  if (theirs.length) {
+    const already = new Set((await api.myLeagues(key)).leagues.map((league) => league.code));
+    for (const league of theirs.filter((each) => !already.has(each.code))) {
+      try {
+        await api.joinLeague(key, league.code);
+      } catch (error) {
+        if (refused(error, 'league_full')) full.push(league);
+        else if (refused(error, 'too_many_leagues', 'not_found')) missed.push(league);
+        else throw error;
       }
-      carried = true;
-    } catch (error) {
-      if (!refused(error, 'terms_outdated', 'not_joined', 'unauthorised')) throw error;
     }
   }
-  importProgress(text, 'file');
-  saveBeta({ ...file, ...account, nameUnchosen: undefined });
-  if (old && carried) {
-    // From here the device is on the file's account whatever happens: a failure leaves the old account to the idle clean-up.
-    const deleted = await api.leave(old).then(
+  try {
+    await api.leave(old);
+  } catch (error) {
+    if (!refused(error, 'not_joined', 'unauthorised')) throw error;
+  }
+  settled();
+  for (const league of full) {
+    const joined = await api.joinLeague(key, league.code).then(
       () => true,
       () => false,
     );
-    for (const league of full) {
-      const joined = deleted && (await api.joinLeague(file.key, league.code).then(() => true, () => false));
-      if (!joined) missed.push(league);
-    }
+    if (!joined) missed.push(league);
   }
-  return { missed: missed.map((league) => league.name) };
+  return missed.map((league) => league.name);
 };

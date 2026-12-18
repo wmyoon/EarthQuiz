@@ -111,9 +111,14 @@ export const ProgressFile = ({ onImported }: { onImported: () => void }) => {
       return bringIn(text); // the same name, or none: nothing to choose
     }
     const change = async (): Promise<void> => {
-      const { missed } = await switchToFileAccount(text, { ...file, key: fileKey }, account);
+      const { missed, pending } = await switchToFileAccount(text, { ...file, key: fileKey }, account);
       const name = account.name === device.name ? '' : ` Your name is now ${account.name}.`;
-      imported(`${name}${missed.length ? ` These leagues couldn’t be joined: ${missed.join(', ')}.` : ''}`);
+      const leagues = pending
+        ? ' The leagues of this device’s old account will be added the next time EarthQuiz opens with a connection.'
+        : missed.length
+          ? ` These leagues couldn’t be joined: ${missed.join(', ')}.`
+          : '';
+      imported(`${name}${leagues}`);
     };
     const lines = [
       // The same name: one player to anyone who looks, so there's nothing to ask (WM, 18 Dec 2026).

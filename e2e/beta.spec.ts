@@ -2019,6 +2019,29 @@ test.describe('beta', () => {
     expect((await now())[2]).toBe(100);
   });
 
+  test('importing in Settings, interrupted: the old account is deleted the next time EarthQuiz opens (WM, 18 Dec 2026)', async ({ page }) => {
+    await seedJoined(page);
+    const server: MockOptions = { oldAccount: { name: 'Amber Heron 27' }, leagues: [FRIDAY], oldLeagues: [], leave: 'offline' };
+    const api = await mockApi(page, server);
+    await page.goto('/#/settings/world');
+    const card = page.locator('main.settings > section').filter({ has: page.getByRole('heading', { name: 'Back up your progress' }) });
+    const text = JSON.stringify({ app: 'earthquiz', version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, xp: 777, xpCurve: 2, settings: { dailyHelp: 'seen' }, beta: { key: OLD_KEY, playerId: '9', name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: 2, acceptedAt: '2026-12-01T00:00:00Z' } });
+    await card.locator('input[type="file"]').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(text) });
+    // The connection goes as the old account is being deleted: the device has moved, and says the rest will follow.
+    await expect(card.getByRole('status')).toHaveText('Progress imported. The leagues of this device’s old account will be added the next time EarthQuiz opens with a connection.');
+    const beta = () => page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta);
+    expect(await beta()).toMatchObject({ key: OLD_KEY, leftBehind: KEY });
+    // An export made meanwhile doesn't hold the old account's key.
+    const [download] = await Promise.all([page.waitForEvent('download'), card.getByRole('button', { name: 'Export progress' }).click()]);
+    expect(await readFile((await download.path())!, 'utf8')).not.toContain(KEY);
+    // Opened again with a connection: it's finished, with nothing asked or shown.
+    server.leave = 'ok';
+    await page.reload();
+    await expect.poll(async () => (await beta()).leftBehind ?? null).toBeNull();
+    expect(api.calls.filter((c) => c.method === 'DELETE' && c.path === '/api/player').map((c) => c.auth)).toEqual([`Device ${KEY}`, `Device ${KEY}`]);
+    expect((await beta()).key).toBe(OLD_KEY);
+  });
+
   test('import on the welcome: the file’s account moves to this device, and nobody signs up twice (WM, 18 Dec 2026)', async ({ page }) => {
     const server: MockOptions = { oldAccount: 'offline' };
     const api = await mockApi(page, server);

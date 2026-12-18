@@ -310,6 +310,16 @@ const Root = () => {
   }, []);
   const beta = useBeta();
   const status = betaStatus(beta);
+  // A switch of account that couldn't be finished at the time (beta/membership.ts): tried again when the app opens, and
+  // once a newer data policy has been accepted. Nothing to show: it either works or waits for the next time.
+  const leftBehind = status === 'joined' ? beta?.leftBehind : undefined;
+  useEffect(() => {
+    if (leftBehind) {
+      void import('./beta/membership')
+        .then((membership) => membership.finishSwitch())
+        .catch(() => undefined);
+    }
+  }, [leftBehind]);
   // Each time the data policy opens (beta/policy.ts): once per opening, however often this effect runs.
   const policyOpen = BETA_ON && route.name === 'beta';
   const policyNoted = useRef(false);
