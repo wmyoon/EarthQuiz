@@ -5,7 +5,7 @@ import { BETA_TERMS_VERSION, PlayEvent, RoundEvent } from '../../src/api/contrac
 import {
   BATCH_BYTES, dailyRoundId, deviceClass, enqueue, errorText, nextBatch, QUEUE_CAP, readQueue, recordInRound, recordOpen, recordRound, screenOf, withoutSent,
 } from '../../src/beta/records.ts';
-import { importOnWelcome, importWithItsName, joinBeta } from '../../src/beta/membership.ts';
+import { finishSwitch, importOnWelcome, importWithItsName, joinBeta, lessProgressNote, switchToFileAccount } from '../../src/beta/membership.ts';
 import { betaStatus, changesSince, wipeAppStorage } from '../../src/beta/state.ts';
 import { alreadyPosted, dailyPostBody, NOTHING_GIVEN, postableDay, rawAnswer } from '../../src/beta/daily.ts';
 import { leagueTable, ordinal, placeOf, placeText, rowsAround } from '../../src/beta/league.ts';
@@ -350,6 +350,103 @@ export const betaTests = [
       };
       same((await bring(fileWith(file), offline))[1], 'offline', 'no connection');
       same([loadStore().xp, loadBeta() ?? null], [0, null], 'then nothing has changed');
+    },
+  },
+  {
+    name: 'Settings: a file for another account the server has moves the device to it, with the leagues of both, and deletes the one left behind (WM, 18 Dec 2026)',
+    run: async () => {
+      const OTHER = 'B'.repeat(43);
+      const account = (key: string, playerId: string, name: string) => ({ key, playerId, name, nameKind: 'own' as const, termsVersion: 2, acceptedAt: '2026-12-08T00:00:00Z' });
+      const file = account(OTHER, '2', 'File');
+      const text = JSON.stringify({ app: 'earthquiz', version: 3, savedAt: '2026-12-01T00:00:00Z', scopes: { world: {}, china: {} }, xp: 500, xpCurve: 2, beta: file });
+      const me = { playerId: '2', name: 'File Now', nameKind: 'own' as const, termsVersion: 2 };
+      const answer = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
+      const league = (code: string) => ({ code, name: `League ${code}`, members: 3 });
+      const real = globalThis.fetch;
+      type Server = { device: string[]; file: string[]; join?: (code: string, deleted: boolean) => Response; leave?: () => Response; leagues?: (who: string) => Response | null };
+      /** Switches with a server that has these leagues for each account. Returns what was asked, in order, and the outcome (or what it threw). */
+      const move = async (server: Server): Promise<[string[], unknown]> => {
+        freshStorage();
+        saveBeta(account(KEY, '1', 'Device'));
+        const asked: string[] = [];
+        let deleted = false;
+        globalThis.fetch = (async (path: unknown, init?: RequestInit) => {
+          const who = new Headers(init?.headers).get('Authorization') === `Device ${KEY}` ? 'device' : 'file';
+          const method = init?.method ?? 'GET';
+          const code = init?.body ? (JSON.parse(String(init.body)) as { code?: string }).code : undefined;
+          asked.push(`${method} ${String(path)}${code ? ` ${code}` : ''} as the ${who}`);
+          if (String(path) === '/api/leagues/me') return server.leagues?.(who) ?? answer(200, { leagues: server[who].map(league) });
+          if (String(path) === '/api/league/join') return server.join?.(code!, deleted) ?? answer(200, { ...league(code!), players: [], daily: {}, week: {} });
+          if (method === 'DELETE') {
+            const response = server.leave?.() ?? answer(200, { deleted: true });
+            deleted = response.ok;
+            return response;
+          }
+          return answer(404, { error: 'not_found', message: 'Not found.' });
+        }) as typeof fetch;
+        try {
+          return [asked, await switchToFileAccount(text, file, me)];
+        } catch (error) {
+          return [asked, error instanceof ApiError ? error.code : String(error)];
+        } finally {
+          globalThis.fetch = real;
+        }
+      };
+      const now = () => [loadStore().xp, loadBeta()?.key === KEY ? 'the device' : 'the file', loadBeta()?.name, loadBeta()?.leftBehind === KEY ? 'still to finish' : 'finished'];
+      const lists = ['GET /api/leagues/me as the device', 'GET /api/leagues/me as the file'];
+
+      // The device moves; the file's account joins what it isn't in yet; then the old account goes.
+      const [asked, result] = await move({ device: ['AAA111', 'BBB222'], file: ['BBB222', 'CCC333'] });
+      same(asked, [...lists, 'POST /api/league/join AAA111 as the file', 'DELETE /api/player as the device'], 'the one league is joined, and only then is the old account deleted');
+      same([result, now()], [{ missed: [], pending: false }, [500, 'the file', 'File Now', 'finished']], 'the device is on the file’s account, as the server has it now');
+      check(!exportProgress().includes(KEY), 'and the old key is nowhere in an export');
+
+      // As many leagues as it may be in, or a league that has gone: named, and everything else goes ahead.
+      const refuse = (code: string) => (code === 'AAA111' ? answer(409, { error: 'too_many_leagues', message: 'At most 10.' }) : null);
+      same((await move({ device: ['AAA111', 'BBB222'], file: [], join: (code) => refuse(code) ?? answer(200, {}) }))[1], { missed: ['League AAA111'], pending: false }, 'a league it can’t join is named');
+      same(now().slice(1), ['the file', 'File Now', 'finished'], 'and the device has still moved');
+
+      // A full league the old account is in: joined once that account, and its place, have gone.
+      const full = await move({ device: ['FULL50'], file: [], join: (_code, deleted) => (deleted ? answer(200, {}) : answer(409, { error: 'league_full', message: 'Full.' })) });
+      same(full[0].slice(2), ['POST /api/league/join FULL50 as the file', 'DELETE /api/player as the device', 'POST /api/league/join FULL50 as the file'], 'tried again after the delete');
+      same(full[1], { missed: [], pending: false }, 'and joined');
+
+      // The delete fails: the device has moved, and the rest waits. The next time, it's finished, and a league already joined is left alone.
+      const broken = await move({ device: ['AAA111'], file: [], leave: () => answer(500, { error: 'server_error', message: 'No.' }) });
+      same([broken[1], now()], [{ missed: [], pending: true }, [500, 'the file', 'File Now', 'still to finish']], 'the delete failed: still to finish');
+      check(!exportProgress().includes(KEY), 'an export made meanwhile doesn’t hold the old key');
+      const again: string[] = [];
+      globalThis.fetch = (async (path: unknown, init?: RequestInit) => {
+        again.push(`${init?.method ?? 'GET'} ${String(path)} as the ${new Headers(init?.headers).get('Authorization') === `Device ${KEY}` ? 'device' : 'file'}`);
+        return String(path) === '/api/leagues/me' ? answer(200, { leagues: [league('AAA111')] }) : answer(200, { deleted: true });
+      }) as typeof fetch;
+      try {
+        same(await finishSwitch(), [], 'finished the next time');
+      } finally {
+        globalThis.fetch = real;
+      }
+      same([again, now()[3]], [[...lists, 'DELETE /api/player as the device'], 'finished'], 'nothing joined twice, and the old account is deleted');
+      same(await finishSwitch(), null, 'then there is nothing left to finish');
+
+      // No connection once the device has moved: the same, with nothing deleted yet.
+      const offline = await move({ device: [], file: [], leagues: () => { throw new TypeError('no connection'); } });
+      same([offline[1], now()], [{ missed: [], pending: true }, [500, 'the file', 'File Now', 'still to finish']], 'no connection: still to finish');
+      check(!offline[0].some((line) => line.startsWith('DELETE')), 'and nothing deleted');
+      // The old account has an older data policy that nobody can accept for it now: nothing to carry over, and it's still deleted.
+      const outdated = await move({ device: ['AAA111'], file: [], leagues: (who) => (who === 'device' ? answer(403, { error: 'terms_outdated', message: 'Accept first.' }) : null) });
+      same([outdated[0], outdated[1]], [['GET /api/leagues/me as the device', 'DELETE /api/player as the device'], { missed: [], pending: false }], 'an old account that can’t be read is deleted all the same');
+      // An already-deleted old account, and a file that names one to delete: nothing happens to anyone.
+      same((await move({ device: [], file: [], leagues: (who) => (who === 'device' ? answer(401, { error: 'not_joined', message: 'Gone.' }) : null), leave: () => answer(401, { error: 'not_joined', message: 'Gone.' }) }))[1], { missed: [], pending: false }, 'already gone counts as finished');
+      const planted = parseProgressFile(JSON.stringify({ ...JSON.parse(text), beta: { ...file, leftBehind: KEY } }));
+      check(planted.ok && planted.store.beta?.leftBehind === undefined, 'a file can’t name an account to delete');
+
+      // A file with less progress than this device says so; one with as much or more doesn't.
+      freshStorage();
+      importProgress(JSON.stringify({ app: 'earthquiz', version: 3, savedAt: '2026-12-01T00:00:00Z', scopes: { world: {}, china: {} }, xp: 1250, xpCurve: 2 }));
+      same(lessProgressNote(text), 'This device has more progress than this file (1,250 XP here, 500 XP in the file).', 'less in the file');
+      freshStorage();
+      same(lessProgressNote(text), null, 'more in the file');
+      same(lessProgressNote('{}'), null, 'not a progress file: the import says so');
     },
   },
   {

@@ -132,6 +132,12 @@ export type BetaState = {
   acceptedAt?: string;
   /** Joined from a link (possible until 10 Dec 2026) with a made-up name it couldn't ask about: the name step comes first in Results, Boards and Post my score. */
   nameUnchosen?: true;
+  /**
+   * The key of the account this device had before Settings' Import moved it to a file's account, while that account's
+   * leagues are still to be joined or it is still to be deleted (beta/membership.ts, finishSwitch). Never in an exported
+   * file, and never taken from one: a file can't name an account to delete.
+   */
+  leftBehind?: string;
 };
 
 // One streak for the player (not per scope), counted in UTC days like the Daily, with freezes.
@@ -313,6 +319,7 @@ export const sanitizeBeta = (input: unknown): BetaState | undefined => {
       acceptedAt: typeof raw.acceptedAt === 'string' ? raw.acceptedAt : new Date(0).toISOString(),
     };
     if (raw.nameUnchosen === true) beta.nameUnchosen = true;
+    if (typeof raw.leftBehind === 'string' && /^[A-Za-z0-9_-]{43}$/.test(raw.leftBehind) && raw.leftBehind !== raw.key) beta.leftBehind = raw.leftBehind;
     return beta;
   }
   return undefined; // not joined, or a "declined" from before 10 Dec 2026, which let people play without joining
@@ -1061,7 +1068,7 @@ export const EXPORT_APP_ID = 'earthquiz';
 const EXPORT_APP_IDS: readonly unknown[] = [EXPORT_APP_ID, 'geofusion'];
 
 export const exportProgress = (store: ProgressStore = loadStore()): string =>
-  JSON.stringify({ app: EXPORT_APP_ID, ...store, exportedAt: new Date().toISOString() }, null, 2);
+  JSON.stringify({ app: EXPORT_APP_ID, ...store, beta: store.beta && { ...store.beta, leftBehind: undefined }, exportedAt: new Date().toISOString() }, null, 2);
 
 export const exportFileName = (date = new Date()): string => `earthquiz-progress-${date.toISOString().slice(0, 10)}.json`;
 
@@ -1081,6 +1088,7 @@ export const parseProgressFile = (text: string): { ok: true; store: ProgressStor
     return { ok: false, error: `This file is from a different version (${String(record.version)}).` };
   }
   const store = parseStore(parsed);
+  if (store?.beta) delete store.beta.leftBehind;
   return store ? { ok: true, store } : { ok: false, error: 'The file is missing its progress data.' };
 };
 
