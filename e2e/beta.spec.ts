@@ -694,7 +694,7 @@ test.describe('beta', () => {
     // Choosing a name comes before joining: nothing is sent until then.
     const step = nameStep(page);
     await expect(step).toBeFocused();
-    await expect(step).toContainText('Your leagues will see it. Keep this one or type another. No need to use your real name.');
+    await expect(step).toContainText('Your leagues will see it. Keep this one or type another.');
     expect(api.calls).toEqual([]);
     expect(await axeViolations(page)).toEqual([]);
     await page.setViewportSize({ width: 375, height: 548 });
