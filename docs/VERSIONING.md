@@ -97,6 +97,10 @@ The release branch is the only place the version number changes. Feature PRs nev
   git push origin v0.2.0
   ```
 
+  Make the tag this way, before the Release: a tag that GitHub's Release page creates on publish is a plain one,
+  with no message. `v0.1.2` was made that way; it is on the right commit, and stays as it is. A cloud session can't
+  push tags, so there WM runs the two commands.
+
 - Tag only commits on `master`, and only after their deploy succeeded, so every tag is something that was really
   live.
 - Never move, delete or reuse a tag. A mistake gets a new PATCH release instead.
