@@ -1,8 +1,8 @@
 // Joining, accepting a newer text, and checking membership after an Import: the beta calls that change
 // who the tester is. Each is made on the tester's own action, or right after they imported a file.
 import { BETA_TERMS_VERSION, Me, NameKind } from '../api/contract';
-import { api, isApiError, makeDeviceKey } from '../api/client';
-import { BetaState, importProgress, loadBeta, saveBeta } from '../store/progress';
+import { api, ApiError, isApiError, makeDeviceKey, OFFLINE_MESSAGE } from '../api/client';
+import { BetaState, importProgress, loadBeta, parseProgressFile, saveBeta } from '../store/progress';
 import { recordPolicyReadBefore } from './policy';
 
 /**
@@ -17,8 +17,12 @@ const RETRY_AFTER_MS = 1000;
 /** Kept while joining is retried: if an answer was lost, the same key finds the account just made, not a second one. */
 let joinKey: string | null = null;
 
-/** Join the beta with the name the tester chose. Throws an ApiError when the server says no (e.g. the name). */
-export const joinBeta = async (choice: { name: string; kind: NameKind }): Promise<void> => {
+/**
+ * Join the beta with the name the tester chose. Throws an ApiError when the server says no (e.g. the name).
+ * `backup`: a file they chose on the welcome whose account the server no longer has (importOnWelcome); its progress
+ * comes in once they've joined, under the new account.
+ */
+export const joinBeta = async (choice: { name: string; kind: NameKind }, backup?: string): Promise<void> => {
   const key = (joinKey ??= makeDeviceKey());
   const ask = () => api.join(key, { name: choice.name, nameKind: choice.kind, termsVersion: BETA_TERMS_VERSION });
   const me = await ask().catch(async (error: unknown) => {
@@ -35,6 +39,7 @@ export const joinBeta = async (choice: { name: string; kind: NameKind }): Promis
     acceptedAt: new Date().toISOString(),
   });
   joinKey = null;
+  if (backup) importProgress(backup, 'device');
   recordPolicyReadBefore();
 };
 
@@ -111,4 +116,34 @@ export const importWithItsName = async (text: string, file: BetaState): Promise<
     await chooseName({ name: file.name ?? '', kind: file.nameKind ?? 'madeup' });
     importProgress(text, 'device');
   }
+};
+
+/** How long the welcome waits to hear about a file's account before saying there's no connection. */
+const FILE_ANSWER_MS = 8000;
+
+/** `moved`: the file's account and progress are on this device. `join`: they sign up, and the file comes in then (joinBeta). */
+export type WelcomeImport = { state: 'moved' } | { state: 'join'; name?: string } | { state: 'invalid'; error: string };
+
+/**
+ * A backup chosen on the welcome, before joining (WM, 18 Dec 2026). Someone moving to another browser, or to the app on
+ * the Home Screen, used to sign up there first: a second account, and then a question about which of the two to keep.
+ * Here the file's account simply moves to this device, as the server has it now, and nobody signs up: no second account
+ * is made, and the leagues come with it (the server keeps them by account). If the server doesn't know the account (they
+ * left, or the file is from another site), nothing is written: they choose a name and join. Throws an ApiError, with
+ * nothing written, when there's no answer.
+ */
+export const importOnWelcome = async (text: string): Promise<WelcomeImport> => {
+  const parsed = parseProgressFile(text);
+  if (!parsed.ok) return { state: 'invalid', error: parsed.error };
+  const file = parsed.store.beta;
+  if (!file?.key) return { state: 'join' };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new ApiError('offline', 0, OFFLINE_MESSAGE)), FILE_ANSWER_MS);
+  });
+  const account = await Promise.race([findAccount(file.key), late]).finally(() => clearTimeout(timer));
+  if (!account) return { state: 'join', name: file.name };
+  importProgress(text, 'file');
+  saveBeta({ ...file, ...account, nameUnchosen: undefined });
+  return { state: 'moved' };
 };

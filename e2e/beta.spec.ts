@@ -694,7 +694,7 @@ test.describe('beta', () => {
     // Choosing a name comes before joining: nothing is sent until then.
     const step = nameStep(page);
     await expect(step).toBeFocused();
-    await expect(step).toContainText('Your leagues will see it. Keep this one or type another. No need to use your real name.');
+    await expect(step).toContainText('Your leagues will see it. Keep this one or type another.');
     expect(api.calls).toEqual([]);
     expect(await axeViolations(page)).toEqual([]);
     await page.setViewportSize({ width: 375, height: 548 });
@@ -1969,6 +1969,57 @@ test.describe('beta', () => {
     await expect(page.locator('.setting').filter({ hasText: 'Player name' })).toContainText('Old Name 10');
     expect(await xpOnResults()).toBe('6,666');
     expect(await account()).toEqual([OLD_KEY, 'Old Name 10']);
+  });
+
+  test('import on the welcome: the file’s account moves to this device, and nobody signs up twice (WM, 18 Dec 2026)', async ({ page }) => {
+    const server: MockOptions = { oldAccount: 'offline' };
+    const api = await mockApi(page, server);
+    await page.goto('/');
+    await prompt(page).getByRole('button', { name: 'Join the beta' }).click();
+    const step = nameStep(page);
+    await expect(step).toContainText('Played EarthQuiz before? Import your progress to keep your name, scores and leagues.');
+    await expect(step).not.toContainText('Importing replaces'); // nothing on this device to replace
+    expect(await axeViolations(page)).toEqual([]);
+    const file = (xp: number) => JSON.stringify({ app: 'earthquiz', version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, xp, xpCurve: 2, settings: { dailyHelp: 'seen' }, beta: { key: OLD_KEY, playerId: '9', name: 'Older Name', nameKind: 'madeup', termsVersion: 2, acceptedAt: '2026-12-01T00:00:00Z' } });
+    const choose = (text: string) => step.locator('input[type="file"]').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(text) });
+    const now = () => page.evaluate(() => { const { beta, xp } = JSON.parse(localStorage.getItem('geofusion-v3') ?? '{}'); return [beta?.key ?? null, beta?.name ?? null, xp ?? 0]; });
+    // Not one of ours, then no connection: each says so, and nothing is kept.
+    await choose('{}');
+    await expect(step.getByRole('alert')).toHaveText('That isn’t an EarthQuiz progress file.');
+    await choose(file(1111));
+    await expect(step.getByRole('alert')).toHaveText('Connect to the internet to import your progress.');
+    expect(await now()).toEqual([null, null, 0]);
+    // The server no longer has the account: its name is in the box, and the progress comes in on joining, under a new account.
+    server.oldAccount = 'gone';
+    await choose(file(2222));
+    await expect(step.getByRole('status')).toHaveText('EarthQuiz can’t find the beta account in this file. Choose a name to join again; your progress will be imported.');
+    await expect(step.getByLabel('Player name')).toHaveValue('Older Name');
+    expect(await now()).toEqual([null, null, 0]);
+    expect(await axeViolations(page)).toEqual([]);
+    // The server has it: the welcome closes, they are who they were (by its name now), and no account was made.
+    server.oldAccount = { name: 'Old Name 10' };
+    await choose(file(3333));
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(await now()).toEqual([OLD_KEY, 'Old Name 10', 3333]);
+    expect(api.count('POST', '/api/beta/join')).toBe(0);
+    // Home, drawn behind the welcome before the file came in, shows its progress.
+    await expect(page.getByRole('region', { name: 'Your progress' })).toContainText('3,333 XP');
+  });
+
+  test('import on the welcome, account gone: joining brings the file’s progress in under the new account', async ({ page }) => {
+    const api = await mockApi(page, { oldAccount: 'gone' });
+    await page.goto('/');
+    await prompt(page).getByRole('button', { name: 'Join the beta' }).click();
+    const step = nameStep(page);
+    const text = JSON.stringify({ app: 'earthquiz', version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, xp: 4444, xpCurve: 2, settings: { dailyHelp: 'seen' }, beta: { key: OLD_KEY, playerId: '9', name: 'Old Name 10', nameKind: 'madeup', termsVersion: 2, acceptedAt: '2026-12-01T00:00:00Z' } });
+    await step.locator('input[type="file"]').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(text) });
+    await expect(step.getByLabel('Player name')).toHaveValue('Old Name 10');
+    await step.getByRole('button', { name: 'Confirm' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(api.bodies('POST', '/api/beta/join')).toEqual([{ name: 'Old Name 10', nameKind: 'own', termsVersion: 2 }]) // not one of the made-up names, so it's sent as their own;
+    expect(await page.evaluate(() => { const { beta, xp } = JSON.parse(localStorage.getItem('geofusion-v3')!); return [beta.key.length, beta.playerId, beta.name, xp]; })).toEqual([43, '42', 'Old Name 10', 4444]);
+    expect(await page.evaluate((old) => JSON.parse(localStorage.getItem('geofusion-v3')!).beta.key !== old, OLD_KEY)).toBe(true);
+    await expect(page.getByRole('region', { name: 'Your progress' })).toContainText('4,444 XP');
   });
 
   test('a backup whose account has gone: its name can still be used, and nobody is asked to sign up again (WM, 17 Dec 2026)', async ({ page }) => {

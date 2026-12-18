@@ -366,6 +366,8 @@ const Root = () => {
     if (!howTo) cameFrom.current = behindHowTo(route);
   }, [howTo, route]);
   const leftBeta = useLeftBeta();
+  // A backup brought in on the welcome (WM, 18 Dec 2026): the screen behind it, drawn before, starts again with the progress.
+  const [imports, setImports] = useState(0);
   // While the prompt is open, Home is drawn behind it (inert): no game screen runs until it's answered.
   // Likewise how to play, before a first Daily: the screen they came from stays behind it, or Home.
   const shown: Route =
@@ -391,7 +393,7 @@ const Root = () => {
           <SaveNote />
           {/* A screen that fails (e.g. its file was removed by a deploy) never blanks the page; the bars stay. */}
           <ErrorBoundary resetKey={JSON.stringify(shown)}>
-            <Screen route={shown} first={firstRender.current} />
+            <Screen key={imports} route={shown} first={firstRender.current} />
           </ErrorBoundary>
         </div>
         <TabBar route={bars} />
@@ -420,6 +422,7 @@ const Root = () => {
             invite={route.name === 'join' ? route.code : undefined}
             onNotNow={() => leaveFor(NOT_NOW_URL)}
             onDone={() => undefined}
+            onImported={() => setImports((n) => n + 1)}
             onLater={() => {
               try {
                 sessionStorage.setItem(LATER_KEY, '1');

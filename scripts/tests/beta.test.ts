@@ -5,7 +5,7 @@ import { BETA_TERMS_VERSION, PlayEvent, RoundEvent } from '../../src/api/contrac
 import {
   BATCH_BYTES, dailyRoundId, deviceClass, enqueue, errorText, nextBatch, QUEUE_CAP, readQueue, recordInRound, recordOpen, recordRound, screenOf, withoutSent,
 } from '../../src/beta/records.ts';
-import { importWithItsName } from '../../src/beta/membership.ts';
+import { importOnWelcome, importWithItsName, joinBeta } from '../../src/beta/membership.ts';
 import { betaStatus, changesSince, wipeAppStorage } from '../../src/beta/state.ts';
 import { alreadyPosted, dailyPostBody, NOTHING_GIVEN, postableDay, rawAnswer } from '../../src/beta/daily.ts';
 import { leagueTable, ordinal, placeOf, placeText, rowsAround } from '../../src/beta/league.ts';
@@ -289,6 +289,67 @@ export const betaTests = [
       };
       same((await bring(offline))[1], 'offline', 'no connection');
       same(now(), [0, 'this device', 'Device', false], 'nor then');
+    },
+  },
+  {
+    name: 'A backup chosen on the welcome: its account moves here and nobody signs up; if it has gone, the file comes in on joining (WM, 18 Dec 2026)',
+    run: async () => {
+      const OTHER = 'B'.repeat(43);
+      const file = { key: OTHER, playerId: '2', name: 'File', nameKind: 'own' as const, termsVersion: 1, acceptedAt: '2026-12-08T00:00:00Z' };
+      const fileWith = (beta?: typeof file): string =>
+        JSON.stringify({ app: 'earthquiz', version: 3, savedAt: '2026-12-01T00:00:00Z', scopes: { world: {}, china: {} }, xp: 500, xpCurve: 2, ...(beta ? { beta } : {}) });
+      const answer = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
+      const real = globalThis.fetch;
+      /** Imports with nobody joined here, and a server that answers so. Returns what was asked, and the outcome (or what it threw). */
+      const bring = async (text: string, server: (method: string) => Response): Promise<[string[], unknown]> => {
+        const asked: string[] = [];
+        globalThis.fetch = (async (path: unknown, init?: RequestInit) => {
+          const from = new Headers(init?.headers).get('Authorization') === `Device ${OTHER}` ? 'the file' : 'a new key';
+          asked.push(`${init?.method} ${String(path)} as ${from}`);
+          return server(init?.method ?? 'GET');
+        }) as typeof fetch;
+        try {
+          return [asked, await importOnWelcome(text)];
+        } catch (error) {
+          return [asked, error instanceof ApiError ? error.code : String(error)];
+        } finally {
+          globalThis.fetch = real;
+        }
+      };
+      const gone = () => answer(401, { error: 'not_joined', message: 'Not in the beta.' });
+
+      // The server has the account: it's on this device as the server has it now, and no join was sent.
+      freshStorage();
+      same(
+        await bring(fileWith(file), () => answer(200, { playerId: '2', name: 'File Now', nameKind: 'own', termsVersion: 2 })),
+        [['GET /api/beta/me as the file'], { state: 'moved' }],
+        'the file’s account is asked about, and nothing else',
+      );
+      same([loadStore().xp, loadBeta()?.key, loadBeta()?.playerId, loadBeta()?.name, loadBeta()?.termsVersion], [500, OTHER, '2', 'File Now', 2], 'the account and the progress are here');
+
+      // The account has gone: nothing is written; they join, and the file comes in under the new account.
+      freshStorage();
+      same(await bring(fileWith(file), gone), [['GET /api/beta/me as the file'], { state: 'join', name: 'File' }], 'the account has gone: its name is offered');
+      same([loadStore().xp, loadBeta() ?? null], [0, null], 'nothing written before joining');
+      globalThis.fetch = (async () => answer(200, { playerId: '7', name: 'File', nameKind: 'own', termsVersion: BETA_TERMS_VERSION })) as typeof fetch;
+      try {
+        await joinBeta({ name: 'File', kind: 'own' }, fileWith(file));
+      } finally {
+        globalThis.fetch = real;
+      }
+      check(loadBeta()?.key !== OTHER && loadBeta()?.playerId === '7', 'joined as a new account, not the one that has gone');
+      same([loadStore().xp, loadBeta()?.name], [500, 'File'], 'with the file’s progress');
+
+      // A file with no account in it: nothing to ask the server.
+      freshStorage();
+      same(await bring(fileWith(), gone), [[], { state: 'join' }], 'no key in the file');
+      // Not one of ours, or no connection: says so, and nothing is written.
+      same(await bring('{}', gone), [[], { state: 'invalid', error: 'That isn’t an EarthQuiz progress file.' }], 'not a progress file');
+      const offline = (): Response => {
+        throw new TypeError('no connection');
+      };
+      same((await bring(fileWith(file), offline))[1], 'offline', 'no connection');
+      same([loadStore().xp, loadBeta() ?? null], [0, null], 'then nothing has changed');
     },
   },
   {

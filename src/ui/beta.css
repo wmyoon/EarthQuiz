@@ -259,13 +259,48 @@ html[data-keyboard] .beta-sheet .beta-form > .actions-row .button {
   flex: 1 1 0;
   width: auto;
 }
-/* The name's box, with Suggest another under it. */
+/* The name's box, with Suggest beside it (WM, 18 Dec 2026); a note about the name goes under both. */
 .name-fields {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
   gap: var(--space-2);
 }
+.name-fields > p {
+  grid-column: 1 / -1;
+  order: 1;
+}
 .name-fields .button {
-  width: 100%;
+  width: auto;
+  padding-inline: var(--space-3);
+  white-space: nowrap;
+}
+
+/* The welcome's name step: Import progress, for someone who already plays (WM, 18 Dec 2026). */
+.welcome-import {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+.welcome-text > .welcome-import {
+  margin-bottom: var(--space-2); /* its button isn't pressed against the line above Back and Confirm */
+}
+.welcome-text .welcome-import p {
+  margin: 0;
+}
+.welcome-import-offer {
+  font-style: italic;
+}
+.welcome-import-link {
+  color: var(--color-link, inherit);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.welcome-import-link:focus-within {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+  border-radius: 2px;
 }
 
 /* Post my score, inside the Daily's share card. */
