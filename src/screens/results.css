@@ -74,6 +74,18 @@
   letter-spacing: var(--tracking-label);
   color: var(--color-accent);
 }
+/* A card's heading with its "?" in the top right corner (Skills). The button's margins take back the difference between
+   its 44px and the circle's, so the card is no taller for it. */
+.results-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.results-card-head > .help-toggle {
+  margin: calc((var(--help-circle) - var(--tap-min)) / 2);
+  margin-left: 0;
+}
 .results-card .level-line strong {
   font-family: var(--font-display);
   font-size: var(--text-xl);

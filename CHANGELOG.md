@@ -3,6 +3,21 @@
 Every release of EarthQuiz to earthquiz.org, newest first. How releases are numbered and recorded:
 [docs/VERSIONING.md](docs/VERSIONING.md).
 
+## 0.2.0 (18 December 2026)
+
+What's new: "Results explains your skill scores". Saved progress, the beta terms, the database and
+the data are as in 0.1.2: nothing to migrate.
+
+### Added
+
+- Results explains what your skill scores mean: a **?** in the corner of the Skills card opens a sheet on the
+  bars, the percentages and the question counts ([#7](https://github.com/wmyoon/EarthQuiz/pull/7)).
+
+### Changed
+
+- Every help **?** (the round bars, the leagues card, the Skills card) is drawn in a circle, and the Chinese name
+  question is labelled "Chinese name" everywhere ([#7](https://github.com/wmyoon/EarthQuiz/pull/7)).
+
 ## 0.1.2 (17 December 2026)
 
 The first release from this repository (`docs/VERSIONING.md`, section 9). Nothing players will notice, so What's
