@@ -223,7 +223,7 @@ export type LeagueSummary = { code: string; name: string; members: number };
 export type LeagueInvitation = LeagueSummary & { joined: boolean };
 /** GET /api/league/:code [key, member only] → League. */
 export type League = LeagueSummary & {
-  players: Array<{ playerId: string; name: string }>; // everyone in it, played or not, in the order they joined
+  players: Array<{ playerId: string; name: string }>; // everyone in it seen in the last 30 days (and whoever asks), played or not, in the order they joined; `members` counts the same people
   daily: Record<Scope, Board>; // today's
   week: Record<WeekBoardKind, Board>; // this week's
 };

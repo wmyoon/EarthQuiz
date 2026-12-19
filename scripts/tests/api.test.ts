@@ -745,6 +745,27 @@ export const apiTests = [
       equal((await h.call('GET', 'leagues/me', { key: friend.key })).body, { leagues: [{ code, name: 'Map Club', members: 2 }] }, 'my leagues');
       equal((await h.call('POST', 'league', { key: owner.key, body: { name: 'f u c k' } })).body.error, 'name_rejected', 'league names are checked');
 
+      // A player not seen for 30 days isn't shown or counted (WM, 18 Dec 2026), to anyone but themself; nobody is removed,
+      // and they are back the day they are seen again.
+      const seen = (id: string, day: string) => h.db.sqlite.prepare('UPDATE players SET last_seen_day = ? WHERE id = ?').run(day, id);
+      const shown = async (who: { key: string }) => {
+        const view = (await h.call('GET', `league/${code}`, { key: who.key })).body as { members: number; players: Array<{ playerId: string }> };
+        return [view.members, view.players.map((p) => p.playerId)];
+      };
+      const today = new Date(h.now).toISOString().slice(0, 10);
+      const daysAgo = (n: number) => new Date(h.now - n * 86_400_000).toISOString().slice(0, 10);
+      seen(owner.id, daysAgo(30));
+      equal(await shown(friend), [2, [owner.id, friend.id]], 'seen 30 days ago: still shown');
+      seen(owner.id, daysAgo(31));
+      equal(await shown(friend), [1, [friend.id]], 'not seen for 31 days: off the list and the count');
+      equal(await shown(owner), [2, [owner.id, friend.id]], 'but they see themself');
+      equal((await h.call('GET', 'leagues/me', { key: friend.key })).body, { leagues: [{ code, name: 'Map Club', members: 1 }] }, 'my leagues counts the same');
+      equal((await h.call('GET', 'leagues/me', { key: owner.key })).body, { leagues: [{ code, name: 'Map Club', members: 2 }] }, 'and theirs counts them');
+      equal((await invitation(undefined)).body.members, 1, 'so does an invitation');
+      equal(h.count('SELECT COUNT(*) AS n FROM league_members'), 2, 'nobody was removed');
+      seen(owner.id, today);
+      equal(await shown(friend), [2, [owner.id, friend.id]], 'seen again: shown again');
+
       // Full at 50.
       const leagueId = (h.db.sqlite.prepare('SELECT id FROM leagues WHERE code = ?').get(code) as { id: number }).id;
       for (let i = 0; i < 48; i += 1) h.db.sqlite.prepare("INSERT INTO league_members VALUES (?, ?, '2026-12-08')").run(leagueId, `f${String(i).padStart(15, '0')}`);

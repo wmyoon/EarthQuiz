@@ -1,8 +1,8 @@
 // Joining, accepting a newer text, and checking membership after an Import: the beta calls that change
 // who the tester is. Each is made on the tester's own action, or right after they imported a file.
-import { BETA_TERMS_VERSION, Me, NameKind } from '../api/contract';
+import { BETA_TERMS_VERSION, LeagueSummary, Me, NameKind } from '../api/contract';
 import { api, ApiError, isApiError, makeDeviceKey, OFFLINE_MESSAGE } from '../api/client';
-import { BetaState, importProgress, loadBeta, parseProgressFile, saveBeta } from '../store/progress';
+import { BetaState, importProgress, loadBeta, loadStore, parseProgressFile, saveBeta } from '../store/progress';
 import { recordPolicyReadBefore } from './policy';
 
 /**
@@ -146,4 +146,106 @@ export const importOnWelcome = async (text: string): Promise<WelcomeImport> => {
   importProgress(text, 'file');
   saveBeta({ ...file, ...account, nameUnchosen: undefined });
   return { state: 'moved' };
+};
+
+/**
+ * A file with less progress than this device has (WM, 18 Dec 2026): importing replaces, never merges, so the player is
+ * told before it does. XP only ever goes up, so it's the measure; the store's own date changes with every setting.
+ * Null when the file has as much or more, or can't be read (the import says why).
+ */
+export const lessProgressNote = (text: string): string | null => {
+  const parsed = parseProgressFile(text);
+  if (!parsed.ok) return null;
+  const [here, inFile] = [loadStore().xp ?? 0, parsed.store.xp ?? 0];
+  const xp = (n: number): string => n.toLocaleString('en-US');
+  return here > inFile ? `This device has more progress than this file (${xp(here)} XP here, ${xp(inFile)} XP in the file).` : null;
+};
+
+/** The server said no to these, and to nothing else: the reason a league couldn't be joined, not a failure. */
+const refused = (error: unknown, ...codes: string[]): boolean => isApiError(error) && codes.includes(error.code);
+
+/**
+ * Settings' Import, for a file whose account the server has and this device's isn't (WM, 18 Dec 2026). The device moves
+ * to the file's account without a question, as on the welcome, and what the device's own account had is not lost:
+ *   1. the device takes the file's progress and account, and notes the key of the account it had (`leftBehind`);
+ *   2. the file's account joins every league that account is in (membership only: scores stay with whoever posted them);
+ *   3. that account, which nobody can reach any more, is deleted, so it doesn't stay on league tables as a second copy
+ *      of the same player. A league it filled the last place of is joined after that.
+ * Steps 2 and 3 are finishSwitch. Returns the names of leagues that couldn't be joined (the file's account is in as many
+ * as it may be, or the league is full); `pending` when steps 2 and 3 couldn't be done now and will be tried again each
+ * time EarthQuiz opens (no connection, or the file's account has a newer data policy to accept first).
+ */
+export const switchToFileAccount = async (text: string, file: BetaState & { key: string }, account: Me): Promise<{ missed: string[]; pending: boolean }> => {
+  const device = loadBeta();
+  const old = device?.key && device.key !== file.key ? device.key : undefined;
+  importProgress(text, 'file');
+  saveBeta({ ...file, ...account, nameUnchosen: undefined, leftBehind: old });
+  if (!old) return { missed: [], pending: false };
+  const missed = await finishSwitch().catch(() => null);
+  return { missed: missed ?? [], pending: Boolean(loadBeta()?.leftBehind) };
+};
+
+/** One at a time: the app also tries when it opens, and whenever the beta state changes (Root). */
+let finishing: Promise<string[] | null> | null = null;
+
+/**
+ * The rest of a switch (switchToFileAccount, steps 2 and 3), for the account this device left behind. Safe to run again
+ * after stopping anywhere: a league already joined is joined, and an account already deleted is gone. Returns the names
+ * of leagues that couldn't be joined; null when there's nothing to finish, or it must wait (an older data policy to
+ * accept on this device). Throws an ApiError when there's no answer: `leftBehind` stays, for the next time.
+ */
+export const finishSwitch = (): Promise<string[] | null> => {
+  finishing ??= finish().finally(() => {
+    finishing = null;
+  });
+  return finishing;
+};
+
+const finish = async (): Promise<string[] | null> => {
+  const beta = loadBeta();
+  const old = beta?.leftBehind;
+  if (!beta?.key || !old) return null;
+  if ((beta.termsVersion ?? 0) < BETA_TERMS_VERSION) return null; // asked to accept first (Welcome); then this runs again
+  const key = beta.key;
+  const settled = (): void => {
+    const now = loadBeta();
+    if (now?.leftBehind === old) saveBeta({ ...now, leftBehind: undefined });
+  };
+  const missed: LeagueSummary[] = [];
+  const full: LeagueSummary[] = [];
+  // Its leagues. If the server won't list them, it has gone already, or it has an older data policy that nobody can
+  // accept for it now: then there's nothing to carry over, and what's left of it is still deleted.
+  const theirs = await api.myLeagues(old).then(
+    (answer) => answer.leagues,
+    (error: unknown) => {
+      if (refused(error, 'terms_outdated', 'not_joined', 'unauthorised')) return [];
+      throw error;
+    },
+  );
+  if (theirs.length) {
+    const already = new Set((await api.myLeagues(key)).leagues.map((league) => league.code));
+    for (const league of theirs.filter((each) => !already.has(each.code))) {
+      try {
+        await api.joinLeague(key, league.code);
+      } catch (error) {
+        if (refused(error, 'league_full')) full.push(league);
+        else if (refused(error, 'too_many_leagues', 'not_found')) missed.push(league);
+        else throw error;
+      }
+    }
+  }
+  try {
+    await api.leave(old);
+  } catch (error) {
+    if (!refused(error, 'not_joined', 'unauthorised')) throw error;
+  }
+  settled();
+  for (const league of full) {
+    const joined = await api.joinLeague(key, league.code).then(
+      () => true,
+      () => false,
+    );
+    if (!joined) missed.push(league);
+  }
+  return missed.map((league) => league.name);
 };
