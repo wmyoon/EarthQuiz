@@ -58,7 +58,7 @@ import {
 } from './app/roundSync';
 import { howClassic, howPinpoint, howReview } from './app/howToPlay';
 import { dailyInScope, markDailyPlaying } from './app/dailyLink';
-import { PinpointSetup } from './app/PinpointIntro';
+import { PinpointSetup, setupChanged, setupChanging } from './app/PinpointIntro';
 import { ReviewIntro } from './app/ReviewIntro';
 import { QuestionRefs, QuestionView } from './app/QuestionView';
 import { RoundSummaryView, XpResult } from './app/RoundSummaryView';
@@ -703,7 +703,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
 
   // Opened: a round left under way here carries on; otherwise one is drawn as soon as the data is ready, behind
   // the window that says how to play (unless its box says skip it, or a link asked to start straight away).
-  // Pinpoint's window holds its setup, so it always shows. The Daily's is on Home: it starts only when asked.
+  // Pinpoint's window stays up while its setup is being changed. The Daily's is on Home: it starts only when asked.
   const autoStarted = useRef(false);
   useEffect(() => {
     if (autoStarted.current || !activeRegistry || phase !== 'intro' || (isDaily && !autoStart)) {
@@ -718,7 +718,10 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       resumeSavedRound();
     } else {
       startRound();
-      setIntro(!autoStart && (isPinpoint || !skipsStart(mode as StartGame)));
+      const changing = isPinpoint && setupChanging();
+      setIntro(!autoStart && (changing || !skipsStart(mode as StartGame)));
+      // A region this level can't play is about to be replaced (above), by a screen that needs to know too.
+      if (changing && playableRegion(selectedScope, activeRegistry.units, pinTier, pinRegion) === pinRegion) setupChanged();
     }
     // Drop the start flag from the URL, so a refresh resumes rather than starting again.
     if (autoStart) {
@@ -845,7 +848,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                 <DailyRules scope={selectedScope} />
               </HelpButton>
             ) : isPinpoint ? (
-              <HelpButton how={howPinpoint(selectedScope)} help="pinpoint" />
+              <HelpButton how={howPinpoint(selectedScope)} help="pinpoint" skip="pinpoint" />
             ) : isReview ? (
               <HelpButton how={howReview()} help="review" skip="review" />
             ) : (
@@ -868,7 +871,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       {intro && activeRegistry && (inRound || isPinpoint) ? (
         <GameIntro
           how={isPinpoint ? howPinpoint(selectedScope) : isReview ? howReview() : howClassic(selectedScope, questionOrder.length)}
-          skip={isPinpoint ? undefined : (mode as StartGame)}
+          skip={mode as StartGame}
           setup={
             isPinpoint ? (
               <PinpointSetup scope={selectedScope} units={activeRegistry.units} tier={pinTier} region={pinRegion} onNavigate={onNavigate} />
