@@ -1910,6 +1910,50 @@ test.describe('beta', () => {
     await expect(page.locator('.beta-behind')).toHaveAttribute('inert', '');
   });
 
+  test('an account deleted while its player was away: the welcome is there as EarthQuiz opens, and progress stays (WM, 19 Dec 2026)', async ({ page }) => {
+    await seedJoined(page, { savedAt: '2026-11-01T09:00:00.000Z', xp: 777, xpCurve: 2 });
+    const api = await mockApi(page);
+    await page.context().route('**/api/beta/me', (route) =>
+      route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'not_joined', message: 'Not in the beta.' }) }),
+    );
+    await page.goto('/');
+    await expect(prompt(page)).toBeVisible();
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!));
+    expect([saved.beta ?? null, saved.xp]).toEqual([null, 777]);
+    expect(api.calls).toEqual([]); // nothing was played or sent first
+  });
+
+  test('an account the server still has: asked once that day, with nothing to see; no connection changes nothing', async ({ page }) => {
+    await seedJoined(page, { savedAt: '2026-11-01T09:00:00.000Z' });
+    const api = await mockApi(page);
+    let offline = true;
+    let tried = 0;
+    await page.context().route('**/api/beta/me', (route) => {
+      tried += 1;
+      return offline ? route.abort('internetdisconnected') : route.fallback();
+    });
+    const key = () => page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta?.key);
+    await page.goto('/');
+    await expect.poll(() => tried).toBeGreaterThan(0);
+    await expect(page.locator('.beta-behind')).not.toHaveAttribute('inert', '');
+    expect(await key()).toBe(KEY);
+    offline = false;
+    await page.evaluate(() => {
+      // As if nothing had been saved meanwhile.
+      const store = JSON.parse(localStorage.getItem('geofusion-v3')!);
+      localStorage.setItem('geofusion-v3', JSON.stringify({ ...store, savedAt: '2026-11-01T09:00:00.000Z' }));
+    });
+    await page.reload();
+    await expect.poll(() => api.count('GET', '/api/beta/me')).toBe(1);
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).savedAt.slice(0, 10))).toBe(new Date().toISOString().slice(0, 10));
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await page.waitForTimeout(1000);
+    expect(api.count('GET', '/api/beta/me')).toBe(1);
+    await expect(prompt(page)).toHaveCount(0);
+    expect(await key()).toBe(KEY);
+  });
+
   test('a map that failed to download once is fetched again, not kept failed (audit C-08, 13 Dec 2026) @fallback', async ({ page }) => {
     // The drawn (no-WebGL) globe on Home shows whether its shapes arrived.
     test.skip(test.info().project.name !== 'no-webgl', 'the SVG globe is the no-WebGL one');

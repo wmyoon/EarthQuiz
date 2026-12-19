@@ -74,8 +74,8 @@ export const findAccount = async (key: string): Promise<Me | null> => {
 };
 
 /**
- * After an Import that kept this device's account: it can have been deleted elsewhere. Then the key is dropped and the
- * player is treated as not in the beta. Offline: checked another time.
+ * After an Import that kept this device's account, and as EarthQuiz opens (accountCheck.ts): it can have been deleted
+ * elsewhere. Then the key is dropped and the player is treated as not in the beta. Offline: checked another time.
  */
 export const checkMembership = async (): Promise<void> => {
   const beta = loadBeta();
