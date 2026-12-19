@@ -29,7 +29,7 @@ import { RoundBar } from '../ui/RoundBar';
 import { play } from '../ui/sound';
 import { appWidth } from '../ui/column';
 import { howCharacters } from '../app/howToPlay';
-import { GameIntro, HelpButton } from '../ui/StartScreen';
+import { GameIntro, HelpButton, skipsStart } from '../ui/StartScreen';
 
 const SAVE_KEY = 'geofusion-characters-round';
 
@@ -164,7 +164,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
   };
 
   // Opened from Play: a round left under way carries on; otherwise one is drawn at once at the last level played,
-  // behind the window that says how to play and asks the level (never skipped: it is the game's setup).
+  // behind the window that says how to play and asks the level (unless its box says skip it).
   const autoStarted = useRef(false);
   useEffect(() => {
     if (!registry || autoStarted.current) return;
@@ -174,7 +174,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
     if (saved && !saved.gone) resume();
     else {
       start(level);
-      setIntro(!autoStart);
+      setIntro(!autoStart && !skipsStart('characters'));
     }
     window.history.replaceState(null, '', '#/characters');
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -292,7 +292,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
     <main className={finished ? 'app-shell in-round round-summary screen-fit' : round ? 'app-shell in-round' : 'app-shell game-intro'}>
       {round ? (
         <RoundBar scope="china" title={<>Characters <span className="round-scope">· {LEVEL_LABEL[round.level]}</span></>} showScope={false}
-          help={finished ? undefined : <HelpButton how={howCharacters()} help="characters" />}
+          help={finished ? undefined : <HelpButton how={howCharacters()} help="characters" skip="characters" />}
           leave={finished ? undefined : { onQuit: leaveIntro, note: LEAVE_NOTE }}
         >
           <span>
@@ -309,6 +309,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
       {intro ? (
         <GameIntro
           how={howCharacters()}
+          skip="characters"
           onPlay={playFromIntro}
           onLeave={leaveIntro}
           setup={

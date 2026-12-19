@@ -1,7 +1,7 @@
 // How every game starts (WM, 13 Dec 2026). Its intro is the see-through window the Daily's "How to play" uses,
 // over the game itself: a line and a few short steps on how to play (no scoring), then Play. Under Play,
-// "Skip this screen next time", per game; a game with a setup (Pinpoint, Characters) has it in the window and is
-// never skipped. A ? in the game brings the same window back.
+// "Skip this screen next time", per game. A game with a setup (Pinpoint, Characters) has it in the window and can be
+// skipped too (WM, 19 Dec 2026): it then starts at the setup last played. A ? in the game brings the same window back.
 import { ReactNode, useState } from 'react';
 import type { HelpPage } from '../api/contract';
 import '../app/daily-rules.css';
@@ -49,8 +49,8 @@ export const HowToPlay = ({ how }: { how: HowTo }) => (
 
 type IntroProps = {
   how: HowTo;
-  /** The game whose box goes under Play; none for a game with a setup, which is never skipped. */
-  skip?: StartGame;
+  /** The game whose box goes under Play. */
+  skip: StartGame;
   /** A game's setup (difficulty, region), under the steps. */
   setup?: ReactNode;
   /** The one button: "Play" before a round. */
@@ -77,7 +77,7 @@ export const GameIntro = ({ how, skip, setup, onPlay, onLeave }: IntroProps) => 
         >
             Play
           </button>
-          {skip ? <SkipStart game={skip} /> : null}
+          <SkipStart game={skip} />
         </>
       }
     >
