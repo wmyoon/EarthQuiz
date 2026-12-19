@@ -110,7 +110,11 @@ export const BetaInfo = () => {
           Go to Settings → Leave the beta test. Everything under your player name is deleted straight away, and so is your progress on this device.
           There’s no form to fill in. The web host’s automatic backup clears within 7&nbsp;days.
         </p>
-        <p>If you just stop playing, it’s all deleted after 12&nbsp;months. A league you started carries on for its other members.</p>
+        {/* Sooner: the reports site's Delete account (WM's wording, 19 Dec 2026). */}
+        <p>
+          If you just stop playing, it’s all deleted after 12&nbsp;months. An account that hasn’t been used for 30&nbsp;days, or a duplicate, may
+          be deleted sooner. A league you started carries on for its other members.
+        </p>
       </section>
 
       <details>
