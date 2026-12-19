@@ -399,8 +399,8 @@ test.describe('beta', () => {
       'Only people in your leagues can see your player name and the Daily scores you post. There’s no need to use your real name.',
       'Go to Settings → Leave the beta test. Everything under your player name is deleted straight away, and so is your progress on this device.',
       'The web host’s automatic backup clears within 7 days.',
-      'If you just stop playing, it’s all deleted after 12 months.',
-      'Last updated 17 December 2026.',
+      'If you just stop playing, it’s all deleted after 12 months. An account that hasn’t been used for 30 days, or a duplicate, may be deleted sooner.',
+      'Last updated 19 December 2026.',
     ]) {
       await expect(detail).toContainText(text);
     }
