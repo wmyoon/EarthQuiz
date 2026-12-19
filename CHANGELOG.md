@@ -90,17 +90,23 @@ database and the data are as in 0.1.0: nothing to migrate.
 The first numbered release ([#233](https://github.com/wmyoon/Geofusion/pull/233)). Builds from before it report
 0.1.0 too, each with its own commit.
 
+### Added
+
+- Capitals are picked from a list of cities instead of typed ([#226](https://github.com/wmyoon/Geofusion/pull/226)).
+- A back arrow at the top of the Data policy page ([#231](https://github.com/wmyoon/Geofusion/pull/231)).
+
 ### Changed
 
-- Answers are picked in a window over the round, and capitals from a list of cities instead of typed
-  ([#226](https://github.com/wmyoon/Geofusion/pull/226)). What's new: "Pick capitals from a list, no spelling
-  needed" ([#232](https://github.com/wmyoon/Geofusion/pull/232)).
-- A back arrow at the top of the Data policy page, no World / 中国 switch there, and clearer words in Settings
+- Countries and capitals are picked in a window over the round, so the question and the outline stay in view
+  ([#226](https://github.com/wmyoon/Geofusion/pull/226)).
+- On Results, a tap on a button scrolls the page to its part ([#227](https://github.com/wmyoon/Geofusion/pull/227)).
+- The Data policy page no longer has the World / 中国 switch, which did nothing there
   ([#231](https://github.com/wmyoon/Geofusion/pull/231)).
-- On Results, a tap on a button scrolls the page to its part
-  ([#227](https://github.com/wmyoon/Geofusion/pull/227)).
-- Guards on the deploy workflows, and the browser tests on every push to staging
-  ([#225](https://github.com/wmyoon/Geofusion/pull/225)).
+- Clearer words in Settings: "Show instructions, before a game" ([#231](https://github.com/wmyoon/Geofusion/pull/231)).
+- Guards on the deploys, and the full browser tests on every change to staging
+  ([#225](https://github.com/wmyoon/Geofusion/pull/225)). Players won't notice it.
+- The What's new line for this release: "Pick capitals from a list, no spelling needed"
+  ([#232](https://github.com/wmyoon/Geofusion/pull/232)).
 
 ### Fixed
 
