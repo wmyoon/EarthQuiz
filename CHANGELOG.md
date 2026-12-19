@@ -3,6 +3,23 @@
 Every release of EarthQuiz to earthquiz.org, newest first. How releases are numbered and recorded:
 [docs/VERSIONING.md](docs/VERSIONING.md).
 
+## 0.3.1 (19 December 2026)
+
+Fixes only, so What's new keeps 0.3.0's line. The beta terms, the database and the data are as in 0.3.0: nothing to
+migrate. Saved progress keeps its version; it can also hold, for a short time, the key of an account the device is
+leaving, which is never exported.
+
+### Fixed
+
+- Importing progress in Settings keeps your leagues: the device moves to the file's account, joins it to the leagues
+  of the account it had, and deletes that one, instead of asking which name to keep. If the connection drops, it
+  finishes the next time EarthQuiz opens ([#14](https://github.com/wmyoon/EarthQuiz/pull/14)).
+- A file with less progress than the device says so before it replaces anything, in Settings and on the welcome
+  screen ([#14](https://github.com/wmyoon/EarthQuiz/pull/14)).
+- Leagues list and count only players seen in the last 30 days, so abandoned accounts drop off the table. Nobody is
+  removed, and a player is listed again the day they play
+  ([#15](https://github.com/wmyoon/EarthQuiz/pull/15)).
+
 ## 0.3.0 (18 December 2026)
 
 What's new: "Import your progress on the welcome screen". Saved progress, the beta terms, the database and the
