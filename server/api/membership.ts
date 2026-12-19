@@ -1,6 +1,7 @@
 // The beta API: joining and leaving the beta, the welcome text, names, and visit counts.
 // Split out of server/routes.ts by topic, which keeps the routing (audit A-01, 13 Dec 2026).
 import { VISIT_COUNT_MAX, type VisitCount } from '../../src/api/contract';
+import { deletePlayer } from '../deletePlayer';
 import { fail, json, readJson } from '../http';
 import { checkPlayerName } from '../names';
 import { utcDay } from '../time';
@@ -79,28 +80,7 @@ export const rename = async (ctx: Ctx): Promise<Response> => {
 /** Leave the beta: everything for this player, in one transaction. */
 export const leave = async (ctx: Ctx): Promise<Response> => {
   const player = await playerOf(ctx, false);
-  const id = player.id;
-  const db = ctx.db;
-  await db.batch([
-    // Leagues this player is the last member of go too.
-    db
-      .prepare(
-        'DELETE FROM leagues WHERE id IN (SELECT league_id FROM league_members WHERE player_id = ?1) ' +
-          'AND (SELECT COUNT(*) FROM league_members m WHERE m.league_id = leagues.id) = 1',
-      )
-      .bind(id),
-    db.prepare('UPDATE leagues SET owner_id = NULL WHERE owner_id = ?').bind(id),
-    db.prepare('DELETE FROM league_members WHERE player_id = ?').bind(id),
-    db.prepare('DELETE FROM events WHERE player_id = ?').bind(id),
-    db.prepare('DELETE FROM unfinished_rounds WHERE player_id = ?').bind(id),
-    db.prepare('DELETE FROM opens WHERE player_id = ?').bind(id),
-    db.prepare('DELETE FROM daily_starts WHERE player_id = ?').bind(id),
-    db.prepare('DELETE FROM daily_scores WHERE player_id = ?').bind(id),
-    db.prepare('DELETE FROM name_reports WHERE player_id = ?1 OR reporter_id = ?1').bind(id),
-    // instr, not LIKE: D1 caps LIKE patterns at 50 characters.
-    db.prepare('DELETE FROM rate_counters WHERE instr(key, ?) > 0').bind(`:k:${player.keyHash}`),
-    db.prepare('DELETE FROM players WHERE id = ?').bind(id),
-  ]);
+  await deletePlayer(ctx.db, player.id, player.keyHash);
   // That someone left, not who: a plain total for the day.
   await bestEffort(countToday(ctx, 'left'));
   return json({ deleted: true });
