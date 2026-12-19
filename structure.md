@@ -86,7 +86,7 @@ server/                    the beta API (Cloudflare D1)
   api/                     context.ts (keys, players, helpers), membership.ts, events.ts, daily.ts, boards.ts,
                            leagues.ts, reports.ts
   boards.ts                the ranked board queries; answerKeys.ts re-scores the Daily; names.ts, rateLimit.ts,
-                           time.ts, validate.ts, http.ts
+                           time.ts, validate.ts, http.ts; deletePlayer.ts, shared with the reports site
 migrations/                the D1 tables
 public/                    robots.txt and llms.txt (for crawlers), 404.html, icons, _headers
 public/whats-new.json       the update notice's line: change it in a release players would notice

@@ -399,8 +399,8 @@ test.describe('beta', () => {
       'Only people in your leagues can see your player name and the Daily scores you post. There’s no need to use your real name.',
       'Go to Settings → Leave the beta test. Everything under your player name is deleted straight away, and so is your progress on this device.',
       'The web host’s automatic backup clears within 7 days.',
-      'If you just stop playing, it’s all deleted after 12 months.',
-      'Last updated 17 December 2026.',
+      'If you just stop playing, it’s all deleted after 12 months. An account that hasn’t been used for 30 days, or a duplicate, may be deleted sooner.',
+      'Last updated 19 December 2026.',
     ]) {
       await expect(detail).toContainText(text);
     }
@@ -1729,6 +1729,10 @@ test.describe('beta', () => {
     await expect(confirm).toContainText(
       'This deletes everything: your scores, name, leagues and records of play on the server, and all your progress on this device. You’ll start again from the beginning. This can’t be undone.',
     );
+    // After an import two copies share the account, so leaving in one ends it for both (WM, 19 Dec 2026).
+    await expect(confirm).toContainText(
+      'If you also use EarthQuiz in another browser or as a Home Screen app with this player name, you’ll lose your name, scores, leagues and records of play there too. Only your progress saved on that copy stays.',
+    );
     await expect(confirm.getByRole('button', { name: 'Stay' })).toBeFocused();
     expect(await axeViolations(page)).toEqual([]);
     await shoot(page, 'leave-confirmation');
@@ -1812,6 +1816,7 @@ test.describe('beta', () => {
       'It records when you open a help page or the data policy.',
     ]);
     await expect(dialog.locator('.welcome-text')).toContainText('As a tester, the app records how you play');
+    await expect(dialog.locator('.welcome-text')).toContainText('It’s kept for up to 12 months.'); // sooner if unused (WM, 19 Dec 2026)
     await expect(page.getByRole('button', { name: 'Leave the beta' })).toBeVisible();
     expect(await axeViolations(page)).toEqual([]);
     // Reading the data policy first sends nothing either (they're in the beta, so nothing is counted as a visitor's).
@@ -1904,6 +1909,50 @@ test.describe('beta', () => {
     await page.goto('/');
     await expect(prompt(page)).toBeVisible();
     await expect(page.locator('.beta-behind')).toHaveAttribute('inert', '');
+  });
+
+  test('an account deleted while its player was away: the welcome is there as EarthQuiz opens, and progress stays (WM, 19 Dec 2026)', async ({ page }) => {
+    await seedJoined(page, { savedAt: '2026-11-01T09:00:00.000Z', xp: 777, xpCurve: 2 });
+    const api = await mockApi(page);
+    await page.context().route('**/api/beta/me', (route) =>
+      route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'not_joined', message: 'Not in the beta.' }) }),
+    );
+    await page.goto('/');
+    await expect(prompt(page)).toBeVisible();
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!));
+    expect([saved.beta ?? null, saved.xp]).toEqual([null, 777]);
+    expect(api.calls).toEqual([]); // nothing was played or sent first
+  });
+
+  test('an account the server still has: asked once that day, with nothing to see; no connection changes nothing', async ({ page }) => {
+    await seedJoined(page, { savedAt: '2026-11-01T09:00:00.000Z' });
+    const api = await mockApi(page);
+    let offline = true;
+    let tried = 0;
+    await page.context().route('**/api/beta/me', (route) => {
+      tried += 1;
+      return offline ? route.abort('internetdisconnected') : route.fallback();
+    });
+    const key = () => page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta?.key);
+    await page.goto('/');
+    await expect.poll(() => tried).toBeGreaterThan(0);
+    await expect(page.locator('.beta-behind')).not.toHaveAttribute('inert', '');
+    expect(await key()).toBe(KEY);
+    offline = false;
+    await page.evaluate(() => {
+      // As if nothing had been saved meanwhile.
+      const store = JSON.parse(localStorage.getItem('geofusion-v3')!);
+      localStorage.setItem('geofusion-v3', JSON.stringify({ ...store, savedAt: '2026-11-01T09:00:00.000Z' }));
+    });
+    await page.reload();
+    await expect.poll(() => api.count('GET', '/api/beta/me')).toBe(1);
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).savedAt.slice(0, 10))).toBe(new Date().toISOString().slice(0, 10));
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await page.waitForTimeout(1000);
+    expect(api.count('GET', '/api/beta/me')).toBe(1);
+    await expect(prompt(page)).toHaveCount(0);
+    expect(await key()).toBe(KEY);
   });
 
   test('a map that failed to download once is fetched again, not kept failed (audit C-08, 13 Dec 2026) @fallback', async ({ page }) => {

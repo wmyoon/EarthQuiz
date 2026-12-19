@@ -6,8 +6,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { isAllowed, keyStore } from '../../reports/src/access.ts';
 import { handleReports, type Site } from '../../reports/src/app.ts';
-import { accounts, account, overview, Reader } from '../../reports/src/data.ts';
+import { accounts, account, DELETE_UNSEEN_DAYS, overview, Reader } from '../../reports/src/data.ts';
 import { sampleDb, sampleId } from '../../reports/sample.ts';
+import { LEAGUE_UNSEEN_DAYS } from '../../server/api/leagues.ts';
 import { NodeD1 } from './d1-shim.ts';
 
 const check = (condition: boolean, message: string): void => {
@@ -21,7 +22,7 @@ const NOW = Date.parse('2027-01-20T12:00:00Z');
 const SITE = 'https://reports.example.com';
 const site = (db: NodeD1 | undefined, more: Partial<Site> = {}): Site => ({ db, staging: false, now: NOW, allowed: async () => true, ...more });
 const get = (where: string, s: Site, method = 'GET') => handleReports(new Request(SITE + where, { method }), s);
-const PAGES = ['/', '/live', '/accounts', '/accounts?mine=1', '/accounts?sort=-rounds&q=a&days=90', '/errors', ...[...Array(8).keys()].map((i) => `/account/${sampleId(i)}`), `/account/${sampleId(1)}?type=daily&game=daily&scope=world&page=9`, '/account/ffffffffffffffff', '/nothing'];
+const PAGES = ['/', '/live', '/accounts', '/accounts?mine=1', '/accounts?sort=-rounds&q=a&days=90', '/errors', ...[...Array(10).keys()].map((i) => `/account/${sampleId(i)}`), `/account/${sampleId(1)}?type=daily&game=daily&scope=world&page=9`, '/account/ffffffffffffffff', '/nothing'];
 
 /** A small database, every figure known. */
 const small = (): { db: NodeD1; reader: Reader } => {
@@ -228,6 +229,96 @@ export const reportsTests = [
       equal((await overview(reader)).accounts, 2, 'counted again');
       await post('/account/ffffffffffffffff/mine');
       equal(marked(), ['Mine'], 'an account that has left: nothing');
+    },
+  },
+  {
+    name: 'Reports: Delete account: only an unused account, only with its name typed, and nothing of anyone else’s',
+    run: async () => {
+      const [A, B, M] = ['a', 'b', 'm'].map((c) => (c === 'm' ? 'c' : c).repeat(16));
+      const fresh = () => {
+        const { db } = small();
+        const run = (sql: string, ...values: Array<string | number>): void => void db.sqlite.prepare(sql).run(...values);
+        run("UPDATE players SET id = ?, key_hash = ? WHERE name = 'Mine'", M, 'hash-m');
+        // Ann and Bob share a league; Ann started it, and is alone in another. Each has a rate counter and has reported the other's name.
+        for (const [id, code, owner] of [[1, 'AAA111', A], [2, 'BBB222', A]] as const) run('INSERT INTO leagues VALUES (?,?,?,?,?)', id, code, `League ${id}`, owner, '2027-01-02');
+        for (const [league, who] of [[1, A], [1, B], [2, A]] as const) run('INSERT INTO league_members VALUES (?,?,?)', league, who, '2027-01-02');
+        for (const who of [A, B]) {
+          run("INSERT INTO rate_counters VALUES (?, '2027-01-20', 1)", `join:k:${who}`);
+          run("INSERT INTO opens (player_id, at, received_at, what, screen, before_joining, device, app_version) VALUES (?, '2027-01-02', '2027-01-02', 'policy', 'welcome', 1, 'phone', 'v1')", who);
+          run("INSERT INTO daily_starts VALUES (?, 'world', '2027-01-20', ?, '2027-01-20')", who, `start-${who}`);
+          run("INSERT INTO name_reports (reporter_id, player_id, name, at) VALUES (?, ?, 'x', '2027-01-20')", who, who === A ? B : A);
+        }
+        run("INSERT INTO daily_scores VALUES (?, 'world', '2027-01-19', 4000, 5000, '[]', '[]', 'v', 60, '2027-01-19T10:00:00.000Z', 0, 3)", A);
+        const seen = (who: string, day: string): void => run('UPDATE players SET last_seen_day = ? WHERE id = ?', day, who);
+        const s = site(db);
+        const press = (who: string, name: string, headers: Record<string, string> = { Origin: SITE }, to = s) => handleReports(new Request(`${SITE}/account/${who}/delete`, { method: 'POST', headers, body: new URLSearchParams({ name }) }), to);
+        const went = async (answer: Promise<Response>): Promise<unknown> => [(await answer).status, (await answer).headers.get('Location')];
+        const page = async (who: string, more = ''): Promise<string> => (await get(`/account/${who}${more}`, s)).text();
+        const names = (): unknown[] => db.sqlite.prepare('SELECT name FROM players ORDER BY name').all().map((row) => row.name);
+        return { db, run, seen, s, press, went, page, names };
+      };
+      const BUTTON = 'Delete account</button>';
+      equal(DELETE_UNSEEN_DAYS, LEAGUE_UNSEEN_DAYS, 'the same days as a league stops listing someone');
+
+      // Who can be deleted: 31 days unseen, not 30; never one of WM's own.
+      const t = fresh();
+      check(!(await t.page(A)).includes(BUTTON), 'in use: no button');
+      equal(await t.went(t.press(A, 'Ann')), [303, `/account/${A}?delete=kept#delete`], 'and a press from an old page is refused');
+      t.seen(A, '2026-12-21');
+      check(!(await t.page(A)).includes(BUTTON), 'seen 30 days ago: no button');
+      equal(await t.went(t.press(A, 'Ann')), [303, `/account/${A}?delete=kept#delete`], 'and refused');
+      check((await t.page(A, '?delete=kept')).includes('Nothing was deleted'), 'and the page says so');
+      t.seen(A, '2026-12-20');
+      const offered = await t.page(A);
+      check(offered.includes(BUTTON) && offered.includes('1 posted Daily') && offered.includes('“League 1”, “League 2”') && !offered.includes('<details open>'), '31 days: offered, folded, with what goes');
+      t.seen(M, '2026-12-01');
+      check(!(await t.page(M)).includes('Delete account'), 'WM’s own: nothing about it');
+      equal(await t.went(t.press(M, 'Mine')), [303, `/account/${M}?delete=kept#delete`], 'and refused');
+
+      // Who can press it, and with what typed.
+      for (const [what, answer, status] of [
+        ['another website', t.press(A, 'Ann', { Origin: 'https://evil.example' }), 403],
+        ['no origin', t.press(A, 'Ann', {}), 403],
+        ['signed out', t.press(A, 'Ann', undefined, site(t.db, { allowed: async () => false })), 403],
+        ['a plain link', get(`/account/${A}/delete`, t.s), 404],
+      ] as Array<[string, Promise<Response>, number]>) equal((await answer).status, status, what);
+      for (const typed of ['', 'ann', 'Bob', 'Ann 2']) equal(await t.went(t.press(A, typed)), [303, `/account/${A}?delete=name#delete`], `“${typed}” typed`);
+      equal((await handleReports(new Request(`${SITE}/account/${A}/delete`, { method: 'POST', headers: { Origin: SITE } }), t.s)).headers.get('Location'), `/account/${A}?delete=name#delete`, 'nothing sent');
+      const wrong = await t.page(A, '?delete=name');
+      check(wrong.includes('<details open>') && wrong.includes('That isn’t the name. Nothing was deleted.'), 'the page says why, still open');
+      equal(t.names(), ['Ann', 'Bob', 'Mine'], 'nobody has gone');
+
+      // Deleted: all of Ann's, and nothing of Bob's.
+      const tables = (who: string): number[] =>
+        [['players', 'id'], ['league_members', 'player_id'], ['events', 'player_id'], ['unfinished_rounds', 'player_id'], ['opens', 'player_id'], ['daily_starts', 'player_id'], ['daily_scores', 'player_id']]
+          .map(([table, column]) => Number(t.db.sqlite.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${column} = ?`).get(who)!.n));
+      const count = (sql: string): number => Number(t.db.sqlite.prepare(sql).get()!.n);
+      const [bobs, left] = [tables(B), count("SELECT SUM(count) AS n FROM daily_counts WHERE what = 'left'")];
+      const mark = /data-live="([^"]+)"/.exec(await (await get('/', t.s)).text())![1];
+      equal(await t.went(t.press(A, ' Ann ')), [303, '/accounts?done=deleted'], 'spaces at the ends don’t matter');
+      equal([tables(A), tables(B)], [[0, 0, 0, 0, 0, 0, 0], bobs], 'all of it, and only it');
+      equal([count('SELECT COUNT(*) AS n FROM name_reports'), count('SELECT COUNT(*) AS n FROM rate_counters')], [0, 1], 'names it reported or had reported, and its counters');
+      equal(t.db.sqlite.prepare('SELECT id, owner_id FROM leagues').all().map((row) => [row.id, row.owner_id]), [[1, null]], 'the shared league carries on; the one it was alone in goes');
+      equal(count("SELECT SUM(count) AS n FROM daily_counts WHERE what = 'left'"), left, 'not counted as leaving');
+      check((await (await get('/accounts?done=deleted', t.s)).text()).includes('Account deleted.'), 'it says so');
+      equal((await get(`/live?seen=${encodeURIComponent(mark)}`, t.s)).status, 200, 'an open Overview updates');
+      equal((await get(`/account/${A}`, t.s)).status, 404, 'its page has gone');
+      equal(await t.went(t.press(A, 'Ann')), [303, '/accounts?done=gone'], 'pressed twice: already gone');
+
+      // A duplicate: the same name in the same league, seen less recently. Only that one of the two.
+      const d = fresh();
+      d.run("UPDATE players SET name = ' ann' WHERE id = ?", B);
+      check(![await d.page(A), await d.page(B)].some((text) => text.includes(BUTTON)), 'both seen the same day: neither');
+      d.seen(A, '2027-01-19');
+      const twin = await d.page(A);
+      check(twin.includes(BUTTON) && twin.includes('Looks like a duplicate') && twin.includes(`/account/${B}`) && !(await d.page(B)).includes(BUTTON), 'the one seen less recently, with a link to the other');
+      d.run('DELETE FROM league_members WHERE player_id = ?', B);
+      check(!(await d.page(A)).includes(BUTTON), 'the same name in no league of theirs: not a duplicate');
+      equal(await d.went(d.press(A, 'Ann')), [303, `/account/${A}?delete=kept#delete`], 'and refused');
+
+      // A name someone typed is only ever text here too.
+      const nasty = await (await get(`/account/${sampleId(8)}`, site(sampleDb(NOW)))).text();
+      check(nasty.includes(BUTTON) && nasty.includes('Old &lt;u&gt;Kestrel') && !nasty.includes('<u>'), 'shown as text');
     },
   },
   {

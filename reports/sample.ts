@@ -53,5 +53,13 @@ export const sampleDb = (now: number): NodeD1 => {
   fault(5, addDays(today, -2), 'Failed to fetch');
   run('INSERT INTO leagues VALUES (1, ?, ?, ?, ?)', 'ABC123', 'Map <i>nerds</i>', sampleId(1), `${addDays(today, -15)}T10:00:00.000Z`);
   for (const i of [1, 2]) run('INSERT INTO league_members VALUES (1, ?, ?)', sampleId(i), `${addDays(today, -15 + i)}T10:00:00.000Z`);
+  // Two that can be deleted: one not seen for over a month, and a second Amber Heron 27 in the same league, left behind.
+  const idle = (i: number, name: string, joined: number, seen: number): void => {
+    const at = `${addDays(today, -joined)}T10:00:00.000Z`;
+    run('INSERT INTO players VALUES (?,?,?,?,?,?,?,?,?,?,?)', sampleId(i), `hash${i}`, name, 'own', 2, at, at, null, 0, addDays(today, -seen), 0);
+    run('INSERT INTO league_members VALUES (1, ?, ?)', sampleId(i), at);
+  };
+  idle(8, 'Old <u>Kestrel</u>', 60, 45);
+  idle(9, NAMES[1], 8, 7);
   return db;
 };

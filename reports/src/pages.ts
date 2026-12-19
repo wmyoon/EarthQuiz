@@ -2,7 +2,7 @@
 // the chart's read-out.
 import { addDays, mondayOf } from '../../server/time';
 import type { Account, AccountRow, Entry, ErrorGroup, Measure, Overview, SignUps } from './data';
-import { daysBack, times } from './data';
+import { daysBack, DELETE_UNSEEN_DAYS, times } from './data';
 import { html, Raw, type Content } from './html';
 
 const GAMES: Record<string, string> = { classic: 'Classic', daily: 'Daily', pinpoint: 'Pinpoint', review: 'Review', silhouette: 'Silhouette', bigger: 'Size Off', characters: 'Characters', choice: 'Name It' };
@@ -143,7 +143,7 @@ const COLUMNS: Column[] = [
   { key: 'version', name: 'App', value: (a) => a.version, show: (a) => a.version || '–' },
 ];
 
-export const accountsPage = (all: AccountRow[], days: number, search: string, sort: string, mine: boolean): Raw => {
+export const accountsPage = (all: AccountRow[], days: number, search: string, sort: string, mine: boolean, done = ''): Raw => {
   const descending = sort.startsWith('-');
   const column = COLUMNS.find((c) => c.key === sort.replace(/^-/, '')) ?? COLUMNS[2];
   const compare = (a: AccountRow, b: AccountRow): number => {
@@ -161,6 +161,7 @@ export const accountsPage = (all: AccountRow[], days: number, search: string, so
     return `/accounts?${address({ sort: next })}`;
   };
   return html`<h1>Accounts</h1>
+${done === 'deleted' ? html`<p class="note" role="status">Account deleted.</p>` : done === 'gone' ? html`<p class="note" role="status">That account had already gone.</p>` : null}
 <form class="search" role="search" action="/accounts"><label>Search names <input type="search" name="q" value="${search}" maxlength="40"></label><input type="hidden" name="days" value="${days}"><input type="hidden" name="sort" value="${sort}">${mine ? html`<input type="hidden" name="mine" value="1">` : null}<button>Search</button></form>
 ${period('/accounts', days, `&${new URLSearchParams({ q: search, sort, ...(mine ? { mine: '1' } : {}) }).toString()}`)}
 <p class="meta">${search ? `${num(rows.length)} of ${plural(listed.length, 'account')}` : plural(listed.length, 'account')}${own ? (mine ? `, ${num(own)} of them yours` : `, and ${num(own)} of yours hidden`) : ''}. Rounds, Dailies, device and app are from the last ${days} days.</p>
@@ -236,7 +237,32 @@ const scores = (entries: Entry[]): Raw => {
   })}</ul>`;
 };
 
-export const accountPage = (a: Account, f: Filter, today: string): Raw => {
+/**
+ * Delete account (WM, 19 Dec 2026): last on the page, folded, and only for an account nobody seems to use. What goes is
+ * listed, and its name has to be typed. `tried`: why the last try deleted nothing.
+ */
+const deletion = (a: Account, tried: string): Raw | null => {
+  const { player } = a;
+  if (a.own) return null;
+  const kept = tried === 'kept' ? html`<p class="warn" role="alert">Nothing was deleted: this account has been used again, or is no longer a duplicate.</p>` : null;
+  if (!a.deletable) {
+    return html`<section aria-labelledby="delete"><h2 id="delete">Delete account</h2>${kept}
+<p class="meta">Only for an account that hasn’t been seen for ${DELETE_UNSEEN_DAYS} days, or a duplicate: the same name in the same league as one seen more recently.</p></section>`;
+  }
+  const dailies = a.entries.filter((e) => e.type === 'daily').length;
+  const rounds = a.entries.filter((e) => e.type === 'round').length;
+  const why = a.deletable.why === 'unseen'
+    ? html`<p>Not seen since ${date(player.last_seen_day, true)}. Its player may only be having a break.</p>`
+    : html`<p>Looks like a duplicate of <a href="/account/${a.deletable.twin.id}">the other ${person(a.deletable.twin.name)}</a> in “${a.deletable.twin.league}”, last seen ${date(a.deletable.twin.last_seen_day, true)}. Two people can have the same name: check before deleting.</p>`;
+  return html`<section aria-labelledby="delete"><h2 id="delete">Delete account</h2>${kept}${why}
+<details${tried === 'name' ? new Raw(' open') : null}><summary>Delete this account…</summary>
+<p>This deletes the name, ${plural(dailies, 'posted Daily', 'posted Dailies')}, ${plural(rounds, 'round')} and every other record of it${a.leagues.length ? html`, and takes it out of ${a.leagues.map((name, i) => html`${i ? ', ' : ''}“${name}”`)}` : null}. If its player comes back, they join again as someone new; progress on their device stays. <strong>It can’t be undone.</strong></p>
+<form class="delete" method="post" action="/account/${player.id}/delete"><label for="delete-name">Type the player’s name to confirm: ${person(player.name)}</label>
+<input id="delete-name" name="name" required maxlength="80" autocomplete="off" autocapitalize="none" spellcheck="false"${tried === 'name' ? new Raw(' aria-invalid="true" aria-describedby="delete-error"') : null}><button class="danger">Delete account</button>
+${tried === 'name' ? html`<p class="warn" id="delete-error" role="alert">That isn’t the name. Nothing was deleted.</p>` : null}</form></details></section>`;
+};
+
+export const accountPage = (a: Account, f: Filter, today: string, tried = ''): Raw => {
   const { player } = a;
   const base = `/account/${player.id}`;
   const found = a.entries.filter((e) => matches(e, f));
@@ -262,7 +288,8 @@ export const accountPage = (a: Account, f: Filter, today: string): Raw => {
 <p class="meta">${plural(found.length, 'entry', 'entries')}, newest first${pages > 1 ? `, page ${current} of ${pages}` : ''}.</p>
 ${[...days].map(([day, entries]) => html`<h3>${day === today ? 'Today' : date(day, true)}</h3><ul class="history">${entries.map(entryView)}</ul>`)}
 ${pages > 1 ? html`<p class="steps">${current > 1 ? html`<a href="${at(current - 1)}">Newer</a> ` : null}${current < pages ? html`<a href="${at(current + 1)}">Older</a>` : null}</p>` : null}
-</section>`;
+</section>
+${deletion(a, tried)}`;
 };
 
 // ---- Errors --------------------------------------------------------------------------------------

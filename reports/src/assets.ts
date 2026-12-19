@@ -44,6 +44,9 @@ input,select,button{min-height:44px;padding:.25rem .75rem;border:1px solid var(-
 button{border-color:var(--accent);color:var(--accent);font-weight:700;cursor:pointer}
 .search,.filters{display:flex;flex-wrap:wrap;align-items:end;gap:.75rem}
 .mine{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem}
+.delete{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .75rem}.delete label{display:block;flex-basis:100%;color:var(--ink);font-size:1rem}.delete p{flex-basis:100%;margin:0}
+.danger{background:var(--accent);color:var(--bg)}
+.note{padding:.5rem .75rem;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
 .choices{margin:.25rem 0}
 .steps a{margin-right:1.25rem}
 .history,.scores,.errors{list-style:none;margin:0;padding:0}

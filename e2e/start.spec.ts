@@ -1,6 +1,6 @@
 // How a game starts (WM, 13 Dec 2026): Play opens the game with the Daily's see-through "How to play" window
-// over it and one button, Play. Under Play, "Skip this screen next time", per game; a game with a setup
-// (Pinpoint, Characters) has it in the window and is never skipped. A ? in the game brings the window back.
+// over it and one button, Play. Under Play, "Skip this screen next time", in every game (WM, 19 Dec 2026), and
+// for that game only. A ? in the game brings the window back.
 // A round left under way carries on from its tile, which says "Resume".
 import { expect, Page, test } from './fixtures';
 
@@ -31,8 +31,7 @@ test.describe('how a game starts', () => {
       await expect(intro(page)).not.toContainText(/5,000|points|score/i);
       // The game itself is behind it.
       await expect(roundBar(page)).toBeVisible();
-      if (name === 'Pinpoint') await expect(intro(page).getByRole('checkbox')).toHaveCount(0);
-      else await expect(skipBox(page)).not.toBeChecked();
+      await expect(skipBox(page)).not.toBeChecked();
       await page.keyboard.press('Escape');
       await expect(page).toHaveURL(/#\/$/);
       await expect(page.locator('nav.mode-tiles')).toBeVisible();
@@ -43,7 +42,56 @@ test.describe('how a game starts', () => {
     await tile(page, 'Characters').click();
     await expect(intro(page)).toContainText('You get two tries.');
     await expect(intro(page).getByRole('button')).toHaveText(['Easy', 'Advanced', 'Play']);
-    await expect(intro(page).getByRole('checkbox')).toHaveCount(0);
+    await expect(skipBox(page)).not.toBeChecked();
+  });
+
+  test('a game with a setup can be skipped too: it starts at the level last played, and the setup stays up while it is changed', async ({ page }) => {
+    await page.goto('/#/china');
+    await tile(page, 'Characters').click();
+    await intro(page).getByRole('button', { name: 'Advanced', exact: true }).click();
+    await skipBox(page).check();
+    await play(page).click();
+    await page.evaluate(() => sessionStorage.clear());
+    await page.goto('/');
+    await page.goto('/#/china');
+    await tile(page, 'Characters').click();
+    await expect(roundBar(page)).toContainText('Advanced');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    await page.evaluate(() => sessionStorage.clear());
+    await page.goto('/');
+    await tile(page, 'Pinpoint').click();
+    await skipBox(page).check();
+    // Ticked, then another level and region: each draws a new round, and the window is still there for Play.
+    await intro(page).getByRole('button', { name: 'Hard', exact: true }).click();
+    await expect(page).toHaveURL(/#\/pinpoint\/world\/hard\//);
+    await expect(intro(page).getByRole('button', { name: 'Hard', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    const region = intro(page).getByLabel('Region');
+    const other = await region.locator('option:not([disabled])').nth(1).getAttribute('value');
+    await region.selectOption(other!);
+    await expect(page).toHaveURL(new RegExp(`/hard/${other}$`));
+    await expect(region).toHaveValue(other!);
+    await expect(skipBox(page)).toBeChecked();
+    await play(page).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.evaluate(() => sessionStorage.clear());
+    await page.goto('/#/china');
+    await page.goto('/');
+    await tile(page, 'Pinpoint').click();
+    await expect(page).toHaveURL(/#\/pinpoint\/world\/hard\//);
+    await expect(roundBar(page)).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  test('on the smallest iPhone, Play and the box under it are in view in a window with a setup', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 548 });
+    for (const [home, name] of [['/', 'Pinpoint'], ['/#/china', 'Characters']]) {
+      await page.goto(home);
+      await tile(page, name).click();
+      await expect(play(page)).toBeInViewport({ ratio: 1 });
+      await expect(skipBox(page)).toBeInViewport({ ratio: 1 });
+      await page.keyboard.press('Escape');
+    }
   });
 
   test('Name It gives nothing away behind the window: map covered, names hidden, clock still', async ({ page }) => {
@@ -81,7 +129,7 @@ test.describe('how a game starts', () => {
     await expect(play(page)).toBeVisible();
   });
 
-  test('the ? in a game brings the window back, with the box; a game with a setup has no box', async ({ page }) => {
+  test('the ? in a game brings the window back, with the box; not the Daily’s', async ({ page }) => {
     await page.goto('/#/bigger/world/play');
     await expect(page.locator('.pair-option')).toHaveCount(2);
     await help(page).click();
@@ -105,7 +153,7 @@ test.describe('how a game starts', () => {
       await page.goto(`/${hash}`);
       await help(page).click();
       await expect(intro(page).getByRole('button')).toHaveText(['Back to the game']);
-      await expect(intro(page).getByRole('checkbox')).toHaveCount(0);
+      await expect(skipBox(page)).toBeVisible();
       await page.keyboard.press('Escape');
     }
     await page.goto('/#/daily/world/play');
