@@ -1729,6 +1729,10 @@ test.describe('beta', () => {
     await expect(confirm).toContainText(
       'This deletes everything: your scores, name, leagues and records of play on the server, and all your progress on this device. You’ll start again from the beginning. This can’t be undone.',
     );
+    // After an import two copies share the account, so leaving in one ends it for both (WM, 19 Dec 2026).
+    await expect(confirm).toContainText(
+      'If you also use EarthQuiz in another browser or as a Home Screen app with this player name, you’ll lose your name, scores, leagues and records of play there too. Only your progress saved on that copy stays.',
+    );
     await expect(confirm.getByRole('button', { name: 'Stay' })).toBeFocused();
     expect(await axeViolations(page)).toEqual([]);
     await shoot(page, 'leave-confirmation');
