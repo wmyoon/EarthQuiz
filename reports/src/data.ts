@@ -82,11 +82,11 @@ export type Overview = { signUps: SignUps; accounts: number; own: number; measur
 export const overviewMark = async (r: Reader): Promise<string> => {
   const [row] = await r.all<Record<string, unknown>>(
     'SELECT (SELECT MAX(id) FROM events) AS e, (SELECT MAX(updated_at) FROM unfinished_rounds) AS u, ' +
-      '(SELECT COUNT(*) FROM daily_scores WHERE day >= ?1) AS d, (SELECT SUM(count) FROM daily_counts WHERE day >= ?1) AS c, (SELECT SUM(reported) FROM players) AS p, (SELECT SUM(is_mine) FROM players) AS m',
+      '(SELECT COUNT(*) FROM daily_scores WHERE day >= ?1) AS d, (SELECT SUM(count) FROM daily_counts WHERE day >= ?1) AS c, (SELECT SUM(reported) FROM players) AS p, (SELECT SUM(is_mine) FROM players) AS m, (SELECT COUNT(*) FROM players) AS n',
     addDays(r.today, -1),
   );
   // Rounds become abandoned, and days pass, with nothing new recorded: so it changes each hour too.
-  return [new Date(r.now).toISOString().slice(0, 13), row.e, row.u, row.d, row.c, row.p, row.m].join('|').replace(/[^\w|:.-]/g, '');
+  return [new Date(r.now).toISOString().slice(0, 13), row.e, row.u, row.d, row.c, row.p, row.m, row.n].join('|').replace(/[^\w|:.-]/g, '');
 };
 
 export const overview = async (r: Reader): Promise<Overview> => {
@@ -244,7 +244,32 @@ export type Entry =
   | { type: 'open'; at: string; what: string; screen: string; before: boolean }
   | { type: 'account'; at: string; text: string };
 
-export type Account = { player: Player; own: boolean; previous: Player | null; next: Player | null; entries: Entry[]; activeDays: Set<string>; reports: number };
+/**
+ * An account can be deleted (src/actions.ts) once it hasn't been seen for this many days: the same 30 as a league, which
+ * stops listing it then (LEAGUE_UNSEEN_DAYS in server/api/leagues.ts).
+ */
+export const DELETE_UNSEEN_DAYS = 30;
+
+/** Another account with the same name, in the same league, seen more recently: usually one person who moved on. */
+export type Twin = { id: string; name: string; last_seen_day: string; league: string };
+
+/** Why an account may be deleted; null when it may not: it's WM's own, or someone may still be using it. */
+export type Deletable = { why: 'unseen' } | { why: 'duplicate'; twin: Twin } | null;
+
+export const deletable = async (r: Reader, player: Pick<Player, 'id' | 'is_mine' | 'last_seen_day'>): Promise<Deletable> => {
+  if (player.is_mine) return null;
+  if (player.last_seen_day < addDays(r.today, -DELETE_UNSEEN_DAYS)) return { why: 'unseen' };
+  const [twin] = await r.all<Twin>(
+    'SELECT p.id, p.name, p.last_seen_day, l.name AS league FROM players me JOIN league_members mine ON mine.player_id = me.id ' +
+      'JOIN league_members other ON other.league_id = mine.league_id AND other.player_id <> me.id ' +
+      'JOIN players p ON p.id = other.player_id JOIN leagues l ON l.id = mine.league_id ' +
+      'WHERE me.id = ? AND lower(trim(p.name)) = lower(trim(me.name)) AND p.last_seen_day > me.last_seen_day ORDER BY p.last_seen_day DESC, p.id LIMIT 1',
+    player.id,
+  );
+  return twin ? { why: 'duplicate', twin } : null;
+};
+
+export type Account = { player: Player; own: boolean; previous: Player | null; next: Player | null; entries: Entry[]; activeDays: Set<string>; reports: number; leagues: string[]; deletable: Deletable };
 
 type Answer = { dimension: string; input?: { text?: string; number?: number; point?: [number, number]; pickedId?: string }; hintUsed?: boolean; seconds?: number };
 type Question = { dimension: string; id: string; name: string };
@@ -300,7 +325,7 @@ export const account = async (r: Reader, id: string): Promise<Account | null> =>
   const index = everyone.findIndex((p) => p.id === id);
   if (index < 0) return null;
   const player = everyone[index];
-  const [events, dailies, unfinished, opens, leagues, [reports]] = await Promise.all([
+  const [events, dailies, unfinished, opens, leagues, [reports], canDelete] = await Promise.all([
     r.all<EventRow>(`${EVENT} WHERE player_id = ?`, id),
     r.all<DailyRow>(
       'SELECT s.scope, s.day, s.score, s.max, s.per_question, s.answers, s.seconds, s.posted_at, s.untimed, q.questions FROM daily_scores s ' +
@@ -311,6 +336,7 @@ export const account = async (r: Reader, id: string): Promise<Account | null> =>
     r.all<{ at: string; what: string; screen: string; before_joining: number }>('SELECT MIN(at, received_at) AS at, what, screen, before_joining FROM opens WHERE player_id = ?', id),
     r.all<{ name: string; joined_at: string; owner_id: string | null }>('SELECT l.name, m.joined_at, l.owner_id FROM league_members m JOIN leagues l ON l.id = m.league_id WHERE m.player_id = ?', id),
     r.all<{ n: number }>('SELECT COUNT(*) AS n FROM name_reports WHERE player_id = ?', id),
+    deletable(r, player),
   ]);
   const entries: Entry[] = [
     ...events.map(parsed).map((e): Entry => {
@@ -330,5 +356,5 @@ export const account = async (r: Reader, id: string): Promise<Account | null> =>
   entries.sort((a, b) => b.at.localeCompare(a.at));
   const activeDays = new Set(entries.flatMap((e) => (e.type === 'round' ? [e.at.slice(0, 10)] : e.type === 'daily' ? [e.day] : [])));
   const others = (list: Player[]): Player[] => list.filter((p) => !p.is_mine);
-  return { player, own: Boolean(player.is_mine), previous: others(everyone.slice(0, index)).at(-1) ?? null, next: others(everyone.slice(index + 1))[0] ?? null, entries, activeDays, reports: Number(reports?.n ?? 0) };
+  return { player, own: Boolean(player.is_mine), previous: others(everyone.slice(0, index)).at(-1) ?? null, next: others(everyone.slice(index + 1))[0] ?? null, entries, activeDays, reports: Number(reports?.n ?? 0), leagues: leagues.map((l) => l.name), deletable: canDelete };
 };

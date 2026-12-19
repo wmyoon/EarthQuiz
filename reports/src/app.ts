@@ -1,8 +1,8 @@
 // Every request to the reports site. `allowed` decides who gets in (src/access.ts on the real site). Pages only
-// read; the one thing that writes is the button that marks an account as WM's own (src/actions.ts).
+// read; two buttons on an account's page write: one marks it as WM's own, the other deletes it (src/actions.ts).
 import type { D1Database } from '../../server/types';
 import { utcDay } from '../../server/time';
-import { fromThisSite, setMine } from './actions';
+import { deleteAccount, fromThisSite, setMine } from './actions';
 import { CSS, JS } from './assets';
 import { account, accounts, errorsReport, overview, overviewMark, Reader } from './data';
 import type { Raw } from './html';
@@ -28,10 +28,16 @@ export const handleReports = async (request: Request, site: Site): Promise<Respo
     if (!(await site.allowed(request))) return reply('This site is private.', 403, 'text/plain');
     const url = new URL(request.url);
     const path = url.pathname;
-    const mark = /^\/account\/([0-9a-f]{16})\/(mine|not-mine)$/.exec(path);
+    const mark = /^\/account\/([0-9a-f]{16})\/(mine|not-mine|delete)$/.exec(path);
     if (mark && request.method === 'POST') {
       if (!fromThisSite(request)) return reply('Not allowed.', 403, 'text/plain');
       if (!site.db) return reply('The database isn’t connected.', 503, 'text/plain');
+      if (mark[2] === 'delete') {
+        const typed = (await request.formData().catch(() => null))?.get('name');
+        const result = await deleteAccount(site.db, new Reader(site.db, site.now), mark[1], typeof typed === 'string' ? typed : '');
+        const gone = result === 'deleted' || result === 'gone';
+        return new Response(null, { status: 303, headers: { ...SECURITY, Location: gone ? `/accounts?done=${result}` : `/account/${mark[1]}?delete=${result}#delete` } });
+      }
       await setMine(site.db, mark[1], mark[2] === 'mine');
       // Back to the account, or to "No such account" if it has just left.
       return new Response(null, { status: 303, headers: { ...SECURITY, Location: `/account/${mark[1]}` } });
@@ -59,7 +65,7 @@ export const handleReports = async (request: Request, site: Site): Promise<Respo
     if (path === '/accounts') {
       const days = daysOf(url);
       const search = (url.searchParams.get('q') ?? '').trim().slice(0, 40);
-      return send('Accounts', '/accounts', accountsPage(await accounts(reader, days), days, search, url.searchParams.get('sort') || '-seen', url.searchParams.get('mine') === '1'));
+      return send('Accounts', '/accounts', accountsPage(await accounts(reader, days), days, search, url.searchParams.get('sort') || '-seen', url.searchParams.get('mine') === '1', url.searchParams.get('done') ?? ''));
     }
     if (path === '/errors') {
       const days = daysOf(url);
@@ -69,10 +75,10 @@ export const handleReports = async (request: Request, site: Site): Promise<Respo
     const id = /^\/account\/([0-9a-f]{16})$/.exec(path)?.[1];
     if (id) {
       const found = await account(reader, id);
-      if (!found) return send('No such account', '/accounts', messagePage('No such account', 'It may have left the beta: everything about it is deleted when it does.'), 404);
+      if (!found) return send('No such account', '/accounts', messagePage('No such account', 'It may have left the beta, or been deleted here: either way, everything about it goes.'), 404);
       const get = (key: string): string => url.searchParams.get(key) ?? '';
       const filter = { type: get('type'), game: get('game'), scope: get('scope'), page: Math.max(1, Math.floor(Number(get('page'))) || 1) };
-      return send(found.player.name, '/accounts', accountPage(found, filter, today));
+      return send(found.player.name, '/accounts', accountPage(found, filter, today, get('delete')));
     }
     return send('Not found', '', messagePage('Not found', 'There’s no report at this address.'), 404);
   } catch (error) {
