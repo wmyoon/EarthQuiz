@@ -5,6 +5,7 @@ import { BETA_TERMS_VERSION, PlayEvent, RoundEvent } from '../../src/api/contrac
 import {
   BATCH_BYTES, dailyRoundId, deviceClass, enqueue, errorText, nextBatch, QUEUE_CAP, readQueue, recordInRound, recordOpen, recordRound, screenOf, withoutSent,
 } from '../../src/beta/records.ts';
+import { accountCheckDue } from '../../src/beta/accountCheck.ts';
 import { finishSwitch, importOnWelcome, importWithItsName, joinBeta, lessProgressNote, switchToFileAccount } from '../../src/beta/membership.ts';
 import { betaStatus, changesSince, wipeAppStorage } from '../../src/beta/state.ts';
 import { alreadyPosted, dailyPostBody, NOTHING_GIVEN, postableDay, rawAnswer } from '../../src/beta/daily.ts';
@@ -289,6 +290,21 @@ export const betaTests = [
       };
       same((await bring(offline))[1], 'offline', 'no connection');
       same(now(), [0, 'this device', 'Device', false], 'nor then');
+    },
+  },
+  {
+    name: 'Opening EarthQuiz: whether the account is still there is asked only on a day nothing has been saved here',
+    run: () => {
+      const at = Date.parse('2026-12-19T00:30:00Z');
+      const beta = { key: 'A'.repeat(43), playerId: '1', name: 'Device', nameKind: 'own', termsVersion: 2, acceptedAt: '2026-12-08T00:00:00Z' };
+      const due = (savedAt: string, joined = true): boolean => {
+        localStorage.setItem(STORE_KEY, JSON.stringify({ version: 3, savedAt, scopes: { world: {}, china: {} }, xp: 1, xpCurve: 2, ...(joined ? { beta } : {}) }));
+        return accountCheckDue(at);
+      };
+      same([due('2026-11-01T09:00:00Z'), due('2026-12-18T23:59:00Z'), due('2026-12-19T00:01:00Z')], [true, true, false], 'weeks ago, yesterday (UTC), today');
+      same(due('2026-11-01T09:00:00Z', false), false, 'not in the beta: nothing to ask');
+      localStorage.clear();
+      same(accountCheckDue(at), false, 'a first visit');
     },
   },
   {

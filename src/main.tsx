@@ -8,6 +8,7 @@ import './styles.css';
 import './screens/home.css';
 import Root from './Root';
 import { ErrorBoundary, reloadOnce } from './ui/Recovery';
+import { checkAccountOnOpen } from './beta/accountCheck';
 import { installRecords } from './beta/records';
 import { BETA_ON } from './beta/switch';
 import { installTabletFit } from './app/tabletFit';
@@ -32,7 +33,10 @@ if (oldHost) {
   window.location.replace(`https://earthquiz.org${pathname}${search}${hash}`);
 } else {
   // Beta records of play: uncaught errors, and sending what's queued (nothing at all unless joined).
-  if (BETA_ON) installRecords();
+  if (BETA_ON) {
+    checkAccountOnOpen(); // first: it goes by when this device last saved anything
+    installRecords();
+  }
   // The offline copy (src/app/serviceWorker.ts). Not on the old address, which only forwards.
   registerServiceWorker();
   ReactDOM.createRoot(document.getElementById('root')!).render(
