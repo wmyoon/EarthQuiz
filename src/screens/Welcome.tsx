@@ -79,8 +79,8 @@ const PromptText = () => (
       email or exact location.
     </p>
     <p>
-      It’s kept for 12 months. Leave any time in Settings and it’s all deleted,
-      here and on the server.
+      It’s kept for up to 12 months. Leave any time in Settings and it’s all
+      deleted, here and on the server.
     </p>
     <p className="welcome-adults">For adults (18+).</p>
   </>

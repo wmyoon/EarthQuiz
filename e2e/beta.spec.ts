@@ -1816,6 +1816,7 @@ test.describe('beta', () => {
       'It records when you open a help page or the data policy.',
     ]);
     await expect(dialog.locator('.welcome-text')).toContainText('As a tester, the app records how you play');
+    await expect(dialog.locator('.welcome-text')).toContainText('It’s kept for up to 12 months.'); // sooner if unused (WM, 19 Dec 2026)
     await expect(page.getByRole('button', { name: 'Leave the beta' })).toBeVisible();
     expect(await axeViolations(page)).toEqual([]);
     // Reading the data policy first sends nothing either (they're in the beta, so nothing is counted as a visitor's).
