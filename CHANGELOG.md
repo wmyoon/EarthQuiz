@@ -3,6 +3,31 @@
 Every release of EarthQuiz to earthquiz.org, newest first. How releases are numbered and recorded:
 [docs/VERSIONING.md](docs/VERSIONING.md).
 
+## 0.3.2 (19 December 2026)
+
+Small changes and fixes, so What's new keeps 0.3.0's line. Saved progress, the beta terms, the database and the data
+are as in 0.3.1: nothing to migrate. The Data policy's wording changes, but nothing new is recorded, so testers aren't
+asked to accept it again.
+
+### Added
+
+- The reports site can delete an account nobody uses: one not seen for 30 days, or a duplicate. Players see no change
+  ([#20](https://github.com/wmyoon/EarthQuiz/pull/20)).
+
+### Changed
+
+- Every game's start screen can be skipped next time, Pinpoint and Characters included ([#19](https://github.com/wmyoon/EarthQuiz/pull/19)).
+- Leaving the beta says that other browsers or Home Screen apps with the same player name lose it too
+  ([#18](https://github.com/wmyoon/EarthQuiz/pull/18)).
+- The Data policy says an unused or duplicate account may be deleted sooner than 12 months
+  ([#21](https://github.com/wmyoon/EarthQuiz/pull/21)), and the beta update window says records are kept for up to 12 months
+  ([#22](https://github.com/wmyoon/EarthQuiz/pull/22)).
+
+### Fixed
+
+- Coming back to an account that has been deleted shows the welcome straight away, not a game that vanishes
+  ([#23](https://github.com/wmyoon/EarthQuiz/pull/23)).
+
 ## 0.3.1 (19 December 2026)
 
 Fixes only, so What's new keeps 0.3.0's line. The beta terms, the database and the data are as in 0.3.0: nothing to
