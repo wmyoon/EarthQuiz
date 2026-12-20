@@ -13,7 +13,7 @@ import { dailyQuestions, scoreDaily } from '../answerKeys';
 import { fail, json, readJson } from '../http';
 import { addDays, openDays } from '../time';
 import { boolean, number, object, oneOf, onlyKeys, string } from '../validate';
-import { DIMENSIONS, randomHex, playerOf, limit, iso, touch, bestEffort, type Ctx } from './context';
+import { DIMENSIONS, randomHex, playerOf, needName, limit, iso, touch, bestEffort, type Ctx } from './context';
 
 // ---- The Daily -----------------------------------------------------------------------------------
 
@@ -89,6 +89,7 @@ export const resultOf = async (ctx: Ctx, playerId: string, scope: Scope, day: st
 
 export const post = async (ctx: Ctx, scope: Scope, day: string): Promise<Response> => {
   const player = await playerOf(ctx);
+  needName(player); // a posted score is shown to others, under the name
   await limit(ctx, 'post', player.keyHash);
   openDay(ctx, day);
   const body = await readJson(ctx.request);

@@ -17,6 +17,8 @@ import { shot } from './shot';
 const SHOTS = 'docs/screenshots/feature-beta-ui';
 const DIMENSIONS = /^(Outline|Location|Capital|Population|Area|Chinese name)$/;
 const KEY = 'k'.repeat(43);
+/** Joined, with no name yet: none is asked for on joining, only when a league is started or joined (WM, 20 Dec 2026). */
+const UNNAMED = { key: KEY, playerId: '42', name: '', nameKind: 'madeup', termsVersion: 2, acceptedAt: '2026-12-08T09:00:00.000Z' };
 /** The account in a backup from before. */
 const OLD_KEY = 'o'.repeat(43);
 const TODAY = new Date().toISOString().slice(0, 10);
@@ -63,6 +65,8 @@ type MockOptions = {
   join?: 'ok' | 503 | 'offline' | 'cloudflare-503';
   leave?: 'ok' | 'offline';
   post?: Record<string, unknown>;
+  /** Read on each request: the name the server has for the tester ('' for none yet). Joining and naming set it. */
+  name?: string;
   /** The leagues the tester is in to begin with. */
   leagues?: Array<{ code: string; name: string; members: number }>;
   /** Just arrived: in the leagues they join, but with nothing posted yet. */
@@ -134,9 +138,11 @@ const mockApi = async (page: Page, options: MockOptions = {}): Promise<Mock> => 
       if (options.join === 'offline') return route.abort('failed');
       if (options.join === 'cloudflare-503') return route.fulfill({ status: 503, contentType: 'text/html', body: '<!doctype html><title>Error 1102</title>' });
       if (options.join === 503) return json(route, 503, { error: 'server_error', message: 'The beta is closed.' });
-      const join = body as { name: string; nameKind: string; termsVersion: number };
-      if (join.name.toLowerCase().includes('rude')) return json(route, 422, { error: 'name_rejected', message: 'That name can’t be used. Try another.' });
-      return json(route, 200, { playerId: '42', name: join.name, nameKind: join.nameKind, termsVersion: join.termsVersion });
+      // No name is sent on joining, unless a league's invitation or a backup brought one (WM, 20 Dec 2026).
+      const join = body as { name?: string; nameKind?: string; termsVersion: number };
+      if (join.name?.toLowerCase().includes('rude')) return json(route, 422, { error: 'name_rejected', message: 'That name can’t be used. Try another.' });
+      options.name = join.name ?? '';
+      return json(route, 200, { playerId: '42', name: options.name, nameKind: join.nameKind ?? 'madeup', termsVersion: join.termsVersion });
     }
     if (method === 'POST' && path === '/api/beta/accept') return json(route, 200, { playerId: '42', name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: (body as { termsVersion: number }).termsVersion });
     if (method === 'POST' && path === '/api/count/policy') return json(route, 200, { counted: true });
@@ -145,11 +151,12 @@ const mockApi = async (page: Page, options: MockOptions = {}): Promise<Mock> => 
       if (!options.oldAccount || options.oldAccount === 'gone') return json(route, 401, { error: 'not_joined', message: 'You’re not in the beta.' });
       return json(route, 200, { playerId: '9', name: options.oldAccount.name, nameKind: 'madeup', termsVersion: 2 });
     }
-    if (method === 'GET' && path === '/api/beta/me') return json(route, 200, { playerId: '42', name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: 2 });
+    if (method === 'GET' && path === '/api/beta/me') return json(route, 200, { playerId: '42', name: options.name ?? 'Amber Heron 27', nameKind: 'madeup', termsVersion: 2 });
     if (method === 'PATCH' && path === '/api/player') {
       const rename = body as { name: string; nameKind: string };
       if (rename.name.toLowerCase().includes('rude')) return json(route, 400, { error: 'name_rejected', message: 'That name can’t be used. Try another.' });
       if (rename.name.toLowerCase().includes('tomorrow')) return json(route, 429, { error: 'rate_limited', message: 'You can change your name once a day. Try again tomorrow.' });
+      options.name = rename.name;
       return json(route, 200, { playerId: '42', name: rename.name, nameKind: rename.nameKind, termsVersion: 2 });
     }
     if (method === 'DELETE' && path === '/api/player') {
@@ -238,13 +245,9 @@ const expectAbout = async (page: Page): Promise<void> => {
 const prompt = (page: Page) => page.getByRole('dialog', { name: 'Welcome to EarthQuiz! beta' });
 const nameStep = (page: Page) => page.getByRole('dialog', { name: 'Choose your player name' });
 
-/** Join the beta from the prompt: the name step comes next, then the join (with the suggested name). */
-const joinFromPrompt = async (page: Page): Promise<string> => {
+/** Join the beta from the prompt: one button, and no name is asked for (WM, 20 Dec 2026: that waits for a league). */
+const joinFromPrompt = async (page: Page): Promise<void> => {
   await prompt(page).getByRole('button', { name: 'Join the beta' }).click();
-  const step = nameStep(page);
-  const name = await step.getByRole('textbox', { name: 'Player name' }).inputValue();
-  await step.getByRole('button', { name: 'Confirm' }).click();
-  return name;
 };
 
 /** A tester who has already joined (current text), plus anything else in the store. */
@@ -335,6 +338,8 @@ test.describe('beta', () => {
       '📖Explore: read up on places and fill your passport with stamps',
     ]);
     await expect(dialog.locator('.welcome-text > p')).toHaveText('You’re one of the first to play, so tell me what you think!');
+    // For someone who already plays: here since joining has no name step (WM, 20 Dec 2026).
+    await expect(dialog.locator('.welcome-import')).toHaveText('Played EarthQuiz before? Import your progress to keep your name, scores and leagues.');
     await expect(dialog.locator('.welcome-terms')).toHaveText(
       'For adults (18+). By joining the beta test, you agree to the app collecting data on how you play. Data policy',
     );
@@ -383,7 +388,7 @@ test.describe('beta', () => {
       'Delete it all, at once',
     ]);
     await expect(detail.locator('.policy-ticks').getByRole('listitem')).toHaveText([
-      'No real name, email or password. You get a player name like “Amber Heron 27”.',
+      'No real name, email or password. You choose a player name, like “Amber Heron 27”, only for a league.',
       'No cookies, unlike most popular websites.',
       'No exact location, contacts or photos.',
       'Nothing for advertisers. There are no ads, and your data is never sold.',
@@ -395,12 +400,12 @@ test.describe('beta', () => {
       'EarthQuiz has no copy, so there’s nothing to sell, share or leak.',
       'so export a copy in Settings to be safe.',
       'A score sheet for each game: the name of the game, your score and how long it took. Your answers aren’t on it, unless you post a Daily to a league.',
-      'It’s kept under your player name, to run leagues, fix problems and make the games better.',
+      'It’s kept under a random ID number, and under your player name once you choose one, to run leagues, fix problems and make the games better.',
       'Only people in your leagues can see your player name and the Daily scores you post. There’s no need to use your real name.',
-      'Go to Settings → Leave the beta test. Everything under your player name is deleted straight away, and so is your progress on this device.',
+      'Go to Settings → Leave the beta test. Everything EarthQuiz keeps about you is deleted straight away, and so is your progress on this device.',
       'The web host’s automatic backup clears within 7 days.',
       'If you just stop playing, it’s all deleted after 12 months. An account that hasn’t been used for 30 days, or a duplicate, may be deleted sooner.',
-      'Last updated 19 December 2026.',
+      'Last updated 20 December 2026.',
     ]) {
       await expect(detail).toContainText(text);
     }
@@ -563,7 +568,7 @@ test.describe('beta', () => {
       // The Leagues page has gone (WM, 11 Dec 2026): its old address opens Results, whose card lists them.
       expect(page.url()).toContain(hash.startsWith('#/boards') ? '#/results/world' : hash);
       expect(api.count('POST', '/api/beta/join')).toBe(1);
-      await expect(nameStep(page)).toHaveCount(0); // the name was asked for while joining
+      await expect(nameStep(page)).toHaveCount(0); // no name is asked for until a league is started or joined
     });
   }
 
@@ -596,10 +601,10 @@ test.describe('beta', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
-  test('a double tap on Confirm: the second tap does nothing to the screen they arrive at (WM, 15 Dec 2026)', async ({ page }) => {
+  test('a double tap on Join the beta: the second tap does nothing to the screen they arrive at (WM, 15 Dec 2026)', async ({ page }) => {
     await mockApi(page);
     await page.goto('/');
-    await prompt(page).getByRole('button', { name: 'Join the beta' }).click();
+    await expect(prompt(page)).toBeVisible();
     // The worst moment for the second tap: as soon as the window has gone, on a game's tile.
     await page.evaluate(() => {
       const seen = { presses: 0, opened: false };
@@ -613,7 +618,7 @@ test.describe('beta', () => {
         seen.opened = true;
       }).observe(document.body, { childList: true, subtree: true });
     });
-    await nameStep(page).getByRole('button', { name: 'Confirm' }).click();
+    await prompt(page).getByRole('button', { name: 'Join the beta' }).click();
     await expect.poll(() => page.evaluate(() => (window as unknown as { seen: unknown }).seen)).toEqual({ presses: 0, opened: true });
     await page.waitForTimeout(500);
     await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -697,48 +702,28 @@ test.describe('beta', () => {
     await check('Choose your player name', 'Use this name');
   });
 
-  test('Join: a device key and a made-up name; a finished round is sent as a record of play', async ({ page }) => {
+  test('Join: a device key and no name; a finished round is sent as a record of play', async ({ page }) => {
     test.setTimeout(150_000);
     const api = await mockApi(page);
     await page.goto('/');
+    await expect(prompt(page)).toBeVisible();
+    expect(api.calls).toEqual([]); // nothing is sent until they join
+    // One button, and they're in: no name is asked for (WM, 20 Dec 2026). That waits until a league is started or joined.
     await prompt(page).getByRole('button', { name: 'Join the beta' }).click();
-    // Choosing a name comes before joining: nothing is sent until then.
-    const step = nameStep(page);
-    await expect(step).toBeFocused();
-    await expect(step).toContainText('Your leagues will see it. Keep this one or type another.');
-    expect(api.calls).toEqual([]);
-    expect(await axeViolations(page)).toEqual([]);
-    await page.setViewportSize({ width: 375, height: 548 });
-    const inView = await step.evaluate((el) => {
-      const r = el.getBoundingClientRect();
-      return r.top >= 0 && r.bottom <= window.innerHeight;
-    });
-    expect(inView).toBe(true);
-    await shoot(page, 'join-name');
-    // Proper buttons and no text links (WM, 11 Dec 2026).
-    await expect(step.locator('a, .text-button')).toHaveCount(0);
-    const box = step.getByRole('textbox', { name: 'Player name' });
-    const first = await box.inputValue();
-    await step.getByRole('button', { name: 'Suggest another' }).click();
-    await expect(box).not.toHaveValue(first);
-    // Own name: the server's rules are shown when it says no.
-    await box.fill('Rude Name');
-    await step.getByRole('button', { name: 'Confirm' }).click();
-    await expect(step.getByRole('alert')).toHaveText('That name can’t be used. Try another.');
-    await step.getByRole('button', { name: 'Suggest another' }).click();
-    const chosen = await box.inputValue();
-    await step.getByRole('button', { name: 'Confirm' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.locator('nav.mode-tiles')).toBeVisible();
-    expect(api.count('POST', '/api/beta/join')).toBe(2);
-    const join = api.calls.filter((c) => c.path === '/api/beta/join')[1];
-    expect(join.body).toMatchObject({ name: chosen });
-    expect(join.path).toBe('/api/beta/join');
+    expect(api.count('POST', '/api/beta/join')).toBe(1);
+    const join = api.calls.filter((c) => c.path === '/api/beta/join')[0];
     expect(join.auth).toMatch(/^Device [A-Za-z0-9_-]{43}$/);
-    expect(join.body).toMatchObject({ nameKind: 'madeup', termsVersion: 2 });
-    expect((join.body as { name: string }).name).toMatch(/^[A-Z][a-z]+ [A-Z][a-z]+ [1-9]\d$/);
+    expect(join.body).toEqual({ termsVersion: 2 });
     const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta);
-    expect(stored).toMatchObject({ playerId: '42', termsVersion: 2, key: join.auth!.slice('Device '.length) });
+    expect(stored).toMatchObject({ playerId: '42', name: '', termsVersion: 2, key: join.auth!.slice('Device '.length) });
+    // Settings has no name to show or change yet, and nothing asks for one.
+    await page.goto('/#/settings/world');
+    await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+    await expect(page.getByText('Player name')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Change name' })).toHaveCount(0);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
 
     await page.goto('/#/classic/world/play');
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
@@ -1563,6 +1548,84 @@ test.describe('beta', () => {
     await expect(page.locator('.tab-bar')).toBeVisible();
   });
 
+  test('the first league: its window asks for a player name as well, once, and Settings then has it (WM, 20 Dec 2026)', async ({ page }) => {
+    await seedJoined(page, { beta: UNNAMED });
+    const api = await mockApi(page, { name: '' });
+    await page.setViewportSize({ width: 375, height: 548 });
+    await page.goto('/#/results/world');
+    await page.getByRole('button', { name: 'Start a league' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Start a league' });
+    // A made-up name is already in the box, to keep, swap or type over.
+    const box = sheet.getByRole('textbox', { name: 'Player name' });
+    await expect(box).toHaveValue(/^[A-Z][a-z]+ [A-Z][a-z]+ [1-9]\d$/);
+    await expect(sheet).toContainText('Your leagues will see it. Keep this one or type another.');
+    await expect(sheet.locator('a, .text-button')).toHaveCount(0); // proper buttons, no text links (WM, 11 Dec 2026)
+    const first = await box.inputValue();
+    await sheet.getByRole('button', { name: 'Suggest another' }).click();
+    await expect(box).not.toHaveValue(first);
+    expect(await axeViolations(page)).toEqual([]);
+    await shoot(page, 'league-first-name');
+    // The server's rules for a name are shown when it says no, and no league is made.
+    await sheet.getByRole('textbox', { name: 'League name' }).fill('Map Club');
+    await box.fill('Rude Name');
+    await sheet.getByRole('button', { name: 'Start', exact: true }).click();
+    await expect(sheet.getByRole('alert')).toHaveText('That name can’t be used. Try another.');
+    expect(api.count('POST', '/api/league')).toBe(0);
+    await box.fill('Mei');
+    await sheet.getByRole('button', { name: 'Start', exact: true }).click();
+    await expect(page).toHaveURL(/#\/league\/world\/K7QX2M\/welcome$/);
+    await expect(page.getByRole('heading', { level: 2, name: 'Your league is ready!' })).toBeVisible();
+    await expect(page.locator('main')).toContainText('Congratulations, Mei.');
+    expect(api.bodies('PATCH', '/api/player')).toEqual([{ name: 'Rude Name', nameKind: 'own' }, { name: 'Mei', nameKind: 'own' }]);
+    expect(api.bodies('POST', '/api/league')).toEqual([{ name: 'Map Club' }]);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta.name)).toBe('Mei');
+    // Not asked again: the next league's window has its code and nothing else.
+    await page.goto('/#/results/world');
+    await page.getByRole('button', { name: 'Join a league' }).click();
+    const joining = page.getByRole('dialog', { name: 'Join a league' });
+    await expect(joining.getByRole('textbox')).toHaveCount(1);
+    await joining.getByRole('textbox', { name: 'Code' }).fill('FRND42');
+    await joining.getByRole('button', { name: 'Join', exact: true }).click();
+    await expect(page).toHaveURL(/#\/league\/world\/FRND42\/welcome$/);
+    await expect(page.getByRole('heading', { level: 2, name: 'You’re in!' })).toBeVisible();
+    expect(api.count('PATCH', '/api/player')).toBe(2);
+    // And Settings shows the name, with Change name.
+    await page.goto('/#/settings/world');
+    await expect(page.locator('.setting').filter({ hasText: 'Player name' })).toContainText('Mei');
+    await expect(page.getByRole('button', { name: 'Change name' })).toBeVisible();
+  });
+
+  test('joining a first league, by its code or its invitation: the name is asked for first (WM, 20 Dec 2026)', async ({ page }) => {
+    await seedJoined(page, { beta: UNNAMED });
+    const api = await mockApi(page, { name: '' });
+    await page.setViewportSize({ width: 375, height: 548 });
+    await page.goto('/#/results/world');
+    await page.getByRole('button', { name: 'Join a league' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Join a league' });
+    await expect(sheet.getByRole('textbox', { name: 'Player name' })).toHaveValue(/^[A-Z][a-z]+ [A-Z][a-z]+ [1-9]\d$/);
+    expect(await axeViolations(page)).toEqual([]);
+    await page.keyboard.press('Escape');
+    expect(api.count('PATCH', '/api/player')).toBe(0); // looking at the window names nobody
+    // The invitation is as it was; Join the league asks for the name in a window of its own.
+    await page.goto('/#/join/FRND42');
+    await expect(page.getByRole('heading', { level: 2, name: 'Friday quiz' })).toBeVisible();
+    await expect(page.locator('main').getByRole('textbox')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Join the league' }).click();
+    const step = nameStep(page);
+    const box = step.getByRole('textbox', { name: 'Player name' });
+    const chosen = await box.inputValue();
+    expect(chosen).toMatch(/^[A-Z][a-z]+ [A-Z][a-z]+ [1-9]\d$/);
+    await expect(step).toContainText('Your leagues will see it. Keep this one or type another.');
+    expect(await axeViolations(page)).toEqual([]);
+    await shoot(page, 'invite-first-name');
+    expect(api.count('POST', '/api/league/join')).toBe(0);
+    await step.getByRole('button', { name: 'Join the league' }).click();
+    await expect(page).toHaveURL(/#\/league\/world\/FRND42\/welcome$/);
+    await expect(page.getByRole('heading', { level: 2, name: 'You’re in!' })).toBeVisible();
+    expect(api.bodies('PATCH', '/api/player')).toEqual([{ name: chosen, nameKind: 'madeup' }]);
+    expect(api.bodies('POST', '/api/league/join')).toEqual([{ code: 'FRND42' }]);
+  });
+
   test('the way to the leagues is the card at the top of Results: not Home (WM, 11 Dec 2026)', async ({ page }) => {
     await seedJoined(page);
     await mockApi(page, { leagues: [FRIDAY, OFFICE] });
@@ -1846,7 +1909,7 @@ test.describe('beta', () => {
       const api = await mockApi(page, options);
       await page.goto('/');
       await joinFromPrompt(page);
-      const step = nameStep(page);
+      const step = prompt(page);
       await expect(step.getByRole('alert')).toHaveText(message);
       expect(await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3') ?? '{}').beta ?? null)).toBeNull();
       expect(api.count('POST', '/api/beta/join')).toBe(tries);
@@ -1855,9 +1918,9 @@ test.describe('beta', () => {
       await expect(page.locator('.beta-behind')).toHaveAttribute('inert', '');
       await expect(page.locator('.quiz-card')).toHaveCount(0);
       options.join = 'ok';
-      await step.getByRole('button', { name: 'Confirm' }).click();
+      await step.getByRole('button', { name: 'Join the beta' }).click();
       await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta?.playerId)).toBe('42');
-      await expect(page.locator('.join-overlay')).toHaveCount(0);
+      await expect(step).toHaveCount(0); // the welcome has gone (the game's how to play, in a window like it, comes next)
       const joins = api.calls.filter((call) => call.path === '/api/beta/join');
       expect(joins).toHaveLength(tries + 1);
       expect(new Set(joins.map((call) => call.auth)).size).toBe(1);
@@ -2095,8 +2158,7 @@ test.describe('beta', () => {
     const server: MockOptions = { oldAccount: 'offline' };
     const api = await mockApi(page, server);
     await page.goto('/');
-    await prompt(page).getByRole('button', { name: 'Join the beta' }).click();
-    const step = nameStep(page);
+    const step = prompt(page); // on the welcome itself: joining has no name step (WM, 20 Dec 2026)
     await expect(step).toContainText('Played EarthQuiz before? Import your progress to keep your name, scores and leagues.');
     await expect(step).not.toContainText('Importing replaces'); // nothing on this device to replace
     expect(await axeViolations(page)).toEqual([]);
@@ -2109,11 +2171,10 @@ test.describe('beta', () => {
     await choose(file(1111));
     await expect(step.getByRole('alert')).toHaveText('Connect to the internet to import your progress.');
     expect(await now()).toEqual([null, null, 0]);
-    // The server no longer has the account: its name is in the box, and the progress comes in on joining, under a new account.
+    // The server no longer has the account: the progress comes in on joining, under a new account with the file's name.
     server.oldAccount = 'gone';
     await choose(file(2222));
-    await expect(step.getByRole('status')).toHaveText('EarthQuiz can’t find the beta account in this file. Choose a name to join again; your progress will be imported.');
-    await expect(step.getByLabel('Player name')).toHaveValue('Older Name');
+    await expect(step.getByRole('status')).toHaveText('EarthQuiz can’t find the beta account in this file. Join the beta again; your progress will be imported.');
     expect(await now()).toEqual([null, null, 0]);
     expect(await axeViolations(page)).toEqual([]);
     // The server has it: the welcome closes, they are who they were (by its name now), and no account was made.
@@ -2129,14 +2190,14 @@ test.describe('beta', () => {
   test('import on the welcome, account gone: joining brings the file’s progress in under the new account', async ({ page }) => {
     const api = await mockApi(page, { oldAccount: 'gone' });
     await page.goto('/');
-    await prompt(page).getByRole('button', { name: 'Join the beta' }).click();
-    const step = nameStep(page);
+    const step = prompt(page);
     const text = JSON.stringify({ app: 'earthquiz', version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, xp: 4444, xpCurve: 2, settings: { dailyHelp: 'seen' }, beta: { key: OLD_KEY, playerId: '9', name: 'Old Name 10', nameKind: 'madeup', termsVersion: 2, acceptedAt: '2026-12-01T00:00:00Z' } });
     await step.locator('input[type="file"]').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(text) });
-    await expect(step.getByLabel('Player name')).toHaveValue('Old Name 10');
-    await step.getByRole('button', { name: 'Confirm' }).click();
+    await expect(step.getByRole('status')).toContainText('Join the beta again');
+    await step.getByRole('button', { name: 'Join the beta' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    expect(api.bodies('POST', '/api/beta/join')).toEqual([{ name: 'Old Name 10', nameKind: 'own', termsVersion: 2 }]) // not one of the made-up names, so it's sent as their own;
+    // They keep the file's name without being asked: not one of the made-up names, so it's sent as their own.
+    expect(api.bodies('POST', '/api/beta/join')).toEqual([{ name: 'Old Name 10', nameKind: 'own', termsVersion: 2 }]);
     expect(await page.evaluate(() => { const { beta, xp } = JSON.parse(localStorage.getItem('geofusion-v3')!); return [beta.key.length, beta.playerId, beta.name, xp]; })).toEqual([43, '42', 'Old Name 10', 4444]);
     expect(await page.evaluate((old) => JSON.parse(localStorage.getItem('geofusion-v3')!).beta.key !== old, OLD_KEY)).toBe(true);
     await expect(page.getByRole('region', { name: 'Your progress' })).toContainText('4,444 XP');

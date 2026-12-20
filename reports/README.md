@@ -10,6 +10,8 @@ Pages only read. Two buttons on an account's page write (`src/actions.ts`), and 
 - **Delete account** deletes it for good, exactly as Leave the beta does (`server/deletePlayer.ts`). It's offered only for
   an account not seen for 30 days, or a duplicate (the same name in the same league as one seen more recently), and
   never for one marked as yours. The player's name has to be typed, and everything is checked again before it goes.
+  A player has no name until they start or join a league: until then the site calls the account "Player" and the
+  first 8 characters of its id (which is also what's typed to delete it), and search finds it by that or by its id.
   It isn't counted in Left, and no record is kept that it happened.
 
 - **Look at it on this computer,** with made-up accounts: `npx tsx reports/dev.ts`, then <http://localhost:4390>.

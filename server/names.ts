@@ -72,6 +72,6 @@ export const checkPlayerName = (raw: string, kind: NameKind): { name: string; ki
 /** The made-up name shown instead of a reported name until it is reviewed: fixed for each player id. */
 export const standInName = (playerId: string): string => madeUpName(mulberry32(hashString(`geofusion:name:${playerId}`)));
 
-/** The name others see on boards. */
+/** The name others see on boards. (Nobody without a name gets onto one; if one ever did, it wouldn't be a blank row.) */
 export const shownName = (row: { id: string; name: string; name_kind: string; reported: number }): string =>
-  row.reported && row.name_kind === 'own' ? standInName(row.id) : row.name;
+  !row.name || (row.reported && row.name_kind === 'own') ? standInName(row.id) : row.name;

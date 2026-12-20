@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { api, isApiError } from '../api/client';
 import { loadBeta } from '../store/progress';
-import { finishLeaving } from '../beta/state';
+import { finishLeaving, useBeta } from '../beta/state';
 import { BetaSheet } from './BetaSheet';
 
 export const LEAVE_FAILED = 'Couldn’t reach EarthQuiz. Nothing has been deleted; try again when you’re online.';
@@ -20,6 +20,7 @@ export const LeaveBeta = ({ variant = 'button', className = 'button secondary' }
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const named = Boolean(useBeta()?.name); // none until a league is started or joined (WM, 20 Dec 2026)
 
   const leave = async (): Promise<void> => {
     const key = loadBeta()?.key;
@@ -59,8 +60,10 @@ export const LeaveBeta = ({ variant = 'button', className = 'button secondary' }
         </p>
         {/* Two copies share one account after an import; leaving deletes it for both (WM, 19 Dec 2026). */}
         <p>
-          If you also use EarthQuiz in another browser or as a Home Screen app with this player name, you’ll lose your name, scores,
-          leagues and records of play there too. Only your progress saved on that copy stays.
+          {named
+            ? 'If you also use EarthQuiz in another browser or as a Home Screen app with this player name, you’ll lose your name, scores, leagues and records of play there too.'
+            : 'If you also use EarthQuiz in another browser or as a Home Screen app with this beta account, you’ll lose your scores and records of play there too.'}{' '}
+          Only your progress saved on that copy stays.
         </p>
         {error ? (
           <p className="form-error" role="alert">

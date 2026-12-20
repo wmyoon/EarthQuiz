@@ -73,7 +73,7 @@ type Options = { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; key?: string | nu
 
 const KNOWN_CODES = new Set<string>([
   'bad_request', 'unauthorised', 'not_joined', 'terms_outdated', 'wrong_day', 'stale_data', 'already_posted',
-  'name_rejected', 'rate_limited', 'not_found', 'league_full', 'too_many_leagues', 'server_error',
+  'name_rejected', 'name_needed', 'rate_limited', 'not_found', 'league_full', 'too_many_leagues', 'server_error',
 ]);
 
 const request = async <T>(path: string, { method = 'GET', key, body, keepalive }: Options = {}): Promise<T> => {

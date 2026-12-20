@@ -2,7 +2,8 @@
 import { NodeD1 } from '../scripts/tests/d1-shim.ts';
 import { addDays, utcDay } from '../server/time.ts';
 
-const NAMES = ['Your Own Phone', 'Amber Heron 27', 'Coral Lynx 8', '<b>Sly</b> & "Co"', 'Jade Otter 51', 'Misty Falcon 3', 'Quiet Ibex 90', '小熊猫'];
+// The seventh has no name yet: none is asked for on joining, only when a league is started or joined.
+const NAMES = ['Your Own Phone', 'Amber Heron 27', 'Coral Lynx 8', '<b>Sly</b> & "Co"', 'Jade Otter 51', 'Misty Falcon 3', '', '小熊猫'];
 export const sampleId = (i: number): string => 'a'.repeat(15) + i.toString(16);
 
 export const sampleDb = (now: number): NodeD1 => {

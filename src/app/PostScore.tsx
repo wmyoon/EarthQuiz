@@ -98,7 +98,7 @@ export const PostScore = ({ record, onNavigate }: Props) => {
 
   const start = (): void => {
     // To a league: one tap, as the name was chosen on joining (WM, 11 Dec 2026).
-    if ((!publicDay || hasPostedDaily()) && !beta?.nameUnchosen) void post();
+    if ((!publicDay || hasPostedDaily()) && !beta?.nameUnchosen && beta?.name) void post();
     else {
       pick.reset(beta?.name);
       setError('');

@@ -13,6 +13,7 @@ const STATUS: Record<ApiErrorCode, number> = {
   stale_data: 409,
   already_posted: 409,
   name_rejected: 422,
+  name_needed: 409,
   rate_limited: 429,
   not_found: 404,
   league_full: 409,

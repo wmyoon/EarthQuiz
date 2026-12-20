@@ -9,12 +9,14 @@ import { Route, routeHash } from '../app/router';
 import { utcDay } from '../engine/daily';
 import { activeBeta, useBeta } from '../beta/state';
 import { canPost } from '../beta/daily';
+import { chooseName } from '../beta/membership';
 import { boardScopeName, boardsOpen, boardWords, LEAGUE_HELP, leaguesHome, leagueInvite, normaliseCode, playerCount, todayHeading, weekLeft, weekStart } from '../beta/text';
 import { acceptInvite, inviteAccepted } from '../beta/invite';
 import { leagueTable, placeOf } from '../beta/league';
 import { loadDaily, loadDailyProgress } from '../store/progress';
 import { GeoScope } from '../types';
-import { NameGate } from '../ui/NameGate';
+import { NameFields, useNamePick, type NamePickState } from '../ui/NameChoice';
+import { NAME_STEP_TITLE, NameGate } from '../ui/NameGate';
 import { Segmented } from '../ui/Segmented';
 import { BetaSheet } from '../ui/BetaSheet';
 import { BoardList } from '../ui/BoardList';
@@ -171,7 +173,26 @@ const Invite = ({ league }: { league: LeagueSummary }) => {
   );
 };
 
-/** Start or Join: a button that opens a sheet with one box to fill in. */
+/**
+ * A player name is chosen here, not on joining the beta (WM, 20 Dec 2026): the first time a league is started or joined,
+ * its window asks for one as well. `pick` is null for a player who has one.
+ */
+const useFirstName = (): { pick: NamePickState | null; save: () => Promise<void> } => {
+  const unnamed = !useBeta()?.name;
+  const pick = useNamePick();
+  return { pick: unnamed ? pick : null, save: async () => (unnamed ? chooseName(pick.value()) : undefined) };
+};
+
+/** The name's box in a league's window, with what the name is for. */
+const FirstName = ({ pick }: { pick: NamePickState | null }) =>
+  pick ? (
+    <>
+      <NameFields pick={pick} />
+      <p className="meta">{boardWords().name}</p>
+    </>
+  ) : null;
+
+/** Start or Join: a button that opens a sheet with one box to fill in (and the player's name, the first time). */
 const LeagueForm = ({
   title,
   help,
@@ -190,11 +211,13 @@ const LeagueForm = ({
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const first = useFirstName();
   const send = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
     setBusy(true);
     setError('');
     try {
+      await first.save();
       await submit();
     } catch (e) {
       setError(errorMessage(e));
@@ -217,6 +240,7 @@ const LeagueForm = ({
         <form className="beta-form" onSubmit={(event) => void send(event)}>
           <p>{help}</p>
           {children}
+          <FirstName pick={first.pick} />
           {error ? (
             <p className="form-error" role="alert">
               {error}
@@ -466,10 +490,13 @@ export const LeagueInvite = ({ scope, code, onNavigate }: { scope: GeoScope; cod
     if (joinedCode) window.location.replace(routeHash({ name: 'league', scope, code: joinedCode }));
   }, [joinedCode, scope]);
 
+  const first = useFirstName();
+  const [naming, setNaming] = useState(false);
   const join = async (key: string): Promise<void> => {
     setBusy(true);
     setError('');
     try {
+      await first.save();
       const league = await api.joinLeague(key, code);
       window.location.replace(routeHash({ name: 'league', scope, code: league.code, welcome: true }));
     } catch (e) {
@@ -482,6 +509,8 @@ export const LeagueInvite = ({ scope, code, onNavigate }: { scope: GeoScope; cod
   useEffect(() => {
     if (!key || !inviteAccepted(code)) return;
     acceptInvite(null);
+    // Said yes on the welcome, then came in with a backup's account that has no name yet: asked for one here.
+    if (first.pick) return setAccepted(false);
     void join(key);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, code]);
@@ -519,20 +548,40 @@ export const LeagueInvite = ({ scope, code, onNavigate }: { scope: GeoScope; cod
                 </h2>
                 <p>{playerCount(invitation.members)}</p>
                 <p className="league-pitch">{LEAGUE_HELP.invited}</p>
-                {error ? (
+                {error && !naming ? (
                   <p className="form-error" role="alert">
                     {error}
                   </p>
                 ) : null}
                 <div className="actions-row league-actions">
-                  <button type="button" className="button primary" disabled={busy} onClick={() => void join(active.key)}>
-                    {busy ? 'Joining…' : 'Join the league'}
+                  {/* With no name yet, it's asked for first, in a window of its own (which stays above the keyboard). */}
+                  <button type="button" className="button primary" disabled={busy} onClick={() => (first.pick ? setNaming(true) : void join(active.key))}>
+                    {busy && !naming ? 'Joining…' : 'Join the league'}
                   </button>
                   <button type="button" className="button secondary" disabled={busy} onClick={() => onNavigate(leaguesHome(scope))}>
                     Not now
                   </button>
                 </div>
                 <p className="meta">{LEAGUE_HELP.seen}</p>
+                <BetaSheet open={naming} title={NAME_STEP_TITLE} onClose={() => setNaming(false)}>
+                  <form
+                    className="beta-form"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void join(active.key);
+                    }}
+                  >
+                    <FirstName pick={first.pick} />
+                    {error ? (
+                      <p className="form-error" role="alert">
+                        {error}
+                      </p>
+                    ) : null}
+                    <button type="submit" className="button primary" disabled={busy}>
+                      {busy ? 'Joining…' : 'Join the league'}
+                    </button>
+                  </form>
+                </BetaSheet>
               </section>
             )
           }
