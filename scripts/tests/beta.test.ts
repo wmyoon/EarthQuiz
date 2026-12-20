@@ -379,7 +379,7 @@ export const betaTests = [
       const answer = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
       const league = (code: string) => ({ code, name: `League ${code}`, members: 3 });
       const real = globalThis.fetch;
-      type Server = { device: string[]; file: string[]; join?: (code: string, deleted: boolean) => Response; leave?: () => Response; leagues?: (who: string) => Response | null };
+      type Server = { device: string[]; file: string[]; unnamed?: boolean; rename?: () => Response; join?: (code: string, deleted: boolean) => Response; leave?: () => Response; leagues?: (who: string) => Response | null };
       /** Switches with a server that has these leagues for each account. Returns what was asked, in order, and the outcome (or what it threw). */
       const move = async (server: Server): Promise<[string[], unknown]> => {
         freshStorage();
@@ -393,6 +393,8 @@ export const betaTests = [
           asked.push(`${method} ${String(path)}${code ? ` ${code}` : ''} as the ${who}`);
           if (String(path) === '/api/leagues/me') return server.leagues?.(who) ?? answer(200, { leagues: server[who].map(league) });
           if (String(path) === '/api/league/join') return server.join?.(code!, deleted) ?? answer(200, { ...league(code!), players: [], daily: {}, week: {} });
+          if (String(path) === '/api/beta/me') return answer(200, { playerId: '1', name: 'Device', nameKind: 'own', termsVersion: 2 });
+          if (method === 'PATCH') return server.rename?.() ?? answer(200, { ...me, name: (JSON.parse(String(init?.body)) as { name: string }).name });
           if (method === 'DELETE') {
             const response = server.leave?.() ?? answer(200, { deleted: true });
             deleted = response.ok;
@@ -401,7 +403,7 @@ export const betaTests = [
           return answer(404, { error: 'not_found', message: 'Not found.' });
         }) as typeof fetch;
         try {
-          return [asked, await switchToFileAccount(text, file, me)];
+          return [asked, await switchToFileAccount(text, file, server.unnamed ? { ...me, name: '' } : me)];
         } catch (error) {
           return [asked, error instanceof ApiError ? error.code : String(error)];
         } finally {
@@ -416,6 +418,19 @@ export const betaTests = [
       same(asked, [...lists, 'POST /api/league/join AAA111 as the file', 'DELETE /api/player as the device'], 'the one league is joined, and only then is the old account deleted');
       same([result, now()], [{ missed: [], pending: false }, [500, 'the file', 'File Now', 'finished']], 'the device is on the file’s account, as the server has it now');
       check(!exportProgress().includes(KEY), 'and the old key is nowhere in an export');
+
+      // The file's account has no name yet (WM, 20 Dec 2026: none is chosen on joining): a league shows one, so it takes
+      // the name those leagues know the player by, before joining them. With no league to carry over, it stays as it is.
+      const naming = ['GET /api/beta/me as the device', 'PATCH /api/player as the file'];
+      const [named, namedResult] = await move({ device: ['AAA111'], file: [], unnamed: true });
+      same(named, [lists[0], ...naming, lists[1], 'POST /api/league/join AAA111 as the file', 'DELETE /api/player as the device'], 'named first, then joined');
+      same([namedResult, now()], [{ missed: [], pending: false }, [500, 'the file', 'Device', 'finished']], 'under the name the league knew');
+      same((await move({ device: [], file: [], unnamed: true }))[0], [lists[0], 'DELETE /api/player as the device'], 'no league: no name is taken');
+      same(now()[2], '', 'and it has none still');
+      // The name isn't taken (the rules have changed since): the leagues are missed, and the rest still goes ahead.
+      const needed = (): Response => answer(409, { error: 'name_needed', message: 'Choose a player name first.' });
+      const [, unnamedResult] = await move({ device: ['AAA111'], file: [], unnamed: true, rename: () => answer(422, { error: 'name_rejected', message: 'Please choose a different name.' }), join: needed });
+      same([unnamedResult, now()], [{ missed: ['League AAA111'], pending: false }, [500, 'the file', '', 'finished']], 'the league is named as missed');
 
       // As many leagues as it may be in, or a league that has gone: named, and everything else goes ahead.
       const refuse = (code: string) => (code === 'AAA111' ? answer(409, { error: 'too_many_leagues', message: 'At most 10.' }) : null);

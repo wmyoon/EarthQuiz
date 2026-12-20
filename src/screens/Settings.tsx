@@ -215,7 +215,8 @@ export const Settings = ({ onNavigate }: { onNavigate: (route: Route) => void })
           />
         </Setting>
         <HowToPlay />
-        {status === 'joined' ? (
+        {/* No name until a league is started or joined (WM, 20 Dec 2026): nothing to show or change before then. */}
+        {status === 'joined' && !beta?.name ? null : status === 'joined' ? (
           <Setting name="Player name" about={<p className="meta">{beta?.name}</p>}>
             <ChangeName name={beta?.name ?? ''} />
           </Setting>

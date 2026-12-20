@@ -102,14 +102,14 @@ export const about: PublicPage = {
       <h3>Is EarthQuiz free?</h3>
       <p>Yes. There are no ads, and your data is never sold.</p>
       <h3>Do I need an account?</h3>
-      <p>No email or password. You join the beta test with a player name, which can be made up.</p>
+      <p>No email or password. You join the beta test without giving a name. You choose a player name, which can be made up, only for a league.</p>
       <h3>What do I need to play?</h3>
       <p>A web browser, on a phone, tablet or computer. There’s nothing to install.</p>
       <h3>Can I play without a connection?</h3>
       <p>Yes, after your first visit: EarthQuiz keeps a copy of itself on your device. Leagues need a connection.</p>
       <h3>What does EarthQuiz record?</h3>
       <p>
-        A score sheet for each game, under a player name. EarthQuiz never asks who you are, and uses no cookies. The{' '}
+        A score sheet for each game, under a random ID number. EarthQuiz never asks who you are, and uses no cookies. The{' '}
         <a href="/#/beta">data policy</a> has the details.
       </p>
       <h3>Is this the EarthQuiz with satellite images?</h3>

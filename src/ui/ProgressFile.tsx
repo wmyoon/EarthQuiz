@@ -106,13 +106,18 @@ export const ProgressFile = ({ onImported }: { onImported: () => void }) => {
     setMessage('');
     if (account === undefined) return setError(OFFLINE_MESSAGE);
     if (account === null) {
-      if (file.name && file.name !== device.name) return setClash({ text, device, file, less });
+      if (file.name && file.name !== device.name) {
+        if (device.name) return setClash({ text, device, file, less });
+        // This device has no name yet (WM, 20 Dec 2026: none is chosen on joining), so the file's is simply used.
+        const take = (): Promise<void> => takeFileName({ text, device, file, less });
+        return less ? setConfirm({ lines: [less], run: take }) : take();
+      }
       if (less) return setConfirm({ lines: [less], run: () => bringIn(text) });
       return bringIn(text); // the same name, or none: nothing to choose
     }
     const change = async (): Promise<void> => {
       const { missed, pending } = await switchToFileAccount(text, { ...file, key: fileKey }, account);
-      const name = account.name === device.name ? '' : ` Your name is now ${account.name}.`;
+      const name = account.name === device.name || !account.name ? '' : ` Your name is now ${account.name}.`;
       const leagues = pending
         ? ' The leagues of this device’s old account will be added the next time EarthQuiz opens with a connection.'
         : missed.length
@@ -124,7 +129,7 @@ export const ProgressFile = ({ onImported }: { onImported: () => void }) => {
       // The same name: one player to anyone who looks, so there's nothing to ask (WM, 18 Dec 2026).
       account.name === device.name
         ? null
-        : `This file is for the beta account ${account.name}. This device will switch to it and keep the leagues of both. ${device.name ?? 'This device’s account'} and its posted scores will be deleted.`,
+        : `This file is for ${account.name ? `the beta account ${account.name}` : 'another beta account'}. This device will switch to it and keep the leagues of both. ${device.name || 'This device’s account'} and its posted scores will be deleted.`,
       less,
     ].filter((line): line is string => line !== null);
     if (lines.length) return setConfirm({ lines, run: change });
@@ -136,7 +141,7 @@ export const ProgressFile = ({ onImported }: { onImported: () => void }) => {
     attempt(async () => {
       await importWithItsName(text, file);
       const name = loadBeta()?.name;
-      imported(name === device.name ? '' : ` Your name is now ${name}.`);
+      imported(name === device.name || !name ? '' : ` Your name is now ${name}.`);
     });
 
   const deviceName = clash?.device.name || 'this device’s account';

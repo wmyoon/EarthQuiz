@@ -2,6 +2,7 @@
 // 15 Dec 2026: the player's name, a league's name and code, the place search and Learn's search). A round's
 // typed answers have theirs in app.spec.ts ('typed answers').
 import { expect, mutedTest, Page, test } from './fixtures';
+import { BETA_TERMS_VERSION } from '../src/api/contract';
 import { lowerKeyboard, raiseKeyboard } from './keyboard';
 
 type Locator = ReturnType<Page['locator']>;
@@ -49,16 +50,20 @@ const checkWindow = async (page: Page, phone: Phone, what: string, field: Locato
 for (const phone of PHONES) {
   const size = `${phone.width}×${phone.height} (iOS ${phone.ios})`;
 
-  mutedTest(`a new player's name stays above the keyboard at ${size}`, async ({ page }, info) => {
+  // Only someone invited to a league is asked for a name as they join (WM, 20 Dec 2026).
+  mutedTest(`a new player's name, on a league's invitation, stays above the keyboard at ${size}`, async ({ page }, info) => {
     mutedTest.skip(!info.project.name.startsWith('phone'), 'phone layout');
     await page.setViewportSize({ width: phone.width, height: phone.height });
-    await page.goto('/');
-    await page.getByRole('button', { name: 'Join the beta' }).click();
+    await page.route('**/api/league/FRND42/invite', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ code: 'FRND42', name: 'Friday quiz', members: 4, joined: false }) }),
+    );
+    await page.goto('/#/join/FRND42');
+    await page.getByRole('button', { name: 'Accept' }).click();
     const step = page.getByRole('dialog', { name: 'Choose your player name' });
     await checkWindow(page, phone, 'welcome', step.getByRole('textbox', { name: 'Player name' }), {
       'Suggest another': step.getByRole('button', { name: 'Suggest another' }),
       Back: step.getByRole('button', { name: 'Back' }),
-      Confirm: step.getByRole('button', { name: 'Confirm' }),
+      'Join the league': step.getByRole('button', { name: 'Join the league' }),
     });
   });
 
@@ -84,6 +89,34 @@ for (const phone of PHONES) {
           sheet.getByRole('textbox', { name: label }),
           Object.fromEntries(buttons.map((name) => [name, sheet.getByRole('button', { name, exact: true })])),
         );
+        await page.keyboard.press('Escape');
+        await expect(sheet).toHaveCount(0);
+      }
+    });
+
+    test('a first league: the player’s name, asked for in the same window, stays above the keyboard with the rest', async ({ page }) => {
+      // Joined with no name yet (WM, 20 Dec 2026): the league's window, and an invitation's, ask for one.
+      await page.addInitScript((termsVersion) => {
+        const beta = { key: 'T'.repeat(43), playerId: '42', name: '', nameKind: 'madeup', termsVersion, acceptedAt: '2026-01-01T00:00:00.000Z' };
+        localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, settings: { dailyHelp: 'seen' }, beta }));
+      }, BETA_TERMS_VERSION);
+      await page.route('**/api/league/FRND42/invite', (route) =>
+        route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ code: 'FRND42', name: 'Friday quiz', members: 4, joined: false }) }),
+      );
+      for (const [address, opener, title, own, button] of [
+        ['results/world', 'Start a league', 'Start a league', 'League name', 'Start'],
+        ['results/world', 'Join a league', 'Join a league', 'Code', 'Join'],
+        ['join/FRND42', 'Join the league', 'Choose your player name', null, 'Join the league'],
+      ] as const) {
+        await page.goto(`/#/${address}`);
+        await page.getByRole('button', { name: opener }).click();
+        const sheet = page.getByRole('dialog', { name: title });
+        const send = { [button]: sheet.getByRole('button', { name: button, exact: true }) };
+        if (own) await checkWindow(page, phone, `${opener}: ${own}`, sheet.getByRole('textbox', { name: own }), send);
+        await checkWindow(page, phone, `${opener}: the name`, sheet.getByRole('textbox', { name: 'Player name' }), {
+          'Suggest another': sheet.getByRole('button', { name: 'Suggest another' }),
+          ...send,
+        });
         await page.keyboard.press('Escape');
         await expect(sheet).toHaveCount(0);
       }

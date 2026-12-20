@@ -25,7 +25,10 @@ export class Reader {
 
 export type Player = {
   id: string;
+  /** As this site shows it: the player's name, or `nameOf` their id while they have none. */
   name: string;
+  /** False until the player chooses a name, which they do when they start or join a league (WM, 20 Dec 2026). */
+  named: boolean;
   name_kind: 'madeup' | 'own';
   terms_version: number;
   terms_accepted_at: string;
@@ -37,10 +40,18 @@ export type Player = {
   is_mine: number;
 };
 
-export const players = (r: Reader): Promise<Player[]> =>
-  r.all<Player>(
-    'SELECT id, name, name_kind, terms_version, terms_accepted_at, created_at, name_changed_at, reported, last_seen_day, is_mine FROM players ORDER BY created_at, id',
-  );
+/**
+ * What an account is called here: its player's name, or "Player" and the first 8 characters of its id until they choose
+ * one (WM, 20 Dec 2026: no name is asked for on joining). The whole id is on the account's own page.
+ */
+export const nameOf = (id: string, name: string): string => name || `Player ${id.slice(0, 8)}`;
+
+export const players = async (r: Reader): Promise<Player[]> =>
+  (
+    await r.all<Omit<Player, 'named'>>(
+      'SELECT id, name, name_kind, terms_version, terms_accepted_at, created_at, name_changed_at, reported, last_seen_day, is_mine FROM players ORDER BY created_at, id',
+    )
+  ).map((p) => ({ ...p, named: Boolean(p.name), name: nameOf(p.id, p.name) }));
 
 const ownIds = (everyone: Player[]): Set<string> => new Set(everyone.filter((p) => p.is_mine).map((p) => p.id));
 

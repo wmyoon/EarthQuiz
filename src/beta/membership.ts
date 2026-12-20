@@ -18,13 +18,15 @@ const RETRY_AFTER_MS = 1000;
 let joinKey: string | null = null;
 
 /**
- * Join the beta with the name the tester chose. Throws an ApiError when the server says no (e.g. the name).
+ * Join the beta. No name is asked for (WM, 20 Dec 2026): it's chosen when a league is started or joined (chooseName), so
+ * `choice` is only there for someone joining from a league's invitation, or bringing a name back with a backup. Throws an
+ * ApiError when the server says no (e.g. the name).
  * `backup`: a file they chose on the welcome whose account the server no longer has (importOnWelcome); its progress
  * comes in once they've joined, under the new account.
  */
-export const joinBeta = async (choice: { name: string; kind: NameKind }, backup?: string): Promise<void> => {
+export const joinBeta = async (choice?: { name: string; kind: NameKind }, backup?: string): Promise<void> => {
   const key = (joinKey ??= makeDeviceKey());
-  const ask = () => api.join(key, { name: choice.name, nameKind: choice.kind, termsVersion: BETA_TERMS_VERSION });
+  const ask = () => api.join(key, { ...(choice ? { name: choice.name, nameKind: choice.kind } : {}), termsVersion: BETA_TERMS_VERSION });
   const me = await ask().catch(async (error: unknown) => {
     if (!passing(error)) throw error;
     await new Promise((resolve) => setTimeout(resolve, RETRY_AFTER_MS));
@@ -87,8 +89,9 @@ export const checkMembership = async (): Promise<void> => {
 };
 
 /**
- * The name step for a tester who joined from a link (until 10 Dec 2026, when links began to ask): keep the made-up name (nothing sent) or choose
- * another / their own (PATCH /api/player). Throws an ApiError when the server says no.
+ * A first name, chosen as a league is started or joined (WM, 20 Dec 2026). Also the name step for a tester who joined from
+ * a link (until 10 Dec 2026, when links began to ask): keep the made-up name (nothing sent) or choose another / their own
+ * (PATCH /api/player). Throws an ApiError when the server says no.
  */
 export const chooseName = async (choice: { name: string; kind: NameKind }): Promise<void> => {
   const beta = loadBeta();
@@ -223,13 +226,22 @@ const finish = async (): Promise<string[] | null> => {
     },
   );
   if (theirs.length) {
+    // A league shows a name. If this account has none yet, it takes the one those leagues know the player by.
+    if (!loadBeta()?.name) {
+      const was = await findAccount(old);
+      if (was?.name) {
+        await chooseName({ name: was.name, kind: was.nameKind }).catch((error: unknown) => {
+          if (!refused(error, 'name_rejected')) throw error;
+        });
+      }
+    }
     const already = new Set((await api.myLeagues(key)).leagues.map((league) => league.code));
     for (const league of theirs.filter((each) => !already.has(each.code))) {
       try {
         await api.joinLeague(key, league.code);
       } catch (error) {
         if (refused(error, 'league_full')) full.push(league);
-        else if (refused(error, 'too_many_leagues', 'not_found')) missed.push(league);
+        else if (refused(error, 'too_many_leagues', 'not_found', 'name_needed')) missed.push(league);
         else throw error;
       }
     }

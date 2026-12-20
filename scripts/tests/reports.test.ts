@@ -184,6 +184,17 @@ export const reportsTests = [
       for (const text of ['Posted Daily', 'Iceland', 'pin at 18.2°N 102.4°E', '(blank)', '120,000,000', '(no answer)']) check(shown.includes(text), text);
       check(!shown.includes('Opened <strong>'), 'only what was asked for');
       equal((await (await get(`/account/${sampleId(1)}?type=open`, site(db))).text()).includes('Opened <strong>Data policy'), true, 'help and data policy');
+      // No name yet (WM, 20 Dec 2026: none is asked for on joining): the account goes by the start of its id, everywhere.
+      const unnamed = sampleId(6);
+      const label = `Player ${unnamed.slice(0, 8)}`;
+      const sample = await accounts(new Reader(db, NOW), 28);
+      equal(sample.filter((a) => !a.named).map((a) => [a.id, a.name]), [[unnamed, label]], 'the one with no name');
+      const list = async (q: string): Promise<string> => (await get(`/accounts?q=${encodeURIComponent(q)}`, site(db))).text();
+      check((await list('')).includes(`<a href="/account/${unnamed}"><bdi>${label}</bdi></a>`), 'in the list');
+      check((await list(label)).includes(`/account/${unnamed}"`) && (await list(unnamed)).includes(`/account/${unnamed}"`), 'found by what it’s called, and by its whole id');
+      check(!(await list('Heron')).includes(`/account/${unnamed}"`) && !(await list('a1')).includes(`/account/${unnamed}"`), 'not by someone else’s name, nor by the middle of an id');
+      const page = await (await get(`/account/${unnamed}`, site(db))).text();
+      for (const text of [`<h1><bdi>${label}</bdi>`, '· no name yet ·', `id <code>${unnamed}</code>`]) check(page.includes(text), text);
     },
   },
   {

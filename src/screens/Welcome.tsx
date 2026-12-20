@@ -2,6 +2,8 @@
 // window over Home. First launch is a welcome: what the app offers, then one small line with the agreement,
 // "For adults (18+)" and the data policy link (WM, 10 Dec 2026). Shown before anything is sent. When what
 // the beta records has changed, it asks again with the privacy text instead. Joining is the agreement.
+// No name is asked for (WM, 20 Dec 2026): that waits until a league is started or joined. So only someone who came
+// by a league's invitation gets the name step here, as they're joining one.
 // Not now: on first launch the app doesn't start (Root sends the tab away); from Results it just closes.
 import { ChangeEvent, FormEvent, useEffect, useRef, useState } from "react";
 import type { LeagueInvitation } from "../api/contract";
@@ -66,8 +68,12 @@ const WelcomeText = () => (
   </>
 );
 
-/** The name step's way in for someone who already plays (WM, 18 Dec 2026), word for word; the offer itself is in the step. */
-const FILE_GONE = "EarthQuiz can’t find the beta account in this file. Choose a name to join again; your progress will be imported.";
+/**
+ * The way in for someone who already plays (WM, 18 Dec 2026), word for word; the offer itself is in the window. On the
+ * welcome since 20 Dec 2026, as joining has no name step; someone invited to a league still meets it there.
+ */
+const FILE_GONE_NAMING = "EarthQuiz can’t find the beta account in this file. Choose a name to join again; your progress will be imported.";
+const FILE_GONE = "EarthQuiz can’t find the beta account in this file. Join the beta again; your progress will be imported.";
 const FILE_OFFLINE = "Connect to the internet to import your progress.";
 
 /** Asked again, when what the beta records has changed: the privacy text in full. */
@@ -97,9 +103,11 @@ export const Welcome = ({
 }: Props) => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  // Joining asks for a name first (WM, 8 Dec 2026), then joins with it.
+  // Accepting a league's invitation asks for a name first, then joins with it. Nobody else is asked here.
   const [naming, setNaming] = useState(false);
   const pick = useNamePick();
+  // The name in a backup whose account has gone: they join with it again, without being asked.
+  const [keepName, setKeepName] = useState(false);
   // A backup chosen on the name step (WM, 18 Dec 2026). `backup`: one whose account the server no longer has, brought
   // in once they've joined; until then nothing of it is kept on this device.
   const [backup, setBackup] = useState<string>();
@@ -141,7 +149,12 @@ export const Welcome = ({
       if (changed) await acceptTerms();
       else {
         if (invited) acceptInvite(invite ?? null); // the league's page joins it as soon as they're in (LeagueInvite)
-        await joinBeta(pick.value(), backup);
+        const named = invited || keepName ? pick.value() : undefined;
+        await joinBeta(named, backup).catch((e: unknown) => {
+          // A backup's name the server won't take any more: they join without one, like anyone new.
+          if (invited || !named || !isApiError(e) || e.code !== "name_rejected") throw e;
+          return joinBeta(undefined, backup);
+        });
         if (backup) onImported();
       }
       onDone();
@@ -186,7 +199,8 @@ export const Welcome = ({
       }
       setBackup(text);
       if (result.name) pick.reset(result.name);
-      setFileNote(FILE_GONE);
+      setKeepName(Boolean(result.name));
+      setFileNote(invited ? FILE_GONE_NAMING : FILE_GONE);
     } catch (e) {
       acceptInvite(null);
       setFileNote("");
@@ -198,6 +212,48 @@ export const Welcome = ({
 
   const overlay = invited ? "join-overlay join-invite" : "join-overlay";
   const changes = changed ? changesSince(beta?.termsVersion ?? 0) : [];
+  // A link in the line, not a button (WM, 18 Dec 2026): most people here are new, and it isn't for them.
+  const importOffer = (
+    <div className="welcome-import">
+      <p className="meta welcome-import-offer">
+        Played EarthQuiz before?{" "}
+        <label className="welcome-import-link">
+          Import your progress
+          <input
+            type="file"
+            accept="application/json,.json"
+            className="sr-only"
+            onChange={(event) => void importFile(event)}
+            disabled={busy}
+          />
+        </label>{" "}
+        to keep your name, scores and leagues.
+        {hasProgress ? " Importing replaces the progress on this device." : null}
+      </p>
+      {fileNote ? (
+        <p className="meta" role="status">
+          {fileNote}
+        </p>
+      ) : null}
+      {lesser ? (
+        <div className="mini-buttons">
+          <button
+            type="button"
+            className="mini-button"
+            onClick={() => {
+              setLesser(undefined);
+              setFileNote("");
+            }}
+          >
+            Cancel
+          </button>
+          <button type="button" className="mini-button" onClick={() => void bringIn(lesser)}>
+            Import
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
   if (naming) {
     return (
       <div className={overlay}>
@@ -216,46 +272,7 @@ export const Welcome = ({
             <h2 id="join-title">{NAME_STEP_TITLE}</h2>
             <p>{boardWords().name}</p>
             <NameFields pick={pick} />
-            <div className="welcome-import">
-              {/* A link in the line, not a button (WM, 18 Dec 2026): most people here are new, and it isn't for them. */}
-              <p className="meta welcome-import-offer">
-                Played EarthQuiz before?{" "}
-                <label className="welcome-import-link">
-                  Import your progress
-                  <input
-                    type="file"
-                    accept="application/json,.json"
-                    className="sr-only"
-                    onChange={(event) => void importFile(event)}
-                    disabled={busy}
-                  />
-                </label>{" "}
-                to keep your name, scores and leagues.
-                {hasProgress ? " Importing replaces the progress on this device." : null}
-              </p>
-              {fileNote ? (
-                <p className="meta" role="status">
-                  {fileNote}
-                </p>
-              ) : null}
-              {lesser ? (
-                <div className="mini-buttons">
-                  <button
-                    type="button"
-                    className="mini-button"
-                    onClick={() => {
-                      setLesser(undefined);
-                      setFileNote("");
-                    }}
-                  >
-                    Cancel
-                  </button>
-                  <button type="button" className="mini-button" onClick={() => void bringIn(lesser)}>
-                    Import
-                  </button>
-                </div>
-              ) : null}
-            </div>
+            {importOffer}
             {error ? (
               <p className="form-error" role="alert">
                 {error}
@@ -276,7 +293,7 @@ export const Welcome = ({
                 Back
               </button>
               <button type="submit" className="button primary" disabled={busy}>
-                {busy ? "Joining…" : invited ? "Join the league" : "Confirm"}
+                {busy ? "Joining…" : "Join the league"}
               </button>
             </div>
           </div>
@@ -331,6 +348,7 @@ export const Welcome = ({
             </>
           ) : null}
               {changed ? <PromptText /> : <WelcomeText />}
+              {changed ? null : importOffer}
             </>
           )}
           {error ? (
@@ -360,7 +378,7 @@ export const Welcome = ({
               type="button"
               className="button primary"
               disabled={busy}
-              onClick={() => (changed ? void join() : setNaming(true))}
+              onClick={() => (invited ? setNaming(true) : void join())}
             >
               {busy
                 ? "Joining…"

@@ -16,7 +16,12 @@ export const join = async (ctx: Ctx): Promise<Response> => {
   const body = await readJson(ctx.request);
   onlyKeys(body, ['name', 'nameKind', 'termsVersion'], 'the request');
   const termsVersion = termsVersionOf(body.termsVersion);
-  const { name, kind } = checkPlayerName(string(body.name, 'name', 100), oneOf(body.nameKind, ['madeup', 'own'] as const, 'nameKind'));
+  // No name on joining (WM, 20 Dec 2026): it's chosen when a league is started or joined, and the reports site shows
+  // the player's id until then. One that is sent (from a league's invitation, or by an older app) is taken as before.
+  const { name, kind } =
+    body.name === undefined && body.nameKind === undefined
+      ? { name: '', kind: 'madeup' as const }
+      : checkPlayerName(string(body.name, 'name', 100), oneOf(body.nameKind, ['madeup', 'own'] as const, 'nameKind'));
   const existing = await findPlayer(ctx.db, keyHash);
   // Joining twice with the same key (a retry after a lost answer) returns the same player.
   if (existing) return json(meOf(existing));
@@ -54,7 +59,8 @@ export const accept = async (ctx: Ctx): Promise<Response> => {
 };
 
 /**
- * The first change after joining is free (WM, 16 Dec 2026: the name offered may have been taken by mistake). Its time is
+ * A first name, for a player who joined without one, isn't a change: no time is kept for it, so the free change is still
+ * to come. The first change after joining is free (WM, 16 Dec 2026: the name offered may have been taken by mistake). Its time is
  * kept with this after it, so the next change can follow at once, and counts. (The reports site shows the time.)
  */
 const FREE = ' (free)';
@@ -72,7 +78,7 @@ export const rename = async (ctx: Ctx): Promise<Response> => {
   // A made-up name needs no review; a new own name of a reported player stays hidden until reviewed.
   await ctx.db
     .prepare('UPDATE players SET name = ?, name_kind = ?, name_changed_at = ?, reported = CASE WHEN ? = \'madeup\' THEN 0 ELSE reported END WHERE id = ?')
-    .bind(name, kind, last ? iso(ctx.now) : iso(ctx.now) + FREE, kind, player.id)
+    .bind(name, kind, !player.name ? null : last ? iso(ctx.now) : iso(ctx.now) + FREE, kind, player.id)
     .run();
   return json(meOf({ ...player, name, name_kind: kind }));
 };

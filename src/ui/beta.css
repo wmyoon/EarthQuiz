@@ -276,7 +276,8 @@ html[data-keyboard] .beta-sheet .beta-form > .actions-row .button {
   white-space: nowrap;
 }
 
-/* The welcome's name step: Import progress, for someone who already plays (WM, 18 Dec 2026). */
+/* The welcome: Import progress, for someone who already plays (WM, 18 Dec 2026). Under the welcome's last line since
+   20 Dec 2026 (joining has no name step), and on the name step of someone invited to a league. */
 .welcome-import {
   display: grid;
   justify-items: start;
@@ -288,6 +289,9 @@ html[data-keyboard] .beta-sheet .beta-form > .actions-row .button {
 }
 .welcome-text .welcome-import p {
   margin: 0;
+}
+.welcome-text > p + .welcome-import {
+  margin-bottom: 0; /* the welcome's last line: nothing under it but the window's own edge, so it still fits the smallest phone */
 }
 .welcome-import-offer {
   font-style: italic;

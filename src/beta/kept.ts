@@ -9,7 +9,7 @@ export const KEPT = [
   // Straight after the device, as it's the one exception to "never records the browser type".
   [
     'Visits',
-    'Cloudflare counts these, by country and browser type for example, but never links them to a player name. It’s the only place the browser type is noted. Everything it counts is under Technical details, below.',
+    'Cloudflare counts these, by country and browser type for example, but never links them to a player. It’s the only place the browser type is noted. Everything it counts is under Technical details, below.',
   ],
   [
     'Each game',

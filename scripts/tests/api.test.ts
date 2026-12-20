@@ -10,7 +10,7 @@ import { isMadeUpName, madeUpName } from '../../src/api/names.ts';
 import { KEPT } from '../../src/beta/kept.ts';
 import type { AnswerKeys } from '../../server/answerKeys.ts';
 import { scoreDaily } from '../../server/answerKeys.ts';
-import { checkPlayerName, standInName } from '../../server/names.ts';
+import { checkPlayerName, shownName, standInName } from '../../server/names.ts';
 import { ipCounterId } from '../../server/rateLimit.ts';
 import { handleApi, normaliseCode } from '../../server/routes.ts';
 import type { Env } from '../../server/types.ts';
@@ -235,6 +235,43 @@ export const apiTests = [
       h.now += 86_400_000;
       equal((await h.call('PATCH', 'player', { key: p.key, body: { name: 'Zed', nameKind: 'own' } })).body.name, 'Zed', 'next day');
       equal((await h.call('PATCH', 'player', { key: p.key, body: { name: 'Zoe', nameKind: 'own' } })).status, 429, 'and only one is free, ever');
+    },
+  },
+  {
+    name: 'Beta API: joining asks for no name; one is needed to start or join a league or to post, and choosing it isn’t a change (WM, 20 Dec 2026)',
+    run: async () => {
+      const h = harness();
+      const key = h.newKey();
+      const joined = await h.call('POST', 'beta/join', { key, body: { termsVersion: BETA_TERMS_VERSION } });
+      equal([joined.status, joined.body.name, joined.body.nameKind], [200, '', 'madeup'], 'in, with no name');
+      const id = joined.body.playerId as string;
+      equal((await h.call('GET', 'beta/me', { key })).body, { playerId: id, name: '', nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION }, 'me');
+      equal((await h.call('POST', 'beta/join', { key: h.newKey(), body: { nameKind: 'own', termsVersion: BETA_TERMS_VERSION } })).body.error, 'bad_request', 'a kind with no name');
+      // Playing needs no name: records of play are kept under the id.
+      const round = { at: new Date(h.now).toISOString(), device: 'phone', appVersion: '1', kind: 'round', roundId: 'r1', mode: 'classic', scope: 'world', score: 1, max: 5, questions: 5, seconds: 9 };
+      equal((await h.call('POST', 'events', { key, body: { events: [round] } })).body, { stored: 1 }, 'a round');
+      equal((await h.call('POST', `daily/world/${DAY}/start`, { key })).status, 200, 'the Daily starts');
+      // Anything others would see is refused until there's a name: no blank row in a league or on a board.
+      const owner = await h.join();
+      const code = (await h.call('POST', 'league', { key: owner.key, body: { name: 'Map Club' } })).body.code as string;
+      const refused = async (reply: Promise<Reply>, what: string) => equal([(await reply).status, (await reply).body.error], [409, 'name_needed'], what);
+      await refused(h.call('POST', 'league', { key, body: { name: 'Mine' } }), 'starting a league');
+      await refused(h.call('POST', 'league/join', { key, body: { code } }), 'joining one');
+      await refused(play(h, key, 'world', rightAnswers('world')), 'posting a Daily');
+      equal([h.count('SELECT COUNT(*) AS n FROM leagues'), h.count('SELECT COUNT(*) AS n FROM league_members'), h.count('SELECT COUNT(*) AS n FROM daily_scores')], [1, 1, 0], 'nothing was made');
+      equal((await h.call('GET', `league/${code}/invite`, { key })).body, { code, name: 'Map Club', members: 1, joined: false }, 'an invitation can still be read');
+      // The first name is not a change: no time is kept, and the free change and the day's own are both still to come.
+      const kept = () => (h.db.sqlite.prepare('SELECT name, name_kind, name_changed_at AS at FROM players WHERE id = ?').get(id) as { name: string; name_kind: string; at: string | null });
+      equal((await h.call('PATCH', 'player', { key, body: { name: 'x', nameKind: 'own' } })).body.error, 'name_rejected', 'the rules for a name are the same');
+      equal((await h.call('PATCH', 'player', { key, body: { name: 'Mei', nameKind: 'own' } })).body.name, 'Mei', 'a name');
+      equal(kept(), { name: 'Mei', name_kind: 'own', at: null }, 'no change recorded');
+      equal((await h.call('POST', 'league/join', { key, body: { code } })).body.players, [{ playerId: owner.id, name: (await h.call('GET', 'beta/me', { key: owner.key })).body.name }, { playerId: id, name: 'Mei' }], 'now in the league, by name');
+      equal((await h.call('PATCH', 'player', { key, body: { name: 'Mei 2', nameKind: 'own' } })).status, 200, 'the free change');
+      equal((await h.call('PATCH', 'player', { key, body: { name: 'Mei 3', nameKind: 'own' } })).status, 200, 'the day’s change');
+      equal((await h.call('PATCH', 'player', { key, body: { name: 'Mei 4', nameKind: 'own' } })).status, 429, 'and no more today');
+      // An app loaded before this still sends a name, and is taken as before.
+      equal((await h.call('POST', 'beta/join', { key: h.newKey(), body: { name: 'Bold Fox 11', nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION } })).body.name, 'Bold Fox 11', 'a name sent on joining');
+      equal(shownName({ id, name: '', name_kind: 'madeup', reported: 0 }), standInName(id), 'a row with no name would never be blank');
     },
   },
   {

@@ -154,7 +154,8 @@ export const accountsPage = (all: AccountRow[], days: number, search: string, so
   const own = all.filter((a) => a.own).length;
   const listed = mine ? all : all.filter((a) => !a.own);
   const address = (more: Record<string, string>): string => new URLSearchParams({ days: String(days), q: search, sort, ...(mine ? { mine: '1' } : {}), ...more }).toString();
-  const rows = listed.filter((a) => a.name.toLowerCase().includes(search.toLowerCase())).sort((a, b) => (descending ? -1 : 1) * compare(a, b) || a.id.localeCompare(b.id));
+  // An account with no name yet is called by the start of its id, so that finds it; so does more of the id.
+  const rows = listed.filter((a) => a.name.toLowerCase().includes(search.toLowerCase()) || (search.length >= 4 && a.id.startsWith(search.toLowerCase()))).sort((a, b) => (descending ? -1 : 1) * compare(a, b) || a.id.localeCompare(b.id));
   const link = (c: Column): string => {
     // Numbers and dates start with the highest; names and devices at A.
     const next = c === column ? (descending ? c.key : `-${c.key}`) : c.number || c.key === 'joined' || c.key === 'seen' ? `-${c.key}` : c.key;
@@ -257,7 +258,7 @@ const deletion = (a: Account, tried: string): Raw | null => {
   return html`<section aria-labelledby="delete"><h2 id="delete">Delete account</h2>${kept}${why}
 <details${tried === 'name' ? new Raw(' open') : null}><summary>Delete this account…</summary>
 <p>This deletes the name, ${plural(dailies, 'posted Daily', 'posted Dailies')}, ${plural(rounds, 'round')} and every other record of it${a.leagues.length ? html`, and takes it out of ${a.leagues.map((name, i) => html`${i ? ', ' : ''}“${name}”`)}` : null}. If its player comes back, they join again as someone new; progress on their device stays. <strong>It can’t be undone.</strong></p>
-<form class="delete" method="post" action="/account/${player.id}/delete"><label for="delete-name">Type the player’s name to confirm: ${person(player.name)}</label>
+<form class="delete" method="post" action="/account/${player.id}/delete"><label for="delete-name">${player.named ? 'Type the player’s name to confirm' : 'This player has no name yet. To confirm, type'}: ${person(player.name)}</label>
 <input id="delete-name" name="name" required maxlength="80" autocomplete="off" autocapitalize="none" spellcheck="false"${tried === 'name' ? new Raw(' aria-invalid="true" aria-describedby="delete-error"') : null}><button class="danger">Delete account</button>
 ${tried === 'name' ? html`<p class="warn" id="delete-error" role="alert">That isn’t the name. Nothing was deleted.</p>` : null}</form></details></section>`;
 };
@@ -275,7 +276,7 @@ export const accountPage = (a: Account, f: Filter, today: string, tried = ''): R
   const option = (value: string, name: string, chosen: string): Raw => html`<option value="${value}"${value === chosen ? new Raw(' selected') : null}>${name}</option>`;
   return html`<p class="steps"><a href="/accounts">All accounts</a>${a.previous ? html` <a href="/account/${a.previous.id}">Previous: ${person(a.previous.name)}</a>` : null}${a.next ? html` <a href="/account/${a.next.id}">Next: ${person(a.next.name)}</a>` : null}</p>
 <h1>${person(player.name)}${a.own ? html` <span class="tag">Yours</span>` : null}${player.reported ? html` <span class="tag warn">Reported</span>` : null}</h1>
-<p class="meta">Joined ${date(player.created_at, true)} · last seen ${date(player.last_seen_day, true)} · ${player.name_kind === 'own' ? 'chose their own name' : 'made-up name'} · beta text ${player.terms_version}${a.reports ? ` · name reported ${times(a.reports)}` : ''} · id <code>${player.id}</code></p>
+<p class="meta">Joined ${date(player.created_at, true)} · last seen ${date(player.last_seen_day, true)} · ${!player.named ? 'no name yet' : player.name_kind === 'own' ? 'chose their own name' : 'made-up name'} · beta text ${player.terms_version}${a.reports ? ` · name reported ${times(a.reports)}` : ''} · id <code>${player.id}</code></p>
 <form class="mine" method="post" action="${base}/${a.own ? 'not-mine' : 'mine'}"><button>${a.own ? 'Not mine' : 'This is mine'}</button> <span class="meta">${a.own ? 'Left out of the totals, and hidden in Accounts.' : 'Leaves it out of the totals, and hides it in Accounts.'}</span></form>
 <section aria-labelledby="days"><h2 id="days">Active days</h2>${calendar(a.activeDays, today)}</section>
 <section aria-labelledby="scores"><h2 id="scores">Scores, oldest to newest</h2>${scores(a.entries)}</section>
