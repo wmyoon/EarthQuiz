@@ -3,6 +3,21 @@
 Every release of EarthQuiz to earthquiz.org, newest first. How releases are numbered and recorded:
 [docs/VERSIONING.md](docs/VERSIONING.md).
 
+## 0.4.0 (20 December 2026)
+
+Joining the beta no longer asks for a player name. Saved progress and the database are as in 0.3.2: nothing to migrate
+(an account with no name yet is stored with an empty one). The beta terms keep their version: less is recorded, not
+more, so testers aren't asked to accept again. The Data policy, About, Leave the beta and the welcome's backup note are
+reworded to match.
+
+### Changed
+
+- Joining the beta is one tap: a player name is chosen when the first league is started or joined, in the same window.
+  Until then the reports site shows the account as "Player" and the start of its ID
+  ([#26](https://github.com/wmyoon/EarthQuiz/pull/26)).
+- "Import your progress" is on the welcome window itself, as joining no longer has a name step
+  ([#26](https://github.com/wmyoon/EarthQuiz/pull/26)).
+
 ## 0.3.2 (19 December 2026)
 
 Small changes and fixes, so What's new keeps 0.3.0's line. Saved progress, the beta terms, the database and the data
