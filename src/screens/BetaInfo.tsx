@@ -24,7 +24,7 @@ import { boardWords } from '../beta/text';
 import '../ui/beta.css';
 
 const NOT_COLLECTED = [
-  ['No real name, email or password.', 'You get a player name like “Amber Heron 27”.'],
+  ['No real name, email or password.', 'You choose a player name, like “Amber Heron 27”, only for a league.'],
   ['No cookies,', 'unlike most popular websites.'],
   ['No exact location, contacts or photos.', ''],
   ['Nothing for advertisers.', 'There are no ads, and your data is never sold.'],
@@ -84,7 +84,7 @@ export const BetaInfo = () => {
           A score sheet for each game: the name of the game, your score and how long it took. Your answers aren’t on it, unless you post a Daily to{' '}
           {words.postTo}.
         </p>
-        <p>It’s kept under your player name, to run {words.run}, fix problems and make the games better.</p>
+        <p>It’s kept under a random ID number, and under your player name once you choose one, to run {words.run}, fix problems and make the games better.</p>
         <details>
           <summary>The full list: everything that’s kept</summary>
           <p>Every single item is here, not just the kinds of data. If something isn’t on this list, EarthQuiz doesn’t keep it.</p>
@@ -107,7 +107,7 @@ export const BetaInfo = () => {
       <section aria-labelledby="beta-leave">
         <h2 id="beta-leave">Delete it all, at once</h2>
         <p>
-          Go to Settings → Leave the beta test. Everything under your player name is deleted straight away, and so is your progress on this device.
+          Go to Settings → Leave the beta test. Everything EarthQuiz keeps about you is deleted straight away, and so is your progress on this device.
           There’s no form to fill in. The web host’s automatic backup clears within 7&nbsp;days.
         </p>
         {/* Sooner: the reports site's Delete account (WM's wording, 19 Dec 2026). */}
@@ -134,7 +134,7 @@ export const BetaInfo = () => {
           <strong>Counting visits:</strong> Cloudflare counts visits and times how fast pages load, without cookies. Visits are grouped by page,
           country, the site they came from, type of device (phone, tablet or computer), and the browser and operating system, with their versions.
           EarthQuiz counts how many new visitors see the welcome, choose Not now or open this page, and how many people join or leave. None of this
-          is linked to a player name.
+          is linked to a player.
         </p>
       </details>
 

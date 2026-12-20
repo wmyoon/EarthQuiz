@@ -42,6 +42,7 @@ export type ApiErrorCode =
   | 'stale_data' // registry version differs from the deployed one: reload
   | 'already_posted'
   | 'name_rejected'
+  | 'name_needed' // no player name yet: one is chosen before a league is started or joined, or a Daily posted
   | 'rate_limited'
   | 'not_found'
   | 'league_full'
@@ -54,8 +55,12 @@ export type NameKind = 'madeup' | 'own';
 
 // ---- Beta membership -------------------------------------------------------------------------
 
-/** POST /api/beta/join [key] */
-export type JoinRequest = { name: string; nameKind: NameKind; termsVersion: number };
+/**
+ * POST /api/beta/join [key]. No name is asked for on joining (WM, 20 Dec 2026): it's chosen when a league is started or
+ * joined. One may still be sent: by someone joining from a league's invitation, or by an app loaded before then.
+ */
+export type JoinRequest = { name?: string; nameKind?: NameKind; termsVersion: number };
+/** `name` is '' until the player has chosen one (`nameKind` is then 'madeup', and means nothing). */
 export type Me = { playerId: string; name: string; nameKind: NameKind; termsVersion: number };
 export type JoinResponse = Me;
 
@@ -65,7 +70,7 @@ export type MeResponse = Me;
 /** POST /api/beta/accept [key] */
 export type AcceptRequest = { termsVersion: number };
 
-/** PATCH /api/player [key] → Me. At most one name change per day, not counting the first after joining. */
+/** PATCH /api/player [key] → Me. At most one name change per day, not counting the first; choosing a first name isn't a change. */
 export type RenameRequest = { name: string; nameKind: NameKind };
 
 /** DELETE /api/player [key] → { deleted: true }. Leave the beta: everything for this key, at once. */

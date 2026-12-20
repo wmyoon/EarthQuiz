@@ -7,7 +7,7 @@ import { fail, json, readJson } from '../http';
 import { checkCustomName, LEAGUE_NAME_MAX, shownName } from '../names';
 import { addDays, mondayOf, openDays, utcDay } from '../time';
 import { onlyKeys, string } from '../validate';
-import { playerOf, limit, iso, type Ctx } from './context';
+import { playerOf, needName, limit, iso, type Ctx } from './context';
 import { optionalPlayerId } from './boards';
 
 // ---- Leagues -------------------------------------------------------------------------------------
@@ -79,6 +79,7 @@ export const leagueView = async (ctx: Ctx, league: LeagueRow, playerId: string):
 
 export const createLeague = async (ctx: Ctx): Promise<Response> => {
   const player = await playerOf(ctx);
+  needName(player);
   await limit(ctx, 'leagueCreate', player.keyHash);
   const body = await readJson(ctx.request);
   onlyKeys(body, ['name'], 'the request');
@@ -113,6 +114,7 @@ export const createLeague = async (ctx: Ctx): Promise<Response> => {
 
 export const joinLeague = async (ctx: Ctx): Promise<Response> => {
   const player = await playerOf(ctx);
+  needName(player);
   await limit(ctx, 'leagueJoin', player.keyHash);
   const body = await readJson(ctx.request);
   onlyKeys(body, ['code'], 'the request');

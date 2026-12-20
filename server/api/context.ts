@@ -15,6 +15,7 @@ export type Deps = { keys: AnswerKeys; now?: () => number; publicBoardsFrom?: st
 export type PlayerRow = {
   id: string;
   key_hash: string;
+  /** '' until one is chosen (WM, 20 Dec 2026: not on joining, but when a league is started or joined). */
   name: string;
   name_kind: NameKind;
   terms_version: number;
@@ -71,6 +72,14 @@ export const playerOf = async (ctx: Ctx, terms = true): Promise<PlayerRow & { ke
   if (!player) return fail('not_joined', "You're not in the beta.");
   if (terms && player.terms_version < BETA_TERMS_VERSION) fail('terms_outdated', 'What the beta records has changed. Please accept the new text first.');
   return { ...player, keyHash };
+};
+
+/**
+ * Others are about to see this player, in a league or on a board: they need a name first (WM, 20 Dec 2026). The app asks
+ * for one in the same window, so this is only met by a request it didn't make.
+ */
+export const needName = (player: Pick<PlayerRow, 'name'>): void => {
+  if (!player.name) fail('name_needed', 'Choose a player name first.');
 };
 
 export const meOf = (player: Pick<PlayerRow, 'id' | 'name' | 'name_kind' | 'terms_version'>): Me => ({
