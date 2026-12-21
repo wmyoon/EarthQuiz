@@ -2535,10 +2535,10 @@ details > summary {
    furthest in the correct colour, a wrong pick in the miss colour, the others soft. Drawn as Pinpoint's arc after a wrong
    answer (WM, 21 Dec 2026): long dashes running from the start to the end, solid for reduced motion. */
 .flight-globe {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.25rem;
 }
 /* The reveal's 3D globe across the screen's width: zoomed in, it fills that, not a round window (WM, 21 Dec 2026). */
 .flight-globe-3d {
@@ -2546,10 +2546,19 @@ details > summary {
   height: 200px;
   touch-action: none;
 }
+/* In the frame's corner, not under it: below it, the answer dock covered it when the list was long (China, on an
+   iPhone, 21 Dec 2026). Its own background reads on the 3D globe's page-coloured corners and on the flat globe's sea. */
 .flight-globe-hint {
+  position: absolute;
+  left: 0.35rem;
+  bottom: 0.35rem;
   margin: 0;
+  padding: 0.1rem 0.4rem;
+  border-radius: var(--radius-sm);
   font-size: var(--text-xs);
   color: var(--color-ink-soft);
+  background: color-mix(in srgb, var(--color-bg) 85%, transparent);
+  pointer-events: none;
 }
 .mini-globe-box {
   position: relative;

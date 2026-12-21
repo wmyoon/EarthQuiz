@@ -41,6 +41,7 @@ import { play } from '../ui/sound';
 import { howCapitalFlight } from '../app/howToPlay';
 import { GameIntro, HelpButton, skipsStart } from '../ui/StartScreen';
 import { hasWebGL, isLowPower, prefersReducedMotion } from '../surfaces/capability';
+import { loadWorldLand } from '../surfaces/landLoader';
 import { untilReloaded } from '../ui/Recovery';
 import type { FlightEnd } from './FlightGlobe3D';
 import { MiniGlobe } from './MiniGlobe';
@@ -295,6 +296,13 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
   // The reveal's globe can be turned and zoomed to check the answer (WM, 21 Dec 2026): in 3D where Passport's globe
   // runs (World, WebGL, not reduced motion or a slow device), else the drawn globe with + and − (and China's map).
   const use3d = useMemo(() => scope === 'world' && !prefersReducedMotion() && hasWebGL() && !isLowPower(), [scope]);
+  // The reveal's globe, its code and land, loaded while the first question is up: on the iPhone it otherwise left a
+  // blank space for a few seconds after the first pick (21 Dec 2026).
+  useEffect(() => {
+    if (!use3d) return;
+    void import('./FlightGlobe3D').catch(() => undefined);
+    void loadWorldLand().catch(() => undefined);
+  }, [use3d]);
   // The reveal's globe fills the screen's width, so zooming in fills that, not a round window (WM, 21 Dec 2026).
   const globeBox = useRef<HTMLDivElement | null>(null);
   const [boxWidth, setBoxWidth] = useState(0);

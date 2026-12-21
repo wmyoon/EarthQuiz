@@ -25,7 +25,8 @@ const FlightGlobe3D = ({ from, ends, centre, width, height }: { from: FlightEnd;
       atmosphere: token('--color-atmosphere', '#f6c9a8'),
       answer: token('--color-correct', '#0d7680'),
       picked: token('--color-band-miss', '#990f3d'),
-      other: token('--color-on-ocean', '#fff1e5'),
+      // The list's grey: cream, the 3D globe's usual arc colour, was lost over land (iPhone check, 21 Dec 2026).
+      other: token('--color-ink-soft', '#66605a'),
       from: token('--color-ink', '#262a33'),
     }),
     [],
@@ -45,8 +46,12 @@ const FlightGlobe3D = ({ from, ends, centre, width, height }: { from: FlightEnd;
   }, []);
   // Zoomed in, the sharper coasts, as on Passport's globe.
   const [zoomed, setZoomed] = useState(false);
-  const onZoom = useCallback(({ altitude }: { altitude: number }) => {
-    if (altitude < 1) setZoomed(true);
+  // The camera's height, so the end dots keep their size on screen: sized in degrees, they grew into blobs over the
+  // arcs when zoomed in (iPhone check, 21 Dec 2026).
+  const [altitude, setAltitude] = useState<number | null>(null);
+  const onZoom = useCallback(({ altitude: now }: { altitude: number }) => {
+    if (now < 1) setZoomed(true);
+    setAltitude(now);
   }, []);
   useEffect(() => {
     if (!zoomed) return undefined;
@@ -101,7 +106,8 @@ const FlightGlobe3D = ({ from, ends, centre, width, height }: { from: FlightEnd;
       arcEndLng={(d) => (d as { end: Point }).end.lng}
       arcColor={(d: object) => colourOf((d as { tone: FlightEnd['tone'] }).tone)}
       // Pinpoint's 0.6 on its globe about 350 px across; this one is 200, so the same line on screen.
-      arcStroke={1}
+      // Thinner as the camera comes down, so zoomed in it stays a line, not a band over the place it starts from.
+      arcStroke={Math.max(0.08, Math.min(1, (altitude ?? whole) / whole))}
       arcDashLength={reduced ? 1 : 0.5}
       arcDashGap={reduced ? 0 : 0.15}
       arcDashAnimateTime={reduced ? 0 : 1400}
@@ -110,7 +116,7 @@ const FlightGlobe3D = ({ from, ends, centre, width, height }: { from: FlightEnd;
       pointLat={(d: object) => (d as FlightEnd).point.lat}
       pointLng={(d: object) => (d as FlightEnd).point.lng}
       pointColor={(d: object) => ((d as FlightEnd).tone === 'from' ? colours.from : colourOf((d as FlightEnd).tone))}
-      pointRadius={(d: object) => ((d as FlightEnd).tone === 'from' ? 2 : 1.4)}
+      pointRadius={(d: object) => ((d as FlightEnd).tone === 'from' ? 2 : 1.4) * Math.min(1, (altitude ?? whole) / whole)}
       pointAltitude={0.008}
     />
   );
