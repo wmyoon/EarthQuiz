@@ -43,6 +43,9 @@ const KEYS = ['1', '2', '3', '4'];
 const TIMED_OUT = '(time)';
 /** How long "Ready" shows before question 1 when the start screen was skipped. */
 const READY_MS = 1200;
+/** CSS px at the foot of China's map that China is drawn above: room for Next (the score card moves to the top for
+ * a place in the south). */
+const CHINA_FOOT_ROOM = 64;
 const seconds = (ms: number): string => `${(Math.min(ms, SPOT_SECONDS * 1000) / 1000).toFixed(1)}\u00a0s`; // the unit never wraps away from its figure
 
 export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
@@ -276,6 +279,29 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
   /** How a question out of time is put. */
   const timeUp = away === `${rounds.current}-${index}` ? `You were away: time’s up. It was ${target ? name(target) : ''}.` : `Time’s up: it was ${target ? name(target) : ''}.`;
 
+  /** A place in China's south: its score card lies over the top of the map, not the foot. */
+  const southern = scope === 'china' && target ? chinaDockAtTop(target.geometry) : false;
+  const feedbackCard =
+    picked && target && round ? (
+      <section className={`feedback ${scoreBand(pointsAt(index))}`}>
+        <div className="feedback-row">
+          <ScoreChip score={pointsAt(index)} of={CHOICE_POINTS} />
+          <p>
+            <strong>
+              {picked === target.id ? `Right: ${name(target)}, in ${seconds(times[index] ?? 0)}.` : picked === TIMED_OUT ? timeUp : picked && byId.get(picked) ? `That’s ${name(byId.get(picked)!)}. This is ${name(target)}.` : `This is ${name(target)}.`}
+            </strong>
+          </p>
+        </div>
+      </section>
+    ) : null;
+  const nextRow = round ? (
+    <div className="actions-row">
+      <button type="button" className="button primary" ref={nextRef} {...onPress(next)}>
+        {index >= round.length - 1 ? 'See results' : 'Next question →'}
+      </button>
+    </div>
+  ) : null;
+
   return (
     <main className={round && done ? 'app-shell in-round round-summary screen-fit' : round ? 'app-shell in-round' : 'app-shell game-intro'}>
       {round ? (
@@ -388,13 +414,14 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
               stoppedAfter={picked ? (times[index] ?? SPOT_SECONDS * 1000) : null}
               onExpire={expire}
             />
-            {/* On phones the feedback lies over the foot of the map, so nothing moves when it appears (Gate 3, R3-6). */}
+            {/* On phones the feedback lies over the map, so nothing moves when it appears (Gate 3, R3-6). */}
             <div className="spot-stage">
               <SpotMap
                 scope={scope}
                 target={target}
                 units={registry.units}
                 context={context}
+                footRoom={scope === 'china' ? CHINA_FOOT_ROOM : 0}
               />
               {countIn || waiting ? (
                 <p className="spot-ready" role="status">
@@ -402,24 +429,23 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
                 </p>
               ) : null}
               {picked ? (
-                <div className={scope === 'china' && chinaDockAtTop(target.geometry) ? 'answer-dock top' : 'answer-dock'}>
-                  {/* The shared answer dock: Next first, then the feedback card with its score chip (as in Classic). */}
-                  <div className="actions-row">
-                    <button type="button" className="button primary" ref={nextRef} {...onPress(next)}>
-                      {index >= round.length - 1 ? 'See results' : 'Next question →'}
-                    </button>
-                  </div>
-                  <section className={`feedback ${scoreBand(pointsAt(index))}`}>
-                    <div className="feedback-row">
-                      <ScoreChip score={pointsAt(index)} of={CHOICE_POINTS} />
-                      <p>
-                        <strong>
-                          {picked === target.id ? `Right: ${name(target)}, in ${seconds(times[index] ?? 0)}.` : picked === TIMED_OUT ? timeUp : picked && byId.get(picked) ? `That’s ${name(byId.get(picked)!)}. This is ${name(target)}.` : `This is ${name(target)}.`}
-                        </strong>
-                      </p>
+                scope === 'china' ? (
+                  // China: Next always lies at the map's foot, just above the names; the score card lies over the
+                  // top of the map for a place in the south, so the revealed place stays in view (WM, 21 Dec 2026).
+                  <>
+                    {southern ? <div className="answer-dock top">{feedbackCard}</div> : null}
+                    <div className="answer-dock">
+                      {southern ? null : feedbackCard}
+                      {nextRow}
                     </div>
-                  </section>
-                </div>
+                  </>
+                ) : (
+                  // The shared answer dock: Next first, then the feedback card with its score chip (as in Classic).
+                  <div className="answer-dock">
+                    {nextRow}
+                    {feedbackCard}
+                  </div>
+                )
               ) : null}
             </div>
             {/* Always mounted, so the result is announced when it appears. */}
