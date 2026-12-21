@@ -15,6 +15,10 @@
 // - Hard is harder than medium in three ways (WM, 21 Dec 2026, after an audit found most hard questions were a choice
 //   between two): a close margin (under HARD_MAX_MARGIN), no throwaway choice (every one at least HARD_NEAREST_SHARE of
 //   the answer's distance), and the answer and runner-up in different directions (HARD_MIN_TURN degrees apart).
+// - Hard also never has two choices in about the same direction (every pair HARD_MIN_SPREAD degrees apart), where the
+//   nearer of the two could be ruled out at a glance (WM, 21 Dec 2026). Such questions are too rare to find by random
+//   tries, so a hard question is picked from the full list of a given capital's (hardQuestions), which takes
+//   milliseconds; a stored list wasn't worth its size (WM, 21 Dec 2026).
 // - Scoring: a right answer earns LEVEL_POINTS by level; a wrong one up to half of that, by how far it was.
 // - In one game no capital is the given city twice, and no capital is the answer twice.
 import { haversineDistanceKm } from '../lib/geo';
@@ -48,6 +52,8 @@ export const HARD_MAX_MARGIN = 1.3;
 export const HARD_NEAREST_SHARE = 0.5;
 /** ...and the answer and the runner-up at least this many degrees apart, seen from the given capital. */
 export const HARD_MIN_TURN = 60;
+/** ...and every two choices at least this many degrees apart, so none is ruled out by lying beyond another. */
+export const HARD_MIN_SPREAD = 30;
 
 /** World places that aren't countries: never in Capital Flight (WM, 21 Dec 2026). */
 export const TERRITORIES: ReadonlySet<string> = new Set([
@@ -180,7 +186,9 @@ const fair = (scope: GeoScope, level: FlightLevel, from: FlightCapital, answer: 
   if (scope === 'world' && level !== 'easy' && !answerHasCompany(answer, others)) return false;
   if (level !== 'hard') return true;
   const runnerUp = others.reduce((best, o) => (kmBetween(from, o) > kmBetween(from, best) ? o : best));
-  return turnBetween(from.point, answer.point, runnerUp.point) >= HARD_MIN_TURN;
+  if (turnBetween(from.point, answer.point, runnerUp.point) < HARD_MIN_TURN) return false;
+  const all = [answer, ...others];
+  return all.every((a, i) => all.slice(i + 1).every((b) => turnBetween(from.point, a.point, b.point) >= HARD_MIN_SPREAD));
 };
 
 type Rng = () => number;
@@ -234,6 +242,42 @@ const tryQuestion = (
   return { answer, others };
 };
 
+/**
+ * Every hard question from `from` among its NEIGHBOURHOOD nearest capitals, none of whose answer is in `usedAnswers`,
+ * in a fixed order. Choices too close in direction are skipped early, which keeps the search to a few milliseconds.
+ */
+const hardQuestions = (
+  scope: GeoScope,
+  from: FlightCapital,
+  pool: readonly FlightCapital[],
+  usedAnswers: ReadonlySet<string>,
+): Array<{ answer: FlightCapital; others: FlightCapital[] }> => {
+  const near = pool
+    .filter((c) => c.id !== from.id && !together([from.id, c.id]))
+    .map((c) => ({ c, km: kmBetween(from, c) }))
+    .sort((a, b) => a.km - b.km || (a.c.id < b.c.id ? -1 : 1))
+    .slice(0, NEIGHBOURHOOD[scope]);
+  const apart = (a: FlightCapital, b: FlightCapital): boolean => turnBetween(from.point, a.point, b.point) >= HARD_MIN_SPREAD;
+  const found: Array<{ answer: FlightCapital; others: FlightCapital[] }> = [];
+  for (let a = 3; a < near.length; a += 1) {
+    const answer = near[a];
+    if (usedAnswers.has(answer.c.id)) continue;
+    const nearer = near.slice(0, a).filter((x) => x.km >= HARD_NEAREST_SHARE * answer.km && x.km < answer.km && apart(answer.c, x.c));
+    for (let i = 0; i < nearer.length; i += 1) {
+      for (let j = i + 1; j < nearer.length; j += 1) {
+        if (!apart(nearer[i].c, nearer[j].c)) continue;
+        for (let k = j + 1; k < nearer.length; k += 1) {
+          if (!apart(nearer[i].c, nearer[k].c) || !apart(nearer[j].c, nearer[k].c)) continue;
+          const others = [nearer[i].c, nearer[j].c, nearer[k].c];
+          if (levelOfDistances([answer.km, nearer[i].km, nearer[j].km, nearer[k].km]) !== 'hard') continue;
+          if (fair(scope, 'hard', from, answer.c, others)) found.push({ answer: answer.c, others });
+        }
+      }
+    }
+  }
+  return found;
+};
+
 /** The most attempts for one question before the game gives up on a given city and tries another. */
 const ATTEMPTS = 60;
 
@@ -264,8 +308,11 @@ const makeQuestion = (
 ): FlightQuestion => {
   const starts = shuffled(pool.filter((c) => !usedFrom.has(c.id)), rng);
   for (const from of starts) {
+    // Hard: one at random from the given capital's full list; a capital with none gives way to the next.
+    const hard = level === 'hard' ? hardQuestions(scope, from, pool, usedAnswers) : [];
+    if (level === 'hard' && !hard.length) continue;
     for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
-      const made = tryQuestion(scope, level, from, pool, usedAnswers, rng);
+      const made = level === 'hard' ? pick(hard, rng) : tryQuestion(scope, level, from, pool, usedAnswers, rng);
       if (!made) continue;
       const choices = shuffled([made.answer, ...made.others], rng).map((c) => ({
         id: c.id,
