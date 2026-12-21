@@ -28,6 +28,19 @@ export const areaLimit = (km2: number, measure: Measure): string =>
 export const distanceText = (km: number, measure: Measure): string =>
   `${formatNumber(Math.round(measure === 'imperial' ? km / KM_IN_MI : km))} ${distanceUnit(measure)}`;
 
+/**
+ * A distance for a clue that mustn't give the answer away (Silhouette's World rounds, 21 Dec 2026): to the nearest
+ * 100 km, and "under 100 km" below that. With the exact figure one wrong guess named the answer for 99% of places.
+ * In miles it is the rounded kilometres again, to the nearest 10 mi (1,300 km: 810 mi; "under 60 mi"), so a player
+ * who looks at both learns nothing more.
+ */
+export const roughDistanceText = (km: number, measure: Measure): string => {
+  const STEP_KM = 100;
+  const rounded = Math.round(km / STEP_KM) * STEP_KM;
+  const shown = (kilometres: number): number => (measure === 'imperial' ? Math.round(kilometres / KM_IN_MI / 10) * 10 : kilometres);
+  return km < STEP_KM ? `under ${formatNumber(shown(STEP_KM))} ${distanceUnit(measure)}` : `${formatNumber(shown(rounded))} ${distanceUnit(measure)}`;
+};
+
 /** An area for an order-of-magnitude hint: the number in the player's units, and their name. */
 export const areaHint = (km2: number, measure: Measure): [value: number, unit: string] => [areaIn(km2, measure), areaUnit(measure)];
 

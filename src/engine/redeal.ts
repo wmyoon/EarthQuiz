@@ -8,6 +8,7 @@ import { GeoScope, GeoUnitRecord, UnitProgress } from '../types';
 import { abbreviationFor, characterPlaceIds, CharacterLevel } from './characters';
 import { asksInChinese, chineseAsk, pinpointPool, RegionId, Tier } from './pinpoint';
 import { buildChoiceOptionIds, buildRoundQuestions, capitalIsInName, RepetitionWeight, RoundQuestion } from './picker';
+import type { FairRound } from './silhouette';
 import { dueItems, StoredCard } from './srs';
 
 /** The page hidden this long (another app, another tab, the screen locked) counts as having been away. */
@@ -99,9 +100,17 @@ export const replaceOutline = <T extends OutlineItem>(
   dropped: readonly string[],
   seed: number,
   repetition?: RepetitionWeight,
+  /** Silhouette's fair rounds (World only): the new outline borders none of the others, and isn't one held back. */
+  fair?: FairRound,
 ): { items: OutlineItem[]; dropped: string[] } => {
   const old = items[index];
-  const pool = replacements(units, new Set(items.map((item) => item.unitId)), dropped);
+  const outside = replacements(units, new Set(items.map((item) => item.unitId)), dropped);
+  const others = items.filter((_, i) => i !== index).map((item) => item.unitId);
+  const touches = (id: string): boolean => others.some((other) => fair!.borders.get(other)?.has(id) || fair!.borders.get(id)?.has(other));
+  // Each rule gives way rather than leave nothing, as in a new round (fairPool in silhouette.ts).
+  const apart = fair ? outside.filter((unit) => !touches(unit.id)) : outside;
+  const shown = fair ? apart.filter((unit) => !fair.heldBack.has(unit.id)) : apart;
+  const pool = shown.length ? shown : apart.length ? apart : outside;
   const [drawn] = buildRoundQuestions(scope, pool, ['outline'], seed, new Set(), {}, repetition);
   const next: OutlineItem = { unitId: drawn.unit.id, guesses: [], done: false, lost: guessCount(old) };
   return { items: items.map((item, i) => (i === index ? next : item)), dropped: [...dropped, old.unitId] };

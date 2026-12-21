@@ -1,7 +1,34 @@
 // Silhouette (src/engine/silhouette.ts): directions, distances, neighbour clues.
 // Run by scripts/run-tests.ts (moved there from run-tests.ts itself, MNT-1).
-import { bearingDeg, evaluateSilhouetteGuess, findPlace, guessedNeighbours, landNeighbours, MAX_GUESSES, silhouetteScore } from '../../src/engine/silhouette.ts';
-import { fittedScene, haversineDistanceKm } from '../../src/lib/geo.ts';
+import fs from 'node:fs';
+import {
+  bearingDeg,
+  borderGraph,
+  borderingIds,
+  buildSilhouetteRound,
+  clueKm,
+  DOT_OUTLINES,
+  DOTS_AFTER,
+  evaluateSilhouetteGuess,
+  fairPool,
+  findPlace,
+  guessedNeighbours,
+  heldBackOutlines,
+  landNeighbours,
+  MAX_GUESSES,
+  NEAR_MISS_SCORE,
+  proximityFor,
+  silhouetteScore,
+} from '../../src/engine/silhouette.ts';
+import { decodeOutline, OutlineFile } from '../../src/data/outlines.ts';
+import { answersXp } from '../../src/engine/levels.ts';
+import { applyRoundToPassport } from '../../src/engine/passport.ts';
+import { buildRoundQuestions } from '../../src/engine/picker.ts';
+import { scoreBand, scoreByGuesses, srsRating } from '../../src/engine/scoring.ts';
+import { applyRoundToCards, unitSrsWeight } from '../../src/engine/srs.ts';
+import { fittedScene, geometryToFittedPath, haversineDistanceKm } from '../../src/lib/geo.ts';
+import { lightUnitsFromFacts } from '../../src/lib/registry.ts';
+import type { QuestionResult } from '../../src/types.ts';
 import { TestCase, assertEqual, assert, readData, realWorld, realChina, factsFile } from './harness.ts';
 
 export const silhouetteTests: TestCase[] = [
@@ -146,6 +173,211 @@ export const silhouetteTests: TestCase[] = [
       assert(clues('ZAF').order.some((c) => c.unit.id === 'LSO'), 'South Africa keeps Lesotho');
       // France is a clue for Suriname through French Guiana, its near part.
       assert(clues('SUR').order.some((c) => c.unit.id === 'FRA'), 'Suriname keeps France (French Guiana)');
+    },
+  },
+  // --- Fair clues (World only, 21 Dec 2026) ---------------------------------------------------------------
+  {
+    name: 'Fair clues: the World’s proximity falls off as 100·e^(−km/2,000) from the rounded distance; China’s is as it was; a wrong guess never shows 100',
+    run: () => {
+      assertEqual(clueKm(0), 50, 'under 100 km: its middle');
+      assertEqual(clueKm(99.9), 50, 'still under');
+      assertEqual(clueKm(100), 100, '100');
+      assertEqual(clueKm(149), 100, 'down');
+      assertEqual(clueKm(150), 200, 'up');
+      assertEqual(clueKm(4469), 4500, 'Poland to Russia');
+      assertEqual(proximityFor('world', 2000), 37, 'World: 1/e at 2,000 km');
+      assertEqual(proximityFor('china', 1500), 77, 'China, as before: a straight line to 0 at 6,508 km');
+      assertEqual(proximityFor('china', 3254), 50, 'China, half way');
+      assertEqual(proximityFor('china', 10), 99, 'China: a wrong guess never reads 100');
+      assertEqual(proximityFor('world', 1000), 61, 'World, 1,000 km');
+      assertEqual(proximityFor('world', 20000), 0, 'the far side of the world');
+      // Places that the same clue distance stands for read the same: the figure gives away nothing more.
+      assertEqual(proximityFor('world', 951), proximityFor('world', 1049), 'one figure for a whole step');
+      for (const [scope, reg] of [['world', realWorld], ['china', realChina]] as const) {
+        let top = 0;
+        for (const target of reg.units) {
+          for (const guess of reg.units) {
+            const f = evaluateSilhouetteGuess(scope, target, guess);
+            if (guess.id === target.id) {
+              assert(f.correct && f.proximity === 100 && !f.borders, `${target.id}: the answer is 100`);
+              continue;
+            }
+            assert(Number.isInteger(f.proximity) && f.proximity >= 0 && f.proximity <= 99, `${guess.id} for ${target.id}: ${f.proximity}`);
+            assertEqual(f.proximity, proximityFor(scope, f.distanceKm), 'from the distance');
+            top = Math.max(top, f.proximity);
+          }
+        }
+        assert(top >= 97, `${scope}: the nearest wrong guess reads ${top}`);
+      }
+      // Saint Martin for Sint Maarten showed 100%.
+      const unit = (id: string) => realWorld.units.find((u) => u.id === id)!;
+      assert(evaluateSilhouetteGuess('world', unit('SXM'), unit('MAF')).proximity < 100, 'Saint Martin for Sint Maarten');
+      // The exact distance is kept.
+      const f = evaluateSilhouetteGuess('world', unit('FRA'), unit('DEU'));
+      assertEqual(f.distanceKm, haversineDistanceKm(unit('DEU').labelPoint, unit('FRA').labelPoint), 'exact km in the engine');
+      // Closer is never lower.
+      let last = 100;
+      for (let km = 0; km <= 20000; km += 37) {
+        const p = proximityFor('world', km);
+        assert(p <= last, `falls with distance at ${km} km`);
+        last = p;
+      }
+    },
+  },
+  {
+    name: 'Fair clues: a guess says it borders the answer when it is one of the places outlined beside it, and only then',
+    run: () => {
+      const world = lightUnitsFromFacts(factsFile('world')); // the places as Silhouette has them: no shapes
+      const links = (scope: 'world' | 'china', id: string) => factsFile(scope).units.find((u) => u.id === id)!.neighbours;
+      const unit = (id: string) => world.find((u) => u.id === id)!;
+      const outlines = JSON.parse(fs.readFileSync('public/data/outlines.json', 'utf8')) as Record<string, OutlineFile>;
+      const zaf = borderingIds(unit('ZAF'), world, links('world', 'ZAF'), outlines.ZAF.near);
+      assert(evaluateSilhouetteGuess('world', unit('ZAF'), unit('ZWE'), zaf).borders, 'Zimbabwe borders South Africa');
+      assert(!evaluateSilhouetteGuess('world', unit('ZAF'), unit('KOR'), zaf).borders, 'South Korea does not');
+      assert(!evaluateSilhouetteGuess('world', unit('ZAF'), unit('ZAF'), zaf).borders, 'the answer does not border itself');
+      assert(!evaluateSilhouetteGuess('world', unit('ZAF'), unit('ZWE')).borders, 'with no list, nothing borders');
+      assertEqual(borderingIds(unit('ISL'), world, links('world', 'ISL'), outlines.ISL.near).size, 0, 'an island: none');
+      // The outline's own list is what the screen draws from: for every World place it is the set used.
+      for (const u of world) {
+        const near = outlines[u.id].near;
+        assertEqual([...borderingIds(u, world, links('world', u.id), near)].sort().join(), [...near].sort().join(), `${u.id}: the outline's neighbours`);
+        // Without the outline (not yet loaded), the land links of the facts: never fewer.
+        const fromFacts = borderingIds(u, world, links('world', u.id));
+        assert(near.every((id) => fromFacts.has(id)), `${u.id}: the facts have every neighbour the outline has`);
+      }
+      // The one known difference, left as it is: France's outline (the mainland) leaves out French Guiana's neighbours.
+      const fra = borderingIds(unit('FRA'), world, links('world', 'FRA'));
+      assertEqual([...fra].filter((id) => !outlines.FRA.near.includes(id)).sort().join(), 'BRA,SUR', 'France, by the facts alone');
+      // China, and the World with its maps: the places landNeighbours gives.
+      for (const [scope, reg] of [['world', realWorld], ['china', realChina]] as const) {
+        for (const u of reg.units) {
+          const want = landNeighbours(u, links(scope, u.id), reg.units).map((n) => n.unit.id).sort().join();
+          assertEqual([...borderingIds(u, reg.units, links(scope, u.id))].sort().join(), want, `${scope} ${u.id}`);
+        }
+      }
+      const gd = borderingIds(realChina.units.find((u) => u.id === 'CN-HK')!, realChina.units, links('china', 'CN-HK'));
+      assert(gd.has('CN-GD') && gd.size === 1, 'Hong Kong borders Guangdong only');
+    },
+  },
+  {
+    name: 'Fair clues: an outline unsolved after six guesses scores 500 if a guess bordered it; giving up scores 0; solves are as before',
+    run: () => {
+      assertEqual(NEAR_MISS_SCORE, 500, 'the bottom of the close band');
+      assertEqual(scoreBand(NEAR_MISS_SCORE), 'close', 'close');
+      assertEqual(silhouetteScore(MAX_GUESSES, false, true), 500, 'all six used, one bordered it');
+      assertEqual(silhouetteScore(MAX_GUESSES, false, false), 0, 'all six used, none bordered it');
+      assertEqual(silhouetteScore(MAX_GUESSES, false), 0, 'as it was when nothing is said of borders');
+      for (let used = 0; used < MAX_GUESSES; used += 1) assertEqual(silhouetteScore(used, false, true), 0, `gave up after ${used}: nothing, neighbour or not`);
+      for (let used = 1; used <= MAX_GUESSES; used += 1) {
+        assertEqual(silhouetteScore(used, true, true), scoreByGuesses(used, true), `solved in ${used}: the neighbour changes nothing`);
+        assert(silhouetteScore(used, true) > NEAR_MISS_SCORE, `any solve (${used}) beats a near miss`);
+      }
+      // The other games' rule is untouched.
+      assertEqual(scoreByGuesses(6, false), 0, 'scoreByGuesses');
+      // What a 500 does downstream: 1 XP (close), the card is rated as a miss is, and nothing stored changes shape.
+      assertEqual(answersXp([500]), 1, 'XP for a close answer');
+      assertEqual(answersXp([0]), 0, 'none for a miss');
+      assertEqual(srsRating(500, false, false), 'again', 'rated Again, as a miss is');
+      assertEqual(srsRating(500, false, false), srsRating(0, false, false), 'the same rating as 0');
+      const result = (score: number): QuestionResult => ({ dimension: 'outline', rawScore: score, finalScore: score, hintUsed: false, isCorrect: false, guessLabel: '6 guesses', answerLabel: 'France', feedback: '' });
+      const questions = [{ dimension: 'outline' as const, unit: { id: 'FRA' } }];
+      const now = new Date('2026-12-21T12:00:00Z');
+      const [miss, near] = [0, 500].map((score) => applyRoundToCards({}, 'world', questions, [result(score)], now));
+      assertEqual(JSON.stringify(near), JSON.stringify(miss), 'the same card as after a miss');
+      assertEqual(unitSrsWeight(near, 'world', 'FRA', new Date(now.getTime() + 2 * 86_400_000)), 1.8, 'it comes back as a miss does');
+      const [pm, pn] = [0, 500].map((score) => applyRoundToPassport({}, 'world', questions, [result(score)], now));
+      assertEqual(pn.newStamps.length, 0, 'no stamp');
+      assertEqual(JSON.stringify(pn.passport).replace('500]', '0]'), JSON.stringify(pm.passport), 'the passport differs only by the score kept');
+    },
+  },
+  {
+    name: 'Fair rounds: no two places that border each other, the dot outlines wait for 15 outlines answered, and the same seed gives the same round',
+    run: () => {
+      const world = lightUnitsFromFacts(factsFile('world'));
+      const graphs = { world: borderGraph(world, factsFile('world')), china: borderGraph(realChina.units, factsFile('china')) };
+      // Both ways round, and France and Suriname count (French Guiana), whichever is asked.
+      for (const graph of Object.values(graphs)) for (const [a, set] of graph) for (const b of set) assert(graph.get(b)!.has(a), `${a}–${b} both ways`);
+      assert(graphs.world.get('FRA')!.has('SUR') && graphs.world.get('SUR')!.has('FRA') && graphs.world.get('BRA')!.has('FRA'), 'France, Suriname and Brazil');
+      assert(graphs.world.get('ZAF')!.has('LSO') && graphs.world.get('ISL')!.size === 0, 'an enclave; an island');
+      assert(graphs.china.get('CN-HK')!.has('CN-GD') && graphs.china.get('CN-HI')!.size === 0, 'Hong Kong; Hainan');
+      // The World from its maps gives the same pairs as from the facts alone.
+      const full = borderGraph(realWorld.units, factsFile('world'));
+      for (const u of world) assertEqual([...full.get(u.id)!].sort().join(), [...graphs.world.get(u.id)!].sort().join(), `${u.id}: maps and facts agree`);
+
+      const bordering = (graph: typeof graphs.world, ids: string[]): boolean => ids.some((a) => ids.some((b) => a !== b && graph.get(a)!.has(b)));
+      const newPlayer = heldBackOutlines('world', []);
+      assertEqual(newPlayer.size, 15, 'the dot outlines');
+      assertEqual(heldBackOutlines('china', []).size, 0, 'none in China');
+      const keys = (n: number, kind = 'outline') => world.slice(0, n).map((u) => `world:${u.id}:${kind}`);
+      assertEqual(heldBackOutlines('world', keys(DOTS_AFTER - 1)).size, 15, 'still held back at 14');
+      assertEqual(heldBackOutlines('world', keys(DOTS_AFTER)).size, 0, 'let in at 15');
+      assertEqual(heldBackOutlines('world', [...keys(40, 'capital'), ...keys(40).map((k) => k.replace('world:', 'china:'))]).size, 15, 'other question types and China’s cards don’t count');
+
+      let withPair = 0;
+      let dots = 0;
+      for (const scope of ['world', 'china'] as const) {
+        const units = scope === 'world' ? world : realChina.units;
+        const fair = { borders: graphs[scope], heldBack: heldBackOutlines(scope, []) };
+        let previous = new Set<string>();
+        for (let seed = 1; seed <= 3000; seed += 1) {
+          const round = buildSilhouetteRound(scope, units, 5, seed * 7919 + 53, previous, undefined, fair).map((u) => u.id);
+          assertEqual(new Set(round).size, 5, `${scope} ${seed}: five different places`);
+          assert(!bordering(graphs[scope], round), `${scope} ${seed}: ${round.join()} has two that border each other`);
+          assert(!round.some((id) => fair.heldBack.has(id)), `${scope} ${seed}: a dot outline for a new player`);
+          assert(!round.some((id) => previous.has(id)), `${scope} ${seed}: none from the round before`);
+          if (seed <= 50) assertEqual(buildSilhouetteRound(scope, units, 5, seed * 7919 + 53, previous, undefined, fair).map((u) => u.id).join(), round.join(), 'the same seed, the same round');
+          previous = new Set(round);
+        }
+        // What the rule is for: the picker alone does deal such rounds.
+        if (scope === 'world') {
+          for (let seed = 1; seed <= 3000; seed += 1) {
+            const old = buildRoundQuestions(scope, units, Array.from({ length: 5 }, () => 'outline' as const), seed * 7919 + 53, new Set(), {}).map((q) => q.unit.id);
+            if (bordering(graphs[scope], old)) withPair += 1;
+            if (old.some((id) => DOT_OUTLINES.has(id))) dots += 1;
+          }
+        }
+      }
+      assert(withPair > 300 && dots > 150, `the picker alone: ${withPair} of 3,000 rounds with a bordering pair, ${dots} with a dot outline`);
+      // With some history, the dots come back, and are still never beside a neighbour (they have none).
+      const open = { borders: graphs.world, heldBack: heldBackOutlines('world', keys(DOTS_AFTER)) };
+      let seen = 0;
+      for (let seed = 1; seed <= 3000; seed += 1) if (buildSilhouetteRound('world', world, 5, seed, new Set(), undefined, open).some((u) => DOT_OUTLINES.has(u.id))) seen += 1;
+      assert(seen > 150, `dot outlines for a player with history: ${seen} of 3,000 rounds`);
+      // A different seed, a different round; and the repetition weights are used (a weight of 0 is never drawn).
+      const fair = { borders: graphs.world, heldBack: newPlayer };
+      const a = buildSilhouetteRound('world', world, 5, 11, new Set(), undefined, fair).map((u) => u.id).join();
+      assert([12, 13, 14].some((seed) => buildSilhouetteRound('world', world, 5, seed, new Set(), undefined, fair).map((u) => u.id).join() !== a), 'other seeds differ');
+      for (let seed = 1; seed <= 300; seed += 1) {
+        const round = buildSilhouetteRound('world', world, 5, seed, new Set(), (id) => (id < 'M' ? 0 : 1), fair);
+        assert(round.every((u) => u.id >= 'M'), 'weights of 0 are never drawn');
+      }
+      // Each rule gives way rather than leave nothing: a pool where everything borders what is picked.
+      const three = world.filter((u) => ['FRA', 'DEU', 'BEL'].includes(u.id));
+      assertEqual(new Set(buildSilhouetteRound('world', three, 3, 5, new Set(), undefined, fair).map((u) => u.id)).size, 3, 'three neighbours, all asked');
+      assertEqual(fairPool(world, ['FRA'], fair).some((u) => ['DEU', 'ESP', 'SUR', 'BRA', 'FRA'].includes(u.id)), false, 'nothing beside France');
+      assertEqual(fairPool(world, [], fair, new Set(['JPN'])).some((u) => u.id === 'JPN' || DOT_OUTLINES.has(u.id)), false, 'not the round before, not a dot');
+    },
+  },
+  {
+    name: 'Fair rounds: the dot outlines are the World outlines drawn with under 2% of the picture inked',
+    run: () => {
+      // As drawn: the outline's path in the 280 × 220 picture, 18 of padding (OutlinePreview), its polygons' areas summed.
+      const outlines = JSON.parse(fs.readFileSync('public/data/outlines.json', 'utf8')) as Record<string, OutlineFile>;
+      const ink = (file: OutlineFile): number => {
+        const geometry = decodeOutline(file).geometry;
+        const polygons = (geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates).length;
+        const rings = geometryToFittedPath(geometry, 280, 220, 18).split('Z').map((ring) => ring.replace(/[ML]/g, ' ').trim().split(/\s+/).map(Number)).filter((ring) => ring.length >= 6);
+        const areas = rings
+          .map((ring) => {
+            let twice = 0;
+            for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) twice += (ring[j] + ring[i]) * (ring[j + 1] - ring[i + 1]);
+            return Math.abs(twice / 2);
+          })
+          .sort((a, b) => b - a);
+        return (100 * areas.slice(0, polygons).reduce((sum, area) => sum + area, 0)) / (280 * 220);
+      };
+      const dots = Object.values(outlines).filter((file) => ink(file) < 2).map((file) => file.id).sort();
+      assertEqual(dots.join(), [...DOT_OUTLINES].sort().join(), 'DOT_OUTLINES (engine/silhouette.ts) matches the outlines');
     },
   },
 ];

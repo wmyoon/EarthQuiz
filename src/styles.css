@@ -3079,6 +3079,19 @@ details > summary {
   align-items: center;
   gap: 0.1rem 0.6rem;
 }
+/* The score, and beside it why an outline not solved still scores (a neighbour found, World). */
+.silhouette-reveal-score {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.silhouette-reveal .reveal-note {
+  min-width: 0;
+  font-size: var(--text-xs);
+  line-height: 1.15;
+  color: var(--color-ink-soft);
+}
 /* The score a little shallower than elsewhere, so it and two lines of the fact fit the row. */
 .silhouette-reveal .score-chip {
   padding-block: 0.1rem;
