@@ -9,7 +9,9 @@ import { Route } from '../app/router';
 import { placeToStudy } from '../engine/study';
 import { WorldMapPicker } from '../components/WorldMapPicker';
 import { describePosition } from '../surfaces/describe';
-import { abbreviationFor, buildCharacterRound, CharacterLevel, CharacterQuestion, characterScore, MAP_TRIES } from '../engine/characters';
+import { abbreviationFor, buildCharacterRound, CharacterLevel, characterScore, MAP_TRIES } from '../engine/characters';
+import { CharacterItem, missCount, replaceCharacter } from '../engine/redeal';
+import { useBackAfterAway } from '../app/useBackAfterAway';
 import { answersXp, answersXpNote, type LevelInfo } from '../engine/levels';
 import { clickedPlace, resolveClick } from '../engine/questions';
 import { ROUND_MAX, scoreBand } from '../engine/scoring';
@@ -33,13 +35,12 @@ import { GameIntro, HelpButton, skipsStart } from '../ui/StartScreen';
 
 const SAVE_KEY = 'geofusion-characters-round';
 
-type Item = CharacterQuestion & {
-  /** Wrong map clicks, as the place clicked (null = outside every place). */
-  misses: Array<string | null>;
-  found: boolean;
-};
-/** Shared with other tabs through sharedRun (R9-2); `recorded` once XP and best are in. */
-type Saved = Versioned & { level: CharacterLevel; items: Item[]; index: number; recorded?: boolean };
+/** `misses`: wrong map clicks, as the place clicked (null = outside every place). */
+type Item = CharacterItem;
+/** Shared with other tabs through sharedRun (R9-2); `recorded` once XP and best are in. `shown`: its question has
+ * been on screen (rounds saved before the rule below lack it). `dropped`: questions replaced after being left
+ * unanswered. */
+type Saved = Versioned & { level: CharacterLevel; items: Item[]; index: number; recorded?: boolean; shown?: boolean; dropped?: string[] };
 
 const readSaved = (): Saved | null => {
   try {
@@ -64,9 +65,9 @@ const writeSaved = (saved: Saved | null): void => {
 };
 
 /** Question over: found, or out of tries. */
-const mapDone = (item: Item): boolean => item.found || item.misses.length >= MAP_TRIES;
+const mapDone = (item: Item): boolean => item.found || missCount(item) >= MAP_TRIES;
 const itemDone = mapDone;
-const itemScore = (item: Item): number => characterScore(item.misses.length + 1, item.found);
+const itemScore = (item: Item): number => characterScore(missCount(item) + 1, item.found);
 
 // A best for each level, out of ten questions (WM, 11 Dec 2026). Bests from the five-question rounds of 11 Dec
 // ('characters:china:easy', ':advanced') aren't carried over: they were out of half as much.
@@ -101,6 +102,8 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
   const cardRef = useRef<HTMLElement | null>(null);
   const lastClick = useRef(0);
   const recorded = useRef(false);
+  /** The place asked in place of one left unanswered. */
+  const [away, setAway] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -142,13 +145,35 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
     const items = buildCharacterRound(registry.units, Date.now() % 2_147_483_647, level).map((q) => ({ ...q, misses: [], found: false }));
     recorded.current = false;
     saveSettings({ charLevel: level });
-    const fresh: Saved = { runId: newRunId(), v: 0, level, items, index: 0 };
+    const fresh: Saved = { runId: newRunId(), v: 0, level, items, index: 0, shown: true };
     publishRun(fresh);
     setRound(fresh);
     writeSaved(fresh);
     setSavedForResume(null);
     setPin(null);
     setXp(null);
+    setAway(null);
+  };
+  /**
+   * The player is back to a saved or running round: a question still waiting for its answer is replaced, and the
+   * tries used on it stay used (WM, 20 Dec 2026). The change goes through the shared record, so another tab with
+   * this round gets the new question too. `note`: say why it changed.
+   */
+  const comeBack = (from: Saved, note = true): void => {
+    const current = from.items[from.index];
+    if (!registry || !current || mapDone(current) || !from.shown) {
+      // It is on screen from here on.
+      const seen = { ...from, shown: true };
+      setRound(seen);
+      writeSaved(seen);
+      return;
+    }
+    const change = replaceCharacter(registry.units, from.level, from.items, from.index, from.dropped ?? [], Date.now() % 2_147_483_647);
+    const next = advanceRun(from, change);
+    setRound(next);
+    writeSaved(next);
+    setPin(null);
+    setAway(note ? next.items[next.index].unitId : null);
   };
   const resume = (): void => {
     if (!savedForResume) return;
@@ -159,7 +184,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
       return;
     }
     recorded.current = Boolean(newest.recorded);
-    setRound(newest);
+    comeBack(newest);
     setSavedForResume(null);
   };
 
@@ -246,6 +271,19 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per question: `round` changes on every answer and would refocus and scroll the prompt
   }, [round?.index, finished, intro]);
 
+  // Back after the page was hidden a while: the same for the round on screen (with no note behind the window
+  // that says how to play, as the round hasn't begun).
+  useBackAfterAway(() => {
+    if (!round || finished) return;
+    const newest = latestRun(round);
+    const current = newest.items[newest.index];
+    if (newest.gone || !current || mapDone(current)) {
+      behind();
+      return;
+    }
+    comeBack(newest, !intro);
+  });
+
   const clickMap = (point: Point | null): void => {
     if (!round || !item || !target || !registry || !point || mapDone(item)) return;
     if (performance.now() - lastClick.current < 250) return; // double-click guard
@@ -285,7 +323,9 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
         ? `That’s ${nameOf(lastMiss ?? null)}. This is ${en(target)}.`
         : lastMiss !== undefined
           ? `That’s ${nameOf(lastMiss)}. One more try.`
-          : '';
+          : away === item.unitId
+            ? `You were away, so here’s a new question.${item.lost ? ' One more try.' : ''}`
+            : '';
   const abbr = item ? abbreviationFor(item.unitId) : null;
 
   return (
@@ -367,7 +407,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
               rows={round.items.map((it) => {
                 const u = byId.get(it.unitId);
                 const short = abbreviationFor(it.unitId);
-                const tries = it.misses.length === 0 ? 'first try' : 'second try';
+                const tries = missCount(it) === 0 ? 'first try' : 'second try';
                 const tapped = it.misses.map(nameOf).join(', ');
                 const chinese = (
                   <span lang="zh-Hans" className="cjk">
