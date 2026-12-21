@@ -91,6 +91,8 @@ export type Settings = {
   /** Learn's Map / Tables switch and its choice of table as last left, so the Learn tab reopens there. */
   learnView?: 'map' | 'tables';
   learnTable?: 'capitals' | 'ranks';
+  /** Learn's Capitals switch: a dot on every capital (WM, 21 Dec 2026). The chosen place's capital shows either way. */
+  learnCapitals?: boolean;
 };
 
 /** The games with a start screen that can be skipped. */
@@ -377,6 +379,7 @@ const sanitizeSettings = (input: unknown): Settings => {
   if (raw.charLevel === 'easy' || raw.charLevel === 'advanced') out.charLevel = raw.charLevel;
   if (raw.learnView === 'map' || raw.learnView === 'tables') out.learnView = raw.learnView;
   if (raw.learnTable === 'capitals' || raw.learnTable === 'ranks') out.learnTable = raw.learnTable;
+  if (typeof raw.learnCapitals === 'boolean') out.learnCapitals = raw.learnCapitals;
   return out;
 };
 
