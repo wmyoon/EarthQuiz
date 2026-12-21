@@ -133,6 +133,7 @@ test('Silhouette: an outline left unsolved is replaced, and the guesses used on 
   // Given up, its outline has been named: nothing is left to protect.
   await page.waitForTimeout(500);
   await page.getByRole('button', { name: 'Give up', exact: true }).click();
+  await page.getByRole('button', { name: 'Give up?', exact: true }).click();
   await expect(page.locator('.feedback')).toBeVisible();
   const done = await stored<Outlines>(page, key);
   await hide(page, 3500);

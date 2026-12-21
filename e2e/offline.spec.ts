@@ -68,6 +68,7 @@ test.describe('offline', () => {
     await context.setOffline(true);
     for (let left = 5; left > 0; left -= 1) {
       await page.getByRole('button', { name: 'Give up' }).click();
+      await page.getByRole('button', { name: 'Give up?', exact: true }).click();
       await page.getByRole('button', { name: left > 1 ? 'Next outline →' : 'See results' }).click();
     }
     await page.getByRole('button', { name: 'Play again' }).click();

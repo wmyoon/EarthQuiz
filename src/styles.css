@@ -2349,28 +2349,110 @@ details > summary {
 }
 
 /* --- Phase 3e: Silhouette, Bigger, Characters in the round frame ---------------------------------- */
-.guess-chips {
+.clue-grid {
   display: none;
 }
 @container app (max-width: 520px) {
-  .guess-chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
+  /* Silhouette's guesses on a phone: six slots, two across, there from the start, so the outline above them and the
+     buttons below never move, and the guesses left can be counted. */
+  .clue-grid {
+    flex: none;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: 26px;
+    gap: 4px;
     margin: 0;
     padding: 0;
     list-style: none;
+    position: relative;
   }
-  .guess-chip {
-    padding: 0.2rem 0.5rem;
-    border: var(--line-w) solid var(--color-line);
-    border-radius: 0;
+  .clue-slot {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 0 0.4rem;
+    border: var(--line-w) dashed var(--color-line);
     font-size: var(--text-sm);
+    line-height: 1;
+    white-space: nowrap;
+  }
+  .clue-number {
+    font-size: var(--text-xs);
+    color: var(--color-ink-soft);
+  }
+  .clue-slot.lost::after {
+    content: 'used';
+    font-size: var(--text-xs);
+    color: var(--color-ink-soft);
+  }
+  .clue-slot.filled {
+    border-style: solid;
     background: var(--color-surface);
   }
-  .guess-chip.correct {
+  .clue-slot.correct {
     border-color: var(--color-correct);
+    box-shadow: inset 0 0 0 1px var(--color-correct);
   }
+  .clue-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .clue-distance,
+  .clue-mark,
+  .clue-slot .arrow {
+    flex: none;
+  }
+  .clue-distance {
+    font-variant-numeric: tabular-nums;
+  }
+  .clue-distance.borders {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    font-weight: var(--weight-strong);
+  }
+  .clue-mark {
+    font-weight: var(--weight-strong);
+    color: var(--color-correct);
+  }
+  .clue-slot .arrow {
+    width: 1em;
+    text-align: center;
+  }
+  /* Over the second and third rows, which the one guess made hasn't reached. */
+  .clue-key {
+    position: absolute;
+    inset: 28px 0 0;
+    display: flex;
+    align-items: center;
+    background: var(--color-bg);
+    font-size: var(--text-xs);
+    line-height: 1.35;
+    color: var(--color-ink-soft);
+  }
+  .in-round .silhouette .guess-key {
+    display: none;
+  }
+}
+/* The narrowest phones: the figures a size down, so more of a name fits beside them, and the question on one line. */
+@container app (max-width: 340px) {
+  .in-round .quiz-card.silhouette > .silhouette-head h2:not([data-long]) {
+    font-size: 1.125rem;
+  }
+  .clue-slot {
+    gap: 0.2rem;
+    padding-inline: 0.3rem;
+  }
+  .clue-distance {
+    font-size: var(--text-xs);
+  }
+}
+@container app (max-width: 520px) {
   /* The table stays for screen readers. Its box is what's hidden: a table can't be narrower than its words, and a long
      name in it made the page wider than the phone. */
   .in-round .guess-table-box {
@@ -2399,8 +2481,13 @@ details > summary {
     align-items: center;
   }
   .in-round .guess-form .actions-row .button {
-    flex: 1 1 0; /* Guess and Give up: equal halves, like every two-button row */
+    flex: 1 1 0;
     width: auto;
+    min-width: 0;
+  }
+  /* Give up is the lesser of the two, a third of the row; Guess, on the right, has the rest. */
+  .in-round .guess-form .actions-row .guess-button {
+    flex-grow: 2;
   }
 }
 @container app (max-width: 520px) {
@@ -2874,19 +2961,62 @@ details > summary {
   .in-round .quiz-card.characters .world-map-wrap {
     margin-block: 0.5rem 0;
   }
-  /* The outline takes whatever height the clues and the guess box leave (Gate 3, R3-3), shrinking as
-     clues arrive, so the page never needs scrolling. */
-  .in-round .quiz-card.silhouette .outline-preview {
+  /* Silhouette's steady stage: the outline takes the height the rest leaves, and the rest is the same height from
+     the first view to the answer (the heading, six clue slots, the dock), so the outline never moves or shrinks as
+     clues arrive, and the page never needs scrolling. */
+  .in-round .quiz-card.silhouette > .outline-preview {
     flex: 1 1 0;
-    min-height: 110px;
+    min-height: 96px;
     position: relative;
+    overflow: hidden;
   }
-  .in-round .quiz-card.silhouette .outline-preview svg {
+  .in-round .quiz-card.silhouette > .outline-preview svg {
     position: absolute;
     inset: 0.5rem;
     width: calc(100% - 1rem);
     height: calc(100% - 1rem);
     max-height: none;
+  }
+  /* One height, whether it asks the question or gives the answer, on one line or two. */
+  .in-round .quiz-card.silhouette > .silhouette-head {
+    flex: none;
+    height: 2.75rem;
+    margin-bottom: 0;
+  }
+  .in-round .quiz-card.silhouette > .silhouette-head h2 {
+    line-height: 1.15;
+  }
+  .in-round .quiz-card.silhouette > .silhouette-head h2[data-long] {
+    font-size: var(--text-md);
+  }
+  /* Nothing scrolls, so the dock is simply the card's foot, as tall in play (the field, the buttons) as at the answer
+     (Next, the card). */
+  .in-round .quiz-card.silhouette > .answer-dock {
+    position: static;
+    flex: none;
+    box-sizing: border-box;
+    min-height: calc(120px + 0.5rem + max(0.5rem, env(safe-area-inset-bottom)));
+    align-content: end;
+    grid-template-columns: minmax(0, 1fr); /* never wider than the card, whatever is written in it */
+  }
+  .quiz-card.silhouette .answer-dock .silhouette-reveal {
+    box-sizing: border-box;
+    height: 64px;
+    padding: 0 0.75rem 0 0.5rem;
+    gap: 0.6rem;
+  }
+  .quiz-card.silhouette .silhouette-reveal .mini-globe {
+    width: 48px;
+    height: 48px;
+  }
+  /* The field's label is in the heading above; it stays for screen readers. */
+  .quiz-card.silhouette .name-picker > span:first-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
   }
   /* The question keeps the single-kind games' heading size; the characters are a little larger, on the
      same line height, so the heading sits where Name It's and Silhouette's do (visual consistency). */
@@ -2894,6 +3024,113 @@ details > summary {
   .in-round .characters-q.abbr {
     font-size: 1.8em;
   }
+}
+
+/* A short phone (an iPhone SE): the heading, the answer card and the outline's margin each give a little, so the outline
+   is nearly as large at first sight as when the whole screen below the heading was its own. */
+@media (max-height: 600px) {
+  @container app (max-width: 520px) {
+    .in-round .quiz-card.silhouette > .silhouette-head {
+      height: 2.25rem;
+    }
+    .in-round .quiz-card.silhouette > .silhouette-head h2[data-long] {
+      font-size: 0.9375rem;
+    }
+    .in-round .quiz-card.silhouette > .outline-preview svg {
+      inset: 0.25rem;
+      width: calc(100% - 0.5rem);
+      height: calc(100% - 0.5rem);
+    }
+    .in-round .quiz-card.silhouette > .answer-dock {
+      min-height: calc(112px + 0.5rem + max(0.5rem, env(safe-area-inset-bottom)));
+    }
+    .quiz-card.silhouette .answer-dock .silhouette-reveal {
+      height: 56px;
+    }
+    .quiz-card.silhouette .silhouette-reveal .mini-globe {
+      width: 40px;
+      height: 40px;
+    }
+    .quiz-card.silhouette .silhouette-reveal .score-chip {
+      padding-block: 0;
+    }
+    .quiz-card.silhouette .silhouette-reveal .reveal-fact {
+      font-size: var(--text-xs);
+    }
+  }
+}
+
+/* Silhouette's answer card: one row, the place on a small globe, then the score and a fact. */
+.silhouette-reveal {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.silhouette-reveal .mini-globe {
+  flex: none;
+}
+.silhouette-reveal-text {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.1rem 0.6rem;
+}
+/* The score a little shallower than elsewhere, so it and two lines of the fact fit the row. */
+.silhouette-reveal .score-chip {
+  padding-block: 0.1rem;
+}
+/* Two lines at most, under the score: a long capital (Bandar Seri Begawan) on the narrowest phone. */
+.silhouette-reveal .reveal-fact {
+  min-width: 0;
+  max-width: 100%;
+  font-size: 0.8125rem;
+  line-height: 1.15;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+/* The row is as wide as the card whatever name Guess carries. */
+.quiz-card.silhouette .guess-form {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* Guess names what it will send; a long name is cut short, never the word. */
+.guess-button {
+  min-width: 0;
+  overflow: hidden;
+}
+.guess-button > span {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.give-up.sure {
+  border-color: var(--color-accent);
+  color: var(--color-accent-strong);
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+/* The steady outline (Silhouette): neighbours come in by the scene pulling back about its middle, eased. Reduce
+   Motion turns every transition and animation off (above), so then it simply changes. */
+.outline-preview.steady svg > path {
+  transform: scale(var(--zoom, 1));
+  transform-origin: var(--middle);
+  transition: transform 250ms var(--ease-out);
+}
+.outline-preview.steady .outline-around {
+  animation: outline-around-in 250ms var(--ease-out) backwards;
+}
+@keyframes outline-around-in {
+  from { opacity: 0; }
+}
+.outline-preview .outline-shape.solved {
+  stroke: var(--color-correct);
+  stroke-width: 2px;
 }
 
 /* Silhouette: what the arrows mean (WM, 7 Dec 2026: far guesses' arrows were unclear). */

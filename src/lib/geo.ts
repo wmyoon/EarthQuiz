@@ -293,7 +293,14 @@ export const fittedScene = (
   height: number,
   padding = 16,
   maxZoomOut = 4,
-): { target: string; others: string[]; marker?: { cx: number; cy: number; r: number } } => {
+  /**
+   * Opt-in (Silhouette's steady stage): the shape is drawn where and as large as it is alone, in the middle of the
+   * frame, and `zoom` says how far the whole scene must then be scaled about the frame's middle to take the others
+   * in. It is never below `steady.floor` (a big neighbour runs off the edge instead), unless a neighbour would then
+   * be out of sight altogether (an island's, across the sea).
+   */
+  steady?: { floor: number },
+): { target: string; others: string[]; marker?: { cx: number; cy: number; r: number }; zoom?: number } => {
   const base = projectOutline(target);
   // Neighbours keep all their parts: the near one may be a far-flung part (French Guiana beside
   // Suriname, Martinique beside Dominica), and the frame clips the rest.
@@ -336,6 +343,25 @@ export const fittedScene = (
   maxX = Math.min(maxX, cx + half);
   minY = Math.max(minY, cy - half);
   maxY = Math.min(maxY, cy + half);
+  if (steady) {
+    const solo = Math.min((width - padding * 2) / base.width, (height - padding * 2) / base.height);
+    // The shape stays in the middle, so the frame reaches as far on each side as the farther one needs.
+    const all = Math.min((width - padding * 2) / (2 * Math.max(cx - minX, maxX - cx, 1e-12)), (height - padding * 2) / (2 * Math.max(cy - minY, maxY - cy, 1e-12)));
+    // The scale at which each neighbour's nearest part is just inside the frame, with the margin `reach` gives it.
+    const seen = Math.min(...reach.filter((r) => r > 0).map((r) => Math.min(width - padding * 2, height - padding * 2) / (2 * r)), Infinity);
+    const fit = Math.min(solo, Math.max(all, Math.min(solo * steady.floor, seen)));
+    const path = (shape: Array<Array<[number, number]>>): string =>
+      shape
+        .map(
+          (ring) =>
+            ring.map(([x, y], index) => `${index === 0 ? 'M' : 'L'}${(width / 2 + (x - cx) * solo).toFixed(2)} ${(height / 2 - (y - cy) * solo).toFixed(2)}`).join(' ') + ' Z',
+        )
+        .join(' ');
+    const landSide = Math.sqrt(base.projected.reduce((sum, ring) => sum + Math.abs(ringArea(ring)), 0)) * fit;
+    const marker =
+      landSide < MARKER_BELOW ? { cx: width / 2, cy: height / 2, r: Math.max(MARKER_RADIUS, (Math.max(base.width, base.height) * fit * Math.SQRT2) / 2 + 4) } : undefined;
+    return { target: path(base.projected), others: rings.map(path), zoom: fit / solo, ...(marker ? { marker } : {}) };
+  }
   const dataWidth = Math.max(1e-12, maxX - minX);
   const dataHeight = Math.max(1e-12, maxY - minY);
   const fit = Math.min((width - padding * 2) / dataWidth, (height - padding * 2) / dataHeight);

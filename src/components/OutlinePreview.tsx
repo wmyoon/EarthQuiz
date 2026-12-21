@@ -23,6 +23,13 @@ type OutlinePreviewProps = {
   within?: Size;
   /** With `within`: the shape whose proportions the frame has until the geometry comes. */
   standIn?: RegionGeometry;
+  /**
+   * Opt-in (Silhouette): the shape keeps its place in the middle of the frame when places are drawn `around` it, and
+   * the scene pulls back by scaling, eased, and never so far that the shape is under 45% of its size alone.
+   */
+  steady?: boolean;
+  /** Opt-in (Silhouette): the shape was named, so it is outlined in the "correct" colour. */
+  solved?: boolean;
 };
 type Size = { width: number; height: number };
 
@@ -32,6 +39,8 @@ const VIEWBOX: Size = { width: 280, height: 220 };
 const LINE_ROOM = 1;
 /** "Loading…" needs about this much width. */
 const LOADING_WIDTH = 64;
+/** A steady shape's smallest size among its neighbours, as a share of its size alone. */
+const STEADY_FLOOR = 0.45;
 
 /** The largest frame within `most` that has the shape's own proportions. */
 const frameOf = (geometry: RegionGeometry, most: Size): Size => {
@@ -40,25 +49,38 @@ const frameOf = (geometry: RegionGeometry, most: Size): Size => {
   return { width: Math.ceil(width * scale) + LINE_ROOM * 2, height: Math.ceil(height * scale) + LINE_ROOM * 2 };
 };
 
-export const OutlinePreview = ({ geometry, label = 'Outline shape', compact = false, counted, around = NONE, within, standIn }: OutlinePreviewProps) => {
+export const OutlinePreview = ({ geometry, label = 'Outline shape', compact = false, counted, around = NONE, within, standIn, steady = false, solved = false }: OutlinePreviewProps) => {
   const proportions = geometry ?? standIn;
   const frame = useMemo(() => (within ? (proportions ? frameOf(proportions, within) : within) : VIEWBOX), [within, proportions]);
   const padding = within ? LINE_ROOM : 18;
-  const scene = useMemo(() => {
+  const scene = useMemo((): ReturnType<typeof fittedScene> => {
     if (!geometry) return { target: '', others: [] };
     const others = counted ? [...around, counted] : around;
     return others.length
-      ? fittedScene(geometry, others, frame.width, frame.height, padding)
+      ? fittedScene(geometry, others, frame.width, frame.height, padding, undefined, steady ? { floor: STEADY_FLOOR } : undefined)
       : { target: geometryToFittedPath(geometry, frame.width, frame.height, padding), others: [] };
-  }, [geometry, counted, around, frame, padding]);
-
+  }, [geometry, counted, around, frame, padding, steady]);
   return (
-    <figure className={compact ? 'outline-preview compact' : 'outline-preview'}>
-      <svg viewBox={`0 0 ${frame.width} ${frame.height}`} style={within ? { width: frame.width } : undefined} role="img" aria-label={geometry ? label : 'Loading…'}>
+    <figure className={`outline-preview${compact ? ' compact' : ''}${steady ? ' steady' : ''}`}>
+      <svg
+        viewBox={`0 0 ${frame.width} ${frame.height}`}
+        // Steady: each shape is scaled about the frame's middle, where the mystery shape is. CSS does it, and eases the
+        // change (Reduce Motion doesn't).
+        style={{ ...(within ? { width: frame.width } : null), ...(steady ? { ['--zoom' as string]: scene.zoom ?? 1, ['--middle' as string]: `${frame.width / 2}px ${frame.height / 2}px` } : null) }}
+        role="img"
+        aria-label={geometry ? label : 'Loading…'}
+      >
         {scene.others.slice(0, around.length).map((d, i) => (
           <path key={i} d={d} className="outline-around" fill="none" stroke="currentColor" strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
         ))}
-        <path d={scene.target} fill={counted ? 'var(--color-context-land)' : 'currentColor'} stroke="currentColor" strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
+        <path
+          d={scene.target}
+          className={solved ? 'outline-shape solved' : undefined}
+          fill={counted ? 'var(--color-context-land)' : 'currentColor'}
+          stroke="currentColor"
+          strokeWidth={1.2}
+          vectorEffect="non-scaling-stroke"
+        />
         {counted ? <path d={scene.others[around.length]} fill="currentColor" stroke="currentColor" strokeWidth={1.2} vectorEffect="non-scaling-stroke" /> : null}
         {'marker' in scene && scene.marker ? (
           <circle className="outline-marker" cx={scene.marker.cx} cy={scene.marker.cy} r={scene.marker.r} fill="none" strokeWidth={2} vectorEffect="non-scaling-stroke" />
