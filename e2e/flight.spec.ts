@@ -18,7 +18,9 @@ test.describe('capital flight', () => {
     await page.getByRole('button', { name: /^Capital Flight/ }).click();
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     await expect(page.getByRole('heading', { name: /^Which is furthest from / })).toBeVisible();
-    await expect(page.locator('.quiz-card .eyebrow').first()).toHaveText(/^Easy · 500$/);
+    // No level or points above the question (WM, 21 Dec 2026); the summary shows each question's level.
+    await expect(page.locator('.quiz-card .eyebrow')).toHaveCount(0);
+    await expect(page.locator('.round-bar')).toContainText('1/5');
     const choices = page.getByRole('group', { name: 'Four capitals: pick the furthest' }).getByRole('button');
     await expect(choices).toHaveCount(4);
     expect(await axeViolations(page), 'axe on the question').toEqual([]);
@@ -27,7 +29,7 @@ test.describe('capital flight', () => {
     const asked = await page.getByRole('heading', { name: /^Which is furthest from / }).innerText();
     await page.reload();
     await expect(page.locator('.away-note')).toContainText('here’s a new question');
-    await expect(page.locator('.quiz-card .eyebrow').first()).toHaveText(/^Easy · 500$/);
+    await expect(page.locator('.round-bar')).toContainText('1/5');
     expect(asked).toBeTruthy();
 
     for (let i = 0; i < 5; i += 1) {
@@ -45,7 +47,7 @@ test.describe('capital flight', () => {
       }
       if (i < 4) await page.getByRole('button', { name: 'Next question →' }).click();
       else await page.getByRole('button', { name: 'See results' }).click();
-      if (i < 4) await expect(page.locator('.quiz-card .eyebrow').first()).toHaveText(i < 3 ? /^Medium · 1,000$/ : /^Hard · 1,500$/);
+      if (i < 4) await expect(page.locator('.round-bar')).toContainText(`${i + 2}/5`);
     }
 
     await expect(page.getByRole('heading', { name: /\/ 5,000/ })).toBeVisible();
@@ -53,6 +55,9 @@ test.describe('capital flight', () => {
     await expect(page.getByRole('progressbar', { name: /Progress to level/ })).toBeVisible();
     const rows = page.locator('.answer-rows').getByRole('button');
     await expect(rows).toHaveCount(5);
+    // One easy, three medium, then one hard, each worth its level's points.
+    const levels = (await page.locator('.answer-rows .answer-row-what').allInnerTexts()).map((text) => text.split(' · ').pop());
+    expect(levels).toEqual(['easy', 'medium', 'medium', 'medium', 'hard']);
     await rows.first().click();
     // "Your pick" only when it wasn't the furthest; the furthest always.
     await expect(page.getByRole('dialog').locator('dt').first()).toHaveText(/^(Your pick|Furthest)$/);

@@ -434,10 +434,8 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
           </>
         ) : question ? (
           <>
+            {/* No level or points above the question (WM, 21 Dec 2026): the summary has each question's level. */}
             <div className="pair-head flight-head">
-              <p className="eyebrow">
-                {LEVEL_NAME[question.level]} · {formatNumber(LEVEL_POINTS[question.level])}
-              </p>
               <h2>
                 Which is furthest from <span className="flight-from">{question.from.capital}</span>?
               </h2>
