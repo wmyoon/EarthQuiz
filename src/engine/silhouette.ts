@@ -4,15 +4,44 @@
 // reversing 8 Dec 2026)
 // and a proximity percentage.
 // Scoring: 5,000 for a first-guess solve, −800 per extra guess (scoreByGuesses in scoring.ts).
+//
+// Fairer rules, for the World only (WM, 21 Dec 2026; China's provinces are too few and too close together for
+// them): the clue shows the distance rounded (lib/measure.ts, roughDistanceText) and the engine keeps the exact
+// one; proximity falls off as 100·e^(−km/2,000), from the rounded distance, and is never 100 for a wrong guess;
+// an outline left unsolved after all six guesses scores NEAR_MISS_SCORE if one of them bordered it; a round has
+// no two places that border each other, and no "dot" outline for a new player (buildSilhouetteRound).
 import { haversineDistanceKm, outlinePolygons } from '../lib/geo';
 import { equalsAlias, shortEnglishName } from '../lib/strings';
 import { GeoScope, GeoUnitRecord, Point, RegionGeometry } from '../types';
+import { buildRoundQuestions, RepetitionWeight } from './picker';
 import { scoreByGuesses } from './scoring';
 
 export const MAX_GUESSES = 6;
 
-/** Distance at which proximity reaches 0%: half the Earth's circumference (World), the scope's diagonal (China). */
-const PROXIMITY_ZERO_KM: Record<GeoScope, number> = { world: 20_015, china: 6_508 };
+/** World: the distance at which proximity has fallen to 37% (1/e), 100·e^(−km/scale). */
+const PROXIMITY_SCALE_KM = 2_000;
+/** China, as it has been: proximity falls in a straight line to 0% at the scope's diagonal. */
+const CHINA_ZERO_KM = 6_508;
+/** The most a wrong guess can show: 100 is the answer's alone (Saint Martin for Sint Maarten showed 100). */
+const PROXIMITY_WRONG_MAX = 99;
+
+/** The World's clue distance is shown to this step (lib/measure.ts; miles are worked out from the rounded km). */
+export const CLUE_STEP_KM = 100;
+/**
+ * The distance a clue goes by: the nearest 100 km, and the middle of "under 100 km" below that. The proximity is
+ * worked out from this, not from the exact distance, or its figure would give away what the rounding hides
+ * (near the answer one point of proximity is about 20 km).
+ */
+export const clueKm = (km: number): number => (km < CLUE_STEP_KM ? CLUE_STEP_KM / 2 : Math.round(km / CLUE_STEP_KM) * CLUE_STEP_KM);
+
+/** Proximity for a wrong guess this far away, 0–99. */
+export const proximityFor = (scope: GeoScope, km: number): number =>
+  Math.min(
+    PROXIMITY_WRONG_MAX,
+    scope === 'world'
+      ? Math.round(100 * Math.exp(-clueKm(km) / PROXIMITY_SCALE_KM))
+      : Math.max(0, Math.round((1 - km / CHINA_ZERO_KM) * 100)),
+  );
 
 const COMPASS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'] as const;
 const ARROWS = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'] as const;
@@ -35,16 +64,28 @@ export const bearingDeg = (a: Point, b: Point): number => {
 export type GuessFeedback = {
   unit: GeoUnitRecord;
   correct: boolean;
+  /** Exact, between label points. The clue shows it rounded (roughDistanceText). */
   distanceKm: number;
-  /** 0–100. */
+  /** 0–100; 100 only for the answer. */
   proximity: number;
   arrow: string;
   direction: string;
+  /** The guess shares a land border with the answer: the clue says "borders it" in place of the distance. */
+  borders: boolean;
 };
 
-export const evaluateSilhouetteGuess = (scope: GeoScope, target: GeoUnitRecord, guess: GeoUnitRecord): GuessFeedback => {
+/**
+ * `bordering`: the ids of the places that border `target` (borderingIds), the same ones the screen outlines beside
+ * it. Left out, no guess is said to border it.
+ */
+export const evaluateSilhouetteGuess = (
+  scope: GeoScope,
+  target: GeoUnitRecord,
+  guess: GeoUnitRecord,
+  bordering?: ReadonlySet<string>,
+): GuessFeedback => {
   if (guess.id === target.id) {
-    return { unit: guess, correct: true, distanceKm: 0, proximity: 100, arrow: '✓', direction: 'here' };
+    return { unit: guess, correct: true, distanceKm: 0, proximity: 100, arrow: '✓', direction: 'here', borders: false };
   }
   // Label points, not `centroid`: the World data stores the capital there (Gate 2, R3-5).
   const distanceKm = haversineDistanceKm(guess.labelPoint, target.labelPoint);
@@ -54,9 +95,10 @@ export const evaluateSilhouetteGuess = (scope: GeoScope, target: GeoUnitRecord, 
     unit: guess,
     correct: false,
     distanceKm,
-    proximity: Math.max(0, Math.round((1 - distanceKm / PROXIMITY_ZERO_KM[scope]) * 100)),
+    proximity: proximityFor(scope, distanceKm),
     arrow: ARROWS[sector],
     direction: COMPASS[sector],
+    borders: Boolean(bordering?.has(guess.id)),
   };
 };
 
@@ -71,7 +113,15 @@ export const findPlace = (text: string, units: GeoUnitRecord[]): GeoUnitRecord |
   );
 };
 
-export const silhouetteScore = (guessesUsed: number, solved: boolean): number => scoreByGuesses(guessesUsed, solved);
+/** An outline left unsolved after every guess, one of which bordered it: the bottom of the "close" band. */
+export const NEAR_MISS_SCORE = 500;
+
+/**
+ * `borderedOne`: a guess at this outline bordered the answer. It counts only when every guess was used: giving up
+ * scores 0, and a solve scores by its guesses whatever came before.
+ */
+export const silhouetteScore = (guessesUsed: number, solved: boolean, borderedOne = false): number =>
+  !solved && borderedOne && guessesUsed >= MAX_GUESSES ? NEAR_MISS_SCORE : scoreByGuesses(guessesUsed, solved);
 
 // --- Neighbour clues (Phase 3e′) ----------------------------------------------------------------------
 // A wrong guess that shares a land border with the answer is drawn beside the mystery shape, as an outline
@@ -151,4 +201,112 @@ const comesWithin = (a: Point[], b: Point[], km: number): boolean => {
 export const guessedNeighbours = (neighbours: NeighbourClue[], guesses: string[]): NeighbourClue[] => {
   const byId = new Map(neighbours.map((n) => [n.unit.id, n]));
   return [...new Set(guesses)].map((id) => byId.get(id)).filter((n): n is NeighbourClue => Boolean(n));
+};
+
+// --- Fair rounds (World only, 21 Dec 2026) ----------------------------------------------------------------
+// A round has no two places that border each other: guessing one for the other would outline a later answer
+// (20% of World rounds had such a pair). And the outlines that are little more than dots wait until the player
+// has answered some others.
+
+/**
+ * The places a guess of which borders `target`. `near`: its accurate outline's list, when that has come (the
+ * screen draws those). Without it: what landNeighbours gives if the place has a shape (China, or the World from
+ * its maps), else its land links in the facts file.
+ */
+export const borderingIds = (
+  target: GeoUnitRecord,
+  units: GeoUnitRecord[],
+  links: NeighbourLink[],
+  near?: readonly string[] | null,
+): Set<string> => {
+  if (near) {
+    const inQuiz = new Set(units.map((u) => u.id));
+    return new Set(near.filter((id) => inQuiz.has(id) && id !== target.id));
+  }
+  if (target.geometry.coordinates.length > 0) return new Set(landNeighbours(target, links, units).map((n) => n.unit.id));
+  const inQuiz = new Set(units.map((u) => u.id));
+  return new Set(links.filter((l) => l.kind === 'land' && !l.id.startsWith('ctx:') && inQuiz.has(l.id) && l.id !== target.id).map((l) => l.id));
+};
+
+export type BorderGraph = ReadonlyMap<string, ReadonlySet<string>>;
+
+/**
+ * Which places border which, both ways round (France's overseas land makes it a neighbour of Suriname, though
+ * Suriname isn't outlined beside mainland France: for a round the pair counts either way).
+ */
+export const borderGraph = (units: GeoUnitRecord[], facts: { units: Array<{ id: string; neighbours: NeighbourLink[] }> }): BorderGraph => {
+  const linksOf = new Map(facts.units.map((f) => [f.id, f.neighbours]));
+  const graph = new Map<string, Set<string>>(units.map((u) => [u.id, new Set<string>()]));
+  for (const unit of units) {
+    for (const id of borderingIds(unit, units, linksOf.get(unit.id) ?? [])) {
+      graph.get(unit.id)!.add(id);
+      graph.get(id)?.add(unit.id);
+    }
+  }
+  return graph;
+};
+
+/**
+ * World outlines whose drawn land is under 2% of the picture (scripts/tests/silhouette.test.ts works it out from
+ * the outlines and fails if this list is out of date): scattered islands that read as dots.
+ */
+export const DOT_OUTLINES: ReadonlySet<string> = new Set([
+  'ASM', 'BHS', 'CYM', 'FJI', 'FSM', 'MDV', 'MHL', 'MNP', 'PLW', 'PYF', 'STP', 'SYC', 'TON', 'TUV', 'VUT',
+]);
+/** The dot outlines wait until the player has answered this many different outlines in the scope: three rounds. */
+export const DOTS_AFTER = 15;
+
+/**
+ * The outlines held back from this player's rounds. From the keys of their repetition cards (`scope:place:outline`,
+ * one for each outline answered in any game): nothing new is stored.
+ */
+export const heldBackOutlines = (scope: GeoScope, cardKeys: Iterable<string>): ReadonlySet<string> => {
+  if (scope !== 'world') return new Set();
+  let answered = 0;
+  for (const key of cardKeys) if (key.startsWith(`${scope}:`) && key.endsWith(':outline')) answered += 1;
+  return answered >= DOTS_AFTER ? new Set() : DOT_OUTLINES;
+};
+
+/** What makes a round fair. Without it a round is drawn as before. */
+export type FairRound = { borders: BorderGraph; heldBack: ReadonlySet<string> };
+
+const touches = (graph: BorderGraph, a: string, b: string): boolean => Boolean(graph.get(a)?.has(b) || graph.get(b)?.has(a));
+
+/**
+ * The places to draw one more outline from, given the others in the round. Each rule gives way, the last named
+ * first, rather than leave nothing: not one to `avoid` (the round before), not one held back, not one that
+ * borders another in the round.
+ */
+export const fairPool = (units: GeoUnitRecord[], others: readonly string[], fair: FairRound, avoid: ReadonlySet<string> = new Set()): GeoUnitRecord[] => {
+  const free = units.filter((u) => !others.includes(u.id));
+  const apart = free.filter((u) => !others.some((id) => touches(fair.borders, id, u.id)));
+  const shown = apart.filter((u) => !fair.heldBack.has(u.id));
+  const fresh = shown.filter((u) => !avoid.has(u.id));
+  return [fresh, shown, apart, free].find((pool) => pool.length > 0) ?? units;
+};
+
+/** Each pick of a round has its own seed, this far from the one before. */
+const PICK_SEED_STEP = 7907;
+
+/**
+ * A Silhouette round: `count` places, drawn one at a time with the picker's weights (buildRoundQuestions, which
+ * the other games and the Daily use unchanged), each from the places fairPool leaves. The same seed, places, cards
+ * and rules give the same round.
+ */
+export const buildSilhouetteRound = (
+  scope: GeoScope,
+  units: GeoUnitRecord[],
+  count: number,
+  seed: number,
+  avoid: ReadonlySet<string>,
+  repetition: RepetitionWeight | undefined,
+  fair: FairRound,
+): GeoUnitRecord[] => {
+  const picked: GeoUnitRecord[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const pool = fairPool(units, picked.map((u) => u.id), fair, avoid);
+    const [drawn] = buildRoundQuestions(scope, pool, ['outline'], seed + i * PICK_SEED_STEP, new Set(), {}, repetition);
+    picked.push(drawn.unit);
+  }
+  return picked;
 };

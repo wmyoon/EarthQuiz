@@ -57,7 +57,11 @@ export const howSilhouette = (scope: GeoScope): HowTo => ({
   lead: `Name the ${place(scope)} from its outline.`,
   steps: [
     { title: 'Guess the place', body: 'Six guesses for each of five outlines. Leave one unsolved, and you’ll get a new outline when you return; guesses used – stay used.' },
-    { title: 'Each wrong guess gives a clue', body: 'How far away it is, and an arrow from your guess towards the mystery outline.' },
+    // The World's distance is rounded (WM, 21 Dec 2026). Nothing here about scoring: no game's window says any.
+    {
+      title: 'Each wrong guess gives a clue',
+      body: scope === 'world' ? 'Roughly how far away it is, and an arrow from your guess towards the mystery outline.' : 'How far away it is, and an arrow from your guess towards the mystery outline.',
+    },
     { title: 'A near miss also adds its outline', body: 'If you pick a neighbour, its position will be drawn next to the mystery place.' },
   ],
 });
