@@ -3,6 +3,7 @@
 // storage, the clock, the network or React. The Daily's rules are written out in AUDIT.md ("MNT-1 refactor").
 import type { DailyAnswer } from '../api/contract';
 import type { RoundQuestion } from '../engine/picker';
+import type { Redeal } from '../engine/redeal';
 import type { DailyRecord } from '../store/progress';
 import { mergeForward, type SavedRound } from '../store/round';
 import type { GeoScope, GeoUnitRecord, QuestionResult } from '../types';
@@ -54,7 +55,9 @@ export type SharedView = {
 
 export type AdoptInput = {
   isDaily: boolean;
-  round: Pick<RoundState, 'phase' | 'isRetry' | 'index' | 'hintUsed' | 'submitted' | 'questions'>;
+  round: Pick<RoundState, 'phase' | 'isRetry' | 'index' | 'hintUsed' | 'submitted' | 'questions' | 'dropped'>;
+  /** The places loaded here, to show a question another tab replaced. */
+  units: GeoUnitRecord[];
   runId: string | null;
   /** The Daily: this screen already holds its finished record. */
   hasDailyRecord: boolean;
@@ -70,7 +73,7 @@ export type AdoptPlan =
   | { kind: 'runEnded' }
   /** The Daily was finished in another tab: show that result. Adopted. */
   | { kind: 'finishedDaily'; record: DailyRecord }
-  /** Another tab is further along, or scored this question with a hint. Adopted. */
+  /** Another tab is further along, scored this question with a hint, or replaced a question (engine/redeal.ts). Adopted. */
   | { kind: 'adopt'; actions: RoundAction[]; resetGuards: boolean };
 
 /** Whether the plan took over the round, so the action that asked (submit, Next) stops there. */
@@ -82,7 +85,7 @@ export const adopted = (plan: AdoptPlan): boolean => plan.kind === 'runEnded' ||
  * no answer seen in one tab can be used in another (Gate 1, F2). Classic, Pinpoint and Review do the same
  * with their run, and stop when another tab scored it (Gate 2, R12-3).
  */
-export const planAdoption = ({ isDaily, round, runId, hasDailyRecord, view }: AdoptInput): AdoptPlan => {
+export const planAdoption = ({ isDaily, round, units, runId, hasDailyRecord, view }: AdoptInput): AdoptPlan => {
   const none: AdoptPlan = { kind: 'none', actions: [] };
   if (round.isRetry) return none;
   if (!isDaily) {
@@ -96,6 +99,9 @@ export const planAdoption = ({ isDaily, round, runId, hasDailyRecord, view }: Ad
   if (finished) return { kind: 'finishedDaily', record: finished };
   const stored = view.shared;
   if (!stored) return none;
+  // Another tab replaced a question left unanswered: show its questions, so the old one can't be answered here.
+  const dealt = isDaily ? null : dealtElsewhere(stored, round, units);
+  if (dealt) return { kind: 'adopt', actions: [dealt], resetGuards: true };
   const actions: RoundAction[] = [];
   // A hint seen in another tab on this question applies here too (Gate 1, N6).
   if (stored.index === round.index && stored.hintUsed && !round.hintUsed && !round.submitted) actions.push({ type: 'hint' });
@@ -115,6 +121,42 @@ export const planAdoption = ({ isDaily, round, runId, hasDailyRecord, view }: Ad
   return { kind: 'adopt', actions, resetGuards: true };
 };
 
+/** A saved round's questions with their places; null if any of them isn't in the data loaded now. */
+const questionsOf = (saved: SavedRound, units: GeoUnitRecord[]): RoundQuestion[] | null => {
+  const byId = new Map(units.map((unit) => [unit.id, unit]));
+  const questions = saved.questions
+    .map((q): RoundQuestion | null => {
+      const unit = byId.get(q.unitId);
+      return unit ? { dimension: q.dimension, unit, choiceOptionIds: q.choiceOptionIds, askedAs: q.askedAs } : null;
+    })
+    .filter((q): q is RoundQuestion => q !== null);
+  return questions.length === saved.questions.length ? questions : null;
+};
+
+/**
+ * The shared copy has replaced a question this tab hasn't (or replaced it differently), and is no further back
+ * than here: the action that shows it as it is there. Null if this tab's questions are still the ones to ask.
+ */
+const dealtElsewhere = (stored: SavedRound, round: AdoptInput['round'], units: GeoUnitRecord[]): RoundAction | null => {
+  const theirs = stored.dropped?.length ?? 0;
+  const mine = round.dropped.length;
+  if (stored.index < round.index || theirs < mine) return null;
+  if (theirs === mine && !stored.questions.some((q, i) => round.questions[i] && round.questions[i].unit.id !== q.unitId)) return null;
+  const questions = questionsOf(stored, units);
+  return (
+    questions && {
+      type: 'resume',
+      questions,
+      retry: false,
+      index: stored.index,
+      results: stored.results.slice(0, stored.index),
+      hintUsed: Boolean(stored.hintUsed || stored.submitted?.hintUsed),
+      submitted: stored.submitted ?? null,
+      dropped: stored.dropped ?? [],
+    }
+  );
+};
+
 /** A hint seen in any tab on this question costs here too (Gate 1, N6). */
 export const hintCounts = (hintUsed: boolean, index: number, shared: SavedRound | null): boolean =>
   hintUsed || Boolean(shared && shared.index === index && shared.hintUsed);
@@ -126,7 +168,7 @@ export const mergeWithShared = (results: QuestionResult[], submitted: QuestionRe
   );
 
 export type SnapshotInput = {
-  round: Pick<RoundState, 'questions' | 'index' | 'results' | 'isRetry' | 'submitted' | 'hintUsed'>;
+  round: Pick<RoundState, 'questions' | 'index' | 'results' | 'isRetry' | 'submitted' | 'hintUsed' | 'dropped'>;
   mode: AppMode;
   scope: GeoScope;
   dailyDay: string;
@@ -161,6 +203,8 @@ export const roundSnapshot = ({ round, mode, scope, dailyDay, setupKey, meta, be
     submitted: round.submitted,
     hintUsed: round.hintUsed,
     runId: isDaily ? undefined : meta.runId ?? undefined,
+    shown: true,
+    ...(round.dropped.length ? { dropped: round.dropped } : {}),
     ...(betaDaily ? { answers: [...meta.dailyAnswers], shownAt: shownAt.at, ...(round.index === 0 ? { clockFrom: shownAt.at } : {}) } : {}),
   };
   return { snapshot, meta: { ...meta, shownAt, startDay } };
@@ -234,13 +278,37 @@ export type ResumeInput = {
   newId: () => string;
 };
 
+export type ResumeAction = Extract<RoundAction, { type: 'resume' }>;
+
 export type ResumePlan =
   /** Scored in another tab, or pushed out of storage: it can't be resumed here (Gate 2, R12-3). */
   | { kind: 'runEnded'; runId: string }
   /** A question's place isn't in the data loaded now: nothing is resumed (the meta was already set). */
   | { kind: 'unplayable'; meta: RoundMeta }
-  /** Come back exactly as it was: an answered question stays answered, a used hint stays used. */
-  | { kind: 'resume'; meta: RoundMeta; action: RoundAction; submitted: boolean };
+  /** As it was left: an answered question stays answered, a used hint stays used. */
+  | { kind: 'resume'; meta: RoundMeta; action: ResumeAction; submitted: boolean };
+
+/**
+ * The player is back: the round resumes, and a question left unanswered is replaced (engine/redeal.ts; never the
+ * Daily's, nor a practice pass's). With nothing else to ask it counts as skipped. Null: nothing to replace.
+ */
+export const replaceUnanswered = (
+  action: ResumeAction,
+  deal: (action: ResumeAction) => Redeal,
+  skipped: (question: RoundQuestion, hintUsed: boolean) => QuestionResult,
+): { action: ResumeAction; away: { unitId: string; skipped: boolean } } | null => {
+  if (action.retry || action.submitted) return null;
+  const old = action.questions[action.index];
+  const dealt = deal(action);
+  if (dealt.kind === 'none') {
+    return { action: { ...action, submitted: skipped(old, action.hintUsed) }, away: { unitId: old.unit.id, skipped: true } };
+  }
+  return {
+    // The new question starts fresh: no hint taken, nothing answered.
+    action: { ...action, questions: dealt.questions, hintUsed: false, dropped: [...(action.dropped ?? []), old.unit.id] },
+    away: { unitId: dealt.questions[action.index].unit.id, skipped: false },
+  };
+};
 
 /** Said when a saved round names a place that isn't in the data loaded now (U2, 14 Dec 2026). */
 export const PLACES_CHANGED_ROUND = 'Your round couldn’t carry on: a place in it has changed in an update. Start a new one.';
@@ -269,14 +337,8 @@ export const planResume = ({ round: saved, sharedRun, runGone, units, meta, newI
     shownAt: round.shownAt ? { index: round.index, at: round.shownAt } : null,
   };
   const runId = round.runId ?? (round.mode === 'daily' || round.isRetry ? null : newId());
-  const byId = new Map(units.map((unit) => [unit.id, unit]));
-  const questions = round.questions
-    .map((q): RoundQuestion | null => {
-      const unit = byId.get(q.unitId);
-      return unit ? { dimension: q.dimension, unit, choiceOptionIds: q.choiceOptionIds, askedAs: q.askedAs } : null;
-    })
-    .filter((q): q is RoundQuestion => q !== null);
-  if (questions.length !== round.questions.length) return { kind: 'unplayable', meta: next };
+  const questions = questionsOf(round, units);
+  if (!questions) return { kind: 'unplayable', meta: next };
   return {
     kind: 'resume',
     meta: { ...next, runId },
@@ -288,6 +350,7 @@ export const planResume = ({ round: saved, sharedRun, runGone, units, meta, newI
       results: round.results,
       hintUsed: Boolean(round.hintUsed || round.submitted?.hintUsed),
       submitted: round.submitted ?? null,
+      ...(round.dropped?.length ? { dropped: round.dropped } : {}),
     },
     submitted: Boolean(round.submitted),
   };

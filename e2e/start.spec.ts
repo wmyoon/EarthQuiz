@@ -254,7 +254,7 @@ test.describe('how a game starts', () => {
       await nameIt.click();
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await expect(roundBar(page)).toContainText(/2\/(10|8)/);
-      await expect(page.locator('.feedback')).toContainText('Time’s up');
+      await expect(page.locator('.feedback')).toContainText('You were away: time’s up');
       await expect(page.getByRole('button', { name: 'Next question →' })).toBeVisible();
       await page.evaluate(() => sessionStorage.clear());
     }

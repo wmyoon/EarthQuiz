@@ -10,6 +10,9 @@ import { placeToStudy } from '../engine/study';
 import { OutlinePreview } from '../components/OutlinePreview';
 import { buildRoundQuestions } from '../engine/picker';
 import { ROUND_MAX, scoreBand } from '../engine/scoring';
+import { guessCount, OutlineItem, replaceOutline } from '../engine/redeal';
+import { useBackAfterAway } from '../app/useBackAfterAway';
+import { AwayNote } from '../ui/AwayNote';
 import { evaluateSilhouetteGuess, findPlace, GuessFeedback, MAX_GUESSES, guessedNeighbours, landNeighbours, NeighbourClue, silhouetteScore } from '../engine/silhouette';
 import { answerFieldLabel } from '../app/roundHelpers';
 import { FactsFile, loadFacts } from '../data/facts';
@@ -42,9 +45,10 @@ const CHINA_MIDDLE = { lng: 104, lat: 40 };
 const ROUND = 5;
 const SAVE_KEY = 'geofusion-silhouette-round';
 
-type Item = { unitId: string; guesses: string[]; done: boolean };
-/** Shared with other tabs through sharedRun (R9-2). */
-type Saved = Versioned & { scope: GeoScope; items: Item[]; index: number };
+type Item = OutlineItem;
+/** Shared with other tabs through sharedRun (R9-2). `shown`: its outline has been on screen (rounds saved before
+ * the rule below lack it). `dropped`: outlines replaced after being left unanswered. */
+type Saved = Versioned & { scope: GeoScope; items: Item[]; index: number; shown?: boolean; dropped?: string[] };
 
 const readSaved = (scope: GeoScope): Saved | null => {
   try {
@@ -93,6 +97,8 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   const inputRef = useRef<HTMLButtonElement | null>(null);
   const nextRef = useRef<HTMLButtonElement | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
+  /** The outline put in front of the player in place of one left unanswered. */
+  const [away, setAway] = useState<string | null>(null);
 
   const item = round ? round.items[round.index] : null;
   const [outline] = useOutlines(scope, item ? [item.unitId] : []);
@@ -129,9 +135,10 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
       {},
       (unitId) => unitSrsWeight(cards, scope, unitId),
     );
-    const next: Saved = { runId: newRunId(), v: 0, scope, items: questions.map((q) => ({ unitId: q.unit.id, guesses: [], done: false })), index: 0 };
+    const next: Saved = { runId: newRunId(), v: 0, scope, items: questions.map((q) => ({ unitId: q.unit.id, guesses: [], done: false })), index: 0, shown: true };
     publishRun(next);
     setRound(next);
+    setAway(null);
     setXp(null);
     setShowSummary(false);
     setSavedForResume(null);
@@ -147,7 +154,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
     setOpened(true);
     const saved = savedForResume ? latestRun(savedForResume) : null;
     if (saved && !saved.gone) {
-      setRound(saved);
+      comeBack(saved);
       setSavedForResume(null);
     } else {
       start();
@@ -156,6 +163,30 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
     window.history.replaceState(null, '', `#/silhouette/${scope}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [registry, autoStart]);
+  /**
+   * The player is back to a saved or running round: an outline still waiting for its answer is replaced, and the
+   * guesses used on it stay used (WM, 20 Dec 2026). The change goes through the shared record, so another tab
+   * with this round gets the new outline too. `note`: say why it changed.
+   */
+  const comeBack = (from: Saved, note = true): void => {
+    if (!registry || !from.items[from.index] || from.items[from.index].done || !from.shown) {
+      // It is on screen from here on.
+      const seen = { ...from, shown: true };
+      setRound(seen);
+      writeSaved(seen);
+      return;
+    }
+    const cards = loadCards();
+    const change = replaceOutline(scope, registry.units, from.items, from.index, from.dropped ?? [], Date.now() % 2_147_483_647, (unitId) =>
+      unitSrsWeight(cards, scope, unitId),
+    );
+    const next = advanceRun(from, change);
+    setRound(next);
+    writeSaved(next);
+    setText('');
+    setError('');
+    setAway(note ? next.items[next.index].unitId : null);
+  };
   /** The window put away without Play, or Quit round: nothing is kept. */
   const leaveIntro = (): void => {
     writeSaved(null);
@@ -208,7 +239,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   const itemScore = (it: Item): number => {
     const t = byId.get(it.unitId);
     const solvedAt = t ? it.guesses.indexOf(t.id) : -1;
-    return silhouetteScore(solvedAt + 1, solvedAt >= 0);
+    return silhouetteScore((it.lost ?? 0) + solvedAt + 1, solvedAt >= 0);
   };
 
   // Focus: the input on a new outline, Next once it is decided, the heading on the summary.
@@ -242,6 +273,18 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
     return true;
   };
 
+  // Back after the page was hidden a while: the same for the round on screen (with no note behind the window
+  // that says how to play, as the round hasn't begun).
+  useBackAfterAway(() => {
+    if (!round || roundDone) return;
+    const newest = latestRun(round);
+    if (newest.gone || newest.items[newest.index].done) {
+      behind();
+      return;
+    }
+    comeBack(newest, !intro);
+  });
+
   const guess = (event: FormEvent): void => {
     event.preventDefault();
     if (!round || !item || !target || finishedItem || !registry) return;
@@ -258,10 +301,10 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
     setError('');
     setText('');
     const guesses = [...item.guesses, place.id];
-    const done = place.id === target.id || guesses.length >= MAX_GUESSES;
+    const done = place.id === target.id || (item.lost ?? 0) + guesses.length >= MAX_GUESSES;
     const items = round.items.map((it, i) => (i === round.index ? { ...it, guesses, done } : it));
     // Solved: the score's band. A wrong guess: the miss sound (the clue map shows where it was).
-    if (place.id === target.id) play(scoreBand(silhouetteScore(guesses.length, true)));
+    if (place.id === target.id) play(scoreBand(silhouetteScore((item.lost ?? 0) + guesses.length, true)));
     else play('miss');
     const next = update({ items, index: round.index });
     if (items.every((i) => i.done)) finishRound(next);
@@ -293,7 +336,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
         hintUsed: false,
         // "Knew it" only for a first-guess solve: later solves were helped by the distance clues.
         isCorrect: Boolean(t) && it.guesses[0] === t!.id,
-        guessLabel: `${it.guesses.length} ${it.guesses.length === 1 ? 'guess' : 'guesses'}`,
+        guessLabel: `${guessCount(it)} ${guessCount(it) === 1 ? 'guess' : 'guesses'}`,
         answerLabel: t ? label(t) : it.unitId,
         feedback: '',
       };
@@ -379,12 +422,13 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                 const t = byId.get(it.unitId);
                 const place = t ? label(t) : it.unitId;
                 const guesses = it.guesses.map((id) => byId.get(id)).filter((u): u is GeoUnitRecord => Boolean(u)).map(label);
-                const count = `${guesses.length} ${guesses.length === 1 ? 'guess' : 'guesses'}`;
+                const spent = guessCount(it);
+                const count = `${spent} ${spent === 1 ? 'guess' : 'guesses'}`;
                 const solvedIt = it.guesses.includes(it.unitId);
                 return {
                   key: it.unitId,
                   lead: place,
-                  rest: solvedIt ? count : guesses.length ? 'not solved' : 'no guess',
+                  rest: solvedIt ? count : spent ? 'not solved' : 'no guess',
                   score: itemScore(it),
                   headline: solvedIt ? `Solved in ${count}.` : 'Not solved.',
                   facts: [
@@ -417,10 +461,15 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
               <p className="eyebrow">
                 {/* Never counts backwards: solved, it stays on the guess that solved it; given up, on the guess it was at. */}
                 {/* One form throughout, so the tag (and the question beside it) never changes width at the answer. */}
-                {`Guess ${Math.max(1, Math.min(finishedItem && solved ? item.guesses.length : item.guesses.length + 1, MAX_GUESSES))} of ${MAX_GUESSES}`}
+                {`Guess ${Math.max(1, Math.min(finishedItem && solved ? guessCount(item) : guessCount(item) + 1, MAX_GUESSES))} of ${MAX_GUESSES}`}
               </p>
               <h2>Which {unitWord(scope)} is this?</h2>
             </div>
+            <AwayNote>
+              {away === item.unitId && !finishedItem && !item.guesses.length
+                ? `You were away, so here’s a new outline.${item.lost ? ` You have ${MAX_GUESSES - item.lost} ${MAX_GUESSES - item.lost === 1 ? 'guess' : 'guesses'} left.` : ''}`
+                : null}
+            </AwayNote>
             <OutlinePreview
               geometry={shape?.geometry}
               counted={shape?.counted}
@@ -433,11 +482,11 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
               {(() => {
                 const last = feedback[feedback.length - 1];
                 if (!last) return finishedItem ? `It was ${label(target)}.` : '';
-                if (last.correct) return `${label(last.unit)}: right. Solved in ${item.guesses.length} ${item.guesses.length === 1 ? 'guess' : 'guesses'}, ${formatNumber(itemScore(item))} points.`;
+                if (last.correct) return `${label(last.unit)}: right. Solved in ${guessCount(item)} ${guessCount(item) === 1 ? 'guess' : 'guesses'}, ${formatNumber(itemScore(item))} points.`;
                 const clue = `The mystery place is ${distanceText(last.distanceKm, measure)} to the ${last.direction} of ${label(last.unit)}, ${last.proximity}% proximity.`;
                 return finishedItem
                   ? `${clue} It was ${label(target)}.`
-                  : `${clue}${clues.some((c) => c.unit.id === last.unit.id) ? ' It borders the mystery place: its outline is shown beside it.' : ''} Guess ${item.guesses.length + 1} of ${MAX_GUESSES}.`;
+                  : `${clue}${clues.some((c) => c.unit.id === last.unit.id) ? ' It borders the mystery place: its outline is shown beside it.' : ''} Guess ${guessCount(item) + 1} of ${MAX_GUESSES}.`;
               })()}
             </p>
             {feedback.length ? (
@@ -527,8 +576,8 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                   <p>
                     <strong>
                       {solved
-                        ? `${label(target)}: solved in ${item.guesses.length} ${item.guesses.length === 1 ? 'guess' : 'guesses'}.`
-                        : feedback.length >= MAX_GUESSES
+                        ? `${label(target)}: solved in ${guessCount(item)} ${guessCount(item) === 1 ? 'guess' : 'guesses'}.`
+                        : guessCount(item) >= MAX_GUESSES && feedback.length
                           ? `That’s ${label(feedback[feedback.length - 1].unit)}. This is ${label(target)}.`
                           : `This is ${label(target)}.`}
                     </strong>
@@ -557,6 +606,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
             ) : (
               <form className="guess-form" onSubmit={guess} noValidate>
                 <NamePicker
+                  key={item.unitId}
                   fieldLabel={answerFieldLabel('outline', scope)}
                   title={`Which ${unitWord(scope)} is it?`}
                   recap={<OutlinePreview geometry={shape?.geometry} counted={shape?.counted} label="" compact />}

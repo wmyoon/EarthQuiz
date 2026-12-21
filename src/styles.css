@@ -425,6 +425,16 @@ input[type='text']:focus, select:focus {
   font-family: var(--font-body);
 }
 
+/* Why the question changed while the player was away (WM, 20 Dec 2026). Empty, it takes no room. */
+.away-note {
+  margin: 0;
+  color: var(--color-ink-soft);
+  font-size: var(--text-sm);
+}
+.away-note:empty {
+  position: absolute;
+}
+
 .error-text {
   color: var(--accent);
   font-weight: 700;
@@ -2206,6 +2216,9 @@ details > summary {
   }
   html[data-keyboard='short'] .in-round .quiz-card.typed .prompt {
     line-height: 1.25;
+  }
+  html[data-keyboard='short'] .in-round .quiz-card.typed > .away-note {
+    display: none;
   }
   html[data-keyboard='short'] .in-round .quiz-card.typed .hint-button:disabled {
     display: none;

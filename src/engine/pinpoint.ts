@@ -119,7 +119,7 @@ export const pinpointPool = (scope: GeoScope, units: GeoUnitRecord[], tier: Tier
   );
 
 /** True if the tier names places in Chinese (China's Normal and Hard). */
-const asksInChinese = (scope: GeoScope, tier: Tier): boolean => scope === 'china' && tier !== 'easy';
+export const asksInChinese = (scope: GeoScope, tier: Tier): boolean => scope === 'china' && tier !== 'easy';
 
 /** What a China place is asked by: Normal, its full Chinese name; Hard, half the time that, otherwise one of its 简称. */
 export const chineseAsk = (unit: GeoUnitRecord, tier: Tier, rng: () => number): string => {

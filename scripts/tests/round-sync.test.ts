@@ -117,15 +117,15 @@ export const roundSyncTests = [
     name: 'MNT-1: practice passes and rounds not in play never adopt; a Classic/Pinpoint/Review run scored elsewhere or dropped ends (R12-3)',
     run: () => {
       const shared = round({ mode: 'classic', index: 2, finished: true });
-      same(planAdoption({ isDaily: false, round: playing(0, { isRetry: true }), runId: 'r', hasDailyRecord: false, view: view({ shared, runGone: true }) }), { kind: 'none', actions: [] }, 'practice');
-      same(planAdoption({ isDaily: true, round: playing(0, { isRetry: true }), runId: null, hasDailyRecord: false, view: view({ finishedDaily: record() }) }), { kind: 'none', actions: [] }, 'Daily practice');
-      same(planAdoption({ isDaily: false, round: { ...playing(0), phase: 'summary' }, runId: 'r', hasDailyRecord: false, view: view({ shared }) }), { kind: 'none', actions: [] }, 'not in play');
-      same(planAdoption({ isDaily: false, round: playing(0), runId: null, hasDailyRecord: false, view: view({ shared }) }), { kind: 'none', actions: [] }, 'no run id');
-      const ended = planAdoption({ isDaily: false, round: playing(0), runId: 'r', hasDailyRecord: false, view: view({ shared }) });
+      same(planAdoption({ units, isDaily: false, round: playing(0, { isRetry: true }), runId: 'r', hasDailyRecord: false, view: view({ shared, runGone: true }) }), { kind: 'none', actions: [] }, 'practice');
+      same(planAdoption({ units, isDaily: true, round: playing(0, { isRetry: true }), runId: null, hasDailyRecord: false, view: view({ finishedDaily: record() }) }), { kind: 'none', actions: [] }, 'Daily practice');
+      same(planAdoption({ units, isDaily: false, round: { ...playing(0), phase: 'summary' }, runId: 'r', hasDailyRecord: false, view: view({ shared }) }), { kind: 'none', actions: [] }, 'not in play');
+      same(planAdoption({ units, isDaily: false, round: playing(0), runId: null, hasDailyRecord: false, view: view({ shared }) }), { kind: 'none', actions: [] }, 'no run id');
+      const ended = planAdoption({ units, isDaily: false, round: playing(0), runId: 'r', hasDailyRecord: false, view: view({ shared }) });
       same(ended, { kind: 'runEnded' }, 'scored in another tab');
       check(adopted(ended), 'ending counts as adopted (the submit or Next stops)');
-      same(planAdoption({ isDaily: false, round: playing(0), runId: 'r', hasDailyRecord: false, view: view({ runGone: true }) }), { kind: 'runEnded' }, 'pushed out of storage');
-      same(planAdoption({ isDaily: false, round: playing(0), runId: 'r', hasDailyRecord: false, view: view({ finishedDaily: record() }) }), { kind: 'none', actions: [] }, 'a Daily record never ends a Classic run');
+      same(planAdoption({ units, isDaily: false, round: playing(0), runId: 'r', hasDailyRecord: false, view: view({ runGone: true }) }), { kind: 'runEnded' }, 'pushed out of storage');
+      same(planAdoption({ units, isDaily: false, round: playing(0), runId: 'r', hasDailyRecord: false, view: view({ finishedDaily: record() }) }), { kind: 'none', actions: [] }, 'a Daily record never ends a Classic run');
     },
   },
   {
@@ -133,12 +133,12 @@ export const roundSyncTests = [
     run: () => {
       const intro = initialRoundState;
       const attempt = round({ index: 1 });
-      same(planAdoption({ isDaily: true, round: intro, runId: null, hasDailyRecord: false, view: view({ shared: attempt }) }), { kind: 'refresh', dailyRecord: null, savedRound: attempt }, 'started elsewhere: offered to resume');
+      same(planAdoption({ units, isDaily: true, round: intro, runId: null, hasDailyRecord: false, view: view({ shared: attempt }) }), { kind: 'refresh', dailyRecord: null, savedRound: attempt }, 'started elsewhere: offered to resume');
       const done = record();
-      same(planAdoption({ isDaily: true, round: intro, runId: null, hasDailyRecord: false, view: view({ finishedDaily: done, shared: attempt }) }), { kind: 'refresh', dailyRecord: done, savedRound: null }, 'finished elsewhere: its record, nothing to resume');
-      same(planAdoption({ isDaily: true, round: intro, runId: null, hasDailyRecord: true, view: view({ finishedDaily: done }) }), { kind: 'refresh', dailyRecord: null, savedRound: null }, 'record already on screen: not set again');
-      check(!adopted(planAdoption({ isDaily: true, round: intro, runId: null, hasDailyRecord: false, view: view({ finishedDaily: done }) })), 'a refresh is not adopting');
-      const mid = planAdoption({ isDaily: true, round: playing(1), runId: null, hasDailyRecord: false, view: view({ finishedDaily: done, shared: attempt }) });
+      same(planAdoption({ units, isDaily: true, round: intro, runId: null, hasDailyRecord: false, view: view({ finishedDaily: done, shared: attempt }) }), { kind: 'refresh', dailyRecord: done, savedRound: null }, 'finished elsewhere: its record, nothing to resume');
+      same(planAdoption({ units, isDaily: true, round: intro, runId: null, hasDailyRecord: true, view: view({ finishedDaily: done }) }), { kind: 'refresh', dailyRecord: null, savedRound: null }, 'record already on screen: not set again');
+      check(!adopted(planAdoption({ units, isDaily: true, round: intro, runId: null, hasDailyRecord: false, view: view({ finishedDaily: done }) })), 'a refresh is not adopting');
+      const mid = planAdoption({ units, isDaily: true, round: playing(1), runId: null, hasDailyRecord: false, view: view({ finishedDaily: done, shared: attempt }) });
       same(mid, { kind: 'finishedDaily', record: done }, 'mid-round: the record that counted');
       check(adopted(mid), 'adopted');
     },
@@ -148,20 +148,20 @@ export const roundSyncTests = [
     run: () => {
       const here = playing(0);
       const further = round({ index: 2, results: [result(5000), result(4000)], submitted: result(3000) });
-      same(planAdoption({ isDaily: true, round: here, runId: null, hasDailyRecord: false, view: view({ shared: further }) }), {
+      same(planAdoption({ units, isDaily: true, round: here, runId: null, hasDailyRecord: false, view: view({ shared: further }) }), {
         kind: 'adopt', actions: [{ type: 'adopt', index: 2, results: [result(5000), result(4000)], hintUsed: false, submitted: result(3000) }], resetGuards: true,
       }, 'jumped');
       const past = round({ index: 3, results: [result(1), result(2), result(3)] });
-      const plan = planAdoption({ isDaily: true, round: here, runId: null, hasDailyRecord: false, view: view({ shared: past }) });
+      const plan = planAdoption({ units, isDaily: true, round: here, runId: null, hasDailyRecord: false, view: view({ shared: past }) });
       same(plan.kind === 'adopt' ? plan.actions[0] : null, { type: 'adopt', index: 2, results: [result(1), result(2), result(3)], hintUsed: false, submitted: null }, 'index clamped to the last question');
       const answeredThere = round({ index: 0, submitted: result(2000) });
-      same(planAdoption({ isDaily: true, round: here, runId: null, hasDailyRecord: false, view: view({ shared: answeredThere }) }), {
+      same(planAdoption({ units, isDaily: true, round: here, runId: null, hasDailyRecord: false, view: view({ shared: answeredThere }) }), {
         kind: 'adopt', actions: [{ type: 'adopt', index: 0, results: [], hintUsed: false, submitted: result(2000) }], resetGuards: true,
       }, 'same question answered there: its answer, not a second one');
-      same(planAdoption({ isDaily: true, round: playing(1), runId: null, hasDailyRecord: false, view: view({ shared: round({ index: 0, submitted: result(9) }) }) }), { kind: 'none', actions: [] }, 'this tab is further: nothing');
-      same(planAdoption({ isDaily: true, round: { ...here, submitted: result(100) }, runId: null, hasDailyRecord: false, view: view({ shared: answeredThere }) }), { kind: 'none', actions: [] }, 'both answered: this tab\'s stays on screen');
-      same(planAdoption({ isDaily: true, round: here, runId: null, hasDailyRecord: false, view: view() }), { kind: 'none', actions: [] }, 'no shared copy');
-      const classic = planAdoption({ isDaily: false, round: here, runId: 'r', hasDailyRecord: false, view: view({ shared: { ...further, mode: 'classic' } }) });
+      same(planAdoption({ units, isDaily: true, round: playing(1), runId: null, hasDailyRecord: false, view: view({ shared: round({ index: 0, submitted: result(9) }) }) }), { kind: 'none', actions: [] }, 'this tab is further: nothing');
+      same(planAdoption({ units, isDaily: true, round: { ...here, submitted: result(100) }, runId: null, hasDailyRecord: false, view: view({ shared: answeredThere }) }), { kind: 'none', actions: [] }, 'both answered: this tab\'s stays on screen');
+      same(planAdoption({ units, isDaily: true, round: here, runId: null, hasDailyRecord: false, view: view() }), { kind: 'none', actions: [] }, 'no shared copy');
+      const classic = planAdoption({ units, isDaily: false, round: here, runId: 'r', hasDailyRecord: false, view: view({ shared: { ...further, mode: 'classic' } }) });
       same(classic.kind, 'adopt', 'Classic follows its run the same way (R12-3)');
     },
   },
@@ -169,15 +169,15 @@ export const roundSyncTests = [
     name: 'MNT-1 D3: a hint seen in another tab costs here (N6); scored here without it while the other took it: the penalised result (N13)',
     run: () => {
       const here = playing(1);
-      same(planAdoption({ isDaily: true, round: here, runId: null, hasDailyRecord: false, view: view({ shared: round({ index: 1, hintUsed: true }) }) }), { kind: 'none', actions: [{ type: 'hint' }] }, 'hint applied, not adopted');
-      same(planAdoption({ isDaily: true, round: { ...here, hintUsed: true }, runId: null, hasDailyRecord: false, view: view({ shared: round({ index: 1, hintUsed: true }) }) }), { kind: 'none', actions: [] }, 'already used here');
-      same(planAdoption({ isDaily: true, round: here, runId: null, hasDailyRecord: false, view: view({ shared: round({ index: 0, hintUsed: true }) }) }), { kind: 'none', actions: [] }, 'a hint on another question');
-      same(planAdoption({ isDaily: true, round: here, runId: null, hasDailyRecord: false, view: view({ shared: round({ index: 1, hintUsed: true, results: [result(1)], submitted: result(2000, true) }) }) }), {
+      same(planAdoption({ units, isDaily: true, round: here, runId: null, hasDailyRecord: false, view: view({ shared: round({ index: 1, hintUsed: true }) }) }), { kind: 'none', actions: [{ type: 'hint' }] }, 'hint applied, not adopted');
+      same(planAdoption({ units, isDaily: true, round: { ...here, hintUsed: true }, runId: null, hasDailyRecord: false, view: view({ shared: round({ index: 1, hintUsed: true }) }) }), { kind: 'none', actions: [] }, 'already used here');
+      same(planAdoption({ units, isDaily: true, round: here, runId: null, hasDailyRecord: false, view: view({ shared: round({ index: 0, hintUsed: true }) }) }), { kind: 'none', actions: [] }, 'a hint on another question');
+      same(planAdoption({ units, isDaily: true, round: here, runId: null, hasDailyRecord: false, view: view({ shared: round({ index: 1, hintUsed: true, results: [result(1)], submitted: result(2000, true) }) }) }), {
         kind: 'adopt', actions: [{ type: 'hint' }, { type: 'adopt', index: 1, results: [result(1)], hintUsed: true, submitted: result(2000, true) }], resetGuards: true,
       }, 'hint then answer there: both');
-      const n13 = planAdoption({ isDaily: true, round: { ...here, submitted: result(5000) }, runId: null, hasDailyRecord: false, view: view({ shared: round({ index: 1, submitted: result(4250, true) }) }) });
+      const n13 = planAdoption({ units, isDaily: true, round: { ...here, submitted: result(5000) }, runId: null, hasDailyRecord: false, view: view({ shared: round({ index: 1, submitted: result(4250, true) }) }) });
       same(n13, { kind: 'adopt', actions: [{ type: 'adoptAnswer', result: result(4250, true) }], resetGuards: false }, 'N13: the penalised result, timing guards kept');
-      same(planAdoption({ isDaily: true, round: { ...here, submitted: result(4250, true) }, runId: null, hasDailyRecord: false, view: view({ shared: round({ index: 1, submitted: result(4250, true) }) }) }), { kind: 'none', actions: [] }, 'hint already counted here');
+      same(planAdoption({ units, isDaily: true, round: { ...here, submitted: result(4250, true) }, runId: null, hasDailyRecord: false, view: view({ shared: round({ index: 1, submitted: result(4250, true) }) }) }), { kind: 'none', actions: [] }, 'hint already counted here');
       check(hintCounts(true, 1, null), 'own hint');
       check(hintCounts(false, 1, round({ index: 1, hintUsed: true })), 'hint on this question elsewhere');
       check(!hintCounts(false, 1, round({ index: 0, hintUsed: true })), 'hint on another question');
@@ -314,7 +314,7 @@ export const roundSyncTests = [
       saveDailyProgress('world', DAY, roundSnapshot({ ...base, round: tabA, meta: emptyMeta }).snapshot);
       const tabB = playing(0);
       const seen = readSharedView(true, 'world', DAY, null, false);
-      const plan = planAdoption({ isDaily: true, round: tabB, runId: null, hasDailyRecord: false, view: seen });
+      const plan = planAdoption({ units, isDaily: true, round: tabB, runId: null, hasDailyRecord: false, view: seen });
       same(plan.kind === 'adopt' ? plan.actions : null, [{ type: 'adopt', index: 0, results: [], hintUsed: false, submitted: result(5000) }], 'B shows A\'s answer');
       // B saves its own (different) answer anyway: the stored one stands.
       const tabBAnswered = roundReducer(tabB, { type: 'answer', result: result(10) });
@@ -324,7 +324,7 @@ export const roundSyncTests = [
       // A finishes; B, mid-round, is told so.
       recordDaily(record(), DAY, DAY);
       saveDailyProgress('world', DAY, null);
-      const after = planAdoption({ isDaily: true, round: tabB, runId: null, hasDailyRecord: false, view: readSharedView(true, 'world', DAY, null, false) });
+      const after = planAdoption({ units, isDaily: true, round: tabB, runId: null, hasDailyRecord: false, view: readSharedView(true, 'world', DAY, null, false) });
       same(after.kind, 'finishedDaily', 'B shows the finished Daily');
       check(loadDaily('world', DAY) !== null, 'one record');
       same(readSharedView(true, 'world', DAY, null, true), { finishedDaily: null, shared: null, runGone: false }, 'a practice pass reads nothing');

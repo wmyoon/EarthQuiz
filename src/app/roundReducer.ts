@@ -30,6 +30,8 @@ export type RoundState = {
   confirmQuit: boolean;
   questions: RoundQuestion[];
   index: number;
+  /** Places left unanswered and replaced on return: they don't come back in this round (engine/redeal.ts). */
+  dropped: string[];
   /** Results of the questions before `index`. */
   results: QuestionResult[];
   summary: RoundSummary | null;
@@ -48,7 +50,7 @@ export type RoundAction =
   /** A new round (or a practice pass when `retry`). */
   | { type: 'begin'; questions: RoundQuestion[]; retry: boolean }
   /** A saved round, exactly as it was left: an answered question stays answered, a used hint stays used. */
-  | { type: 'resume'; questions: RoundQuestion[]; retry: boolean; index: number; results: QuestionResult[]; hintUsed: boolean; submitted: QuestionResult | null }
+  | { type: 'resume'; questions: RoundQuestion[]; retry: boolean; index: number; results: QuestionResult[]; hintUsed: boolean; submitted: QuestionResult | null; dropped?: string[] }
   | { type: 'text'; value: string }
   /** A tap on a unit button: pressed again, it lets go. */
   | { type: 'unit'; value: NumberUnit }
@@ -92,6 +94,7 @@ export const initialRoundState: RoundState = {
   confirmQuit: false,
   questions: [],
   index: 0,
+  dropped: [],
   results: [],
   summary: null,
   ...freshQuestion,
@@ -118,6 +121,7 @@ export const roundReducer = (state: RoundState, action: RoundAction): RoundState
         confirmQuit: false,
         questions: action.questions,
         index: 0,
+        dropped: [],
         results: [],
         summary: null,
         ...freshQuestion,
@@ -130,6 +134,7 @@ export const roundReducer = (state: RoundState, action: RoundAction): RoundState
         confirmQuit: false,
         questions: action.questions,
         index: Math.min(action.index, action.questions.length - 1),
+        dropped: action.dropped ?? [],
         results: action.results.slice(0, action.index),
         summary: null,
         ...freshQuestion,
