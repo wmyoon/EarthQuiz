@@ -50,6 +50,12 @@ export const Learn = ({ scope, place, view, onNavigate }: LearnProps) => {
     setTable(next);
     saveSettings({ learnTable: next });
   };
+  // Every capital marked, or only the chosen place's (WM, 21 Dec 2026). Kept, like the table.
+  const [allCapitals, setAllCapitals] = useState(() => loadSettings().learnCapitals ?? false);
+  const switchCapitals = (): void => {
+    setAllCapitals(!allCapitals);
+    saveSettings({ learnCapitals: !allCapitals });
+  };
   useEffect(() => {
     const shown = tables ? 'tables' : 'map';
     // The map is where Learn starts: nothing is written for someone who has only ever seen it.
@@ -84,6 +90,13 @@ export const Learn = ({ scope, place, view, onNavigate }: LearnProps) => {
   const selected = place ? byId.get(place) ?? null : null;
   // Stable object: a new one each render would restart the globe's fly-to on every render.
   const reveal = useMemo(() => (selected ? { target: selected, targetPoint: selected.labelPoint, score: 0 } : null), [selected]);
+  // The capitals on the map: the chosen place's last (drawn on top) and named; the others only with the switch on.
+  const capitals = useMemo(() => {
+    const placed = (facts?.units ?? []).filter((f) => f.capitalPoint);
+    const chosen = placed.find((f) => f.id === selected?.id);
+    const others = allCapitals ? placed.filter((f) => f !== chosen).map((f) => ({ id: f.id, point: f.capitalPoint! })) : [];
+    return chosen && selected ? [...others, { id: chosen.id, point: chosen.capitalPoint!, name: selected.capitalPrimary }] : others;
+  }, [facts, selected, allCapitals]);
   const nameOf = (id: string): string => shortEnglishName(byId.get(id)?.name ?? id);
   const select = (id: string, fromList: boolean): void => {
     focusDetail.current = fromList;
@@ -251,11 +264,19 @@ export const Learn = ({ scope, place, view, onNavigate }: LearnProps) => {
                 }
               }}
               reveal={reveal}
+              capitals={capitals}
               browse
               maxHeight={mapHeight}
               ariaLabel={`Map of ${SCOPE_TITLE[scope]}. Choose a place to learn about it.`}
               helpText="Tap a place to name it. Pinch or +/− to zoom; drag to pan."
             />
+            {/* Over the map's top left (Map options has its top right). After the map: the height is measured from the first child. */}
+            <button type="button" className="learn-capitals" aria-pressed={allCapitals} onClick={switchCapitals}>
+              <span className="learn-capitals-face">
+                <span className="learn-capitals-dot" aria-hidden="true" />
+                Capitals
+              </span>
+            </button>
           </div>
 
           <section className="learn-panel" aria-labelledby={selected ? 'place-heading' : undefined}>
