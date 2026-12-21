@@ -21,6 +21,7 @@ const SCREEN_TITLE: Record<Route['name'], string> = {
   review: 'Review',
   silhouette: 'Silhouette',
   bigger: 'Size Off',
+  flight: 'Capital Flight',
   characters: 'Characters',
   choice: 'Name It',
   learn: 'Learn',

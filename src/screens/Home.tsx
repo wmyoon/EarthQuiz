@@ -28,6 +28,7 @@ import tileCharacters from '../assets/tiles/characters-192.webp';
 import tileClassic from '../assets/tiles/classic-192.webp';
 import tileClassicChina from '../assets/tiles/classic-china-192.webp';
 import tileDaily from '../assets/tiles/daily-192.webp';
+import tileFlight from '../assets/tiles/flight-192.webp';
 import tileNameIt from '../assets/tiles/name-it-192.webp';
 import tilePinpoint from '../assets/tiles/pinpoint-192.webp';
 import tileReview from '../assets/tiles/review-192.webp';
@@ -265,7 +266,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
       new Set<string>([
         ...(inScope && inScope.mode === 'pinpoint' ? ['pinpoint'] : []),
         ...(inScope && inScope.mode === 'review' ? ['review'] : []),
-        ...(['choice', 'bigger', 'silhouette', 'characters'] as const).filter((game) => hasSavedRun(game, scope)),
+        ...(['choice', 'bigger', 'silhouette', 'flight', 'characters'] as const).filter((game) => hasSavedRun(game, scope)),
       ]),
     [inScope, scope, tick], // eslint-disable-line react-hooks/exhaustive-deps
   );
@@ -290,6 +291,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
     },
     { id: 'bigger', title: 'Size Off', detail: 'Keep the chain going', image: tileBigger, go: () => onNavigate({ name: 'bigger', scope }) },
     { id: 'silhouette', title: 'Silhouette', detail: 'Name the shape in six guesses', image: tileSilhouette, go: () => onNavigate({ name: 'silhouette', scope }) },
+    { id: 'flight', title: 'Capital Flight', detail: 'Which capital is furthest away?', image: tileFlight, go: () => onNavigate({ name: 'flight', scope }) },
     ...(scope === 'china'
       ? [{ id: 'characters', title: 'Characters', detail: 'Read Chinese, find the place', image: tileCharacters, go: () => onNavigate({ name: 'characters', scope: 'china' }) }]
       : []),

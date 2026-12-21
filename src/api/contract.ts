@@ -85,7 +85,7 @@ export type RoundEvent = {
   /** The round's own id, as in its StartEvent: stored once however often it is sent. Absent in old queues. */
   roundId?: string;
   at: string; // ISO time on the device
-  mode: string; // 'classic' | 'daily' | 'pinpoint' | 'review' | 'nameit' | 'silhouette' | 'bigger' | 'characters' | …
+  mode: string; // 'classic' | 'daily' | 'pinpoint' | 'review' | 'nameit' | 'silhouette' | 'bigger' | 'flight' | 'characters' | …
   scope: Scope;
   score: number;
   max: number;
@@ -127,6 +127,7 @@ export const HELP_PAGES = [
   'pinpoint',
   'silhouette',
   'bigger',
+  'flight',
   'nameit',
   'nameit-xp',
   'characters',

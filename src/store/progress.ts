@@ -94,8 +94,8 @@ export type Settings = {
 };
 
 /** The games with a start screen that can be skipped. */
-export type StartGame = 'classic' | 'pinpoint' | 'review' | 'choice' | 'bigger' | 'silhouette' | 'characters';
-export const START_GAMES: StartGame[] = ['classic', 'pinpoint', 'review', 'choice', 'bigger', 'silhouette', 'characters'];
+export type StartGame = 'classic' | 'pinpoint' | 'review' | 'choice' | 'bigger' | 'silhouette' | 'flight' | 'characters';
+export const START_GAMES: StartGame[] = ['classic', 'pinpoint', 'review', 'choice', 'bigger', 'silhouette', 'flight', 'characters'];
 
 /** A finished Daily Challenge. Scores only: enough for the summary and the share card. */
 export type DailyRecord = {
@@ -181,7 +181,7 @@ export type ProgressStore = {
   beta?: BetaState;
 };
 
-export const PLAY_MODES = ['classic', 'daily', 'pinpoint', 'review', 'silhouette', 'bigger', 'characters', 'choice'] as const;
+export const PLAY_MODES = ['classic', 'daily', 'pinpoint', 'review', 'silhouette', 'bigger', 'characters', 'choice', 'flight'] as const;
 export type PlayMode = (typeof PLAY_MODES)[number];
 
 /** One finished round. `score` is the round's points; `max` when the round has one; `note` a short extra ("7 in a row"). */

@@ -12,6 +12,7 @@ export const MODE_LABEL: Record<PlayMode, string> = {
   review: 'Review',
   silhouette: 'Silhouette',
   bigger: 'Size Off',
+  flight: 'Capital Flight',
   characters: 'Characters',
   choice: 'Name It',
 };

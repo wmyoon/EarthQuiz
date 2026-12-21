@@ -9,6 +9,7 @@ const KEYS = {
   choice: 'geofusion-choice-round',
   bigger: 'geofusion-bigger-chain',
   silhouette: 'geofusion-silhouette-round',
+  flight: 'geofusion-flight-round',
   characters: 'geofusion-characters-round',
 } as const;
 export type SavedRunGame = keyof typeof KEYS;
@@ -66,6 +67,7 @@ export const hasSavedRun = (game: SavedRunGame, scope: GeoScope): boolean => {
     const items = newest.items as Array<{ done?: boolean }>;
     if (!Array.isArray(items) || !items.length) return false;
     if (game === 'silhouette') return newest.scope === scope && !items.every((item) => item.done);
+    if (game === 'flight') return newest.scope === scope && (newest.picks as unknown[]).filter(Boolean).length < items.length;
     return scope === 'china' && (newest.index as number) < items.length;
   } catch {
     return false;
