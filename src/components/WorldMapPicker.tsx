@@ -61,6 +61,8 @@ type WorldMapPickerProps = {
   coveredBy?: string;
   /** Non-quizzable land drawn for context so the map has no holes. */
   contextGeometries?: RegionGeometry[];
+  /** Learn: capitals as dots; one with a name is the chosen place's, drawn larger and named (WM, 21 Dec 2026). */
+  capitals?: Array<{ id: string; point: Point; name?: string }>;
   /** Equal Earth for the world, Albers conic for China. */
   projection?: MapProjectionKind;
 };
@@ -400,6 +402,7 @@ export const WorldMapPicker = ({
   maxHeight,
   coveredBy,
   footRoom = 0,
+  capitals,
 }: WorldMapPickerProps) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -753,6 +756,24 @@ export const WorldMapPicker = ({
                 {item.label}
               </text>
             ))}
+          </g>
+        ) : null}
+
+        {capitals?.length ? (
+          <g className="capital-layer" aria-hidden="true">
+            {capitals.map((capital) => {
+              const { x, y } = project(capital.point, bounds);
+              return (
+                <g key={capital.id} className={capital.name ? 'capital-dot chosen' : 'capital-dot'} transform={`translate(${x}, ${y}) scale(${markerScale})`}>
+                  <circle r={capital.name ? 8 : 5} />
+                  {capital.name ? (
+                    <text x={14} y={0} dominantBaseline="central">
+                      {capital.name}
+                    </text>
+                  ) : null}
+                </g>
+              );
+            })}
           </g>
         ) : null}
 

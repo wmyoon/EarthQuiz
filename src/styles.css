@@ -607,6 +607,64 @@ input[type='text']:focus, select:focus {
   pointer-events: none;
 }
 
+/* Learn's capitals (WM, 21 Dec 2026): a dark dot with a light rim, on land or sea; the chosen place's larger and named. */
+.capital-layer {
+  pointer-events: none;
+}
+.capital-dot circle {
+  fill: var(--color-ink);
+  stroke: var(--color-pin-halo-light);
+  stroke-width: 2;
+}
+.capital-dot.chosen circle {
+  stroke-width: 3.5;
+}
+.capital-dot text {
+  fill: var(--color-ink);
+  font-size: 26px;
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: var(--color-pin-halo-light);
+  stroke-width: 6px;
+  stroke-linejoin: round;
+}
+/* The globe's capitals: the element the globe centres has no size, so the dot sits on the place and the name starts
+   right of it. */
+.globe-capital {
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.globe-capital-dot {
+  position: absolute;
+  left: -3px;
+  top: -3px;
+  width: 6px;
+  height: 6px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: var(--color-ink);
+  border: 1px solid var(--color-pin-halo-light);
+}
+.globe-capital.chosen .globe-capital-dot {
+  left: -5px;
+  top: -5px;
+  width: 10px;
+  height: 10px;
+  border-width: 2px;
+}
+.globe-capital-name {
+  position: absolute;
+  left: 9px;
+  top: 0;
+  transform: translateY(-50%);
+  white-space: nowrap;
+  color: var(--color-ink);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  text-shadow: 0 0 2px var(--color-pin-halo-light), 0 0 2px var(--color-pin-halo-light), 0 0 3px var(--color-pin-halo-light);
+}
+
 .map-unit-label {
   fill: var(--ink);
   font-size: 10px;

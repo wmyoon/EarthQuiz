@@ -22,6 +22,9 @@ export type SurfaceReveal = {
   score: number;
 };
 
+/** A capital on Learn's map. `name` marks the chosen place's own: drawn larger, and named. */
+export type CapitalDot = { id: string; point: Point; name?: string };
+
 export type SurfaceProps = {
   scope: GeoScope;
   /** Detailed units: used only for screen-reader naming and the 2D map, never for drawing hints. */
@@ -59,6 +62,8 @@ export type SurfaceProps = {
   onPinMethod?: (method: PinMethod) => void;
   /** The most height the drawing may take (Phase 4: Learn fits the map to the space between its panels). */
   maxHeight?: number;
+  /** Learn: capitals to mark (WM, 21 Dec 2026). The chosen place's last, so it is drawn on top. */
+  capitals?: CapitalDot[];
 };
 
 export type PinMethod = 'crosshair' | 'tap';

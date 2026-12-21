@@ -39,6 +39,27 @@ const readColours = () => ({
   arc: token('--color-on-ocean', '#fff1e5'),
   marker: token('--color-small-place', 'rgba(255, 241, 229, 0.75)'),
 });
+
+/**
+ * A capital on Learn's globe: a page element, not a 3D point, so it is a round dot from any angle (the globe's points
+ * are columns, which looked like dashes seen from the side). The outer element is what the globe centres on the
+ * place; it has no size, so the dot sits on the place and the chosen capital's name starts just right of it.
+ */
+const capitalElement = (d: object): HTMLElement => {
+  const { name } = d as { name?: string };
+  const outer = document.createElement('div');
+  outer.className = name ? 'globe-capital chosen' : 'globe-capital';
+  const dot = document.createElement('span');
+  dot.className = 'globe-capital-dot';
+  outer.appendChild(dot);
+  if (name) {
+    const label = document.createElement('span');
+    label.className = 'globe-capital-name';
+    label.textContent = name;
+    outer.appendChild(label);
+  }
+  return outer;
+};
 const RING_RGB = '153, 15, 61';
 
 const MAX_ALTITUDE = 3.2;
@@ -81,7 +102,7 @@ type Props = SurfaceProps & {
 
 const NO_MARKERS: object[] = [];
 
-const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitRequest, ignoreTap, onSkip, ariaLabel, pinDescription, browse = false, crosshair, onFallback, maxHeight, onPinMethod }: Props) => {
+const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitRequest, ignoreTap, onSkip, ariaLabel, pinDescription, browse = false, crosshair, onFallback, maxHeight, onPinMethod, capitals }: Props) => {
   const globeRef = useRef<GlobeMethods | undefined>(undefined);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const [world, setWorld] = useState<WorldLand | null>(null);
@@ -99,6 +120,8 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
   const [pinScale, setPinScale] = useState(() => pinScaleFor(lastView.altitude));
   // Circles around the small places (all of them, every question), so the Maldives can be found.
   const markers = useMemo(() => scopeMarkers(units).map((m) => ({ id: m.id, ring: markerRing(m) })), [units]);
+  // Learn's capitals (WM, 21 Dec 2026): a dot each, the chosen place's larger and named.
+  const capitalDots = useMemo(() => (ready ? (capitals ?? []).map((c) => ({ ...c.point, id: c.id, name: c.name })) : []), [capitals, ready]);
   const flyingRef = useRef(false);
   const movedSinceDropRef = useRef(true);
   // A finger or mouse is on the globe (between the controls' start and end). Only a move while it is, the
@@ -568,6 +591,13 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
             arcDashLength={reducedMotion ? 1 : 0.5}
             arcDashGap={reducedMotion ? 0 : 0.15}
             arcDashAnimateTime={reducedMotion ? 0 : 1400}
+            htmlElementsData={capitalDots}
+            htmlLat="lat"
+            htmlLng="lng"
+            // On the raised chosen place, so it isn't hidden under it; no higher, so it doesn't drift off its place.
+            htmlAltitude={RAISED_ALTITUDE}
+            htmlElement={capitalElement}
+            htmlTransitionDuration={0}
             ringsData={reveal && !reducedMotion ? [reveal.targetPoint] : []}
             ringLat="lat"
             ringLng="lng"
