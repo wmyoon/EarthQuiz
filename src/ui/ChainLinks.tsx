@@ -67,7 +67,7 @@ export const ChainLinks = ({
 }) => {
   const { pitch, height, spots } = chainSpots(length + (broken ? 1 : 0));
   /** The look of link `n`, counted from 1: as in the chain row. */
-  const kind = (n: number): string => (levelUp !== undefined && n > levelUp ? 'chain-link level-2' : best && n > best ? 'chain-link record' : 'chain-link');
+  const kind = (n: number): string => (levelUp !== undefined && n > levelUp ? 'chain-link level-2' : best !== null && n > best ? 'chain-link record' : 'chain-link');
   const step = Math.min(STEP, LONGEST / spots.length);
   const [half, r, thick] = [pitch * 0.7, pitch * 0.36, pitch * 0.17];
   const place = ({ x, y, turn }: Spot): string => `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${turn.toFixed(1)})`;

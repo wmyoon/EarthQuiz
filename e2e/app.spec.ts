@@ -763,6 +763,19 @@ test.describe('bigger or smaller', () => {
     await page.getByRole('button', { name: 'Next pair →' }).click(); // through the confetti
     await expect(page.locator('.confetti')).toHaveCount(0);
     await expect(page.locator('.pair-head .eyebrow')).toHaveText('Pair 6');
+
+    // A best of 0 (a first answer missed) is passed by the first right answer.
+    await page.goto('/about');
+    await page.evaluate(() => {
+      const store = JSON.parse(localStorage.getItem('geofusion-v3') ?? '{}') as { bests?: Record<string, number> };
+      localStorage.setItem('geofusion-v3', JSON.stringify({ ...store, savedAt: new Date().toISOString(), bests: { ...store.bests, 'bigger2:china': 0 } }));
+    });
+    await openSaved(page, '/#/bigger/china/resume', 'geofusion-bigger-chain', { runId: 'e2e-best-0', v: 1, scope: 'china', chain: 0, aId: 'CN-GD', bId: 'CN-HI', metric: 'population', used: ['CN-GD', 'CN-HI'], choice: null });
+    await expect(page.locator('.pair-option')).toHaveCount(2);
+    await page.waitForTimeout(450);
+    await page.keyboard.press('1');
+    await expect(page.locator('.pair-banner.record strong')).toHaveText('✓ Correct · New best!');
+    await expect(page.locator('.confetti i').first()).toBeAttached();
   });
 
   test('results: a new best ends on a whole link, gold past the old best; otherwise the last link is broken', async ({ page }) => {
@@ -785,11 +798,13 @@ test.describe('bigger or smaller', () => {
     await expect(page.locator('.chain-break')).toHaveCount(0);
     await expect(page.locator('.chain-links > g')).toHaveCount(6);
     await expect(page.locator('.chain-links > g > .chain-link.record:first-child')).toHaveCount(2); // links 5 and 6
+    await expect(page.locator('.confetti i').first()).toBeAttached();
     await expectChainDrawn(page);
     await play(9);
     await expect(page.locator('.badge-record')).toHaveCount(0);
     await expect(page.locator('.chain-break')).toHaveCount(1);
     await expect(page.locator('.chain-links .chain-link.record')).toHaveCount(0);
+    await expect(page.locator('.confetti')).toHaveCount(0);
   });
 
   test('keyboard chain until the first wrong answer; values and true scale only after choosing', async ({ page }, info) => {

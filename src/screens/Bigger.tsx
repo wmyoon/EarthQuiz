@@ -54,6 +54,19 @@ const CONFETTI = Array.from({ length: 70 }, (_, i) => ({
   wide: i % 3 === 0,
 }));
 
+/** Confetti for a new best, over the card. It takes no taps, and with reduced motion there is none. */
+const Confetti = () => (
+  <div className="confetti" aria-hidden="true">
+    {CONFETTI.map((piece, i) => (
+      <i
+        key={i}
+        className={piece.wide ? 'wide' : undefined}
+        style={{ left: piece.left, background: piece.colour, animationDelay: piece.delay, animationDuration: piece.time, '--turn': piece.turn, '--drift': piece.drift } as CSSProperties}
+      />
+    ))}
+  </div>
+);
+
 const LEAVE_NOTE = 'Save and leave keeps your chain: the game’s tile on Play will say Resume, and a new pair will be waiting. Quit round throws this chain away.';
 
 /** The current pair (and its answer once given), shared with other tabs through sharedRun (R9-2). */
@@ -376,7 +389,8 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
       // What it reached: the level-up, a new stage, passing the best.
       const level = levelUpFor(scope, made, rivals, levelUp);
       const up = level !== undefined && levelUp === undefined;
-      const record = Boolean(bestBefore) && made === (bestBefore ?? 0) + 1;
+      // A best of 0 (a first answer missed) is a best like any other: the results count passing it, so this does.
+      const record = bestBefore !== null && made === bestBefore + 1;
       const closer = !up && startsStage(made, level);
       const tags = [...(record ? ['New best!'] : []), ...(up ? ['Level 2'] : closer ? ['Closer pairs next'] : [])];
       const note = up ? 'Level 2: from here, a province against a country.' : closer ? 'Pairs get closer from here.' : undefined;
@@ -531,6 +545,8 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
       {intro ? <GameIntro how={howSizeOff()} skip="bigger" onPlay={playFromIntro} onLeave={leaveIntro} /> : null}
 
       <section className="card quiz-card bigger">
+        {/* Falls on passing the best, and again over the results that record it. */}
+        {over ? best.isNew ? <Confetti key="end" /> : null : mark?.record && choice ? <Confetti key="play" /> : null}
         {/* Without the maps and an outline, a pair is played by its names. */}
         {failed && !registry ? (
           <p role="alert">Couldn’t load the maps. Check the connection and reload.</p>
@@ -593,18 +609,6 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
                 </h2>
               </div>
             )}
-            {/* A new best: confetti over the card. It takes no taps, and with reduced motion there is none. */}
-            {mark?.record && choice ? (
-              <div className="confetti" aria-hidden="true">
-                {CONFETTI.map((piece, i) => (
-                  <i
-                    key={i}
-                    className={piece.wide ? 'wide' : undefined}
-                    style={{ left: piece.left, background: piece.colour, animationDelay: piece.delay, animationDuration: piece.time, '--turn': piece.turn, '--drift': piece.drift } as CSSProperties}
-                  />
-                ))}
-              </div>
-            ) : null}
             {/* Always mounted, so the result is announced reliably when it appears. */}
             <p className="sr-only" role="status">
               {choice

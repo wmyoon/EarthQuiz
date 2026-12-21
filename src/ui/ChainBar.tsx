@@ -30,7 +30,7 @@ export const ChainBar = ({
   const { first, last } = chainWindow(chain, top);
   const links = Array.from({ length: last - first + 1 }, (_, k) => first + k);
   const width = links.length * PITCH + 16;
-  const record = top > 0 && chain > top;
+  const record = best !== null && chain > best;
   return (
     <div className={record ? 'chain-bar record' : 'chain-bar'}>
       <span className="sr-only">{`Chain ${chain}, best ${best ?? 'none yet'}`}</span>
@@ -42,7 +42,7 @@ export const ChainBar = ({
         {links.map((i) => {
           const x = 4 + (i - first) * PITCH;
           const done = i <= chain;
-          const kind = !done ? 'ahead' : levelUp !== undefined && i > levelUp ? 'level-2' : top > 0 && i > top ? 'record' : 'made';
+          const kind = !done ? 'ahead' : levelUp !== undefined && i > levelUp ? 'level-2' : best !== null && i > best ? 'record' : 'made';
           // The newest link snaps on: keyed by its number, so each one is animated once.
           return (
             <g key={i} className={`chain-bar-link ${kind}${done && i === chain ? ' newest' : ''}`}>
@@ -55,7 +55,7 @@ export const ChainBar = ({
           );
         })}
       </svg>
-      {top > 0 ? (
+      {top > 0 || record ? (
         <span className="chain-bar-best" aria-hidden="true">
           {record ? 'New best' : `Best ${top}`}
         </span>
