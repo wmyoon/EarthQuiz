@@ -50,6 +50,8 @@ import {
   afterUnplayable,
   planResume,
   publishedRun,
+  replaceUnanswered,
+  type ResumeAction,
   roundSnapshot,
   RoundMeta,
   savedRoundHere,
@@ -57,6 +59,8 @@ import {
   withDailyAnswer,
 } from './app/roundSync';
 import { howClassic, howPinpoint, howReview } from './app/howToPlay';
+import { useBackAfterAway } from './app/useBackAfterAway';
+import { redeal, type Redeal } from './engine/redeal';
 import { dailyInScope, markDailyPlaying } from './app/dailyLink';
 import { PinpointSetup, setupChanged, setupChanging } from './app/PinpointIntro';
 import { ReviewIntro } from './app/ReviewIntro';
@@ -145,6 +149,8 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   );
   /** Why the round on screen was ended by another tab (or by storage), shown on the intro (Gate 2, R13-1/4). */
   const [tabNotice, setTabNotice] = useState('');
+  /** The question put in front of the player in place of one left unanswered, or skipped for it (engine/redeal.ts). */
+  const [away, setAway] = useState<{ unitId: string; skipped: boolean } | null>(null);
   /** The saved round belongs to this screen: same scope, same mode, and for a Daily the same day. */
   const savedHere = savedRoundHere(savedRound, { scope, mode, dailyDay, setupKey });
 
@@ -158,6 +164,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     isRetry: isRetryRound,
     questions: roundQuestions,
     index: questionIndex,
+    dropped,
     results,
     summary,
     choiceGuessId,
@@ -247,6 +254,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const beginRound = (questions: RoundQuestion[], retry = false): void => {
     meta.current = metaForBegin(meta.current, retry, newRunId);
     setTabNotice('');
+    setAway(null);
     dispatch({ type: 'begin', questions, retry });
   };
 
@@ -438,7 +446,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
    * did, so the submit or Next that asked stops there.
    */
   const adoptSharedDaily = (): boolean => {
-    const plan = planAdoption({ isDaily, round: roundState, runId: meta.current.runId, hasDailyRecord: Boolean(dailyRecord), view: sharedView() });
+    const plan = planAdoption({ isDaily, round: roundState, units: activeRegistry?.units ?? [], runId: meta.current.runId, hasDailyRecord: Boolean(dailyRecord), view: sharedView() });
     switch (plan.kind) {
       case 'refresh':
         // Intro or summary: refresh what this screen offers (Gate 1, N8).
@@ -626,7 +634,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     }
     // The round as it stands; the clock of the question on screen and the round's start day are set on its first save.
     const saved = roundSnapshot({
-      round: { questions: roundQuestions, index: questionIndex, results, isRetry: isRetryRound, submitted: submittedResult, hintUsed },
+      round: { questions: roundQuestions, index: questionIndex, results, isRetry: isRetryRound, submitted: submittedResult, hintUsed, dropped },
       mode,
       scope: selectedScope,
       dailyDay,
@@ -645,9 +653,30 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     }
     // The Daily's attempt is also kept in localStorage, so no tab can start it afresh (practice excluded).
     if (isDaily && !isRetryRound) saveDailyProgress(selectedScope, dailyDay, snapshot);
-  }, [phase, intro, selectedScope, mode, isDaily, dailyDay, isPinpoint, setupKey, roundQuestions, questionIndex, results, isRetryRound, submittedResult, hintUsed]);
+  }, [phase, intro, selectedScope, mode, isDaily, dailyDay, isPinpoint, setupKey, roundQuestions, questionIndex, dropped, results, isRetryRound, submittedResult, hintUsed]);
 
-  /** Resumes this screen's saved round, or `override` (a Daily another tab started since this loaded). */
+  /** What takes the place of a question left unanswered, as this game draws its questions. */
+  const deal = (action: ResumeAction): Redeal => {
+    const cards = loadCards();
+    const common = {
+      scope: selectedScope,
+      units: activeRegistry?.units ?? [],
+      questions: action.questions,
+      index: action.index,
+      dropped: action.dropped ?? [],
+      seed: Date.now() % 2_147_483_647,
+      history: progress.units,
+      repetition: (unitId: string) => unitSrsWeight(cards, selectedScope, unitId),
+    };
+    if (isPinpoint) return redeal({ ...common, mode: 'pinpoint', tier: pinTier, region: pinRegion });
+    if (isReview) return redeal({ ...common, mode: 'review', cards, now: new Date() });
+    return redeal({ ...common, mode: 'classic' });
+  };
+
+  /**
+   * Resumes this screen's saved round, or `override` (a Daily another tab started since this loaded, or the round
+   * on screen once the player is back to it).
+   */
   const resumeSavedRound = (override?: SavedRound | null): void => {
     const round = override ?? savedHere;
     if (!round || !activeRegistry) {
@@ -684,12 +713,39 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       return;
     }
     setTabNotice('');
-    // Come back exactly as it was: an answered question stays answered, a used hint stays used.
-    dispatch(plan.action);
+    // As it was: an answered question stays answered, a used hint stays used. A question left unanswered is
+    // replaced, so leaving can't be used to look it up (WM, 20 Dec 2026); the Daily's is the same for everyone.
+    const replaced = isDaily || !round.shown ? null : replaceUnanswered(plan.action, deal, (q, hint) => skippedResult(q.dimension, q.unit, hint));
+    dispatch(replaced?.action ?? plan.action);
+    setAway(replaced?.away ?? null);
+    if (replaced) questionShownAtRef.current = performance.now();
     if (plan.submitted) {
       submittedAtRef.current = 0;
     }
   };
+
+  // Back after the page was hidden a while: the same for the round on screen. Behind the window that says how to
+  // play too (the question can be read there), but without a word about it, as the round hasn't begun.
+  useBackAfterAway(() => {
+    if (isDaily || !inRound || isRetryRound || submittedResult) return;
+    const { startDay } = meta.current;
+    const { snapshot } = roundSnapshot({
+      round: { questions: roundQuestions, index: questionIndex, results, isRetry: false, submitted: null, hintUsed, dropped },
+      mode,
+      scope: selectedScope,
+      dailyDay,
+      setupKey,
+      meta: meta.current,
+      betaDaily: false,
+      now: Date.now(),
+      today: utcDay(),
+    });
+    resumeSavedRound(snapshot);
+    if (intro) {
+      meta.current = { ...meta.current, startDay };
+      setAway(null);
+    }
+  });
 
   // A finished Daily (this visit or an earlier one) opens on its summary, rebuilt from the store.
   useEffect(() => {
@@ -906,6 +962,13 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
               round={roundState}
               dispatch={dispatch}
               question={currentQuestion}
+              note={
+                away && away.unitId === activeUnit.id && (away.skipped || !submittedResult)
+                  ? away.skipped
+                    ? 'You were away, so this question counts as skipped.'
+                    : 'You were away, so here’s a new question.'
+                  : null
+              }
               clock={
                 // Only while this Daily can still be posted to a league.
                 isDaily && !isRetryRound && activeBeta() && postableDay(dailyDay) ? (
