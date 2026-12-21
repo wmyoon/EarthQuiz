@@ -54,7 +54,9 @@ test.describe('capital flight', () => {
     const rows = page.locator('.answer-rows').getByRole('button');
     await expect(rows).toHaveCount(5);
     await rows.first().click();
-    await expect(page.getByRole('dialog').locator('dt').first()).toHaveText('Your pick');
+    // "Your pick" only when it wasn't the furthest; the furthest always.
+    await expect(page.getByRole('dialog').locator('dt').first()).toHaveText(/^(Your pick|Furthest)$/);
+    await expect(page.getByRole('dialog').locator('dt').last()).toHaveText('Furthest');
     await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
     expect(await axeViolations(page), 'axe on the summary').toEqual([]);
   });
