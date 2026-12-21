@@ -3,6 +3,32 @@
 Every release of EarthQuiz to earthquiz.org, newest first. How releases are numbered and recorded:
 [docs/VERSIONING.md](docs/VERSIONING.md).
 
+## 0.5.1 (21 December 2026)
+
+Bigger China maps in Name It and Characters, with the Next button kept in one place. Saved progress, the beta terms
+and the database are as in 0.5.0: nothing to migrate. The facts files now hold each capital's position, for Capital
+Flight; the registries, and so the Daily, are unchanged.
+
+### Changed
+
+- Name It · China: a larger map, and the Next button always just above the names. The score card moves to the top
+  of the map for a place in the south ([#34](https://github.com/wmyoon/EarthQuiz/pull/34)).
+- Characters: the Next button stays in the same place on every question, and the map fills the screen. The score
+  card moves to the top of the map for a place in the south ([#37](https://github.com/wmyoon/EarthQuiz/pull/37)).
+- Capital Flight, a game still being built: its rules for building and scoring a game. Players won't see it yet
+  ([#36](https://github.com/wmyoon/EarthQuiz/pull/36)).
+
+### Fixed
+
+- Classic: after another tab changes the question, the keyboard is ready to answer it. Enter did nothing until the
+  player tabbed to the answer ([#38](https://github.com/wmyoon/EarthQuiz/pull/38)).
+
+### Data
+
+- The game data now knows where every capital is: 246 points, from Natural Earth's populated places (public domain)
+  and, for a few, Wikidata (CC0), in the World and China facts files. China's facts file also gains the OpenStreetMap
+  credit for the city outlines ([#35](https://github.com/wmyoon/EarthQuiz/pull/35)).
+
 ## 0.5.0 (21 December 2026)
 
 Size Off gets harder as the chain grows, and a question left unanswered is now replaced on return. Saved progress keeps
