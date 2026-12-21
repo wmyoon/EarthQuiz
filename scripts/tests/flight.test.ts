@@ -5,12 +5,14 @@ import {
   buildFlightGame,
   CLEAR_GAP_KM,
   CLEAR_RATIO,
+  flightAnswerScore,
   flightPool,
   FlightQuestion,
   GAME_LEVELS,
   hasClearWinner,
   isFlightAnswer,
   levelOfDistances,
+  replaceFlightQuestion,
   scoreFlight,
   TERRITORIES,
 } from '../../src/engine/flight.ts';
@@ -160,6 +162,38 @@ export const flightTests: TestCase[] = [
         const givens = new Set(questions.map((q) => q.from.id)).size;
         assert(givens >= pools[scope].length * 0.9, `${scope}: ${givens} of ${pools[scope].length} capitals given`);
       }
+    },
+  },
+  {
+    name: 'Capital Flight: a question left unanswered is replaced by a new one of the same level, with nothing repeated',
+    run: () => {
+      for (const scope of ['world', 'china'] as const) {
+        for (let seed = 1; seed <= 40; seed += 1) {
+          const game = buildFlightGame(scope, pools[scope], seed);
+          const index = seed % game.length;
+          const next = replaceFlightQuestion(scope, pools[scope], game, index, seed + 999);
+          assertEqual(next.length, game.length, `${scope} ${seed}: five questions`);
+          next.forEach((q, i) => {
+            if (i !== index) assertEqual(JSON.stringify(q), JSON.stringify(game[i]), `${scope} ${seed}: question ${i + 1} kept`);
+          });
+          const fresh = next[index];
+          assertEqual(fresh.level, game[index].level, `${scope} ${seed}: same level`);
+          assert(!game.some((q) => q.from.id === fresh.from.id), `${scope} ${seed}: a new given city`);
+          assert(!game.some((q) => q.answerId === fresh.answerId), `${scope} ${seed}: a new answer`);
+          assertEqual(new Set(next.map((q) => q.from.id)).size, 5, `${scope} ${seed}: no given city twice`);
+          assertEqual(new Set(next.map((q) => q.answerId)).size, 5, `${scope} ${seed}: no answer twice`);
+        }
+      }
+    },
+  },
+  {
+    name: 'Capital Flight: for XP, a right answer counts as great at every level, part credit as less',
+    run: () => {
+      const question = (level: 'easy' | 'medium' | 'hard'): FlightQuestion => ({ level, from: { id: 'A', capital: 'A' }, choices: [], answerId: 'B' });
+      assertEqual(flightAnswerScore(question('easy'), 500), 5000, 'easy, right');
+      assertEqual(flightAnswerScore(question('hard'), 1500), 5000, 'hard, right');
+      assertEqual(flightAnswerScore(question('medium'), 500), 2500, 'medium, the most part credit');
+      assertEqual(flightAnswerScore(question('hard'), 0), 0, 'the nearest');
     },
   },
 ];

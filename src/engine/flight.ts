@@ -18,6 +18,7 @@ import { haversineDistanceKm } from '../lib/geo';
 import { mulberry32 } from '../lib/random';
 import { GeoScope, GeoUnitRecord, Point } from '../types';
 import { inTier } from './pinpoint';
+import { ROUND_MAX } from './scoring';
 
 export type FlightLevel = 'easy' | 'medium' | 'hard';
 
@@ -215,23 +216,54 @@ export const buildFlightGame = (scope: GeoScope, pool: readonly FlightCapital[],
   const usedFrom = new Set<string>();
   const usedAnswers = new Set<string>();
   return GAME_LEVELS.map((level) => {
-    const starts = shuffled(pool.filter((c) => !usedFrom.has(c.id)), rng);
-    for (const from of starts) {
-      for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
-        const made = tryQuestion(scope, level, from, pool, usedAnswers, rng);
-        if (!made) continue;
-        usedFrom.add(from.id);
-        usedAnswers.add(made.answer.id);
-        const choices = shuffled([made.answer, ...made.others], rng).map((c) => ({
-          id: c.id,
-          capital: c.capital,
-          km: kmBetween(from, c),
-        }));
-        return { level, from: { id: from.id, capital: from.capital }, choices, answerId: made.answer.id };
-      }
-    }
-    throw new Error(`Capital Flight: no ${level} question can be made for ${scope}`);
+    const question = makeQuestion(scope, level, pool, usedFrom, usedAnswers, rng);
+    usedFrom.add(question.from.id);
+    usedAnswers.add(question.answerId);
+    return question;
   });
+};
+
+/** One question of `level` whose given city isn't in `usedFrom` and whose answer isn't in `usedAnswers`. */
+const makeQuestion = (
+  scope: GeoScope,
+  level: FlightLevel,
+  pool: readonly FlightCapital[],
+  usedFrom: ReadonlySet<string>,
+  usedAnswers: ReadonlySet<string>,
+  rng: Rng,
+): FlightQuestion => {
+  const starts = shuffled(pool.filter((c) => !usedFrom.has(c.id)), rng);
+  for (const from of starts) {
+    for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
+      const made = tryQuestion(scope, level, from, pool, usedAnswers, rng);
+      if (!made) continue;
+      const choices = shuffled([made.answer, ...made.others], rng).map((c) => ({
+        id: c.id,
+        capital: c.capital,
+        km: kmBetween(from, c),
+      }));
+      return { level, from: { id: from.id, capital: from.capital }, choices, answerId: made.answer.id };
+    }
+  }
+  throw new Error(`Capital Flight: no ${level} question can be made for ${scope}`);
+};
+
+/**
+ * A new question in place of the one at `index`, left unanswered while the player was away (as in the other games:
+ * they could have looked it up). The same level, and none of the game's given cities or answers again, the replaced
+ * question's included.
+ */
+export const replaceFlightQuestion = (
+  scope: GeoScope,
+  pool: readonly FlightCapital[],
+  questions: readonly FlightQuestion[],
+  index: number,
+  seed: number,
+): FlightQuestion[] => {
+  const usedFrom = new Set(questions.map((q) => q.from.id));
+  const usedAnswers = new Set(questions.map((q) => q.answerId));
+  const fresh = makeQuestion(scope, questions[index].level, pool, usedFrom, usedAnswers, mulberry32(seed));
+  return questions.map((q, i) => (i === index ? fresh : q));
 };
 
 /**
@@ -249,6 +281,13 @@ export const scoreFlight = (question: FlightQuestion, choiceId: string): number 
   if (furthest <= nearest) return 0;
   return Math.round((full * 0.5 * (picked.km - nearest)) / (furthest - nearest) / 10) * 10;
 };
+
+/**
+ * A question's points on the other games' scale (ROUND_MAX for a right answer), for XP and the score bands: a right
+ * answer is great at any level, and part credit is good or close.
+ */
+export const flightAnswerScore = (question: FlightQuestion, points: number): number =>
+  Math.round((points / LEVEL_POINTS[question.level]) * ROUND_MAX);
 
 /** True if `choiceId` is the furthest capital. */
 export const isFlightAnswer = (question: FlightQuestion, choiceId: string): boolean => choiceId === question.answerId;
