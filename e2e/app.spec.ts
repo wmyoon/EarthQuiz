@@ -1826,12 +1826,13 @@ test.describe('phase 3c: play', () => {
       );
       expect(Math.max(...bottoms), hash).toBeLessThanOrEqual(size.height);
       expect(await page.evaluate(() => window.scrollY)).toBe(0);
-      // One row of games, all in view: no sideways scrolling (WM, 7 Dec 2026).
+      // One row of games, all in view: no sideways scrolling (WM, 7 Dec 2026). The last tile's edge in whole pixels: with
+      // seven tiles it ended 1/64 px short of the row's.
       const row = await page.evaluate(() => {
         const nav = document.querySelector('.mode-tiles')!;
         const box = nav.getBoundingClientRect();
         const tiles = [...nav.querySelectorAll('.mode-tile')].map((el) => el.getBoundingClientRect());
-        return { overflow: nav.scrollWidth - nav.clientWidth, tops: new Set(tiles.map((t) => Math.round(t.top))).size, right: Math.max(...tiles.map((t) => t.right)) - box.right };
+        return { overflow: nav.scrollWidth - nav.clientWidth, tops: new Set(tiles.map((t) => Math.round(t.top))).size, right: Math.round(Math.max(...tiles.map((t) => t.right)) - box.right) || 0 };
       });
       expect(row, hash).toEqual({ overflow: 0, tops: 1, right: 0 });
       // The tab bar is bottom-justified: each label ends within 4 px of the bar's foot.
