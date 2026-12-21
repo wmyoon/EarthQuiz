@@ -90,6 +90,13 @@ export const MiniGlobe = ({
   // Where the player has turned it to; a new `centre` from the parent starts again from there.
   const [view, setView] = useState<Point>(centre);
   useEffect(() => setView(centre), [centre.lat, centre.lng]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Zoom and turn are the player's only while they can change them: once + and − go (Capital Flight's next question),
+  // the globe is back to its own view. Kept, China's next question stayed zoomed in, beyond change (WM, 21 Dec 2026).
+  useEffect(() => {
+    if (zoomable) return;
+    setCloser(1);
+    setView(centre);
+  }, [zoomable]); // eslint-disable-line react-hooks/exhaustive-deps
   const drag = useRef<{ id: number; x: number; y: number; from: Point } | null>(null);
   const onPointerDown = (e: PointerEvent<SVGSVGElement>) => {
     if (!draggable) return;
@@ -103,10 +110,14 @@ export const MiniGlobe = ({
   const onPointerMove = (e: PointerEvent<SVGSVGElement>) => {
     const d = drag.current;
     if (!d || d.id !== e.pointerId) return;
-    // A drag across the globe's width turns it about 180°.
-    const perPx = 180 / size;
+    // A drag across the globe's width turns it about 180°. Magnified (China, or zoomed in), the land under the finger
+    // follows the finger: at the fixed rate it raced several times faster than the drag (WM, 21 Dec 2026).
+    const magnified = zoom * closer;
+    const perPx = magnified > 1 ? 180 / Math.PI / (r * magnified) : 180 / size;
     const lat = Math.max(-85, Math.min(85, d.from.lat + (e.clientY - d.y) * perPx));
-    let lng = d.from.lng - (e.clientX - d.x) * perPx;
+    // Magnified, a sideways drag also allows for the meridians closing up away from the equator.
+    const across = magnified > 1 ? Math.max(0.2, Math.cos((d.from.lat * Math.PI) / 180)) : 1;
+    let lng = d.from.lng - ((e.clientX - d.x) * perPx) / across;
     lng = ((((lng + 180) % 360) + 360) % 360) - 180;
     setView({ lat, lng });
   };

@@ -75,4 +75,49 @@ test.describe('capital flight', () => {
     await expect(page.getByRole('button', { name: /^Capital Flight Which capital/ })).toBeVisible();
     await expect(tile.locator('.mode-tile-new')).toHaveCount(0);
   });
+
+  test('China: zooming in on an answer leaves the next question as it was (WM, 21 Dec 2026)', async ({ page }) => {
+    await page.goto('/#/flight/china');
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    const choices = page.getByRole('group', { name: 'Four capitals: pick the furthest' }).getByRole('button');
+    await expect(choices).toHaveCount(4);
+    await page.waitForTimeout(400); // past the double-tap guard
+    await choices.first().click();
+    const zoomIn = page.getByRole('button', { name: 'Zoom in' });
+    const zoomOut = page.getByRole('button', { name: 'Zoom out' });
+    await expect(zoomOut).toBeDisabled();
+    await zoomIn.click();
+    await zoomIn.click();
+    await expect(zoomOut).toBeEnabled();
+    await page.getByRole('button', { name: 'Next question →' }).click();
+    await expect(page.locator('.round-bar')).toContainText('2/5');
+    await expect(zoomIn).toHaveCount(0);
+    await page.waitForTimeout(400);
+    await choices.first().click();
+    // Back to the globe's own view: nothing to zoom out of.
+    await expect(zoomOut).toBeDisabled();
+
+    // Zoomed in, a drag moves the land with the finger, not several times faster (WM, 21 Dec 2026).
+    await zoomIn.click();
+    const start = page.locator('.flight-start');
+    const centre = async () => {
+      const b = (await start.boundingBox())!;
+      return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    };
+    const before = await centre();
+    const globe = (await page.locator('.flight-globe svg.mini-globe').boundingBox())!;
+    const [x, y] = [globe.x + globe.width / 2, globe.y + globe.height / 2];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 20, y + 15, { steps: 4 });
+    await page.mouse.move(x + 40, y + 30, { steps: 4 });
+    await page.mouse.up();
+    const after = await centre();
+    // About the finger's pace (it was over three times as far): the dot is off the globe's centre, where a turn moves
+    // the surface less, so somewhat under is right.
+    expect(after.x - before.x, 'across').toBeGreaterThan(40 * 0.5);
+    expect(after.x - before.x, 'across').toBeLessThan(40 * 1.3);
+    expect(after.y - before.y, 'down').toBeGreaterThan(30 * 0.5);
+    expect(after.y - before.y, 'down').toBeLessThan(30 * 1.3);
+  });
 });

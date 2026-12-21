@@ -18,6 +18,7 @@ import {
   TERRITORIES,
   turnBetween,
   HARD_MIN_TURN,
+  HARD_MIN_SPREAD,
 } from '../../src/engine/flight.ts';
 import { lightUnitsFromFacts } from '../../src/lib/registry.ts';
 import { haversineDistanceKm } from '../../src/lib/geo.ts';
@@ -149,6 +150,13 @@ export const flightTests: TestCase[] = [
               const [first, second] = [...q.choices].sort((a, b) => b.km - a.km);
               const turn = turnBetween(from.point, byId.get(first.id)!.point, byId.get(second.id)!.point);
               assert(turn >= HARD_MIN_TURN, `${where}: ${first.capital} and ${second.capital} only ${Math.round(turn)}° apart`);
+              // No two choices in about the same direction (WM, 21 Dec 2026).
+              for (const [i, a] of q.choices.entries()) {
+                for (const b of q.choices.slice(i + 1)) {
+                  const spread = turnBetween(from.point, byId.get(a.id)!.point, byId.get(b.id)!.point);
+                  assert(spread >= HARD_MIN_SPREAD, `${where}: ${a.capital} and ${b.capital} only ${Math.round(spread)}° apart`);
+                }
+              }
             }
             if (scope === 'world' && q.level !== 'easy') {
               const answer = byId.get(q.answerId)!;
