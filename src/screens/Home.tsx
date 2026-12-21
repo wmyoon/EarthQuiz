@@ -15,7 +15,7 @@ import { duePlaceCount, REVIEW_SIZE } from '../engine/srs';
 import { isPointInsideGeometry } from '../lib/geo';
 import { lightUnitsFromFacts } from '../lib/registry';
 import { formatNumber, shortEnglishName } from '../lib/strings';
-import { loadCards, loadDaily, loadDailyProgress, loadDayStreak, loadFreezes, loadLevel, loadSettings, loadXp, pendingYesterdayDaily } from '../store/progress';
+import { loadBest, loadCards, loadDaily, loadDailyProgress, loadDayStreak, loadFreezes, loadLevel, loadSettings, loadXp, pendingYesterdayDaily } from '../store/progress';
 import { hasSavedRun } from '../store/savedRuns';
 import { readSavedRound } from '../store/round';
 import { GeoScope, Point } from '../types';
@@ -260,7 +260,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
   // The other games: one row of picture tiles that scrolls sideways (WM, 21 Dec 2026). The detail is read out, not shown.
   // Order (WM, 21 Dec 2026): Review when due, Pinpoint, Name It, Size Off, Capital Flight, Characters (China), and
   // Silhouette at the far right.
-  type Tile = { id: string; title: string; detail: string; image: string; badge?: string; region?: string; go: () => void };
+  type Tile = { id: string; title: string; detail: string; image: string; badge?: string; region?: string; isNew?: boolean; go: () => void };
   // A round left under way shows on its tile (WM, 13 Dec 2026); the tap opens the start screen, which offers it.
   const underWay = useMemo(
     () =>
@@ -271,6 +271,8 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
       ]),
     [inScope, scope, tick], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  // Capital Flight is marked New until a game of it is finished here, as the Daily is until it's played (WM, 21 Dec 2026).
+  const flightNew = useMemo(() => loadBest(`flight:${scope}`) === null, [scope, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   // The games a chosen region changes carry its name (WM, 15 Dec 2026). China's Name It always plays all of China.
   const tag = chosen ? regionTag(chosen.id, chosen.label) : undefined;
   const games: Tile[] = [
@@ -291,7 +293,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
       go: () => onNavigate({ name: 'choice', scope, region: pinpointRegion }),
     },
     { id: 'bigger', title: 'Size Off', detail: 'Keep the chain going', image: tileBigger, go: () => onNavigate({ name: 'bigger', scope }) },
-    { id: 'flight', title: 'Capital Flight', detail: 'Which capital is furthest away?', image: tileFlight, go: () => onNavigate({ name: 'flight', scope }) },
+    { id: 'flight', title: 'Capital Flight', detail: 'Which capital is furthest away?', image: tileFlight, isNew: flightNew, go: () => onNavigate({ name: 'flight', scope }) },
     ...(scope === 'china'
       ? [{ id: 'characters', title: 'Characters', detail: 'Read Chinese, find the place', image: tileCharacters, go: () => onNavigate({ name: 'characters', scope: 'china' }) }]
       : []),
@@ -311,7 +313,14 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
   ];
   // Review, there only when places are due, comes first: the row scrolls sideways, and last it began out of sight
   // (WM, 21 Dec 2026).
-  const tiles = [...games.filter((tile) => tile.id === 'review'), ...games.filter((tile) => tile.id !== 'review')].map((tile) => (underWay.has(tile.id) ? { ...tile, detail: `In progress. ${tile.detail}`, paused: true } : { ...tile, paused: false }));
+  // A round under way says Resume in place of New: it can only be the first one.
+  const tiles = [...games.filter((tile) => tile.id === 'review'), ...games.filter((tile) => tile.id !== 'review')].map((tile) =>
+    underWay.has(tile.id)
+      ? { ...tile, detail: `In progress. ${tile.detail}`, paused: true, isNew: false }
+      : tile.isNew
+        ? { ...tile, detail: `New. ${tile.detail}`, paused: false }
+        : { ...tile, paused: false },
+  );
 
   return (
     <main className="app-shell home play screen-fit">
@@ -464,6 +473,10 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
               {tile.paused ? (
                 <span className="mode-tile-badge mode-tile-paused" aria-hidden="true">
                   Resume
+                </span>
+              ) : tile.isNew ? (
+                <span className="mode-tile-badge mode-tile-new" aria-hidden="true">
+                  New
                 </span>
               ) : tile.badge ? (
                 <span className="mode-tile-badge" aria-hidden="true">

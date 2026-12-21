@@ -15,7 +15,10 @@ test.describe('capital flight', () => {
   test('pick the furthest of four: a reveal furthest first, a refresh brings a new question, and a summary', async ({ page }) => {
     test.setTimeout(120_000);
     await page.goto('/');
-    // Silhouette at the far right of the row (WM, 21 Dec 2026).
+    // New on its tile until a game of it is finished; Silhouette at the far right (WM, 21 Dec 2026).
+    const tile = page.locator('nav.mode-tiles .mode-flight');
+    await expect(tile.locator('.mode-tile-new')).toHaveText('New');
+    await expect(page.getByRole('button', { name: /^Capital Flight New\. Which capital/ })).toBeVisible();
     await expect(page.locator('nav.mode-tiles .mode-tile').last()).toHaveClass(/\bmode-silhouette\b/);
     await page.getByRole('button', { name: /^Capital Flight/ }).click();
     await page.getByRole('button', { name: 'Play', exact: true }).click();
@@ -66,5 +69,10 @@ test.describe('capital flight', () => {
     await expect(page.getByRole('dialog').locator('dt').last()).toHaveText('Furthest');
     await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
     expect(await axeViolations(page), 'axe on the summary').toEqual([]);
+
+    // Played once: no longer New.
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: /^Capital Flight Which capital/ })).toBeVisible();
+    await expect(tile.locator('.mode-tile-new')).toHaveCount(0);
   });
 });
