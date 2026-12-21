@@ -1,6 +1,7 @@
 // The beta's join prompt (docs/LEADERBOARD-PLAN.md, changed by WM on 8 Dec 2026): a small see-through
-// window over Home. First launch is a welcome: what the app offers, then one small line with the agreement,
-// "For adults (18+)" and the data policy link (WM, 10 Dec 2026). Shown before anything is sent. When what
+// window over Home. First launch is a welcome: what the app offers, then one small line with the agreement and
+// the data policy link (WM, 10 Dec 2026). No "For adults (18+)" there since 21 Dec 2026 (WM): it made the app look
+// like an adults-only product; the About page still says the beta is for adults. Shown before anything is sent. When what
 // the beta records has changed, it asks again with the privacy text instead. Joining is the agreement.
 // No name is asked for (WM, 20 Dec 2026): that waits until a league is started or joined. So only someone who came
 // by a league's invitation gets the name step here, as they're joining one.
@@ -90,7 +91,6 @@ const PromptText = () => (
       It’s kept for up to 12 months. Leave any time in Settings and it’s all
       deleted, here and on the server.
     </p>
-    <p className="welcome-adults">For adults (18+).</p>
   </>
 );
 
@@ -402,7 +402,7 @@ export const Welcome = ({
             </p>
           ) : (
             <p className="welcome-terms">
-              For adults (18+). By joining the beta test, you agree to the app
+              By joining the beta test, you agree to the app
               collecting data on how you play.{" "}
               <a href="#/beta" onClick={() => policyLink("welcome")}>
                 Data policy
