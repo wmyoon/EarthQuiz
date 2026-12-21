@@ -556,18 +556,27 @@ test.describe('silhouette', () => {
     await page.getByRole('button', { name: 'Play', exact: true }).click(); // its start screen first (13 Dec 2026)
     await expect(page.getByRole('heading', { name: /Which country is this/ })).toBeVisible();
     await expectNoAxeViolations(page, 'silhouette question');
-    await expectMainOnRight(page.getByRole('button', { name: 'Guess', exact: true }), page.getByRole('button', { name: 'Give up', exact: true }));
 
     // Guess with nothing chosen doesn't use a guess; a made-up name isn't in the list.
     await page.waitForTimeout(400);
     await page.getByRole('button', { name: 'Guess', exact: true }).click();
-    await expect(page.locator('#silhouette-error')).toContainText('Choose a place first');
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+    await expect(page.locator('#silhouette-error')).toBeEmpty();
     await expect(page.locator('.guess-table')).toHaveCount(0);
     await page.locator('.name-picker-field').first().click();
     await page.getByRole('searchbox', { name: 'Search places' }).fill('Atlantis');
     await expect(page.getByRole('dialog')).toContainText('No matches');
     await expectNoAxeViolations(page, 'silhouette place picker');
     await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+
+    // Picked but not sent: Guess names the place and is the main button, on the right. Give up asks once more first.
+    await pickPlace(page, 'Brazil', false);
+    await expectMainOnRight(page.getByRole('button', { name: 'Guess Brazil', exact: true }), page.getByRole('button', { name: 'Give up', exact: true }));
+    await page.getByRole('button', { name: 'Give up', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Give up?', exact: true })).toBeVisible();
+    await expect(page.locator('.guess-form')).toHaveCount(1);
+    await expect(page.getByRole('button', { name: 'Give up', exact: true })).toBeVisible({ timeout: 6000 }); // it lapses
 
     // Two real guesses: unless one is right, each row shows km, a direction and a proximity.
     for (const name of ['Brazil', 'Japan']) {
@@ -592,7 +601,7 @@ test.describe('silhouette', () => {
     }
 
     for (let i = 0; i < 5; i += 1) {
-      if (await page.locator('.guess-form').count()) await page.getByRole('button', { name: 'Give up', exact: true }).click();
+      if (await page.locator('.guess-form').count()) { await page.getByRole('button', { name: 'Give up', exact: true }).click(); await page.getByRole('button', { name: 'Give up?', exact: true }).click(); }
       if (i === 4) {
         // The last outline gets its reveal too, then "See results" (Gate 2, R5-3).
         await expect(page.locator('.feedback')).toBeVisible();
@@ -2242,7 +2251,7 @@ test.describe('phase 3e: other modes in the round frame', () => {
     expect((await page.locator('.round-bar').boundingBox())?.height ?? 99).toBeLessThanOrEqual(48);
     await page.waitForTimeout(400);
     await pickPlace(page, 'Iceland');
-    await expect(page.locator('.guess-chip').first()).toBeVisible();
+    await expect(page.locator('.clue-slot.filled').first()).toBeVisible();
     // The table stays for screen readers.
     await expect(page.getByRole('table', { name: 'Your guesses so far' })).toHaveCount(1);
     await page.evaluate(() => window.scrollTo(0, 0));

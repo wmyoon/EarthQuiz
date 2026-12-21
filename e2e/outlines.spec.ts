@@ -111,6 +111,7 @@ test.describe('accurate outlines', () => {
     expect(files.filter(isMaps)).toHaveLength(1);
     await expect(page.locator('.outline-around')).toHaveCount(1); // and its neighbours, with their clue
     await page.getByRole('button', { name: 'Give up' }).click();
+    await page.getByRole('button', { name: 'Give up?', exact: true }).click();
     await page.getByRole('button', { name: 'Next outline →' }).click();
     await expect(outline(page)).toHaveCount(1); // Cyprus as it was: the south alone
     await expect(outline(page)).toHaveAttribute('d', /^M/);
@@ -153,6 +154,7 @@ test.describe('accurate outlines', () => {
     await (await all).finished(); // a few seconds into the game
     await context.setOffline(true);
     await page.getByRole('button', { name: 'Give up' }).click();
+    await page.getByRole('button', { name: 'Give up?', exact: true }).click();
     await page.getByRole('button', { name: 'See results' }).click();
     const files = dataAskedFor(page);
     await page.getByRole('button', { name: 'Play again' }).click();

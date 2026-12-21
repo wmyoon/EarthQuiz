@@ -49,7 +49,7 @@ test.describe('picking an answer on a phone', () => {
     for (const { kind, open, asked, name, send } of [
       { kind: 'Outline', open: (page: Page) => openQuestion(page, 'outline', 'KEN'), asked: ['.prompt'], name: 'Kenya', send: 'Submit' },
       { kind: 'Capital', open: (page: Page) => openQuestion(page, 'capital', 'AUS'), asked: ['.prompt'], name: 'Canberra', send: 'Submit' },
-      { kind: 'Silhouette', open: (page: Page) => openSilhouette(page, 'HUN', ['ESP', 'CAF', 'AUT']), asked: ['.guess-chip'], name: 'Hungary', send: 'Guess' },
+      { kind: 'Silhouette', open: (page: Page) => openSilhouette(page, 'HUN', ['ESP', 'CAF', 'AUT']), asked: ['.clue-slot.filled'], name: 'Hungary', send: 'Guess Hungary' },
     ]) {
       test(`${kind} at ${width}×${height}: what’s asked stays in view, with and without the keyboard, and nothing scrolls`, async ({ page }) => {
         await page.setViewportSize({ width, height });
@@ -95,7 +95,7 @@ test.describe('picking an answer on a phone', () => {
         await page.getByRole('button', { name: send, exact: true }).tap();
         await expect(page.locator('.feedback')).toBeVisible();
         // (Silhouette's answer, with guesses above it, has always been a little longer than the smallest phone.)
-        expect(await overflow(page), 'answered').toEqual([kind === 'Silhouette' && height < 600 ? expect.any(Number) : 0, 0]);
+        expect(await overflow(page), 'answered').toEqual([0, 0]);
       });
     }
   }
