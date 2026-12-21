@@ -344,8 +344,8 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
           scope={scope}
           title={
             <>
-              {/* "Capital Flight · World" doesn't fit a phone's bar beside the score: there it's "Flight". */}
-              <span className="phone-sr-only">Capital </span>Flight
+              {/* "Capital Flight · World" doesn't fit a phone's bar beside the score: there it's "Capital" (WM, 21 Dec 2026). */}
+              Capital<span className="phone-sr-only"> Flight</span>
             </>
           }
           leave={roundDone ? undefined : { onQuit: leaveIntro, note: LEAVE_NOTE }}
