@@ -257,8 +257,9 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
   // A screen with a round under way shows itself anyway, to offer it.
   const playClassic = (): void => onNavigate(resumable ? { name: 'classic', scope } : { name: 'classic', scope });
 
-  // The other games: one row of picture tiles, no carousel (WM, 7 Dec 2026). The detail is read out, not shown.
-  // Order (WM, 9 Dec 2026): Pinpoint, Name It, Bigger or Smaller, Silhouette, then Characters and Review.
+  // The other games: one row of picture tiles that scrolls sideways (WM, 21 Dec 2026). The detail is read out, not shown.
+  // Order (WM, 21 Dec 2026): Review when due, Pinpoint, Name It, Size Off, Capital Flight, Characters (China), and
+  // Silhouette at the far right.
   type Tile = { id: string; title: string; detail: string; image: string; badge?: string; region?: string; go: () => void };
   // A round left under way shows on its tile (WM, 13 Dec 2026); the tap opens the start screen, which offers it.
   const underWay = useMemo(
@@ -290,11 +291,11 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
       go: () => onNavigate({ name: 'choice', scope, region: pinpointRegion }),
     },
     { id: 'bigger', title: 'Size Off', detail: 'Keep the chain going', image: tileBigger, go: () => onNavigate({ name: 'bigger', scope }) },
-    { id: 'silhouette', title: 'Silhouette', detail: 'Name the shape in six guesses', image: tileSilhouette, go: () => onNavigate({ name: 'silhouette', scope }) },
     { id: 'flight', title: 'Capital Flight', detail: 'Which capital is furthest away?', image: tileFlight, go: () => onNavigate({ name: 'flight', scope }) },
     ...(scope === 'china'
       ? [{ id: 'characters', title: 'Characters', detail: 'Read Chinese, find the place', image: tileCharacters, go: () => onNavigate({ name: 'characters', scope: 'china' }) }]
       : []),
+    { id: 'silhouette', title: 'Silhouette', detail: 'Name the shape in six guesses', image: tileSilhouette, go: () => onNavigate({ name: 'silhouette', scope }) },
     ...(due
       ? [
           {

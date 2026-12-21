@@ -15,6 +15,8 @@ test.describe('capital flight', () => {
   test('pick the furthest of four: a reveal furthest first, a refresh brings a new question, and a summary', async ({ page }) => {
     test.setTimeout(120_000);
     await page.goto('/');
+    // Silhouette at the far right of the row (WM, 21 Dec 2026).
+    await expect(page.locator('nav.mode-tiles .mode-tile').last()).toHaveClass(/\bmode-silhouette\b/);
     await page.getByRole('button', { name: /^Capital Flight/ }).click();
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     await expect(page.getByRole('heading', { name: /^Which is furthest from / })).toBeVisible();
