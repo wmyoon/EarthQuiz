@@ -210,8 +210,8 @@ button {
 }
 
 .button.primary {
-  color: var(--surface);
-  background: var(--accent);
+  color: var(--color-fill-ink);
+  background: var(--color-fill);
   border-color: var(--ink);
 }
 
@@ -268,7 +268,7 @@ button {
 }
 
 .dot.done {
-  background: var(--accent);
+  background: var(--color-fill);
 }
 
 .prompt {
@@ -488,11 +488,13 @@ input[type='text']:focus, select:focus {
   font-weight: 600;
 }
 
-/* Four score bands; each chip also carries its glyph (●◐○✕), so colour is never the only signal. */
+/* Four score bands; each chip also carries its glyph (●◐○✕), so colour is never the only signal. A miss is hollow, in
+   ink with a heavier line (WM, 21 Dec 2026): claret is the colour of the main button, so it no longer also says "wrong"
+   on a score. */
 .score-chip.great { color: var(--color-band-great-ink); background: var(--color-band-great); }
 .score-chip.good { color: var(--color-band-good-ink); background: var(--color-band-good); }
 .score-chip.close { color: var(--color-band-close-ink); background: var(--color-band-close); }
-.score-chip.miss { color: var(--color-band-miss-ink); background: var(--color-band-miss); }
+.score-chip.miss { color: var(--color-ink); background: var(--color-surface); border-color: var(--color-ink); box-shadow: inset 0 0 0 1px var(--color-ink); }
 /* Right, where there are no points to band (Size Off's chain). */
 .score-chip.right { color: var(--color-bg); background: var(--color-correct); }
 .feedback.right { border-left: 6px solid var(--color-correct); }
@@ -924,13 +926,14 @@ input[type='text']:focus, select:focus {
 .dot.done.great { background: var(--color-band-great); color: var(--color-band-great-ink); }
 .dot.done.good { background: var(--color-band-good); color: var(--color-band-good-ink); }
 .dot.done.close { background: var(--color-band-close); color: var(--color-band-close-ink); }
-.dot.done.miss { background: var(--color-band-miss); color: var(--color-band-miss-ink); }
+.dot.done.miss { background: var(--color-surface); color: var(--color-ink); }
+.progress-pill .dot.done.miss span { font-size: 11px; font-weight: 800; }
 .dot.current { outline: 2px solid var(--accent); outline-offset: 1px; background: var(--surface); }
 
 .feedback.great { border-left: 6px solid var(--color-band-great); }
 .feedback.good { border-left: 6px solid var(--color-band-good); }
 .feedback.close { border-left: 6px solid var(--color-band-close); }
-.feedback.miss { border-left: 6px solid var(--color-band-miss); }
+.feedback.miss { border-left: 6px solid var(--color-ink); }
 
 .feedback-answers {
   margin: 0;
@@ -1071,8 +1074,10 @@ input[type='text']:focus, select:focus {
 .dimension-picker:focus { outline: none; }
 
 .option-button.wrong, .option-button.wrong:disabled {
-  background: var(--accent);
-  color: var(--surface);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  border-color: var(--color-ink);
+  box-shadow: inset 0 0 0 1px var(--color-ink);
   opacity: 1;
 }
 
@@ -1126,8 +1131,8 @@ input[type='text']:focus, select:focus {
 }
 
 .button.danger {
-  background: var(--accent);
-  color: var(--surface);
+  background: var(--color-fill);
+  color: var(--color-fill-ink);
 }
 
 .summary-sub {
@@ -1181,11 +1186,22 @@ input[type='text']:focus, select:focus {
 .meter .great { background: var(--color-band-great); }
 .meter .good { background: var(--color-band-good); }
 .meter .close { background: var(--color-band-close); }
-.meter .miss { background: var(--color-band-miss); }
+.meter .miss { background: var(--color-ink); }
 
 .feedback-correct {
   font-weight: 700;
   font-size: 1.05rem;
+}
+/* The answer is what the card is for: set larger, in the display face (WM, 21 Dec 2026). */
+.feedback-slot .feedback-correct,
+.feedback-slot .feedback-answers div:last-child dd {
+  font-family: var(--font-display);
+  /* A little smaller on a narrow phone, so a long single word (Yamoussoukro) stays in its column; one longer still breaks. */
+  font-size: clamp(1.25rem, 5.3vw, 1.5rem);
+  font-weight: var(--weight-display);
+  line-height: 1.15;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .quit-confirm {
@@ -1491,7 +1507,7 @@ input[type='text']:focus, select:focus {
 .level-bar span {
   display: block;
   height: 100%;
-  background: var(--color-accent);
+  background: var(--color-fill);
   transition: width var(--motion-slow) var(--ease-out);
 }
 .level-note {
@@ -1604,8 +1620,8 @@ input[type='text']:focus, select:focus {
   }
 }
 .place-option.active {
-  background: var(--color-accent);
-  color: var(--color-accent-ink);
+  background: var(--color-fill);
+  color: var(--color-fill-ink);
 }
 .place-option:focus-visible {
   outline: 2px solid var(--color-focus);
@@ -1834,7 +1850,7 @@ details > summary {
 }
 .pair-tick {
   line-height: 1;
-  color: var(--color-correct); /* teal ✓, claret ✕: the colours of the card's outline and the chip */
+  color: var(--color-correct); /* teal ✓, ink ✕: the colours of the card's outline and the chip */
 }
 .pair-tick.wrong {
   color: var(--color-band-miss);
@@ -1976,7 +1992,18 @@ details > summary {
 .mini-globe.draggable { touch-action: none; cursor: grab; }
 .mini-globe.draggable:active { cursor: grabbing; }
 .passport-stamps { margin: 0.25rem 0 0; }
-.passport-new { font-weight: 600; }
+.passport-new { font-weight: 600; display: flex; align-items: center; gap: var(--space-2); }
+.passport-new p { margin: 0; min-width: 0; }
+/* A Passport stamp as a postmark (ui/Postmark.tsx). */
+.postmark { flex: none; width: 56px; height: 56px; color: var(--color-accent); }
+.postmark-ring, .postmark-dots, .postmark-rule { fill: none; stroke: currentColor; }
+.postmark-ring { stroke-width: 2.5; }
+.postmark-dots { stroke-width: 1; stroke-dasharray: 2 2.5; }
+.postmark-rule { stroke-width: 1; }
+.postmark text { fill: currentColor; text-anchor: middle; font-family: var(--font-body); font-weight: 700; }
+.postmark-star { font-size: 11px; }
+.postmark-name { letter-spacing: 0.04em; }
+.postmark-date { font-weight: 600; letter-spacing: 0.04em; }
 .medal { display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 700; color: var(--color-ink); border: 1px solid var(--color-line-strong); padding: 0.1rem 0.6rem; }
 .medal::before { content: ''; width: 0.8rem; height: 0.8rem; border-radius: 50%; border: 1px solid var(--color-line-strong); }
 .medal-gold::before { background: var(--color-medal-gold); }
@@ -2585,7 +2612,7 @@ details > summary {
   box-shadow: inset 0 0 0 1px var(--color-correct);
 }
 .choice-option.wrong {
-  /* The claret band colour itself; its "-ink" twin is the text on it (white or near-black), which
+  /* The miss colour itself (ink); its "-ink" twin is the text on it, which
      vanished against the card (Gate 3, R5-3). */
   border-color: var(--color-band-miss);
   box-shadow: inset 0 0 0 1px var(--color-band-miss);
@@ -3069,8 +3096,9 @@ details > summary {
   line-height: 1.25;
 }
 .pair-banner.miss {
-  color: var(--color-band-miss-ink);
-  background: var(--color-band-miss);
+  color: var(--color-ink);
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 2px var(--color-ink);
 }
 /* A new best: gold, with a sheen across it once. */
 .pair-banner.record {
@@ -3109,8 +3137,8 @@ details > summary {
   right: 0;
   padding: 1.6rem 1rem;
   text-align: center;
-  color: var(--color-accent-ink);
-  background: var(--color-accent);
+  color: var(--color-fill-ink);
+  background: var(--color-fill);
   box-shadow: 0 0 0 4px var(--color-bg), 0 0 0 7px var(--color-medal-gold);
   animation: level-band 2200ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
@@ -3139,8 +3167,8 @@ details > summary {
   width: max-content;
   margin-bottom: 0.1rem;
   padding: 0 0.4rem;
-  color: var(--color-accent-ink);
-  background: var(--color-accent);
+  color: var(--color-fill-ink);
+  background: var(--color-fill);
 }
 /* Confetti for a new best: over the card, taking no taps, gone in under two seconds. */
 .quiz-card.bigger {

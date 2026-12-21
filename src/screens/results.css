@@ -61,6 +61,15 @@
 .results .results-card :is(a, button) {
   scroll-margin-top: calc(var(--results-bar-h) + var(--space-1));
 }
+/* Rules, not boxes (WM, 21 Dec 2026): the page's own parts (Level, Streak, Skills, History) open with a rule and a
+   heading, on the page itself. The Leagues card, and the cards of other pages, stay cards. */
+.results-card.results-part {
+  padding: var(--space-3) 0 var(--space-4);
+  background: none;
+  border: 0;
+  border-top: var(--line-w) solid var(--color-line-strong);
+  border-radius: 0;
+}
 /* The part opened from Home is marked by a stronger rule (not colour alone: it is also focused). */
 .results-card[data-focus] {
   border-color: var(--color-line-strong);
@@ -117,6 +126,22 @@
   border-radius: var(--radius-sm);
   min-width: 0;
 }
+/* In a part of Results: columns split by hairlines, no boxes. */
+.results-part .results-stats {
+  gap: 0;
+}
+.results-part .results-stats div {
+  align-content: start;
+  padding: 2px 0 2px var(--space-3);
+  background: none;
+  border: 0;
+  border-left: var(--line-w) solid var(--color-line);
+  border-radius: 0;
+}
+.results-part .results-stats div:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
 .results-stats dt {
   font-size: var(--text-xs);
   color: var(--color-ink-soft);
@@ -145,7 +170,7 @@
   opacity: 0.55;
 }
 .xp-chart-today {
-  fill: var(--color-accent);
+  fill: var(--color-fill);
 }
 .xp-chart-axis {
   stroke: var(--color-line);
@@ -184,27 +209,35 @@
   color: var(--color-ink-soft);
 }
 .streak-calendar td {
-  height: 32px;
+  height: 36px;
+  padding: 0;
   text-align: center;
-  border-radius: var(--radius-sm);
   color: var(--color-ink-soft);
 }
-.cal-missed {
-  background: var(--color-bg);
-  border: var(--line-w) solid var(--color-line);
+/* A day is a plain number (WM, 21 Dec 2026): a played day is a filled disc, a freeze is the snowflake, today is
+   ringed, and a missed day has no mark. Never colour alone: each day's state is also in its hidden text. */
+.streak-calendar td > span:first-child {
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
 }
-.cal-played {
-  background: var(--color-accent);
-  color: var(--color-accent-ink) !important;
+.cal-played > span:first-child {
+  background: var(--color-fill);
+  color: var(--color-fill-ink);
   font-weight: var(--weight-strong);
 }
-.cal-frozen {
-  background: var(--color-surface-2);
-  color: var(--color-link) !important;
+.cal-frozen > span:first-child {
+  color: var(--color-ink);
 }
-.cal-today {
-  outline: 2px solid var(--color-line-strong);
-  outline-offset: 1px;
+td.cal-today > span:first-child {
+  border: 2px solid var(--color-line-strong);
+  font-weight: var(--weight-strong);
+}
+td.cal-today:not(.cal-played) > span:first-child {
+  color: var(--color-ink);
 }
 .legend {
   display: flex;
@@ -216,14 +249,30 @@
 .cal-key {
   display: inline-grid;
   place-items: center;
+  box-sizing: border-box;
   width: 14px;
   height: 14px;
-  border-radius: 2px;
-  font-size: 9px;
+  border-radius: 50%;
   margin-left: var(--space-2);
+}
+.cal-key .icon {
+  width: 13px;
+  height: 13px;
 }
 .cal-key:first-child {
   margin-left: 0;
+}
+.cal-key.cal-played {
+  background: var(--color-fill);
+}
+.cal-key.cal-frozen {
+  color: var(--color-ink);
+}
+.cal-key-today {
+  border: 2px solid var(--color-line-strong);
+}
+.cal-key-none {
+  margin-left: var(--space-2);
 }
 
 .skill-list,

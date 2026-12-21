@@ -37,8 +37,8 @@
   width: 1.5rem;
   height: 1.5rem;
   border-radius: 50%;
-  background: var(--color-accent);
-  color: var(--color-surface);
+  background: var(--color-fill);
+  color: var(--color-fill-ink);
   font-size: var(--text-sm);
 }
 .how-steps p {
@@ -130,7 +130,9 @@
   fill: var(--color-band-close);
 }
 .how-miss {
-  fill: var(--color-band-miss);
+  fill: var(--color-surface);
+  stroke: var(--color-ink);
+  stroke-width: 2;
 }
 .how-gap {
   fill: none;

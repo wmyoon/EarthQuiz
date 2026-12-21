@@ -19,6 +19,7 @@ import { loadBest, loadCards, loadDaily, loadDailyProgress, loadDayStreak, loadF
 import { hasSavedRun } from '../store/savedRuns';
 import { readSavedRound } from '../store/round';
 import { GeoScope, Point } from '../types';
+import { Icon } from '../ui/Icon';
 import { LevelProgress } from '../ui/LevelProgress';
 import { HeroGlobe, heroShapes, HeroRing } from './HeroGlobe';
 import { DailyLinkDialog } from './DailyLinkDialog';
@@ -250,7 +251,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
   };
 
   const classicDetail = resumable
-    ? `In progress: question ${Math.min(resumable.index + 1, resumable.questions.length)} of ${resumable.questions.length}`
+    ? `Question ${Math.min(resumable.index + 1, resumable.questions.length)} of ${resumable.questions.length}`
     : // The no-break space keeps the second number with its words when the tile takes two lines.
       `${count} ${place === 'country' ? 'countries' : 'provinces'}, ${count}\u00a0question types`;
   // Every game opens at its start screen, unless its "Skip this screen next time" is ticked (WM, 13 Dec 2026).
@@ -260,7 +261,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
   // The other games: one row of picture tiles that scrolls sideways (WM, 21 Dec 2026). The detail is read out, not shown.
   // Order (WM, 21 Dec 2026): Review when due, Pinpoint, Name It, Size Off, Capital Flight, Characters (China), and
   // Silhouette at the far right.
-  type Tile = { id: string; title: string; detail: string; image: string; badge?: string; region?: string; isNew?: boolean; go: () => void };
+  type Tile = { id: string; title: string; detail: string; image: string; badge?: string; region?: string; tag?: string; isNew?: boolean; go: () => void };
   // A round left under way shows on its tile (WM, 13 Dec 2026); the tap opens the start screen, which offers it.
   const underWay = useMemo(
     () =>
@@ -276,6 +277,17 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
   // The games a chosen region changes carry its name (WM, 15 Dec 2026). China's Name It always plays all of China.
   const tag = chosen ? regionTag(chosen.id, chosen.label) : undefined;
   const games: Tile[] = [
+    // Classic is a tile like the others, first in the row and tagged as practice for the Daily, whose questions it
+    // shares (WM, 21 Dec 2026; it had a row of its own, and before that shared one with the Daily).
+    // As many cards as questions in its picture: China's has a sixth, 中 (WM, 16 Dec 2026).
+    {
+      id: 'classic',
+      title: 'Classic',
+      detail: resumable ? classicDetail : `Practice for the Daily. ${classicDetail}`,
+      image: scope === 'china' ? tileClassicChina : tileClassic,
+      tag: 'Daily practice',
+      go: playClassic,
+    },
     {
       id: 'pinpoint',
       title: 'Pinpoint',
@@ -315,7 +327,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
   // (WM, 21 Dec 2026).
   // A round under way says Resume in place of New: it can only be the first one.
   const tiles = [...games.filter((tile) => tile.id === 'review'), ...games.filter((tile) => tile.id !== 'review')].map((tile) =>
-    underWay.has(tile.id)
+    underWay.has(tile.id) || (tile.id === 'classic' && resumable)
       ? { ...tile, detail: `In progress. ${tile.detail}`, paused: true, isNew: false }
       : tile.isNew
         ? { ...tile, detail: `New. ${tile.detail}`, paused: false }
@@ -342,11 +354,12 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
             href={routeHash({ name: 'results', scope, focus: 'streak' })}
             aria-label={`${streak}-day streak${freezes ? `, ${freezes} streak ${freezes === 1 ? 'freeze' : 'freezes'} saved` : ''}. See your streak`}
           >
-            <span aria-hidden="true">🔥</span> {streak}
+            <Icon name="flame" /> {streak}
             {freezes ? (
               <span className="freezes" aria-hidden="true">
                 {' '}
-                ❄{freezes}
+                <Icon name="snowflake" />
+                {freezes}
               </span>
             ) : null}
           </a>
@@ -357,6 +370,55 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
           {retired} isn't available any more. Pick another game below.
         </p>
       ) : null}
+
+      <button
+        type="button"
+        // The day's one event, so it leads the screen: a band across the top, above the globe (WM, 21 Dec 2026; it shared a
+        // row with Classic from 7 Dec). Red border until today's Daily is done, then black (WM, 9 Dec 2026).
+        className={`feature-tile daily-card daily-band${dailyDone ? ' daily-done' : dailyInProgress ? ' daily-in-progress' : ''}`}
+        onClick={dailyDone ? () => onNavigate({ name: 'daily', scope, day: today }) : playDaily}
+      >
+        <img src={tileDaily} alt="" width={44} height={44} />
+        <span className="feature-text">
+          <span className="sr-only">{dailyDone ? 'See result and share: ' : dailyInProgress ? 'Resume today’s challenge: ' : 'Play today’s challenge: '}</span>
+          {showNew ? (
+            <span className="daily-new">
+              <span className="sr-only">(</span>New<span className="sr-only">)</span>
+            </span>
+          ) : null}
+          <span className="feature-title eyebrow">
+            Daily {dailyLabel(dailyNo, today)}
+          </span>
+          {dailyDone ? (
+            <span className="feature-detail daily-result">
+              <strong>{formatNumber(dailyDone.scores.reduce((sum, v) => sum + v, 0))}</strong>
+              <span className="sr-only"> of {formatNumber(dailyDone.max)}. Rounds: {dailyDone.scores.map((v) => BAND_LABEL[scoreBand(v)]).join(', ')}</span>
+              <span className="daily-squares" aria-hidden="true">
+                {dailyDone.scores.map((v, i) => (
+                  <span key={i} className={`score-chip ${scoreBand(v)}`}>
+                    {BAND_GLYPH[scoreBand(v)]}
+                  </span>
+                ))}
+              </span>
+            </span>
+          ) : (
+            <span className="feature-detail">
+              {/* Unfinished: say so plainly, in place of the clock (WM, 10 Dec 2026). */}
+              {dailyInProgress ? (
+                <strong className="daily-resume">
+                  Resume · Q{Math.min(dailyInProgress.index + 1, dailyInProgress.questions.length)} of {dailyInProgress.questions.length}
+                </strong>
+              ) : (
+                <DailyCountdown />
+              )}
+            </span>
+          )}
+        </span>
+        {/* What a tap does, drawn as the screen's main button; the whole band is the button, and its name already says it. */}
+        <span className={dailyDone ? 'daily-go daily-go-done' : 'daily-go'} aria-hidden="true">
+          {dailyDone ? 'Result' : dailyInProgress ? 'Resume' : 'Play'}
+        </span>
+      </button>
 
       <section className="play-stage" aria-label="Choose a region">
         <UpdateNotice />
@@ -405,61 +467,6 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
         </section>
       ) : null}
 
-      {/* Classic and the Daily share one row (WM, 7 Dec 2026): the Daily is one tile, not a card of its own. */}
-      <section className="featured" aria-label="Classic and the Daily">
-        <button type="button" className="feature-tile mode-classic" onClick={playClassic}>
-          {/* As many cards as questions: China's has a sixth, 中 (WM, 16 Dec 2026). */}
-          <img src={scope === 'china' ? tileClassicChina : tileClassic} alt="" width={48} height={48} />
-          <span className="feature-text">
-            <span className="feature-title">Classic</span>
-            <span className="feature-detail">{classicDetail}</span>
-          </span>
-        </button>
-        <button
-          type="button"
-          // Red border until today's Daily is done, then black (WM, 9 Dec 2026).
-          className={`feature-tile daily-card${dailyDone ? ' daily-done' : dailyInProgress ? ' daily-in-progress' : ''}`}
-          onClick={dailyDone ? () => onNavigate({ name: 'daily', scope, day: today }) : playDaily}
-        >
-          <img src={tileDaily} alt="" width={48} height={48} />
-          <span className="feature-text">
-            <span className="sr-only">{dailyDone ? 'See result and share: ' : dailyInProgress ? 'Resume today’s challenge: ' : 'Play today’s challenge: '}</span>
-            {showNew ? (
-              <span className="daily-new">
-                <span className="sr-only">(</span>New<span className="sr-only">)</span>
-              </span>
-            ) : null}
-            <span className="feature-title eyebrow">
-              Daily {dailyLabel(dailyNo, today)}
-            </span>
-            {dailyDone ? (
-              <span className="feature-detail daily-result">
-                <strong>{formatNumber(dailyDone.scores.reduce((sum, v) => sum + v, 0))}</strong>
-                <span className="sr-only"> of {formatNumber(dailyDone.max)}. Rounds: {dailyDone.scores.map((v) => BAND_LABEL[scoreBand(v)]).join(', ')}</span>
-                <span className="daily-squares" aria-hidden="true">
-                  {dailyDone.scores.map((v, i) => (
-                    <span key={i} className={`score-chip ${scoreBand(v)}`}>
-                      {BAND_GLYPH[scoreBand(v)]}
-                    </span>
-                  ))}
-                </span>
-              </span>
-            ) : (
-              <span className="feature-detail">
-                {/* Unfinished: say so plainly, in place of the clock (WM, 10 Dec 2026). */}
-                {dailyInProgress ? (
-                  <strong className="daily-resume">
-                    Resume · Q{Math.min(dailyInProgress.index + 1, dailyInProgress.questions.length)} of {dailyInProgress.questions.length}
-                  </strong>
-                ) : (
-                  <DailyCountdown />
-                )}
-              </span>
-            )}
-          </span>
-        </button>
-      </section>
-
       <nav className="mode-tiles" aria-label="Games" data-count={tiles.length}>
         {tiles.map((tile) => (
           <button key={tile.id} type="button" className={`mode-tile mode-${tile.id}`} onClick={tile.go}>
@@ -468,6 +475,10 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
               {tile.region ? (
                 <span className="mode-tile-badge mode-tile-region" aria-hidden="true">
                   {tile.region}
+                </span>
+              ) : tile.tag ? (
+                <span className="mode-tile-badge mode-tile-tag" aria-hidden="true">
+                  {tile.tag}
                 </span>
               ) : null}
               {tile.paused ? (

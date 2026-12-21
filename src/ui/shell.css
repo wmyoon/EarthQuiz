@@ -81,6 +81,18 @@ html[data-in-round]:not([data-keyboard]) {
   max-width: 100%;
   white-space: nowrap;
 }
+/* The app's own icons beside text (ui/Icon.tsx): the text's colour, about its height, the tab bar's stroke. */
+.icon {
+  flex: none;
+  width: 1.15em;
+  height: 1.15em;
+  vertical-align: -0.2em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
 .tab-bar svg {
   flex: none;
   width: 24px;
@@ -206,8 +218,8 @@ html[data-in-round] .tab-bar {
   border-left: var(--line-w) solid var(--color-line);
 }
 .scope-option.active {
-  background: var(--color-accent);
-  color: var(--color-accent-ink);
+  background: var(--color-fill);
+  color: var(--color-fill-ink);
 }
 .scope-option:focus-visible {
   outline: 2px solid var(--color-focus);
@@ -957,6 +969,44 @@ html[data-keyboard] .learn-results {
   }
 }
 /* What to do next, between the picture and the rows: the started places on one line, then the rule. */
+/* The latest stamps, as postmarks, in the line's place once there is one (WM, 21 Dec 2026). */
+.passport-latest {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  gap: 2.5vw;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.passport-latest li {
+  display: flex;
+}
+.passport-latest + .passport-next {
+  display: none;
+}
+/* China has a region more than the World, so its postmarks need a taller screen to leave every region in view. */
+@media (max-height: 700px) {
+  .passport-latest-china {
+    display: none;
+  }
+  .passport-latest-china + .passport-next {
+    display: block;
+  }
+}
+.passport-latest .postmark {
+  width: 58px;
+  height: 58px;
+}
+.region-detail .region-latest {
+  display: flex;
+  gap: var(--space-3);
+  margin: 0;
+}
+.region-latest .postmark {
+  width: 76px;
+  height: 76px;
+}
 .passport-next {
   flex: none;
   font-size: var(--text-sm);
@@ -990,6 +1040,12 @@ html[data-keyboard] .learn-results {
    view at once). The regions' sheets still name every started place. The narrow ones need more height: China's
    longest region names wrap there. */
 @media (max-height: 650px), (max-width: 389px) and (max-height: 675px) {
+  .passport-latest {
+    display: none;
+  }
+  .passport-latest + .passport-next {
+    display: block;
+  }
   .passport-next {
     margin-top: calc(-1 * var(--space-1));
     font-size: var(--text-xs);
@@ -1133,6 +1189,18 @@ html[data-keyboard] .learn-results {
 .round-summary .summary-sub {
   display: block;
   font-size: 0.95rem;
+}
+.round-summary .summary-score {
+  font-size: 1.75rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.round-summary .summary-max {
+  font-family: var(--font-body);
+  font-size: 1rem;
+  font-weight: var(--weight-strong);
+  letter-spacing: 0;
+  color: var(--color-ink-soft);
 }
 .round-summary .level-progress {
   gap: 0.15rem;

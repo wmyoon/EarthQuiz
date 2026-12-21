@@ -332,10 +332,10 @@ test.describe('beta', () => {
     // The welcome (WM, 10 Dec 2026), word for word, with the agreement in one line under the buttons.
     await expect(dialog.getByRole('heading', { level: 2 })).toHaveText('Welcome to EarthQuiz! beta');
     await expect(dialog.getByRole('listitem')).toHaveText([
-      '🌍Play: quick geography games, from pinning places on a map to naming them by shape',
-      '📅The Daily: five new questions every day, the same for everyone',
-      '🏆Compete: start a league and take on your friends',
-      '📖Explore: read up on places and fill your passport with stamps',
+      'Play: quick geography games, from pinning places on a map to naming them by shape',
+      'The Daily: five new questions every day, the same for everyone',
+      'Compete: start a league and take on your friends',
+      'Explore: read up on places and fill your passport with stamps',
     ]);
     await expect(dialog.locator('.welcome-text > p')).toHaveText('You’re one of the first to play, so tell me what you think!');
     // For someone who already plays: here since joining has no name step (WM, 20 Dec 2026).
