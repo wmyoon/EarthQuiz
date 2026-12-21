@@ -416,12 +416,27 @@
 }
 
 /* The other games: one row of picture tiles, every game in view, no carousel (WM, 7 Dec 2026). */
+/* The games in a row that scrolls sideways: four tiles and part of a fifth in view, so it shows there are more (WM,
+   21 Dec 2026, once Capital Flight made seven). The padding keeps the badges that stand out past a tile's corner
+   from being cut off by the scrolling; the negative margin keeps the row where it was. */
 .mode-tiles {
+  --tiles-shown: 4.4;
   display: grid;
   grid-auto-flow: column;
+  grid-auto-columns: calc((100% - 4 * var(--space-1)) / var(--tiles-shown));
   gap: var(--space-1);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  padding: 5px 5px 2px 0;
+  margin: -5px -5px 0 0;
+}
+.mode-tiles::-webkit-scrollbar {
+  display: none;
 }
 .mode-tile {
+  scroll-snap-align: start;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -499,32 +514,6 @@
   text-align: center;
   hyphens: auto;
 }
-/* Six games (China, or the World with Review due) in 351 px: a little smaller so "Silhouette" stays on one line. Seven
-   (China with Review due, since Capital Flight, 21 Dec 2026): smaller again, with the gaps halved. */
-.mode-tiles[data-count='6'] .mode-tile,
-.mode-tiles[data-count='7'] .mode-tile {
-  padding-inline: 0;
-}
-.mode-tiles[data-count='6'] .mode-tile-title {
-  font-size: 0.6rem;
-}
-.mode-tiles[data-count='6'] .mode-tile-region,
-.mode-tiles[data-count='7'] .mode-tile-region {
-  padding: 0 3px;
-  font-size: 0.58rem;
-}
-.mode-tiles[data-count='7'] {
-  gap: 2px;
-}
-.mode-tiles[data-count='7'] .mode-tile-title {
-  font-size: 0.54rem;
-}
-/* So the longest tag, China's HK·MO·TW, still fits a tile about 48 px wide. */
-.mode-tiles[data-count='7'] .mode-tile-region {
-  padding: 0 2px;
-  font-size: 0.5rem;
-}
-
 .progress-row {
   display: flex;
   flex-wrap: wrap;

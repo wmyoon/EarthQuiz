@@ -308,7 +308,9 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
         ]
       : []),
   ];
-  const tiles = games.map((tile) => (underWay.has(tile.id) ? { ...tile, detail: `In progress. ${tile.detail}`, paused: true } : { ...tile, paused: false }));
+  // Review, there only when places are due, comes first: the row scrolls sideways, and last it began out of sight
+  // (WM, 21 Dec 2026).
+  const tiles = [...games.filter((tile) => tile.id === 'review'), ...games.filter((tile) => tile.id !== 'review')].map((tile) => (underWay.has(tile.id) ? { ...tile, detail: `In progress. ${tile.detail}`, paused: true } : { ...tile, paused: false }));
 
   return (
     <main className="app-shell home play screen-fit">
@@ -448,7 +450,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
         </button>
       </section>
 
-      <nav className="mode-tiles" aria-label="Games" style={{ gridTemplateColumns: `repeat(${tiles.length}, minmax(0, 1fr))` }} data-count={tiles.length}>
+      <nav className="mode-tiles" aria-label="Games" data-count={tiles.length}>
         {tiles.map((tile) => (
           <button key={tile.id} type="button" className={`mode-tile mode-${tile.id}`} onClick={tile.go}>
             <span className="mode-tile-art">

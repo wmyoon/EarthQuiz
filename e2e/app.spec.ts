@@ -1826,15 +1826,17 @@ test.describe('phase 3c: play', () => {
       );
       expect(Math.max(...bottoms), hash).toBeLessThanOrEqual(size.height);
       expect(await page.evaluate(() => window.scrollY)).toBe(0);
-      // One row of games, all in view: no sideways scrolling (WM, 7 Dec 2026). The last tile's edge in whole pixels: with
-      // seven tiles it ended 1/64 px short of the row's.
+      // One row of games that scrolls sideways, with four tiles and part of a fifth in view (WM, 21 Dec 2026; it was all
+      // of them, smaller, until Capital Flight made seven).
       const row = await page.evaluate(() => {
         const nav = document.querySelector('.mode-tiles')!;
         const box = nav.getBoundingClientRect();
         const tiles = [...nav.querySelectorAll('.mode-tile')].map((el) => el.getBoundingClientRect());
-        return { overflow: nav.scrollWidth - nav.clientWidth, tops: new Set(tiles.map((t) => Math.round(t.top))).size, right: Math.round(Math.max(...tiles.map((t) => t.right)) - box.right) || 0 };
+        const whole = tiles.filter((t) => t.left >= box.left - 1 && t.right <= box.right + 1).length;
+        const part = tiles.some((t) => t.left < box.right - 1 && t.right > box.right + 1);
+        return { tops: new Set(tiles.map((t) => Math.round(t.top))).size, whole, part, scrolls: nav.scrollWidth > nav.clientWidth };
       });
-      expect(row, hash).toEqual({ overflow: 0, tops: 1, right: 0 });
+      expect(row, hash).toEqual({ tops: 1, whole: 4, part: true, scrolls: true });
       // The tab bar is bottom-justified: each label ends within 4 px of the bar's foot.
       const gaps = await page.evaluate(() => {
         const bar = document.querySelector('.tab-bar')!.getBoundingClientRect();
