@@ -305,19 +305,24 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
     void import('./FlightGlobe3D').catch(() => undefined);
     void loadWorldLand().catch(() => undefined);
   }, [use3d]);
-  // The reveal's globe fills the screen's width, so zooming in fills that, not a round window (WM, 21 Dec 2026).
+  // The globe takes the room its box has: the screen's width, so zooming in fills that, not a round window, and on a phone
+  // the height the question and the answers at the foot leave (WM, 21 Dec 2026). Never less than GLOBE_PX.
   const globeBox = useRef<HTMLDivElement | null>(null);
-  const [boxWidth, setBoxWidth] = useState(0);
+  const [box, setBox] = useState({ width: 0, height: 0 });
   useEffect(() => {
-    const box = globeBox.current;
-    if (!box) return undefined;
-    const measure = (): void => setBoxWidth(box.clientWidth);
+    const el = globeBox.current;
+    if (!el) return undefined;
+    const measure = (): void =>
+      setBox((was) => (was.width === el.clientWidth && was.height === el.clientHeight ? was : { width: el.clientWidth, height: el.clientHeight }));
     const observer = new ResizeObserver(measure);
-    observer.observe(box);
+    observer.observe(el);
     measure();
     return () => observer.disconnect();
   }, [round?.index, roundDone]);
-  const frameWidth = Math.max(GLOBE_PX, boxWidth);
+  const frameWidth = Math.max(GLOBE_PX, box.width);
+  const globeHeight = Math.max(GLOBE_PX, box.height);
+  // Before the pick it's a whole globe, as large as the box allows.
+  const globeSize = Math.max(GLOBE_PX, Math.min(box.width, box.height));
   const ends = useMemo<FlightEnd[]>(
     () =>
       question && picked
@@ -440,11 +445,11 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
             <AwayNote>{away === round.index && !picked ? 'You were away, so here’s a new question.' : null}</AwayNote>
             <div className={picked ? 'flight-globe revealed' : 'flight-globe'} ref={globeBox}>
               {(() => {
-                const drawnGlobe = <MiniGlobe scope={scope} centre={centre} zoom={scope === 'china' ? 2 : 1} size={GLOBE_PX} flights={flights} draggable={Boolean(picked)} zoomable={Boolean(picked)} frameWidth={picked ? frameWidth : undefined} />;
+                const drawnGlobe = <MiniGlobe scope={scope} centre={centre} zoom={scope === 'china' ? 2 : 1} size={picked ? globeHeight : globeSize} flights={flights} draggable={Boolean(picked)} zoomable={Boolean(picked)} frameWidth={picked ? frameWidth : undefined} />;
                 return picked && use3d && from ? (
                   <Suspense fallback={drawnGlobe}>
-                    <div className="flight-globe-3d">
-                      <FlightGlobe3D from={{ point: from, tone: 'from' }} ends={ends} centre={centre} width={frameWidth} height={GLOBE_PX} />
+                    <div className="flight-globe-3d" style={{ height: globeHeight }}>
+                      <FlightGlobe3D from={{ point: from, tone: 'from' }} ends={ends} centre={centre} width={frameWidth} height={globeHeight} />
                     </div>
                   </Suspense>
                 ) : (
