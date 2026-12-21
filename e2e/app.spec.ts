@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { beginAnswer } from './begin';
 import { expect, Page, test } from './fixtures';
 import { lowerKeyboard, raiseKeyboard } from './keyboard';
+import { openSaved } from './saved';
 import { expectMainOnRight } from './layout';
 import { shot } from './shot';
 
@@ -620,11 +621,13 @@ test.describe('silhouette', () => {
   });
 });
 
-/** Size Off's results draw the chain: a link for each right answer, then the broken one, all inside the picture. */
+/** Size Off's results draw the chain: a link for each right answer, then the broken one (unless it is a new best), all inside the picture. */
 const expectChainDrawn = async (page: Page): Promise<number> => {
   const length = Number((await page.getByRole('heading', { name: /Chain of \d+/ }).innerText()).match(/Chain of (\d+)/)![1]);
-  await expect(page.locator('.chain-links > g')).toHaveCount(length + 1);
-  await expect(page.locator('.chain-break')).toHaveCount(1);
+  // A new best ends whole: no broken link (WM, 21 Dec 2026).
+  const broken = (await page.locator('.badge-record').count()) ? 0 : 1;
+  await expect(page.locator('.chain-links > g')).toHaveCount(length + broken);
+  await expect(page.locator('.chain-break')).toHaveCount(broken);
   // It builds up link by link, and is soon done however long it is.
   await expect.poll(() => page.locator('.chain-links').evaluate((svg) => svg.getAnimations({ subtree: true }).length), { timeout: 4_000 }).toBe(0);
   const cut = await page.locator('.chain-links').evaluate((svg) => {
@@ -648,7 +651,7 @@ test.describe('bigger or smaller', () => {
         await page.waitForTimeout(450); // past the double-tap guard
         await page.keyboard.press('1');
         await expect(page.locator('.pair-value')).toHaveCount(2);
-        const over = (await page.locator('.feedback.miss').count()) > 0;
+        const over = (await page.locator('.pair-banner.miss').count()) > 0;
         await page.waitForTimeout(100);
         if (over) break;
         await page.keyboard.press('Enter');
@@ -683,7 +686,7 @@ test.describe('bigger or smaller', () => {
         await page.waitForTimeout(450); // past the double-tap guard
         await page.keyboard.press('1');
         await expect(page.locator('.pair-value')).toHaveCount(2);
-        const over = (await page.locator('.feedback.miss').count()) > 0;
+        const over = (await page.locator('.pair-banner.miss').count()) > 0;
         await page.waitForTimeout(100);
         await page.keyboard.press('Enter');
         if (over) break;
@@ -691,6 +694,139 @@ test.describe('bigger or smaller', () => {
       expect(await expectChainDrawn(page)).toBe(length);
       await expectSummaryFits(page, `chain of ${length}`);
     }
+  });
+
+  test('a pair left without an answer is dealt again on return: after a reload, and after the page was hidden over three seconds', async ({ page }) => {
+    const KEY = 'geofusion-bigger-chain';
+    const saved = (): Promise<{ chain: number; aId: string; bId: string; barred?: string[] }> => page.evaluate((key) => JSON.parse(sessionStorage.getItem(key)!), KEY);
+    await page.goto('/#/bigger/world/play');
+    await expect(page.locator('.pair-option')).toHaveCount(2);
+    await expect.poll(() => page.evaluate((key) => sessionStorage.getItem(key) !== null, KEY)).toBe(true);
+    // A chain of seven, its pair seen and not answered.
+    await page.evaluate((key) => sessionStorage.setItem(key, JSON.stringify({ ...JSON.parse(sessionStorage.getItem(key)!), chain: 7 })), KEY);
+    const first = await saved();
+    await page.goto('about:blank');
+    await page.goto('/#/bigger/world/resume');
+    await expect(page.locator('.pair-step-hint')).toHaveText('You were away, so here’s a new pair.');
+    await expect(page.locator('.chain-bar .sr-only')).toHaveText(/^Chain 7, /); // the chain is kept
+    const second = await saved();
+    expect(second.chain).toBe(7);
+    expect([second.aId, second.bId]).not.toContain(first.aId);
+    expect([second.aId, second.bId]).not.toContain(first.bId);
+    expect(second.barred).toEqual([first.aId, first.bId]); // and its two places don't come back in this chain
+    // Hidden for a moment: nothing changes. Hidden for over three seconds: another pair.
+    const hide = (ms: number): Promise<void> =>
+      page.evaluate((gone) => {
+        const now = Date.now;
+        const set = (state: string): void => {
+          Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+          document.dispatchEvent(new Event('visibilitychange'));
+        };
+        set('hidden');
+        Date.now = () => now() + gone;
+        set('visible');
+        Date.now = now;
+      }, ms);
+    await hide(1000);
+    expect(await saved()).toEqual(second);
+    await hide(3500);
+    await expect.poll(async () => (await saved()).barred).toEqual([first.aId, first.bId, second.aId, second.bId]);
+    // Once answered, the figures are showing: there is nothing left to protect.
+    await page.waitForTimeout(450);
+    await page.keyboard.press('1');
+    await expect(page.locator('.pair-value')).toHaveCount(2);
+    const answered = await saved();
+    await hide(3500);
+    await page.waitForTimeout(200);
+    expect(await saved()).toEqual(answered);
+    await expect(page.locator('.pair-banner')).toBeVisible();
+  });
+
+  test('China: after a chain of 24, a province against a country, announced by a band that crosses the screen', async ({ page }) => {
+    await openSaved(page, '/#/bigger/china/resume', 'geofusion-bigger-chain', { runId: 'e2e-level', v: 1, scope: 'china', chain: 23, aId: 'CN-GD', bId: 'CN-HI', metric: 'population', used: ['CN-GD', 'CN-HI'], choice: null });
+    await expect(page.locator('.pair-option')).toHaveCount(2);
+    await page.waitForTimeout(450);
+    await page.keyboard.press('1'); // Guangdong has more people than Hainan
+    await expect(page.locator('.pair-banner.right strong')).toHaveText('✓ Correct');
+    await expect(page.locator('.pair-banner.right span')).toHaveText(/^Guangdong has \d+× as many people as Hainan$/);
+    await expect(page.locator('.chain-bar-count')).toHaveText('24');
+    await expect(page.locator('.level-band')).toHaveCount(0);
+    // Level 2 is announced as its first pair is dealt, by a band that leaves by itself (WM, 21 Dec 2026).
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.level-band strong')).toHaveText('Level 2');
+    await expect(page.locator('.level-band small')).toHaveText('24 in a row');
+    await expect(page.locator('.quiz-card [role="status"]')).toHaveText('Level 2: now a province against a country.');
+    await expect(page.locator('.pair-head .eyebrow')).toHaveText('Level 2 Pair 25');
+    // No answer is taken under the band.
+    await page.waitForTimeout(500);
+    await page.keyboard.press('1');
+    await expect(page.locator('.pair-banner')).toHaveCount(0);
+    await expect(page.locator('.level-band')).toHaveCount(0);
+    // One with a Chinese name beside it (the province), one without (the country).
+    await expect(page.locator('.pair-name')).toHaveCount(2);
+    await expect(page.locator('.pair-name .cjk')).toHaveCount(1);
+  });
+
+  test('passing the best: a gold banner, confetti that takes no taps, and gold on the chain', async ({ page }) => {
+    await page.goto('/about');
+    await page.evaluate(() => {
+      const store = JSON.parse(localStorage.getItem('geofusion-v3') ?? '{"version":3,"scopes":{"world":{},"china":{}}}') as { bests?: Record<string, number> };
+      localStorage.setItem('geofusion-v3', JSON.stringify({ ...store, savedAt: new Date().toISOString(), bests: { ...store.bests, 'bigger2:china': 4 } }));
+    });
+    await openSaved(page, '/#/bigger/china/resume', 'geofusion-bigger-chain', { runId: 'e2e-best', v: 1, scope: 'china', chain: 4, aId: 'CN-GD', bId: 'CN-HI', metric: 'population', used: ['CN-GD', 'CN-HI'], choice: null });
+    await expect(page.locator('.chain-bar-best')).toHaveText('Best 4');
+    await page.waitForTimeout(450);
+    await page.keyboard.press('1');
+    await expect(page.locator('.pair-banner.record strong')).toHaveText('✓ Correct · New best! · Closer pairs next');
+    await expect(page.locator('.confetti i').first()).toBeAttached();
+    expect(await page.locator('.confetti').evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none');
+    await expect(page.locator('.chain-bar-best')).toHaveText('New best');
+    await expect(page.locator('.chain-bar-link.record')).toHaveCount(1);
+    await page.getByRole('button', { name: 'Next pair →' }).click(); // through the confetti
+    await expect(page.locator('.confetti')).toHaveCount(0);
+    await expect(page.locator('.pair-head .eyebrow')).toHaveText('Pair 6');
+
+    // A best of 0 (a first answer missed) is passed by the first right answer.
+    await page.goto('/about');
+    await page.evaluate(() => {
+      const store = JSON.parse(localStorage.getItem('geofusion-v3') ?? '{}') as { bests?: Record<string, number> };
+      localStorage.setItem('geofusion-v3', JSON.stringify({ ...store, savedAt: new Date().toISOString(), bests: { ...store.bests, 'bigger2:china': 0 } }));
+    });
+    await openSaved(page, '/#/bigger/china/resume', 'geofusion-bigger-chain', { runId: 'e2e-best-0', v: 1, scope: 'china', chain: 0, aId: 'CN-GD', bId: 'CN-HI', metric: 'population', used: ['CN-GD', 'CN-HI'], choice: null });
+    await expect(page.locator('.pair-option')).toHaveCount(2);
+    await page.waitForTimeout(450);
+    await page.keyboard.press('1');
+    await expect(page.locator('.pair-banner.record strong')).toHaveText('✓ Correct · New best!');
+    await expect(page.locator('.confetti i').first()).toBeAttached();
+  });
+
+  test('results: a new best ends on a whole link, gold past the old best; otherwise the last link is broken', async ({ page }) => {
+    const play = async (best: number): Promise<void> => {
+      await page.goto('/about');
+      await page.evaluate((top) => {
+        const store = JSON.parse(localStorage.getItem('geofusion-v3') ?? '{"version":3,"scopes":{"world":{},"china":{}}}') as { bests?: Record<string, number> };
+        localStorage.setItem('geofusion-v3', JSON.stringify({ ...store, savedAt: new Date().toISOString(), bests: { ...store.bests, 'bigger2:china': top } }));
+      }, best);
+      await openSaved(page, '/#/bigger/china/resume', 'geofusion-bigger-chain', { runId: `e2e-end-${best}`, v: 1, scope: 'china', chain: 6, aId: 'CN-GD', bId: 'CN-HI', metric: 'population', used: ['CN-GD', 'CN-HI'], choice: null });
+      await expect(page.locator('.pair-option')).toHaveCount(2);
+      await page.waitForTimeout(450);
+      await page.keyboard.press('2'); // Hainan: wrong
+      await expect(page.locator('.pair-banner.miss strong')).toHaveText('✕ Incorrect');
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('heading', { name: 'Chain of 6' })).toBeVisible();
+    };
+    await play(4);
+    await expect(page.locator('.badge-record')).toBeVisible();
+    await expect(page.locator('.chain-break')).toHaveCount(0);
+    await expect(page.locator('.chain-links > g')).toHaveCount(6);
+    await expect(page.locator('.chain-links > g > .chain-link.record:first-child')).toHaveCount(2); // links 5 and 6
+    await expect(page.locator('.confetti i').first()).toBeAttached();
+    await expectChainDrawn(page);
+    await play(9);
+    await expect(page.locator('.badge-record')).toHaveCount(0);
+    await expect(page.locator('.chain-break')).toHaveCount(1);
+    await expect(page.locator('.chain-links .chain-link.record')).toHaveCount(0);
+    await expect(page.locator('.confetti')).toHaveCount(0);
   });
 
   test('keyboard chain until the first wrong answer; values and true scale only after choosing', async ({ page }, info) => {
@@ -730,7 +866,7 @@ test.describe('bigger or smaller', () => {
       await expect(page.locator('.pair-value')).toHaveCount(2);
       expect(await cardBoxes()).toBe(before);
       if (i === 0) await shot(page, { path: `${BIG_SHOTS}/${info.project.name}-bigger-reveal.png`, fullPage: true });
-      const over = (await page.locator('.feedback.miss').count()) > 0;
+      const over = (await page.locator('.pair-banner.miss').count()) > 0;
       await page.waitForTimeout(100);
       await page.keyboard.press('Enter');
       if (over) break;
@@ -1210,13 +1346,22 @@ test.describe('gate 2 fixes', () => {
     }, session2);
     await dup2.goto('/#/bigger/world');
     await expect(dup2.locator('.pair-option').first()).toBeVisible();
+    // The duplicate came back to a pair that had no answer, so it was dealt a new one (WM, 20 Dec 2026), through the
+    // shared record: tab 1's first press only brings that pair here too, and scores nothing.
+    const names = (tab: Page): Promise<string[]> => tab.locator('.pair-name').allInnerTexts();
+    const dealt = await names(dup2);
+    expect(dealt).not.toEqual(await names(page));
     await page.waitForTimeout(400);
     await page.locator('.pair-option').first().click();
-    const firstWasRight = await page.locator('.feedback strong').innerText();
+    await expect.poll(() => names(page)).toEqual(dealt);
+    await expect(page.locator('.pair-value')).toHaveCount(0);
+    await page.waitForTimeout(400);
+    await page.locator('.pair-option').first().click();
+    const firstWasRight = await page.locator('.pair-banner strong').innerText();
     await dup2.waitForTimeout(400);
     await dup2.locator('.pair-option').nth(1).click(); // the other place
     // The duplicate adopted tab 1's answer: same outcome text, not its own pick.
-    await expect(dup2.locator('.feedback strong')).toContainText(firstWasRight.split('.')[0]);
+    await expect(dup2.locator('.pair-banner strong')).toHaveText(firstWasRight);
   });
 
   test('R12-3: Classic in a duplicated tab adopts the other tab’s answer instead of scoring its own', { tag: '@desktop-only' }, async ({ page, context }) => {
@@ -2194,7 +2339,7 @@ test.describe('phase 3f: Bigger or Smaller E3', () => {
       await page.waitForTimeout(450);
       await page.keyboard.press('1');
       await expect(page.locator('.pair-value')).toHaveCount(2);
-      const right = (await page.locator('.feedback.right').count()) > 0;
+      const right = (await page.locator('.pair-banner.right').count()) > 0;
       await page.waitForTimeout(500);
       await page.keyboard.press('Enter');
       if (right) {
@@ -2202,7 +2347,7 @@ test.describe('phase 3f: Bigger or Smaller E3', () => {
         // The picked place stays on unless no fair opponent fits the band (a giant like Canada): then a
         // fresh pair, by design. The stay rule itself is covered by the unit simulation.
         expect(await page.locator('.pair-name').filter({ hasText: first }).count()).toBeLessThanOrEqual(1);
-        await expect(page.locator('.round-bar .round-score')).toHaveAttribute('aria-label', 'Chain 1');
+        await expect(page.locator('.chain-bar .sr-only')).toHaveText(/^Chain 1, /);
         return;
       }
       await page.getByRole('button', { name: 'Play again' }).click();
