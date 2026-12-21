@@ -31,6 +31,7 @@ import { newRunId } from '../store/sharedRun';
 import { SheetButton } from '../ui/Sheet';
 import { readSavedChoice, SavedChoice, writeSavedChoice } from '../store/savedRuns';
 import { howNameIt } from '../app/howToPlay';
+import { useBackAfterAway } from '../app/useBackAfterAway';
 import { onPress } from '../ui/press';
 import { GameIntro, HelpButton, skipsStart } from '../ui/StartScreen';
 import { SpotTimer } from '../ui/SpotTimer';
@@ -64,6 +65,8 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
   // Drawn behind the window that says how to play: the map stays covered and the clock doesn't run until Play.
   const [waiting, setWaiting] = useState(false);
   const [best, setBest] = useState<Best>({ best: null, isNew: false });
+  /** The question whose time ran out because the player was away (a round, by its count, and the question in it). */
+  const [away, setAway] = useState<string | null>(null);
   useInRound(Boolean(round) && !done);
   // For the beta's records of play: a new id each round (a round here isn't kept over a reload).
   const [roundId, setRoundId] = useState('');
@@ -89,7 +92,8 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
     scope === 'china' || (registry && region !== ALL_REGIONS && choiceRoundSize(scope, registry.units, region) < 3) ? ALL_REGIONS : region;
 
   // A round left under way (WM, 13 Dec 2026): kept for this tab, carried on from Play, where its tile says so.
-  // A question left unanswered counts as time's up, so leaving can't be used to look a place up.
+  // A question left unanswered counts as time's up, so leaving can't be used to look a place up; so does one
+  // on screen while the page is hidden a few seconds (WM, 20 Dec 2026).
   const saved = useMemo(() => (registry && !round ? readSavedChoice(scope, playRegion) : null), [registry, round, scope, playRegion]);
   useEffect(() => {
     if (!round || waiting) return; // not kept until Play is pressed
@@ -104,6 +108,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
       settleSpotPick(scope, false);
     }
     rounds.current += 1;
+    setAway(from.picks[from.index] ? null : `${rounds.current}-${from.index}`);
     setRoundId(from.roundId);
     setRound(from.round);
     setIndex(from.index);
@@ -205,6 +210,13 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
     answer(TIMED_OUT, SPOT_SECONDS * 1000);
   };
 
+  // Back after the page was hidden a while: a question still running is out of time, however much the clock shows.
+  useBackAfterAway(() => {
+    if (!round || picked || done || waiting || countIn) return;
+    setAway(`${rounds.current}-${index}`);
+    answer(TIMED_OUT, SPOT_SECONDS * 1000);
+  });
+
   const finish = (): void => {
     if (!round || !registry) return;
     const questions = round.map((q) => ({ dimension: 'location' as const, unit: { id: q.unitId } }));
@@ -261,6 +273,8 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
   }, []);
 
   const total = round ? round.length * CHOICE_POINTS : 0;
+  /** How a question out of time is put. */
+  const timeUp = away === `${rounds.current}-${index}` ? `You were away: time’s up. It was ${target ? name(target) : ''}.` : `Time’s up: it was ${target ? name(target) : ''}.`;
 
   return (
     <main className={round && done ? 'app-shell in-round round-summary screen-fit' : round ? 'app-shell in-round' : 'app-shell game-intro'}>
@@ -400,7 +414,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
                       <ScoreChip score={pointsAt(index)} of={CHOICE_POINTS} />
                       <p>
                         <strong>
-                          {picked === target.id ? `Right: ${name(target)}, in ${seconds(times[index] ?? 0)}.` : picked === TIMED_OUT ? `Time’s up: it was ${name(target)}.` : picked && byId.get(picked) ? `That’s ${name(byId.get(picked)!)}. This is ${name(target)}.` : `This is ${name(target)}.`}
+                          {picked === target.id ? `Right: ${name(target)}, in ${seconds(times[index] ?? 0)}.` : picked === TIMED_OUT ? timeUp : picked && byId.get(picked) ? `That’s ${name(byId.get(picked)!)}. This is ${name(target)}.` : `This is ${name(target)}.`}
                         </strong>
                       </p>
                     </div>
@@ -414,7 +428,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
                 ? picked === target.id
                   ? `Right: ${name(target)}, ${formatNumber(pointsAt(index))} points.`
                   : picked === TIMED_OUT
-                    ? `Time’s up: it was ${name(target)}.`
+                    ? timeUp
                     : `Not this one: it was ${name(target)}.`
                 : ''}
             </p>

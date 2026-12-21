@@ -3,15 +3,18 @@
 // Before answering only the names are shown: any outline drawn beforehand (even each fitted to its own
 // box, even at equal detail) let "pick the more intricate shape" beat chance with no knowledge, because
 // big countries tend to have more irregular outlines (Gate 2, R7-3, R8-3).
-import { BAND_GLYPH } from '../engine/scoring';
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { CSSProperties, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Route } from '../app/router';
-import { askFor, Carry, firstPair, isRight, metricValue, nextInChain, Pair, biggerPool, winner } from '../engine/bigger';
+import { askFor, Carry, firstPair, freshPair, isProvince, isRight, levelUpFor, metricValue, nextInChain, Pair, biggerPool, rivalPool, startsStage, winner } from '../engine/bigger';
 import { chainRecordXp, chainXp, LevelInfo } from '../engine/levels';
 import { geometryToFittedPath, outlineSpan } from '../lib/geo';
 import { prefetchOutlines, shapeOf, useOutlines, usePlaces } from '../app/useOutlines';
+import { loadFacts } from '../data/facts';
+import { keepOutlines } from '../data/outlines';
+import { lightUnitsFromFacts } from '../lib/registry';
 import { areaFigure, areaUnit } from '../lib/measure';
 import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
+import { ChainBar } from '../ui/ChainBar';
 import { ChainLinks } from '../ui/ChainLinks';
 import { useMeasure } from '../ui/measure';
 import { MetricIcon } from '../ui/MetricIcon';
@@ -23,7 +26,6 @@ import { GeoScope, GeoUnitRecord, RegionGeometry } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
 import { advanceRun, latestRun, newRunId, publishRun, Versioned } from '../store/sharedRun';
 import { useInRound } from '../ui/AppShell';
-import { LEAVE_NOTE } from '../ui/LeaveRound';
 import { RoundBar } from '../ui/RoundBar';
 import { play } from '../ui/sound';
 import { howSizeOff } from '../app/howToPlay';
@@ -39,6 +41,36 @@ const ROW_SCALE = 1.2;
 const ROW_STEP = BOX / ROW_FIGURES;
 const ROW_Y = BOX / 2 - 10 * ROW_SCALE;
 const SAVE_KEY = 'geofusion-bigger-chain';
+/** A pair seen and not answered is dealt again once the page has been hidden this long (WM, 20 Dec 2026). */
+const AWAY_MS = 3000;
+/** The confetti for a new best: each piece's place across the card, its colour, its delay and its turn. */
+const CONFETTI = Array.from({ length: 70 }, (_, i) => ({
+  left: `${((i * 61.8) % 100).toFixed(1)}%`,
+  colour: ['var(--color-medal-gold)', 'var(--color-correct)', 'var(--color-accent)', 'var(--color-link)', '#ea8a4c'][(i * 7) % 5],
+  delay: `${(i * 137) % 800}ms`,
+  time: `${1300 + ((i * 211) % 700)}ms`,
+  turn: `${((i * 97) % 900) - 450}deg`,
+  drift: `${((i * 29) % 90) - 45}px`,
+  wide: i % 3 === 0,
+}));
+
+/** Confetti for a new best, over the card. It takes no taps, and with reduced motion there is none. */
+const Confetti = () => (
+  <div className="confetti" aria-hidden="true">
+    {CONFETTI.map((piece, i) => (
+      <i
+        key={i}
+        className={piece.wide ? 'wide' : undefined}
+        style={{ left: piece.left, background: piece.colour, animationDelay: piece.delay, animationDuration: piece.time, '--turn': piece.turn, '--drift': piece.drift } as CSSProperties}
+      />
+    ))}
+  </div>
+);
+
+/** How long level 2's band takes to cross the screen; answers wait for it (its animation in styles.css). */
+const BAND_MS = 2200;
+
+const LEAVE_NOTE = 'Save and leave keeps your chain: the game’s tile on Play will say Resume, and a new pair will be waiting. Quit round throws this chain away.';
 
 /** The current pair (and its answer once given), shared with other tabs through sharedRun (R9-2). */
 type Saved = Versioned & {
@@ -53,6 +85,12 @@ type Saved = Versioned & {
   /** The place carried over from the last pair, and how many pairs in a row it has now been on. */
   carriedId?: string;
   stay?: number;
+  /** The places of pairs left unanswered: they don't come back in this chain. */
+  barred?: string[];
+  /** China: the chain at which level 2 (a province against a country) began. */
+  levelUp?: number;
+  /** The pair was dealt to a player here. One that was, and has no answer, is dealt again after an absence. */
+  shown?: boolean;
 };
 
 const readSaved = (scope: GeoScope): Saved | null => {
@@ -89,6 +127,19 @@ const question = (pair: Pair): string =>
 /** Why the right answer is right: "has more people", "is smaller"… */
 const because = (pair: Pair): string =>
   pair.metric === 'population' ? (pair.ask === 'less' ? 'has fewer people' : 'has more people') : pair.ask === 'less' ? 'is smaller' : 'has the larger area';
+
+/** Names that read with "the" in a sentence. */
+const THE = /^(United|Democratic|Republic|Central African|Dominican|Czech Republic|Netherlands|Philippines|Bahamas|Gambia|Maldives|Comoros|Solomon|Marshall)/;
+const the = (name: string): string => (THE.test(name) ? `the ${name}` : name);
+const times = (ratio: number): string => (ratio >= 10 ? formatNumber(Math.round(ratio)) : ratio.toFixed(ratio < 1.1 ? 2 : 1));
+/** How far apart the two are, as the banner says it: "India has 3.1× as many people as Japan". */
+const gap = (pair: Pair): string => {
+  const [big, small] = metricValue(pair.a, pair.metric) > metricValue(pair.b, pair.metric) ? [pair.a, pair.b] : [pair.b, pair.a];
+  const ratio = `${times(metricValue(big, pair.metric) / Math.max(1, metricValue(small, pair.metric)))}×`;
+  const first = the(shortEnglishName(big.name));
+  const said = pair.metric === 'population' ? `has ${ratio} as many people as` : `is ${ratio} the size of`;
+  return `${first[0].toUpperCase()}${first.slice(1)} ${said} ${the(shortEnglishName(small.name))}`;
+};
 
 /** The reveal's progress, 0 → 1 (eased) over REVEAL_MS once `on`, for each pair; at once with reduced motion. */
 const useReveal = (on: boolean, pair: Pair | null): number => {
@@ -128,8 +179,47 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
     if (introUp.current) writeSaved(null);
   }, []);
   const [pair, setPair] = useState<Pair | null>(null);
-  const outlines = useOutlines(scope, pair ? [pair.a.id, pair.b.id] : []);
+  // A country's outline is a file of its own; a province's is in China's map (so: null). Level 2 has one of each.
+  const countryIds = (pair ? [pair.a, pair.b] : []).filter((unit) => !isProvince(unit)).map((unit) => unit.id);
+  const accurate = useOutlines('world', countryIds);
+  const outlines = useMemo(() => {
+    let country = 0;
+    return (pair ? [pair.a, pair.b] : []).map((unit) => (isProvince(unit) ? null : accurate[country++]));
+  }, [pair, accurate]);
   const { registry, failed } = usePlaces(scope, outlines.includes(null));
+  // China's level 2 sets a province against a country: the World's names and figures. Undefined while on their way;
+  // null if they can't be had (then the chain goes on with provinces).
+  const [world, setWorld] = useState<GeoUnitRecord[] | null | undefined>(scope === 'china' ? undefined : null);
+  useEffect(() => {
+    if (scope !== 'china') return undefined;
+    let alive = true;
+    loadFacts('world')
+      .then((file) => alive && setWorld(lightUnitsFromFacts(file)))
+      .catch(() => alive && setWorld(null));
+    const stop = keepOutlines();
+    return () => {
+      alive = false;
+      stop();
+    };
+  }, [scope]);
+  const rivals = useMemo(() => (world ? rivalPool(world) : undefined), [world]);
+  const [levelUp, setLevelUp] = useState<number | undefined>(undefined);
+  const [barred, setBarred] = useState<string[]>([]);
+  /** A new pair is here because the last one was left unanswered. */
+  const [away, setAway] = useState(false);
+  /**
+   * What the answer just given reached, said in the banner and under Next without stopping the game (WM, 21 Dec
+   * 2026): a new stage, or a new best, which also gets gold and confetti.
+   */
+  const [mark, setMark] = useState<{ tags: string[]; note?: string; record: boolean } | null>(null);
+  /** Level 2 has just begun, at this chain: its band is crossing the screen (WM, 21 Dec 2026). It leaves by itself. */
+  const [band, setBand] = useState<number | null>(null);
+  useEffect(() => {
+    if (band === null) return undefined;
+    // A timer, not the animation's end: with reduced motion the band stands still, for as long.
+    const timer = setTimeout(() => setBand(null), BAND_MS);
+    return () => clearTimeout(timer);
+  }, [band]);
   const [chain, setChain] = useState(0);
   const [used, setUsed] = useState<string[]>([]);
   const [choice, setChoice] = useState<string | null>(null);
@@ -139,6 +229,8 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
   const [xp, setXp] = useState<{ gained: number; before: LevelInfo; after: LevelInfo } | null>(null);
   const [recordBonus, setRecordBonus] = useState(0);
   const [best, setBest] = useState<{ best: number | null; isNew: boolean }>(() => ({ best: loadBest(BEST_KEY(scope)), isNew: false }));
+  /** The best before this chain: what its row is drawn against, to the end (a new best is recorded when the chain ends). */
+  const [bestBefore, setBestBefore] = useState<number | null>(() => loadBest(BEST_KEY(scope)));
   const [seed] = useState(() => Date.now() % 2_147_483_647);
   const patternId = `people${useId().replace(/:/g, '')}`;
   const step = useRef(0);
@@ -154,15 +246,20 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
   );
 
   const pool = useMemo(() => (registry ? biggerPool(scope, registry.units) : []), [registry, scope]);
-  const byId = useMemo(() => new Map((registry?.units ?? []).map((u) => [u.id, u])), [registry]);
+  const byId = useMemo(() => new Map([...(world ?? []), ...(registry?.units ?? [])].map((u) => [u.id, u])), [registry, world]);
   const name = (unit: GeoUnitRecord): string => shortEnglishName(unit.name);
 
-  const showPair = (next: Pair, chainNow: number, usedNow: string[], fresh = false, carried: Carry = null): void => {
+  const showPair = (next: Pair, chainNow: number, usedNow: string[], fresh = false, carried: Carry = null, more: { levelUp?: number; barred?: string[] } = {}): void => {
     setPair(next);
     setChoice(null);
     setCarry(carried);
+    setLevelUp(more.levelUp);
+    setBarred(more.barred ?? []);
+    setAway(false);
+    setMark(null);
+    setBand(null);
     shownAt.current = performance.now();
-    const change = { scope, chain: chainNow, aId: next.a.id, bId: next.b.id, metric: next.metric, used: usedNow, choice: null, carriedId: carried?.id, stay: carried?.stay };
+    const change = { scope, chain: chainNow, aId: next.a.id, bId: next.b.id, metric: next.metric, used: usedNow, choice: null, carriedId: carried?.id, stay: carried?.stay, barred: more.barred ?? [], levelUp: more.levelUp, shown: true };
     if (fresh || !run.current) {
       run.current = { runId: newRunId(), v: 0, ...change };
       publishRun(run.current);
@@ -172,16 +269,44 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
     writeSaved(run.current);
   };
 
-  /** Shows a run's state as saved (resume, or another tab moved on); scores nothing. */
-  const applySaved = (saved: Saved): boolean => {
+  /**
+   * A pair seen and not answered doesn't survive an absence (WM, 20 Dec 2026): the chain is kept, and another pair
+   * is dealt at the same stage, without the two places of the one dropped. It goes through the shared record, so
+   * another tab with this chain gets the new pair too.
+   */
+  const swap = (from: Saved, note: boolean): void => {
+    const barredNow = [...new Set([...(from.barred ?? []), from.aId, from.bId])];
+    step.current += 1;
+    const level = levelUpFor(scope, from.chain, rivals, from.levelUp);
+    const fresh = freshPair(pool, seed + step.current * 7919, from.chain, new Set(from.used), { rivals, levelUp: level, barred: new Set(barredNow) });
+    const usedNow = [...from.used, ...[fresh.a.id, fresh.b.id].filter((id) => !from.used.includes(id))];
+    run.current = from;
+    setChain(from.chain);
+    setUsed(usedNow);
+    setOver(false);
+    showPair(fresh, from.chain, usedNow, false, null, { levelUp: level, barred: barredNow });
+    setAway(note);
+  };
+
+  /** Shows a run's state as saved (resume, or another tab moved on); scores nothing. `returning`: the player is back to it. */
+  const applySaved = (saved: Saved, returning = false): boolean => {
     const a = byId.get(saved.aId);
     const b = byId.get(saved.bId);
+    if (!saved.choice && ((returning && saved.shown) || !a || !b)) {
+      swap(saved, true);
+      return true;
+    }
     if (!a || !b) return false;
     const shown: Pair = { a, b, metric: saved.metric, ask: askFor(saved.chain) };
     run.current = saved;
     setPair(shown);
     setCarry(saved.carriedId ? { id: saved.carriedId, stay: saved.stay ?? 1 } : null);
     setUsed(saved.used);
+    setLevelUp(saved.levelUp);
+    setBarred(saved.barred ?? []);
+    setAway(false);
+    setMark(null);
+    setBand(null);
     setOver(false);
     setChoice(saved.choice ?? null);
     setChain(saved.chain + (saved.choice && isRight(shown, saved.choice) ? 1 : 0));
@@ -213,6 +338,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
     setOver(false);
     setXp(null);
     setRecordBonus(0);
+    setBestBefore(loadBest(BEST_KEY(scope)));
     const first = firstPair(pool, seed + step.current * 7919);
     const usedNow = [first.a.id, first.b.id];
     setUsed(usedNow);
@@ -222,7 +348,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
   const resume = (saved: Saved): void => {
     const newest = latestRun(saved);
     // A run pushed out of storage can't be resumed (R10-2, R11-4).
-    if (newest.gone || !applySaved(newest)) start();
+    if (newest.gone || !applySaved(newest, true)) start();
   };
 
   const saved = useMemo(() => (registry ? readSaved(scope) : null), [registry, scope]);
@@ -231,6 +357,8 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
   const autoStarted = useRef(false);
   useEffect(() => {
     if (!registry || autoStarted.current) return;
+    // A chain in level 2 has a country in its pair: the World's places first.
+    if (saved?.levelUp !== undefined && world === undefined) return;
     autoStarted.current = true;
     setOpened(true);
     if (saved) resume(saved);
@@ -240,7 +368,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
     }
     window.history.replaceState(null, '', `#/bigger/${scope}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [registry, autoStart]);
+  }, [registry, autoStart, world]);
   const playFromIntro = (): void => {
     shownAt.current = performance.now() - 350; // the first tap after Play counts
     setIntro(false);
@@ -261,17 +389,30 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
   // one record the chain twice (audit C-03, 13 Dec 2026). Each pair shown is a new object.
   const chosenFor = useRef<Pair | null>(null);
   const choose = (id: string): void => {
-    if (!pair || choice || chosenFor.current === pair || performance.now() - shownAt.current < 350) return; // double-tap guard
+    // Not under level 2's band: the cards are partly hidden while it crosses.
+    if (!pair || choice || band !== null || chosenFor.current === pair || performance.now() - shownAt.current < 350) return; // double-tap guard
     if (behind()) return;
     chosenFor.current = pair;
     setChoice(id);
     // A wrong answer ends the chain: marked finished, so storage drops it before runs in progress.
     if (run.current) run.current = advanceRun(run.current, { choice: id, finished: !isRight(pair, id) });
     writeSaved(run.current);
-    play(isRight(pair, id) ? 'great' : 'miss');
     if (isRight(pair, id)) {
-      setChain((value) => value + 1);
+      const made = chain + 1;
+      setChain(made);
+      // What it reached: the level-up, a new stage, passing the best.
+      const level = levelUpFor(scope, made, rivals, levelUp);
+      const up = level !== undefined && levelUp === undefined;
+      // A best of 0 (a first answer missed) is a best like any other: the results count passing it, so this does.
+      const record = bestBefore !== null && made === bestBefore + 1;
+      const closer = !up && startsStage(made, level);
+      // The level-up isn't said here: its band is, as the next pair is dealt.
+      const tags = [...(record ? ['New best!'] : []), ...(closer ? ['Closer pairs next'] : [])];
+      const note = closer ? 'Pairs get closer from here.' : undefined;
+      setMark(tags.length ? { tags, note, record } : null);
+      play(tags.length ? 'round' : 'great');
     } else {
+      play('miss');
       // Chain over: record XP (practice XP for each link; engine/levels.ts) and the best chain.
       writeSaved(null);
       const result = recordBest(BEST_KEY(scope), chain);
@@ -286,12 +427,15 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
   };
 
   /** After a right answer, the pair to come: the place you picked stays on, for at most three pairs in a row; then a fresh pair, without it. */
-  const following = (now: Pair): { pair: Pair; carry: Carry } => nextInChain(pool, seed + (step.current + 1) * 7919, now, carry, chain, new Set(used));
+  const following = (now: Pair): { pair: Pair; carry: Carry; levelUp?: number } => {
+    const level = levelUpFor(scope, chain, rivals, levelUp);
+    return { ...nextInChain(pool, seed + (step.current + 1) * 7919, now, carry, chain, new Set(used), { rivals, levelUp: level, barred: new Set(barred) }), levelUp: level };
+  };
   // Its outlines are loaded while the answer is on screen, so that they aren't waited for.
   useEffect(() => {
     if (!pair || !choice || !isRight(pair, choice)) return;
     const { pair: ahead } = following(pair);
-    prefetchOutlines(scope, [ahead.a.id, ahead.b.id]);
+    prefetchOutlines('world', [ahead.a, ahead.b].filter((unit) => !isProvince(unit)).map((unit) => unit.id));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each answer
   }, [pair, choice]);
 
@@ -306,13 +450,40 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
       return;
     }
     const picked = winner(pair);
-    const { pair: ahead, carry: carried } = following(pair);
+    const { pair: ahead, carry: carried, levelUp: level } = following(pair);
     step.current += 1;
     // Usually one newcomer; two when the pair started afresh (R6-1).
     const usedNow = [...used, ...[ahead.a.id, ahead.b.id].filter((id) => id !== picked.id && !used.includes(id))];
     setUsed(usedNow);
-    showPair(ahead, chain, usedNow, false, carried);
+    showPair(ahead, chain, usedNow, false, carried, { levelUp: level, barred });
+    if (level !== undefined && levelUp === undefined) {
+      setBand(level);
+      play('round');
+    }
   };
+
+  // Back after the page was hidden a while (another app, another tab, the screen locked): a pair still waiting for
+  // its answer is dealt again. One that has its answer has nothing left to look up.
+  const onBackRef = useRef<() => void>(() => undefined);
+  onBackRef.current = (): void => {
+    if (!pair || over || !run.current) return;
+    behind(); // another tab's newer state first
+    const now = run.current;
+    if (now && now.shown && !now.choice) swap(now, !intro);
+  };
+  useEffect(() => {
+    let hiddenAt: number | null = null;
+    const onChange = (): void => {
+      if (document.visibilityState === 'hidden') hiddenAt = Date.now();
+      else {
+        const since = hiddenAt;
+        hiddenAt = null;
+        if (since !== null && Date.now() - since >= AWAY_MS) onBackRef.current();
+      }
+    };
+    document.addEventListener('visibilitychange', onChange);
+    return () => document.removeEventListener('visibilitychange', onChange);
+  }, []);
 
   // Keyboard: 1 / ← picks the left place, 2 / → the right; Enter goes on. One listener for the screen's life,
   // reading this render's state through a ref (audit C-07, 13 Dec 2026: it was added again on every render).
@@ -385,13 +556,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
           title="Size Off"
           leave={over ? undefined : { onQuit: leaveIntro, note: LEAVE_NOTE }}
           help={over ? undefined : <HelpButton how={howSizeOff()} help="bigger" skip="bigger" />}
-        >
-          {/* As in every round bar: the plain stat first, then the running score (the chain). */}
-          <span aria-label={`Best ${best.best ?? 'none yet'}`}>Best {best.best ?? 0}</span>
-          <span className="round-score chain" aria-label={`Chain ${chain}`}>
-            {chain}
-          </span>
-        </RoundBar>
+        />
       ) : (
         <h1 className="page-title">Size Off · {scope === 'world' ? 'World' : 'China'}</h1>
       )}
@@ -399,6 +564,16 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
       {intro ? <GameIntro how={howSizeOff()} skip="bigger" onPlay={playFromIntro} onLeave={leaveIntro} /> : null}
 
       <section className="card quiz-card bigger">
+        {/* Falls on passing the best, and again over the results that record it. */}
+        {over ? best.isNew ? <Confetti key="end" /> : null : mark?.record && choice ? <Confetti key="play" /> : null}
+        {/* Seen, not read out: the status line below says it. */}
+        {band !== null ? (
+          <div className="level-band" aria-hidden="true">
+            <small>{band} in a row</small>
+            <strong>Level 2</strong>
+            <span>Now a province against a country</span>
+          </div>
+        ) : null}
         {/* Without the maps and an outline, a pair is played by its names. */}
         {failed && !registry ? (
           <p role="alert">Couldn’t load the maps. Check the connection and reload.</p>
@@ -429,7 +604,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
             {xp ? <LevelProgress info={xp.after} gained={xp.gained} levelledUp={xp.after.level > xp.before.level} /> : null}
             {/* An XP note goes under the level row, as Name It's does. */}
             {!best.isNew && recordBonus ? <p className="meta xp-catch-up">First best chain: +{formatNumber(recordBonus)} XP bonus</p> : null}
-            <ChainLinks length={chain} />
+            <ChainLinks length={chain} best={bestBefore} levelUp={levelUp} broken={!best.isNew} />
             <div className="actions-row">
               <button type="button" className="button primary" onClick={start}>
                 Play again
@@ -441,21 +616,37 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
           </>
         ) : (
           <>
-            {/* One line: the pair number beside the question, to leave the height to the outlines. */}
-            <div className="pair-head">
-              <p className="eyebrow">Pair {chain + (choice && isRight(pair, choice) ? 0 : 1)}</p>
-              <h2 className={`pair-question ${pair.metric}`}>
-                <MetricIcon metric={pair.metric} />
-                {question(pair)}
-              </h2>
-            </div>
+            {/* The chain, drawn: this run, and how far the best is (WM, 20 Dec 2026). */}
+            <ChainBar chain={chain} best={bestBefore} levelUp={levelUp} />
+            {/* One line: the pair number beside the question, to leave the height to the outlines. Once answered, the
+                result takes the question's place, where the eye already is, and the cards don't move. */}
+            {choice ? (
+              <div className={`pair-head pair-banner ${isRight(pair, choice) ? (mark?.record ? 'right record' : 'right') : 'miss'}`}>
+                <strong>{isRight(pair, choice) ? ['✓ Correct', ...(mark?.tags ?? [])].join(' · ') : '✕ Incorrect'}</strong>
+                <span>{gap(pair)}</span>
+              </div>
+            ) : (
+              <div className="pair-head">
+                <p className="eyebrow">
+                  {levelUp !== undefined ? <span className="level-tag">Level 2 </span> : null}Pair {chain + 1}
+                </p>
+                <h2 className={`pair-question ${pair.metric}`}>
+                  <MetricIcon metric={pair.metric} />
+                  {question(pair)}
+                </h2>
+              </div>
+            )}
             {/* Always mounted, so the result is announced reliably when it appears. */}
             <p className="sr-only" role="status">
               {choice
                 ? isRight(pair, choice)
-                  ? `Right: chain of ${chain}. ${name(pair.a)} ${format(pair.a, pair.metric)}, ${name(pair.b)} ${format(pair.b, pair.metric)}.`
-                  : `${name(winner(pair))} ${because(pair)}. ${name(pair.a)} ${format(pair.a, pair.metric)}, ${name(pair.b)} ${format(pair.b, pair.metric)}.`
-                : ''}
+                  ? `Correct. Chain ${chain}. ${mark ? `${mark.tags.join('. ')}. ` : ''}${gap(pair)}. ${name(pair.a)} ${format(pair.a, pair.metric)}, ${name(pair.b)} ${format(pair.b, pair.metric)}.`
+                  : `Incorrect. The chain ends at ${chain}. ${name(winner(pair))} ${because(pair)}. ${name(pair.a)} ${format(pair.a, pair.metric)}, ${name(pair.b)} ${format(pair.b, pair.metric)}.`
+                : band !== null
+                  ? 'Level 2: now a province against a country.'
+                  : away
+                    ? 'You were away, so here’s a new pair.'
+                    : ''}
             </p>
             <div className="pair" role="group" aria-label={question(pair)}>
               {[pair.a, pair.b].map((unit, index) => {
@@ -465,7 +656,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
                 // for the whole island). People fill all of it.
                 const partly = pair.metric === 'area' ? paths[index]?.counted : undefined;
                 // On its way, unless neither it nor the maps can be had. After a population answer the people have its place.
-                const coming = !paths[index] && !(failed && outlines[index] === null) && !(choice && pair.metric === 'population');
+                const coming = !paths[index] && !((failed || isProvince(pair.a) !== isProvince(pair.b)) && outlines[index] === null) && !(choice && pair.metric === 'population');
                 return (
                   <button
                     key={unit.id}
@@ -562,28 +753,17 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
                 their size and position when it appears (WM, 7 Dec 2026). */}
             {choice ? (
               <section className="pair-step">
-                {/* Next first, then the result, as in every game's answer dock. */}
+                {/* The result is in the banner at the top; here, only the way on. */}
                 <button type="button" className="button primary" ref={nextRef} onClick={next}>
                   {isRight(pair, choice) ? 'Next pair →' : 'See results'}
                 </button>
-                <div className={`feedback ${isRight(pair, choice) ? 'right' : 'miss'}`}>
-                  <div className="feedback-row">
-                  {/* The chip every game's feedback has: here the chain so far. Not points, so not a score band:
-                      teal, the app's "right", as the winning card's edge is (visual consistency, 12 Dec 2026). */}
-                  <span className={`score-chip ${isRight(pair, choice) ? 'right' : 'miss'}`} aria-hidden="true">
-                    {isRight(pair, choice) ? '✓' : BAND_GLYPH.miss} {chain}
-                  </span>
-                  <p>
-                    <strong>{isRight(pair, choice) ? `Right: chain of ${chain}.` : `${name(winner(pair))} ${because(pair)}.`}</strong>
-                  </p>
-                  </div>
-                </div>
+                {mark?.note ? <p className="pair-note">{mark.note}</p> : null}
               </section>
             ) : (
               <section className="pair-step pair-step-waiting" aria-hidden="true">
                 <span className="button primary pair-step-ghost">Next pair →</span>
                 <div className="feedback pair-step-hint">
-                  <p>Choose one: you’ll see both {pair.metric === 'population' ? 'populations' : 'areas'} and their outlines at true scale.</p>
+                  <p>{away ? 'You were away, so here’s a new pair.' : `Choose one: you’ll see both ${pair.metric === 'population' ? 'populations' : 'areas'} and their outlines at true scale.`}</p>
                 </div>
               </section>
             )}

@@ -88,6 +88,9 @@ export type Settings = {
   pinTier?: Partial<Record<GeoScope, 'easy' | 'medium' | 'hard'>>;
   /** Characters' last level. */
   charLevel?: 'easy' | 'advanced';
+  /** Learn's Map / Tables switch and its choice of table as last left, so the Learn tab reopens there. */
+  learnView?: 'map' | 'tables';
+  learnTable?: 'capitals' | 'ranks';
 };
 
 /** The games with a start screen that can be skipped. */
@@ -372,6 +375,8 @@ const sanitizeSettings = (input: unknown): Settings => {
   }
   if (Object.keys(pinTier).length) out.pinTier = pinTier;
   if (raw.charLevel === 'easy' || raw.charLevel === 'advanced') out.charLevel = raw.charLevel;
+  if (raw.learnView === 'map' || raw.learnView === 'tables') out.learnView = raw.learnView;
+  if (raw.learnTable === 'capitals' || raw.learnTable === 'ranks') out.learnTable = raw.learnTable;
   return out;
 };
 

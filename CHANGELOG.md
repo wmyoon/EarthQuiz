@@ -3,6 +3,28 @@
 Every release of EarthQuiz to earthquiz.org, newest first. How releases are numbered and recorded:
 [docs/VERSIONING.md](docs/VERSIONING.md).
 
+## 0.5.0 (21 December 2026)
+
+Size Off gets harder as the chain grows, and a question left unanswered is now replaced on return. Saved progress keeps
+its version; it also holds which places a Size Off chain or a round has shown and passed over, and the Learn tab's last
+view and table, all on the device only. The beta terms, the database and the data are as in 0.4.0: nothing to migrate.
+
+### Added
+
+- Size Off: after a chain of 24 in China comes level 2, which sets a province against a country
+  ([#29](https://github.com/wmyoon/EarthQuiz/pull/29)).
+- Size Off: passing your best brings confetti, a gold banner and gold links, and confetti again on the results
+  ([#29](https://github.com/wmyoon/EarthQuiz/pull/29)).
+
+### Changed
+
+- Size Off: pairs start far apart and get closer as your chain grows. The chain shows as a large number with your best
+  beside it, and each answer gets a banner ([#29](https://github.com/wmyoon/EarthQuiz/pull/29)).
+- In every game but the Daily, a question you have seen and not answered is replaced when you come back: after a
+  reload or Save and leave, or after the page was hidden for three seconds or more. In Name It, a question running while
+  the page is hidden counts as out of time ([#30](https://github.com/wmyoon/EarthQuiz/pull/30)).
+- The Learn tab reopens on the view and table you left ([#31](https://github.com/wmyoon/EarthQuiz/pull/31)).
+
 ## 0.4.0 (20 December 2026)
 
 Joining the beta no longer asks for a player name. Saved progress and the database are as in 0.3.2: nothing to migrate

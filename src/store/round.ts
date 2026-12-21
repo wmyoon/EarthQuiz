@@ -17,6 +17,10 @@ export type SavedRound = {
   index: number;
   results: QuestionResult[];
   isRetry: boolean;
+  /** Classic, Pinpoint and Review: places left unanswered and replaced on return, which don't come back (engine/redeal.ts). */
+  dropped?: string[];
+  /** The question at `index` has been on screen, so it is replaced on return. Rounds saved before this rule lack it. */
+  shown?: boolean;
   /** The current question's submitted result, so reloading after seeing the answer can't re-answer it. */
   submitted?: QuestionResult | null;
   hintUsed?: boolean;
@@ -64,10 +68,14 @@ export const writeSavedRound = (round: SavedRound | null): void => {
  * Merges two snapshots of the same Daily attempt so it only ever moves forward: the further question
  * wins, answers already given are never dropped or replaced, and a submitted answer is never cleared.
  * Two tabs can't rewind each other or answer a question the other has already revealed (Gate 1, F2).
+ * The other rounds replace a question left unanswered (`dropped`): at the same place in the round, the
+ * copy that has replaced more is the newer one, unless the question it replaced has an answer.
  */
 export const mergeForward = (stored: SavedRound | null, incoming: SavedRound): SavedRound => {
   if (!stored) return incoming;
-  const ahead = incoming.index > stored.index ? incoming : stored;
+  const drops = (round: SavedRound): number => round.dropped?.length ?? 0;
+  const dealtAgain = incoming.index === stored.index && drops(incoming) > drops(stored) && !stored.submitted;
+  const ahead = incoming.index > stored.index || dealtAgain ? incoming : stored;
   const behind = ahead === incoming ? stored : incoming;
   const results = [...ahead.results];
   behind.results.forEach((result, i) => {
@@ -77,7 +85,7 @@ export const mergeForward = (stored: SavedRound | null, incoming: SavedRound): S
   stored.results.forEach((result, i) => {
     results[i] = result;
   });
-  const sameQuestion = stored.index === incoming.index;
+  const sameQuestion = stored.index === incoming.index && drops(stored) === drops(incoming);
   const hintUsed = sameQuestion ? Boolean(stored.hintUsed || incoming.hintUsed) : ahead.hintUsed;
   let submitted = sameQuestion ? stored.submitted ?? incoming.submitted : ahead.submitted;
   // A hint seen in any tab costs, even if a tab scored the answer without knowing (Gate 1, N6).

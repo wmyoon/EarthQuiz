@@ -1,6 +1,7 @@
 // The question on screen in a Classic, Daily, Pinpoint or Review round: the prompt and hint, the outline,
 // map or options, the answer form, and the answer dock: a typed answer's box (with the unit buttons for a
 // number), Skip and Submit or Next, and the feedback.
+import { AwayNote } from '../ui/AwayNote';
 import { ScoreChip } from '../ui/ScoreChip';
 import { Dispatch, FormEvent, ReactNode, RefObject, useEffect } from 'react';
 import { PlaceOutline } from '../components/OutlinePreview';
@@ -51,6 +52,8 @@ type Props = {
   round: RoundState;
   dispatch: Dispatch<RoundAction>;
   question: RoundQuestion;
+  /** Why this question is here, if one left unanswered was replaced by it (or it was skipped). */
+  note?: string | null;
   /** The Daily's clock, beside the progress squares. */
   clock?: ReactNode;
   /** The round's results so far, with the answer on screen once it's in. */
@@ -80,6 +83,7 @@ export const QuestionView = ({
   round,
   dispatch,
   question,
+  note,
   clock,
   liveRoundResults,
   choiceOptions,
@@ -178,6 +182,8 @@ export const QuestionView = ({
         </button>
       </div>
 
+      <AwayNote>{note}</AwayNote>
+
       {currentDimension === 'outline' ? (
         <PlaceOutline scope={scope} unit={activeUnit} label={`Outline of the mystery ${ROUND_LENGTH_LABEL[scope]}`} />
       ) : null}
@@ -220,7 +226,7 @@ export const QuestionView = ({
         {picked ? hintLine : null}
         {picked && !submittedResult ? (
           <NamePicker
-            key={questionIndex}
+            key={`${questionIndex}:${activeUnit.id}`}
             fieldLabel={answerFieldLabel(currentDimension, scope)}
             title={isCapital ? 'Which city is the capital?' : scope === 'world' ? 'Which country or territory?' : 'Which division?'}
             what={isCapital ? 'cities' : 'places'}

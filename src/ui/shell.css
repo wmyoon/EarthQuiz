@@ -1103,7 +1103,13 @@ html[data-keyboard] .learn-results {
   margin-block: var(--space-2);
 }
 .chain-link {
-  stroke: var(--color-correct);
+  stroke: var(--color-ink);
+}
+.chain-link.record {
+  stroke: var(--color-medal-gold);
+}
+.chain-link.level-2 {
+  stroke: var(--color-accent);
 }
 .chain-break {
   stroke: var(--color-band-miss);

@@ -204,7 +204,7 @@ const bigger = ({ world }: SiteData): PublicPage => {
             </li>
           ))}
         </ul>
-        <p>The game never asks about two places that are nearly the same size: one is always at least a fifth bigger.</p>
+        <p>The pairs start far apart and get closer as your chain grows. Two populations too close to call are never asked.</p>
         <Ranking id="area" heading="The ten largest countries" first="Country" of="areaKm2" places={land} all={world.units} />
         <Ranking id="people" heading="The ten with the most people" first="Country" of="population" places={people} all={world.units} />
         <p>

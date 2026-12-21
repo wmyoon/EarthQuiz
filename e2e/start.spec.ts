@@ -189,7 +189,7 @@ test.describe('how a game starts', () => {
       await page.waitForTimeout(400);
       await page.keyboard.press('1');
       await expect(page.locator('.pair-value')).toHaveCount(2);
-      const over = (await page.locator('.feedback.miss').count()) > 0;
+      const over = (await page.locator('.pair-banner.miss').count()) > 0;
       await page.keyboard.press('Enter');
       if (over) break;
     }
@@ -254,7 +254,7 @@ test.describe('how a game starts', () => {
       await nameIt.click();
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await expect(roundBar(page)).toContainText(/2\/(10|8)/);
-      await expect(page.locator('.feedback')).toContainText('Time’s up');
+      await expect(page.locator('.feedback')).toContainText('You were away: time’s up');
       await expect(page.getByRole('button', { name: 'Next question →' })).toBeVisible();
       await page.evaluate(() => sessionStorage.clear());
     }

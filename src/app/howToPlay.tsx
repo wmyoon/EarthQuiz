@@ -12,7 +12,7 @@ export const howClassic = (scope: GeoScope, questions: number): HowTo => ({
   steps: [
     { title: 'Answer one question of each type', body: <Kinds scope={scope} /> },
     { title: 'Type, choose or pin your answer', body: 'Names are picked from a list, numbers are your best estimate, and the pin goes on the map.' },
-    { title: 'Stuck? Take the hint', body: 'There is no clock: take as long as you like.' },
+    { title: 'Stuck? Take the hint', body: 'There is no clock: take as long as you like. Leave a question unanswered, you’ll get a new one when you resume.' },
   ],
 });
 
@@ -27,7 +27,7 @@ export const howPinpoint = (scope: GeoScope): HowTo => ({
 export const howReview = (): HowTo => ({
   lead: 'Places you found hard come back, just before you’d forget them.',
   steps: [
-    { title: 'Answer each question as in Classic' },
+    { title: 'Answer each question as in Classic', body: 'Leave one unanswered, and you’ll get a new one when you resume.' },
     { title: 'What you get right comes back less often' },
     { title: 'A finished Review keeps your day streak' },
   ],
@@ -47,13 +47,14 @@ export const howSizeOff = (): HowTo => ({
   steps: [
     { title: 'Which is bigger?', body: 'More people, or the larger area: the question says which.' },
     { title: 'Each correct answer builds your chain' },
+    { title: 'Pairs get closer as your chain grows', body: 'Leave a pair unanswered, and a new one is waiting when you come back.' },
   ],
 });
 
 export const howSilhouette = (scope: GeoScope): HowTo => ({
   lead: `Name the ${place(scope)} from its outline.`,
   steps: [
-    { title: 'Guess the place', body: 'Six guesses for each of five outlines.' },
+    { title: 'Guess the place', body: 'Six guesses for each of five outlines. Leave one unsolved, and you’ll get a new outline when you return; guesses used – stay used.' },
     { title: 'Each wrong guess gives a clue', body: 'How far away it is, and an arrow from your guess towards the mystery outline.' },
     { title: 'A near miss also adds its outline', body: 'If you pick a neighbour, its position will be drawn next to the mystery place.' },
   ],
@@ -63,6 +64,6 @@ export const howCharacters = (): HowTo => ({
   lead: 'Read the Chinese name, then find the place on the map.',
   steps: [
     { title: 'Read the name', body: <p>Easy gives the full name (<span lang="zh-Hans">吉林省</span>); Advanced its one-character short name (<span lang="zh-Hans">吉</span>).</p> },
-    { title: 'Tap that place on the map', body: 'You get two tries.' },
+    { title: 'Tap that place on the map', body: 'You get two tries. Leave before you find it, and you’ll get a new one when you come back.' },
   ],
 });
