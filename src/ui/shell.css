@@ -751,9 +751,62 @@ html[data-keyboard] .learn-results {
   max-height: none;
 }
 .learn-map {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow: hidden;
+}
+/* Learn's Capitals switch (WM, 21 Dec 2026): on, a dot on every capital. Drawn like Map options, in the other top
+   corner; the space round it takes a finger's tap. */
+.learn-capitals {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  min-height: var(--tap-min);
+  padding: 0 7px;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+.learn-capitals-face {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 var(--space-2);
+  box-sizing: border-box;
+  border: var(--line-w) solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+}
+.learn-capitals-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid var(--color-ink);
+}
+.learn-capitals[aria-pressed='true'] .learn-capitals-face {
+  background: var(--color-ink);
+  border-color: var(--color-ink);
+  color: var(--color-surface);
+}
+.learn-capitals[aria-pressed='true'] .learn-capitals-dot {
+  border-color: var(--color-surface);
+  background: var(--color-surface);
+}
+.learn-capitals:focus-visible {
+  outline: none;
+}
+.learn-capitals:focus-visible .learn-capitals-face {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
 }
 .learn-panel {
   flex: none;

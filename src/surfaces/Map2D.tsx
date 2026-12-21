@@ -44,6 +44,7 @@ export const Map2D = ({
   helpText,
   browse = false,
   maxHeight,
+  capitals,
   hasNote = false,
 }: SurfaceProps & { hasNote?: boolean }) => {
   const screenH = useScreenHeight();
@@ -71,6 +72,7 @@ export const Map2D = ({
     pinDescription={pinDescription}
     maxHeight={maxHeight}
     fillHeight={fillHeight}
+    capitals={capitals}
     coveredBy={browse ? undefined : '.answer-dock'}
   />
   {browse ? null : (
