@@ -4,7 +4,7 @@
 // Rules WM approved with the sample questions (21 Dec 2026):
 // - Choices are capitals by name alone; only a place's main capital is used (Pretoria, not Cape Town).
 // - World leaves out territories (TERRITORIES) and micro-states, as Size Off does (under 1,000 km²: inTier,
-//   engine/pinpoint.ts; WM, 21 Dec 2026). China has every province, Taipei included. Hong Kong and Macau are two
+//   engine/pinpoint.ts; WM, 21 Dec 2026), except Singapore, Monaco and Bahrain, which WM kept. China has every province, Taipei included. Hong Kong and Macau are two
 //   cities that never meet in one question.
 // - A clear winner: the answer is at least CLEAR_RATIO times as far as the runner-up, or CLEAR_GAP_KM further.
 // - Odd one out (World, medium and hard): the answer shares its part of the world with another choice, so it can't
@@ -97,13 +97,16 @@ export type FlightQuestion = {
   answerId: string;
 };
 
+/** Micro-states WM kept in (21 Dec 2026). */
+export const KEPT_MICRO_STATES: ReadonlySet<string> = new Set(['BHR', 'MCO', 'SGP']);
+
 /**
  * The capitals a scope plays with: World without territories or micro-states, all of China. Places without a capital
  * point (a facts file from before them) are left out.
  */
 export const flightPool = (scope: GeoScope, units: readonly GeoUnitRecord[]): FlightCapital[] =>
   units
-    .filter((unit) => unit.capitalPoint && (scope === 'china' || (!TERRITORIES.has(unit.id) && inTier(unit, scope, 'medium'))))
+    .filter((unit) => unit.capitalPoint && (scope === 'china' || (!TERRITORIES.has(unit.id) && (inTier(unit, scope, 'medium') || KEPT_MICRO_STATES.has(unit.id)))))
     .map((unit) => ({
       id: unit.id,
       capital: unit.capitalPrimary,

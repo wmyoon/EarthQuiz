@@ -36,14 +36,16 @@ const sampleQuestion = (level: FlightQuestion['level'], choices: Array<[string, 
 
 export const flightTests: TestCase[] = [
   {
-    name: 'Capital Flight: World has 170 countries, no territories or micro-states; China all 34 places, Taipei included',
+    name: 'Capital Flight: World has 173 countries, no territories, no micro-states but three; China all 34 places, Taipei included',
     run: () => {
-      assertEqual(pools.world.length, 170, 'World countries');
+      assertEqual(pools.world.length, 173, 'World countries');
       assert(!pools.world.some((c) => TERRITORIES.has(c.id)), 'no territory');
-      // Micro-states are left out, as in Size Off (WM, 21 Dec 2026): the Caribbean's small islands among them.
-      for (const id of ['MCO', 'NRU', 'SMR', 'LCA', 'GRD', 'BRB', 'ATG', 'VCT', 'KNA', 'DMA', 'SGP', 'MLT']) {
+      // Micro-states are left out, as in Size Off (WM, 21 Dec 2026): the Caribbean's small islands among them...
+      for (const id of ['NRU', 'SMR', 'LCA', 'GRD', 'BRB', 'ATG', 'VCT', 'KNA', 'DMA', 'MLT']) {
         assert(!pools.world.some((c) => c.id === id), `${id} is a micro-state`);
       }
+      // ...except the three WM kept.
+      for (const capital of ['Singapore', 'Monaco', 'Manama']) assert(pools.world.some((c) => c.capital === capital), `${capital} kept`);
       assert(pools.world.some((c) => c.id === 'XKX'), 'Kosovo is a country here');
       assertEqual(pools.china.length, 34, 'China places');
       assert(pools.china.some((c) => c.capital === 'Taipei'), 'Taipei');
