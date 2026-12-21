@@ -23,6 +23,7 @@ The scope switch in the top bar changes every screen at once.
 - **Pinpoint**: drop a pin on the named place; Easy/Normal/Hard tiers and region filters (China's Normal and Hard ask in Chinese).
 - **Name It**: a place is highlighted; pick its name from four.
 - **Silhouette**: name the outline in six guesses, with distance and direction clues.
+- **Capital Flight**: given a capital, pick which of four capitals is furthest from it; five questions, getting harder.
 - **Bigger or Smaller**: pick the bigger of two places; the chain runs until the first miss.
 - **Characters** (China only): read the Chinese name (Easy) or its 简称 (Advanced) and find the place on the map.
 - **Review**: spaced repetition (FSRS), one card per place and question type; on Home when cards are due.
