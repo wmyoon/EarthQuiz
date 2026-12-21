@@ -1,5 +1,5 @@
-// Capital Flight: given a capital, pick the one of four capitals that is furthest away. A game is five questions,
-// easy first, then three medium, then one hard (WM, 21 Dec 2026).
+// Capital Flight: given a capital, pick the one of four capitals that is furthest away. A game is five questions:
+// two easy, two medium, then one hard (WM, 21 Dec 2026; at first one easy and three medium).
 //
 // Rules WM approved with the sample questions (21 Dec 2026):
 // - Choices are capitals by name alone; only a place's main capital is used (Pretoria, not Cape Town).
@@ -12,20 +12,24 @@
 //   A part of the world is a UN subregion (REGIONS), not a continent: Natural Earth puts Mexico City in North America,
 //   so from Lima, Washington among Mexico City, Buenos Aires and Caracas would pass a continent rule, though WM found
 //   it easy for that very reason (21 Dec 2026).
+// - Hard is harder than medium in three ways (WM, 21 Dec 2026, after an audit found most hard questions were a choice
+//   between two): a close margin (under HARD_MAX_MARGIN), no throwaway choice (every one at least HARD_NEAREST_SHARE of
+//   the answer's distance), and the answer and runner-up in different directions (HARD_MIN_TURN degrees apart).
 // - Scoring: a right answer earns LEVEL_POINTS by level; a wrong one up to half of that, by how far it was.
 // - In one game no capital is the given city twice, and no capital is the answer twice.
 import { haversineDistanceKm } from '../lib/geo';
 import { mulberry32 } from '../lib/random';
 import { GeoScope, GeoUnitRecord, Point } from '../types';
 import { inTier } from './pinpoint';
+import { ROUND_MAX } from './scoring';
 
 export type FlightLevel = 'easy' | 'medium' | 'hard';
 
 /** The game's five questions, in order. */
-export const GAME_LEVELS: readonly FlightLevel[] = ['easy', 'medium', 'medium', 'medium', 'hard'];
+export const GAME_LEVELS: readonly FlightLevel[] = ['easy', 'easy', 'medium', 'medium', 'hard'];
 
-/** A right answer's points. A perfect game is 5,000, as in the other games. */
-export const LEVEL_POINTS: Record<FlightLevel, number> = { easy: 500, medium: 1000, hard: 1500 };
+/** A right answer's points, doubling with each level. A perfect game is 5,000, as in the other games. */
+export const LEVEL_POINTS: Record<FlightLevel, number> = { easy: 500, medium: 1000, hard: 2000 };
 
 /** The answer is at least this many times as far as the runner-up... */
 export const CLEAR_RATIO = 1.2;
@@ -38,6 +42,12 @@ export const CLEAR_GAP_KM = 1000;
  */
 export const EASY_MIN_MARGIN = 4;
 export const MEDIUM_MARGIN: { min: number; max: number } = { min: 1.5, max: 3 };
+/** Hard: the answer under this many times as far as the runner-up (or CLEAR_GAP_KM further)... */
+export const HARD_MAX_MARGIN = 1.3;
+/** ...every choice at least this share of the answer's distance, so none can be ruled out at a glance... */
+export const HARD_NEAREST_SHARE = 0.5;
+/** ...and the answer and the runner-up at least this many degrees apart, seen from the given capital. */
+export const HARD_MIN_TURN = 60;
 
 /** World places that aren't countries: never in Capital Flight (WM, 21 Dec 2026). */
 export const TERRITORIES: ReadonlySet<string> = new Set([
@@ -139,7 +149,7 @@ export const levelOfDistances = (kms: readonly number[]): FlightLevel | null => 
   const { ratio } = marginOf(kms);
   if (ratio >= EASY_MIN_MARGIN) return 'easy';
   if (ratio >= MEDIUM_MARGIN.min && ratio < MEDIUM_MARGIN.max) return 'medium';
-  if (ratio < MEDIUM_MARGIN.min) return 'hard';
+  if (ratio < HARD_MAX_MARGIN && Math.min(...kms) >= HARD_NEAREST_SHARE * Math.max(...kms)) return 'hard';
   return null;
 };
 
@@ -147,10 +157,31 @@ export const levelOfDistances = (kms: readonly number[]): FlightLevel | null => 
 export const answerHasCompany = (answer: FlightCapital, others: readonly FlightCapital[]): boolean =>
   others.some((other) => other.region === answer.region);
 
-/** Fairness rules beyond the level: the odd-one-out rule (World, medium and hard) and cities never together. */
-const fair = (scope: GeoScope, level: FlightLevel, from: FlightCapital, answer: FlightCapital, others: FlightCapital[]): boolean =>
-  !together([from.id, answer.id, ...others.map((o) => o.id)]) &&
-  (scope === 'china' || level === 'easy' || answerHasCompany(answer, others));
+/** The direction from `a` to `b`, in degrees clockwise from north. */
+const bearing = (a: Point, b: Point): number => {
+  const rad = Math.PI / 180;
+  const y = Math.sin((b.lng - a.lng) * rad) * Math.cos(b.lat * rad);
+  const x = Math.cos(a.lat * rad) * Math.sin(b.lat * rad) - Math.sin(a.lat * rad) * Math.cos(b.lat * rad) * Math.cos((b.lng - a.lng) * rad);
+  return (Math.atan2(y, x) / rad + 360) % 360;
+};
+
+/** How many degrees apart two capitals are, seen from `from`: 0 in the same direction, 180 opposite. */
+export const turnBetween = (from: Point, a: Point, b: Point): number => {
+  const turn = Math.abs(bearing(from, a) - bearing(from, b)) % 360;
+  return turn > 180 ? 360 - turn : turn;
+};
+
+/**
+ * Fairness rules beyond the level: the odd-one-out rule (World, medium and hard), cities never together, and for hard
+ * the answer and the runner-up in different directions.
+ */
+const fair = (scope: GeoScope, level: FlightLevel, from: FlightCapital, answer: FlightCapital, others: FlightCapital[]): boolean => {
+  if (together([from.id, answer.id, ...others.map((o) => o.id)])) return false;
+  if (scope === 'world' && level !== 'easy' && !answerHasCompany(answer, others)) return false;
+  if (level !== 'hard') return true;
+  const runnerUp = others.reduce((best, o) => (kmBetween(from, o) > kmBetween(from, best) ? o : best));
+  return turnBetween(from.point, answer.point, runnerUp.point) >= HARD_MIN_TURN;
+};
 
 type Rng = () => number;
 const pick = <T>(items: readonly T[], rng: Rng): T => items[Math.floor(rng() * items.length)];
@@ -215,23 +246,54 @@ export const buildFlightGame = (scope: GeoScope, pool: readonly FlightCapital[],
   const usedFrom = new Set<string>();
   const usedAnswers = new Set<string>();
   return GAME_LEVELS.map((level) => {
-    const starts = shuffled(pool.filter((c) => !usedFrom.has(c.id)), rng);
-    for (const from of starts) {
-      for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
-        const made = tryQuestion(scope, level, from, pool, usedAnswers, rng);
-        if (!made) continue;
-        usedFrom.add(from.id);
-        usedAnswers.add(made.answer.id);
-        const choices = shuffled([made.answer, ...made.others], rng).map((c) => ({
-          id: c.id,
-          capital: c.capital,
-          km: kmBetween(from, c),
-        }));
-        return { level, from: { id: from.id, capital: from.capital }, choices, answerId: made.answer.id };
-      }
-    }
-    throw new Error(`Capital Flight: no ${level} question can be made for ${scope}`);
+    const question = makeQuestion(scope, level, pool, usedFrom, usedAnswers, rng);
+    usedFrom.add(question.from.id);
+    usedAnswers.add(question.answerId);
+    return question;
   });
+};
+
+/** One question of `level` whose given city isn't in `usedFrom` and whose answer isn't in `usedAnswers`. */
+const makeQuestion = (
+  scope: GeoScope,
+  level: FlightLevel,
+  pool: readonly FlightCapital[],
+  usedFrom: ReadonlySet<string>,
+  usedAnswers: ReadonlySet<string>,
+  rng: Rng,
+): FlightQuestion => {
+  const starts = shuffled(pool.filter((c) => !usedFrom.has(c.id)), rng);
+  for (const from of starts) {
+    for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
+      const made = tryQuestion(scope, level, from, pool, usedAnswers, rng);
+      if (!made) continue;
+      const choices = shuffled([made.answer, ...made.others], rng).map((c) => ({
+        id: c.id,
+        capital: c.capital,
+        km: kmBetween(from, c),
+      }));
+      return { level, from: { id: from.id, capital: from.capital }, choices, answerId: made.answer.id };
+    }
+  }
+  throw new Error(`Capital Flight: no ${level} question can be made for ${scope}`);
+};
+
+/**
+ * A new question in place of the one at `index`, left unanswered while the player was away (as in the other games:
+ * they could have looked it up). The same level, and none of the game's given cities or answers again, the replaced
+ * question's included.
+ */
+export const replaceFlightQuestion = (
+  scope: GeoScope,
+  pool: readonly FlightCapital[],
+  questions: readonly FlightQuestion[],
+  index: number,
+  seed: number,
+): FlightQuestion[] => {
+  const usedFrom = new Set(questions.map((q) => q.from.id));
+  const usedAnswers = new Set(questions.map((q) => q.answerId));
+  const fresh = makeQuestion(scope, questions[index].level, pool, usedFrom, usedAnswers, mulberry32(seed));
+  return questions.map((q, i) => (i === index ? fresh : q));
 };
 
 /**
@@ -249,6 +311,13 @@ export const scoreFlight = (question: FlightQuestion, choiceId: string): number 
   if (furthest <= nearest) return 0;
   return Math.round((full * 0.5 * (picked.km - nearest)) / (furthest - nearest) / 10) * 10;
 };
+
+/**
+ * A question's points on the other games' scale (ROUND_MAX for a right answer), for XP and the score bands: a right
+ * answer is great at any level, and part credit is good or close.
+ */
+export const flightAnswerScore = (question: FlightQuestion, points: number): number =>
+  Math.round((points / LEVEL_POINTS[question.level]) * ROUND_MAX);
 
 /** True if `choiceId` is the furthest capital. */
 export const isFlightAnswer = (question: FlightQuestion, choiceId: string): boolean => choiceId === question.answerId;

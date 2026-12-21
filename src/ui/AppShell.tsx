@@ -55,6 +55,7 @@ export const inScope = (route: Route, scope: GeoScope): Route => {
     case 'review':
     case 'silhouette':
     case 'bigger':
+    case 'flight':
       return { name: route.name, scope };
     case 'daily':
       // The other region's summary if it's finished there, else its Home: never a Daily intro (WM, 10 Dec 2026).
@@ -139,7 +140,7 @@ const BackTitle = ({ title, back, onNavigate, children }: { title: string; back:
 const GEAR =
   'M10.44 5.48L10.61 3.11L13.39 3.11L13.56 5.48L15.5 6.29L17.31 4.73L19.27 6.69L17.71 8.5L18.52 10.44L20.89 10.61L20.89 13.39L18.52 13.56L17.71 15.5L19.27 17.31L17.31 19.27L15.5 17.71L13.56 18.52L13.39 20.89L10.61 20.89L10.44 18.52L8.5 17.71L6.69 19.27L4.73 17.31L6.29 15.5L5.48 13.56L3.11 13.39L3.11 10.61L5.48 10.44L6.29 8.5L4.73 6.69L6.69 4.73L8.5 6.29Z';
 
-const GAME_SCREENS: Array<Route['name']> = ['classic', 'daily', 'pinpoint', 'review', 'silhouette', 'bigger', 'characters', 'choice'];
+const GAME_SCREENS: Array<Route['name']> = ['classic', 'daily', 'pinpoint', 'review', 'silhouette', 'bigger', 'flight', 'characters', 'choice'];
 
 /**
  * The top bar: the logo, the screen's name, the gear that opens Settings and the one World / 中国 switch. A game's start

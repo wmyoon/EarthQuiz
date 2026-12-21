@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { DailyRules } from '../app/DailyRules';
-import { howCharacters, howClassic, howNameIt, howPinpoint, howReview, howSilhouette, howSizeOff } from '../app/howToPlay';
+import { howCapitalFlight, howCharacters, howClassic, howNameIt, howPinpoint, howReview, howSilhouette, howSizeOff } from '../app/howToPlay';
 import { screenTitle } from '../app/pageTitle';
 import { parseHash } from '../app/router';
 import type { HowTo } from '../ui/StartScreen';
@@ -45,6 +45,7 @@ export const GAMES: Array<{ id: string; hash: string; how: ReactNode }> = [
   { id: 'name-it', hash: '#/choice/world', how: <Steps how={howNameIt('world')} /> },
   { id: 'size-off', hash: '#/bigger/world', how: <Steps how={howSizeOff()} /> },
   { id: 'silhouette', hash: '#/silhouette/world', how: <Steps how={howSilhouette('world')} /> },
+  { id: 'capital-flight', hash: '#/flight/world', how: <Steps how={howCapitalFlight('world')} /> },
   { id: 'characters', hash: '#/characters', how: <Steps how={howCharacters()} /> },
   { id: 'review', hash: '#/review/world', how: <Steps how={howReview()} /> },
 ];
@@ -60,7 +61,7 @@ export const howToPlay: PublicPage = {
   type: 'WebPage',
   title: 'How to play EarthQuiz: the Daily and every game',
   description:
-    'How to play each EarthQuiz geography game, in a few short steps: the Daily, Classic, Pinpoint, Name It, Size Off, Silhouette, Characters and Review.',
+    'How to play each EarthQuiz geography game: the Daily, Classic, Pinpoint, Name It, Size Off, Silhouette, Capital Flight, Characters and Review.',
   name: 'How to play',
   group: 'EarthQuiz',
   heading: 'How to play EarthQuiz',

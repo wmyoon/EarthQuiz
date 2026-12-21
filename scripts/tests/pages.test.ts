@@ -140,7 +140,7 @@ export const pagesTests: TestCase[] = [
       const html = files.get('how-to-play.html') ?? '';
       const sections = [...html.matchAll(/<section id="([^"]+)"[\s\S]*?<\/section>/g)].map((m) => m[0]);
       const games = sections.map((section) => parseHash(attr(section, /<a class="button primary"[^>]*>/, 'href').slice(1)).name);
-      const every: Array<Route['name']> = ['daily', 'classic', 'pinpoint', 'choice', 'bigger', 'silhouette', 'characters', 'review'];
+      const every: Array<Route['name']> = ['daily', 'classic', 'pinpoint', 'choice', 'bigger', 'silhouette', 'flight', 'characters', 'review'];
       assertEqual(games.join(), every.join(), 'the games, in order');
       for (const section of sections) {
         const name = /<h2[^>]*>([^<]+)<\/h2>/.exec(section)?.[1] ?? '';

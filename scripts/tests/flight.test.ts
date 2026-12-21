@@ -5,14 +5,19 @@ import {
   buildFlightGame,
   CLEAR_GAP_KM,
   CLEAR_RATIO,
+  flightAnswerScore,
   flightPool,
   FlightQuestion,
   GAME_LEVELS,
+  LEVEL_POINTS,
   hasClearWinner,
   isFlightAnswer,
   levelOfDistances,
+  replaceFlightQuestion,
   scoreFlight,
   TERRITORIES,
+  turnBetween,
+  HARD_MIN_TURN,
 } from '../../src/engine/flight.ts';
 import { lightUnitsFromFacts } from '../../src/lib/registry.ts';
 import { haversineDistanceKm } from '../../src/lib/geo.ts';
@@ -68,9 +73,13 @@ export const flightTests: TestCase[] = [
       // Medium: Berlin (Madrid ×2.1), Nairobi (Cairo ×1.8).
       assertEqual(levelOfDistances([1868, 877, 811, 517]), 'medium', 'Berlin');
       assertEqual(levelOfDistances([3534, 1944, 1167, 505]), 'medium', 'Nairobi');
-      // Hard: Moscow (Madrid ×1.38); Tokyo (Buenos Aires only ×1.19, but 2,878 km further).
-      assertEqual(levelOfDistances([3440, 2501, 2464, 1795]), 'hard', 'Moscow');
+      // Hard (WM, 21 Dec 2026): Tunis (Luxembourg ×1.21, Zagreb at 76% of it); Tokyo (Buenos Aires only ×1.19, but
+      // 2,878 km further).
+      assertEqual(levelOfDistances([1461, 1203, 1147, 1112]), 'hard', 'Tunis');
       assertEqual(levelOfDistances([18370, 15492, 13503, 10763]), 'hard', 'Tokyo: further by more than 1,000 km');
+      // No longer hard: Moscow (Madrid ×1.38: too clear), Mbabane (Pretoria, 298 km, ruled out at a glance).
+      assertEqual(levelOfDistances([3440, 2501, 2464, 1795]), null, 'Moscow');
+      assertEqual(levelOfDistances([3770, 2977, 2709, 298]), null, 'Mbabane');
       // Rejected: too close to call (London: Tokyo against Pretoria, ×1.06 and 533 km; Nairobi: Cairo against Abuja).
       assertEqual(levelOfDistances([9559, 9026, 8929, 8792]), null, 'London');
       assertEqual(levelOfDistances([3534, 3447, 3080, 2873]), null, 'Nairobi');
@@ -98,14 +107,17 @@ export const flightTests: TestCase[] = [
       assertEqual(scoreFlight(berlin, 'Stockholm'), 110, 'Stockholm');
       assertEqual(scoreFlight(berlin, 'Warsaw'), 0, 'the nearest earns nothing');
       const wellington = sampleQuestion('hard', [['Madrid', 19855], ['London', 18814], ['Cairo', 16523], ['Washington D.C.', 14083]]);
-      assertEqual(scoreFlight(wellington, 'Madrid'), 1500, 'right, hard');
-      assertEqual(scoreFlight(wellington, 'London'), 610, 'London');
-      assertEqual(scoreFlight(wellington, 'Cairo'), 320, 'Cairo');
+      assertEqual(scoreFlight(wellington, 'Madrid'), 2000, 'right, hard');
+      assertEqual(scoreFlight(wellington, 'London'), 820, 'London');
+      assertEqual(scoreFlight(wellington, 'Cairo'), 420, 'Cairo');
       const canberra = sampleQuestion('easy', [['London', 16981], ['Suva', 3458], ['Port Moresby', 2880], ['Wellington', 2327]]);
       assertEqual(scoreFlight(canberra, 'London'), 500, 'right, easy');
       assertEqual(scoreFlight(canberra, 'Suva'), 20, 'Suva');
       assert(isFlightAnswer(canberra, 'London') && !isFlightAnswer(canberra, 'Suva'), 'the answer');
       assertEqual(scoreFlight(canberra, 'Nowhere'), 0, 'not a choice');
+      // Two easy, two medium, then one hard, and still 5,000 for a perfect game (WM, 21 Dec 2026).
+      assertEqual(GAME_LEVELS.join(), 'easy,easy,medium,medium,hard', 'the levels in order');
+      assertEqual(GAME_LEVELS.reduce((sum, level) => sum + LEVEL_POINTS[level], 0), 5000, 'a perfect game');
     },
   },
   {
@@ -115,7 +127,7 @@ export const flightTests: TestCase[] = [
         const byId = new Map(pools[scope].map((c) => [c.id, c]));
         for (const [g, game] of gamesOf(scope).entries()) {
           const where = `${scope} game ${g}`;
-          assertEqual(game.map((q) => q.level).join(), GAME_LEVELS.join(), `${where}: easy, three medium, hard`);
+          assertEqual(game.map((q) => q.level).join(), GAME_LEVELS.join(), `${where}: two easy, two medium, hard`);
           const froms = game.map((q) => q.from.id);
           const answers = game.map((q) => q.answerId);
           assertEqual(new Set(froms).size, 5, `${where}: no given capital twice`);
@@ -133,6 +145,11 @@ export const flightTests: TestCase[] = [
             const furthest = q.choices.reduce((a, b) => (b.km > a.km ? b : a));
             assertEqual(q.answerId, furthest.id, `${where}: the answer is the furthest`);
             assertEqual(levelOfDistances(q.choices.map((c) => c.km)), q.level, `${where}: ${q.from.capital} is ${q.level}`);
+            if (q.level === 'hard') {
+              const [first, second] = [...q.choices].sort((a, b) => b.km - a.km);
+              const turn = turnBetween(from.point, byId.get(first.id)!.point, byId.get(second.id)!.point);
+              assert(turn >= HARD_MIN_TURN, `${where}: ${first.capital} and ${second.capital} only ${Math.round(turn)}° apart`);
+            }
             if (scope === 'world' && q.level !== 'easy') {
               const answer = byId.get(q.answerId)!;
               const others = q.choices.filter((c) => c.id !== q.answerId).map((c) => byId.get(c.id)!);
@@ -160,6 +177,38 @@ export const flightTests: TestCase[] = [
         const givens = new Set(questions.map((q) => q.from.id)).size;
         assert(givens >= pools[scope].length * 0.9, `${scope}: ${givens} of ${pools[scope].length} capitals given`);
       }
+    },
+  },
+  {
+    name: 'Capital Flight: a question left unanswered is replaced by a new one of the same level, with nothing repeated',
+    run: () => {
+      for (const scope of ['world', 'china'] as const) {
+        for (let seed = 1; seed <= 40; seed += 1) {
+          const game = buildFlightGame(scope, pools[scope], seed);
+          const index = seed % game.length;
+          const next = replaceFlightQuestion(scope, pools[scope], game, index, seed + 999);
+          assertEqual(next.length, game.length, `${scope} ${seed}: five questions`);
+          next.forEach((q, i) => {
+            if (i !== index) assertEqual(JSON.stringify(q), JSON.stringify(game[i]), `${scope} ${seed}: question ${i + 1} kept`);
+          });
+          const fresh = next[index];
+          assertEqual(fresh.level, game[index].level, `${scope} ${seed}: same level`);
+          assert(!game.some((q) => q.from.id === fresh.from.id), `${scope} ${seed}: a new given city`);
+          assert(!game.some((q) => q.answerId === fresh.answerId), `${scope} ${seed}: a new answer`);
+          assertEqual(new Set(next.map((q) => q.from.id)).size, 5, `${scope} ${seed}: no given city twice`);
+          assertEqual(new Set(next.map((q) => q.answerId)).size, 5, `${scope} ${seed}: no answer twice`);
+        }
+      }
+    },
+  },
+  {
+    name: 'Capital Flight: for XP, a right answer counts as great at every level, part credit as less',
+    run: () => {
+      const question = (level: 'easy' | 'medium' | 'hard'): FlightQuestion => ({ level, from: { id: 'A', capital: 'A' }, choices: [], answerId: 'B' });
+      assertEqual(flightAnswerScore(question('easy'), 500), 5000, 'easy, right');
+      assertEqual(flightAnswerScore(question('hard'), 2000), 5000, 'hard, right');
+      assertEqual(flightAnswerScore(question('medium'), 500), 2500, 'medium, the most part credit');
+      assertEqual(flightAnswerScore(question('hard'), 0), 0, 'the nearest');
     },
   },
 ];

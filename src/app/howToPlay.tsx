@@ -60,6 +60,15 @@ export const howSilhouette = (scope: GeoScope): HowTo => ({
   ],
 });
 
+export const howCapitalFlight = (scope: GeoScope): HowTo => ({
+  lead: 'You’re given a capital. Which of four capitals is furthest from it?',
+  steps: [
+    { title: 'Pick the one furthest away', body: scope === 'world' ? 'Distances are as the crow flies, over the globe.' : 'Distances are as the crow flies, between provincial capitals; Hong Kong, Macau and Taipei count as capitals too.' },
+    { title: 'Five questions, getting harder', body: 'Two easy, two medium, then one hard. Harder questions are worth more.' },
+    { title: 'A near miss still scores', body: 'Picked the wrong one? The further it is, the more you keep. Leave a question unanswered, and you’ll get a new one when you come back.' },
+  ],
+});
+
 export const howCharacters = (): HowTo => ({
   lead: 'Read the Chinese name, then find the place on the map.',
   steps: [

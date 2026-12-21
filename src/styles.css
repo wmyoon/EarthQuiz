@@ -2532,6 +2532,160 @@ details > summary {
   border-color: var(--color-band-miss);
   box-shadow: inset 0 0 0 1px var(--color-band-miss);
 }
+/* Capital Flight (21 Dec 2026): the reveal's arcs from the given capital, in the colours of the list below the globe: the
+   furthest in the correct colour, every other one soft (a wrong pick too: WM, 21 Dec 2026). Drawn as Pinpoint's arc after a wrong
+   answer (WM, 21 Dec 2026): long dashes running from the start to the end, solid for reduced motion. */
+.flight-globe {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+/* The reveal's 3D globe across the screen's width: zoomed in, it fills that, not a round window (WM, 21 Dec 2026). */
+.flight-globe-3d {
+  width: 100%;
+  touch-action: none;
+}
+/* On a phone the card fills the screen: the globe takes the height that's left, and the four capitals, or after the pick
+   Next and the list, sit at the foot (WM, 21 Dec 2026). */
+@container app (max-width: 520px) {
+  .in-round .quiz-card.flight:has(> .flight-globe) {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100svh - 72px);
+  }
+  .in-round .quiz-card.flight > .flight-globe {
+    flex: 1 1 0;
+    min-height: 200px;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .in-round .quiz-card.flight > :is(.choice-options, .answer-dock) {
+    margin-top: auto;
+  }
+}
+/* In the frame's corner, not under it: below it, the answer dock covered it when the list was long (China, on an
+   iPhone, 21 Dec 2026). Its own background reads on the 3D globe's page-coloured corners and on the flat globe's sea. */
+.flight-globe-hint {
+  position: absolute;
+  left: 0.35rem;
+  bottom: 0.35rem;
+  margin: 0;
+  padding: 0.1rem 0.4rem;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+  color: var(--color-ink-soft);
+  background: color-mix(in srgb, var(--color-bg) 85%, transparent);
+  pointer-events: none;
+}
+.mini-globe-box {
+  position: relative;
+}
+.zoom-buttons {
+  position: absolute;
+  right: 0.25rem;
+  bottom: 0.25rem;
+  display: grid;
+  gap: 0.25rem;
+}
+.zoom-button {
+  width: var(--tap-min);
+  height: var(--tap-min);
+  font: inherit;
+  font-size: 1.25rem;
+  font-weight: var(--weight-strong);
+  color: var(--color-ink);
+  background: var(--color-surface);
+  border: var(--line-w) solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+.zoom-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.flight-from {
+  color: var(--color-band-miss);
+}
+.flight-line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 0.5 0.15;
+  animation: flight-dash 1.4s linear infinite;
+}
+@keyframes flight-dash {
+  from {
+    stroke-dashoffset: 0.65;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flight-line {
+    stroke-dasharray: none;
+    animation: none;
+  }
+}
+.flight-start {
+  fill: var(--color-ink);
+  stroke: var(--color-surface);
+  stroke-width: 1.5;
+}
+.flight-end {
+  stroke: var(--color-surface);
+  stroke-width: 1;
+}
+.flight.answer .flight-line {
+  stroke: var(--color-correct);
+  stroke-width: 3;
+}
+.flight.answer .flight-end {
+  fill: var(--color-correct);
+}
+.flight.other .flight-line {
+  stroke: var(--color-ink-soft);
+}
+.flight.other .flight-end {
+  fill: var(--color-ink-soft);
+}
+.flight-list {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+.flight-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.flight-key {
+  flex: none;
+  width: 1.1rem;
+  height: 0;
+  border-top: 3px solid var(--color-ink-soft);
+}
+.flight-list li.answer .flight-key {
+  border-color: var(--color-correct);
+}
+.flight-place {
+  flex: 1;
+  min-width: 0;
+}
+.flight-country {
+  display: block;
+  font-size: var(--text-xs);
+  color: var(--color-ink-soft);
+}
+.flight-km {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
 .choice-key {
   display: inline-grid;
   place-items: center;

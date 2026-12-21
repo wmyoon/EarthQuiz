@@ -15,7 +15,7 @@ import { duePlaceCount, REVIEW_SIZE } from '../engine/srs';
 import { isPointInsideGeometry } from '../lib/geo';
 import { lightUnitsFromFacts } from '../lib/registry';
 import { formatNumber, shortEnglishName } from '../lib/strings';
-import { loadCards, loadDaily, loadDailyProgress, loadDayStreak, loadFreezes, loadLevel, loadSettings, loadXp, pendingYesterdayDaily } from '../store/progress';
+import { loadBest, loadCards, loadDaily, loadDailyProgress, loadDayStreak, loadFreezes, loadLevel, loadSettings, loadXp, pendingYesterdayDaily } from '../store/progress';
 import { hasSavedRun } from '../store/savedRuns';
 import { readSavedRound } from '../store/round';
 import { GeoScope, Point } from '../types';
@@ -28,6 +28,7 @@ import tileCharacters from '../assets/tiles/characters-192.webp';
 import tileClassic from '../assets/tiles/classic-192.webp';
 import tileClassicChina from '../assets/tiles/classic-china-192.webp';
 import tileDaily from '../assets/tiles/daily-192.webp';
+import tileFlight from '../assets/tiles/flight-192.webp';
 import tileNameIt from '../assets/tiles/name-it-192.webp';
 import tilePinpoint from '../assets/tiles/pinpoint-192.webp';
 import tileReview from '../assets/tiles/review-192.webp';
@@ -256,19 +257,22 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
   // A screen with a round under way shows itself anyway, to offer it.
   const playClassic = (): void => onNavigate(resumable ? { name: 'classic', scope } : { name: 'classic', scope });
 
-  // The other games: one row of picture tiles, no carousel (WM, 7 Dec 2026). The detail is read out, not shown.
-  // Order (WM, 9 Dec 2026): Pinpoint, Name It, Bigger or Smaller, Silhouette, then Characters and Review.
-  type Tile = { id: string; title: string; detail: string; image: string; badge?: string; region?: string; go: () => void };
+  // The other games: one row of picture tiles that scrolls sideways (WM, 21 Dec 2026). The detail is read out, not shown.
+  // Order (WM, 21 Dec 2026): Review when due, Pinpoint, Name It, Size Off, Capital Flight, Characters (China), and
+  // Silhouette at the far right.
+  type Tile = { id: string; title: string; detail: string; image: string; badge?: string; region?: string; isNew?: boolean; go: () => void };
   // A round left under way shows on its tile (WM, 13 Dec 2026); the tap opens the start screen, which offers it.
   const underWay = useMemo(
     () =>
       new Set<string>([
         ...(inScope && inScope.mode === 'pinpoint' ? ['pinpoint'] : []),
         ...(inScope && inScope.mode === 'review' ? ['review'] : []),
-        ...(['choice', 'bigger', 'silhouette', 'characters'] as const).filter((game) => hasSavedRun(game, scope)),
+        ...(['choice', 'bigger', 'silhouette', 'flight', 'characters'] as const).filter((game) => hasSavedRun(game, scope)),
       ]),
     [inScope, scope, tick], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  // Capital Flight is marked New until a game of it is finished here, as the Daily is until it's played (WM, 21 Dec 2026).
+  const flightNew = useMemo(() => loadBest(`flight:${scope}`) === null, [scope, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   // The games a chosen region changes carry its name (WM, 15 Dec 2026). China's Name It always plays all of China.
   const tag = chosen ? regionTag(chosen.id, chosen.label) : undefined;
   const games: Tile[] = [
@@ -289,10 +293,11 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
       go: () => onNavigate({ name: 'choice', scope, region: pinpointRegion }),
     },
     { id: 'bigger', title: 'Size Off', detail: 'Keep the chain going', image: tileBigger, go: () => onNavigate({ name: 'bigger', scope }) },
-    { id: 'silhouette', title: 'Silhouette', detail: 'Name the shape in six guesses', image: tileSilhouette, go: () => onNavigate({ name: 'silhouette', scope }) },
+    { id: 'flight', title: 'Capital Flight', detail: 'Which capital is furthest away?', image: tileFlight, isNew: flightNew, go: () => onNavigate({ name: 'flight', scope }) },
     ...(scope === 'china'
       ? [{ id: 'characters', title: 'Characters', detail: 'Read Chinese, find the place', image: tileCharacters, go: () => onNavigate({ name: 'characters', scope: 'china' }) }]
       : []),
+    { id: 'silhouette', title: 'Silhouette', detail: 'Name the shape in six guesses', image: tileSilhouette, go: () => onNavigate({ name: 'silhouette', scope }) },
     ...(due
       ? [
           {
@@ -306,7 +311,16 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
         ]
       : []),
   ];
-  const tiles = games.map((tile) => (underWay.has(tile.id) ? { ...tile, detail: `In progress. ${tile.detail}`, paused: true } : { ...tile, paused: false }));
+  // Review, there only when places are due, comes first: the row scrolls sideways, and last it began out of sight
+  // (WM, 21 Dec 2026).
+  // A round under way says Resume in place of New: it can only be the first one.
+  const tiles = [...games.filter((tile) => tile.id === 'review'), ...games.filter((tile) => tile.id !== 'review')].map((tile) =>
+    underWay.has(tile.id)
+      ? { ...tile, detail: `In progress. ${tile.detail}`, paused: true, isNew: false }
+      : tile.isNew
+        ? { ...tile, detail: `New. ${tile.detail}`, paused: false }
+        : { ...tile, paused: false },
+  );
 
   return (
     <main className="app-shell home play screen-fit">
@@ -446,7 +460,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
         </button>
       </section>
 
-      <nav className="mode-tiles" aria-label="Games" style={{ gridTemplateColumns: `repeat(${tiles.length}, minmax(0, 1fr))` }} data-count={tiles.length}>
+      <nav className="mode-tiles" aria-label="Games" data-count={tiles.length}>
         {tiles.map((tile) => (
           <button key={tile.id} type="button" className={`mode-tile mode-${tile.id}`} onClick={tile.go}>
             <span className="mode-tile-art">
@@ -459,6 +473,10 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
               {tile.paused ? (
                 <span className="mode-tile-badge mode-tile-paused" aria-hidden="true">
                   Resume
+                </span>
+              ) : tile.isNew ? (
+                <span className="mode-tile-badge mode-tile-new" aria-hidden="true">
+                  New
                 </span>
               ) : tile.badge ? (
                 <span className="mode-tile-badge" aria-hidden="true">
