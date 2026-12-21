@@ -2375,8 +2375,9 @@ details > summary {
   max-width: calc(min(46vh, 480px) * 2.2);
   margin-inline: auto;
 }
-/* The feedback lies over the foot of the map, so nothing below moves when it appears, at any width (Gate 3,
-   R3-6, R4-6). China's map leaves room for it there (CHINA_FOOT_ROOM in Choice.tsx). */
+/* The feedback lies over the map, so nothing below moves when it appears, at any width (Gate 3, R3-6, R4-6). In
+   China, Next stays at the foot (China is drawn above it: CHINA_FOOT_ROOM in Choice.tsx) and the score card moves
+   to the top for a place in the south. */
 .spot-stage > .answer-dock {
   position: absolute;
   inset: auto 0.5rem 0.5rem;
@@ -2387,6 +2388,9 @@ details > summary {
   box-shadow: none;
   border-top: 0;
   z-index: 2;
+}
+.spot-stage > .answer-dock.top {
+  inset: 0.5rem 0.5rem auto;
 }
 .spot-stage > .answer-dock .feedback {
   padding: 0.5rem 0.75rem;

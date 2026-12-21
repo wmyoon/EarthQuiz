@@ -2630,7 +2630,10 @@ test.describe('gate 3 fixes', () => {
     const before = await heights();
     await page.waitForTimeout(450);
     await page.keyboard.press('1');
-    await expect(page.locator('.answer-dock')).toBeVisible();
+    // Next is always at the map's foot, just above the names; the score card may be at the top (WM, 21 Dec 2026).
+    await expect(page.locator('.answer-dock:not(.top) .button')).toBeVisible();
+    const next = (await page.locator('.answer-dock:not(.top) .button').boundingBox())!;
+    expect(box.y + box.height - (next.y + next.height)).toBeLessThan(16);
     expect(await heights()).toEqual(before);
   });
 
