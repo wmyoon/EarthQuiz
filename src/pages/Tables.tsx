@@ -22,7 +22,11 @@ const capitals = (data: ScopeData, world: PublicPage, regions: PublicPage[]): Pu
       <>
         <p className="page-lead">The capitals of the {units.length} countries and territories that EarthQuiz asks about, A to Z.</p>
         <p>The Daily and Free Play each ask you to type one from memory, along with a place’s outline, population and more.</p>
+        <p>Capital Flight gives you a capital, and you pick which of four others is furthest from it.</p>
         <p className="page-buttons">
+          <a className="button secondary" href={`/${routeHash({ name: 'flight', scope: 'world' })}`}>
+            Play Capital Flight
+          </a>
           <a className="button primary" href={`/${routeHash({ name: 'classic', scope: 'world' })}`}>
             Play Free Play
           </a>
