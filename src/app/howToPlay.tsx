@@ -47,6 +47,7 @@ export const howSizeOff = (): HowTo => ({
   steps: [
     { title: 'Which is bigger?', body: 'More people, or the larger area: the question says which.' },
     { title: 'Each correct answer builds your chain' },
+    { title: 'Pairs get closer as your chain grows', body: 'Leave a pair unanswered, and a new one is waiting when you come back.' },
   ],
 });
 

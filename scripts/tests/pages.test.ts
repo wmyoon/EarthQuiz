@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import { parseHash, type Route } from '../../src/app/router.ts';
 import { CHINA_ABBREVIATIONS } from '../../src/data/china-abbreviations.ts';
-import { MIN_RATIO } from '../../src/engine/bigger.ts';
+import { populationFloor, STAGES } from '../../src/engine/bigger.ts';
 import { choiceRoundSize } from '../../src/engine/choice.ts';
 import { ALL_REGIONS, OPEN_OCEAN, inRegion, regionOptions, regionsOf } from '../../src/engine/pinpoint.ts';
 import { isPointInsideGeometry } from '../../src/lib/geo.ts';
@@ -222,7 +222,7 @@ export const pagesTests: TestCase[] = [
         const of = how === 'is larger' ? 'areaKm2' : 'population';
         assert(named(more)[of].value > named(less)[of].value, line);
       }
-      assert(MIN_RATIO >= 1.2, 'one is always at least a fifth bigger');
+      assert(STAGES[0].area.min > STAGES[4].area.min && populationFloor(named('France'), named('Ukraine')) >= 1.15, 'pairs get closer; populations too close to call are never asked');
 
       const llms = read('public/llms.txt');
       const says = (text: string): void => assert(llms.includes(text), `llms.txt should say "${text}"`);
