@@ -5,7 +5,7 @@ type LonLat = [number, number];
 
 type Ring = LonLat[];
 
-const EARTH_RADIUS_KM = 6371;
+export const EARTH_RADIUS_KM = 6371;
 
 const forEachRing = (geometry: RegionGeometry, onRing: (ring: Ring) => void): void => {
   if (geometry.type === 'Polygon') {
@@ -531,6 +531,34 @@ const crossesAntimeridian = (polygon: number[][][]): boolean => {
     }
   }
   return false;
+};
+
+/**
+ * Points along the shortest route over the globe from `a` to `b` (a great circle), `steps` + 1 of them, both ends
+ * included: a flight's line (Capital Flight's reveal).
+ */
+export const greatCirclePoints = (a: Point, b: Point, steps = 48): Point[] => {
+  const rad = Math.PI / 180;
+  const toXyz = ({ lat, lng }: Point): [number, number, number] => [
+    Math.cos(lat * rad) * Math.cos(lng * rad),
+    Math.cos(lat * rad) * Math.sin(lng * rad),
+    Math.sin(lat * rad),
+  ];
+  const [p, q] = [toXyz(a), toXyz(b)];
+  const angle = Math.acos(Math.max(-1, Math.min(1, p[0] * q[0] + p[1] * q[1] + p[2] * q[2])));
+  if (angle < 1e-9) return [a, b];
+  return Array.from({ length: steps + 1 }, (_, i) => {
+    const t = i / steps;
+    const [wa, wb] = [Math.sin((1 - t) * angle) / Math.sin(angle), Math.sin(t * angle) / Math.sin(angle)];
+    const [x, y, z] = [0, 1, 2].map((k) => wa * p[k] + wb * q[k]);
+    return { lat: Math.atan2(z, Math.hypot(x, y)) / rad, lng: Math.atan2(y, x) / rad };
+  });
+};
+
+/** Halfway along the shortest route from `a` to `b`. */
+export const midpointOf = (a: Point, b: Point): Point => {
+  const points = greatCirclePoints(a, b, 2);
+  return points[Math.floor(points.length / 2)];
 };
 
 export const isPointInsideGeometry = (point: Point, geometry: RegionGeometry): boolean => {

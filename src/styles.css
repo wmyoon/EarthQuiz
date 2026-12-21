@@ -2531,6 +2531,144 @@ details > summary {
   border-color: var(--color-band-miss);
   box-shadow: inset 0 0 0 1px var(--color-band-miss);
 }
+/* Capital Flight (21 Dec 2026): the reveal's arcs from the given capital, in the colours of the list below the globe: the
+   furthest in the correct colour, a wrong pick in the miss colour, the others soft. Drawn as Pinpoint's arc after a wrong
+   answer (WM, 21 Dec 2026): long dashes running from the start to the end, solid for reduced motion. */
+.flight-globe {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+}
+/* The reveal's 3D globe across the screen's width: zoomed in, it fills that, not a round window (WM, 21 Dec 2026). */
+.flight-globe-3d {
+  width: 100%;
+  height: 200px;
+  touch-action: none;
+}
+.flight-globe-hint {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--color-ink-soft);
+}
+.mini-globe-box {
+  position: relative;
+}
+.zoom-buttons {
+  position: absolute;
+  right: 0.25rem;
+  bottom: 0.25rem;
+  display: grid;
+  gap: 0.25rem;
+}
+.zoom-button {
+  width: var(--tap-min);
+  height: var(--tap-min);
+  font: inherit;
+  font-size: 1.25rem;
+  font-weight: var(--weight-strong);
+  color: var(--color-ink);
+  background: var(--color-surface);
+  border: var(--line-w) solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+.zoom-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.flight-from {
+  color: var(--color-band-miss);
+}
+.flight-line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 0.5 0.15;
+  animation: flight-dash 1.4s linear infinite;
+}
+@keyframes flight-dash {
+  from {
+    stroke-dashoffset: 0.65;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flight-line {
+    stroke-dasharray: none;
+    animation: none;
+  }
+}
+.flight-start {
+  fill: var(--color-ink);
+  stroke: var(--color-surface);
+  stroke-width: 1.5;
+}
+.flight-end {
+  stroke: var(--color-surface);
+  stroke-width: 1;
+}
+.flight.answer .flight-line {
+  stroke: var(--color-correct);
+  stroke-width: 3;
+}
+.flight.answer .flight-end {
+  fill: var(--color-correct);
+}
+.flight.picked .flight-line {
+  stroke: var(--color-band-miss);
+  stroke-width: 2.5;
+}
+.flight.picked .flight-end {
+  fill: var(--color-band-miss);
+}
+.flight.other .flight-line {
+  stroke: var(--color-ink-soft);
+}
+.flight.other .flight-end {
+  fill: var(--color-ink-soft);
+}
+.flight-list {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+.flight-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.flight-key {
+  flex: none;
+  width: 1.1rem;
+  height: 0;
+  border-top: 3px solid var(--color-ink-soft);
+}
+.flight-list li.answer .flight-key {
+  border-color: var(--color-correct);
+}
+.flight-list li.picked .flight-key {
+  border-color: var(--color-band-miss);
+}
+.flight-place {
+  flex: 1;
+  min-width: 0;
+}
+.flight-country {
+  display: block;
+  font-size: var(--text-xs);
+  color: var(--color-ink-soft);
+}
+.flight-km {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
 .choice-key {
   display: inline-grid;
   place-items: center;
