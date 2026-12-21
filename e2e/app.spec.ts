@@ -728,18 +728,26 @@ test.describe('bigger or smaller', () => {
     await expect(page.locator('.pair-banner')).toBeVisible();
   });
 
-  test('China: after a chain of 24, a province against a country; the banner says so, and nothing covers the card', async ({ page }) => {
+  test('China: after a chain of 24, a province against a country, announced by a band that crosses the screen', async ({ page }) => {
     await openSaved(page, '/#/bigger/china/resume', 'geofusion-bigger-chain', { runId: 'e2e-level', v: 1, scope: 'china', chain: 23, aId: 'CN-GD', bId: 'CN-HI', metric: 'population', used: ['CN-GD', 'CN-HI'], choice: null });
     await expect(page.locator('.pair-option')).toHaveCount(2);
     await page.waitForTimeout(450);
     await page.keyboard.press('1'); // Guangdong has more people than Hainan
-    // Said in the banner and under Next: nothing covers the card or waits to be put away (WM, 21 Dec 2026).
-    await expect(page.locator('.pair-banner.right strong')).toHaveText('✓ Correct · Level 2');
+    await expect(page.locator('.pair-banner.right strong')).toHaveText('✓ Correct');
     await expect(page.locator('.pair-banner.right span')).toHaveText(/^Guangdong has \d+× as many people as Hainan$/);
-    await expect(page.locator('.pair-note')).toHaveText('Level 2: from here, a province against a country.');
     await expect(page.locator('.chain-bar-count')).toHaveText('24');
+    await expect(page.locator('.level-band')).toHaveCount(0);
+    // Level 2 is announced as its first pair is dealt, by a band that leaves by itself (WM, 21 Dec 2026).
     await page.keyboard.press('Enter');
-    await expect(page.locator('.pair-head .eyebrow')).toHaveText('Level 2 · Pair 25');
+    await expect(page.locator('.level-band strong')).toHaveText('Level 2');
+    await expect(page.locator('.level-band small')).toHaveText('24 in a row');
+    await expect(page.locator('.quiz-card [role="status"]')).toHaveText('Level 2: now a province against a country.');
+    await expect(page.locator('.pair-head .eyebrow')).toHaveText('Level 2 Pair 25');
+    // No answer is taken under the band.
+    await page.waitForTimeout(500);
+    await page.keyboard.press('1');
+    await expect(page.locator('.pair-banner')).toHaveCount(0);
+    await expect(page.locator('.level-band')).toHaveCount(0);
     // One with a Chinese name beside it (the province), one without (the country).
     await expect(page.locator('.pair-name')).toHaveCount(2);
     await expect(page.locator('.pair-name .cjk')).toHaveCount(1);

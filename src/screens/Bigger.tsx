@@ -67,6 +67,9 @@ const Confetti = () => (
   </div>
 );
 
+/** How long level 2's band takes to cross the screen; answers wait for it (its animation in styles.css). */
+const BAND_MS = 2200;
+
 const LEAVE_NOTE = 'Save and leave keeps your chain: the game’s tile on Play will say Resume, and a new pair will be waiting. Quit round throws this chain away.';
 
 /** The current pair (and its answer once given), shared with other tabs through sharedRun (R9-2). */
@@ -206,9 +209,17 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
   const [away, setAway] = useState(false);
   /**
    * What the answer just given reached, said in the banner and under Next without stopping the game (WM, 21 Dec
-   * 2026): a new stage, the level-up, or a new best, which also gets gold and confetti.
+   * 2026): a new stage, or a new best, which also gets gold and confetti.
    */
   const [mark, setMark] = useState<{ tags: string[]; note?: string; record: boolean } | null>(null);
+  /** Level 2 has just begun, at this chain: its band is crossing the screen (WM, 21 Dec 2026). It leaves by itself. */
+  const [band, setBand] = useState<number | null>(null);
+  useEffect(() => {
+    if (band === null) return undefined;
+    // A timer, not the animation's end: with reduced motion the band stands still, for as long.
+    const timer = setTimeout(() => setBand(null), BAND_MS);
+    return () => clearTimeout(timer);
+  }, [band]);
   const [chain, setChain] = useState(0);
   const [used, setUsed] = useState<string[]>([]);
   const [choice, setChoice] = useState<string | null>(null);
@@ -246,6 +257,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
     setBarred(more.barred ?? []);
     setAway(false);
     setMark(null);
+    setBand(null);
     shownAt.current = performance.now();
     const change = { scope, chain: chainNow, aId: next.a.id, bId: next.b.id, metric: next.metric, used: usedNow, choice: null, carriedId: carried?.id, stay: carried?.stay, barred: more.barred ?? [], levelUp: more.levelUp, shown: true };
     if (fresh || !run.current) {
@@ -294,6 +306,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
     setBarred(saved.barred ?? []);
     setAway(false);
     setMark(null);
+    setBand(null);
     setOver(false);
     setChoice(saved.choice ?? null);
     setChain(saved.chain + (saved.choice && isRight(shown, saved.choice) ? 1 : 0));
@@ -376,7 +389,8 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
   // one record the chain twice (audit C-03, 13 Dec 2026). Each pair shown is a new object.
   const chosenFor = useRef<Pair | null>(null);
   const choose = (id: string): void => {
-    if (!pair || choice || chosenFor.current === pair || performance.now() - shownAt.current < 350) return; // double-tap guard
+    // Not under level 2's band: the cards are partly hidden while it crosses.
+    if (!pair || choice || band !== null || chosenFor.current === pair || performance.now() - shownAt.current < 350) return; // double-tap guard
     if (behind()) return;
     chosenFor.current = pair;
     setChoice(id);
@@ -392,8 +406,9 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
       // A best of 0 (a first answer missed) is a best like any other: the results count passing it, so this does.
       const record = bestBefore !== null && made === bestBefore + 1;
       const closer = !up && startsStage(made, level);
-      const tags = [...(record ? ['New best!'] : []), ...(up ? ['Level 2'] : closer ? ['Closer pairs next'] : [])];
-      const note = up ? 'Level 2: from here, a province against a country.' : closer ? 'Pairs get closer from here.' : undefined;
+      // The level-up isn't said here: its band is, as the next pair is dealt.
+      const tags = [...(record ? ['New best!'] : []), ...(closer ? ['Closer pairs next'] : [])];
+      const note = closer ? 'Pairs get closer from here.' : undefined;
       setMark(tags.length ? { tags, note, record } : null);
       play(tags.length ? 'round' : 'great');
     } else {
@@ -441,6 +456,10 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
     const usedNow = [...used, ...[ahead.a.id, ahead.b.id].filter((id) => id !== picked.id && !used.includes(id))];
     setUsed(usedNow);
     showPair(ahead, chain, usedNow, false, carried, { levelUp: level, barred });
+    if (level !== undefined && levelUp === undefined) {
+      setBand(level);
+      play('round');
+    }
   };
 
   // Back after the page was hidden a while (another app, another tab, the screen locked): a pair still waiting for
@@ -547,6 +566,14 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
       <section className="card quiz-card bigger">
         {/* Falls on passing the best, and again over the results that record it. */}
         {over ? best.isNew ? <Confetti key="end" /> : null : mark?.record && choice ? <Confetti key="play" /> : null}
+        {/* Seen, not read out: the status line below says it. */}
+        {band !== null ? (
+          <div className="level-band" aria-hidden="true">
+            <small>{band} in a row</small>
+            <strong>Level 2</strong>
+            <span>Now a province against a country</span>
+          </div>
+        ) : null}
         {/* Without the maps and an outline, a pair is played by its names. */}
         {failed && !registry ? (
           <p role="alert">Couldn’t load the maps. Check the connection and reload.</p>
@@ -601,7 +628,7 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
             ) : (
               <div className="pair-head">
                 <p className="eyebrow">
-                  {levelUp !== undefined ? 'Level 2 · ' : ''}Pair {chain + 1}
+                  {levelUp !== undefined ? <span className="level-tag">Level 2 </span> : null}Pair {chain + 1}
                 </p>
                 <h2 className={`pair-question ${pair.metric}`}>
                   <MetricIcon metric={pair.metric} />
@@ -615,9 +642,11 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
                 ? isRight(pair, choice)
                   ? `Correct. Chain ${chain}. ${mark ? `${mark.tags.join('. ')}. ` : ''}${gap(pair)}. ${name(pair.a)} ${format(pair.a, pair.metric)}, ${name(pair.b)} ${format(pair.b, pair.metric)}.`
                   : `Incorrect. The chain ends at ${chain}. ${name(winner(pair))} ${because(pair)}. ${name(pair.a)} ${format(pair.a, pair.metric)}, ${name(pair.b)} ${format(pair.b, pair.metric)}.`
-                : away
-                  ? 'You were away, so here’s a new pair.'
-                  : ''}
+                : band !== null
+                  ? 'Level 2: now a province against a country.'
+                  : away
+                    ? 'You were away, so here’s a new pair.'
+                    : ''}
             </p>
             <div className="pair" role="group" aria-label={question(pair)}>
               {[pair.a, pair.b].map((unit, index) => {
