@@ -2590,6 +2590,28 @@ test.describe('the page pulled down by mistake (WM, 15 Dec 2026)', () => {
 });
 
 test.describe('gate 3 fixes', () => {
+  test('Characters: Next is in the same place on every question, whatever the question’s height (WM, 21 Dec 2026)', async ({ page }) => {
+    await page.goto('/#/characters/play');
+    const map = page.locator('.world-map').first();
+    const next = page.locator('.answer-dock:not(.top) .button.primary');
+    const tops: number[] = [];
+    for (let q = 0; q < 4; q += 1) {
+      await expect(map).toBeVisible();
+      const box = (await map.boundingBox())!;
+      for (let t = 0; t < 2; t += 1) {
+        await page.waitForTimeout(400);
+        await page.mouse.click(box.x + 6, box.y + box.height - 6);
+      }
+      await expect(next).toBeVisible();
+      const button = (await next.boundingBox())!;
+      tops.push(Math.round(button.y));
+      // Next lies at the map's foot.
+      expect(box.y + box.height - (button.y + button.height)).toBeLessThan(16);
+      await next.click();
+    }
+    expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(1);
+  });
+
   test('R1-5: at 375×667 Name It and Silhouette fit without scrolling; the Characters map stays put after a miss', async ({ page }, info) => {
     test.skip(!isPhone(info), 'phone layout');
     test.setTimeout(120_000);
@@ -2630,7 +2652,10 @@ test.describe('gate 3 fixes', () => {
     const before = await heights();
     await page.waitForTimeout(450);
     await page.keyboard.press('1');
-    await expect(page.locator('.answer-dock')).toBeVisible();
+    // Next is always at the map's foot, just above the names; the score card may be at the top (WM, 21 Dec 2026).
+    await expect(page.locator('.answer-dock:not(.top) .button')).toBeVisible();
+    const next = (await page.locator('.answer-dock:not(.top) .button').boundingBox())!;
+    expect(box.y + box.height - (next.y + next.height)).toBeLessThan(16);
     expect(await heights()).toEqual(before);
   });
 

@@ -304,6 +304,7 @@ export const lightUnitsFromFacts = (facts: FactsFile): GeoUnitRecord[] =>
         regionHint: f.region,
         centroid: f.centroid,
         labelPoint: f.labelPoint ?? f.centroid,
+        ...(f.capitalPoint ? { capitalPoint: f.capitalPoint } : {}),
         population: { value: f.population.value, refDate: String(f.population.refDate ?? f.population.year ?? '') },
         areaKm2: { value: f.area.value, refDate: String(f.area.refDate ?? f.area.year ?? '') },
         geometry: NO_GEOMETRY,

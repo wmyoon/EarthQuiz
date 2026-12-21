@@ -20,6 +20,7 @@ import { sharedRunTests } from './tests/shared-run.test.ts';
 import { pinpointTests } from './tests/pinpoint.test.ts';
 import { silhouetteTests } from './tests/silhouette.test.ts';
 import { biggerTests } from './tests/bigger.test.ts';
+import { flightTests } from './tests/flight.test.ts';
 import { sprintTests } from './tests/sprint.test.ts';
 import { charactersTests } from './tests/characters.test.ts';
 import { passportTests } from './tests/passport.test.ts';
@@ -62,6 +63,7 @@ const suites: Record<string, TestCase[]> = {
   'pinpoint': pinpointTests,
   'silhouette': silhouetteTests,
   'bigger': biggerTests,
+  'flight': flightTests,
   'sprint': sprintTests,
   'characters': charactersTests,
   'passport': passportTests,

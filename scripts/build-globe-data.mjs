@@ -3,7 +3,8 @@
 //
 //   public/data/world-globe.json, china-globe.json   coarse shapes as shared, quantised, delta-encoded arcs
 //   public/data/world-graph.json, china-graph.json   land adjacency (+ manual bridge/tunnel edges)
-//   public/data/world-facts.json, china-facts.json   names, capitals, figures, neighbours (no geometry)
+//   public/data/world-facts.json, china-facts.json   names, capitals, figures, neighbours (no geometry); each
+//                                                    capital's point from scripts/data/capital-points.json
 //
 // The globe set uses the same topology-preserving simplifier as the .min files (shared borders are one
 // arc, simplified once; self-intersections refined away), only with a coarser tolerance. Adjacency is
@@ -66,6 +67,13 @@ const MANUAL_EDGES = {
  * Source: CIA World Factbook, "Field Listing: Coastline" (Caspian coast listed as landlocked).
  */
 const CASPIAN_LANDLOCKED = ['AZE', 'KAZ', 'TKM'];
+// Where each capital is (scripts/build-capital-points.ts): [lat, lng] by place id.
+const CAPITAL_POINTS = JSON.parse(fs.readFileSync(path.resolve(path.dirname(new URL(import.meta.url).pathname), 'data/capital-points.json'), 'utf8')).points;
+const capitalPointOf = (id) => {
+  const point = CAPITAL_POINTS[id];
+  if (!point) throw new Error(`No capital point for ${id}: run npx tsx scripts/build-capital-points.ts`);
+  return { lat: point[0], lng: point[1] };
+};
 const FACTBOOK_COASTLINE = 'https://www.cia.gov/the-world-factbook/field/coastline/';
 
 // --- Topology: rings -> shared arcs ---------------------------------------------------------------
@@ -368,6 +376,7 @@ const build = (scope) => {
             region: m.continent ?? 'Unknown',
             capital: m.capital,
             capitalAliases: m.capitalAliases ?? [],
+            capitalPoint: capitalPointOf(id),
             population: m.population,
             area: m.area,
             centroid: { lat: round(m.centroid.lat), lng: round(m.centroid.lng) },
@@ -383,6 +392,7 @@ const build = (scope) => {
             aliases: m.aliases ?? [],
             capital: m.capitalPrimary,
             capitalAliases: m.capitalAliases ?? [],
+            capitalPoint: capitalPointOf(id),
             population: m.population,
             area: m.areaKm2,
             centroid: { lat: round(m.centroid.lat), lng: round(m.centroid.lng) },

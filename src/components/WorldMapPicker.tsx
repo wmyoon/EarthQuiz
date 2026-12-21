@@ -53,6 +53,9 @@ type WorldMapPickerProps = {
   fillHeight?: number;
   /** Caps the drawing's height; the map letterboxes inside it (taps use the screen transform, so they stay exact). */
   maxHeight?: number;
+  /** Sea kept at the foot of the frame (px on screen), with the data drawn above it: room for a button laid over
+   *  the map (Characters' Next: WM, 21 Dec 2026). */
+  footRoom?: number;
   /** What lies over the foot of the map once the answer is in (a selector in the same card): the answer is
    *  framed in what is left in view above it. */
   coveredBy?: string;
@@ -124,7 +127,7 @@ const frameView = (centre: { x: number; y: number }, size: { w: number; h: numbe
 const PROJECTIONS: Record<MapProjectionKind, Projection> = { world: equalEarth, china: chinaAlbers };
 
 /** Builds the drawing frame: projects the data extent, pads 2%, fixes width, derives height. */
-const buildFrame = (geometries: RegionGeometry[], kind: MapProjectionKind, minAspect = 0): MapBounds => {
+const buildFrame = (geometries: RegionGeometry[], kind: MapProjectionKind, minAspect = 0, footShare = 0): MapBounds => {
   const proj = PROJECTIONS[kind];
   let minX = Infinity;
   let maxX = -Infinity;
@@ -150,11 +153,14 @@ const buildFrame = (geometries: RegionGeometry[], kind: MapProjectionKind, minAs
   minY -= padY;
   maxY += padY;
   const dataSpanY = maxY - minY;
-  // A taller frame (more sea and neighbouring land above and below) for a portrait phone screen.
-  const extraY = minAspect * (maxX - minX) - (maxY - minY);
+  // A taller frame (more sea and neighbouring land above and below) for a portrait phone screen, and a strip
+  // of sea at the foot (`footShare` of the width) that the data is drawn above.
+  const foot = footShare * (maxX - minX);
+  const extraY = Math.max(minAspect * (maxX - minX), dataSpanY + foot) - dataSpanY;
   if (extraY > 0) {
-    minY -= extraY / 2;
-    maxY += extraY / 2;
+    const above = (extraY - foot) / 2;
+    maxY += above;
+    minY -= extraY - above;
   }
   const scale = MAP_WIDTH / (maxX - minX);
   const height = (maxY - minY) * scale;
@@ -393,6 +399,7 @@ export const WorldMapPicker = ({
   fillHeight,
   maxHeight,
   coveredBy,
+  footRoom = 0,
 }: WorldMapPickerProps) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -400,17 +407,18 @@ export const WorldMapPicker = ({
   // The drawing's width on screen, measured before the first paint, so a fill height becomes a ratio.
   const [boxWidth, setBoxWidth] = useState(0);
   useLayoutEffect(() => {
-    if (!fillHeight) return undefined;
+    if (!fillHeight && !footRoom) return undefined;
     const measure = (): void => setBoxWidth(wrapRef.current?.clientWidth ?? 0);
     measure();
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
-  }, [fillHeight]);
+  }, [fillHeight, footRoom]);
   const aspect = fillHeight && boxWidth > 0 ? Math.max(minAspect, Math.min(1, fillHeight / boxWidth)) : minAspect;
+  const footShare = footRoom && boxWidth > 0 ? footRoom / boxWidth : 0;
 
   const bounds = useMemo(
-    () => buildFrame(frameGeometries?.length ? frameGeometries : units.map((item) => item.geometry), projection, aspect),
-    [units, projection, frameGeometries, aspect],
+    () => buildFrame(frameGeometries?.length ? frameGeometries : units.map((item) => item.geometry), projection, aspect, footShare),
+    [units, projection, frameGeometries, aspect, footShare],
   );
   const MAP_HEIGHT = bounds.height;
   const heightRef = useRef(MAP_HEIGHT);
