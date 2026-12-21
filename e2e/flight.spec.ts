@@ -1,0 +1,61 @@
+// Capital Flight (21 Dec 2026): from its tile on Play to the summary, on the phone.
+import AxeBuilder from '@axe-core/playwright';
+import { expect, Page, test } from './fixtures';
+
+const axeViolations = async (page: Page): Promise<string[]> => {
+  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+  return results.violations.map((v) => `${v.id} (${v.nodes.length}): ${v.nodes.map((n) => n.target.join(' ')).slice(0, 3).join(' | ')}`);
+};
+
+/** The reveal's list of the four, furthest first: each row's distance in km. */
+const distances = async (page: Page): Promise<number[]> =>
+  (await page.locator('.flight-list .flight-km').allInnerTexts()).map((text) => Number(text.replace(/[^\d]/g, '')));
+
+test.describe('capital flight', () => {
+  test('pick the furthest of four: a reveal furthest first, a refresh brings a new question, and a summary', async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.goto('/');
+    await page.getByRole('button', { name: /^Capital Flight/ }).click();
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await expect(page.getByRole('heading', { name: /^Which is furthest from / })).toBeVisible();
+    await expect(page.locator('.quiz-card .eyebrow').first()).toHaveText(/^Easy · 500$/);
+    const choices = page.getByRole('group', { name: 'Four capitals: pick the furthest' }).getByRole('button');
+    await expect(choices).toHaveCount(4);
+    expect(await axeViolations(page), 'axe on the question').toEqual([]);
+
+    // Refresh before answering: the question is replaced, and says so.
+    const asked = await page.getByRole('heading', { name: /^Which is furthest from / }).innerText();
+    await page.reload();
+    await expect(page.locator('.away-note')).toContainText('here’s a new question');
+    await expect(page.locator('.quiz-card .eyebrow').first()).toHaveText(/^Easy · 500$/);
+    expect(asked).toBeTruthy();
+
+    for (let i = 0; i < 5; i += 1) {
+      await page.waitForTimeout(400); // past the double-tap guard
+      await choices.first().click();
+      // The reveal: the four, furthest first, with the furthest ticked, and the points for the pick.
+      await expect(page.locator('.flight-list li')).toHaveCount(4);
+      const km = await distances(page);
+      expect([...km].sort((a, b) => b - a)).toEqual(km);
+      await expect(page.locator('.flight-list li').first()).toContainText('✓');
+      await expect(page.locator('.feedback')).toContainText(/is furthest\./);
+      if (i === 0) {
+        await expect(page.locator('.flight-globe-hint')).toContainText('Drag to turn');
+        expect(await axeViolations(page), 'axe on the reveal').toEqual([]);
+      }
+      if (i < 4) await page.getByRole('button', { name: 'Next question →' }).click();
+      else await page.getByRole('button', { name: 'See results' }).click();
+      if (i < 4) await expect(page.locator('.quiz-card .eyebrow').first()).toHaveText(i < 3 ? /^Medium · 1,000$/ : /^Hard · 1,500$/);
+    }
+
+    await expect(page.getByRole('heading', { name: /\/ 5,000/ })).toBeVisible();
+    await expect(page.getByText(/of 5 correct/)).toBeVisible();
+    await expect(page.getByRole('progressbar', { name: /Progress to level/ })).toBeVisible();
+    const rows = page.locator('.answer-rows').getByRole('button');
+    await expect(rows).toHaveCount(5);
+    await rows.first().click();
+    await expect(page.getByRole('dialog').locator('dt').first()).toHaveText('Your pick');
+    await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+    expect(await axeViolations(page), 'axe on the summary').toEqual([]);
+  });
+});
