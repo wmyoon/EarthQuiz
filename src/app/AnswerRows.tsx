@@ -20,7 +20,7 @@ export type AnswerRow = {
   /** The detail's heading, when it isn't the lead alone. */
   title?: string;
   score: number;
-  /** Where an answer isn't out of ROUND_MAX (Capital Flight's 500, 1,000 or 1,500): its most, and its band. */
+  /** Where an answer isn't out of ROUND_MAX (Capital Flight's 500, 1,000 or 2,000): its most, and its band. */
   of?: number;
   band?: ScoreBand;
   /** How it went, in the detail. */

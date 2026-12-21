@@ -55,9 +55,9 @@ test.describe('capital flight', () => {
     await expect(page.getByRole('progressbar', { name: /Progress to level/ })).toBeVisible();
     const rows = page.locator('.answer-rows').getByRole('button');
     await expect(rows).toHaveCount(5);
-    // One easy, three medium, then one hard, each worth its level's points.
+    // Two easy, two medium, then one hard (WM, 21 Dec 2026).
     const levels = (await page.locator('.answer-rows .answer-row-what').allInnerTexts()).map((text) => text.split(' · ').pop());
-    expect(levels).toEqual(['easy', 'medium', 'medium', 'medium', 'hard']);
+    expect(levels).toEqual(['easy', 'easy', 'medium', 'medium', 'hard']);
     await rows.first().click();
     // "Your pick" only when it wasn't the furthest; the furthest always.
     await expect(page.getByRole('dialog').locator('dt').first()).toHaveText(/^(Your pick|Furthest)$/);

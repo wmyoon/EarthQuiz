@@ -1,5 +1,5 @@
-// Capital Flight: given a capital, pick the one of four capitals that is furthest away. A game is five questions,
-// easy first, then three medium, then one hard (WM, 21 Dec 2026).
+// Capital Flight: given a capital, pick the one of four capitals that is furthest away. A game is five questions:
+// two easy, two medium, then one hard (WM, 21 Dec 2026; at first one easy and three medium).
 //
 // Rules WM approved with the sample questions (21 Dec 2026):
 // - Choices are capitals by name alone; only a place's main capital is used (Pretoria, not Cape Town).
@@ -26,10 +26,10 @@ import { ROUND_MAX } from './scoring';
 export type FlightLevel = 'easy' | 'medium' | 'hard';
 
 /** The game's five questions, in order. */
-export const GAME_LEVELS: readonly FlightLevel[] = ['easy', 'medium', 'medium', 'medium', 'hard'];
+export const GAME_LEVELS: readonly FlightLevel[] = ['easy', 'easy', 'medium', 'medium', 'hard'];
 
-/** A right answer's points. A perfect game is 5,000, as in the other games. */
-export const LEVEL_POINTS: Record<FlightLevel, number> = { easy: 500, medium: 1000, hard: 1500 };
+/** A right answer's points, doubling with each level. A perfect game is 5,000, as in the other games. */
+export const LEVEL_POINTS: Record<FlightLevel, number> = { easy: 500, medium: 1000, hard: 2000 };
 
 /** The answer is at least this many times as far as the runner-up... */
 export const CLEAR_RATIO = 1.2;

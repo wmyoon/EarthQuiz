@@ -1,5 +1,5 @@
-// Capital Flight (WM, 21 Dec 2026): given a capital, pick the one of four that is furthest away. Five questions, easy,
-// three medium, then hard (engine/flight.ts). The reveal draws a line from the given capital to each choice on a small
+// Capital Flight (WM, 21 Dec 2026): given a capital, pick the one of four that is furthest away. Five questions, two
+// easy, two medium, then hard (engine/flight.ts). The reveal draws a line from the given capital to each choice on a small
 // globe, and lists them furthest first with their countries and distances. Counts for XP and Results, not the Passport.
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { AnswerRows } from '../app/AnswerRows';
