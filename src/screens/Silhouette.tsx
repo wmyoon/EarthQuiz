@@ -609,7 +609,8 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                   key={item.unitId}
                   fieldLabel={answerFieldLabel('outline', scope)}
                   title={`Which ${unitWord(scope)} is it?`}
-                  recap={<OutlinePreview geometry={shape?.geometry} counted={shape?.counted} label="" compact />}
+                  // Shown by the search when the keyboard is up: the question, so it is named as the round's outline is.
+                  recap={<OutlinePreview geometry={shape?.geometry} counted={shape?.counted} label={`Outline of the mystery ${unitWord(scope)}`} compact />}
                   options={options}
                   value={text}
                   used={used}
