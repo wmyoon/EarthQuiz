@@ -1,0 +1,158 @@
+// Capital Flight (src/engine/flight.ts): the pool, the levels, the fairness rules and the scoring WM approved with the
+// sample questions on 21 Dec 2026. Run by scripts/run-tests.ts.
+import {
+  answerHasCompany,
+  buildFlightGame,
+  CLEAR_GAP_KM,
+  CLEAR_RATIO,
+  flightPool,
+  FlightQuestion,
+  GAME_LEVELS,
+  hasClearWinner,
+  isFlightAnswer,
+  levelOfDistances,
+  scoreFlight,
+  TERRITORIES,
+} from '../../src/engine/flight.ts';
+import { lightUnitsFromFacts } from '../../src/lib/registry.ts';
+import { haversineDistanceKm } from '../../src/lib/geo.ts';
+import { TestCase, assertEqual, assert, factsFile } from './harness.ts';
+
+const pools = {
+  world: flightPool('world', lightUnitsFromFacts(factsFile('world'))),
+  china: flightPool('china', lightUnitsFromFacts(factsFile('china'))),
+};
+const GAMES = 400;
+const gamesOf = (scope: 'world' | 'china'): FlightQuestion[][] =>
+  Array.from({ length: GAMES }, (_, i) => buildFlightGame(scope, pools[scope], 1000 + i));
+
+/** A question as WM saw it in the samples: choices as [capital, km], the answer first. */
+const sampleQuestion = (level: FlightQuestion['level'], choices: Array<[string, number]>): FlightQuestion => ({
+  level,
+  from: { id: 'X', capital: 'Given' },
+  choices: choices.map(([capital, km]) => ({ id: capital, capital, km })),
+  answerId: choices[0][0],
+});
+
+export const flightTests: TestCase[] = [
+  {
+    name: 'Capital Flight: World has its 194 countries and no territories; China all 34 places, Taipei included',
+    run: () => {
+      assertEqual(pools.world.length, 194, 'World countries');
+      assert(!pools.world.some((c) => TERRITORIES.has(c.id)), 'no territory');
+      assert(pools.world.some((c) => c.id === 'XKX'), 'Kosovo is a country here');
+      assertEqual(pools.china.length, 34, 'China places');
+      assert(pools.china.some((c) => c.capital === 'Taipei'), 'Taipei');
+      const capital = (id: string) => pools.world.find((c) => c.id === id)!.capital;
+      assertEqual(capital('ZAF'), 'Pretoria', 'the main capital only');
+      assertEqual(capital('BOL'), 'La Paz', 'the main capital only');
+      // Every country has a UN subregion, Kosovo and the island states included.
+      const continents = new Set(['Africa', 'Asia', 'Europe', 'North America', 'Oceania', 'Seven seas (open ocean)']); // South America is also a subregion
+      const unplaced = pools.world.filter((c) => continents.has(c.region)).map((c) => c.id);
+      assertEqual(unplaced.join(), '', 'countries with no subregion');
+      assertEqual(new Set(pools.world.map((c) => c.region)).size, 22, 'subregions');
+    },
+  },
+  {
+    name: "Capital Flight: the levels and the clear winner, as in WM's samples",
+    run: () => {
+      // Easy: one capital far beyond three near ones (Paris: Tokyo, Madrid, London, Brussels).
+      assertEqual(levelOfDistances([9713, 1053, 343, 264]), 'easy', 'Paris');
+      // Medium: Berlin (Madrid ×2.1), Nairobi (Cairo ×1.8).
+      assertEqual(levelOfDistances([1868, 877, 811, 517]), 'medium', 'Berlin');
+      assertEqual(levelOfDistances([3534, 1944, 1167, 505]), 'medium', 'Nairobi');
+      // Hard: Moscow (Madrid ×1.38); Tokyo (Buenos Aires only ×1.19, but 2,878 km further).
+      assertEqual(levelOfDistances([3440, 2501, 2464, 1795]), 'hard', 'Moscow');
+      assertEqual(levelOfDistances([18370, 15492, 13503, 10763]), 'hard', 'Tokyo: further by more than 1,000 km');
+      // Rejected: too close to call (London: Tokyo against Pretoria, ×1.06 and 533 km; Nairobi: Cairo against Abuja).
+      assertEqual(levelOfDistances([9559, 9026, 8929, 8792]), null, 'London');
+      assertEqual(levelOfDistances([3534, 3447, 3080, 2873]), null, 'Nairobi');
+      assert(hasClearWinner([1200, 1000]) && !hasClearWinner([1190, 1000]), `×${CLEAR_RATIO}`);
+      assert(hasClearWinner([16000, 15000]) && !hasClearWinner([15990, 15000]), `${CLEAR_GAP_KM} km`);
+    },
+  },
+  {
+    name: 'Capital Flight: the answer is never the only capital from its part of the world (Lima: Washington among Latin Americans)',
+    run: () => {
+      const capital = (id: string) => pools.world.find((c) => c.id === id)!;
+      // WM, 21 Dec 2026: from Lima, Washington D.C. stands out among Mexico City, Buenos Aires and Caracas.
+      assert(!answerHasCompany(capital('USA'), [capital('MEX'), capital('ARG'), capital('VEN')]), 'Washington alone');
+      assert(answerHasCompany(capital('USA'), [capital('CAN'), capital('ARG'), capital('VEN')]), 'Washington with Ottawa');
+      // New Delhi among South-East Asian capitals, though all are in Asia.
+      assert(!answerHasCompany(capital('IND'), [capital('MYS'), capital('VNM'), capital('KHM')]), 'New Delhi alone');
+    },
+  },
+  {
+    name: "Capital Flight: scoring by level, and part credit by how far a wrong pick was (WM's samples)",
+    run: () => {
+      const berlin = sampleQuestion('medium', [['Madrid', 1868], ['Paris', 877], ['Stockholm', 811], ['Warsaw', 517]]);
+      assertEqual(scoreFlight(berlin, 'Madrid'), 1000, 'right, medium');
+      assertEqual(scoreFlight(berlin, 'Paris'), 130, 'Paris');
+      assertEqual(scoreFlight(berlin, 'Stockholm'), 110, 'Stockholm');
+      assertEqual(scoreFlight(berlin, 'Warsaw'), 0, 'the nearest earns nothing');
+      const wellington = sampleQuestion('hard', [['Madrid', 19855], ['London', 18814], ['Cairo', 16523], ['Washington D.C.', 14083]]);
+      assertEqual(scoreFlight(wellington, 'Madrid'), 1500, 'right, hard');
+      assertEqual(scoreFlight(wellington, 'London'), 610, 'London');
+      assertEqual(scoreFlight(wellington, 'Cairo'), 320, 'Cairo');
+      const canberra = sampleQuestion('easy', [['London', 16981], ['Suva', 3458], ['Port Moresby', 2880], ['Wellington', 2327]]);
+      assertEqual(scoreFlight(canberra, 'London'), 500, 'right, easy');
+      assertEqual(scoreFlight(canberra, 'Suva'), 20, 'Suva');
+      assert(isFlightAnswer(canberra, 'London') && !isFlightAnswer(canberra, 'Suva'), 'the answer');
+      assertEqual(scoreFlight(canberra, 'Nowhere'), 0, 'not a choice');
+    },
+  },
+  {
+    name: 'Capital Flight: every game keeps every rule (400 games each for World and China)',
+    run: () => {
+      for (const scope of ['world', 'china'] as const) {
+        const byId = new Map(pools[scope].map((c) => [c.id, c]));
+        for (const [g, game] of gamesOf(scope).entries()) {
+          const where = `${scope} game ${g}`;
+          assertEqual(game.map((q) => q.level).join(), GAME_LEVELS.join(), `${where}: easy, three medium, hard`);
+          const froms = game.map((q) => q.from.id);
+          const answers = game.map((q) => q.answerId);
+          assertEqual(new Set(froms).size, 5, `${where}: no given capital twice`);
+          assertEqual(new Set(answers).size, 5, `${where}: no answer twice`);
+          for (const q of game) {
+            const ids = q.choices.map((c) => c.id);
+            assertEqual(new Set(ids).size, 4, `${where}: four different choices`);
+            assert(!ids.includes(q.from.id), `${where}: the given capital isn't a choice`);
+            assert(!(ids.includes('CN-HK') && ids.includes('CN-MO')) && !([q.from.id, ...ids].includes('CN-HK') && [q.from.id, ...ids].includes('CN-MO')), `${where}: Hong Kong and Macau apart`);
+            const from = byId.get(q.from.id)!;
+            for (const c of q.choices) {
+              assertEqual(c.km, Math.round(haversineDistanceKm(from.point, byId.get(c.id)!.point)), `${where}: ${c.id} distance`);
+              assertEqual(c.capital, byId.get(c.id)!.capital, `${where}: ${c.id} capital`);
+            }
+            const furthest = q.choices.reduce((a, b) => (b.km > a.km ? b : a));
+            assertEqual(q.answerId, furthest.id, `${where}: the answer is the furthest`);
+            assertEqual(levelOfDistances(q.choices.map((c) => c.km)), q.level, `${where}: ${q.from.capital} is ${q.level}`);
+            if (scope === 'world' && q.level !== 'easy') {
+              const answer = byId.get(q.answerId)!;
+              const others = q.choices.filter((c) => c.id !== q.answerId).map((c) => byId.get(c.id)!);
+              assert(answerHasCompany(answer, others), `${where}: ${answer.capital} is the odd one out`);
+            }
+          }
+        }
+      }
+    },
+  },
+  {
+    name: 'Capital Flight: the same seed gives the same game, choices are shuffled, and games vary',
+    run: () => {
+      for (const scope of ['world', 'china'] as const) {
+        assertEqual(JSON.stringify(buildFlightGame(scope, pools[scope], 7)), JSON.stringify(buildFlightGame(scope, pools[scope], 7)), `${scope}: repeatable`);
+        const games = gamesOf(scope);
+        const questions = games.flat();
+        // The answer isn't always in the same place among the choices.
+        const slots = new Set(questions.map((q) => q.choices.findIndex((c) => c.id === q.answerId)));
+        assertEqual(slots.size, 4, `${scope}: the answer can be any of the four`);
+        // Plenty of different questions (the same given capital and the same four choices count as one), and most
+        // capitals turn up as the given one.
+        const distinct = new Set(questions.map((q) => `${q.from.id}>${q.choices.map((c) => c.id).sort().join()}`)).size;
+        assert(distinct > questions.length * 0.8, `${scope}: ${distinct} different questions in ${questions.length}`);
+        const givens = new Set(questions.map((q) => q.from.id)).size;
+        assert(givens >= pools[scope].length * 0.9, `${scope}: ${givens} of ${pools[scope].length} capitals given`);
+      }
+    },
+  },
+];
