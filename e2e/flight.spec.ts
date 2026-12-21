@@ -96,5 +96,28 @@ test.describe('capital flight', () => {
     await choices.first().click();
     // Back to the globe's own view: nothing to zoom out of.
     await expect(zoomOut).toBeDisabled();
+
+    // Zoomed in, a drag moves the land with the finger, not several times faster (WM, 21 Dec 2026).
+    await zoomIn.click();
+    const start = page.locator('.flight-start');
+    const centre = async () => {
+      const b = (await start.boundingBox())!;
+      return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    };
+    const before = await centre();
+    const globe = (await page.locator('.flight-globe svg.mini-globe').boundingBox())!;
+    const [x, y] = [globe.x + globe.width / 2, globe.y + globe.height / 2];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 20, y + 15, { steps: 4 });
+    await page.mouse.move(x + 40, y + 30, { steps: 4 });
+    await page.mouse.up();
+    const after = await centre();
+    // About the finger's pace (it was over three times as far): the dot is off the globe's centre, where a turn moves
+    // the surface less, so somewhat under is right.
+    expect(after.x - before.x, 'across').toBeGreaterThan(40 * 0.5);
+    expect(after.x - before.x, 'across').toBeLessThan(40 * 1.3);
+    expect(after.y - before.y, 'down').toBeGreaterThan(30 * 0.5);
+    expect(after.y - before.y, 'down').toBeLessThan(30 * 1.3);
   });
 });
