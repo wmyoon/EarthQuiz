@@ -402,14 +402,19 @@ test.describe('pinpoint', () => {
     await page.goto('/#/pinpoint/china/hard/northeast');
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     for (let i = 0; i < 3; i += 1) {
-      // China's Hard asks in Chinese (WM, 11 Dec 2026), and a refresh asks the same thing.
+      // China's Hard asks in Chinese (WM, 11 Dec 2026).
       const asked = page.locator('.prompt .prompt-chinese');
       await expect(asked).toHaveText(/^\p{Script=Han}+$/u);
       if (i === 0) {
         await expectNoAxeViolations(page, 'pinpoint China Hard');
+        // All three places are in the round, so there is none to ask instead: left by a refresh, it counts as
+        // skipped (WM, 20 Dec 2026), still put the same way.
         const before = await asked.innerText();
         await page.reload();
         await expect(asked).toHaveText(before);
+        await expect(page.locator('.away-note')).toHaveText('You were away, so this question counts as skipped.');
+        await page.getByRole('button', { name: 'Next question →' }).click();
+        continue;
       }
       expect(await answerByKeyboard(page)).toBe('Location');
       await next(page);
@@ -543,7 +548,7 @@ test.describe('review', () => {
 });
 
 test.describe('silhouette', () => {
-  test('guess with distance, direction and proximity; give up reveals; refresh resumes; summary', async ({ page }, info) => {
+  test('guess with distance, direction and proximity; give up reveals; a refresh brings a new outline; summary', async ({ page }, info) => {
     test.setTimeout(180_000);
     await page.goto('/');
     await page.getByRole('button', { name: /^Silhouette/ }).click();
@@ -571,10 +576,19 @@ test.describe('silhouette', () => {
     await expect(page.locator('.guess-table tbody tr').first()).toBeVisible();
     await shot(page, { path: `${SIL_SHOTS}/${info.project.name}-silhouette-guesses.png`, fullPage: true });
 
-    // Refresh mid-round: Resume brings the same outline and guesses back.
-    const before = await page.locator('.guess-table tbody tr').count();
+    // Refresh mid-round (WM, 20 Dec 2026): an outline not yet named is replaced, and the guesses used stay used.
+    // (One of those two may have been it: then it stays, as answered.)
+    const used = await page.locator('.guess-table tbody tr').count();
+    const named = (await page.locator('.guess-form').count()) === 0;
     await page.reload();
-    await expect(page.locator('.guess-table tbody tr')).toHaveCount(before);
+    if (named) await expect(page.locator('.guess-table tbody tr')).toHaveCount(used);
+    else {
+      await expect(page.locator('.away-note')).toContainText('here’s a new outline');
+      await expect(page.locator('.guess-table')).toHaveCount(0);
+      await expect(page.locator('.quiz-card .eyebrow').first()).toHaveText(`Guess ${used + 1} of 6`);
+      await page.waitForTimeout(500); // past the double-tap guard
+      await pickPlace(page, 'Brazil'); // a guess of its own, for its row in the summary to tell of
+    }
 
     for (let i = 0; i < 5; i += 1) {
       if (await page.locator('.guess-form').count()) await page.getByRole('button', { name: 'Give up', exact: true }).click();
@@ -1795,6 +1809,10 @@ test.describe('phase 3c: play', () => {
       const run = JSON.parse(localStorage.getItem(key)!) as { questions: { unitId: string }[] };
       run.questions[0].unitId = 'KAZ';
       localStorage.setItem(key, JSON.stringify(run));
+      // As not yet seen (this tab's copy says), or it would be replaced on the way back.
+      const mine = JSON.parse(sessionStorage.getItem('geo-fusion-round-in-progress')!) as { shown?: boolean };
+      delete mine.shown;
+      sessionStorage.setItem('geo-fusion-round-in-progress', JSON.stringify(mine));
     });
     await page.goto('about:blank');
     await page.goto('/#/pinpoint/world/easy/all/resume');
