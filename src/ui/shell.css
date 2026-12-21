@@ -1705,39 +1705,29 @@ html[data-keyboard] .pick-letters {
 .in-round .quiz-card:has(.pick-window[open]) :is(.answer-form > .hint, .guess-key) {
   display: none;
 }
-/* Silhouette with guesses made: the outline and its clues side by side, or six guesses would leave it no room. */
-.in-round .quiz-card.silhouette:has(.pick-window[open]):has(.guess-chips) {
-  display: grid;
-  grid-template: 'head head' auto 'picture clues' minmax(0, 1fr) / minmax(0, 2fr) minmax(0, 3fr);
-  align-items: stretch;
-}
+/* Silhouette: the outline keeps the card's full width above the window, with its six clue slots under it; the heading
+   makes way, as the window's own title asks the question. */
 .in-round .quiz-card.silhouette:has(.pick-window[open]) > .silhouette-head {
-  grid-area: head;
+  display: none;
 }
 .in-round .quiz-card.silhouette:has(.pick-window[open]) > .outline-preview {
-  grid-area: picture;
+  min-height: 0;
 }
-.in-round .quiz-card.silhouette:has(.pick-window[open]) > .guess-chips {
-  grid-area: clues;
-  flex-flow: column nowrap;
-  align-items: start;
-  gap: var(--space-1);
-  overflow-y: auto;
+/* The outline has less room meanwhile, so it pulls back less for its neighbours: it is what's being named. */
+.in-round .quiz-card.silhouette:has(.pick-window[open]) > .outline-preview svg > path {
+  transform: scale(max(var(--zoom, 1), 0.7));
 }
-/* One line each, so five fit: a long name is cut short, never its distance, arrow or percentage. */
-.in-round .quiz-card.silhouette:has(.pick-window[open]) .guess-chip {
-  display: flex;
-  gap: 0.3em;
-  flex: none;
-  max-width: 100%;
-  box-sizing: border-box;
-  padding-block: 2px;
-  white-space: nowrap;
+.in-round .quiz-card.silhouette:has(.pick-window[open]) .clue-key {
+  display: none;
 }
-.in-round .quiz-card.silhouette:has(.pick-window[open]) .guess-chip strong {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+@media (max-height: 700px) {
+  /* A short phone: only the guesses made, so the outline has the rows of those still to come. */
+  .in-round .quiz-card.silhouette:has(.pick-window[open]) .clue-slot:not(.filled) {
+    display: none;
+  }
+  .in-round .quiz-card.silhouette:has(.pick-window[open]) .clue-grid:not(:has(.filled)) {
+    display: none;
+  }
 }
 @media (max-height: 600px) {
   /* A short phone: the kind of question and the squares make way, so the picture is still worth looking at. */
