@@ -7,7 +7,7 @@ import { decodeGlobe, GlobeFile } from '../../src/data/globe.ts';
 import { buildGraph, shortestRoutes } from '../../src/data/graph.ts';
 import { placeFacts } from '../../src/engine/facts.ts';
 import { rewindForD3 } from '../../src/surfaces/winding.ts';
-import { isPointInsideGeometry } from '../../src/lib/geo.ts';
+import { distanceToGeometryKm, haversineDistanceKm, isPointInsideGeometry } from '../../src/lib/geo.ts';
 // @ts-expect-error d3-geo ships without types here; it is the library three-globe triangulates with
 import { geoArea } from 'd3-geo';
 // @ts-expect-error plain .mjs build script without types
@@ -227,6 +227,40 @@ export const dataTests: TestCase[] = [
       assert(parts.length > 1000, `${parts.length} polygons`);
       const message = toMessage(land);
       assertEqual(message.ranges.length, land.ranges.size, 'ranges survive the trip from the worker');
+    },
+  },
+  {
+    name: "Facts: every place's capital has a point, in its own place, the capital the game shows (Capital Flight)",
+    run: () => {
+      const points = new Map<string, { lat: number; lng: number }>();
+      for (const registry of [realWorld, realChina]) {
+        const facts = new Map(factsFile(registry.scope).units.map((place) => [place.id, place]));
+        for (const unit of registry.units) {
+          const point = facts.get(unit.id)?.capitalPoint;
+          assert(point && Number.isFinite(point.lat) && Number.isFinite(point.lng), `${unit.id}: no capital point`);
+          // A capital on the coast can fall just outside the map's simplified shape (Monaco, Nicosia: about 1 km).
+          const offKm = isPointInsideGeometry(point, unit.geometry) ? 0 : distanceToGeometryKm(point, unit.geometry);
+          assert(offKm < 5, `${unit.id}: ${unit.capitalPrimary} is ${offKm.toFixed(1)} km outside ${unit.name}`);
+          points.set(unit.id, point);
+        }
+      }
+      const km = (a: string, b: string): number => Math.round(haversineDistanceKm(points.get(a)!, points.get(b)!));
+      const near = (a: string, b: string, expected: number): void => {
+        const actual = km(a, b);
+        assert(Math.abs(actual - expected) <= expected * 0.005, `${a} to ${b}: ${actual} km, expected about ${expected}`);
+      };
+      // The main capital, not a second one or the one before it moved.
+      near('ZAF', 'EGY', 6208); // Pretoria, not Cape Town
+      near('GNQ', 'CMR', 265); // Ciudad de la Paz, not Malabo
+      near('BDI', 'RWA', 166); // Gitega, not Bujumbura
+      // Distances WM checked in the sample questions (21 Dec 2026).
+      near('FRA', 'JPN', 9714);
+      near('NZL', 'ESP', 19852);
+      near('PER', 'USA', 5665);
+      near('CN-BJ', 'CN-XJ', 2412);
+      near('CN-SN', 'CN-TW', 1596);
+      assert(km('CN-HK', 'CN-MO') > 50 && km('CN-HK', 'CN-MO') < 80, 'Hong Kong and Macau are two cities');
+      assert(gzipKb('world-facts.json') <= 30, `world facts ${gzipKb('world-facts.json')} kB gzip > 30`);
     },
   },
 ];

@@ -15,6 +15,8 @@ export type PlaceFacts = {
   aliases: string[];
   capital: string;
   capitalAliases: string[];
+  /** Where the capital is (scripts/build-capital-points.ts). Missing only in a facts file from before 21 Dec 2026. */
+  capitalPoint?: Point;
   population: { value: number; year?: number; refDate?: string; source?: string };
   area: { value: number; year?: number; refDate?: string; source?: string };
   centroid: Point;
