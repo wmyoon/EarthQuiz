@@ -3,7 +3,7 @@ import './results.css'; // the setup card and its tiles, as Pinpoint's
 // (Easy) or by a one-character short name (简称) alone (Advanced). Rules: engine/characters.ts.
 import { ScoreLegend } from '../ui/ScoreLegend';
 import { ScoreChip } from '../ui/ScoreChip';
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnswerRows } from '../app/AnswerRows';
 import { Route } from '../app/router';
 import { placeToStudy } from '../engine/study';
@@ -71,6 +71,13 @@ const itemScore = (item: Item): number => characterScore(missCount(item) + 1, it
 
 // A best for each level, out of ten questions (WM, 11 Dec 2026). Bests from the five-question rounds of 11 Dec
 // ('characters:china:easy', ':advanced') aren't carried over: they were out of half as much.
+/** Sea at the foot of the map (px), with China drawn above it: room for Next. */
+const NEXT_ROOM = 64;
+/** On a phone, the height round the map: the round bar and question above it; the zoom strip, the line for a miss
+ * and the card's padding below it. */
+const PHONE_CHROME = 232;
+/** On a phone, the question's height on one line (px); more is taken from the map. */
+const PROMPT_LINE = 29;
 const BEST_KEY = (level: CharacterLevel): string => `characters:china:${level}:10`;
 const LEVELS: CharacterLevel[] = ['easy', 'advanced'];
 const LEVEL_LABEL: Record<CharacterLevel, string> = { easy: 'Easy', advanced: 'Advanced' };
@@ -221,15 +228,22 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
       ? { roundId: round.runId, mode: 'characters', scope: 'china', questions: round.items.length, answered: round.items.filter(itemDone).length }
       : null,
   );
-  // On a portrait phone the map frame grows taller (sea and neighbours above and below China) to use
-  // the screen; China itself is never cropped (Gate 3, R2-4).
-  const [phoneAspect] = useState(() =>
-    typeof window !== 'undefined' && appWidth() <= 520
-      ? Math.min(1.3, Math.max(0, (window.innerHeight - 400) / Math.max(1, appWidth() - 40)))
-      : 0,
+  // The map frame grows taller (sea and neighbours above and below China) to use
+  // the screen down to its foot, less what is drawn round the map (PHONE_CHROME); China itself is never
+  // cropped (Gate 3, R2-4). A taller question (a 简称, or a long name on two lines) takes its height from
+  // the map, so the map's foot, and Next on it, never move (WM, 21 Dec 2026).
+  const [phone] = useState(() =>
+    typeof window !== 'undefined' && appWidth() <= 520 ? { height: window.innerHeight, width: Math.max(1, appWidth() - 24) } : null,
   );
+  const [promptExtra, setPromptExtra] = useState(0);
+  const phoneAspect = phone ? Math.min(2.2, Math.max(0, (phone.height - PHONE_CHROME - promptExtra) / phone.width)) : 0;
   const item = round && !finished ? round.items[round.index] : null;
   const target = item ? byId.get(item.unitId) ?? null : null;
+  useLayoutEffect(() => {
+    if (!phone) return;
+    const height = promptRef.current?.offsetHeight;
+    if (height) setPromptExtra(Math.max(0, height - PROMPT_LINE));
+  }, [phone, item?.unitId, item?.char]);
   const total = round ? round.items.reduce((sum, it) => sum + (itemDone(it) ? itemScore(it) : 0), 0) : 0;
 
   // End of round: XP and best, once.
@@ -327,6 +341,9 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
             ? `You were away, so here’s a new question.${item.lost ? ' One more try.' : ''}`
             : '';
   const abbr = item ? abbreviationFor(item.unitId) : null;
+
+  /** A place in China's south: its score card lies over the top of the map, not the foot. */
+  const southern = target ? chinaDockAtTop(target.geometry) : false;
 
   return (
     <main className={finished ? 'app-shell in-round round-summary screen-fit' : round ? 'app-shell in-round' : 'app-shell game-intro'}>
@@ -491,13 +508,14 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
             <p className="sr-only" role="status">
               {mapFeedback}
             </p>
-            {/* As in Name It, the answer lies over the map (at its foot, or its top for a place in the south), so
-                nothing moves or scrolls when it appears (visual consistency, 12 Dec 2026). */}
+            {/* As in Name It, the answer lies over the map, so nothing moves or scrolls when it appears (visual
+                consistency, 12 Dec 2026). */}
             <div className="spot-stage characters-stage">
             <WorldMapPicker
               units={registry.units}
               projection="china"
               minAspect={phoneAspect}
+              footRoom={NEXT_ROOM}
               contextGeometries={(registry.contextLand ?? []).map((c) => c.geometry)}
               selectedPoint={pin}
               onSelect={(point, via) => {
@@ -517,38 +535,51 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
               helpText="Tap the named place. Pinch or +/− to zoom."
             />
             {step === 'done' ? (
-              // The shared answer dock: Next first, then the feedback card with its score chip (as in Classic).
-              <div className={`answer-dock characters-step${chinaDockAtTop(target.geometry) ? ' top' : ''}`} ref={stepRef} tabIndex={-1} role="status">
-                <div className="actions-row">
-                  <button type="button" className="button primary" onClick={next}>
-                    {round.index + 1 < round.items.length ? 'Next question →' : 'See results'}
-                  </button>
-                </div>
-                <section className={`feedback ${scoreBand(itemScore(item))}`}>
-                  <div className="feedback-row">
-                    <ScoreChip score={itemScore(item)} of={ROUND_MAX} />
-                    <p className="characters-feedback">
-                      <strong>{mapFeedback}</strong>
-                    </p>
+              // Next always lies at the map's foot (China is drawn above it); the score card lies just above Next,
+              // or over the top of the map for a place in the south, so the place stays in view (WM, 21 Dec 2026).
+              (() => {
+                const card = (
+                  <div className="characters-step" ref={stepRef} tabIndex={-1} role="status">
+                    <section className={`feedback ${scoreBand(itemScore(item))}`}>
+                      <div className="feedback-row">
+                        <ScoreChip score={itemScore(item)} of={ROUND_MAX} />
+                        <p className="characters-feedback">
+                          <strong>{mapFeedback}</strong>
+                        </p>
+                      </div>
+                      <p className="feedback-detail">
+                        <span lang="zh-Hans" className="cjk">
+                          {zh(target)}
+                        </span>{' '}
+                        ({en(target)})
+                        {abbr ? (
+                          <>
+                            {': 简称 '}
+                            <strong lang="zh-Hans" className="cjk">
+                              {abbr.names.map((n) => n.char).join(' / ')}
+                            </strong>{' '}
+                            ({abbr.names.map((n) => n.pinyin).join(' / ')})
+                          </>
+                        ) : null}
+                        .
+                      </p>
+                    </section>
                   </div>
-                  <p className="feedback-detail">
-                    <span lang="zh-Hans" className="cjk">
-                      {zh(target)}
-                    </span>{' '}
-                    ({en(target)})
-                    {abbr ? (
-                      <>
-                        {': 简称 '}
-                        <strong lang="zh-Hans" className="cjk">
-                          {abbr.names.map((n) => n.char).join(' / ')}
-                        </strong>{' '}
-                        ({abbr.names.map((n) => n.pinyin).join(' / ')})
-                      </>
-                    ) : null}
-                    .
-                  </p>
-                </section>
-              </div>
+                );
+                return (
+                  <>
+                    {southern ? <div className="answer-dock top">{card}</div> : null}
+                    <div className="answer-dock">
+                      {southern ? null : card}
+                      <div className="actions-row">
+                        <button type="button" className="button primary" onClick={next}>
+                          {round.index + 1 < round.items.length ? 'Next question →' : 'See results'}
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                );
+              })()
             ) : null}
             </div>
             {step === 'done' ? null : (
