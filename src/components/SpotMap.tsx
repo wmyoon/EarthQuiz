@@ -42,20 +42,28 @@ export const SpotMap = ({
   target,
   units,
   context = [],
+  footRoom = 0,
 }: {
   scope: GeoScope;
   target: GeoUnitRecord;
   units: GeoUnitRecord[];
   context?: RegionGeometry[];
+  /** China only: CSS px kept clear at the map's foot (for the answer card), with China drawn in the space above. */
+  footRoom?: number;
 }) => {
   const boxRef = useRef<HTMLElement | null>(null);
   const [H, setH] = useState(H_DEFAULT);
+  /** viewBox units per CSS px. */
+  const [unit, setUnit] = useState(1);
   useEffect(() => {
     const box = boxRef.current;
     if (!box || typeof ResizeObserver === 'undefined') return;
     const measure = (): void => {
       const { width, height } = box.getBoundingClientRect();
-      if (width > 0 && height > 0) setH(Math.round(Math.min(4 * W, Math.max(0.2 * W, (W * height) / width))));
+      if (width > 0 && height > 0) {
+        setH(Math.round(Math.min(4 * W, Math.max(0.2 * W, (W * height) / width))));
+        setUnit(W / width);
+      }
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -64,20 +72,25 @@ export const SpotMap = ({
   }, []);
   const scene = useMemo(() => {
     const centre = scope === 'china' ? CHINA_CENTRE : target.labelPoint;
-    const chinaScale = Math.min(W / (2 * CHINA_HALF.x), H / (2 * CHINA_HALF.y));
+    // China fits the space above the foot room (never less than half the map), and is drawn at its middle.
+    const chinaH = scope === 'china' ? Math.max(H / 2, H - footRoom * unit) : H;
+    const chinaScale = Math.min(W / (2 * CHINA_HALF.x), chinaH / (2 * CHINA_HALF.y));
+    // Drawn on a frame that much taller, then moved up by twice the lift, so land in the foot room is still drawn.
+    const lift = (H - chinaH) / 2;
+    const frameH = H + 2 * lift;
     const others = units.filter((u) => u.id !== target.id);
     // A remote island's own frame would be open sea (Bermuda, Kiribati: WM, 7 Dec 2026), so it widens
     // until there is land to place it by.
     const halfSpan =
       scope === 'china'
-        ? Math.min(W, H) / (2 * chinaScale)
+        ? Math.min(W, frameH) / (2 * chinaScale)
         : spotHalfSpan(
             centre,
             Math.min(0.9, Math.max(0.12, outlineSpan(target.outlineGeometry ?? target.geometry) * 1.5)),
             W / H,
             [...context, ...others.map((u) => u.geometry)],
           );
-    const { paths, toScreen } = localScene(centre, halfSpan, [target.geometry, ...context, ...others.map((u) => u.geometry)], W, H);
+    const { paths, toScreen } = localScene(centre, halfSpan, [target.geometry, ...context, ...others.map((u) => u.geometry)], W, frameH);
     const [targetPath, ...rest] = paths;
     const contextPaths = rest.slice(0, context.length).join('');
     const land = rest.slice(context.length).join('');
@@ -87,8 +100,8 @@ export const SpotMap = ({
     const ys = nums.filter((_, i) => i % 2 === 1);
     const small =
       !xs.length || Math.max(...xs) - Math.min(...xs) < 14 || Math.max(...ys) - Math.min(...ys) < 14 || pathArea(targetPath) < SPECK_AREA;
-    return { targetPath, contextPaths, land, ring: small ? toScreen(target.labelPoint) : null };
-  }, [scope, target, units, context, H]);
+    return { targetPath, contextPaths, land, ring: small ? toScreen(target.labelPoint) : null, lift };
+  }, [scope, target, units, context, H, footRoom, unit]);
 
   const measure = useMeasure();
   // No region name: some are place names ("Hong Kong, Macau and Taiwan", "Australia and New Zealand"),
@@ -99,6 +112,7 @@ export const SpotMap = ({
     <figure className={`spot-map ${scope}`} ref={boxRef}>
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label={label}>
         <rect width={W} height={H} className="hero-ocean" />
+        <g transform={scene.lift ? `translate(0 ${-2 * scene.lift})` : undefined}>
         <path d={scene.contextPaths} className="hero-context" />
         <path d={scene.land} className="hero-land" />
         <path d={scene.targetPath} className="spot-target" />
@@ -108,6 +122,7 @@ export const SpotMap = ({
             <circle cx={scene.ring[0]} cy={scene.ring[1]} r={13} className="spot-ring" />
           </>
         ) : null}
+        </g>
       </svg>
     </figure>
   );

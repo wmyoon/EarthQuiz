@@ -3,7 +3,6 @@
 // within the first second, then falling to 0), a wrong one or none scores 0 (WM, 7 Dec 2026). A pick is recognition, so it
 // schedules Review gently and earns no Passport stamp.
 import { ScoreLegend } from '../ui/ScoreLegend';
-import { chinaDockAtTop } from '../lib/geo';
 import { ScoreChip } from '../ui/ScoreChip';
 import { scoreBand } from '../engine/scoring';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -43,6 +42,8 @@ const KEYS = ['1', '2', '3', '4'];
 const TIMED_OUT = '(time)';
 /** How long "Ready" shows before question 1 when the start screen was skipped. */
 const READY_MS = 1200;
+/** CSS px kept clear at the foot of China's map for the answer card (Next and a two-line feedback card, 122 px, and its 8 px inset). */
+const CHINA_FOOT_ROOM = 136;
 const seconds = (ms: number): string => `${(Math.min(ms, SPOT_SECONDS * 1000) / 1000).toFixed(1)}\u00a0s`; // the unit never wraps away from its figure
 
 export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
@@ -388,13 +389,15 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
               stoppedAfter={picked ? (times[index] ?? SPOT_SECONDS * 1000) : null}
               onExpire={expire}
             />
-            {/* On phones the feedback lies over the foot of the map, so nothing moves when it appears (Gate 3, R3-6). */}
+            {/* On phones the feedback lies over the foot of the map, so nothing moves when it appears (Gate 3, R3-6). China
+                is drawn above the room it needs, so Next is always just above the names (WM, 21 Dec 2026). */}
             <div className="spot-stage">
               <SpotMap
                 scope={scope}
                 target={target}
                 units={registry.units}
                 context={context}
+                footRoom={scope === 'china' ? CHINA_FOOT_ROOM : 0}
               />
               {countIn || waiting ? (
                 <p className="spot-ready" role="status">
@@ -402,7 +405,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
                 </p>
               ) : null}
               {picked ? (
-                <div className={scope === 'china' && chinaDockAtTop(target.geometry) ? 'answer-dock top' : 'answer-dock'}>
+                <div className="answer-dock">
                   {/* The shared answer dock: Next first, then the feedback card with its score chip (as in Classic). */}
                   <div className="actions-row">
                     <button type="button" className="button primary" ref={nextRef} {...onPress(next)}>
