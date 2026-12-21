@@ -19,6 +19,7 @@ import { unitAtPoint } from '../engine/questions';
 import { isPointInsideGeometry } from '../lib/geo';
 import { areaText, inMeasure } from '../lib/measure';
 import { loadRegistry } from '../lib/registry';
+import { loadSettings, saveSettings } from '../store/progress';
 import { smallPlaceAt } from '../lib/smallPlaces';
 import { equalsAlias, formatNumber, normalizeGuess, shortChineseName, shortEnglishName } from '../lib/strings';
 import { LocationSurface } from '../surfaces/LocationSurface';
@@ -43,7 +44,17 @@ const matches = (unit: GeoUnitRecord, query: string): boolean => {
 export const Learn = ({ scope, place, view, onNavigate }: LearnProps) => {
   const tables = view === 'tables';
   const measure = useMeasure();
-  const [table, setTable] = useState<Table>('capitals');
+  // The table last chosen, and which side of the switch was last up: the Learn tab comes back to them.
+  const [table, setTable] = useState<Table>(() => loadSettings().learnTable ?? 'capitals');
+  const chooseTable = (next: Table): void => {
+    setTable(next);
+    saveSettings({ learnTable: next });
+  };
+  useEffect(() => {
+    const shown = tables ? 'tables' : 'map';
+    // The map is where Learn starts: nothing is written for someone who has only ever seen it.
+    if ((loadSettings().learnView ?? 'map') !== shown) saveSettings({ learnView: shown });
+  }, [tables]);
   // The Map side of the switch goes back to the place last shown.
   const [lastPlace, setLastPlace] = useState(place);
   if (place && place !== lastPlace) setLastPlace(place);
@@ -164,7 +175,7 @@ export const Learn = ({ scope, place, view, onNavigate }: LearnProps) => {
       {!registry ? null : tables ? (
         <div className="seg learn-table-choice" role="group" aria-label="Which table">
           {TABLES.map((item) => (
-            <button key={item.id} type="button" aria-pressed={table === item.id} onClick={() => setTable(item.id)}>
+            <button key={item.id} type="button" aria-pressed={table === item.id} onClick={() => chooseTable(item.id)}>
               {item.label}
             </button>
           ))}

@@ -1512,6 +1512,32 @@ test.describe('phase 3b: site bar', () => {
     await expect(page).toHaveURL(/#\/$/);
   });
 
+  test('the Learn tab comes back to the view and the table last shown', async ({ page }) => {
+    const tabs = page.getByRole('navigation', { name: 'Main' });
+    const views = page.getByRole('navigation', { name: 'Learn' });
+    const ranks = page.getByRole('button', { name: 'Area & population' });
+    await page.goto('/#/learn/world');
+    await views.getByRole('link', { name: 'Tables' }).click();
+    await ranks.click();
+    await tabs.getByRole('link', { name: 'Passport' }).click();
+    await tabs.getByRole('link', { name: 'Learn' }).click();
+    await expect(page).toHaveURL(/#\/learn\/world\/tables$/);
+    await expect(ranks).toHaveAttribute('aria-pressed', 'true');
+    // After a reload too, and in the other scope.
+    await page.goto('/#/passport/china');
+    await page.reload();
+    await tabs.getByRole('link', { name: 'Learn' }).click();
+    await expect(page).toHaveURL(/#\/learn\/china\/tables$/);
+    await expect(ranks).toHaveAttribute('aria-pressed', 'true');
+    // Left on the map, it comes back to the map; the table chosen waits behind the switch.
+    await views.getByRole('link', { name: 'Map' }).click();
+    await tabs.getByRole('link', { name: 'Passport' }).click();
+    await tabs.getByRole('link', { name: 'Learn' }).click();
+    await expect(page).toHaveURL(/#\/learn\/china$/);
+    await views.getByRole('link', { name: 'Tables' }).click();
+    await expect(ranks).toHaveAttribute('aria-pressed', 'true');
+  });
+
   test('Phase 4: tapping a column heading sorts the table, and tapping it again reverses it', async ({ page }) => {
     await page.goto('/#/learn/world/tables');
     await page.getByRole('button', { name: 'Area & population' }).click();

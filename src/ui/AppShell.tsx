@@ -15,6 +15,7 @@ import { SoundToggle } from './SoundToggle';
 import { holdRound } from '../app/appUpdate';
 import { dailyInScope } from '../app/dailyLink';
 import { screenTitle } from '../app/pageTitle';
+import { loadSettings } from '../store/progress';
 import logoUrl from './logo.webp';
 import { untilReloaded } from './Recovery';
 
@@ -275,6 +276,9 @@ const TABS: Array<{ tab: Tab; label: string }> = [
 const tabRoute = (tab: Tab, scope: GeoScope): Route =>
   tab === 'play' ? { name: 'home', scope } : tab === 'learn' ? { name: 'learn', scope } : tab === 'results' ? { name: 'results', scope } : { name: 'passport', scope };
 
+/** Coming to Learn from another tab, it opens as it was left: on its tables if they were last up. */
+const learnAsLeft = (scope: GeoScope): Route => (loadSettings().learnView === 'tables' ? { name: 'learn', scope, view: 'tables' } : { name: 'learn', scope });
+
 /**
  * The permanent tab bar at the foot of every screen (Phase 4, WM 6 Dec 2026): the same four places
  * everywhere, so the way around never changes. Links (each is a URL); the current one has
@@ -287,7 +291,7 @@ export const TabBar = ({ route }: { route: Route }) => {
   return (
     <nav className="tab-bar" aria-label="Main">
       {TABS.map(({ tab, label }) => (
-        <a key={tab} href={routeHash(tabRoute(tab, scope))} aria-current={tab === current ? 'page' : undefined}>
+        <a key={tab} href={routeHash(tab === 'learn' && current !== 'learn' ? learnAsLeft(scope) : tabRoute(tab, scope))} aria-current={tab === current ? 'page' : undefined}>
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
             {TAB_ICONS[tab]}
           </svg>
