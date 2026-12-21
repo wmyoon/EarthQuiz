@@ -15,6 +15,8 @@ import {
   replaceFlightQuestion,
   scoreFlight,
   TERRITORIES,
+  turnBetween,
+  HARD_MIN_TURN,
 } from '../../src/engine/flight.ts';
 import { lightUnitsFromFacts } from '../../src/lib/registry.ts';
 import { haversineDistanceKm } from '../../src/lib/geo.ts';
@@ -70,9 +72,13 @@ export const flightTests: TestCase[] = [
       // Medium: Berlin (Madrid ×2.1), Nairobi (Cairo ×1.8).
       assertEqual(levelOfDistances([1868, 877, 811, 517]), 'medium', 'Berlin');
       assertEqual(levelOfDistances([3534, 1944, 1167, 505]), 'medium', 'Nairobi');
-      // Hard: Moscow (Madrid ×1.38); Tokyo (Buenos Aires only ×1.19, but 2,878 km further).
-      assertEqual(levelOfDistances([3440, 2501, 2464, 1795]), 'hard', 'Moscow');
+      // Hard (WM, 21 Dec 2026): Tunis (Luxembourg ×1.21, Zagreb at 76% of it); Tokyo (Buenos Aires only ×1.19, but
+      // 2,878 km further).
+      assertEqual(levelOfDistances([1461, 1203, 1147, 1112]), 'hard', 'Tunis');
       assertEqual(levelOfDistances([18370, 15492, 13503, 10763]), 'hard', 'Tokyo: further by more than 1,000 km');
+      // No longer hard: Moscow (Madrid ×1.38: too clear), Mbabane (Pretoria, 298 km, ruled out at a glance).
+      assertEqual(levelOfDistances([3440, 2501, 2464, 1795]), null, 'Moscow');
+      assertEqual(levelOfDistances([3770, 2977, 2709, 298]), null, 'Mbabane');
       // Rejected: too close to call (London: Tokyo against Pretoria, ×1.06 and 533 km; Nairobi: Cairo against Abuja).
       assertEqual(levelOfDistances([9559, 9026, 8929, 8792]), null, 'London');
       assertEqual(levelOfDistances([3534, 3447, 3080, 2873]), null, 'Nairobi');
@@ -135,6 +141,11 @@ export const flightTests: TestCase[] = [
             const furthest = q.choices.reduce((a, b) => (b.km > a.km ? b : a));
             assertEqual(q.answerId, furthest.id, `${where}: the answer is the furthest`);
             assertEqual(levelOfDistances(q.choices.map((c) => c.km)), q.level, `${where}: ${q.from.capital} is ${q.level}`);
+            if (q.level === 'hard') {
+              const [first, second] = [...q.choices].sort((a, b) => b.km - a.km);
+              const turn = turnBetween(from.point, byId.get(first.id)!.point, byId.get(second.id)!.point);
+              assert(turn >= HARD_MIN_TURN, `${where}: ${first.capital} and ${second.capital} only ${Math.round(turn)}° apart`);
+            }
             if (scope === 'world' && q.level !== 'easy') {
               const answer = byId.get(q.answerId)!;
               const others = q.choices.filter((c) => c.id !== q.answerId).map((c) => byId.get(c.id)!);

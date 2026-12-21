@@ -12,6 +12,9 @@
 //   A part of the world is a UN subregion (REGIONS), not a continent: Natural Earth puts Mexico City in North America,
 //   so from Lima, Washington among Mexico City, Buenos Aires and Caracas would pass a continent rule, though WM found
 //   it easy for that very reason (21 Dec 2026).
+// - Hard is harder than medium in three ways (WM, 21 Dec 2026, after an audit found most hard questions were a choice
+//   between two): a close margin (under HARD_MAX_MARGIN), no throwaway choice (every one at least HARD_NEAREST_SHARE of
+//   the answer's distance), and the answer and runner-up in different directions (HARD_MIN_TURN degrees apart).
 // - Scoring: a right answer earns LEVEL_POINTS by level; a wrong one up to half of that, by how far it was.
 // - In one game no capital is the given city twice, and no capital is the answer twice.
 import { haversineDistanceKm } from '../lib/geo';
@@ -39,6 +42,12 @@ export const CLEAR_GAP_KM = 1000;
  */
 export const EASY_MIN_MARGIN = 4;
 export const MEDIUM_MARGIN: { min: number; max: number } = { min: 1.5, max: 3 };
+/** Hard: the answer under this many times as far as the runner-up (or CLEAR_GAP_KM further)... */
+export const HARD_MAX_MARGIN = 1.3;
+/** ...every choice at least this share of the answer's distance, so none can be ruled out at a glance... */
+export const HARD_NEAREST_SHARE = 0.5;
+/** ...and the answer and the runner-up at least this many degrees apart, seen from the given capital. */
+export const HARD_MIN_TURN = 60;
 
 /** World places that aren't countries: never in Capital Flight (WM, 21 Dec 2026). */
 export const TERRITORIES: ReadonlySet<string> = new Set([
@@ -140,7 +149,7 @@ export const levelOfDistances = (kms: readonly number[]): FlightLevel | null => 
   const { ratio } = marginOf(kms);
   if (ratio >= EASY_MIN_MARGIN) return 'easy';
   if (ratio >= MEDIUM_MARGIN.min && ratio < MEDIUM_MARGIN.max) return 'medium';
-  if (ratio < MEDIUM_MARGIN.min) return 'hard';
+  if (ratio < HARD_MAX_MARGIN && Math.min(...kms) >= HARD_NEAREST_SHARE * Math.max(...kms)) return 'hard';
   return null;
 };
 
@@ -148,10 +157,31 @@ export const levelOfDistances = (kms: readonly number[]): FlightLevel | null => 
 export const answerHasCompany = (answer: FlightCapital, others: readonly FlightCapital[]): boolean =>
   others.some((other) => other.region === answer.region);
 
-/** Fairness rules beyond the level: the odd-one-out rule (World, medium and hard) and cities never together. */
-const fair = (scope: GeoScope, level: FlightLevel, from: FlightCapital, answer: FlightCapital, others: FlightCapital[]): boolean =>
-  !together([from.id, answer.id, ...others.map((o) => o.id)]) &&
-  (scope === 'china' || level === 'easy' || answerHasCompany(answer, others));
+/** The direction from `a` to `b`, in degrees clockwise from north. */
+const bearing = (a: Point, b: Point): number => {
+  const rad = Math.PI / 180;
+  const y = Math.sin((b.lng - a.lng) * rad) * Math.cos(b.lat * rad);
+  const x = Math.cos(a.lat * rad) * Math.sin(b.lat * rad) - Math.sin(a.lat * rad) * Math.cos(b.lat * rad) * Math.cos((b.lng - a.lng) * rad);
+  return (Math.atan2(y, x) / rad + 360) % 360;
+};
+
+/** How many degrees apart two capitals are, seen from `from`: 0 in the same direction, 180 opposite. */
+export const turnBetween = (from: Point, a: Point, b: Point): number => {
+  const turn = Math.abs(bearing(from, a) - bearing(from, b)) % 360;
+  return turn > 180 ? 360 - turn : turn;
+};
+
+/**
+ * Fairness rules beyond the level: the odd-one-out rule (World, medium and hard), cities never together, and for hard
+ * the answer and the runner-up in different directions.
+ */
+const fair = (scope: GeoScope, level: FlightLevel, from: FlightCapital, answer: FlightCapital, others: FlightCapital[]): boolean => {
+  if (together([from.id, answer.id, ...others.map((o) => o.id)])) return false;
+  if (scope === 'world' && level !== 'easy' && !answerHasCompany(answer, others)) return false;
+  if (level !== 'hard') return true;
+  const runnerUp = others.reduce((best, o) => (kmBetween(from, o) > kmBetween(from, best) ? o : best));
+  return turnBetween(from.point, answer.point, runnerUp.point) >= HARD_MIN_TURN;
+};
 
 type Rng = () => number;
 const pick = <T>(items: readonly T[], rng: Rng): T => items[Math.floor(rng() * items.length)];
