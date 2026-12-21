@@ -6,7 +6,8 @@ import { expect, Page, test } from './fixtures';
 
 /** A game's button on Play: Classic's card, or a tile. */
 const tile = (page: Page, name: string) => page.locator('main').getByRole('button', { name: new RegExp(`^${name}`) }).first();
-const intro = (page: Page) => page.getByRole('dialog', { name: 'How to play' });
+// Free Play's window has its own title (WM, 21 Dec 2026).
+const intro = (page: Page) => page.getByRole('dialog', { name: /^(How to play|Practise the Daily)$/ });
 const play = (page: Page) => intro(page).getByRole('button', { name: 'Play', exact: true });
 const skipBox = (page: Page) => intro(page).getByRole('checkbox', { name: 'Skip this screen next time' });
 const roundBar = (page: Page) => page.locator('.round-bar');

@@ -30,8 +30,9 @@ export const SkipStart = ({ game }: { game: StartGame }) => {
   );
 };
 
-/** How to play a game: one line, then short steps (a heading each, with a line or a picture under it if needed). */
-export type HowTo = { lead: ReactNode; steps: Array<{ title: ReactNode; body?: ReactNode }> };
+/** How to play a game: one line, then short steps (a heading each, with a line or a picture under it if needed).
+ * `title`: the window's own, where it isn't "How to play" (Free Play's: WM, 21 Dec 2026). */
+export type HowTo = { title?: string; lead: ReactNode; steps: Array<{ title: ReactNode; body?: ReactNode }> };
 
 export const HowToPlay = ({ how }: { how: HowTo }) => (
   <>
@@ -62,7 +63,7 @@ type IntroProps = {
 /** The window before a round. */
 export const GameIntro = ({ how, skip, setup, onPlay, onLeave }: IntroProps) => (
   <GlassDialog
-      title="How to play"
+      title={how.title ?? 'How to play'}
       className="daily-intro game-intro-dialog"
       onClose={onLeave}
       foot={
@@ -108,7 +109,7 @@ export const HelpButton = ({ how, help, skip, children }: { how?: HowTo; help: H
       </button>
       {open ? (
         <GlassDialog
-          title="How to play"
+          title={how?.title ?? 'How to play'}
           className="daily-intro game-intro-dialog"
           onClose={() => setOpen(false)}
           foot={

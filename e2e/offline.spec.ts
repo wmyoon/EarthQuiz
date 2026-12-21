@@ -37,7 +37,7 @@ test.describe('offline', () => {
 
     // A game starts (World data, the question screens' code).
     await tile(page, 'Free Play').click();
-    const intro = page.getByRole('dialog', { name: 'How to play' });
+    const intro = page.getByRole('dialog', { name: 'Practise the Daily' });
     await intro.getByRole('button', { name: 'Play', exact: true }).click();
     await expect(intro).toBeHidden();
     await expect(page.locator('.round-bar')).toBeVisible();

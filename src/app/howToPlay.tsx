@@ -9,7 +9,8 @@ const place = (scope: GeoScope): string => (scope === 'world' ? 'country' : 'pro
 
 export const howClassic = (scope: GeoScope, questions: number): HowTo => ({
   // Free Play (Classic until 21 Dec 2026) is the Daily's format, as often as you like: say so first (WM, 21 Dec 2026).
-  lead: `Unlimited rounds in the Daily’s format, for practice: ${questions === 6 ? 'six' : 'five'} questions, each about a different ${place(scope)}.`,
+  title: 'Practise the Daily',
+  lead: `Unlimited rounds in the Daily’s format, for training: ${questions === 6 ? 'six' : 'five'} questions, each about a different ${place(scope)}.`,
   steps: [
     { title: 'Answer one question of each type', body: <Kinds scope={scope} /> },
     { title: 'Type, choose or pin your answer', body: 'Names are picked from a list, numbers are your best estimate, and the pin goes on the map.' },

@@ -43,7 +43,7 @@ export const ReviewIntro = ({ scope, saved, onResume, onStart, onNavigate }: Pro
           </button>
         ) : (
           <button type="button" className="button primary" onClick={() => onNavigate({ name: 'classic', scope, start: 'new' })}>
-            Play a Free Play round
+            Play Free Play
           </button>
         )}
       </div>

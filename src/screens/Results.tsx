@@ -321,7 +321,7 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
             })}
           </ul>
         ) : (
-          <p className="meta">Play a Free Play round or the Daily to see how you do in each kind of question.</p>
+          <p className="meta">Play Free Play or the Daily to see how you do in each kind of question.</p>
         )}
         {modes.length ? (
           <ul className="mode-counts" aria-label="Rounds per game">

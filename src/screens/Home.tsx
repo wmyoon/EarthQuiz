@@ -284,7 +284,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
     {
       id: 'classic',
       title: 'Free Play',
-      detail: resumable ? classicDetail : `Unlimited practice in the Daily’s format. ${classicDetail}`,
+      detail: resumable ? classicDetail : `Unlimited training in the Daily’s format. ${classicDetail}`,
       image: scope === 'china' ? tileClassicChina : tileClassic,
       go: playClassic,
     },

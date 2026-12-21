@@ -84,7 +84,7 @@ test('each choice holds after a reload, and How to play comes back for the games
   await expect(page.getByRole('button', { name: 'Show again' })).toHaveCount(0);
   await tab(page, 'Play').click();
   await page.getByRole('button', { name: /^Free Play/ }).click();
-  await expect(page.getByRole('dialog', { name: 'How to play' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Practise the Daily' })).toBeVisible();
 });
 
 test('Imperial: Learn, its tables and the games are in miles, and an area typed in square miles is sent in km²', async ({ page }) => {
