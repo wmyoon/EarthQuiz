@@ -2334,8 +2334,13 @@ test.describe('phase 3e′: Silhouette neighbour clues', () => {
     await expect(page.locator('.guess-table tbody tr')).toHaveCount(2);
     await expect(page.locator('.outline-around')).toHaveCount(1);
     await expect(page.locator('[role="status"]').filter({ hasText: 'Zimbabwe' })).toContainText('It borders the mystery place');
+    // The closed picker keeps nothing, its copy of the outline included, without waiting to be told it has closed:
+    // Chromium tells it only with the next frame, and this test was sometimes quicker, finding two outlines below
+    // (21 Dec 2026). The message is held back for the rest of the test, so the picker can't count on it.
+    await page.evaluate(() => window.addEventListener('close', (event) => event.stopImmediatePropagation(), true));
     await pickPlace(page, 'Iceland');
     await expect(page.locator('.guess-table tbody tr')).toHaveCount(3);
+    await expect(page.locator('.pick-window .sheet-body')).toHaveCount(0);
     await expect(page.locator('.outline-around')).toHaveCount(1);
     // Outlines only: no name, title or id anywhere on them.
     const named = await page.locator('.outline-preview svg').evaluate((svg) => svg.querySelectorAll('title, text, [id], .outline-around[aria-label]').length);
