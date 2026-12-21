@@ -594,8 +594,10 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
             htmlElementsData={capitalDots}
             htmlLat="lat"
             htmlLng="lng"
-            // On the raised chosen place, so it isn't hidden under it; no higher, so it doesn't drift off its place.
-            htmlAltitude={RAISED_ALTITUDE}
+            // Each dot at the height of the land under it: the chosen capital on its raised place, the others on the land.
+            // All at the raised height, a dot over ordinary land slid off its city as the globe turned, more the closer
+            // the zoom (WM, 21 Dec 2026).
+            htmlAltitude={(d: object) => ((d as { name?: string }).name ? RAISED_ALTITUDE : LAND_ALTITUDE)}
             htmlElement={capitalElement}
             htmlTransitionDuration={0}
             ringsData={reveal && !reducedMotion ? [reveal.targetPoint] : []}
