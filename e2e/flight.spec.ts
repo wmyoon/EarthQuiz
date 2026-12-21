@@ -75,4 +75,26 @@ test.describe('capital flight', () => {
     await expect(page.getByRole('button', { name: /^Capital Flight Which capital/ })).toBeVisible();
     await expect(tile.locator('.mode-tile-new')).toHaveCount(0);
   });
+
+  test('China: zooming in on an answer leaves the next question as it was (WM, 21 Dec 2026)', async ({ page }) => {
+    await page.goto('/#/flight/china');
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    const choices = page.getByRole('group', { name: 'Four capitals: pick the furthest' }).getByRole('button');
+    await expect(choices).toHaveCount(4);
+    await page.waitForTimeout(400); // past the double-tap guard
+    await choices.first().click();
+    const zoomIn = page.getByRole('button', { name: 'Zoom in' });
+    const zoomOut = page.getByRole('button', { name: 'Zoom out' });
+    await expect(zoomOut).toBeDisabled();
+    await zoomIn.click();
+    await zoomIn.click();
+    await expect(zoomOut).toBeEnabled();
+    await page.getByRole('button', { name: 'Next question →' }).click();
+    await expect(page.locator('.round-bar')).toContainText('2/5');
+    await expect(zoomIn).toHaveCount(0);
+    await page.waitForTimeout(400);
+    await choices.first().click();
+    // Back to the globe's own view: nothing to zoom out of.
+    await expect(zoomOut).toBeDisabled();
+  });
 });

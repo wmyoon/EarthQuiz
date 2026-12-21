@@ -90,6 +90,13 @@ export const MiniGlobe = ({
   // Where the player has turned it to; a new `centre` from the parent starts again from there.
   const [view, setView] = useState<Point>(centre);
   useEffect(() => setView(centre), [centre.lat, centre.lng]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Zoom and turn are the player's only while they can change them: once + and − go (Capital Flight's next question),
+  // the globe is back to its own view. Kept, China's next question stayed zoomed in, beyond change (WM, 21 Dec 2026).
+  useEffect(() => {
+    if (zoomable) return;
+    setCloser(1);
+    setView(centre);
+  }, [zoomable]); // eslint-disable-line react-hooks/exhaustive-deps
   const drag = useRef<{ id: number; x: number; y: number; from: Point } | null>(null);
   const onPointerDown = (e: PointerEvent<SVGSVGElement>) => {
     if (!draggable) return;
