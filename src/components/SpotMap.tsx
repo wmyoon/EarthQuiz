@@ -5,6 +5,7 @@
 // never a name.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { localScene, outlineSpan } from '../lib/geo';
+import { lambertAzimuthal } from '../lib/projection';
 import { areaText } from '../lib/measure';
 import { formatLatLng } from '../surfaces/describe';
 import { spotHalfSpan } from '../lib/spotFrame';
@@ -16,8 +17,8 @@ const W = 320;
  * letterbox bands, no straight false coasts. The height is measured; 240 until it is. */
 const H_DEFAULT = 240;
 const CHINA_CENTRE = { lng: 104, lat: 35.5 };
-/** China's half-extents (Lambert units) about CHINA_CENTRE: the whole country always fits. */
-const CHINA_HALF = { x: 0.46, y: 0.36 };
+/** The sea kept round China, in CSS px. */
+const CHINA_MARGIN = 6;
 /** Below this filled area (viewBox units²) a place gets a ring: an archipelago can be wide and still
  * invisible (Gate 3, R2-1). */
 const SPECK_AREA = 150;
@@ -42,42 +43,86 @@ export const SpotMap = ({
   target,
   units,
   context = [],
+  footRoom = 0,
 }: {
   scope: GeoScope;
   target: GeoUnitRecord;
   units: GeoUnitRecord[];
   context?: RegionGeometry[];
+  /** China only: CSS px kept clear at the map's foot (for the answer card), with China drawn in the space above. */
+  footRoom?: number;
 }) => {
   const boxRef = useRef<HTMLElement | null>(null);
   const [H, setH] = useState(H_DEFAULT);
+  /** viewBox units per CSS px. */
+  const [unit, setUnit] = useState(1);
   useEffect(() => {
     const box = boxRef.current;
     if (!box || typeof ResizeObserver === 'undefined') return;
     const measure = (): void => {
       const { width, height } = box.getBoundingClientRect();
-      if (width > 0 && height > 0) setH(Math.round(Math.min(4 * W, Math.max(0.2 * W, (W * height) / width))));
+      if (width > 0 && height > 0) {
+        setH(Math.round(Math.min(4 * W, Math.max(0.2 * W, (W * height) / width))));
+        setUnit(W / width);
+      }
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(box);
     return () => observer.disconnect();
   }, []);
+  // China's own extent (Lambert units about CHINA_CENTRE, y up), so it can be fitted to the frame closely.
+  const chinaBox = useMemo(() => {
+    if (scope !== 'china') return null;
+    const project = lambertAzimuthal(CHINA_CENTRE.lng, CHINA_CENTRE.lat);
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const u of units) {
+      const polygons = u.geometry.type === 'Polygon' ? [u.geometry.coordinates as number[][][]] : (u.geometry.coordinates as number[][][][]);
+      for (const ring of polygons.flat()) {
+        for (const [lng, lat] of ring) {
+          const [x, y] = project(lng, lat);
+          minX = Math.min(minX, x);
+          maxX = Math.max(maxX, x);
+          minY = Math.min(minY, y);
+          maxY = Math.max(maxY, y);
+        }
+      }
+    }
+    return minX < maxX ? { minX, maxX, minY, maxY } : null;
+  }, [scope, units]);
   const scene = useMemo(() => {
-    const centre = scope === 'china' ? CHINA_CENTRE : target.labelPoint;
-    const chinaScale = Math.min(W / (2 * CHINA_HALF.x), H / (2 * CHINA_HALF.y));
     const others = units.filter((u) => u.id !== target.id);
-    // A remote island's own frame would be open sea (Bermuda, Kiribati: WM, 7 Dec 2026), so it widens
-    // until there is land to place it by.
-    const halfSpan =
-      scope === 'china'
-        ? Math.min(W, H) / (2 * chinaScale)
-        : spotHalfSpan(
-            centre,
-            Math.min(0.9, Math.max(0.12, outlineSpan(target.outlineGeometry ?? target.geometry) * 1.5)),
-            W / H,
-            [...context, ...others.map((u) => u.geometry)],
-          );
-    const { paths, toScreen } = localScene(centre, halfSpan, [target.geometry, ...context, ...others.map((u) => u.geometry)], W, H);
+    const shapes = [target.geometry, ...context, ...others.map((u) => u.geometry)];
+    let paths: string[];
+    let toScreen: (point: { lng: number; lat: number }) => [number, number];
+    let shift: [number, number] = [0, 0];
+    if (scope === 'china' && chinaBox) {
+      // China as large as the frame allows, a slim margin round it, in the space above the foot room (the
+      // answer card may lie over its far south: WM, 21 Dec 2026), and drawn from the top.
+      const margin = CHINA_MARGIN * unit;
+      const room = Math.max(H / 2, H - footRoom * unit);
+      const scale = Math.min((W - 2 * margin) / (chinaBox.maxX - chinaBox.minX), (room - 2 * margin) / (chinaBox.maxY - chinaBox.minY));
+      // Drawn on a frame three times the size, then moved into place, so land at every edge is still drawn.
+      const FW = 3 * W;
+      const FH = 3 * H;
+      ({ paths, toScreen } = localScene(CHINA_CENTRE, Math.min(FW, FH) / (2 * scale), shapes, FW, FH));
+      const height = (chinaBox.maxY - chinaBox.minY) * scale;
+      const top = Math.max(margin, (room - height) / 2);
+      shift = [W / 2 - ((chinaBox.minX + chinaBox.maxX) / 2) * scale - FW / 2, top + chinaBox.maxY * scale - FH / 2];
+    } else {
+      // A remote island's own frame would be open sea (Bermuda, Kiribati: WM, 7 Dec 2026), so it widens
+      // until there is land to place it by.
+      const halfSpan = spotHalfSpan(
+        target.labelPoint,
+        Math.min(0.9, Math.max(0.12, outlineSpan(target.outlineGeometry ?? target.geometry) * 1.5)),
+        W / H,
+        [...context, ...others.map((u) => u.geometry)],
+      );
+      ({ paths, toScreen } = localScene(target.labelPoint, halfSpan, shapes, W, H));
+    }
     const [targetPath, ...rest] = paths;
     const contextPaths = rest.slice(0, context.length).join('');
     const land = rest.slice(context.length).join('');
@@ -87,8 +132,8 @@ export const SpotMap = ({
     const ys = nums.filter((_, i) => i % 2 === 1);
     const small =
       !xs.length || Math.max(...xs) - Math.min(...xs) < 14 || Math.max(...ys) - Math.min(...ys) < 14 || pathArea(targetPath) < SPECK_AREA;
-    return { targetPath, contextPaths, land, ring: small ? toScreen(target.labelPoint) : null };
-  }, [scope, target, units, context, H]);
+    return { targetPath, contextPaths, land, ring: small ? toScreen(target.labelPoint) : null, shift };
+  }, [scope, target, units, context, H, footRoom, unit, chinaBox]);
 
   const measure = useMeasure();
   // No region name: some are place names ("Hong Kong, Macau and Taiwan", "Australia and New Zealand"),
@@ -99,6 +144,7 @@ export const SpotMap = ({
     <figure className={`spot-map ${scope}`} ref={boxRef}>
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label={label}>
         <rect width={W} height={H} className="hero-ocean" />
+        <g transform={scene.shift[0] || scene.shift[1] ? `translate(${scene.shift[0]} ${scene.shift[1]})` : undefined}>
         <path d={scene.contextPaths} className="hero-context" />
         <path d={scene.land} className="hero-land" />
         <path d={scene.targetPath} className="spot-target" />
@@ -108,6 +154,7 @@ export const SpotMap = ({
             <circle cx={scene.ring[0]} cy={scene.ring[1]} r={13} className="spot-ring" />
           </>
         ) : null}
+        </g>
       </svg>
     </figure>
   );

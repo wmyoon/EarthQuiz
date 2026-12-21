@@ -395,7 +395,9 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const answerKind = isNumericQuestion ? 'typed' : isPicked(currentDimension) ? 'picked' : '';
 
   // Keyboard flow: focus the answer on each new question, then "Next" once feedback shows,
-  // so a desktop player can type → Enter → Enter. On phones, bring the question card into view.
+  // so a desktop player can type → Enter → Enter. On phones, bring the question card into view. A question
+  // replaced at the same number (another tab dealt a new one: Gate 2, R12-3) is a new question too: its
+  // field is a new element, and the old one took the focus with it.
   useEffect(() => {
     if (!inRound) {
       return;
@@ -423,7 +425,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       const target = card?.querySelector<HTMLElement>(coarse ? '.dimension-picker' : '.world-map, .dimension-picker');
       target?.focus({ preventScroll: true });
     }
-  }, [inRound, questionIndex, submittedResult, intro]); // and once the window before the round is put away
+  }, [inRound, questionIndex, activeUnit?.id, currentDimension, submittedResult, intro]); // and once the window before the round is put away
 
   // Stable between renders, so the globe plays its reveal once rather than restarting it on every render.
   const locationReveal = useMemo(
