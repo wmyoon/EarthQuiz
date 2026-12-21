@@ -2532,7 +2532,7 @@ details > summary {
   box-shadow: inset 0 0 0 1px var(--color-band-miss);
 }
 /* Capital Flight (21 Dec 2026): the reveal's arcs from the given capital, in the colours of the list below the globe: the
-   furthest in the correct colour, a wrong pick in the miss colour, the others soft. Drawn as Pinpoint's arc after a wrong
+   furthest in the correct colour, every other one soft (a wrong pick too: WM, 21 Dec 2026). Drawn as Pinpoint's arc after a wrong
    answer (WM, 21 Dec 2026): long dashes running from the start to the end, solid for reduced motion. */
 .flight-globe {
   position: relative;
@@ -2628,13 +2628,6 @@ details > summary {
 .flight.answer .flight-end {
   fill: var(--color-correct);
 }
-.flight.picked .flight-line {
-  stroke: var(--color-band-miss);
-  stroke-width: 2.5;
-}
-.flight.picked .flight-end {
-  fill: var(--color-band-miss);
-}
 .flight.other .flight-line {
   stroke: var(--color-ink-soft);
 }
@@ -2661,9 +2654,6 @@ details > summary {
 }
 .flight-list li.answer .flight-key {
   border-color: var(--color-correct);
-}
-.flight-list li.picked .flight-key {
-  border-color: var(--color-band-miss);
 }
 .flight-place {
   flex: 1;

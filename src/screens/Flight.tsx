@@ -83,9 +83,11 @@ const writeSaved = (saved: Saved | null): void => {
 
 const newSeed = (): number => Date.now() % 2_147_483_647;
 
-/** A choice's colour on the reveal: the furthest, the wrong pick, or one of the others. */
-const toneOf = (question: FlightQuestion, picked: string | null, id: string): FlightEnd['tone'] =>
-  id === question.answerId ? 'answer' : id === picked ? 'picked' : 'other';
+/**
+ * A choice's colour on the reveal: the furthest, or one of the others. A wrong pick is grey like the rest, marked ✕ in
+ * the list (WM, 21 Dec 2026: claret is Size Off's colour for the advanced level).
+ */
+const toneOf = (question: FlightQuestion, id: string): FlightEnd['tone'] => (id === question.answerId ? 'answer' : 'other');
 
 type Props = { scope: GeoScope; autoStart?: 'new' | 'resume'; onNavigate: (route: Route) => void };
 
@@ -290,7 +292,7 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
     const order = [...question.choices].sort((a, b) => Number(a.id === question.answerId) - Number(b.id === question.answerId));
     return {
       from,
-      to: order.flatMap((c) => (pointOf.has(c.id) ? [{ point: pointOf.get(c.id)!, className: toneOf(question, picked, c.id) }] : [])),
+      to: order.flatMap((c) => (pointOf.has(c.id) ? [{ point: pointOf.get(c.id)!, className: toneOf(question, c.id) }] : [])),
     };
   }, [question, from, picked, pointOf]);
   // The reveal's globe can be turned and zoomed to check the answer (WM, 21 Dec 2026): in 3D where Passport's globe
@@ -319,7 +321,7 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
   const ends = useMemo<FlightEnd[]>(
     () =>
       question && picked
-        ? question.choices.flatMap((c) => (pointOf.has(c.id) ? [{ point: pointOf.get(c.id)!, tone: toneOf(question, picked, c.id) }] : []))
+        ? question.choices.flatMap((c) => (pointOf.has(c.id) ? [{ point: pointOf.get(c.id)!, tone: toneOf(question, c.id) }] : []))
         : [],
     [question, picked, pointOf],
   );

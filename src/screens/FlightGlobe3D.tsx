@@ -11,8 +11,8 @@ import { LandLayer, useSceneObject } from '../surfaces/landMesh';
 import { token } from '../ui/theme';
 import { Point } from '../types';
 
-/** One end of the flight: where, and its colour's class (answer, picked, other, or from). */
-export type FlightEnd = { point: Point; tone: 'answer' | 'picked' | 'other' | 'from' };
+/** One end of the flight: where, and its colour's class (the answer, another choice, or the given capital). */
+export type FlightEnd = { point: Point; tone: 'answer' | 'other' | 'from' };
 
 const FlightGlobe3D = ({ from, ends, centre, width, height }: { from: FlightEnd; ends: FlightEnd[]; centre: Point; width: number; height: number }) => {
   const ref = useRef<GlobeMethods | undefined>(undefined);
@@ -24,7 +24,6 @@ const FlightGlobe3D = ({ from, ends, centre, width, height }: { from: FlightEnd;
       line: token('--color-land-line', 'rgba(29,43,58,0.85)'),
       atmosphere: token('--color-atmosphere', '#f6c9a8'),
       answer: token('--color-correct', '#0d7680'),
-      picked: token('--color-band-miss', '#990f3d'),
       // The list's grey: cream, the 3D globe's usual arc colour, was lost over land (iPhone check, 21 Dec 2026).
       other: token('--color-ink-soft', '#66605a'),
       from: token('--color-ink', '#262a33'),
@@ -86,7 +85,7 @@ const FlightGlobe3D = ({ from, ends, centre, width, height }: { from: FlightEnd;
   // The answer's arc last, so it is drawn over the others.
   const arcs = useMemo(() => [...ends].sort((a, b) => Number(a.tone === 'answer') - Number(b.tone === 'answer')).map((end) => ({ start: from.point, end: end.point, tone: end.tone })), [from, ends]);
   const dots = useMemo(() => [from, ...ends], [from, ends]);
-  const colourOf = (tone: FlightEnd['tone']): string => (tone === 'answer' ? colours.answer : tone === 'picked' ? colours.picked : colours.other);
+  const colourOf = (tone: FlightEnd['tone']): string => (tone === 'answer' ? colours.answer : colours.other);
   return (
     <Globe
       ref={ref}
