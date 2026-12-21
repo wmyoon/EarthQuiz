@@ -22,7 +22,7 @@ test.describe('capital flight', () => {
     await expect(page.locator('nav.mode-tiles .mode-tile').last()).toHaveClass(/\bmode-silhouette\b/);
     await page.getByRole('button', { name: /^Capital Flight/ }).click();
     await page.getByRole('button', { name: 'Play', exact: true }).click();
-    await expect(page.getByRole('heading', { name: /^Which is furthest from / })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Which city is furthest from / })).toBeVisible();
     // No level or points above the question (WM, 21 Dec 2026); the summary shows each question's level.
     await expect(page.locator('.quiz-card .eyebrow')).toHaveCount(0);
     await expect(page.locator('.round-bar')).toContainText('1/5');
@@ -31,7 +31,7 @@ test.describe('capital flight', () => {
     expect(await axeViolations(page), 'axe on the question').toEqual([]);
 
     // Refresh before answering: the question is replaced, and says so.
-    const asked = await page.getByRole('heading', { name: /^Which is furthest from / }).innerText();
+    const asked = await page.getByRole('heading', { name: /^Which city is furthest from / }).innerText();
     await page.reload();
     await expect(page.locator('.away-note')).toContainText('here’s a new question');
     await expect(page.locator('.round-bar')).toContainText('1/5');

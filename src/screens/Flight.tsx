@@ -437,7 +437,7 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
             {/* No level or points above the question (WM, 21 Dec 2026): the summary has each question's level. */}
             <div className="pair-head flight-head">
               <h2>
-                Which is furthest from <span className="flight-from">{question.from.capital}</span>?
+                Which city is furthest from <span className="flight-from">{question.from.capital}</span>?
               </h2>
             </div>
             <AwayNote>{away === round.index && !picked ? 'You were away, so here’s a new question.' : null}</AwayNote>
