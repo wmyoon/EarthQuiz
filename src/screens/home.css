@@ -307,12 +307,6 @@
   font-size: var(--text-sm);
 }
 
-/* Classic and the Daily: one row of two tiles (WM, 7 Dec 2026). */
-.featured {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2);
-}
 .feature-tile {
   display: flex;
   align-items: center;
@@ -327,10 +321,65 @@
   border-radius: var(--radius-md);
   cursor: pointer;
 }
-/* The Daily stands out from Classic beside it: a thicker border, red until today's is done, then black
-   (WM, 9 Dec 2026). */
+/* The Daily: a band across the top of Play (WM, 21 Dec 2026), with a heavier border, red until today's is done, then
+   black (WM, 9 Dec 2026). */
 .feature-tile.daily-card {
   border: 3px solid var(--color-accent);
+}
+.feature-tile.daily-band {
+  min-height: 64px;
+  padding: var(--space-1) var(--space-2);
+  gap: var(--space-3);
+}
+.feature-tile.daily-band img {
+  width: 44px;
+  height: 44px;
+}
+/* One line of small capitals ("New · 2:02:30 left"), then the Daily's name. The name comes first for screen readers. */
+.daily-band .feature-text {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--space-1);
+}
+.daily-band .daily-new {
+  order: 1;
+}
+.daily-band .feature-detail {
+  order: 2;
+  white-space: nowrap;
+  font-weight: var(--weight-strong);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+.feature-tile.daily-band .feature-title.eyebrow {
+  order: 3;
+  flex-basis: 100%;
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-display);
+  color: var(--color-ink);
+}
+/* Drawn as the main button, on the right. */
+.daily-go {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 4.5rem;
+  min-height: 40px;
+  padding: 0 var(--space-3);
+  box-sizing: border-box;
+  border: var(--line-w) solid var(--color-ink);
+  border-radius: 999px;
+  background: var(--color-fill);
+  color: var(--color-fill-ink);
+  font-weight: var(--weight-strong);
+}
+.daily-go-done {
+  background: none;
+  color: var(--color-ink);
 }
 .feature-tile.daily-card.daily-done {
   border-color: var(--color-ink);
@@ -343,22 +392,19 @@
   color: var(--color-accent);
   font-weight: var(--weight-strong);
 }
-/* Until today's Daily is started: a small red "New" on the picture's corner, like a badge: never clipped, never over the title. */
-.feature-tile.daily-card {
-  position: relative;
-}
+/* Until today's Daily is started: "New" leads its line of small capitals, in red. */
 .daily-new {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  padding: 0 6px;
   font-size: var(--text-xs);
   font-weight: var(--weight-strong);
-  line-height: 1.4;
-  /* The surface on the accent, as on a primary button: readable in light and dark. */
-  color: var(--color-surface);
-  background: var(--color-accent);
-  border-radius: 999px;
+  line-height: 1.25;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--color-accent);
+}
+.daily-new::after {
+  content: ' ·';
+  content: ' ·' / '';
+  white-space: pre;
 }
 .feature-tile.daily-card:not(.daily-done):hover {
   /* Stays red on hover: black means done. */
@@ -479,8 +525,8 @@
   min-width: 18px;
   padding: 0 4px;
   border-radius: 9px;
-  background: var(--color-accent);
-  color: var(--color-accent-ink, #fff);
+  background: var(--color-fill);
+  color: var(--color-fill-ink);
   font-size: 0.7rem;
   font-weight: 800;
   line-height: 18px;
@@ -555,17 +601,38 @@
   text-decoration: none;
 }
 
-/* A short phone (375×548): smaller game pictures, so the globe keeps some height. */
+/* A short phone (375×548): smaller game pictures, and the Daily's band on one line, so the globe keeps some height
+   and the region buttons stay whole. */
 @media (max-height: 600px) {
+  .play.screen-fit {
+    padding-bottom: var(--space-2);
+  }
   .mode-tile-art {
-    max-width: 50px;
+    max-width: 44px;
   }
-  .feature-tile img {
-    width: 40px;
-    height: 40px;
+  .feature-tile.daily-band {
+    min-height: var(--tap-min);
+    padding-block: 2px;
   }
-  .feature-tile {
-    min-height: 52px;
+  .feature-tile.daily-band img {
+    width: 32px;
+    height: 32px;
+  }
+  .daily-band .feature-text {
+    flex-wrap: nowrap;
+    gap: var(--space-2);
+  }
+  .daily-band .feature-detail,
+  .daily-band .daily-new {
+    letter-spacing: 0.04em;
+  }
+  .feature-tile.daily-band .feature-title.eyebrow {
+    order: 0;
+    flex: none;
+    font-size: var(--text-md);
+  }
+  .daily-go {
+    min-height: 32px;
   }
 }
 

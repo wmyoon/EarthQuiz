@@ -11,6 +11,7 @@ import { noteRoundStart } from '../beta/records';
 import { boardWords, leaguesHome } from '../beta/text';
 import { GeoScope } from '../types';
 import './shell.css';
+import { ICON_PATHS } from './Icon';
 import { SoundToggle } from './SoundToggle';
 import { holdRound } from '../app/appUpdate';
 import { dailyInScope } from '../app/dailyLink';
@@ -246,26 +247,8 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
   );
 };
 
-// One set (WM, 8 Dec 2026): every icon's ink fills the same 18-unit box (3 to 21) in the 24-unit
-// viewBox, centred on 12,12, with the stroke from shell.css. Keep new icons to that box.
-const TAB_ICONS: Record<Tab, ReactNode> = {
-  play: <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm-2 5.5 6 3.5-6 3.5Z" />,
-  learn: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M3 12h18M12 3c2.6 2.6 2.6 15.4 0 18M12 3c-2.6 2.6-2.6 15.4 0 18" />
-    </>
-  ),
-  // A trophy: cup, two handles, stem and foot.
-  results: <path d="M6.5 3h11v6.5a5.5 5.5 0 0 1-11 0ZM6.5 5H3v2a4 4 0 0 0 3.8 4.2M17.5 5H21v2a4 4 0 0 1-3.8 4.2M12 15v3M8 21h8l-1-3H9Z" />,
-  passport: (
-    <>
-      <rect x="5" y="3" width="14" height="18" rx="2" />
-      <circle cx="12" cy="10.5" r="3.5" />
-      <path d="M9 17h6" />
-    </>
-  ),
-};
+// The tabs' icons are from the app's one set (ui/Icon.tsx).
+const TAB_ICONS: Record<Tab, ReactNode> = { play: ICON_PATHS.play, learn: ICON_PATHS.learn, results: ICON_PATHS.results, passport: ICON_PATHS.passport };
 
 const TABS: Array<{ tab: Tab; label: string }> = [
   { tab: 'play', label: 'Play' },

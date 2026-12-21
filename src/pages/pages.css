@@ -111,8 +111,8 @@ a {
 }
 .button.primary {
   border-color: var(--color-ink);
-  background: var(--color-accent);
-  color: var(--color-surface);
+  background: var(--color-fill);
+  color: var(--color-fill-ink);
 }
 .button.secondary {
   background: var(--color-surface-2);
@@ -346,8 +346,10 @@ footer a {
   color: var(--color-band-close-ink);
 }
 .score-chip.miss {
-  background: var(--color-band-miss);
-  color: var(--color-band-miss-ink);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  border-color: var(--color-ink);
+  box-shadow: inset 0 0 0 1px var(--color-ink);
 }
 .metric-icon {
   fill: currentColor;

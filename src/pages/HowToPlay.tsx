@@ -61,7 +61,7 @@ export const howToPlay: PublicPage = {
   type: 'WebPage',
   title: 'How to play EarthQuiz: the Daily and every game',
   description:
-    'How to play each EarthQuiz geography game: the Daily, Classic, Pinpoint, Name It, Size Off, Silhouette, Capital Flight, Characters and Review.',
+    'How to play each EarthQuiz geography game: the Daily, Free Play, Pinpoint, Name It, Size Off, Silhouette, Capital Flight, Characters and Review.',
   name: 'How to play',
   group: 'EarthQuiz',
   heading: 'How to play EarthQuiz',

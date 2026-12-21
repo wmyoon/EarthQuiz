@@ -202,7 +202,7 @@ test.describe('home', () => {
   test('China home shows the Chinese label and its own play card', async ({ page }) => {
     await page.goto('/#/china');
     await expect(page.getByRole('group', { name: 'World or China' }).getByRole('button', { name: /China/ })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('button', { name: /^Classic\s*6 provinces, 6\squestion types/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Free Play\s*Unlimited training in the Daily’s format\. 6 provinces, 6\squestion types/ })).toBeVisible();
     await expectNoAxeViolations(page, 'china home');
   });
 });
@@ -263,7 +263,7 @@ test.describe('classic', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
     // Home offers the same round too.
     await page.goto('/');
-    await expect(page.getByRole('button', { name: /^Classic.*In progress: question 2 of/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Free Play.*In progress\. Question 2 of/ })).toBeVisible();
   });
 });
 
@@ -1217,19 +1217,21 @@ test.describe('passport', () => {
         const fit = await page.evaluate(() => {
           const height = (selector: string): number => document.querySelector(selector)!.getBoundingClientRect().height;
           const width = (selector: string): number => document.querySelector(selector)!.getBoundingClientRect().width;
-          const rule = document.querySelector('.passport-next-rule')!;
           return {
             pageScrolls: document.documentElement.scrollHeight > innerHeight,
-            ruleLines: Math.round(height('.passport-next-rule') / parseFloat(getComputedStyle(rule).lineHeight)),
+            // The latest stamps as postmarks, in the stamp rule's place once there is a stamp (WM, 21 Dec 2026); a small
+            // phone keeps the rule, on one line, so that every region stays in view.
+            postmarks: [...document.querySelectorAll('.passport-latest .postmark')].filter((el) => el.getClientRects().length).length,
+            ruleLines: Math.round(height('.passport-next-rule') / (parseFloat(getComputedStyle(document.querySelector('.passport-next-rule')!).lineHeight) || 1)),
             globe: height('.passport-surface') >= 120,
             fullWidth: width('.passport-surface') === width('.passport-regions'),
             allRows: document.querySelector('.passport-regions')!.scrollHeight <= document.querySelector('.passport-regions')!.clientHeight,
           };
         });
         // Every region in view at once (WM, 7 Dec 2026); on the shortest phone the rows scroll inside themselves.
-        expect(fit, at).toEqual({ pageScrolls: false, ruleLines: 1, globe: true, fullWidth: true, allRows: height > 548 });
-        // The names only where there is room for them.
-        await expect(page.locator('.passport-next-places'), at).toBeVisible({ visible: width === 390 });
+        const roomy = width === 390 && scope === 'world'; // the small-phone rule in shell.css, and China's, which has a region more
+        expect(fit, at).toEqual({ pageScrolls: false, postmarks: roomy ? 1 : 0, ruleLines: roomy ? 0 : 1, globe: true, fullWidth: true, allRows: height > 548 });
+        await expect(page.locator('.passport-next'), at).toBeVisible({ visible: !roomy });
       }
     }
   });
@@ -1261,8 +1263,8 @@ test.describe('passport', () => {
     await expect(page.locator('.passport-head .meta')).toContainText('1 of');
     // Started places count too, and the stamp rule is on the screen (WM, 15 Dec 2026).
     await expect(page.locator('.passport-head .meta')).toContainText('1 started');
-    await expect(page.locator('.passport-next')).toContainText('Started: Germany');
-    await expect(page.locator('.passport-next')).toContainText('A second kind of question, on another day, stamps it.');
+    // The stamp, as a postmark with the day it was earned (WM, 21 Dec 2026); the stamp rule is on the screen until the first one.
+    await expect(page.getByRole('list', { name: 'Latest stamps' }).getByRole('img')).toHaveAccessibleName('France, stamped 2 Dec');
     // Every region is a row: stamps as "1/46", the last 10 answers as a medal and a share of full marks
     // (WM, 7 Dec 2026), and the whole row is read out as one sentence.
     const europe = page.getByRole('button', { name: /^Europe:/ });
@@ -1281,7 +1283,7 @@ test.describe('passport', () => {
     const sheet = page.getByRole('dialog', { name: 'Europe' });
     await expect(sheet).toContainText('France');
     await expect(sheet.locator('.passport-stamps')).toHaveText(['France', 'Germany']); // stamped, then started
-    await expect(sheet).toContainText('Found it on the map already? Classic, the Daily and Silhouette ask other kinds.');
+    await expect(sheet).toContainText('Found it on the map already? Free Play, the Daily and Silhouette ask other kinds.');
     await expect(sheet).toContainText('Gold medal: your last 10 answers here average 96% of full marks');
     await expectNoAxeViolations(page, 'passport region sheet');
     await sheet.getByRole('button', { name: 'Play Pinpoint: Europe' }).focus();
@@ -2579,7 +2581,7 @@ test.describe('the page pulled down by mistake (WM, 15 Dec 2026)', () => {
       ['#/characters/play', 'Characters'],
       ['#/pinpoint/world/easy/all/play', 'Pinpoint'],
       [`#/daily/world/${new Date().toISOString().slice(0, 10)}/play`, 'Daily'],
-      ['#/classic/world/play', 'Classic'],
+      ['#/classic/world/play', 'Free Play'],
     ] as const) {
       await page.goto(`/${hash}`);
       await expect(page.locator('.round-title')).toContainText(title);

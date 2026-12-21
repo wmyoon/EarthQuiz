@@ -2,6 +2,7 @@
 // everything else steps back. Today's and the week's scores side by side, or today's alone.
 import type { LeagueRow } from '../beta/league';
 import { formatNumber } from '../lib/strings';
+import { Icon } from './Icon';
 import './beta.css';
 
 type Props = {
@@ -71,7 +72,11 @@ export const LeagueTable = ({ rows, me, label, today, by = 'week' }: Props) => {
                     {row.untimed ? <span> Untimed, not counted</span> : null}
                     {streak ? (
                       <span>
-                        <span aria-hidden="true">🔥{'\u2009'}{row.streak} days</span>
+                        <span aria-hidden="true">
+                          <Icon name="flame" />
+                          {'\u2009'}
+                          {row.streak} days
+                        </span>
                         <span className="sr-only">, {row.streak} days in a row</span>
                       </span>
                     ) : null}

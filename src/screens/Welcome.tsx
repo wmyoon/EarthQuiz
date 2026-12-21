@@ -20,6 +20,7 @@ import { changesSince } from "../beta/state";
 import { boardWords, LEAGUE_HELP, playerCount } from "../beta/text";
 import { joinWindowDeclined, joinWindowShown } from "../beta/visits";
 import { BetaState, loadStore } from "../store/progress";
+import { Icon } from "../ui/Icon";
 import { LeaveBeta } from "../ui/LeaveBeta";
 import { NameFields, useNamePick } from "../ui/NameChoice";
 import { NAME_STEP_TITLE } from "../ui/NameGate";
@@ -42,12 +43,13 @@ type Props = {
   onLater: () => void;
 };
 
-/** The welcome's overview of the app (WM, 10 Dec 2026; Compete, 11 Dec 2026), word for word. */
+/** The welcome's overview of the app (WM, 10 Dec 2026; Compete, 11 Dec 2026), word for word. Each line has one of the
+ * app's own icons, not an emoji (WM, 21 Dec 2026): Play's, a calendar, Results' trophy and Learn's globe. */
 const FEATURES = [
-  ["🌍", "Play", "quick geography games, from pinning places on a map to naming them by shape"],
-  ["📅", "The Daily", "five new questions every day, the same for everyone"],
-  ["🏆", "Compete", boardWords().compete],
-  ["📖", "Explore", "read up on places and fill your passport with stamps"],
+  ["play", "Play", "quick geography games, from pinning places on a map to naming them by shape"],
+  ["calendar", "The Daily", "five new questions every day, the same for everyone"],
+  ["results", "Compete", boardWords().compete],
+  ["learn", "Explore", "read up on places and fill your passport with stamps"],
 ] as const;
 
 const WelcomeText = () => (
@@ -55,8 +57,8 @@ const WelcomeText = () => (
     <ul className="welcome-features" role="list">
       {FEATURES.map(([icon, title, text]) => (
         <li key={title}>
-          <span className="welcome-icon" aria-hidden="true">
-            {icon}
+          <span className="welcome-icon">
+            <Icon name={icon} />
           </span>
           <span>
             <strong>{title}:</strong> {text}

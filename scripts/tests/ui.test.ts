@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import { loadSettings, saveMapChoice, saveSettings } from '../../src/store/progress.ts';
 import { filterOptions } from '../../src/ui/NamePicker.tsx';
+import { postmarkDate, postmarkLines } from '../../src/ui/Postmark.tsx';
 import { CUES } from '../../src/ui/sound.ts';
 import { chooseSurface } from '../../src/surfaces/capability.ts';
 import { reloadOnce, untilReloaded } from '../../src/ui/Recovery.tsx';
@@ -130,7 +131,7 @@ export const uiTests: TestCase[] = [
       const pairs: Array<[string, string]> = [
         ['--color-ink', '--color-bg'], ['--color-ink', '--color-surface'], ['--color-ink', '--color-surface-2'],
         ['--color-ink-soft', '--color-bg'], ['--color-ink-soft', '--color-surface'],
-        ['--color-accent', '--color-bg'], ['--color-accent', '--color-surface'], ['--color-accent-ink', '--color-accent'],
+        ['--color-accent', '--color-bg'], ['--color-accent', '--color-surface'], ['--color-accent-ink', '--color-accent'], ['--color-fill-ink', '--color-fill'],
         ['--color-link', '--color-bg'], ['--color-link', '--color-surface'],
         ['--color-band-great-ink', '--color-band-great'], ['--color-band-good-ink', '--color-band-good'],
         ['--color-band-close-ink', '--color-band-close'], ['--color-band-miss-ink', '--color-band-miss'],
@@ -150,6 +151,18 @@ export const uiTests: TestCase[] = [
         }
       }
       assert(failures.length === 0, failures.join('; '));
+    },
+  },
+  {
+    name: 'A stamp\'s postmark: the UTC day as written, a long name on two lines, split nearest its middle',
+    run: () => {
+      assertEqual(postmarkDate('2026-12-20'), '20 DEC', 'date');
+      assertEqual(postmarkDate('2027-01-05'), '5 JAN', 'no leading zero');
+      assertEqual(postmarkLines('Kenya').join('|'), 'KENYA', 'short');
+      assertEqual(postmarkLines('New Zealand').join('|'), 'NEW|ZEALAND', 'two words');
+      assertEqual(postmarkLines('DR Congo').join('|'), 'DR CONGO', 'eight letters stay on one line');
+      assertEqual(postmarkLines('Bosnia and Herzegovina').join('|'), 'BOSNIA AND|HERZEGOVINA', 'nearest the middle');
+      assertEqual(postmarkLines('Liechtenstein').join('|'), 'LIECHTENSTEIN', 'no space, one line');
     },
   },
   {

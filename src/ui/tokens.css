@@ -36,6 +36,10 @@
   --color-accent: var(--claret);
   --color-accent-strong: var(--claret-dark);
   --color-accent-ink: #ffffff;
+  /* What is filled in the accent, and the text on it: buttons, the chosen World / 中国, badges, a played day. The same
+     claret as the accent in light; its own, deeper colour in dark (below). */
+  --color-fill: var(--claret);
+  --color-fill-ink: var(--paper-2);
   --color-link: var(--oxford);
   --color-focus: var(--oxford);
   /* Medals (Passport) and score bands share gold, silver and bronze: Great is gold, Good silver, Close
@@ -51,8 +55,9 @@
   --color-band-close-ink: #1a0e05;
   /* A right answer (correct guess rows, right options): teal, not gold, so it reads on paper. */
   --color-correct: var(--teal);
-  --color-band-miss: var(--claret);
-  --color-band-miss-ink: #ffffff;
+  /* A miss, and a wrong pick: ink, in both themes (WM, 21 Dec 2026). Claret is the main button's colour. */
+  --color-band-miss: var(--color-ink);
+  --color-band-miss-ink: var(--color-bg);
   /* Maps and globe. */
   --color-ocean: var(--slate-900);
   --color-land: var(--wheat);
@@ -134,11 +139,14 @@
     --color-accent: #f2a0bb;
     --color-accent-strong: #f7c0d2;
     --color-accent-ink: #2a0a15;
+    /* Filled things are claret with white text in dark too, so the main button looks the same in both themes (WM,
+       21 Dec 2026). Lines and small text stay the pink accent, which reads on the dark page; this claret wouldn't as
+       text (3.6:1), so never use it for text. White on it: 4.6:1. */
+    --color-fill: #d6336c;
+    --color-fill-ink: #ffffff;
     --color-link: #9cc8ff;
     --color-focus: #9cc8ff;
     --color-correct: #5cc8cf;
-    --color-band-miss: #f2a0bb;
-    --color-band-miss-ink: #2a0a15;
     --color-ocean: #0f1822;
     --color-land: #d9c8b8;
     --color-land-line: rgba(15, 24, 34, 0.9);

@@ -20,7 +20,7 @@ const tile = (page: Page, name: string) => page.locator('main').getByRole('butto
 test.describe('offline', () => {
   test('after one visit, EarthQuiz reloads and opens every screen with no connection', async ({ page, context }) => {
     await page.goto('/');
-    await expect(tile(page, 'Classic')).toBeVisible();
+    await expect(tile(page, 'Free Play')).toBeVisible();
     await waitForOfflineCopy(page);
 
     // Anything but the beta's API that fails offline is a file missing from the copy.
@@ -31,13 +31,13 @@ test.describe('offline', () => {
 
     await context.setOffline(true);
     await page.reload();
-    await expect(tile(page, 'Classic')).toBeVisible();
+    await expect(tile(page, 'Free Play')).toBeVisible();
     // Served by the worker, not the browser's own cache.
     expect(await page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
 
     // A game starts (World data, the question screens' code).
-    await tile(page, 'Classic').click();
-    const intro = page.getByRole('dialog', { name: 'How to play' });
+    await tile(page, 'Free Play').click();
+    const intro = page.getByRole('dialog', { name: 'Practise the Daily' });
     await intro.getByRole('button', { name: 'Play', exact: true }).click();
     await expect(intro).toBeHidden();
     await expect(page.locator('.round-bar')).toBeVisible();

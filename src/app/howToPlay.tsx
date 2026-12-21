@@ -8,7 +8,9 @@ import { Kinds } from './DailyRules';
 const place = (scope: GeoScope): string => (scope === 'world' ? 'country' : 'province');
 
 export const howClassic = (scope: GeoScope, questions: number): HowTo => ({
-  lead: `${questions === 6 ? 'Six' : 'Five'} questions, each about a different ${place(scope)}.`,
+  // Free Play (Classic until 21 Dec 2026) is the Daily's format, as often as you like: say so first (WM, 21 Dec 2026).
+  title: 'Practise the Daily',
+  lead: `Unlimited rounds in the Daily’s format, for training: ${questions === 6 ? 'six' : 'five'} questions, each about a different ${place(scope)}.`,
   steps: [
     { title: 'Answer one question of each type', body: <Kinds scope={scope} /> },
     { title: 'Type, choose or pin your answer', body: 'Names are picked from a list, numbers are your best estimate, and the pin goes on the map.' },
@@ -27,7 +29,7 @@ export const howPinpoint = (scope: GeoScope): HowTo => ({
 export const howReview = (): HowTo => ({
   lead: 'Places you found hard come back, just before you’d forget them.',
   steps: [
-    { title: 'Answer each question as in Classic', body: 'Leave one unanswered, and you’ll get a new one when you resume.' },
+    { title: 'Answer each question as in Free Play', body: 'Leave one unanswered, and you’ll get a new one when you resume.' },
     { title: 'What you get right comes back less often' },
     { title: 'A finished Review keeps your day streak' },
   ],
