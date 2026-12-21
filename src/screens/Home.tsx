@@ -261,7 +261,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
   // The other games: one row of picture tiles that scrolls sideways (WM, 21 Dec 2026). The detail is read out, not shown.
   // Order (WM, 21 Dec 2026): Review when due, Pinpoint, Name It, Size Off, Capital Flight, Characters (China), and
   // Silhouette at the far right.
-  type Tile = { id: string; title: string; detail: string; image: string; badge?: string; region?: string; tag?: string; isNew?: boolean; go: () => void };
+  type Tile = { id: string; title: string; detail: string; image: string; badge?: string; region?: string; isNew?: boolean; go: () => void };
   // A round left under way shows on its tile (WM, 13 Dec 2026); the tap opens the start screen, which offers it.
   const underWay = useMemo(
     () =>
@@ -277,15 +277,15 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
   // The games a chosen region changes carry its name (WM, 15 Dec 2026). China's Name It always plays all of China.
   const tag = chosen ? regionTag(chosen.id, chosen.label) : undefined;
   const games: Tile[] = [
-    // Classic is a tile like the others, first in the row and tagged as practice for the Daily, whose questions it
-    // shares (WM, 21 Dec 2026; it had a row of its own, and before that shared one with the Daily).
+    // Free Play (Classic until 21 Dec 2026) is a tile like the others, first in the row: as many rounds as you like in
+    // the Daily's format, which its name and what is read out both say (WM, 21 Dec 2026; it had a row of its own, and
+    // before that shared one with the Daily). Its id, route and saved rounds keep the name classic.
     // As many cards as questions in its picture: China's has a sixth, 中 (WM, 16 Dec 2026).
     {
       id: 'classic',
-      title: 'Classic',
-      detail: resumable ? classicDetail : `Practice for the Daily. ${classicDetail}`,
+      title: 'Free Play',
+      detail: resumable ? classicDetail : `Unlimited practice in the Daily’s format. ${classicDetail}`,
       image: scope === 'china' ? tileClassicChina : tileClassic,
-      tag: 'Daily practice',
       go: playClassic,
     },
     {
@@ -475,10 +475,6 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
               {tile.region ? (
                 <span className="mode-tile-badge mode-tile-region" aria-hidden="true">
                   {tile.region}
-                </span>
-              ) : tile.tag ? (
-                <span className="mode-tile-badge mode-tile-tag" aria-hidden="true">
-                  {tile.tag}
                 </span>
               ) : null}
               {tile.paused ? (

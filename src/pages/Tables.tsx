@@ -21,10 +21,10 @@ const capitals = (data: ScopeData, world: PublicPage, regions: PublicPage[]): Pu
     body: (
       <>
         <p className="page-lead">The capitals of the {units.length} countries and territories that EarthQuiz asks about, A to Z.</p>
-        <p>The Daily and Classic each ask you to type one from memory, along with a place’s outline, population and more.</p>
+        <p>The Daily and Free Play each ask you to type one from memory, along with a place’s outline, population and more.</p>
         <p className="page-buttons">
           <a className="button primary" href={`/${routeHash({ name: 'classic', scope: 'world' })}`}>
-            Play Classic
+            Play Free Play
           </a>
         </p>
         <h2 id="all">All {units.length}, A to Z</h2>

@@ -202,7 +202,7 @@ test.describe('home', () => {
   test('China home shows the Chinese label and its own play card', async ({ page }) => {
     await page.goto('/#/china');
     await expect(page.getByRole('group', { name: 'World or China' }).getByRole('button', { name: /China/ })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('button', { name: /^Classic\s*Practice for the Daily\. 6 provinces, 6\squestion types/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Free Play\s*Unlimited practice in the Daily’s format\. 6 provinces, 6\squestion types/ })).toBeVisible();
     await expectNoAxeViolations(page, 'china home');
   });
 });
@@ -263,7 +263,7 @@ test.describe('classic', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
     // Home offers the same round too.
     await page.goto('/');
-    await expect(page.getByRole('button', { name: /^Classic.*In progress\. Question 2 of/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Free Play.*In progress\. Question 2 of/ })).toBeVisible();
   });
 });
 
@@ -1283,7 +1283,7 @@ test.describe('passport', () => {
     const sheet = page.getByRole('dialog', { name: 'Europe' });
     await expect(sheet).toContainText('France');
     await expect(sheet.locator('.passport-stamps')).toHaveText(['France', 'Germany']); // stamped, then started
-    await expect(sheet).toContainText('Found it on the map already? Classic, the Daily and Silhouette ask other kinds.');
+    await expect(sheet).toContainText('Found it on the map already? Free Play, the Daily and Silhouette ask other kinds.');
     await expect(sheet).toContainText('Gold medal: your last 10 answers here average 96% of full marks');
     await expectNoAxeViolations(page, 'passport region sheet');
     await sheet.getByRole('button', { name: 'Play Pinpoint: Europe' }).focus();
@@ -2581,7 +2581,7 @@ test.describe('the page pulled down by mistake (WM, 15 Dec 2026)', () => {
       ['#/characters/play', 'Characters'],
       ['#/pinpoint/world/easy/all/play', 'Pinpoint'],
       [`#/daily/world/${new Date().toISOString().slice(0, 10)}/play`, 'Daily'],
-      ['#/classic/world/play', 'Classic'],
+      ['#/classic/world/play', 'Free Play'],
     ] as const) {
       await page.goto(`/${hash}`);
       await expect(page.locator('.round-title')).toContainText(title);

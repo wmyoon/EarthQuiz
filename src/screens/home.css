@@ -551,9 +551,7 @@
   letter-spacing: 0.02em;
 }
 /* The chosen region, across the picture's top: over the tile, so choosing one never resizes the globe. */
-/* Classic's "Daily practice" is drawn the same way (WM, 21 Dec 2026). */
-.mode-tile-region,
-.mode-tile-tag {
+.mode-tile-region {
   right: 50%;
   transform: translateX(50%);
   padding: 0 5px;

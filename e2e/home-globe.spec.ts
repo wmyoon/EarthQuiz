@@ -64,9 +64,9 @@ for (const scope of ['world', 'china'] as const) {
     const tiles = page.locator('nav.mode-tiles .mode-tile');
     const tags = page.locator('.mode-tile-region');
     await expect(page.locator('.mode-tile-paused')).toHaveCount(1);
-    // With Capital Flight, and Classic, the first tile, tagged as practice for the Daily (21 Dec 2026).
+    // With Capital Flight, and Free Play (Classic until then), the first tile (21 Dec 2026).
     await expect(tiles).toHaveCount(scope === 'world' ? 7 : 8);
-    await expect(page.locator('.mode-classic .mode-tile-tag')).toHaveText('Daily practice');
+    await expect(tiles.first()).toContainText('Free Play');
     const chips = page.locator('.region-chip');
     await expect(chips).toHaveCount(scope === 'world' ? 7 : 6);
     for (const [width, height] of [[390, 664], [375, 548]]) {

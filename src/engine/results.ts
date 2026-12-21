@@ -6,7 +6,7 @@ import { DayStreak, extendStreak, FREEZE_EVERY, LevelInfo, MAX_FREEZES, xpForSco
 import type { DailyRecord, HistoryEntry, PlayMode } from '../store/progress';
 
 export const MODE_LABEL: Record<PlayMode, string> = {
-  classic: 'Classic',
+  classic: 'Free Play',
   daily: 'Daily',
   pinpoint: 'Pinpoint',
   review: 'Review',

@@ -147,12 +147,12 @@ export const RoundSummaryView = ({
               </button>
             ) : null}
             <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'classic', scope, start: 'new' })}>
-              Play a Classic round
+              Play a Free Play round
             </button>
           </>
         ) : isDaily ? (
           <button type="button" className="button primary" onClick={() => onNavigate({ name: 'classic', scope, start: 'new' })}>
-            Play a Classic round
+            Play a Free Play round
           </button>
         ) : isReview ? (
           duePlaceCount(loadCards(), scope) ? (
@@ -161,7 +161,7 @@ export const RoundSummaryView = ({
             </button>
           ) : (
             <button type="button" className="button primary" onClick={() => onNavigate({ name: 'classic', scope, start: 'new' })}>
-              Play a Classic round
+              Play a Free Play round
             </button>
           )
         ) : isPinpoint ? (

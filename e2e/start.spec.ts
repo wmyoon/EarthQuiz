@@ -16,7 +16,7 @@ test.describe('how a game starts', () => {
   test('every game opens behind the same window: how to play, Play, and nothing about scoring; put away, nothing has begun', async ({ page }) => {
     await page.goto('/');
     for (const [name, says] of [
-      ['Classic', ''],
+      ['Free Play', ''],
       ['Pinpoint', ''],
       ['Name It', ''],
       ['Size Off', 'Each correct answer builds your chain'],

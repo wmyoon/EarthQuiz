@@ -172,7 +172,7 @@ export const Passport = ({ scope, onNavigate }: Props) => {
             there, as a share of full marks: {MEDALS.map((m) => `${MEDAL_LABEL[m.medal].toLowerCase()} for ${MEDAL_PERCENT[m.medal]}% or more`).join(', ')}. It
             follows your recent answers, so it can go up or down.
           </p>
-          <p>Classic, the Daily, Pinpoint, Review and Silhouette all count. Name It doesn’t: picking from four is easier than recalling.</p>
+          <p>Free Play, the Daily, Pinpoint, Review and Silhouette all count. Name It doesn’t: picking from four is easier than recalling.</p>
         </SheetButton>
       </header>
 
@@ -303,7 +303,7 @@ export const Passport = ({ scope, onNavigate }: Props) => {
                             <p className="passport-stamps">{started.filter((id) => s.ids.includes(id)).map(nameOf).sort().join(', ')}</p>
                             {/* The button below plays Pinpoint, which asks one kind only: it can't stamp a place found there. */}
                             <p className="meta">
-                              A right answer of another kind, on another day, stamps each one. Found it on the map already? Classic, the Daily and
+                              A right answer of another kind, on another day, stamps each one. Found it on the map already? Free Play, the Daily and
                               Silhouette ask other kinds.
                             </p>
                           </>
