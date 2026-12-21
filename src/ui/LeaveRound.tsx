@@ -67,4 +67,4 @@ export const LeaveLink = ({ scope, leave }: { scope: GeoScope; leave?: Leave }) 
 };
 
 /** What "Save and leave" means in most games. */
-export const LEAVE_NOTE = 'Save and leave keeps your place: the game’s tile on Play will say Resume. Quit round throws this round away.';
+export const LEAVE_NOTE = 'Save and leave keeps your place. Quit round throws this round away.';
