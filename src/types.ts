@@ -36,6 +36,8 @@ export type GeoUnitRecord = {
   regionHint: string;
   capitalPrimary: string;
   capitalAliases: string[];
+  /** Where capitalPrimary is: in units built from the facts file (lightUnitsFromFacts), not the detailed registry. */
+  capitalPoint?: Point;
   centroid: Point;
   labelPoint: Point;
   population: TimedMetric;
