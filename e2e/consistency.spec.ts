@@ -148,7 +148,7 @@ test('size off', async ({ page }) => {
     await page.keyboard.press('1');
     await expect(page.locator('.pair-value')).toHaveCount(2);
     if (i === 0) await shot(page, '5-sizeoff', '3-answer');
-    const over = (await page.locator('.feedback.miss').count()) > 0;
+    const over = (await page.locator('.pair-banner.miss').count()) > 0;
     await page.waitForTimeout(100);
     await page.keyboard.press('Enter');
     if (over) break;

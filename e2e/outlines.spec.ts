@@ -126,7 +126,7 @@ test.describe('accurate outlines', () => {
     await page.goto('about:blank');
     await openSizeOff(page, 'CYP', 'LBN', 'area');
     await pickSecond(page);
-    await expect(page.locator('.feedback.right')).toBeVisible();
+    await expect(page.locator('.pair-banner.right')).toBeVisible();
     await page.goto('about:blank');
     await openSilhouette(page, FIVE);
     await expect(page.getByRole('alert')).toHaveText('Couldn’t load the maps. Check the connection and reload.');

@@ -1,7 +1,9 @@
 // Size Off's chain, drawn: a link for each right answer, then the broken one that ended it (WM, 16 Dec 2026). A
 // long chain winds back and forth in smaller links, so any length fits the same space. The heading beside it says
 // the number, so the picture is hidden from screen readers. It builds up link by link, then the last one snaps;
-// with reduced motion it is simply there.
+// with reduced motion it is simply there. Its colours are the chain row's (ui/ChainBar.tsx; WM, 21 Dec 2026): links
+// past the old best are gold, and China's after the level-up claret. A chain that is a new best ends whole: no
+// broken link.
 import type { CSSProperties } from 'react';
 
 const WIDTH = 340;
@@ -49,8 +51,23 @@ export const chainSpots = (count: number): { pitch: number; height: number; spot
   return { pitch, height: pitch * 1.2 + (rows - 1) * gap, spots };
 };
 
-export const ChainLinks = ({ length }: { length: number }) => {
-  const { pitch, height, spots } = chainSpots(length + 1);
+export const ChainLinks = ({
+  length,
+  best = null,
+  levelUp,
+  broken = true,
+}: {
+  length: number;
+  /** The best chain before this one; null if there was none. */
+  best?: number | null;
+  /** China: the chain at which level 2 began. */
+  levelUp?: number;
+  /** False for a new best: the chain ends on a whole link. */
+  broken?: boolean;
+}) => {
+  const { pitch, height, spots } = chainSpots(length + (broken ? 1 : 0));
+  /** The look of link `n`, counted from 1: as in the chain row. */
+  const kind = (n: number): string => (levelUp !== undefined && n > levelUp ? 'chain-link level-2' : best !== null && n > best ? 'chain-link record' : 'chain-link');
   const step = Math.min(STEP, LONGEST / spots.length);
   const [half, r, thick] = [pitch * 0.7, pitch * 0.36, pitch * 0.17];
   const place = ({ x, y, turn }: Spot): string => `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${turn.toFixed(1)})`;
@@ -70,7 +87,7 @@ export const ChainLinks = ({ length }: { length: number }) => {
       {spots.map((spot, i) => (
         <g key={i} className="chain-drop" style={{ animationDelay: `${Math.round(200 + i * step)}ms` }}>
           {i < length ? (
-            <g className="chain-link" transform={place(spot)}>
+            <g className={kind(i + 1)} transform={place(spot)}>
               {over(whole)}
             </g>
           ) : (
@@ -85,7 +102,7 @@ export const ChainLinks = ({ length }: { length: number }) => {
             </g>
           )}
           {i > 0 ? (
-            <g className="chain-link" transform={place(spots[i - 1])}>
+            <g className={kind(i)} transform={place(spots[i - 1])}>
               {over(corner)}
             </g>
           ) : null}

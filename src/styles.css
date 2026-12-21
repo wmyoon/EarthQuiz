@@ -2775,3 +2775,176 @@ details > summary {
   min-width: 4.4em;
   text-align: left; /* reads "1/5  2 pts", with the room for more digits after it */
 }
+
+/* --- Size Off: the chain row, the result's banner and a new best (WM, 20 and 21 Dec 2026) --------------------- */
+/* The chain while it is built (ui/ChainBar.tsx): its length, large; solid links made; outlined ones still to the best. */
+.chain-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.1rem;
+}
+.chain-bar svg {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  height: auto;
+}
+.chain-bar-count {
+  flex: none;
+  min-width: 1.1em;
+  font: 700 1.75rem/1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink);
+  animation: chain-bar-snap 280ms cubic-bezier(0.3, 1.8, 0.5, 1) backwards;
+}
+.chain-bar-best {
+  flex: none;
+  margin-left: auto;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+  color: var(--color-ink-soft);
+  white-space: nowrap;
+}
+.chain-bar.record .chain-bar-best {
+  padding: 0.1rem 0.5rem;
+  color: var(--color-band-great-ink);
+  background: var(--color-medal-gold);
+}
+.chain-bar-link {
+  fill: none;
+  stroke: var(--color-ink);
+}
+.chain-bar-link.ahead { stroke: var(--color-line); }
+.chain-bar-link.record { stroke: var(--color-medal-gold); }
+.chain-bar-link.level-2 { stroke: var(--color-accent); }
+/* The newest link snaps on. Its resting look is the plain one, so with reduced motion it is simply there. */
+.chain-bar-link.newest > :first-child {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: chain-bar-snap 280ms cubic-bezier(0.3, 1.8, 0.5, 1) backwards;
+}
+@keyframes chain-bar-snap {
+  from { opacity: 0; transform: scale(1.7); }
+}
+.in-round .quiz-card.bigger > .chain-bar {
+  margin-bottom: 0.25rem;
+}
+/* The question's line and the banner that takes its place are one height, so the cards never move. */
+.quiz-card.bigger .pair-head {
+  min-height: 3.4rem;
+}
+.pair-banner {
+  display: grid;
+  align-content: center;
+  padding: 0.3rem 0.75rem;
+  color: var(--color-bg);
+  background: var(--color-correct);
+  line-height: 1.25;
+}
+.pair-banner.miss {
+  color: var(--color-band-miss-ink);
+  background: var(--color-band-miss);
+}
+/* A new best: gold, with a sheen across it once. */
+.pair-banner.record {
+  color: var(--color-band-great-ink);
+  background: var(--color-medal-gold) linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.65) 50%, transparent 65%) no-repeat;
+  background-size: 250% 100%;
+  background-position: 120% 0;
+  animation: banner-sheen 900ms ease-out 150ms backwards;
+}
+@keyframes banner-sheen {
+  from { background-position: -60% 0; }
+}
+.pair-banner strong {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+}
+.pair-banner span {
+  font-size: var(--text-sm);
+}
+.pair-banner strong,
+.pair-banner span {
+  color: inherit;
+}
+/* What the answer reached, under Next, in the room kept there. */
+.quiz-card.bigger .pair-step > .pair-note {
+  font-size: var(--text-sm);
+  color: var(--color-ink-soft);
+}
+/* Level 2 (China; WM, 21 Dec 2026): a claret band crosses the screen once, as its first pair is dealt, and a tag
+   stays by the pair number. With reduced motion the band stands still for the same time. */
+.level-band {
+  position: fixed;
+  z-index: 10;
+  top: 34%;
+  left: 0;
+  right: 0;
+  padding: 1.6rem 1rem;
+  text-align: center;
+  color: var(--color-accent-ink);
+  background: var(--color-accent);
+  box-shadow: 0 0 0 4px var(--color-bg), 0 0 0 7px var(--color-medal-gold);
+  animation: level-band 2200ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.level-band small,
+.level-band strong,
+.level-band span {
+  display: block;
+  color: inherit;
+}
+.level-band small {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+}
+.level-band strong {
+  font: 700 3.2rem/1.05 var(--font-display);
+}
+@keyframes level-band {
+  from { transform: translateX(calc(100% + 10px)); }
+  18%, 82% { transform: none; }
+  to { transform: translateX(calc(-100% - 10px)); }
+}
+.level-tag {
+  display: block;
+  width: max-content;
+  margin-bottom: 0.1rem;
+  padding: 0 0.4rem;
+  color: var(--color-accent-ink);
+  background: var(--color-accent);
+}
+/* Confetti for a new best: over the card, taking no taps, gone in under two seconds. */
+.quiz-card.bigger {
+  position: relative;
+}
+.confetti {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+.confetti i {
+  position: absolute;
+  top: -4%;
+  width: 7px;
+  height: 12px;
+  opacity: 0;
+  animation: confetti-fall 1500ms cubic-bezier(0.2, 0.6, 0.6, 1) forwards;
+}
+.confetti i.wide {
+  width: 11px;
+  height: 7px;
+  border-radius: 50%;
+}
+@keyframes confetti-fall {
+  0% { opacity: 1; transform: translate(0, 0) rotate(0); }
+  80% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--drift), 92vh) rotate(var(--turn)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .confetti { display: none; }
+}
