@@ -115,10 +115,6 @@ html[data-keyboard] .join-card .welcome-actions {
   height: 1.4rem;
   vertical-align: -0.3rem;
 }
-.welcome-text .welcome-adults {
-  font-size: var(--text-sm);
-  color: var(--color-ink-soft);
-}
 .welcome-actions {
   padding: var(--space-3) var(--space-4);
   border-top: var(--line-w) solid var(--color-line);
