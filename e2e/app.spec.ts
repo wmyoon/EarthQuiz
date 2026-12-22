@@ -1148,7 +1148,7 @@ test.describe('passport', () => {
   });
 
   test('the globe zooms on the place under the mouse or between the fingers, from the whole globe to a full window (WM, 16 Dec 2026)', { tag: '@desktop-only' }, async ({ page }) => {
-    test.setTimeout(180_000);
+    test.setTimeout(300_000); // over 2 minutes where the globe is drawn 4 to 6 times a second (a busy GitHub machine)
     await page.addInitScript(() => {
       const passport = { 'world:CZE': { strong: { location: ['2026-12-01'], capital: ['2026-12-02'] }, recent: [[Date.UTC(2026, 11, 2), 5000]], stamped: '2026-12-02' } };
       localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, passport }));
@@ -1176,6 +1176,15 @@ test.describe('passport', () => {
     await page.mouse.down();
     await page.mouse.move(cx + 30, cy - 20, { steps: 10 });
     await page.mouse.up();
+    // The globe glides on after a drag, by a tenth of what is left on each frame it draws, so the glide ends after a
+    // number of frames, not of seconds: Czechia's pixels last change about 135 frames after the mouse is let go and
+    // the last pixel of all about 200, at 4 frames a second as at 60 (measured, 22 Dec 2026). `still` can't tell by
+    // itself. On a busy GitHub machine, drawing on its processor, its 30 s were over first (staging, 22 Dec). And two
+    // readings can agree in the flicker near the end, at 60 px of Czechia where it rests at 62: the wheel, begun
+    // there, stopped the glide a hair short for good, at 64 px ("it opens as small as it gets", 21 and 22 Dec).
+    await page.evaluate(async (frames) => {
+      for (let i = 0; i < frames; i += 1) await new Promise(requestAnimationFrame);
+    }, 240);
     const whole = await still();
     expect(apart(whole, { x: 0, y: 0 }), 'turned to one side').toBeGreaterThan(20);
     const wheel = async (deltaY: number): Promise<void> => {
