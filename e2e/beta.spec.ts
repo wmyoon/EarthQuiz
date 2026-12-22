@@ -527,6 +527,52 @@ test.describe('beta', () => {
     expect([...fields].sort()).toEqual(['answered', 'appVersion', 'at', 'device', 'kind', 'mode', 'questions', 'roundId', 'scope']);
   });
 
+  test('how long a round took is the time it was on screen: not an hour in another app, and a reload doesn’t start it again', async ({ page }) => {
+    test.setTimeout(150_000);
+    await page.clock.install();
+    await seedJoined(page);
+    const api = await mockApi(page);
+    await page.goto('/#/classic/world/play');
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await answerByKeyboard(page);
+    // Five minutes with the round on screen: the clock adds it up every 15 seconds.
+    for (let tick = 0; tick < 20; tick += 1) await page.clock.fastForward(15_000);
+    // An hour out of sight, as behind another app or a locked screen.
+    await page.evaluate(() => {
+      const now = Date.now;
+      const set = (state: string): void => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+        document.dispatchEvent(new Event('visibilitychange'));
+      };
+      set('hidden');
+      Date.now = () => now() + 3_600_000;
+      set('visible');
+      Date.now = now;
+    });
+    await next(page);
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    // What the round has so far is on the device, under its id, and the hour isn't in it.
+    const kept = (): Promise<Array<[string, number]>> => page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-beta-clock') ?? '[]'));
+    await expect.poll(async () => (await kept()).length).toBe(1);
+    const [[roundId, before]] = await kept();
+    expect(roundId).toBe(api.stored.find((e) => e.kind === 'start')?.roundId);
+    expect(before).toBeGreaterThanOrEqual(300_000);
+    expect(before).toBeLessThan(450_000);
+    // A reload takes the round up again, and its time with it.
+    await page.reload();
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await expect.poll(() => api.stored.filter((e) => e.kind === 'start').length).toBe(2);
+    await playRound(page, 4);
+    await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
+    await page.clock.fastForward(2000); // records go a moment later, a few at a time
+    await expect.poll(() => api.stored.filter((e) => e.kind === 'round').length).toBe(1);
+    const seconds = api.stored.find((e) => e.kind === 'round')!.seconds as number;
+    expect(seconds).toBeGreaterThanOrEqual(300); // the five minutes before the reload are counted
+    expect(seconds).toBeLessThan(450); // the hour out of sight isn't (this test can't itself take 150 seconds)
+    // Once the round is recorded, nothing of its time is left on the device.
+    expect(await page.evaluate(() => localStorage.getItem('geofusion-beta-clock'))).toBeNull();
+  });
+
   test('Not now: the tab goes to About, only the visit totals are sent and nothing is stored, and Play there asks again', async ({ page }) => {
     const api = await mockApi(page);
     await page.goto('/');

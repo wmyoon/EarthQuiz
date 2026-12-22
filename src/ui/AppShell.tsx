@@ -7,7 +7,7 @@ import { lazy, ReactNode, Suspense, useEffect } from 'react';
 import { hashBeforePolicy, parseHash, Route, routeBeforeSettings, routeHash } from '../app/router';
 import { STAGE_LABEL } from '../app/stage';
 import { BETA_ON } from '../beta/switch';
-import { noteRoundStart } from '../beta/records';
+import { noteRoundAway, noteRoundStart } from '../beta/records';
 import { boardWords, leaguesHome } from '../beta/text';
 import { GeoScope } from '../types';
 import './shell.css';
@@ -100,13 +100,14 @@ export const useInRound = (inRound: boolean): void => {
       return undefined;
     }
     root.dataset.inRound = 'true';
-    // The round's clock for the beta's records of play (how long it took).
+    // The round's clock for the beta's records of play (how long it took): it runs while the round is on screen.
     noteRoundStart();
     // Other tabs can tell that a round is under way here, and don't update EarthQuiz underneath it.
     const release = holdRound();
     return () => {
       release();
       delete root.dataset.inRound;
+      noteRoundAway();
     };
   }, [inRound]);
 };

@@ -80,12 +80,30 @@ export type LeaveResponse = { deleted: true };
 
 export type DeviceClass = 'phone' | 'tablet' | 'desktop';
 
+/**
+ * The games, by the name each sends as a round's `mode`, and what each is called. The app can record no other, and
+ * the reports site names and filters rounds by this list (reports/src/pages.ts), so a new game goes here first. A
+ * test keeps the names the same as the titles of the app's own screens (src/app/pageTitle.ts).
+ */
+export const GAME_NAMES = {
+  classic: 'Free Play',
+  daily: 'Daily',
+  pinpoint: 'Pinpoint',
+  review: 'Review',
+  nameit: 'Name It',
+  silhouette: 'Silhouette',
+  bigger: 'Size Off',
+  flight: 'Capital Flight',
+  characters: 'Characters',
+} as const;
+export type GameMode = keyof typeof GAME_NAMES;
+
 export type RoundEvent = {
   kind: 'round';
   /** The round's own id, as in its StartEvent: stored once however often it is sent. Absent in old queues. */
   roundId?: string;
   at: string; // ISO time on the device
-  mode: string; // 'classic' | 'daily' | 'pinpoint' | 'review' | 'nameit' | 'silhouette' | 'bigger' | 'flight' | 'characters' | …
+  mode: GameMode; // the server takes any lowercase word, as a copy of the app older or newer than it may send another
   scope: Scope;
   score: number;
   max: number;
@@ -109,7 +127,7 @@ export type StartEvent = {
   kind: 'start';
   at: string;
   roundId: string;
-  mode: string;
+  mode: GameMode;
   scope: Scope;
   questions: number; // 0: no fixed length (Size Off)
   device: DeviceClass;
