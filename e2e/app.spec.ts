@@ -187,7 +187,7 @@ test.describe('home', () => {
       if (host && host !== 'localhost:4173') foreign.add(host);
     });
     await page.goto('/');
-    await expect(page.getByRole('link', { name: 'EarthQuiz, Games' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'EarthQuiz, Home' })).toBeVisible();
     await expect(page.getByRole('heading', { name: /^Games/ })).toBeVisible();
     await expect(page.locator('.daily-card')).toBeVisible();
     await page.waitForTimeout(1500);

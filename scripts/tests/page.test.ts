@@ -128,6 +128,8 @@ export const pageTests: TestCase[] = [
       const titles: Record<string, string> = {
         '#/': SITE_TITLE,
         '#/china': 'Games: China · EarthQuiz',
+        '#/home': 'Home: World · EarthQuiz',
+        '#/home/china': 'Home: China · EarthQuiz',
         '#/classic/world': 'Free Play: World · EarthQuiz',
         '#/daily/world': 'Daily: World · EarthQuiz',
         '#/pinpoint/china': 'Pinpoint: China · EarthQuiz',

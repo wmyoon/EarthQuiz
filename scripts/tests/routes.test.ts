@@ -14,6 +14,17 @@ export const routesTests: TestCase[] = [
     },
   },
   {
+    name: 'Home, the screen with the globe (WM, 22 Dec 2026): #/home and #/home/china round-trip; #/ and #/china are still Games',
+    run: () => {
+      assertEqual(JSON.stringify(parseHash('#/home')), JSON.stringify({ name: 'front', scope: 'world' }), 'world');
+      assertEqual(JSON.stringify(parseHash('#/home/china')), JSON.stringify({ name: 'front', scope: 'china' }), 'china');
+      assertEqual(JSON.stringify(parseHash('#/home/bogus')), JSON.stringify({ name: 'front', scope: 'world' }), 'unknown part ignored');
+      for (const hash of ['#/home', '#/home/china', '#/', '#/china']) assertEqual(routeHash(parseHash(hash)), hash, hash);
+      assertEqual(parseHash('#/').name, 'home', 'the bare address is Games');
+      assertEqual(parseHash('#/china').name, 'home', 'and so is 中国’s');
+    },
+  },
+  {
     name: 'Results route: #/results/<scope>[/level|/streak] round-trips',
     run: () => {
       assertEqual(JSON.stringify(parseHash('#/results/world/level')), JSON.stringify({ name: 'results', scope: 'world', focus: 'level' }), 'level');

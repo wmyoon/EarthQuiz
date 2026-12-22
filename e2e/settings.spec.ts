@@ -309,7 +309,7 @@ test('Results: the top bar stays in view however far the page is scrolled, with 
     const [above, under] = [(await top.locator('.scope-switch').boundingBox())!, (await bar.boundingBox())!];
     expect(under.y - (above.y + above.height), `at ${y}: one above the other`).toBeGreaterThanOrEqual(0);
     // Nothing lies over either: a tap would land (checked, not tapped).
-    for (const name of ['Settings', 'EarthQuiz, Games']) await top.getByRole('link', { name }).click({ trial: true });
+    for (const name of ['Settings', 'EarthQuiz, Home']) await top.getByRole('link', { name }).click({ trial: true });
     await top.getByRole('button', { name: /China/ }).click({ trial: true });
     await bar.getByRole('button', { name: 'Skills' }).click({ trial: true });
   }

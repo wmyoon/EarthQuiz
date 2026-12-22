@@ -28,7 +28,7 @@ test.afterEach(() => {
 test.describe('smoke', () => {
   test('@smoke Games loads with its list and the stage badge', async ({ page }) => {
     await page.goto('./');
-    await expect(page.getByRole('link', { name: 'EarthQuiz, Games' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'EarthQuiz, Home' })).toBeVisible();
     await expect(page.getByRole('heading', { name: /^Games/ })).toBeVisible();
     await expect(page.locator('nav.mode-tiles .mode-tile').first()).toBeVisible({ timeout: 30_000 });
     await expect(page.locator('.stage-badge')).toHaveText(process.env.SMOKE_BADGE ?? 'Staging');
