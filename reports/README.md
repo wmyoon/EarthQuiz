@@ -4,6 +4,20 @@ A private site about the beta: Overview, Accounts (with each one's history) and 
 its own, reading the game's database. It refuses everyone but one email address: Cloudflare
 Access checks first, then the Worker checks again (`src/access.ts`).
 
+Each page leads with its few key figures, large, and what supports them sits beneath, smaller:
+
+- **Overview:** what needs attention, each line labelled by its kind; then active accounts in the last 7 days, with
+  its 28 days beside it; then Rounds finished, Dailies finished, Joined and Errors, each set against the 7 days
+  before, with its own 28 days and the figures behind it; then what became of the join window, as one bar.
+- **Accounts:** how many have been seen lately, then every account, with when it was last seen and on how many of its
+  days it played.
+- **An account:** when it was last seen and how much it has played, each game it plays in a row, then its history.
+- **Errors:** how many accounts are affected, then each error by how many accounts it reaches.
+
+The charts are drawn by the pages themselves, with nothing sized by a style of its own (the site allows no style or
+script but its two files), and each one's figures can also be read: point at a day, or open the table under the main
+chart. The tests measure the colours' contrast, in light and in dark.
+
 Pages only read. Two buttons on an account's page write (`src/actions.ts`), and work only from the site itself:
 
 - **This is mine** leaves that account out of the totals and hides it in Accounts; **Not mine** undoes it.

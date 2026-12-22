@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { isAllowed, keyStore } from '../../reports/src/access.ts';
 import { handleReports, type Site } from '../../reports/src/app.ts';
+import { CSS } from '../../reports/src/assets.ts';
 import { setMine } from '../../reports/src/actions.ts';
 import { accounts, account, cleanUpMissed, DELETE_UNSEEN_DAYS, MOST_KEPT, overview, Reader, SETTLED_MS, type Overview, type OverviewMemory } from '../../reports/src/data.ts';
 import { sampleDb, sampleId } from '../../reports/sample.ts';
@@ -117,6 +118,8 @@ export const reportsTests = [
         equal(response.status, where === '/nothing' || where.includes('ffff') ? 404 : 200, where);
         const csp = response.headers.get('Content-Security-Policy') ?? '';
         check(csp.includes("default-src 'none'") && !csp.includes('unsafe'), `${where}: its policy`);
+        // That policy lets no element style itself: a chart sized that way would be drawn with no size at all.
+        check(!/\sstyle=/.test(await response.text()), `${where}: nothing is styled in the page itself`);
         equal(response.headers.get('Cache-Control'), 'private, no-store', where);
       }
       check(db.log.length > 20 && db.log.every((sql) => sql.startsWith('SELECT ')), 'only SELECT');
@@ -144,12 +147,12 @@ export const reportsTests = [
       equal(report.accounts, 2, 'accounts');
       equal(
         Object.fromEntries(report.measures.map((m) => [m.label, [m.now, m.before]])),
-        { 'Active accounts': [2, 1], 'Rounds finished': [4, 2], 'Rounds abandoned': [1, 0], 'Dailies finished, World': [1, 0], 'Dailies finished, 中国': [0, 1], 'Dailies posted': [1, 0], Joined: [2, 1], Left: [1, 0], Errors: [1, 0] },
+        { 'Active accounts': [2, 1], 'Rounds finished': [4, 2], 'Rounds abandoned': [1, 0], 'Dailies finished': [1, 1], 'Dailies finished, World': [1, 0], 'Dailies finished, 中国': [0, 1], 'Dailies posted': [1, 0], Joined: [2, 1], Left: [1, 0], Errors: [1, 0], 'Accounts with an error': [1, 0] },
         'this week and the one before',
       );
       equal(report.signUps, { from: '2027-01-20', shown: 6, joined: 2, notNow: 3, leftUnanswered: 1, policy: 9 }, 'sign-ups, from the day after counting began');
       const shown = await (await get('/', site(small().db))).text();
-      check(shown.includes('<dt>Opened the Data policy</dt><dd><span class="figure">9</span>'), 'the Data policy, opened by people not in the beta, is on the page');
+      check(shown.includes('The Data policy was opened in <strong>9</strong> visits by someone not in the beta.'), 'the Data policy, opened by people not in the beta, is on the page');
       equal(report.chart.length, 28, '28 days');
       equal([report.chart.at(-1), report.chart.at(-2)], [{ day: '2027-01-20', active: 2 }, { day: '2027-01-19', active: 1 }], 'today and yesterday');
       equal(report.attention.map((a) => a.text), ['New error this week, once: Oops'], 'needs attention');
@@ -218,6 +221,8 @@ export const reportsTests = [
       const MINUTE = 60_000;
       const [today, yesterday] = ['2027-01-20', '2027-01-19'];
 
+      // The made-up accounts may have posted these two Dailies already: the test posts them itself, further down.
+      run("DELETE FROM daily_scores WHERE scope = 'china' AND ((player_id = ? AND day = ?) OR (player_id = ? AND day = ?))", sampleId(1), today, sampleId(6), yesterday);
       const first = await same(NOW, 'the first read');
       const everything = read('events');
       check(everything > 60 && read('daily_scores') > 60, `the first read is of all 28 days (${everything} records, ${read('daily_scores')} Dailies)`);
@@ -246,7 +251,7 @@ export const reportsTests = [
       const busy = await same((T += MINUTE), 'late and early records, an error, two Dailies and the day’s counts');
       equal(read('events'), 4, 'four new records, and no old one');
       check(busy.attention.some((a) => a.text === 'New error this week, once: Out of memory'), 'the new error needs attention');
-      equal(figure(busy, 'Left'), 2, 'the count of today');
+      equal(figure(busy, 'Left'), figure(first, 'Left')! + 2, 'the count of today');
       check(busy.attention.some((a) => a.text === 'Jade Otter 51 played on 3 days, but not since 10 January.'), 'a round from before the 28 days isn’t a day played in them');
 
       // An account leaves: nothing of it is counted, or kept.
@@ -494,6 +499,233 @@ export const reportsTests = [
       // A name someone typed is only ever text here too.
       const nasty = await (await get(`/account/${sampleId(8)}`, site(sampleDb(NOW)))).text();
       check(nasty.includes(BUTTON) && nasty.includes('Old &lt;u&gt;Kestrel') && !nasty.includes('<u>'), 'shown as text');
+    },
+  },
+  {
+    name: 'Reports: Overview leads with one figure and four cards, each with its 28 days, and says in words how each moved',
+    run: async () => {
+      const { db, reader } = small();
+      const report = await overview(reader);
+      const of = (o: Overview, key: string) => o.measures.find((m) => m.key === key)!;
+      // Each figure's 28 days, oldest first: what the small charts draw, and what a week's figure is the sum of.
+      const sum = (days: Array<number | null>): number => days.reduce<number>((n, d) => n + (d ?? 0), 0);
+      for (const m of report.measures) {
+        equal(m.days.length, 28, `${m.label}: 28 days`);
+        if (m.key !== 'active' && m.key !== 'errorAccounts') equal([sum(m.days.slice(-7)), sum(m.days.slice(-14, -7))], [m.now, m.before], `${m.label}: a week is the sum of its days`);
+      }
+      equal([of(report, 'rounds').days.at(-1), of(report, 'rounds').days.at(-7), of(report, 'rounds').days.at(-8)], [3, 1, 2], 'rounds today, on the first of the 7 days, and the day before that');
+      // Accounts aren't added up: Ann and Bob each played on two of the 7 days, and are two accounts that week.
+      equal([of(report, 'active').days.slice(-7), of(report, 'active').now], [[1, 0, 0, 0, 0, 1, 2], 2], 'active accounts, each day and in the week');
+      equal([of(report, 'errorAccounts').days.at(-1), of(report, 'errorAccounts').now, of(report, 'errorAccounts').before], [1, 1, 0], 'accounts with an error');
+      const early = await overview(new Reader(small().db, Date.parse('2026-12-12T12:00:00Z')));
+      equal([of(early, 'joined').days.filter((d) => d === null).length, of(early, 'joined').days.slice(-3)], [25, [0, 0, 0]], 'no figure for a day before counting began');
+
+      const page = async (now = NOW, from = db): Promise<string> => (await get('/', site(from, { now }))).text();
+      const count = (text: string, piece: string): number => text.split(piece).length - 1;
+      const shown = await page();
+      equal([count(shown, 'class="hero"'), count(shown, 'class="card"'), count(shown, 'data-chart'), count(shown, 'data-readout')], [1, 4, 5, 5], 'one leading figure, four cards, and a read-out for each one’s chart');
+      const UP = '<span aria-hidden="true">▲</span>';
+      const DOWN = '<span aria-hidden="true">▼</span>';
+      for (const [text, what] of [
+        [`<h3>Active accounts</h3>\n<p class="hero">2</p>\n<p class="moved"><span class="change"><strong class="better">${UP} 1 more</strong> than the week before</span></p>`, 'the leading figure: more active accounts is for the better'],
+        ['<p class="meta">of <a href="/accounts">2 accounts</a> in the beta</p>', 'out of how many accounts'],
+        [`<h3><a href="/errors">Errors</a></h3>\n<p class="figure">1</p>\n<p class="moved"><span class="change"><strong class="worse">${UP} 1 more</strong> than the week before</span></p>`, 'more errors is for the worse'],
+        ['<h3>Dailies finished</h3>\n<p class="figure">1</p>\n<p class="moved"><span class="change">The same as the week before</span></p>', 'no change, in words'],
+        [`<div><dt>中国</dt><dd><b>0</b> <span class="change"><strong class="worse">${DOWN} 1 fewer</strong> <span class="sr">than the week before</span></span></dd></div>`, 'a supporting figure: fewer Dailies is for the worse'],
+        [`<div><dt>Abandoned</dt><dd><b>1</b> <span class="change"><strong class="worse">${UP} 1 more</strong> <span class="sr">than the week before</span></span></dd></div>`, 'and more abandoned rounds too'],
+      ]) check(shown.includes(text), what);
+      const later = await page(NOW + 7 * 86_400_000);
+      check(later.includes(`<h3><a href="/errors">Errors</a></h3>\n<p class="figure">0</p>\n<p class="moved"><span class="change"><strong class="better">${DOWN} 1 fewer</strong> than the week before</span></p>`), 'a week on: fewer errors is for the better');
+      check(later.includes(`<p class="hero">0</p>\n<p class="moved"><span class="change"><strong class="worse">${DOWN} 2 fewer</strong> than the week before</span></p>`), 'and fewer active accounts for the worse');
+      equal(count(await page(Date.parse('2026-12-12T12:00:00Z')), 'Not counted the week before'), 3, 'Abandoned, Joined and Left weren’t counted before 10 December 2026');
+      check((await page(Date.parse('2026-12-05T12:00:00Z'))).includes('<h3>Joined</h3>\n<p class="figure">–</p>\n<p class="moved"><span class="change">Not counted yet</span></p>'), 'and a week before then has a dash, not a nought');
+
+      // The charts: every day can be read out; the last 7 days are in colour and the three weeks before them pale.
+      equal([count(shown, 'data-tip="'), count(shown, 'class="bar"'), count(shown, 'class="old"')], [28 * 5, 8, 4], 'the days of the five charts');
+      check(shown.includes('data-tip="Wed 20 Jan: 2 active accounts"') && shown.includes('data-tip="Wed 20 Jan: 3 rounds finished"') && shown.includes('data-tip="Wed 20 Jan: 1 Daily finished"'), 'a day, as it’s read out');
+      check(shown.includes('<tr><th scope="row">Today</th><td class="n">2</td><td class="n">3</td><td class="n">1</td><td class="n">2</td><td class="n">1</td></tr>'), 'the table has the same figures, today’s first');
+      equal(count(shown.slice(shown.indexOf('Show each day as a table')), '<th scope="row">'), 28, 'for all 28 days');
+
+      const calm = small();
+      calm.db.sqlite.exec("DELETE FROM events WHERE kind = 'error'");
+      check((await page(NOW, calm.db)).includes('<h2 id="attention">Needs attention</h2>\n<p>Nothing at the moment.</p>'), 'nothing to attend to, and no count of it');
+    },
+  },
+  {
+    name: 'Reports: Needs attention says what kind each line is, and counts the accounts that stopped past the first five',
+    run: async () => {
+      const { db, reader } = small();
+      const day = (n: number): string => `2027-01-${String(n).padStart(2, '0')}`;
+      // Seven accounts that each played on three days and then stopped: the first on 13 January, each of the others a day earlier.
+      for (let i = 0; i < 7; i += 1) {
+        const id = String(i).repeat(16);
+        db.sqlite.prepare('INSERT INTO players VALUES (?,?,?,?,2,?,?,NULL,0,?,0)').run(id, id, `Stopped ${i}`, 'madeup', '2027-01-01T00:00:00.000Z', '2027-01-01T00:00:00.000Z', day(13 - i));
+        for (const back of [0, 1, 2]) db.sqlite.prepare("INSERT INTO events (player_id, at, received_at, kind, app_version, data) VALUES (?,?,?,'round','v1','{}')").run(id, `${day(13 - i - back)}T08:00:00.000Z`, `${day(13 - i - back)}T08:00:00.000Z`);
+      }
+      db.sqlite.exec("UPDATE players SET reported = 1 WHERE name = 'Bob'");
+      const report = await overview(reader);
+      equal(
+        report.attention.map((a) => [a.kind, a.text]),
+        [
+          ['name', 'The name “Bob” has been reported, and is hidden on the boards.'],
+          ['error', 'New error this week, once: Oops'],
+          ...[0, 1, 2, 3, 4].map((i) => ['stopped', `Stopped ${i} played on 3 days, but not since ${13 - i} January.`]),
+          ['stopped', '2 more played on three days or more, then stopped. Accounts lists everyone by when they were last seen.'],
+        ],
+        'whoever stopped most lately comes first, and past five they’re counted',
+      );
+      equal(report.attention.at(-1)!.href, '/accounts', 'the count leads to Accounts');
+      const shown = await (await get('/', site(db))).text();
+      for (const text of [
+        '<h2 id="attention">Needs attention <span class="count">8</span></h2>',
+        `<li><span class="tag">Name reported</span> <span><a href="/account/${'b'.repeat(16)}">The name “Bob” has been reported, and is hidden on the boards.</a></span></li>`,
+        '<li><span class="tag">Error</span> <span><a href="/errors">New error this week, once: Oops</a></span></li>',
+        `<li><span class="tag">Stopped playing</span> <span><a href="/account/${'0'.repeat(16)}">Stopped 0 played on 3 days, but not since 13 January.</a></span></li>`,
+        '<li><span class="tag">Stopped playing</span> <span><a href="/accounts">2 more played on three days or more, then stopped. Accounts lists everyone by when they were last seen.</a></span></li>',
+      ]) check(shown.includes(text), text);
+      // The other two kinds: nobody playing, and the nightly clean-up missed.
+      const quiet = small();
+      quiet.db.sqlite.exec("INSERT INTO rate_counters VALUES ('join:hour:ip:x', '2027-01-17', 1)");
+      const THREE_DAYS_ON = NOW + 3 * 86_400_000;
+      equal((await overview(new Reader(quiet.db, THREE_DAYS_ON))).attention.map((a) => a.kind), ['cleanup', 'error', 'quiet'], 'the clean-up first, then errors, then that nobody is playing');
+      const said = await (await get('/', site(quiet.db, { now: THREE_DAYS_ON }))).text();
+      check(said.includes('<li><span class="tag">Clean-up</span> <span>The nightly clean-up hasn’t run.') && said.includes('<li><span class="tag">No play</span> <span>Nobody has played since 20 January.</span></li>'), 'each with its label, and no link where there’s nowhere to go');
+    },
+  },
+  {
+    name: 'Reports: a split bar prints each part’s number where there’s room, names the parts beneath, and gives percentages only from 20',
+    run: async () => {
+      const { db } = small();
+      const page = async (): Promise<string> => (await get('/', site(db))).text();
+      const few = await page();
+      for (const text of [
+        '<p class="says"><strong>2</strong> joined, of 6 visits that saw the join window</p>',
+        'aria-label="Of 6 visits that saw the join window: Joined 2, Not now 3, Left without choosing 1."',
+        '<rect class="p1" x="0.00%" width="33.33%" height="28" rx="4"><title>Joined: 2 of 6</title></rect><text class="on1" x="0.00%" dx="8" y="19">2</text>',
+        '<rect class="p3" x="83.33%" width="16.67%" height="28" rx="4"><title>Left without choosing: 1 of 6</title></rect><text class="on3" x="83.33%" dx="8" y="19">1</text>',
+        // Six visits: no percentages (one visit would move them by 17 points), and a number on the bar isn't said again.
+        '<ul class="legend"><li><span class="key p1"></span>Joined</li><li><span class="key p2"></span>Not now</li><li><span class="key p3"></span>Left without choosing</li></ul>',
+      ]) check(few.includes(text), text);
+      db.sqlite.exec("UPDATE daily_counts SET count = 40 WHERE what = 'shown' AND day = '2027-01-20'; UPDATE daily_counts SET count = 30 WHERE what = 'notnow'");
+      const many = await page();
+      for (const text of [
+        // 2 of 40 is too narrow a part for its number, on a phone: it's beneath, with the name.
+        '<li><span class="key p1"></span>Joined <strong>2</strong> <span class="meta">5%</span></li><li><span class="key p2"></span>Not now <span class="meta">75%</span></li>',
+        '<title>Joined: 2 of 40 (5%)</title></rect><rect class="p2" x="5.00%" width="75.00%" height="28" rx="4"><title>Not now: 30 of 40 (75%)</title></rect><text class="on2" x="5.00%" dx="8" y="19">30</text>',
+      ]) check(many.includes(text), text);
+      // A part of none has no block, but keeps its name and its nought.
+      db.sqlite.exec("UPDATE daily_counts SET count = 38 WHERE what = 'notnow'");
+      const none = await page();
+      check(!none.includes('class="p3"><title>') && !none.includes('<rect class="p3"') && none.includes('<li><span class="key p3"></span>Left without choosing <strong>0</strong> <span class="meta">0%</span></li>'), 'nobody left without choosing');
+    },
+  },
+  {
+    name: 'Reports: Accounts says who has been seen lately and how many of its days each account played; an account and Errors lead with their figures',
+    run: async () => {
+      const { db, reader } = small();
+      const run = (sql: string, ...values: Array<string | number>): void => void db.sqlite.prepare(sql).run(...values);
+      // Created today, on a device whose clock is two days behind: its rounds are on days before it existed.
+      run('INSERT INTO players VALUES (?,?,?,?,2,?,?,NULL,0,?,0)', 'c'.repeat(16), 'hash-c', 'Cy', 'madeup', '2027-01-20T07:00:00.000Z', '2027-01-20T07:00:00.000Z', '2027-01-20');
+      for (const day of ['18', '19']) run("INSERT INTO events (player_id, at, received_at, kind, app_version, data) VALUES (?,?,?,'round','v1','{}')", 'c'.repeat(16), `2027-01-${day}T08:00:00.000Z`, '2027-01-20T08:00:00.000Z');
+      equal((await accounts(reader, 28)).map((a) => [a.name, a.activeDays, a.possibleDays]), [['Ann', 2, 20], ['Bob', 3, 20], ['Mine', 1, 20], ['Cy', 2, 2]], 'days played, of the days each account has existed: never more than there were');
+
+      const s = site(sampleDb(NOW));
+      const list = async (more = ''): Promise<string> => (await get(`/accounts${more}`, s)).text();
+      const all = await list();
+      for (const text of [
+        '<p class="says"><strong>6</strong> of 9 accounts seen in the last 7 days</p>',
+        'aria-label="Of 9 accounts, by when each was last seen: Seen in the last 7 days 6, 7 to 30 days ago 2, Over 30 days ago 1."',
+        // Days ago, to run the eye down; past a month, the date.
+        '<td>Today</td>',
+        '<td>2 days ago</td>',
+        '<td>7 days ago</td>',
+        '<td>6 Dec 2026</td>',
+        // Never active in the 28 days: a track with nothing on it.
+        '<svg class="meter" width="56" height="8" aria-hidden="true"><rect class="track" width="56" height="8" rx="4" /></svg>0 <span class="meta">of 28</span>',
+      ]) check(all.includes(text), text);
+      equal([...all.matchAll(/<th scope="col"[^>]*><a [^>]*>([^<]+)/g)].map((m) => m[1]).slice(0, 3), ['Name', 'Last seen', 'Active days'], 'what says who is playing comes first');
+      const active = (text: string): number[] => [...text.matchAll(/<\/svg>(\d+) <span class="meta">of \d+<\/span>/g)].map((m) => Number(m[1]));
+      const most = active(await list('?sort=-active'));
+      equal([most.length, most, most[0] > 0, most.at(-1)], [9, [...most].sort((a, b) => b - a), true, 0], 'sorted by active days, the most first');
+      check((await list('?mine=1')).includes('<strong>7</strong> of 10 accounts seen in the last 7 days'), 'WM’s own is counted only when it’s shown');
+
+      // Ann takes up Pinpoint today, after Free Play and the Daily, and plays it more than either.
+      [300, 100, 200].forEach((score, i) => run("INSERT INTO events (player_id, at, received_at, kind, app_version, data) VALUES (?,?,?,'round','v1',?)", 'a'.repeat(16), `2027-01-20T10:0${i}:00.000Z`, `2027-01-20T10:0${i}:00.000Z`, JSON.stringify({ mode: 'pinpoint', scope: 'world', score, max: 5000, questions: 5, seconds: 30, device: 'phone' })));
+      const ann = await (await get(`/account/${'a'.repeat(16)}`, site(db))).text();
+      for (const text of [
+        '<div><dt>Last seen</dt><dd><span class="figure">Today</span></dd></div>',
+        '<div><dt>Active days</dt><dd><span class="figure">2</span> <span class="meta">of 20 since joining</span></dd></div>',
+        '<div><dt>Rounds finished</dt><dd><span class="figure">6</span> <span class="meta">1 abandoned, 1 in progress</span></dd></div>',
+        '<div><dt>Dailies posted</dt><dd><span class="figure">0</span></dd></div>',
+        '<div><dt>Errors</dt><dd><span class="figure">1</span></dd></div>',
+        // A row for each game: rounds, the latest score, the best, and what it's out of.
+        '<tr><th scope="row">Pinpoint · World</th><td class="n">3</td><td class="n">200</td><td class="n">300</td><td class="n">5,000</td>',
+        '<tr><th scope="row">Free Play · World</th><td class="n">2</td><td class="n">10</td><td class="n">10</td><td class="n">50</td>',
+        '<tr><th scope="row">Daily · World</th><td class="n">1</td><td class="n">10</td><td class="n">10</td><td class="n">50</td>',
+      ]) check(ann.includes(text), text);
+      equal(['Pinpoint', 'Free Play', 'Daily'].map((name) => ann.indexOf(`${name} · World</th>`)).every((at, i, all) => at > 0 && (i === 0 || at > all[i - 1])), true, 'the game played most comes first, whenever it was taken up');
+      check((await (await get(`/account/${'c'.repeat(16)}`, site(db))).text()).includes('<span class="figure">2</span> <span class="meta">of 2 since joining</span>'), 'never on more days than there were');
+
+      const errors = await (await get('/errors', site(db))).text();
+      for (const text of [
+        '<div><dt>Accounts affected</dt><dd><span class="figure">1</span></dd></div>',
+        '<div><dt>Different errors</dt><dd><span class="figure">1</span> <span class="meta">1 new in the last 7 days</span></dd></div>',
+        '<div><dt>Times in all</dt><dd><span class="figure">1</span></dd></div>',
+        '<p class="reach"><strong>1 account</strong> · once · last seen today <span class="tag warn">New</span></p>',
+      ]) check(errors.includes(text), text);
+      const sample = await (await get('/errors', s)).text();
+      for (const text of [
+        '<dt>Accounts affected</dt><dd><span class="figure">3</span>',
+        '<dt>Different errors</dt><dd><span class="figure">2</span> <span class="meta">1 new in the last 7 days</span>',
+        '<dt>Times in all</dt><dd><span class="figure">5</span>',
+        '<p class="reach"><strong>2 accounts</strong> · 3 times · last seen yesterday <span class="tag warn">New</span></p>',
+        // First seen twelve days ago: not new.
+        '<p class="reach"><strong>1 account</strong> · twice · last seen 2 days ago</p>',
+      ]) check(sample.includes(text), text);
+      check(sample.indexOf('2 accounts</strong>') < sample.indexOf('1 account</strong>'), 'the error that reaches the most accounts is first');
+    },
+  },
+  {
+    name: 'Reports: the charts’ colours can be read and told apart, in light and in dark',
+    run: () => {
+      const schemes = [...CSS.matchAll(/--bg:[^}]+/g)].map((m) => Object.fromEntries(m[0].split(';').map((pair) => pair.split(':'))) as Record<string, string>);
+      equal(schemes.length, 2, 'light, then dark');
+      const linear = (hex: string): number[] => {
+        const six = hex.length === 4 ? [...hex.slice(1)].map((c) => c + c).join('') : hex.slice(1);
+        return [0, 2, 4].map((i) => parseInt(six.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+      };
+      /** How well one colour stands out on another, as the accessibility guidelines (WCAG) measure it: 1 to 21. */
+      const contrast = (a: string, b: string): number => {
+        const [high, low] = [a, b].map((hex) => linear(hex).reduce((n, c, i) => n + c * [0.2126, 0.7152, 0.0722][i], 0)).sort((x, y) => y - x);
+        return (high + 0.05) / (low + 0.05);
+      };
+      /** How far apart two colours look (the distance between them in OKLab, times 100). */
+      const apart = (a: string, b: string): number => {
+        const lab = (hex: string): number[] => {
+          const [r, g, b2] = linear(hex);
+          const [l, m, s] = [0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b2, 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b2, 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b2].map(Math.cbrt);
+          return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
+        };
+        const [x, y] = [lab(a), lab(b)];
+        return 100 * Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]);
+      };
+      equal([contrast('#000', '#ffffff').toFixed(1), contrast('#777777', '#fff').toFixed(2), apart('#ff0000', '#ff0000')], ['21.0', '4.48', 0], 'the measures themselves');
+      for (const [i, c] of schemes.entries()) {
+        const mode = i ? 'dark' : 'light';
+        // Words and figures: 4.5 to 1, as for any small text. "Better" and "worse" are words on the page and on a panel;
+        // the split bar's numbers sit on its parts; a count and Delete are the page's colour on the accent.
+        for (const [ink, on] of [['--good', '--bg'], ['--good', '--surface'], ['--accent', '--bg'], ['--accent', '--surface'], ['--on1', '--accent'], ['--on2', '--part2'], ['--on3', '--part3'], ['--bg', '--accent']]) {
+          check(contrast(c[ink], c[on]) >= 4.5, `${mode}: ${ink} on ${on} is ${contrast(c[ink], c[on]).toFixed(2)} to 1`);
+        }
+        // Marks that have to be seen to read a chart: 3 to 1. The paler columns on a panel and in the key; a meter on its track.
+        for (const [mark, on] of [['--mute', '--surface'], ['--mute', '--bg'], ['--accent', '--track']]) {
+          check(contrast(c[mark], c[on]) >= 3, `${mode}: ${mark} on ${on} is ${contrast(c[mark], c[on]).toFixed(2)} to 1`);
+        }
+        // Told apart: the split bar's parts from each other and the last from its panel, and the two tones of the columns.
+        for (const [a, b] of [['--accent', '--part2'], ['--part2', '--part3'], ['--accent', '--part3'], ['--part3', '--surface'], ['--accent', '--mute']]) {
+          check(apart(c[a], c[b]) >= 15, `${mode}: ${a} and ${b} are ${apart(c[a], c[b]).toFixed(1)} apart`);
+        }
+      }
     },
   },
   {

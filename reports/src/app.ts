@@ -66,12 +66,12 @@ export const handleReports = async (request: Request, site: Site): Promise<Respo
     if (path === '/accounts') {
       const days = daysOf(url);
       const search = (url.searchParams.get('q') ?? '').trim().slice(0, 40);
-      return send('Accounts', '/accounts', accountsPage(await accounts(reader, days), days, search, url.searchParams.get('sort') || '-seen', url.searchParams.get('mine') === '1', url.searchParams.get('done') ?? ''));
+      return send('Accounts', '/accounts', accountsPage(await accounts(reader, days), days, search, url.searchParams.get('sort') || '-seen', url.searchParams.get('mine') === '1', today, url.searchParams.get('done') ?? ''));
     }
     if (path === '/errors') {
       const days = daysOf(url);
       const { groups, names } = await errorsReport(reader, days);
-      return send('Errors', '/errors', errorsPage(groups, names, days));
+      return send('Errors', '/errors', errorsPage(groups, names, days, today));
     }
     const id = /^\/account\/([0-9a-f]{16})$/.exec(path)?.[1];
     if (id) {

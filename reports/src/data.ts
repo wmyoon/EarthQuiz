@@ -83,8 +83,16 @@ export const daysBack = (today: string, count: number): string[] => Array.from({
 
 // ---- Overview ------------------------------------------------------------------------------------
 
-export type Measure = { label: string; now: number | null; before: number | null; bad?: boolean };
-export type Attention = { text: string; href: string | null };
+export type MeasureKey = 'active' | 'rounds' | 'abandoned' | 'dailies' | 'dailyWorld' | 'dailyChina' | 'posted' | 'joined' | 'left' | 'errors' | 'errorAccounts';
+/**
+ * A figure for the last 7 days (`now`) and the 7 before (`before`), null where it wasn't counted yet. `days`: each of the
+ * 28 days, oldest first, for the small charts. `bad`: more of it is worse.
+ */
+export type Measure = { key: MeasureKey; label: string; now: number | null; before: number | null; bad?: boolean; days: Array<number | null> };
+/** `kind` says what sort of thing it is, so the list can be scanned by it. */
+export type Attention = { kind: 'cleanup' | 'name' | 'error' | 'quiet' | 'stopped'; text: string; href: string | null };
+/** How many accounts that played, then stopped, are listed one by one: the rest are counted in a last line. */
+export const MOST_STOPPED = 5;
 /**
  * What became of the join window (visits, not people). `from` is null until a full day has been counted. `policy`: visits
  * in which someone not in the beta opened the Data policy, whether or not they then joined (WM, 10 Dec 2026).
@@ -203,40 +211,67 @@ export const overview = async (r: Reader, memory?: OverviewMemory): Promise<Over
     const set = activeOn.get(day) ?? new Set<string>();
     activeOn.set(day, set.add(player));
   }
+  const errorsOn = new Map<string, Set<string>>();
+  for (const e of errors) errorsOn.set(e.at.slice(0, 10), (errorsOn.get(e.at.slice(0, 10)) ?? new Set<string>()).add(e.player_id));
   const weeks = [0, 7].map((ago) => ({ from: addDays(today, -6 - ago), to: addDays(today, -ago) }));
-  const measure = (label: string, count: (from: string, to: string) => number, options: { bad?: boolean; sinceCounting?: boolean } = {}): Measure => {
-    const [a, b] = weeks.map(({ from, to }) => (options.sinceCounting && to < COUNTING_SINCE ? null : count(from, to)));
-    return { label, now: a, before: b, bad: options.bad };
+  const window = daysBack(today, 28);
+  const between = (from: string, to: string): string[] => window.filter((d) => d >= from && d <= to);
+  type Options = { bad?: boolean; sinceCounting?: boolean };
+  const measure = (key: MeasureKey, label: string, day: (day: string) => number, week: (from: string, to: string) => number, options: Options): Measure => {
+    const counting = (d: string): boolean => !(options.sinceCounting && d < COUNTING_SINCE);
+    const [a, b] = weeks.map(({ from, to }) => (counting(to) ? week(from, to) : null));
+    return { key, label, now: a, before: b, bad: options.bad, days: window.map((d) => (counting(d) ? day(d) : null)) };
   };
-  const within = (days: string[]) => (from: string, to: string) => days.filter((d) => d >= from && d <= to).length;
-  const counted = (what: string) => (from: string, to: string) => counts.filter((c) => c.what === what && c.day >= from && c.day <= to).reduce((n, c) => n + Number(c.count), 0);
-  const active = (from: string, to: string) => new Set([...activeOn].filter(([d]) => d >= from && d <= to).flatMap(([, set]) => [...set])).size;
+  /** Things that add up: a week is the sum of its days. */
+  const summed = (key: MeasureKey, label: string, perDay: Map<string, number>, options: Options = {}): Measure =>
+    measure(key, label, (d) => perDay.get(d) ?? 0, (from, to) => between(from, to).reduce((n, d) => n + (perDay.get(d) ?? 0), 0), options);
+  /** Accounts: one that turns up on two days of a week is still one account that week. */
+  const distinct = (key: MeasureKey, label: string, on: Map<string, Set<string>>, options: Options = {}): Measure =>
+    measure(key, label, (d) => on.get(d)?.size ?? 0, (from, to) => new Set(between(from, to).flatMap((d) => [...(on.get(d) ?? [])])).size, options);
+  const tally = (days: string[]): Map<string, number> => {
+    const perDay = new Map<string, number>();
+    for (const d of days) perDay.set(d, (perDay.get(d) ?? 0) + 1);
+    return perDay;
+  };
+  const counted = (what: string): Map<string, number> => {
+    const perDay = new Map<string, number>();
+    for (const c of counts) if (c.what === what) perDay.set(c.day, (perDay.get(c.day) ?? 0) + Number(c.count));
+    return perDay;
+  };
 
   const attention: Attention[] = [];
   const uncleaned = cleanUpMissed(counters?.oldest, now);
   if (uncleaned) {
-    attention.push({ text: `The nightly clean-up hasn’t run. The codes kept to stop flooding go back to ${said(uncleaned)}, and the Data policy says they’re deleted within 3 days. Run “Beta clean-up” under Actions on GitHub.`, href: null });
+    attention.push({ kind: 'cleanup', text: `The nightly clean-up hasn’t run. The codes kept to stop flooding go back to ${said(uncleaned)}, and the Data policy says they’re deleted within 3 days. Run “Beta clean-up” under Actions on GitHub.`, href: null });
   }
   const reported = accounts.filter((p) => p.reported);
-  for (const p of reported) attention.push({ text: `The name “${p.name}” has been reported, and is hidden on the boards.`, href: `/account/${p.id}` });
+  for (const p of reported) attention.push({ kind: 'name', text: `The name “${p.name}” has been reported, and is hidden on the boards.`, href: `/account/${p.id}` });
   const earlier = new Set(errors.filter((e) => e.at.slice(0, 10) < weeks[0].from).map((e) => e.data.message));
   for (const g of groupErrors(errors.filter((e) => e.at.slice(0, 10) >= weeks[0].from)).slice(0, 3)) {
-    attention.push({ text: `${earlier.has(g.message) ? 'Error' : 'New error'} this week, ${times(g.count)}: ${g.message}`, href: '/errors' });
+    attention.push({ kind: 'error', text: `${earlier.has(g.message) ? 'Error' : 'New error'} this week, ${times(g.count)}: ${g.message}`, href: '/errors' });
   }
   const lastActive = [...activeOn].filter(([, set]) => set.size).map(([d]) => d).sort().at(-1);
   if (accounts.length && (!lastActive || lastActive < addDays(today, -1))) {
-    attention.push({ text: lastActive ? `Nobody has played since ${said(lastActive)}.` : 'Nobody has played in the last 28 days.', href: null });
+    attention.push({ kind: 'quiet', text: lastActive ? `Nobody has played since ${said(lastActive)}.` : 'Nobody has played in the last 28 days.', href: null });
   }
-  // Played on three days or more, then nothing for a week.
-  for (const p of accounts) {
-    const days = [...activeOn].filter(([, set]) => set.has(p.id)).map(([d]) => d).sort();
-    if (days.length >= 3 && days[days.length - 1] < weeks[0].from) attention.push({ text: `${p.name} played on ${days.length} days, but not since ${said(days[days.length - 1])}.`, href: `/account/${p.id}` });
-  }
+  // Played on three days or more, then nothing for a week. Whoever stopped most lately comes first; past a few, the
+  // rest are counted, so that a long list of them can't push an error or a reported name out of sight.
+  const playedOn = new Map<string, string[]>();
+  for (const [day, set] of activeOn) for (const id of set) playedOn.set(id, [...(playedOn.get(id) ?? []), day]);
+  const stopped = accounts
+    .map((p) => ({ p, days: (playedOn.get(p.id) ?? []).sort() }))
+    .filter(({ days }) => days.length >= 3 && days[days.length - 1] < weeks[0].from)
+    .sort((a, b) => b.days[b.days.length - 1].localeCompare(a.days[a.days.length - 1]));
+  for (const { p, days } of stopped.slice(0, MOST_STOPPED)) attention.push({ kind: 'stopped', text: `${p.name} played on ${days.length} days, but not since ${said(days[days.length - 1])}.`, href: `/account/${p.id}` });
+  if (stopped.length > MOST_STOPPED) attention.push({ kind: 'stopped', text: `${stopped.length - MOST_STOPPED} more played on three days or more, then stopped. Accounts lists everyone by when they were last seen.`, href: '/accounts' });
 
   // From the day after counting began: that day's joins may be from before it.
   const since = first?.day ? [addDays(first.day, 1), start].sort()[1] : null;
   const from = since && since <= today ? since : null;
-  const sum = (what: string): number => (from ? counted(what)(from, today) : 0);
+  const sum = (what: string): number => {
+    const perDay = counted(what);
+    return from ? between(from, today).reduce((n, d) => n + (perDay.get(d) ?? 0), 0) : 0;
+  };
   const [shown, joined, notNow] = [sum('shown'), sum('joined'), sum('notnow')];
 
   return {
@@ -244,15 +279,17 @@ export const overview = async (r: Reader, memory?: OverviewMemory): Promise<Over
     accounts: accounts.length,
     own: own.size,
     measures: [
-      measure('Active accounts', active),
-      measure('Rounds finished', within(rounds.map((e) => e.at.slice(0, 10)))),
-      measure('Rounds abandoned', within(abandoned.map((u) => u.updated_at.slice(0, 10))), { bad: true, sinceCounting: true }),
-      measure('Dailies finished, World', within(finishedDailies('world'))),
-      measure('Dailies finished, 中国', within(finishedDailies('china'))),
-      measure('Dailies posted', within(posted.map((d) => d.day))),
-      measure('Joined', counted('joined'), { sinceCounting: true }),
-      measure('Left', counted('left'), { bad: true, sinceCounting: true }),
-      measure('Errors', within(errors.map((e) => e.at.slice(0, 10))), { bad: true }),
+      distinct('active', 'Active accounts', activeOn),
+      summed('rounds', 'Rounds finished', tally(rounds.map((e) => e.at.slice(0, 10)))),
+      summed('abandoned', 'Rounds abandoned', tally(abandoned.map((u) => u.updated_at.slice(0, 10))), { bad: true, sinceCounting: true }),
+      summed('dailies', 'Dailies finished', tally([...finishedDailies('world'), ...finishedDailies('china')])),
+      summed('dailyWorld', 'Dailies finished, World', tally(finishedDailies('world'))),
+      summed('dailyChina', 'Dailies finished, 中国', tally(finishedDailies('china'))),
+      summed('posted', 'Dailies posted', tally(posted.map((d) => d.day))),
+      summed('joined', 'Joined', counted('joined'), { sinceCounting: true }),
+      summed('left', 'Left', counted('left'), { bad: true, sinceCounting: true }),
+      summed('errors', 'Errors', tally(errors.map((e) => e.at.slice(0, 10))), { bad: true }),
+      distinct('errorAccounts', 'Accounts with an error', errorsOn, { bad: true }),
     ],
     chart: daysBack(today, 28).map((day) => ({ day, active: activeOn.get(day)?.size ?? 0 })),
     attention,
@@ -297,7 +334,11 @@ export const errorsReport = async (r: Reader, days: number): Promise<{ groups: E
 
 // ---- Accounts ------------------------------------------------------------------------------------
 
-export type AccountRow = Player & { own: boolean; rounds: number; dailies: number; streak: number; leagues: number; device: string; version: string };
+/**
+ * `activeDays`: days in the period with a finished round or a posted Daily. `possibleDays`: how many days of the period
+ * the account has existed, so that someone who joined on Monday isn't measured against a month.
+ */
+export type AccountRow = Player & { own: boolean; rounds: number; dailies: number; streak: number; leagues: number; device: string; version: string; activeDays: number; possibleDays: number };
 
 export const accounts = async (r: Reader, days: number): Promise<AccountRow[]> => {
   const from = addDays(r.today, 1 - days);
@@ -311,9 +352,15 @@ export const accounts = async (r: Reader, days: number): Promise<AccountRow[]> =
     const mine = events.filter((e) => e.player_id === p.id).sort((a, b) => a.at.localeCompare(b.at));
     const posts = dailies.filter((d) => d.player_id === p.id);
     const latest = posts.at(-1);
+    const first = [p.created_at.slice(0, 10), from].sort()[1];
+    const activeDays = new Set([...mine.filter((e) => e.kind === 'round').map((e) => e.at.slice(0, 10)), ...posts.map((d) => d.day)]).size;
     return {
       ...p,
       own: Boolean(p.is_mine),
+      activeDays,
+      // Never fewer than it was active on: a device whose clock is behind, or yesterday's Daily posted in the hour after
+      // midnight, puts a day before the account's first.
+      possibleDays: Math.max(1, activeDays, Math.round((Date.parse(r.today) - Date.parse(first)) / DAY_MS) + 1),
       rounds: mine.filter((e) => e.kind === 'round').length,
       dailies: posts.length,
       // A streak stands until a whole day is missed.
