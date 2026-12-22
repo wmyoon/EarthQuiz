@@ -1,19 +1,24 @@
 // The pages, as HTML. Plain links and forms: they work without the script, which only adds live updates and
 // the chart's read-out.
 import { addDays, mondayOf } from '../../server/time';
+import { GAME_NAMES, type GameMode, type HelpPage } from '../../src/api/contract';
 import type { Account, AccountRow, Entry, ErrorGroup, Measure, Overview, SignUps } from './data';
 import { daysBack, DELETE_UNSEEN_DAYS, times } from './data';
 import { html, Raw, type Content } from './html';
 
-const GAMES: Record<string, string> = { classic: 'Classic', daily: 'Daily', pinpoint: 'Pinpoint', review: 'Review', silhouette: 'Silhouette', bigger: 'Size Off', characters: 'Characters', choice: 'Name It' };
-const HELP: Record<string, string> = {
-  policy: 'Data policy', classic: 'How scoring works (Classic)', daily: 'How to play (Daily)', pinpoint: 'How scoring works (Pinpoint)', silhouette: 'How it works (Silhouette)', bigger: 'How it works (Size Off)',
-  nameit: 'How it works (Name It)', 'nameit-xp': 'Why? (Name It XP)', characters: 'How it works (Characters)', review: 'How Review works', passport: 'How it works (Passport)',
-  progress: 'Progress and data', learn: 'About the data (Learn)', globe: 'How to use the globe',
+// The games are the app's own list (GAME_NAMES): this site had one of its own, which called Name It `choice` when its
+// rounds say `nameit`, and never heard of Capital Flight. A game's "?" is its How to play; the other help pages
+// are named here, and one added to the app's HELP_PAGES without a name here doesn't compile.
+const OTHER_HELP: Record<Exclude<HelpPage, GameMode>, string> = {
+  policy: 'Data policy', 'nameit-xp': 'Why? (Name It XP)', passport: 'How it works (Passport)', progress: 'Progress and data', learn: 'About the data (Learn)', globe: 'How to use the globe',
 };
+/** Where a Data policy was opened from, as the app says it (src/beta/policy.ts): `awards` is Settings, by the name it had on Results. */
+const POLICY_FROM: Record<string, string> = { welcome: 'the join window', changed: 'the beta update window', awards: 'Settings', link: 'a link or its own address' };
 const KINDS: Record<string, string> = { outline: 'Outline', location: 'Location', capital: 'Capital', population: 'Population', area: 'Area', chineseName: 'Chinese name' };
 const label = (map: Record<string, string>, key: string): string => (Object.hasOwn(map, key) ? map[key] : key || '(unknown)');
-export const game = (mode: string): string => label(GAMES, mode);
+/** A name the app no longer sends, or doesn't send yet, is shown as it came. */
+export const game = (mode: string): string => label(GAME_NAMES, mode);
+const help = (what: string): string => (Object.hasOwn(GAME_NAMES, what) ? `How to play (${game(what)})` : label(OTHER_HELP, what));
 export const place = (scope: string): string => (scope === 'china' ? '中国' : scope === 'world' ? 'World' : scope);
 
 const date = (day: string, year = false): string =>
@@ -202,7 +207,7 @@ const entryView = (e: Entry): Raw => {
       case 'error':
         return html`<strong class="bad">Error</strong>: <code>${e.message}</code> <span class="meta">on ${e.screen || '(unknown)'}</span> ${on}`;
       case 'open':
-        return html`Opened <strong>${label(HELP, e.what)}</strong> <span class="meta">from ${e.screen}${e.before ? ', before joining' : ''}</span>`;
+        return html`Opened <strong>${help(e.what)}</strong> <span class="meta">from ${label(POLICY_FROM, e.screen)}${e.before ? ', before joining' : ''}</span>`;
       case 'account':
         return html`${e.text}`;
     }
@@ -283,7 +288,7 @@ export const accountPage = (a: Account, f: Filter, today: string, tried = ''): R
 <section aria-labelledby="history"><h2 id="history">History</h2>
 <form class="filters" action="${base}#history">
 <label>Show <select name="type">${TYPES.map(([v, n]) => option(v, n, f.type))}</select></label>
-<label>Game <select name="game">${option('', 'All games', f.game)}${Object.entries(GAMES).map(([v, n]) => option(v, n, f.game))}</select></label>
+<label>Game <select name="game">${option('', 'All games', f.game)}${Object.entries(GAME_NAMES).map(([v, n]) => option(v, n, f.game))}</select></label>
 <label>Map <select name="scope">${option('', 'World and 中国', f.scope)}${option('world', 'World', f.scope)}${option('china', '中国', f.scope)}</select></label>
 <button>Show</button></form>
 <p class="meta">${plural(found.length, 'entry', 'entries')}, newest first${pages > 1 ? `, page ${current} of ${pages}` : ''}.</p>

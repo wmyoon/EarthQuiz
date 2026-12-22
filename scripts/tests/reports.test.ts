@@ -8,6 +8,7 @@ import { isAllowed, keyStore } from '../../reports/src/access.ts';
 import { handleReports, type Site } from '../../reports/src/app.ts';
 import { accounts, account, DELETE_UNSEEN_DAYS, overview, Reader } from '../../reports/src/data.ts';
 import { sampleDb, sampleId } from '../../reports/sample.ts';
+import { GAME_NAMES } from '../../src/api/contract.ts';
 import { LEAGUE_UNSEEN_DAYS } from '../../server/api/leagues.ts';
 import { NodeD1 } from './d1-shim.ts';
 
@@ -195,6 +196,43 @@ export const reportsTests = [
       check(!(await list('Heron')).includes(`/account/${unnamed}"`) && !(await list('a1')).includes(`/account/${unnamed}"`), 'not by someone else’s name, nor by the middle of an id');
       const page = await (await get(`/account/${unnamed}`, site(db))).text();
       for (const text of [`<h1><bdi>${label}</bdi>`, '· no name yet ·', `id <code>${unnamed}</code>`]) check(page.includes(text), text);
+    },
+  },
+  {
+    name: 'Reports: every game the app records has its name and can be picked, a game’s help is called by it, and Settings is Settings',
+    run: async () => {
+      const { db } = small();
+      const ann = 'a'.repeat(16);
+      const round = (mode: string, minute: number): void =>
+        void db.sqlite.prepare("INSERT INTO events (player_id, at, received_at, kind, app_version, data) VALUES (?, ?, ?, 'round', 'v1', ?)").run(ann, `2027-01-20T09:0${minute}:00.000Z`, `2027-01-20T09:0${minute}:00.000Z`, JSON.stringify({ mode, scope: 'world', score: 3, max: 10, questions: 10, seconds: 30, device: 'phone' }));
+      round('nameit', 1);
+      round('flight', 2);
+      round('tomorrow', 3); // a game this site hasn't heard of yet: shown as it came
+      const page = async (more = ''): Promise<string> => (await get(`/account/${ann}${more}`, site(db))).text();
+      const all = await page();
+      for (const name of ['Name It', 'Capital Flight', 'Free Play', 'Daily', 'tomorrow']) check(all.includes(`<strong>${name}</strong> · World`), `${name}, in the history`);
+      for (const [mode, name] of Object.entries(GAME_NAMES)) check(all.includes(`<option value="${mode}">${name}</option>`), `${name}, in the filter`);
+      check(!all.includes('value="choice"'), 'Name It isn’t looked for by the name of its address');
+      const only = await page('?game=nameit');
+      check(only.includes('<strong>Name It</strong>') && !only.includes('<strong>Capital Flight</strong>') && !only.includes('<strong>Free Play</strong>'), 'the filter finds Name It’s rounds, and only those');
+      check((await page('?game=flight')).includes('<strong>Capital Flight</strong> · World'), 'and Capital Flight’s');
+
+      const open = (what: string, screen: string): void =>
+        void db.sqlite.prepare("INSERT INTO opens (player_id, at, received_at, what, screen, before_joining, device, app_version) VALUES (?, '2027-01-20T09:05:00.000Z', '2027-01-20T09:05:00.000Z', ?, ?, 0, 'phone', 'v1')").run(ann, what, screen);
+      open('policy', 'awards');
+      open('policy', 'welcome');
+      open('flight', '#/flight/world');
+      open('classic', '#/classic/world');
+      open('globe', '#/pinpoint/world');
+      const opens = await page('?type=open');
+      for (const text of [
+        'Opened <strong>Data policy</strong> <span class="meta">from Settings</span>',
+        'Opened <strong>Data policy</strong> <span class="meta">from the join window</span>',
+        'Opened <strong>How to play (Capital Flight)</strong> <span class="meta">from #/flight/world</span>',
+        'Opened <strong>How to play (Free Play)</strong> <span class="meta">from #/classic/world</span>',
+        'Opened <strong>How to use the globe</strong> <span class="meta">from #/pinpoint/world</span>',
+      ]) check(opens.includes(text), text);
+      check(!opens.includes('awards'), 'Settings’ old name is nowhere');
     },
   },
   {

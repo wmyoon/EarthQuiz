@@ -1,6 +1,7 @@
 // Made-up accounts, for the tests and for looking at the site on this computer (reports/dev.ts). Never real ones.
 import { NodeD1 } from '../scripts/tests/d1-shim.ts';
 import { addDays, utcDay } from '../server/time.ts';
+import { GAME_NAMES, type GameMode } from '../src/api/contract.ts';
 
 // The seventh has no name yet: none is asked for on joining, only when a league is started or joined.
 const NAMES = ['Your Own Phone', 'Amber Heron 27', 'Coral Lynx 8', '<b>Sly</b> & "Co"', 'Jade Otter 51', 'Misty Falcon 3', '', '小熊猫'];
@@ -31,8 +32,10 @@ export const sampleDb = (now: number): NodeD1 => {
       last = day;
       for (let n = 0; n < 1 + Math.floor(random() * 4); n += 1) {
         const at = `${day}T${String(n + 1).padStart(2, '0')}:${String(Math.floor(random() * 60)).padStart(2, '0')}:00.000Z`;
-        const mode = pick(['classic', 'daily', 'pinpoint', 'silhouette', 'bigger', 'choice']);
-        const data = { mode, scope: random() < 0.8 ? 'world' : 'china', score: mode === 'bigger' ? Math.floor(random() * 15) : 1000 + Math.floor(random() * 4000), max: mode === 'bigger' ? 0 : 5000, questions: 5, seconds: 40 + Math.floor(random() * 90), device: devices[i % 3] };
+        // The names the app sends (a list of this file's own once had `choice` for Name It, which hid that the site did too).
+        const mode = pick(Object.keys(GAME_NAMES) as GameMode[]);
+        const place = random() < 0.8 ? 'world' : 'china';
+        const data = { mode, scope: mode === 'characters' ? 'china' : place, score: mode === 'bigger' ? Math.floor(random() * 15) : 1000 + Math.floor(random() * 4000), max: mode === 'bigger' ? 0 : 5000, questions: 5, seconds: 40 + Math.floor(random() * 90), device: devices[i % 3] };
         if (random() < 0.12) run('INSERT INTO unfinished_rounds VALUES (?,?,?,?,?,?,?,?,?,?)', id, `u-${i}-${day}-${n}`, mode, data.scope, mode === 'bigger' ? 0 : 5, Math.floor(random() * 4), at, at, data.device, 'abc1234');
         else run('INSERT INTO events (player_id, at, received_at, kind, app_version, data, round_id) VALUES (?,?,?,?,?,?,?)', id, at, at, 'round', 'abc1234', JSON.stringify(data), `r-${i}-${day}-${n}`);
       }
