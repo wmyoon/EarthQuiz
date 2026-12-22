@@ -133,7 +133,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
   // A started Daily is kept in localStorage, so it shows as in progress in every tab (Gate 1, F2).
   const dailyInProgress = useMemo(() => (dailyDone ? null : loadDailyProgress(scope, today)), [dailyDone, scope, today, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const streak = useMemo(() => loadDayStreak(today), [today, tick]); // eslint-disable-line react-hooks/exhaustive-deps
-  const freezes = useMemo(() => loadFreezes(today), [today, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const freezes = useMemo(() => loadFreezes(), [tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const level = useMemo(() => loadLevel(), [tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const totalXp = useMemo(() => loadXp(), [tick]); // eslint-disable-line react-hooks/exhaustive-deps
   // eslint-disable-next-line react-hooks/exhaustive-deps

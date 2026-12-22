@@ -1,7 +1,7 @@
 // XP and levels (src/engine/levels.ts): Daily and practice XP, chain records, streak freezes.
 // Run by scripts/run-tests.ts (moved there from run-tests.ts itself, MNT-1).
 import { currentDayStreak, extendStreak, migrateLegacy, legacyXp } from '../../src/store/progress.ts';
-import { answersXp, answersXpNote, chainRecordXp, chainXp, convertOldXp, dailyXp, dailyXpNote, levelFromXp, levelStep, practiceXp, replayStreak, reviewXp, reviewXpNote, streakMultiplier, xpForScore, xpToReach } from '../../src/engine/levels.ts';
+import { answersXp, answersXpNote, chainRecordXp, chainXp, convertOldXp, coveredDays, dailyXp, dailyXpNote, levelFromXp, levelStep, practiceXp, replayStreak, reviewXp, reviewXpNote, streakMultiplier, xpForScore, xpToReach } from '../../src/engine/levels.ts';
 import { TestCase, assertEqual, assert } from './harness.ts';
 
 export const levelsTests: TestCase[] = [
@@ -123,6 +123,20 @@ export const levelsTests: TestCase[] = [
       const todayFirst = extendStreak(undefined, day(1));
       assertEqual(extendStreak(todayFirst, day(0)).days, 2, 'the day before the run joins it');
       assertEqual(extendStreak(todayFirst, day(0)).lastDay, day(1), 'last day unchanged');
+    },
+  },
+  {
+    name: 'Streak freezes: the missed days one is covering before the next play; none once the streak has ended',
+    run: () => {
+      const one = { days: 7, lastDay: '2026-12-19', freezes: 1 };
+      assertEqual(coveredDays(one, '2026-12-19').join(), '', 'played today');
+      assertEqual(coveredDays(one, '2026-12-20').join(), '', 'nothing missed yet');
+      assertEqual(coveredDays(one, '2026-12-21').join(), '2026-12-20', 'yesterday');
+      assertEqual(coveredDays(one, '2026-12-22').join(), '', 'too many missed');
+      assertEqual(coveredDays({ ...one, freezes: 2 }, '2026-12-22').join(), '2026-12-20,2026-12-21', 'two');
+      assertEqual(coveredDays(undefined, '2026-12-22').join(), '', 'no streak');
+      const ended = extendStreak(one, '2026-12-22');
+      assertEqual(JSON.stringify(ended), JSON.stringify({ days: 1, lastDay: '2026-12-22', freezes: 1 }), 'a streak that ends keeps its freeze');
     },
   },
   {

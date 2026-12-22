@@ -20,7 +20,7 @@
 //   year: one Daily a day at 70% with an unbroken streak, 30 practice rounds a day and a few chain
 //   records (tested in scripts/run-tests.ts). Stored XP isn't converted: it only ever buys a higher
 //   level than before, never a lower one.
-import { DAY_MS } from '../lib/days';
+import { DAY_MS, shiftDay } from '../lib/days';
 import { formatNumber } from '../lib/strings';
 import { ScoreBand, scoreBand } from './scoring';
 
@@ -212,6 +212,15 @@ export const currentDayStreak = (streak: DayStreak | undefined, today: string): 
   if (!streak?.lastDay) return 0;
   const missedSoFar = dayIndex(today) - dayIndex(streak.lastDay) - 1; // -1 if played today
   return missedSoFar <= (streak.freezes ?? 0) ? streak.days : 0;
+};
+
+/**
+ * The missed days freezes are holding the streak over, until the player next plays (that is when they are
+ * spent). None when nothing was missed, or when too much was and the streak has ended.
+ */
+export const coveredDays = (streak: DayStreak | undefined, today: string): string[] => {
+  if (!streak?.lastDay || !currentDayStreak(streak, today)) return [];
+  return Array.from({ length: Math.max(0, missedBefore(streak, today)) }, (_, i) => shiftDay(streak.lastDay!, i + 1));
 };
 
 /**

@@ -4,7 +4,7 @@ import { GeoScope, ProgressState, QuestionResult, QuizDimension } from '../types
 import { mergeForward, SavedRound } from './round';
 import { applyRoundToCards, StoredCard } from '../engine/srs';
 import { applyRoundToPassport, Passport, sanitizePassport } from '../engine/passport';
-import { answersXp, convertOldXp, currentDayStreak, dailyXp, DayStreak, levelFromXp, LevelInfo, practiceXp, replayStreak, xpForScore } from '../engine/levels';
+import { answersXp, convertOldXp, coveredDays, currentDayStreak, dailyXp, DayStreak, levelFromXp, LevelInfo, practiceXp, replayStreak, xpForScore } from '../engine/levels';
 import { ANSWER_TEXT_MAX, type DailyAnswer, type DailyPostResponse, type NameKind } from '../api/contract';
 
 const LEGACY_STORAGE_KEY = 'geo-fusion-progress-v1';
@@ -786,11 +786,11 @@ const streakDayFor = (today: string): string => (pendingYesterdayDaily(null, tod
 
 export const loadDayStreak = (today = utcToday()): number => currentDayStreak(loadStore().streak, streakDayFor(today));
 
-/** Freezes in hand (only meaningful while the streak is alive). */
-export const loadFreezes = (today = utcToday()): number => {
-  const streak = loadStore().streak;
-  return streak && currentDayStreak(streak, streakDayFor(today)) > 0 ? streak.freezes ?? 0 : 0;
-};
+/** Freezes in hand. They outlast the streak: one that ends keeps them for the next (WM, 22 Dec 2026). */
+export const loadFreezes = (): number => loadStore().streak?.freezes ?? 0;
+
+/** Missed UTC days that freezes are covering now, spent when the player next plays. */
+export const loadCoveredDays = (today = utcToday()): string[] => coveredDays(loadStore().streak, streakDayFor(today));
 
 /**
  * XP before this feature existed: what past rounds would have earned under the old rule (total score ÷ 100, then converted to the current curve), so existing

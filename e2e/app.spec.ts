@@ -999,6 +999,67 @@ test.describe('characters', () => {
 });
 
 test.describe('results', () => {
+  /** A seven-day streak and its freeze, last played `ago` days ago. */
+  const weekUntil = async (page: Page, ago: number): Promise<void> => {
+    await page.addInitScript((last) => {
+      if (sessionStorage.getItem('seeded')) return;
+      sessionStorage.setItem('seeded', '1');
+      const back = (n: number) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+      localStorage.setItem(
+        'geofusion-v3',
+        JSON.stringify({
+          version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, xp: 450, xpCurve: 2,
+          streakBase: { days: 0, lastDay: null, freezes: 0 },
+          streakDays: Array.from({ length: 7 }, (_, i) => back(last + 6 - i)),
+          streak: { days: 7, lastDay: back(last), freezes: 1 },
+        }),
+      );
+    }, ago);
+  };
+
+  test('a freeze covering yesterday shows at once, the "?" explains it, and the Daily says it saved the streak', async ({ page }) => {
+    await weekUntil(page, 2);
+    await page.goto('/#/results/world/streak');
+    const card = page.locator('section[aria-labelledby="results-streak"]');
+    await expect(card.locator('.streak-today')).toHaveText('A freeze is covering yesterday. Play today’s Daily or a Review to keep your streak.');
+    await expect(card.locator('.streak-now')).toContainText('7');
+    await expect(card).toContainText('1 of 2');
+    await expect(card).toContainText('1 in use');
+    await expect(card.locator('td.cal-frozen')).toHaveCount(1);
+    await expect(card.locator('td.cal-frozen')).toContainText('covered by a freeze');
+    await card.getByRole('button', { name: 'How freezes work' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Freezes' });
+    await expect(sheet).toContainText('Every 7 days you play in a streak earns a freeze. You can hold 2.');
+    await expect(sheet).toContainText('League streaks don’t use freezes.');
+    await expectNoAxeViolations(page, 'results-freezes-help');
+    await sheet.getByRole('button', { name: 'Close' }).click();
+    await expect(sheet).toBeHidden();
+
+    await page.goto('/');
+    await page.getByRole('button', { name: /^Play today’s challenge/ }).click();
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await playFive(page);
+    await expect(page.locator('.freeze-note')).toHaveText('A freeze saved your streak');
+    await expectSummaryFits(page, 'daily summary with a freeze');
+    await expectNoAxeViolations(page, 'daily summary with a freeze');
+
+    await page.goto('/#/results/world/streak');
+    await expect(card.locator('.streak-today')).toHaveText('Today counts: done.');
+    await expect(card).toContainText('0 of 2');
+    await expect(card).not.toContainText('in use');
+    await expect(card.locator('td.cal-frozen')).toHaveCount(1);
+  });
+
+  test('a streak that has ended still shows the freeze it kept', async ({ page }) => {
+    await weekUntil(page, 3);
+    await page.goto('/#/results/world/streak');
+    const card = page.locator('section[aria-labelledby="results-streak"]');
+    await expect(card.locator('.streak-now')).toContainText('0');
+    await expect(card).toContainText('1 of 2');
+    await expect(card).not.toContainText('in use');
+    await expect(card.locator('td.cal-frozen')).toHaveCount(0);
+  });
+
   test('the level bar opens Results at Level, the streak chip at Streak; history and skills in text', async ({ page }) => {
     await page.addInitScript(() => {
       if (sessionStorage.getItem('seeded')) return;

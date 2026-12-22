@@ -10,6 +10,7 @@ import { duePlaceCount, REVIEW_SIZE } from '../engine/srs';
 import { shortEnglishName } from '../lib/strings';
 import { loadCards, loadLevel } from '../store/progress';
 import type { GeoScope } from '../types';
+import { Icon } from '../ui/Icon';
 import { LevelProgress } from '../ui/LevelProgress';
 import { NewStamps } from '../ui/NewStamps';
 import { useMeasure } from '../ui/measure';
@@ -19,8 +20,8 @@ import type { RoundSummary } from './roundReducer';
 import { AppMode, formatScore, hoursMinutes, missCount,  sumScores } from './roundHelpers';
 import { BestLine } from '../ui/BestLine';
 
-/** `note`: where it came from, in words. */
-export type XpResult = { gained: number; before: LevelInfo; after: LevelInfo; note: string };
+/** `note`: where it came from, in words. `freeze`: what the round did with streak freezes, if anything. */
+export type XpResult = { gained: number; before: LevelInfo; after: LevelInfo; note: string; freeze?: string };
 
 type Props = {
   mode: AppMode;
@@ -102,6 +103,11 @@ export const RoundSummaryView = ({
         ) : (
           <LevelProgress info={loadLevel()} />
         )
+      ) : null}
+      {xpResult?.freeze && !summary.isRetry ? (
+        <p className="freeze-note">
+          <Icon name="snowflake" /> {xpResult.freeze}
+        </p>
       ) : null}
       {!summary.isRetry ? (
         <NewStamps scope={scope} names={newStamps.map((id) => shortEnglishName(roundQuestions.find((q) => q.unit.id === id)?.unit.name ?? id))} />
