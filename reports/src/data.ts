@@ -85,8 +85,11 @@ export const daysBack = (today: string, count: number): string[] => Array.from({
 
 export type Measure = { label: string; now: number | null; before: number | null; bad?: boolean };
 export type Attention = { text: string; href: string | null };
-/** What became of the join window (visits, not people). `from` is null until a full day has been counted. */
-export type SignUps = { from: string | null; shown: number; joined: number; notNow: number; leftUnanswered: number };
+/**
+ * What became of the join window (visits, not people). `from` is null until a full day has been counted. `policy`: visits
+ * in which someone not in the beta opened the Data policy, whether or not they then joined (WM, 10 Dec 2026).
+ */
+export type SignUps = { from: string | null; shown: number; joined: number; notNow: number; leftUnanswered: number; policy: number };
 export type Overview = { signUps: SignUps; accounts: number; own: number; measures: Measure[]; chart: Array<{ day: string; active: number }>; attention: Attention[] };
 
 /** Cheap to read: changes whenever Overview would. */
@@ -159,7 +162,7 @@ export const overview = async (r: Reader): Promise<Overview> => {
   const [shown, joined, notNow] = [sum('shown'), sum('joined'), sum('notnow')];
 
   return {
-    signUps: { from, shown, joined, notNow, leftUnanswered: Math.max(0, shown - joined - notNow) },
+    signUps: { from, shown, joined, notNow, leftUnanswered: Math.max(0, shown - joined - notNow), policy: sum('policy') },
     accounts: accounts.length,
     own: own.size,
     measures: [

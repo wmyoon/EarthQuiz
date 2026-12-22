@@ -104,8 +104,8 @@ const signUps = (s: SignUps): Raw => {
   // Percentages only from 20 visits: below that, one person moves them too much.
   const share = (n: number): string => (s.shown >= 20 ? `${Math.round((n / s.shown) * 100)}% of visits` : `of ${plural(s.shown, 'visit')}`);
   const part = (name: string, n: number): Raw => html`<div class="tile"><dt>${name}</dt><dd><span class="figure">${num(n)}</span> <span class="meta">${share(n)}</span></dd></div>`;
-  return html`<dl class="tiles"><div class="tile"><dt>Saw the join window</dt><dd><span class="figure">${num(s.shown)}</span> <span class="meta">visits</span></dd></div>${part('Joined', s.joined)}${part('Not now', s.notNow)}${part('Left without choosing', s.leftUnanswered)}</dl>
-<p class="meta">Since ${date(s.from)}. Approximate: these are visits, not people, and yours count too. Someone who visits twice before joining counts twice.</p>`;
+  return html`<dl class="tiles"><div class="tile"><dt>Saw the join window</dt><dd><span class="figure">${num(s.shown)}</span> <span class="meta">visits</span></dd></div>${part('Joined', s.joined)}${part('Not now', s.notNow)}${part('Left without choosing', s.leftUnanswered)}<div class="tile"><dt>Opened the Data policy</dt><dd><span class="figure">${num(s.policy)}</span> <span class="meta">visits, before joining or without</span></dd></div></dl>
+<p class="meta">Since ${date(s.from)}. Approximate: these are visits, not people, and yours count too. Someone who visits twice before joining counts twice. The Data policy is counted when it’s opened by someone not in the beta: it can’t tell whether they read it, or went on to join.</p>`;
 };
 
 export const overviewLive = (o: Overview): Raw => html`<section aria-labelledby="attention">

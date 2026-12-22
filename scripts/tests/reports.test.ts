@@ -143,7 +143,9 @@ export const reportsTests = [
         { 'Active accounts': [2, 1], 'Rounds finished': [4, 2], 'Rounds abandoned': [1, 0], 'Dailies finished, World': [1, 0], 'Dailies finished, 中国': [0, 1], 'Dailies posted': [1, 0], Joined: [2, 1], Left: [1, 0], Errors: [1, 0] },
         'this week and the one before',
       );
-      equal(report.signUps, { from: '2027-01-20', shown: 6, joined: 2, notNow: 3, leftUnanswered: 1 }, 'sign-ups, from the day after counting began');
+      equal(report.signUps, { from: '2027-01-20', shown: 6, joined: 2, notNow: 3, leftUnanswered: 1, policy: 9 }, 'sign-ups, from the day after counting began');
+      const shown = await (await get('/', site(small().db))).text();
+      check(shown.includes('<dt>Opened the Data policy</dt><dd><span class="figure">9</span>'), 'the Data policy, opened by people not in the beta, is on the page');
       equal(report.chart.length, 28, '28 days');
       equal([report.chart.at(-1), report.chart.at(-2)], [{ day: '2027-01-20', active: 2 }, { day: '2027-01-19', active: 1 }], 'today and yesterday');
       equal(report.attention.map((a) => a.text), ['New error this week, once: Oops'], 'needs attention');
