@@ -1420,11 +1420,31 @@ html[data-keyboard] .learn-results {
 .round-summary .xp-from {
   line-height: 1.2;
 }
+/* A freeze earned or spent by this round (WM, 22 Dec 2026): one quiet line, under where the XP came from. */
+.freeze-note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.2;
+}
+.freeze-note .icon {
+  flex: none;
+  width: 1em;
+  height: 1em;
+}
 /* A Daily with its league part in it, on an iPhone in Safari (390×664): the band key and the line the top
    bar already says give way, or Copy result goes under the tab bar (WM, 11 Dec 2026). */
 @media (max-height: 700px) {
   .round-summary .quiz-card:has(.post-score) > .score-legend,
   .round-summary .quiz-card:has(.post-score) .level-note:not(.xp-from) {
+    display: none;
+  }
+}
+/* …and with a freeze's line there as well, so does the count of strong answers: the rows below show it. */
+@media (max-height: 700px) {
+  .round-summary .quiz-card:has(.post-score):has(> .freeze-note) .summary-sub {
     display: none;
   }
 }
@@ -2143,5 +2163,15 @@ html:has(dialog.game-intro-dialog[open]) {
 @media (max-height: 600px) {
   .round-summary .quiz-card:has(.post-score) > .eyebrow {
     display: none;
+  }
+  /* Nor for a row about a freeze: it goes beside the score, where the top line is half empty. */
+  .round-summary .quiz-card:has(.post-score):has(> .freeze-note) {
+    position: relative;
+  }
+  .round-summary .quiz-card:has(.post-score) > .freeze-note {
+    position: absolute;
+    top: 0.5rem;
+    right: 0;
+    max-width: 11.5rem;
   }
 }

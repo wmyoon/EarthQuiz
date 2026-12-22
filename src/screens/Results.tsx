@@ -6,10 +6,11 @@ import { ResultsFocus, Route } from '../app/router';
 import { activeBeta, useBeta } from '../beta/state';
 import { boardWords } from '../beta/text';
 import { utcDay } from '../engine/daily';
-import { levelFromXp } from '../engine/levels';
+import { FREEZE_EVERY, levelFromXp, MAX_FREEZES } from '../engine/levels';
 import { dimensionLabel } from '../engine/questions';
 import {
   combinedHistory,
+  coveringNote,
   localDayOf,
   MODE_LABEL,
   nextFreezeIn,
@@ -22,7 +23,7 @@ import {
 } from '../engine/results';
 import { HINT_COST, ROUND_MAX } from '../engine/scoring';
 import { formatNumber } from '../lib/strings';
-import { HistoryEntry, loadDayStreak, loadFreezes, loadResultsData } from '../store/progress';
+import { HistoryEntry, loadCoveredDays, loadDayStreak, loadFreezes, loadResultsData } from '../store/progress';
 import { GeoScope, QuizDimension } from '../types';
 import { Icon } from '../ui/Icon';
 import { JumpBar, Part, useJumps } from '../ui/JumpBar';
@@ -140,12 +141,13 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
   const utcToday = utcDay();
   const streak = useMemo(() => loadDayStreak(), [tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const freezes = useMemo(() => loadFreezes(), [tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const covered = useMemo(() => loadCoveredDays(), [tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const history = useMemo(() => combinedHistory(data.history, data.dailies), [data]);
   const level = levelFromXp(data.xp);
   const week = xpByDay(history, 7, today).reduce((sum, d) => sum + d.xp, 0);
   const month = xpByDay(history, 30, today).reduce((sum, d) => sum + d.xp, 0);
   const facts = useMemo(() => streakFacts(data.streakBase, data.streakDays), [data]);
-  const calendar = useMemo(() => streakCalendar(data.streakDays, facts.frozen, utcToday), [data, facts, utcToday]);
+  const calendar = useMemo(() => streakCalendar(data.streakDays, new Set([...facts.frozen, ...covered]), utcToday), [data, facts, covered, utcToday]);
   const playedToday = data.streakDays.includes(utcToday);
   const freezeIn = nextFreezeIn(streak, freezes);
   const progress = data.scopes[scope];
@@ -207,12 +209,21 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
       </section>
 
       <section className="results-card results-part" aria-labelledby="results-streak" data-focus={focus === 'streak' || undefined}>
-        <h2 id="results-streak">Streak</h2>
+        <div className="results-card-head">
+          <h2 id="results-streak">Streak</h2>
+          {/* Wording approved by WM, 22 Dec 2026. */}
+          <SheetButton label="?" title="Freezes" className="help-toggle" buttonProps={{ 'aria-label': 'How freezes work' }}>
+            <p>Every {FREEZE_EVERY} days you play in a streak earns a freeze. You can hold {MAX_FREEZES}.</p>
+            <p>Miss a day and a freeze is used automatically: your streak is kept, but doesn’t grow.</p>
+            <p>Days end at 00:00 UTC.</p>
+            <p>League streaks don’t use freezes.</p>
+          </SheetButton>
+        </div>
         <p className="streak-now">
           <Icon name="flame" /> <strong>{streak}</strong> {streak === 1 ? 'day' : 'days'}
         </p>
         <p className={playedToday ? 'meta streak-today done' : 'meta streak-today'}>
-          {playedToday ? 'Today counts: done.' : streak > 0 ? 'Play today’s Daily or a Review to keep it going.' : 'Play today’s Daily to start a streak.'}
+          {playedToday ? 'Today counts: done.' : covered.length ? coveringNote(covered, freezes, utcToday) : streak > 0 ? 'Play today’s Daily or a Review to keep it going.' : 'Play today’s Daily to start a streak.'}
         </p>
         <dl className="results-stats">
           <div>
@@ -224,12 +235,13 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
           <div>
             <dt>Freezes</dt>
             <dd>
-              <Icon name="snowflake" /> {freezes} of 2
+              <Icon name="snowflake" /> {freezes} of {MAX_FREEZES}
+              {covered.length ? <span className="meta freezes-in-use">{covered.length} in use</span> : null}
             </dd>
           </div>
           <div>
             <dt>Next freeze</dt>
-            <dd>{freezeIn === null ? (freezes >= 2 ? 'Full' : '—') : `In ${freezeIn} ${freezeIn === 1 ? 'day' : 'days'}`}</dd>
+            <dd>{freezeIn === null ? (freezes >= MAX_FREEZES ? 'Full' : '—') : `In ${freezeIn} ${freezeIn === 1 ? 'day' : 'days'}`}</dd>
           </div>
         </dl>
         <table className="streak-calendar">

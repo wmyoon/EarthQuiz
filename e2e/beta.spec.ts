@@ -8,6 +8,7 @@ import { readFile } from 'node:fs/promises';
 import AxeBuilder from '@axe-core/playwright';
 import type { Page, Request, Route } from '@playwright/test';
 import { KEPT } from '../src/beta/kept';
+import { shiftDay } from '../src/lib/days';
 import { expect, mutedTest as test } from './fixtures';
 import { beginAnswer } from './begin';
 import { raiseKeyboard } from './keyboard';
@@ -779,7 +780,10 @@ test.describe('beta', () => {
 
   test('the Daily: the clock starts once at question 1 (kept over a reload), five answers are posted, and the result shows', async ({ page }) => {
     test.setTimeout(180_000);
-    await seedJoined(page);
+    await seedJoined(page, {
+      // A freeze is spent by this Daily, so its line is in the fullest summary, below (WM, 22 Dec 2026).
+      streakBase: { days: 2, lastDay: shiftDay(TODAY, -2), freezes: 1 }, streakDays: [], streak: { days: 2, lastDay: shiftDay(TODAY, -2), freezes: 1 },
+    });
     const api = await mockApi(page, { leagues: [FRIDAY] });
     await page.goto(`/#/daily/world/${TODAY}/play`);
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
@@ -820,6 +824,7 @@ test.describe('beta', () => {
     // Where the XP came from, shown with the league part in place too (WM, 15 Dec 2026).
     await expect(page.locator('.level-note')).toBeVisible();
     await expect(page.locator('.level-note')).toHaveText(/^600 for playing the Daily( \+ \d+ for your score)?$/);
+    await expect(page.locator('.freeze-note')).toHaveText('A freeze saved your streak');
     await shoot(page, 'daily-summary-post');
     // The fullest summary there is: every answer still shows as a whole row, with the buttons on screen, at the
     // smallest iPhone's size too (WM, 15 Dec 2026).
@@ -832,6 +837,8 @@ test.describe('beta', () => {
       const [rows, main] = [(await page.locator('.answer-rows').boundingBox())!, (await page.locator('main').boundingBox())!];
       expect(main.width - rows.width, `${at}: the full width`).toBeLessThan(30);
       expect(Math.min(...list.rows), `${at}: row height`).toBeGreaterThanOrEqual(27.5);
+      const [note, score] = [(await page.locator('.freeze-note').boundingBox())!, (await page.locator('.summary-max').boundingBox())!];
+      expect(note.x >= score.x + score.width || note.y >= score.y + score.height, `${at}: the freeze's line is clear of the score`).toBe(true);
       expect(list.hidden, `${at}: no row out of sight`).toBeLessThanOrEqual(1);
       expect(await page.locator('.quiz-card').evaluate((el) => el.scrollHeight - el.clientHeight), `${at}: nothing to scroll`).toBeLessThanOrEqual(1);
     }

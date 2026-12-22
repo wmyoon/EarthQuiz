@@ -67,6 +67,8 @@ export type StreakFacts = {
   daysPlayed: number;
   /** UTC days covered by a freeze. */
   frozen: Set<string>;
+  /** Freezes earned, in total. */
+  earned: number;
 };
 
 /** Replays the streak days (as the store does) and notes the longest run and the days freezes covered. */
@@ -74,15 +76,48 @@ export const streakFacts = (base: DayStreak | undefined, days: string[]): Streak
   let streak: DayStreak = base ?? { days: 0, lastDay: null, freezes: 0 };
   let longest = streak.days;
   const frozen = new Set<string>();
+  let earned = 0;
   for (const day of [...new Set(days)].sort()) {
     const before = streak;
     streak = extendStreak(streak, day);
+    let used = 0;
     if (before.lastDay && streak.days === before.days + 1 && streak.lastDay === day) {
-      for (let i = dayIndex(before.lastDay) + 1; i < dayIndex(day); i += 1) frozen.add(new Date(i * DAY_MS).toISOString().slice(0, 10));
+      for (let i = dayIndex(before.lastDay) + 1; i < dayIndex(day); i += 1) {
+        frozen.add(new Date(i * DAY_MS).toISOString().slice(0, 10));
+        used += 1;
+      }
     }
+    earned += (streak.freezes ?? 0) - (before.freezes ?? 0) + used;
     longest = Math.max(longest, streak.days);
   }
-  return { longest, daysPlayed: new Set(days).size, frozen };
+  return { longest, daysPlayed: new Set(days).size, frozen, earned };
+};
+
+/**
+ * What a round that counted for the streak did with freezes, for its results: "A freeze saved your streak",
+ * "You earned a freeze", both, or nothing (''). Compares whole replays, so yesterday's Daily finished after
+ * today's, which gives a spent freeze back, isn't taken for earning one.
+ */
+export const freezeNote = (base: DayStreak | undefined, before: string[], after: string[]): string => {
+  const was = streakFacts(base, before);
+  const now = streakFacts(base, after);
+  const used = [...now.frozen].filter((day) => !was.frozen.has(day)).length;
+  const earned = now.earned > was.earned;
+  if (used) return `${used === 1 ? 'A freeze' : `${used} freezes`} saved your streak${earned ? ', and you earned another' : ''}`;
+  return earned ? 'You earned a freeze' : '';
+};
+
+/**
+ * The Streak card's line while freezes cover missed days (`covered`), or '' when none do. It names what counts: a
+ * round of any other game wouldn't keep the streak.
+ */
+export const coveringNote = (covered: string[], freezes: number, today: string): string => {
+  if (!covered.length) return '';
+  const who =
+    covered.length > 1
+      ? `${covered.length} freezes are covering the days you missed`
+      : `A freeze is covering ${covered[0] === shiftDay(today, -1) ? 'yesterday' : 'the day you missed'}`;
+  return `${who}. Play today’s Daily or a Review to keep your ${freezes > covered.length ? 'other freeze' : 'streak'}.`;
 };
 
 /** Days until the next freeze is earned, or null when the freezes are full or there's no streak. */

@@ -190,6 +190,10 @@
   font-weight: var(--weight-display);
   font-family: var(--font-display);
 }
+.freezes-in-use {
+  display: block;
+  font-weight: normal;
+}
 .streak-today.done {
   color: var(--color-correct);
   font-weight: var(--weight-strong);
