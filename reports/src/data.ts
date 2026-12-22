@@ -59,7 +59,7 @@ type EventRow = { id: number; player_id: string; at: string; kind: 'round' | 'er
 export type EventData = { mode?: string; scope?: string; score?: number; max?: number; questions?: number; seconds?: number; device?: string; message?: string; screen?: string };
 export type PlayEvent = Omit<EventRow, 'data'> & { data: EventData };
 
-const parsed = (row: EventRow): PlayEvent => {
+const parsed = <T extends EventRow>(row: T): Omit<T, 'data'> & { data: EventData } => {
   let data: EventData = {};
   try {
     data = JSON.parse(row.data) as EventData;
@@ -108,32 +108,89 @@ export const cleanUpMissed = (oldest: string | null | undefined, now: number): s
   return day < addDays(utcDay(now), due ? -1 : -2) ? day : null;
 };
 
+type Count = { day: string; what: string; count: number };
+type Arrived = PlayEvent & { received_at: string };
+/** Every row from before `until`, as it was read: nothing can still be added before it. */
+type Kept<T> = { until: string; rows: T[] };
+
+/**
+ * What Overview has read today, kept in the running site's own memory so that a refresh reads only what has been recorded
+ * since the one before. It used to read the last 28 days every time anything changed: about 17,000 rows a time for 30
+ * accounts that record 20 things a day, out of the 5 million a day the game shares (reports/README.md).
+ *
+ * It holds nothing that isn't in the database, and is kept nowhere else. A new day starts it afresh, and so does
+ * Cloudflare whenever it restarts the site, which it may at any time: the next refresh then reads the 28 days once, as
+ * every refresh used to. An account that has gone is dropped from it at the next refresh.
+ */
+export type OverviewMemory = { day?: string; events?: Kept<Arrived>; dailies?: Kept<DailyDay>; counts?: Kept<Count> };
+
+/**
+ * A record is stamped with the server's own clock as it arrives (server/api/events.ts), so none can turn up later with
+ * a stamp older than a request can last. After this long, what has been read is all there will ever be.
+ */
+export const SETTLED_MS = 5 * 60_000;
+/** More records than this in the 28 days aren't kept (they'd crowd the 128 MB a Worker may use): each refresh reads them, as before. */
+export const MOST_KEPT = 100_000;
+
+/**
+ * The rows from `start` on: those `kept` by an earlier refresh, and what has come since, which is all that's read. Rows
+ * from before `settled` can no longer be joined by another, so they're kept for the next refresh.
+ */
+const keptAnd = async <T>(kept: Kept<T> | undefined, start: string, settled: string, when: (row: T) => string, read: (from: string) => Promise<T[]>): Promise<{ rows: T[]; keep: Kept<T> }> => {
+  const fresh = await read(kept ? kept.until : start);
+  const rows = kept ? [...kept.rows, ...fresh] : fresh;
+  // A clock that has gone back (it shouldn't) settles nothing new.
+  if (kept && settled <= kept.until) return { rows, keep: kept };
+  return { rows, keep: { until: settled, rows: [...(kept?.rows ?? []), ...fresh.filter((row) => when(row) < settled)] } };
+};
+
 /** Cheap to read: changes whenever Overview would. */
 export const overviewMark = async (r: Reader): Promise<string> => {
   const [row] = await r.all<Record<string, unknown>>(
     'SELECT (SELECT MAX(id) FROM events) AS e, (SELECT MAX(updated_at) FROM unfinished_rounds) AS u, ' +
-      '(SELECT COUNT(*) FROM daily_scores WHERE day >= ?1) AS d, (SELECT SUM(count) FROM daily_counts WHERE day >= ?1) AS c, (SELECT SUM(reported) FROM players) AS p, (SELECT SUM(is_mine) FROM players) AS m, (SELECT COUNT(*) FROM players) AS n',
+      '(SELECT COUNT(*) FROM daily_scores WHERE day >= ?1) AS d, (SELECT SUM(count) FROM daily_counts WHERE day >= ?1) AS c, p, m, n ' +
+      // One pass over the accounts, not three: this is asked every 30 seconds.
+      'FROM (SELECT SUM(reported) AS p, SUM(is_mine) AS m, COUNT(*) AS n FROM players)',
     addDays(r.today, -1),
   );
   // Rounds become abandoned, and days pass, with nothing new recorded: so it changes each hour too.
   return [new Date(r.now).toISOString().slice(0, 13), row.e, row.u, row.d, row.c, row.p, row.m, row.n].join('|').replace(/[^\w|:.-]/g, '');
 };
 
-export const overview = async (r: Reader): Promise<Overview> => {
+/** `memory`: what an earlier refresh read, if the site has kept it; it's brought up to date. Without one, everything is read. */
+export const overview = async (r: Reader, memory?: OverviewMemory): Promise<Overview> => {
   const { today, now } = r;
   const start = addDays(today, -27);
-  const [everyone, events, dailies, unfinished, counts, [first], [counters]] = await Promise.all([
+  const yesterday = addDays(today, -1);
+  const kept = memory?.day === today ? memory : {};
+  const [everyone, arrived, posts, unfinished, tallies, [first], [counters]] = await Promise.all([
     players(r),
-    eventsSince(r, start),
-    r.all<DailyDay>('SELECT player_id, day FROM daily_scores WHERE day >= ?', start),
+    keptAnd(kept.events, `${start}T00:00:00.000Z`, new Date(now - SETTLED_MS).toISOString(), (e) => e.received_at, async (from) =>
+      (await r.all<EventRow & { received_at: string }>('SELECT id, player_id, MIN(at, received_at) AS at, received_at, kind, app_version, data FROM events WHERE received_at >= ?', from)).map(parsed),
+    ),
+    // A Daily is posted on its own day or, in the first hour, the day after (server/time.ts): never later than that.
+    keptAnd(kept.dailies, start, yesterday, (d) => d.day, (from) => r.all<DailyDay>('SELECT player_id, day FROM daily_scores WHERE day >= ?', from)),
+    // Not kept: these change and go as rounds are taken up again or finished.
     r.all<{ player_id: string; updated_at: string }>('SELECT player_id, updated_at FROM unfinished_rounds WHERE updated_at >= ?', start),
-    r.all<{ day: string; what: string; count: number }>('SELECT day, what, count FROM daily_counts WHERE day >= ?', start),
-    r.all<{ day: string | null }>("SELECT MIN(day) AS day FROM daily_counts WHERE what = 'shown'"),
+    // Only the server's own day is ever added to (server/api/context.ts).
+    keptAnd(kept.counts, start, yesterday, (c) => c.day, (from) => r.all<Count>('SELECT day, what, count FROM daily_counts WHERE day >= ?', from)),
+    // Stops at the first day counted. MIN(day) read every row of the table.
+    r.all<{ day: string }>("SELECT day FROM daily_counts WHERE what = 'shown' ORDER BY day LIMIT 1"),
     r.all<{ oldest: string | null }>('SELECT MIN(window_start) AS oldest FROM rate_counters'),
   ]);
   const own = ownIds(everyone);
-  const not = <T extends { player_id: string }>(rows: T[]): T[] => rows.filter((x) => !own.has(x.player_id));
   const accounts = everyone.filter((p) => !own.has(p.id));
+  // Leaving the beta deletes an account and everything of its in one go, so a row with no account has just had it
+  // deleted: it isn't counted, whether it was read now or kept from before.
+  const counting = new Set(accounts.map((p) => p.id));
+  const not = <T extends { player_id: string }>(rows: T[]): T[] => rows.filter((x) => counting.has(x.player_id));
+  if (memory) {
+    const there = new Set(everyone.map((p) => p.id));
+    const still = <T extends { player_id: string }>(keep: Kept<T>): Kept<T> => ({ until: keep.until, rows: keep.rows.filter((x) => there.has(x.player_id)) });
+    Object.assign(memory, { day: today, events: arrived.keep.rows.length > MOST_KEPT ? undefined : still(arrived.keep), dailies: still(posts.keep), counts: tallies.keep });
+  }
+  const events = arrived.rows.filter((e) => e.at.slice(0, 10) >= start);
+  const [dailies, counts] = [posts.rows, tallies.rows];
   const rounds = not(events).filter((e) => e.kind === 'round');
   const errors = not(events).filter((e) => e.kind === 'error');
   const posted = not(dailies);

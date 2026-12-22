@@ -6,10 +6,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { isAllowed, keyStore } from '../../reports/src/access.ts';
 import { handleReports, type Site } from '../../reports/src/app.ts';
-import { accounts, account, cleanUpMissed, DELETE_UNSEEN_DAYS, overview, Reader } from '../../reports/src/data.ts';
+import { setMine } from '../../reports/src/actions.ts';
+import { accounts, account, cleanUpMissed, DELETE_UNSEEN_DAYS, MOST_KEPT, overview, Reader, SETTLED_MS, type Overview, type OverviewMemory } from '../../reports/src/data.ts';
 import { sampleDb, sampleId } from '../../reports/sample.ts';
 import { GAME_NAMES } from '../../src/api/contract.ts';
 import { LEAGUE_UNSEEN_DAYS } from '../../server/api/leagues.ts';
+import { deletePlayer } from '../../server/deletePlayer.ts';
+import type { D1Value } from '../../server/types.ts';
 import { NodeD1 } from './d1-shim.ts';
 
 const check = (condition: boolean, message: string): void => {
@@ -21,7 +24,8 @@ const equal = <T>(actual: T, expected: T, message: string): void => {
 
 const NOW = Date.parse('2027-01-20T12:00:00Z');
 const SITE = 'https://reports.example.com';
-const site = (db: NodeD1 | undefined, more: Partial<Site> = {}): Site => ({ db, staging: false, now: NOW, allowed: async () => true, ...more });
+// With a memory of its own, as the real site has: asked twice, the second Overview reads only what's new.
+const site = (db: NodeD1 | undefined, more: Partial<Site> = {}): Site => ({ db, staging: false, now: NOW, allowed: async () => true, memory: {}, ...more });
 const get = (where: string, s: Site, method = 'GET') => handleReports(new Request(SITE + where, { method }), s);
 const PAGES = ['/', '/live', '/accounts', '/accounts?mine=1', '/accounts?sort=-rounds&q=a&days=90', '/errors', ...[...Array(10).keys()].map((i) => `/account/${sampleId(i)}`), `/account/${sampleId(1)}?type=daily&game=daily&scope=world&page=9`, '/account/ffffffffffffffff', '/nothing'];
 
@@ -182,6 +186,113 @@ export const reportsTests = [
       equal(fresh.status, 200, 'something new');
       check(Boolean(fresh.headers.get('X-Mark')) && fresh.headers.get('X-Mark') !== mark, 'a new mark');
       check((await fresh.text()).includes('<h2 id="week">'), 'the figures');
+    },
+  },
+  {
+    name: 'Reports: Overview keeps what it has read and reads only what’s new, and always shows what reading everything would',
+    run: async () => {
+      const db = sampleDb(NOW);
+      const memory: OverviewMemory = {};
+      // How many rows each query gave, by table.
+      const reads: Array<[string, number]> = [];
+      class Noting extends Reader {
+        override async all<T>(sql: string, ...values: D1Value[]): Promise<T[]> {
+          const rows = await super.all<T>(sql, ...values);
+          reads.push([/ FROM (\w+)/.exec(sql)![1], rows.length]);
+          return rows;
+        }
+      }
+      const read = (table: string): number => reads.filter(([t]) => t === table).reduce((n, [, rows]) => n + rows, 0);
+      /** Overview at a moment, from memory and what's new: it must be what reading everything gives. */
+      const same = async (at: number, what: string): Promise<Overview> => {
+        reads.length = 0;
+        const report = await overview(new Noting(db, at), memory);
+        equal(report, await overview(new Reader(db, at)), what);
+        return report;
+      };
+      const figure = (o: Overview, label: string): number | null => o.measures.find((m) => m.label === label)!.now;
+      const run = (sql: string, ...values: Array<string | number>): void => void db.sqlite.prepare(sql).run(...values);
+      const at = (ms: number): string => new Date(ms).toISOString();
+      const event = (player: number, when: string, received: number, kind = 'round', data: unknown = { mode: 'daily', scope: 'china' }): void =>
+        run('INSERT INTO events (player_id, at, received_at, kind, app_version, data) VALUES (?,?,?,?,?,?)', sampleId(player), when, at(received), kind, 'abc1234', JSON.stringify(data));
+      const MINUTE = 60_000;
+      const [today, yesterday] = ['2027-01-20', '2027-01-19'];
+
+      const first = await same(NOW, 'the first read');
+      const everything = read('events');
+      check(everything > 60 && read('daily_scores') > 60, `the first read is of all 28 days (${everything} records, ${read('daily_scores')} Dailies)`);
+      await same(NOW, 'asked again');
+      equal([read('events'), read('daily_counts') < 12, read('daily_scores') < 17], [0, true, true], 'nothing new: no record is read again, and only the last two days of Dailies and counts');
+
+      // A round arrives. It's read once, counted, and from five minutes on it's kept.
+      event(1, at(NOW + MINUTE), NOW + MINUTE);
+      const second = await same(NOW + 2 * MINUTE, 'a new round');
+      equal([read('events'), figure(second, 'Rounds finished'), figure(second, 'Dailies finished, 中国')], [1, figure(first, 'Rounds finished')! + 1, figure(first, 'Dailies finished, 中国')! + 1], 'only the new round is read');
+      await same(NOW + 2 * MINUTE, 'not kept yet: it’s read again');
+      equal(read('events'), 1, 'for five minutes a record is read each time');
+      const third = await same(NOW + MINUTE + SETTLED_MS + 1, 'five minutes on');
+      await same(NOW + MINUTE + SETTLED_MS + 1, 'and now it’s kept');
+      equal([read('events'), figure(third, 'Rounds finished')], [0, figure(second, 'Rounds finished')], 'kept, and still counted');
+
+      // Whatever can happen next, by a time T that moves on.
+      let T = NOW + 10 * MINUTE;
+      event(2, `2027-01-17T10:00:00.000Z`, T); // finished three days ago with no signal, sent now: counted three days ago
+      event(3, `2027-01-21T10:00:00.000Z`, T); // a device whose clock is a day ahead: counted when it arrived
+      event(4, `2026-12-20T10:00:00.000Z`, T); // before the 28 days, on the device: not counted, though it arrived today
+      event(5, at(T), T, 'error', { message: 'Out of memory', screen: '#/learn', device: 'tablet' });
+      run("INSERT INTO daily_scores VALUES (?, 'china', ?, 100, 5000, '[]', '[]', 'v', 60, ?, 0, 1)", sampleId(1), today, at(T));
+      run("INSERT INTO daily_scores VALUES (?, 'china', ?, 100, 5000, '[]', '[]', 'v', 60, ?, 0, 1)", sampleId(6), yesterday, at(T)); // in the hour after midnight a Daily can still be yesterday's
+      run("INSERT INTO daily_counts VALUES (?, 'shown', 1), (?, 'left', 2) ON CONFLICT DO UPDATE SET count = count + 5", today, today);
+      const busy = await same((T += MINUTE), 'late and early records, an error, two Dailies and the day’s counts');
+      equal(read('events'), 4, 'four new records, and no old one');
+      check(busy.attention.some((a) => a.text === 'New error this week, once: Out of memory'), 'the new error needs attention');
+      equal(figure(busy, 'Left'), 2, 'the count of today');
+      check(busy.attention.some((a) => a.text === 'Jade Otter 51 played on 3 days, but not since 10 January.'), 'a round from before the 28 days isn’t a day played in them');
+
+      // An account leaves: nothing of it is counted, or kept.
+      const leaver = sampleId(2);
+      check(memory.events!.rows.some((e) => e.player_id === leaver) && memory.dailies!.rows.some((d) => d.player_id === leaver), 'the one about to leave has records and Dailies in memory');
+      await deletePlayer(db, leaver, 'hash2');
+      const fewer = await same((T += MINUTE), 'an account has left');
+      equal(fewer.accounts, busy.accounts - 1, 'one account fewer');
+      check(!memory.events!.rows.some((e) => e.player_id === leaver) && !memory.dailies!.rows.some((d) => d.player_id === leaver), 'nothing of it is kept');
+
+      // This is mine and Not mine change what counts, not what's kept.
+      await setMine(db, sampleId(5), true);
+      const mine = await same((T += MINUTE), 'This is mine');
+      equal([mine.accounts, mine.own], [fewer.accounts - 1, fewer.own + 1], 'left out');
+      await setMine(db, sampleId(5), false);
+      await setMine(db, sampleId(0), false);
+      const all = await same((T += MINUTE), 'Not mine');
+      equal([all.accounts, all.own], [fewer.accounts + 1, 0], 'and back in, with the one that was WM’s from the start');
+
+      // The next day everything is read again, once. A round left unfinished is abandoned a day on, with nothing new recorded.
+      const DAY = 24 * 60 * MINUTE;
+      const left = T + MINUTE;
+      run("INSERT INTO unfinished_rounds VALUES (?, 'left', 'classic', 'world', 5, 2, ?, ?, 'phone', 'v1')", sampleId(1), at(left), at(left));
+      await same(left + MINUTE, 'a round in progress');
+      const nearly = await same(left + DAY - MINUTE, 'the next day');
+      check(read('events') > 60, `the next day starts afresh (${read('events')} records read)`);
+      const over = await same(left + DAY + MINUTE, 'and then only what’s new again');
+      equal([read('events'), figure(over, 'Rounds abandoned')], [0, figure(nearly, 'Rounds abandoned')! + 1], 'nothing new to read, and one more round abandoned');
+      run("DELETE FROM unfinished_rounds WHERE round_id = 'left'");
+      equal(figure(await same(left + DAY + 2 * MINUTE, 'the round is finished after all'), 'Rounds abandoned'), figure(nearly, 'Rounds abandoned'), 'no longer abandoned');
+      // This site's clock goes back 20 minutes (it shouldn't) as a round arrives: nothing new is settled, and nothing is lost.
+      event(1, at(left + DAY + 3 * MINUTE), left + DAY + 3 * MINUTE);
+      const back = await same(left + DAY - 17 * MINUTE, 'the clock went back');
+      equal([read('events'), figure(back, 'Rounds finished')], [1, figure(over, 'Rounds finished')! + 1], 'the round is read and counted');
+      await same(left + DAY + 4 * MINUTE, 'and forward again');
+
+      // Too many records to keep: each refresh reads them all, as it always did.
+      const many = small();
+      many.db.sqlite
+        .prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i <= ${MOST_KEPT}) INSERT INTO events (player_id, at, received_at, kind, app_version, data) SELECT ?, '2027-01-18T08:00:00.000Z', '2027-01-18T08:00:00.000Z', 'round', 'v1', '{"mode":"classic","scope":"world"}' FROM n`)
+        .run('a'.repeat(16));
+      const crowded: OverviewMemory = {};
+      for (const turn of ['first', 'second']) {
+        const report = await overview(new Reader(many.db, NOW), crowded);
+        equal([figure(report, 'Rounds finished'), crowded.events === undefined, crowded.day], [MOST_KEPT + 5, true, today], `too many to keep, ${turn} time`);
+      }
     },
   },
   {

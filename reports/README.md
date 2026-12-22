@@ -14,6 +14,13 @@ Pages only read. Two buttons on an account's page write (`src/actions.ts`), and 
   first 8 characters of its id (which is also what's typed to delete it), and search finds it by that or by its id.
   It isn't counted in Left, and no record is kept that it happened.
 
+Overview refreshes itself every 30 seconds while it's on screen. It reads the last 28 days once, then keeps them in
+the running site's own memory, so that a refresh reads only what has been recorded since (`OverviewMemory` in
+`src/data.ts`). A new day reads them once more, and so does Cloudflare restarting the site, which it may at any time.
+This matters because the database's free plan allows 5 million rows read a day, which the game shares, and the game
+stops answering once they're used up. Every page says at the bottom how many rows it read. Overview's Needs attention
+list also says when the nightly clean-up (`scripts/retention.sql`) has missed a night.
+
 - **Look at it on this computer,** with made-up accounts: `npx tsx reports/dev.ts`, then <http://localhost:4390>.
 - **Tests:** `scripts/tests/reports.test.ts`, part of `npm test`.
 - **Deploys** from `staging` and `master` (`.github/workflows/deploy-reports.yml`), once these are set on GitHub:

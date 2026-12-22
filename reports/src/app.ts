@@ -4,11 +4,12 @@ import type { D1Database } from '../../server/types';
 import { utcDay } from '../../server/time';
 import { deleteAccount, fromThisSite, setMine } from './actions';
 import { CSS, JS } from './assets';
-import { account, accounts, errorsReport, overview, overviewMark, Reader } from './data';
+import { account, accounts, errorsReport, overview, overviewMark, Reader, type OverviewMemory } from './data';
 import type { Raw } from './html';
 import { accountPage, accountsPage, errorsPage, messagePage, overviewLive, overviewPage, page } from './pages';
 
-export type Site = { db?: D1Database; staging: boolean; now: number; allowed: (request: Request) => Promise<boolean> };
+/** `memory`: what Overview keeps between refreshes, for as long as the site runs (src/data.ts, OverviewMemory). */
+export type Site = { db?: D1Database; staging: boolean; now: number; allowed: (request: Request) => Promise<boolean>; memory?: OverviewMemory };
 
 const SECURITY: Record<string, string> = {
   'Cache-Control': 'private, no-store',
@@ -54,13 +55,13 @@ export const handleReports = async (request: Request, site: Site): Promise<Respo
 
     if (path === '/') {
       const mark = await overviewMark(reader);
-      const report = await overview(reader);
+      const report = await overview(reader, site.memory);
       return send('Overview', '/', overviewPage(report, mark));
     }
     if (path === '/live') {
       const mark = await overviewMark(reader);
       if (url.searchParams.get('seen') === mark) return new Response(null, { status: 204, headers: SECURITY });
-      return reply(overviewLive(await overview(reader)).text, 200, 'text/html', { 'X-Mark': mark });
+      return reply(overviewLive(await overview(reader, site.memory)).text, 200, 'text/html', { 'X-Mark': mark });
     }
     if (path === '/accounts') {
       const days = daysOf(url);
