@@ -218,6 +218,8 @@ export const reportsTests = [
       const MINUTE = 60_000;
       const [today, yesterday] = ['2027-01-20', '2027-01-19'];
 
+      // The made-up accounts may have posted these two Dailies already: the test posts them itself, further down.
+      run("DELETE FROM daily_scores WHERE scope = 'china' AND ((player_id = ? AND day = ?) OR (player_id = ? AND day = ?))", sampleId(1), today, sampleId(6), yesterday);
       const first = await same(NOW, 'the first read');
       const everything = read('events');
       check(everything > 60 && read('daily_scores') > 60, `the first read is of all 28 days (${everything} records, ${read('daily_scores')} Dailies)`);
@@ -246,7 +248,7 @@ export const reportsTests = [
       const busy = await same((T += MINUTE), 'late and early records, an error, two Dailies and the day’s counts');
       equal(read('events'), 4, 'four new records, and no old one');
       check(busy.attention.some((a) => a.text === 'New error this week, once: Out of memory'), 'the new error needs attention');
-      equal(figure(busy, 'Left'), 2, 'the count of today');
+      equal(figure(busy, 'Left'), figure(first, 'Left')! + 2, 'the count of today');
       check(busy.attention.some((a) => a.text === 'Jade Otter 51 played on 3 days, but not since 10 January.'), 'a round from before the 28 days isn’t a day played in them');
 
       // An account leaves: nothing of it is counted, or kept.
