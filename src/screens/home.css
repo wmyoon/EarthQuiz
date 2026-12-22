@@ -3,7 +3,7 @@
   max-width: 560px;
   gap: var(--space-3);
 }
-/* Play (Phase 3c): everything on one phone screen; the gaps and padding are tight on purpose (WM #3). */
+/* Games (Play until 22 Dec 2026): everything on one phone screen; the gaps and padding are tight on purpose (WM #3). */
 .play {
   padding-top: var(--space-2);
   gap: var(--space-2);
@@ -149,32 +149,23 @@
   color: var(--color-link);
 }
 
-.play-stage {
-  display: grid;
-  gap: var(--space-2);
-  position: relative;
+/* The page fits between the bars: the list takes the height that is left, and nothing else stretches. */
+.play.screen-fit > * {
+  flex: none;
 }
-/* Phase 4: Home fits between the bars; the globe takes whatever height is left (HeroGlobe measures it). */
-.play.screen-fit .play-stage {
+.play.screen-fit > .games-stage {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
 }
-.play.screen-fit .hero-globe {
-  flex: 1;
-  min-height: 100px;
+/* A new version is ready (UpdateNotice.tsx): a slim bar over the top of the list, so nothing moves. */
+.games-stage {
+  position: relative;
 }
-.play.screen-fit > * {
-  flex: none;
-}
-.play.screen-fit > .play-stage {
-  flex: 1;
-}
-/* A new version is ready (UpdateNotice.tsx): a slim bar over the top of the globe's picture, so nothing moves. */
 .update-status {
   position: absolute; /* out of the column, so it takes no room (not even a gap) while empty */
-  inset: var(--space-2) var(--space-2) auto;
+  inset: 0 0 auto;
   z-index: 1;
 }
 .update-notice {
@@ -212,67 +203,6 @@
   padding: 0 var(--space-3);
   font-size: var(--text-sm);
 }
-/* One row of region buttons; it scrolls sideways if it must, the page doesn't. They share the game
-   tiles' shape (WM, 8 Dec 2026): the tiles' corner, border and surface, the chosen one filled in ink
-   with a tick (not colour alone). The face is small; each button is a 40 px tall target round it. */
-.region-chips {
-  display: flex;
-  overflow-x: auto;
-  scrollbar-width: none;
-  /* Each button's side padding holds the focus ring; the faces line up with the tiles' edges. */
-  margin-inline: -3px;
-}
-.region-chips::-webkit-scrollbar {
-  display: none;
-}
-.region-chip {
-  flex: none;
-  display: flex;
-  align-items: center;
-  min-height: 40px;
-  padding: 0 3px;
-  border: 0;
-  background: none;
-  font: inherit;
-  cursor: pointer;
-}
-.region-chip-face {
-  display: inline-flex;
-  align-items: center;
-  min-height: 30px;
-  padding: 0 var(--space-2);
-  box-sizing: border-box;
-  border: var(--line-w) solid var(--color-line-strong);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  color: var(--color-ink);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-strong);
-  line-height: 1;
-  white-space: nowrap;
-}
-.region-chip:hover .region-chip-face {
-  border-color: var(--color-ink);
-}
-.region-chip[aria-pressed='true'] .region-chip-face {
-  background: var(--color-ink);
-  border-color: var(--color-ink);
-  color: var(--color-bg);
-}
-.region-chip[aria-pressed='true'] .region-chip-face::before {
-  /* Decorative: the empty alt text keeps the tick out of the button's name (aria-pressed says it). */
-  content: '✓ ';
-  content: '✓ ' / '';
-  white-space: pre;
-}
-.region-chip:focus-visible {
-  outline: none;
-}
-.region-chip:focus-visible .region-chip-face {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
-}
-
 .daily-strip {
   display: flex;
   align-items: center;
@@ -307,68 +237,121 @@
   font-size: var(--text-sm);
 }
 
+/* The Daily: the page's headline (WM, 22 Dec 2026; a bordered band from 21 Dec). A thick rule above it, claret until
+   today's is played, then ink (WM's signal of 9 Dec 2026). The whole of it is one button. */
 .feature-tile {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  min-height: 60px;
-  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-1);
+  gap: var(--space-3);
   text-align: left;
   font: inherit;
   color: var(--color-ink);
-  background: var(--color-surface);
-  border: var(--line-w) solid var(--color-line-strong);
-  border-radius: var(--radius-md);
   cursor: pointer;
 }
-/* The Daily: a band across the top of Play (WM, 21 Dec 2026), with a heavier border, red until today's is done, then
-   black (WM, 9 Dec 2026). */
-.feature-tile.daily-card {
-  border: 3px solid var(--color-accent);
-}
+/* Two columns: the small line runs the whole width, above the name and its button; so the day's five marks, at the
+   line's right end, never run into the button. */
 .feature-tile.daily-band {
-  min-height: 64px;
-  padding: var(--space-1) var(--space-2);
-  gap: var(--space-3);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px var(--space-3);
+  padding: 6px 0 2px;
+  border: 0;
+  border-top: 3px solid var(--color-accent);
+  border-radius: 0;
+  background: none;
 }
-.feature-tile.daily-band img {
-  width: 44px;
-  height: 44px;
+.feature-tile.daily-card.daily-done {
+  border-top-color: var(--color-ink);
 }
-/* One line of small capitals ("New · 2:02:30 left"), then the Daily's name. The name comes first for screen readers. */
-.daily-band .feature-text {
-  flex: 1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px var(--space-1);
+/* Its parts are laid out by the banner itself. */
+.feature-text {
+  display: contents;
 }
-.daily-band .daily-new {
-  order: 1;
+.daily-line {
+  grid-column: 1 / -1;
+  grid-row: 1;
 }
-.daily-band .feature-detail {
-  order: 2;
-  white-space: nowrap;
+.daily-says {
+  grid-column: 1 / -1;
+  grid-row: 3;
+}
+/* The day's five marks share the small line's row, at its right end. */
+.daily-band .daily-squares {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  justify-self: end;
+  margin: 0;
+  gap: 2px;
+}
+.daily-band .score-chip {
+  min-width: 0;
+  padding: 0 3px;
+  font-size: 0.65rem;
+  line-height: 1.3;
+}
+.feature-title {
+  grid-column: 1;
+  grid-row: 2;
+  min-width: 0;
+}
+.daily-go {
+  grid-column: 2;
+  grid-row: 2;
+}
+/* One line of small capitals: "New · 2:02:30 left", or "Daily #22 · next in 2:02:30" with the day's five marks. */
+.daily-line {
+  min-height: 16px;
+  font-size: var(--text-xs);
   font-weight: var(--weight-strong);
+  line-height: 1.25;
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--color-ink-soft);
 }
-.feature-tile.daily-band .feature-title.eyebrow {
-  order: 3;
-  flex-basis: 100%;
+.daily-new {
+  color: var(--color-accent);
+}
+.daily-new::after {
+  content: ' · ';
+  content: ' · ' / '';
+  white-space: pre;
+}
+/* Unfinished: a claret "Resume · Q3 of 5" (WM, 10 Dec 2026). */
+.daily-resume {
+  color: var(--color-accent);
+  font-weight: var(--weight-strong);
+}
+/* Time left: figures of one width, so the clock doesn't jiggle as it ticks. */
+.daily-countdown {
+  font-variant-numeric: tabular-nums;
+}
+/* The Daily's name, or its score once played: the largest words on the page. */
+.feature-title {
   font-family: var(--font-display);
-  font-size: var(--text-lg);
   font-weight: var(--weight-display);
-  color: var(--color-ink);
+  font-size: 2.25rem;
+  line-height: 1.1;
+  white-space: nowrap;
 }
-/* Drawn as the main button, on the right. */
+.daily-result strong {
+  font-weight: inherit;
+  font-variant-numeric: tabular-nums;
+}
+/* Until a first Daily is finished here: what a Daily is. */
+.daily-says {
+  line-height: 1.35;
+  white-space: nowrap;
+}
+/* Drawn as the main button, on the right; Result, once played, as a plain one. */
 .daily-go {
   flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 4.5rem;
-  min-height: 40px;
+  min-width: 6.75rem;
+  min-height: var(--tap-min);
   padding: 0 var(--space-3);
   box-sizing: border-box;
   border: var(--line-w) solid var(--color-ink);
@@ -381,192 +364,146 @@
   background: none;
   color: var(--color-ink);
 }
-.feature-tile.daily-card.daily-done {
-  border-color: var(--color-ink);
-}
-/* Unfinished: a second, inner red line and a red "Resume · Q3 of 5" (WM, 10 Dec 2026). */
-.feature-tile.daily-card.daily-in-progress {
-  box-shadow: inset 0 0 0 2px var(--color-accent);
-}
-.daily-resume {
-  color: var(--color-accent);
-  font-weight: var(--weight-strong);
-}
-/* Until today's Daily is started: "New" leads its line of small capitals, in red. */
-.daily-new {
-  font-size: var(--text-xs);
-  font-weight: var(--weight-strong);
-  line-height: 1.25;
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
-  color: var(--color-accent);
-}
-.daily-new::after {
-  content: ' ·';
-  content: ' ·' / '';
-  white-space: pre;
-}
-.feature-tile.daily-card:not(.daily-done):hover {
-  /* Stays red on hover: black means done. */
-  border-color: var(--color-accent);
-}
-/* Time left: figures of one width, so the clock doesn't jiggle as it ticks. */
-.daily-countdown {
-  font-variant-numeric: tabular-nums;
-}
-.feature-tile img {
-  flex: none;
-  width: 48px;
-  height: 48px;
-  border-radius: var(--radius-md);
-}
-.feature-text {
-  display: grid;
-  gap: 1px;
-  min-width: 0;
-}
-.feature-title {
-  font-weight: var(--weight-strong);
-  font-size: var(--text-md);
-  line-height: 1.2;
-}
-/* The Daily's title is the eyebrow (its number), shown as a plain title here. */
-.feature-tile .feature-title.eyebrow {
-  margin: 0;
-  color: var(--color-accent);
-  letter-spacing: normal;
-  text-transform: none;
-  font-size: var(--text-md);
-}
-.feature-detail {
-  font-size: var(--text-xs);
-  color: var(--color-ink-soft);
-  line-height: 1.25;
-}
-.daily-result {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px var(--space-1);
-  color: var(--color-ink);
-}
-.daily-result .daily-squares {
-  margin: 0;
-  gap: 2px;
-}
-.daily-result .score-chip {
-  min-width: 0;
-  padding: 0 3px;
-  font-size: 0.65rem;
-  line-height: 1.3;
-}
 
-/* The other games: one row of picture tiles, every game in view, no carousel (WM, 7 Dec 2026). */
-/* The games in a row that scrolls sideways: four tiles and part of a fifth in view, so it shows there are more (WM,
-   21 Dec 2026, once Capital Flight made seven). The padding keeps the badges that stand out past a tile's corner
-   from being cut off by the scrolling; the negative margin keeps the row where it was. */
+/* The games: a list, every game in view (WM, 22 Dec 2026; a row of tiles that scrolled sideways from 21 Dec). Each
+   row is its picture, its name and one line; the rows share the height the page has left. */
 .mode-tiles {
-  --tiles-shown: 4.4;
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: calc((100% - 4 * var(--space-1)) / var(--tiles-shown));
-  gap: var(--space-1);
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scroll-snap-type: x mandatory;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  /* On a screen too short for every game (a very small phone, or the smallest iPhone with eight rows), the list
+     scrolls inside itself; the page never does. The side padding keeps a picture's New from being cut off by that. */
+  overflow-y: auto;
+  overscroll-behavior: contain;
   scrollbar-width: none;
-  padding: 5px 5px 2px 0;
-  margin: -5px -5px 0 0;
+  padding-inline: 5px;
+  margin-inline: -5px;
 }
 .mode-tiles::-webkit-scrollbar {
   display: none;
 }
+.games-head {
+  flex: none;
+  margin: var(--space-1) 0 0;
+  padding-bottom: 3px;
+  font-family: var(--font-body);
+  font-size: 0.65625rem;
+  font-weight: var(--weight-strong);
+  line-height: 1.3;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--color-ink-soft);
+}
 .mode-tile {
-  scroll-snap-align: start;
+  /* The rows share the height there is, and none shrinks below its words: the picture takes what the row has. */
+  --pic: 48px;
+  flex: 1 0 auto;
+  min-height: 44px;
+  max-height: 76px;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 3px;
+  gap: var(--space-3);
   min-width: 0;
-  padding: var(--space-1) 2px 6px;
+  padding: 2px 0;
+  text-align: left;
   font: inherit;
   color: var(--color-ink);
-  background: var(--color-surface);
-  border: var(--line-w) solid var(--color-line-strong);
-  border-radius: var(--radius-md);
+  background: none;
+  border: 0;
+  border-top: var(--line-w) solid var(--color-line);
+  border-radius: 0;
   cursor: pointer;
 }
-.feature-tile:hover,
-.mode-tile:hover {
-  border-color: var(--color-ink);
+.mode-tile:hover .mode-tile-title {
+  text-decoration: underline;
 }
-.feature-tile:focus-visible,
-.mode-tile:focus-visible {
+.feature-tile:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
-.mode-tile-art {
+/* Inside the row, so the list's own edge never cuts it off. */
+.mode-tile:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+.mode-tile-slot {
   position: relative;
-  width: 100%;
-  max-width: 64px;
+  flex: none;
+  align-self: stretch;
+  width: var(--pic);
+}
+.mode-tile-art {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  height: min(var(--pic), 100%);
+  aspect-ratio: 1;
+  transform: translateY(-50%);
 }
 .mode-tile-art img {
   display: block;
   width: 100%;
-  height: auto;
-  aspect-ratio: 1;
+  height: 100%;
   border-radius: var(--radius-md);
 }
-/* Review: how many places are due, on the tile's corner. */
+/* Review: how many places are due, on the picture's corner. */
 .mode-tile-badge {
   position: absolute;
   top: -4px;
   right: -4px;
   min-width: 18px;
-  padding: 0 4px;
+  box-sizing: border-box;
+  padding: 0 5px;
   border-radius: var(--radius-full);
   background: var(--color-fill);
   color: var(--color-fill-ink);
-  font-size: 0.7rem;
+  font-size: 0.65rem;
   font-weight: 800;
+  letter-spacing: 0.02em;
   line-height: 18px;
   text-align: center;
 }
-/* A round left under way: the tile says what a tap offers. */
+/* A round left under way: the picture says what a tap offers. */
 .mode-tile-paused {
   top: auto;
   right: 50%;
   bottom: -4px;
   transform: translateX(50%);
-  padding: 0 6px;
-  font-size: 0.65rem;
-  letter-spacing: 0.02em;
 }
 /* A new game: top left, as the Daily's New (WM, 21 Dec 2026). */
 .mode-tile-new {
   right: auto;
   left: -4px;
-  padding: 0 6px;
-  font-size: 0.65rem;
-  letter-spacing: 0.02em;
 }
-/* The chosen region, across the picture's top: over the tile, so choosing one never resizes the globe. */
-.mode-tile-region {
-  right: 50%;
-  transform: translateX(50%);
-  padding: 0 5px;
-  background: var(--color-ink);
-  color: var(--color-bg);
-  font-size: 0.65rem;
-  line-height: 16px;
-  white-space: nowrap;
+.mode-tile-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
 }
 .mode-tile-title {
-  font-size: 0.75rem;
-  font-weight: var(--weight-strong);
-  line-height: 1.15;
-  text-align: center;
-  hyphens: auto;
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+  font-weight: var(--weight-display);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+/* 13.5 px: Free Play's line, the longest, fits beside the picture on a 390 px phone. */
+.mode-tile-line {
+  font-size: 0.84375rem;
+  line-height: 1.3;
+  color: var(--color-ink-soft);
+}
+/* A sentence of a two-sentence line stays whole: on a narrower phone the second goes to a line of its own. */
+.mode-tile-sentence {
+  white-space: nowrap;
+}
+@media (max-width: 380px) {
+  .mode-tile-line {
+    font-size: 0.78125rem;
+  }
 }
 .progress-row {
   display: flex;
@@ -601,38 +538,56 @@
   text-decoration: none;
 }
 
-/* A short phone (375×548): smaller game pictures, and the Daily's band on one line, so the globe keeps some height
-   and the region buttons stay whole. */
-@media (max-height: 600px) {
+/* A short phone (375×548, and any up to 660 px tall): a smaller headline and smaller pictures, so every game stays on
+   the screen. */
+@media (max-height: 660px) {
   .play.screen-fit {
-    padding-bottom: var(--space-2);
+    padding-block: 6px 2px;
+    gap: 6px;
   }
-  .mode-tile-art {
-    max-width: 44px;
+  .games-head {
+    margin-top: 0;
   }
+  /* The button beside the small line and the name, not under the line; the marks beside the score. */
   .feature-tile.daily-band {
-    min-height: var(--tap-min);
-    padding-block: 2px;
+    padding: 4px 0 0;
   }
-  .feature-tile.daily-band img {
-    width: 32px;
-    height: 32px;
-  }
-  .daily-band .feature-text {
-    flex-wrap: nowrap;
-    gap: var(--space-2);
-  }
-  .daily-band .feature-detail,
-  .daily-band .daily-new {
-    letter-spacing: 0.04em;
-  }
-  .feature-tile.daily-band .feature-title.eyebrow {
-    order: 0;
-    flex: none;
-    font-size: var(--text-md);
+  .daily-line {
+    grid-column: 1;
   }
   .daily-go {
-    min-height: 32px;
+    grid-row: 1 / span 2;
+    min-width: 5.25rem;
+    min-height: 40px;
+  }
+  .daily-band .daily-squares {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .feature-title {
+    font-size: 1.5rem;
+  }
+  .mode-tile {
+    --pic: 40px;
+    min-height: 38px;
+    padding: 1px 0;
+  }
+  .mode-tile-title {
+    font-size: 1rem;
+    line-height: 1.15;
+  }
+  .mode-tile-line {
+    line-height: 1.2;
+  }
+  /* Still there for a screen reader, which goes by headings. */
+  .games-tight .games-head {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 

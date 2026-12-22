@@ -8,7 +8,6 @@ import { utcDay } from './engine/daily';
 import { SiteBar, TabBar } from './ui/AppShell';
 import { useKeyboard } from './ui/keyboard';
 import { Home } from './screens/Home';
-import { heroShapes } from './screens/HeroGlobe';
 import { primeSound } from './ui/sound';
 import { ErrorBoundary, leaveFor, SaveNote, untilReloaded } from './ui/Recovery';
 import { policyOpened } from './beta/policy';
@@ -70,8 +69,9 @@ const ScreenLoading = () => (
 );
 
 /**
- * On Home, fetch the round screens once the globe has drawn and the page is idle, so a tap on Play
- * doesn't wait for them. Runs once; a failure here is ignored (the tap loads it again, with recovery).
+ * On Games, fetch the round screens once the page has drawn and is idle, so a tap on a game doesn't wait for
+ * them. Runs once; a failure here is ignored (the tap loads it again, with recovery). It waited for Home's globe
+ * until the globe left the page (22 Dec 2026): the page no longer downloads the globe's shapes at all.
  */
 let appPrefetched = false;
 const prefetchApp = (): void => {
@@ -79,10 +79,8 @@ const prefetchApp = (): void => {
   appPrefetched = true;
   const idle = (run: () => void) =>
     'requestIdleCallback' in window ? window.requestIdleCallback(run, { timeout: 4000 }) : globalThis.setTimeout(run, 1500);
-  // After the globe's outline arrives and two frames have painted it.
-  void heroShapes()
-    .catch(() => undefined)
-    .then(() => requestAnimationFrame(() => requestAnimationFrame(() => idle(() => void loadApp().catch(() => undefined)))));
+  // After two frames have painted the page.
+  requestAnimationFrame(() => requestAnimationFrame(() => idle(() => void loadApp().catch(() => undefined))));
 };
 
 const DailyIntro = lazy(() => import('./app/DailyIntro').then((m) => ({ default: m.DailyIntro })));
@@ -291,7 +289,7 @@ const ignoreStrayTaps = (): void => {
     event.preventDefault();
     event.stopPropagation();
   };
-  // Both: the globe on Home answers a press, everything else a click.
+  // Both: a globe or a map answers a press, everything else a click.
   const kinds = ['pointerdown', 'click'];
   for (const kind of kinds) window.addEventListener(kind, ignore, true);
   window.setTimeout(() => {
