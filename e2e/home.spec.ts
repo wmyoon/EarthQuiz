@@ -11,7 +11,7 @@ const globe = (page: Page) => page.locator('.front-stage .hero-globe-box');
 const playToday = (page: Page, scope: 'world' | 'china') =>
   page.evaluate((of) => {
     const day = new Date().toISOString().slice(0, 10);
-    const scores = of === 'world' ? [5000, 4200, 3100, 900, 0] : [5000, 4200, 3100, 900, 0, 2500];
+    const scores = [5000, 4200, 3100, 900, 0];
     const daily = { scope: of, day, number: 22, dimensions: [], unitIds: [], scores, max: scores.length * 5000, completedAt: new Date().toISOString(), results: [] };
     const store = JSON.parse(localStorage.getItem('geofusion-v3')!);
     localStorage.setItem('geofusion-v3', JSON.stringify({ ...store, dailies: { ...store.dailies, [`${of}:${day}`]: daily } }));
@@ -48,11 +48,11 @@ test('the logo and the site’s name open Home, the screen with the globe; the G
   await expect(page).toHaveURL(/#\/home$/);
   await expect(globe(page)).toBeVisible();
 
-  // World or 中国 keeps the page: 中国's Home, its Daily of six, and China turned to the front.
+  // World or 中国 keeps the page: 中国's Home, its own Daily (five questions too), and China turned to the front.
   await page.getByRole('group', { name: 'World or China' }).getByRole('button', { name: /China/ }).click();
   await expect(page).toHaveURL(/#\/home\/china$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Home: China' })).toBeAttached();
-  await expect(page.locator('.daily-card .daily-says')).toHaveText('Six questions. One go.');
+  await expect(page.locator('.daily-card .daily-says')).toHaveText('Five questions. One go.');
   await expect(page).toHaveTitle('Home: China · EarthQuiz');
 
   // The logo is on every page outside a game, and opens the Home of the place being played.

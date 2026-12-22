@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import { GAME_NAMES, type GameMode } from '../../src/api/contract.ts';
 import { pageTitle, screenTitle, SITE_TITLE } from '../../src/app/pageTitle.ts';
 import { parseHash } from '../../src/app/router.ts';
+import { DAILY_ROUNDS } from '../../src/engine/daily.ts';
 import { boardWords } from '../../src/beta/text.ts';
 import { TestCase, assert, assertEqual } from './harness.ts';
 
@@ -120,6 +121,16 @@ export const pageTests: TestCase[] = [
         // no # are the public pages': pages.test.ts.)
         if (hash.startsWith('#') && hash !== '#/china') assert(parseHash(hash).name !== 'home', `${link} would open Home`);
       }
+    },
+  },
+  {
+    name: 'The Daily’s banner says how many questions a Daily has, the same in World and 中国: the word is held to the rule',
+    run: () => {
+      // 中国 has six kinds of question and a Daily of five (engine/daily.ts); the banner once said six for it (22 Dec 2026).
+      const words: Record<number, string> = { 3: 'Three', 4: 'Four', 5: 'Five', 6: 'Six', 7: 'Seven' };
+      const banner = read('src/screens/DailyBanner.tsx');
+      assert(banner.includes(`export const DAILY_SAYS = '${words[DAILY_ROUNDS]} questions. One go.';`), `the banner should say ${words[DAILY_ROUNDS]} questions`);
+      assert(!/questions\. One go\./.test(banner.replace(/export const DAILY_SAYS = '[^']*';/, '')), 'and say it in one place only');
     },
   },
   {

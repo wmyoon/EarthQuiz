@@ -2210,8 +2210,9 @@ test.describe('phase 3c: play', () => {
     await page.clock.install({ time: new Date('2026-12-04T10:00:00Z') });
     await page.goto('/');
     await expect(page.locator('.daily-card .daily-says')).toHaveText('Five questions. One go.');
+    // 中国's Daily has five too: its six kinds of question take turns.
     await page.goto('/#/china');
-    await expect(page.locator('.daily-card .daily-says')).toHaveText('Six questions. One go.');
+    await expect(page.locator('.daily-card .daily-says')).toHaveText('Five questions. One go.');
     // One finished, on any day and in either scope, and the line has done its work.
     await page.evaluate(() => {
       const daily = { scope: 'world', day: '2026-12-02', number: 2, dimensions: [], unitIds: [], scores: [3000, 3000, 3000, 3000, 3000], max: 25000, completedAt: '2026-12-02T09:00:00.000Z', results: [] };

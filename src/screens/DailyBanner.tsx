@@ -9,7 +9,11 @@ import { formatNumber } from '../lib/strings';
 import { loadDaily, loadDailyProgress, loadStore } from '../store/progress';
 import { GeoScope } from '../types';
 
-const QUESTION_WORD: Record<GeoScope, string> = { world: 'Five', china: 'Six' };
+/**
+ * A Daily has five questions, in the World and in 中国 alike (DAILY_ROUNDS: 中国 has six kinds of question, and each day
+ * has five of them). A unit test holds the word to the number (scripts/tests/page.test.ts).
+ */
+export const DAILY_SAYS = 'Five questions. One go.';
 
 /** No Daily has been finished on this phone yet: the banner says what a Daily is (the audit's first-visit finding). */
 export const isFirstDaily = (): boolean => Object.keys(loadStore().dailies ?? {}).length === 0;
@@ -141,7 +145,7 @@ export const DailyBanner = ({ scope, tick, again, onNavigate }: { scope: GeoScop
           <span className="feature-title">
             <span className="sr-only"> </span>Daily {dailyLabel(dailyNo, today)}
           </span>
-          {firstDaily ? <span className="daily-says">{QUESTION_WORD[scope]} questions. One go.</span> : null}
+          {firstDaily ? <span className="daily-says">{DAILY_SAYS}</span> : null}
         </>
       )}
     </span>
