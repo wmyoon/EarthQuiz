@@ -4,7 +4,7 @@ import { GeoScope, ProgressState, QuestionResult, QuizDimension } from '../types
 import { mergeForward, SavedRound } from './round';
 import { applyRoundToCards, StoredCard } from '../engine/srs';
 import { applyRoundToPassport, Passport, sanitizePassport } from '../engine/passport';
-import { answersXp, convertOldXp, currentDayStreak, dailyXp, DayStreak, levelFromXp, LevelInfo, practiceXp, replayStreak, xpForScore } from '../engine/levels';
+import { answersXp, convertOldXp, coveredDays, currentDayStreak, dailyXp, DayStreak, levelFromXp, LevelInfo, practiceXp, replayStreak, xpForScore } from '../engine/levels';
 import { ANSWER_TEXT_MAX, type DailyAnswer, type DailyPostResponse, type NameKind } from '../api/contract';
 
 const LEGACY_STORAGE_KEY = 'geo-fusion-progress-v1';
@@ -91,11 +91,13 @@ export type Settings = {
   /** Learn's Map / Tables switch and its choice of table as last left, so the Learn tab reopens there. */
   learnView?: 'map' | 'tables';
   learnTable?: 'capitals' | 'ranks';
+  /** Learn's Capitals switch: a dot on every capital (WM, 21 Dec 2026). The chosen place's capital shows either way. */
+  learnCapitals?: boolean;
 };
 
 /** The games with a start screen that can be skipped. */
-export type StartGame = 'classic' | 'pinpoint' | 'review' | 'choice' | 'bigger' | 'silhouette' | 'characters';
-export const START_GAMES: StartGame[] = ['classic', 'pinpoint', 'review', 'choice', 'bigger', 'silhouette', 'characters'];
+export type StartGame = 'classic' | 'pinpoint' | 'review' | 'choice' | 'bigger' | 'silhouette' | 'flight' | 'characters';
+export const START_GAMES: StartGame[] = ['classic', 'pinpoint', 'review', 'choice', 'bigger', 'silhouette', 'flight', 'characters'];
 
 /** A finished Daily Challenge. Scores only: enough for the summary and the share card. */
 export type DailyRecord = {
@@ -181,7 +183,7 @@ export type ProgressStore = {
   beta?: BetaState;
 };
 
-export const PLAY_MODES = ['classic', 'daily', 'pinpoint', 'review', 'silhouette', 'bigger', 'characters', 'choice'] as const;
+export const PLAY_MODES = ['classic', 'daily', 'pinpoint', 'review', 'silhouette', 'bigger', 'characters', 'choice', 'flight'] as const;
 export type PlayMode = (typeof PLAY_MODES)[number];
 
 /** One finished round. `score` is the round's points; `max` when the round has one; `note` a short extra ("7 in a row"). */
@@ -377,6 +379,7 @@ const sanitizeSettings = (input: unknown): Settings => {
   if (raw.charLevel === 'easy' || raw.charLevel === 'advanced') out.charLevel = raw.charLevel;
   if (raw.learnView === 'map' || raw.learnView === 'tables') out.learnView = raw.learnView;
   if (raw.learnTable === 'capitals' || raw.learnTable === 'ranks') out.learnTable = raw.learnTable;
+  if (typeof raw.learnCapitals === 'boolean') out.learnCapitals = raw.learnCapitals;
   return out;
 };
 
@@ -783,11 +786,11 @@ const streakDayFor = (today: string): string => (pendingYesterdayDaily(null, tod
 
 export const loadDayStreak = (today = utcToday()): number => currentDayStreak(loadStore().streak, streakDayFor(today));
 
-/** Freezes in hand (only meaningful while the streak is alive). */
-export const loadFreezes = (today = utcToday()): number => {
-  const streak = loadStore().streak;
-  return streak && currentDayStreak(streak, streakDayFor(today)) > 0 ? streak.freezes ?? 0 : 0;
-};
+/** Freezes in hand. They outlast the streak: one that ends keeps them for the next (WM, 22 Dec 2026). */
+export const loadFreezes = (): number => loadStore().streak?.freezes ?? 0;
+
+/** Missed UTC days that freezes are covering now, spent when the player next plays. */
+export const loadCoveredDays = (today = utcToday()): string[] => coveredDays(loadStore().streak, streakDayFor(today));
 
 /**
  * XP before this feature existed: what past rounds would have earned under the old rule (total score ÷ 100, then converted to the current curve), so existing

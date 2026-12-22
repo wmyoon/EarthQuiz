@@ -250,6 +250,9 @@ const chinaQuiz = (data: ScopeData): PublicPage => {
           <li>
             <a href="/which-is-bigger">Which is bigger?</a> Two provinces: which has more people, or the larger area?
           </li>
+          <li>
+            <a href="/how-to-play#capital-flight">Capital Flight</a>: which of four provincial capitals is furthest from the one you’re given?
+          </li>
         </ul>
         <p>
           <a href="/how-to-play">How to play</a> explains every game, and the Daily: China has its own, with five new questions every day.

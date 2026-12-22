@@ -1,6 +1,7 @@
 // The beta's join prompt (docs/LEADERBOARD-PLAN.md, changed by WM on 8 Dec 2026): a small see-through
-// window over Home. First launch is a welcome: what the app offers, then one small line with the agreement,
-// "For adults (18+)" and the data policy link (WM, 10 Dec 2026). Shown before anything is sent. When what
+// window over Home. First launch is a welcome: what the app offers, then one small line with the agreement and
+// the data policy link (WM, 10 Dec 2026). No "For adults (18+)" there since 21 Dec 2026 (WM): it made the app look
+// like an adults-only product; the About page still says the beta is for adults. Shown before anything is sent. When what
 // the beta records has changed, it asks again with the privacy text instead. Joining is the agreement.
 // No name is asked for (WM, 20 Dec 2026): that waits until a league is started or joined. So only someone who came
 // by a league's invitation gets the name step here, as they're joining one.
@@ -20,6 +21,7 @@ import { changesSince } from "../beta/state";
 import { boardWords, LEAGUE_HELP, playerCount } from "../beta/text";
 import { joinWindowDeclined, joinWindowShown } from "../beta/visits";
 import { BetaState, loadStore } from "../store/progress";
+import { Icon } from "../ui/Icon";
 import { LeaveBeta } from "../ui/LeaveBeta";
 import { NameFields, useNamePick } from "../ui/NameChoice";
 import { NAME_STEP_TITLE } from "../ui/NameGate";
@@ -42,12 +44,13 @@ type Props = {
   onLater: () => void;
 };
 
-/** The welcome's overview of the app (WM, 10 Dec 2026; Compete, 11 Dec 2026), word for word. */
+/** The welcome's overview of the app (WM, 10 Dec 2026; Compete, 11 Dec 2026), word for word. Each line has one of the
+ * app's own icons, not an emoji (WM, 21 Dec 2026): Play's, a calendar, Results' trophy and Learn's globe. */
 const FEATURES = [
-  ["🌍", "Play", "quick geography games, from pinning places on a map to naming them by shape"],
-  ["📅", "The Daily", "five new questions every day, the same for everyone"],
-  ["🏆", "Compete", boardWords().compete],
-  ["📖", "Explore", "read up on places and fill your passport with stamps"],
+  ["play", "Play", "quick geography games, from pinning places on a map to naming them by shape"],
+  ["calendar", "The Daily", "five new questions every day, the same for everyone"],
+  ["results", "Compete", boardWords().compete],
+  ["learn", "Explore", "read up on places and fill your passport with stamps"],
 ] as const;
 
 const WelcomeText = () => (
@@ -55,8 +58,8 @@ const WelcomeText = () => (
     <ul className="welcome-features" role="list">
       {FEATURES.map(([icon, title, text]) => (
         <li key={title}>
-          <span className="welcome-icon" aria-hidden="true">
-            {icon}
+          <span className="welcome-icon">
+            <Icon name={icon} />
           </span>
           <span>
             <strong>{title}:</strong> {text}
@@ -88,7 +91,6 @@ const PromptText = () => (
       It’s kept for up to 12 months. Leave any time in Settings and it’s all
       deleted, here and on the server.
     </p>
-    <p className="welcome-adults">For adults (18+).</p>
   </>
 );
 
@@ -400,7 +402,7 @@ export const Welcome = ({
             </p>
           ) : (
             <p className="welcome-terms">
-              For adults (18+). By joining the beta test, you agree to the app
+              By joining the beta test, you agree to the app
               collecting data on how you play.{" "}
               <a href="#/beta" onClick={() => policyLink("welcome")}>
                 Data policy

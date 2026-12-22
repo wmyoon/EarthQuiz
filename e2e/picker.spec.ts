@@ -49,7 +49,7 @@ test.describe('picking an answer on a phone', () => {
     for (const { kind, open, asked, name, send } of [
       { kind: 'Outline', open: (page: Page) => openQuestion(page, 'outline', 'KEN'), asked: ['.prompt'], name: 'Kenya', send: 'Submit' },
       { kind: 'Capital', open: (page: Page) => openQuestion(page, 'capital', 'AUS'), asked: ['.prompt'], name: 'Canberra', send: 'Submit' },
-      { kind: 'Silhouette', open: (page: Page) => openSilhouette(page, 'HUN', ['ESP', 'CAF', 'AUT']), asked: ['.guess-chip'], name: 'Hungary', send: 'Guess' },
+      { kind: 'Silhouette', open: (page: Page) => openSilhouette(page, 'HUN', ['ESP', 'CAF', 'AUT']), asked: ['.clue-slot.filled'], name: 'Hungary', send: 'Guess Hungary' },
     ]) {
       test(`${kind} at ${width}×${height}: what’s asked stays in view, with and without the keyboard, and nothing scrolls`, async ({ page }) => {
         await page.setViewportSize({ width, height });
@@ -95,7 +95,7 @@ test.describe('picking an answer on a phone', () => {
         await page.getByRole('button', { name: send, exact: true }).tap();
         await expect(page.locator('.feedback')).toBeVisible();
         // (Silhouette's answer, with guesses above it, has always been a little longer than the smallest phone.)
-        expect(await overflow(page), 'answered').toEqual([kind === 'Silhouette' && height < 600 ? expect.any(Number) : 0, 0]);
+        expect(await overflow(page), 'answered').toEqual([0, 0]);
       });
     }
   }
@@ -151,4 +151,46 @@ test('picking with a keyboard alone: type at once, Enter picks, Enter sends, and
   await expect(field(page)).toContainText('Canberra');
   await page.keyboard.press('Enter');
   await expect(page.locator('.feedback')).toContainText('5,000 of 5,000');
+});
+
+// The World's fairer clues (WM, 21 Dec 2026): the distance is rounded, and a neighbour found is worth 500 when
+// every guess is used. China's clues and scores are as they were.
+test.describe('Silhouette’s clues, World and China', () => {
+  test('World: distances to the nearest 100 km; unsolved after six with a neighbour found scores 500', async ({ page }) => {
+    await openSilhouette(page, 'FRA', ['JPN', 'EGY', 'POL', 'ESP', 'DEU']);
+    const slots = page.locator('.clue-slot.filled');
+    await expect(slots).toHaveCount(5);
+    await expect(slots.nth(0)).toContainText('9,800 km');
+    await expect(slots.nth(2)).toContainText('1,300 km');
+    await expect(slots.nth(3)).toContainText('borders');
+    await pick(page, 'Italy');
+    await page.getByRole('button', { name: 'Guess Italy', exact: true }).tap();
+    await expect(page.locator('.silhouette-head .eyebrow')).toHaveText('Not solved');
+    await expect(page.locator('.silhouette-reveal')).toContainText('500 of 5,000');
+    await expect(page.locator('.silhouette-reveal')).toContainText('for finding a neighbour');
+    await expect(page.locator('.round-score')).toHaveText('500');
+  });
+
+  test('World: giving up scores nothing, neighbour or not', async ({ page }) => {
+    await openSilhouette(page, 'FRA', ['ESP']);
+    await page.getByRole('button', { name: 'Give up', exact: true }).tap();
+    await page.getByRole('button', { name: 'Give up?', exact: true }).tap();
+    await expect(page.locator('.silhouette-reveal')).toContainText('0 of 5,000');
+    await expect(page.locator('.silhouette-reveal .reveal-note')).toHaveCount(0);
+  });
+
+  test('China: exact distances, and no score for a neighbour found', async ({ page }) => {
+    await openSaved(page, '/#/silhouette/china/resume', 'geofusion-silhouette-round', {
+      runId: 'e2e-CN-NX', v: 1, scope: 'china', index: 0,
+      items: ['CN-NX', 'CN-HI', 'CN-BJ', 'CN-SC', 'CN-GD'].map((id, i) => ({ unitId: id, guesses: i ? [] : ['CN-HI', 'CN-XZ', 'CN-YN', 'CN-GS', 'CN-FJ'], done: false })),
+    });
+    const slots = page.locator('.clue-slot.filled');
+    await expect(slots).toHaveCount(5);
+    await expect(slots.nth(0)).toContainText('2,027 km');
+    await expect(slots.nth(3)).toContainText('borders');
+    await pick(page, 'Jilin');
+    await page.getByRole('button', { name: 'Guess Jilin', exact: true }).tap();
+    await expect(page.locator('.silhouette-reveal')).toContainText('0 of 5,000');
+    await expect(page.locator('.silhouette-reveal .reveal-note')).toHaveCount(0);
+  });
 });

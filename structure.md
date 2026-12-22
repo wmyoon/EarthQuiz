@@ -18,6 +18,7 @@ src/
     HeroGlobe.tsx          Home's globe: static SVG first, then HeroGlobe3D.tsx where the device can run it
     Choice.tsx             Name It
     Silhouette.tsx         Silhouette
+    Flight.tsx             Capital Flight (its reveal's 3D globe is FlightGlobe3D.tsx)
     Bigger.tsx             Bigger or Smaller
     Characters.tsx         Characters (China only)
     Learn.tsx              Learn: a page per place
@@ -32,7 +33,7 @@ src/
     capitals.ts            the cities a capital is picked from
     picker.ts              which places a round asks about
     daily.ts, share.ts     the Daily puzzle and its share text
-    pinpoint.ts, choice.ts, silhouette.ts, bigger.ts, characters.ts   one per mode
+    pinpoint.ts, choice.ts, silhouette.ts, flight.ts, bigger.ts, characters.ts   one per mode
     srs.ts                 spaced repetition (FSRS) for Review
     passport.ts            stamps and medals
     levels.ts, results.ts  XP, levels and streaks; Results figures

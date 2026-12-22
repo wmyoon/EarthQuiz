@@ -2,7 +2,7 @@
 // Run by scripts/run-tests.ts (moved there from run-tests.ts itself, MNT-1).
 import { awardDailyXp, awardPracticeXp, loadStore, HISTORY_LIMIT, loadHistory, recordScoredRound, sanitizeHistory } from '../../src/store/progress.ts';
 import { levelFromXp } from '../../src/engine/levels.ts';
-import { combinedHistory, nextFreezeIn, recentByDay, roundsByMode, roundsToNextLevel, streakCalendar, streakFacts, xpByDay } from '../../src/engine/results.ts';
+import { combinedHistory, coveringNote, freezeNote, nextFreezeIn, recentByDay, roundsByMode, roundsToNextLevel, streakCalendar, streakFacts, xpByDay } from '../../src/engine/results.ts';
 import { TestCase, assertEqual, memoryStorage } from './harness.ts';
 
 export const resultsTests: TestCase[] = [
@@ -84,6 +84,28 @@ export const resultsTests: TestCase[] = [
       assertEqual(state['2026-11-10'], 'missed', 'missed day');
       assertEqual(state['2026-11-12'], 'played', 'today');
       assertEqual(state['2026-11-13'], 'future', 'tomorrow');
+    },
+  },
+  {
+    name: 'Results: what a round did with freezes, and the line while they cover missed days',
+    run: () => {
+      const run = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => `2026-11-${String(from + i).padStart(2, '0')}`);
+      const note = (before: string[], day: number) => freezeNote(undefined, before, [...before, ...run(day, day)]);
+      assertEqual(note(run(1, 5), 6), '', 'an ordinary day');
+      assertEqual(note(run(1, 6), 7), 'You earned a freeze', 'the 7th day');
+      assertEqual(note(run(1, 7), 7), '', 'a second Daily the same day');
+      assertEqual(note(run(1, 7), 9), 'A freeze saved your streak', 'one missed');
+      assertEqual(note(run(1, 14), 17), '2 freezes saved your streak', 'two missed');
+      assertEqual(note(run(1, 7), 10), '', 'too many missed: the streak ended, no freeze spent');
+      assertEqual(note(run(1, 20), 21), '', 'already holding two');
+      assertEqual(note(run(1, 13), 15), 'A freeze saved your streak, and you earned another', 'spent and earned');
+      assertEqual(note([...run(1, 7), ...run(9, 9)], 8), '', 'yesterday finished after today: a freeze given back, not earned');
+      const today = '2026-11-20';
+      assertEqual(coveringNote([], 1, today), '', 'nothing missed');
+      assertEqual(coveringNote(['2026-11-19'], 1, today), 'A freeze is covering yesterday. Play today’s Daily or a Review to keep your streak.', 'the last one');
+      assertEqual(coveringNote(['2026-11-19'], 2, today), 'A freeze is covering yesterday. Play today’s Daily or a Review to keep your other freeze.', 'one to spare');
+      assertEqual(coveringNote(['2026-11-18', '2026-11-19'], 2, today), '2 freezes are covering the days you missed. Play today’s Daily or a Review to keep your streak.', 'two');
+      assertEqual(coveringNote(['2026-11-18'], 1, today), 'A freeze is covering the day you missed. Play today’s Daily or a Review to keep your streak.', 'yesterday’s Daily can still be finished');
     },
   },
 ];

@@ -8,6 +8,7 @@ import { readFile } from 'node:fs/promises';
 import AxeBuilder from '@axe-core/playwright';
 import type { Page, Request, Route } from '@playwright/test';
 import { KEPT } from '../src/beta/kept';
+import { shiftDay } from '../src/lib/days';
 import { expect, mutedTest as test } from './fixtures';
 import { beginAnswer } from './begin';
 import { raiseKeyboard } from './keyboard';
@@ -332,18 +333,20 @@ test.describe('beta', () => {
     // The welcome (WM, 10 Dec 2026), word for word, with the agreement in one line under the buttons.
     await expect(dialog.getByRole('heading', { level: 2 })).toHaveText('Welcome to EarthQuiz! beta');
     await expect(dialog.getByRole('listitem')).toHaveText([
-      '🌍Play: quick geography games, from pinning places on a map to naming them by shape',
-      '📅The Daily: five new questions every day, the same for everyone',
-      '🏆Compete: start a league and take on your friends',
-      '📖Explore: read up on places and fill your passport with stamps',
+      'Play: quick geography games, from pinning places on a map to naming them by shape',
+      'The Daily: five new questions every day, the same for everyone',
+      'Compete: start a league and take on your friends',
+      'Explore: read up on places and fill your passport with stamps',
     ]);
     await expect(dialog.locator('.welcome-text > p')).toHaveText('You’re one of the first to play, so tell me what you think!');
     // For someone who already plays: here since joining has no name step (WM, 20 Dec 2026).
     await expect(dialog.locator('.welcome-import')).toHaveText('Played EarthQuiz before? Import your progress to keep your name, scores and leagues.');
     await expect(dialog.locator('.welcome-terms')).toHaveText(
-      'For adults (18+). By joining the beta test, you agree to the app collecting data on how you play. Data policy',
+      'By joining the beta test, you agree to the app collecting data on how you play. Data policy',
     );
     await expect(dialog.locator('.welcome-text')).not.toContainText('As a tester');
+    // No "For adults (18+)" here (WM, 21 Dec 2026): the About page says the beta is for adults.
+    await expect(dialog).not.toContainText('18+');
     await expect(dialog.getByRole('button', { name: 'Not now' })).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Join the beta' })).toBeVisible();
     // Home is drawn behind it, visible but inert: nothing behind can be reached until it's answered.
@@ -524,6 +527,52 @@ test.describe('beta', () => {
     expect([...fields].sort()).toEqual(['answered', 'appVersion', 'at', 'device', 'kind', 'mode', 'questions', 'roundId', 'scope']);
   });
 
+  test('how long a round took is the time it was on screen: not an hour in another app, and a reload doesn’t start it again', async ({ page }) => {
+    test.setTimeout(150_000);
+    await page.clock.install();
+    await seedJoined(page);
+    const api = await mockApi(page);
+    await page.goto('/#/classic/world/play');
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await answerByKeyboard(page);
+    // Five minutes with the round on screen: the clock adds it up every 15 seconds.
+    for (let tick = 0; tick < 20; tick += 1) await page.clock.fastForward(15_000);
+    // An hour out of sight, as behind another app or a locked screen.
+    await page.evaluate(() => {
+      const now = Date.now;
+      const set = (state: string): void => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+        document.dispatchEvent(new Event('visibilitychange'));
+      };
+      set('hidden');
+      Date.now = () => now() + 3_600_000;
+      set('visible');
+      Date.now = now;
+    });
+    await next(page);
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    // What the round has so far is on the device, under its id, and the hour isn't in it.
+    const kept = (): Promise<Array<[string, number]>> => page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-beta-clock') ?? '[]'));
+    await expect.poll(async () => (await kept()).length).toBe(1);
+    const [[roundId, before]] = await kept();
+    expect(roundId).toBe(api.stored.find((e) => e.kind === 'start')?.roundId);
+    expect(before).toBeGreaterThanOrEqual(300_000);
+    expect(before).toBeLessThan(450_000);
+    // A reload takes the round up again, and its time with it.
+    await page.reload();
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await expect.poll(() => api.stored.filter((e) => e.kind === 'start').length).toBe(2);
+    await playRound(page, 4);
+    await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
+    await page.clock.fastForward(2000); // records go a moment later, a few at a time
+    await expect.poll(() => api.stored.filter((e) => e.kind === 'round').length).toBe(1);
+    const seconds = api.stored.find((e) => e.kind === 'round')!.seconds as number;
+    expect(seconds).toBeGreaterThanOrEqual(300); // the five minutes before the reload are counted
+    expect(seconds).toBeLessThan(450); // the hour out of sight isn't (this test can't itself take 150 seconds)
+    // Once the round is recorded, nothing of its time is left on the device.
+    expect(await page.evaluate(() => localStorage.getItem('geofusion-beta-clock'))).toBeNull();
+  });
+
   test('Not now: the tab goes to About, only the visit totals are sent and nothing is stored, and Play there asks again', async ({ page }) => {
     const api = await mockApi(page);
     await page.goto('/');
@@ -579,7 +628,7 @@ test.describe('beta', () => {
       await mockApi(page);
       await page.goto(`/${hash}`);
       await joinFromPrompt(page);
-      const how = page.getByRole('dialog', { name: 'How to play' });
+      const how = page.getByRole('dialog', { name: /^(How to play|Practise the Daily)$/ });
       await expect(how).toBeVisible();
       await expect(page).toHaveURL(new RegExp(`${hash.replace(/\/(play|resume)$/, '')}$`));
       await page.waitForTimeout(500); // at human speed: taps just after joining are ignored (Root.tsx)
@@ -625,7 +674,7 @@ test.describe('beta', () => {
     await expect(page).toHaveURL(/\/(#\/)?$/);
     // A moment later the same tile works as usual.
     await page.locator('nav.mode-tiles').locator('a, button').first().click();
-    await expect(page.getByRole('dialog', { name: 'How to play' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Practise the Daily' })).toBeVisible();
   });
 
   test('Not now while the app is still loading: a file cut off by leaving doesn’t reload the app instead', async ({ page }) => {
@@ -777,7 +826,10 @@ test.describe('beta', () => {
 
   test('the Daily: the clock starts once at question 1 (kept over a reload), five answers are posted, and the result shows', async ({ page }) => {
     test.setTimeout(180_000);
-    await seedJoined(page);
+    await seedJoined(page, {
+      // A freeze is spent by this Daily, so its line is in the fullest summary, below (WM, 22 Dec 2026).
+      streakBase: { days: 2, lastDay: shiftDay(TODAY, -2), freezes: 1 }, streakDays: [], streak: { days: 2, lastDay: shiftDay(TODAY, -2), freezes: 1 },
+    });
     const api = await mockApi(page, { leagues: [FRIDAY] });
     await page.goto(`/#/daily/world/${TODAY}/play`);
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
@@ -818,6 +870,7 @@ test.describe('beta', () => {
     // Where the XP came from, shown with the league part in place too (WM, 15 Dec 2026).
     await expect(page.locator('.level-note')).toBeVisible();
     await expect(page.locator('.level-note')).toHaveText(/^600 for playing the Daily( \+ \d+ for your score)?$/);
+    await expect(page.locator('.freeze-note')).toHaveText('A freeze saved your streak');
     await shoot(page, 'daily-summary-post');
     // The fullest summary there is: every answer still shows as a whole row, with the buttons on screen, at the
     // smallest iPhone's size too (WM, 15 Dec 2026).
@@ -830,6 +883,8 @@ test.describe('beta', () => {
       const [rows, main] = [(await page.locator('.answer-rows').boundingBox())!, (await page.locator('main').boundingBox())!];
       expect(main.width - rows.width, `${at}: the full width`).toBeLessThan(30);
       expect(Math.min(...list.rows), `${at}: row height`).toBeGreaterThanOrEqual(27.5);
+      const [note, score] = [(await page.locator('.freeze-note').boundingBox())!, (await page.locator('.summary-max').boundingBox())!];
+      expect(note.x >= score.x + score.width || note.y >= score.y + score.height, `${at}: the freeze's line is clear of the score`).toBe(true);
       expect(list.hidden, `${at}: no row out of sight`).toBeLessThanOrEqual(1);
       expect(await page.locator('.quiz-card').evaluate((el) => el.scrollHeight - el.clientHeight), `${at}: nothing to scroll`).toBeLessThanOrEqual(1);
     }

@@ -3,6 +3,53 @@
 Every release of EarthQuiz to earthquiz.org, newest first. How releases are numbered and recorded:
 [docs/VERSIONING.md](docs/VERSIONING.md).
 
+## 0.6.0 (22 December 2026)
+
+A new game, Capital Flight, and Play now leads with the Daily; Classic is renamed Free Play. Saved progress keeps its
+version and gains one optional setting, whether Learn's Capitals switch is on. For testers, each unfinished round's
+time so far is also kept on the device until the round is recorded. The beta terms, the database and the data are as
+in 0.5.1: nothing to migrate.
+
+### Added
+
+- New game: Capital Flight. Pick which of four capitals is furthest from a given one, in World and China: five
+  questions, two easy, two medium and one hard, for up to 5,000 points
+  ([#39](https://github.com/wmyoon/EarthQuiz/pull/39)), ([#44](https://github.com/wmyoon/EarthQuiz/pull/44)),
+  ([#46](https://github.com/wmyoon/EarthQuiz/pull/46)), ([#50](https://github.com/wmyoon/EarthQuiz/pull/50)). The
+  capitals and China quiz pages mention it ([#51](https://github.com/wmyoon/EarthQuiz/pull/51)).
+- Learn shows the chosen place's capital on the map, and a Capitals switch shows them all
+  ([#43](https://github.com/wmyoon/EarthQuiz/pull/43)).
+- Silhouette, World: finding a neighbour of the mystery country scores 500 even if you don't solve it
+  ([#49](https://github.com/wmyoon/EarthQuiz/pull/49)).
+- Streak freezes explain themselves: a missed day that a freeze covers shows at once, a "?" explains how freezes work,
+  and results say when one is earned or used ([#52](https://github.com/wmyoon/EarthQuiz/pull/52)).
+
+### Changed
+
+- Play leads with the Daily, and the games are in a row that scrolls sideways
+  ([#39](https://github.com/wmyoon/EarthQuiz/pull/39)), ([#45](https://github.com/wmyoon/EarthQuiz/pull/45)).
+- Classic is now called Free Play: unlimited rounds in the Daily's format
+  ([#45](https://github.com/wmyoon/EarthQuiz/pull/45)).
+- Misses are drawn in ink, not red, and Passport stamps are drawn as postmarks
+  ([#45](https://github.com/wmyoon/EarthQuiz/pull/45)).
+- Silhouette: the outline holds still while you guess, the clues line up beneath it, and Give up asks twice
+  ([#48](https://github.com/wmyoon/EarthQuiz/pull/48)).
+- Silhouette, World: distances are rounded, a round never holds two places that border each other, and the tiniest
+  outlines wait until you have answered 15 ([#49](https://github.com/wmyoon/EarthQuiz/pull/49)).
+- The welcome no longer says "For adults (18+)" ([#47](https://github.com/wmyoon/EarthQuiz/pull/47)).
+- The private reports site leads each page with its key figures, names every game as the app does, and reads far less
+  of the database ([#53](https://github.com/wmyoon/EarthQuiz/pull/53)),
+  ([#54](https://github.com/wmyoon/EarthQuiz/pull/54)).
+
+### Fixed
+
+- Silhouette: the small outline by the search box is named for screen readers
+  ([#42](https://github.com/wmyoon/EarthQuiz/pull/42)).
+- How long a round took, in the beta's records, counts only the time it was on screen
+  ([#53](https://github.com/wmyoon/EarthQuiz/pull/53)).
+- The browser test of the Passport globe's zoom no longer fails on a slow machine
+  ([#55](https://github.com/wmyoon/EarthQuiz/pull/55)).
+
 ## 0.5.1 (21 December 2026)
 
 Bigger China maps in Name It and Characters, with the Next button kept in one place. Saved progress, the beta terms

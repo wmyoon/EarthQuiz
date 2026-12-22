@@ -6,10 +6,11 @@ import { ResultsFocus, Route } from '../app/router';
 import { activeBeta, useBeta } from '../beta/state';
 import { boardWords } from '../beta/text';
 import { utcDay } from '../engine/daily';
-import { levelFromXp } from '../engine/levels';
+import { FREEZE_EVERY, levelFromXp, MAX_FREEZES } from '../engine/levels';
 import { dimensionLabel } from '../engine/questions';
 import {
   combinedHistory,
+  coveringNote,
   localDayOf,
   MODE_LABEL,
   nextFreezeIn,
@@ -22,8 +23,9 @@ import {
 } from '../engine/results';
 import { HINT_COST, ROUND_MAX } from '../engine/scoring';
 import { formatNumber } from '../lib/strings';
-import { HistoryEntry, loadDayStreak, loadFreezes, loadResultsData } from '../store/progress';
+import { HistoryEntry, loadCoveredDays, loadDayStreak, loadFreezes, loadResultsData } from '../store/progress';
 import { GeoScope, QuizDimension } from '../types';
+import { Icon } from '../ui/Icon';
 import { JumpBar, Part, useJumps } from '../ui/JumpBar';
 import { LevelProgress } from '../ui/LevelProgress';
 import { NameGate } from '../ui/NameGate';
@@ -68,6 +70,8 @@ const XpChart = ({ days }: { days: Array<{ day: string; xp: number }> }) => {
   const total = days.reduce((sum, d) => sum + d.xp, 0);
   return (
     <figure className="xp-chart">
+      {/* Nothing to plot yet: the chart folds to its caption (WM, 21 Dec 2026). */}
+      {total === 0 ? null : (
       <svg viewBox={`0 0 ${w} ${h + 16}`} aria-hidden="true" focusable="false">
         <line x1="0" x2={w} y1={h + 0.5} y2={h + 0.5} className="xp-chart-axis" />
         {days.map((d, i) => {
@@ -85,6 +89,7 @@ const XpChart = ({ days }: { days: Array<{ day: string; xp: number }> }) => {
           );
         })}
       </svg>
+      )}
       <figcaption className="meta">
         {formatNumber(total)} XP in the last {CHART_DAYS} days
       </figcaption>
@@ -136,12 +141,13 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
   const utcToday = utcDay();
   const streak = useMemo(() => loadDayStreak(), [tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const freezes = useMemo(() => loadFreezes(), [tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const covered = useMemo(() => loadCoveredDays(), [tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const history = useMemo(() => combinedHistory(data.history, data.dailies), [data]);
   const level = levelFromXp(data.xp);
   const week = xpByDay(history, 7, today).reduce((sum, d) => sum + d.xp, 0);
   const month = xpByDay(history, 30, today).reduce((sum, d) => sum + d.xp, 0);
   const facts = useMemo(() => streakFacts(data.streakBase, data.streakDays), [data]);
-  const calendar = useMemo(() => streakCalendar(data.streakDays, facts.frozen, utcToday), [data, facts, utcToday]);
+  const calendar = useMemo(() => streakCalendar(data.streakDays, new Set([...facts.frozen, ...covered]), utcToday), [data, facts, covered, utcToday]);
   const playedToday = data.streakDays.includes(utcToday);
   const freezeIn = nextFreezeIn(streak, freezes);
   const progress = data.scopes[scope];
@@ -182,7 +188,7 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
       {BETA_ON ? <NameGate /> : null}
       {BETA_ON ? <LeaguesSection scope={scope} onNavigate={onNavigate} /> : null}
 
-      <section className="results-card" aria-labelledby="results-level" data-focus={focus === 'level' || undefined}>
+      <section className="results-card results-part" aria-labelledby="results-level" data-focus={focus === 'level' || undefined}>
         <h2 id="results-level">Level</h2>
         <LevelProgress info={level} />
         <dl className="results-stats">
@@ -202,13 +208,22 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
         <XpChart days={xpByDay(history, CHART_DAYS, today)} />
       </section>
 
-      <section className="results-card" aria-labelledby="results-streak" data-focus={focus === 'streak' || undefined}>
-        <h2 id="results-streak">Streak</h2>
+      <section className="results-card results-part" aria-labelledby="results-streak" data-focus={focus === 'streak' || undefined}>
+        <div className="results-card-head">
+          <h2 id="results-streak">Streak</h2>
+          {/* Wording approved by WM, 22 Dec 2026. */}
+          <SheetButton label="?" title="Freezes" className="help-toggle" buttonProps={{ 'aria-label': 'How freezes work' }}>
+            <p>Every {FREEZE_EVERY} days you play in a streak earns a freeze. You can hold {MAX_FREEZES}.</p>
+            <p>Miss a day and a freeze is used automatically: your streak is kept, but doesn’t grow.</p>
+            <p>Days end at 00:00 UTC.</p>
+            <p>League streaks don’t use freezes.</p>
+          </SheetButton>
+        </div>
         <p className="streak-now">
-          <span aria-hidden="true">🔥</span> <strong>{streak}</strong> {streak === 1 ? 'day' : 'days'}
+          <Icon name="flame" /> <strong>{streak}</strong> {streak === 1 ? 'day' : 'days'}
         </p>
         <p className={playedToday ? 'meta streak-today done' : 'meta streak-today'}>
-          {playedToday ? 'Today counts: done.' : streak > 0 ? 'Play today’s Daily or a Review to keep it going.' : 'Play today’s Daily to start a streak.'}
+          {playedToday ? 'Today counts: done.' : covered.length ? coveringNote(covered, freezes, utcToday) : streak > 0 ? 'Play today’s Daily or a Review to keep it going.' : 'Play today’s Daily to start a streak.'}
         </p>
         <dl className="results-stats">
           <div>
@@ -220,12 +235,13 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
           <div>
             <dt>Freezes</dt>
             <dd>
-              <span aria-hidden="true">❄</span> {freezes} of 2
+              <Icon name="snowflake" /> {freezes} of {MAX_FREEZES}
+              {covered.length ? <span className="meta freezes-in-use">{covered.length} in use</span> : null}
             </dd>
           </div>
           <div>
             <dt>Next freeze</dt>
-            <dd>{freezeIn === null ? (freezes >= 2 ? 'Full' : '—') : `In ${freezeIn} ${freezeIn === 1 ? 'day' : 'days'}`}</dd>
+            <dd>{freezeIn === null ? (freezes >= MAX_FREEZES ? 'Full' : '—') : `In ${freezeIn} ${freezeIn === 1 ? 'day' : 'days'}`}</dd>
           </div>
         </dl>
         <table className="streak-calendar">
@@ -246,7 +262,7 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
                   <td key={day} className={`cal-${state}${day === utcToday ? ' cal-today' : ''}`}>
                     {state === 'future' ? null : (
                       <>
-                        <span aria-hidden="true">{state === 'frozen' ? '❄' : Number(day.slice(8))}</span>
+                        <span aria-hidden="true">{state === 'frozen' ? <Icon name="snowflake" /> : Number(day.slice(8))}</span>
                         <span className="sr-only">
                           {shortDate(day, true)}: {DAY_STATE_LABEL[state]}
                           {day === utcToday ? ' (today)' : ''}
@@ -260,14 +276,18 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
           </tbody>
         </table>
         <p className="legend meta" aria-hidden="true">
-          <span className="cal-key cal-played" /> played <span className="cal-key cal-frozen">❄</span> freeze <span className="cal-key cal-missed" /> missed
+          <span className="cal-key cal-played" /> played{' '}
+          <span className="cal-key cal-frozen">
+            <Icon name="snowflake" />
+          </span>{' '}
+          freeze <span className="cal-key cal-key-today" /> today <span className="cal-key-none">no mark: missed</span>
         </p>
         <p className="meta results-note">
           A 7-day streak earns a Freeze that covers a missing day (excludes {boardWords().freeze})
         </p>
       </section>
 
-      <section className="results-card" aria-labelledby="results-skills">
+      <section className="results-card results-part" aria-labelledby="results-skills">
         <div className="results-card-head">
           <h2 id="results-skills">{scopeName} · skills</h2>
           {/* Wording approved by WM, 18 Dec 2026. Opening it isn't one of the beta's records (a decision left for the launch). */}
@@ -285,7 +305,7 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
               A hint takes {Math.round((HINT_COST / ROUND_MAX) * 100)}% off that question; a skipped question scores 0.
             </p>
             <p>
-              Classic, the Daily, Pinpoint, Review and Silhouette count. Name It, Size Off and Characters don’t: Name It and Size Off are
+              Free Play, the Daily, Pinpoint, Review and Silhouette count. Name It, Size Off and Characters don’t: Name It and Size Off are
               picks, which are easier than recalling.
             </p>
             <p>World and 中国 each have their own skills.</p>
@@ -313,7 +333,7 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
             })}
           </ul>
         ) : (
-          <p className="meta">Play a Classic round or the Daily to see how you do in each kind of question.</p>
+          <p className="meta">Play Free Play or the Daily to see how you do in each kind of question.</p>
         )}
         {modes.length ? (
           <ul className="mode-counts" aria-label="Rounds per game">
@@ -326,7 +346,7 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
         ) : null}
       </section>
 
-      <section className="results-card" aria-labelledby="results-history">
+      <section className="results-card results-part" aria-labelledby="results-history">
         <h2 id="results-history">{scopeName} · recent rounds</h2>
         {groups.length ? (
           groups.map((group) => (

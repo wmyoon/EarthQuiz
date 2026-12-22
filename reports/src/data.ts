@@ -59,7 +59,7 @@ type EventRow = { id: number; player_id: string; at: string; kind: 'round' | 'er
 export type EventData = { mode?: string; scope?: string; score?: number; max?: number; questions?: number; seconds?: number; device?: string; message?: string; screen?: string };
 export type PlayEvent = Omit<EventRow, 'data'> & { data: EventData };
 
-const parsed = (row: EventRow): PlayEvent => {
+const parsed = <T extends EventRow>(row: T): Omit<T, 'data'> & { data: EventData } => {
   let data: EventData = {};
   try {
     data = JSON.parse(row.data) as EventData;
@@ -83,37 +83,122 @@ export const daysBack = (today: string, count: number): string[] => Array.from({
 
 // ---- Overview ------------------------------------------------------------------------------------
 
-export type Measure = { label: string; now: number | null; before: number | null; bad?: boolean };
-export type Attention = { text: string; href: string | null };
-/** What became of the join window (visits, not people). `from` is null until a full day has been counted. */
-export type SignUps = { from: string | null; shown: number; joined: number; notNow: number; leftUnanswered: number };
+export type MeasureKey = 'active' | 'rounds' | 'abandoned' | 'dailies' | 'dailyWorld' | 'dailyChina' | 'posted' | 'joined' | 'left' | 'errors' | 'errorAccounts';
+/**
+ * A figure for the last 7 days (`now`) and the 7 before (`before`), null where it wasn't counted yet. `days`: each of the
+ * 28 days, oldest first, for the small charts. `bad`: more of it is worse.
+ */
+export type Measure = { key: MeasureKey; label: string; now: number | null; before: number | null; bad?: boolean; days: Array<number | null> };
+/** `kind` says what sort of thing it is, so the list can be scanned by it. */
+export type Attention = { kind: 'cleanup' | 'name' | 'error' | 'quiet' | 'stopped'; text: string; href: string | null };
+/** How many accounts that played, then stopped, are listed one by one: the rest are counted in a last line. */
+export const MOST_STOPPED = 5;
+/**
+ * What became of the join window (visits, not people). `from` is null until a full day has been counted. `policy`: visits
+ * in which someone not in the beta opened the Data policy, whether or not they then joined (WM, 10 Dec 2026).
+ */
+export type SignUps = { from: string | null; shown: number; joined: number; notNow: number; leftUnanswered: number; policy: number };
 export type Overview = { signUps: SignUps; accounts: number; own: number; measures: Measure[]; chart: Array<{ day: string; active: number }>; attention: Attention[] };
+
+/**
+ * The nightly clean-up (scripts/retention.sql, which GitHub runs at 03:17 UTC) leaves no flood-control row from before
+ * yesterday, and the Data policy says those are "deleted within 3 days". Nothing else watches that it ran, and GitHub
+ * switches a schedule off in a repository that has been quiet for 60 days. By this hour it should have run today.
+ */
+export const CLEAN_UP_BY_HOUR = 6;
+
+/** The day of the oldest flood-control row, if the clean-up has missed a night; null if it hasn't. */
+export const cleanUpMissed = (oldest: string | null | undefined, now: number): string | null => {
+  if (!oldest) return null;
+  const day = oldest.slice(0, 10);
+  // Run today: nothing is left from before yesterday. Not due yet today: nothing from before the day before that.
+  const due = new Date(now).getUTCHours() >= CLEAN_UP_BY_HOUR;
+  return day < addDays(utcDay(now), due ? -1 : -2) ? day : null;
+};
+
+type Count = { day: string; what: string; count: number };
+type Arrived = PlayEvent & { received_at: string };
+/** Every row from before `until`, as it was read: nothing can still be added before it. */
+type Kept<T> = { until: string; rows: T[] };
+
+/**
+ * What Overview has read today, kept in the running site's own memory so that a refresh reads only what has been recorded
+ * since the one before. It used to read the last 28 days every time anything changed: about 17,000 rows a time for 30
+ * accounts that record 20 things a day, out of the 5 million a day the game shares (reports/README.md).
+ *
+ * It holds nothing that isn't in the database, and is kept nowhere else. A new day starts it afresh, and so does
+ * Cloudflare whenever it restarts the site, which it may at any time: the next refresh then reads the 28 days once, as
+ * every refresh used to. An account that has gone is dropped from it at the next refresh.
+ */
+export type OverviewMemory = { day?: string; events?: Kept<Arrived>; dailies?: Kept<DailyDay>; counts?: Kept<Count> };
+
+/**
+ * A record is stamped with the server's own clock as it arrives (server/api/events.ts), so none can turn up later with
+ * a stamp older than a request can last. After this long, what has been read is all there will ever be.
+ */
+export const SETTLED_MS = 5 * 60_000;
+/** More records than this in the 28 days aren't kept (they'd crowd the 128 MB a Worker may use): each refresh reads them, as before. */
+export const MOST_KEPT = 100_000;
+
+/**
+ * The rows from `start` on: those `kept` by an earlier refresh, and what has come since, which is all that's read. Rows
+ * from before `settled` can no longer be joined by another, so they're kept for the next refresh.
+ */
+const keptAnd = async <T>(kept: Kept<T> | undefined, start: string, settled: string, when: (row: T) => string, read: (from: string) => Promise<T[]>): Promise<{ rows: T[]; keep: Kept<T> }> => {
+  const fresh = await read(kept ? kept.until : start);
+  const rows = kept ? [...kept.rows, ...fresh] : fresh;
+  // A clock that has gone back (it shouldn't) settles nothing new.
+  if (kept && settled <= kept.until) return { rows, keep: kept };
+  return { rows, keep: { until: settled, rows: [...(kept?.rows ?? []), ...fresh.filter((row) => when(row) < settled)] } };
+};
 
 /** Cheap to read: changes whenever Overview would. */
 export const overviewMark = async (r: Reader): Promise<string> => {
   const [row] = await r.all<Record<string, unknown>>(
     'SELECT (SELECT MAX(id) FROM events) AS e, (SELECT MAX(updated_at) FROM unfinished_rounds) AS u, ' +
-      '(SELECT COUNT(*) FROM daily_scores WHERE day >= ?1) AS d, (SELECT SUM(count) FROM daily_counts WHERE day >= ?1) AS c, (SELECT SUM(reported) FROM players) AS p, (SELECT SUM(is_mine) FROM players) AS m, (SELECT COUNT(*) FROM players) AS n',
+      '(SELECT COUNT(*) FROM daily_scores WHERE day >= ?1) AS d, (SELECT SUM(count) FROM daily_counts WHERE day >= ?1) AS c, p, m, n ' +
+      // One pass over the accounts, not three: this is asked every 30 seconds.
+      'FROM (SELECT SUM(reported) AS p, SUM(is_mine) AS m, COUNT(*) AS n FROM players)',
     addDays(r.today, -1),
   );
   // Rounds become abandoned, and days pass, with nothing new recorded: so it changes each hour too.
   return [new Date(r.now).toISOString().slice(0, 13), row.e, row.u, row.d, row.c, row.p, row.m, row.n].join('|').replace(/[^\w|:.-]/g, '');
 };
 
-export const overview = async (r: Reader): Promise<Overview> => {
+/** `memory`: what an earlier refresh read, if the site has kept it; it's brought up to date. Without one, everything is read. */
+export const overview = async (r: Reader, memory?: OverviewMemory): Promise<Overview> => {
   const { today, now } = r;
   const start = addDays(today, -27);
-  const [everyone, events, dailies, unfinished, counts, [first]] = await Promise.all([
+  const yesterday = addDays(today, -1);
+  const kept = memory?.day === today ? memory : {};
+  const [everyone, arrived, posts, unfinished, tallies, [first], [counters]] = await Promise.all([
     players(r),
-    eventsSince(r, start),
-    r.all<DailyDay>('SELECT player_id, day FROM daily_scores WHERE day >= ?', start),
+    keptAnd(kept.events, `${start}T00:00:00.000Z`, new Date(now - SETTLED_MS).toISOString(), (e) => e.received_at, async (from) =>
+      (await r.all<EventRow & { received_at: string }>('SELECT id, player_id, MIN(at, received_at) AS at, received_at, kind, app_version, data FROM events WHERE received_at >= ?', from)).map(parsed),
+    ),
+    // A Daily is posted on its own day or, in the first hour, the day after (server/time.ts): never later than that.
+    keptAnd(kept.dailies, start, yesterday, (d) => d.day, (from) => r.all<DailyDay>('SELECT player_id, day FROM daily_scores WHERE day >= ?', from)),
+    // Not kept: these change and go as rounds are taken up again or finished.
     r.all<{ player_id: string; updated_at: string }>('SELECT player_id, updated_at FROM unfinished_rounds WHERE updated_at >= ?', start),
-    r.all<{ day: string; what: string; count: number }>('SELECT day, what, count FROM daily_counts WHERE day >= ?', start),
-    r.all<{ day: string | null }>("SELECT MIN(day) AS day FROM daily_counts WHERE what = 'shown'"),
+    // Only the server's own day is ever added to (server/api/context.ts).
+    keptAnd(kept.counts, start, yesterday, (c) => c.day, (from) => r.all<Count>('SELECT day, what, count FROM daily_counts WHERE day >= ?', from)),
+    // Stops at the first day counted. MIN(day) read every row of the table.
+    r.all<{ day: string }>("SELECT day FROM daily_counts WHERE what = 'shown' ORDER BY day LIMIT 1"),
+    r.all<{ oldest: string | null }>('SELECT MIN(window_start) AS oldest FROM rate_counters'),
   ]);
   const own = ownIds(everyone);
-  const not = <T extends { player_id: string }>(rows: T[]): T[] => rows.filter((x) => !own.has(x.player_id));
   const accounts = everyone.filter((p) => !own.has(p.id));
+  // Leaving the beta deletes an account and everything of its in one go, so a row with no account has just had it
+  // deleted: it isn't counted, whether it was read now or kept from before.
+  const counting = new Set(accounts.map((p) => p.id));
+  const not = <T extends { player_id: string }>(rows: T[]): T[] => rows.filter((x) => counting.has(x.player_id));
+  if (memory) {
+    const there = new Set(everyone.map((p) => p.id));
+    const still = <T extends { player_id: string }>(keep: Kept<T>): Kept<T> => ({ until: keep.until, rows: keep.rows.filter((x) => there.has(x.player_id)) });
+    Object.assign(memory, { day: today, events: arrived.keep.rows.length > MOST_KEPT ? undefined : still(arrived.keep), dailies: still(posts.keep), counts: tallies.keep });
+  }
+  const events = arrived.rows.filter((e) => e.at.slice(0, 10) >= start);
+  const [dailies, counts] = [posts.rows, tallies.rows];
   const rounds = not(events).filter((e) => e.kind === 'round');
   const errors = not(events).filter((e) => e.kind === 'error');
   const posted = not(dailies);
@@ -126,52 +211,85 @@ export const overview = async (r: Reader): Promise<Overview> => {
     const set = activeOn.get(day) ?? new Set<string>();
     activeOn.set(day, set.add(player));
   }
+  const errorsOn = new Map<string, Set<string>>();
+  for (const e of errors) errorsOn.set(e.at.slice(0, 10), (errorsOn.get(e.at.slice(0, 10)) ?? new Set<string>()).add(e.player_id));
   const weeks = [0, 7].map((ago) => ({ from: addDays(today, -6 - ago), to: addDays(today, -ago) }));
-  const measure = (label: string, count: (from: string, to: string) => number, options: { bad?: boolean; sinceCounting?: boolean } = {}): Measure => {
-    const [a, b] = weeks.map(({ from, to }) => (options.sinceCounting && to < COUNTING_SINCE ? null : count(from, to)));
-    return { label, now: a, before: b, bad: options.bad };
+  const window = daysBack(today, 28);
+  const between = (from: string, to: string): string[] => window.filter((d) => d >= from && d <= to);
+  type Options = { bad?: boolean; sinceCounting?: boolean };
+  const measure = (key: MeasureKey, label: string, day: (day: string) => number, week: (from: string, to: string) => number, options: Options): Measure => {
+    const counting = (d: string): boolean => !(options.sinceCounting && d < COUNTING_SINCE);
+    const [a, b] = weeks.map(({ from, to }) => (counting(to) ? week(from, to) : null));
+    return { key, label, now: a, before: b, bad: options.bad, days: window.map((d) => (counting(d) ? day(d) : null)) };
   };
-  const within = (days: string[]) => (from: string, to: string) => days.filter((d) => d >= from && d <= to).length;
-  const counted = (what: string) => (from: string, to: string) => counts.filter((c) => c.what === what && c.day >= from && c.day <= to).reduce((n, c) => n + Number(c.count), 0);
-  const active = (from: string, to: string) => new Set([...activeOn].filter(([d]) => d >= from && d <= to).flatMap(([, set]) => [...set])).size;
+  /** Things that add up: a week is the sum of its days. */
+  const summed = (key: MeasureKey, label: string, perDay: Map<string, number>, options: Options = {}): Measure =>
+    measure(key, label, (d) => perDay.get(d) ?? 0, (from, to) => between(from, to).reduce((n, d) => n + (perDay.get(d) ?? 0), 0), options);
+  /** Accounts: one that turns up on two days of a week is still one account that week. */
+  const distinct = (key: MeasureKey, label: string, on: Map<string, Set<string>>, options: Options = {}): Measure =>
+    measure(key, label, (d) => on.get(d)?.size ?? 0, (from, to) => new Set(between(from, to).flatMap((d) => [...(on.get(d) ?? [])])).size, options);
+  const tally = (days: string[]): Map<string, number> => {
+    const perDay = new Map<string, number>();
+    for (const d of days) perDay.set(d, (perDay.get(d) ?? 0) + 1);
+    return perDay;
+  };
+  const counted = (what: string): Map<string, number> => {
+    const perDay = new Map<string, number>();
+    for (const c of counts) if (c.what === what) perDay.set(c.day, (perDay.get(c.day) ?? 0) + Number(c.count));
+    return perDay;
+  };
 
   const attention: Attention[] = [];
+  const uncleaned = cleanUpMissed(counters?.oldest, now);
+  if (uncleaned) {
+    attention.push({ kind: 'cleanup', text: `The nightly clean-up hasn’t run. The codes kept to stop flooding go back to ${said(uncleaned)}, and the Data policy says they’re deleted within 3 days. Run “Beta clean-up” under Actions on GitHub.`, href: null });
+  }
   const reported = accounts.filter((p) => p.reported);
-  for (const p of reported) attention.push({ text: `The name “${p.name}” has been reported, and is hidden on the boards.`, href: `/account/${p.id}` });
+  for (const p of reported) attention.push({ kind: 'name', text: `The name “${p.name}” has been reported, and is hidden on the boards.`, href: `/account/${p.id}` });
   const earlier = new Set(errors.filter((e) => e.at.slice(0, 10) < weeks[0].from).map((e) => e.data.message));
   for (const g of groupErrors(errors.filter((e) => e.at.slice(0, 10) >= weeks[0].from)).slice(0, 3)) {
-    attention.push({ text: `${earlier.has(g.message) ? 'Error' : 'New error'} this week, ${times(g.count)}: ${g.message}`, href: '/errors' });
+    attention.push({ kind: 'error', text: `${earlier.has(g.message) ? 'Error' : 'New error'} this week, ${times(g.count)}: ${g.message}`, href: '/errors' });
   }
   const lastActive = [...activeOn].filter(([, set]) => set.size).map(([d]) => d).sort().at(-1);
   if (accounts.length && (!lastActive || lastActive < addDays(today, -1))) {
-    attention.push({ text: lastActive ? `Nobody has played since ${said(lastActive)}.` : 'Nobody has played in the last 28 days.', href: null });
+    attention.push({ kind: 'quiet', text: lastActive ? `Nobody has played since ${said(lastActive)}.` : 'Nobody has played in the last 28 days.', href: null });
   }
-  // Played on three days or more, then nothing for a week.
-  for (const p of accounts) {
-    const days = [...activeOn].filter(([, set]) => set.has(p.id)).map(([d]) => d).sort();
-    if (days.length >= 3 && days[days.length - 1] < weeks[0].from) attention.push({ text: `${p.name} played on ${days.length} days, but not since ${said(days[days.length - 1])}.`, href: `/account/${p.id}` });
-  }
+  // Played on three days or more, then nothing for a week. Whoever stopped most lately comes first; past a few, the
+  // rest are counted, so that a long list of them can't push an error or a reported name out of sight.
+  const playedOn = new Map<string, string[]>();
+  for (const [day, set] of activeOn) for (const id of set) playedOn.set(id, [...(playedOn.get(id) ?? []), day]);
+  const stopped = accounts
+    .map((p) => ({ p, days: (playedOn.get(p.id) ?? []).sort() }))
+    .filter(({ days }) => days.length >= 3 && days[days.length - 1] < weeks[0].from)
+    .sort((a, b) => b.days[b.days.length - 1].localeCompare(a.days[a.days.length - 1]));
+  for (const { p, days } of stopped.slice(0, MOST_STOPPED)) attention.push({ kind: 'stopped', text: `${p.name} played on ${days.length} days, but not since ${said(days[days.length - 1])}.`, href: `/account/${p.id}` });
+  if (stopped.length > MOST_STOPPED) attention.push({ kind: 'stopped', text: `${stopped.length - MOST_STOPPED} more played on three days or more, then stopped. Accounts lists everyone by when they were last seen.`, href: '/accounts' });
 
   // From the day after counting began: that day's joins may be from before it.
   const since = first?.day ? [addDays(first.day, 1), start].sort()[1] : null;
   const from = since && since <= today ? since : null;
-  const sum = (what: string): number => (from ? counted(what)(from, today) : 0);
+  const sum = (what: string): number => {
+    const perDay = counted(what);
+    return from ? between(from, today).reduce((n, d) => n + (perDay.get(d) ?? 0), 0) : 0;
+  };
   const [shown, joined, notNow] = [sum('shown'), sum('joined'), sum('notnow')];
 
   return {
-    signUps: { from, shown, joined, notNow, leftUnanswered: Math.max(0, shown - joined - notNow) },
+    signUps: { from, shown, joined, notNow, leftUnanswered: Math.max(0, shown - joined - notNow), policy: sum('policy') },
     accounts: accounts.length,
     own: own.size,
     measures: [
-      measure('Active accounts', active),
-      measure('Rounds finished', within(rounds.map((e) => e.at.slice(0, 10)))),
-      measure('Rounds abandoned', within(abandoned.map((u) => u.updated_at.slice(0, 10))), { bad: true, sinceCounting: true }),
-      measure('Dailies finished, World', within(finishedDailies('world'))),
-      measure('Dailies finished, 中国', within(finishedDailies('china'))),
-      measure('Dailies posted', within(posted.map((d) => d.day))),
-      measure('Joined', counted('joined'), { sinceCounting: true }),
-      measure('Left', counted('left'), { bad: true, sinceCounting: true }),
-      measure('Errors', within(errors.map((e) => e.at.slice(0, 10))), { bad: true }),
+      distinct('active', 'Active accounts', activeOn),
+      summed('rounds', 'Rounds finished', tally(rounds.map((e) => e.at.slice(0, 10)))),
+      summed('abandoned', 'Rounds abandoned', tally(abandoned.map((u) => u.updated_at.slice(0, 10))), { bad: true, sinceCounting: true }),
+      summed('dailies', 'Dailies finished', tally([...finishedDailies('world'), ...finishedDailies('china')])),
+      summed('dailyWorld', 'Dailies finished, World', tally(finishedDailies('world'))),
+      summed('dailyChina', 'Dailies finished, 中国', tally(finishedDailies('china'))),
+      summed('posted', 'Dailies posted', tally(posted.map((d) => d.day))),
+      summed('joined', 'Joined', counted('joined'), { sinceCounting: true }),
+      summed('left', 'Left', counted('left'), { bad: true, sinceCounting: true }),
+      summed('errors', 'Errors', tally(errors.map((e) => e.at.slice(0, 10))), { bad: true }),
+      distinct('errorAccounts', 'Accounts with an error', errorsOn, { bad: true }),
     ],
     chart: daysBack(today, 28).map((day) => ({ day, active: activeOn.get(day)?.size ?? 0 })),
     attention,
@@ -216,7 +334,11 @@ export const errorsReport = async (r: Reader, days: number): Promise<{ groups: E
 
 // ---- Accounts ------------------------------------------------------------------------------------
 
-export type AccountRow = Player & { own: boolean; rounds: number; dailies: number; streak: number; leagues: number; device: string; version: string };
+/**
+ * `activeDays`: days in the period with a finished round or a posted Daily. `possibleDays`: how many days of the period
+ * the account has existed, so that someone who joined on Monday isn't measured against a month.
+ */
+export type AccountRow = Player & { own: boolean; rounds: number; dailies: number; streak: number; leagues: number; device: string; version: string; activeDays: number; possibleDays: number };
 
 export const accounts = async (r: Reader, days: number): Promise<AccountRow[]> => {
   const from = addDays(r.today, 1 - days);
@@ -230,9 +352,15 @@ export const accounts = async (r: Reader, days: number): Promise<AccountRow[]> =
     const mine = events.filter((e) => e.player_id === p.id).sort((a, b) => a.at.localeCompare(b.at));
     const posts = dailies.filter((d) => d.player_id === p.id);
     const latest = posts.at(-1);
+    const first = [p.created_at.slice(0, 10), from].sort()[1];
+    const activeDays = new Set([...mine.filter((e) => e.kind === 'round').map((e) => e.at.slice(0, 10)), ...posts.map((d) => d.day)]).size;
     return {
       ...p,
       own: Boolean(p.is_mine),
+      activeDays,
+      // Never fewer than it was active on: a device whose clock is behind, or yesterday's Daily posted in the hour after
+      // midnight, puts a day before the account's first.
+      possibleDays: Math.max(1, activeDays, Math.round((Date.parse(r.today) - Date.parse(first)) / DAY_MS) + 1),
       rounds: mine.filter((e) => e.kind === 'round').length,
       dailies: posts.length,
       // A streak stands until a whole day is missed.

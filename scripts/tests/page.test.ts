@@ -3,6 +3,7 @@
 // the browser tab (src/app/pageTitle.ts). Run by scripts/run-tests.ts. The public pages and the site map are in
 // pages.test.ts.
 import fs from 'node:fs';
+import { GAME_NAMES, type GameMode } from '../../src/api/contract.ts';
 import { pageTitle, screenTitle, SITE_TITLE } from '../../src/app/pageTitle.ts';
 import { parseHash } from '../../src/app/router.ts';
 import { boardWords } from '../../src/beta/text.ts';
@@ -127,7 +128,7 @@ export const pageTests: TestCase[] = [
       const titles: Record<string, string> = {
         '#/': SITE_TITLE,
         '#/china': 'Play: China · EarthQuiz',
-        '#/classic/world': 'Classic: World · EarthQuiz',
+        '#/classic/world': 'Free Play: World · EarthQuiz',
         '#/daily/world': 'Daily: World · EarthQuiz',
         '#/pinpoint/china': 'Pinpoint: China · EarthQuiz',
         '#/choice/world/europe': 'Name It: World · EarthQuiz',
@@ -151,6 +152,22 @@ export const pageTests: TestCase[] = [
       assertEqual(pageTitle(parseHash('#/learn/world/FRA'), 'France'), 'Learn: France · EarthQuiz', 'a place');
       // A retired game's link opens Home, with Home's title.
       assertEqual(pageTitle(parseHash('#/hotcold/china')), 'Play: China · EarthQuiz', 'a retired link');
+    },
+  },
+  {
+    name: 'Titles: each game is called the same on its own screen as in the list its rounds are recorded by, which the reports site reads',
+    run: () => {
+      // A screen is named by its address. Name It's is #/choice, and its rounds say `nameit`: the reports site once
+      // went by the address, and found none of them.
+      const screens: Record<GameMode, string> = {
+        classic: '#/classic/world', daily: '#/daily/world', pinpoint: '#/pinpoint/world', review: '#/review/world', nameit: '#/choice/world',
+        silhouette: '#/silhouette/world', bigger: '#/bigger/world', flight: '#/flight/world', characters: '#/characters',
+      };
+      for (const [mode, hash] of Object.entries(screens)) {
+        const route = parseHash(hash);
+        assert(route.name !== 'home', `${hash} should be a game’s own screen`);
+        assertEqual(screenTitle(route), GAME_NAMES[mode as GameMode], mode);
+      }
     },
   },
 ];

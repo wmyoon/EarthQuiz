@@ -31,7 +31,12 @@ export const SheetButton = ({ label, title, children, className = 'text-button',
   useEffect(() => {
     if (open && dialog.current && !dialog.current.open) dialog.current.showModal();
   }, [open]);
-  const close = (): void => dialog.current?.close();
+  // The content goes at once, not on the close event: Chromium sends that only with the next frame, and till then the
+  // closed sheet still held it, out of sight (Silhouette's test found its outline twice, 21 Dec 2026).
+  const close = (): void => {
+    dialog.current?.close();
+    setOpen(false);
+  };
   // Opened inside the tap itself (flushSync, then showModal and focus), so iOS raises the keyboard for
   // a field marked data-autofocus: it only does that for focus moved during the user's gesture.
   const openNow = (): void => {

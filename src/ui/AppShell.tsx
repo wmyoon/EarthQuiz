@@ -7,10 +7,11 @@ import { lazy, ReactNode, Suspense, useEffect } from 'react';
 import { hashBeforePolicy, parseHash, Route, routeBeforeSettings, routeHash } from '../app/router';
 import { STAGE_LABEL } from '../app/stage';
 import { BETA_ON } from '../beta/switch';
-import { noteRoundStart } from '../beta/records';
+import { noteRoundAway, noteRoundStart } from '../beta/records';
 import { boardWords, leaguesHome } from '../beta/text';
 import { GeoScope } from '../types';
 import './shell.css';
+import { ICON_PATHS } from './Icon';
 import { SoundToggle } from './SoundToggle';
 import { holdRound } from '../app/appUpdate';
 import { dailyInScope } from '../app/dailyLink';
@@ -55,6 +56,7 @@ export const inScope = (route: Route, scope: GeoScope): Route => {
     case 'review':
     case 'silhouette':
     case 'bigger':
+    case 'flight':
       return { name: route.name, scope };
     case 'daily':
       // The other region's summary if it's finished there, else its Home: never a Daily intro (WM, 10 Dec 2026).
@@ -98,13 +100,14 @@ export const useInRound = (inRound: boolean): void => {
       return undefined;
     }
     root.dataset.inRound = 'true';
-    // The round's clock for the beta's records of play (how long it took).
+    // The round's clock for the beta's records of play (how long it took): it runs while the round is on screen.
     noteRoundStart();
     // Other tabs can tell that a round is under way here, and don't update EarthQuiz underneath it.
     const release = holdRound();
     return () => {
       release();
       delete root.dataset.inRound;
+      noteRoundAway();
     };
   }, [inRound]);
 };
@@ -139,7 +142,7 @@ const BackTitle = ({ title, back, onNavigate, children }: { title: string; back:
 const GEAR =
   'M10.44 5.48L10.61 3.11L13.39 3.11L13.56 5.48L15.5 6.29L17.31 4.73L19.27 6.69L17.71 8.5L18.52 10.44L20.89 10.61L20.89 13.39L18.52 13.56L17.71 15.5L19.27 17.31L17.31 19.27L15.5 17.71L13.56 18.52L13.39 20.89L10.61 20.89L10.44 18.52L8.5 17.71L6.69 19.27L4.73 17.31L6.29 15.5L5.48 13.56L3.11 13.39L3.11 10.61L5.48 10.44L6.29 8.5L4.73 6.69L6.69 4.73L8.5 6.29Z';
 
-const GAME_SCREENS: Array<Route['name']> = ['classic', 'daily', 'pinpoint', 'review', 'silhouette', 'bigger', 'characters', 'choice'];
+const GAME_SCREENS: Array<Route['name']> = ['classic', 'daily', 'pinpoint', 'review', 'silhouette', 'bigger', 'flight', 'characters', 'choice'];
 
 /**
  * The top bar: the logo, the screen's name, the gear that opens Settings and the one World / 中国 switch. A game's start
@@ -245,26 +248,8 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
   );
 };
 
-// One set (WM, 8 Dec 2026): every icon's ink fills the same 18-unit box (3 to 21) in the 24-unit
-// viewBox, centred on 12,12, with the stroke from shell.css. Keep new icons to that box.
-const TAB_ICONS: Record<Tab, ReactNode> = {
-  play: <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm-2 5.5 6 3.5-6 3.5Z" />,
-  learn: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M3 12h18M12 3c2.6 2.6 2.6 15.4 0 18M12 3c-2.6 2.6-2.6 15.4 0 18" />
-    </>
-  ),
-  // A trophy: cup, two handles, stem and foot.
-  results: <path d="M6.5 3h11v6.5a5.5 5.5 0 0 1-11 0ZM6.5 5H3v2a4 4 0 0 0 3.8 4.2M17.5 5H21v2a4 4 0 0 1-3.8 4.2M12 15v3M8 21h8l-1-3H9Z" />,
-  passport: (
-    <>
-      <rect x="5" y="3" width="14" height="18" rx="2" />
-      <circle cx="12" cy="10.5" r="3.5" />
-      <path d="M9 17h6" />
-    </>
-  ),
-};
+// The tabs' icons are from the app's one set (ui/Icon.tsx).
+const TAB_ICONS: Record<Tab, ReactNode> = { play: ICON_PATHS.play, learn: ICON_PATHS.learn, results: ICON_PATHS.results, passport: ICON_PATHS.passport };
 
 const TABS: Array<{ tab: Tab; label: string }> = [
   { tab: 'play', label: 'Play' },

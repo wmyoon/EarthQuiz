@@ -12,6 +12,7 @@ import { GlobeShapes, loadGlobe } from '../data/globe';
 import { MEDAL_PERCENT, MEDAL_WINDOW, MEDALS, nextMedal, percentOfFull, RegionStanding, regionStandings, startedIds, stampedIds } from '../engine/passport';
 import { loadRegistry } from '../lib/registry';
 import { shortEnglishName } from '../lib/strings';
+import { Postmark } from '../ui/Postmark';
 import { hasWebGL, isLowPower, prefersReducedMotion } from '../surfaces/capability';
 import { loadPassport } from '../store/progress';
 import { GeoRegistryBundle, GeoScope } from '../types';
@@ -133,6 +134,14 @@ export const Passport = ({ scope, onNavigate }: Props) => {
     const u = registry?.units.find((x) => x.id === id);
     return u ? shortEnglishName(u.name) : id;
   };
+  // The newest stamps first, each with the UTC day it was earned, drawn as postmarks (WM, 21 Dec 2026).
+  const latest = (ids: Iterable<string>, count: number): Array<{ id: string; day: string }> =>
+    [...ids]
+      .map((id) => ({ id, day: passport[`${scope}:${id}`]?.stamped ?? '' }))
+      .filter((s) => s.day)
+      .sort((a, b) => b.day.localeCompare(a.day) || nameOf(a.id).localeCompare(nameOf(b.id)))
+      .slice(0, count);
+  const TILTS = [-7, 5, -3, 6, -5];
   const unitCount = registry?.units.length ?? 0;
   const word = scope === 'world' ? 'countries and territories' : 'divisions';
 
@@ -163,7 +172,7 @@ export const Passport = ({ scope, onNavigate }: Props) => {
             there, as a share of full marks: {MEDALS.map((m) => `${MEDAL_LABEL[m.medal].toLowerCase()} for ${MEDAL_PERCENT[m.medal]}% or more`).join(', ')}. It
             follows your recent answers, so it can go up or down.
           </p>
-          <p>Classic, the Daily, Pinpoint, Review and Silhouette all count. Name It doesn’t: picking from four is easier than recalling.</p>
+          <p>Free Play, the Daily, Pinpoint, Review and Silhouette all count. Name It doesn’t: picking from four is easier than recalling.</p>
         </SheetButton>
       </header>
 
@@ -191,7 +200,18 @@ export const Passport = ({ scope, onNavigate }: Props) => {
             )}
           </div>
 
-          {/* The stamp rule in one sentence, and the places it would stamp next (WM, 15 Dec 2026). */}
+          {/* Once there is a stamp: the latest five, as postmarks (WM, 21 Dec 2026), in place of the stamp rule and the
+              places it would stamp next (WM, 15 Dec 2026), which are also in each region's sheet and in How it works. A
+              small phone has no room for the postmarks with every region in view, so it keeps the rule (shell.css). */}
+          {stamped.size ? (
+            <ul className={scope === 'china' ? 'passport-latest passport-latest-china' : 'passport-latest'} aria-label="Latest stamps">
+              {latest(stamped, 5).map((s, i) => (
+                <li key={s.id}>
+                  <Postmark name={nameOf(s.id)} day={s.day} tilt={TILTS[i]} />
+                </li>
+              ))}
+            </ul>
+          ) : null}
           <div className="passport-next">
             {started.length ? (
               <p className="passport-next-places">
@@ -266,6 +286,12 @@ export const Passport = ({ scope, onNavigate }: Props) => {
                         {s.stamps ? (
                           <>
                             <h3>Stamped</h3>
+                            {/* The latest three as postmarks; the line under them names them all. */}
+                            <p className="region-latest" aria-hidden="true">
+                              {latest(s.ids.filter((id) => stamped.has(id)), 3).map((st, i) => (
+                                <Postmark key={st.id} name={nameOf(st.id)} day={st.day} tilt={TILTS[i]} decorative />
+                              ))}
+                            </p>
                             <p className="passport-stamps">{s.ids.filter((id) => stamped.has(id)).map(nameOf).sort().join(', ')}</p>
                           </>
                         ) : (
@@ -277,7 +303,7 @@ export const Passport = ({ scope, onNavigate }: Props) => {
                             <p className="passport-stamps">{started.filter((id) => s.ids.includes(id)).map(nameOf).sort().join(', ')}</p>
                             {/* The button below plays Pinpoint, which asks one kind only: it can't stamp a place found there. */}
                             <p className="meta">
-                              A right answer of another kind, on another day, stamps each one. Found it on the map already? Classic, the Daily and
+                              A right answer of another kind, on another day, stamps each one. Found it on the map already? Free Play, the Daily and
                               Silhouette ask other kinds.
                             </p>
                           </>

@@ -4,6 +4,7 @@ import { regionLabel, RegionId, Tier, TIER_LABEL } from '../engine/pinpoint';
 import type { RoundQuestion } from '../engine/picker';
 import { utcDay } from '../engine/daily';
 import { answersXp, answersXpNote, dailyXpNote, reviewXp, reviewXpNote } from '../engine/levels';
+import { freezeNote } from '../engine/results';
 import { ROUND_MAX } from '../engine/scoring';
 import {
   applyRoundToProgress,
@@ -13,6 +14,7 @@ import {
   inOneWrite,
   loadDailyProgress,
   loadProgress,
+  loadResultsData,
   recordBest,
   recordCards,
   recordDaily,
@@ -106,6 +108,7 @@ const scoreInStore = (
   recordRound({ roundId: isDaily ? dailyRoundId(scope, dailyDay) : runId ?? undefined, mode, scope, score: roundTotal, max: questions.length * ROUND_MAX, questions: questions.length });
   // Every scored round reschedules its cards (spaced repetition).
   const stamps = recordCards(scope, questions, results);
+  const { streakBase, streakDays: daysBefore } = loadResultsData();
   let streak: number | null = null;
   if (mode === 'review') streak = recordReviewSession(utcDay(), startedDay ?? undefined);
   let pinBest: ScoredRound['pinBest'] = null;
@@ -140,5 +143,6 @@ const scoreInStore = (
     xpNote = dailyXpNote(roundTotal, saved.streak);
     saveDailyProgress(scope, dailyDay, null);
   }
-  return { progress, xp: { ...xp!, note: xpNote }, stamps, streak, pinBest, dailyRecord };
+  const freeze = freezeNote(streakBase, daysBefore, loadResultsData().streakDays);
+  return { progress, xp: { ...xp!, note: xpNote, ...(freeze ? { freeze } : {}) }, stamps, streak, pinBest, dailyRecord };
 };

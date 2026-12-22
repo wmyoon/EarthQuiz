@@ -8,10 +8,11 @@ import { pinpointPool } from '../../src/engine/pinpoint.ts';
 import { buildRoundQuestions, capitalIsInName, RoundQuestion } from '../../src/engine/picker.ts';
 import { skippedResult } from '../../src/engine/questions.ts';
 import { guessCount, missCount, Redeal, redeal, replaceCharacter, replaceOutline } from '../../src/engine/redeal.ts';
+import { borderGraph, heldBackOutlines } from '../../src/engine/silhouette.ts';
 import { StoredCard } from '../../src/engine/srs.ts';
 import { mergeForward, SavedRound } from '../../src/store/round.ts';
 import { GeoUnitRecord, QuestionResult, QuizDimension } from '../../src/types.ts';
-import { assert, assertEqual, realChina, realWorld, TestCase } from './harness.ts';
+import { assert, assertEqual, factsFile, realChina, realWorld, TestCase } from './harness.ts';
 
 const same = (actual: unknown, expected: unknown, message: string): void =>
   assert(JSON.stringify(actual) === JSON.stringify(expected), `${message}: ${JSON.stringify(actual)} != ${JSON.stringify(expected)}`);
@@ -129,6 +130,29 @@ export const redealTests: TestCase[] = [
       const second = replaceOutline('world', world, first.items, 1, first.dropped, 4);
       assertEqual(guessCount(second.items[1]), 3, 'and they add up');
       assert(![...first.dropped, first.items[1].unitId].includes(second.items[1].unitId), 'nor any dropped before');
+
+      // Fair rounds (World only, 21 Dec 2026): the new outline borders none of the others, and isn't one held back.
+      const graph = borderGraph(world, factsFile('world'));
+      const fair = { borders: graph, heldBack: heldBackOutlines('world', []) };
+      const round = ['DEU', 'BRA', 'CHN', 'ZAF', 'EGY'].map((unitId) => ({ unitId, guesses: [] as string[], done: false }));
+      let now = { items: round, dropped: [] as string[] };
+      for (let seed = 1; seed <= 400; seed += 1) {
+        const index = seed % 5;
+        const next = replaceOutline('world', world, now.items, index, now.dropped.slice(-20), seed, undefined, fair);
+        const id = next.items[index].unitId;
+        const others = next.items.filter((_, i) => i !== index).map((it) => it.unitId);
+        assert(!others.includes(id), `${seed}: not one already in the round`);
+        assert(!others.some((other) => graph.get(other)!.has(id)), `${seed}: ${id} borders one of ${others.join()}`);
+        assert(!fair.heldBack.has(id), `${seed}: ${id} is a dot outline`);
+        same(replaceOutline('world', world, now.items, index, now.dropped.slice(-20), seed, undefined, fair), next, 'the same seed, the same outline');
+        now = { items: next.items.map((it) => ({ ...it, guesses: [] })), dropped: next.dropped };
+      }
+      // Without the rules it is drawn as before (the other games' and the old call).
+      assertEqual(replaceOutline('world', world, items, 1, [], 3, undefined, undefined).items[1].unitId, first.items[1].unitId, 'no rules: unchanged');
+      // The rules give way rather than leave nothing: only neighbours are left to draw from.
+      const few = world.filter((u) => ['FRA', 'DEU', 'BEL'].includes(u.id));
+      const tight = replaceOutline('world', few, [{ unitId: 'FRA', guesses: [], done: false }, { unitId: 'DEU', guesses: [], done: false }], 1, [], 9, undefined, fair);
+      assertEqual(tight.items[1].unitId, 'BEL', 'a neighbour, when nothing else is left');
 
       for (const level of ['easy', 'advanced'] as const) {
         const asked = buildCharacterRound(china, 5, level).map((q) => ({ ...q, misses: [] as Array<string | null>, found: false }));

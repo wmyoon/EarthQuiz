@@ -74,7 +74,7 @@ test('each choice holds after a reload, and How to play comes back for the games
   await option(page, 'Sound', 'Off').click();
   await option(page, 'Measurements', 'Imperial').click();
   await expect(page.getByText('Show instructions, before a game')).toBeVisible();
-  await expect(page.getByText('Skipped for Classic and Name It')).toBeVisible();
+  await expect(page.getByText('Skipped for Free Play and Name It')).toBeVisible();
   await page.getByRole('button', { name: 'Show again' }).click();
   await expect(page.getByText('No games skip them.')).toBeFocused(); // the button has gone
   await page.reload();
@@ -83,8 +83,8 @@ test('each choice holds after a reload, and How to play comes back for the games
   await expect(page.getByText('No games skip them.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Show again' })).toHaveCount(0);
   await tab(page, 'Play').click();
-  await page.getByRole('button', { name: /^Classic/ }).click();
-  await expect(page.getByRole('dialog', { name: 'How to play' })).toBeVisible();
+  await page.getByRole('button', { name: /^Free Play/ }).click();
+  await expect(page.getByRole('dialog', { name: 'Practise the Daily' })).toBeVisible();
 });
 
 test('Imperial: Learn, its tables and the games are in miles, and an area typed in square miles is sent in km²', async ({ page }) => {

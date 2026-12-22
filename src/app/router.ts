@@ -34,6 +34,7 @@ export type Route =
   | { name: 'review'; scope: GeoScope; start?: Start }
   | { name: 'silhouette'; scope: GeoScope; start?: Start }
   | { name: 'bigger'; scope: GeoScope; start?: Start }
+  | { name: 'flight'; scope: GeoScope; start?: Start }
   | { name: 'characters'; scope: 'china'; start?: Start }
   | { name: 'passport'; scope: GeoScope }
   | { name: 'results'; scope: GeoScope; focus?: ResultsFocus }
@@ -121,6 +122,10 @@ export const parseHash = (hash: string): Route => {
     const start = parseStart(parts[2]);
     return start ? { name: 'bigger', scope: parts[1], start } : { name: 'bigger', scope: parts[1] };
   }
+  if (parts[0] === 'flight' && isScope(parts[1])) {
+    const start = parseStart(parts[2]);
+    return start ? { name: 'flight', scope: parts[1], start } : { name: 'flight', scope: parts[1] };
+  }
   if (parts[0] === 'silhouette' && isScope(parts[1])) {
     const start = parseStart(parts[2]);
     return start ? { name: 'silhouette', scope: parts[1], start } : { name: 'silhouette', scope: parts[1] };
@@ -155,6 +160,7 @@ export const routeHash = (route: Route): string => {
   if (route.name === 'choice') return `#/choice/${route.scope}/${route.region}${startSuffix(route.start)}`;
   if (route.name === 'characters') return `#/characters${startSuffix(route.start)}`;
   if (route.name === 'bigger') return `#/bigger/${route.scope}${startSuffix(route.start)}`;
+  if (route.name === 'flight') return `#/flight/${route.scope}${startSuffix(route.start)}`;
   if (route.name === 'silhouette') return `#/silhouette/${route.scope}${startSuffix(route.start)}`;
   if (route.name === 'review') return `#/review/${route.scope}${startSuffix(route.start)}`;
   if (route.name === 'learn') return `#/learn/${route.scope}${route.view ? `/${route.view}` : route.place ? `/${route.place}` : ''}`;

@@ -87,7 +87,7 @@ html[data-keyboard] .join-card .welcome-actions {
 .welcome-list li {
   margin: 2px 0;
 }
-/* The welcome: what the app offers, one line each, with the emoji in their own column. */
+/* The welcome: what the app offers, one line each, with the icons in their own column. */
 .welcome-beta {
   font-family: var(--font-body);
   font-size: 0.6em;
@@ -107,9 +107,13 @@ html[data-keyboard] .join-card .welcome-actions {
   grid-template-columns: 1.5rem 1fr;
   gap: var(--space-2);
 }
-.welcome-text .welcome-adults {
-  font-size: var(--text-sm);
-  color: var(--color-ink-soft);
+.welcome-icon {
+  color: var(--color-accent);
+}
+.welcome-icon .icon {
+  width: 1.4rem;
+  height: 1.4rem;
+  vertical-align: -0.3rem;
 }
 .welcome-actions {
   padding: var(--space-3) var(--space-4);

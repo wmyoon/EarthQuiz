@@ -202,7 +202,7 @@ test.describe('home', () => {
   test('China home shows the Chinese label and its own play card', async ({ page }) => {
     await page.goto('/#/china');
     await expect(page.getByRole('group', { name: 'World or China' }).getByRole('button', { name: /China/ })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('button', { name: /^Classic\s*6 provinces, 6\squestion types/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Free Play\s*Unlimited training in the Daily’s format\. 6 provinces, 6\squestion types/ })).toBeVisible();
     await expectNoAxeViolations(page, 'china home');
   });
 });
@@ -263,7 +263,7 @@ test.describe('classic', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
     // Home offers the same round too.
     await page.goto('/');
-    await expect(page.getByRole('button', { name: /^Classic.*In progress: question 2 of/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Free Play.*In progress\. Question 2 of/ })).toBeVisible();
   });
 });
 
@@ -556,18 +556,27 @@ test.describe('silhouette', () => {
     await page.getByRole('button', { name: 'Play', exact: true }).click(); // its start screen first (13 Dec 2026)
     await expect(page.getByRole('heading', { name: /Which country is this/ })).toBeVisible();
     await expectNoAxeViolations(page, 'silhouette question');
-    await expectMainOnRight(page.getByRole('button', { name: 'Guess', exact: true }), page.getByRole('button', { name: 'Give up', exact: true }));
 
     // Guess with nothing chosen doesn't use a guess; a made-up name isn't in the list.
     await page.waitForTimeout(400);
     await page.getByRole('button', { name: 'Guess', exact: true }).click();
-    await expect(page.locator('#silhouette-error')).toContainText('Choose a place first');
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+    await expect(page.locator('#silhouette-error')).toBeEmpty();
     await expect(page.locator('.guess-table')).toHaveCount(0);
     await page.locator('.name-picker-field').first().click();
     await page.getByRole('searchbox', { name: 'Search places' }).fill('Atlantis');
     await expect(page.getByRole('dialog')).toContainText('No matches');
     await expectNoAxeViolations(page, 'silhouette place picker');
     await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+
+    // Picked but not sent: Guess names the place and is the main button, on the right. Give up asks once more first.
+    await pickPlace(page, 'Brazil', false);
+    await expectMainOnRight(page.getByRole('button', { name: 'Guess Brazil', exact: true }), page.getByRole('button', { name: 'Give up', exact: true }));
+    await page.getByRole('button', { name: 'Give up', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Give up?', exact: true })).toBeVisible();
+    await expect(page.locator('.guess-form')).toHaveCount(1);
+    await expect(page.getByRole('button', { name: 'Give up', exact: true })).toBeVisible({ timeout: 6000 }); // it lapses
 
     // Two real guesses: unless one is right, each row shows km, a direction and a proximity.
     for (const name of ['Brazil', 'Japan']) {
@@ -592,7 +601,7 @@ test.describe('silhouette', () => {
     }
 
     for (let i = 0; i < 5; i += 1) {
-      if (await page.locator('.guess-form').count()) await page.getByRole('button', { name: 'Give up', exact: true }).click();
+      if (await page.locator('.guess-form').count()) { await page.getByRole('button', { name: 'Give up', exact: true }).click(); await page.getByRole('button', { name: 'Give up?', exact: true }).click(); }
       if (i === 4) {
         // The last outline gets its reveal too, then "See results" (Gate 2, R5-3).
         await expect(page.locator('.feedback')).toBeVisible();
@@ -990,6 +999,67 @@ test.describe('characters', () => {
 });
 
 test.describe('results', () => {
+  /** A seven-day streak and its freeze, last played `ago` days ago. */
+  const weekUntil = async (page: Page, ago: number): Promise<void> => {
+    await page.addInitScript((last) => {
+      if (sessionStorage.getItem('seeded')) return;
+      sessionStorage.setItem('seeded', '1');
+      const back = (n: number) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+      localStorage.setItem(
+        'geofusion-v3',
+        JSON.stringify({
+          version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, xp: 450, xpCurve: 2,
+          streakBase: { days: 0, lastDay: null, freezes: 0 },
+          streakDays: Array.from({ length: 7 }, (_, i) => back(last + 6 - i)),
+          streak: { days: 7, lastDay: back(last), freezes: 1 },
+        }),
+      );
+    }, ago);
+  };
+
+  test('a freeze covering yesterday shows at once, the "?" explains it, and the Daily says it saved the streak', async ({ page }) => {
+    await weekUntil(page, 2);
+    await page.goto('/#/results/world/streak');
+    const card = page.locator('section[aria-labelledby="results-streak"]');
+    await expect(card.locator('.streak-today')).toHaveText('A freeze is covering yesterday. Play today’s Daily or a Review to keep your streak.');
+    await expect(card.locator('.streak-now')).toContainText('7');
+    await expect(card).toContainText('1 of 2');
+    await expect(card).toContainText('1 in use');
+    await expect(card.locator('td.cal-frozen')).toHaveCount(1);
+    await expect(card.locator('td.cal-frozen')).toContainText('covered by a freeze');
+    await card.getByRole('button', { name: 'How freezes work' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Freezes' });
+    await expect(sheet).toContainText('Every 7 days you play in a streak earns a freeze. You can hold 2.');
+    await expect(sheet).toContainText('League streaks don’t use freezes.');
+    await expectNoAxeViolations(page, 'results-freezes-help');
+    await sheet.getByRole('button', { name: 'Close' }).click();
+    await expect(sheet).toBeHidden();
+
+    await page.goto('/');
+    await page.getByRole('button', { name: /^Play today’s challenge/ }).click();
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await playFive(page);
+    await expect(page.locator('.freeze-note')).toHaveText('A freeze saved your streak');
+    await expectSummaryFits(page, 'daily summary with a freeze');
+    await expectNoAxeViolations(page, 'daily summary with a freeze');
+
+    await page.goto('/#/results/world/streak');
+    await expect(card.locator('.streak-today')).toHaveText('Today counts: done.');
+    await expect(card).toContainText('0 of 2');
+    await expect(card).not.toContainText('in use');
+    await expect(card.locator('td.cal-frozen')).toHaveCount(1);
+  });
+
+  test('a streak that has ended still shows the freeze it kept', async ({ page }) => {
+    await weekUntil(page, 3);
+    await page.goto('/#/results/world/streak');
+    const card = page.locator('section[aria-labelledby="results-streak"]');
+    await expect(card.locator('.streak-now')).toContainText('0');
+    await expect(card).toContainText('1 of 2');
+    await expect(card).not.toContainText('in use');
+    await expect(card.locator('td.cal-frozen')).toHaveCount(0);
+  });
+
   test('the level bar opens Results at Level, the streak chip at Streak; history and skills in text', async ({ page }) => {
     await page.addInitScript(() => {
       if (sessionStorage.getItem('seeded')) return;
@@ -1078,7 +1148,7 @@ test.describe('passport', () => {
   });
 
   test('the globe zooms on the place under the mouse or between the fingers, from the whole globe to a full window (WM, 16 Dec 2026)', { tag: '@desktop-only' }, async ({ page }) => {
-    test.setTimeout(180_000);
+    test.setTimeout(300_000); // over 2 minutes where the globe is drawn 4 to 6 times a second (a busy GitHub machine)
     await page.addInitScript(() => {
       const passport = { 'world:CZE': { strong: { location: ['2026-12-01'], capital: ['2026-12-02'] }, recent: [[Date.UTC(2026, 11, 2), 5000]], stamped: '2026-12-02' } };
       localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, passport }));
@@ -1106,6 +1176,15 @@ test.describe('passport', () => {
     await page.mouse.down();
     await page.mouse.move(cx + 30, cy - 20, { steps: 10 });
     await page.mouse.up();
+    // The globe glides on after a drag, by a tenth of what is left on each frame it draws, so the glide ends after a
+    // number of frames, not of seconds: Czechia's pixels last change about 135 frames after the mouse is let go and
+    // the last pixel of all about 200, at 4 frames a second as at 60 (measured, 22 Dec 2026). `still` can't tell by
+    // itself. On a busy GitHub machine, drawing on its processor, its 30 s were over first (staging, 22 Dec). And two
+    // readings can agree in the flicker near the end, at 60 px of Czechia where it rests at 62: the wheel, begun
+    // there, stopped the glide a hair short for good, at 64 px ("it opens as small as it gets", 21 and 22 Dec).
+    await page.evaluate(async (frames) => {
+      for (let i = 0; i < frames; i += 1) await new Promise(requestAnimationFrame);
+    }, 240);
     const whole = await still();
     expect(apart(whole, { x: 0, y: 0 }), 'turned to one side').toBeGreaterThan(20);
     const wheel = async (deltaY: number): Promise<void> => {
@@ -1217,19 +1296,21 @@ test.describe('passport', () => {
         const fit = await page.evaluate(() => {
           const height = (selector: string): number => document.querySelector(selector)!.getBoundingClientRect().height;
           const width = (selector: string): number => document.querySelector(selector)!.getBoundingClientRect().width;
-          const rule = document.querySelector('.passport-next-rule')!;
           return {
             pageScrolls: document.documentElement.scrollHeight > innerHeight,
-            ruleLines: Math.round(height('.passport-next-rule') / parseFloat(getComputedStyle(rule).lineHeight)),
+            // The latest stamps as postmarks, in the stamp rule's place once there is a stamp (WM, 21 Dec 2026); a small
+            // phone keeps the rule, on one line, so that every region stays in view.
+            postmarks: [...document.querySelectorAll('.passport-latest .postmark')].filter((el) => el.getClientRects().length).length,
+            ruleLines: Math.round(height('.passport-next-rule') / (parseFloat(getComputedStyle(document.querySelector('.passport-next-rule')!).lineHeight) || 1)),
             globe: height('.passport-surface') >= 120,
             fullWidth: width('.passport-surface') === width('.passport-regions'),
             allRows: document.querySelector('.passport-regions')!.scrollHeight <= document.querySelector('.passport-regions')!.clientHeight,
           };
         });
         // Every region in view at once (WM, 7 Dec 2026); on the shortest phone the rows scroll inside themselves.
-        expect(fit, at).toEqual({ pageScrolls: false, ruleLines: 1, globe: true, fullWidth: true, allRows: height > 548 });
-        // The names only where there is room for them.
-        await expect(page.locator('.passport-next-places'), at).toBeVisible({ visible: width === 390 });
+        const roomy = width === 390 && scope === 'world'; // the small-phone rule in shell.css, and China's, which has a region more
+        expect(fit, at).toEqual({ pageScrolls: false, postmarks: roomy ? 1 : 0, ruleLines: roomy ? 0 : 1, globe: true, fullWidth: true, allRows: height > 548 });
+        await expect(page.locator('.passport-next'), at).toBeVisible({ visible: !roomy });
       }
     }
   });
@@ -1261,8 +1342,8 @@ test.describe('passport', () => {
     await expect(page.locator('.passport-head .meta')).toContainText('1 of');
     // Started places count too, and the stamp rule is on the screen (WM, 15 Dec 2026).
     await expect(page.locator('.passport-head .meta')).toContainText('1 started');
-    await expect(page.locator('.passport-next')).toContainText('Started: Germany');
-    await expect(page.locator('.passport-next')).toContainText('A second kind of question, on another day, stamps it.');
+    // The stamp, as a postmark with the day it was earned (WM, 21 Dec 2026); the stamp rule is on the screen until the first one.
+    await expect(page.getByRole('list', { name: 'Latest stamps' }).getByRole('img')).toHaveAccessibleName('France, stamped 2 Dec');
     // Every region is a row: stamps as "1/46", the last 10 answers as a medal and a share of full marks
     // (WM, 7 Dec 2026), and the whole row is read out as one sentence.
     const europe = page.getByRole('button', { name: /^Europe:/ });
@@ -1281,7 +1362,7 @@ test.describe('passport', () => {
     const sheet = page.getByRole('dialog', { name: 'Europe' });
     await expect(sheet).toContainText('France');
     await expect(sheet.locator('.passport-stamps')).toHaveText(['France', 'Germany']); // stamped, then started
-    await expect(sheet).toContainText('Found it on the map already? Classic, the Daily and Silhouette ask other kinds.');
+    await expect(sheet).toContainText('Found it on the map already? Free Play, the Daily and Silhouette ask other kinds.');
     await expect(sheet).toContainText('Gold medal: your last 10 answers here average 96% of full marks');
     await expectNoAxeViolations(page, 'passport region sheet');
     await sheet.getByRole('button', { name: 'Play Pinpoint: Europe' }).focus();
@@ -1826,14 +1907,17 @@ test.describe('phase 3c: play', () => {
       );
       expect(Math.max(...bottoms), hash).toBeLessThanOrEqual(size.height);
       expect(await page.evaluate(() => window.scrollY)).toBe(0);
-      // One row of games, all in view: no sideways scrolling (WM, 7 Dec 2026).
+      // One row of games that scrolls sideways, with four tiles and part of a fifth in view (WM, 21 Dec 2026; it was all
+      // of them, smaller, until Capital Flight made seven).
       const row = await page.evaluate(() => {
         const nav = document.querySelector('.mode-tiles')!;
         const box = nav.getBoundingClientRect();
         const tiles = [...nav.querySelectorAll('.mode-tile')].map((el) => el.getBoundingClientRect());
-        return { overflow: nav.scrollWidth - nav.clientWidth, tops: new Set(tiles.map((t) => Math.round(t.top))).size, right: Math.max(...tiles.map((t) => t.right)) - box.right };
+        const whole = tiles.filter((t) => t.left >= box.left - 1 && t.right <= box.right + 1).length;
+        const part = tiles.some((t) => t.left < box.right - 1 && t.right > box.right + 1);
+        return { tops: new Set(tiles.map((t) => Math.round(t.top))).size, whole, part, scrolls: nav.scrollWidth > nav.clientWidth };
       });
-      expect(row, hash).toEqual({ overflow: 0, tops: 1, right: 0 });
+      expect(row, hash).toEqual({ tops: 1, whole: 4, part: true, scrolls: true });
       // The tab bar is bottom-justified: each label ends within 4 px of the bar's foot.
       const gaps = await page.evaluate(() => {
         const bar = document.querySelector('.tab-bar')!.getBoundingClientRect();
@@ -2237,7 +2321,7 @@ test.describe('phase 3e: other modes in the round frame', () => {
     expect((await page.locator('.round-bar').boundingBox())?.height ?? 99).toBeLessThanOrEqual(48);
     await page.waitForTimeout(400);
     await pickPlace(page, 'Iceland');
-    await expect(page.locator('.guess-chip').first()).toBeVisible();
+    await expect(page.locator('.clue-slot.filled').first()).toBeVisible();
     // The table stays for screen readers.
     await expect(page.getByRole('table', { name: 'Your guesses so far' })).toHaveCount(1);
     await page.evaluate(() => window.scrollTo(0, 0));
@@ -2334,8 +2418,13 @@ test.describe('phase 3e′: Silhouette neighbour clues', () => {
     await expect(page.locator('.guess-table tbody tr')).toHaveCount(2);
     await expect(page.locator('.outline-around')).toHaveCount(1);
     await expect(page.locator('[role="status"]').filter({ hasText: 'Zimbabwe' })).toContainText('It borders the mystery place');
+    // The closed picker keeps nothing, its copy of the outline included, without waiting to be told it has closed:
+    // Chromium tells it only with the next frame, and this test was sometimes quicker, finding two outlines below
+    // (21 Dec 2026). The message is held back for the rest of the test, so the picker can't count on it.
+    await page.evaluate(() => window.addEventListener('close', (event) => event.stopImmediatePropagation(), true));
     await pickPlace(page, 'Iceland');
     await expect(page.locator('.guess-table tbody tr')).toHaveCount(3);
+    await expect(page.locator('.pick-window .sheet-body')).toHaveCount(0);
     await expect(page.locator('.outline-around')).toHaveCount(1);
     // Outlines only: no name, title or id anywhere on them.
     const named = await page.locator('.outline-preview svg').evaluate((svg) => svg.querySelectorAll('title, text, [id], .outline-around[aria-label]').length);
@@ -2571,7 +2660,7 @@ test.describe('the page pulled down by mistake (WM, 15 Dec 2026)', () => {
       ['#/characters/play', 'Characters'],
       ['#/pinpoint/world/easy/all/play', 'Pinpoint'],
       [`#/daily/world/${new Date().toISOString().slice(0, 10)}/play`, 'Daily'],
-      ['#/classic/world/play', 'Classic'],
+      ['#/classic/world/play', 'Free Play'],
     ] as const) {
       await page.goto(`/${hash}`);
       await expect(page.locator('.round-title')).toContainText(title);

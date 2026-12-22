@@ -5,7 +5,7 @@ import type { FactsFile } from '../../src/data/facts.ts';
 import { placeFacts } from '../../src/engine/facts.ts';
 import { regionOptions, TIER_RULE, TIERS } from '../../src/engine/pinpoint.ts';
 import { evaluateLocationQuestion, evaluateTextQuestion, questionHint, questionPrompt } from '../../src/engine/questions.ts';
-import { areaLimit, areaText, distanceText, inMeasure, typedInKm2 } from '../../src/lib/measure.ts';
+import { areaLimit, areaText, distanceText, inMeasure, roughDistanceText, typedInKm2 } from '../../src/lib/measure.ts';
 import { parseHumanNumber } from '../../src/lib/strings.ts';
 import { assert, assertEqual, readData, realChina, realWorld, TestCase } from './harness.ts';
 
@@ -15,6 +15,35 @@ const miles = (text: string): string => plain(inMeasure(text, 'imperial'));
 const world = (id: string) => realWorld.units.find((unit) => unit.id === id)!;
 
 export const measureTests: TestCase[] = [
+  {
+    name: 'A clue’s distance (Silhouette, World): the nearest 100 km, "under 100 km" below that; miles are the rounded km again, to 10; exact distances are as they were',
+    run: () => {
+      const cases: Array<[number, string, string]> = [
+        [0, 'under 100 km', 'under 60 mi'],
+        [6, 'under 100 km', 'under 60 mi'],
+        [99.9, 'under 100 km', 'under 60 mi'],
+        [100, '100 km', '60 mi'],
+        [149, '100 km', '60 mi'],
+        [150, '200 km', '120 mi'],
+        [1234, '1,200 km', '750 mi'],
+        [1251, '1,300 km', '810 mi'],
+        [4469, '4,500 km', '2,800 mi'],
+        [19940, '19,900 km', '12,370 mi'],
+      ];
+      // Miles say no more than kilometres do: every distance within one 100 km step reads the same in both.
+      for (let km = 100; km < 20000; km += 37) {
+        const step = Math.round(km / 100) * 100;
+        assertEqual(roughDistanceText(km, 'imperial'), roughDistanceText(step, 'imperial'), `${km} km in miles`);
+      }
+      for (const [km, metric, imperial] of cases) {
+        assertEqual(roughDistanceText(km, 'metric'), metric, `${km} km, metric`);
+        assertEqual(roughDistanceText(km, 'imperial'), imperial, `${km} km, imperial`);
+      }
+      // Capital Flight and the rest keep the exact figure.
+      assertEqual(distanceText(1234, 'metric'), '1,234 km', 'exact, metric');
+      assertEqual(distanceText(1234, 'imperial'), '767 mi', 'exact, imperial');
+    },
+  },
   {
     name: 'Imperial: areas and distances read in square miles and miles; metric is as it was',
     run: () => {

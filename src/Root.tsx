@@ -51,6 +51,7 @@ const Passport = lazy(() => import('./screens/Passport').then(untilReloaded).the
 const Characters = lazy(() => import('./screens/Characters').then(untilReloaded).then((m) => ({ default: m.Characters })));
 const Bigger = lazy(() => import('./screens/Bigger').then(untilReloaded).then((m) => ({ default: m.Bigger })));
 const Silhouette = lazy(() => import('./screens/Silhouette').then(untilReloaded).then((m) => ({ default: m.Silhouette })));
+const Flight = lazy(() => import('./screens/Flight').then(untilReloaded).then((m) => ({ default: m.Flight })));
 const Results = lazy(() => import('./screens/Results').then(untilReloaded).then((m) => ({ default: m.Results })));
 const Settings = lazy(() => import('./screens/Settings').then(untilReloaded).then((m) => ({ default: m.Settings })));
 const Choice = lazy(() => import('./screens/Choice').then(untilReloaded).then((m) => ({ default: m.Choice })));
@@ -239,6 +240,13 @@ const Screen = ({ route, first }: { route: Route; first: boolean }) => {
     return (
       <Suspense fallback={<ScreenLoading />}>
         <Silhouette key={`silhouette:${route.scope}`} scope={route.scope} autoStart={route.start} onNavigate={navigate} />
+      </Suspense>
+    );
+  }
+  if (route.name === 'flight') {
+    return (
+      <Suspense fallback={<ScreenLoading />}>
+        <Flight key={`flight:${route.scope}`} scope={route.scope} autoStart={route.start} onNavigate={navigate} />
       </Suspense>
     );
   }

@@ -3,7 +3,8 @@
 import { api, ApiError, base64url, makeDeviceKey, SIGNED_OUT_MESSAGE } from '../../src/api/client.ts';
 import { BETA_TERMS_VERSION, PlayEvent, RoundEvent } from '../../src/api/contract.ts';
 import {
-  BATCH_BYTES, dailyRoundId, deviceClass, enqueue, errorText, nextBatch, QUEUE_CAP, readQueue, recordInRound, recordOpen, recordRound, screenOf, withoutSent,
+  BATCH_BYTES, CLOCK_CAP, CLOCK_KEY, CLOCK_TICK_MS, dailyRoundId, deviceClass, enqueue, errorText, nextBatch, noteRoundAway, noteRoundHidden, noteRoundShown, noteRoundStart, QUEUE_CAP, readQueue, recordInRound,
+  recordOpen, recordRound, screenOf, tickRoundClock, withoutSent,
 } from '../../src/beta/records.ts';
 import { accountCheckDue } from '../../src/beta/accountCheck.ts';
 import { finishSwitch, importOnWelcome, importWithItsName, joinBeta, lessProgressNote, switchToFileAccount } from '../../src/beta/membership.ts';
@@ -113,6 +114,122 @@ export const betaTests = [
       at(3, 'r-2'); // a round taken up again after a reload
       same(readQueue().slice(3).map((e) => e.kind), ['start', 'progress'], 'resumed: its start and where it had got to');
       same(dailyRoundId('china', '2026-12-10'), 'daily-china-2026-12-10', 'a Daily is one round');
+    },
+  },
+  {
+    name: 'Beta: how long a round took is the time it was on screen: not hidden or asleep, from Play, and carried over a reload',
+    run: () => {
+      freshStorage();
+      saveBeta({ key: KEY, playerId: '42', name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION, acceptedAt: '2026-12-10T00:00:00Z' });
+      const S = 1000;
+      const T0 = Date.parse('2026-12-22T10:00:00Z');
+      /** The round showing from `from` to `to`: the clock ticks every 15 seconds. */
+      const play = (from: number, to: number): void => {
+        for (let t = from + CLOCK_TICK_MS; t < to; t += CLOCK_TICK_MS) tickRoundClock(t);
+      };
+      const answer = (roundId: string, answered: number, now: number): void => recordInRound({ roundId, mode: 'classic', scope: 'world', questions: 5, answered }, now);
+      /** The round ends: the seconds it's recorded with. */
+      const finish = (roundId: string | undefined, now: number): number => {
+        recordRound({ roundId, mode: 'classic', scope: 'world', score: 1, max: 25000, questions: 5 }, now);
+        return (readQueue().filter((e) => e.kind === 'round').at(-1) as RoundEvent).seconds;
+      };
+      const kept = (): unknown => JSON.parse(localStorage.getItem(CLOCK_KEY) ?? '[]');
+
+      // A minute of play, ten minutes in another app, half a minute more.
+      noteRoundStart(T0);
+      answer('c-1', 0, T0);
+      play(T0, T0 + 60 * S);
+      noteRoundHidden(T0 + 60 * S);
+      tickRoundClock(T0 + 300 * S); // nothing runs while it's hidden
+      noteRoundShown(T0 + 660 * S);
+      play(T0 + 660 * S, T0 + 690 * S);
+      same(finish('c-1', T0 + 690 * S), 90, 'ten minutes out of sight aren’t counted');
+      same(kept(), [], 'once the round is recorded, nothing of its time is kept on the device');
+
+      // The window before a round is on the round's own screen, but reading it isn't playing: the time runs from Play.
+      noteRoundStart(T0);
+      play(T0, T0 + 40 * S);
+      noteRoundStart(T0 + 40 * S); // Play
+      answer('c-2', 0, T0 + 40 * S);
+      same(finish('c-2', T0 + 50 * S), 10, 'from Play');
+
+      // A computer asleep with the round on screen says nothing, but nothing ticks: at most two ticks of the gap count.
+      noteRoundStart(T0);
+      answer('c-3', 0, T0);
+      play(T0, T0 + 20 * S);
+      tickRoundClock(T0 + 3620 * S); // the tick that was due an hour ago
+      same(finish('c-3', T0 + 3625 * S), 15 + 30 + 5, 'an hour asleep is half a minute at most');
+
+      // A reload in the middle: kept at each answer and as the page goes, and taken up by the page that follows.
+      noteRoundStart(T0);
+      answer('c-4', 0, T0);
+      play(T0, T0 + 40 * S);
+      answer('c-4', 1, T0 + 40 * S);
+      same(kept(), [['c-4', 40_000]], 'kept at an answer');
+      noteRoundHidden(T0 + 52 * S);
+      same(kept(), [['c-4', 52_000]], 'and as the page is closed');
+      noteRoundStart(T0 + 1000 * S); // the page that follows: the round comes back on screen
+      answer('c-4', 1, T0 + 1000 * S);
+      same(finish('c-4', T0 + 1008 * S), 60, 'both stretches, and none of the time between');
+
+      // Left for Home and taken up again on the same page; and a round that leaves the screen just before it's recorded.
+      noteRoundStart(T0);
+      answer('c-5', 0, T0);
+      noteRoundAway(T0 + 10 * S);
+      noteRoundHidden(T0 + 20 * S);
+      noteRoundShown(T0 + 30 * S); // the page is showing again, but not the round
+      noteRoundHidden(T0 + 40 * S);
+      noteRoundShown(T0 + 50 * S);
+      same(kept(), [['c-5', 10_000]], 'kept as it left the screen, and no longer running');
+      noteRoundStart(T0 + 500 * S);
+      answer('c-5', 0, T0 + 500 * S);
+      noteRoundAway(T0 + 505 * S);
+      same(finish('c-5', T0 + 506 * S), 15, 'what it had, and what it took after');
+      noteRoundAway(T0 + 507 * S); // nothing left to stop
+
+      // A round with no id of its own (practising misses), and one that starts with nothing to say so.
+      noteRoundStart(T0);
+      same(finish(undefined, T0 + 12 * S), 12, 'no id: this page’s time with it');
+      answer('c-6', 0, T0 + 20 * S);
+      same(finish('c-6', T0 + 27 * S), 7, 'no start: from its first record');
+      // One round in the place of another, with nothing in between: each has its own time, and the first keeps its own.
+      noteRoundStart(T0);
+      answer('c-6a', 0, T0);
+      answer('c-6b', 0, T0 + 9 * S);
+      same(kept(), [['c-6a', 9000], ['c-6b', 0]], 'the first round’s time is kept as the second takes its place');
+      same(finish('c-6b', T0 + 13 * S), 4, 'the second round’s own time');
+      noteRoundStart(T0 + 20 * S);
+      answer('c-6a', 0, T0 + 20 * S);
+      same([finish('c-6a', T0 + 21 * S), kept()], [10, []], 'and the first is taken up from where it was');
+
+      // A day at most (the server takes no more), and only the 20 newest rounds' times are kept.
+      noteRoundStart(T0);
+      answer('c-7', 0, T0);
+      play(T0, T0 + 90_000 * S);
+      same(finish('c-7', T0 + 90_000 * S), 86_400, 'a day at most');
+      for (let i = 0; i < CLOCK_CAP + 3; i += 1) {
+        noteRoundStart(T0);
+        answer(`many-${i}`, 0, T0);
+        noteRoundAway(T0 + S);
+      }
+      const many = kept() as Array<[string, number]>;
+      same([many.length, many[0], many.at(-1)], [CLOCK_CAP, ['many-3', 1000], [`many-${CLOCK_CAP + 2}`, 1000]], 'the oldest go first');
+      check(wipeAppStorage([localStorage]) > 0 && localStorage.getItem(CLOCK_KEY) === null, 'leaving the beta wipes it with the rest');
+
+      // An account that goes in the middle of a round (deleted elsewhere): nothing more is kept. Not in the beta: nothing at all.
+      saveBeta({ key: KEY, playerId: '42', name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION, acceptedAt: '2026-12-10T00:00:00Z' });
+      noteRoundStart(T0);
+      answer('c-8', 0, T0);
+      answer('c-8', 1, T0 + 5 * S);
+      saveBeta(undefined);
+      noteRoundHidden(T0 + 9 * S);
+      same(kept(), [['c-8', 5000]], 'no longer in the beta: nothing more is kept');
+      freshStorage();
+      noteRoundStart(T0);
+      answer('c-9', 0, T0);
+      noteRoundHidden(T0 + 5 * S);
+      noteRoundAway(T0 + 6 * S);
+      same(localStorage.getItem(CLOCK_KEY), null, 'not joined: nothing is kept');
     },
   },
   {

@@ -15,12 +15,13 @@ export const SITE_TITLE = 'EarthQuiz: daily geography quiz and map games';
 /** What the top bar calls each screen. Visual only: each screen's own h1 names it for screen readers. */
 const SCREEN_TITLE: Record<Route['name'], string> = {
   home: 'EarthQuiz',
-  classic: 'Classic',
+  classic: 'Free Play',
   daily: 'Daily',
   pinpoint: 'Pinpoint',
   review: 'Review',
   silhouette: 'Silhouette',
   bigger: 'Size Off',
+  flight: 'Capital Flight',
   characters: 'Characters',
   choice: 'Name It',
   learn: 'Learn',

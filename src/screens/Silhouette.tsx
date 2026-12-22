@@ -13,13 +13,28 @@ import { ROUND_MAX, scoreBand } from '../engine/scoring';
 import { guessCount, OutlineItem, replaceOutline } from '../engine/redeal';
 import { useBackAfterAway } from '../app/useBackAfterAway';
 import { AwayNote } from '../ui/AwayNote';
-import { evaluateSilhouetteGuess, findPlace, GuessFeedback, MAX_GUESSES, guessedNeighbours, landNeighbours, NeighbourClue, silhouetteScore } from '../engine/silhouette';
+import {
+  borderGraph,
+  borderingIds,
+  buildSilhouetteRound,
+  evaluateSilhouetteGuess,
+  FairRound,
+  findPlace,
+  GuessFeedback,
+  heldBackOutlines,
+  MAX_GUESSES,
+  NEAR_MISS_SCORE,
+  guessedNeighbours,
+  landNeighbours,
+  NeighbourClue,
+  silhouetteScore,
+} from '../engine/silhouette';
 import { answerFieldLabel } from '../app/roundHelpers';
 import { FactsFile, loadFacts } from '../data/facts';
 import { unitSrsWeight } from '../engine/srs';
 import { answersXpNote, type LevelInfo } from '../engine/levels';
 import { hasShape, prefetchOutlines, shapeOf, useOutlines, usePlaces } from '../app/useOutlines';
-import { areaFigure, areaUnit, distanceText } from '../lib/measure';
+import { areaFigure, areaUnit, distanceText, roughDistanceText } from '../lib/measure';
 import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
 import { loadCards, recordScoredRound, recordBest } from '../store/progress';
 import { recordRound } from '../beta/records';
@@ -72,6 +87,9 @@ const writeSaved = (saved: Saved | null): void => {
 
 const unitWord = (scope: GeoScope): string => (scope === 'world' ? 'country' : 'province-level division');
 
+/** How long "Give up?" waits for its second tap. */
+const GIVE_UP_MS = 3000;
+
 type Props = { scope: GeoScope; autoStart?: 'new' | 'resume'; onNavigate: (route: Route) => void };
 
 export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
@@ -91,6 +109,13 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   const [savedForResume, setSavedForResume] = useState<Saved | null>(() => readSaved(scope));
   const [text, setText] = useState('');
   const [error, setError] = useState('');
+  /** Give up was tapped once: it asks "Give up?" for a moment, and a second tap ends the outline. */
+  const [sure, setSure] = useState(false);
+  useEffect(() => {
+    if (!sure) return undefined;
+    const timer = window.setTimeout(() => setSure(false), GIVE_UP_MS);
+    return () => window.clearTimeout(timer);
+  }, [sure]);
   const [xp, setXp] = useState<{ gained: number; before: LevelInfo; after: LevelInfo; newStamps?: string[] } | null>(null);
   const [seed] = useState(() => Date.now() % 2_147_483_647);
   const roundCount = useRef(0);
@@ -107,13 +132,14 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   useEffect(() => prefetchOutlines(scope, round?.items.map((it) => it.unitId) ?? []), [scope, round]);
   useEffect(() => prefetchOutlines(scope, outline?.near ?? []), [scope, outline]);
 
-  const [facts, setFacts] = useState<FactsFile | null>(null);
+  // Undefined until it has come; null if it couldn't be had.
+  const [facts, setFacts] = useState<FactsFile | null | undefined>(undefined);
   useEffect(() => {
     let alive = true;
     // The neighbour clues need the border graph; without it the round still plays, with no clue outlines.
     loadFacts(scope)
       .then((file) => alive && setFacts(file))
-      .catch(() => undefined);
+      .catch(() => alive && setFacts(null));
     return () => {
       alive = false;
     };
@@ -122,20 +148,29 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   const byId = useMemo(() => new Map((registry?.units ?? []).map((unit) => [unit.id, unit])), [registry]);
   const label = (unit: GeoUnitRecord): string => shortEnglishName(unit.name);
 
+  // The fairer rules are the World's only (WM, 21 Dec 2026): China's provinces are too few and too close together
+  // for them (a round with no two neighbours would skew which provinces come up).
+  const fairRules = scope === 'world';
+  /** A clue's distance: rounded for the World, so that one wrong guess doesn't name the answer; exact for China. */
+  const clueDistance = (km: number): string => (fairRules ? roughDistanceText(km, measure) : distanceText(km, measure));
+  // Which places border which, for a round with no two that do.
+  const borders = useMemo(() => (fairRules && registry && facts ? borderGraph(registry.units, facts) : null), [fairRules, registry, facts]);
+  /** The rules for a round drawn now: none without the border graph, and the round is drawn as it used to be. */
+  const fairFor = (cards: ReturnType<typeof loadCards>): FairRound | undefined =>
+    borders ? { borders, heldBack: heldBackOutlines(scope, Object.keys(cards)) } : undefined;
+
   const start = (): void => {
     if (!registry) return;
     const cards = loadCards();
     roundCount.current += 1;
-    const questions = buildRoundQuestions(
-      scope,
-      registry.units,
-      Array.from({ length: ROUND }, () => 'outline' as const),
-      seed + roundCount.current * 7919 + 53,
-      new Set(round?.items.map((i) => i.unitId) ?? []),
-      {},
-      (unitId) => unitSrsWeight(cards, scope, unitId),
-    );
-    const next: Saved = { runId: newRunId(), v: 0, scope, items: questions.map((q) => ({ unitId: q.unit.id, guesses: [], done: false })), index: 0, shown: true };
+    const roundSeed = seed + roundCount.current * 7919 + 53;
+    const avoid = new Set(round?.items.map((i) => i.unitId) ?? []);
+    const repetition = (unitId: string): number | null => unitSrsWeight(cards, scope, unitId);
+    const fair = fairFor(cards);
+    const places = fair
+      ? buildSilhouetteRound(scope, registry.units, ROUND, roundSeed, avoid, repetition, fair)
+      : buildRoundQuestions(scope, registry.units, Array.from({ length: ROUND }, () => 'outline' as const), roundSeed, avoid, {}, repetition).map((q) => q.unit);
+    const next: Saved = { runId: newRunId(), v: 0, scope, items: places.map((unit) => ({ unitId: unit.id, guesses: [], done: false })), index: 0, shown: true };
     publishRun(next);
     setRound(next);
     setAway(null);
@@ -149,7 +184,8 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   // that says how to play (unless that's skipped, or a link asked to start straight away).
   const autoStarted = useRef(false);
   useEffect(() => {
-    if (!registry || autoStarted.current) return;
+    // The facts too (or word that they can't be had): a fair round is drawn from their borders.
+    if (!registry || (scope === 'world' && facts === undefined) || autoStarted.current) return;
     autoStarted.current = true;
     setOpened(true);
     const saved = savedForResume ? latestRun(savedForResume) : null;
@@ -162,7 +198,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
     }
     window.history.replaceState(null, '', `#/silhouette/${scope}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [registry, autoStart]);
+  }, [registry, facts, autoStart]);
   /**
    * The player is back to a saved or running round: an outline still waiting for its answer is replaced, and the
    * guesses used on it stay used (WM, 20 Dec 2026). The change goes through the shared record, so another tab
@@ -177,8 +213,15 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
       return;
     }
     const cards = loadCards();
-    const change = replaceOutline(scope, registry.units, from.items, from.index, from.dropped ?? [], Date.now() % 2_147_483_647, (unitId) =>
-      unitSrsWeight(cards, scope, unitId),
+    const change = replaceOutline(
+      scope,
+      registry.units,
+      from.items,
+      from.index,
+      from.dropped ?? [],
+      Date.now() % 2_147_483_647,
+      (unitId) => unitSrsWeight(cards, scope, unitId),
+      fairFor(cards),
     );
     const next = advanceRun(from, change);
     setRound(next);
@@ -195,12 +238,27 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
 
   const target = item ? byId.get(item.unitId) ?? null : null;
   const shape = target ? shapeOf(target, outline) : undefined;
+  // For each outline of the round, the places that border it: a guess of one says so, and counts for a near miss.
+  // From the same list the screen outlines its neighbours from (its accurate outline's, once that has come).
+  const roundKey = round?.items.map((it) => it.unitId).join() ?? '';
+  const roundIds = useMemo(() => (roundKey ? roundKey.split(',') : []), [roundKey]);
+  const roundOutlines = useOutlines(scope, roundIds);
+  const bordering = useMemo(() => {
+    const units = registry?.units ?? [];
+    return new Map(
+      roundIds.flatMap((id, i) => {
+        const unit = byId.get(id);
+        const links = facts?.units.find((u) => u.id === id)?.neighbours ?? [];
+        return unit ? [[id, borderingIds(unit, units, links, roundOutlines[i]?.near)] as const] : [];
+      }),
+    );
+  }, [roundIds, roundOutlines, registry, byId, facts]);
   const feedback: GuessFeedback[] = useMemo(
     () =>
       item && target
-        ? item.guesses.map((id) => byId.get(id)).filter((u): u is GeoUnitRecord => Boolean(u)).map((g) => evaluateSilhouetteGuess(scope, target, g))
+        ? item.guesses.map((id) => byId.get(id)).filter((u): u is GeoUnitRecord => Boolean(u)).map((g) => evaluateSilhouetteGuess(scope, target, g, bordering.get(target.id)))
         : [],
-    [item, target, byId, scope],
+    [item, target, byId, scope, bordering],
   );
   const solved = feedback.some((f) => f.correct);
   // Phase 3e′: a wrong guess that borders the mystery place is outlined beside it (unnamed); nothing else is.
@@ -229,6 +287,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   );
   const clueShapes = useMemo(() => clues.map((c) => c.beside), [clues]);
   const finishedItem = Boolean(item?.done);
+  const showKey = !finishedItem && feedback.length === 1 && !feedback[0].correct && !(item?.lost ?? 0);
   // The summary waits for "See results", so the last outline gets its reveal too (Gate 2, R5-3).
   const [showSummary, setShowSummary] = useState(false);
   const roundDone = Boolean(round && round.items.every((i) => i.done)) && showSummary;
@@ -239,8 +298,17 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   const itemScore = (it: Item): number => {
     const t = byId.get(it.unitId);
     const solvedAt = t ? it.guesses.indexOf(t.id) : -1;
-    return silhouetteScore((it.lost ?? 0) + solvedAt + 1, solvedAt >= 0);
+    if (solvedAt >= 0) return silhouetteScore((it.lost ?? 0) + solvedAt + 1, true);
+    // Not solved: 500 if every guess was used and one of them bordered the answer (World); giving up scores 0.
+    return silhouetteScore(guessCount(it), false, borderedOne(it));
   };
+  /** A guess at this outline bordered its answer, where that counts (World). */
+  const borderedOne = (it: Item): boolean => {
+    const near = fairRules ? bordering.get(it.unitId) : undefined;
+    return Boolean(near && it.guesses.some((id) => near.has(id)));
+  };
+  /** Left unsolved after every guess, with a neighbour found: it scores NEAR_MISS_SCORE. */
+  const nearMiss = (it: Item): boolean => !it.guesses.includes(it.unitId) && itemScore(it) === NEAR_MISS_SCORE;
 
   // Focus: the input on a new outline, Next once it is decided, the heading on the summary.
   useEffect(() => {
@@ -288,10 +356,16 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   const guess = (event: FormEvent): void => {
     event.preventDefault();
     if (!round || !item || !target || finishedItem || !registry) return;
+    // Nothing picked yet: Guess opens the list, as the field does.
+    if (!text.trim()) {
+      inputRef.current?.click();
+      return;
+    }
     if (behind()) return;
+    setSure(false);
     const place = findPlace(text, registry.units);
     if (!place) {
-      setError(text.trim() ? `“${text.trim()}” isn’t one of the places in this quiz. Pick one from the list.` : 'Choose a place first.');
+      setError(`“${text.trim()}” isn’t one of the places in this quiz. Pick one from the list.`);
       return;
     }
     if (item.guesses.includes(place.id)) {
@@ -312,6 +386,11 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
 
   const giveUp = (): void => {
     if (!round || !item || finishedItem) return;
+    if (!sure) {
+      setSure(true);
+      return;
+    }
+    setSure(false);
     if (behind()) return;
     const items = round.items.map((it, i) => (i === round.index ? { ...it, done: true } : it));
     const next = update({ items, index: round.index });
@@ -407,7 +486,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
             <h2 ref={headingRef} tabIndex={-1}>
               {formatNumber(total)} / {formatNumber(round.items.length * ROUND_MAX)}{' '}
               <span className="summary-sub">
-                {round.items.filter((it) => itemScore(it) > 0).length} of {round.items.length} solved
+                {round.items.filter((it) => it.guesses.includes(it.unitId)).length} of {round.items.length} solved
               </span>
             </h2>
             <BestLine best={best} />
@@ -457,13 +536,28 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
         ) : target && item ? (
           <>
             {/* The guess count is a tag beside the question, as Size Off's pair number is (visual consistency). */}
-            <div className="pair-head silhouette-head">
+            {/* Once it's decided the heading is the answer: the outline keeps its place and gets its name. */}
+            <div className={finishedItem ? 'pair-head silhouette-head answered' : 'pair-head silhouette-head'}>
               <p className="eyebrow">
-                {/* Never counts backwards: solved, it stays on the guess that solved it; given up, on the guess it was at. */}
-                {/* One form throughout, so the tag (and the question beside it) never changes width at the answer. */}
-                {`Guess ${Math.max(1, Math.min(finishedItem && solved ? guessCount(item) : guessCount(item) + 1, MAX_GUESSES))} of ${MAX_GUESSES}`}
+                {finishedItem
+                  ? solved
+                    ? `Solved in ${guessCount(item)} ${guessCount(item) === 1 ? 'guess' : 'guesses'}`
+                    : 'Not solved'
+                  : `Guess ${Math.max(1, Math.min(guessCount(item) + 1, MAX_GUESSES))} of ${MAX_GUESSES}`}
               </p>
-              <h2>Which {unitWord(scope)} is this?</h2>
+              {finishedItem ? (
+                <h2 className="silhouette-answer" data-long={label(target).length > 16 || undefined}>
+                  {label(target)}
+                  {target.nameLocal ? (
+                    <span lang="zh-Hans" className="cjk">
+                      {' '}
+                      {shortChineseName(target.nameLocal)}
+                    </span>
+                  ) : null}
+                </h2>
+              ) : (
+                <h2 data-long={scope === 'china' || undefined}>Which {unitWord(scope)} is this?</h2>
+              )}
             </div>
             <AwayNote>
               {away === item.unitId && !finishedItem && !item.guesses.length
@@ -474,6 +568,8 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
               geometry={shape?.geometry}
               counted={shape?.counted}
               around={clueShapes}
+              steady
+              solved={finishedItem && solved}
               label={`Outline of the mystery ${unitWord(scope)}${clues.length ? `, filled, with ${clues.length} unnamed ${clues.length === 1 ? 'neighbour' : 'neighbours'} in outline` : ''}`}
             />
 
@@ -482,30 +578,57 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
               {(() => {
                 const last = feedback[feedback.length - 1];
                 if (!last) return finishedItem ? `It was ${label(target)}.` : '';
-                if (last.correct) return `${label(last.unit)}: right. Solved in ${guessCount(item)} ${guessCount(item) === 1 ? 'guess' : 'guesses'}, ${formatNumber(itemScore(item))} points.`;
-                const clue = `The mystery place is ${distanceText(last.distanceKm, measure)} to the ${last.direction} of ${label(last.unit)}, ${last.proximity}% proximity.`;
+                if (last.correct) return `${label(last.unit)}: correct. Solved in ${guessCount(item)} ${guessCount(item) === 1 ? 'guess' : 'guesses'}, ${formatNumber(itemScore(item))} points.`;
+                const clue = `The mystery place is ${clueDistance(last.distanceKm)} to the ${last.direction} of ${label(last.unit)}, ${last.proximity}% proximity.`;
                 return finishedItem
-                  ? `${clue} It was ${label(target)}.`
-                  : `${clue}${clues.some((c) => c.unit.id === last.unit.id) ? ' It borders the mystery place: its outline is shown beside it.' : ''} Guess ${guessCount(item) + 1} of ${MAX_GUESSES}.`;
+                  ? `${clue} It was ${label(target)}.${nearMiss(item) ? ` ${formatNumber(NEAR_MISS_SCORE)} points for finding a neighbour.` : ''}`
+                  : `${clue}${(last.borders || clues.some((c) => c.unit.id === last.unit.id)) ? ' It borders the mystery place: its outline is shown beside it.' : ''} Guess ${guessCount(item) + 1} of ${MAX_GUESSES}.`;
               })()}
             </p>
-            {feedback.length ? (
-              // Phones show the guesses as compact chips; the table (still read by screen readers) on wider screens.
-              <ul className="guess-chips" aria-hidden="true">
-                {feedback.map((f) => (
-                  <li key={f.unit.id} className={f.correct ? 'guess-chip correct' : 'guess-chip'}>
-                    <strong>{label(f.unit)}</strong>{' '}
+            {/* Phones: six slots from the start, two across, so the guesses left are on show and nothing below the outline
+                ever moves. The table (still read by screen readers) on wider screens. */}
+            <ol className="clue-grid" aria-hidden="true">
+              {Array.from({ length: MAX_GUESSES }, (_, i) => {
+                const spent = item.lost ?? 0;
+                const f = feedback[i - spent];
+                if (!f) {
+                  return (
+                    <li key={i} className={i < spent ? 'clue-slot lost' : 'clue-slot'}>
+                      <span className="clue-number">{i + 1}</span>
+                    </li>
+                  );
+                }
+                const borders = f.borders || clues.some((c) => c.unit.id === f.unit.id);
+                return (
+                  <li key={i} className={f.correct ? 'clue-slot filled correct' : 'clue-slot filled'}>
+                    <strong className="clue-name">{label(f.unit)}</strong>
                     {f.correct ? (
-                      '✓'
+                      <span className="clue-mark">Correct ✓</span>
                     ) : (
                       <>
-                        {distanceText(f.distanceKm, measure)} <span className="arrow">{f.arrow}</span> {f.proximity}%
+                        {borders ? (
+                          <span className="clue-distance borders">
+                            <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+                              <path d="M2.5 1.5 8 1l3 3.5-1.5 5L4 11 1 7z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+                            </svg>
+                            borders
+                          </span>
+                        ) : (
+                          <span className="clue-distance">{clueDistance(f.distanceKm)}</span>
+                        )}
+                        <span className="arrow">{f.arrow}</span>
                       </>
                     )}
                   </li>
-                ))}
-              </ul>
-            ) : null}
+                );
+              })}
+              {/* Only while there is one wrong guess: what the arrows mean, over the slots not yet reached. */}
+              {showKey ? (
+                <li key="key" className="clue-key">
+                  Arrows point from your guess towards the mystery place, as on a world map.
+                </li>
+              ) : null}
+            </ol>
             {feedback.length ? (
               <div className="guess-table-box">
               <table className="guess-table">
@@ -522,7 +645,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                   {feedback.map((f) => (
                     <tr key={f.unit.id} className={f.correct ? 'correct' : ''}>
                       <td>{label(f.unit)}</td>
-                      <td>{f.correct ? '–' : distanceText(f.distanceKm, measure)}</td>
+                      <td>{f.correct ? '–' : f.borders ? 'borders' : clueDistance(f.distanceKm)}</td>
                       <td>
                         <span aria-hidden="true" className="arrow">
                           {f.arrow}
@@ -540,6 +663,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
               </table>
               </div>
             ) : null}
+            {/* Wider screens, where the table is on show: under it, as before. Phones have it among the slots. */}
             {feedback.some((f) => !f.correct) ? (
               <p className="meta guess-key" aria-hidden="true">
                 Arrows point from your guess towards the mystery place, as on a world map.
@@ -570,33 +694,21 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                     </button>
                   )}
                 </div>
-                <section className={`feedback ${solved ? scoreBand(itemScore(item)) : 'miss'}`}>
-                  <div className="feedback-row">
-                  <ScoreChip score={solved ? itemScore(item) : 0} of={ROUND_MAX} />
-                  <p>
-                    <strong>
-                      {solved
-                        ? `${label(target)}: solved in ${guessCount(item)} ${guessCount(item) === 1 ? 'guess' : 'guesses'}.`
-                        : guessCount(item) >= MAX_GUESSES && feedback.length
-                          ? `That’s ${label(feedback[feedback.length - 1].unit)}. This is ${label(target)}.`
-                          : `This is ${label(target)}.`}
-                    </strong>
-                    {target.nameLocal ? (
-                      <span lang="zh-Hans" className="cjk">
-                        {' '}
-                        {shortChineseName(target.nameLocal)}
-                      </span>
-                    ) : null}
-                  </p>
-                  </div>
-                  <div className="reveal-row">
-                    {/* China: the whole country, in the middle and twice as big, with the place marked (WM, 11 Dec 2026). */}
-                    <MiniGlobe
-                      scope={scope}
-                      targetId={target.id}
-                      centre={scope === 'china' ? CHINA_MIDDLE : target.labelPoint}
-                      zoom={scope === 'china' ? 2 : 1}
-                    />
+                {/* One slim row: the place on a small globe, the score, a fact. Its name is the heading now. */}
+                <section className={`feedback silhouette-reveal ${scoreBand(itemScore(item))}`}>
+                  {/* China: the whole country, in the middle and twice as big, with the place marked (WM, 11 Dec 2026). */}
+                  <MiniGlobe
+                    scope={scope}
+                    targetId={target.id}
+                    centre={scope === 'china' ? CHINA_MIDDLE : target.labelPoint}
+                    zoom={scope === 'china' ? 2 : 1}
+                  />
+                  <div className="silhouette-reveal-text">
+                    <div className="silhouette-reveal-score">
+                      <ScoreChip score={itemScore(item)} of={ROUND_MAX} />
+                      {/* Why an outline not solved still scores (World): said beside the score, in words. */}
+                      {nearMiss(item) ? <span className="reveal-note">for finding a neighbour</span> : null}
+                    </div>
                     <p className="reveal-fact">
                       Capital <strong>{target.capitalPrimary}</strong> · <strong>{areaFigure(target.areaKm2.value, measure)}</strong>{'\u00a0'}{areaUnit(measure)}
                     </p>
@@ -609,7 +721,8 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                   key={item.unitId}
                   fieldLabel={answerFieldLabel('outline', scope)}
                   title={`Which ${unitWord(scope)} is it?`}
-                  recap={<OutlinePreview geometry={shape?.geometry} counted={shape?.counted} label="" compact />}
+                  // Shown by the search when the keyboard is up: the question, so it is named as the round's outline is.
+                  recap={<OutlinePreview geometry={shape?.geometry} counted={shape?.counted} label={`Outline of the mystery ${unitWord(scope)}`} compact />}
                   options={options}
                   value={text}
                   used={used}
@@ -625,12 +738,17 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                   {error}
                 </p>
                 <div className="actions-row">
-                  <button type="button" className="button secondary give-up" onClick={giveUp}>
-                    Give up
+                  {/* Two taps, so a slip beside Guess can't end the outline. */}
+                  <button type="button" className={sure ? 'button secondary give-up sure' : 'button secondary give-up'} onClick={giveUp}>
+                    {sure ? 'Give up?' : 'Give up'}
                   </button>
-                  <button type="submit" className="button primary">
-                    Guess
+                  {/* Nothing picked: it opens the list, and looks like the step before the main one. */}
+                  <button type="submit" className={text ? 'button primary guess-button' : 'button secondary guess-button'}>
+                    <span>{text ? `Guess ${text}` : 'Guess'}</span>
                   </button>
+                  <span className="sr-only" role="status">
+                    {sure ? 'Tap Give up again to give up this outline.' : ''}
+                  </span>
                 </div>
               </form>
             )}

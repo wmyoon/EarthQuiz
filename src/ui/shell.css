@@ -81,6 +81,18 @@ html[data-in-round]:not([data-keyboard]) {
   max-width: 100%;
   white-space: nowrap;
 }
+/* The app's own icons beside text (ui/Icon.tsx): the text's colour, about its height, the tab bar's stroke. */
+.icon {
+  flex: none;
+  width: 1.15em;
+  height: 1.15em;
+  vertical-align: -0.2em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
 .tab-bar svg {
   flex: none;
   width: 24px;
@@ -206,8 +218,8 @@ html[data-in-round] .tab-bar {
   border-left: var(--line-w) solid var(--color-line);
 }
 .scope-option.active {
-  background: var(--color-accent);
-  color: var(--color-accent-ink);
+  background: var(--color-fill);
+  color: var(--color-fill-ink);
 }
 .scope-option:focus-visible {
   outline: 2px solid var(--color-focus);
@@ -751,9 +763,62 @@ html[data-keyboard] .learn-results {
   max-height: none;
 }
 .learn-map {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow: hidden;
+}
+/* Learn's Capitals switch (WM, 21 Dec 2026): on, a dot on every capital. Drawn like Map options, in the other top
+   corner; the space round it takes a finger's tap. */
+.learn-capitals {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  min-height: var(--tap-min);
+  padding: 0 7px;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+.learn-capitals-face {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 var(--space-2);
+  box-sizing: border-box;
+  border: var(--line-w) solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+}
+.learn-capitals-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid var(--color-ink);
+}
+.learn-capitals[aria-pressed='true'] .learn-capitals-face {
+  background: var(--color-ink);
+  border-color: var(--color-ink);
+  color: var(--color-surface);
+}
+.learn-capitals[aria-pressed='true'] .learn-capitals-dot {
+  border-color: var(--color-surface);
+  background: var(--color-surface);
+}
+.learn-capitals:focus-visible {
+  outline: none;
+}
+.learn-capitals:focus-visible .learn-capitals-face {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
 }
 .learn-panel {
   flex: none;
@@ -904,6 +969,44 @@ html[data-keyboard] .learn-results {
   }
 }
 /* What to do next, between the picture and the rows: the started places on one line, then the rule. */
+/* The latest stamps, as postmarks, in the line's place once there is one (WM, 21 Dec 2026). */
+.passport-latest {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  gap: 2.5vw;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.passport-latest li {
+  display: flex;
+}
+.passport-latest + .passport-next {
+  display: none;
+}
+/* China has a region more than the World, so its postmarks need a taller screen to leave every region in view. */
+@media (max-height: 700px) {
+  .passport-latest-china {
+    display: none;
+  }
+  .passport-latest-china + .passport-next {
+    display: block;
+  }
+}
+.passport-latest .postmark {
+  width: 58px;
+  height: 58px;
+}
+.region-detail .region-latest {
+  display: flex;
+  gap: var(--space-3);
+  margin: 0;
+}
+.region-latest .postmark {
+  width: 76px;
+  height: 76px;
+}
 .passport-next {
   flex: none;
   font-size: var(--text-sm);
@@ -937,6 +1040,12 @@ html[data-keyboard] .learn-results {
    view at once). The regions' sheets still name every started place. The narrow ones need more height: China's
    longest region names wrap there. */
 @media (max-height: 650px), (max-width: 389px) and (max-height: 675px) {
+  .passport-latest {
+    display: none;
+  }
+  .passport-latest + .passport-next {
+    display: block;
+  }
   .passport-next {
     margin-top: calc(-1 * var(--space-1));
     font-size: var(--text-xs);
@@ -1080,6 +1189,18 @@ html[data-keyboard] .learn-results {
 .round-summary .summary-sub {
   display: block;
   font-size: 0.95rem;
+}
+.round-summary .summary-score {
+  font-size: 1.75rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.round-summary .summary-max {
+  font-family: var(--font-body);
+  font-size: 1rem;
+  font-weight: var(--weight-strong);
+  letter-spacing: 0;
+  color: var(--color-ink-soft);
 }
 .round-summary .level-progress {
   gap: 0.15rem;
@@ -1299,11 +1420,31 @@ html[data-keyboard] .learn-results {
 .round-summary .xp-from {
   line-height: 1.2;
 }
+/* A freeze earned or spent by this round (WM, 22 Dec 2026): one quiet line, under where the XP came from. */
+.freeze-note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.2;
+}
+.freeze-note .icon {
+  flex: none;
+  width: 1em;
+  height: 1em;
+}
 /* A Daily with its league part in it, on an iPhone in Safari (390×664): the band key and the line the top
    bar already says give way, or Copy result goes under the tab bar (WM, 11 Dec 2026). */
 @media (max-height: 700px) {
   .round-summary .quiz-card:has(.post-score) > .score-legend,
   .round-summary .quiz-card:has(.post-score) .level-note:not(.xp-from) {
+    display: none;
+  }
+}
+/* …and with a freeze's line there as well, so does the count of strong answers: the rows below show it. */
+@media (max-height: 700px) {
+  .round-summary .quiz-card:has(.post-score):has(> .freeze-note) .summary-sub {
     display: none;
   }
 }
@@ -1584,39 +1725,29 @@ html[data-keyboard] .pick-letters {
 .in-round .quiz-card:has(.pick-window[open]) :is(.answer-form > .hint, .guess-key) {
   display: none;
 }
-/* Silhouette with guesses made: the outline and its clues side by side, or six guesses would leave it no room. */
-.in-round .quiz-card.silhouette:has(.pick-window[open]):has(.guess-chips) {
-  display: grid;
-  grid-template: 'head head' auto 'picture clues' minmax(0, 1fr) / minmax(0, 2fr) minmax(0, 3fr);
-  align-items: stretch;
-}
+/* Silhouette: the outline keeps the card's full width above the window, with its six clue slots under it; the heading
+   makes way, as the window's own title asks the question. */
 .in-round .quiz-card.silhouette:has(.pick-window[open]) > .silhouette-head {
-  grid-area: head;
+  display: none;
 }
 .in-round .quiz-card.silhouette:has(.pick-window[open]) > .outline-preview {
-  grid-area: picture;
+  min-height: 0;
 }
-.in-round .quiz-card.silhouette:has(.pick-window[open]) > .guess-chips {
-  grid-area: clues;
-  flex-flow: column nowrap;
-  align-items: start;
-  gap: var(--space-1);
-  overflow-y: auto;
+/* The outline has less room meanwhile, so it pulls back less for its neighbours: it is what's being named. */
+.in-round .quiz-card.silhouette:has(.pick-window[open]) > .outline-preview svg > path {
+  transform: scale(max(var(--zoom, 1), 0.7));
 }
-/* One line each, so five fit: a long name is cut short, never its distance, arrow or percentage. */
-.in-round .quiz-card.silhouette:has(.pick-window[open]) .guess-chip {
-  display: flex;
-  gap: 0.3em;
-  flex: none;
-  max-width: 100%;
-  box-sizing: border-box;
-  padding-block: 2px;
-  white-space: nowrap;
+.in-round .quiz-card.silhouette:has(.pick-window[open]) .clue-key {
+  display: none;
 }
-.in-round .quiz-card.silhouette:has(.pick-window[open]) .guess-chip strong {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+@media (max-height: 700px) {
+  /* A short phone: only the guesses made, so the outline has the rows of those still to come. */
+  .in-round .quiz-card.silhouette:has(.pick-window[open]) .clue-slot:not(.filled) {
+    display: none;
+  }
+  .in-round .quiz-card.silhouette:has(.pick-window[open]) .clue-grid:not(:has(.filled)) {
+    display: none;
+  }
 }
 @media (max-height: 600px) {
   /* A short phone: the kind of question and the squares make way, so the picture is still worth looking at. */
@@ -2032,5 +2163,15 @@ html:has(dialog.game-intro-dialog[open]) {
 @media (max-height: 600px) {
   .round-summary .quiz-card:has(.post-score) > .eyebrow {
     display: none;
+  }
+  /* Nor for a row about a freeze: it goes beside the score, where the top line is half empty. */
+  .round-summary .quiz-card:has(.post-score):has(> .freeze-note) {
+    position: relative;
+  }
+  .round-summary .quiz-card:has(.post-score) > .freeze-note {
+    position: absolute;
+    top: 0.5rem;
+    right: 0;
+    max-width: 11.5rem;
   }
 }

@@ -10,7 +10,9 @@ import { duePlaceCount, REVIEW_SIZE } from '../engine/srs';
 import { shortEnglishName } from '../lib/strings';
 import { loadCards, loadLevel } from '../store/progress';
 import type { GeoScope } from '../types';
+import { Icon } from '../ui/Icon';
 import { LevelProgress } from '../ui/LevelProgress';
+import { NewStamps } from '../ui/NewStamps';
 import { useMeasure } from '../ui/measure';
 import { AnswerRows, roundRows } from './AnswerRows';
 import { Route } from './router';
@@ -18,8 +20,8 @@ import type { RoundSummary } from './roundReducer';
 import { AppMode, formatScore, hoursMinutes, missCount,  sumScores } from './roundHelpers';
 import { BestLine } from '../ui/BestLine';
 
-/** `note`: where it came from, in words. */
-export type XpResult = { gained: number; before: LevelInfo; after: LevelInfo; note: string };
+/** `note`: where it came from, in words. `freeze`: what the round did with streak freezes, if anything. */
+export type XpResult = { gained: number; before: LevelInfo; after: LevelInfo; note: string; freeze?: string };
 
 type Props = {
   mode: AppMode;
@@ -78,7 +80,9 @@ export const RoundSummaryView = ({
       </p>
       <h2 ref={headingRef} tabIndex={-1}>
         <span className="sr-only">{summary.isRetry ? 'Practice complete, score ' : 'Round complete, score '}</span>
-        {formatScore(sumScores(summary.results))} / {formatScore(summary.results.length * ROUND_MAX)}{' '}
+        {/* The score is the headline; what it is out of is set smaller beside it (WM, 21 Dec 2026). */}
+        <span className="summary-score">{formatScore(sumScores(summary.results))}</span>{' '}
+        <span className="summary-max">/ {formatScore(summary.results.length * ROUND_MAX)}</span>{' '}
         <span className="summary-sub">
           {summary.results.filter((item) => item.finalScore >= STRONG_SCORE).length} of {summary.results.length} strong answers
         </span>
@@ -100,16 +104,13 @@ export const RoundSummaryView = ({
           <LevelProgress info={loadLevel()} />
         )
       ) : null}
-      {!summary.isRetry && newStamps.length > 0 ? (
-        <p className="passport-new">
-          New Passport {newStamps.length === 1 ? 'stamp' : 'stamps'}:{' '}
-          {newStamps
-            .map((id) => roundQuestions.find((q) => q.unit.id === id)?.unit.name ?? id)
-            .map((name) => shortEnglishName(name))
-            .join(', ')}
-          .{' '}
-          <a className="mini-button" href={`#/passport/${scope}`}>See your Passport</a>
+      {xpResult?.freeze && !summary.isRetry ? (
+        <p className="freeze-note">
+          <Icon name="snowflake" /> {xpResult.freeze}
         </p>
+      ) : null}
+      {!summary.isRetry ? (
+        <NewStamps scope={scope} names={newStamps.map((id) => shortEnglishName(roundQuestions.find((q) => q.unit.id === id)?.unit.name ?? id))} />
       ) : null}
       {summary.placesChanged ? (
         // A finished Daily naming a place a data update has since changed (U2, WM 14 Dec 2026): the score only.
@@ -152,12 +153,12 @@ export const RoundSummaryView = ({
               </button>
             ) : null}
             <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'classic', scope, start: 'new' })}>
-              Play a Classic round
+              Play Free Play
             </button>
           </>
         ) : isDaily ? (
           <button type="button" className="button primary" onClick={() => onNavigate({ name: 'classic', scope, start: 'new' })}>
-            Play a Classic round
+            Play Free Play
           </button>
         ) : isReview ? (
           duePlaceCount(loadCards(), scope) ? (
@@ -166,7 +167,7 @@ export const RoundSummaryView = ({
             </button>
           ) : (
             <button type="button" className="button primary" onClick={() => onNavigate({ name: 'classic', scope, start: 'new' })}>
-              Play a Classic round
+              Play Free Play
             </button>
           )
         ) : isPinpoint ? (

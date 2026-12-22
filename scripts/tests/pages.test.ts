@@ -80,13 +80,18 @@ export const pagesTests: TestCase[] = [
     },
   },
   {
-    name: 'Public pages: every link goes to a public page, a place on the same page, a real screen of the app, a text file of the site, or another site by https',
+    name: 'Public pages: every link goes to a public page, a place on it or on the same page, a real screen of the app, a text file of the site, or another site by https',
     run: async () => {
       const { files, pages } = await drawn();
       const addresses = new Set(pages.map(({ path }) => `/${path}`));
       const main = pages.filter(({ group }) => group).map(({ path }) => `/${path}`);
       /** A licence, say: a file in public/, which opens as it is. */
       const isTextFile = (link: string): boolean => link.endsWith('.txt') && fs.existsSync(new URL(`../../public${link}`, import.meta.url));
+      /** A place on another public page (/how-to-play#capital-flight): the page has to have it. */
+      const isPlaceOnPage = (link: string): boolean => {
+        const [address, id] = link.split('#');
+        return Boolean(id) && addresses.has(address) && (files.get(`${address.slice(1)}.html`) ?? '').includes(` id="${id}"`);
+      };
       const linksOf = (path: string): string[] => [...(files.get(`${path}.html`) ?? '').matchAll(/<a\b[^>]*\bhref="([^"]*)"/g)].map((m) => unescape(m[1]));
       for (const { path, group, within } of pages) {
         const html = files.get(`${path}.html`) ?? '';
@@ -98,7 +103,7 @@ export const pagesTests: TestCase[] = [
             ? ids.has(link.slice(1))
             : link.startsWith('/#/')
               ? parseHash(link.slice(1)).name !== 'home' // an address the router doesn't know opens Home
-              : link === '/' || addresses.has(link) || isTextFile(link) || (link.startsWith('https://') && !link.startsWith(SITE));
+              : link === '/' || addresses.has(link) || isPlaceOnPage(link) || isTextFile(link) || (link.startsWith('https://') && !link.startsWith(SITE));
           assert(ok, `${path}: ${link} goes nowhere`);
         }
         // The main pages can be reached from every page, and a place or a table from the page it's within.
@@ -140,7 +145,7 @@ export const pagesTests: TestCase[] = [
       const html = files.get('how-to-play.html') ?? '';
       const sections = [...html.matchAll(/<section id="([^"]+)"[\s\S]*?<\/section>/g)].map((m) => m[0]);
       const games = sections.map((section) => parseHash(attr(section, /<a class="button primary"[^>]*>/, 'href').slice(1)).name);
-      const every: Array<Route['name']> = ['daily', 'classic', 'pinpoint', 'choice', 'bigger', 'silhouette', 'characters', 'review'];
+      const every: Array<Route['name']> = ['daily', 'classic', 'pinpoint', 'choice', 'bigger', 'silhouette', 'flight', 'characters', 'review'];
       assertEqual(games.join(), every.join(), 'the games, in order');
       for (const section of sections) {
         const name = /<h2[^>]*>([^<]+)<\/h2>/.exec(section)?.[1] ?? '';

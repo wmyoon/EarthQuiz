@@ -1,0 +1,538 @@
+// Capital Flight (WM, 21 Dec 2026): given a capital, pick the one of four that is furthest away. Five questions, two
+// easy, two medium, then hard (engine/flight.ts). The reveal draws a line from the given capital to each choice on a small
+// globe, and lists them furthest first with their countries and distances. Counts for XP and Results, not the Passport.
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { AnswerRows } from '../app/AnswerRows';
+import { Route } from '../app/router';
+import { useBackAfterAway } from '../app/useBackAfterAway';
+import { loadFacts } from '../data/facts';
+import {
+  buildFlightGame,
+  flightAnswerScore,
+  FlightCapital,
+  FlightLevel,
+  flightPool,
+  FlightQuestion,
+  LEVEL_POINTS,
+  replaceFlightQuestion,
+  scoreFlight,
+} from '../engine/flight';
+import { answersXp, answersXpNote, type LevelInfo } from '../engine/levels';
+import { scoreBand } from '../engine/scoring';
+import { midpointOf } from '../lib/geo';
+import { distanceText } from '../lib/measure';
+import { lightUnitsFromFacts } from '../lib/registry';
+import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
+import { recordRound } from '../beta/records';
+import { useRoundRecord } from '../beta/roundRecord';
+import { awardPracticeXp, recordBest } from '../store/progress';
+import { advanceRun, latestRun, newRunId, publishRun, Versioned } from '../store/sharedRun';
+import { GeoScope, GeoUnitRecord } from '../types';
+import { useInRound } from '../ui/AppShell';
+import { AwayNote } from '../ui/AwayNote';
+import { Best, BestLine } from '../ui/BestLine';
+import { LEAVE_NOTE } from '../ui/LeaveRound';
+import { LevelProgress } from '../ui/LevelProgress';
+import { useMeasure } from '../ui/measure';
+import { onPress } from '../ui/press';
+import { RoundBar } from '../ui/RoundBar';
+import { ScoreChip } from '../ui/ScoreChip';
+import { play } from '../ui/sound';
+import { howCapitalFlight } from '../app/howToPlay';
+import { GameIntro, HelpButton, skipsStart } from '../ui/StartScreen';
+import { hasWebGL, isLowPower, prefersReducedMotion } from '../surfaces/capability';
+import { loadWorldLand } from '../surfaces/landLoader';
+import { untilReloaded } from '../ui/Recovery';
+import type { FlightEnd } from './FlightGlobe3D';
+import { MiniGlobe } from './MiniGlobe';
+
+const FlightGlobe3D = lazy(() => import('./FlightGlobe3D').then(untilReloaded));
+
+const SAVE_KEY = 'geofusion-flight-round';
+const KEYS = ['1', '2', '3', '4'];
+/** A perfect game. */
+const GAME_MAX = 5000;
+/** China's globe: the whole country, twice as big, as in Silhouette's reveal. */
+const CHINA_MIDDLE = { lng: 104, lat: 36 };
+
+const LEVEL_NAME: Record<FlightLevel, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+/** The globe's box: the drawn globe's size, so nothing moves when the reveal's 3D globe takes its place. */
+const GLOBE_PX = 200;
+
+/** Shared with other tabs through sharedRun. `shown`: the question on screen has been seen, so leaving it replaces it. */
+type Saved = Versioned & { scope: GeoScope; questions: FlightQuestion[]; picks: Array<string | null>; index: number; shown?: boolean };
+
+const readSaved = (scope: GeoScope): Saved | null => {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(SAVE_KEY) ?? 'null') as Saved | null;
+    if (!saved || saved.scope !== scope || !Array.isArray(saved.questions) || !Array.isArray(saved.picks) || typeof saved.runId !== 'string') return null;
+    const newest = latestRun(saved);
+    return newest.gone || newest.picks.filter(Boolean).length >= newest.questions.length ? null : newest;
+  } catch {
+    return null;
+  }
+};
+const writeSaved = (saved: Saved | null): void => {
+  try {
+    if (saved) sessionStorage.setItem(SAVE_KEY, JSON.stringify(saved));
+    else sessionStorage.removeItem(SAVE_KEY);
+  } catch {
+    // resume just isn't offered
+  }
+};
+
+const newSeed = (): number => Date.now() % 2_147_483_647;
+
+/**
+ * A choice's colour on the reveal: the furthest, or one of the others. A wrong pick is grey like the rest, marked ✕ in
+ * the list (WM, 21 Dec 2026: claret is Size Off's colour for the advanced level).
+ */
+const toneOf = (question: FlightQuestion, id: string): FlightEnd['tone'] => (id === question.answerId ? 'answer' : 'other');
+
+type Props = { scope: GeoScope; autoStart?: 'new' | 'resume'; onNavigate: (route: Route) => void };
+
+export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
+  const measure = useMeasure();
+  const [units, setUnits] = useState<GeoUnitRecord[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    loadFacts(scope)
+      .then((file) => alive && setUnits(lightUnitsFromFacts(file)))
+      .catch(() => alive && setFailed(true));
+    return () => {
+      alive = false;
+    };
+  }, [scope]);
+  const pool = useMemo<FlightCapital[]>(() => (units ? flightPool(scope, units) : []), [scope, units]);
+  const byId = useMemo(() => new Map((units ?? []).map((unit) => [unit.id, unit])), [units]);
+  const pointOf = useMemo(() => new Map(pool.map((c) => [c.id, c.point])), [pool]);
+
+  const [intro, setIntro] = useState(false);
+  const [opened, setOpened] = useState(false);
+  const introUp = useRef(false);
+  introUp.current = intro;
+  useEffect(() => () => {
+    if (introUp.current) writeSaved(null);
+  }, []);
+  const [round, setRound] = useState<Saved | null>(null);
+  const [savedForResume, setSavedForResume] = useState<Saved | null>(() => readSaved(scope));
+  const [best, setBest] = useState<Best>({ best: null, isNew: false });
+  const [xp, setXp] = useState<{ gained: number; before: LevelInfo; after: LevelInfo } | null>(null);
+  const [away, setAway] = useState<number | null>(null);
+  const [showSummary, setShowSummary] = useState(false);
+  const nextRef = useRef<HTMLButtonElement | null>(null);
+  const firstRef = useRef<HTMLButtonElement | null>(null);
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
+
+  const question = round ? round.questions[round.index] : null;
+  const picked = round ? round.picks[round.index] : null;
+  const answered = round ? round.picks.filter(Boolean).length : 0;
+  const roundDone = Boolean(round && answered >= round.questions.length) && showSummary;
+  useInRound(Boolean(round) && !roundDone);
+  useRoundRecord(round && !intro && answered < round.questions.length ? { roundId: round.runId, mode: 'flight', scope, questions: round.questions.length, answered } : null);
+
+  const start = (): void => {
+    if (!pool.length) return;
+    const next: Saved = { runId: newRunId(), v: 0, scope, questions: buildFlightGame(scope, pool, newSeed()), picks: Array(5).fill(null), index: 0, shown: true };
+    publishRun(next);
+    setRound(next);
+    setAway(null);
+    setXp(null);
+    setShowSummary(false);
+    setSavedForResume(null);
+    writeSaved(next);
+  };
+
+  /** Back to a saved or running game: a question still waiting for its answer is replaced (the other games' rule). */
+  const comeBack = (from: Saved, note = true): void => {
+    if (!pool.length || from.picks[from.index] || !from.shown) {
+      const seen = { ...from, shown: true };
+      setRound(seen);
+      writeSaved(seen);
+      return;
+    }
+    const next = advanceRun(from, { questions: replaceFlightQuestion(scope, pool, from.questions, from.index, newSeed()) });
+    setRound(next);
+    writeSaved(next);
+    setAway(note ? next.index : null);
+  };
+
+  const leaveIntro = (): void => {
+    writeSaved(null);
+    onNavigate({ name: 'home', scope });
+  };
+
+  // Opened from Play: a game left under way carries on; otherwise a new one, behind the window that says how to play.
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (!pool.length || autoStarted.current) return;
+    autoStarted.current = true;
+    setOpened(true);
+    const saved = savedForResume ? latestRun(savedForResume) : null;
+    if (saved && !saved.gone) {
+      comeBack(saved);
+      setSavedForResume(null);
+    } else {
+      start();
+      setIntro(!autoStart && !skipsStart('flight'));
+    }
+    window.history.replaceState(null, '', `#/flight/${scope}`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pool, autoStart]);
+
+  /** Applies a change as the run's next version, shared with other tabs. */
+  const update = (change: Partial<Pick<Saved, 'picks' | 'index'>>): Saved => {
+    const picks = change.picks ?? round!.picks;
+    const next = advanceRun(round!, { ...change, finished: picks.every(Boolean) });
+    setRound(next);
+    writeSaved(next.picks.every(Boolean) ? null : next);
+    return next;
+  };
+
+  /** True (and the newer state shown) if another tab has moved this run on: nothing is scored here. */
+  const behind = (): boolean => {
+    if (!round) return false;
+    const newest = latestRun(round);
+    if (newest === round) return false;
+    if (newest.gone) {
+      setRound(null);
+      writeSaved(null);
+      return true;
+    }
+    setRound(newest);
+    writeSaved(newest.picks.every(Boolean) ? null : newest);
+    if (newest.picks.every(Boolean)) setShowSummary(true);
+    return true;
+  };
+
+  useBackAfterAway(() => {
+    if (!round || roundDone) return;
+    const newest = latestRun(round);
+    if (newest.gone || newest.picks[newest.index]) {
+      behind();
+      return;
+    }
+    comeBack(newest, !intro);
+  });
+
+  const pointsAt = (saved: Saved, i: number): number => {
+    const pick = saved.picks[i];
+    return pick ? scoreFlight(saved.questions[i], pick) : 0;
+  };
+  const bandAt = (saved: Saved, i: number) => scoreBand(flightAnswerScore(saved.questions[i], pointsAt(saved, i)));
+
+  const finishRound = (finished: Saved): void => {
+    const points = finished.questions.map((_, i) => pointsAt(finished, i));
+    const total = points.reduce((sum, p) => sum + p, 0);
+    const scaled = finished.questions.map((q, i) => flightAnswerScore(q, points[i]));
+    setXp(awardPracticeXp(answersXp(scaled), { scope, mode: 'flight', score: total, max: GAME_MAX }));
+    const result = recordBest(`flight:${scope}`, total);
+    setBest({ best: result.isNew ? total : result.previous, isNew: result.isNew && result.previous !== null });
+    recordRound({ roundId: finished.runId, mode: 'flight', scope, score: total, max: GAME_MAX, questions: finished.questions.length });
+  };
+
+  const pick = (id: string): void => {
+    if (!round || !question || picked || intro) return;
+    if (behind()) return;
+    const picks = round.picks.map((p, i) => (i === round.index ? id : p));
+    const next = update({ picks });
+    play(id === question.answerId ? 'great' : bandAt(next, next.index));
+    if (picks.every(Boolean)) finishRound(next);
+  };
+
+  const nextQuestion = (): void => {
+    if (!round) return;
+    if (behind()) return;
+    if (round.index < round.questions.length - 1) {
+      setAway(null);
+      update({ index: round.index + 1 });
+    } else {
+      setShowSummary(true);
+      play('round');
+    }
+  };
+
+  // Keys 1–4 pick a choice; one listener for the screen's life, reading this render's state through a ref.
+  const onKeyRef = useRef<(event: KeyboardEvent) => void>(() => undefined);
+  onKeyRef.current = (event: KeyboardEvent): void => {
+    if (!question || picked || intro || event.altKey || event.ctrlKey || event.metaKey) return;
+    const at = KEYS.indexOf(event.key);
+    if (at >= 0 && question.choices[at]) pick(question.choices[at].id);
+  };
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => onKeyRef.current(event);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // Focus: the first choice on a new question, Next once it's answered, the heading on the summary.
+  useEffect(() => {
+    if (roundDone) headingRef.current?.focus();
+    else if (picked) nextRef.current?.focus();
+    else firstRef.current?.focus({ preventScroll: true });
+  }, [round?.index, picked, roundDone, intro]);
+
+  /** "Montevideo, Uruguay": the capital and its place. */
+  const placeOf = (id: string): string => {
+    const unit = byId.get(id);
+    return unit ? shortEnglishName(unit.name) : id;
+  };
+  const total = round ? round.questions.reduce((sum, _, i) => sum + pointsAt(round, i), 0) : 0;
+  const correct = round ? round.questions.filter((q, i) => round.picks[i] === q.answerId).length : 0;
+
+  // The globe: before the pick, centred on the given capital, with only it marked; after, centred halfway to the
+  // answer, with a line to each choice. China always shows the whole country.
+  const from = question ? pointOf.get(question.from.id) : undefined;
+  const answerPoint = question ? pointOf.get(question.answerId) : undefined;
+  const flights = useMemo(() => {
+    if (!question || !from) return undefined;
+    if (!picked) return { from, to: [] };
+    // The answer's line last, so it is drawn on top.
+    const order = [...question.choices].sort((a, b) => Number(a.id === question.answerId) - Number(b.id === question.answerId));
+    return {
+      from,
+      to: order.flatMap((c) => (pointOf.has(c.id) ? [{ point: pointOf.get(c.id)!, className: toneOf(question, c.id) }] : [])),
+    };
+  }, [question, from, picked, pointOf]);
+  // The reveal's globe can be turned and zoomed to check the answer (WM, 21 Dec 2026): in 3D where Passport's globe
+  // runs (World, WebGL, not reduced motion or a slow device), else the drawn globe with + and − (and China's map).
+  const use3d = useMemo(() => scope === 'world' && !prefersReducedMotion() && hasWebGL() && !isLowPower(), [scope]);
+  // The reveal's globe, its code and land, loaded while the first question is up: on the iPhone it otherwise left a
+  // blank space for a few seconds after the first pick (21 Dec 2026).
+  useEffect(() => {
+    if (!use3d) return;
+    void import('./FlightGlobe3D').catch(() => undefined);
+    void loadWorldLand().catch(() => undefined);
+  }, [use3d]);
+  // The globe takes the room its box has: the screen's width, so zooming in fills that, not a round window, and on a phone
+  // the height the question and the answers at the foot leave (WM, 21 Dec 2026). Never less than GLOBE_PX.
+  const globeBox = useRef<HTMLDivElement | null>(null);
+  const [box, setBox] = useState({ width: 0, height: 0 });
+  useEffect(() => {
+    const el = globeBox.current;
+    if (!el) return undefined;
+    const measure = (): void =>
+      setBox((was) => (was.width === el.clientWidth && was.height === el.clientHeight ? was : { width: el.clientWidth, height: el.clientHeight }));
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    measure();
+    return () => observer.disconnect();
+  }, [round?.index, roundDone]);
+  const frameWidth = Math.max(GLOBE_PX, box.width);
+  const globeHeight = Math.max(GLOBE_PX, box.height);
+  // Before the pick it's a whole globe, as large as the box allows.
+  const globeSize = Math.max(GLOBE_PX, Math.min(box.width, box.height));
+  const ends = useMemo<FlightEnd[]>(
+    () =>
+      question && picked
+        ? question.choices.flatMap((c) => (pointOf.has(c.id) ? [{ point: pointOf.get(c.id)!, tone: toneOf(question, c.id) }] : []))
+        : [],
+    [question, picked, pointOf],
+  );
+  const centre = useMemo(
+    // After the pick, the flight's middle (China's too, so zooming in keeps both ends in view); before it, the given
+    // capital, or the middle of China.
+    () => (from && answerPoint && picked ? midpointOf(from, answerPoint) : scope === 'china' ? CHINA_MIDDLE : from ?? { lng: 0, lat: 0 }),
+    [scope, from, answerPoint, picked],
+  );
+
+  return (
+    <main className={roundDone ? 'app-shell in-round round-summary screen-fit' : round ? 'app-shell in-round' : 'app-shell game-intro'}>
+      {round ? (
+        <RoundBar
+          scope={scope}
+          title={
+            <>
+              {/* "Capital Flight · World" doesn't fit a phone's bar beside the score: there it's "Capital" (WM, 21 Dec 2026). */}
+              Capital<span className="phone-sr-only"> Flight</span>
+            </>
+          }
+          leave={roundDone ? undefined : { onQuit: leaveIntro, note: LEAVE_NOTE }}
+          help={roundDone ? undefined : <HelpButton how={howCapitalFlight(scope)} help="flight" skip="flight" />}
+        >
+          {roundDone ? (
+            <span>Done</span>
+          ) : (
+            <span>
+              {round.index + 1}/{round.questions.length}
+            </span>
+          )}
+          <span className="round-score points" data-one={total === 1 || undefined} aria-label={`Score ${formatNumber(total)} of ${formatNumber(GAME_MAX)}`}>
+            {formatNumber(total)}
+          </span>
+        </RoundBar>
+      ) : (
+        <h1 className="page-title">Capital Flight · {scope === 'world' ? 'World' : 'China'}</h1>
+      )}
+
+      {intro ? <GameIntro how={howCapitalFlight(scope)} skip="flight" onPlay={() => setIntro(false)} onLeave={leaveIntro} /> : null}
+
+      <section className="card quiz-card flight">
+        {failed ? (
+          <p role="alert">Couldn’t load the capitals. Check the connection and reload.</p>
+        ) : !units ? (
+          <p aria-live="polite">Loading…</p>
+        ) : !round ? (
+          opened ? (
+            <div className="actions">
+              <button type="button" className="button primary" onClick={start}>
+                Play
+              </button>
+            </div>
+          ) : (
+            <p aria-live="polite">Loading…</p>
+          )
+        ) : roundDone ? (
+          <>
+            <p className="eyebrow">Capital Flight complete · {scope === 'world' ? 'World' : 'China'}</p>
+            <h2 ref={headingRef} tabIndex={-1}>
+              {formatNumber(total)} / {formatNumber(GAME_MAX)}{' '}
+              <span className="summary-sub">
+                {correct} of {round.questions.length} correct
+              </span>
+            </h2>
+            <BestLine best={best} />
+            {xp ? (
+              <LevelProgress
+                info={xp.after}
+                gained={xp.gained}
+                note={answersXpNote(
+                  round.questions.map((q, i) => flightAnswerScore(q, pointsAt(round, i))),
+                  xp.gained,
+                )}
+                levelledUp={xp.after.level > xp.before.level}
+              />
+            ) : null}
+            <AnswerRows
+              scope={scope}
+              rows={round.questions.map((q, i) => {
+                const pickId = round.picks[i];
+                const answer = q.choices.find((c) => c.id === q.answerId)!;
+                const mine = q.choices.find((c) => c.id === pickId);
+                return {
+                  key: `${i}-${q.from.id}`,
+                  lead: `From ${q.from.capital}`,
+                  rest: LEVEL_NAME[q.level].toLowerCase(),
+                  score: pointsAt(round, i),
+                  of: LEVEL_POINTS[q.level],
+                  band: bandAt(round, i),
+                  headline: pickId === q.answerId ? `Correct: ${answer.capital} is furthest.` : `${answer.capital} is furthest.`,
+                  facts: [
+                    ...(mine && pickId !== q.answerId ? [['Your pick', `${mine.capital}, ${placeOf(mine.id)} · ${distanceText(mine.km, measure)}`] as [string, string]] : []),
+                    ['Furthest', `${answer.capital}, ${placeOf(answer.id)} · ${distanceText(answer.km, measure)}`],
+                  ],
+                  place: { id: answer.id, name: placeOf(answer.id) },
+                };
+              })}
+            />
+            <div className="actions-row">
+              <button type="button" className="button primary" onClick={start}>
+                Play again
+              </button>
+            </div>
+          </>
+        ) : question ? (
+          <>
+            {/* No level or points above the question (WM, 21 Dec 2026): the summary has each question's level. */}
+            <div className="pair-head flight-head">
+              <h2>
+                Which city is furthest from <span className="flight-from">{question.from.capital}</span>?
+              </h2>
+            </div>
+            <AwayNote>{away === round.index && !picked ? 'You were away, so here’s a new question.' : null}</AwayNote>
+            <div className={picked ? 'flight-globe revealed' : 'flight-globe'} ref={globeBox}>
+              {(() => {
+                const drawnGlobe = <MiniGlobe scope={scope} centre={centre} zoom={scope === 'china' ? 2 : 1} size={picked ? globeHeight : globeSize} flights={flights} draggable={Boolean(picked)} zoomable={Boolean(picked)} frameWidth={picked ? frameWidth : undefined} />;
+                return picked && use3d && from ? (
+                  <Suspense fallback={drawnGlobe}>
+                    <div className="flight-globe-3d" style={{ height: globeHeight }}>
+                      <FlightGlobe3D from={{ point: from, tone: 'from' }} ends={ends} centre={centre} width={frameWidth} height={globeHeight} />
+                    </div>
+                  </Suspense>
+                ) : (
+                  drawnGlobe
+                );
+              })()}
+              {picked ? <p className="flight-globe-hint" aria-hidden="true">{use3d ? 'Drag to turn, pinch to zoom' : 'Drag to turn'}</p> : null}
+            </div>
+            {/* Always mounted, so the result is announced when it appears. */}
+            <p className="sr-only" role="status">
+              {picked
+                ? `${picked === question.answerId ? 'Correct' : 'Not this one'}. Furthest first: ${[...question.choices]
+                    .sort((a, b) => b.km - a.km)
+                    .map((c) => `${c.capital}, ${distanceText(c.km, measure)}`)
+                    .join('; ')}. ${formatNumber(pointsAt(round, round.index))} points.`
+                : ''}
+            </p>
+            {picked ? (
+              <div className="answer-dock">
+                <div className="actions-row">
+                  <button type="button" className="button primary" ref={nextRef} {...onPress(nextQuestion)}>
+                    {round.index < round.questions.length - 1 ? 'Next question →' : 'See results'}
+                  </button>
+                </div>
+                <section className={`feedback ${bandAt(round, round.index)}`}>
+                  <div className="feedback-row">
+                    <ScoreChip score={pointsAt(round, round.index)} of={LEVEL_POINTS[question.level]} band={bandAt(round, round.index)} />
+                    <p>
+                      <strong>
+                        {picked === question.answerId
+                          ? `Correct: ${question.choices.find((c) => c.id === question.answerId)!.capital} is furthest.`
+                          : `${question.choices.find((c) => c.id === question.answerId)!.capital} is furthest.`}
+                      </strong>
+                    </p>
+                  </div>
+                  <ol className="flight-list" aria-hidden="true">
+                    {[...question.choices]
+                      .sort((a, b) => b.km - a.km)
+                      .map((c) => {
+                        const tone = c.id === question.answerId ? 'answer' : c.id === picked ? 'picked' : 'other';
+                        const unit = byId.get(c.id);
+                        return (
+                          <li key={c.id} className={tone}>
+                            <span className="flight-key" />
+                            <span className="flight-place">
+                              <strong>{c.capital}</strong>
+                              {scope === 'china' && unit?.nameLocal ? (
+                                <span lang="zh-Hans" className="cjk">
+                                  {' '}
+                                  {shortChineseName(unit.nameLocal)}
+                                </span>
+                              ) : null}
+                              <span className="flight-country">{placeOf(c.id)}</span>
+                            </span>
+                            <span className="flight-km">{distanceText(c.km, measure)}</span>
+                            <span className="choice-mark">{c.id === question.answerId ? '✓' : c.id === picked ? '✕' : ''}</span>
+                          </li>
+                        );
+                      })}
+                  </ol>
+                </section>
+              </div>
+            ) : (
+              <div className="choice-options" role="group" aria-label="Four capitals: pick the furthest">
+                {question.choices.map((c, i) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    ref={i === 0 ? firstRef : undefined}
+                    className="choice-option"
+                    {...onPress(() => pick(c.id))}
+                    aria-keyshortcuts={KEYS[i]}
+                  >
+                    <span className="choice-key" aria-hidden="true">
+                      {KEYS[i]}
+                    </span>
+                    <span className={c.capital.length > 22 ? 'long-name' : undefined}>{c.capital}</span>
+                    <span className="choice-mark" aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </>
+        ) : null}
+      </section>
+    </main>
+  );
+};

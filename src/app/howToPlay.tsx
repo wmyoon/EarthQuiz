@@ -8,7 +8,9 @@ import { Kinds } from './DailyRules';
 const place = (scope: GeoScope): string => (scope === 'world' ? 'country' : 'province');
 
 export const howClassic = (scope: GeoScope, questions: number): HowTo => ({
-  lead: `${questions === 6 ? 'Six' : 'Five'} questions, each about a different ${place(scope)}.`,
+  // Free Play (Classic until 21 Dec 2026) is the Daily's format, as often as you like: say so first (WM, 21 Dec 2026).
+  title: 'Practise the Daily',
+  lead: `Unlimited rounds in the Daily’s format, for training: ${questions === 6 ? 'six' : 'five'} questions, each about a different ${place(scope)}.`,
   steps: [
     { title: 'Answer one question of each type', body: <Kinds scope={scope} /> },
     { title: 'Type, choose or pin your answer', body: 'Names are picked from a list, numbers are your best estimate, and the pin goes on the map.' },
@@ -27,7 +29,7 @@ export const howPinpoint = (scope: GeoScope): HowTo => ({
 export const howReview = (): HowTo => ({
   lead: 'Places you found hard come back, just before you’d forget them.',
   steps: [
-    { title: 'Answer each question as in Classic', body: 'Leave one unanswered, and you’ll get a new one when you resume.' },
+    { title: 'Answer each question as in Free Play', body: 'Leave one unanswered, and you’ll get a new one when you resume.' },
     { title: 'What you get right comes back less often' },
     { title: 'A finished Review keeps your day streak' },
   ],
@@ -55,8 +57,21 @@ export const howSilhouette = (scope: GeoScope): HowTo => ({
   lead: `Name the ${place(scope)} from its outline.`,
   steps: [
     { title: 'Guess the place', body: 'Six guesses for each of five outlines. Leave one unsolved, and you’ll get a new outline when you return; guesses used – stay used.' },
-    { title: 'Each wrong guess gives a clue', body: 'How far away it is, and an arrow from your guess towards the mystery outline.' },
+    // The World's distance is rounded (WM, 21 Dec 2026). Nothing here about scoring: no game's window says any.
+    {
+      title: 'Each wrong guess gives a clue',
+      body: scope === 'world' ? 'Roughly how far away it is, and an arrow from your guess towards the mystery outline.' : 'How far away it is, and an arrow from your guess towards the mystery outline.',
+    },
     { title: 'A near miss also adds its outline', body: 'If you pick a neighbour, its position will be drawn next to the mystery place.' },
+  ],
+});
+
+export const howCapitalFlight = (scope: GeoScope): HowTo => ({
+  lead: 'You’re given a capital. Which of four capitals is furthest from it?',
+  steps: [
+    { title: 'Pick the one furthest away', body: scope === 'world' ? 'Distances are as the crow flies, over the globe.' : 'Distances are as the crow flies, between provincial capitals; Hong Kong, Macau and Taipei count as capitals too.' },
+    { title: 'Five questions, getting harder', body: 'Two easy, two medium, then one hard. Harder questions are worth more.' },
+    { title: 'A near miss still scores', body: 'Picked the wrong one? The further it is, the more you keep. Leave a question unanswered, and you’ll get a new one when you come back.' },
   ],
 });
 

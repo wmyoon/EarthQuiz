@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { LEAGUE_HELP } from '../beta/text';
 import type { LeagueRow } from '../beta/league';
 import { closeGlass, GlassDialog } from './GlassDialog';
+import { Icon } from './Icon';
 import { LeagueTable } from './LeagueTable';
 import './beta.css';
 
@@ -45,7 +46,17 @@ export const LeagueRules = () => (
     <dl className="league-key">
       {LEAGUE_HELP.key.map(([what, meaning]) => (
         <div key={what}>
-          <dt>{what}</dt>
+          {/* The flame is drawn with the app's icon, as in the table above; the words are unchanged. */}
+          <dt>
+            {what.startsWith('🔥') ? (
+              <>
+                <Icon name="flame" />
+                {what.slice('🔥'.length)}
+              </>
+            ) : (
+              what
+            )}
+          </dt>
           <dd>{meaning}</dd>
         </div>
       ))}

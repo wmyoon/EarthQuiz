@@ -1,19 +1,24 @@
 // The pages, as HTML. Plain links and forms: they work without the script, which only adds live updates and
 // the chart's read-out.
 import { addDays, mondayOf } from '../../server/time';
-import type { Account, AccountRow, Entry, ErrorGroup, Measure, Overview, SignUps } from './data';
+import { GAME_NAMES, type GameMode, type HelpPage } from '../../src/api/contract';
+import type { Account, AccountRow, Attention, Entry, ErrorGroup, Measure, MeasureKey, Overview, SignUps } from './data';
 import { daysBack, DELETE_UNSEEN_DAYS, times } from './data';
 import { html, Raw, type Content } from './html';
 
-const GAMES: Record<string, string> = { classic: 'Classic', daily: 'Daily', pinpoint: 'Pinpoint', review: 'Review', silhouette: 'Silhouette', bigger: 'Size Off', characters: 'Characters', choice: 'Name It' };
-const HELP: Record<string, string> = {
-  policy: 'Data policy', classic: 'How scoring works (Classic)', daily: 'How to play (Daily)', pinpoint: 'How scoring works (Pinpoint)', silhouette: 'How it works (Silhouette)', bigger: 'How it works (Size Off)',
-  nameit: 'How it works (Name It)', 'nameit-xp': 'Why? (Name It XP)', characters: 'How it works (Characters)', review: 'How Review works', passport: 'How it works (Passport)',
-  progress: 'Progress and data', learn: 'About the data (Learn)', globe: 'How to use the globe',
+// The games are the app's own list (GAME_NAMES): this site had one of its own, which called Name It `choice` when its
+// rounds say `nameit`, and never heard of Capital Flight. A game's "?" is its How to play; the other help pages
+// are named here, and one added to the app's HELP_PAGES without a name here doesn't compile.
+const OTHER_HELP: Record<Exclude<HelpPage, GameMode>, string> = {
+  policy: 'Data policy', 'nameit-xp': 'Why? (Name It XP)', passport: 'How it works (Passport)', progress: 'Progress and data', learn: 'About the data (Learn)', globe: 'How to use the globe',
 };
+/** Where a Data policy was opened from, as the app says it (src/beta/policy.ts): `awards` is Settings, by the name it had on Results. */
+const POLICY_FROM: Record<string, string> = { welcome: 'the join window', changed: 'the beta update window', awards: 'Settings', link: 'a link or its own address' };
 const KINDS: Record<string, string> = { outline: 'Outline', location: 'Location', capital: 'Capital', population: 'Population', area: 'Area', chineseName: 'Chinese name' };
 const label = (map: Record<string, string>, key: string): string => (Object.hasOwn(map, key) ? map[key] : key || '(unknown)');
-export const game = (mode: string): string => label(GAMES, mode);
+/** A name the app no longer sends, or doesn't send yet, is shown as it came. */
+export const game = (mode: string): string => label(GAME_NAMES, mode);
+const help = (what: string): string => (Object.hasOwn(GAME_NAMES, what) ? `How to play (${game(what)})` : label(OTHER_HELP, what));
 export const place = (scope: string): string => (scope === 'china' ? '中国' : scope === 'world' ? 'World' : scope);
 
 const date = (day: string, year = false): string =>
@@ -27,6 +32,57 @@ const took = (seconds: number | null): string => {
   return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`;
 };
 const person = (name: string): Raw => html`<bdi>${name}</bdi>`;
+const daysAgo = (day: string, today: string): number => Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${day.slice(0, 10)}T00:00:00Z`)) / 86_400_000);
+/** How long ago, in days: easier to scan down a column than dates are. Past a month it's the date. */
+const seen = (day: string, today: string): string => {
+  const ago = daysAgo(day, today);
+  return ago <= 0 ? 'Today' : ago === 1 ? 'Yesterday' : ago <= 30 ? `${ago} days ago` : date(day, true);
+};
+
+// ---- The pieces every page is built from -------------------------------------------------------------
+//
+// A page leads with its few key figures, large; what supports them sits beneath, small. Nothing is a figure among
+// fifteen others of the same size (WM, 22 Dec 2026).
+
+/** A row of figures that head a page: a name, the figure, and a few words about it. */
+const stat = (name: string, value: Content, note: Content = null): Raw => html`<div><dt>${name}</dt><dd><span class="figure">${value}</span>${note ? html` <span class="meta">${note}</span>` : null}</dd></div>`;
+
+/**
+ * A day's column in a chart of 28 days. Charts are laid out in percentages of their width, not drawn to a fixed size and
+ * stretched to fit: that way their labels stay the size of the page's other small text, on a phone and on a desk. A
+ * column is round at its top and square at its foot: it runs on below the baseline, where the chart covers it.
+ */
+const STEP = 100 / 28;
+/** `gap`: between two columns, as a percentage of the chart's width. `round`: the corners of a column's top. */
+type Columns = { gap: number; round: number };
+const WIDE: Columns = { gap: 1.2, round: 3 };
+const SMALL: Columns = { gap: 1.4, round: 1.5 };
+const column = (i: number, top: number, floor: number, { gap, round }: Columns, name: string): Raw =>
+  html`<rect class="${name}" x="${(i * STEP + gap / 2).toFixed(2)}%" y="${top.toFixed(1)}" width="${(STEP - gap).toFixed(2)}%" height="${(floor - top + 4).toFixed(1)}" rx="${round}" />`;
+const dayHit = (i: number, height: number): Raw => html`<rect class="hit" x="${(i * STEP).toFixed(2)}%" y="0" width="${STEP.toFixed(2)}%" height="${height}" />`;
+
+type Part = { name: string; n: number };
+/**
+ * One whole split into its parts, to take in at a glance: a bar with each part's number on it where there's room, and
+ * the names beneath. The first part is the one that matters and has the colour; the others are grey. `share`: say each
+ * part's percentage too (not for small numbers, where one visit moves it too much).
+ */
+const split = (parts: Part[], whole: string, share: boolean): Raw => {
+  const total = parts.reduce((n, part) => n + part.n, 0);
+  if (!total) return html``;
+  let from = 0;
+  const blocks = parts.map((part, i) => {
+    const block = { ...part, slot: i + 1, from, width: (part.n / total) * 100 };
+    from += block.width;
+    // Room for the number: the bar may be as narrow as a phone, so this goes by its share, not by pixels.
+    return { ...block, printed: block.width >= 5 + 4 * num(part.n).length };
+  });
+  const percent = (n: number): string => `${Math.round((n / total) * 100)}%`;
+  return html`<svg class="split" width="100%" height="28" role="img" aria-label="${whole}: ${parts.map((part) => `${part.name} ${num(part.n)}`).join(', ')}.">${blocks.filter((b) => b.n).map(
+    (b) => html`<rect class="p${b.slot}" x="${b.from.toFixed(2)}%" width="${b.width.toFixed(2)}%" height="28" rx="4"><title>${b.name}: ${num(b.n)} of ${num(total)}${share ? ` (${percent(b.n)})` : ''}</title></rect>${b.printed ? html`<text class="on${b.slot}" x="${b.from.toFixed(2)}%" dx="8" y="19">${num(b.n)}</text>` : null}`,
+  )}</svg>
+<ul class="legend">${blocks.map((b) => html`<li><span class="key p${b.slot}"></span>${b.name}${b.printed ? null : html` <strong>${num(b.n)}</strong>`}${share ? html` <span class="meta">${percent(b.n)}</span>` : null}</li>`)}</ul>`;
+};
 
 // ---- The frame -----------------------------------------------------------------------------------
 
@@ -63,63 +119,121 @@ const period = (path: string, days: number, extra = ''): Raw =>
   html`<p class="choices">Last ${[28, 90].map((d) => (d === days ? html`<strong aria-current="true">${d} days</strong> ` : html`<a href="${path}?days=${d}${extra}">${d} days</a> `))}</p>`;
 
 // ---- Overview ------------------------------------------------------------------------------------
+//
+// Needs attention, then the last 7 days: one figure leads (active accounts, with its 28 days beside it), four more each
+// head a card, and what supports each sits under it in small rows. Before, all fifteen were tiles of one size.
 
-const tile = (m: Measure): Raw => html`<div class="tile">
-<dt>${m.label}</dt>
-<dd><span class="figure${m.bad && m.now ? ' bad' : ''}">${m.now === null ? '–' : num(m.now)}</span> <span class="meta">${m.before === null ? 'not counted the week before' : `${num(m.before)} the week before`}</span></dd>
-</div>`;
+const KINDS_OF_ATTENTION: Record<Attention['kind'], string> = { cleanup: 'Clean-up', name: 'Name reported', error: 'Error', quiet: 'No play', stopped: 'Stopped playing' };
 
-const chart = (days: Overview['chart']): Raw => {
-  const top = Math.max(4, ...days.map((d) => d.active));
-  const [w, h, step] = [336, 90, 12];
+const pick = (o: Overview, key: MeasureKey): Measure => o.measures.find((m) => m.key === key)!;
+/** A figure, or a dash where it isn't counted yet. */
+const figure = (n: number | null): string => (n === null ? '–' : num(n));
+
+/**
+ * How a figure moved against the 7 days before, in words: an arrow by itself would need explaining. The colour says
+ * whether the move is for the better (more rounds, fewer errors) or the worse; the words say which way it went.
+ */
+const change = (m: Measure, long: boolean): Raw => {
+  if (m.now === null) return html`<span class="change">Not counted yet</span>`;
+  if (m.before === null) return html`<span class="change">Not counted the week before</span>`;
+  const by = m.now - m.before;
+  if (!by) return html`<span class="change">${long ? 'The same as the week before' : 'No change'}</span>`;
+  const better = by > 0 !== Boolean(m.bad);
+  return html`<span class="change"><strong class="${better ? 'better' : 'worse'}"><span aria-hidden="true">${by > 0 ? '▲' : '▼'}</span> ${num(Math.abs(by))} ${by > 0 ? 'more' : 'fewer'}</strong> ${long ? 'than the week before' : html`<span class="sr">than the week before</span>`}</span>`;
+};
+
+const LAST = 21; // the first of the last 7 of the 28 days
+
+/** Active accounts, each day for 28 days: the last 7 in colour, the three weeks before them pale. */
+const chart = (o: Overview): Raw => {
+  const days = o.chart.map((d) => d.day);
+  const top = Math.max(4, ...o.chart.map((d) => d.active));
+  const [head, floor, height] = [20, 130, 150];
+  const columns: Array<[string, MeasureKey]> = [['Active accounts', 'active'], ['Rounds finished', 'rounds'], ['Dailies finished', 'dailies'], ['Joined', 'joined'], ['Errors', 'errors']];
   return html`<figure class="chart" data-chart>
-<svg class="days" viewBox="0 0 ${w} ${h + 18}" role="img" aria-label="Active accounts each day for 28 days, highest ${Math.max(...days.map((d) => d.active))}. The table below has every day.">
-<text x="0" y="10" class="axis">${top}</text>
-<line x1="0" x2="${w}" y1="${h}" y2="${h}" class="base" />
-${days.map((d, i) => {
-    const size = d.active ? Math.max(4, (d.active / top) * (h - 16)) : 0;
-    const x = i * step + 1;
-    const r = Math.min(4, size);
-    return html`<g data-tip="${date(d.day)}: ${plural(d.active, 'active account')}"><rect x="${i * step}" y="0" width="${step}" height="${h}" class="hit" />${
-      size ? html`<path class="bar" d="M${x} ${h}V${(h - size + r).toFixed(1)}q0-${r.toFixed(1)} ${r.toFixed(1)}-${r.toFixed(1)}H${(x + step - 2 - r).toFixed(1)}q${r.toFixed(1)} 0 ${r.toFixed(1)} ${r.toFixed(1)}V${h}Z" />` : null
-    }</g>`;
-  })}
-<text x="0" y="${h + 14}" class="axis">${date(days[0].day)}</text>
-<text x="${w}" y="${h + 14}" class="axis" text-anchor="end">Today</text>
+<svg class="days" width="100%" height="${height}" role="img" aria-label="Active accounts each day for 28 days, highest ${Math.max(...o.chart.map((d) => d.active))}. The table below has every day.">
+${o.chart.map((d, i) => html`<g data-tip="${date(d.day)}: ${plural(d.active, 'active account')}">${dayHit(i, floor)}${d.active ? column(i, floor - Math.max(4, (d.active / top) * (floor - head)), floor, WIDE, i >= LAST ? 'bar' : 'old') : null}</g>`)}
+<rect class="cover" x="0" y="${floor}" width="100%" height="${height - floor}" />
+<line x1="${(LAST * STEP).toFixed(2)}%" x2="${(LAST * STEP).toFixed(2)}%" y1="0" y2="${floor}" class="base" />
+<line x1="0" x2="100%" y1="${floor}" y2="${floor}" class="base" />
+<text x="0" y="11" class="axis">${top}</text>
+<text x="${(LAST * STEP).toFixed(2)}%" dx="5" y="11" class="axis">Last 7 days</text>
+<text x="0" y="${height - 4}" class="axis">${date(days[0])}</text>
+<text x="100%" y="${height - 4}" class="axis" text-anchor="end">Today</text>
 </svg>
-<figcaption class="meta" data-readout data-rest="Accounts that finished a round or posted a Daily.">Accounts that finished a round or posted a Daily.</figcaption>
-<details><summary>Show as a table</summary>
-<table><thead><tr><th scope="col">Day</th><th scope="col" class="n">Active accounts</th></tr></thead>
-<tbody>${[...days].reverse().map((d, i) => html`<tr><th scope="row">${i === 0 ? 'Today' : date(d.day)}</th><td class="n">${d.active}</td></tr>`)}</tbody></table></details>
+<figcaption class="meta" data-readout data-rest="Accounts that finished a round or posted a Daily, each day.">Accounts that finished a round or posted a Daily, each day.</figcaption>
+<details><summary>Show each day as a table</summary>
+<div class="scroll" role="region" aria-label="Each day" tabindex="0"><table><thead><tr><th scope="col">Day</th>${columns.map(([name]) => html`<th scope="col" class="n">${name}</th>`)}</tr></thead>
+<tbody>${[...days].reverse().map((day, i) => html`<tr><th scope="row">${i === 0 ? 'Today' : date(day)}</th>${columns.map(([, key]) => html`<td class="n">${figure(pick(o, key).days[days.length - 1 - i])}</td>`)}</tr>`)}</tbody></table></div></details>
 </figure>`;
+};
+
+/** A figure's 28 days, small: the same two tones as the chart beside the leading figure. A day pointed at is read out below it. */
+const spark = (m: Measure, days: string[], unit: (n: number) => string): Raw => {
+  const top = Math.max(1, ...m.days.map((n) => n ?? 0));
+  const [floor, height] = [31, 34];
+  return html`<svg class="spark" width="100%" height="${height}" aria-hidden="true">${m.days.map(
+    (n, i) => html`<g data-tip="${date(days[i])}: ${n === null ? 'not counted' : unit(n)}">${dayHit(i, floor)}${n ? column(i, floor - Math.max(2, (n / top) * (floor - 1)), floor, SMALL, i >= LAST ? 'bar' : 'old') : null}</g>`,
+  )}<rect class="cover" x="0" y="${floor}" width="100%" height="${height - floor}" /><line x1="0" x2="100%" y1="${floor + 0.5}" y2="${floor + 0.5}" class="base" /></svg>`;
+};
+
+/** One key figure and what supports it: the figure large, how it moved, its 28 days, then the rest in small rows. */
+const card = (o: Overview, key: MeasureKey, unit: (n: number) => string, rows: Array<[string, MeasureKey]>, href = ''): Raw => {
+  const m = pick(o, key);
+  return html`<div class="card" data-chart>
+<h3>${href ? html`<a href="${href}">${m.label}</a>` : m.label}</h3>
+<p class="figure">${figure(m.now)}</p>
+<p class="moved">${change(m, true)}</p>
+${spark(m, o.chart.map((d) => d.day), unit)}
+<p class="meta read" data-readout data-rest=""></p>
+<dl class="rows">${rows.map(([name, k]) => html`<div><dt>${name}</dt><dd><b>${figure(pick(o, k).now)}</b> ${change(pick(o, k), false)}</dd></div>`)}</dl>
+</div>`;
 };
 
 const signUps = (s: SignUps): Raw => {
   if (!s.from) return html`<p>The first full day of counting isn’t over yet: figures start the day after it begins.</p>`;
+  return html`<div class="panel">
+<p class="says"><strong>${num(s.joined)}</strong> joined, of ${plural(s.shown, 'visit')} that saw the join window</p>
+${
   // Percentages only from 20 visits: below that, one person moves them too much.
-  const share = (n: number): string => (s.shown >= 20 ? `${Math.round((n / s.shown) * 100)}% of visits` : `of ${plural(s.shown, 'visit')}`);
-  const part = (name: string, n: number): Raw => html`<div class="tile"><dt>${name}</dt><dd><span class="figure">${num(n)}</span> <span class="meta">${share(n)}</span></dd></div>`;
-  return html`<dl class="tiles"><div class="tile"><dt>Saw the join window</dt><dd><span class="figure">${num(s.shown)}</span> <span class="meta">visits</span></dd></div>${part('Joined', s.joined)}${part('Not now', s.notNow)}${part('Left without choosing', s.leftUnanswered)}</dl>
-<p class="meta">Since ${date(s.from)}. Approximate: these are visits, not people, and yours count too. Someone who visits twice before joining counts twice.</p>`;
+  split([{ name: 'Joined', n: s.joined }, { name: 'Not now', n: s.notNow }, { name: 'Left without choosing', n: s.leftUnanswered }], `Of ${plural(s.shown, 'visit')} that saw the join window`, s.shown >= 20)
+}
+<p>The Data policy was opened in <strong>${num(s.policy)}</strong> ${s.policy === 1 ? 'visit' : 'visits'} by someone not in the beta.</p>
+</div>
+<p class="meta">Since ${date(s.from)}. Approximate: these are visits, not people, and yours count too. Someone who visits twice before joining counts twice. The Data policy is counted when it’s opened by someone not in the beta: it can’t tell whether they read it, or went on to join.</p>`;
 };
 
-export const overviewLive = (o: Overview): Raw => html`<section aria-labelledby="attention">
-<h2 id="attention">Needs attention</h2>
-${o.attention.length ? html`<ul class="attention">${o.attention.map((a) => html`<li>${a.href ? html`<a href="${a.href}">${a.text}</a>` : a.text}</li>`)}</ul>` : html`<p>Nothing at the moment.</p>`}
+export const overviewLive = (o: Overview): Raw => {
+  const active = pick(o, 'active');
+  return html`<section aria-labelledby="attention">
+<h2 id="attention">Needs attention${o.attention.length ? html` <span class="count">${o.attention.length}</span>` : null}</h2>
+${o.attention.length ? html`<ul class="attention">${o.attention.map((a) => html`<li><span class="tag">${KINDS_OF_ATTENTION[a.kind]}</span> <span>${a.href ? html`<a href="${a.href}">${a.text}</a>` : a.text}</span></li>`)}</ul>` : html`<p>Nothing at the moment.</p>`}
 </section>
 <section aria-labelledby="week">
 <h2 id="week">Last 7 days</h2>
-<dl class="tiles"><div class="tile"><dt>Accounts in the beta</dt><dd><span class="figure">${num(o.accounts)}</span> <span class="meta">now</span></dd></div>${o.measures.map(tile)}</dl>
+<div class="lead">
+<div>
+<h3>${active.label}</h3>
+<p class="hero">${figure(active.now)}</p>
+<p class="moved">${change(active, true)}</p>
+<p class="meta">of <a href="/accounts">${plural(o.accounts, 'account')}</a> in the beta</p>
+</div>
+${chart(o)}
+</div>
+<div class="cards">
+${card(o, 'rounds', (n) => `${plural(n, 'round')} finished`, [['Abandoned', 'abandoned']])}
+${card(o, 'dailies', (n) => `${plural(n, 'Daily', 'Dailies')} finished`, [['World', 'dailyWorld'], ['中国', 'dailyChina'], ['Posted', 'posted']])}
+${card(o, 'joined', (n) => `${num(n)} joined`, [['Left', 'left']])}
+${card(o, 'errors', (n) => plural(n, 'error'), [['Accounts affected', 'errorAccounts']], '/errors')}
+</div>
+<p class="meta">In each chart a column is a day: <span class="key bar"></span>the last 7 days, <span class="key old"></span>the three weeks before them. Point at a column, or tap it, to read its figure. A finished Daily counts as a round too.</p>
 </section>
 <section aria-labelledby="signups">
 <h2 id="signups">Sign-ups, last 28 days</h2>
 ${signUps(o.signUps)}
 </section>
-<section aria-labelledby="active">
-<h2 id="active">Active accounts, last 28 days</h2>
-${chart(o.chart)}
-</section>
 <p class="meta">${ownNote(o.own)}</p>`;
+};
 
 const ownNote = (own: number): string =>
   own ? `Your own ${own === 1 ? 'account is' : `${own} accounts are`} left out, except from Joined, Left and sign-ups, which can’t tell who.` : 'Your own accounts are counted until you mark them: open one in Accounts and choose This is mine.';
@@ -130,22 +244,33 @@ export const overviewPage = (o: Overview, mark: string): Raw => html`<h1>Overvie
 
 // ---- Accounts ------------------------------------------------------------------------------------
 
-type Column = { key: string; name: string; number?: boolean; value: (a: AccountRow) => string | number; show: (a: AccountRow) => Content };
+/** `number`: figures, set to the right. `highFirst`: a first tap on its heading starts with the most, or the latest. */
+type Column = { key: string; name: string; number?: boolean; highFirst?: boolean; value: (a: AccountRow) => string | number; show: (a: AccountRow, today: string) => Content };
+
+/** How many of its days an account was active, as a bar and in figures: the eye runs down the bars. */
+const activeDays = (a: AccountRow): Raw => {
+  const width = 56;
+  const filled = a.activeDays ? Math.max(8, Math.min(1, a.activeDays / a.possibleDays) * width) : 0;
+  return html`<svg class="meter" width="${width}" height="8" aria-hidden="true"><rect class="track" width="${width}" height="8" rx="4" />${filled ? html`<rect class="fill" width="${filled.toFixed(1)}" height="8" rx="4" />` : null}</svg>${num(a.activeDays)} <span class="meta">of ${num(a.possibleDays)}</span>`;
+};
+
+// What says who is playing comes first: when an account was last seen, and on how many days it played.
 const COLUMNS: Column[] = [
   { key: 'name', name: 'Name', value: (a) => a.name.toLowerCase(), show: (a) => a.name },
-  { key: 'joined', name: 'Joined', value: (a) => a.created_at, show: (a) => date(a.created_at, true) },
-  { key: 'seen', name: 'Last seen', value: (a) => a.last_seen_day, show: (a) => date(a.last_seen_day, true) },
-  { key: 'rounds', name: 'Rounds', number: true, value: (a) => a.rounds, show: (a) => num(a.rounds) },
-  { key: 'dailies', name: 'Dailies', number: true, value: (a) => a.dailies, show: (a) => num(a.dailies) },
-  { key: 'streak', name: 'Streak', number: true, value: (a) => a.streak, show: (a) => num(a.streak) },
-  { key: 'leagues', name: 'Leagues', number: true, value: (a) => a.leagues, show: (a) => num(a.leagues) },
+  { key: 'seen', name: 'Last seen', highFirst: true, value: (a) => a.last_seen_day, show: (a, today) => seen(a.last_seen_day, today) },
+  { key: 'active', name: 'Active days', highFirst: true, value: (a) => a.activeDays, show: activeDays },
+  { key: 'rounds', name: 'Rounds', number: true, highFirst: true, value: (a) => a.rounds, show: (a) => num(a.rounds) },
+  { key: 'dailies', name: 'Dailies', number: true, highFirst: true, value: (a) => a.dailies, show: (a) => num(a.dailies) },
+  { key: 'streak', name: 'Streak', number: true, highFirst: true, value: (a) => a.streak, show: (a) => num(a.streak) },
+  { key: 'joined', name: 'Joined', highFirst: true, value: (a) => a.created_at, show: (a) => date(a.created_at, true) },
+  { key: 'leagues', name: 'Leagues', number: true, highFirst: true, value: (a) => a.leagues, show: (a) => num(a.leagues) },
   { key: 'device', name: 'Device', value: (a) => a.device, show: (a) => a.device || '–' },
   { key: 'version', name: 'App', value: (a) => a.version, show: (a) => a.version || '–' },
 ];
 
-export const accountsPage = (all: AccountRow[], days: number, search: string, sort: string, mine: boolean, done = ''): Raw => {
+export const accountsPage = (all: AccountRow[], days: number, search: string, sort: string, mine: boolean, today: string, done = ''): Raw => {
   const descending = sort.startsWith('-');
-  const column = COLUMNS.find((c) => c.key === sort.replace(/^-/, '')) ?? COLUMNS[2];
+  const column = COLUMNS.find((c) => c.key === sort.replace(/^-/, '')) ?? COLUMNS.find((c) => c.key === 'seen')!;
   const compare = (a: AccountRow, b: AccountRow): number => {
     const [x, y] = [column.value(a), column.value(b)];
     return typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y));
@@ -158,20 +283,27 @@ export const accountsPage = (all: AccountRow[], days: number, search: string, so
   const rows = listed.filter((a) => a.name.toLowerCase().includes(search.toLowerCase()) || (search.length >= 4 && a.id.startsWith(search.toLowerCase()))).sort((a, b) => (descending ? -1 : 1) * compare(a, b) || a.id.localeCompare(b.id));
   const link = (c: Column): string => {
     // Numbers and dates start with the highest; names and devices at A.
-    const next = c === column ? (descending ? c.key : `-${c.key}`) : c.number || c.key === 'joined' || c.key === 'seen' ? `-${c.key}` : c.key;
+    const next = c === column ? (descending ? c.key : `-${c.key}`) : c.highFirst ? `-${c.key}` : c.key;
     return `/accounts?${address({ sort: next })}`;
   };
+  // Who is still about: everyone listed, by when the server last heard from their device.
+  const lately = listed.filter((a) => daysAgo(a.last_seen_day, today) <= 6).length;
+  const quiet = listed.filter((a) => daysAgo(a.last_seen_day, today) > 6 && daysAgo(a.last_seen_day, today) <= DELETE_UNSEEN_DAYS).length;
   return html`<h1>Accounts</h1>
 ${done === 'deleted' ? html`<p class="note" role="status">Account deleted.</p>` : done === 'gone' ? html`<p class="note" role="status">That account had already gone.</p>` : null}
+${listed.length ? html`<div class="panel">
+<p class="says"><strong>${num(lately)}</strong> of ${plural(listed.length, 'account')} seen in the last 7 days</p>
+${split([{ name: 'Seen in the last 7 days', n: lately }, { name: `7 to ${DELETE_UNSEEN_DAYS} days ago`, n: quiet }, { name: `Over ${DELETE_UNSEEN_DAYS} days ago`, n: listed.length - lately - quiet }], `Of ${plural(listed.length, 'account')}, by when each was last seen`, false)}
+</div>` : null}
 <form class="search" role="search" action="/accounts"><label>Search names <input type="search" name="q" value="${search}" maxlength="40"></label><input type="hidden" name="days" value="${days}"><input type="hidden" name="sort" value="${sort}">${mine ? html`<input type="hidden" name="mine" value="1">` : null}<button>Search</button></form>
 ${period('/accounts', days, `&${new URLSearchParams({ q: search, sort, ...(mine ? { mine: '1' } : {}) }).toString()}`)}
-<p class="meta">${search ? `${num(rows.length)} of ${plural(listed.length, 'account')}` : plural(listed.length, 'account')}${own ? (mine ? `, ${num(own)} of them yours` : `, and ${num(own)} of yours hidden`) : ''}. Rounds, Dailies, device and app are from the last ${days} days.</p>
+<p class="meta">${search ? `${num(rows.length)} of ${plural(listed.length, 'account')}` : plural(listed.length, 'account')}${own ? (mine ? `, ${num(own)} of them yours` : `, and ${num(own)} of yours hidden`) : ''}. Active days, rounds, Dailies, device and app are from the last ${days} days: active days are out of those the account has existed.</p>
 ${own ? html`<form action="/accounts"><input type="hidden" name="days" value="${days}"><input type="hidden" name="q" value="${search}"><input type="hidden" name="sort" value="${sort}">${mine ? null : html`<input type="hidden" name="mine" value="1">`}<button>${mine ? 'Hide mine' : `Show mine (${num(own)})`}</button></form>` : null}
 ${rows.length ? html`<div class="scroll" role="region" aria-label="Accounts" tabindex="0"><table class="accounts">
 <thead><tr>${COLUMNS.map((c) => html`<th scope="col"${c.number ? new Raw(' class="n"') : null}${c === column ? new Raw(` aria-sort="${descending ? 'descending' : 'ascending'}"`) : null}><a href="${link(c)}">${c.name}${c === column ? html`<span aria-hidden="true"> ${descending ? '↓' : '↑'}</span>` : null}</a></th>`)}</tr></thead>
 <tbody>${rows.map((a) => html`<tr>${COLUMNS.map((c, i) => i === 0
     ? html`<th scope="row"><a href="/account/${a.id}">${person(a.name)}</a>${a.own ? html` <span class="tag">Yours</span>` : null}${a.reported ? html` <span class="tag warn">Reported</span>` : null}</th>`
-    : html`<td${c.number ? new Raw(' class="n"') : null}>${c.show(a)}</td>`)}</tr>`)}</tbody>
+    : html`<td${c.number ? new Raw(' class="n"') : null}>${c.show(a, today)}</td>`)}</tr>`)}</tbody>
 </table></div>` : html`<p>${search ? 'No account has a name like that.' : own && !mine ? 'No accounts but yours yet.' : 'No accounts yet.'}</p>`}`;
 };
 
@@ -202,7 +334,7 @@ const entryView = (e: Entry): Raw => {
       case 'error':
         return html`<strong class="bad">Error</strong>: <code>${e.message}</code> <span class="meta">on ${e.screen || '(unknown)'}</span> ${on}`;
       case 'open':
-        return html`Opened <strong>${label(HELP, e.what)}</strong> <span class="meta">from ${e.screen}${e.before ? ', before joining' : ''}</span>`;
+        return html`Opened <strong>${help(e.what)}</strong> <span class="meta">from ${label(POLICY_FROM, e.screen)}${e.before ? ', before joining' : ''}</span>`;
       case 'account':
         return html`${e.text}`;
     }
@@ -214,28 +346,46 @@ const calendar = (active: Set<string>, today: string): Raw => {
   const first = addDays(mondayOf(today), -77);
   const days = daysBack(addDays(first, 83), 84).filter((d) => d <= today);
   const count = days.filter((d) => active.has(d)).length;
-  return html`<figure class="chart" data-chart>
+  return html`<figure class="chart small" data-chart>
 <svg class="calendar" viewBox="0 0 216 126" role="img" aria-label="Active on ${count} of the last ${days.length} days.">${days.map((d, i) => html`<rect x="${Math.floor(i / 7) * 18 + 1}" y="${(i % 7) * 18 + 1}" width="16" height="16" rx="3" class="${active.has(d) ? 'on' : 'off'}" data-tip="${date(d)}: ${active.has(d) ? 'active' : 'not active'}" />`)}</svg>
 <figcaption class="meta" data-readout data-rest="Active on ${count} of the last ${days.length} days. Each column is a week, from Monday.">Active on ${count} of the last ${days.length} days. Each column is a week, from Monday.</figcaption>
 </figure>`;
 };
 
-const scores = (entries: Entry[]): Raw => {
+/** Each game the account has played, most played first: a row to read across, where there were as many cards as games. */
+const games = (entries: Entry[], today: string): Raw => {
   const groups = new Map<string, Array<Extract<Entry, { type: 'round' }>>>();
   for (const e of [...entries].reverse()) if (e.type === 'round') groups.set(`${e.mode}|${e.scope}`, [...(groups.get(`${e.mode}|${e.scope}`) ?? []), e]);
   if (!groups.size) return html`<p>No finished rounds yet.</p>`;
-  return html`<ul class="scores">${[...groups.values()].sort((a, b) => b.length - a.length).map((rounds) => {
+  return html`<div class="scroll" role="region" aria-label="Games" tabindex="0"><table>
+<thead><tr><th scope="col">Game</th><th scope="col" class="n">Rounds</th><th scope="col" class="n">Latest</th><th scope="col" class="n">Best</th><th scope="col" class="n">Out of</th><th scope="col">Scores, oldest to newest</th><th scope="col">Last played</th></tr></thead>
+<tbody>${[...groups.values()].sort((a, b) => b.length - a.length).map((rounds) => {
     // Size Off has no maximum, so its scores are shown against its own best.
     const top = Math.max(1, ...rounds.map((x) => x.max || x.score));
     const recent = rounds.slice(-30);
     const x = (i: number) => (recent.length === 1 ? 60 : 6 + (i * 108) / (recent.length - 1));
-    const y = (score: number) => 34 - (Math.min(score, top) / top) * 28;
+    const y = (score: number) => 24 - (Math.min(score, top) / top) * 18;
     const latest = recent[recent.length - 1];
     const best = Math.max(...rounds.map((g) => g.score));
-    return html`<li><strong>${game(rounds[0].mode)} · ${place(rounds[0].scope)}</strong>
-<svg viewBox="0 0 120 40" aria-hidden="true" class="line">${recent.length > 1 ? html`<polyline points="${recent.map((g, i) => `${x(i).toFixed(1)},${y(g.score).toFixed(1)}`).join(' ')}" />` : null}<circle cx="${x(recent.length - 1).toFixed(1)}" cy="${y(latest.score).toFixed(1)}" r="4" /></svg>
-<span class="meta">${plural(rounds.length, 'round')} · latest ${num(latest.score)} · best ${num(best)}${latest.max ? ` of ${num(latest.max)}` : ''}</span></li>`;
-  })}</ul>`;
+    return html`<tr><th scope="row">${game(rounds[0].mode)} · ${place(rounds[0].scope)}</th><td class="n">${num(rounds.length)}</td><td class="n">${num(latest.score)}</td><td class="n">${num(best)}</td><td class="n">${latest.max ? num(latest.max) : '–'}</td>
+<td><svg viewBox="0 0 120 30" aria-hidden="true" class="line">${recent.length > 1 ? html`<polyline points="${recent.map((g, i) => `${x(i).toFixed(1)},${y(g.score).toFixed(1)}`).join(' ')}" />` : null}<circle cx="${x(recent.length - 1).toFixed(1)}" cy="${y(latest.score).toFixed(1)}" r="4" /></svg></td>
+<td>${seen(latest.at, today)}</td></tr>`;
+  })}</tbody></table></div>`;
+};
+
+/** What heads an account's page: whether it's still about, how much it has played, and whether anything went wrong for it. */
+const summary = (a: Account, today: string): Raw => {
+  const count = (type: Entry['type']): number => a.entries.filter((e) => e.type === type).length;
+  const unfinished = a.entries.flatMap((e) => (e.type === 'unfinished' ? [e] : []));
+  const abandoned = unfinished.filter((e) => e.abandoned).length;
+  const going = unfinished.length - abandoned;
+  return html`<dl class="stats">
+${stat('Last seen', seen(a.player.last_seen_day, today))}
+${stat('Active days', num(a.activeDays.size), `of ${num(Math.max(a.activeDays.size, daysAgo(a.player.created_at, today) + 1))} since joining`)}
+${stat('Rounds finished', num(count('round')), [abandoned ? `${num(abandoned)} abandoned` : '', going ? `${num(going)} in progress` : ''].filter(Boolean).join(', '))}
+${stat('Dailies posted', num(count('daily')))}
+${stat('Errors', num(count('error')))}
+</dl>`;
 };
 
 /**
@@ -278,12 +428,13 @@ export const accountPage = (a: Account, f: Filter, today: string, tried = ''): R
 <h1>${person(player.name)}${a.own ? html` <span class="tag">Yours</span>` : null}${player.reported ? html` <span class="tag warn">Reported</span>` : null}</h1>
 <p class="meta">Joined ${date(player.created_at, true)} · last seen ${date(player.last_seen_day, true)} · ${!player.named ? 'no name yet' : player.name_kind === 'own' ? 'chose their own name' : 'made-up name'} · beta text ${player.terms_version}${a.reports ? ` · name reported ${times(a.reports)}` : ''} · id <code>${player.id}</code></p>
 <form class="mine" method="post" action="${base}/${a.own ? 'not-mine' : 'mine'}"><button>${a.own ? 'Not mine' : 'This is mine'}</button> <span class="meta">${a.own ? 'Left out of the totals, and hidden in Accounts.' : 'Leaves it out of the totals, and hides it in Accounts.'}</span></form>
+${summary(a, today)}
 <section aria-labelledby="days"><h2 id="days">Active days</h2>${calendar(a.activeDays, today)}</section>
-<section aria-labelledby="scores"><h2 id="scores">Scores, oldest to newest</h2>${scores(a.entries)}</section>
+<section aria-labelledby="games"><h2 id="games">Games</h2>${games(a.entries, today)}</section>
 <section aria-labelledby="history"><h2 id="history">History</h2>
 <form class="filters" action="${base}#history">
 <label>Show <select name="type">${TYPES.map(([v, n]) => option(v, n, f.type))}</select></label>
-<label>Game <select name="game">${option('', 'All games', f.game)}${Object.entries(GAMES).map(([v, n]) => option(v, n, f.game))}</select></label>
+<label>Game <select name="game">${option('', 'All games', f.game)}${Object.entries(GAME_NAMES).map(([v, n]) => option(v, n, f.game))}</select></label>
 <label>Map <select name="scope">${option('', 'World and 中国', f.scope)}${option('world', 'World', f.scope)}${option('china', '中国', f.scope)}</select></label>
 <button>Show</button></form>
 <p class="meta">${plural(found.length, 'entry', 'entries')}, newest first${pages > 1 ? `, page ${current} of ${pages}` : ''}.</p>
@@ -295,14 +446,22 @@ ${deletion(a, tried)}`;
 
 // ---- Errors --------------------------------------------------------------------------------------
 
-export const errorsPage = (groups: ErrorGroup[], names: Map<string, string>, days: number): Raw => html`<h1>Errors</h1>
+export const errorsPage = (groups: ErrorGroup[], names: Map<string, string>, days: number, today: string): Raw => {
+  const fresh = (g: ErrorGroup): boolean => daysAgo(g.first, today) <= 6;
+  return html`<h1>Errors</h1>
 ${period('/errors', days)}
+${groups.length ? html`<dl class="stats">
+${stat('Accounts affected', num(new Set(groups.flatMap((g) => g.players)).size))}
+${stat('Different errors', num(groups.length), groups.some(fresh) ? `${num(groups.filter(fresh).length)} new in the last 7 days` : 'none new in the last 7 days')}
+${stat('Times in all', num(groups.reduce((n, g) => n + g.count, 0)))}
+</dl>
 <p class="meta">The errors that reach the most accounts come first.</p>
-${groups.length ? html`<ul class="errors">${groups.slice(0, 100).map((g) => html`<li>
+<ul class="errors">${groups.slice(0, 100).map((g) => html`<li>
+<p class="reach"><strong>${plural(g.players.length, 'account')}</strong> · ${times(g.count)} · last seen ${seen(g.last, today).replace(/^[TY]/, (c) => c.toLowerCase())}${fresh(g) ? html` <span class="tag warn">New</span>` : null}</p>
 <p><code>${g.message}</code></p>
-<p>${plural(g.count, 'time')}, ${plural(g.players.length, 'account')}, on <code>${g.screen}</code></p>
-<p class="meta">First ${date(g.first)} ${clock(g.first)}, last ${date(g.last)} ${clock(g.last)} · ${g.devices.join(', ') || 'device unknown'} · app ${g.versions.join(', ')}</p>
-<p class="meta">Seen by ${g.players.slice(0, 5).map((id, i) => html`${i ? ', ' : ''}<a href="/account/${id}">${person(names.get(id) ?? 'someone who left')}</a>`)}${g.players.length > 5 ? ` and ${g.players.length - 5} more` : ''}</p>
+<p class="meta">On <code>${g.screen}</code> · ${g.devices.join(', ') || 'device unknown'} · app ${g.versions.join(', ')}</p>
+<p class="meta">First ${date(g.first)} ${clock(g.first)}, last ${date(g.last)} ${clock(g.last)} · seen by ${g.players.slice(0, 5).map((id, i) => html`${i ? ', ' : ''}<a href="/account/${id}">${person(names.get(id) ?? 'someone who left')}</a>`)}${g.players.length > 5 ? ` and ${g.players.length - 5} more` : ''}</p>
 </li>`)}</ul>` : html`<p>No errors in the last ${days} days.</p>`}`;
+};
 
 export const messagePage = (title: string, text: string): Raw => html`<h1>${title}</h1><p>${text}</p><p><a href="/">Go to Overview</a></p>`;

@@ -35,7 +35,7 @@ const dueCards = async (page: Page): Promise<void> => {
 };
 
 for (const [game, path, size, before] of [
-  ['Classic', '/#/classic/world/play', 5, undefined],
+  ['Free Play', '/#/classic/world/play', 5, undefined],
   ['Pinpoint', '/#/pinpoint/world/easy/all/play', 5, undefined],
   ['Review', '/#/review/world/play', 10, dueCards],
 ] as const) {
@@ -133,6 +133,7 @@ test('Silhouette: an outline left unsolved is replaced, and the guesses used on 
   // Given up, its outline has been named: nothing is left to protect.
   await page.waitForTimeout(500);
   await page.getByRole('button', { name: 'Give up', exact: true }).click();
+  await page.getByRole('button', { name: 'Give up?', exact: true }).click();
   await expect(page.locator('.feedback')).toBeVisible();
   const done = await stored<Outlines>(page, key);
   await hide(page, 3500);
