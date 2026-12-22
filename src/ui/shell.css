@@ -114,7 +114,7 @@ html[data-in-round]:not([data-keyboard]) {
   left: 25%;
   right: 25%;
   height: 3px;
-  border-radius: 0 0 3px 3px;
+  border-radius: 0;
   background: var(--color-accent);
 }
 .tab-bar a:focus-visible {
@@ -471,10 +471,10 @@ th[aria-sort='descending'] .sort-mark {
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   background: var(--color-surface);
   color: var(--color-ink);
-  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.2);
+  box-shadow: var(--shadow-sheet);
 }
 .sheet::backdrop {
-  background: rgba(0, 0, 0, 0.45);
+  background: var(--color-backdrop);
 }
 /* A sheet with a typed field stands on the on-screen keyboard (ui/keyboard.ts), and scrolls inside itself when
    that leaves it too little room. */
@@ -625,7 +625,7 @@ html[data-keyboard] .sheet {
   z-index: 50;
   pointer-events: none;
   padding: 0.0625rem var(--space-1);
-  border-bottom-right-radius: var(--radius-sm);
+  border-bottom-right-radius: var(--radius-md);
   background: color-mix(in srgb, var(--color-accent) 80%, transparent);
   color: var(--color-accent-ink);
   font-family: var(--font-body);
@@ -1587,7 +1587,7 @@ html[data-keyboard] .learn-results {
   background: color-mix(in srgb, var(--color-surface) 90%, transparent);
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
-  box-shadow: 0 12px 40px rgb(0 0 0 / 0.3);
+  box-shadow: var(--shadow-float);
   overflow: hidden;
 }
 .sheet.pick-window::backdrop {
@@ -2083,7 +2083,7 @@ dialog.game-intro-dialog {
 .game-intro-dialog .join-card {
   background: color-mix(in srgb, var(--color-surface) 96%, transparent);
   border-color: var(--color-ink);
-  box-shadow: 0 12px 40px rgb(0 0 0 / 0.35);
+  box-shadow: var(--shadow-float-strong);
 }
 /* Leaving a round: the ← in its bar is a button there, and its window's choices are stacked. */
 button.home-link {

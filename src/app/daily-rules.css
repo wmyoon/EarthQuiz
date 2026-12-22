@@ -136,16 +136,16 @@
 }
 .how-gap {
   fill: none;
-  stroke: #1a1a1a;
+  stroke: var(--color-diagram-ink);
   stroke-width: 2;
   stroke-dasharray: 4 3;
 }
 .how-dot {
-  fill: #1a1a1a;
+  fill: var(--color-diagram-ink);
 }
 .how-pin {
-  fill: #1f4e8c;
-  stroke: #ffffff;
+  fill: var(--color-diagram-pin);
+  stroke: var(--color-on-map);
   stroke-width: 3;
 }
 

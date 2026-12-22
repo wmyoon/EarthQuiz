@@ -28,7 +28,7 @@
   background: color-mix(in srgb, var(--color-surface) 80%, transparent);
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
-  box-shadow: 0 12px 40px rgb(0 0 0 / 0.25);
+  box-shadow: var(--shadow-float);
   color: var(--color-ink);
 }
 /* The on-screen keyboard is up (ui/keyboard.ts): the window moves into the space above it. Its text scrolls
@@ -308,7 +308,7 @@ html[data-keyboard] .beta-sheet .beta-form > .actions-row .button {
 .welcome-import-link:focus-within {
   outline: 2px solid currentColor;
   outline-offset: 2px;
-  border-radius: 2px;
+  border-radius: 0;
 }
 
 /* Post my score, inside the Daily's share card. */
@@ -821,7 +821,7 @@ html[data-keyboard] .beta-sheet .beta-form > .actions-row .button {
   top: -12px;
   width: 7px;
   height: 11px;
-  border-radius: 1px;
+  border-radius: 0;
   opacity: 0;
   animation: confetti 1.9s cubic-bezier(0.2, 0.5, 0.6, 1) 1 both;
 }
