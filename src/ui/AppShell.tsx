@@ -28,7 +28,8 @@ export type Tab = 'play' | 'learn' | 'results' | 'passport';
 
 /** Which tab a screen belongs to: Learn includes its tables; leagues are under Results; every game screen is under Games (the tab's key is still 'play'); Settings is under none. */
 export const tabOf = (route: Route): Tab | null =>
-  route.name === 'settings'
+  // Home is the cover, not a fifth place: no tab is lit on it (WM, 22 Dec 2026).
+  route.name === 'settings' || route.name === 'front'
     ? null
     : route.name === 'passport'
       ? 'passport'
@@ -67,6 +68,7 @@ export const inScope = (route: Route, scope: GeoScope): Route => {
       return { name: 'passport', scope };
     case 'results':
     case 'settings':
+    case 'front':
       return { name: route.name, scope };
     case 'classic':
     case 'review':
@@ -144,7 +146,7 @@ const BackTitle = ({ title, back, onNavigate, children }: { title: string; back:
   <button
     type="button"
     className="site-title site-back"
-    aria-label={`${title}, back to ${back.name === 'home' ? 'Games' : screenTitle(back)}`}
+    aria-label={`${title}, back to ${back.name === 'home' ? 'Games' : back.name === 'front' ? 'Home' : screenTitle(back)}`}
     onClick={() => onNavigate(back)}
   >
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -187,7 +189,8 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
             ←
           </a>
         ) : (
-          <a className="site-wordmark" href={routeHash({ name: 'home', scope })} aria-label="EarthQuiz, Games">
+          // The logo opens Home, the screen with the globe (WM, 22 Dec 2026); the Games tab opens the games.
+          <a className="site-wordmark" href={routeHash({ name: 'front', scope })} aria-label="EarthQuiz, Home" aria-current={route.name === 'front' ? 'page' : undefined}>
             <Logo />
           </a>
         )}
@@ -206,10 +209,18 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
             {screenTitle(route)}
           </BackTitle>
         ) : (
-          <p className={screenTitle(route).length > 12 ? 'site-title site-title-long' : 'site-title'}>
-            <span aria-hidden="true">{screenTitle(route)}</span>
-            {/* Play only, in builds with the beta test (WM, 9 Dec 2026): a "beta" mark that opens Settings, where the beta test's parts are. */}
-            {route.name === 'home' && BETA_ON ? (
+          <p className={route.name === 'home' || route.name === 'front' ? 'site-title site-title-home' : screenTitle(route).length > 12 ? 'site-title site-title-long' : 'site-title'}>
+            {/* The site's name opens Home too, as the logo beside it does (WM, 22 Dec 2026). For a finger or a mouse only:
+                a keyboard and a screen reader have the logo's link, so the same link is not met twice. */}
+            {route.name === 'home' || route.name === 'front' ? (
+              <a className="site-name" href={routeHash({ name: 'front', scope })} tabIndex={-1} aria-hidden="true">
+                {screenTitle(route)}
+              </a>
+            ) : (
+              <span aria-hidden="true">{screenTitle(route)}</span>
+            )}
+            {/* Games and Home only, in builds with the beta test (WM, 9 Dec 2026): a "beta" mark that opens Settings, where the beta test's parts are. */}
+            {(route.name === 'home' || route.name === 'front') && BETA_ON ? (
               <a className="beta-mark" href={routeHash({ name: 'settings', scope })} aria-label="The beta test">
                 beta
               </a>

@@ -591,6 +591,23 @@ html[data-keyboard] .sheet {
   font-weight: var(--weight-display);
   color: var(--color-ink);
 }
+/* On Games and Home the site's name is a link to Home, as the logo beside it is (WM, 22 Dec 2026). Its row is as tall as
+   a finger needs without moving anything: the padding is taken back by the margin, so the name can still be cut
+   short with "…" on a narrow phone. */
+.site-title-home {
+  padding-block: 9px;
+  margin-block: -9px;
+}
+.site-name {
+  padding-block: 9px;
+  color: inherit;
+  text-decoration: none;
+}
+@media (hover: hover) {
+  .site-name:hover {
+    text-decoration: underline;
+  }
+}
 .site-bar-row {
   flex-wrap: nowrap;
 }

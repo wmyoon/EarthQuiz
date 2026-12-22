@@ -15,6 +15,7 @@ export const SITE_TITLE = 'EarthQuiz: daily geography quiz and map games';
 /** What the top bar calls each screen. Visual only: each screen's own h1 names it for screen readers. */
 const SCREEN_TITLE: Record<Route['name'], string> = {
   home: 'EarthQuiz',
+  front: 'EarthQuiz',
   classic: 'Free Play',
   daily: 'Daily',
   pinpoint: 'Pinpoint',
@@ -46,6 +47,8 @@ export const pageTitle = (route: Route, place?: string): string => {
   switch (route.name) {
     case 'home':
       return route.scope === 'world' ? SITE_TITLE : titled(`Games: ${SCOPE_NAME[route.scope]}`);
+    case 'front':
+      return titled(`Home: ${SCOPE_NAME[route.scope]}`);
     case 'learn':
       return titled(`${route.view ? 'Tables' : 'Learn'}: ${place ?? SCOPE_NAME[route.scope]}`);
     case 'beta':

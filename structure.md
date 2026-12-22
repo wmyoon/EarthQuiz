@@ -13,9 +13,11 @@ src/
   app/pageTitle.ts         the name of each screen, for the top bar and the browser tab
   app/useOutlines.ts       the accurate outlines on a screen: loaded once, with the map's shape if one can't be had
   screens/                 one file per page or mode
-    Home.tsx, home.css     Play: hero globe, Daily card, mode tiles
+    Home.tsx, home.css     Games (#/): the Daily's banner and the list of games
+    Front.tsx              Home (#/home): the Daily's banner and the globe; what the logo opens
+    DailyBanner.tsx        Today's Daily as a page's headline, shared by Games and Home
     UpdateNotice.tsx       Play's "A new version is ready" bar (src/app/appUpdate.ts)
-    HeroGlobe.tsx          Home's globe: static SVG first, then HeroGlobe3D.tsx where the device can run it
+    HeroGlobe.tsx          Home's globe (Front.tsx): static SVG first, then HeroGlobe3D.tsx where the device can run it
     Choice.tsx             Name It
     Silhouette.tsx         Silhouette
     Flight.tsx             Capital Flight (its reveal's 3D globe is FlightGlobe3D.tsx)

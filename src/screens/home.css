@@ -153,6 +153,22 @@
 .play.screen-fit > * {
   flex: none;
 }
+/* Home, the screen with the globe (Front.tsx; WM, 22 Dec 2026): the Daily's banner, then the globe in all the room
+   that is left, out of its box and on the paper. */
+.play.screen-fit > .front-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+.front-stage .hero-globe {
+  flex: 1;
+  min-height: 100px;
+  background: none;
+  border-radius: 0;
+  cursor: default;
+}
 .play.screen-fit > .games-stage {
   flex: 1;
   min-height: 0;

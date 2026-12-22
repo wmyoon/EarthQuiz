@@ -45,6 +45,8 @@ const App = (props: ComponentProps<typeof AppType>) => {
     </Suspense>
   );
 };
+// Home, the screen with the globe: its own file, so the page everyone opens on (Games) stays light.
+const Front = lazy(() => import('./screens/Front').then(untilReloaded).then((m) => ({ default: m.Front })));
 const Learn = lazy(() => import('./screens/Learn').then(untilReloaded).then((m) => ({ default: m.Learn })));
 const Passport = lazy(() => import('./screens/Passport').then(untilReloaded).then((m) => ({ default: m.Passport })));
 const Characters = lazy(() => import('./screens/Characters').then(untilReloaded).then((m) => ({ default: m.Characters })));
@@ -99,7 +101,7 @@ const needsHowTo = (route: Route): route is Route & { name: 'daily' } =>
 
 /** The screen to leave behind that window: the one they were on, if a Daily can be started from it. */
 const behindHowTo = (route: Route): Route | null =>
-  route.name === 'home' ? { name: 'home', scope: route.scope } : route.name === 'boards' || route.name === 'league' ? route : null;
+  route.name === 'home' ? { name: 'home', scope: route.scope } : route.name === 'front' || route.name === 'boards' || route.name === 'league' ? route : null;
 
 /** The address to show in place of `current` for this route, or null to leave it. */
 const shownAddress = (asked: Route, route: Route, current: string): string | null => {
@@ -260,6 +262,13 @@ const Screen = ({ route, first }: { route: Route; first: boolean }) => {
     );
   }
   prefetchApp(); // once per page; safe to call from render
+  if (route.name === 'front') {
+    return (
+      <Suspense fallback={<ScreenLoading />}>
+        <Front key={`front:${route.scope}`} scope={route.scope} onNavigate={navigate} focusOnMount={!first} />
+      </Suspense>
+    );
+  }
   return <Home key={route.scope} scope={route.scope} retired={route.retired} onNavigate={navigate} focusOnMount={!first} />;
 };
 
@@ -387,7 +396,7 @@ const Root = () => {
   // While the prompt is open, Home is drawn behind it (inert): no game screen runs until it's answered.
   // Likewise how to play, before a first Daily: the screen they came from stays behind it, or Home.
   const shown: Route =
-    showWelcome && route.name !== 'home'
+    showWelcome && route.name !== 'home' && route.name !== 'front'
       ? { name: 'home', scope: 'scope' in route ? route.scope : 'world' }
       : howTo
         ? (cameFrom.current ?? { name: 'home', scope: howTo.scope })
