@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { isAllowed, keyStore } from '../../reports/src/access.ts';
 import { handleReports, type Site } from '../../reports/src/app.ts';
-import { accounts, account, DELETE_UNSEEN_DAYS, overview, Reader } from '../../reports/src/data.ts';
+import { accounts, account, cleanUpMissed, DELETE_UNSEEN_DAYS, overview, Reader } from '../../reports/src/data.ts';
 import { sampleDb, sampleId } from '../../reports/sample.ts';
 import { GAME_NAMES } from '../../src/api/contract.ts';
 import { LEAGUE_UNSEEN_DAYS } from '../../server/api/leagues.ts';
@@ -149,6 +149,19 @@ export const reportsTests = [
       equal(report.chart.length, 28, '28 days');
       equal([report.chart.at(-1), report.chart.at(-2)], [{ day: '2027-01-20', active: 2 }, { day: '2027-01-19', active: 1 }], 'today and yesterday');
       equal(report.attention.map((a) => a.text), ['New error this week, once: Oops'], 'needs attention');
+      // The nightly clean-up leaves no flood-control row from before yesterday. A night missed is said, before the 3 days the
+      // Data policy gives are up; before 06:00 UTC today's run isn't due yet.
+      const cleanUp = async (oldest: string, at = NOW): Promise<string[]> => {
+        const t = small();
+        t.db.sqlite.prepare("INSERT INTO rate_counters VALUES ('join:hour:ip:x', ?, 1), ('events:day:k:y', '2027-01-20', 3)").run(oldest);
+        return (await overview(new Reader(t.db, at))).attention.map((a) => a.text).filter((text) => text.includes('clean-up'));
+      };
+      const NIGHT = Date.parse('2027-01-20T02:00:00Z');
+      equal(await cleanUp('2027-01-19T00:05'), [], 'yesterday’s: last night’s run left them, rightly');
+      equal(await cleanUp('2027-01-18T23'), ['The nightly clean-up hasn’t run. The codes kept to stop flooding go back to 18 January, and the Data policy says they’re deleted within 3 days. Run “Beta clean-up” under Actions on GitHub.'], 'the day before yesterday’s, after 06:00: last night was missed');
+      equal(await cleanUp('2027-01-18', NIGHT), [], 'the same before 06:00: tonight’s run isn’t due yet');
+      equal((await cleanUp('2027-01-17T23:59', NIGHT)).length, 1, 'but a row older than that means last night’s was missed');
+      equal(cleanUpMissed(null, NOW), null, 'no rows at all: nothing kept too long');
       const uncounted = small();
       uncounted.db.sqlite.exec("DELETE FROM daily_counts WHERE what = 'shown'");
       equal((await overview(uncounted.reader)).signUps.from, null, 'no sign-up figures before counting');

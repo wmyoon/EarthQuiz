@@ -92,6 +92,22 @@ export type Attention = { text: string; href: string | null };
 export type SignUps = { from: string | null; shown: number; joined: number; notNow: number; leftUnanswered: number; policy: number };
 export type Overview = { signUps: SignUps; accounts: number; own: number; measures: Measure[]; chart: Array<{ day: string; active: number }>; attention: Attention[] };
 
+/**
+ * The nightly clean-up (scripts/retention.sql, which GitHub runs at 03:17 UTC) leaves no flood-control row from before
+ * yesterday, and the Data policy says those are "deleted within 3 days". Nothing else watches that it ran, and GitHub
+ * switches a schedule off in a repository that has been quiet for 60 days. By this hour it should have run today.
+ */
+export const CLEAN_UP_BY_HOUR = 6;
+
+/** The day of the oldest flood-control row, if the clean-up has missed a night; null if it hasn't. */
+export const cleanUpMissed = (oldest: string | null | undefined, now: number): string | null => {
+  if (!oldest) return null;
+  const day = oldest.slice(0, 10);
+  // Run today: nothing is left from before yesterday. Not due yet today: nothing from before the day before that.
+  const due = new Date(now).getUTCHours() >= CLEAN_UP_BY_HOUR;
+  return day < addDays(utcDay(now), due ? -1 : -2) ? day : null;
+};
+
 /** Cheap to read: changes whenever Overview would. */
 export const overviewMark = async (r: Reader): Promise<string> => {
   const [row] = await r.all<Record<string, unknown>>(
@@ -106,13 +122,14 @@ export const overviewMark = async (r: Reader): Promise<string> => {
 export const overview = async (r: Reader): Promise<Overview> => {
   const { today, now } = r;
   const start = addDays(today, -27);
-  const [everyone, events, dailies, unfinished, counts, [first]] = await Promise.all([
+  const [everyone, events, dailies, unfinished, counts, [first], [counters]] = await Promise.all([
     players(r),
     eventsSince(r, start),
     r.all<DailyDay>('SELECT player_id, day FROM daily_scores WHERE day >= ?', start),
     r.all<{ player_id: string; updated_at: string }>('SELECT player_id, updated_at FROM unfinished_rounds WHERE updated_at >= ?', start),
     r.all<{ day: string; what: string; count: number }>('SELECT day, what, count FROM daily_counts WHERE day >= ?', start),
     r.all<{ day: string | null }>("SELECT MIN(day) AS day FROM daily_counts WHERE what = 'shown'"),
+    r.all<{ oldest: string | null }>('SELECT MIN(window_start) AS oldest FROM rate_counters'),
   ]);
   const own = ownIds(everyone);
   const not = <T extends { player_id: string }>(rows: T[]): T[] => rows.filter((x) => !own.has(x.player_id));
@@ -139,6 +156,10 @@ export const overview = async (r: Reader): Promise<Overview> => {
   const active = (from: string, to: string) => new Set([...activeOn].filter(([d]) => d >= from && d <= to).flatMap(([, set]) => [...set])).size;
 
   const attention: Attention[] = [];
+  const uncleaned = cleanUpMissed(counters?.oldest, now);
+  if (uncleaned) {
+    attention.push({ text: `The nightly clean-up hasn’t run. The codes kept to stop flooding go back to ${said(uncleaned)}, and the Data policy says they’re deleted within 3 days. Run “Beta clean-up” under Actions on GitHub.`, href: null });
+  }
   const reported = accounts.filter((p) => p.reported);
   for (const p of reported) attention.push({ text: `The name “${p.name}” has been reported, and is hidden on the boards.`, href: `/account/${p.id}` });
   const earlier = new Set(errors.filter((e) => e.at.slice(0, 10) < weeks[0].from).map((e) => e.data.message));
