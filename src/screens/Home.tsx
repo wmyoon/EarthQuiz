@@ -3,20 +3,19 @@
 //   question from the game (WM, 22 Dec 2026).
 // No globe and no regions here any more: a game that can be narrowed to a region asks on its own start screen.
 // Loads nothing but the page: a game's maps load when it opens.
-import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { ReactNode, useEffect, useMemo, useRef } from 'react';
 import { Route, routeHash } from '../app/router';
-import { dailyNumber, formatCountdown, msUntilNextDaily, utcDay } from '../engine/daily';
+import { utcDay } from '../engine/daily';
 import { ALL_REGIONS } from '../engine/pinpoint';
-import { BAND_GLYPH, BAND_LABEL, scoreBand } from '../engine/scoring';
-import { dailyLabel } from '../engine/share';
 import { duePlaceCount, REVIEW_SIZE } from '../engine/srs';
 import { formatNumber } from '../lib/strings';
-import { loadBest, loadCards, loadDaily, loadDailyProgress, loadDayStreak, loadFreezes, loadLevel, loadSettings, loadStore, loadXp, pendingYesterdayDaily } from '../store/progress';
+import { loadBest, loadCards, loadDaily, loadDayStreak, loadFreezes, loadLevel, loadSettings, loadXp, pendingYesterdayDaily } from '../store/progress';
 import { hasSavedRun, savedChoiceRegion } from '../store/savedRuns';
 import { readSavedRound } from '../store/round';
 import { GeoScope } from '../types';
 import { Icon } from '../ui/Icon';
 import { LevelProgress } from '../ui/LevelProgress';
+import { DailyBanner, isFirstDaily, useFresh } from './DailyBanner';
 import { DailyLinkDialog } from './DailyLinkDialog';
 import { UpdateNotice } from './UpdateNotice';
 import tileBigger from '../assets/tiles/bigger-192.webp';
@@ -28,8 +27,6 @@ import tileNameIt from '../assets/tiles/name-it-192.webp';
 import tilePinpoint from '../assets/tiles/pinpoint-192.webp';
 import tileReview from '../assets/tiles/review-192.webp';
 import tileSilhouette from '../assets/tiles/silhouette-192.webp';
-
-const QUESTION_WORD: Record<GeoScope, string> = { world: 'Five', china: 'Six' };
 
 /**
  * What each game says under its name (WM, 22 Dec 2026): one line, a real question from the game asked as a challenge.
@@ -79,64 +76,15 @@ type HomeProps = {
   dailyLink?: string;
 };
 
-/**
- * Time left to play today's Daily, to the second (WM, 9 Dec 2026), or until the next one once it is played. Ticks
- * on its own, so Home doesn't re-render every second. Shown, not read out each second: screen readers get
- * a fixed line instead.
- */
-const DailyCountdown = ({ next = false }: { next?: boolean }) => {
-  const [left, setLeft] = useState(() => msUntilNextDaily());
-  useEffect(() => {
-    const id = window.setInterval(() => setLeft(msUntilNextDaily()), 1000);
-    return () => window.clearInterval(id);
-  }, []);
-  return (
-    <>
-      <span className="daily-countdown" aria-hidden="true">
-        {next ? `next in ${formatCountdown(left)}` : `${formatCountdown(left)} left`}
-      </span>
-      {next ? null : <span className="sr-only">Ends at midnight UTC</span>}
-    </>
-  );
-};
-
 export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLink }: HomeProps) => {
-  // Bumped when another tab changes progress or this tab becomes visible, so Play never goes stale (N11).
-  const [tick, setTick] = useState(0);
-  useEffect(() => {
-    const bump = (): void => setTick((value) => value + 1);
-    const onStorage = (event: StorageEvent): void => {
-      if (event.key === null || event.key.startsWith('geofusion')) bump();
-    };
-    const onVisible = (): void => {
-      if (document.visibilityState === 'visible') bump();
-    };
-    window.addEventListener('storage', onStorage);
-    document.addEventListener('visibilitychange', onVisible);
-    window.addEventListener('focus', bump);
-    window.addEventListener('pageshow', bump);
-    return () => {
-      window.removeEventListener('storage', onStorage);
-      document.removeEventListener('visibilitychange', onVisible);
-      window.removeEventListener('focus', bump);
-      window.removeEventListener('pageshow', bump);
-    };
-  }, []);
-  // Roll over to the new Daily at 00:00 UTC even if nothing else happens (Gate 1, round 5).
-  useEffect(() => {
-    const id = window.setTimeout(() => setTick((value) => value + 1), msUntilNextDaily() + 1000);
-    return () => window.clearTimeout(id);
-  }, [tick]);
+  const [tick, again] = useFresh();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const saved = useMemo(() => readSavedRound(), [tick]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const today = useMemo(() => utcDay(), [tick]);
-  const dailyNo = dailyNumber(today);
   const dailyDone = useMemo(() => loadDaily(scope, today), [scope, today, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const inScope = saved && saved.scope === scope && saved.index < saved.questions.length ? saved : null;
   const resumable = inScope && (inScope.mode ?? 'classic') === 'classic' ? inScope : null;
-  // A started Daily is kept in localStorage, so it shows as in progress in every tab (Gate 1, F2).
-  const dailyInProgress = useMemo(() => (dailyDone ? null : loadDailyProgress(scope, today)), [dailyDone, scope, today, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const streak = useMemo(() => loadDayStreak(today), [today, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const freezes = useMemo(() => loadFreezes(), [tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const level = useMemo(() => loadLevel(), [tick]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -151,18 +99,9 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
     if (focusOnMount) headingRef.current?.focus({ preventScroll: true });
   }, [focusOnMount]);
 
-  // Until a first Daily is finished on this phone, the banner says what a Daily is (the audit's first-visit finding).
-  const firstDaily = useMemo(() => Object.keys(loadStore().dailies ?? {}).length === 0, [tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The banner has one more line until a first Daily is finished here (DailyBanner.tsx): the list makes room for it.
+  const firstDaily = useMemo(() => isFirstDaily(), [tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const closeDailyLink = (): void => window.location.replace(scope === 'world' ? '#/' : `#/${scope}`);
-  const playDaily = (): void => {
-    // The day when tapped, not when Play was drawn (a tab left open past 00:00 UTC).
-    const now = utcDay();
-    if (now !== today) {
-      setTick((value) => value + 1);
-      return;
-    }
-    onNavigate({ name: 'daily', scope, day: now, start: dailyInProgress ? 'resume' : 'new' });
-  };
 
   // The games, as a list (WM, 22 Dec 2026; a row of picture tiles that scrolled sideways from 21 Dec). Each has its
   // name and one line. Order (WM, 21 Dec 2026): Review when due, Free Play, Pinpoint, Name It, Size Off, Capital Flight,
@@ -265,65 +204,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
         </p>
       ) : null}
 
-      <button
-        type="button"
-        // The day's one event, so it is the page's headline (WM, 22 Dec 2026): under a thick rule, claret until today's
-        // Daily is played, then ink (WM's signal of 9 Dec 2026, when it was a border). The whole of it is the button.
-        className={`feature-tile daily-card daily-band${dailyDone ? ' daily-done' : dailyInProgress ? ' daily-in-progress' : ''}`}
-        onClick={dailyDone ? () => onNavigate({ name: 'daily', scope, day: today }) : playDaily}
-      >
-        <span className="feature-text">
-          <span className="sr-only">{dailyDone ? 'See result and share: ' : dailyInProgress ? 'Resume today’s challenge: ' : 'Play today’s challenge: '}</span>
-          {dailyDone ? (
-            <>
-              <span className="daily-line">
-                Daily {dailyLabel(dailyNo, today)}
-                <span aria-hidden="true"> · </span>
-                <DailyCountdown next />
-                <span className="sr-only">. </span>
-              </span>
-              {/* The day's five marks: at the right end of that line, or beside the score on a short phone. */}
-              <span className="daily-squares" aria-hidden="true">
-                {dailyDone.scores.map((v, i) => (
-                  <span key={i} className={`score-chip ${scoreBand(v)}`}>
-                    {BAND_GLYPH[scoreBand(v)]}
-                  </span>
-                ))}
-              </span>
-              <span className="feature-title daily-result">
-                <strong>{formatNumber(dailyDone.scores.reduce((sum, v) => sum + v, 0))}</strong>
-                <span className="sr-only"> of {formatNumber(dailyDone.max)}. Rounds: {dailyDone.scores.map((v) => BAND_LABEL[scoreBand(v)]).join(', ')}</span>
-              </span>
-            </>
-          ) : (
-            <>
-              <span className="daily-line">
-                {/* Unfinished: say so plainly, in place of the clock (WM, 10 Dec 2026). */}
-                {dailyInProgress ? (
-                  <strong className="daily-resume">
-                    Resume · Q{Math.min(dailyInProgress.index + 1, dailyInProgress.questions.length)} of {dailyInProgress.questions.length}
-                  </strong>
-                ) : (
-                  <span>
-                    <span className="daily-new">
-                      <span className="sr-only">(</span>New<span className="sr-only">)</span>
-                    </span>
-                    <DailyCountdown />
-                  </span>
-                )}
-              </span>
-              <span className="feature-title">
-                <span className="sr-only"> </span>Daily {dailyLabel(dailyNo, today)}
-              </span>
-              {firstDaily ? <span className="daily-says">{QUESTION_WORD[scope]} questions. One go.</span> : null}
-            </>
-          )}
-        </span>
-        {/* What a tap does, drawn as the screen's main button; the whole banner is the button, and its name already says it. */}
-        <span className={dailyDone ? 'daily-go daily-go-done' : 'daily-go'} aria-hidden="true">
-          {dailyDone ? 'Result' : dailyInProgress ? 'Resume' : 'Play'}
-        </span>
-      </button>
+      <DailyBanner scope={scope} tick={tick} again={again} onNavigate={onNavigate} />
 
       {yesterdayPending?.day ? (
         <section className="play-card daily-strip yesterday-card" aria-labelledby="yesterday-heading">
