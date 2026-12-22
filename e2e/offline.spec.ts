@@ -154,7 +154,7 @@ test.describe('offline', () => {
     }
     // And back to the app, which the worker does answer.
     await tab.getByRole('link', { name: 'Play EarthQuiz' }).click();
-    await expect(tab.getByRole('heading', { name: /^Play/ })).toBeVisible();
+    await expect(tab.getByRole('heading', { name: /^Games/ })).toBeVisible();
     expect(await tab.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
   });
 });

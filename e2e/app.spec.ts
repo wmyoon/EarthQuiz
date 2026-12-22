@@ -187,8 +187,8 @@ test.describe('home', () => {
       if (host && host !== 'localhost:4173') foreign.add(host);
     });
     await page.goto('/');
-    await expect(page.getByRole('link', { name: 'EarthQuiz, Play' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: /^Play/ })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'EarthQuiz, Games' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Games/ })).toBeVisible();
     await expect(page.locator('.daily-card')).toBeVisible();
     await page.waitForTimeout(1500);
     await expectNoAxeViolations(page, 'home');
@@ -202,7 +202,7 @@ test.describe('home', () => {
   test('China home shows the Chinese label and its own play card', async ({ page }) => {
     await page.goto('/#/china');
     await expect(page.getByRole('group', { name: 'World or China' }).getByRole('button', { name: /China/ })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('button', { name: /^Free Play\s*Unlimited training in the Daily’s format\. 6 provinces, 6\squestion types/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Free Play\s*Unlimited practice for the Daily\. Hints, and no clock\./ })).toBeVisible();
     await expectNoAxeViolations(page, 'china home');
   });
 });
@@ -1573,7 +1573,7 @@ test.describe('gate 1 fixes', () => {
     await second.close();
   });
 
-  test('the Daily tile: a countdown to the second, a red border until played, black once done (WM, 9 Dec 2026)', { tag: '@desktop-only' }, async ({ page }) => {
+  test('the Daily’s banner: a countdown to the second, a claret rule until played, ink once done (WM, 9 and 22 Dec 2026)', { tag: '@desktop-only' }, async ({ page }) => {
     await page.clock.install({ time: new Date('2026-12-04T21:57:00Z') });
     await page.clock.pauseAt(new Date('2026-12-04T21:57:30Z')); // time stands still until runFor
     await page.goto('/');
@@ -1592,7 +1592,7 @@ test.describe('gate 1 fixes', () => {
     });
     expect(await border()).toBe(accent);
     expect(await tile.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe('3px');
-    // Today's Daily done: the result in place of the clock, and a black border.
+    // Today's Daily done: the result, the time until the next one, and an ink rule.
     const results = ['outline', 'capital', 'area', 'population', 'location'].map((dimension) => ({
       dimension, rawScore: 3000, finalScore: 3000, hintUsed: false, isCorrect: true, guessLabel: 'Guess', answerLabel: 'Answer', feedback: 'Close',
     }));
@@ -1604,7 +1604,8 @@ test.describe('gate 1 fixes', () => {
     });
     await page.reload();
     await expect(tile).toHaveClass(/daily-done/);
-    await expect(tile.locator('.daily-countdown')).toHaveCount(0);
+    await expect(tile.locator('.daily-countdown')).toHaveText(/^next in 2:02:\d\d$/);
+    await expect(tile.locator('.feature-title')).toHaveText(/^15,000/);
     const ink = await page.evaluate(() => getComputedStyle(document.body).color);
     expect(await border()).not.toBe(accent);
     expect(await border()).toBe(ink);
@@ -1613,9 +1614,9 @@ test.describe('gate 1 fixes', () => {
   test('Round 5: a Home tab left open across 00:00 UTC rolls over to the new Daily', { tag: '@desktop-only' }, async ({ page }) => {
     await page.clock.install({ time: new Date('2026-12-04T23:58:00Z') });
     await page.goto('/');
-    await expect(page.locator('.daily-card .eyebrow')).toContainText('#4');
+    await expect(page.locator('.daily-card .feature-title')).toContainText('#4');
     await page.clock.fastForward('05:00');
-    await expect(page.locator('.daily-card .eyebrow')).toContainText('#5');
+    await expect(page.locator('.daily-card .feature-title')).toContainText('#5');
     await page.getByRole('button', { name: /^Play today’s challenge/ }).click();
     await expect(page).toHaveURL(/#\/daily\/world\/2026-12-05/);
   });
@@ -1633,10 +1634,8 @@ test.describe('gate 1 fixes', () => {
     await page.clock.setSystemTime(new Date('2026-12-02T00:05:00Z'));
     await page.goto('/');
     await expect(page.locator('.daily-card')).toBeVisible();
-    await page.waitForTimeout(1500); // facts loaded
-    await expect(page.locator('.hero-caption')).toHaveText('Tap a continent, or pick a region below.');
 
-    // Finish it: it counts, and now its answer may be shown.
+    // Finish it: it counts.
     await page.getByRole('button', { name: 'Finish yesterday’s Daily' }).click();
     await expect(page).toHaveURL(/#\/daily\/world\/2026-12-01/);
     for (let i = 0; i < 4; i += 1) {
@@ -1645,7 +1644,6 @@ test.describe('gate 1 fixes', () => {
     }
     await expect(page.locator('.share-text')).toContainText('🔥1');
     await page.goto('/');
-    await expect(page.locator('.hero-caption')).toContainText(/^Yesterday’s map answer/);
     await expect(page.getByRole('button', { name: 'Finish yesterday’s Daily' })).toHaveCount(0);
     await expect(page.locator('.streak-chip')).toContainText('1');
   });
@@ -1719,7 +1717,7 @@ test.describe('phase 3b: site bar', () => {
     await page.goto('/#/learn/world/FRA');
     const main = page.getByRole('navigation', { name: 'Main' });
     await expect(main.getByRole('link', { name: 'Learn' })).toHaveAttribute('aria-current', 'page');
-    await expect(main.getByRole('link', { name: 'Play' })).not.toHaveAttribute('aria-current', 'page');
+    await expect(main.getByRole('link', { name: 'Games' })).not.toHaveAttribute('aria-current', 'page');
     await page.getByRole('group', { name: 'World or China' }).getByRole('button', { name: /China/ }).click();
     await expect(page).toHaveURL(/#\/learn\/china$/);
     // The tables live in Learn, behind its Map / Tables switch (WM, 8 Dec 2026); the Learn tab stays current.
@@ -1748,7 +1746,7 @@ test.describe('phase 3b: site bar', () => {
     await expect(main.getByRole('link', { name: 'Passport' })).toHaveAttribute('aria-current', 'page');
     await page.getByRole('group', { name: 'World or China' }).getByRole('button', { name: /World/ }).click();
     await expect(page).toHaveURL(/#\/passport\/world$/);
-    await main.getByRole('link', { name: 'Play' }).click();
+    await main.getByRole('link', { name: 'Games' }).click();
     await expect(page).toHaveURL(/#\/$/);
   });
 
@@ -1810,11 +1808,42 @@ test.describe('phase 3b: site bar', () => {
     await expect(page.locator('.round-bar .home-link').first()).toBeVisible();
   });
 
+  test('a dot says a Daily is waiting: on the Games tab for today’s, and on World or 中国 for the other one if it was played this week (WM, 22 Dec 2026)', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-12-04T10:00:00Z') });
+    await page.goto('/#/learn/world');
+    const tabs = page.getByRole('navigation', { name: 'Main' });
+    const scopes = page.getByRole('group', { name: 'World or China' });
+    // Someone new: today's Daily waits, and nothing says so about 中国, which they have never played.
+    await expect(tabs.getByRole('link', { name: 'Games' }).locator('.tab-dot')).toHaveAccessibleName('Today’s Daily is waiting');
+    await expect(tabs.locator('.tab-dot')).toHaveCount(1);
+    await expect(scopes.locator('.scope-dot')).toHaveCount(0);
+    // World's played today, 中国's played yesterday and not yet today.
+    const daily = (scope: string, day: string) => ({ scope, day, number: 4, dimensions: [], unitIds: [], scores: [3000, 3000, 3000, 3000, 3000], max: 25000, completedAt: `${day}T09:00:00.000Z`, results: [] });
+    await page.evaluate((dailies) => {
+      localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, dailies }));
+    }, { 'world:2026-12-04': daily('world', '2026-12-04'), 'china:2026-12-03': daily('china', '2026-12-03') });
+    await page.reload();
+    await expect(tabs.getByRole('link', { name: 'Learn' })).toBeVisible();
+    await expect(tabs.locator('.tab-dot')).toHaveCount(0);
+    await expect(scopes.getByRole('button', { name: /China/ }).locator('.scope-dot')).toHaveAccessibleName('Today’s Daily is waiting');
+    await expect(scopes.locator('.scope-dot')).toHaveCount(1);
+    // On 中国 it is the tab that says so; World's is played, so the switch says nothing.
+    await scopes.getByRole('button', { name: /China/ }).click();
+    await expect(page).toHaveURL(/#\/learn\/china$/);
+    await expect(tabs.locator('.tab-dot')).toHaveCount(1);
+    await expect(scopes.locator('.scope-dot')).toHaveCount(0);
+    // A week without 中国, and the switch stops saying it.
+    await page.clock.setSystemTime(new Date('2026-12-11T10:00:00Z'));
+    await page.goto('/#/learn/world/tables');
+    await expect(tabs.locator('.tab-dot')).toHaveCount(1);
+    await expect(scopes.locator('.scope-dot')).toHaveCount(0);
+  });
+
   test('every route lights the right tab; an old #/tables link lands in Learn › Tables', { tag: '@desktop' }, async ({ page }) => {
     const main = page.getByRole('navigation', { name: 'Main' });
     const cases: Array<[string, string]> = [
-      ['#/', 'Play'], ['#/china', 'Play'], ['#/classic/world', 'Play'], ['#/daily/world', 'Play'], ['#/pinpoint/world', 'Play'],
-      ['#/review/world', 'Play'], ['#/silhouette/world', 'Play'], ['#/bigger/world', 'Play'], ['#/characters', 'Play'], ['#/choice/world/all', 'Play'],
+      ['#/', 'Games'], ['#/china', 'Games'], ['#/classic/world', 'Games'], ['#/daily/world', 'Games'], ['#/pinpoint/world', 'Games'],
+      ['#/review/world', 'Games'], ['#/silhouette/world', 'Games'], ['#/bigger/world', 'Games'], ['#/characters', 'Games'], ['#/choice/world/all', 'Games'],
       ['#/learn/world', 'Learn'], ['#/learn/world/FRA', 'Learn'], ['#/learn/china/tables', 'Learn'],
       ['#/results/world', 'Results'], ['#/results/china/level', 'Results'], ['#/passport/world', 'Passport'],
     ];
@@ -1843,7 +1872,7 @@ test.describe('phase 3b: site bar', () => {
     await expect(tab).toHaveAttribute('aria-current', 'page');
     await expect(tab).toHaveAttribute('href', '#/results/world');
     // The trophy (cup, handles, stem, foot), not the old table grid.
-    await expect(tab.locator('svg path')).toHaveAttribute('d', /^M6\.5 3h11v6\.5a5\.5 5\.5 0 0 1-11 0Z/);
+    await expect(tab.locator('svg path').first()).toHaveAttribute('d', /^M6\.5 3h11v6\.5a5\.5 5\.5 0 0 1-11 0Z/);
     await expect(page.getByRole('heading', { name: 'Results', level: 1 })).toBeAttached();
     await expect(page.locator('.site-title')).toHaveText('Results');
     await expect(main.getByRole('link', { name: 'Awards' })).toHaveCount(0);
@@ -1877,7 +1906,7 @@ test.describe('phase 3b: site bar', () => {
           };
         }),
       );
-      expect(tabs.map((t) => t.name)).toEqual(['Play', 'Learn', 'Results', 'Passport']);
+      expect(tabs.map((t) => t.name)).toEqual(['Games', 'Learn', 'Results', 'Passport']);
       const [first] = tabs;
       for (const t of tabs) {
         expect(Math.abs(t.icon.w - first.icon.w), t.name!).toBeLessThanOrEqual(1);
@@ -1903,21 +1932,22 @@ test.describe('phase 3c: play', () => {
       await expect(page.locator('.mode-tile').first()).toBeVisible();
       await page.waitForTimeout(500);
       const bottoms = await page.evaluate(() =>
-        [...document.querySelectorAll('.mode-tiles, .featured, .region-chips, .tab-bar')].map((el) => el.getBoundingClientRect().bottom),
+        [...document.querySelectorAll('.mode-tiles, .featured, .tab-bar')].map((el) => el.getBoundingClientRect().bottom),
       );
       expect(Math.max(...bottoms), hash).toBeLessThanOrEqual(size.height);
       expect(await page.evaluate(() => window.scrollY)).toBe(0);
-      // One row of games that scrolls sideways, with four tiles and part of a fifth in view (WM, 21 Dec 2026; it was all
-      // of them, smaller, until Capital Flight made seven).
+      // A list (WM, 22 Dec 2026; a row that scrolled sideways from 21 Dec): every game whole, one under another, each
+      // with its line, and nothing scrolls.
       const row = await page.evaluate(() => {
         const nav = document.querySelector('.mode-tiles')!;
         const box = nav.getBoundingClientRect();
         const tiles = [...nav.querySelectorAll('.mode-tile')].map((el) => el.getBoundingClientRect());
-        const whole = tiles.filter((t) => t.left >= box.left - 1 && t.right <= box.right + 1).length;
-        const part = tiles.some((t) => t.left < box.right - 1 && t.right > box.right + 1);
-        return { tops: new Set(tiles.map((t) => Math.round(t.top))).size, whole, part, scrolls: nav.scrollWidth > nav.clientWidth };
+        const whole = tiles.filter((t) => t.left >= box.left - 1 && t.right <= box.right + 1 && t.top >= box.top - 1 && t.bottom <= box.bottom + 1).length;
+        const lines = [...nav.querySelectorAll('.mode-tile-line')].filter((el) => el.textContent!.trim().length > 10).length;
+        return { tops: new Set(tiles.map((t) => Math.round(t.top))).size, whole, lines, scrolls: nav.scrollWidth > nav.clientWidth || nav.scrollHeight > nav.clientHeight };
       });
-      expect(row, hash).toEqual({ tops: 1, whole: 4, part: true, scrolls: true });
+      const count = hash === '#/' ? 6 : 7;
+      expect(row, hash).toEqual({ tops: count, whole: count, lines: count, scrolls: false });
       // The tab bar is bottom-justified: each label ends within 4 px of the bar's foot.
       const gaps = await page.evaluate(() => {
         const bar = document.querySelector('.tab-bar')!.getBoundingClientRect();
@@ -1958,30 +1988,6 @@ test.describe('phase 3c: play', () => {
         const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         expect(wide, `${at} scrolls sideways`).toBeLessThanOrEqual(0);
       }
-    }
-  });
-
-  test('region buttons share the tiles\' shape and keep a 40 px target (WM, 8 Dec 2026)', async ({ page }) => {
-    for (const hash of ['#/', '#/china']) {
-      await page.goto(`/${hash}`);
-      await expect(page.locator('.region-chip').nth(1)).toBeVisible();
-      const look = await page.evaluate(() => {
-        const tile = getComputedStyle(document.querySelector('.mode-tile')!);
-        const faces = [...document.querySelectorAll('.region-chip-face')].map((f) => getComputedStyle(f));
-        const buttons = [...document.querySelectorAll('.region-chip')].map((b) => b.getBoundingClientRect());
-        return {
-          radius: faces.every((f) => f.borderTopLeftRadius === tile.borderTopLeftRadius),
-          border: faces.every((f) => f.borderTopWidth === tile.borderTopWidth),
-          minHeight: Math.min(...buttons.map((b) => b.height)),
-          minWidth: Math.min(...buttons.map((b) => b.width)),
-          row: document.querySelector('.region-chips')!.getBoundingClientRect().height,
-          scrolls: getComputedStyle(document.querySelector('.region-chips')!).overflowX,
-        };
-      });
-      expect(look, hash).toEqual({ radius: true, border: true, minHeight: look.minHeight, minWidth: look.minWidth, row: look.row, scrolls: 'auto' });
-      expect(look.minHeight, hash).toBeGreaterThanOrEqual(40);
-      expect(look.minWidth, hash).toBeGreaterThanOrEqual(24);
-      expect(look.row, hash).toBeLessThanOrEqual(41);
     }
   });
 
@@ -2184,17 +2190,107 @@ test.describe('phase 3c: play', () => {
     });
   }
 
-  test('a region button narrows Pinpoint, and says so', async ({ page }) => {
+  test('the Daily’s banner says what a Daily is until a first one is finished here (WM, 22 Dec 2026)', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-12-04T10:00:00Z') });
     await page.goto('/');
-    const chips = page.getByRole('group', { name: 'Region', exact: true });
-    await chips.getByRole('button', { name: 'Europe', exact: true }).click();
-    await expect(chips.getByRole('button', { name: 'Europe', exact: true })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('status').filter({ hasText: 'Europe: Pinpoint and Name It play this region.' })).toBeVisible();
-    await page.getByRole('button', { name: /^Pinpoint\s*Find places in Europe/ }).click();
-    await expect(page).toHaveURL(/#\/pinpoint\/world\/easy\/europe$/);
-    await page.goBack();
-    // Kept for the session.
-    await expect(page.getByRole('button', { name: 'Europe', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.daily-card .daily-says')).toHaveText('Five questions. One go.');
+    await page.goto('/#/china');
+    await expect(page.locator('.daily-card .daily-says')).toHaveText('Six questions. One go.');
+    // One finished, on any day and in either scope, and the line has done its work.
+    await page.evaluate(() => {
+      const daily = { scope: 'world', day: '2026-12-02', number: 2, dimensions: [], unitIds: [], scores: [3000, 3000, 3000, 3000, 3000], max: 25000, completedAt: '2026-12-02T09:00:00.000Z', results: [] };
+      localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, dailies: { 'world:2026-12-02': daily } }));
+    });
+    for (const hash of ['#/', '#/china']) {
+      await page.goto(`/${hash}`);
+      await page.reload();
+      await expect(page.locator('.daily-card .feature-title')).toHaveText('Daily #4');
+      await expect(page.locator('.daily-card .daily-says')).toHaveCount(0);
+    }
+  });
+
+  test('each game’s line is whole on every phone: a line of two sentences breaks between them, never inside one (WM, 22 Dec 2026)', async ({ page }) => {
+    for (const width of [320, 360, 375, 390]) {
+      await page.setViewportSize({ width, height: 664 });
+      for (const hash of ['#/', '#/china']) {
+        await page.goto(`/${hash}`);
+        await expect(page.locator('.mode-tile').first()).toBeVisible();
+        await page.evaluate(() => document.fonts.ready);
+        const faults = await page.evaluate(() => {
+          const out: string[] = [];
+          for (const text of document.querySelectorAll<HTMLElement>('.mode-tile-text')) {
+            if (text.scrollWidth > text.clientWidth + 1) out.push(`cut off: ${text.textContent}`);
+          }
+          for (const part of document.querySelectorAll<HTMLElement>('.mode-tile-sentence')) {
+            if (part.getClientRects().length > 1) out.push(`broken: ${part.textContent}`);
+          }
+          return out;
+        });
+        expect(faults, `${hash} at ${width} px`).toEqual([]);
+      }
+    }
+    // Free Play's two sentences: side by side on a 390 px phone, one under the other on the narrowest.
+    const tops = () => page.locator('.mode-classic .mode-tile-sentence').evaluateAll((parts) => parts.map((part) => Math.round(part.getBoundingClientRect().top)));
+    await page.setViewportSize({ width: 390, height: 664 });
+    await page.goto('/');
+    await expect.poll(async () => new Set(await tops()).size).toBe(1);
+    await page.setViewportSize({ width: 320, height: 664 });
+    await expect.poll(async () => new Set(await tops()).size).toBe(2);
+  });
+
+  test('the tightest fit: the smallest iPhone, 中国’s seven games, a review due and no Daily finished yet, and every row is still in view (WM, 22 Dec 2026)', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 548 });
+    await page.goto('/#/china');
+    await page.evaluate(() => {
+      const card = { due: '2026-01-01T00:00:00.000Z', stability: 1, difficulty: 5, scheduled_days: 1, reps: 1, lapses: 1, learning_steps: 0, state: 2 };
+      localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, srs: { 'china:CN-GD:capital': card } }));
+    });
+    await page.reload();
+    const rows = page.locator('nav.mode-tiles .mode-tile');
+    await expect(rows).toHaveCount(8);
+    await expect(rows.first()).toHaveClass(/\bmode-review\b/);
+    await expect(page.getByRole('button', { name: /^Review\s*1 place due/ })).toBeVisible();
+    await expect(page.locator('.daily-card .daily-says')).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const fit = await page.evaluate(() => {
+      const nav = document.querySelector('nav.mode-tiles')!;
+      const bar = document.querySelector('.tab-bar')!.getBoundingClientRect().top;
+      const boxes = [...nav.querySelectorAll('.mode-tile')].map((row) => row.getBoundingClientRect());
+      return {
+        list: nav.scrollHeight - nav.clientHeight,
+        page: document.documentElement.scrollHeight - window.innerHeight,
+        underTheBar: boxes.filter((box) => box.bottom > bar + 0.5).length,
+        shortest: Math.floor(Math.min(...boxes.map((box) => box.height))),
+      };
+    });
+    expect(fit).toEqual({ list: 0, page: 0, underTheBar: 0, shortest: fit.shortest });
+    expect(fit.shortest).toBeGreaterThanOrEqual(38);
+    // The heading gives way there, and only there: it is still read out.
+    await expect(page.getByRole('heading', { name: 'The games' })).toBeAttached();
+    expect(await page.locator('.games-head').evaluate((el) => el.getBoundingClientRect().height)).toBeLessThanOrEqual(1);
+    await page.setViewportSize({ width: 390, height: 664 });
+    expect(await page.locator('.games-head').evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThan(10);
+  });
+
+  test('Name It asks for its region on its own start screen, and plays it (WM, 22 Dec 2026)', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: /^Name It/ }).click();
+    await expect(page).toHaveURL(/#\/choice\/world\/all$/);
+    const region = page.getByRole('dialog', { name: 'How to play' }).getByRole('combobox', { name: 'Region' });
+    await expect(region).toHaveValue('all');
+    // South America has twelve places: three questions, and the list says so.
+    await expect(region.locator('option', { hasText: 'South America' })).toHaveText('South America (3 questions)');
+    await region.selectOption('europe');
+    await expect(page).toHaveURL(/#\/choice\/world\/europe$/);
+    // The window is still up, on the new region, and Play begins a round of it.
+    await expect(page.getByRole('dialog', { name: 'How to play' }).getByRole('combobox', { name: 'Region' })).toHaveValue('europe');
+    await page.getByRole('dialog', { name: 'How to play' }).getByRole('button', { name: 'Play', exact: true }).click();
+    await expect(page.locator('.choice-option')).toHaveCount(4);
+    // Left under way, the list opens that round, not the whole world's.
+    await page.goto('/');
+    await expect(page.locator('.mode-choice .mode-tile-paused')).toHaveText('Resume');
+    await page.getByRole('button', { name: /^Name It/ }).click();
+    await expect(page).toHaveURL(/#\/choice\/world\/europe$/);
   });
 
   test('globe: the next question starts over the right answer just shown, not over the last pin (WM, 15 Dec 2026)', async ({ page }) => {
@@ -2237,25 +2333,11 @@ test.describe('phase 3c: play', () => {
     await page.waitForTimeout(1500);
     expect(apart(await centre(), answer)).toBeLessThan(3);
   });
-
-  test('@fallback tapping the flat globe picks the region under the finger', async ({ page }, info) => {
-    test.skip(info.project.name !== 'no-webgl', 'the flat globe is the no-WebGL path');
-    await page.goto('/');
-    const globe = page.locator('.hero-globe-svg');
-    await expect(globe.locator('.hero-land')).toHaveCount(2);
-    const box = (await globe.boundingBox())!;
-    // The globe opens centred on 15° E, 22° N: Chad and Niger, in Africa.
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-    await expect(page.getByRole('button', { name: 'Africa', exact: true })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.locator('.hero-lit')).not.toHaveAttribute('d', '');
-  });
 });
 
 test.describe('fallback', () => {
   test('@fallback with WebGL off, the location question uses the flat map with the same flow', async ({ page }, info) => {
     test.skip(info.project.name !== 'no-webgl', 'runs on the no-WebGL profile');
-    await page.goto('/');
-    await expect(page.locator('.hero-globe-svg')).toBeVisible(); // static globe instead of the 3D one
     await page.goto('/#/classic/world/play');
     for (let i = 0; i < 5; i += 1) {
       await expect(questionHeading(page)).toHaveText(DIMENSIONS);

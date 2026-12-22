@@ -195,7 +195,7 @@ test.describe('how a game starts', () => {
       if (over) break;
     }
     await expect(page.getByRole('heading', { name: /Chain of \d+/ })).toBeVisible();
-    await page.getByRole('link', { name: 'EarthQuiz: back to Play' }).click();
+    await page.getByRole('link', { name: 'EarthQuiz: back to Games' }).click();
     await expect(page).toHaveURL(/#\/$/);
   });
 

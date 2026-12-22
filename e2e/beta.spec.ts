@@ -2073,25 +2073,8 @@ test.describe('beta', () => {
     expect(await key()).toBe(KEY);
   });
 
-  test('a map that failed to download once is fetched again, not kept failed (audit C-08, 13 Dec 2026) @fallback', async ({ page }) => {
-    // The drawn (no-WebGL) globe on Home shows whether its shapes arrived.
-    test.skip(test.info().project.name !== 'no-webgl', 'the SVG globe is the no-WebGL one');
-    await seedJoined(page);
-    await mockApi(page);
-    let asked = 0;
-    await page.route('**/data/world-globe.json', async (route) => {
-      asked += 1;
-      if (asked === 1) await route.fulfill({ status: 503, body: '' });
-      else await route.continue();
-    });
-    await page.goto('/');
-    await expect.poll(() => asked).toBeGreaterThanOrEqual(1);
-    const land = page.locator('.hero-globe-svg .hero-land:not(.hero-lit)');
-    // Away and back: Home's globe asks again, and is drawn.
-    await page.locator('.tab-bar').getByRole('link', { name: 'Learn' }).click();
-    await page.locator('.tab-bar').getByRole('link', { name: 'Play' }).click();
-    await expect(land).toHaveAttribute('d', /^M/);
-  });
+  // A map that failed to download once is fetched again (audit C-08): checked in scripts/tests/globe-land.test.ts since
+  // Home's globe, which this watched, left the page (22 Dec 2026).
 
   test('export and import: in Settings', async ({ page }) => {
     await seedJoined(page);

@@ -38,7 +38,7 @@ const expectNoAxeViolations = async (page: Page, what: string): Promise<void> =>
 test('the gear on every tab opens Settings, and its title goes back to where it was opened', async ({ page }) => {
   const gear = page.locator('.site-bar').getByRole('link', { name: 'Settings' });
   for (const [hash, from, scope] of [
-    ['#/', 'Play', 'world'],
+    ['#/', 'Games', 'world'],
     ['#/learn/china', 'Learn', 'china'],
     ['#/results/world', 'Results', 'world'],
     ['#/passport/china', 'Passport', 'china'],
@@ -82,7 +82,7 @@ test('each choice holds after a reload, and How to play comes back for the games
   await expect(option(page, 'Measurements', 'Imperial')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByText('No games skip them.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Show again' })).toHaveCount(0);
-  await tab(page, 'Play').click();
+  await tab(page, 'Games').click();
   await page.getByRole('button', { name: /^Free Play/ }).click();
   await expect(page.getByRole('dialog', { name: 'Practise the Daily' })).toBeVisible();
 });
@@ -309,7 +309,7 @@ test('Results: the top bar stays in view however far the page is scrolled, with 
     const [above, under] = [(await top.locator('.scope-switch').boundingBox())!, (await bar.boundingBox())!];
     expect(under.y - (above.y + above.height), `at ${y}: one above the other`).toBeGreaterThanOrEqual(0);
     // Nothing lies over either: a tap would land (checked, not tapped).
-    for (const name of ['Settings', 'EarthQuiz, Play']) await top.getByRole('link', { name }).click({ trial: true });
+    for (const name of ['Settings', 'EarthQuiz, Games']) await top.getByRole('link', { name }).click({ trial: true });
     await top.getByRole('button', { name: /China/ }).click({ trial: true });
     await bar.getByRole('button', { name: 'Skills' }).click({ trial: true });
   }
@@ -370,7 +370,7 @@ test('Results: World / 中国 switched from any part opens the other map at the 
   await tab(page, 'Results').click();
   await atTop('the Results tab');
   await bar.getByRole('button', { name: 'Skills' }).click();
-  await tab(page, 'Play').click();
+  await tab(page, 'Games').click();
   await map.getByRole('button', { name: 'China' }).click();
   await tab(page, 'Results').click();
   await atTop('by way of Play');

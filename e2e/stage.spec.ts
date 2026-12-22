@@ -12,7 +12,7 @@ const SIZES = [
 
 const home = async (page: Page): Promise<void> => {
   await page.goto('./');
-  await expect(page.getByRole('link', { name: 'EarthQuiz, Play' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'EarthQuiz, Games' })).toBeVisible();
 };
 
 test.describe('stage badge', () => {

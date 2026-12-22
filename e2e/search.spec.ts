@@ -14,7 +14,7 @@ test.describe('search', () => {
     expect(data['@graph'].map((node) => node['@type'])).toEqual(['WebSite', 'WebApplication']);
 
     await page.goto('/');
-    await expect(page.getByRole('heading', { name: /^Play/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Games/ })).toBeVisible();
     await expect(page.locator('.site-about')).toHaveCount(0);
     await expect(page.getByText('EarthQuiz is the daily geography quiz')).toHaveCount(0);
   });
@@ -45,8 +45,8 @@ test.describe('search', () => {
     await expect(page).toHaveTitle('Passport: World · EarthQuiz');
     await scopes.getByRole('button', { name: 'China' }).click();
     await expect(page).toHaveTitle('Passport: China · EarthQuiz');
-    await tabs.getByRole('link', { name: 'Play' }).click();
-    await expect(page).toHaveTitle('Play: China · EarthQuiz');
+    await tabs.getByRole('link', { name: 'Games' }).click();
+    await expect(page).toHaveTitle('Games: China · EarthQuiz');
     // Home (World) keeps the site's own title, the one a search result shows.
     await scopes.getByRole('button', { name: 'World' }).click();
     await expect(page).toHaveTitle(TITLE);

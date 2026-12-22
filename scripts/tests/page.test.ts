@@ -127,7 +127,7 @@ export const pageTests: TestCase[] = [
     run: () => {
       const titles: Record<string, string> = {
         '#/': SITE_TITLE,
-        '#/china': 'Play: China · EarthQuiz',
+        '#/china': 'Games: China · EarthQuiz',
         '#/classic/world': 'Free Play: World · EarthQuiz',
         '#/daily/world': 'Daily: World · EarthQuiz',
         '#/pinpoint/china': 'Pinpoint: China · EarthQuiz',
@@ -151,7 +151,7 @@ export const pageTests: TestCase[] = [
       assertEqual(pageTitle(parseHash('#/learn/world/FRA')), 'Learn: World · EarthQuiz', 'a place, before its name is known');
       assertEqual(pageTitle(parseHash('#/learn/world/FRA'), 'France'), 'Learn: France · EarthQuiz', 'a place');
       // A retired game's link opens Home, with Home's title.
-      assertEqual(pageTitle(parseHash('#/hotcold/china')), 'Play: China · EarthQuiz', 'a retired link');
+      assertEqual(pageTitle(parseHash('#/hotcold/china')), 'Games: China · EarthQuiz', 'a retired link');
     },
   },
   {

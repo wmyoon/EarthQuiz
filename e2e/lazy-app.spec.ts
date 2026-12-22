@@ -6,17 +6,17 @@ const DIMENSIONS = /^(Outline|Location|Capital|Population|Area|Chinese name)$/;
 const questionHeading = (page: Page) => page.locator('.quiz-card h2').first();
 
 test.describe('round screens load on demand', () => {
-  test('Home draws its globe before the round screens are fetched, then a tap on Classic needs no Loading…', async ({ page }) => {
-    // Note when the static globe's land is first in the page (by the page's own clock), and any Loading… screen.
+  test('Games shows its list before the round screens are fetched, then a tap on Free Play needs no Loading…', async ({ page }) => {
+    // Note when the list of games is first in the page (by the page's own clock), and any Loading… screen.
     await page.addInitScript(() => {
       const w = window as unknown as { globeDrawnAt?: number; loadingSeen?: boolean };
       new MutationObserver(() => {
-        if (w.globeDrawnAt === undefined && document.querySelector('.hero-globe-svg .hero-land[d^="M"]')) w.globeDrawnAt = performance.now();
+        if (w.globeDrawnAt === undefined && document.querySelector('nav.mode-tiles .mode-tile')) w.globeDrawnAt = performance.now();
         if ([...document.querySelectorAll('main .card')].some((card) => card.textContent === 'Loading…')) w.loadingSeen = true;
       }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
     });
     await page.goto('./');
-    // Fetched only after the globe has drawn (idle prefetch), never with the first paint.
+    // Fetched only after the list has drawn (idle prefetch), never with the first paint.
     const appStart = () =>
       page.evaluate(() => performance.getEntriesByType('resource').find((e) => /\/assets\/App-[\w-]+\.js$/.test(new URL(e.name).pathname))?.startTime ?? null);
     await expect.poll(appStart, { timeout: 15_000 }).not.toBeNull();
