@@ -415,8 +415,11 @@
   border-radius: 0;
   cursor: pointer;
 }
-.mode-tile:hover .mode-tile-title {
-  text-decoration: underline;
+/* With a mouse only: on a phone the last row touched would stay underlined (seen in the iPhone Simulator, 22 Dec 2026). */
+@media (hover: hover) {
+  .mode-tile:hover .mode-tile-title {
+    text-decoration: underline;
+  }
 }
 .feature-tile:focus-visible {
   outline: 2px solid var(--color-focus);
@@ -538,9 +541,9 @@
   text-decoration: none;
 }
 
-/* A short phone (375×548, and any up to 660 px tall): a smaller headline and smaller pictures, so every game stays on
-   the screen. */
-@media (max-height: 660px) {
+/* A short phone (the smallest iPhone, 375×548, up to an iPhone mini, 375×629): a smaller headline and smaller
+   pictures, so every game stays on the screen. An iPhone 16's Safari is 659 px tall and keeps the full headline. */
+@media (max-height: 640px) {
   .play.screen-fit {
     padding-block: 6px 2px;
     gap: 6px;
@@ -579,7 +582,10 @@
   .mode-tile-line {
     line-height: 1.2;
   }
-  /* Still there for a screen reader, which goes by headings. */
+}
+/* Eight rows under the banner's extra line: the small heading gives way on any phone that isn't tall. It is still
+   there for a screen reader, which goes by headings. */
+@media (max-height: 700px) {
   .games-tight .games-head {
     position: absolute;
     width: 1px;

@@ -295,14 +295,19 @@ export const TabBar = ({ route }: { route: Route }) => {
   const scope = routeScope(route);
   const current = tabOf(route);
   // Read again when the tab comes back into view or another tab plays the Daily; a route change redraws the bar anyway.
+  // And when a round ends: the bar steps aside for a round by CSS and comes back without being redrawn, so the dot
+  // would outlast the Daily just played (seen in the iPhone Simulator, 22 Dec 2026).
   const [, setSeen] = useState(0);
   useEffect(() => {
     const again = (): void => setSeen((n) => n + 1);
     window.addEventListener('storage', again);
     document.addEventListener('visibilitychange', again);
+    const round = new MutationObserver(again);
+    round.observe(document.documentElement, { attributes: true, attributeFilter: ['data-in-round'] });
     return () => {
       window.removeEventListener('storage', again);
       document.removeEventListener('visibilitychange', again);
+      round.disconnect();
     };
   }, []);
   const dailyWaiting = !loadDaily(scope, utcDay());

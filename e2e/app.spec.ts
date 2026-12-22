@@ -1839,6 +1839,22 @@ test.describe('phase 3b: site bar', () => {
     await expect(scopes.locator('.scope-dot')).toHaveCount(0);
   });
 
+  test('the dot on Games goes the moment today’s Daily is finished: the tab bar comes back without it', async ({ page }) => {
+    await page.goto('/');
+    const tabs = page.getByRole('navigation', { name: 'Main' });
+    await expect(tabs.locator('.tab-dot')).toHaveCount(1);
+    await page.getByRole('button', { name: /^Play today’s challenge/ }).click();
+    for (let q = 0; q < 5; q += 1) {
+      await expect(page.locator('.progress-pill')).toHaveAttribute('aria-label', `Question ${q + 1} of 5`);
+      await answerByKeyboard(page);
+      await next(page);
+    }
+    // The bar stepped aside for the round and is back: it was never redrawn, so it has to look again.
+    await expect(page.locator('.quiz-card .eyebrow').first()).toContainText(/Daily #\d+ complete/i);
+    await expect(tabs).toBeVisible();
+    await expect(tabs.locator('.tab-dot')).toHaveCount(0);
+  });
+
   test('every route lights the right tab; an old #/tables link lands in Learn › Tables', { tag: '@desktop' }, async ({ page }) => {
     const main = page.getByRole('navigation', { name: 'Main' });
     const cases: Array<[string, string]> = [
@@ -2268,7 +2284,15 @@ test.describe('phase 3c: play', () => {
     // The heading gives way there, and only there: it is still read out.
     await expect(page.getByRole('heading', { name: 'The games' })).toBeAttached();
     expect(await page.locator('.games-head').evaluate((el) => el.getBoundingClientRect().height)).toBeLessThanOrEqual(1);
-    await page.setViewportSize({ width: 390, height: 664 });
+    // An iPhone 16 (393×659 in Safari) keeps the full headline, and the eight rows still fit under it.
+    await page.setViewportSize({ width: 393, height: 659 });
+    const tall = await page.evaluate(() => {
+      const nav = document.querySelector('nav.mode-tiles')!;
+      return { list: nav.scrollHeight - nav.clientHeight, page: document.documentElement.scrollHeight - window.innerHeight, title: parseFloat(getComputedStyle(document.querySelector('.daily-card .feature-title')!).fontSize) };
+    });
+    expect(tall).toEqual({ list: 0, page: 0, title: 36 });
+    // On a tall phone the heading has its room back.
+    await page.setViewportSize({ width: 412, height: 780 });
     expect(await page.locator('.games-head').evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThan(10);
   });
 
