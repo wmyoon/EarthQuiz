@@ -27,6 +27,8 @@ export type Start = 'new' | 'resume';
 export type ResultsFocus = 'level' | 'streak';
 export type Route =
   | { name: 'home'; scope: GeoScope; retired?: string }
+  // Home, the screen with the globe (WM, 22 Dec 2026): #/home and #/home/china. 'home' above is the Games page.
+  | { name: 'front'; scope: GeoScope }
   | { name: 'classic'; scope: GeoScope; start?: Start }
   | { name: 'daily'; scope: GeoScope; day: string; start?: Start }
   | { name: 'pinpoint'; scope: GeoScope; tier: Tier; region: string; start?: Start }
@@ -143,6 +145,7 @@ export const parseHash = (hash: string): Route => {
     return place ? { name: 'learn', scope: parts[1], place } : { name: 'learn', scope: parts[1] };
   }
   if (parts[0] === 'learn' && parts.length === 1) return { name: 'learn', scope: 'world' }; // a bare #/learn
+  if (parts[0] === 'home') return { name: 'front', scope: isScope(parts[1]) ? parts[1] : 'world' };
   if (isScope(parts[0])) return { name: 'home', scope: parts[0] };
   return { name: 'home', scope: 'world' };
 };
@@ -165,6 +168,7 @@ export const routeHash = (route: Route): string => {
   if (route.name === 'review') return `#/review/${route.scope}${startSuffix(route.start)}`;
   if (route.name === 'learn') return `#/learn/${route.scope}${route.view ? `/${route.view}` : route.place ? `/${route.place}` : ''}`;
   if (route.name === 'pinpoint') return `#/pinpoint/${route.scope}/${route.tier}/${route.region}${startSuffix(route.start)}`;
+  if (route.name === 'front') return route.scope === 'world' ? '#/home' : `#/home/${route.scope}`;
   return route.scope === 'world' ? '#/' : `#/${route.scope}`;
 };
 
