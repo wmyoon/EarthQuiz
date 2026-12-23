@@ -4,6 +4,7 @@
 // No globe and no regions here any more: a game that can be narrowed to a region asks on its own start screen.
 // Loads nothing but the page: a game's maps load when it opens.
 import { ReactNode, useEffect, useMemo, useRef } from 'react';
+import { isFirstDaily } from '../app/frontDoor';
 import { Route, routeHash } from '../app/router';
 import { utcDay } from '../engine/daily';
 import { ALL_REGIONS } from '../engine/pinpoint';
@@ -15,7 +16,7 @@ import { readSavedRound } from '../store/round';
 import { GeoScope } from '../types';
 import { Icon } from '../ui/Icon';
 import { LevelProgress } from '../ui/LevelProgress';
-import { DailyBanner, isFirstDaily, useFresh } from './DailyBanner';
+import { DailyBanner, useFresh } from './DailyBanner';
 import { DailyLinkDialog } from './DailyLinkDialog';
 import { UpdateNotice } from './UpdateNotice';
 import tileBigger from '../assets/tiles/bigger-192.webp';

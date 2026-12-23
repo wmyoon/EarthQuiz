@@ -1,12 +1,13 @@
 // Today's Daily as a page's headline (WM, 22 Dec 2026): on Games above the list, and on Home above the globe.
 // One copy, so the two pages can never say different things about the same Daily.
 import { useEffect, useMemo, useState } from 'react';
+import { isFirstDaily } from '../app/frontDoor';
 import { Route } from '../app/router';
 import { dailyNumber, formatCountdown, msUntilNextDaily, utcDay } from '../engine/daily';
 import { BAND_GLYPH, BAND_LABEL, scoreBand } from '../engine/scoring';
 import { dailyLabel } from '../engine/share';
 import { formatNumber } from '../lib/strings';
-import { loadDaily, loadDailyProgress, loadStore } from '../store/progress';
+import { loadDaily, loadDailyProgress } from '../store/progress';
 import { GeoScope } from '../types';
 
 /**
@@ -14,9 +15,6 @@ import { GeoScope } from '../types';
  * has five of them). A unit test holds the word to the number (scripts/tests/page.test.ts).
  */
 export const DAILY_SAYS = 'Five questions. One go.';
-
-/** No Daily has been finished on this phone yet: the banner says what a Daily is (the audit's first-visit finding). */
-export const isFirstDaily = (): boolean => Object.keys(loadStore().dailies ?? {}).length === 0;
 
 /**
  * A number that changes when the saved progress may have: another tab changed it, this tab came back into view, or
@@ -84,6 +82,7 @@ export const DailyBanner = ({ scope, tick, again, onNavigate }: { scope: GeoScop
   const dailyDone = useMemo(() => loadDaily(scope, today), [scope, today, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   // A started Daily is kept in localStorage, so it shows as in progress in every tab (Gate 1, F2).
   const dailyInProgress = useMemo(() => (dailyDone ? null : loadDailyProgress(scope, today)), [dailyDone, scope, today, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Until a first Daily is finished on this phone, the banner says what a Daily is (the audit's first-visit finding).
   const firstDaily = useMemo(() => isFirstDaily(), [tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const playDaily = (): void => {
     // The day when tapped, not when the banner was drawn (a tab left open past 00:00 UTC).

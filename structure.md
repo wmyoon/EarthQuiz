@@ -11,6 +11,7 @@ src/
   styles.css               global styles (rounds, cards, maps, Learn, Passport, Characters…)
   app/router.ts            hash routes (#/classic/world, #/learn/china/CN-GD…): parseHash / routeHash
   app/pageTitle.ts         the name of each screen, for the top bar and the browser tab
+  app/frontDoor.ts         where the site opens: the bare address is Home until a first Daily is finished here
   app/useOutlines.ts       the accurate outlines on a screen: loaded once, with the map's shape if one can't be had
   screens/                 one file per page or mode
     Home.tsx, home.css     Games (#/): the Daily's banner and the list of games
