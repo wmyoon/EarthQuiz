@@ -2179,6 +2179,20 @@ details > summary {
     right: 0;
     bottom: 100%;
   }
+  /* Likewise what is missing ("Tap the map to drop your pin first."): a map never changes its size for a line of text. */
+  .in-round .quiz-card:is(.pinned, .chosen) .answer-dock > .error-text {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 100%;
+    margin: 0;
+    padding: 0.4rem 0.6rem;
+    border: var(--line-w) solid var(--color-line);
+    background: var(--color-surface);
+  }
+  .answer-dock > .error-text {
+    margin: 0;
+  }
 }
 
 /* A typed answer (Population, Area; WM, 15 Dec 2026): the box is in the answer dock with Submit
@@ -2239,6 +2253,34 @@ details > summary {
     }
     .in-round .quiz-card.chosen .option-grid {
       gap: 0.35rem;
+    }
+    /* A first Daily that opens on a Chinese name: the rule's line is one more thing to fit, once in a player's life.
+       The options' heading is kept for a screen reader only, the options are as low as a finger allows (44 px), and
+       the name is smaller. */
+    .in-round .quiz-card.chosen:has(> .first-rule) > .first-rule {
+      padding-block: 0.3rem;
+    }
+    .in-round .quiz-card.chosen:has(> .first-rule) > .local-name-card {
+      min-height: 2.25rem;
+      padding-block: 0;
+    }
+    .in-round .quiz-card.chosen:has(> .first-rule) .local-name-text {
+      font-size: 2.1rem;
+    }
+    .in-round .quiz-card.chosen:has(> .first-rule) .dimension-picker {
+      padding-block: 0.35rem;
+    }
+    .in-round .quiz-card.chosen:has(> .first-rule) .dimension-picker legend {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .in-round .quiz-card.chosen:has(> .first-rule) .option-button {
+      min-height: 44px;
+      padding-block: 0.25rem;
     }
   }
   /* The map takes the room between the question and the button (its height is measured: surfaces/fitScreen.ts). A

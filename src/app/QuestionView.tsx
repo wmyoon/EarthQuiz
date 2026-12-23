@@ -297,12 +297,6 @@ export const QuestionView = ({
           </fieldset>
         ) : null}
 
-        {inputError && !isNumericQuestion ? (
-          <p id="answer-error" className="error-text" role="alert">
-            {inputError}
-          </p>
-        ) : null}
-
         {picked ? null : hintLine}
 
       {/* The answer dock: the feedback and the next action stay pinned to the bottom of a phone screen,
@@ -368,6 +362,13 @@ export const QuestionView = ({
             )}
           </div>
         ) : null}
+        {/* What is missing ("Tap the map to drop your pin first."), over the button. A number's is under its box. */}
+        {inputError && !isNumericQuestion ? (
+          <p id="answer-error" className="error-text" role="alert">
+            {inputError}
+          </p>
+        ) : null}
+
       <div aria-live="polite" className="feedback-slot">
         {submittedResult ? (
           <section className={`feedback ${bandClass(submittedResult.finalScore)}`}>
