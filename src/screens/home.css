@@ -438,7 +438,7 @@
   line-height: 1.35;
   white-space: nowrap;
 }
-/* Drawn as the main button, on the right; Result, once played, as a plain one. */
+/* Drawn as the main button, on the right; Answers, once played, as a plain one. */
 .daily-go {
   flex: none;
   display: inline-flex;
@@ -658,9 +658,12 @@
     min-width: 5.25rem;
     min-height: 40px;
   }
+  /* Narrower sides, so "Answers" is no wider than "Play" here: the five marks over it are as wide as it is, and on
+     a 320 px phone a wider row of them would touch the small line's words. */
   .daily-go-done {
     grid-row: 2;
     min-height: 30px;
+    padding: 0 var(--space-2);
   }
   .daily-band .daily-squares {
     margin-bottom: 1px;

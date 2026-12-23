@@ -366,7 +366,7 @@ test('Home once the Daily is played marks the day’s five places on the globe, 
   expect(seen.filter((mark) => mark.dark).length, 'places in the dark').toBe(3);
   // The page still does not scroll, and the banner has the day's score.
   expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBe(0);
-  await expect(page.locator('.daily-card .daily-go')).toHaveText('Result');
+  await expect(page.locator('.daily-card .daily-go')).toHaveText('Answers');
 
   // They are the World's Daily's: 中国's Home has none until its own Daily is played, and then its own five.
   await page.goto('/#/home/china');
@@ -388,7 +388,7 @@ test('Home once the Daily is played marks the day’s five places on the globe, 
     await looked;
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))));
     await expect(night).toBeVisible();
-    await expect(page.locator('.daily-card .daily-go')).toHaveText('Result');
+    await expect(page.locator('.daily-card .daily-go')).toHaveText('Answers');
     await expect(says).toHaveText(DAY_AND_NIGHT);
     await expect(marks).toHaveCount(0);
   }
@@ -470,7 +470,7 @@ test('Home never scrolls: the globe takes all the room the banner, the line unde
       if (played) {
         await playToday(page, scope);
         await page.reload();
-        await expect(page.locator('.daily-card .daily-go')).toHaveText('Result');
+        await expect(page.locator('.daily-card .daily-go')).toHaveText('Answers');
       }
       for (const [width, height] of [[390, 664], [393, 659], [375, 667], [375, 548], [360, 612], [320, 568], [412, 780]]) {
         await page.setViewportSize({ width, height });
@@ -543,13 +543,13 @@ test('the Daily plays from Home; How to play opens over Home, and leaving it com
   await expect(page.locator('.front-stage .hero-caption')).toHaveText(DAY_AND_NIGHT);
 });
 
-test('Home once the Daily is played: the score, and Result opens the day’s result; Settings comes back to Home', async ({ page }) => {
+test('Home once the Daily is played: the score, and Answers opens the day’s result; Settings comes back to Home', async ({ page }) => {
   await page.goto('/#/home');
   await playToday(page, 'world');
   await page.reload();
   const banner = page.locator('.daily-card');
   await expect(banner.locator('.daily-result strong')).toHaveText('13,200');
-  await expect(banner.locator('.daily-go')).toHaveText('Result');
+  await expect(banner.locator('.daily-go')).toHaveText('Answers');
   await expect(banner.locator('.daily-says')).toHaveCount(0);
   // Nothing waits any more, so no dot; still no tab lit.
   await expect(tabs(page).locator('.tab-dot')).toHaveCount(0);
@@ -563,7 +563,7 @@ test('Home once the Daily is played: the score, and Result opens the day’s res
   await expect(globe(page)).toBeVisible();
 });
 
-test('once the Daily is played its five marks stand over Result, exactly as wide as it, and the room beside the score is left free (WM, 23 Dec 2026)', async ({ page }) => {
+test('once the Daily is played its five marks stand over Answers, exactly as wide as it, and the room beside the score is left free (WM, 23 Dec 2026)', async ({ page }) => {
   const read = () =>
     page.evaluate(() => {
       const rect = (el: Element) => {
@@ -591,7 +591,7 @@ test('once the Daily is played its five marks stand over Result, exactly as wide
     // The highest score there is, so the widest: 25,000.
     await playToday(page, 'world', FIVE);
     await page.reload();
-    await expect(page.locator('.daily-card .daily-go')).toHaveText('Result');
+    await expect(page.locator('.daily-card .daily-go')).toHaveText('Answers');
     await page.evaluate(() => document.fonts.ready);
     for (const phone of PHONES) {
       const where = `${hash} at ${phone.width}×${phone.height}`;
@@ -599,6 +599,8 @@ test('once the Daily is played its five marks stand over Result, exactly as wide
       await expect.poll(async () => (await read()).go.height, where).toBe(phone.height > 640 ? 44 : 30);
       const at = await read();
       expect(at.marks, where).toHaveLength(5);
+      // "Answers" in a button no wider than "Play" is: a wider one would spread the marks into the small line.
+      expect(at.go.width, `${where}: the button's width`).toBe(phone.height > 640 ? 108 : 84);
       expect(Math.abs(at.marks[0].x - at.go.x), `${where}: the first mark starts where the button does`).toBeLessThanOrEqual(0.5);
       expect(Math.abs(at.marks[4].right - at.go.right), `${where}: the last one ends where it does`).toBeLessThanOrEqual(0.5);
       for (const mark of at.marks) {

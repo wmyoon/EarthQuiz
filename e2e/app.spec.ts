@@ -319,7 +319,7 @@ test.describe('daily', () => {
 
     // Home shows today's score and offers the result, not another go.
     await page.goto('/#/');
-    await expect(page.getByRole('button', { name: /^See result and share/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^See answers and share/ })).toBeVisible();
     await expect(page.locator('.daily-squares .score-chip')).toHaveCount(5);
     await expectNoAxeViolations(page, 'home after the daily');
     await shot(page, { path: `${DAILY_SHOTS}/${info.project.name}-home-daily-done.png`, fullPage: true });
