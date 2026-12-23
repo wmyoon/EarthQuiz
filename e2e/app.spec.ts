@@ -2452,6 +2452,7 @@ test.describe('phase 3c: play', () => {
     expect(bests['marks:nameit:world:all'], 'the best at Most is left alone').toBe(100);
     expect(bests['marks:nameit:world:all:easy'] ?? 0, 'and this round set its own').toBe(round);
     // The way to the other level: back to the window, where the one just played is chosen.
+    await page.waitForTimeout(400); // the results' buttons ignore the second half of a double tap on See results
     await page.getByRole('button', { name: 'Change setup' }).click();
     await expect(intro.getByRole('button', { name: 'Well-known' })).toHaveAttribute('aria-pressed', 'true');
   });
