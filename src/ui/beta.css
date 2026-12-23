@@ -916,7 +916,8 @@ dialog.glass-dialog::backdrop {
   line-height: 1.35;
   color: var(--color-ink);
 }
-.glass-body:focus {
+.glass-body:focus,
+.glass-body > h2:focus {
   outline: none;
 }
 .glass-body:focus-visible {
