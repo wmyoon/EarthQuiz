@@ -2603,57 +2603,105 @@ html[data-in-round] .outdated-note {
   stroke: var(--color-accent);
 }
 
-/* Name It (Phase 3g) */
-.spot-map {
-  margin: 0;
-  border: var(--line-w) solid var(--color-line);
-  overflow: hidden;
-  border-radius: 0; /* square, like every in-round panel */
+/* Name It (Phase 3g). The map takes all that is left of the screen, to its edges on both sides and at the foot, with the four
+   names in a see-through window over it; after the pick the same window holds the answer and Next, at the same size, so
+   nothing moves and the place is never covered (WM, 23 Dec 2026). The app is a phone's width on every screen. */
+.quiz-card.spot {
+  --spot-window: 8.625rem; /* two rows of names, or the answer over Next */
 }
-.spot-map {
-  height: min(46vh, 480px);
-  /* Never wider than 2.2:1, so a whole-country map stays large and nothing is cropped (Gate 3, R3-2). */
-  width: 100%;
-  max-width: calc(min(46vh, 480px) * 2.2);
-  margin-inline: auto;
+.in-round.app-shell:has(.spot-stage) {
+  padding-bottom: 0;
+}
+.in-round .quiz-card.spot:has(> .spot-stage) {
+  gap: 0; /* the clock is the map's top edge */
+  padding-bottom: 0;
+  min-height: calc(100svh - 60px); /* the round bar above it, with the shell's padding and gap */
 }
 .spot-stage {
   position: relative;
-  width: 100%;
-  max-width: calc(min(46vh, 480px) * 2.2);
-  margin-inline: auto;
+  flex: 1 1 0;
+  min-height: calc(180px + var(--spot-window) + 1rem);
+  display: flex;
+  flex-direction: column;
+  margin-inline: -0.75rem; /* the shell's padding and the card's */
 }
-/* The feedback lies over the map, so nothing below moves when it appears, at any width (Gate 3, R3-6, R4-6). In
-   China, Next stays at the foot (China is drawn above it: CHINA_FOOT_ROOM in Choice.tsx) and the score card moves
-   to the top for a place in the south. */
-.spot-stage > .answer-dock {
+.spot-map {
+  flex: 1 1 0;
+  min-height: 0;
+  margin: 0;
+  overflow: hidden;
+}
+/* The glass of the window that lists places in the Daily (.pick-window). */
+.spot-window {
   position: absolute;
-  inset: auto 0.5rem 0.5rem;
-  display: grid;
-  gap: 0.5rem;
-  padding: 0;
+  z-index: 3;
+  inset: auto 0.5rem max(0.5rem, env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  height: var(--spot-window);
+  overflow: hidden;
+  border: var(--line-w) solid var(--color-line-strong);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--color-surface) 90%, transparent);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  box-shadow: var(--shadow-float);
+}
+.spot-window > .choice-options {
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
   background: none;
-  box-shadow: none;
-  border-top: 0;
-  z-index: 2;
 }
-.spot-stage > .answer-dock.top {
-  inset: 0.5rem 0.5rem auto;
+.spot-answer {
+  box-sizing: border-box;
+  height: 100%;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem 0.75rem;
 }
-.spot-stage > .answer-dock .feedback {
-  padding: 0.5rem 0.75rem;
+.spot-answer > .button {
+  border-radius: var(--radius-lg); /* as in every glass window */
+}
+.spot-said {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.spot-said p {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 0.1rem;
   margin: 0;
+  line-height: 1.15;
+  font-size: var(--text-sm);
+  color: var(--color-ink);
 }
-.spot-stage > .answer-dock .feedback p {
-  margin: 0;
+.spot-said strong {
+  font-family: var(--font-display);
+  font-size: 1.3125rem;
+  font-weight: var(--weight-display);
 }
-.choice-option .long-name {
-  font-size: 0.8em;
+.spot-tick {
+  flex: none;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-strong);
+  color: var(--color-correct);
 }
-/* A Chinese name wraps as one unit, never between its characters (Gate 3, R6-2). */
+/* A Chinese name is a line of its own under the English one, never broken between its characters (Gate 3, R6-2). */
 .choice-option .cjk {
+  display: block;
   white-space: nowrap;
 }
+:is(.choice-option, .spot-said) .cjk {
+  font-family: var(--font-cjk);
+  font-size: 0.85em;
+  font-weight: 500;
+}
+/* Capital Flight's list, once answered: a slot for the tick or the cross. */
 .choice-mark {
   flex: none;
   width: 1.2em;
@@ -2688,21 +2736,24 @@ html[data-in-round] .outdated-note {
   stroke: var(--color-target);
   stroke-width: 3;
 }
-.spot-question {
+/* The question with the seconds left beside it, and the countdown under both: one height, running or stopped, so nothing
+   moves (WM, 7 Dec 2026). */
+.spot-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.4rem 0.75rem;
+}
+.spot-head > h2 {
   margin: 0;
 }
-/* The Name It countdown: one fixed-height row, running or stopped, so nothing moves (WM, 7 Dec 2026). */
 .spot-timer {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  height: 1.25rem;
-  flex: none;
+  display: contents;
 }
 .spot-timer-track {
-  flex: 1;
-  height: 8px;
-  border-radius: var(--radius-full);
+  grid-area: 2 / 1 / auto / -1;
+  height: 6px;
+  margin-inline: -0.75rem; /* as wide as the map under it */
   background: var(--color-line);
   overflow: hidden;
 }
@@ -2712,48 +2763,78 @@ html[data-in-round] .outdated-note {
   width: 100%;
   transform-origin: left center;
   will-change: transform;
+  background: var(--color-clock-plenty);
+  transition: background-color 300ms;
+}
+.spot-timer-fill[data-left='low'] {
+  background: var(--color-clock-low);
+}
+.spot-timer-fill[data-left='last'] {
+  background: var(--color-clock-last);
 }
 .spot-timer-seconds {
-  flex: none;
-  width: 2.6rem;
-  text-align: right;
-  font-size: var(--text-sm, 0.875rem);
-  font-weight: 600;
+  grid-area: 1 / 2;
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-display);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
+/* Four names to pick from (ui/FourNames.tsx): one panel in four parts, each name in the middle of its own. */
 .choice-options {
+  box-sizing: border-box;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.5rem;
-}
-/* One row of four on wide screens, so the names sit right under the map. */
-@container app (min-width: 700px) {
-  .choice-options {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
+  grid-auto-rows: minmax(0, 1fr);
+  min-height: 8.625rem; /* room for two lines in every part, so nothing changes size from question to question */
+  overflow: hidden;
+  border: var(--line-w) solid var(--color-line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
 }
 .choice-option {
+  position: relative; /* for its key */
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  /* Room for a two-line name on every question, so the map above keeps one size from question to
-     question (WM, 7 Dec 2026: nothing should move while playing). */
-  line-height: 1.25;
-  min-height: max(var(--tap-min), calc(2.7em + 1rem + 2 * var(--line-w)));
-  padding: 0.5rem 0.75rem;
-  text-align: left;
-  font: inherit;
-  font-weight: var(--weight-strong);
+  justify-content: center;
+  min-width: 0;
+  min-height: var(--tap-min);
+  padding: 0.25rem 1.9rem; /* clear of the key at its side */
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: var(--weight-display);
+  line-height: 1.12;
   color: var(--color-ink);
-  background: var(--color-surface);
-  border: var(--line-w) solid var(--color-line);
+  background: none;
+  border: 0 solid var(--color-line);
   border-radius: 0;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent; /* the shading below instead of iOS's grey flash */
 }
+/* The lines between them. */
+.choice-option:nth-child(even) {
+  border-left-width: var(--line-w);
+}
+.choice-option:nth-child(n + 3) {
+  border-top-width: var(--line-w);
+}
+/* The narrowest phones (320): the longest names keep to two lines, and the question to one beside the seconds. */
+@container app (max-width: 340px) {
+  .choice-option,
+  .spot-said strong {
+    font-size: 1.0625rem;
+  }
+  .spot-head > h2 {
+    font-size: 1.2rem;
+  }
+}
+.choice-option:focus-visible {
+  outline-offset: -4px; /* the panel's edge would cut it */
+}
 @media (hover: hover) {
   .choice-option:hover:not([aria-disabled='true']) {
-    border-color: var(--color-ink);
+    background: var(--color-surface-2);
   }
 }
 /* While the finger is down, so a press shows at once (WM, 15 Dec 2026). It ends as the finger lifts, unlike iOS's :hover. */
@@ -2764,21 +2845,9 @@ html[data-in-round] .outdated-note {
    press (see ui/press.ts) or a pinch. On a shorter screen, or with very large text, dragging them still scrolls. */
 @media (min-height: 500px) {
   .choice-option,
-  .quiz-card.spot .answer-dock .button {
+  .spot-answer > .button {
     touch-action: pinch-zoom;
   }
-}
-.choice-option.right {
-  /* State shows as a thicker edge drawn inside (inset shadow), so the button's size never changes and
-     names never rewrap (Gate 3, R5-2). */
-  border-color: var(--color-correct);
-  box-shadow: inset 0 0 0 1px var(--color-correct);
-}
-.choice-option.wrong {
-  /* The miss colour itself (ink); its "-ink" twin is the text on it, which
-     vanished against the card (Gate 3, R5-3). */
-  border-color: var(--color-band-miss);
-  box-shadow: inset 0 0 0 1px var(--color-band-miss);
 }
 /* Capital Flight (21 Dec 2026): the reveal's arcs from the given capital, in the colours of the list below the globe: the
    furthest in the correct colour, every other one soft (a wrong pick too: WM, 21 Dec 2026). Drawn as Pinpoint's arc after a wrong
@@ -2941,8 +3010,14 @@ html[data-in-round] .outdated-note {
   height: 1.5em;
   border: var(--line-w) solid var(--color-line);
   border-radius: 0;
+  font-family: var(--font-body);
   font-size: var(--text-xs);
   color: var(--color-ink-soft);
+}
+/* At the side, so the name stays in the middle. */
+.choice-option > .choice-key {
+  position: absolute;
+  left: 0.4rem;
 }
 @container app (max-width: 520px) {
   /* Text kept for screen readers but not shown on phones (a shorter visible label). */
@@ -2977,22 +3052,6 @@ html[data-in-round] .outdated-note {
     margin-bottom: 0;
     padding-block: 0; /* the same gap under the question as the other single-kind games */
   }
-  /* Name It: the map takes whatever height is left; the four names sit under it at the bottom. */
-  .in-round .quiz-card.spot .spot-stage {
-    flex: 1 1 0;
-    min-height: 180px;
-    position: relative;
-    display: flex;
-    flex-direction: column;
-  }
-  .in-round .quiz-card.spot .spot-map {
-    flex: 1 1 0;
-    min-height: 0;
-    height: auto;
-    max-width: none;
-    width: 100%;
-  }
-
   /* Bigger or Smaller: the two cards stack and share the height, so the outlines are large. */
   .in-round .quiz-card.bigger {
     display: flex;
@@ -3263,6 +3322,7 @@ html[data-in-round] .outdated-note {
 /* Number-key chips only help with a keyboard: not shown on touch screens. */
 @media (hover: none) and (pointer: coarse) {
   .choice-key { display: none; }
+  .choice-option { padding-inline: 0.5rem; }
 }
 
 /* Silhouette's reveal: the fact beside the globe reads as part of the answer, in ink. */

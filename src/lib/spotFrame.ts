@@ -133,3 +133,13 @@ export const spotHalfSpan = (centre: Point, start: number, aspect: number, other
   }
   return halfSpan;
 };
+
+/**
+ * How to draw a map whose foot lies behind a window, so its place comes out in the middle of the part in view: on a
+ * frame taller by that foot, which is then moved up by as much. `halfSpan` is what the part in view should span.
+ */
+export const aboveFoot = (width: number, height: number, foot: number, halfSpan: number): { height: number; halfSpan: number; shift: number } => ({
+  height: height + foot,
+  halfSpan: (halfSpan * Math.min(width, height + foot)) / Math.min(width, height - foot),
+  shift: foot ? -foot : 0,
+});

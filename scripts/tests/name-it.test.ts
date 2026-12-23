@@ -5,7 +5,7 @@ import { reviewCard } from '../../src/engine/srs.ts';
 import { pinpointPool } from '../../src/engine/pinpoint.ts';
 import { applyRoundToPassport, stampedIds } from '../../src/engine/passport.ts';
 import { parseHash, routeHash } from '../../src/app/router.ts';
-import { landShare, MAX_HALF_SPAN, MIN_LAND_SHARE, spotHalfSpan } from '../../src/lib/spotFrame.ts';
+import { aboveFoot, landShare, MAX_HALF_SPAN, MIN_LAND_SHARE, spotHalfSpan } from '../../src/lib/spotFrame.ts';
 import { buildChoiceRound, CHOICE_LEVELS, CHOICE_SIZE, choicePool, settleSpotLedger, SpotLedger, timedPoints } from '../../src/engine/choice.ts';
 import { haversineDistanceKm, localScene, outlineSpan } from '../../src/lib/geo.ts';
 import { shortEnglishName } from '../../src/lib/strings.ts';
@@ -209,6 +209,26 @@ export const nameItTests: TestCase[] = [
       assert(tuvalu.half > 3 * tuvalu.start && tuvalu.half <= MAX_HALF_SPAN, 'Tuvalu widens a lot, within the widest frame');
       const france = frameFor('FRA', 4 / 3);
       assertEqual(france.half, france.start, 'a mainland place keeps its own frame');
+    },
+  },
+  {
+    name: 'Name It’s place stands in the middle of the part of the map in view, at the same size as on a map of just that part (WM, 23 Dec 2026)',
+    run: () => {
+      const chad = realWorld.units.find((u) => u.id === 'TCD')!;
+      const [w, h] = [800, 1140];
+      for (const foot of [0, 300, h / 2]) {
+        const frame = aboveFoot(w, h, foot, 0.4);
+        const drawn = localScene(chad.labelPoint, frame.halfSpan, [chad.geometry], w, frame.height);
+        const [x, y] = drawn.toScreen(chad.labelPoint);
+        assert(Math.abs(x - w / 2) < 0.01 && Math.abs(y + frame.shift - (h - foot) / 2) < 0.01, `in the middle, ${foot} covered: ${x}, ${y + frame.shift}`);
+        // A degree further north is as far from it as on a map no taller than the part in view.
+        const north = { lng: chad.labelPoint.lng, lat: chad.labelPoint.lat + 1 };
+        const alone = localScene(chad.labelPoint, 0.4, [chad.geometry], w, h - foot);
+        const step = (scene: typeof drawn) => scene.toScreen(chad.labelPoint)[1] - scene.toScreen(north)[1];
+        assert(Math.abs(step(drawn) - step(alone)) < 0.01, `the same size, ${foot} covered`);
+        // The map is drawn to its foot, behind the window too.
+        assertEqual(frame.height + frame.shift, h, 'to the foot');
+      }
     },
   },
 ];

@@ -36,6 +36,7 @@ import { GeoScope, GeoUnitRecord } from '../types';
 import { useInRound } from '../ui/AppShell';
 import { AwayNote } from '../ui/AwayNote';
 import { Best, BestLine } from '../ui/BestLine';
+import { FourNames } from '../ui/FourNames';
 import { LEAVE_NOTE } from '../ui/LeaveRound';
 import { LevelProgress } from '../ui/LevelProgress';
 import { useMeasure } from '../ui/measure';
@@ -520,24 +521,12 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
                 </section>
               </div>
             ) : (
-              <div className="choice-options" role="group" aria-label="Four capitals: pick the furthest">
-                {question.choices.map((c, i) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    ref={i === 0 ? firstRef : undefined}
-                    className="choice-option"
-                    {...onPress(() => pick(c.id))}
-                    aria-keyshortcuts={KEYS[i]}
-                  >
-                    <span className="choice-key" aria-hidden="true">
-                      {KEYS[i]}
-                    </span>
-                    <span className={c.capital.length > 22 ? 'long-name' : undefined}>{c.capital}</span>
-                    <span className="choice-mark" aria-hidden="true" />
-                  </button>
-                ))}
-              </div>
+              <FourNames
+                label="Four capitals: pick the furthest"
+                options={question.choices.map((c) => ({ id: c.id, name: c.capital }))}
+                firstRef={firstRef}
+                onPick={pick}
+              />
             )}
           </>
         ) : null}
