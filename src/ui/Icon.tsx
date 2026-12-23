@@ -3,7 +3,7 @@
 // 12,12, and is drawn with the same stroke (shell.css: .icon, .tab-bar svg). Keep new icons to that box.
 import { ReactNode } from 'react';
 
-export type IconName = 'play' | 'games' | 'learn' | 'results' | 'passport' | 'calendar' | 'flame' | 'snowflake';
+export type IconName = 'play' | 'games' | 'learn' | 'results' | 'passport' | 'calendar' | 'flame' | 'snowflake' | 'stopwatch';
 
 export const ICON_PATHS: Record<IconName, ReactNode> = {
   play: <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm-2 5.5 6 3.5-6 3.5Z" />,
@@ -29,6 +29,13 @@ export const ICON_PATHS: Record<IconName, ReactNode> = {
     <>
       <rect x="3.5" y="5" width="17" height="16" rx="2" />
       <path d="M3.5 10h17M8 3v4M16 3v4" />
+    </>
+  ),
+  // A stopwatch: its crown, the stem, the dial and one hand.
+  stopwatch: (
+    <>
+      <circle cx="12" cy="13.5" r="7.5" />
+      <path d="M9.5 3h5M12 3v3M12 13.5V9.5" />
     </>
   ),
   // A flame, with a smaller one inside it.

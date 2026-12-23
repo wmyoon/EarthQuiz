@@ -1,32 +1,26 @@
-// A league and its scores, in one card (WM, 11 Dec 2026): the name on a band of colour, as on the Premier
-// League's table, in the maps' ocean blue, so claret is left for what's yours and what to press.
-import type { ReactNode } from 'react';
-import type { LeagueRow } from '../beta/league';
+// A league and its scores, in one card (WM, 11 Dec 2026): the name on a band of colour, in the maps' ocean blue, so
+// claret is left for what's yours and what to press. In the window a result opens, and on joining; the league's own page
+// has the tables without the card (screens/Boards.tsx).
+import type { LeagueRow, TableBy } from '../beta/league';
 import { LeagueTable } from './LeagueTable';
 import './beta.css';
 
 type Props = {
   name: string;
-  /** Under the name: "You’re 2nd · 3 days left this week". Without one the band is shorter. */
-  note?: string;
+  /** Under the name: whose scores these are, "World today". */
+  note: string;
   rows: LeagueRow[];
+  by: TableBy;
   me?: string;
-  /** The day's column: "World today". */
-  today: string;
-  /** 'today': that day's scores only, and the places by them. */
-  by?: 'week' | 'today';
   heading?: 'h2' | 'h3';
-  /** A button under the table, always in reach however long the league is. */
-  children?: ReactNode;
 };
 
-export const LeagueCard = ({ name, note, rows, me, today, by = 'week', heading: Heading = 'h2', children }: Props) => (
+export const LeagueCard = ({ name, note, rows, by, me, heading: Heading = 'h2' }: Props) => (
   <section className="league-card" aria-label={name}>
-    <div className={note ? 'league-band' : 'league-band short'}>
+    <div className="league-band">
       <Heading className="league-card-name">{name}</Heading>
-      {note ? <p className="league-card-note">{note}</p> : null}
+      <p className="league-card-note">{note}</p>
     </div>
-    <LeagueTable rows={rows} me={me} today={today} by={by} label={`${name}: scores`} />
-    {children ? <div className="league-foot">{children}</div> : null}
+    <LeagueTable rows={rows} by={by} me={me} label={`${name}: scores`} />
   </section>
 );

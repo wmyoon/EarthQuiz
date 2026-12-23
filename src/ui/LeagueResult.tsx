@@ -1,13 +1,12 @@
-// Just posted a Daily to a league (WM, 11 Dec 2026): the league's table straight away, with the player's place in
-// it. In several leagues, the one with the most players first, and a button for each of the others.
+// The league's table, opened from a Daily's result (WM, 11 Dec 2026), with the player's place in it. In several leagues,
+// the one with the most players first, and a button for each of the others.
 import { useState } from 'react';
-import type { DailyPostResponse, League, LeagueSummary } from '../api/contract';
+import type { League, LeagueSummary } from '../api/contract';
 import { api } from '../api/client';
 import type { Route } from '../app/router';
-import { leagueTable, placeText, rowsAround } from '../beta/league';
+import { leagueTable, placeLine, rowsAround } from '../beta/league';
 import { activeBeta, useBeta } from '../beta/state';
-import { leaguePostSummary, todayHeading } from '../beta/text';
-import { utcDay } from '../engine/daily';
+import { SENDING_TEXT, tableNote } from '../beta/text';
 import type { DailyRecord } from '../store/progress';
 import { BetaSheet } from './BetaSheet';
 import { LeagueCard } from './LeagueCard';
@@ -16,36 +15,32 @@ import './beta.css';
 
 type Props = {
   open: boolean;
+  /** At least one, the largest first. */
   leagues: LeagueSummary[];
-  result: DailyPostResponse;
   record: DailyRecord;
-  /** This device never got a start id (offline at question 1): why an untimed score is untimed. */
-  noStart: boolean;
   onClose: () => void;
   onNavigate: (route: Route) => void;
 };
 
-export const LeagueResult = ({ open, leagues, result, record, noStart, onClose, onNavigate }: Props) => {
+export const LeagueResult = ({ open, leagues, record, onClose, onNavigate }: Props) => {
   const active = activeBeta(useBeta());
   const [chosen, setChosen] = useState('');
-  const bySize = [...leagues].sort((a, b) => b.members - a.members);
-  const league = bySize.find((l) => l.code === chosen) ?? bySize[0];
+  const league = leagues.find((l) => l.code === chosen) ?? leagues[0];
   const [load, retry] = useLoad<League>(open && active ? `result:${league.code}` : null, () => api.league(active!.key, league.code));
   // Not the last league's table, for the moment before the next one starts to load.
   const shown = load.state === 'ok' && load.data.code === league.code ? load.data : null;
 
   if (!active) return null;
   // Yesterday's Daily, finished after midnight UTC: "today" is the new day already, so the week's places.
-  const by = record.day === utcDay() ? 'today' : 'week';
+  const by = shown && shown.day !== record.day ? 'week' : 'today';
   const rows = shown ? leagueTable(shown, record.scope, by) : [];
-  const place = placeText(rows, active.playerId, by === 'today' ? 'today' : 'this week');
 
   return (
-    <BetaSheet open={open} title="Score posted" onClose={onClose}>
+    <BetaSheet open={open} title={by === 'today' ? 'Today’s scores' : 'This week’s scores'} onClose={onClose}>
       <div className="league-result">
-        {bySize.length > 1 ? (
+        {leagues.length > 1 ? (
           <div className="region-chips" role="group" aria-label="Your leagues">
-            {bySize.map((l) => (
+            {leagues.map((l) => (
               <button key={l.code} type="button" className="region-chip" aria-pressed={l.code === league.code} onClick={() => setChosen(l.code)}>
                 <span className="region-chip-face">{l.name}</span>
               </button>
@@ -53,11 +48,10 @@ export const LeagueResult = ({ open, leagues, result, record, noStart, onClose, 
           </div>
         ) : null}
         <div className="league-place" role="status">
-          {shown ? <p className="league-place-text">{place ?? 'Your score is in'}</p> : null}
+          {shown ? <p>{placeLine(rows, active.playerId) ?? SENDING_TEXT.sent([league])}</p> : null}
         </div>
-        {result.untimed ? <p className="meta">{leaguePostSummary(result, [league], noStart)}</p> : null}
         {shown ? (
-          <LeagueCard name={league.name} today={todayHeading(record.scope)} rows={rowsAround(rows, active.playerId, 5)} me={active.playerId} by={by} heading="h3" />
+          <LeagueCard name={league.name} note={tableNote(record.scope, by)} rows={rowsAround(rows, active.playerId, 5)} by={by} me={active.playerId} heading="h3" />
         ) : load.state === 'error' ? (
           <p className="form-error" role="alert">
             {load.message}{' '}

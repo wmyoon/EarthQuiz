@@ -10,6 +10,7 @@ import Root from './Root';
 import { ErrorBoundary, reloadOnce } from './ui/Recovery';
 import { checkAccountOnOpen } from './beta/accountCheck';
 import { installRecords } from './beta/records';
+import { installSending } from './beta/send';
 import { BETA_ON } from './beta/switch';
 import { installTabletFit } from './app/tabletFit';
 import { registerServiceWorker } from './app/serviceWorker';
@@ -37,6 +38,7 @@ if (oldHost) {
   if (BETA_ON) {
     checkAccountOnOpen(); // first: it goes by when this device last saved anything
     installRecords();
+    installSending(); // a league member's Daily that couldn't be sent when it was finished
   }
   // The offline copy (src/app/serviceWorker.ts). Not on the old address, which only forwards.
   registerServiceWorker();

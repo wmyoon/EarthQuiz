@@ -6,56 +6,46 @@ import { useState } from 'react';
 import { LEAGUE_HELP } from '../beta/text';
 import type { LeagueRow } from '../beta/league';
 import { closeGlass, GlassDialog } from './GlassDialog';
-import { Icon } from './Icon';
 import { LeagueTable } from './LeagueTable';
 import './beta.css';
 
 /** The example's players: one of them is you. */
 const EXAMPLE: LeagueRow[] = [
-  { playerId: 'friend', name: 'Bold Otter', rank: 1, today: 42, untimed: false, week: 126, closer: false, streak: 4 },
-  { playerId: 'you', name: 'Amber Heron', rank: 2, today: 39, untimed: false, week: 81, closer: false, streak: 0 },
+  { by: 'today', playerId: 'friend', name: 'Bold Otter', rank: 1, marks: 42, closer: false, answers: [10, 10, 6, 8, 8], seconds: null },
+  { by: 'today', playerId: 'you', name: 'Amber Heron', rank: 2, marks: 39, closer: false, answers: [10, 9, 10, 4, 6], seconds: null },
 ];
 
+const Steps = () => (
+  <ol className="league-steps">
+    {LEAGUE_HELP.steps.map((step) => (
+      <li key={step}>{step}</li>
+    ))}
+  </ol>
+);
+
 /**
- * The window's version (WM, 11 Dec 2026: no bigger than the welcome): the steps, the example, and one line for what
- * the week adds up and who sees it.
+ * The window's version (WM, 11 Dec 2026: no bigger than the welcome): the steps, the example, what the week counts and
+ * who sees it.
  */
 const ShortRules = () => (
   <>
-    <ol className="league-steps">
-      {LEAGUE_HELP.steps.map((step) => (
-        <li key={step}>{step}</li>
-      ))}
-    </ol>
-    <LeagueTable rows={EXAMPLE} me="you" today="Today" label="Example: a league’s scores" />
-    <p className="league-short">{LEAGUE_HELP.short}</p>
+    <Steps />
+    <LeagueTable rows={EXAMPLE} by="today" me="you" label="Example: a league’s scores" />
+    <p className="league-short">{LEAGUE_HELP.week}</p>
+    <p className="league-short">{LEAGUE_HELP.seen}</p>
   </>
 );
 
 /** The steps and the example in full (the Leaderboards page's card, once the public boards open). */
 export const LeagueRules = () => (
   <>
-    <ol className="league-steps">
-      {LEAGUE_HELP.steps.map((step) => (
-        <li key={step}>{step}</li>
-      ))}
-    </ol>
+    <Steps />
     <h3 className="league-examples">Example</h3>
-    <LeagueTable rows={EXAMPLE} me="you" today="Today" label="Example: a league’s scores" />
+    <LeagueTable rows={EXAMPLE} by="today" me="you" label="Example: a league’s scores" />
     <dl className="league-key">
       {LEAGUE_HELP.key.map(([what, meaning]) => (
         <div key={what}>
-          {/* The flame is drawn with the app's icon, as in the table above; the words are unchanged. */}
-          <dt>
-            {what.startsWith('🔥') ? (
-              <>
-                <Icon name="flame" />
-                {what.slice('🔥'.length)}
-              </>
-            ) : (
-              what
-            )}
-          </dt>
+          <dt>{what}</dt>
           <dd>{meaning}</dd>
         </div>
       ))}

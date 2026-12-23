@@ -79,11 +79,14 @@ import { useRegistries } from './app/useRegistries';
 import { useDailyClock } from './app/useDaily';
 import { useOnSharedChange } from './app/useSharedRoundSync';
 import type { SurfaceProps } from './surfaces/types';
+import { isPublicDay } from './api/contract';
 import { NOTHING_GIVEN, rawAnswer, startDaily, type GivenAnswer } from './beta/daily';
+import { sendDailies } from './beta/send';
 import { dailyRoundId } from './beta/records';
 import { useRoundRecord } from './beta/roundRecord';
 import { activeBeta } from './beta/state';
 import { DailyRules } from './app/DailyRules';
+import { LeagueLine } from './app/LeagueLine';
 import { PostScore } from './app/PostScore';
 import { LEAVE_NOTE } from './ui/LeaveRound';
 import { GameIntro, HelpButton, skipsStart } from './ui/StartScreen';
@@ -502,7 +505,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   /** The question on screen has its answer, or was skipped: just after it, a second tap doesn't press Next. */
   const noteAnswer = (given: GivenAnswer, hint: boolean): void => {
     submittedAtRef.current = performance.now();
-    // Beta: the Daily's answer as given, for Post my score (testers only; the first answer stands).
+    // Beta: the Daily's answer as given, for the player's leagues (testers only; the first answer stands).
     if (currentDimension && isDaily && !isRetryRound && activeBeta() && !meta.current.dailyAnswers[questionIndex]) {
       const shownAt = meta.current.shownAt?.index === questionIndex ? meta.current.shownAt.at : Date.now();
       meta.current = withDailyAnswer(meta.current, questionIndex, rawAnswer(currentDimension, given, hint, (Date.now() - shownAt) / 1000));
@@ -634,6 +637,11 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       summaryHeadingRef.current?.focus({ preventScroll: true });
     });
   };
+
+  // Beta: a league member's Daily goes to their leagues as the last answer is given (beta/send.ts).
+  useEffect(() => {
+    if (dailyRecord) void sendDailies();
+  }, [dailyRecord]);
 
   // Beta: the server is told the Daily has begun when question 1 can be answered (joined testers only, once).
   useEffect(() => {
@@ -1033,7 +1041,11 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                       onCopy: () => void copyShare(),
                       onShare: () => void nativeShare(),
                       seconds: dailySeconds(dailyRecord),
-                      post: <PostScore key={`${dailyRecord.scope}:${dailyRecord.day}`} record={dailyRecord} onNavigate={onNavigate} />,
+                      post: isPublicDay(dailyRecord.day) ? (
+                        <PostScore key={`${dailyRecord.scope}:${dailyRecord.day}`} record={dailyRecord} onNavigate={onNavigate} />
+                      ) : (
+                        <LeagueLine key={`${dailyRecord.scope}:${dailyRecord.day}`} record={dailyRecord} onNavigate={onNavigate} />
+                      ),
                     }
                   : null
               }

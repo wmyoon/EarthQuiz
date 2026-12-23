@@ -21,7 +21,6 @@ import type {
   Scope,
   StartResponse,
   VisitCount,
-  WeekBoardKind,
 } from './contract';
 import { APP_OUTDATED_MESSAGE, DAILY_DRAW, DRAW_HEADER } from './contract';
 import { isOutdatedRefusal, noteOutdated } from '../beta/outdated';
@@ -135,8 +134,7 @@ export const api = {
   dailyPost: (key: string, scope: Scope, day: string, body: DailyPostRequest) =>
     request<DailyPostResponse>(`/api/daily/${scopeDay(scope, day)}`, { method: 'POST', key, body }),
   dailyBoard: (scope: Scope, day: string, key?: string | null) => request<Board>(`/api/board/daily/${scopeDay(scope, day)}`, { key }),
-  weekBoard: (kind: WeekBoardKind, week: string, key?: string | null) =>
-    request<Board>(`/api/board/week/${encodeURIComponent(kind)}?week=${encodeURIComponent(week)}`, { key }),
+  weekBoard: (week: string, key?: string | null) => request<Board>(`/api/board/week/points?week=${encodeURIComponent(week)}`, { key }),
   createLeague: (key: string, name: string) => request<League>('/api/league', { method: 'POST', key, body: { name } }),
   joinLeague: (key: string, code: string) => request<League>('/api/league/join', { method: 'POST', key, body: { code } }),
   leaveLeague: (key: string, code: string) => request<{ left: true }>(`/api/league/${encodeURIComponent(code)}/me`, { method: 'DELETE', key }),

@@ -113,13 +113,15 @@ export type DailyRecord = {
   completedAt: string;
   /** Per-question feedback for the summary (guess, answer, score); stays on this device. */
   results?: QuestionResult[];
-  /** Beta: each answer as given, for Post my score (the server re-scores them). */
+  /** Beta: each answer as given, for the player's leagues (the server re-scores them). */
   answers?: DailyAnswer[];
   /** Beta: the server's start id for this Daily (null or absent: none; the post counts all the same). */
   startId?: string;
-  /** Beta: what the server answered to Post my score. */
+  /** Beta: what the server answered when it was sent. */
   post?: DailyPostResponse;
-  /** Beta: the registry's data version this Daily was played with, sent with Post my score (COR-5). */
+  /** Beta: it was due to a league and couldn't be sent, so far (beta/send.ts). */
+  unsent?: true;
+  /** Beta: the registry's data version this Daily was played with, sent with it (COR-5). */
   dataVersion?: string;
 };
 
@@ -137,6 +139,8 @@ export type BetaState = {
   acceptedAt?: string;
   /** Joined from a link (possible until 10 Dec 2026) with a made-up name it couldn't ask about: the name step comes first in Results, Boards and Post my score. */
   nameUnchosen?: true;
+  /** In a league, when the server last said: only for what a result says with no connection (beta/send.ts). */
+  inLeague?: true;
   /**
    * The key of the account this device had before Settings' Import moved it to a file's account, while that account's
    * leagues are still to be joined or it is still to be deleted (beta/membership.ts, finishSwitch). Never in an exported
@@ -301,7 +305,6 @@ const sanitizePost = (input: unknown): DailyPostResponse | undefined => {
     score: Number(raw.score),
     max: Number(raw.max) || 0,
     perQuestion: Array.isArray(raw.perQuestion) ? raw.perQuestion.map((n) => Number(n) || 0) : [],
-    untimed: Boolean(raw.untimed),
     rank: nullableNumber(raw.rank),
     of: Number(raw.of) || 0,
     beatPercent: nullableNumber(raw.beatPercent),
@@ -309,13 +312,14 @@ const sanitizePost = (input: unknown): DailyPostResponse | undefined => {
 };
 
 /** The beta's fields of a Daily record (answers as given, start id, the server's answer to a post). */
-const dailyExtras = (value: Partial<DailyRecord>): Pick<DailyRecord, 'answers' | 'startId' | 'post' | 'dataVersion'> => {
-  const out: Pick<DailyRecord, 'answers' | 'startId' | 'post' | 'dataVersion'> = {};
+const dailyExtras = (value: Partial<DailyRecord>): Pick<DailyRecord, 'answers' | 'startId' | 'post' | 'unsent' | 'dataVersion'> => {
+  const out: Pick<DailyRecord, 'answers' | 'startId' | 'post' | 'unsent' | 'dataVersion'> = {};
   if (typeof value.dataVersion === 'string' && /^[0-9a-f]{1,64}$/.test(value.dataVersion)) out.dataVersion = value.dataVersion;
   if (Array.isArray(value.answers)) out.answers = value.answers.map(sanitizeDailyAnswer).filter((a): a is DailyAnswer => a !== null);
   if (typeof value.startId === 'string' && value.startId) out.startId = value.startId.slice(0, 100);
   const post = sanitizePost(value.post);
   if (post) out.post = post;
+  if (value.unsent === true) out.unsent = true;
   return out;
 };
 
@@ -333,6 +337,7 @@ export const sanitizeBeta = (input: unknown): BetaState | undefined => {
       acceptedAt: typeof raw.acceptedAt === 'string' ? raw.acceptedAt : new Date(0).toISOString(),
     };
     if (raw.nameUnchosen === true) beta.nameUnchosen = true;
+    if (raw.inLeague === true) beta.inLeague = true;
     if (typeof raw.leftBehind === 'string' && /^[A-Za-z0-9_-]{43}$/.test(raw.leftBehind) && raw.leftBehind !== raw.key) beta.leftBehind = raw.leftBehind;
     return beta;
   }
@@ -1032,13 +1037,23 @@ export const rememberDailyStart = (scope: GeoScope, day: string, startId: string
   writeStore(store);
 };
 
-/** Keeps the server's answer to Post my score with the Daily, so it is shown again rather than re-posted. */
+/** Keeps the server's answer with the Daily that was sent, so it is never sent twice. */
 export const saveDailyPost = (scope: GeoScope, day: string, post: DailyPostResponse): void => {
   const store = loadStore();
   const key = `${scope}:${day}`;
   const done = store.dailies?.[key];
   if (!done) return;
-  store.dailies = { ...store.dailies, [key]: { ...done, post } };
+  store.dailies = { ...store.dailies, [key]: { ...done, post, unsent: undefined } };
+  writeStore(store);
+};
+
+/** This Daily was due to a league and couldn't be sent: kept, so the result can still say so once its day has closed. */
+export const markDailyUnsent = (scope: GeoScope, day: string): void => {
+  const store = loadStore();
+  const key = `${scope}:${day}`;
+  const done = store.dailies?.[key];
+  if (!done || done.post || done.unsent) return;
+  store.dailies = { ...store.dailies, [key]: { ...done, unsent: true } };
   writeStore(store);
 };
 

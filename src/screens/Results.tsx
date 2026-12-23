@@ -4,7 +4,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ResultsFocus, Route } from '../app/router';
 import { activeBeta, useBeta } from '../beta/state';
-import { boardWords } from '../beta/text';
 import { utcDay } from '../engine/daily';
 import { dailyFacts } from '../engine/dailyHistory';
 import { FREEZE_EVERY, levelFromXp, MAX_FREEZES } from '../engine/levels';
@@ -290,7 +289,7 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
           freeze <span className="cal-key cal-key-today" /> today <span className="cal-key-none">no mark: missed</span>
         </p>
         <p className="meta results-note">
-          A 7-day streak earns a Freeze that covers a missing day (excludes {boardWords().freeze})
+          A 7-day streak earns a Freeze that covers a missing day
         </p>
       </section>
 

@@ -17,7 +17,7 @@ export const KEPT = [
   ],
   [
     'The Daily',
-    'all of that too, and when you start it (kept for about 3\u00a0days). If you post it: its date, your answers, the type, score and time of each question, any hint you used, your total score and time, whether you kept to the time limit, when you posted, and how many days in a row you’ve posted.',
+    'all of that too, and when you start it (kept for about 3\u00a0days). If you’re in a league: its date, your answers, the type, score and time of each question, any hint you used, your total score and time, and when it was sent. For older ones, also whether you kept to the time limit and how many days in a row you’d posted.',
   ],
   [
     'Your player',
