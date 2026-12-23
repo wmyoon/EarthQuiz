@@ -563,6 +563,57 @@ test('Home once the Daily is played: the score, and Result opens the day’s res
   await expect(globe(page)).toBeVisible();
 });
 
+test('once the Daily is played its five marks stand over Result, exactly as wide as it, and the room beside the score is left free (WM, 23 Dec 2026)', async ({ page }) => {
+  const read = () =>
+    page.evaluate(() => {
+      const rect = (el: Element) => {
+        const { x, y, width, height } = el.getBoundingClientRect();
+        return { x, y, width, height, right: x + width, bottom: y + height };
+      };
+      const one = (selector: string) => rect(document.querySelector(selector)!);
+      return {
+        marks: [...document.querySelectorAll('.daily-card .daily-squares .score-chip')].map(rect),
+        go: one('.daily-card .daily-go'),
+        words: one('.daily-card .daily-countdown'),
+        score: one('.daily-card .daily-result strong'),
+        scroll: document.documentElement.scrollHeight - window.innerHeight,
+      };
+    });
+  // An iPhone 16's Safari, the smallest iPhone, and the narrowest phone there is.
+  const PHONES = [
+    { width: 390, height: 664 },
+    { width: 375, height: 548 },
+    { width: 320, height: 548 },
+  ];
+  for (const hash of ['#/home', '#/']) {
+    await page.setViewportSize(PHONES[0]);
+    await page.goto(`/${hash}`);
+    // The highest score there is, so the widest: 25,000.
+    await playToday(page, 'world', FIVE);
+    await page.reload();
+    await expect(page.locator('.daily-card .daily-go')).toHaveText('Result');
+    await page.evaluate(() => document.fonts.ready);
+    for (const phone of PHONES) {
+      const where = `${hash} at ${phone.width}×${phone.height}`;
+      await page.setViewportSize(phone);
+      await expect.poll(async () => (await read()).go.height, where).toBe(phone.height > 640 ? 44 : 30);
+      const at = await read();
+      expect(at.marks, where).toHaveLength(5);
+      expect(Math.abs(at.marks[0].x - at.go.x), `${where}: the first mark starts where the button does`).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(at.marks[4].right - at.go.right), `${where}: the last one ends where it does`).toBeLessThanOrEqual(0.5);
+      for (const mark of at.marks) {
+        expect(Math.abs(mark.width - mark.height), `${where}: each mark is a square`).toBeLessThanOrEqual(0.5);
+        expect(Math.abs(mark.width - at.marks[0].width), `${where}: all of one size`).toBeLessThanOrEqual(0.5);
+        expect(mark.bottom, `${where}: over the button, not on it`).toBeLessThan(at.go.y);
+      }
+      expect(at.words.right, `${where}: clear of the small line's words`).toBeLessThan(at.marks[0].x);
+      // Nothing stands between the score and the button: that room is a perfect day's time's (the Daily plan).
+      expect(at.go.x - at.score.right, `${where}: room beside the score`).toBeGreaterThanOrEqual(100);
+      expect(at.scroll, `${where}: the page still doesn't scroll`).toBe(0);
+    }
+  }
+});
+
 test('Home passes the accessibility rules in both themes, and the globe is a picture only', async ({ page }) => {
   await page.goto('/#/home');
   await expect(globe(page)).toBeVisible();
