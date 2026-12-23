@@ -1,7 +1,6 @@
 // How to play the Daily (WM, 11 Dec 2026: a new player was dropped into a format they didn't know). In the manner
-// of NYT Games' How To Play: three short steps, drawn rather than explained. In the window before someone's first
-// Daily (DailyIntro), and behind the ? in the Daily's header ever after.
-import { DAILY_MAX_SECONDS, QUESTION_MAX_SECONDS } from '../api/contract';
+// of NYT Games' How To Play: short steps, drawn rather than explained. Behind the ? in the Daily's header. (Its third
+// step, the time limit, went with the limit: WM, 22 Dec 2026.)
 import { BAND_GLYPH, BAND_LABEL, type ScoreBand } from '../engine/scoring';
 import type { GeoScope } from '../types';
 import { MetricIcon } from '../ui/MetricIcon';
@@ -31,8 +30,6 @@ const BANDS: Array<[ScoreBand, string]> = [
   ['close', '500 or more'],
   ['miss', 'under 500'],
 ];
-
-const MINUTES = ['no', 'one', 'two', 'three', 'four', 'five', 'six'][DAILY_MAX_SECONDS / 60] ?? String(DAILY_MAX_SECONDS / 60);
 
 /** The kinds of question, each as a picture under its name (the Daily's first step, and Classic's). */
 export const Kinds = ({ scope }: { scope: GeoScope }) => (
@@ -94,12 +91,6 @@ export const DailyRules = ({ scope }: { scope: GeoScope }) => (
           ))}
         </ul>
       </div>
-    </li>
-    <li>
-      <h2>Finish in {MINUTES} minutes</h2>
-      <p>
-        Any longer, or over {QUESTION_MAX_SECONDS} seconds on one question, and it won’t count in your leagues. A clock shows the time left.
-      </p>
     </li>
   </ol>
 );

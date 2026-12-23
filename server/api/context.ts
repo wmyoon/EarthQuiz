@@ -1,6 +1,6 @@
 // The beta API's shared parts: the request context, keys and players, and small helpers.
 // Split out of server/routes.ts by topic, which keeps the routing (audit A-01, 13 Dec 2026).
-import { BETA_TERMS_VERSION, type Me, type NameKind, type Scope, type VisitCount } from '../../src/api/contract';
+import { APP_OUTDATED_MESSAGE, BETA_TERMS_VERSION, DAILY_DRAW, DRAW_HEADER, type Me, type NameKind, type Scope, type VisitCount } from '../../src/api/contract';
 import { type QuizDimension } from '../../src/types';
 import { type AnswerKeys } from '../answerKeys';
 import { fail } from '../http';
@@ -9,8 +9,8 @@ import { utcDay } from '../time';
 import { type D1Database, type D1PreparedStatement, type Env } from '../types';
 import { integer } from '../validate';
 
-/** `publicBoardsFrom`: the tests' own PUBLIC_BOARDS_FROM. */
-export type Deps = { keys: AnswerKeys; now?: () => number; publicBoardsFrom?: string | null };
+/** `publicBoardsFrom`: the tests' own PUBLIC_BOARDS_FROM. `draw`: their own DAILY_DRAW. */
+export type Deps = { keys: AnswerKeys; now?: () => number; publicBoardsFrom?: string | null; draw?: number };
 
 export type PlayerRow = {
   id: string;
@@ -65,11 +65,24 @@ export const keyHashOf = async (ctx: Ctx): Promise<string> => {
 export const findPlayer = (db: D1Database, keyHash: string): Promise<PlayerRow | null> =>
   db.prepare('SELECT * FROM players WHERE key_hash = ?').bind(keyHash).first<PlayerRow>();
 
-/** The player behind the request's key; with `terms`, also requires the current welcome text. */
+/**
+ * The rules of the Daily's draw that the app making the request plays by (DAILY_DRAW, as that copy has it). A copy
+ * from before the number was sent plays by the first; so does one that sends anything but a whole number from 1 up.
+ */
+export const drawOf = (request: Request): number => {
+  const sent = Number(request.headers.get(DRAW_HEADER) ?? '');
+  return Number.isInteger(sent) && sent >= 1 ? sent : 1;
+};
+
+/**
+ * The player behind the request's key; with `terms`, also requires the current welcome text and a copy of the app
+ * that plays by the current draw. (Without: what a tester can always do, such as reading the new text and leaving.)
+ */
 export const playerOf = async (ctx: Ctx, terms = true): Promise<PlayerRow & { keyHash: string }> => {
   const keyHash = await keyHashOf(ctx);
   const player = await findPlayer(ctx.db, keyHash);
   if (!player) return fail('not_joined', "You're not in the beta.");
+  if (terms && drawOf(ctx.request) < (ctx.deps.draw ?? DAILY_DRAW)) fail('app_outdated', APP_OUTDATED_MESSAGE);
   if (terms && player.terms_version < BETA_TERMS_VERSION) fail('terms_outdated', 'What the beta records has changed. Please accept the new text first.');
   return { ...player, keyHash };
 };

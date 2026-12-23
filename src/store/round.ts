@@ -32,10 +32,8 @@ export type SavedRound = {
   answers?: Array<DailyAnswer | null>;
   /** Daily, beta testers only: the server's start id. */
   startId?: string;
-  /** Daily, beta testers only: when the current question appeared (ms since 1970), so a reload keeps its clock. */
+  /** Daily, beta testers only: when the current question appeared (ms since 1970), so a reload keeps the answer's time. */
   shownAt?: number;
-  /** Daily, beta testers only: when question 1 appeared (ms since 1970), for the clock on screen (app/DailyClock). */
-  clockFrom?: number;
 };
 
 export const ROUND_SESSION_KEY = 'geo-fusion-round-in-progress';
@@ -120,7 +118,5 @@ export const mergeForward = (stored: SavedRound | null, incoming: SavedRound): S
   const shownAt = sameQuestion ? stored.shownAt ?? incoming.shownAt : ahead.shownAt;
   if (shownAt !== undefined) merged.shownAt = shownAt;
   else delete merged.shownAt;
-  const clockFrom = stored.clockFrom ?? incoming.clockFrom;
-  if (clockFrom !== undefined) merged.clockFrom = clockFrom;
   return merged;
 };

@@ -8,6 +8,8 @@
 // - Ignored: a version already stored when the player left, or when the page was refreshed, is switched to without a
 //   tap as they come back (WM, 16 Dec 2026), on the same screen. Not during a round, and not if they pressed Later.
 // - What's new: public/whats-new.json, one line. Shown only if it differs from this version's own line.
+// - Needed: the server has refused this copy as too old (beta/outdated.ts). Update, on the note that says so
+//   (ui/OutdatedNote.tsx), fetches the new version first if it isn't stored yet (`updateNeeded`).
 import { useSyncExternalStore } from 'react';
 import { isOffline } from '../ui/Recovery';
 import { parseHash } from './router';
@@ -21,6 +23,8 @@ const AWAY_MS = 60_000;
 /** "Later" puts the notice away until the player comes back to EarthQuiz at least this long after. */
 const LATER_MS = 60 * 60_000;
 const TAKE_OVER_MS = 8_000;
+/** The longest wait for a version that had still to be fetched when Update was pressed (`updateNeeded`). */
+const FETCH_MS = 90_000;
 /** A switch takes a fraction of this. If the new version is still waiting by then, Chrome is asked again (`nudge`). */
 const NUDGE_MS = 1_000;
 const ROUND_LOCK = 'earthquiz-round';
@@ -40,6 +44,8 @@ let outdated = false;
 let asked = false;
 let stuckTimer = 0;
 let nudgeTimer = 0;
+/** Update was pressed before the new version was stored: it takes over as soon as it is. */
+let fetching = false;
 const listeners = new Set<() => void>();
 
 const set = (next: UpdateState): void => {
@@ -79,6 +85,13 @@ const loadNews = async (): Promise<void> => {
 };
 
 const ready = (): void => {
+  if (fetching) {
+    // Asked for already (`updateNeeded`), and now stored.
+    fetching = false;
+    window.clearTimeout(stuckTimer);
+    takeOver();
+    return;
+  }
   if (state !== 'none') return;
   set('ready');
   void loadNews();
@@ -204,6 +217,40 @@ export const updateNow = async (): Promise<void> => {
   takeOver();
 };
 
+/**
+ * Update, pressed on the note that says this copy is too old for the server. Unlike the notice on Play, the note can
+ * come before the new version is stored, or even looked for (a tab left open): it is fetched first, then takes over
+ * as any other does.
+ */
+export const updateNeeded = async (): Promise<void> => {
+  if (state === 'updating') return;
+  if (await roundElsewhere()) {
+    set('busy');
+    return;
+  }
+  asked = true;
+  const found = registration;
+  if (!found || found.waiting) {
+    // Stored and waiting; or no stored copy at all (a preview, private browsing), where the page comes from the server.
+    takeOver();
+    return;
+  }
+  set('updating');
+  fetching = true;
+  const gaveUp = (): void => {
+    if (!fetching) return;
+    fetching = false;
+    asked = false;
+    window.clearTimeout(stuckTimer);
+    set('stuck');
+  };
+  stuckTimer = window.setTimeout(gaveUp, FETCH_MS);
+  found.update().then(() => {
+    // Nothing newer to fetch: the newest is in charge already and this page predates it, so loading it again is enough.
+    if (fetching && !found.installing && !found.waiting) window.location.reload();
+  }, gaveUp);
+};
+
 const switchUnasked = async (): Promise<void> => {
   if (state === 'none' || state === 'updating' || !isSafe() || (await roundElsewhere())) return;
   if (isSafe()) takeOver(); // they may have started a game meanwhile
@@ -231,5 +278,7 @@ const subscribe = (tell: () => void): (() => void) => {
 };
 const shown = (): UpdateState => (putAwayAt === null ? state : 'none');
 export const useUpdateState = (): UpdateState => useSyncExternalStore(subscribe, shown);
+/** The same, whether or not Later was pressed on Play's notice: for the note that this copy is too old. */
+export const useUpdateProgress = (): UpdateState => useSyncExternalStore(subscribe, () => state);
 /** What's new, in one line; '' if there's nothing to say. */
 export const useWhatsNew = (): string => useSyncExternalStore(subscribe, () => news);

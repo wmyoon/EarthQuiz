@@ -8,7 +8,7 @@ import {
   adopted, afterUnplayable, emptyMeta, PLACES_CHANGED_DAILY, PLACES_CHANGED_ROUND, hintCounts, initialSavedRound, mergeWithShared, metaForBegin, planAdoption, planDailyStart, planResume,
   publishedRun, roundSnapshot, RoundMeta, savedRoundHere, sharedRunIdOf, SharedView, withDailyAnswer,
 } from '../../src/app/roundSync.ts';
-import { clockFace, digits, spoken, spokenRoughly } from '../../src/app/clockFace.ts';
+import { dailyPostBody, NOTHING_GIVEN, rawAnswer } from '../../src/beta/daily.ts';
 import { readSharedView } from '../../src/app/roundHelpers.ts';
 import { DailyRecord, loadDaily, loadDailyProgress, recordDaily, saveDailyProgress } from '../../src/store/progress.ts';
 import { mergeForward, type SavedRound } from '../../src/store/round.ts';
@@ -212,8 +212,9 @@ export const roundSyncTests = [
       same([arrived.snapshot.shownAt, arrived.meta.shownAt], [4000, { index: 1, at: 4000 }], 'ready: its time starts then');
       same(roundSnapshot({ ...base, mode: 'daily', betaDaily: true, meta: arrived.meta, ready: false, now: 9000 }).snapshot.shownAt, 4000, 'and is kept whatever comes after');
       const first = { ...base, round: playing(0), mode: 'daily' as const, betaDaily: true, meta: { ...meta, dailyAnswers: [] } };
-      check(!('clockFrom' in roundSnapshot({ ...first, ready: false }).snapshot), 'question 1 not ready: the Daily\'s clock has not started');
-      same(roundSnapshot({ ...first, now: 2500 }).snapshot.clockFrom, 2500, 'question 1 ready: the Daily\'s clock starts with it');
+      check(!('shownAt' in roundSnapshot({ ...first, ready: false }).snapshot), 'question 1 not ready: no time yet');
+      const begun = roundSnapshot({ ...first, now: 2500 }).snapshot;
+      same([begun.shownAt, 'clockFrom' in begun], [2500, false], 'question 1 ready: its own time starts; the Daily as a whole has no clock to start (22 Dec 2026)');
       // Another tab's copy, saved before this one's question was ready, takes its time from the one that was.
       same(mergeForward(waiting.snapshot, arrived.snapshot).shownAt, 4000, 'merged: the first time given stands');
       check(roundSnapshot({ ...base, mode: 'daily', betaDaily: false }).snapshot.answers === undefined, 'not joined: no answers or clock');
@@ -261,30 +262,7 @@ export const roundSyncTests = [
     },
   },
   {
-    name: 'The Daily’s clock: five minutes from question 1, a question’s last 15 seconds, and over time by the server’s limits',
-    run: () => {
-      const at = (over: Partial<SavedRound>, seconds: number) => clockFace(round({ clockFrom: 1000, shownAt: 1000, ...over }), 1000 + seconds * 1000);
-      const given = (seconds: number): DailyAnswer => ({ ...answer('Paris'), seconds });
-      same(at({}, 0), { kind: 'daily', seconds: 300 }, 'starts full');
-      same(at({}, -50), { kind: 'daily', seconds: 300 }, 'a device clock put back');
-      same(at({}, 44), { kind: 'daily', seconds: 256 }, 'the Daily’s time');
-      same(at({}, 46), { kind: 'question', seconds: 14 }, 'the question’s last seconds');
-      same(at({}, 60), { kind: 'question', seconds: 0 }, 'exactly 60 s still counts');
-      same(at({}, 60.1), { kind: 'over' }, 'over 60 s on a question');
-      same(at({ submitted: result(0), answers: [given(50)] }, 100), { kind: 'daily', seconds: 200 }, 'answered: only the Daily’s time runs');
-      same(at({ index: 1, shownAt: 100_000, answers: [given(61)] }, 101), { kind: 'over' }, 'over time stays over');
-      same(at({ index: 4, shownAt: 246_000 }, 295), { kind: 'daily', seconds: 5 }, 'the Daily ends first');
-      same(at({ index: 4, submitted: result(0) }, 301), { kind: 'over' }, 'over five minutes');
-      same(clockFace(round({ shownAt: 1000 }), 2000), null, 'an attempt from before the start was kept: no clock');
-      same(clockFace(record({ clockFrom: 1000, answers: [given(50)] }), 281_000), { kind: 'daily', seconds: 20 }, 'finished, not posted: it still runs');
-      same(clockFace(record({ clockFrom: 1000, answers: [given(61)] }), 100_000), { kind: 'over' }, 'finished, with one question over 60 s');
-      same([125, 60, 59].map((seconds) => spokenRoughly({ kind: 'daily', seconds })), ['2 minutes left', '1 minute left', 'less than a minute left'], 'on the Post button');
-      same([digits(300), digits(65), digits(9)], ['5:00', '1:05', '0:09'], 'digits');
-      same([spoken({ kind: 'daily', seconds: 61 }), spoken({ kind: 'question', seconds: 1 })], ['1 minute 1 second left for the Daily', '1 second left on this question'], 'spoken');
-    },
-  },
-  {
-    name: 'The Daily’s clock keeps the first start: later questions, a reload and another tab never restart it',
+    name: 'No clock, no limits (22 Dec 2026): each answer still has its own time, from when its question could first be answered, however long it took, and the post sends it',
     run: () => {
       memoryStorage();
       const save = (index: number, now: number, meta = emptyMeta) => {
@@ -292,12 +270,19 @@ export const roundSyncTests = [
         saveDailyProgress('world', DAY, s.snapshot);
         return s.meta;
       };
-      save(0, 1000);
+      const first = save(0, 1000);
       save(0, 9000); // another tab, opened later
-      same(loadDailyProgress('world', DAY)?.clockFrom, 1000, 'question 1');
-      save(1, 50_000);
-      same(loadDailyProgress('world', DAY)?.clockFrom, 1000, 'question 2');
-      same(roundSnapshot({ round: playing(0), mode: 'daily', scope: 'world', dailyDay: DAY, setupKey: 'easy:all', meta: emptyMeta, betaDaily: false, ready: true, now: 1, today: DAY }).snapshot.clockFrom, undefined, 'not joined: none kept');
+      same(loadDailyProgress('world', DAY)?.shownAt, 1000, 'question 1 runs from when it could first be answered, whichever tab');
+      // Answered twenty minutes later: four times the old limit for a whole Daily. Kept as it is, to a tenth of a second.
+      const slow = rawAnswer('capital', { ...NOTHING_GIVEN, text: 'Paris' }, false, (1_201_040 - 1000) / 1000);
+      same(slow.seconds, 1200, 'twenty minutes on one question');
+      save(1, 1_300_000, withDailyAnswer(first, 0, slow));
+      const kept = loadDailyProgress('world', DAY);
+      same([kept?.shownAt, kept?.answers?.[0]?.seconds], [1_300_000, 1200], 'question 2 has its own time; question 1\'s is saved with the round');
+      check(!('clockFrom' in (kept ?? {})), 'the Daily as a whole has no start on the device any more');
+      const quick = rawAnswer('capital', { ...NOTHING_GIVEN, text: 'Rome' }, false, 3.04);
+      same(dailyPostBody(record({ answers: [slow, quick] }), 'abc', null).answers.map((a) => a.seconds), [1200, 3], 'sent with the post, start id or none');
+      same(roundSnapshot({ round: playing(0), mode: 'daily', scope: 'world', dailyDay: DAY, setupKey: 'easy:all', meta: emptyMeta, betaDaily: false, ready: true, now: 1, today: DAY }).snapshot.shownAt, undefined, 'not joined: no times kept');
     },
   },
   {

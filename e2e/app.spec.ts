@@ -202,7 +202,7 @@ test.describe('home', () => {
   test('China home shows the Chinese label and its own play card', async ({ page }) => {
     await page.goto('/#/china');
     await expect(page.getByRole('group', { name: 'World or China' }).getByRole('button', { name: /China/ })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('button', { name: /^Free Play\s*Unlimited practice for the Daily\. Hints, and no clock\./ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Free Play\s*Unlimited practice for the Daily\. With hints\./ })).toBeVisible();
     await expectNoAxeViolations(page, 'china home');
   });
 });
@@ -1553,21 +1553,29 @@ test.describe('gate 1 fixes', () => {
     await second.close();
   });
 
-  test('N6 (round 3): a hint seen in one tab costs in the other', async ({ page, context }) => {
+  // The Daily offers no hint since 22 Dec 2026. One taken in a tab still running an older copy of EarthQuiz is saved
+  // with the attempt all the same, and this tab follows it as before.
+  test('N6 (round 3): a hint taken in another tab, on an older copy, shows and costs here too', async ({ page, context }) => {
     const today = new Date().toISOString().slice(0, 10);
     await page.goto(`/#/daily/world/${today}/play`);
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await expect(page.locator('.hint-button')).toHaveCount(0);
     const second = await context.newPage();
     await second.goto(`/#/daily/world/${today}/play`);
     await expect(second.locator('.quiz-card h2').first()).toHaveText(DIMENSIONS);
 
     await page.bringToFront();
     await page.waitForTimeout(500);
-    await page.getByRole('button', { name: /^Hint/ }).click();
-    await expect(page.getByRole('button', { name: 'Hint shown' })).toBeVisible();
+    // As the older copy saves the attempt when its Hint is pressed.
+    await page.evaluate((day) => {
+      const store = JSON.parse(localStorage.getItem('geofusion-v3')!);
+      store.dailyProgress[`world:${day}`].hintUsed = true;
+      localStorage.setItem('geofusion-v3', JSON.stringify(store));
+    }, today);
 
     await second.bringToFront();
-    await expect(second.getByRole('button', { name: 'Hint shown' })).toBeVisible(); // followed tab A
+    await expect(second.locator('.hint[role="status"]')).toHaveText(/^Hint: /); // followed tab A
+    await expect(second.locator('.hint-button')).toHaveCount(0); // and still offers none of its own
     await answerByKeyboard(second);
     await expect(second.locator('.penalty-note')).toContainText('Hint used');
     await second.close();
@@ -2257,13 +2265,24 @@ test.describe('phase 3c: play', () => {
         expect(faults, `${hash} at ${width} px`).toEqual([]);
       }
     }
-    // Free Play's two sentences: side by side on a 390 px phone, one under the other on the narrowest.
-    const tops = () => page.locator('.mode-classic .mode-tile-sentence').evaluateAll((parts) => parts.map((part) => Math.round(part.getBoundingClientRect().top)));
+    // Free Play's two sentences: side by side on every phone, the narrowest included, since the second became
+    // "With hints." (WM, 23 Dec 2026; until then it was longer, and went under the first on the narrowest).
+    const parts = page.locator('.mode-classic .mode-tile-sentence');
+    const tops = () => parts.evaluateAll((all) => all.map((part) => Math.round(part.getBoundingClientRect().top)));
     await page.setViewportSize({ width: 390, height: 664 });
     await page.goto('/#/');
+    await expect(parts).toHaveText(['Unlimited practice for the Daily.', 'With hints.']);
     await expect.poll(async () => new Set(await tops()).size).toBe(1);
     await page.setViewportSize({ width: 320, height: 664 });
+    await expect.poll(async () => new Set(await tops()).size).toBe(1);
+    // Where two sentences don't fit side by side, the second goes to a line of its own, and both stay whole. No phone
+    // is that narrow for this line any more, so the line is given the room of its first sentence alone.
+    await page.locator('.mode-classic .mode-tile-line').evaluate((line) => {
+      const first = line.querySelector('.mode-tile-sentence')!;
+      (line as HTMLElement).style.width = `${Math.ceil(first.getBoundingClientRect().width) + 2}px`;
+    });
     await expect.poll(async () => new Set(await tops()).size).toBe(2);
+    expect(await parts.evaluateAll((all) => all.map((part) => part.getClientRects().length))).toEqual([1, 1]);
   });
 
   test('the tightest fit: the smallest iPhone, 中国’s seven games, a review due and no Daily finished yet, and every row is still in view (WM, 22 Dec 2026)', async ({ page }) => {

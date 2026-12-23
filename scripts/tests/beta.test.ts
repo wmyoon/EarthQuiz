@@ -1,7 +1,7 @@
 // The closed beta's pure parts: the device key, the records-of-play queue, the beta state in the v3
 // store (old stores still load; Export/Import carries it), Daily answers, and the beta's routes.
 import { api, ApiError, base64url, makeDeviceKey, SIGNED_OUT_MESSAGE } from '../../src/api/client.ts';
-import { BETA_TERMS_VERSION, PlayEvent, RoundEvent } from '../../src/api/contract.ts';
+import { APP_OUTDATED_MESSAGE, BETA_TERMS_VERSION, DAILY_DRAW, DRAW_HEADER, PlayEvent, RoundEvent } from '../../src/api/contract.ts';
 import {
   BATCH_BYTES, CLOCK_CAP, CLOCK_KEY, CLOCK_TICK_MS, dailyRoundId, deviceClass, enqueue, errorText, nextBatch, noteRoundAway, noteRoundHidden, noteRoundShown, noteRoundStart, QUEUE_CAP, readQueue, recordInRound,
   recordOpen, recordRound, screenOf, tickRoundClock, withoutSent,
@@ -9,6 +9,7 @@ import {
 import { accountCheckDue } from '../../src/beta/accountCheck.ts';
 import { finishSwitch, importOnWelcome, importWithItsName, joinBeta, lessProgressNote, switchToFileAccount } from '../../src/beta/membership.ts';
 import { betaStatus, changesSince, wipeAppStorage } from '../../src/beta/state.ts';
+import { forgetOutdated, isOutdated, isOutdatedRefusal } from '../../src/beta/outdated.ts';
 import { alreadyPosted, dailyPostBody, NOTHING_GIVEN, postableDay, rawAnswer } from '../../src/beta/daily.ts';
 import { leagueTable, ordinal, placeOf, placeText, rowsAround } from '../../src/beta/league.ts';
 import { normaliseCode, OFFLINE_START_NOTE, boardWords, LEAGUE_HELP, leagueInvite, leaguePostSummary, postSummary, UNTIMED_NOTE, weekLeft, weekStart } from '../../src/beta/text.ts';
@@ -636,8 +637,49 @@ export const betaTests = [
       same(record?.answers?.[0].input.point, [2.35, 48.86], 'point kept');
       same(record?.answers?.[0].seconds, 7.3, 'seconds to a tenth');
       same(record?.startId, 'abc', 'start id');
-      same(record?.clockFrom, 1234, 'when it began');
+      check(!('clockFrom' in (record ?? {})), 'when it began, kept for the clock by a copy of the app from before 22 Dec 2026: read by nothing, so not kept');
       same(record?.post, post, 'posted result');
+    },
+  },
+  {
+    name: 'A copy of the app too old for the server says so: for app_outdated always, and for terms_outdated when this copy takes its tester to be up to date; never for the account a device left behind',
+    run: async () => {
+      freshStorage();
+      forgetOutdated();
+      const OTHER = 'B'.repeat(43);
+      const account = (termsVersion: number) => ({ key: KEY, playerId: '1', name: 'Device', nameKind: 'own' as const, termsVersion, acceptedAt: '2026-12-08T00:00:00Z', leftBehind: OTHER });
+      saveBeta(account(BETA_TERMS_VERSION));
+      same(
+        [isOutdatedRefusal('app_outdated', null), isOutdatedRefusal('app_outdated', KEY), isOutdatedRefusal('terms_outdated', KEY), isOutdatedRefusal('terms_outdated', OTHER), isOutdatedRefusal('terms_outdated', null), isOutdatedRefusal('not_joined', KEY)],
+        [true, true, true, false, false, false],
+        'which refusals are about the copy',
+      );
+      const TERMS = 'What the beta records has changed. Please accept the new text first.';
+      const real = globalThis.fetch;
+      const draws: Array<string | null> = [];
+      let refusal: { error: string; message: string } = { error: 'terms_outdated', message: TERMS };
+      globalThis.fetch = (async (_path: unknown, init?: RequestInit) => {
+        draws.push(new Headers(init?.headers).get(DRAW_HEADER));
+        return new Response(JSON.stringify(refusal), { status: 403 });
+      }) as typeof fetch;
+      const ask = async (key: string): Promise<[string, string, boolean]> => {
+        const error = await api.myLeagues(key).then(() => null, (e: unknown) => e);
+        return error instanceof ApiError ? [error.code, error.message, isOutdated()] : ['no error', '', isOutdated()];
+      };
+      try {
+        same(await ask(OTHER), ['terms_outdated', TERMS, false], 'the account left behind: the server\'s own words, and nothing said about this copy');
+        same(await ask(KEY), ['terms_outdated', APP_OUTDATED_MESSAGE, true], 'this copy\'s own tester: it needs updating, in one sentence wherever the failure shows');
+        forgetOutdated();
+        refusal = { error: 'app_outdated', message: 'Any words.' };
+        same(await ask(KEY), ['app_outdated', APP_OUTDATED_MESSAGE, true], 'the draw has moved on');
+        same(draws, [String(DAILY_DRAW), String(DAILY_DRAW), String(DAILY_DRAW)], 'every call says which draw this copy plays by');
+        // By this copy's own count the tester is on an older text: the welcome asks again, and nothing is sent meanwhile.
+        saveBeta(account(BETA_TERMS_VERSION - 1));
+        check(!isOutdatedRefusal('terms_outdated', KEY), 'a tester still to be asked: not the copy\'s doing');
+      } finally {
+        globalThis.fetch = real;
+        forgetOutdated();
+      }
     },
   },
   {
