@@ -38,6 +38,8 @@ src/
     dial.ts                the dial an estimate is answered on: its stops, and the rules a hand is read by
     picker.ts              which places a round asks about
     daily.ts, share.ts     the Daily puzzle and its share text
+    dailyDraw.ts           the Daily's draw from its set day: a fixed order, and a memory of what was asked
+    dailyRecord.json       the days the Daily has already asked (made by scripts/build-daily-record.ts; never by hand)
     pinpoint.ts, choice.ts, silhouette.ts, flight.ts, bigger.ts, characters.ts   one per mode
     srs.ts                 spaced repetition (FSRS) for Review
     passport.ts            stamps and medals

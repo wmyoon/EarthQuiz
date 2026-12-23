@@ -21,9 +21,22 @@ export const DAILY_MIN_SECONDS = 10;
 /**
  * The number of the rules by which a day's five questions are chosen, sent with every call (`DRAW_HEADER`). It goes up
  * when those rules change. The server may then answer a phone that sends a lower one with `app_outdated`, and the
- * phone says it needs updating (beta/outdated.ts). No copy is behind while it is 1.
+ * phone says it needs updating (beta/outdated.ts).
+ *
+ * 2: the same order every day, and a memory (engine/dailyDraw.ts), from `DAILY_ORDER_FROM`. A copy that knows those
+ * rules sends 2 from the day it is installed, but until that day the first rules still give the Daily, so the server
+ * asks for 2 only from then (`drawNeededOn`): nobody is behind before it.
  */
-export const DAILY_DRAW = 1;
+export const DAILY_DRAW = 2;
+/**
+ * The set day (UTC): the first Daily drawn by the second rules. A Monday, and at least a week after the release that
+ * first carries them is live, so that phones have the new copy before it matters: an older copy works out a
+ * different five from this day on. If that release slips, move this day before releasing (README, "The Daily's
+ * questions").
+ */
+export const DAILY_ORDER_FROM = '2027-01-11';
+/** The rules a copy must play by for the server to take its Daily on `day` (YYYY-MM-DD, UTC). */
+export const drawNeededOn = (day: string): number => (day >= DAILY_ORDER_FROM ? 2 : 1);
 export const DRAW_HEADER = 'X-EarthQuiz-Draw';
 /**
  * What a copy of the app that is too old for the server says, beside an Update button (ui/OutdatedNote), and what

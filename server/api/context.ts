@@ -1,6 +1,6 @@
 // The beta API's shared parts: the request context, keys and players, and small helpers.
 // Split out of server/routes.ts by topic, which keeps the routing (audit A-01, 13 Dec 2026).
-import { APP_OUTDATED_MESSAGE, BETA_TERMS_VERSION, DAILY_DRAW, DRAW_HEADER, type Me, type NameKind, type Scope, type VisitCount } from '../../src/api/contract';
+import { APP_OUTDATED_MESSAGE, BETA_TERMS_VERSION, DRAW_HEADER, drawNeededOn, type Me, type NameKind, type Scope, type VisitCount } from '../../src/api/contract';
 import { type QuizDimension } from '../../src/types';
 import { type AnswerKeys } from '../answerKeys';
 import { fail } from '../http';
@@ -9,7 +9,7 @@ import { utcDay } from '../time';
 import { type D1Database, type D1PreparedStatement, type Env } from '../types';
 import { integer } from '../validate';
 
-/** `publicBoardsFrom`: the tests' own PUBLIC_BOARDS_FROM. `draw`: their own DAILY_DRAW. */
+/** `publicBoardsFrom`: the tests' own PUBLIC_BOARDS_FROM. `draw`: the draw they ask of a copy, whatever the day. */
 export type Deps = { keys: AnswerKeys; now?: () => number; publicBoardsFrom?: string | null; draw?: number };
 
 export type PlayerRow = {
@@ -76,13 +76,14 @@ export const drawOf = (request: Request): number => {
 
 /**
  * The player behind the request's key; with `terms`, also requires the current welcome text and a copy of the app
- * that plays by the current draw. (Without: what a tester can always do, such as reading the new text and leaving.)
+ * that plays by the draw of the day (the second from its set day, `drawNeededOn`). (Without: what a tester can always
+ * do, such as reading the new text and leaving.)
  */
 export const playerOf = async (ctx: Ctx, terms = true): Promise<PlayerRow & { keyHash: string }> => {
   const keyHash = await keyHashOf(ctx);
   const player = await findPlayer(ctx.db, keyHash);
   if (!player) return fail('not_joined', "You're not in the beta.");
-  if (terms && drawOf(ctx.request) < (ctx.deps.draw ?? DAILY_DRAW)) fail('app_outdated', APP_OUTDATED_MESSAGE);
+  if (terms && drawOf(ctx.request) < (ctx.deps.draw ?? drawNeededOn(utcDay(ctx.now)))) fail('app_outdated', APP_OUTDATED_MESSAGE);
   if (terms && player.terms_version < BETA_TERMS_VERSION) fail('terms_outdated', 'What the beta records has changed. Please accept the new text first.');
   return { ...player, keyHash };
 };
