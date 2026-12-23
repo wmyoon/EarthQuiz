@@ -8,7 +8,7 @@
 //
 // On Home (`lit`) it is a picture and nothing else: lit as the Earth is at that moment, the half turned from the
 // sun drawn as night, with a rim round it and its shadow under it (WM, 22 Dec 2026; board P15). Once today's Daily
-// is played, the day's five places are marked on it (`places`; board P16 without its medals).
+// is played, the day's five places are marked on it, each in the colour of its answer's band (`places`; board P16).
 import { lazy, RefObject, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { GlobeShapes, loadGlobe } from '../data/globe';
 import { orthographic, orthographicInvert, orthographicPath } from '../lib/projection';
@@ -18,6 +18,7 @@ import type { LandBuffers } from '../surfaces/landBuild';
 import { loadWorldLand } from '../surfaces/landLoader';
 import { Point, RegionGeometry } from '../types';
 import { untilReloaded } from '../ui/Recovery';
+import type { PlaceMark } from './frontPlaces';
 
 /** A marked place on the hero globe (yesterday's Daily answer, or the chosen region's centre in China). */
 export type HeroRing = { point: Point; label: string };
@@ -31,6 +32,8 @@ const SIZE = 320;
 const R = SIZE / 2 - 8;
 /** A marked place of the day: its mark's radius, as on board P16 (4.5% of the globe's). heroGlobeScene.ts has the same. */
 const PLACE_R = R * 0.045;
+/** A Miss's cross: how far each arm reaches from the mark's middle, across and down. */
+const PLACE_CROSS = +(PLACE_R * 0.36).toFixed(2);
 /** Movement (px) past which a press is a drag, not a tap. */
 const TAP_SLOP = 8;
 
@@ -44,8 +47,8 @@ type GlobeProps = {
   highlight: ReadonlySet<string>;
   /** A region is chosen: the 3D globe holds still on it. */
   chosen?: boolean;
-  /** Home, after the Daily: the day's places, each marked where it is. */
-  places?: readonly Point[] | null;
+  /** Home, after the Daily: the day's places, each marked where it is in the colour of its answer's band. */
+  places?: readonly PlaceMark[] | null;
   onPick?: (point: Point) => void;
 };
 
@@ -95,7 +98,7 @@ const StaticGlobe = ({ shapes, centre, ring, highlight, sun, places, onPick }: G
     return places.flatMap((place) => {
       const [x, y, visible] = project(place.lng, place.lat);
       if (!visible) return [];
-      return [{ x: SIZE / 2 + R * x, y: SIZE / 2 - R * y, narrow: Math.sqrt(Math.max(0, 1 - x * x - y * y)), turn: (Math.atan2(-y, x) * 180) / Math.PI }];
+      return [{ band: place.band, x: SIZE / 2 + R * x, y: SIZE / 2 - R * y, narrow: Math.sqrt(Math.max(0, 1 - x * x - y * y)), turn: (Math.atan2(-y, x) * 180) / Math.PI }];
     });
   }, [places, centre]);
   const down = useRef<{ x: number; y: number } | null>(null);
@@ -152,7 +155,11 @@ const StaticGlobe = ({ shapes, centre, ring, highlight, sun, places, onPick }: G
       {marks.length ? (
         <g clipPath="url(#hero-disc)">
           {marks.map((mark, i) => (
-            <circle key={i} className="hero-place" r={PLACE_R} transform={`translate(${mark.x.toFixed(1)} ${mark.y.toFixed(1)}) rotate(${mark.turn.toFixed(1)}) scale(${mark.narrow.toFixed(3)} 1)`} />
+            <g key={i} transform={`translate(${mark.x.toFixed(1)} ${mark.y.toFixed(1)}) rotate(${mark.turn.toFixed(1)}) scale(${mark.narrow.toFixed(3)} 1)`}>
+              <circle className={`hero-place ${mark.band}`} r={PLACE_R} />
+              {/* A Miss has its square's cross, turned back upright: an empty mark alone is the brightest on the night side. */}
+              {mark.band === 'miss' ? <path className="hero-place-cross" transform={`rotate(${(-mark.turn).toFixed(1)})`} d={`M${-PLACE_CROSS} ${-PLACE_CROSS}L${PLACE_CROSS} ${PLACE_CROSS}M${-PLACE_CROSS} ${PLACE_CROSS}L${PLACE_CROSS} ${-PLACE_CROSS}`} /> : null}
+            </g>
           ))}
         </g>
       ) : null}

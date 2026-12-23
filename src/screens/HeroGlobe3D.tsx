@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { LandBuffers } from '../surfaces/landBuild';
 import { token } from '../ui/theme';
 import { Point } from '../types';
+import type { PlaceMark } from './frontPlaces';
 import type { HeroRing } from './HeroGlobe';
 import { ALTITUDE, HeroGlobeScene, LIT_ALTITUDE } from './heroGlobeScene';
 
@@ -31,8 +32,8 @@ const HeroGlobe3D = ({
   chosen: boolean;
   /** Home's globe: the place the sun is over now, so the other half is drawn as night. */
   sun: Point | null;
-  /** Home, after the Daily: the day's places, each marked where it is. */
-  places: readonly Point[] | null;
+  /** Home, after the Daily: the day's places, each marked where it is in the colour of its answer's band. */
+  places: readonly PlaceMark[] | null;
   onPick?: (point: Point) => void;
   size: number;
   onError: () => void;
@@ -46,7 +47,13 @@ const HeroGlobe3D = ({
       atmosphere: token('--color-atmosphere', '#f6c9a8'),
       ring: token('--color-on-ocean', '#fff1e5'),
       lit: token('--color-target', '#990f3d'),
-      edge: token('--color-target-edge', '#fff1e5'),
+      // A day's place: its answer's band and that band's ink for its edge, as the banner's squares have (.hero-place).
+      marks: {
+        great: { fill: token('--color-band-great', '#d4a72c'), edge: token('--color-band-great-ink', '#1d1a18') },
+        good: { fill: token('--color-band-good', '#b9bec4'), edge: token('--color-band-good-ink', '#1d1a18') },
+        close: { fill: token('--color-band-close', '#b0703a'), edge: token('--color-band-close-ink', '#1a0e05') },
+        miss: { fill: token('--color-surface', '#fff7ef'), edge: token('--color-ink', '#33302e') },
+      },
       night: token('--color-night', '#070c14'),
     }),
     [],

@@ -1,17 +1,17 @@
 // Home (#/home and #/home/china), the screen with the globe (WM, 22 Dec 2026): what the logo and the site's name open.
 // A cover, not a second menu: today's Daily and the globe, as large as the screen allows, and nothing else to choose.
 // The globe is lit as the Earth is at that moment: day where the sun is up, night where it is down (board P15).
-// Once today's Daily is played, the day's five places are marked on it (board P16, without its medals; WM, 23 Dec
-// 2026). The games are on the Games page; no tab is lit here. It never scrolls (WM #1).
+// Once today's Daily is played, the day's five places are marked on it, each in the colour of its answer's band
+// (board P16; WM, 23 Dec 2026). The games are on the Games page; no tab is lit here. It never scrolls (WM #1).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Route } from '../app/router';
 import { loadFacts, peekFacts } from '../data/facts';
 import { utcDay } from '../engine/daily';
 import { daylightView, subsolar } from '../lib/sun';
 import { loadDaily } from '../store/progress';
-import { GeoScope, Point } from '../types';
+import { GeoScope } from '../types';
 import { DailyBanner, useFresh } from './DailyBanner';
-import { marksFor, PLACES_SAYS, viewOfPlaces } from './frontPlaces';
+import { marksFor, PlaceMark, PLACES_SAYS, viewOfPlaces } from './frontPlaces';
 import { HeroGlobe } from './HeroGlobe';
 import { UpdateNotice } from './UpdateNotice';
 
@@ -32,16 +32,24 @@ const opening = (scope: GeoScope): [number, number] => (scope === 'china' ? CHIN
  * given away), and when they can't all be marked (frontPlaces.ts, marksFor). `waiting` while the facts that say where
  * they are are on their way. `tick` is the page's own (useFresh): the marks go when the day rolls over.
  */
-const usePlaces = (scope: GeoScope, tick: number): { places: Point[] | null; waiting: boolean } => {
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const ids = useMemo(() => loadDaily(scope, utcDay())?.unitIds.join(' ') ?? '', [scope, tick]);
-  const key = ids ? `${scope}:${ids}` : '';
+const usePlaces = (scope: GeoScope, tick: number): { places: PlaceMark[] | null; waiting: boolean } => {
+  // The played Daily's places and scores as one line of text, so that nothing below runs again until one of them changes.
+  const played = useMemo(() => {
+    const daily = loadDaily(scope, utcDay());
+    return daily && daily.unitIds.length ? `${daily.unitIds.join(' ')}|${daily.scores.join(' ')}` : '';
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scope, tick]);
+  const key = played ? `${scope}:${played}` : '';
+  const marks = useMemo(() => {
+    const [ids, scores] = played.split('|');
+    return (units: Parameters<typeof marksFor>[0]) => marksFor(units, ids.split(' '), (scores ?? '').split(' ').map(Number));
+  }, [played]);
   // The facts are often here already (the Games page reads them): the marks are then in the globe's first picture.
   const atOnce = useMemo(() => {
     const facts = key ? peekFacts(scope) : null;
-    return facts ? { of: key, points: marksFor(facts.units, ids.split(' ')) } : null;
-  }, [scope, ids, key]);
-  const [found, setFound] = useState<{ of: string; points: Point[] | null } | null>(null);
+    return facts ? { of: key, points: marks(facts.units) } : null;
+  }, [scope, key, marks]);
+  const [found, setFound] = useState<{ of: string; points: PlaceMark[] | null } | null>(null);
   const [failed, setFailed] = useState('');
   const settled = atOnce ?? (found && found.of === key ? found : null);
   const done = settled !== null;
@@ -52,7 +60,7 @@ const usePlaces = (scope: GeoScope, tick: number): { places: Point[] | null; wai
     let alive = true;
     loadFacts(scope)
       .then((facts) => {
-        if (alive) setFound({ of: key, points: marksFor(facts.units, ids.split(' ')) });
+        if (alive) setFound({ of: key, points: marks(facts.units) });
       })
       .catch(() => {
         if (alive) setFailed(key); // no marks: the globe is whole without them
@@ -60,7 +68,7 @@ const usePlaces = (scope: GeoScope, tick: number): { places: Point[] | null; wai
     return () => {
       alive = false;
     };
-  }, [scope, ids, key, done, again]);
+  }, [scope, key, marks, done, again]);
   return { places: settled?.points ?? null, waiting: Boolean(key) && !done && failed !== key };
 };
 

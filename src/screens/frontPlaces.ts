@@ -1,8 +1,14 @@
-// The day's five places on Home's globe, once today's Daily is played (WM, 23 Dec 2026; board P16, without its
-// medals). A played Daily keeps the ids of the places it asked about; the facts file says where each one is.
+// The day's five places on Home's globe, once today's Daily is played (WM, 23 Dec 2026; board P16). A played Daily
+// keeps the ids of the places it asked about and the score of each answer; the facts file says where each place is.
+// Each mark has the colour of its answer's band, as the banner's five squares have: gold for Great, silver for Good,
+// bronze for Close, and the empty look of a Miss. (The board calls them medals; that word comes with the new marks.)
 import type { PlaceFacts } from '../data/facts';
 import { DAILY_ROUNDS } from '../engine/daily';
+import { ScoreBand, scoreBand } from '../engine/scoring';
 import { Point } from '../types';
+
+/** A place of the day and the band of the answer given about it. */
+export type PlaceMark = Point & { band: ScoreBand };
 
 const RAD = Math.PI / 180;
 
@@ -22,14 +28,18 @@ export const placesOf = (units: ReadonlyArray<Pick<PlaceFacts, 'id' | 'centroid'
 };
 
 /**
- * The places to mark for a played Daily, or null for none: all of them or nothing, since the line under the globe
- * says five. None for a Daily kept without its places (or with fewer, or one twice), and none if the facts no longer
- * hold one of them.
+ * The places to mark for a played Daily, each with its answer's band, or null for none: all of them or nothing, since
+ * the line under the globe says five. None for a Daily kept without its places (or with fewer, or one twice, or
+ * without a score for each), and none if the facts no longer hold one of them.
  */
-export const marksFor = (units: ReadonlyArray<Pick<PlaceFacts, 'id' | 'centroid' | 'labelPoint'>>, unitIds: readonly string[]): Point[] | null => {
-  if (unitIds.length !== DAILY_ROUNDS || new Set(unitIds).size !== DAILY_ROUNDS) return null;
+export const marksFor = (
+  units: ReadonlyArray<Pick<PlaceFacts, 'id' | 'centroid' | 'labelPoint'>>,
+  unitIds: readonly string[],
+  scores: readonly number[],
+): PlaceMark[] | null => {
+  if (unitIds.length !== DAILY_ROUNDS || new Set(unitIds).size !== DAILY_ROUNDS || scores.length !== DAILY_ROUNDS) return null;
   const places = placesOf(units, unitIds);
-  return places.length === DAILY_ROUNDS ? places : null;
+  return places.length === DAILY_ROUNDS ? places.map((place, i) => ({ ...place, band: scoreBand(scores[i]) })) : null;
 };
 
 /**

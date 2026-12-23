@@ -176,12 +176,32 @@
   fill: var(--color-night);
   opacity: 0.42;
 }
-/* A place of today's Daily, once it is played: the answer's colour, with the edge that keeps it clear of land and
-   sea in both themes. */
+/* A place of today's Daily, once it is played: the colour of its answer's band with that band's ink round it, as
+   the banner's five squares are (.score-chip). A Miss is empty, with an ink edge and its square's cross. */
 .hero-place {
-  fill: var(--color-target);
-  stroke: var(--color-target-edge);
   stroke-width: 1.4;
+}
+.hero-place.great {
+  fill: var(--color-band-great);
+  stroke: var(--color-band-great-ink);
+}
+.hero-place.good {
+  fill: var(--color-band-good);
+  stroke: var(--color-band-good-ink);
+}
+.hero-place.close {
+  fill: var(--color-band-close);
+  stroke: var(--color-band-close-ink);
+}
+.hero-place.miss {
+  fill: var(--color-surface);
+  stroke: var(--color-ink);
+}
+.hero-place-cross {
+  fill: none;
+  stroke: var(--color-ink);
+  stroke-width: 1.4;
+  pointer-events: none;
 }
 .hero-globe-lit {
   position: relative;

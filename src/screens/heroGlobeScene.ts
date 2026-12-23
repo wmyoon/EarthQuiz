@@ -9,6 +9,7 @@ import {
   BackSide,
   BufferGeometry,
   CircleGeometry,
+  PlaneGeometry,
   Color,
   CylinderGeometry,
   DirectionalLight,
@@ -30,6 +31,7 @@ import {
   WebGLRenderer,
 } from 'three';
 import type { LandBuffers } from '../surfaces/landBuild';
+import type { ScoreBand } from '../engine/scoring';
 import { LAND_ALTITUDE, LandLayer } from '../surfaces/landMesh';
 import { Point } from '../types';
 
@@ -64,8 +66,21 @@ const POINT_GROW_MS = 1000;
  */
 const PLACE_RADIUS = 0.03;
 const PLACE_EDGE = 0.2;
+/** A Miss's cross, as parts of the mark's radius: each bar's length, and its width (the edge's own). */
+const PLACE_CROSS = 1;
 
-export type HeroColours = { ocean: string; land: string; context: string; line: string; atmosphere: string; ring: string; lit: string; edge: string; night: string };
+export type HeroColours = {
+  ocean: string;
+  land: string;
+  context: string;
+  line: string;
+  atmosphere: string;
+  ring: string;
+  lit: string;
+  night: string;
+  /** A day's place, by the band of its answer: the mark's own colour and its edge's. */
+  marks: Record<ScoreBand, { fill: string; edge: string }>;
+};
 
 const toXyz = (lat: number, lng: number, altitude = 0): Vector3 => {
   const phi = ((90 - lat) * Math.PI) / 180;
@@ -180,8 +195,8 @@ export class HeroGlobeScene {
   // The day's places.
   private readonly placeGroup = new Group();
   private readonly placeGeometry = new CircleGeometry(1, 40);
-  private readonly placeFill: MeshBasicMaterial;
-  private readonly placeEdge: MeshBasicMaterial;
+  private readonly placeBar = new PlaneGeometry(1, 1);
+  private readonly placeMaterials: Record<ScoreBand, { fill: MeshBasicMaterial; edge: MeshBasicMaterial }>;
 
   /** `lit`: Home's globe, with a night side placed by `setSun` and no glow round it (a rim is drawn there instead). */
   constructor(land: LandBuffers, private readonly colours: HeroColours, lit = false) {
@@ -256,11 +271,15 @@ export class HeroGlobeScene {
     // without asking what is in front. Only the side of a disc that faces out is drawn, which is to say only while
     // its place is on the half of the globe in view.
     const flat = { transparent: true, depthTest: false, depthWrite: false, side: FrontSide } as const;
-    this.placeFill = new MeshBasicMaterial({ color: colours.lit, ...flat });
-    this.placeEdge = new MeshBasicMaterial({ color: colours.edge, ...flat });
+    const pair = (band: ScoreBand): { fill: MeshBasicMaterial; edge: MeshBasicMaterial } => ({
+      fill: new MeshBasicMaterial({ color: colours.marks[band].fill, ...flat }),
+      edge: new MeshBasicMaterial({ color: colours.marks[band].edge, ...flat }),
+    });
+    this.placeMaterials = { great: pair('great'), good: pair('good'), close: pair('close'), miss: pair('miss') };
     this.scene.add(this.placeGroup);
 
-    this.disposables.push(this.renderer, sphere, oceanMaterial, this.land, pointGeometry, pointMaterial, this.ringGeometry, this.ringMaterial, this.placeGeometry, this.placeFill, this.placeEdge);
+    this.disposables.push(this.renderer, sphere, oceanMaterial, this.land, pointGeometry, pointMaterial, this.ringGeometry, this.ringMaterial, this.placeGeometry, this.placeBar);
+    for (const { fill, edge } of Object.values(this.placeMaterials)) this.disposables.push(fill, edge);
   }
 
   setSize(size: number): void {
@@ -304,15 +323,19 @@ export class HeroGlobeScene {
     this.wake();
   }
 
-  /** The day's places (Home, after the Daily): a mark on each, in the order given, a later one over an earlier. */
-  setPlaces(points: readonly Point[]): void {
+  /**
+   * The day's places (Home, after the Daily): a mark on each in its answer's band's colour, in the order given, a
+   * later one over an earlier. A Miss is empty and has its square's cross, north up.
+   */
+  setPlaces(points: ReadonlyArray<Point & { band: ScoreBand }>): void {
     this.placeGroup.clear();
     points.forEach((point, i) => {
       const at = toXyz(point.lat, point.lng, LAND_ALTITUDE);
       const out = at.clone().multiplyScalar(2);
+      const { fill, edge } = this.placeMaterials[point.band];
       const parts: Array<[MeshBasicMaterial, number]> = [
-        [this.placeEdge, PLACE_RADIUS * (1 + PLACE_EDGE / 2)],
-        [this.placeFill, PLACE_RADIUS * (1 - PLACE_EDGE / 2)],
+        [edge, PLACE_RADIUS * (1 + PLACE_EDGE / 2)],
+        [fill, PLACE_RADIUS * (1 - PLACE_EDGE / 2)],
       ];
       parts.forEach(([material, radius], part) => {
         const disc = new Mesh(this.placeGeometry, material);
@@ -320,9 +343,19 @@ export class HeroGlobeScene {
         disc.lookAt(out);
         disc.scale.setScalar(R * radius);
         // After the night (10), and each place whole before the next.
-        disc.renderOrder = 11 + i * 2 + part;
+        disc.renderOrder = 11 + i * 3 + part;
         this.placeGroup.add(disc);
       });
+      if (point.band !== 'miss') return;
+      for (const turn of [Math.PI / 4, -Math.PI / 4]) {
+        const bar = new Mesh(this.placeBar, edge);
+        bar.position.copy(at);
+        bar.lookAt(out);
+        bar.rotateZ(turn);
+        bar.scale.set(R * PLACE_RADIUS * PLACE_CROSS, R * PLACE_RADIUS * PLACE_EDGE, 1);
+        bar.renderOrder = 11 + i * 3 + 2;
+        this.placeGroup.add(bar);
+      }
     });
     this.wake();
   }
