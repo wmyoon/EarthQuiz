@@ -16,6 +16,7 @@ import { haversineDistanceKm } from '../lib/geo';
 import { mulberry32 } from '../lib/random';
 import { GeoScope, GeoUnitRecord } from '../types';
 import { ANSWER_XP } from './levels';
+import { MARK_POINTS } from './scoring';
 import { ALL_REGIONS, inRegion, inTier, regionOf } from './pinpoint';
 
 export const CHOICE_SIZE: Record<GeoScope, number> = { world: 10, china: 8 };
@@ -25,11 +26,13 @@ export const SPOT_SECONDS = 10;
 /** A right pick within this many seconds earns full marks (WM, 7 Dec 2026). */
 export const SPOT_FULL_SECONDS = 1;
 
-/** A right pick's points: 5,000 within the first second, then falling evenly to 0 when time runs out, in steps of 50. */
+/**
+ * A right pick's points: 10 marks within the first second, then a mark less for each second after it, and never
+ * under 1 mark (WM, 22 Dec 2026). The clock and its second of grace are as they were.
+ */
 export const timedPoints = (ms: number): number => {
-  const grace = SPOT_FULL_SECONDS * 1000;
-  const left = 1 - Math.max(0, ms - grace) / (SPOT_SECONDS * 1000 - grace);
-  return Math.round((CHOICE_POINTS * Math.max(0, left)) / 50) * 50;
+  const late = Math.max(0, Math.ceil((ms - SPOT_FULL_SECONDS * 1000) / 1000));
+  return Math.max(MARK_POINTS, CHOICE_POINTS - late * MARK_POINTS);
 };
 const WINDOW = 8;
 

@@ -112,13 +112,14 @@
   line-height: 1.45;
   color: var(--color-ink);
 }
-/* The mark alone, as in the key on a summary. */
+.how-score p {
+  margin: 0 0 0.35rem;
+  padding-left: 0; /* in line with the medals under it, not a step's own words */
+}
+/* The medal's colour alone, as in the key on a result. */
 .how-score .score-chip {
   display: inline-block;
-  width: 1.6rem;
   margin-right: 0.15rem;
-  padding: 0;
-  line-height: 1.3;
 }
 .how-great {
   fill: var(--color-band-great);

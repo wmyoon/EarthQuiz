@@ -32,7 +32,7 @@ const SIZE = 320;
 const R = SIZE / 2 - 8;
 /** A marked place of the day: its mark's radius, as on board P16 (4.5% of the globe's). heroGlobeScene.ts has the same. */
 const PLACE_R = R * 0.045;
-/** A Miss's cross: how far each arm reaches from the mark's middle, across and down. */
+/** The cross of an answer that won no medal: how far each arm reaches from the mark's middle, across and down. */
 const PLACE_CROSS = +(PLACE_R * 0.36).toFixed(2);
 /** Movement (px) past which a press is a drag, not a tap. */
 const TAP_SLOP = 8;
@@ -157,7 +157,7 @@ const StaticGlobe = ({ shapes, centre, ring, highlight, sun, places, onPick }: G
           {marks.map((mark, i) => (
             <g key={i} transform={`translate(${mark.x.toFixed(1)} ${mark.y.toFixed(1)}) rotate(${mark.turn.toFixed(1)}) scale(${mark.narrow.toFixed(3)} 1)`}>
               <circle className={`hero-place ${mark.band}`} r={PLACE_R} />
-              {/* A Miss has its square's cross, turned back upright: an empty mark alone is the brightest on the night side. */}
+              {/* An answer that won no medal has a cross, turned back upright: an empty mark alone is the brightest on the night side. */}
               {mark.band === 'miss' ? <path className="hero-place-cross" transform={`rotate(${(-mark.turn).toFixed(1)})`} d={`M${-PLACE_CROSS} ${-PLACE_CROSS}L${PLACE_CROSS} ${PLACE_CROSS}M${-PLACE_CROSS} ${PLACE_CROSS}L${PLACE_CROSS} ${-PLACE_CROSS}`} /> : null}
             </g>
           ))}

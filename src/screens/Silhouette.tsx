@@ -705,7 +705,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                   />
                   <div className="silhouette-reveal-text">
                     <div className="silhouette-reveal-score">
-                      <ScoreChip score={itemScore(item)} of={ROUND_MAX} />
+                      <ScoreChip score={itemScore(item)} />
                       {/* Why an outline not solved still scores (World): said beside the score, in words. */}
                       {nearMiss(item) ? <span className="reveal-note">for finding a neighbour</span> : null}
                     </div>

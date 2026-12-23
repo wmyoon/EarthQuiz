@@ -22,7 +22,7 @@
 //   level than before, never a lower one.
 import { DAY_MS, shiftDay } from '../lib/days';
 import { formatNumber } from '../lib/strings';
-import { ScoreBand, scoreBand } from './scoring';
+import { MEDAL_WORD, ScoreBand, scoreBand } from './scoring';
 
 /** The old rule (score ÷ 100): still used to convert play from before XP existed. */
 export const xpForScore = (score: number): number => Math.max(0, Math.round(score / 100));
@@ -41,7 +41,7 @@ export const streakMultiplier = (days: number): number =>
 export const dailyXp = (score: number, streakDays: number): number =>
   Math.round((DAILY_BASE_XP + Math.max(0, score) / DAILY_SCORE_PER_XP) * streakMultiplier(streakDays));
 
-/** Practice XP for one answer, by the band its score is in. */
+/** Practice XP for one answer, by its medal: gold 4, silver 2, bronze 1, and none without a medal. */
 export const ANSWER_XP: Record<ScoreBand, number> = { great: 4, good: 2, close: 1, miss: 0 };
 /** A Review round that earned points. */
 export const REVIEW_ROUND_XP = 18;
@@ -90,14 +90,14 @@ export const dailyXpNote = (score: number, streakDays: number): string => {
 const overLimit = (gained: number, full: number): string =>
   gained < full ? `, less after ${formatNumber(PRACTICE_FULL_RATE_XP)} practice XP in a day` : '';
 
-/** "12 for 3 great answers + 2 for 1 good"; `gained` is what the round paid. */
+/** "12 for 3 gold answers + 2 for 1 silver"; `gained` is what the round paid. */
 export const answersXpNote = (scores: number[], gained: number): string => {
   const parts = (['great', 'good', 'close'] as const).flatMap((band) => {
     const count = scores.filter((score) => scoreBand(score) === band).length;
     return count ? [{ xp: count * ANSWER_XP[band], count, band }] : [];
   });
-  if (!parts.length) return 'Answers scoring 500 or more earn XP.';
-  const words = parts.map(({ xp, count, band }, i) => `${xp} for ${count} ${band}${i ? '' : count === 1 ? ' answer' : ' answers'}`);
+  if (!parts.length) return 'Answers that win a medal earn XP.';
+  const words = parts.map(({ xp, count, band }, i) => `${xp} for ${count} ${MEDAL_WORD[band]}${i ? '' : count === 1 ? ' answer' : ' answers'}`);
   return words.join(' + ') + overLimit(gained, answersXp(scores));
 };
 

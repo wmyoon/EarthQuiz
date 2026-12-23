@@ -3,6 +3,7 @@
 import { sampleChinaRegistry } from '../../src/data/sample-china-registry.ts';
 import { sampleWorldRegistry } from '../../src/data/sample-world-registry.ts';
 import { evaluateChineseNameChoiceQuestion, evaluateLocationQuestion, evaluateOutlineTextQuestion, evaluateTextQuestion, clickedPlace, resolveClick, skippedResult, unitAtPoint, unitNearPoint } from '../../src/engine/questions.ts';
+import { markOf } from '../../src/engine/scoring.ts';
 import { markersFor } from '../../src/lib/smallPlaces.ts';
 import { sprintPool } from '../../src/engine/sprint.ts';
 import { haversineDistanceKm, distanceToGeometryKm, isPointInsideGeometry } from '../../src/lib/geo.ts';
@@ -141,12 +142,13 @@ export const questionsTests: TestCase[] = [
     },
   },
   {
-    name: 'Real data: a pin at Nakhon Ratchasima on Laos is ~296 km out, scores 4,132, and is not "known"',
+    name: 'Real data: a pin at Nakhon Ratchasima on Laos is ~296 km out, scores an 8 (4,013), and is not "known"',
     run: () => {
       const laos = realWorld.units.find((u) => u.id === 'LAO')!;
       const r = evaluateLocationQuestion(laos, { lat: 14.97, lng: 102.1 }, false, { scope: 'world', units: realWorld.units });
       assert(r !== null, 'result');
-      assertEqual(r.rawScore, 4132, 'score');
+      assertEqual(r.rawScore, 4013, 'score');
+      assertEqual(markOf(r.rawScore), 8, 'within 300 km: an 8');
       assert(!r.isCorrect, 'not knew-it');
       assert(r.guessLabel.startsWith('Thailand'), r.guessLabel);
     },

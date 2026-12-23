@@ -88,7 +88,7 @@ test('classic', async ({ page }) => {
   await page.getByRole('dialog').getByRole('button', { name: 'Play', exact: true }).click();
   await expect(heading(page)).toBeVisible();
   await playFive(page, '1-classic');
-  await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /out of 50/ })).toBeVisible();
   await shot(page, '1-classic', '4-summary');
 });
 
@@ -100,7 +100,7 @@ test('daily', async ({ page }) => {
   await page.goto('/#/daily/world/play');
   await expect(heading(page)).toBeVisible();
   await playFive(page, '2-daily');
-  await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /out of 50/ })).toBeVisible();
   await shot(page, '2-daily', '4-summary');
 });
 
@@ -112,7 +112,7 @@ test('pinpoint', async ({ page }) => {
   await shot(page, '3-pinpoint', '1-intro');
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await playFive(page, '3-pinpoint');
-  await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /out of 50/ })).toBeVisible();
   await shot(page, '3-pinpoint', '4-summary');
 });
 

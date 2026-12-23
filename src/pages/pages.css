@@ -349,7 +349,14 @@ footer a {
   background: var(--color-surface);
   color: var(--color-ink);
   border-color: var(--color-ink);
-  box-shadow: inset 0 0 0 1px var(--color-ink);
+}
+/* A medal's colour alone, as a disc the size of the words beside it. */
+.score-chip.mark-disc-key {
+  display: inline-block;
+  width: 0.85em;
+  height: 0.85em;
+  border-radius: 50%;
+  vertical-align: -0.08em;
 }
 .metric-icon {
   fill: currentColor;

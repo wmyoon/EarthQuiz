@@ -39,6 +39,9 @@ export const GAME_LEVELS: Record<GeoScope, readonly FlightLevel[]> = {
 /** A right answer's points, doubling with each level. A perfect game is 5,000 in World and 7,000 in China. */
 export const LEVEL_POINTS: Record<FlightLevel, number> = { easy: 500, medium: 1000, hard: 2000 };
 
+/** The points that make one mark in this game: it is out of 100 marks in World. */
+export const FLIGHT_MARK_POINTS = 50;
+
 /** A perfect score for these questions: by the game itself, so one saved before its levels changed keeps its own. */
 export const flightMax = (questions: ReadonlyArray<Pick<FlightQuestion, 'level'>>): number =>
   questions.reduce((sum, q) => sum + LEVEL_POINTS[q.level], 0);
@@ -353,7 +356,8 @@ export const replaceFlightQuestion = (
 
 /**
  * Points for picking `choiceId`. Right: the level's points. Wrong: up to half of them, by where the pick's distance lies
- * between the nearest choice (nothing) and the answer, rounded to 10.
+ * between the nearest choice (nothing) and the answer, rounded to 50, so every answer is a whole number of marks
+ * (the game's points over 50: WM, 22 Dec 2026).
  */
 export const scoreFlight = (question: FlightQuestion, choiceId: string): number => {
   const full = LEVEL_POINTS[question.level];
@@ -364,12 +368,12 @@ export const scoreFlight = (question: FlightQuestion, choiceId: string): number 
   const nearest = Math.min(...kms);
   const furthest = Math.max(...kms);
   if (furthest <= nearest) return 0;
-  return Math.round((full * 0.5 * (picked.km - nearest)) / (furthest - nearest) / 10) * 10;
+  return Math.round((full * 0.5 * (picked.km - nearest)) / (furthest - nearest) / FLIGHT_MARK_POINTS) * FLIGHT_MARK_POINTS;
 };
 
 /**
- * A question's points on the other games' scale (ROUND_MAX for a right answer), for XP and the score bands: a right
- * answer is great at any level, and part credit is good or close.
+ * A question's points on the other games' scale (ROUND_MAX for a right answer), for XP and the medals: a right
+ * answer is gold at any level; a wrong pick's part credit is silver only at exactly half, and bronze from three tenths.
  */
 export const flightAnswerScore = (question: FlightQuestion, points: number): number =>
   Math.round((points / LEVEL_POINTS[question.level]) * ROUND_MAX);

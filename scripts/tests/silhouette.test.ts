@@ -33,7 +33,7 @@ import { TestCase, assertEqual, assert, readData, realWorld, realChina, factsFil
 
 export const silhouetteTests: TestCase[] = [
   {
-    name: 'Silhouette: map directions (from the mystery place to the guess) and compass words, proximity, alias matching, 5,000 − 800 per extra guess',
+    name: 'Silhouette: map directions (from the mystery place to the guess) and compass words, proximity, alias matching, 10, 9, 7, 6, 4 and 3 marks by guess',
     run: () => {
       assert(Math.abs(bearingDeg({ lat: 0, lng: 0 }, { lat: 10, lng: 0 }) - 0) < 1e-6, 'north');
       assert(Math.abs(bearingDeg({ lat: 0, lng: 0 }, { lat: 0, lng: 10 }) - 90) < 1e-6, 'east');
@@ -62,8 +62,8 @@ export const silhouetteTests: TestCase[] = [
       assertEqual(findPlace('广东', realChina.units)?.id, 'CN-GD', 'Chinese name');
       assertEqual(findPlace('Atlantis', realWorld.units), null, 'unknown');
       assertEqual(silhouetteScore(1, true), 5000, 'first guess');
-      assertEqual(silhouetteScore(3, true), 3400, 'third');
-      assertEqual(silhouetteScore(6, true), 1000, 'sixth');
+      assertEqual(silhouetteScore(3, true), 3500, 'third');
+      assertEqual(silhouetteScore(6, true), 1500, 'sixth');
       assertEqual(silhouetteScore(6, false), 0, 'not solved');
     },
   },
@@ -262,8 +262,8 @@ export const silhouetteTests: TestCase[] = [
   {
     name: 'Fair clues: an outline unsolved after six guesses scores 500 if a guess bordered it; giving up scores 0; solves are as before',
     run: () => {
-      assertEqual(NEAR_MISS_SCORE, 500, 'the bottom of the close band');
-      assertEqual(scoreBand(NEAR_MISS_SCORE), 'close', 'close');
+      assertEqual(NEAR_MISS_SCORE, 500, '1 mark');
+      assertEqual(scoreBand(NEAR_MISS_SCORE), 'miss', 'which scores, without a medal');
       assertEqual(silhouetteScore(MAX_GUESSES, false, true), 500, 'all six used, one bordered it');
       assertEqual(silhouetteScore(MAX_GUESSES, false, false), 0, 'all six used, none bordered it');
       assertEqual(silhouetteScore(MAX_GUESSES, false), 0, 'as it was when nothing is said of borders');
@@ -274,8 +274,8 @@ export const silhouetteTests: TestCase[] = [
       }
       // The other games' rule is untouched.
       assertEqual(scoreByGuesses(6, false), 0, 'scoreByGuesses');
-      // What a 500 does downstream: 1 XP (close), the card is rated as a miss is, and nothing stored changes shape.
-      assertEqual(answersXp([500]), 1, 'XP for a close answer');
+      // What a 500 does downstream: a mark with no medal, so no XP; the card is rated as a miss is, and nothing stored changes shape.
+      assertEqual(answersXp([500]), 0, 'no XP without a medal');
       assertEqual(answersXp([0]), 0, 'none for a miss');
       assertEqual(srsRating(500, false, false), 'again', 'rated Again, as a miss is');
       assertEqual(srsRating(500, false, false), srsRating(0, false, false), 'the same rating as 0');

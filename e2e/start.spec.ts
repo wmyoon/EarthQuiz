@@ -29,7 +29,7 @@ test.describe('how a game starts', () => {
       await expect(intro(page).locator('.how-steps > li').first()).toBeVisible();
       await expect(intro(page)).toContainText(says);
       await expect(intro(page).getByRole('button')).toHaveText(name === 'Pinpoint' ? ['Easy', 'Normal', 'Hard', 'Play'] : ['Play']);
-      await expect(intro(page)).not.toContainText(/5,000|points|score/i);
+      await expect(intro(page)).not.toContainText(/5,000|points|score|\bmarks?\b|medal/i);
       // The game itself is behind it.
       await expect(roundBar(page)).toBeVisible();
       await expect(skipBox(page)).not.toBeChecked();

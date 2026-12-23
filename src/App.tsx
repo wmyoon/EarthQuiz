@@ -13,6 +13,8 @@ import {
 } from './engine/questions';
 import { buildRoundQuestions, RoundQuestion } from './engine/picker';
 import { buildDailyQuestions, dailyNumber, utcDay } from './engine/daily';
+import { dailySeconds } from './engine/dailyResult';
+import { marksBestKey } from './engine/scoring';
 import { dailyLabel, shareText } from './engine/share';
 import { buildPinpointRound, pinpointBestKey, Tier, TIER_LABEL, playableRegion } from './engine/pinpoint';
 import { buildReviewQuestions, unitSrsWeight } from './engine/srs';
@@ -76,7 +78,6 @@ import { useRegistries } from './app/useRegistries';
 import { useDailyClock } from './app/useDaily';
 import { useOnSharedChange } from './app/useSharedRoundSync';
 import type { SurfaceProps } from './surfaces/types';
-import { isPublicDay } from './api/contract';
 import { NOTHING_GIVEN, rawAnswer, startDaily, type GivenAnswer } from './beta/daily';
 import { dailyRoundId } from './beta/records';
 import { useRoundRecord } from './beta/roundRecord';
@@ -117,9 +118,11 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const pinRegion = region ?? 'all';
   const setupKey = `${pinTier}:${pinRegion}`;
   // Classic keeps a best too (WM, 13 Dec 2026): every summary shows the score to beat.
-  const bestKey = mode === 'pinpoint' ? pinpointBestKey(scope, pinTier, pinRegion) : `classic:${scope}`;
+  // Bests are in marks and start afresh (WM, 22 Dec 2026): under new names, beside the old ones in points, which are
+  // kept and never converted. The Daily has one of its own, where it was once compared with Free Play's.
+  const bestKey = marksBestKey(mode === 'pinpoint' ? pinpointBestKey(scope, pinTier, pinRegion) : mode === 'daily' ? `daily:${scope}` : `classic:${scope}`);
   const [pinBest, setPinBest] = useState<{ best: number | null; isNew: boolean }>(() => ({
-    best: isPinpoint || mode === 'classic' ? loadBest(bestKey) : null,
+    best: isPinpoint || mode === 'classic' || mode === 'daily' ? loadBest(bestKey) : null,
     isNew: false,
   }));
   const isDaily = mode === 'daily';
@@ -841,8 +844,11 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
           day: dailyDay,
           number: dailyNo,
           scores: dailyRecord.scores,
-          max: dailyRecord.max,
-          streak: dayStreak,
+          // The streak is the one the Daily was finished into: its text has it on the day it was finished (that is the
+          // day after its own, for one begun before midnight and finished after), and none when an older result is
+          // opened again, which used to carry today's streak.
+          streak: utcDay(new Date(dailyRecord.completedAt)) === utcDay() ? dayStreak : 0,
+          seconds: dailySeconds(dailyRecord),
           url: `${window.location.origin}${window.location.pathname}#/daily/${selectedScope}/${dailyDay}`,
         })
       : '';
@@ -852,7 +858,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       await navigator.clipboard.writeText(dailyShareText());
       setShareStatus('Copied. Paste it anywhere: it gives nothing away.');
     } catch {
-      setShareStatus('Couldn’t copy automatically: select the text above and copy it.');
+      setShareStatus('Couldn’t copy it for you: select the text above and copy it.');
     }
   };
 
@@ -1024,7 +1030,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                       status: shareStatus,
                       onCopy: () => void copyShare(),
                       onShare: () => void nativeShare(),
-                      shareFirst: !isPublicDay(dailyRecord.day),
+                      seconds: dailySeconds(dailyRecord),
                       post: <PostScore key={`${dailyRecord.scope}:${dailyRecord.day}`} record={dailyRecord} onNavigate={onNavigate} />,
                     }
                   : null

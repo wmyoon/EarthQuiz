@@ -542,7 +542,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
                   <div className="characters-step" ref={stepRef} tabIndex={-1} role="status">
                     <section className={`feedback ${scoreBand(itemScore(item))}`}>
                       <div className="feedback-row">
-                        <ScoreChip score={itemScore(item)} of={ROUND_MAX} />
+                        <ScoreChip score={itemScore(item)} />
                         <p className="characters-feedback">
                           <strong>{mapFeedback}</strong>
                         </p>

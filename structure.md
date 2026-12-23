@@ -13,6 +13,7 @@ src/
   app/pageTitle.ts         the name of each screen, for the top bar and the browser tab
   app/frontDoor.ts         where the site opens: the bare address is Home until a first Daily is finished here
   app/useOutlines.ts       the accurate outlines on a screen: loaded once, with the map's shape if one can't be had
+  app/ScoringHelp.tsx      "How scoring works": the scoring table, behind a link on a result
   screens/                 one file per page or mode
     Home.tsx, home.css     Games (#/): the Daily's banner and the list of games
     Front.tsx              Home (#/home): the Daily's banner and the globe, lit as the Earth is now, with the day's five places once the Daily is played; what the logo opens
@@ -32,12 +33,13 @@ src/
     Settings.tsx, settings.css   Settings, behind the gear: sound, metric or imperial, name, backup, reset, leaving
     MiniGlobe.tsx          small static globe for reveals
   engine/                  pure game rules, no DOM (covered by `npm test`)
-    scoring.ts             every scoring curve
+    scoring.ts             the scoring table: an exact score out of 5,000, its mark out of 10 and its medal
     questions.ts           answer checking for each question type
     capitals.ts            the cities a capital is picked from
     dial.ts                the dial an estimate is answered on: its stops, and the rules a hand is read by
     picker.ts              which places a round asks about
     daily.ts, share.ts     the Daily puzzle and its share text
+    dailyResult.ts         a Daily's result: its name for each ten marks, and a perfect day's time
     dailyDraw.ts           the Daily's draw from its set day: a fixed order, and a memory of what was asked
     dailyRecord.json       the days the Daily has already asked (made by scripts/build-daily-record.ts; never by hand)
     pinpoint.ts, choice.ts, silhouette.ts, flight.ts, bigger.ts, characters.ts   one per mode

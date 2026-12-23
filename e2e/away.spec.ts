@@ -180,7 +180,7 @@ test('Name It: a question left while its clock ran counts as out of time', async
   await hide(page, 3500);
   const feedback = page.locator('.feedback');
   await expect(feedback).toContainText('You were away: time’s up. It was');
-  await expect(feedback.locator('.score-chip')).toHaveText('✕ 0 of 5,000');
+  await expect(feedback.locator('.score-chip.miss')).toHaveText('00 out of 10, miss.'); // the 0 in its disc, then the same in words for a screen reader
 
   // The next one the same way, after a reload.
   await page.getByRole('button', { name: 'Next question →' }).click();

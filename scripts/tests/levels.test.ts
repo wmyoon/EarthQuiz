@@ -27,10 +27,10 @@ export const levelsTests: TestCase[] = [
       assertEqual(day.xps.slice(0, 33).every((xp) => xp === 18), true, 'practice: full rate up to 600 XP (33 rounds of 18)');
       assertEqual(day.xps.slice(33).join(), '9,5', 'practice: past 600 XP a day, a quarter');
       assertEqual(practiceXp(0, 0).xp, 0, 'a round that earned nothing pays nothing');
-      // Practice pays by answer (WM, 11 Dec 2026): great 4, good 2, close 1, miss 0.
-      assertEqual(answersXp([5000, 4000, 3999, 2000, 1999, 500, 499, 0]), 4 + 4 + 2 + 2 + 1 + 1, 'each band, at its edges');
+      // Practice pays by answer (WM, 11 Dec 2026), by its medal since 22 Dec: gold 4, silver 2, bronze 1, none 0.
+      assertEqual(answersXp([5000, 4000, 3999, 2500, 2499, 1500, 1499, 500, 0]), 4 + 4 + 2 + 2 + 1 + 1, 'each medal, at its edges');
       assertEqual(answersXp([5000, 5000, 5000, 5000, 5000]), 20, 'five great');
-      assertEqual(answersXp([600, 0, 0, 0, 0]), 1, 'one close and four misses');
+      assertEqual(answersXp([1500, 600, 0, 0, 0]), 1, 'one bronze, a 1 and three misses');
       assertEqual(answersXp([]), 0, 'no answers');
       assertEqual(chainXp(0) + chainXp(1), 4, 'Size Off: 4 a link');
       assertEqual(chainXp(10), 40, 'ten in a row');
@@ -151,10 +151,10 @@ export const levelsTests: TestCase[] = [
           assertEqual(sum, dailyXp(score, streak), `Daily ${score}, streak ${streak}`);
         }
       }
-      assertEqual(answersXpNote([5000, 4200, 4000, 2500, 100], 14), '12 for 3 great answers + 2 for 1 good', 'Classic');
-      assertEqual(answersXpNote([4000, 600, 600], 6), '4 for 1 great answer + 2 for 2 close', 'one great');
-      assertEqual(answersXpNote([0, 499], 0), 'Answers scoring 500 or more earn XP.', 'nothing earned');
-      assertEqual(answersXpNote([5000, 5000], 2), '8 for 2 great answers, less after 600 practice XP in a day', 'past the day’s limit');
+      assertEqual(answersXpNote([5000, 4200, 4000, 2500, 100], 14), '12 for 3 gold answers + 2 for 1 silver', 'Classic');
+      assertEqual(answersXpNote([4000, 1600, 1600], 6), '4 for 1 gold answer + 2 for 2 bronze', 'one gold');
+      assertEqual(answersXpNote([0, 499, 1499], 0), 'Answers that win a medal earn XP.', 'nothing earned: a 2 has no medal');
+      assertEqual(answersXpNote([5000, 5000], 2), '8 for 2 gold answers, less after 600 practice XP in a day', 'past the day’s limit');
       assertEqual(reviewXpNote(9000, 18), '18 for a Review, whatever the score', 'Review');
       assertEqual(reviewXpNote(0, 0), 'A Review that scores earns XP.', 'Review with no points');
     },

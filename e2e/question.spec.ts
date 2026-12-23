@@ -52,8 +52,8 @@ test('the round’s bar has one mark for each question, filled in as it is answe
   await settle(page);
   await page.getByRole('button', { name: 'Skip', exact: true }).click();
   await expect(each.first()).toHaveClass(/\bdone\b.*\bmiss\b/);
-  await expect(each.first()).toHaveAttribute('aria-label', 'Question 1: Miss');
-  await expect(each.first()).toHaveText('✕');
+  await expect(each.first()).toHaveAttribute('aria-label', 'Question 1: 0 out of 10, miss');
+  await expect(each.first()).toHaveText('0');
   await expect(marks(page)).toHaveAttribute('aria-label', 'Question 1 of 5'); // its answer is still on screen
   await settle(page);
   await main(page).click();

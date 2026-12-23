@@ -1,7 +1,7 @@
 // The answers of a finished round, a row each, so all of them show at once (WM's usability plan, item 6, 15 Dec
 // 2026: a strip swiped sideways showed one and a half of five). A tap on a row opens what was said and the answer.
 import type { ReactNode } from 'react';
-import { BAND_GLYPH, ROUND_MAX, ScoreBand, scoreBand } from '../engine/scoring';
+import { markText, ROUND_MAX, ScoreBand } from '../engine/scoring';
 import { dimensionLabel } from '../engine/questions';
 import { inMeasure, Measure } from '../lib/measure';
 import { shortEnglishName } from '../lib/strings';
@@ -9,7 +9,6 @@ import type { GeoScope } from '../types';
 import { ScoreChip } from '../ui/ScoreChip';
 import { SheetButton } from '../ui/Sheet';
 import { routeHash } from './router';
-import { formatScore } from './roundHelpers';
 import type { RoundSummary } from './roundReducer';
 
 export type AnswerRow = {
@@ -20,8 +19,8 @@ export type AnswerRow = {
   /** The detail's heading, when it isn't the lead alone. */
   title?: string;
   score: number;
-  /** Where an answer isn't out of ROUND_MAX (Capital Flight's 500, 1,000 or 2,000): its most, and its band. */
-  of?: number;
+  /** Where an answer isn't out of ROUND_MAX (Capital Flight's 500, 1,000 or 2,000): the points that make a mark, and its medal. */
+  per?: number;
   band?: ScoreBand;
   /** How it went, in the detail. */
   headline: string;
@@ -34,51 +33,46 @@ export type AnswerRow = {
 
 export const AnswerRows = ({ rows, scope }: { rows: AnswerRow[]; scope: GeoScope }) => (
   <ol className="answer-rows" aria-label="Your answers">
-    {rows.map((row) => {
-      const band = row.band ?? scoreBand(row.score);
-      return (
-        <li key={row.key}>
-          <SheetButton
-            className="answer-row"
-            title={row.title ?? row.lead}
-            label={
-              <>
-                <span className={`score-chip ${band}`} aria-hidden="true">
-                  {BAND_GLYPH[band]}
-                </span>
-                <span className="answer-row-what">
-                  <strong>{row.lead}</strong> · {row.rest}
-                </span>
-                <span className="answer-row-score">{formatScore(row.score)}</span>
-                <span className="answer-row-more" aria-hidden="true">
-                  ›
-                </span>
-              </>
-            }
-          >
-            <div className="answer-detail">
-              <p>
-                <ScoreChip score={row.score} of={row.of ?? ROUND_MAX} band={row.band} /> <strong>{row.headline}</strong>
-              </p>
-              <dl className="feedback-answers">
-                {row.facts.map(([label, value]) => (
-                  <div key={label}>
-                    <dt>{label}</dt>
-                    <dd>{value}</dd>
-                  </div>
-                ))}
-              </dl>
-              {row.note ? <p className="meta">{row.note}</p> : null}
-              {row.place ? (
-                <a className="button secondary" href={routeHash({ name: 'learn', scope, place: row.place.id })}>
-                  See {row.place.name} in Learn
-                </a>
-              ) : null}
-            </div>
-          </SheetButton>
-        </li>
-      );
-    })}
+    {rows.map((row) => (
+      <li key={row.key}>
+        <SheetButton
+          className="answer-row"
+          title={row.title ?? row.lead}
+          label={
+            <>
+              <ScoreChip score={row.score} band={row.band} per={row.per} />
+              <span className="answer-row-what">
+                <strong>{row.lead}</strong> · {row.rest}
+              </span>
+              <span className="answer-row-more" aria-hidden="true">
+                ›
+              </span>
+            </>
+          }
+        >
+          <div className="answer-detail">
+            <p className="answer-detail-mark">
+              <ScoreChip score={row.score} band={row.band} per={row.per} drawn={!row.per} /> <strong>{row.headline}</strong>
+              {row.per ? null : <span className="feedback-mark">{markText(row.score)}</span>}
+            </p>
+            <dl className="feedback-answers">
+              {row.facts.map(([label, value]) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+            </dl>
+            {row.note ? <p className="meta">{row.note}</p> : null}
+            {row.place ? (
+              <a className="button secondary" href={routeHash({ name: 'learn', scope, place: row.place.id })}>
+                See {row.place.name} in Learn
+              </a>
+            ) : null}
+          </div>
+        </SheetButton>
+      </li>
+    ))}
   </ol>
 );
 

@@ -5,7 +5,7 @@ import type { RoundQuestion } from '../engine/picker';
 import { utcDay } from '../engine/daily';
 import { answersXp, answersXpNote, dailyXpNote, reviewXp, reviewXpNote } from '../engine/levels';
 import { freezeNote } from '../engine/results';
-import { ROUND_MAX } from '../engine/scoring';
+import { marksOf, ROUND_MAX } from '../engine/scoring';
 import {
   applyRoundToProgress,
   awardDailyXp,
@@ -36,7 +36,7 @@ export type RoundSetup = {
   /** The Daily's UTC day and number. */
   dailyDay: string;
   dailyNo: number;
-  /** Pinpoint's difficulty, region, and the key its best score is kept under. */
+  /** Pinpoint's difficulty and region, and the key this round's best is kept under (in marks). */
   pinTier: Tier;
   pinRegion: string;
   bestKey: string;
@@ -50,7 +50,7 @@ export type ScoredRound = {
   stamps: string[];
   /** Review and the Daily: the day streak now. */
   streak: number | null;
-  /** Pinpoint: the best with this setup, and whether this round set it. */
+  /** Classic, Pinpoint and the Daily: the best in marks (Pinpoint's with this setup), and whether this round set it. */
   pinBest: { best: number | null; isNew: boolean } | null;
   /** The Daily: its record, as saved. */
   dailyRecord: DailyRecord | null;
@@ -112,9 +112,11 @@ const scoreInStore = (
   let streak: number | null = null;
   if (mode === 'review') streak = recordReviewSession(utcDay(), startedDay ?? undefined);
   let pinBest: ScoredRound['pinBest'] = null;
-  if (isPinpoint || mode === 'classic') {
-    const { previous, isNew } = recordBest(bestKey, roundTotal);
-    pinBest = { best: isNew ? roundTotal : previous, isNew: isNew && previous !== null };
+  if (isPinpoint || isDaily || mode === 'classic') {
+    // In marks, the scale the result is shown in. A first round sets the best quietly.
+    const marks = marksOf(scores);
+    const { previous, isNew } = recordBest(bestKey, marks);
+    pinBest = { best: isNew ? marks : previous, isNew: isNew && previous !== null };
   }
   let dailyRecord: DailyRecord | null = null;
   if (isDaily) {

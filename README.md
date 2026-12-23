@@ -156,25 +156,43 @@ the cities'. `scripts/build-china-outlines.py` and `scripts/add-china-outlines.m
 
 ## Scoring rules
 
-All rules are pure functions in `src/engine/scoring.ts`, covered by `npm test`. Every question is worth up to
-**5,000** points (a five-question round 25,000).
+All rules are pure functions in `src/engine/scoring.ts`, covered by `npm test`. Every answer is marked out of
+**10** (a five-question round out of 50). Behind each mark is an exact score out of 5,000: the mark is that score
+over 500, rounded down. The exact score is kept and sent with a Daily, and settles league rows with the same marks.
 
-- **Location:** 5,000 anywhere inside the border; otherwise `round(5000 × e^(−10·d/D))`, where `d` is the
-  distance to the border in km and `D` the diagonal of the scope's bounding box, computed from the data
-  (World ≈ 15,518 km, China ≈ 6,508 km). "Knew it" (for spaced repetition) needs the pin inside or within 1%
-  of `D`.
-- **Estimates (population, area):** a smooth, monotone curve on the symmetric ratio
-  `max(guess / true, true / guess)`, so half and double score the same: ×1.1 → 5,000, ×1.25 → 3,750,
-  ×1.5 → 2,500, ×2 → 1,500, ×3 → 500, ×4 → 0.
-- **Names (outline, capital):** picked from a list, so right (5,000) or wrong (0). A capital's list
-  (`src/engine/capitals.ts`) has every capital, the second cities that are right too, and famous cities that are no
-  capital. A name typed in a version from before the lists still gets partial credit for a close spelling (outline 3,500
-  / 2,000, capital 4,000 / 2,500).
-- **Hints** cost 750 (15% of 5,000).
+One table gives both. Each line is the furthest out an answer may be for that mark; between two lines the exact score
+runs in a straight line.
+
+| Mark | Population, area: out by up to | Location: outside the border by up to |
+|---|---|---|
+| 10 | 1.1 times | inside it |
+| 9 | 1.15 times | 150 km |
+| 8 | 1.2 times | 300 km |
+| 7 | 1.3 times | 500 km |
+| 6 | 1.4 times | 750 km |
+| 5 | 1.5 times | 1,000 km |
+| 4 | 1.75 times | 1,500 km |
+| 3 | twice | 2,000 km |
+| 2 | 2.5 times | 2,500 km |
+| 1 | 3 times | 3,500 km |
+| 0 | more (the exact score is 0 from 4 times) | further (0 from 5,000 km) |
+
+- **Medals:** gold for 8 to 10, silver for 5 to 7, bronze for 3 and 4. A 1 or a 2 wins no medal; only a 0 is called a
+  miss.
+- **Estimates** go by `max(guess / true, true / guess)`, so half and double score the same.
+- **Location:** on China's map the distances are two fifths of the table's (60 km to 1,400 km; 0 from 2,000 km).
+  "Knew it" (for spaced repetition) needs the pin inside the border or within the 9's line.
+- **Names (outline, capital):** picked from a list, so 10 or 0. A capital's list (`src/engine/capitals.ts`) has every
+  capital, the second cities that are right too, and famous cities that are no capital. A name typed in a version
+  from before the lists still gets part credit for a close spelling (outline 3,500 / 2,000, capital 4,000 / 2,500).
+- **Hints** cost 2 marks (1,000). The Daily has none.
+- **The other games** use the same marks: Silhouette 10, 9, 7, 6, 4, 3 by the guess it took (1 for a neighbour found);
+  Name It 10 in the first second and one less each second after, never under 1 for a right pick; Capital Flight a
+  mark for every 50 points.
 - **Skip** scores 0 and shows the answer. In the Daily it is sent as an answer with nothing in it.
 - **XP, Daily:** (600 + score ÷ 40) × the streak multiplier, which grows by 0.25 for every 7 days of streak, up
   to ×2 from day 28.
-- **XP, practice:** per answer, great 4, good 2, close 1, miss 0. Size Off pays 4 a right answer plus a bonus for
+- **XP, practice:** per answer, gold 4, silver 2, bronze 1, no medal 0. Size Off pays 4 a right answer plus a bonus for
   a record chain, Name It 4 for each right pick beyond guessing, and Review 18 a round. After 600 XP of practice in a UTC
   day, a quarter.
 - **Levels:** level 2 costs 125 XP, and each level after costs 850 more than the one before.

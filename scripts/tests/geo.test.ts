@@ -1,7 +1,6 @@
 // Map geometry (src/lib/projection.ts, src/lib/geo.ts, src/surfaces/describe.ts, src/lib/smallPlaces.ts): projections, outlines, pin descriptions.
 // Run by scripts/run-tests.ts (moved there from run-tests.ts itself, MNT-1).
 import { evaluateLocationQuestion } from '../../src/engine/questions.ts';
-import { scopeDiagonalKm } from '../../src/engine/scoring.ts';
 import { orthographic, orthographicInvert, chinaAlbers, equalEarth, lambertAzimuthal } from '../../src/lib/projection.ts';
 import { closeEnoughToSmallPlace, isSmallPlace, markerRing, markersFor, MIN_MARKER_KM, NEAR_KM, scopeMarkers, smallPlaceAt } from '../../src/lib/smallPlaces.ts';
 import { describePosition } from '../../src/surfaces/describe.ts';
@@ -65,13 +64,6 @@ export const geoTests: TestCase[] = [
       assert(mys.some(([lng]) => lng > 109), 'Borneo (east of 109°E) is in the outline');
       assert(parts('FRA').every(([lng]) => lng > -20), 'France still drops French Guiana');
       assertEqual(parts('SYC').length < world.countries.find((c: { iso3: string }) => c.iso3 === 'SYC').geometry.coordinates.length, true, 'remote atolls stay out');
-    },
-  },
-  {
-    name: 'Scope diagonal D comes from the data: ~15,518 km World, ~6,508 km China',
-    run: () => {
-      assert(Math.abs(scopeDiagonalKm(realWorld.units) - 15518) < 5, `world ${scopeDiagonalKm(realWorld.units)}`);
-      assert(Math.abs(scopeDiagonalKm(realChina.units) - 6508) < 5, `china ${scopeDiagonalKm(realChina.units)}`);
     },
   },
   {
