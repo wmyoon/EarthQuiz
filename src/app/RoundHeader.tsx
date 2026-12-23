@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { MARK_MAX, marksOf } from '../engine/scoring';
+import type { Route } from './router';
 import type { GeoScope, QuestionResult } from '../types';
 import { Leave, LeaveLink } from '../ui/LeaveRound';
 import { SoundToggle } from '../ui/SoundToggle';
@@ -20,6 +21,8 @@ type Props = {
   help?: ReactNode;
   /** In a round: the ← asks before leaving. */
   leave?: Leave;
+  /** Where the ← leads, if not Games. */
+  back?: Route;
 };
 
 /**
@@ -27,13 +30,13 @@ type Props = {
  * In a round that is one row of marks, a mark for each question (board A2; WM, 23 Dec 2026): "1/5" and the running
  * total are gone, and the summary still says "Done" with the round's marks.
  */
-export const RoundHeader = ({ scope, title, isRetry, inRound, index, total, liveRoundResults, help, leave }: Props) => {
+export const RoundHeader = ({ scope, title, isRetry, inRound, index, total, liveRoundResults, help, leave, back }: Props) => {
   const marks = marksOf(liveRoundResults.map((result) => result.finalScore));
   // Practising the misses is no longer that Daily or that game: the bar says so, where "Practice 1/5" did.
   const practising = isRetry && inRound;
   return (
     <header className="round-bar">
-      <LeaveLink scope={scope} leave={leave} />
+      <LeaveLink scope={scope} leave={leave} back={back} />
       {/* A title with its own qualifier ("Pinpoint · Most") drops the scope on a phone, so it never changes mid-round. */}
       <h1 className={!practising && title.includes('·') ? 'round-title qualified' : 'round-title'}>
         {practising ? (

@@ -2,7 +2,7 @@
 import { ComponentProps, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type AppType from './App';
 import { navigate, Route, routeHash, useRoute } from './app/router';
-import { dailyLinkTarget } from './app/dailyLink';
+import { dailyLinkTarget, mayStartDaily } from './app/dailyLink';
 import { usePageTitle } from './app/pageTitle';
 import { SiteBar, TabBar } from './ui/AppShell';
 import { useKeyboard } from './ui/keyboard';
@@ -53,6 +53,7 @@ const Bigger = lazy(() => import('./screens/Bigger').then(untilReloaded).then((m
 const Silhouette = lazy(() => import('./screens/Silhouette').then(untilReloaded).then((m) => ({ default: m.Silhouette })));
 const Flight = lazy(() => import('./screens/Flight').then(untilReloaded).then((m) => ({ default: m.Flight })));
 const Results = lazy(() => import('./screens/Results').then(untilReloaded).then((m) => ({ default: m.Results })));
+const DailyHistory = lazy(() => import('./screens/DailyHistory').then(untilReloaded).then((m) => ({ default: m.DailyHistory })));
 const Settings = lazy(() => import('./screens/Settings').then(untilReloaded).then((m) => ({ default: m.Settings })));
 const Choice = lazy(() => import('./screens/Choice').then(untilReloaded).then((m) => ({ default: m.Choice })));
 // The beta's join prompt: only on a first launch (or a changed text), so it isn't in the first-paint bundle.
@@ -88,7 +89,7 @@ const prefetchApp = (): void => {
 const shownAddress = (asked: Route, route: Route, current: string): string | null => {
   // An old link to the Leagues page, now Results: only while the address is still that link's, so a redraw
   // never puts it back over a newer one.
-  if (route !== asked) return current.startsWith('#/boards') ? routeHash(route) : null;
+  if (route !== asked && route.name !== 'daily') return current.startsWith('#/boards') ? routeHash(route) : null;
   // A replaced date (typo, future, impossible) shows as the day actually being played.
   if (route.name === 'daily') {
     const suffix = route.start === 'new' ? '/play' : route.start === 'resume' ? '/resume' : '';
@@ -158,6 +159,13 @@ const Screen = ({ route, first }: { route: Route; first: boolean }) => {
     return (
       <Suspense fallback={<ScreenLoading />}>
         <Results key={`results:${route.scope}:${route.focus ?? ''}`} scope={route.scope} focus={route.focus} onNavigate={navigate} />
+      </Suspense>
+    );
+  }
+  if (route.name === 'dailyHistory') {
+    return (
+      <Suspense fallback={<ScreenLoading />}>
+        <DailyHistory key={`daily-history:${route.scope}`} scope={route.scope} onNavigate={navigate} />
       </Suspense>
     );
   }
@@ -292,7 +300,13 @@ const Root = () => {
   const asked = useRoute();
   // No Leagues page while the public boards are hidden (WM, 11 Dec 2026): Results' card lists the leagues, so an
   // old link to the page opens Results, under its own address.
-  const route = useMemo<Route>(() => (asked.name === 'boards' && !boardsOpen() ? { name: 'results', scope: asked.scope } : asked), [asked]);
+  // An address that would start a past Daily at once opens its window first (app/dailyLink.ts): decided as it opens, so
+  // a Daily being played as its day ends isn't touched.
+  const route = useMemo<Route>(() => {
+    if (asked.name === 'boards' && !boardsOpen()) return { name: 'results', scope: asked.scope };
+    if (asked.name === 'daily' && asked.start && !mayStartDaily(asked.scope, asked.day)) return { name: 'daily', scope: asked.scope, day: asked.day };
+    return asked;
+  }, [asked]);
   // The address bar shows the screen's own address, set after rendering rather than during it (audit C-10,
   // 13 Dec 2026).
   useLayoutEffect(() => {

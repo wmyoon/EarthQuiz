@@ -35,7 +35,8 @@ src/
     Learn.tsx              Learn: a page per place
     StudyTables.tsx        Learn › Tables
     Passport.tsx           Passport: stamps and medals (PaintedGlobe3D.tsx, AlbersPainted.tsx)
-    Results.tsx, results.css   Results: leagues, level, streak, skills, history (ui/JumpBar.tsx goes to each)
+    Results.tsx, results.css   Results: leagues, the Daily (DailyPart.tsx), level, streak, skills, history (ui/JumpBar.tsx goes to each)
+    DailyHistory.tsx, daily-history.css   Daily History, opened from Results: the Daily's figures, and a calendar of past Dailies to play
     Settings.tsx, settings.css   Settings, behind the gear: sound, metric or imperial, name, backup, reset, leaving
     MiniGlobe.tsx          small static globe for reveals
   engine/                  pure game rules, no DOM (covered by `npm test`)
@@ -49,6 +50,7 @@ src/
     picker.ts              which places a round asks about
     daily.ts, share.ts     the Daily puzzle and its share text
     dailyResult.ts         a Daily's result: its name for each ten marks, and a perfect day's time
+    dailyHistory.ts        the figures on Results' Daily part and on Daily History, from the kept Dailies
     dailyDraw.ts           the Daily's draw from its set day: a fixed order, and a memory of what was asked
     dailyRecord.json       the days the Daily has already asked (made by scripts/build-daily-record.ts; never by hand)
     pinpoint.ts, choice.ts, silhouette.ts, flight.ts, bigger.ts, characters.ts   one per mode

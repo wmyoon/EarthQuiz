@@ -1,0 +1,271 @@
+/* Daily History (screens/DailyHistory.tsx). Its parts are Results' (results.css). Tokens only. */
+.history-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-bottom: var(--space-3);
+}
+.history-average {
+  margin: 0;
+  color: var(--color-ink);
+  line-height: 1;
+}
+.history-average strong {
+  font-family: var(--font-display);
+  font-weight: var(--weight-display);
+  font-size: 4rem;
+  line-height: 0.85;
+  letter-spacing: -0.02em;
+  font-variant-numeric: lining-nums;
+}
+.history-of {
+  color: var(--color-ink-soft);
+}
+.history-label {
+  display: block;
+  margin-top: 0.6rem;
+  font-weight: var(--weight-strong);
+}
+.history-medals {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  line-height: 1.2;
+  color: var(--color-ink-soft);
+}
+.history-medals li {
+  white-space: nowrap;
+}
+.history-medals strong {
+  display: inline-block;
+  min-width: 1.4em;
+  text-align: right;
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+}
+.history-medals .score-chip.mark-disc-key {
+  width: 0.95em;
+  height: 0.95em;
+}
+
+/* Best, day streak, played: the figure over its name. */
+.history-figures {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 0;
+  border-top: 2px solid var(--color-line-strong);
+}
+.history-figures > div {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-2) 0 var(--space-3) var(--space-3);
+  border-left: var(--line-w) solid var(--color-line);
+}
+.history-figures > div:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+.history-figures dt {
+  order: 2;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+}
+.history-figures dd {
+  order: 1;
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: var(--weight-display);
+  font-size: var(--text-xl);
+  line-height: 1.15;
+  font-variant-numeric: lining-nums;
+}
+.history-figures dd.meta {
+  order: 3;
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--color-ink-soft);
+}
+
+/* The average mark of each kind of question. */
+.history-kinds {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.history-kinds li {
+  display: grid;
+  grid-template-columns: 6.5rem 1fr 2.2rem;
+  align-items: center;
+  gap: var(--space-2);
+}
+.history-kinds strong {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.history-bar {
+  height: 14px;
+  border: var(--line-w) solid var(--color-line);
+  background: var(--color-surface);
+}
+.history-bar i {
+  display: block;
+  height: 100%;
+  border-right: 1.5px solid var(--color-line-strong);
+  background: var(--color-surface-2);
+}
+.history-bar .great {
+  background: var(--color-medal-gold);
+}
+.history-bar .good {
+  background: var(--color-medal-silver);
+}
+.history-bar .close {
+  background: var(--color-medal-bronze);
+}
+
+/* Where the results fell, in tens. */
+.history-tens {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  align-items: end;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: center;
+}
+.history-tens li {
+  display: grid;
+  gap: 3px;
+}
+.history-tens strong {
+  font-size: var(--text-sm);
+}
+.history-tens i {
+  display: block;
+  background: var(--color-ink);
+}
+.history-tens i.none {
+  height: 2px;
+  background: var(--color-line);
+}
+.history-tens-label {
+  order: 3;
+  font-size: var(--text-xs);
+  color: var(--color-ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.history-empty {
+  margin: 0 0 var(--space-3);
+}
+
+/* Past Dailies: a month at a time. */
+.past-month {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.past-month h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: var(--weight-display);
+  font-size: var(--text-lg);
+  font-variant-numeric: lining-nums;
+}
+.past-turn {
+  width: var(--tap-min);
+  height: var(--tap-min);
+  padding: 0;
+  border: var(--line-w) solid var(--color-line);
+  border-radius: 0;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.past-turn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.past-week,
+.past-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+.past-week {
+  text-align: center;
+  font-size: var(--text-xs);
+  color: var(--color-ink-soft);
+}
+.past-days {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.past-days > li:first-child {
+  grid-column-start: var(--lead);
+}
+.past-day {
+  position: relative;
+  display: grid;
+  place-items: end center;
+  box-sizing: border-box;
+  width: 100%;
+  height: 48px;
+  margin: 0;
+  padding: 0 0 4px;
+  border: var(--line-w) solid var(--color-line);
+  border-radius: 0;
+  background: none;
+  color: var(--color-ink);
+  font: inherit;
+}
+button.past-day {
+  cursor: pointer;
+}
+.past-date {
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  font-size: 0.6875rem;
+  line-height: 1.2;
+  color: var(--color-ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.past-day strong {
+  font-family: var(--font-display);
+  font-weight: var(--weight-display);
+  font-size: var(--text-lg);
+  line-height: 1.2;
+  font-variant-numeric: lining-nums;
+}
+.past-day .icon {
+  width: 20px;
+  height: 20px;
+  margin-bottom: 2px;
+  color: var(--color-accent);
+}
+.past-day.done {
+  background: var(--color-surface);
+  border-color: var(--color-line-strong);
+}
+.past-day.off {
+  border-color: transparent;
+  opacity: 0.5;
+}
+.past-day.today {
+  box-shadow: inset 0 0 0 2px var(--color-line-strong);
+}
+.past-day:focus-visible,
+.past-turn:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}

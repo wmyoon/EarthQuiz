@@ -28,6 +28,7 @@ const SCREEN_TITLE: Record<Route['name'], string> = {
   learn: 'Learn',
   passport: 'Passport',
   results: 'Results',
+  dailyHistory: 'Daily History', // WM, 23 Dec 2026
   settings: 'Settings',
   beta: 'Data policy',
   boards: 'Leaderboards',

@@ -4,7 +4,7 @@
 // the screen sets data-in-round on <html> and both bars step aside (CSS): the question gets the space,
 // and the screen's own header has the way out.
 import { lazy, ReactNode, Suspense, useEffect, useState } from 'react';
-import { hashBeforePolicy, parseHash, Route, routeBeforeSettings, routeHash } from '../app/router';
+import { hashBeforePolicy, parseHash, Route, routeBeforeDaily, routeBeforeSettings, routeHash } from '../app/router';
 import { STAGE_LABEL } from '../app/stage';
 import { BETA_ON } from '../beta/switch';
 import { noteRoundAway, noteRoundStart } from '../beta/records';
@@ -35,7 +35,7 @@ export const tabOf = (route: Route): Tab | null =>
       ? 'passport'
       : route.name === 'learn'
         ? 'learn'
-        : route.name === 'results' || route.name === 'boards' || route.name === 'league' || route.name === 'join'
+        : route.name === 'results' || route.name === 'dailyHistory' || route.name === 'boards' || route.name === 'league' || route.name === 'join'
           ? 'results'
           : 'play';
 
@@ -68,6 +68,7 @@ export const inScope = (route: Route, scope: GeoScope): Route => {
       return { name: 'passport', scope };
     case 'results':
     case 'settings':
+    case 'dailyHistory':
     case 'front':
       return { name: route.name, scope };
     case 'classic':
@@ -146,6 +147,7 @@ const BackTitle = ({ title, back, onNavigate, children }: { title: string; back:
   <button
     type="button"
     className="site-title site-back"
+    data-long={title.length > 12 || undefined}
     aria-label={`${title}, back to ${back.name === 'home' ? 'Games' : back.name === 'front' ? 'Home' : screenTitle(back)}`}
     onClick={() => onNavigate(back)}
   >
@@ -171,6 +173,8 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
   const scope = routeScope(route);
   const inLeague = route.name === 'league' && !route.welcome;
   const inGame = GAME_SCREENS.includes(route.name);
+  // Games, but for a Daily picked on Daily History, which leads back to it.
+  const gameBack: Route = route.name === 'daily' ? routeBeforeDaily(scope) : { name: 'home', scope };
   // Opened from another screen and nothing on them depends on the map: the arrow beside their title, and no World / 中国
   // switch (WM, 16 and 17 Dec 2026). No gear either: the data policy can be read before joining, with nothing to set yet.
   const aside = route.name === 'settings' || route.name === 'beta';
@@ -185,7 +189,7 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
         {/* On a game's start screen and summary the logo gives way to the round bar's own arrow, so the way
             back to Games is the same at every stage of every game (WM, 13 Dec 2026). */}
         {inGame ? (
-          <a className="site-wordmark site-home-arrow" href={routeHash({ name: 'home', scope })} aria-label="EarthQuiz: back to Games">
+          <a className="site-wordmark site-home-arrow" href={routeHash(gameBack)} aria-label={gameBack.name === 'home' ? 'EarthQuiz: back to Games' : `Back to ${screenTitle(gameBack)}`}>
             ←
           </a>
         ) : (
@@ -199,6 +203,10 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
         {inLeague ? (
           <BackTitle title={boardWords().title} back={leaguesHome(scope)} onNavigate={onNavigate}>
             <span>{boardWords().title}</span>{/* WM, 12 Dec 2026: a league page is titled Leagues; the arrow goes back to Results */}
+          </BackTitle>
+        ) : route.name === 'dailyHistory' ? (
+          <BackTitle title={screenTitle(route)} back={{ name: 'results', scope }} onNavigate={onNavigate}>
+            {screenTitle(route)}
           </BackTitle>
         ) : aside ? (
           <BackTitle

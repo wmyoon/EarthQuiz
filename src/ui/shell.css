@@ -643,6 +643,18 @@ html[data-keyboard] .sheet {
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;
 }
+/* "Daily History" is longer than any other title with this arrow. It is never cut: smaller on a narrow phone, and on the
+   narrowest the gear, which is on every other screen, gives it its room. */
+@media (max-width: 374px) {
+  .site-back[data-long] {
+    font-size: var(--text-md);
+  }
+}
+@media (max-width: 349px) {
+  .site-back[data-long] ~ .settings-link {
+    display: none;
+  }
+}
 @media (max-width: 374px) {
   .site-back span {
     position: absolute;

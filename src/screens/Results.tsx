@@ -6,6 +6,7 @@ import { ResultsFocus, Route } from '../app/router';
 import { activeBeta, useBeta } from '../beta/state';
 import { boardWords } from '../beta/text';
 import { utcDay } from '../engine/daily';
+import { dailyFacts } from '../engine/dailyHistory';
 import { FREEZE_EVERY, levelFromXp, MAX_FREEZES } from '../engine/levels';
 import { dimensionLabel } from '../engine/questions';
 import {
@@ -17,6 +18,7 @@ import {
   recentByDay,
   roundsByMode,
   streakCalendar,
+  historyNote,
   historyScore,
   StreakDay,
   streakFacts,
@@ -32,6 +34,7 @@ import { LevelProgress } from '../ui/LevelProgress';
 import { NameGate } from '../ui/NameGate';
 import { SheetButton } from '../ui/Sheet';
 import { LeaguesSection } from './Boards';
+import { DailyPart } from './DailyPart';
 import { BETA_ON } from '../beta/switch';
 import './results.css';
 
@@ -105,14 +108,18 @@ const XpChart = ({ days }: { days: Array<{ day: string; xp: number }> }) => {
   );
 };
 
-/** The page's parts, in order, for the row of buttons at its top. The leagues' card is a joined tester's only. */
+/**
+ * The page's parts, in order, for the row of buttons at its top. The leagues' card is a joined tester's only, and the
+ * Daily's part is there once one is finished.
+ */
 const OWN_PARTS: Part[] = [
   { id: 'results-level', label: 'Level' },
   { id: 'results-streak', label: 'Streak' },
   { id: 'results-skills', label: 'Skills' },
   { id: 'results-history', label: 'History' },
 ];
-const TESTER_PARTS: Part[] = [{ id: 'league-welcome', label: 'Leagues' }, ...OWN_PARTS];
+const LEAGUES_PART: Part = { id: 'league-welcome', label: 'Leagues' };
+const DAILY_PART: Part = { id: 'results-daily', label: 'Daily' };
 
 /**
  * The map and part being read as this page goes. The top bar stays in view (WM, 17 Dec 2026), so World / 中国 can be
@@ -141,6 +148,8 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
   const covered = useMemo(() => loadCoveredDays(), [tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const history = useMemo(() => combinedHistory(data.history, data.dailies), [data]);
   const level = levelFromXp(data.xp);
+  const daily = useMemo(() => dailyFacts(data.dailies, scope), [data, scope]);
+  const playedDaily = daily.days.length > 0;
   const week = xpByDay(history, 7, today).reduce((sum, d) => sum + d.xp, 0);
   const month = xpByDay(history, 30, today).reduce((sum, d) => sum + d.xp, 0);
   const facts = useMemo(() => streakFacts(data.streakBase, data.streakDays), [data]);
@@ -154,7 +163,7 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
   const scopeName = scope === 'world' ? 'World' : 'China';
 
   const tester = activeBeta(useBeta()) !== null;
-  const parts = BETA_ON && tester ? TESTER_PARTS : OWN_PARTS;
+  const parts = useMemo(() => [...(BETA_ON && tester ? [LEAGUES_PART] : []), ...(playedDaily ? [DAILY_PART] : []), ...OWN_PARTS], [tester, playedDaily]);
   const jumps = useJumps(parts);
   const { current, go } = jumps;
   const part = useRef<string | null>(null);
@@ -165,7 +174,7 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
   // Before the page is drawn, or the first button is filled in for a moment.
   useLayoutEffect(() => {
     if (focus) go(`results-${focus}`);
-    else if (wasReading && wasReading.scope !== scope) go(wasReading.part);
+    else if (wasReading && wasReading.scope !== scope && document.getElementById(wasReading.part)) go(wasReading.part);
     else headingRef.current?.focus({ preventScroll: true });
     return () => {
       wasReading = part.current ? { scope, part: part.current } : null;
@@ -184,6 +193,7 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
 
       {BETA_ON ? <NameGate /> : null}
       {BETA_ON ? <LeaguesSection scope={scope} onNavigate={onNavigate} /> : null}
+      {playedDaily ? <DailyPart title={`${scopeName} · Daily`} facts={daily} onOpen={() => onNavigate({ name: 'dailyHistory', scope })} /> : null}
 
       <section className="results-card results-part" aria-labelledby="results-level" data-focus={focus === 'level' || undefined}>
         <h2 id="results-level">Level</h2>
@@ -354,7 +364,7 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
                   <li key={h.at + h.mode}>
                     <span className="history-mode">
                       {MODE_LABEL[h.mode]}
-                      {h.note && h.mode !== 'bigger' && h.mode !== 'choice' ? <span className="meta"> · {h.note}</span> : null}
+                      {h.note && h.mode !== 'bigger' && h.mode !== 'choice' ? <span className="meta"> · {historyNote(h)}</span> : null}
                     </span>
                     <span className="history-score">{historyScore(h)}</span>
                     <span className="history-xp meta">+{formatNumber(h.xp)} XP</span>
