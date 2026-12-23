@@ -2,7 +2,8 @@
 // player, and what the logo and the site's name open for everyone.
 // The games are on the Games page (#/), which every way back from a game opens, and the Games tab from anywhere
 // else. On the Games page itself the Games tab opens Home (WM, 23 Dec 2026), so the first tab goes between the two.
-// Home's globe is lit as the Earth is at that moment: day where the sun is up, night where it is down.
+// Home's globe is lit as the Earth is at that moment: day where the sun is up, night where it is down. Once today's
+// Daily is played, the day's five places are marked on it (WM, 23 Dec 2026).
 import AxeBuilder from '@axe-core/playwright';
 import { expect, Page, test } from './fixtures';
 
@@ -10,15 +11,23 @@ const logo = (page: Page) => page.getByRole('link', { name: 'EarthQuiz, Home' })
 const tabs = (page: Page) => page.getByRole('navigation', { name: 'Main' });
 const globe = (page: Page) => page.locator('.front-stage .hero-globe-box');
 
-/** A finished Daily for today, as the app keeps it. */
-const playToday = (page: Page, scope: 'world' | 'china') =>
-  page.evaluate((of) => {
-    const day = new Date().toISOString().slice(0, 10);
-    const scores = [5000, 4200, 3100, 900, 0];
-    const daily = { scope: of, day, number: 22, dimensions: [], unitIds: [], scores, max: scores.length * 5000, completedAt: new Date().toISOString(), results: [] };
-    const store = JSON.parse(localStorage.getItem('geofusion-v3')!);
-    localStorage.setItem('geofusion-v3', JSON.stringify({ ...store, dailies: { ...store.dailies, [`${of}:${day}`]: daily } }));
-  }, scope);
+/** A finished Daily for today, as the app keeps it; `unitIds` are the places it asked about. */
+const playToday = (page: Page, scope: 'world' | 'china', unitIds: string[] = []) =>
+  page.evaluate(
+    ([of, ids]) => {
+      const day = new Date().toISOString().slice(0, 10);
+      const scores = [5000, 4200, 3100, 900, 0];
+      const daily = { scope: of, day, number: 22, dimensions: [], unitIds: ids, scores, max: scores.length * 5000, completedAt: new Date().toISOString(), results: [] };
+      const store = JSON.parse(localStorage.getItem('geofusion-v3')!);
+      localStorage.setItem('geofusion-v3', JSON.stringify({ ...store, dailies: { ...store.dailies, [`${of}:${day}`]: daily } }));
+    },
+    [scope, unitIds] as const,
+  );
+/** Board P16's five: Croatia, Czechia, Rwanda, Myanmar and Singapore, which fit in one view of the globe. */
+const FIVE = ['HRV', 'CZE', 'RWA', 'MMR', 'SGP'];
+/** Five of 中国's: Guangdong, Beijing, Zhejiang, Henan and Guangxi. */
+const FIVE_CHINA = ['CN-GD', 'CN-BJ', 'CN-ZJ', 'CN-HA', 'CN-GX'];
+const DAY_AND_NIGHT = 'Day and night, as they are right now.';
 
 test('the site opens on Home for a new player, and on Games once a first Daily is finished here (WM, 22 Dec 2026)', async ({ page }) => {
   // The bare address, and no Daily finished on this phone: Home. The address says so, so a reload stays.
@@ -307,6 +316,127 @@ test('Home’s globe has its rim and the line under it, moving or still, and the
   }
 });
 
+test('Home once the Daily is played marks the day’s five places on the globe, and says so under it (WM, 23 Dec 2026)', async ({ page }) => {
+  // The drawn globe, which a phone set to reduce motion keeps: each mark is a shape that can be asked for.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  // 03:00 UTC: before the Daily the globe faces East Asia in its morning, with Europe and Africa round the back and
+  // still in the dark. Only two of the five places below are on that side of the Earth.
+  await page.clock.setFixedTime(new Date('2026-12-23T03:00:00Z'));
+  const marks = page.locator('.front-stage .hero-globe-svg .hero-place');
+  const says = page.locator('.front-stage .hero-caption');
+  const night = page.locator('.front-stage .hero-globe-svg .hero-night');
+  await page.goto('/#/home');
+  await expect(night).toBeVisible();
+  await expect(marks).toHaveCount(0);
+  await expect(says).toHaveText(DAY_AND_NIGHT);
+
+  await playToday(page, 'world', FIVE);
+  await page.reload();
+  // All five, which only the view turned to them has: the globe no longer faces the daylight.
+  await expect(marks).toHaveCount(5);
+  await expect(says).toHaveText('Today’s five places.');
+  await expect(says).toHaveAttribute('aria-hidden', 'true');
+  // Each mark is inside the globe, and on top of whatever is there: land, sea or the night. Read in one go.
+  const seen = await page.evaluate(() => {
+    const box = document.querySelector('.front-stage .hero-globe-box')!.getBoundingClientRect();
+    const r = box.width * 0.475; // the disc is 95% of its box across
+    return [...document.querySelectorAll('.front-stage .hero-globe-svg .hero-place')].map((mark) => {
+      const { x, y, width, height } = mark.getBoundingClientRect();
+      const under = document.elementsFromPoint(x + width / 2, y + height / 2).map((el) => el.getAttribute('class') ?? '');
+      return { out: Math.hypot(x + width / 2 - (box.x + box.width / 2), y + height / 2 - (box.y + box.height / 2)) / r, top: under[0], dark: under.includes('hero-night') };
+    });
+  });
+  for (const mark of seen) {
+    expect(mark.out, 'inside the globe').toBeLessThan(1);
+    expect(mark.top, 'the mark is on top').toBe('hero-place');
+  }
+  // The night is still drawn, and at this hour Croatia, Czechia and Rwanda are in it; Myanmar and Singapore are not.
+  await expect(night).toBeVisible();
+  expect(seen.filter((mark) => mark.dark).length, 'places in the dark').toBe(3);
+  // The page still does not scroll, and the banner has the day's score.
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBe(0);
+  await expect(page.locator('.daily-card .daily-go')).toHaveText('Result');
+
+  // They are the World's Daily's: 中国's Home has none until its own Daily is played, and then its own five.
+  await page.goto('/#/home/china');
+  await expect(night).toBeVisible();
+  await expect(marks).toHaveCount(0);
+  await expect(says).toHaveText(DAY_AND_NIGHT);
+  await playToday(page, 'china', FIVE_CHINA);
+  await page.reload();
+  await expect(marks).toHaveCount(5);
+  await expect(says).toHaveText('Today’s five places.');
+
+  // A Daily kept without its places, or with one the app no longer knows: no marks, and the line does not say five.
+  for (const ids of [[], [...FIVE.slice(0, 4), 'NOT-A-PLACE']]) {
+    await playToday(page, 'world', ids);
+    await page.goto('/#/home');
+    // With places to look up, the app asks where they are: look only once it knows.
+    const looked = ids.length ? page.waitForResponse((response) => response.url().includes('world-facts.json')) : null;
+    await page.reload();
+    await looked;
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))));
+    await expect(night).toBeVisible();
+    await expect(page.locator('.daily-card .daily-go')).toHaveText('Result');
+    await expect(says).toHaveText(DAY_AND_NIGHT);
+    await expect(marks).toHaveCount(0);
+  }
+});
+
+test('the day’s five places go when the day does: at midnight UTC the globe is as it was before the Daily', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.clock.install({ time: new Date('2026-12-23T23:58:00Z') });
+  await page.goto('/#/home');
+  await playToday(page, 'world', FIVE);
+  await page.reload();
+  const marks = page.locator('.front-stage .hero-globe-svg .hero-place');
+  await expect(marks).toHaveCount(5);
+  await page.clock.fastForward(125_000);
+  await expect(marks).toHaveCount(0);
+  await expect(page.locator('.front-stage .hero-caption')).toHaveText(DAY_AND_NIGHT);
+  await expect(page.locator('.daily-card .daily-go')).toHaveText('Play');
+});
+
+/** How many points of a part of the page ({x, y, width, height} in CSS px) are within `within` of a colour, from a picture of it. */
+const countColour = async (page: Page, part: { x: number; y: number; width: number; height: number }, colour: [number, number, number], within: number): Promise<number> => {
+  const png = (await page.screenshot({ scale: 'css', clip: part })).toString('base64');
+  return page.evaluate(
+    async ([picture, [red, green, blue], near]) => {
+      const bytes = Uint8Array.from(atob(picture), (c) => c.charCodeAt(0));
+      const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+      const canvas = new OffscreenCanvas(image.width, image.height);
+      const context = canvas.getContext('2d')!;
+      context.drawImage(image, 0, 0);
+      const { data } = context.getImageData(0, 0, image.width, image.height);
+      let count = 0;
+      for (let i = 0; i < data.length; i += 4) if (Math.abs(data[i] - red) + Math.abs(data[i + 1] - green) + Math.abs(data[i + 2] - blue) <= near) count += 1;
+      return count;
+    },
+    [png, colour, within] as const,
+  );
+};
+
+test('the moving globe marks the day’s five places too', async ({ page }) => {
+  /** The answer's colour (--color-target in the light theme): nothing else on the globe has it. */
+  const claret: [number, number, number] = [153, 15, 61];
+  // 18:00 UTC: all five places are in the dark. A mark drawn under the night would be dimmed with the land, and
+  // no longer this colour.
+  await page.clock.setFixedTime(new Date('2026-12-23T18:00:00Z'));
+  await page.goto('/#/home');
+  const box = globe(page);
+  await expect(box.locator('canvas')).toBeVisible({ timeout: 60_000 });
+  expect(await countColour(page, (await box.boundingBox())!, claret, 30), 'before the Daily: no marks').toBe(0);
+
+  await playToday(page, 'world', FIVE);
+  await page.reload();
+  await expect(box.locator('canvas')).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator('.front-stage .hero-caption')).toHaveText('Today’s five places.');
+  // No drawn marks: the moving globe has its own. Five of them come to some hundreds of points, one whole mark to
+  // fifty at most, and there were none before.
+  await expect(box.locator('.hero-place')).toHaveCount(0);
+  await expect.poll(async () => countColour(page, (await box.boundingBox())!, claret, 30), { timeout: 20_000 }).toBeGreaterThan(60);
+});
+
 test('Home never scrolls: the globe takes all the room the banner, the line under it and the bars leave, on every phone', async ({ page }) => {
   for (const scope of ['world', 'china'] as const) {
     await page.goto(scope === 'world' ? '/#/home' : '/#/home/china');
@@ -375,6 +505,16 @@ test('the Daily plays from Home; How to play opens over Home, and leaving it com
   await howTo.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page).toHaveURL(/#\/daily\/world\//);
   await expect(page.locator('.progress-pill')).toHaveAttribute('aria-label', 'Question 1 of 5');
+
+  // Back on Home with the Daily under way: its places are not marked (that would give them away).
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/#/home');
+  await expect(page.locator('.daily-card .daily-go')).toHaveText('Resume');
+  await expect(page.locator('.front-stage .hero-night')).toBeVisible();
+  // Not at once, and not a moment later either (marks would come once the app had looked the places up).
+  await page.waitForTimeout(500);
+  await expect(page.locator('.front-stage .hero-place')).toHaveCount(0);
+  await expect(page.locator('.front-stage .hero-caption')).toHaveText(DAY_AND_NIGHT);
 });
 
 test('Home once the Daily is played: the score, and Result opens the day’s result; Settings comes back to Home', async ({ page }) => {
