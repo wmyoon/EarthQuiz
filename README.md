@@ -179,6 +179,51 @@ All rules are pure functions in `src/engine/scoring.ts`, covered by `npm test`. 
   day, a quarter.
 - **Levels:** level 2 costs 125 XP, and each level after costs 850 more than the one before.
 
+## The Daily's questions
+
+One Daily a day for each map, the same on every device, worked out on the device from the date
+(`src/engine/daily.ts`). There are two draws.
+
+- **Until the set day** (`DAILY_ORDER_FROM` in `src/api/contract.ts`, 11 January 2027): each day by itself. Five
+  kinds of question in a shuffled order, and nothing remembered, so a place could come back days later.
+- **From the set day** (`src/engine/dailyDraw.ts`): always Outline, Capital, Population, Area, then the pin. In 中国
+  the pin is last, after four of Outline, Chinese name, Capital, Population and Area in that order, each resting one
+  day in five. The draw remembers what was asked:
+
+  | | World | 中国 |
+  |---|---|---|
+  | The same place again | not within 14 days | not two days running |
+  | The same question (a place and a kind) again | not within 92 days | not within 28 days |
+  | Rationed places | one in any 7 days | none |
+
+  The rationed places are the 40 under 2,500 km² and Greenland, French Polynesia, New Caledonia and Puerto Rico.
+  Well-known countries are still asked more often (`unitWeight` in `picker.ts`). If a map were too small to keep a
+  rule, the rules give way in a set order, the question rule first and the ration last; the unit tests play three
+  years from the set day on the real data and prove that this never happens.
+
+**The list of days asked** (`src/engine/dailyRecord.json`). A draw with a memory depends on every day before it, so
+working it all out from the places' data would let one changed population figure re-draw the whole past. The days
+already asked are therefore listed in a file that ships with the code, and read, never worked out again. Only the
+days after the list's last one are drawn on the device, from the list and the data of the day.
+
+- **When to add to it.** The unit tests fail when a change to the places' data changes what the draw reads (a
+  population, an area across 2,500 km², a capital, a place added or removed), and say what to run:
+  `git fetch origin && npx tsx scripts/build-daily-record.ts`. Commit the file with the change.
+- **What that does.** It takes the live site (`origin/master`) as the measure of what was asked: the days from the
+  live list's last one to a week from today are drawn with the *live* data and added, and the list is marked with
+  this folder's data, which draws every day after. The week is for phones that take a few days to get a new copy.
+- **At a release.** If a change to the data waits on `staging` for more than a week, run the script again on the
+  release branch, so that the list reaches a week past the release. Otherwise the days in between are drawn afresh
+  for the copies that update, which is what every change to the data did before there was a list.
+- **Never edit the list by hand,** and never change a day that is in it. The tests check its form, not its history.
+
+**Changing the rules themselves** changes every later day. Raise `DAILY_DRAW` in `src/api/contract.ts` and give the
+new rules their own set day: a Monday at least a week after the release that carries them, because a copy of the
+app from before that release would work out a different five. From that day the server refuses such a copy
+(`app_outdated`) and it shows "EarthQuiz needs updating." with an Update button. Before changing the code, add to the
+list with the old code, so that it reaches the new set day. **If the release that carries a set day slips, move the
+set day before releasing.** The changelog line of such a release starts with **Breaking:** (`docs/VERSIONING.md`).
+
 ## Deploy (Cloudflare Pages)
 
 This repo includes `.github/workflows/deploy.yml`, which runs the tests, builds the simplified registries and
@@ -281,7 +326,8 @@ JSON only, under `/api/*` (`public/_routes.json` keeps every other path static a
 - **Database:** D1, binding `DB`; schema in `migrations/` (numbered, applied by the deploy workflows).
   Production uses `geofusion`, staging and every PR preview share `geofusion-staging`.
 - **Daily re-scoring:** each deploy builds answer keys for yesterday to 365 days ahead
-  (`scripts/build-answer-keys.ts`, from the exact `dist/data/*.min.json` bytes) into
+  (`scripts/build-answer-keys.ts`, from the exact `dist/data/*.min.json` bytes, by the app's own draw: "The
+  Daily's questions" above) into
   `server/generated/answer-keys.js`, which is bundled into the Function only and git-ignored. The server
   scores with the app's own `src/engine/questions.ts`; the parity tests prove identical scores for a
   year of Dailies. Parsing the full registry per request would take ~37 ms of CPU, over Workers Free's
