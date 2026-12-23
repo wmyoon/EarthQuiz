@@ -3324,6 +3324,12 @@ html[data-in-round] .outdated-note {
     display: none;
   }
 }
+/* On the narrower iPhones (375) the bar's parts stand a little closer: "Characters" was cut short beside "10/10  100 marks". */
+@container app (max-width: 380px) {
+  .round-bar {
+    column-gap: 0.5rem;
+  }
+}
 /* The score holds a slot wide enough for "100 marks", so "1/5" beside it stays put as the score grows. */
 .round-score.marks,
 .round-score.chain {
