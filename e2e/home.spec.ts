@@ -6,10 +6,10 @@
 // Daily is played, the day's five places are marked on it, each in the colour of its answer's medal (WM, 23 Dec 2026).
 import AxeBuilder from '@axe-core/playwright';
 import { expect, Page, test } from './fixtures';
+import { apart, coloursAt, facing, globe, hand, round, wrap } from './globe';
 
 const logo = (page: Page) => page.getByRole('link', { name: 'EarthQuiz, Home' });
 const tabs = (page: Page) => page.getByRole('navigation', { name: 'Main' });
-const globe = (page: Page) => page.locator('.front-stage .hero-globe-box');
 
 /**
  * A finished Daily for today, as the app keeps it; `unitIds` are the places it asked about. Its five answers are, in
@@ -29,6 +29,14 @@ const playToday = (page: Page, scope: 'world' | 'china', unitIds: string[] = [],
     },
     [scope, unitIds, perfect] as const,
   );
+/** Begins today's Daily and comes back to Home with it under way: the World's globe is then only turned by hand, with no warm-up on it (e2e/warm-up.spec.ts). */
+const beginToday = async (page: Page): Promise<void> => {
+  await page.goto('/#/home');
+  await page.getByRole('button', { name: /^Play today’s challenge/ }).click();
+  await expect(page.locator('.progress-pill')).toHaveAttribute('aria-label', 'Question 1 of 5');
+  await page.goto('/#/home');
+  await expect(page.locator('.daily-card .daily-go')).toHaveText('Resume');
+};
 /** Board P16's five: Croatia, Czechia, Rwanda, Myanmar and Singapore, which fit in one view of the globe. */
 const FIVE = ['HRV', 'CZE', 'RWA', 'MMR', 'SGP'];
 /** Five of 中国's: Guangdong, Beijing, Zhejiang, Henan and Guangxi. */
@@ -259,29 +267,12 @@ test('Home left open keeps up with the sun: it is read again each minute, and wh
   await expect.poll(() => night.getAttribute('d')).not.toBe(second);
 });
 
-/** The colours of points of the page ([x, y] in CSS px), read from a picture of it: [red, green, blue] for each. */
-const coloursAt = async (page: Page, points: Array<[number, number]>): Promise<number[][]> => {
-  const png = (await page.screenshot({ scale: 'css' })).toString('base64');
-  return page.evaluate(
-    async ([picture, at]) => {
-      const bytes = Uint8Array.from(atob(picture as string), (c) => c.charCodeAt(0));
-      const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
-      const canvas = new OffscreenCanvas(image.width, image.height);
-      const context = canvas.getContext('2d')!;
-      context.drawImage(image, 0, 0);
-      return (at as Array<[number, number]>).map(([x, y]) => [...context.getImageData(Math.round(x), Math.round(y), 1, 1).data.slice(0, 3)]);
-    },
-    [png, points] as const,
-  );
-};
-const apart = (a: number[], b: number[]): number => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
-
 test('Home’s globe has its rim and nothing written under it, moving or still, and the globe fills its rim', async ({ page }) => {
   await page.goto('/#/home');
   const box = globe(page);
   await expect(box).toHaveClass(/hero-globe-lit/);
   // The moving globe, where the phone can draw it: no drawn night (it lights itself), no glow, the rim round it.
-  await expect(box.locator('canvas')).toBeVisible({ timeout: 60_000 });
+  await expect(box.locator('.hero-globe-3d canvas')).toBeVisible({ timeout: 60_000 });
   await expect(box.locator('.hero-night')).toHaveCount(0);
   await expect(line(page)).toHaveCount(0);
   /** The box, its rim and the tab bar, read together once the globe has taken its size. */
@@ -309,7 +300,7 @@ test('Home’s globe has its rim and nothing written under it, moving or still, 
   for (const motion of ['no-preference', 'reduce'] as const) {
     await page.emulateMedia({ reducedMotion: motion });
     await page.reload();
-    await expect(box.locator(motion === 'reduce' ? 'svg' : 'canvas'), motion).toBeVisible({ timeout: 60_000 });
+    await expect(box.locator(motion === 'reduce' ? 'svg.hero-globe-svg' : '.hero-globe-3d canvas'), motion).toBeVisible({ timeout: 60_000 });
     const { outer, rim, bar } = await measured();
     expect(Math.abs(rim.width - outer.width * 0.95), `${motion}: the rim is 95% of the box across`).toBeLessThanOrEqual(1);
     expect(Math.abs(rim.x + rim.width / 2 - (outer.x + outer.width / 2)), `${motion}: and in its middle`).toBeLessThanOrEqual(0.5);
@@ -458,12 +449,12 @@ test('the moving globe marks the day’s five places too, in their bands’ colo
   await page.clock.setFixedTime(new Date('2026-12-23T18:00:00Z'));
   await page.goto('/#/home');
   const box = globe(page);
-  await expect(box.locator('canvas')).toBeVisible({ timeout: 60_000 });
+  await expect(box.locator('.hero-globe-3d canvas')).toBeVisible({ timeout: 60_000 });
   expect(await counted(), 'before the Daily: no marks').toEqual({ gold: 0, silver: 0, bronze: 0 });
 
   await playToday(page, 'world', near);
   await page.reload();
-  await expect(box.locator('canvas')).toBeVisible({ timeout: 60_000 });
+  await expect(box.locator('.hero-globe-3d canvas')).toBeVisible({ timeout: 60_000 });
   await expect(line(page)).toHaveText('Today’s five places, and the medals you won.');
   await expectLineClear(page);
   // No drawn marks: the moving globe has its own. Two gold (Egypt and Libya), one silver (Sudan), one bronze (Chad),
@@ -516,7 +507,9 @@ test('Home never scrolls: the globe takes all the room the banner, the line unde
           };
         });
         expect({ ...out, size: 0 }, at).toEqual({ page: 0, wide: 0, square: 0, underBanner: true, aboveBar: true, inside: true, size: 0 });
-        expect(out.size, `${at}: the globe’s size`).toBeGreaterThanOrEqual(Math.min(width - 32, 280));
+        // The World's, before its Daily is begun, keeps room under it for the warm-up (e2e/warm-up.spec.ts).
+        const least = scope === 'world' && !played ? (height < 600 ? 250 : 288) : 280;
+        expect(out.size, `${at}: the globe’s size`).toBeGreaterThanOrEqual(Math.min(width - 32, least));
       }
     }
   }
@@ -679,8 +672,8 @@ test('“How scoring works” on a Daily’s result opens the one table: every m
   }
 });
 
-test('Home passes the accessibility rules in both themes, and the globe is a picture only', async ({ page }) => {
-  await page.goto('/#/home');
+test('Home passes the accessibility rules in both themes, and with the Daily under way the globe is a picture only', async ({ page }) => {
+  await beginToday(page);
   await expect(globe(page)).toBeVisible();
   await page.waitForTimeout(1200);
   for (const scheme of ['light', 'dark'] as const) {
@@ -688,9 +681,12 @@ test('Home passes the accessibility rules in both themes, and the globe is a pic
     const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
     expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).slice(0, 3).join(' | ')}`), scheme).toEqual([]);
   }
-  // Hidden from screen readers, with nothing written under it before the Daily is played (the line that comes with
-  // the day's places is hidden too: see that test), and a tap on it does nothing: no page change, no scroll.
+  // Hidden from screen readers and passed over by the Tab key, with nothing written under it (the line that comes with
+  // the day's places is hidden too: see that test), and a tap on it does nothing: no page change, no scroll. The one
+  // globe that is more than a picture is the World's before its Daily is begun (e2e/warm-up.spec.ts).
   await expect(page.locator('.front-stage .hero-globe')).toHaveAttribute('aria-hidden', 'true');
+  await expect(globe(page)).not.toHaveAttribute('tabindex');
+  await expect(page.locator('.warm-up')).toHaveCount(0);
   await expect(line(page)).toHaveCount(0);
   const box = (await globe(page).boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
@@ -705,10 +701,6 @@ test('Home passes the accessibility rules in both themes, and the globe is a pic
 // Presses are sent as pointer events, all of one press's moves in one go where a push is wanted, so that a slow
 // machine can only make a wait longer, never change what the hand did.
 
-/** A longitude brought into -180 to 180, and the short way from one to another. */
-const wrap = (lng: number): number => ((((lng + 180) % 360) + 360) % 360) - 180;
-const round = (from: number, to: number): number => wrap(to - from);
-const facing = async (page: Page): Promise<number> => Number(await globe(page).getAttribute('data-facing'));
 /** The settings these tests go by (src/engine/globeTurn.ts; its own test holds them to these figures). */
 const HAND = { slop: 8, rest: 2000, opening: 4000, runOn: (400 - 2) * 0.65 };
 /** The World's globe is seen from 22° north; the 3D one from 2.469 globe radii, through a lens 50° high. */
@@ -720,32 +712,6 @@ const perPx = {
   // The drawn globe's disc is 152 of its drawing's 320 units in radius.
   drawn: (size: number): number => 1 / (((152 / 320) * size) * Math.cos(VIEW.lat * RAD) * RAD),
 };
-/**
- * One press on the page: down at the first point, through the rest, and up at the last. `gap`: ms between its moves
- * (none: all at one moment, which is the fastest push there is). `hold`: ms the finger rests before it lifts (a finger
- * that has rested has not pushed). `cancel`: the browser takes the press for its own instead of the finger lifting.
- * Returns where the globe faced just before.
- */
-const hand = (page: Page, points: Array<[number, number]>, how: { gap?: number; hold?: number; cancel?: boolean } = {}): Promise<number> =>
-  page.evaluate(
-    async ([path, gap, hold, cancel]) => {
-      const before = Number(document.querySelector('.front-stage .hero-globe-box')!.getAttribute('data-facing'));
-      const [x0, y0] = path[0];
-      const target = document.elementFromPoint(x0, y0)!;
-      const send = (type: string, [x, y]: [number, number]): boolean =>
-        target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, isPrimary: true, pointerType: 'touch', clientX: x, clientY: y, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
-      const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
-      send('pointerdown', path[0]);
-      for (const point of path.slice(1)) {
-        if (gap) await wait(gap);
-        send('pointermove', point);
-      }
-      if (hold) await wait(hold);
-      send(cancel ? 'pointercancel' : 'pointerup', path[path.length - 1]);
-      return before;
-    },
-    [points, how.gap ?? 0, how.hold ?? 0, how.cancel ?? false] as const,
-  );
 /**
  * Has the page write down each change of what the globe is doing, with the page's own time and where the globe then
  * faced: how long a slow machine takes to ask is then no part of what is measured.
@@ -823,9 +789,9 @@ const named = (page: Page): Promise<string[]> =>
 
 test('Home’s globe turns by hand: a sideways drag turns it with the land under the finger, a push runs on and slows to a stop, and left alone it turns by itself again (WM, 23 Dec 2026)', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 664 });
-  await page.goto('/#/home');
+  await beginToday(page);
   const box = globe(page);
-  await expect(box.locator('canvas')).toBeVisible({ timeout: 60_000 });
+  await expect(box.locator('.hero-globe-3d canvas')).toBeVisible({ timeout: 60_000 });
   // It turns by itself, slowly and to the west, as it always has.
   await expect(box).toHaveAttribute('data-motion', 'own');
   const first = await facing(page);
@@ -880,7 +846,7 @@ test('Home’s globe turns by hand: a sideways drag turns it with the land under
     await expect(box, cancel ? 'taken by the browser' : 'up and down').toHaveAttribute('data-motion', 'own', { timeout: 2000 });
     expect(Math.abs(round(before, await facing(page)))).toBeLessThanOrEqual(3);
   }
-  // Before the Daily is played a tap does nothing, as before: no place, no page, and the globe turns on.
+  // With no places marked on it a tap does nothing: no place, no page, and the globe turns on.
   await hand(page, [middle]);
   await expect(box).toHaveAttribute('data-motion', 'own', { timeout: 2000 });
   await expect(box).not.toHaveAttribute('data-front');
@@ -903,7 +869,7 @@ test('once the Daily is played each of its five places comes to the front at a t
   await withAnswers(page, 'world');
   await page.reload();
   const box = globe(page);
-  await expect(box.locator('canvas')).toBeVisible({ timeout: 60_000 });
+  await expect(box.locator('.hero-globe-3d canvas')).toBeVisible({ timeout: 60_000 });
   const says = line(page);
   // As it opens the line says what the marks are, and no place is in front yet.
   await expect(says).toHaveText('Today’s five places, and the medals you won.');

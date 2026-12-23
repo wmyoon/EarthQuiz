@@ -22,7 +22,11 @@ src/
     DailyBanner.tsx        Today's Daily as a page's headline, shared by Games and Home
     UpdateNotice.tsx       Play's "A new version is ready" bar (src/app/appUpdate.ts)
     HeroGlobe.tsx          Home's globe (Front.tsx): static SVG first, then HeroGlobe3D.tsx where the device can run it; reads the hand and says which place is in front (rules: engine/globeTurn.ts)
-    globeHand.ts           the hand on Home's globe: a press read as a tap, a sideways drag or a push (HeroGlobe.tsx)
+    globeHand.ts           the hand on Home's globe: a press read as a tap, a drag or a push (HeroGlobe.tsx)
+    WarmUp.tsx             the warm-up on Home's globe, before today's Daily is begun: its words and Guess, under the globe (rules: engine/warmUp.ts)
+    useWarmUp.ts           the warm-up as it is played: where it stands, its clock, and what it tells the globe
+    GlobePaint.tsx         the places the warm-up is about, drawn over either globe in gold and claret
+    Fireworks.tsx, HandArrow.tsx   a correct answer in the warm-up: fireworks out of the place, and an arrow drawn by hand (its words, as outlines: handWords.ts)
     Choice.tsx             Name It
     Silhouette.tsx         Silhouette
     Flight.tsx             Capital Flight (its reveal's 3D globe is FlightGlobe3D.tsx)
@@ -41,6 +45,7 @@ src/
     capitals.ts            the cities a capital is picked from
     dial.ts                the dial an estimate is answered on: its stops, and the rules a hand is read by
     globeTurn.ts           Home's globe turned by hand: the place in front, a tap's meaning, the push and its run-on, with the settings to tune
+    warmUp.ts              the warm-up on Home's globe: what it asks, what Guess answers with and what is shown, with the settings to tune
     picker.ts              which places a round asks about
     daily.ts, share.ts     the Daily puzzle and its share text
     dailyResult.ts         a Daily's result: its name for each ten marks, and a perfect day's time
@@ -81,6 +86,7 @@ src/
     registry.ts            loads and normalises the place registries from public/data
     geo.ts                 point-in-polygon, distances, bounds, fitted outlines
     projection.ts          Equal Earth, Albers, Lambert and orthographic projections
+    globeLens.ts           where a place is in the picture of Home's globe, flat or 3D, for what is drawn over it
     days.ts                UTC days (YYYY-MM-DD) for the app and the server
     sun.ts                 where the sun is overhead at a moment, the night side of a drawn globe, Home's opening view
     measure.ts             km and km² as a player on miles reads and types them; everything is kept and scored in km

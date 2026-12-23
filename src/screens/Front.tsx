@@ -5,6 +5,10 @@
 // (board P16; WM, 23 Dec 2026). The globe turns by hand (WM's yes of 23 Dec 2026; HeroGlobe.tsx): the place brought
 // to the front is named under it as its row on the result names it, and a tap on its mark opens that answer's window
 // here, over the globe (WM, 23 Dec 2026: going to the result page for it was too abrupt).
+// Before it is begun, the World's globe is also something to play with: a touch of it begins the warm-up, a place to
+// find on it, under the globe (WarmUp.tsx, approved by WM on 23 Dec 2026). It is not there until then, and it gives way
+// to the day's five places: today's Daily is what the page is for. 中国's Home has none: its Daily is about provinces,
+// which this globe doesn't draw.
 // The games are on the Games page; no tab is lit here. It never scrolls (WM #1).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnswerDetail, AnswerRow, roundRows } from '../app/AnswerRows';
@@ -15,7 +19,7 @@ import { utcDay } from '../engine/daily';
 import type { Measure } from '../lib/measure';
 import { lightUnitsFromFacts } from '../lib/registry';
 import { daylightView, subsolar } from '../lib/sun';
-import { loadDaily } from '../store/progress';
+import { loadDaily, loadDailyProgress } from '../store/progress';
 import { GeoScope, QuizDimension } from '../types';
 import { useMeasure } from '../ui/measure';
 import { ScoreChip } from '../ui/ScoreChip';
@@ -24,6 +28,8 @@ import { DailyBanner, useFresh } from './DailyBanner';
 import { marksFor, PlaceMark, PLACES_SAYS, viewOfPlaces } from './frontPlaces';
 import { HeroGlobe } from './HeroGlobe';
 import { UpdateNotice } from './UpdateNotice';
+import { useWarmUp } from './useWarmUp';
+import { WarmUp } from './WarmUp';
 
 /** 中国's globe faces China, by day or by night. */
 const CHINA: [number, number] = [104, 33];
@@ -117,20 +123,24 @@ export const Front = ({ scope, onNavigate, focusOnMount = false }: { scope: GeoS
   const measure = useMeasure();
   const [answer, setAnswer] = useState<AnswerRow | null>(null);
   const onOpen = useCallback((index: number) => setAnswer(answerOf(scope, index, measure)), [scope, measure]);
+  // The warm-up, until today's Daily is begun: one under way would have its Resume to compete with.
+  const day = useMemo(() => utcDay(), [tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const warmUp = useMemo(() => scope === 'world' && !loadDaily(scope, day) && !loadDailyProgress(scope, day), [scope, day, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const warm = useWarmUp(warmUp, day);
   return (
-    <main className="app-shell home play front screen-fit">
+    <main className={`app-shell home play front screen-fit${warm.game ? ' front-warms' : ''}`}>
       <h1 className="sr-only" ref={headingRef} tabIndex={-1}>
         Home: {scope === 'world' ? 'World' : 'China'}
       </h1>
       <DailyBanner scope={scope} tick={tick} again={again} onNavigate={onNavigate} />
-      {/* A picture to a screen reader and a keyboard: it is hidden from them and takes no focus (HeroGlobe.tsx). A hand
-          turns it; before the Daily is played a tap on it does nothing. Nothing is written under it (WM, 23 Dec 2026:
-          a line saying it shows day and night was redundant) until the day's places are marked: a line then says what
-          the marks are, or names the place in front as its row on the result does, and is hidden with the picture
-          (the banner's Answers has all of it). */}
+      {/* A picture to a screen reader and a keyboard, hidden from them (HeroGlobe.tsx), except while the warm-up can be
+          played on it. Nothing is written under it before a touch (WM, 23 Dec 2026: a line saying it shows day and
+          night was redundant). Once the day's places are marked a line says what the marks are, or names the place in
+          front as its row on the result does, and is hidden with the picture (the banner's Answers has all of it). */}
       <div className="front-stage">
         <UpdateNotice />
-        <HeroGlobe centre={centre} lit places={places} onFront={onFront} onOpen={onOpen} held={answer !== null} />
+        <HeroGlobe centre={centre} lit places={places} onFront={onFront} onOpen={onOpen} held={answer !== null} drive={warm.driver} game={warm.game} />
+        {warm.game ? <WarmUp warm={warm} /> : null}
         {played ? (
           <p className={named?.name ? 'hero-caption front-says front-names' : 'hero-caption front-says'} aria-hidden="true">
             {/* Its room is kept, empty, for the moment it takes to learn where the places are, so the globe doesn't move when it comes. */}

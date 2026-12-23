@@ -3,7 +3,9 @@
 // are the rules that are plain arithmetic, with the settings WM tunes on a phone. Nothing here touches the page:
 // screens/HeroGlobe.tsx reads the hand and screens/heroGlobeScene.ts turns the globe.
 //
-// Longitudes are in degrees. The globe turns round its own axis only: north stays up and the view keeps its latitude.
+// Longitudes are in degrees. The globe turns round its own axis, and north stays up. The view keeps its latitude too,
+// except in the warm-up (engine/warmUp.ts), where a place has to be brought to the middle: there it also tips north and
+// south.
 
 // The place in front.
 /**
@@ -41,6 +43,12 @@ export const RUN_ON_MAX = 400;
 export const RUN_ON_LEAST = 10;
 /** Degrees a second: a globe running on stops once it is slower than this (about as slow as its own turning). */
 export const RUN_ON_STOP = 2;
+/** What a push does: the fastest it counts for (degrees a second), and the ms in which it loses about two thirds of its speed. */
+export type Push = { most: number; lasts: number };
+export const PUSH: Push = { most: RUN_ON_MAX, lasts: RUN_ON_MS };
+/** Degrees: how far north or south the middle of the picture may go, where it goes at all. */
+export const LAT_MAX = 78;
+export const clampLat = (lat: number): number => Math.max(-LAT_MAX, Math.min(LAT_MAX, lat));
 /** ms: left alone for this long once it has come to rest, the globe goes back to turning by itself (two seconds: WM, 23 Dec 2026). */
 export const REST_MS = 2000;
 
@@ -81,18 +89,18 @@ export const pushSpeed = (samples: ReadonlyArray<{ t: number; x: number }>, now:
   return ((last.x - first.x) / Math.max(1, last.t - first.t)) * 1000;
 };
 
-/** The speed a push sets the globe off at, in degrees a second: none under RUN_ON_LEAST, and never over RUN_ON_MAX. */
-export const firstPush = (degreesPerSecond: number): number =>
-  Math.abs(degreesPerSecond) < RUN_ON_LEAST ? 0 : Math.max(-RUN_ON_MAX, Math.min(RUN_ON_MAX, degreesPerSecond));
+/** The speed a push sets the globe off at, in degrees a second: none under RUN_ON_LEAST, and never over `most`. */
+export const firstPush = (degreesPerSecond: number, most: number = RUN_ON_MAX): number =>
+  Math.abs(degreesPerSecond) < RUN_ON_LEAST ? 0 : Math.max(-most, Math.min(most, degreesPerSecond));
 
 /**
  * A pushed globe `ms` later: how far it has turned meanwhile (degrees) and its speed now (degrees a second; 0 once it
  * has stopped). The speed dies away by the clock, so the run is the same length however many pictures are drawn of it.
  */
-export const runOn = (speed: number, ms: number): { turned: number; speed: number } => {
-  const kept = Math.exp(-Math.max(0, ms) / RUN_ON_MS);
+export const runOn = (speed: number, ms: number, lasts: number = RUN_ON_MS): { turned: number; speed: number } => {
+  const kept = Math.exp(-Math.max(0, ms) / lasts);
   const now = speed * kept;
-  return { turned: speed * (RUN_ON_MS / 1000) * (1 - kept), speed: Math.abs(now) < RUN_ON_STOP ? 0 : now };
+  return { turned: speed * (lasts / 1000) * (1 - kept), speed: Math.abs(now) < RUN_ON_STOP ? 0 : now };
 };
 
 /**

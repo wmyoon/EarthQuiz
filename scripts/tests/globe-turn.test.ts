@@ -234,19 +234,24 @@ export const globeTurnTests: TestCase[] = [
       // Both globes ask this one rule, each with its own px to a radian; and the hand's own file has no numbers of its own.
       const flat = fs.readFileSync('src/screens/HeroGlobe.tsx', 'utf8');
       const scene = fs.readFileSync('src/screens/heroGlobeScene.ts', 'utf8');
-      assert(flat.includes('degreesPerPx(R * scale(), view.current.opens[1])'), 'the flat globe: its disc’s radius');
-      assert(scene.includes('return degreesPerPx(pxPerRadian, toLatLng(this.camera.position).lat);'), 'the 3D globe: its camera’s');
+      assert(flat.includes('const radius = R * scale() * view.current.near;') && flat.includes('return { east: degreesPerPx(radius, view.current.lat), north: degreesPerPx(radius, 0) };'), 'the flat globe: its disc’s radius');
+      assert(scene.includes('return { east: degreesPerPx(pxPerRadian, toLatLng(this.camera.position).lat), north: degreesPerPx(pxPerRadian, 0) };'), 'the 3D globe: its camera’s');
       const hand = fs.readFileSync('src/screens/globeHand.ts', 'utf8');
       assert(hand.includes("import { pushSpeed, TAP_SLOP_PX } from '../engine/globeTurn';"), 'the hand reads its settings from the rules');
       // The 3D globe turns by the clock: nothing in it is counted in frames any more.
       assert(!/spinDelta|DAMPING/.test(scene), 'no damping by the frame');
-      assert(scene.includes('const ran = runOn(this.speed, dt * 1000);'), 'the run-on is the rules’');
-      // The box takes sideways drags only: up, down and a pinch are the page's.
+      assert(scene.includes('const ran = runOn(this.speed, dt * 1000, this.lasts);'), 'the run-on is the rules’');
+      // The box takes sideways drags only: up, down and a pinch are the page's. In the warm-up it turns every way, so
+      // there only a pinch is.
       const css = fs.readFileSync('src/screens/home.css', 'utf8');
-      assert(/\.front-stage \.hero-globe-box \{\n {2}touch-action: pan-y pinch-zoom;/.test(css), 'touch-action on Home’s globe');
-      // It is still a picture to a screen reader, and the line under it is hidden with it.
-      assert(flat.includes('<div className="hero-globe" aria-hidden="true" ref={stage}>'), 'the globe is hidden from screen readers');
-      assert(!/tabIndex|role=/.test(flat), 'and takes no focus and has no role');
+      const box = css.search(/\.front-stage \.hero-globe-box \{\n {2}touch-action: pan-y pinch-zoom;/);
+      const game = css.search(/\.front-stage \.hero-globe-game \{\n {2}touch-action: pinch-zoom;/);
+      assert(box > 0 && game > box, 'touch-action on Home’s globe, and in the warm-up after it');
+      // It is a picture to a screen reader, and the line under it is hidden with it; it can be reached, turned and
+      // answered with a keyboard only while the warm-up can be played on it.
+      assert(flat.includes('<div className="hero-globe" aria-hidden={game ? undefined : true} ref={stage}>'), 'the globe is hidden from screen readers');
+      assertEqual(flat.match(/tabIndex|role[:=]/g)?.length, 2, 'its one role and one place in the tab order');
+      assert(flat.includes("{...(game ? { role: 'application',") && /\{\.\.\.\(game \? \{[^}]*tabIndex: 0, onKeyDown \} : null\)\}/.test(flat), 'are the warm-up’s');
     },
   },
   {

@@ -62,7 +62,9 @@ export const frontPlacesTests: TestCase[] = [
       // Home asks for the marks of a finished Daily only (loadDaily), never of one under way (loadDailyProgress).
       const front = fs.readFileSync('src/screens/Front.tsx', 'utf8');
       assert(front.includes('const daily = loadDaily(scope, utcDay());'), 'the places are a finished Daily’s');
-      assert(!front.includes('loadDailyProgress'), 'and never a Daily’s under way');
+      const underWay = front.split('\n').filter((line) => line.includes('loadDailyProgress('));
+      assertEqual(underWay.length, 1, 'one under way is asked after once');
+      assert(underWay[0].trim().startsWith("const warmUp = useMemo(() => scope === 'world' && !loadDaily(scope, day) && !loadDailyProgress(scope, day),"), 'only to put the warm-up away, and never for its places');
     },
   },
   {
