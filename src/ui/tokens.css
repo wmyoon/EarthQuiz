@@ -65,6 +65,9 @@
   --color-context-land: var(--slate-ctx);
   /* Home's globe, in both themes: the night side, laid over land and sea alike, and the globe's shadow on the page. */
   --color-night: #070c14;
+  /* How much of that colour is laid over the half turned from the sun: the drawn globe and the moving one read it.
+     0.85 is WM's choice of four (23 Dec 2026; it was 0.42, which left the night's land a light grey). */
+  --night-opacity: 0.85;
   --color-globe-shadow: rgba(29, 26, 24, 0.2);
   --color-graticule: rgba(255, 241, 229, 0.1);
   --color-target: var(--claret);

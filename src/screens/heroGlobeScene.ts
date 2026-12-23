@@ -47,8 +47,6 @@ export const FIELD_OF_VIEW = 50;
  * 25° half of FIELD_OF_VIEW.
  */
 export const LIT_ALTITUDE = 1.469;
-/** How much of the night's colour is laid over the land and sea where the sun is down (.hero-night has the same). */
-const NIGHT_OPACITY = 0.42;
 const ATMOSPHERE_ALTITUDE = 0.14;
 const SPIN_SPEED = 0.35; // OrbitControls.autoRotateSpeed
 const DAMPING = 0.1; // globe.gl's OrbitControls.dampingFactor
@@ -78,6 +76,8 @@ export type HeroColours = {
   ring: string;
   lit: string;
   night: string;
+  /** How much of the night's colour is laid over the land and sea where the sun is down (--night-opacity). */
+  nightOpacity: number;
   /** A day's place, by the band of its answer: the mark's own colour and its edge's. */
   marks: Record<ScoreBand, { fill: string; edge: string }>;
 };
@@ -247,7 +247,7 @@ export class HeroGlobeScene {
         side: FrontSide,
         vertexShader: NIGHT_VERTEX,
         fragmentShader: NIGHT_FRAGMENT,
-        uniforms: { sun: { value: this.sunAt }, color: { value: new Color(colours.night) }, opacity: { value: NIGHT_OPACITY } },
+        uniforms: { sun: { value: this.sunAt }, color: { value: new Color(colours.night) }, opacity: { value: colours.nightOpacity } },
       });
       const night = new Mesh(nightGeometry, nightMaterial);
       night.renderOrder = 10;

@@ -174,7 +174,7 @@
 /* Home's globe, lit as the Earth is now (board P15). The night side: the same dark over land and sea. */
 .hero-night {
   fill: var(--color-night);
-  opacity: 0.42;
+  opacity: var(--night-opacity);
 }
 /* A place of today's Daily, once it is played: the colour of its answer's band with that band's ink round it, as
    the banner's five squares are (.score-chip). A Miss is empty, with an ink edge and its square's cross. */
