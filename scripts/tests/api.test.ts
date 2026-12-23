@@ -5,7 +5,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { APP_OUTDATED_MESSAGE, BETA_TERMS_VERSION, DAILY_DRAW, DAILY_ORDER_FROM, DRAW_HEADER, HELP_PAGES, isPublicDay, PUBLIC_BOARDS_FROM, RETENTION_DAYS, VISIT_COUNT_MAX, type DailyAnswer, type Scope } from '../../src/api/contract.ts';
+import { APP_OUTDATED_MESSAGE, BETA_TERMS_VERSION, DAILY_DRAW, DAILY_ORDER_FROM, DRAW_HEADER, HELP_PAGES, isPublicDay, PUBLIC_BOARDS_FROM, RETENTION_DAYS, VISIT_COUNT_MAX, type DailyAnswer, type League, type Scope } from '../../src/api/contract.ts';
 import { isMadeUpName, madeUpName } from '../../src/api/names.ts';
 import { KEPT } from '../../src/beta/kept.ts';
 import type { AnswerKeys } from '../../server/answerKeys.ts';
@@ -64,8 +64,6 @@ const harness = (withDb = true, publicBoardsFrom: string | null | undefined = '2
   };
   const count = (sql: string, ...values: Array<string | number>): number =>
     Number((db.sqlite.prepare(sql).get(...values) as { n: number }).n);
-  /** A post from before 22 Dec 2026, when one that took too long or had no start was stored as untimed. */
-  const untimedBefore = (playerId: string): void => void db.sqlite.prepare('UPDATE daily_scores SET untimed = 1 WHERE player_id = ?').run(playerId);
   return {
     db,
     env,
@@ -73,7 +71,6 @@ const harness = (withDb = true, publicBoardsFrom: string | null | undefined = '2
     join,
     newKey,
     count,
-    untimedBefore,
     get now() {
       return now;
     },
@@ -112,6 +109,9 @@ const answersScoring = (scope: Scope, misses: number, day = DAY): DailyAnswer[] 
   });
 
 const dataVersion = (scope: Scope) => keys().scopes[scope].dataVersion;
+
+/** A day's marks: each answer's exact score over 500, rounded down, then added (never the day's total over 500). */
+const marksOfDay = (perQuestion: number[]): number => perQuestion.reduce((sum, score) => sum + Math.floor(score / 500), 0);
 
 type H = ReturnType<typeof harness>;
 /** Start, wait `seconds`, post. */
@@ -484,18 +484,18 @@ export const apiTests = [
       const posted = await h.call('POST', `daily/world/${DAY}`, { key: p.key, body: { startId: first.body.startId, dataVersion: dataVersion('world'), answers } });
       const expected = scoreDaily(keys().scopes.world, DAY, answers);
       equal(posted.status, 200, `posted ${JSON.stringify(posted.body)}`);
-      equal(posted.body, { score: expected.score, max: 25000, perQuestion: expected.perQuestion, untimed: false, rank: 1, of: 1, beatPercent: null }, 'result');
+      equal(posted.body, { score: expected.score, max: 25000, perQuestion: expected.perQuestion, rank: 1, of: 1, beatPercent: null }, 'result');
       check(expected.score > 20000, `right answers score high (${expected.score})`);
       const second = await h.call('POST', `daily/world/${DAY}`, { key: p.key, body: { startId: first.body.startId, dataVersion: dataVersion('world'), answers: answersScoring('world', 5) } });
       equal([second.status, second.body.error], [409, 'already_posted'], 'second post');
       equal((second.body.result as Record<string, unknown>).score, expected.score, 'the first result stands');
       const row = h.db.sqlite.prepare('SELECT * FROM daily_scores').get() as Record<string, unknown>;
-      equal([row.untimed, row.seconds, row.streak, row.data_version], [0, 90, 1, dataVersion('world')], 'stored row');
+      equal([row.untimed, row.seconds, row.streak, row.data_version], [0, 90, 0, dataVersion('world')], 'stored row: nothing in the two columns nobody reads');
       equal(JSON.parse(row.answers as string), answers, 'answers stored as sent');
     },
   },
   {
-    name: 'Beta API: no time limit (22 Dec 2026): a Daily too fast is still refused; a slow one, one with a long question and one with no start all count, with every answer\'s time kept; a post stored as untimed before stays off the board',
+    name: 'Beta API: no time limit (22 Dec 2026): a Daily too fast is still refused; a slow one, one with a long question and one with no start all count, with every answer\'s time kept',
     run: async () => {
       const h = harness();
       const fast = await h.join();
@@ -507,36 +507,30 @@ export const apiTests = [
       equal(h.count('SELECT COUNT(*) AS n FROM daily_scores'), 0, 'nothing stored');
 
       const quick = await h.join();
-      equal((await play(h, quick.key, 'world', answersScoring('world', 4), 120)).body.untimed, false, 'two minutes');
+      equal((await play(h, quick.key, 'world', answersScoring('world', 4), 120)).status, 200, 'two minutes');
       // Three hours from question 1 to the post: 36 times the old limit.
       const slow = await h.join();
       const slowPost = await play(h, slow.key, 'world', rightAnswers('world'), 3 * 3600);
-      equal([slowPost.status, slowPost.body.untimed, slowPost.body.rank, slowPost.body.of], [200, false, 1, 2], 'three hours: it counts, and takes its place');
+      equal([slowPost.status, slowPost.body.rank, slowPost.body.of], [200, 1, 2], 'three hours: it counts, and takes its place');
       // Twenty minutes on one question: the old limit was 60 seconds.
       const longQuestion = await h.join();
       const answers = rightAnswers('world');
       answers[2] = { ...answers[2], seconds: 1200 };
-      equal((await play(h, longQuestion.key, 'world', answers, 1300)).body.untimed, false, 'a question of twenty minutes');
+      equal((await play(h, longQuestion.key, 'world', answers, 1300)).status, 200, 'a question of twenty minutes');
       const stored = h.db.sqlite.prepare('SELECT answers, seconds FROM daily_scores WHERE player_id = ?').get(longQuestion.id) as { answers: string; seconds: number };
       equal([(JSON.parse(stored.answers) as DailyAnswer[]).map((a) => a.seconds), stored.seconds], [[20, 20, 1200, 20, 20], 1300], 'each answer\'s own time is stored as sent, and the server\'s time from start to post');
       // No start: the phone had no connection at question 1. It used to be second-class.
       const noStart = await h.join();
       const unstarted = await h.call('POST', `daily/world/${DAY}`, { key: noStart.key, body: { startId: null, dataVersion: dataVersion('world'), answers: rightAnswers('world') } });
-      equal([unstarted.status, unstarted.body.untimed, unstarted.body.rank !== null], [200, false, true], 'no start id: it counts');
+      equal([unstarted.status, unstarted.body.rank !== null], [200, true], 'no start id: it counts');
       const wrongStart = await h.join();
       equal(
-        (await h.call('POST', `daily/world/${DAY}`, { key: wrongStart.key, body: { startId: 'abc', dataVersion: dataVersion('world'), answers: rightAnswers('world') } })).body.untimed,
-        false,
+        (await h.call('POST', `daily/world/${DAY}`, { key: wrongStart.key, body: { startId: 'abc', dataVersion: dataVersion('world'), answers: rightAnswers('world') } })).status,
+        200,
         'unknown start id: it counts',
       );
-      equal(h.count('SELECT COUNT(*) AS n FROM daily_scores WHERE untimed = 0'), 5, 'all five stored, none of them untimed');
+      equal(h.count('SELECT COUNT(*) AS n FROM daily_scores'), 5, 'all five stored');
       equal(h.count('SELECT COUNT(*) AS n FROM daily_starts'), 4, 'and every start is still kept (the fast one\'s too)');
-
-      // A post from before the limits went keeps its flag: off the public board's places, and flagged for its player.
-      h.untimedBefore(slow.id);
-      const board = await h.call('GET', `board/daily/world/${DAY}`, { key: slow.key });
-      equal([board.body.count, (board.body.rows as unknown[]).length], [4, 4], 'public board: the other four');
-      equal((board.body.me as Record<string, unknown>).untimed, true, 'own untimed row, flagged');
     },
   },
   {
@@ -555,7 +549,7 @@ export const apiTests = [
       equal(JSON.parse(stored.answers)[2].input, {}, 'kept as skipped');
       const q = await h.join();
       const none = await play(h, q.key, 'china', rightAnswers('china').map((a) => ({ ...a, input: {} })));
-      equal([none.status, none.body.score, none.body.untimed], [200, 0, false], 'all skipped');
+      equal([none.status, none.body.score], [200, 0], 'all skipped');
     },
   },
   {
@@ -694,7 +688,7 @@ export const apiTests = [
     },
   },
   {
-    name: 'Beta API: yesterday posted after today, in the hour after midnight, still makes a streak (audit C-02)',
+    name: 'Beta API: yesterday posted after today, in the hour after midnight, counts in the league\'s week, on its own day (audit C-02)',
     run: async () => {
       const h = harness();
       const a = await h.join();
@@ -705,22 +699,18 @@ export const apiTests = [
       await play(h, a.key, 'world', answersScoring('world', 1, '2026-12-10'), 60, '2026-12-10');
       h.now = Date.parse('2026-12-10T00:20:00Z');
       await play(h, a.key, 'world', answersScoring('world', 1, '2026-12-09'), 60, '2026-12-09');
-      const rows = h.db.sqlite.prepare('SELECT day, streak FROM daily_scores WHERE player_id = ? ORDER BY day').all(a.id) as Array<{ day: string; streak: number }>;
-      equal(rows.map((r) => [r.day, r.streak]), [['2026-12-08', 1], ['2026-12-09', 2], ['2026-12-10', 3]], 'three days in a row');
-      const streak = await h.call('GET', 'board/week/streak', { key: a.key });
-      equal((streak.body.me as { score: number }).score, 3, 'the week board says 3');
+      const league = (await h.call('POST', 'league', { key: a.key, body: { name: 'Map Club' } })).body as League;
+      equal([league.day, league.week.world[0].days.map((marks) => marks !== null)], ['2026-12-10', [false, true, true, true, false, false, false]], 'Tuesday, Wednesday and Thursday');
     },
   },
   {
-    name: 'Beta API: weekly boards: points from timed Dailies (both scopes), streaks counted on the server',
+    name: 'Beta API: the public weekly board: points from both Dailies, with their marks',
     run: async () => {
       const h = harness();
       const a = await h.join();
       const b = await h.join();
       let pointsA = 0;
       let marksA = 0;
-      // A day's marks: each answer's exact score over 500, rounded down, then added (never the day's total over 500).
-      const marksOfDay = (perQuestion: number[]): number => perQuestion.reduce((sum, score) => sum + Math.floor(score / 500), 0);
       const start = Date.parse('2026-12-07T10:00:00Z'); // Monday
       for (let d = 0; d < 3; d += 1) {
         const day = new Date(start + d * 86_400_000).toISOString().slice(0, 10);
@@ -732,31 +722,81 @@ export const apiTests = [
         }
         if (d !== 1) await play(h, b.key, 'world', rightAnswers('world', day), 60, day);
       }
-      // A post stored as untimed (before 22 Dec 2026) counts for the streak, not for points.
-      h.now = Date.parse('2026-12-10T10:00:00Z');
-      await h.call('POST', 'daily/world/2026-12-10', { key: a.key, body: { startId: null, dataVersion: dataVersion('world'), answers: rightAnswers('world', '2026-12-10') } });
-      h.db.sqlite.prepare("UPDATE daily_scores SET untimed = 1 WHERE player_id = ? AND day = '2026-12-10'").run(a.id);
       const points = await h.call('GET', 'board/week/points', { key: a.key });
-      const rowA = (points.body.rows as Array<{ playerId: string; score: number; marks?: number }>).find((r) => r.playerId === a.id)!;
-      equal(rowA.score, pointsA, 'points: the week\'s timed scores, both scopes');
-      // What a league shows and goes by (22 Dec 2026): the days' marks added, sent beside the exact score.
-      equal(rowA.marks, marksA, 'marks: each counted day\'s, added');
-      const rowB = (points.body.rows as Array<{ playerId: string; marks?: number }>).find((r) => r.playerId === b.id)!;
-      equal(rowB.marks, 100, 'two perfect days: 50 marks each');
-      equal((points.body.me as { marks?: number }).marks, marksA, 'and on the player\'s own row');
+      const row = (id: string) => (points.body.rows as Array<{ playerId: string; score: number; marks: number }>).find((r) => r.playerId === id)!;
+      equal([row(a.id).score, row(a.id).marks, row(b.id).marks], [pointsA, marksA, 100], 'the week\'s scores, both scopes; two perfect days are 50 marks each');
+      equal([points.body.count, (points.body.me as { marks?: number }).marks], [2, marksA], 'two players, and the player\'s own row');
       const dayBoard = await h.call('GET', 'board/daily/world/2026-12-09', { key: a.key });
       equal((dayBoard.body.rows as Array<{ playerId: string; marks?: number }>).find((r) => r.playerId === b.id)!.marks, 50, 'a day\'s row carries its marks');
-      equal(typeof (dayBoard.body.me as { marks?: number }).marks, 'number', 'the player\'s own day too');
-      equal(points.body.count, 2, 'two players');
-      const streak = await h.call('GET', 'board/week/streak', { key: a.key });
-      equal((streak.body.me as { score: number }).score, 4, 'A: 4 days in a row');
-      equal((streak.body.rows as Array<{ playerId: string; score: number }>).map((r) => [r.playerId, r.score]), [[a.id, 4], [b.id, 1]], 'B broke the streak on Tuesday');
-      check((streak.body.rows as Array<{ marks?: number }>).every((r) => r.marks === undefined), 'a streak row counts days: it has no marks');
-      h.now = Date.parse('2026-12-12T10:00:00Z');
-      equal((await h.call('GET', 'board/week/streak')).body.count, 0, 'no post yesterday or today: no live streak');
       equal((await h.call('GET', 'board/week/points?week=2026-11-30')).body.count, 0, 'last week');
       equal((await h.call('GET', 'board/week/points?week=2026-12-08')).body.error, 'bad_request', 'week must be a Monday');
-      equal((await h.call('GET', 'board/week/xp')).body.error, 'bad_request', 'unknown board');
+      equal((await h.call('GET', 'board/week/streak')).body.error, 'bad_request', 'no streak board any more');
+    },
+  },
+  {
+    name: 'Beta API: a league\'s tables: each answer\'s marks and never the answers; a time only on a perfect day or to settle a tie; the week is the best six days, a table for each Daily',
+    run: async () => {
+      const h = harness();
+      const a = await h.join();
+      const b = await h.join();
+      const c = await h.join();
+      const code = (await h.call('POST', 'league', { key: a.key, body: { name: 'Map Club' } })).body.code as string;
+      for (const p of [b, c]) await h.call('POST', 'league/join', { key: p.key, body: { code } });
+      const view = async (key = a.key) => (await h.call('GET', `league/${code}`, { key })).body as League;
+      const start = Date.parse('2026-12-07T10:00:00Z'); // Monday
+      const dayOf = (d: number): string => new Date(start + d * 86_400_000).toISOString().slice(0, 10);
+
+      // Monday: A and B perfect, B the quicker by its answers' own times (its clock from start to post is longer).
+      h.now = start;
+      await play(h, a.key, 'world', rightAnswers('world', dayOf(0), 20.4), 110, dayOf(0));
+      await play(h, b.key, 'world', rightAnswers('world', dayOf(0), 8.3), 900, dayOf(0));
+      const cPost = (await play(h, c.key, 'world', answersScoring('world', 2, dayOf(0)), 60, dayOf(0))).body as { score: number; perQuestion: number[] };
+      const monday = await view();
+      const today = new Map(monday.today.world.map((r) => [r.playerId, r]));
+      equal(today.get(a.id), { playerId: a.id, marks: 50, exact: 25_000, answers: [10, 10, 10, 10, 10], seconds: 102 }, 'a perfect day, with its time');
+      equal(today.get(b.id)!.seconds, 42, 'the five answers\' own times (41.5 s), in whole seconds');
+      equal(today.get(c.id), { playerId: c.id, marks: marksOfDay(cPost.perQuestion), exact: cPost.score, answers: cPost.perQuestion.map((s) => Math.floor(s / 500)) }, 'any other day: marks, and no time');
+      equal([monday.day, monday.today.china], [dayOf(0), []], 'the day, and nobody in 中国 yet');
+      check(!/"input"|"text"|"point"|pickedId|hintUsed/.test(JSON.stringify(monday)), 'never what was answered');
+
+      // Tuesday: B and C level on marks and on the exact score, short of perfect: only they show a time.
+      h.now = start + 86_400_000;
+      await play(h, a.key, 'world', answersScoring('world', 1, dayOf(1)), 60, dayOf(1));
+      for (const p of [b, c]) await play(h, p.key, 'world', answersScoring('world', 3, dayOf(1)), 60, dayOf(1));
+      equal((await view()).today.world.map((r) => [r.playerId, r.seconds ?? null]).sort(), [[a.id, null], [b.id, 100], [c.id, 100]].sort(), 'the time that settles a tie');
+
+      // The rest of the week, 中国 on two days of it. A plays all seven; B misses Sunday.
+      const marks: number[] = [50];
+      for (let d = 2; d < 7; d += 1) {
+        h.now = start + d * 86_400_000;
+        await play(h, a.key, 'world', answersScoring('world', d === 4 ? 5 : 1, dayOf(d)), 60, dayOf(d));
+        if (d < 6) await play(h, b.key, 'world', rightAnswers('world', dayOf(d)), 60, dayOf(d));
+        if (d < 4) await play(h, a.key, 'china', rightAnswers('china', dayOf(d)), 60, dayOf(d));
+      }
+      const sunday = await view();
+      const week = sunday.week.world.find((r) => r.playerId === a.id)!;
+      const stored = h.db.sqlite.prepare("SELECT per_question, score FROM daily_scores WHERE player_id = ? AND scope = 'world' ORDER BY day").all(a.id) as Array<{ per_question: string; score: number }>;
+      const days = stored.map((r) => marksOfDay(JSON.parse(r.per_question) as number[]));
+      equal([week.days, days[0]], [days, marks[0]], 'every day\'s marks, Monday first');
+      equal(week.dropped, 4, 'Friday, the worst of the seven, falls away');
+      equal([week.marks, week.exact], [days.reduce((s, m) => s + m, 0) - days[4], stored.reduce((s, r) => s + r.score, 0) - stored[4].score], 'the other six, added');
+      const b6 = sunday.week.world.find((r) => r.playerId === b.id)!;
+      equal([b6.dropped, b6.days[6]], [null, null], 'six days: all count, and Sunday is empty');
+      equal(sunday.week.china.map((r) => [r.playerId, r.marks, r.days]), [[a.id, 100, [null, null, 50, 50, null, null, null]]], '中国 has its own week');
+
+      // A new week starts empty. Another league's players are never in it.
+      h.now = start + 7 * 86_400_000;
+      equal([(await view()).week.world, (await view()).today.world], [[], []], 'Monday again');
+      const outsider = await h.join();
+      await play(h, outsider.key, 'world', rightAnswers('world', dayOf(7)), 60, dayOf(7));
+      equal((await view()).today.world, [], 'not in the league, not in its table');
+
+      // A player who has only agreed to the older text can't read what a league now shows, and an older copy of
+      // EarthQuiz couldn't draw it: it is asked to update. The league is still listed, and can be left.
+      h.db.sqlite.prepare('UPDATE players SET terms_version = ? WHERE id = ?').run(BETA_TERMS_VERSION - 1, c.id);
+      equal((await h.call('GET', `league/${code}`, { key: c.key })).body.error, 'terms_outdated', 'the older text');
+      equal((await h.call('GET', 'leagues/me', { key: c.key })).status, 200, 'still listed');
+      equal((await h.call('DELETE', `league/${code}/me`, { key: c.key })).body, { left: true }, 'and can be left');
     },
   },
   {
@@ -766,16 +806,16 @@ export const apiTests = [
       const p = await h.join();
       const code = (await h.call('POST', 'league', { key: p.key, body: { name: 'Map Club' } })).body.code as string;
       const posted = await play(h, p.key, 'world', rightAnswers('world'));
-      equal([posted.status, posted.body.untimed], [200, false], 'posting');
+      equal(posted.status, 200, 'posting');
       for (const key of [undefined, p.key]) {
-        for (const route of [`board/daily/world/${DAY}`, `board/daily/china/${DAY}`, 'board/week/points', 'board/week/streak', 'board/week/points?week=2026-12-07']) {
+        for (const route of [`board/daily/world/${DAY}`, `board/daily/china/${DAY}`, 'board/week/points', 'board/week/points?week=2026-12-07']) {
           const reply = await h.call('GET', route, { key });
           equal([reply.status, reply.body.error], [404, 'not_found'], `${route} ${key ? 'with' : 'without'} a key`);
           check(!JSON.stringify(reply.body).includes(p.id), `${route}: nobody named`);
         }
       }
-      const league = (await h.call('GET', `league/${code}`, { key: p.key })).body as { daily: { world: { count: number } }; week: { points: { count: number }; streak: { count: number } } };
-      equal([league.daily.world.count, league.week.points.count, league.week.streak.count], [1, 1, 1], 'the league’s own boards');
+      const league = (await h.call('GET', `league/${code}`, { key: p.key })).body as League;
+      equal([league.today.world.length, league.week.world.length, league.today.china.length], [1, 1, 0], 'the league’s own tables');
     },
   },
   {
@@ -804,7 +844,7 @@ export const apiTests = [
     },
   },
   {
-    name: 'Beta API: leagues: create, join by code, boards with untimed flagged, full at 50, at most 10, leave',
+    name: 'Beta API: leagues: create, join by code, its tables for members only, full at 50, at most 10, leave',
     run: async () => {
       const h = harness();
       const owner = await h.join();
@@ -829,16 +869,12 @@ export const apiTests = [
       equal((await h.call('POST', 'league/join', { key: friend.key, body: { code } })).body.members, 2, 'joining twice changes nothing');
       await play(h, owner.key, 'world', rightAnswers('world'));
       await h.call('POST', `daily/world/${DAY}`, { key: friend.key, body: { startId: null, dataVersion: dataVersion('world'), answers: answersScoring('world', 2) } });
-      h.untimedBefore(friend.id); // as a post from before 22 Dec 2026 was stored, when one with no start didn't count
       const outsider = await h.join();
       await play(h, outsider.key, 'world', rightAnswers('world'));
       const league = await h.call('GET', `league/${code}`, { key: friend.key });
-      const world = (league.body.daily as Record<string, { rows: Array<{ playerId: string; untimed?: boolean }>; count: number }>).world;
-      equal(world.rows.map((r) => [r.playerId, Boolean(r.untimed)]), [[owner.id, false], [friend.id, true]], 'members only, untimed flagged');
-      equal(world.count, 2, 'count');
+      equal((league.body as League).today.world.map((r) => r.playerId).sort(), [owner.id, friend.id].sort(), 'members only');
       const everyone = (league.body.players as Array<{ playerId: string; name: string }>).map((p) => p.playerId);
       equal(everyone, [owner.id, friend.id], 'everyone in it, in the order they joined');
-      equal(Object.keys(league.body.week as object), ['points', 'streak'], 'week boards');
       equal((await h.call('GET', `league/${code}`, { key: outsider.key })).body.error, 'not_found', 'members only');
       equal((await h.call('GET', 'league/ZZZZZZ', { key: owner.key })).body.error, 'not_found', 'unknown code');
       equal((await h.call('POST', 'league/join', { key: owner.key, body: { code: 'nope' } })).body.error, 'not_found', 'bad code');
@@ -989,8 +1025,9 @@ export const apiTests = [
         ['when you start it', 'daily_starts.scope daily_starts.day daily_starts.started_at'],
         ['its date, your answers', 'daily_scores.scope daily_scores.day daily_scores.answers daily_scores.answers.input'],
         ['the type, score and time of each question, any hint you used', 'daily_scores.answers.dimension daily_scores.per_question daily_scores.answers.seconds daily_scores.answers.hintUsed'],
-        ['your total score and time, whether you kept to the time limit', 'daily_scores.score daily_scores.max daily_scores.seconds daily_scores.untimed'],
-        ['when you posted, and how many days in a row you’ve posted', 'daily_scores.posted_at daily_scores.streak'],
+        ['your total score and time, and when it was sent', 'daily_scores.score daily_scores.max daily_scores.seconds daily_scores.posted_at'],
+        // Two columns nothing writes to any more but a 0. They go, with these words, in the next release's migration.
+        ['For older ones, also whether you kept to the time limit and how many days in a row you’d posted', 'daily_scores.untimed daily_scores.streak'],
         ['player name, whether EarthQuiz made it up, when it last changed', 'players.name players.name_kind players.name_changed_at'],
         ['when you joined, when you agreed to this page and which version of it, and the last day you used EarthQuiz', 'players.created_at players.terms_accepted_at players.terms_version players.last_seen_day'],
         ['EarthQuiz keeps one word about it: phone, tablet or computer', 'events.data.device unfinished_rounds.device opens.device'],

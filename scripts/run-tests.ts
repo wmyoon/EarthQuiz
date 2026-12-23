@@ -15,6 +15,7 @@ import { globeCameraTests } from './tests/globe-camera.test.ts';
 import { dailyTests } from './tests/daily.test.ts';
 import { dailyDrawTests } from './tests/daily-draw.test.ts';
 import { dailyHistoryTests } from './tests/daily-history.test.ts';
+import { sendTests } from './tests/send.test.ts';
 import { storeTests } from './tests/store.test.ts';
 import { levelsTests } from './tests/levels.test.ts';
 import { srsTests } from './tests/srs.test.ts';
@@ -66,6 +67,7 @@ const suites: Record<string, TestCase[]> = {
   'daily': dailyTests,
   'daily-draw': dailyDrawTests,
   'daily-history': dailyHistoryTests,
+  'send': sendTests, // before the store's (see the file)
   'store': storeTests,
   'levels': levelsTests,
   'srs': srsTests,
