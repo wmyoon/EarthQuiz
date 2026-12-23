@@ -1,8 +1,9 @@
 // An estimate is answered on a dial (the Daily plan, package 7; WM chose the dial on 22 Dec 2026): no keyboard and no
-// unit buttons. A quick hand moves in round figures, a slow one in finer steps, and a hand that rests can set any
-// figure of three digits. The stops and the speed rules themselves are in scripts/tests/dial.test.ts.
+// unit buttons. A quick hand moves in round figures, a slow one in finer steps, a hand that rests in figures of two
+// digits (7.6, 7.7: WM, 23 Dec 2026), and one that goes on resting can set any figure of three. The stops and the
+// speed rules themselves are in scripts/tests/dial.test.ts.
 import AxeBuilder from '@axe-core/playwright';
-import { dial, dialValue } from './dial';
+import { dial, dialTo, dialValue } from './dial';
 import { expect, Page, test } from './fixtures';
 import { expectMainOnRight } from './layout';
 import { shot } from './shot';
@@ -14,7 +15,6 @@ const figure = (page: Page) => page.locator('.dial-readout output');
 const submit = '.answer-dock button[type="submit"]';
 const box = async (page: Page, selector: string) => (await page.locator(selector).first().boundingBox())!;
 const scroll = (page: Page) => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
-const stop = async (page: Page): Promise<number> => Number(await dial(page).getAttribute('aria-valuenow'));
 /** A figure's first digits: 1.5 for 1.5 million. */
 const lead = (value: number): number => Number((value / 10 ** Math.floor(Math.log10(value) + 1e-9)).toPrecision(3));
 const MAIN = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8];
@@ -93,10 +93,10 @@ for (const size of [
   });
 }
 
-test('a quick hand lands on a round figure; a hand that rests gets every figure of three digits', async ({ page }) => {
-  test.setTimeout(120_000);
+test('a quick hand lands on a round figure; a hand that rests gets every figure of two digits, and every figure of three if it goes on resting', async ({ page }) => {
+  test.setTimeout(150_000);
   await page.goto('/#/classic/world/play');
-  await toEstimate(page);
+  await toEstimate(page, 'Population');
   const before = await dialValue(page);
 
   // A flick: the whole of it inside a moment, so no machine is too slow to call it quick. It runs on, and comes to
@@ -119,43 +119,83 @@ test('a quick hand lands on a round figure; a hand that rests gets every figure 
   expect(MAIN, `${flicked} is a round figure`).toContain(lead(flicked));
   expect(flicked, 'pulled to the left, the figures rise').toBeGreaterThan(before);
 
-  // A hand that rests: the scale opens for it, and then every step is one figure of three digits.
+  // 7.7 million, the figure WM could not set (23 Dec 2026). A slow hand stops at 7.5 million and at 8 million.
+  await dialTo(page, 7_500_000);
+  await expect(dial(page)).toHaveAttribute('data-level', '1');
   const at = (await dial(page).boundingBox())!;
   const [x, y] = [at.x + at.width / 2, at.y + at.height / 2];
+  const level = (wanted: 1 | 2 | 3, why: string) => expect(dial(page), why).toHaveAttribute('data-level', String(wanted), { timeout: 10_000 });
+  /** Moves the held dial to `px` left of where it was taken, slowly: a hand that moves off leaves a rest's steps. */
+  const drawn = async (px: number, reads: number, why: string): Promise<void> => {
+    await page.mouse.move(x - px, y);
+    await expect.poll(() => dialValue(page), why).toBe(reads);
+    await page.waitForTimeout(200);
+  };
+
+  // A rest that isn't used leaves nothing behind: the finer stops again, and − and + step as they did.
   await page.mouse.move(x, y);
   await page.mouse.down();
-  await expect(dial(page), 'a second of rest').toHaveAttribute('data-level', '2', { timeout: 10_000 });
-  await expect(readout(page)).toContainText('· exact');
-  await expect(figure(page), 'three digits, the noughts kept').toHaveText(/^(\d\.\d\d|\d\d\.\d|\d\d\d)( (thousand|million|billion))?$/);
-  expect(await dialValue(page), 'resting moves nothing').toBe(flicked);
-  const rested = await stop(page);
-  // Ten px to a step, taken slowly: a hand that moves off (more than 24 px inside 120 ms) leaves the exact steps.
-  for (const steps of [1, 2, 3]) {
-    await page.mouse.move(x - 10 * steps, y);
-    await expect.poll(() => stop(page), `${10 * steps} px: ${steps} exact step(s)`).toBe(rested + steps);
-    await page.waitForTimeout(200);
-  }
+  await level(2, 'a second of rest');
   await page.mouse.up();
-  await expect(dial(page), 'once used, the exact steps stay').toHaveAttribute('data-level', '2');
+  await level(1, 'let go unused');
+  expect(await dialValue(page), 'resting moves nothing').toBe(7_500_000);
+
+  // A hand that rests: the scale opens for it, and every step is one figure of two digits, 10 px of travel each.
+  await page.mouse.down();
+  await level(2, 'a second of rest');
+  await expect(figure(page), 'two digits').toHaveText('7.5 million');
+  await expect(readout(page), 'not yet the exact steps').not.toContainText('exact');
+  await drawn(10, 7_600_000, '10 px: 7.6 million');
+  await drawn(20, 7_700_000, '20 px: 7.7 million');
+  await expect(figure(page)).toHaveText('7.7 million');
+
+  // Still resting there: it opens once more, and every step is one figure of three digits.
+  await level(3, 'a second rest');
+  await expect(readout(page)).toContainText('· exact');
+  await expect(figure(page), 'three digits, the noughts kept').toHaveText('7.70 million');
+  expect(await dialValue(page), 'resting moves nothing').toBe(7_700_000);
+  await drawn(30, 7_710_000, '10 px more: 7.71 million');
+  await drawn(40, 7_720_000, 'and 10 px again: 7.72 million');
+  await page.mouse.up();
+  await level(3, 'once used, the exact steps stay');
   // + and − step at whatever level is open.
   await page.getByRole('button', { name: 'A little more' }).click();
-  expect(await stop(page)).toBe(rested + 4);
+  expect(await dialValue(page)).toBe(7_730_000);
   await page.getByRole('button', { name: 'A little less' }).click();
-  expect(await stop(page)).toBe(rested + 3);
-  const answer = await dialValue(page);
-  expect(String(answer).replace(/\D/g, '').replace(/0+$/, '').length, `${answer} has three figures at most`).toBeLessThanOrEqual(3);
+  expect(await dialValue(page)).toBe(7_720_000);
 
   // A hand that moves off leaves them: the finer stops again.
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.waitForTimeout(200);
-  await expect(dial(page), 'a touch alone leaves them in').toHaveAttribute('data-level', '2');
+  await level(3, 'a touch alone leaves them in');
   await page.mouse.move(x - 40, y);
-  await expect(dial(page), '40 px at once').toHaveAttribute('data-level', '1');
+  await level(1, '40 px at once');
+  await page.mouse.up();
+
+  // The third digit that came in over the steps of two digits, and wasn't used, goes back to those.
+  await dialTo(page, 7_500_000);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await level(2, 'a second of rest');
+  await drawn(10, 7_600_000, '10 px: 7.6 million');
+  await level(3, 'a second rest');
+  await page.mouse.up();
+  await level(2, 'let go with the third digit unused');
+  await page.getByRole('button', { name: 'A little more' }).click();
+  expect(await dialValue(page), '+ is a step of two digits').toBe(7_700_000);
+
+  // From 1 to 2 a slow hand already has every figure of two digits (1.4, 1.5), so a rest brings the third at once.
+  await dialTo(page, 1_400_000);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await level(3, 'a second of rest, from 1 to 2');
+  await expect(figure(page)).toHaveText('1.40 million');
+  await drawn(10, 1_410_000, '10 px: 1.41 million');
   await page.mouse.up();
 
   await page.locator(submit).click();
-  await expect(page.locator('.feedback')).toContainText('You said');
+  await expect(page.locator('.feedback')).toContainText(/You said\s*1,410,000/);
 });
 
 test('− and + move by a finer stop, run on while held, and stop at the ends of the scale', async ({ page }) => {
@@ -191,7 +231,7 @@ test('− and + move by a finer stop, run on while held, and stop at the ends of
   await expect(less).toBeEnabled();
 });
 
-test('by keys and by the wheel: arrows a finer stop, Shift an exact step, Page Up and Down a main stop, Enter submits', { tag: '@desktop' }, async ({ page }, info) => {
+test('by keys and by the wheel: arrows a finer stop, Alt a figure of two digits, Shift an exact step, Page Up and Down a main stop, Enter submits', { tag: '@desktop' }, async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'a keyboard and a mouse');
   test.setTimeout(120_000);
   await page.goto('/#/classic/world/play');
@@ -210,6 +250,27 @@ test('by keys and by the wheel: arrows a finer stop, Shift an exact step, Page U
   await says('1.61 million people');
   await expect(readout(page)).toContainText('1.61 million');
   await expect(readout(page)).toContainText('people · exact');
+  // Alt: the next figure of two digits either way, and the page stays (Alt and the left arrow is Back in some browsers).
+  const address = page.url();
+  await page.keyboard.press('Alt+ArrowRight');
+  await says('1.7 million people');
+  await expect(readout(page)).not.toContainText('exact');
+  await page.keyboard.press('PageUp');
+  await page.keyboard.press('PageUp');
+  await page.keyboard.press('PageUp');
+  await says('3 million people');
+  await page.keyboard.press('Alt+ArrowLeft');
+  await says('2.9 million people');
+  await page.keyboard.press('Alt+ArrowLeft');
+  await says('2.8 million people');
+  await page.waitForTimeout(300);
+  expect(page.url(), 'the page stays').toBe(address);
+  await expect(figure(page)).toHaveText('2.8 million');
+  await page.keyboard.press('PageDown');
+  await page.keyboard.press('PageDown');
+  await says('2 million people');
+  await page.keyboard.press('PageDown');
+  await says('1.5 million people');
   await page.keyboard.press('PageUp');
   await says('2 million people');
   await page.keyboard.press('PageUp');

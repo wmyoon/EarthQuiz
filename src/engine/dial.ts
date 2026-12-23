@@ -4,11 +4,18 @@
 
 /** What is measured: a population, or an area in the player's own unit. */
 export type DialKind = 'population' | 'area' | 'areaMiles';
-/** 0: the main stops. 1: the finer ones too, for a slow hand. 2: every figure of three digits, for a hand that rests. */
-export type DialLevel = 0 | 1 | 2;
+/**
+ * 0: the main stops. 1: the finer ones too, for a slow hand. 2: every figure of two digits, for a hand that rests.
+ * 3: every figure of three digits, for a hand that goes on resting.
+ */
+export type DialLevel = 0 | 1 | 2 | 3;
 
-// Three kinds of stop. Ten main ones to each power of ten, for a quick hand. Thirty finer ones, for a slow hand.
-// And every figure of three digits (14.3 million, 78.9 thousand km²), for a hand that rests: 900 to each power of ten.
+// Four kinds of stop. Ten main ones to each power of ten, for a quick hand. Thirty finer ones, for a slow hand.
+// Every figure of two digits (7.7 million, 67 million), for a hand that rests: 90 to each power of ten. And every
+// figure of three digits (14.3 million, 78.9 thousand km²), for a hand that goes on resting: 900 to each.
+//
+// The figures of two digits were added on 23 Dec 2026 (WM: 7.7 million was very hard to set). From 4 upward the finer
+// stops are 0.5 apart, and the next step down was a hundredth: 7.5 to 7.7 was twenty steps, 200 px of slow travel.
 const MAIN = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8];
 const FINE = [1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2, 2.2, 2.5, 2.8, 3, 3.2, 3.5, 3.8, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5];
 
@@ -32,8 +39,12 @@ export const REST = 1000;
 export const STRAY = 8;
 /** px inside 120 ms: a hand that moves off like this has left the exact steps. A twitch has not. */
 export const LEAVE = 24;
-/** px of travel to one exact step. */
+/** ms: a hand that goes on resting this long with the figures of two digits in gets those of three. */
+export const REST_AGAIN = 1500;
+/** px of travel to one step of a hand that rests: a figure of two digits, or one of three once those are in. */
 export const EXACT = 10;
+/** Every tenth stop is a figure of two digits (7.5, 7.6): the stops are the figures of three. */
+export const TENTH = 10;
 /** px to a main stop, closed up. */
 export const PITCH = 16;
 /** How far the scale opens for a slow hand. */
@@ -139,16 +150,44 @@ export const spotOf = (scale: DialScale, place: number): number => {
   return low + (span > 0 ? clamp((place - scale.at[low]) / span, 0, 1) : 0);
 };
 
-/** The stop the scale is nearest: an exact one for a hand that rests, a finer one for a slow hand, a main one otherwise. */
+/** How many stops to one step at a level: one figure of three digits, or one of two (ten stops). */
+const stride = (level: DialLevel): number => (level === 2 ? TENTH : 1);
+/** The last stop a level can stand on: the top of the scale is a main stop, so a figure of two digits. */
+const lastAt = (scale: DialScale, level: DialLevel): number => Math.floor((scale.stops.length - 1) / stride(level)) * stride(level);
+
+/** px of travel to one stop while a hand rests: EXACT to a step, and a step of two digits is ten stops. */
+export const gaugeOf = (level: DialLevel): number => EXACT / stride(level);
+
+/**
+ * What a rest brings in. From 2 upward the finer stops leave figures of two digits out (7.5, then 8), so those come
+ * first, and the figures of three digits on a second rest. From 1 to 2 the finer stops already are every figure of
+ * two digits (1.4, 1.5), so a rest brings the third digit at once, as it always did.
+ */
+export const restLevel = (scale: DialScale, index: number): 2 | 3 => (scale.lead[index] < 200 ? 3 : 2);
+
+/**
+ * The stop the scale is nearest: for a hand that rests, a figure of two digits or of three; a finer one for a slow
+ * hand; a main one otherwise.
+ */
 export const chosenStop = (scale: DialScale, level: DialLevel, place: number, spot: number, index: number): number => {
-  // In the exact steps there is a little give: a hand resting half way between two figures does not flicker between them.
-  if (level === 2) return clamp(Math.abs(spot - index) >= 0.6 ? Math.round(spot) : index, 0, scale.stops.length - 1);
+  // While a hand rests there is a little give: half way between two figures, it does not flicker between them.
+  if (level >= 2) {
+    const by = stride(level);
+    return clamp(Math.abs(spot - index) >= 0.6 * by ? Math.round(spot / by) * by : index, 0, lastAt(scale, level));
+  }
   return level === 1 ? fineNear(scale, place) : mainNear(scale, place);
 };
 
-/** One step, by − or +, an arrow key or the wheel: an exact one while the exact steps are in, otherwise to the next finer stop. */
+/**
+ * One step, by − or +, an arrow key or the wheel: to the next figure of three digits or of two while those are in,
+ * otherwise to the next finer stop.
+ */
 export const stepFrom = (scale: DialScale, level: DialLevel, index: number, by: 1 | -1): number => {
-  if (level === 2) return clamp(index + by, 0, scale.stops.length - 1);
+  if (level >= 2) {
+    // From a figure between two steps (an answer given at three digits, then stepped by two), to the next one that way.
+    const size = stride(level);
+    return clamp(by > 0 ? Math.floor(index / size) * size + size : Math.ceil(index / size) * size - size, 0, lastAt(scale, level));
+  }
   const finer = scale.fineStop;
   let j = 0;
   while (j < finer.length && finer[j] < index) j += 1; // the first finer stop at or above this one
@@ -175,7 +214,7 @@ export const sensedVelocity = (velocity: number, dx: number, dt: number): number
  * moving off (leftExact), never by speed alone.
  */
 export const levelForSpeed = (level: DialLevel, speed: number, slowFor: number | null): DialLevel => {
-  if (level === 2) return 2;
+  if (level >= 2) return level;
   if (speed > FAST) return 0;
   return level === 0 && speed < SLOW && slowFor !== null && slowFor >= DWELL ? 1 : level;
 };
@@ -212,6 +251,12 @@ export const inWords = (value: number): string => {
 export const toThree = (value: number): string => {
   const [size, word] = sized(value);
   return `${(value / size).toPrecision(3)}${word}`;
+};
+/** Two digits always: 7.0 million, 77 million, 770 million. How a figure reads while the steps of two digits are in. */
+export const toTwo = (value: number): string => {
+  const [size, word] = sized(value);
+  const n = Number((value / size).toPrecision(2));
+  return `${n < 10 ? n.toFixed(1) : String(n)}${word}`;
 };
 /** A figure under a tick: 14.3M, 78.9K. */
 export const inShort = (value: number): string => {
