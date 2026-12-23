@@ -5,7 +5,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { APP_OUTDATED_MESSAGE, BETA_TERMS_VERSION, DRAW_HEADER, HELP_PAGES, isPublicDay, PUBLIC_BOARDS_FROM, RETENTION_DAYS, VISIT_COUNT_MAX, type DailyAnswer, type Scope } from '../../src/api/contract.ts';
+import { APP_OUTDATED_MESSAGE, BETA_TERMS_VERSION, DAILY_DRAW, DAILY_ORDER_FROM, DRAW_HEADER, HELP_PAGES, isPublicDay, PUBLIC_BOARDS_FROM, RETENTION_DAYS, VISIT_COUNT_MAX, type DailyAnswer, type Scope } from '../../src/api/contract.ts';
 import { isMadeUpName, madeUpName } from '../../src/api/names.ts';
 import { KEPT } from '../../src/beta/kept.ts';
 import type { AnswerKeys } from '../../server/answerKeys.ts';
@@ -244,15 +244,22 @@ export const apiTests = [
     },
   },
   {
-    name: 'Beta API: a copy of the app that plays by an older draw is told to update (app_outdated); nobody is behind while the draw is the first',
+    name: 'Beta API: a copy of the app that plays by an older draw is told to update (app_outdated), from the set day and not a day before',
     run: async () => {
       type Harness = ReturnType<typeof harness>;
       /** Something only a current copy may do: here, sending its records of play (none). */
       const send = (h: Harness, key: string, sent?: string) => h.call('POST', 'events', { key, body: { events: [] }, headers: sent === undefined ? {} : { [DRAW_HEADER]: sent } });
-      // Today: the server's number is the first, so no copy is behind, whatever it sends.
+      // Before the set day the first draw still gives the Daily, so no copy is behind, whatever it sends.
       const today = harness();
       const p = await today.join();
       for (const sent of [undefined, '1', '0', 'x', '1.5', '7']) equal((await send(today, p.key, sent)).status, 200, `the first draw, with ${sent ?? 'no number'} sent`);
+      // The set day comes (the server reads its own clock): the last second before it, and the first of it.
+      const setDay = Date.parse(`${DAILY_ORDER_FROM}T00:00:00Z`);
+      today.now = setDay - 1000;
+      equal([(await send(today, p.key, '1')).status, (await send(today, p.key)).status], [200, 200], 'the evening before the set day');
+      today.now = setDay;
+      equal([(await send(today, p.key, '1')).body.error, (await send(today, p.key)).body.error], ['app_outdated', 'app_outdated'], 'the set day: a copy with the first draw, and one from before the number');
+      equal((await send(today, p.key, String(DAILY_DRAW))).status, 200, 'the set day: a copy with the second draw');
       // The day the draw's rules change: the server's number is the second.
       const later = harness(true, '2026-11-30', 2);
       const q = await later.join();
