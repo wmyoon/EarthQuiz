@@ -69,9 +69,15 @@ test('Results has the Daily’s part under the leagues, with a button in the row
   await expect(page).toHaveTitle('Daily History: World · EarthQuiz');
   // Its title is the way back, whole on this phone, and Results' tab is the one you are on.
   const title = page.getByRole('button', { name: 'Daily History, back to Results' });
-  for (const width of [320, 349, 350, 360, 375, 390]) {
+  // With room to spare: letters are a pixel or two wider on some machines (it was cut on GitHub's at 375, and not here).
+  for (const width of [320, 359, 360, 374, 375, 389, 390, 402]) {
     await page.setViewportSize({ width, height: 640 });
-    expect(await title.evaluate((el) => el.scrollWidth - el.clientWidth), `not cut short at ${width}`).toBeLessThanOrEqual(0);
+    const spare = await title.evaluate((el) => {
+      const words = document.createRange();
+      words.selectNodeContents(el);
+      return el.getBoundingClientRect().right - words.getBoundingClientRect().right;
+    });
+    expect(spare, `room after the title at ${width}`).toBeGreaterThanOrEqual(6);
   }
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Results' })).toHaveAttribute('aria-current', 'page');
   await title.click();

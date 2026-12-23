@@ -644,13 +644,19 @@ html[data-keyboard] .sheet {
   outline-offset: -2px;
 }
 /* "Daily History" is longer than any other title with this arrow. It is never cut: smaller on a narrow phone, and on the
-   narrowest the gear, which is on every other screen, gives it its room. */
+   narrowest the gear, which is on every other screen, gives it its room. At least 10 px is spare at every width, since
+   letters are drawn a little wider on some phones. */
+@media (max-width: 389px) {
+  .site-back[data-long] {
+    font-size: 1.125rem;
+  }
+}
 @media (max-width: 374px) {
   .site-back[data-long] {
     font-size: var(--text-md);
   }
 }
-@media (max-width: 349px) {
+@media (max-width: 359px) {
   .site-back[data-long] ~ .settings-link {
     display: none;
   }
