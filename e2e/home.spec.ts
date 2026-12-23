@@ -3,7 +3,7 @@
 // The games are on the Games page (#/), which every way back from a game opens, and the Games tab from anywhere
 // else. On the Games page itself the Games tab opens Home (WM, 23 Dec 2026), so the first tab goes between the two.
 // Home's globe is lit as the Earth is at that moment: day where the sun is up, night where it is down. Once today's
-// Daily is played, the day's five places are marked on it, each in the colour of its answer's band (WM, 23 Dec 2026).
+// Daily is played, the day's five places are marked on it, each in the colour of its answer's medal (WM, 23 Dec 2026).
 import AxeBuilder from '@axe-core/playwright';
 import { expect, Page, test } from './fixtures';
 
@@ -13,18 +13,21 @@ const globe = (page: Page) => page.locator('.front-stage .hero-globe-box');
 
 /**
  * A finished Daily for today, as the app keeps it; `unitIds` are the places it asked about. Its five answers are, in
- * order, Great, Great, Good, Close and a Miss.
+ * order, gold, gold, silver, bronze and a miss: marks of 10, 8, 6, 3 and 0, so 27 out of 50. (The fourth was 900
+ * while that was Close; bronze now starts at 3 marks, 1,500.)
  */
-const playToday = (page: Page, scope: 'world' | 'china', unitIds: string[] = []) =>
+const playToday = (page: Page, scope: 'world' | 'china', unitIds: string[] = [], perfect = false) =>
   page.evaluate(
-    ([of, ids]) => {
+    ([of, ids, all]) => {
       const day = new Date().toISOString().slice(0, 10);
-      const scores = [5000, 4200, 3100, 900, 0];
-      const daily = { scope: of, day, number: 22, dimensions: [], unitIds: ids, scores, max: scores.length * 5000, completedAt: new Date().toISOString(), results: [] };
+      const scores = all ? [5000, 5000, 5000, 5000, 5000] : [5000, 4200, 3100, 1700, 0];
+      // A perfect day is kept with each answer's own time, as the app keeps it: 1 minute 42 seconds in all.
+      const answers = all ? [12.4, 20.1, 31, 22.2, 16.3].map((seconds) => ({ dimension: 'outline', input: { text: 'x' }, hintUsed: false, seconds })) : undefined;
+      const daily = { scope: of, day, number: 22, dimensions: [], unitIds: ids, scores, max: scores.length * 5000, completedAt: new Date().toISOString(), results: [], ...(answers ? { answers } : {}) };
       const store = JSON.parse(localStorage.getItem('geofusion-v3')!);
       localStorage.setItem('geofusion-v3', JSON.stringify({ ...store, dailies: { ...store.dailies, [`${of}:${day}`]: daily } }));
     },
-    [scope, unitIds] as const,
+    [scope, unitIds, perfect] as const,
   );
 /** Board P16's five: Croatia, Czechia, Rwanda, Myanmar and Singapore, which fit in one view of the globe. */
 const FIVE = ['HRV', 'CZE', 'RWA', 'MMR', 'SGP'];
@@ -347,7 +350,7 @@ test('Home once the Daily is played marks the day’s five places on the globe, 
   await page.reload();
   // All five, which only the view turned to them has: the globe no longer faces the daylight.
   await expect(marks).toHaveCount(5);
-  await expect(says).toHaveText('Today’s five places.');
+  await expect(says).toHaveText('Today’s five places, and the medals you won.');
   await expect(says).toHaveAttribute('aria-hidden', 'true');
   await expectLineClear(page);
   // Each mark is inside the globe, and on top of whatever is there: land, sea or the night. Read in one go.
@@ -363,12 +366,12 @@ test('Home once the Daily is played marks the day’s five places on the globe, 
   for (const mark of seen) expect(mark.out, 'inside the globe').toBeLessThan(1);
   // Each has its answer's band, in the order asked, and is on top of whatever is under it.
   expect(seen.map((mark) => mark.top), 'the marks, on top').toEqual(['great', 'great', 'good', 'close', 'miss'].map((band) => `hero-place ${band}`));
-  // The colours are the ones the banner's five squares have for the same five answers.
+  // The colours are the ones the banner's five discs have for the same five answers.
   const squares = await page.locator('.daily-card .daily-squares .score-chip').evaluateAll((chips) => chips.map((chip) => getComputedStyle(chip).backgroundColor));
   expect(squares).toHaveLength(5);
   expect(seen.map((mark) => mark.fill)).toEqual(squares);
-  expect(new Set(squares).size, 'four bands, four colours').toBe(4);
-  // The Miss, and only the Miss, has its square's cross.
+  expect(new Set(squares).size, 'three medals and none: four colours').toBe(4);
+  // The miss, and only the miss, has a cross.
   const stage = page.locator('.front-stage .hero-globe-svg');
   await expect(stage.locator('.hero-place-cross')).toHaveCount(1);
   await expect(stage.locator('g:has(> .hero-place.miss) > .hero-place-cross')).toHaveCount(1);
@@ -387,7 +390,7 @@ test('Home once the Daily is played marks the day’s five places on the globe, 
   await playToday(page, 'china', FIVE_CHINA);
   await page.reload();
   await expect(marks).toHaveCount(5);
-  await expect(says).toHaveText('Today’s five places.');
+  await expect(says).toHaveText('Today’s five places, and the medals you won.');
 
   // A Daily kept without its places, or with one the app no longer knows: no marks, and nothing is said under the
   // globe. With no places kept there is no line at all; with one that can't be found its room stays, empty.
@@ -461,7 +464,7 @@ test('the moving globe marks the day’s five places too, in their bands’ colo
   await playToday(page, 'world', near);
   await page.reload();
   await expect(box.locator('canvas')).toBeVisible({ timeout: 60_000 });
-  await expect(line(page)).toHaveText('Today’s five places.');
+  await expect(line(page)).toHaveText('Today’s five places, and the medals you won.');
   await expectLineClear(page);
   // No drawn marks: the moving globe has its own. Two gold (Egypt and Libya), one silver (Sudan), one bronze (Chad),
   // each about 150 points of the picture as the globe opens; all three colours are looked for in one picture.
@@ -550,7 +553,8 @@ test('Home once the Daily is played: the score, and Answers opens the day’s re
   await playToday(page, 'world');
   await page.reload();
   const banner = page.locator('.daily-card');
-  await expect(banner.locator('.daily-result strong')).toHaveText('13,200');
+  await expect(banner.locator('.daily-result strong')).toHaveText('27');
+  await expect(banner.locator('.daily-result .daily-out-of')).toHaveText('out of 50');
   await expect(banner.locator('.daily-go')).toHaveText('Answers');
   await expect(banner.locator('.daily-says')).toHaveCount(0);
   // Nothing waits any more, so no dot; still no tab lit.
@@ -565,7 +569,7 @@ test('Home once the Daily is played: the score, and Answers opens the day’s re
   await expect(globe(page)).toBeVisible();
 });
 
-test('once the Daily is played its five marks stand over Answers, exactly as wide as it, and the room beside the score is left free (WM, 23 Dec 2026)', async ({ page }) => {
+test('once the Daily is played its five marks stand over Answers, exactly as wide as it, and the result beside them stops short of both: “27 out of 50”, or a perfect day’s “Perfect in 1:42” (WM, 23 Dec 2026)', async ({ page }) => {
   const read = () =>
     page.evaluate(() => {
       const rect = (el: Element) => {
@@ -577,7 +581,8 @@ test('once the Daily is played its five marks stand over Answers, exactly as wid
         marks: [...document.querySelectorAll('.daily-card .daily-squares .score-chip')].map(rect),
         go: one('.daily-card .daily-go'),
         words: one('.daily-card .daily-countdown'),
-        score: one('.daily-card .daily-result strong'),
+        // Where the result's words end: "out of 50", or a perfect day's line.
+        result: one('.daily-card .daily-out-of, .daily-card .daily-perfect'),
         scroll: document.documentElement.scrollHeight - window.innerHeight,
       };
     });
@@ -587,16 +592,17 @@ test('once the Daily is played its five marks stand over Answers, exactly as wid
     { width: 375, height: 548 },
     { width: 320, height: 548 },
   ];
-  for (const hash of ['#/home', '#/']) {
+  for (const [hash, perfect] of [['#/home', false], ['#/', false], ['#/home', true], ['#/', true]] as const) {
     await page.setViewportSize(PHONES[0]);
     await page.goto(`/${hash}`);
-    // The highest score there is, so the widest: 25,000.
-    await playToday(page, 'world', FIVE);
+    // The two results there are: a figure out of 50, and the widest, a perfect day's line with its time.
+    await playToday(page, 'world', FIVE, perfect);
     await page.reload();
     await expect(page.locator('.daily-card .daily-go')).toHaveText('Answers');
+    await expect(page.locator('.daily-card .daily-result')).toContainText(perfect ? 'Perfect in 1:42' : '27 out of 50');
     await page.evaluate(() => document.fonts.ready);
     for (const phone of PHONES) {
-      const where = `${hash} at ${phone.width}×${phone.height}`;
+      const where = `${hash} at ${phone.width}×${phone.height}${perfect ? ', a perfect day' : ''}`;
       await page.setViewportSize(phone);
       await expect.poll(async () => (await read()).go.height, where).toBe(phone.height > 640 ? 44 : 30);
       const at = await read();
@@ -611,8 +617,8 @@ test('once the Daily is played its five marks stand over Answers, exactly as wid
         expect(mark.bottom, `${where}: over the button, not on it`).toBeLessThan(at.go.y);
       }
       expect(at.words.right, `${where}: clear of the small line's words`).toBeLessThan(at.marks[0].x);
-      // Nothing stands between the score and the button: that room is a perfect day's time's (the Daily plan).
-      expect(at.go.x - at.score.right, `${where}: room beside the score`).toBeGreaterThanOrEqual(100);
+      // The result's words end clear of the button and the marks over it, with a gap to spare.
+      expect(at.go.x - at.result.right, `${where}: the result stops short of the button`).toBeGreaterThanOrEqual(12);
       expect(at.scroll, `${where}: the page still doesn't scroll`).toBe(0);
     }
   }

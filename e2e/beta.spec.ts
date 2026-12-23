@@ -114,12 +114,13 @@ const mockApi = async (page: Page, options: MockOptions = {}): Promise<Mock> => 
     name,
     members,
     players: [{ playerId: '42', name: 'Amber Heron 27' }, { playerId: '7', name: 'Bold Otter 31' }, { playerId: '8', name: 'Quiet Lynx 58' }, { playerId: '9', name: 'Sunny Koala 14' }].slice(0, members),
+    // Each row with its marks, as the server sends them: a mark or two under the score over 500, as answers' marks added up are.
     daily: {
-      world: { rows: [{ rank: 1, playerId: '42', name: 'Amber Heron 27', score: 21000 }, { rank: 2, playerId: '7', name: 'Bold Otter 31', score: 18000 }, { rank: 3, playerId: '8', name: 'Quiet Lynx 58', score: 23000, untimed: true }], me: { rank: 1, playerId: '42', name: 'Amber Heron 27', score: 21000 }, count: 3 },
+      world: { rows: [{ rank: 1, playerId: '42', name: 'Amber Heron 27', score: 21000, marks: 41 }, { rank: 2, playerId: '7', name: 'Bold Otter 31', score: 18000, marks: 35 }, { rank: 3, playerId: '8', name: 'Quiet Lynx 58', score: 23000, marks: 45, untimed: true }], me: { rank: 1, playerId: '42', name: 'Amber Heron 27', score: 21000, marks: 41 }, count: 3 },
       china: { rows: [], me: null, count: 0 },
     },
     week: {
-      points: { rows: [{ rank: 1, playerId: '7', name: 'Bold Otter 31', score: 64300 }, { rank: 2, playerId: '42', name: 'Amber Heron 27', score: 41200 }], me: null, count: 2 },
+      points: { rows: [{ rank: 1, playerId: '7', name: 'Bold Otter 31', score: 64300, marks: 126 }, { rank: 2, playerId: '42', name: 'Amber Heron 27', score: 41200, marks: 81 }], me: null, count: 2 },
       streak: { rows: [{ rank: 1, playerId: '42', name: 'Amber Heron 27', score: 4 }], me: null, count: 1 },
     },
   });
@@ -610,7 +611,7 @@ test.describe('beta', () => {
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
     await expect.poll(() => api.stored.filter((e) => e.kind === 'start').length).toBe(2);
     await playRound(page, 4);
-    await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Round complete: \d+ out of 50$/ })).toBeVisible();
     await page.clock.fastForward(2000); // records go a moment later, a few at a time
     await expect.poll(() => api.stored.filter((e) => e.kind === 'round').length).toBe(1);
     const seconds = api.stored.find((e) => e.kind === 'round')!.seconds as number;
@@ -824,7 +825,7 @@ test.describe('beta', () => {
     await page.goto('/#/classic/world/play');
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
     await playRound(page);
-    await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Round complete: \d+ out of 50$/ })).toBeVisible();
     await expect.poll(() => api.stored.filter((e) => e.kind === 'round').length).toBe(1);
     // Its start, its progress and its end, all under one id.
     expect(api.stored[0].kind).toBe('start');
@@ -849,7 +850,7 @@ test.describe('beta', () => {
     await page.goto('/#/classic/world/play');
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
     await playRound(page);
-    await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Round complete: \d+ out of 50$/ })).toBeVisible();
     await expect.poll(() => api.count('POST', '/api/events')).toBeGreaterThan(0); // tried, failed
     const queued = await page.evaluate(() => (JSON.parse(localStorage.getItem('geofusion-beta-events') ?? '[]') as Array<{ kind: string }>).map((e) => e.kind));
     expect(queued.sort()).toEqual(['progress', 'round', 'start']);
@@ -895,7 +896,7 @@ test.describe('beta', () => {
     await expect(page.locator('.feedback')).toBeVisible(); // question 2, answered, as it was
     await next(page);
     await playRound(page, 3);
-    await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Round complete: \d+ out of 50\. (Traveller|Explorer|Pathfinder|Navigator|Cartographer|Perfect in \d+:\d\d)$/ })).toBeVisible();
     expect(api.count('POST', /\/start$/)).toBe(1);
     // A records-of-play event for the Daily too.
     await expect.poll(() => api.count('POST', '/api/events')).toBeGreaterThan(0);
@@ -911,8 +912,12 @@ test.describe('beta', () => {
     // Sharing is the one highlighted (Copy where the browser can't share); posting is plain (WM, 11 Dec 2026).
     await expect(postButton).toHaveClass(/\bsecondary\b/);
     const canShare = await page.evaluate(() => 'share' in navigator);
-    await expect(page.getByRole('button', { name: canShare ? 'Share…' : 'Copy result' })).toHaveClass(/\bprimary\b/);
-    if (canShare) await expectMainOnRight(page.getByRole('button', { name: 'Share…' }), page.getByRole('button', { name: 'Copy result' }));
+    // One button for it, never the two, and it is on the right of Practise (the keyboard's answers leave some to practise).
+    const pass = page.getByRole('button', { name: canShare ? 'Share' : 'Copy result', exact: true });
+    await expect(pass).toHaveClass(/\bprimary\b/);
+    await expect(page.getByRole('button', { name: canShare ? 'Copy result' : 'Share', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Play Free Play' })).toHaveCount(0);
+    await expectMainOnRight(pass, page.getByRole('button', { name: /^Practise \d again \(unscored\)$/ }));
     await expect(page.locator('.round-summary .button.primary:visible')).toHaveCount(1);
     // Where the XP came from, shown with the league part in place too (WM, 15 Dec 2026).
     await expect(page.locator('.level-note')).toBeVisible();
@@ -1007,7 +1012,7 @@ test.describe('beta', () => {
     await nothingCountsDown('answered');
     await next(page);
     await playRound(page, 4);
-    await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Round complete: \d+ out of 50\. (Traveller|Explorer|Pathfinder|Navigator|Cartographer|Perfect in \d+:\d\d)$/ })).toBeVisible();
     await nothingCountsDown('the result');
 
     const postButton = page.getByRole('button', { name: 'Post to your league', exact: true });
@@ -1233,7 +1238,7 @@ test.describe('beta', () => {
     const rule = page.locator('.first-rule');
     await expect(rule).toHaveText('The same five questions for everyone, every day. You get one go.');
     // Never a word about scoring, as in every how to play.
-    await expect(rule).not.toContainText(/5,000|points|score/i);
+    await expect(rule).not.toContainText(/5,000|points|score|\bmarks?\b|medal/i);
     const [line, question] = [(await rule.boundingBox())!, (await page.locator('.prompt').boundingBox())!];
     expect(line.y + line.height, 'over the question').toBeLessThanOrEqual(question.y);
     expect(await axeViolations(page)).toEqual([]);
@@ -1257,8 +1262,11 @@ test.describe('beta', () => {
       await page.setViewportSize({ width, height });
       // Nothing under the button or scrolled out of sight.
       expect(await sheet.locator('.glass-body').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
-      // The marks a round uses (gold, silver, bronze, claret), not the share text's squares (WM, 15 Dec 2026).
-      await expect(sheet.locator('.how-score .score-chip')).toHaveText(['●', '◐', '○', '✕']);
+      // The medals a round gives (gold, silver, bronze, none), each a disc in its colour with the marks that win it, not
+      // the share text's discs (WM, 15 Dec 2026).
+      await expect(sheet.locator('.how-score p')).toHaveText('Each answer scores up to 10. A Daily is out of 50.');
+      await expect(sheet.locator('.how-score li')).toHaveText(['Gold 8 to 10', 'Silver 5 to 7', 'Bronze 3 and 4', 'No medal 0 to 2']);
+      await expect(sheet.locator('.how-score li .score-chip')).toHaveClass([/\bgreat\b/, /\bgood\b/, /\bclose\b/, /\bmiss\b/]);
       const [last, buttons] = await Promise.all([sheet.locator('.how-steps').boundingBox(), sheet.locator('.glass-foot').boundingBox()]);
       expect(last!.y + last!.height).toBeLessThanOrEqual(buttons!.y + 1);
       expect(buttons!.y + buttons!.height).toBeLessThanOrEqual(height + 1);
@@ -1519,7 +1527,7 @@ test.describe('beta', () => {
     // Everyone in it, best week first, whether they've played or not.
     const scores = page.getByRole('table', { name: 'Friday quiz: scores' });
     await expect(scores.locator('tbody th')).toHaveText(['Bold Otter 31', /^Amber Heron 27 You/, /^Quiet Lynx 58 Untimed/, 'Sunny Koala 14']);
-    await expect(scores.locator('tbody tr').nth(0).locator('td')).toHaveText(['1', '18,000', '64,300']);
+    await expect(scores.locator('tbody tr').nth(0).locator('td')).toHaveText(['1', '35', '126']); // the marks sent, not the scores over 500 (36 and 128)
     await expect(scores.locator('tbody tr').nth(2)).toContainText('Untimed, not counted');
     await expect(scores.locator('tbody tr').nth(3).locator('td')).toHaveText(['no place yet', /none yet/, /none yet/]);
     await expect(scores.getByRole('columnheader')).toHaveText(['Place', 'Player', 'World today', 'This week']);

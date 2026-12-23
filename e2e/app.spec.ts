@@ -220,11 +220,11 @@ test.describe('classic', () => {
       await next(page);
     }
     expect(new Set(seen).size).toBe(5);
-    await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Round complete: \d+ out of 50$/ })).toBeVisible();
     // Level progress on every result screen.
     await expect(page.getByRole('progressbar', { name: /Progress to level/ })).toBeVisible();
     await expect(page.locator('.xp-gain')).toContainText('XP');
-    await expect(page.locator('.level-note')).toHaveText(/^\d+ for \d+ (great|good|close) answers?|^Answers scoring 500 or more earn XP\.$/);
+    await expect(page.locator('.level-note')).toHaveText(/^\d+ for \d+ (gold|silver|bronze) answers?|^Answers that win a medal earn XP\.$/);
     await expectSummaryFits(page, 'classic summary');
     await expectNoAxeViolations(page, 'classic summary');
     await shot(page, { path: `${SHOTS}/${info.project.name}-classic-summary.png`, fullPage: true });
@@ -282,11 +282,12 @@ test.describe('daily', () => {
   test('one shared puzzle, one attempt, a spoiler-free share card, and Home shows the result', async ({ page, context, browserName }, info) => {
     // Clipboard permissions are Chromium-only: WebKit rejects them, and a rejected grant breaks axe's new page.
     if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-    // Phones show Share… where the browser can share (Safari always can): give Chromium one too, so the
+    // Phones show Share where the browser can share (Safari always can): give Chromium one too, so the
     // summary's buttons are checked with Share in both engines (C5: they must all fit above the tab bar).
+    // It keeps what it was given, so the button can be seen to pass the result on.
     if (isPhone(info)) {
       await page.addInitScript(() => {
-        if (!('share' in navigator)) Object.defineProperty(navigator, 'share', { value: async () => undefined });
+        Object.defineProperty(navigator, 'share', { configurable: true, value: async (data: { text: string }) => void ((window as unknown as { shared: string }).shared = data.text) });
       });
     }
     await page.goto('/#/');
@@ -296,19 +297,40 @@ test.describe('daily', () => {
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
     expect(new Set(await playFive(page)).size).toBe(5);
 
-    // Summary with the share card.
-    await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
+    // Summary with the share card: the marks out of 50, and the name of the result (a perfect day has its time there).
+    await expect(page.getByRole('heading', { name: /^Round complete: \d+ out of 50\. (Traveller|Explorer|Pathfinder|Navigator|Cartographer|Perfect in \d+:\d\d)$/ })).toBeVisible();
     const share = (await page.locator('.share-text').textContent())!.trim();
-    expect(share).toMatch(/^EarthQuiz World (#\d+|preview \d+ \w+) • [\d,]+\/25,000( • 🔥\d+)?\n[🟩🟨🟧⬛]{5}\nhttp:\/\/localhost:4173\/#\/daily\/world\/\d{4}-\d{2}-\d{2}$/u);
+    expect(share).toMatch(/^EarthQuiz World (#\d+|preview \d+ \w+) • \d+\/50( in \d+:\d\d)?( • 🔥\d+)?\n[🟡⚪🟤⚫]{5}\nhttp:\/\/localhost:4173\/#\/daily\/world\/\d{4}-\d{2}-\d{2}$/u);
     // No answer from the round may appear in it.
     for (const answer of await page.locator('.answer-row-what').allInnerTexts()) {
       for (const word of answer.split(/[·→,]/).map((w) => w.trim()).filter((w) => w.length > 3 && !/^(Outline|Location|Capital|Population|Area)$/.test(w))) {
         expect(share.toLowerCase()).not.toContain(word.toLowerCase());
       }
     }
-    await page.getByRole('button', { name: 'Copy result' }).click();
-    await expect(page.locator('.share-status')).toContainText(/Copied|copy it/);
-    if (isPhone(info)) await expect(page.getByRole('button', { name: 'Share…' })).toBeVisible();
+    // One button passes the result on, the main one: Share where the browser can share, Copy result where it can't.
+    // Never both, and Free Play is no longer offered here.
+    const canShare = await page.evaluate(() => 'share' in navigator);
+    if (isPhone(info)) expect(canShare).toBe(true);
+    const pass = page.locator('.round-summary .button.primary:visible');
+    await expect(pass).toHaveText([canShare ? 'Share' : 'Copy result']);
+    await expect(page.getByRole('button', { name: canShare ? 'Copy result' : 'Share', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Play Free Play' })).toHaveCount(0);
+    if (isPhone(info)) {
+      await pass.click();
+      await expect.poll(() => page.evaluate(() => (window as unknown as { shared?: string }).shared)).toBe(share);
+    }
+    // Where the browser can't share: a tab without it has Copy result in Share's place, and it copies.
+    const plain = await context.newPage();
+    await plain.addInitScript(() => {
+      delete (Navigator.prototype as unknown as { share?: unknown }).share;
+    });
+    await plain.goto(`${page.url()}/play`);
+    await expect(plain.locator('.share-text')).toHaveText(share);
+    await expect(plain.locator('.round-summary .button.primary:visible')).toHaveText(['Copy result']);
+    await expect(plain.getByRole('button', { name: 'Share', exact: true })).toHaveCount(0);
+    await plain.getByRole('button', { name: 'Copy result' }).click();
+    await expect(plain.locator('.share-status')).toContainText(/Copied|copy it/);
+    await plain.close();
     await expectSummaryFits(page, 'daily summary');
     await expectNoAxeViolations(page, 'daily summary');
     await shot(page, { path: `${DAILY_SHOTS}/${info.project.name}-daily-summary.png`, fullPage: true });
@@ -388,7 +410,7 @@ test.describe('pinpoint', () => {
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     const seen = await playFive(page);
     expect(seen).toEqual(['Location', 'Location', 'Location', 'Location', 'Location']);
-    await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Round complete: \d+ out of 50$/ })).toBeVisible();
     await expect(page.locator('.quiz-card .eyebrow').first()).toContainText('Pinpoint complete · Normal');
     await expect(page.getByText(/Your best with this setup|New best for this setup/)).toBeVisible();
     await expectSummaryFits(page, 'pinpoint summary');
@@ -421,7 +443,7 @@ test.describe('pinpoint', () => {
       expect(await answerByKeyboard(page)).toBe('Location');
       await next(page);
     }
-    await expect(page.getByRole('heading', { name: /\/ 15,000/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Round complete: \d+ out of 30$/ })).toBeVisible();
     await page.goto('/#/pinpoint/china/medium/all/play');
     await expect(page.locator('.prompt-chinese')).toHaveText(/(省|市|区)$/); // the full name
     await page.goto('/#/pinpoint/china/easy/all');
@@ -524,7 +546,7 @@ test.describe('review', () => {
     await page.goto('/#/classic/world/play');
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
     await playFive(page); // typed answers are wrong, so these places are scheduled to come back soon
-    await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Round complete: \d+ out of 50$/ })).toBeVisible();
 
     await page.clock.setSystemTime(new Date('2026-12-03T09:00:00Z'));
     await page.goto('/#/');
@@ -621,7 +643,7 @@ test.describe('silhouette', () => {
     // A row for each outline, as in Classic (WM, 16 Dec 2026); a tap says which places were guessed.
     const rows = page.locator('.answer-rows').getByRole('button');
     await expect(rows).toHaveCount(5);
-    await expect(rows.first()).toHaveAccessibleName(/^.+ · (\d guess(es)?|not solved) [\d,]+$/);
+    await expect(rows.first()).toHaveAccessibleName(/^\d+ out of 10, (gold|silver|bronze|no medal|miss)\. .+ · (\d guess(es)?|not solved)$/);
     await rows.first().click();
     await expect(page.getByRole('dialog').locator('dt').first()).toHaveText(/^Your guess(es)?$/);
     await expect(page.getByRole('dialog').locator('dd').last()).not.toBeEmpty();
@@ -980,7 +1002,8 @@ test.describe('characters', () => {
     // A row for each, as in every game (WM, 16 Dec 2026): the place in both languages and how it went.
     const rows = page.locator('.answer-rows').getByRole('button');
     await expect(rows).toHaveCount(10);
-    for (const text of await rows.allInnerTexts()) expect(text.replace(/\s+/g, ' ')).toMatch(/^✕ .+ · \p{Script=Han}+ · not found 0 ›$/u);
+    // (Its mark in its disc, then the same in words for a screen reader.)
+    for (const text of await rows.allInnerTexts()) expect(text.replace(/\s+/g, ' ')).toMatch(/^0 0 out of 10, miss\. .+ · \p{Script=Han}+ · not found ›$/u);
     await rows.first().click();
     const detail = page.getByRole('dialog');
     await expect(detail.locator('dt')).toHaveText(['You tapped', 'Answer', /^简称/].slice(0, await detail.locator('dt').count()));
@@ -1108,7 +1131,7 @@ test.describe('results', () => {
     const sheet = page.getByRole('dialog', { name: 'Skills' });
     await expect(sheet).toContainText('One bar per kind of question answered: Outline, Location, Capital, Population, Area, Chinese name.');
     await expect(sheet).toContainText('The small number is the total number of questions answered, skipped ones included.');
-    await expect(sheet).toContainText('A hint takes 15% off that question; a skipped question scores 0.');
+    await expect(sheet).toContainText('A hint takes 20% off that question; a skipped question scores 0.');
     await expectNoAxeViolations(page, 'results-skills-help');
     await sheet.getByRole('button', { name: 'Close' }).click();
     await expect(sheet).toBeHidden();
@@ -1614,7 +1637,7 @@ test.describe('gate 1 fixes', () => {
     await page.reload();
     await expect(tile).toHaveClass(/daily-done/);
     await expect(tile.locator('.daily-countdown')).toHaveText(/^next in 2:02:\d\d$/);
-    await expect(tile.locator('.feature-title')).toHaveText(/^15,000/);
+    await expect(tile.locator('.feature-title')).toHaveText(/^30 out of 50\./);
     const ink = await page.evaluate(() => getComputedStyle(document.body).color);
     expect(await border()).not.toBe(accent);
     expect(await border()).toBe(ink);
@@ -2443,7 +2466,7 @@ test.describe('phase 3d: round frame', () => {
         expect(await sideways(), `${dimension} scrolls sideways`).toBeLessThanOrEqual(0);
         await next(page);
       }
-      await expect(page.getByRole('heading', { name: new RegExp(`/ ${questions * 5},000`) })).toBeVisible();
+      await expect(page.getByRole('heading', { name: new RegExp(`^Round complete: \\d+ out of ${questions * 10}$`) })).toBeVisible();
       expect(await sideways(), 'the summary scrolls sideways').toBeLessThanOrEqual(0);
     });
   }
@@ -2680,7 +2703,8 @@ test.describe('Name It countdown', () => {
     await expect(page.locator('.spot-timer-seconds')).toHaveAccessibleName('5 seconds left');
     await page.clock.runFor(6_000);
     await expect(page.locator('.feedback')).toContainText('Time’s up: it was');
-    await expect(page.locator('.feedback .score-chip')).toHaveText('✕ 0 of 5,000');
+    // (The 0 in its disc, then the same in words for a screen reader.)
+    await expect(page.locator('.feedback .score-chip.miss')).toHaveText('00 out of 10, miss.');
     await expect(page.locator('.choice-option.right')).toHaveCount(1);
     await expect(page.locator('.spot-timer-seconds')).toHaveText('0 s');
     await unmoved();
@@ -3052,7 +3076,7 @@ test.describe('Skip', () => {
         if (typed) await lowerKeyboard(page);
         const feedback = page.locator('.feedback');
         await expect(feedback, kind).toContainText('Skipped.');
-        await expect(feedback, kind).toContainText('0 of 5,000');
+        await expect(feedback.locator('.feedback-mark'), kind).toHaveText('0 out of 10 · miss');
         await expect(feedback.locator('dt'), `${kind}: no "You said"`).toHaveText(['Answer']);
         await expect(feedback.locator('dd'), kind).not.toBeEmpty();
         // What was begun isn't shown as the answer given.
@@ -3061,7 +3085,7 @@ test.describe('Skip', () => {
         await expect(skip(page), kind).toBeHidden();
         await next(page);
       }
-      await expect(page.getByRole('heading', { name: `score 0 / ${kinds * 5},000` })).toBeVisible();
+      await expect(page.getByRole('heading', { name: `Round complete: 0 out of ${kinds * 10}`, exact: true })).toBeVisible();
       const rows = page.locator('.answer-rows').getByRole('button');
       await expect(rows).toHaveCount(kinds);
       await rows.first().click();
@@ -3117,7 +3141,8 @@ test.describe('a round’s answers as rows', () => {
     }
     const rows = page.locator('.answer-rows').getByRole('button');
     await expect(rows).toHaveCount(10);
-    for (const name of await rows.allInnerTexts()) expect(name.replace(/\s+/g, ' ')).toMatch(/ · (not .+|\d\.\d s) [\d,]+ ›$/);
+    // (Its mark in its disc, the same in words for a screen reader, then the place and how it went.)
+    for (const name of await rows.allInnerTexts()) expect(name.replace(/\s+/g, ' ')).toMatch(/^(\d+) \1 out of 10, (gold|silver|bronze|no medal|miss)\. .+ · (not .+|\d\.\d s) ›$/);
     expect(await axeViolations(page)).toEqual([]);
     const size = page.viewportSize()!;
     const hidden = () => page.locator('.answer-rows').evaluate((el) => el.scrollHeight - el.clientHeight);
@@ -3149,13 +3174,13 @@ test.describe('a round’s answers as rows', () => {
     }
     const rows = page.locator('.answer-rows').getByRole('button');
     await expect(rows).toHaveCount(6);
-    for (const [i, kind] of kinds.entries()) await expect(rows.nth(i)).toHaveAccessibleName(new RegExp(`^${kind} · .+ [\\d,]+$`));
+    for (const [i, kind] of kinds.entries()) await expect(rows.nth(i)).toHaveAccessibleName(new RegExp(`^\\d+ out of 10, (gold|silver|bronze|no medal|miss)\\. ${kind} · .+$`));
     expect(await axeViolations(page)).toEqual([]);
 
     const capital = rows.nth(kinds.indexOf('Capital'));
     await capital.press('Enter');
     const detail = page.getByRole('dialog', { name: /^Capital · / });
-    await expect(detail).toContainText('of 5,000');
+    await expect(detail.locator('.feedback-mark')).toHaveText('0 out of 10 · miss'); // Xiamen, below, is no province’s capital
     await expect(detail.locator('dt')).toHaveText(['You said', 'Answer']);
     await expect(detail.locator('dd').first()).toHaveText('Xiamen'); // the first city found for an A: it was Amoy
     await expect(detail.locator('dd').last()).not.toBeEmpty();
@@ -3261,7 +3286,7 @@ test.describe('daily links', () => {
     // And back from China's Home: World's Home, its tile showing the score.
     await page.getByRole('group', { name: 'World or China' }).getByRole('button', { name: /World/ }).click();
     await expect(page).toHaveURL(/#\/$/);
-    await expect(page.locator('.daily-card.daily-done')).toContainText('15,000');
+    await expect(page.locator('.daily-card.daily-done')).toContainText('30 out of 50');
   });
 
   test('a past Daily’s link: Play this past Daily, or Go to today’s (Home)', async ({ page }) => {
@@ -3363,11 +3388,11 @@ test.describe('a place changed by a data update (U2)', () => {
     // As saved, its questions show; with a place renamed, only the score does.
     await page.goto(daily);
     await page.reload();
-    await expect(page.getByRole('heading', { name: '15,000 / 25,000' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Round complete: 30 out of 50\. Navigator$/ })).toBeVisible();
     await expect(page.locator('.result-list, .answer-rows')).toHaveCount(1); // .answer-rows from PR #193 on
     await renameFirstPlace(page);
     await page.reload();
-    await expect(page.getByRole('heading', { name: '15,000 / 25,000' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Round complete: 30 out of 50\. Navigator$/ })).toBeVisible();
     await expect(page.getByRole('status').filter({ hasText: 'This Daily’s questions can’t be shown' })).toBeVisible();
     await expect(page.locator('.answer-rows')).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^Practise/ })).toHaveCount(0);

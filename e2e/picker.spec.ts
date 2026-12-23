@@ -127,7 +127,7 @@ test.describe('picking an answer on a phone', () => {
     await openQuestion(page, 'capital', 'ZAF');
     await pick(page, 'Cape Town');
     await page.getByRole('button', { name: 'Submit' }).click();
-    await expect(page.locator('.feedback')).toContainText('5,000 of 5,000');
+    await expect(page.locator('.feedback .feedback-mark')).toHaveText('10 out of 10 · gold');
     await expect(page.locator('.feedback')).toContainText('✓ Cape Town');
   });
 });
@@ -150,11 +150,12 @@ test('picking with a keyboard alone: type at once, Enter picks, Enter sends, and
   await expect(pickWindow(page)).toHaveCount(0);
   await expect(field(page)).toContainText('Canberra');
   await page.keyboard.press('Enter');
-  await expect(page.locator('.feedback')).toContainText('5,000 of 5,000');
+  await expect(page.locator('.feedback .feedback-mark')).toHaveText('10 out of 10 · gold');
 });
 
 // The World's fairer clues (WM, 21 Dec 2026): the distance is rounded, and a neighbour found is worth 500 when
-// every guess is used. China's clues and scores are as they were.
+// every guess is used. China's clues and scores are as they were. (An outline's chip has its mark in its disc, then
+// the same in words for a screen reader: 500 is 1 mark, and no medal.)
 test.describe('Silhouette’s clues, World and China', () => {
   test('World: distances to the nearest 100 km; unsolved after six with a neighbour found scores 500', async ({ page }) => {
     await openSilhouette(page, 'FRA', ['JPN', 'EGY', 'POL', 'ESP', 'DEU']);
@@ -166,7 +167,7 @@ test.describe('Silhouette’s clues, World and China', () => {
     await pick(page, 'Italy');
     await page.getByRole('button', { name: 'Guess Italy', exact: true }).tap();
     await expect(page.locator('.silhouette-head .eyebrow')).toHaveText('Not solved');
-    await expect(page.locator('.silhouette-reveal')).toContainText('500 of 5,000');
+    await expect(page.locator('.silhouette-reveal .score-chip.miss')).toHaveText('11 out of 10, no medal.');
     await expect(page.locator('.silhouette-reveal')).toContainText('for finding a neighbour');
     await expect(page.locator('.round-score')).toHaveText('500');
   });
@@ -175,7 +176,7 @@ test.describe('Silhouette’s clues, World and China', () => {
     await openSilhouette(page, 'FRA', ['ESP']);
     await page.getByRole('button', { name: 'Give up', exact: true }).tap();
     await page.getByRole('button', { name: 'Give up?', exact: true }).tap();
-    await expect(page.locator('.silhouette-reveal')).toContainText('0 of 5,000');
+    await expect(page.locator('.silhouette-reveal .score-chip.miss')).toHaveText('00 out of 10, miss.');
     await expect(page.locator('.silhouette-reveal .reveal-note')).toHaveCount(0);
   });
 
@@ -190,7 +191,7 @@ test.describe('Silhouette’s clues, World and China', () => {
     await expect(slots.nth(3)).toContainText('borders');
     await pick(page, 'Jilin');
     await page.getByRole('button', { name: 'Guess Jilin', exact: true }).tap();
-    await expect(page.locator('.silhouette-reveal')).toContainText('0 of 5,000');
+    await expect(page.locator('.silhouette-reveal .score-chip.miss')).toHaveText('00 out of 10, miss.');
     await expect(page.locator('.silhouette-reveal .reveal-note')).toHaveCount(0);
   });
 });
