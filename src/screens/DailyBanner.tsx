@@ -102,7 +102,7 @@ export const DailyBanner = ({ scope, tick, again, onNavigate }: { scope: GeoScop
     onClick={dailyDone ? () => onNavigate({ name: 'daily', scope, day: today }) : playDaily}
   >
     <span className="feature-text">
-      <span className="sr-only">{dailyDone ? 'See result and share: ' : dailyInProgress ? 'Resume today’s challenge: ' : 'Play today’s challenge: '}</span>
+      <span className="sr-only">{dailyDone ? 'See answers and share: ' : dailyInProgress ? 'Resume today’s challenge: ' : 'Play today’s challenge: '}</span>
       {dailyDone ? (
         <>
           <span className="daily-line">
@@ -150,7 +150,8 @@ export const DailyBanner = ({ scope, tick, again, onNavigate }: { scope: GeoScop
     </span>
     {/* What a tap does, drawn as the screen's main button; the whole banner is the button, and its name already says it. */}
     <span className={dailyDone ? 'daily-go daily-go-done' : 'daily-go'} aria-hidden="true">
-      {dailyDone ? 'Result' : dailyInProgress ? 'Resume' : 'Play'}
+      {/* Answers, not Result (WM, 23 Dec 2026): the result is already here, and a tap opens the day's five answers. */}
+      {dailyDone ? 'Answers' : dailyInProgress ? 'Resume' : 'Play'}
     </span>
   </button>
   );

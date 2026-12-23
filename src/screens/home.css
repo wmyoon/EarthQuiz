@@ -360,19 +360,29 @@
   grid-column: 1 / -1;
   grid-row: 3;
 }
-/* The day's five marks share the small line's row, at its right end. */
+/* The day's five marks stand over the button, exactly as wide as it is, so the two are one block with its edges in
+   line (WM, 23 Dec 2026: at the small line's right end, narrower than the button under them, they looked
+   unbalanced). Each is a true square, whatever the phone's own width for the sign inside it. Nothing else is put
+   beside the score: that room is kept for a perfect day's time (the Daily plan). */
 .daily-band .daily-squares {
-  grid-column: 1 / -1;
+  grid-column: 2;
   grid-row: 1;
-  justify-self: end;
-  margin: 0;
-  gap: 2px;
+  justify-self: stretch;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 3px;
+  margin: 0 0 3px;
 }
 .daily-band .score-chip {
+  width: auto;
   min-width: 0;
-  padding: 0 3px;
+  padding: 0;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
   font-size: 0.65rem;
-  line-height: 1.3;
+  line-height: 1;
 }
 .feature-title {
   grid-column: 1;
@@ -428,7 +438,7 @@
   line-height: 1.35;
   white-space: nowrap;
 }
-/* Drawn as the main button, on the right; Result, once played, as a plain one. */
+/* Drawn as the main button, on the right; Answers, once played, as a plain one. */
 .daily-go {
   flex: none;
   display: inline-flex;
@@ -635,7 +645,8 @@
   .games-head {
     margin-top: 0;
   }
-  /* The button beside the small line and the name, not under the line; the marks beside the score. */
+  /* The button beside the small line and the name, not under the line. Once the Daily is played it is under the
+     day's marks, as on a taller phone, and shorter for it: the whole banner is what is pressed. */
   .feature-tile.daily-band {
     padding: 4px 0 0;
   }
@@ -647,9 +658,15 @@
     min-width: 5.25rem;
     min-height: 40px;
   }
-  .daily-band .daily-squares {
-    grid-column: 1;
+  /* Narrower sides, so "Answers" is no wider than "Play" here: the five marks over it are as wide as it is, and on
+     a 320 px phone a wider row of them would touch the small line's words. */
+  .daily-go-done {
     grid-row: 2;
+    min-height: 30px;
+    padding: 0 var(--space-2);
+  }
+  .daily-band .daily-squares {
+    margin-bottom: 1px;
   }
   .feature-title {
     font-size: 1.5rem;
