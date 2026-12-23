@@ -570,14 +570,27 @@ input[type='text']:focus, select:focus {
   height: 1.3rem;
   font-size: 0.75rem;
 }
-/* The smallest iPhone: closer set, so the whole table is in the window without scrolling it. */
+/* The smallest iPhone: closer set, so the whole table is in the window without scrolling it. Its key stays: a
+   result's own key gives way on this phone (shell.css), and this window is where the medals are explained. */
 @media (max-height: 600px) {
   .scoring-help {
     gap: 0.3rem;
   }
   .scoring-table th,
   .scoring-table td {
-    padding-block: 0.02rem;
+    padding-block: 0;
+  }
+  .scoring-table {
+    font-size: 0.85rem;
+    line-height: 1.3;
+  }
+  .scoring-table .score-chip.mark-disc {
+    width: 1.05rem;
+    height: 1.05rem;
+    font-size: 0.65rem;
+  }
+  .scoring-help .score-legend.score-legend {
+    display: flex;
   }
 }
 /* Right, where there are no points to band (Size Off's chain). */

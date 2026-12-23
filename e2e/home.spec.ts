@@ -624,6 +624,61 @@ test('once the Daily is played its five marks stand over Answers, exactly as wid
   }
 });
 
+test('“How scoring works” on a Daily’s result opens the one table: every mark from 10 to 0 beside its line, then the medals’ key, all in view on both phones without scrolling', async ({ page }) => {
+  for (const phone of [
+    { width: 390, height: 664 },
+    { width: 375, height: 548 },
+  ]) {
+    const where = `at ${phone.width}×${phone.height}`;
+    await page.setViewportSize(phone);
+    await page.goto('/#/');
+    await playToday(page, 'world', FIVE);
+    // The result page is rebuilt from the answers the app keeps with a Daily, so this one is given its five.
+    await page.evaluate(() => {
+      const store = JSON.parse(localStorage.getItem('geofusion-v3')!);
+      const key = `world:${new Date().toISOString().slice(0, 10)}`;
+      const dimensions = ['outline', 'capital', 'population', 'area', 'location'];
+      const results = (store.dailies[key].scores as number[]).map((score, i) => ({ dimension: dimensions[i], rawScore: score, finalScore: score, hintUsed: false, isCorrect: score === 5000, guessLabel: 'x', answerLabel: 'y', feedback: '' }));
+      localStorage.setItem('geofusion-v3', JSON.stringify({ ...store, dailies: { ...store.dailies, [key]: { ...store.dailies[key], dimensions, results } } }));
+    });
+    await page.reload();
+    await page.locator('.daily-card .daily-go').click();
+    await expect(page.getByRole('heading', { name: 'Round complete: 27 out of 50. Pathfinder', exact: true }), where).toBeVisible();
+    // A link that only explains: it opens a window over the result and changes nothing.
+    const link = page.getByRole('button', { name: 'How scoring works' });
+    await link.click();
+    const sheet = page.getByRole('dialog', { name: 'How scoring works' });
+    await expect(sheet, where).toContainText('Each answer scores up to 10. A Daily is out of 50.');
+    const rows = sheet.locator('.scoring-table tbody tr');
+    await expect(rows, where).toHaveCount(11);
+    const lines = (await rows.locator('td').allInnerTexts()).map((text) => text.trim());
+    expect(lines, where).toEqual([
+      ...['1.1 times', 'inside it', '1.15 times', '150 km', '1.2 times', '300 km', '1.3 times', '500 km'],
+      ...['1.4 times', '750 km', '1.5 times', '1,000 km', '1.75 times', '1,500 km', '2 times', '2,000 km'],
+      ...['2.5 times', '2,500 km', '3 times', '3,500 km', 'more', 'further'],
+    ]);
+    // Each line's mark is in its medal's disc: 10 down to 0.
+    await expect(rows.locator('.score-chip.mark-disc > :not(.sr-only)'), where).toHaveText(['10', '9', '8', '7', '6', '5', '4', '3', '2', '1', '0']);
+    // The medals' key is here on the smallest phone too: a result has no room for it there.
+    await expect(sheet.locator('.score-legend'), where).toBeVisible();
+    await expect(sheet.locator('.score-legend'), where).toContainText(/Gold 8 to 10\s*Silver 5 to 7\s*Bronze 3 and 4/);
+    await expect(sheet, where).toContainText('Outline and capital: 10 or 0.');
+    // The Daily has no hints, so their cost isn't mentioned.
+    await expect(sheet, where).not.toContainText(/hint/i);
+    const fit = await sheet.evaluate((dialog) => {
+      const body = dialog.querySelector('.sheet-body')!;
+      const last = dialog.querySelector('.scoring-help')!.lastElementChild!.getBoundingClientRect();
+      return { dialog: dialog.scrollHeight - dialog.clientHeight, body: body.scrollHeight - body.clientHeight, last: last.bottom, screen: window.innerHeight };
+    });
+    expect(fit.dialog, `${where}: the window doesn't scroll`).toBeLessThanOrEqual(1);
+    expect(fit.body, `${where}: nor what is in it`).toBeLessThanOrEqual(1);
+    expect(fit.last, `${where}: its last line is on the screen`).toBeLessThanOrEqual(fit.screen);
+    await sheet.getByRole('button', { name: 'Close' }).click();
+    await expect(sheet).toBeHidden();
+    await expect(link, where).toBeFocused();
+  }
+});
+
 test('Home passes the accessibility rules in both themes, and the globe is a picture only', async ({ page }) => {
   await page.goto('/#/home');
   await expect(globe(page)).toBeVisible();
