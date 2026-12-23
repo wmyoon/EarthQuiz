@@ -9,7 +9,7 @@ import {
 } from '../../src/api/contract';
 import { dailyQuestions, scoreDaily } from '../answerKeys';
 import { fail, json, readJson } from '../http';
-import { addDays, openDays } from '../time';
+import { openDays } from '../time';
 import { boolean, number, object, oneOf, onlyKeys, string } from '../validate';
 import { DIMENSIONS, randomHex, playerOf, needName, limit, iso, touch, bestEffort, type Ctx } from './context';
 
@@ -63,25 +63,23 @@ export const parseAnswer = (value: unknown, index: number): DailyAnswer => {
 
 export const resultOf = async (ctx: Ctx, playerId: string, scope: Scope, day: string): Promise<DailyPostResponse> => {
   const own = await ctx.db
-    .prepare('SELECT score, max, per_question, untimed FROM daily_scores WHERE player_id = ? AND scope = ? AND day = ?')
+    .prepare('SELECT score, max, per_question FROM daily_scores WHERE player_id = ? AND scope = ? AND day = ?')
     .bind(playerId, scope, day)
-    .first<{ score: number; max: number; per_question: string; untimed: number }>();
+    .first<{ score: number; max: number; per_question: string }>();
   if (!own) return fail('not_found', 'No post for that Daily.');
   const counts = await ctx.db
-    .prepare('SELECT COUNT(*) AS total, SUM(score > ?1) AS above, SUM(score < ?1) AS below FROM daily_scores WHERE scope = ?2 AND day = ?3 AND untimed = 0')
+    .prepare('SELECT COUNT(*) AS total, SUM(score > ?1) AS above, SUM(score < ?1) AS below FROM daily_scores WHERE scope = ?2 AND day = ?3')
     .bind(own.score, scope, day)
     .first<{ total: number; above: number | null; below: number | null }>();
   const total = Number(counts?.total ?? 0);
-  const untimed = Boolean(own.untimed);
   return {
     score: own.score,
     max: own.max,
     perQuestion: JSON.parse(own.per_question) as number[],
-    untimed,
-    rank: untimed ? null : Number(counts?.above ?? 0) + 1,
+    rank: Number(counts?.above ?? 0) + 1,
     of: total,
-    // "You beat N% today": the share of the other timed players with a lower score.
-    beatPercent: untimed || total < 2 ? null : Math.round((100 * Number(counts?.below ?? 0)) / (total - 1)),
+    // "You beat N% today": the share of the other players with a lower score.
+    beatPercent: total < 2 ? null : Math.round((100 * Number(counts?.below ?? 0)) / (total - 1)),
   };
 };
 
@@ -125,15 +123,7 @@ export const post = async (ctx: Ctx, scope: Scope, day: string): Promise<Respons
     fail('bad_request', `That was too quick to count: under ${DAILY_MIN_SECONDS} seconds for the whole Daily.`);
   }
   // No longest time, and no start needed (WM, 22 Dec 2026): a Daily begun with no connection, or one that took all
-  // day, counts like any other. Until then one over five minutes, with a question over 60 seconds, or with no start
-  // was stored as untimed, off the boards' places and the week's points.
-
-  // Streak: consecutive days with a post, any scope. Another post today keeps today's streak.
-  const prior = await ctx.db
-    .prepare('SELECT MAX(CASE WHEN day = ?2 THEN streak END) AS previous, MAX(CASE WHEN day = ?3 THEN streak END) AS same FROM daily_scores WHERE player_id = ?1 AND day IN (?2, ?3)')
-    .bind(player.id, addDays(day, -1), day)
-    .first<{ previous: number | null; same: number | null }>();
-  const streak = prior?.same ?? (prior?.previous ? prior.previous + 1 : 1);
+  // day, counts like any other.
 
   const [inserted] = await ctx.db.batch([
     ctx.db
@@ -152,12 +142,11 @@ export const post = async (ctx: Ctx, scope: Scope, day: string): Promise<Respons
         dataVersion,
         elapsed,
         iso(ctx.now),
-        0, // untimed: the column stays, 0 for every new post, until the posts from before are gone (server/boards.ts)
-        streak,
+        // Two columns nothing reads any more (WM, 22 Dec 2026: no time limit, and no streak in leagues). They can't be
+        // empty, so every new row holds a 0 until a migration drops them, in the release after this one is live.
+        0, // untimed
+        0, // streak
       ),
-    // Yesterday's Daily, posted in the first hour after midnight once today's already has been: today's posts were
-    // counted without it, so they carry on from this one (audit C-02, 13 Dec 2026). No rows unless that happened.
-    ctx.db.prepare('UPDATE daily_scores SET streak = ? WHERE player_id = ? AND day = ?').bind(streak + 1, player.id, addDays(day, 1)),
     touch(ctx, player.id),
   ]);
   // Which places this Daily asked, once per Daily, so its answers can be read later.

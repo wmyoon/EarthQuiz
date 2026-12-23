@@ -329,7 +329,7 @@ const entryView = (e: Entry): Raw => {
       case 'unfinished':
         return html`<strong>${game(e.mode)}</strong> · ${place(e.scope)}: <span class="tag">${e.abandoned ? 'Abandoned' : 'In progress'}</span> ${e.questions ? `${e.answered} of ${e.questions} answered` : `${e.answered} answered`} ${on}`;
       case 'daily':
-        return html`<strong>Posted Daily</strong> · ${place(e.scope)}, ${date(e.day)}: ${num(e.score)} of ${num(e.max)} <span class="meta">${[took(e.seconds), e.untimed ? 'untimed, so off the board' : ''].filter(Boolean).join(', ')}</span>
+        return html`<strong>Posted Daily</strong> · ${place(e.scope)}, ${date(e.day)}: ${num(e.score)} of ${num(e.max)} <span class="meta">${took(e.seconds)}</span>
 <details><summary>The five questions</summary><div class="scroll" role="region" aria-label="The five questions" tabindex="0"><table><thead><tr><th scope="col">Asked</th><th scope="col">Kind</th><th scope="col">Answered</th><th scope="col" class="n">Points</th><th scope="col">Hint</th><th scope="col" class="n">Time</th></tr></thead><tbody>${e.rows.map((q) => html`<tr><th scope="row">${q.asked}</th><td>${label(KINDS, q.kind)}</td><td><bdi>${q.answer}</bdi></td><td class="n">${q.points === null ? '–' : num(q.points)}</td><td>${q.hint ? 'Yes' : 'No'}</td><td class="n">${took(q.seconds) || '–'}</td></tr>`)}</tbody></table></div></details>`;
       case 'error':
         return html`<strong class="bad">Error</strong>: <code>${e.message}</code> <span class="meta">on ${e.screen || '(unknown)'}</span> ${on}`;
