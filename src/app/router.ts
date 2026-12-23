@@ -41,6 +41,7 @@ export type Route =
   | { name: 'passport'; scope: GeoScope }
   | { name: 'results'; scope: GeoScope; focus?: ResultsFocus }
   | { name: 'settings'; scope: GeoScope }
+  | { name: 'dailyHistory'; scope: GeoScope }
   | { name: 'choice'; scope: GeoScope; region: string; start?: Start }
   | { name: 'beta' }
   | { name: 'boards'; scope: GeoScope }
@@ -52,7 +53,7 @@ const parseStart = (value: string | undefined): Start | undefined =>
 const startSuffix = (start: Start | undefined): string => (start === 'new' ? '/play' : start === 'resume' ? '/resume' : '');
 
 /** Earliest playable Daily: the month of previews before Daily #1. */
-const FIRST_DAY = new Date(Date.parse(`${DAILY_EPOCH}T00:00:00Z`) - 30 * 86_400_000).toISOString().slice(0, 10);
+export const FIRST_DAY = new Date(Date.parse(`${DAILY_EPOCH}T00:00:00Z`) - 30 * 86_400_000).toISOString().slice(0, 10);
 
 /**
  * A real UTC calendar day between FIRST_DAY and today; anything else (typos, 2026-02-31, future dates,
@@ -99,6 +100,7 @@ export const parseHash = (hash: string): Route => {
     return code.length === 6 ? { name: 'join', scope, code } : { name: 'boards', scope };
   }
   if (parts[0] === 'settings') return { name: 'settings', scope: isScope(parts[1]) ? parts[1] : 'world' };
+  if (parts[0] === 'daily-history') return { name: 'dailyHistory', scope: isScope(parts[1]) ? parts[1] : 'world' };
   if (parts[0] === 'results' && isScope(parts[1])) {
     // The beta test's part of Results moved to Settings (16 Dec 2026): an old link to it opens there.
     if (parts[2] === 'beta') return { name: 'settings', scope: parts[1] };
@@ -159,6 +161,7 @@ export const routeHash = (route: Route): string => {
   if (route.name === 'league') return `#/league/${route.scope}/${route.code}${route.welcome ? '/welcome' : ''}`;
   if (route.name === 'join') return `#/join/${route.scope === 'world' ? '' : `${route.scope}/`}${route.code}`;
   if (route.name === 'results') return `#/results/${route.scope}${route.focus ? `/${route.focus}` : ''}`;
+  if (route.name === 'dailyHistory') return `#/daily-history/${route.scope}`;
   if (route.name === 'settings') return `#/settings/${route.scope}`;
   if (route.name === 'choice') return `#/choice/${route.scope}/${route.region}${startSuffix(route.start)}`;
   if (route.name === 'characters') return `#/characters${startSuffix(route.start)}`;
@@ -185,6 +188,12 @@ export const hashBeforePolicy = (): string => beforePolicy;
 /** Likewise the screen Settings was opened from, whatever was read from there since (the data policy). */
 let beforeSettings: Route | null = null;
 export const routeBeforeSettings = (scope: GeoScope): Route => beforeSettings ?? { name: 'home', scope };
+/** And the screen a Daily was opened from: a day picked on Daily History leads back to it, any other to Games. */
+let beforeDaily: Route | null = null;
+export const routeBeforeDaily = (scope: GeoScope): Route => ({ name: beforeDaily?.name === 'dailyHistory' ? 'dailyHistory' : 'home', scope });
+/** Whether the screen just left was a Daily's: Daily History then opens where it was. */
+let leftDaily = false;
+export const cameFromDaily = (): boolean => leftDaily;
 
 export const useRoute = (): Route => {
   const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash));
@@ -194,6 +203,8 @@ export const useRoute = (): Route => {
       const left = parseHash(from);
       if (left.name !== 'beta') beforePolicy = from;
       if (left.name !== 'beta' && left.name !== 'settings') beforeSettings = left;
+      if (left.name !== 'daily') beforeDaily = left;
+      leftDaily = left.name === 'daily';
       setRoute(parseHash(window.location.hash));
       // A new screen starts at the top, and focus moves to its heading (set by the screen).
       window.scrollTo({ top: 0 });
