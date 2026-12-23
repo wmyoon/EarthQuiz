@@ -1,5 +1,5 @@
-// Capital Flight (WM, 21 Dec 2026): given a capital, pick the one of four that is furthest away. Five questions, two
-// easy, two medium, then hard (engine/flight.ts). The reveal draws a line from the given capital to each choice on a small
+// Capital Flight (WM, 21 Dec 2026): given a capital, pick the one of four that is furthest away. Five questions,
+// getting harder (GAME_LEVELS, engine/flight.ts). The reveal draws a line from the given capital to each choice on a small
 // globe, and lists them furthest first with their countries and distances. Counts for XP and Results, not the Passport.
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { AnswerRows } from '../app/AnswerRows';
@@ -9,6 +9,7 @@ import { loadFacts } from '../data/facts';
 import {
   buildFlightGame,
   flightAnswerScore,
+  flightMax,
   FlightCapital,
   FlightLevel,
   flightPool,
@@ -50,8 +51,6 @@ const FlightGlobe3D = lazy(() => import('./FlightGlobe3D').then(untilReloaded));
 
 const SAVE_KEY = 'geofusion-flight-round';
 const KEYS = ['1', '2', '3', '4'];
-/** A perfect game. */
-const GAME_MAX = 5000;
 /** China's globe: the whole country, twice as big, as in Silhouette's reveal. */
 const CHINA_MIDDLE = { lng: 104, lat: 36 };
 
@@ -226,10 +225,10 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
     const points = finished.questions.map((_, i) => pointsAt(finished, i));
     const total = points.reduce((sum, p) => sum + p, 0);
     const scaled = finished.questions.map((q, i) => flightAnswerScore(q, points[i]));
-    setXp(awardPracticeXp(answersXp(scaled), { scope, mode: 'flight', score: total, max: GAME_MAX }));
+    setXp(awardPracticeXp(answersXp(scaled), { scope, mode: 'flight', score: total, max: flightMax(finished.questions) }));
     const result = recordBest(`flight:${scope}`, total);
     setBest({ best: result.isNew ? total : result.previous, isNew: result.isNew && result.previous !== null });
-    recordRound({ roundId: finished.runId, mode: 'flight', scope, score: total, max: GAME_MAX, questions: finished.questions.length });
+    recordRound({ roundId: finished.runId, mode: 'flight', scope, score: total, max: flightMax(finished.questions), questions: finished.questions.length });
   };
 
   const pick = (id: string): void => {
@@ -358,7 +357,7 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
               {round.index + 1}/{round.questions.length}
             </span>
           )}
-          <span className="round-score points" data-one={total === 1 || undefined} aria-label={`Score ${formatNumber(total)} of ${formatNumber(GAME_MAX)}`}>
+          <span className="round-score points" data-one={total === 1 || undefined} aria-label={`Score ${formatNumber(total)} of ${formatNumber(flightMax(round.questions))}`}>
             {formatNumber(total)}
           </span>
         </RoundBar>
@@ -387,7 +386,7 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
           <>
             <p className="eyebrow">Capital Flight complete · {scope === 'world' ? 'World' : 'China'}</p>
             <h2 ref={headingRef} tabIndex={-1}>
-              {formatNumber(total)} / {formatNumber(GAME_MAX)}{' '}
+              {formatNumber(total)} / {formatNumber(flightMax(round.questions))}{' '}
               <span className="summary-sub">
                 {correct} of {round.questions.length} correct
               </span>
