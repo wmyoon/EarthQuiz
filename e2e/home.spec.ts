@@ -863,6 +863,7 @@ test('Home’s globe turns by hand: a sideways drag turns it with the land under
 });
 
 test('once the Daily is played each of its five places comes to the front at a tap, is named under the globe as its row on the result is, and a tap on its mark opens that answer (WM, 23 Dec 2026)', async ({ page }) => {
+  test.setTimeout(180_000); // fourteen turns of the globe, at a few pictures a second on a slow machine
   await page.setViewportSize({ width: 390, height: 664 });
   await page.goto('/#/home');
   await playToday(page, 'world', FIVE);
@@ -893,6 +894,29 @@ test('once the Daily is played each of its five places comes to the front at a t
     const deep = dot(from, ahead);
     return [middle[0] + ((dot(from, east) / deep / VIEW.half) * width) / 2, middle[1] - ((dot(from, north) / deep / VIEW.half) * height) / 2];
   };
+  /**
+   * A tap on a place's mark wherever the turning globe has it at that moment. Where it is for each tenth of a degree the
+   * globe may face is worked out first, and the page looks it up as it taps: asked and then tapped, a slow machine's
+   * globe had turned on and the tap missed (23 Dec 2026). `when`: taps at the first picture in which the globe is doing
+   * this. Says what it was doing, and which place was in front, as the finger came down.
+   */
+  const tapMark = async (place: { lat: number; lng: number }, when?: string): Promise<{ motion: string | null; front: string | null }> => {
+    const at: Record<string, [number, number]> = {};
+    for (let tenths = -500; tenths <= 500; tenths += 1) {
+      const lng = place.lng + tenths / 10;
+      at[Number(wrap(lng).toFixed(1))] = seenAt(place, lng);
+    }
+    return page.evaluate(async ([spots, wanted]) => {
+      const globe = document.querySelector('.front-stage .hero-globe-box')!;
+      while (wanted && globe.getAttribute('data-motion') !== wanted) await new Promise(requestAnimationFrame);
+      const was = { motion: globe.getAttribute('data-motion'), front: globe.getAttribute('data-front') };
+      const [px, py] = spots[Number(globe.getAttribute('data-facing'))];
+      const target = document.elementFromPoint(px, py)!;
+      for (const type of ['pointerdown', 'pointerup'])
+        target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 12, isPrimary: true, pointerType: 'touch', clientX: px, clientY: py, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
+      return was;
+    }, [at, when] as const);
+  };
   /** The globe has come to rest facing a place, which is in front and named. */
   const arrived = async (index: number, chip: string, band: string, words: string): Promise<void> => {
     await expect(box, words).toHaveAttribute('data-front', String(index), { timeout: 15_000 });
@@ -919,6 +943,21 @@ test('once the Daily is played each of its five places comes to the front at a t
     ['3', 'close', 'Area · Myanmar'],
     ['0', 'miss', 'Location · Singapore'],
   ];
+  /**
+   * Turns the globe by hand to face away from all five, so that none is in front for the ten seconds after. It turns by
+   * itself from the start, and on a slow machine it had brought Rwanda to the front before the first tap, which then
+   * went on from there (23 Dec 2026).
+   */
+  const turnAway = async (): Promise<void> => {
+    const clear = async (): Promise<boolean> => {
+      const lng = await facing(page);
+      return places.every((place) => Math.abs(round(lng, place.lng)) > 40);
+    };
+    for (let drags = 0; drags < 12 && !(await clear()); drags += 1) await hand(page, dragRight(middle), { gap: 20, hold: 200 });
+    expect(await clear(), 'no place is near the middle').toBe(true);
+    await expect(box).not.toHaveAttribute('data-front');
+  };
+  await turnAway();
   // The page writes down every change of the place in front, from the first tap on.
   await page.evaluate(() => {
     const el = document.querySelector('.front-stage .hero-globe-box')!;
@@ -962,14 +1001,12 @@ test('once the Daily is played each of its five places comes to the front at a t
   expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBe(0);
 
   // Croatia is in front. A tap on another place's mark (Rwanda's, which is in view) turns the globe to that one.
-  await hand(page, [seenAt(places[2], places[0].lng)]);
+  await tapMark(places[2]);
   await arrived(2, ...rows[2]);
   // Left alone it turns by itself again, and the place stays named while it is near the middle.
-  await expect(box).toHaveAttribute('data-motion', 'own', { timeout: 15_000 });
-  await expect(box).toHaveAttribute('data-front', '2');
   // A tap on the mark of the place in front opens that answer's window here, over the globe: Home stays (WM, 23 Dec
   // 2026: going to the result page for it was too abrupt). The window rises, so it is not there all at once.
-  await hand(page, [seenAt(places[2], await facing(page))]);
+  expect(await tapMark(places[2], 'own')).toEqual({ motion: 'own', front: '2' });
   const answer = page.getByRole('dialog', { name: 'Population · Rwanda' });
   await expect(answer).toBeVisible();
   expect(await answer.evaluate((el) => getComputedStyle(el).animationName)).toBe('front-answer-rises');
@@ -985,13 +1022,17 @@ test('once the Daily is played each of its five places comes to the front at a t
   await page.waitForTimeout(2500);
   expect(await facing(page)).toBe(waiting);
   await expect(box).toHaveAttribute('data-motion', 'held');
+  await watchMotion(page);
   await answer.getByRole('button', { name: 'Close' }).click();
   await expect(page.locator('dialog')).toHaveCount(0);
-  await expect(box).toHaveAttribute('data-motion', 'rest');
   await expect(box).toHaveAttribute('data-motion', 'own', { timeout: 15_000 });
+  expect((await lastRest(page)).stood, 'it rests where it waited, then turns on').toBe(waiting);
 
   // A real touch, with all a browser makes of one: the click it sends as the finger lifts would land on the window
-  // that has just opened there, and close it or press what is under it. It is kept from the page.
+  // that has just opened there, and close it or press what is under it. It is kept from the page. (A real touch can't
+  // look up where the globe is, so each is made at one that has just come to rest. The last place turned to was Rwanda,
+  // so with none in front the next is Myanmar.)
+  await turnAway();
   await page.evaluate(() => {
     const seen: string[] = [];
     (window as unknown as { clicksSeen: string[] }).clicksSeen = seen;
@@ -999,7 +1040,7 @@ test('once the Daily is played each of its five places comes to the front at a t
   });
   await page.touchscreen.tap(...away);
   await arrived(3, ...rows[3]);
-  await page.touchscreen.tap(...seenAt(places[3], places[3].lng));
+  await page.touchscreen.tap(...seenAt(places[3], await facing(page)));
   const next = page.getByRole('dialog', { name: 'Area · Myanmar' });
   await expect(next).toBeVisible();
   await page.waitForTimeout(500);
@@ -1010,7 +1051,7 @@ test('once the Daily is played each of its five places comes to the front at a t
   await expect(page.locator('dialog')).toHaveCount(0);
   await expect(page).toHaveURL(/#\/home$/);
   // Its words are the result's own: the same row there opens the same window.
-  await page.touchscreen.tap(...seenAt(places[3], places[3].lng));
+  await page.touchscreen.tap(...seenAt(places[3], await facing(page)));
   const here = await next.innerText();
   await next.getByRole('button', { name: 'Close' }).click();
   await page.locator('.daily-card .daily-go').click();
