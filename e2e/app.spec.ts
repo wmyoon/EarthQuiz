@@ -2037,12 +2037,17 @@ test.describe('phase 3c: play', () => {
     const globe = page.locator('.globe-canvas');
     await expect(globe.locator('canvas')).toBeVisible({ timeout: 60_000 });
     const options = page.getByRole('button', { name: 'Map options' });
-    // In the map's top right corner, with room for a finger. Under the map, Skip and Drop pin and no more.
-    const [frame, button, main] = [(await globe.boundingBox())!, (await options.boundingBox())!, (await page.locator('.drop-pin').boundingBox())!];
+    // In the map's top right corner, with room for a finger. At the foot, where every question has its button, Skip
+    // and Drop pin and no more; the map has all the room down to them.
+    const [frame, button, main, dock] = [(await globe.boundingBox())!, (await options.boundingBox())!, (await page.locator('.drop-pin').boundingBox())!, (await page.locator('.answer-dock').boundingBox())!];
     expect(Math.abs(button.x + button.width - (frame.x + frame.width))).toBeLessThanOrEqual(1);
     expect(Math.abs(button.y - frame.y)).toBeLessThanOrEqual(1);
     expect(button.height).toBeGreaterThanOrEqual(44);
-    expect(548 - (main.y + main.height), 'no more than the page’s margin left over').toBeLessThanOrEqual(24);
+    await expect(page.locator('.answer-dock .actions-row').getByRole('button')).toHaveText(['Skip', /^Drop pin/]);
+    await expect(page.locator('.globe-controls')).toHaveCount(0);
+    expect(main.y + main.height, 'Drop pin is in the bar at the foot').toBeLessThanOrEqual(dock.y + dock.height);
+    expect(548 - (dock.y + dock.height), 'no more than the page’s margin left over').toBeLessThanOrEqual(24);
+    expect(dock.y - (frame.y + frame.height), 'the map comes down to the bar').toBeLessThanOrEqual(16);
     expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
 
     const sheet = page.getByRole('dialog', { name: 'Map options' });
@@ -2097,8 +2102,10 @@ test.describe('phase 3c: play', () => {
     await expect(page.locator('.globe-canvas canvas')).toBeVisible({ timeout: 60_000 });
     await page.locator('.drop-pin').click();
     await expect(page.locator('.feedback')).toBeVisible();
-    const [frame, card] = [(await page.locator('.globe-canvas').boundingBox())!, (await page.locator('.answer-dock').boundingBox())!];
+    // The feedback lies over the map's foot, above the bar with Next.
+    const [frame, card] = [(await page.locator('.globe-canvas').boundingBox())!, (await page.locator('.feedback-slot').boundingBox())!];
     const inView = card.y - frame.y;
+    expect(inView, 'the feedback is over the map').toBeLessThan(frame.height);
     // The card has both colours too: hidden, it keeps its place.
     await page.addStyleTag({ content: '.answer-dock { visibility: hidden !important; }' });
     await expect(async () => {
@@ -2179,11 +2186,15 @@ test.describe('phase 3c: play', () => {
         const box = (await submit.boundingBox())!;
         expect(box.y + box.height, 'Submit is on screen').toBeLessThanOrEqual(height);
       }
+      const still = (await map.boundingBox())!;
       await submit.click();
       await expect(page.locator('#answer-error')).toHaveText('Tap the map to drop your pin first.');
+      // Over the button, on the map's foot: the map never changes its size for a line of text.
+      expect((await map.boundingBox())!, 'the map holds still').toEqual(still);
       await at(0.5, 0.5);
       await expect(pin).toHaveCount(1);
       await expect(page.locator('#answer-error')).toHaveCount(0);
+      expect((await map.boundingBox())!, 'and when the line goes').toEqual(still);
       const first = (await pin.boundingBox())!;
       await at(0.1, 0.1);
       await expect.poll(async () => (await pin.boundingBox())!.x).toBeLessThan(first.x - 50);
@@ -2191,11 +2202,11 @@ test.describe('phase 3c: play', () => {
       await submit.click();
       await expect(page.locator('.feedback')).toBeVisible();
       await expect(submit).toBeHidden();
-      // The answer, and the pin if one is drawn, are in sight: inside the map and clear of Next over its foot.
+      // The answer, and the pin if one is drawn, are in sight: inside the map and clear of the feedback over its foot.
       await expect(async () => {
         const out = await page.evaluate(() => {
           const frame = document.querySelector('.world-map')!.getBoundingClientRect();
-          const foot = Math.min(frame.bottom, document.querySelector('.answer-dock')!.getBoundingClientRect().top);
+          const foot = Math.min(frame.bottom, document.querySelector('.feedback-slot')!.getBoundingClientRect().top);
           return [...document.querySelectorAll('.world-map .marker')]
             .map((m) => m.getBoundingClientRect())
             .map((r) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 }))

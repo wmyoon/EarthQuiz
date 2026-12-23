@@ -505,30 +505,18 @@ test('Home never scrolls: the globe takes all the room the banner, the line unde
   }
 });
 
-test('the Daily plays from Home; How to play opens over Home, and leaving it comes back to Home', async ({ page }) => {
-  // A first visit: how to play has not been seen.
+test('the Daily plays from Home: its first question opens at once, with the rule over it on a first Daily', async ({ page }) => {
+  // A first visit: no Daily played or begun.
   await page.goto('/#/home');
   await page.evaluate(() => {
     const store = JSON.parse(localStorage.getItem('geofusion-v3')!);
     localStorage.setItem('geofusion-v3', JSON.stringify({ ...store, settings: {} }));
   });
   await page.reload();
-  const play = page.getByRole('button', { name: /^Play today’s challenge/ });
-  await play.click();
-  const howTo = page.getByRole('dialog', { name: 'How to play' });
-  await expect(howTo).toBeVisible();
-  // Home stays behind the window: the globe, and still no tab lit.
-  await expect(globe(page)).toBeAttached();
-  await expect(tabs(page).locator('[aria-current]')).toHaveCount(0);
-  // The window has one button, Play; Escape (or a tap anywhere else) puts it away.
-  await page.keyboard.press('Escape');
-  await expect(howTo).toHaveCount(0);
-  await expect(page).toHaveURL(/#\/home$/);
-  await expect(globe(page)).toBeVisible();
-
-  // Play, and the Daily starts at its first question.
-  await play.click();
-  await howTo.getByRole('button', { name: 'Play', exact: true }).click();
+  // No window before it (WM, 23 Dec 2026): Play, and the Daily is at its first question, where the rule is said.
+  await page.getByRole('button', { name: /^Play today’s challenge/ }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('.first-rule')).toHaveText('The same five questions for everyone, every day. You get one go.');
   await expect(page).toHaveURL(/#\/daily\/world\//);
   await expect(page.locator('.progress-pill')).toHaveAttribute('aria-label', 'Question 1 of 5');
 
