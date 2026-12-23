@@ -3,6 +3,17 @@
 Every release of EarthQuiz to earthquiz.org, newest first. How releases are numbered and recorded:
 [docs/VERSIONING.md](docs/VERSIONING.md).
 
+## 0.6.1 (23 December 2026)
+
+Capital Flight in China is tougher. Saved progress, the beta terms, the database and the data are as in 0.6.0: nothing
+to migrate.
+
+### Changed
+
+- Capital Flight, China: no more easy questions, whose answer was nearly always Urumqi, Lhasa or Harbin. A game is now
+  three medium questions, then two hard, for up to 7,000 points. World is unchanged. Best scores are kept, and a game
+  already under way finishes as it began, out of 5,000 ([#60](https://github.com/wmyoon/EarthQuiz/pull/60)).
+
 ## 0.6.0 (22 December 2026)
 
 A new game, Capital Flight, and Play now leads with the Daily; Classic is renamed Free Play. Saved progress keeps its
