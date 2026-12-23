@@ -149,12 +149,9 @@
   stroke-width: 3;
 }
 
-/* The window before the first Daily (ui/GlassDialog). */
+/* A window with the rules in it (ui/GlassDialog). */
 .daily-intro .glass-body > p {
   margin: calc(-1 * var(--space-2)) 0 0;
-}
-.how-once {
-  white-space: nowrap;
 }
 /* The smallest phones: all of it in sight, 中国's sixth picture and its longer heading included. */
 @media (max-height: 600px) {

@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useInRound } from './ui/AppShell';
 import { PinMethod } from './surfaces/types';
 import { describePosition } from './surfaces/describe';
@@ -25,6 +25,7 @@ import {
   loadDailyProgress,
   saveDailyProgress,
   loadDayStreak,
+  loadSettings,
   saveSettings,
   type StartGame,
 } from './store/progress';
@@ -37,7 +38,7 @@ import { useMeasure } from './ui/measure';
 import { PickerOption } from './ui/NamePicker';
 import { cityList } from './engine/capitals';
 import { play, playScore } from './ui/sound';
-import { guessText, initialRoundState, roundReducer } from './app/roundReducer';
+import { initialRoundState, roundReducer } from './app/roundReducer';
 import {
   adopted,
   emptyMeta,
@@ -76,11 +77,10 @@ import { useDailyClock } from './app/useDaily';
 import { useOnSharedChange } from './app/useSharedRoundSync';
 import type { SurfaceProps } from './surfaces/types';
 import { isPublicDay } from './api/contract';
-import { NOTHING_GIVEN, postableDay, rawAnswer, startDaily, type GivenAnswer } from './beta/daily';
+import { NOTHING_GIVEN, rawAnswer, startDaily, type GivenAnswer } from './beta/daily';
 import { dailyRoundId } from './beta/records';
 import { useRoundRecord } from './beta/roundRecord';
 import { activeBeta } from './beta/state';
-import { DailyClock } from './app/DailyClock';
 import { DailyRules } from './app/DailyRules';
 import { PostScore } from './app/PostScore';
 import { LEAVE_NOTE } from './ui/LeaveRound';
@@ -172,20 +172,20 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     hintUsed,
     submitted: submittedResult,
     inputError,
+    // A picked name, or an estimate's figure from the dial, in the player's own unit.
+    textGuess,
   } = roundState;
-  // What's typed, with a number answer's unit button after it (thousand, million, billion).
-  const textGuess = guessText(roundState);
   // How the map takes a pin right now (the globe's crosshair, or a tap), for the "pin first" message.
   const [pinMethod, setPinMethod] = useState<PinMethod>('tap');
   // On a short phone the message can land under the sticky answer dock: bring it into view (its scroll
-  // margin clears the dock). 'nearest' leaves the page alone when it's already in view. A typed answer's
+  // margin clears the dock). 'nearest' leaves the page alone when it's already in view. An estimate's
   // message is in the dock itself, always in view: scrolling to it would push the question off.
   useEffect(() => {
     const message = inputError ? document.getElementById('answer-error') : null;
     if (message && !message.closest('.answer-dock')) message.scrollIntoView({ block: 'nearest' });
   }, [inputError]);
 
-  const answerInputRef = useRef<HTMLInputElement | null>(null);
+  const answerInputRef = useRef<HTMLDivElement | null>(null);
   const pickerButtonRef = useRef<HTMLButtonElement | null>(null);
   // Time of the last submit: a double click / double tap / held Enter must not skip the feedback.
   const submittedAtRef = useRef(0);
@@ -390,9 +390,24 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
 
   const measure = useMeasure();
   const { isNumeric: isNumericQuestion, typed, parsedRaw } = parseGuess(currentDimension, textGuess, measure);
-  // How it's answered shapes the card (styles.css): a number is typed in the dock, above the keyboard; a place or a city is
-  // picked in a window over the round. In both the outline takes the room that's left.
-  const answerKind = isNumericQuestion ? 'typed' : isPicked(currentDimension) ? 'picked' : '';
+  // How it's answered shapes the card (styles.css): an estimate is set on a dial in the dock; a place or a city is
+  // picked in a window over the round; a pin goes on the map; a Chinese name is chosen from four. In each the picture
+  // takes the room that's left, so the button at the foot is in one place whatever is asked.
+  const answerKind = isNumericQuestion ? 'dialled' : isPicked(currentDimension) ? 'picked' : currentDimension === 'location' ? 'pinned' : 'chosen';
+
+  // An answer's time runs from when its question can be answered (WM, 23 Dec 2026): an outline to name has to be
+  // drawn first, and a pin needs its globe or map. Any other question can be answered as soon as it is read.
+  const questionKey = `${questionIndex}:${dropped.length}:${activeUnit?.id ?? ''}:${currentDimension}`;
+  const [readyFor, setReadyFor] = useState<string | null>(null);
+  const onQuestionReady = useCallback(() => setReadyFor(questionKey), [questionKey]);
+  const answerable = (currentDimension !== 'location' && currentDimension !== 'outline') || readyFor === questionKey;
+
+  // A first Daily (WM, 23 Dec 2026): question 1 opens at once, the rule in a line over it, where a "How to play"
+  // window stood before the Daily. Only until question 2: the rules stay behind "?".
+  const [firstDaily] = useState(() => isDaily && !loadSettings().dailyHelp);
+  useEffect(() => {
+    if (firstDaily && phase === 'quiz' && !isRetryRound && questionIndex > 0) saveSettings({ dailyHelp: 'seen' });
+  }, [firstDaily, phase, isRetryRound, questionIndex]);
 
   // Keyboard flow: focus the answer on each new question, then "Next" once feedback shows,
   // so a desktop player can type → Enter → Enter. On phones, bring the question card into view. A question
@@ -414,14 +429,14 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     if (card && card.getBoundingClientRect().top < 0) {
       card.scrollIntoView({ block: 'start', behavior: scrollBehavior() });
     }
-    const field = answerInputRef.current ?? pickerButtonRef.current;
+    // Skip the dial and the map on touch screens, where a focus ring only looks like an error state.
+    const coarse = window.matchMedia?.('(pointer: coarse)').matches;
+    const field = pickerButtonRef.current ?? (coarse ? null : answerInputRef.current);
     if (field) {
       field.focus({ preventScroll: true });
     } else {
       // Map / multiple-choice: move focus off the stale button onto the question itself
       // (the option group, not an option, so Enter submits rather than re-picking option 1).
-      // Skip the map on touch screens, where a focus ring only looks like an error state.
-      const coarse = window.matchMedia?.('(pointer: coarse)').matches;
       const target = card?.querySelector<HTMLElement>(coarse ? '.dimension-picker' : '.world-map, .dimension-picker');
       target?.focus({ preventScroll: true });
     }
@@ -506,7 +521,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     }
 
     let next: QuestionResult | null;
-    let emptyMessage = 'Type an answer first.';
+    let emptyMessage = 'Slide the dial first.';
 
     if (currentDimension === 'outline') {
       next = evaluateOutlineTextQuestion(activeUnit, textGuess, hint, activeRegistry.units);
@@ -524,14 +539,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       emptyMessage = 'Pick one of the options first.';
     } else {
       next = evaluateTextQuestion(currentDimension, activeUnit, typed, hint, activeRegistry.units);
-      if (currentDimension === 'capital') {
-        emptyMessage = 'Choose a city first.';
-      } else if (textGuess.trim()) {
-        emptyMessage =
-          parsedRaw !== null && parsedRaw <= 0
-            ? 'Must be more than 0.'
-            : 'Couldn’t read that number. Try 1.2 or 650000.';
-      }
+      if (currentDimension === 'capital') emptyMessage = 'Choose a city first.';
     }
 
     if (!next) {
@@ -623,18 +631,19 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     });
   };
 
-  // Beta: the Daily's clock on the server starts when question 1 appears (joined testers only, once).
+  // Beta: the server is told the Daily has begun when question 1 can be answered (joined testers only, once).
   useEffect(() => {
-    if (isDaily && phase === 'quiz' && !isRetryRound && questionIndex === 0) startDaily(selectedScope, dailyDay);
+    if (isDaily && phase === 'quiz' && !isRetryRound && questionIndex === 0 && answerable) startDaily(selectedScope, dailyDay);
     // This tab is playing it: a refresh goes straight back to the question, not to Home's dialog.
     if (isDaily && phase === 'quiz' && !isRetryRound) markDailyPlaying(selectedScope, dailyDay);
-  }, [isDaily, phase, isRetryRound, questionIndex, selectedScope, dailyDay]);
+  }, [isDaily, phase, isRetryRound, questionIndex, answerable, selectedScope, dailyDay]);
 
   useEffect(() => {
     if (phase !== 'quiz' || intro) {
       return;
     }
-    // The round as it stands; the clock of the question on screen and the round's start day are set on its first save.
+    // The round as it stands; the round's start day is set on its first save, and the time of the question on screen
+    // on the first one once it can be answered.
     const saved = roundSnapshot({
       round: { questions: roundQuestions, index: questionIndex, results, isRetry: isRetryRound, submitted: submittedResult, hintUsed, dropped },
       mode,
@@ -643,6 +652,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       setupKey,
       meta: meta.current,
       betaDaily: isDaily && !isRetryRound && activeBeta() !== null,
+      ready: answerable,
       now: Date.now(),
       today: utcDay(),
     });
@@ -655,7 +665,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     }
     // The Daily's attempt is also kept in localStorage, so no tab can start it afresh (practice excluded).
     if (isDaily && !isRetryRound) saveDailyProgress(selectedScope, dailyDay, snapshot);
-  }, [phase, intro, selectedScope, mode, isDaily, dailyDay, isPinpoint, setupKey, roundQuestions, questionIndex, dropped, results, isRetryRound, submittedResult, hintUsed]);
+  }, [phase, intro, selectedScope, mode, isDaily, dailyDay, isPinpoint, setupKey, roundQuestions, questionIndex, dropped, results, isRetryRound, submittedResult, hintUsed, answerable]);
 
   /** What takes the place of a question left unanswered, as this game draws its questions. */
   const deal = (action: ResumeAction): Redeal => {
@@ -739,6 +749,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       setupKey,
       meta: meta.current,
       betaDaily: false,
+      ready: answerable,
       now: Date.now(),
       today: utcDay(),
     });
@@ -897,7 +908,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
             !inRound
               ? undefined
               : isDaily && !isRetryRound
-                ? { onQuit: null, note: 'Your Daily is kept, and you can come back to finish it. Its clock keeps running while you’re away.' }
+                ? { onQuit: null, note: 'Your Daily is kept, and you can come back to finish it.' }
                 : { onQuit: quitRound, note: LEAVE_NOTE }
           }
           help={
@@ -971,13 +982,15 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                     : 'You were away, so here’s a new question.'
                   : null
               }
-              clock={
-                // Only while this Daily can still be posted to a league.
-                isDaily && !isRetryRound && activeBeta() && postableDay(dailyDay) ? (
-                  <DailyClock scope={selectedScope} day={dailyDay} index={questionIndex} answered={Boolean(submittedResult)} />
+              rule={
+                firstDaily && !isRetryRound && questionIndex === 0 ? (
+                  <>
+                    The same five questions for everyone, every day. <strong>You get one go.</strong>
+                  </>
                 ) : undefined
               }
-              liveRoundResults={liveRoundResults}
+              onReady={onQuestionReady}
+              noHint={isDaily && !isRetryRound}
               choiceOptions={choiceOptions}
               pickerOptions={pickerOptions}
               cityOptions={cityOptions}

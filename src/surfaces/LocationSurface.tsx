@@ -83,6 +83,8 @@ export const LocationSurface = ({ game, ...props }: SurfaceProps & { game: MapGa
         <>
           <Map2D {...props} hasNote={Boolean(note)} />
           {note ? <p className="surface-note">{note}</p> : null}
+          {/* In a round: the room the card has left under the map, measured so the map can take it (fitScreen.ts). */}
+          {props.browse ? null : <div className="map-slack" />}
         </>
       )}
     </div>

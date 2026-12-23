@@ -28,6 +28,7 @@ import { nameItTests } from './tests/name-it.test.ts';
 import { resultsTests } from './tests/results.test.ts';
 import { routesTests } from './tests/routes.test.ts';
 import { sunTests } from './tests/sun.test.ts';
+import { dialTests } from './tests/dial.test.ts';
 import { frontPlacesTests } from './tests/front-places.test.ts';
 import { studyTests } from './tests/study.test.ts';
 import { headersTests } from './tests/headers.test.ts';
@@ -73,6 +74,7 @@ const suites: Record<string, TestCase[]> = {
   'results': resultsTests,
   'routes': routesTests,
   'sun': sunTests,
+  'dial': dialTests,
   'front-places': frontPlacesTests,
   'study': studyTests,
   'ui': uiTests,

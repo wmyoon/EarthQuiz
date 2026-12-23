@@ -4,18 +4,17 @@ import type AppType from './App';
 import { navigate, Route, routeHash, useRoute } from './app/router';
 import { dailyLinkTarget } from './app/dailyLink';
 import { usePageTitle } from './app/pageTitle';
-import { utcDay } from './engine/daily';
 import { SiteBar, TabBar } from './ui/AppShell';
 import { useKeyboard } from './ui/keyboard';
 import { Home } from './screens/Home';
 import { primeSound } from './ui/sound';
 import { ErrorBoundary, leaveFor, SaveNote, untilReloaded } from './ui/Recovery';
+import { OutdatedNote } from './ui/OutdatedNote';
 import { policyOpened } from './beta/policy';
 import { betaStatus, LATER_KEY, useBeta, useLeftBeta } from './beta/state';
 import { BETA_ON } from './beta/switch';
 import { boardsOpen } from './beta/text';
 import { LeftBeta } from './screens/LeftBeta';
-import { loadDaily, loadDailyProgress, loadSettings, saveSettings } from './store/progress';
 
 // Wake audio on the first tap or key press, so the first answer's sound isn't lost (see ui/sound.ts).
 primeSound();
@@ -84,24 +83,6 @@ const prefetchApp = (): void => {
   // After two frames have painted the page.
   requestAnimationFrame(() => requestAnimationFrame(() => idle(() => void loadApp().catch(() => undefined))));
 };
-
-const DailyIntro = lazy(() => import('./app/DailyIntro').then((m) => ({ default: m.DailyIntro })));
-
-/**
- * How to play comes up before someone's first Daily, however they came to it (WM, 11 Dec 2026), and never
- * over one under way. A link to today's (shared, say) shows it in place of the window that asks "Play now?";
- * a link to a past one still asks, as that window says it won't count.
- */
-const needsHowTo = (route: Route): route is Route & { name: 'daily' } =>
-  route.name === 'daily' &&
-  (route.start === 'new' || (!route.start && route.day === utcDay())) &&
-  !loadSettings().dailyHelp &&
-  !loadDaily(route.scope, route.day) &&
-  !loadDailyProgress(route.scope, route.day);
-
-/** The screen to leave behind that window: the one they were on, if a Daily can be started from it. */
-const behindHowTo = (route: Route): Route | null =>
-  route.name === 'home' ? { name: 'home', scope: route.scope } : route.name === 'front' || route.name === 'boards' || route.name === 'league' ? route : null;
 
 /** The address to show in place of `current` for this route, or null to leave it. */
 const shownAddress = (asked: Route, route: Route, current: string): string | null => {
@@ -366,7 +347,7 @@ const Root = () => {
   }, [showWelcome]);
   // Signing up for the first time (WM, 15 Dec 2026: nothing confusing on first entry). A link that starts a game at
   // once loses that part of its address while they're asked, so they arrive at the game's how to play; a Daily's
-  // /play already shows its own (needsHowTo). Testers asked again about a changed text keep their link as it was.
+  // /play opens on question 1, with the rule in a line over it. Testers asked again about a changed text keep their link as it was.
   useEffect(() => {
     if (!showWelcome || status !== 'unasked' || !('start' in route) || !route.start) return;
     if (route.name === 'daily' && route.start === 'new') return;
@@ -377,30 +358,11 @@ const Root = () => {
     if (status === 'joined' && signingUp.current) ignoreStrayTaps();
     signingUp.current = status === 'unasked';
   }, [status]);
-  const [howToRead, setHowToRead] = useState(false);
-  // Play from a link: the window stays until the address says /play, or the link's own window would show meanwhile.
-  const [starting, setStarting] = useState<string | null>(null);
-  const waiting = route.name === 'daily' && route.start !== 'new' && starting === routeHash({ ...route, start: 'new' });
-  useEffect(() => {
-    if (route.name === 'daily' && route.start === 'new') setStarting(null);
-  }, [route]);
-  const howTo = !showWelcome && route.name === 'daily' && (waiting || (!howToRead && needsHowTo(route))) ? route : null;
-  // A ref, so that noting it never redraws: a screen's redraw can put its own address back over a new one.
-  const cameFrom = useRef<Route | null>(null);
-  useEffect(() => {
-    if (!howTo) cameFrom.current = behindHowTo(route);
-  }, [howTo, route]);
   const leftBeta = useLeftBeta();
   // A backup brought in on the welcome (WM, 18 Dec 2026): the screen behind it, drawn before, starts again with the progress.
   const [imports, setImports] = useState(0);
   // While the prompt is open, Home is drawn behind it (inert): no game screen runs until it's answered.
-  // Likewise how to play, before a first Daily: the screen they came from stays behind it, or Home.
-  const shown: Route =
-    showWelcome && route.name !== 'home' && route.name !== 'front'
-      ? { name: 'home', scope: 'scope' in route ? route.scope : 'world' }
-      : howTo
-        ? (cameFrom.current ?? { name: 'home', scope: howTo.scope })
-        : route;
+  const shown: Route = showWelcome && route.name !== 'home' && route.name !== 'front' ? { name: 'home', scope: 'scope' in route ? route.scope : 'world' } : route;
   // A Daily link shows Home with a dialog (WM, 10 Dec 2026): the bars say Play, as on Home.
   const bars: Route =
     shown.name === 'daily' && !shown.start && ['dialog', 'home'].includes(dailyLinkTarget(shown.scope, shown.day))
@@ -416,6 +378,7 @@ const Root = () => {
         <SiteBar route={bars} onNavigate={navigate} />
         <div className="app-frame">
           <SaveNote />
+          <OutdatedNote />
           {/* A screen that fails (e.g. its file was removed by a deploy) never blanks the page; the bars stay. */}
           <ErrorBoundary resetKey={JSON.stringify(shown)}>
             <Screen key={imports} route={shown} first={firstRender.current} />
@@ -423,22 +386,6 @@ const Root = () => {
         </div>
         <TabBar route={bars} />
       </div>
-      {howTo ? (
-        <Suspense fallback={null}>
-          <DailyIntro
-            scope={howTo.scope}
-            onPlay={() => {
-              saveSettings({ dailyHelp: 'seen' });
-              setHowToRead(true);
-              if (howTo.start === 'new') return;
-              const play = routeHash({ ...howTo, start: 'new' });
-              setStarting(play);
-              window.location.replace(play);
-            }}
-            onLeave={() => (cameFrom.current ? window.history.back() : window.location.replace(routeHash({ name: 'home', scope: howTo.scope })))}
-          />
-        </Suspense>
-      ) : null}
       {showWelcome ? (
         <Suspense fallback={null}>
           <Welcome

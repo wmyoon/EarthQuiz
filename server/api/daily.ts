@@ -1,10 +1,8 @@
-// The beta API: the Daily, its clock started, and posted and scored again on the server.
+// The beta API: the Daily, its start kept, and posted and scored again on the server.
 // Split out of server/routes.ts by topic, which keeps the routing (audit A-01, 13 Dec 2026).
 import {
   ANSWER_TEXT_MAX,
-  DAILY_MAX_SECONDS,
   DAILY_MIN_SECONDS,
-  QUESTION_MAX_SECONDS,
   type DailyAnswer,
   type DailyPostResponse,
   type Scope,
@@ -25,7 +23,7 @@ export const start = async (ctx: Ctx, scope: Scope, day: string): Promise<Respon
   const player = await playerOf(ctx);
   await limit(ctx, 'start', player.keyHash);
   openDay(ctx, day);
-  // A second start for the same Daily keeps the first, so reloading doesn't reset the clock.
+  // A second start for the same Daily keeps the first, so reloading doesn't begin it again.
   const [, row] = await ctx.db.batch<{ start_id: string; started_at: number }>([
     ctx.db
       .prepare('INSERT INTO daily_starts (player_id, scope, day, start_id, started_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (player_id, scope, day) DO NOTHING')
@@ -57,8 +55,8 @@ export const parseAnswer = (value: unknown, index: number): DailyAnswer => {
     dimension: oneOf(answer.dimension, DIMENSIONS, `${what}'s dimension`),
     input: parsed,
     hintUsed: boolean(answer.hintUsed, `${what}'s hintUsed`),
-    // Capped, not refused: a question left open over a day (a Daily started just after midnight and posted in the
-    // next day's first hour) is simply untimed (audit C-04, 13 Dec 2026).
+    // Capped, not refused: a question can be left open over a day (a Daily started just after midnight and posted
+    // in the next day's first hour; audit C-04, 13 Dec 2026).
     seconds: Math.min(number(answer.seconds, `${what}'s seconds`, 0, 1e9), 86_400),
   };
 };
@@ -114,7 +112,7 @@ export const post = async (ctx: Ctx, scope: Scope, day: string): Promise<Respons
   // Re-scored with the app's own scoring code; the client's total is never used.
   const scored = scoreDaily(keys, day, answers);
 
-  // The start token: the server's own clock from question 1 to the post.
+  // The start token: the server's own time from question 1 to the post. It only shows a Daily that was too quick.
   const started = startId
     ? await ctx.db
         .prepare('SELECT started_at FROM daily_starts WHERE player_id = ? AND scope = ? AND day = ? AND start_id = ?')
@@ -126,7 +124,9 @@ export const post = async (ctx: Ctx, scope: Scope, day: string): Promise<Respons
   if ((elapsed !== null && elapsed < DAILY_MIN_SECONDS) || deviceSeconds < DAILY_MIN_SECONDS) {
     fail('bad_request', `That was too quick to count: under ${DAILY_MIN_SECONDS} seconds for the whole Daily.`);
   }
-  const untimed = elapsed === null || elapsed > DAILY_MAX_SECONDS || answers.some((a) => a.seconds > QUESTION_MAX_SECONDS);
+  // No longest time, and no start needed (WM, 22 Dec 2026): a Daily begun with no connection, or one that took all
+  // day, counts like any other. Until then one over five minutes, with a question over 60 seconds, or with no start
+  // was stored as untimed, off the boards' places and the week's points.
 
   // Streak: consecutive days with a post, any scope. Another post today keeps today's streak.
   const prior = await ctx.db
@@ -152,7 +152,7 @@ export const post = async (ctx: Ctx, scope: Scope, day: string): Promise<Respons
         dataVersion,
         elapsed,
         iso(ctx.now),
-        untimed ? 1 : 0,
+        0, // untimed: the column stays, 0 for every new post, until the posts from before are gone (server/boards.ts)
         streak,
       ),
     // Yesterday's Daily, posted in the first hour after midnight once today's already has been: today's posts were

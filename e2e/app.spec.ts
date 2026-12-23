@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { beginAnswer } from './begin';
 import { expect, Page, test } from './fixtures';
+import { turnDial } from './dial';
 import { lowerKeyboard, raiseKeyboard } from './keyboard';
 import { openSaved } from './saved';
 import { expectMainOnRight } from './layout';
@@ -167,7 +168,7 @@ const answerByKeyboard = async (page: Page): Promise<string> => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await page.keyboard.press('Enter');
   } else {
-    await page.keyboard.type('2m');
+    await turnDial(page); // an estimate: the dial, one stop up from where it stands
     await page.keyboard.press('Enter');
   }
   await expect(page.locator('.feedback')).toBeVisible();
@@ -202,7 +203,7 @@ test.describe('home', () => {
   test('China home shows the Chinese label and its own play card', async ({ page }) => {
     await page.goto('/#/china');
     await expect(page.getByRole('group', { name: 'World or China' }).getByRole('button', { name: /China/ })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('button', { name: /^Free Play\s*Unlimited practice for the Daily\. Hints, and no clock\./ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Free Play\s*Unlimited practice for the Daily\. With hints\./ })).toBeVisible();
     await expectNoAxeViolations(page, 'china home');
   });
 });
@@ -1553,21 +1554,29 @@ test.describe('gate 1 fixes', () => {
     await second.close();
   });
 
-  test('N6 (round 3): a hint seen in one tab costs in the other', async ({ page, context }) => {
+  // The Daily offers no hint since 22 Dec 2026. One taken in a tab still running an older copy of EarthQuiz is saved
+  // with the attempt all the same, and this tab follows it as before.
+  test('N6 (round 3): a hint taken in another tab, on an older copy, shows and costs here too', async ({ page, context }) => {
     const today = new Date().toISOString().slice(0, 10);
     await page.goto(`/#/daily/world/${today}/play`);
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await expect(page.locator('.hint-button')).toHaveCount(0);
     const second = await context.newPage();
     await second.goto(`/#/daily/world/${today}/play`);
     await expect(second.locator('.quiz-card h2').first()).toHaveText(DIMENSIONS);
 
     await page.bringToFront();
     await page.waitForTimeout(500);
-    await page.getByRole('button', { name: /^Hint/ }).click();
-    await expect(page.getByRole('button', { name: 'Hint shown' })).toBeVisible();
+    // As the older copy saves the attempt when its Hint is pressed.
+    await page.evaluate((day) => {
+      const store = JSON.parse(localStorage.getItem('geofusion-v3')!);
+      store.dailyProgress[`world:${day}`].hintUsed = true;
+      localStorage.setItem('geofusion-v3', JSON.stringify(store));
+    }, today);
 
     await second.bringToFront();
-    await expect(second.getByRole('button', { name: 'Hint shown' })).toBeVisible(); // followed tab A
+    await expect(second.locator('.hint[role="status"]')).toHaveText(/^Hint: /); // followed tab A
+    await expect(second.locator('.hint-button')).toHaveCount(0); // and still offers none of its own
     await answerByKeyboard(second);
     await expect(second.locator('.penalty-note')).toContainText('Hint used');
     await second.close();
@@ -2037,12 +2046,17 @@ test.describe('phase 3c: play', () => {
     const globe = page.locator('.globe-canvas');
     await expect(globe.locator('canvas')).toBeVisible({ timeout: 60_000 });
     const options = page.getByRole('button', { name: 'Map options' });
-    // In the map's top right corner, with room for a finger. Under the map, Skip and Drop pin and no more.
-    const [frame, button, main] = [(await globe.boundingBox())!, (await options.boundingBox())!, (await page.locator('.drop-pin').boundingBox())!];
+    // In the map's top right corner, with room for a finger. At the foot, where every question has its button, Skip
+    // and Drop pin and no more; the map has all the room down to them.
+    const [frame, button, main, dock] = [(await globe.boundingBox())!, (await options.boundingBox())!, (await page.locator('.drop-pin').boundingBox())!, (await page.locator('.answer-dock').boundingBox())!];
     expect(Math.abs(button.x + button.width - (frame.x + frame.width))).toBeLessThanOrEqual(1);
     expect(Math.abs(button.y - frame.y)).toBeLessThanOrEqual(1);
     expect(button.height).toBeGreaterThanOrEqual(44);
-    expect(548 - (main.y + main.height), 'no more than the page’s margin left over').toBeLessThanOrEqual(24);
+    await expect(page.locator('.answer-dock .actions-row').getByRole('button')).toHaveText(['Skip', /^Drop pin/]);
+    await expect(page.locator('.globe-controls')).toHaveCount(0);
+    expect(main.y + main.height, 'Drop pin is in the bar at the foot').toBeLessThanOrEqual(dock.y + dock.height);
+    expect(548 - (dock.y + dock.height), 'no more than the page’s margin left over').toBeLessThanOrEqual(24);
+    expect(dock.y - (frame.y + frame.height), 'the map comes down to the bar').toBeLessThanOrEqual(16);
     expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
 
     const sheet = page.getByRole('dialog', { name: 'Map options' });
@@ -2097,8 +2111,10 @@ test.describe('phase 3c: play', () => {
     await expect(page.locator('.globe-canvas canvas')).toBeVisible({ timeout: 60_000 });
     await page.locator('.drop-pin').click();
     await expect(page.locator('.feedback')).toBeVisible();
-    const [frame, card] = [(await page.locator('.globe-canvas').boundingBox())!, (await page.locator('.answer-dock').boundingBox())!];
+    // The feedback lies over the map's foot, above the bar with Next.
+    const [frame, card] = [(await page.locator('.globe-canvas').boundingBox())!, (await page.locator('.feedback-slot').boundingBox())!];
     const inView = card.y - frame.y;
+    expect(inView, 'the feedback is over the map').toBeLessThan(frame.height);
     // The card has both colours too: hidden, it keeps its place.
     await page.addStyleTag({ content: '.answer-dock { visibility: hidden !important; }' });
     await expect(async () => {
@@ -2179,11 +2195,15 @@ test.describe('phase 3c: play', () => {
         const box = (await submit.boundingBox())!;
         expect(box.y + box.height, 'Submit is on screen').toBeLessThanOrEqual(height);
       }
+      const still = (await map.boundingBox())!;
       await submit.click();
       await expect(page.locator('#answer-error')).toHaveText('Tap the map to drop your pin first.');
+      // Over the button, on the map's foot: the map never changes its size for a line of text.
+      expect((await map.boundingBox())!, 'the map holds still').toEqual(still);
       await at(0.5, 0.5);
       await expect(pin).toHaveCount(1);
       await expect(page.locator('#answer-error')).toHaveCount(0);
+      expect((await map.boundingBox())!, 'and when the line goes').toEqual(still);
       const first = (await pin.boundingBox())!;
       await at(0.1, 0.1);
       await expect.poll(async () => (await pin.boundingBox())!.x).toBeLessThan(first.x - 50);
@@ -2191,11 +2211,11 @@ test.describe('phase 3c: play', () => {
       await submit.click();
       await expect(page.locator('.feedback')).toBeVisible();
       await expect(submit).toBeHidden();
-      // The answer, and the pin if one is drawn, are in sight: inside the map and clear of Next over its foot.
+      // The answer, and the pin if one is drawn, are in sight: inside the map and clear of the feedback over its foot.
       await expect(async () => {
         const out = await page.evaluate(() => {
           const frame = document.querySelector('.world-map')!.getBoundingClientRect();
-          const foot = Math.min(frame.bottom, document.querySelector('.answer-dock')!.getBoundingClientRect().top);
+          const foot = Math.min(frame.bottom, document.querySelector('.feedback-slot')!.getBoundingClientRect().top);
           return [...document.querySelectorAll('.world-map .marker')]
             .map((m) => m.getBoundingClientRect())
             .map((r) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 }))
@@ -2246,13 +2266,24 @@ test.describe('phase 3c: play', () => {
         expect(faults, `${hash} at ${width} px`).toEqual([]);
       }
     }
-    // Free Play's two sentences: side by side on a 390 px phone, one under the other on the narrowest.
-    const tops = () => page.locator('.mode-classic .mode-tile-sentence').evaluateAll((parts) => parts.map((part) => Math.round(part.getBoundingClientRect().top)));
+    // Free Play's two sentences: side by side on every phone, the narrowest included, since the second became
+    // "With hints." (WM, 23 Dec 2026; until then it was longer, and went under the first on the narrowest).
+    const parts = page.locator('.mode-classic .mode-tile-sentence');
+    const tops = () => parts.evaluateAll((all) => all.map((part) => Math.round(part.getBoundingClientRect().top)));
     await page.setViewportSize({ width: 390, height: 664 });
     await page.goto('/#/');
+    await expect(parts).toHaveText(['Unlimited practice for the Daily.', 'With hints.']);
     await expect.poll(async () => new Set(await tops()).size).toBe(1);
     await page.setViewportSize({ width: 320, height: 664 });
+    await expect.poll(async () => new Set(await tops()).size).toBe(1);
+    // Where two sentences don't fit side by side, the second goes to a line of its own, and both stay whole. No phone
+    // is that narrow for this line any more, so the line is given the room of its first sentence alone.
+    await page.locator('.mode-classic .mode-tile-line').evaluate((line) => {
+      const first = line.querySelector('.mode-tile-sentence')!;
+      (line as HTMLElement).style.width = `${Math.ceil(first.getBoundingClientRect().width) + 2}px`;
+    });
     await expect.poll(async () => new Set(await tops()).size).toBe(2);
+    expect(await parts.evaluateAll((all) => all.map((part) => part.getClientRects().length))).toEqual([1, 1]);
   });
 
   test('the tightest fit: the smallest iPhone, 中国’s seven games, a review due and no Daily finished yet, and every row is still in view (WM, 22 Dec 2026)', async ({ page }) => {
@@ -2882,119 +2913,8 @@ test.describe('gate 3 fixes', () => {
 
 // A typed answer (Population, Area) and its Submit stay above the iPhone keyboard (WM, 15 Dec 2026).
 // The fields outside a round have their own tests (keyboard.spec.ts), and so does the search in one (picker.spec.ts).
-test.describe('typed answers', () => {
-  /** Taller than a plain iPhone number keypad, to leave room for a suggestions bar. */
-  const KEYBOARD = 291;
+// An estimate's dial has its own tests: e2e/dial.spec.ts.
 
-  /** Plays the round on screen up to its next question of one of these kinds; false when it has no more. */
-  const playTo = async (page: Page, kinds: readonly string[], from: number): Promise<number> => {
-    for (let i = from; i < 5; i += 1) {
-      await expect(questionHeading(page)).toHaveText(DIMENSIONS);
-      if (kinds.includes((await questionHeading(page).innerText()).trim())) {
-        await page.waitForTimeout(500); // the double-tap guard ignores Submit for 350 ms after a question appears
-        return i;
-      }
-      await answerByKeyboard(page);
-      await next(page);
-    }
-    return 5;
-  };
-  const box = async (page: Page, selector: string) => (await page.locator(selector).first().boundingBox())!;
-  const submit = '.answer-dock button[type="submit"]';
-
-  test('Area and Population: the box and its unit buttons sit under the outline, right above Submit', async ({ page }, info) => {
-    test.setTimeout(180_000);
-    await page.goto('/#/classic/world/play');
-    let seen = 0;
-    for (let at = 0; (at = await playTo(page, ['Area', 'Population'], at)) < 5; at += 1) {
-      seen += 1;
-      const kind = (await questionHeading(page).innerText()).trim();
-      const input = page.getByRole('textbox', { name: kind === 'Area' ? 'Area in km²' : 'Population' });
-      const unit = (name: string) => page.getByRole('group', { name: 'Unit' }).getByRole('button', { name });
-      await expect(input).toBeFocused();
-      await expect(input).toBeInViewport();
-      const [outlineBox, entryBox, submitBox] = [await box(page, '.outline-preview'), await box(page, '.answer-entry'), await box(page, submit)];
-      expect(outlineBox.y + outlineBox.height, kind).toBeLessThanOrEqual(entryBox.y);
-      expect(entryBox.y + entryBox.height, kind).toBeLessThanOrEqual(submitBox.y);
-      await shot(page, { path: `docs/screenshots/${info.project.name}-${kind.toLowerCase()}-question.png` });
-
-      // The number, then its unit: the total is spelled out, and the box keeps the keyboard.
-      await input.fill('2.8');
-      await unit('million').click();
-      await expect(input).toBeFocused();
-      await expect(unit('million')).toHaveAttribute('aria-pressed', 'true');
-      await expect(page.locator('#parsed-preview')).toHaveText(kind === 'Area' ? '= 2,800,000 km²' : '= 2,800,000 people');
-      await unit('thousand').click();
-      await expect(page.locator('#parsed-preview')).toHaveText(kind === 'Area' ? '= 2,800 km²' : '= 2,800 people');
-      await unit('thousand').click(); // again: no unit
-      await expect(page.locator('#parsed-preview')).toHaveText(kind === 'Area' ? '= 2.8 km²' : '= 3 people');
-      if (kind === 'Population') await expectNoAxeViolations(page, 'a number question');
-
-      // Letters typed in the box still work, and the answer scored is the total on screen.
-      await unit('billion').click();
-      await input.fill('45m');
-      await expect(unit('billion')).toHaveAttribute('aria-pressed', 'false');
-      await unit('million').click();
-      await page.keyboard.press('Enter');
-      await expect(page.locator('.feedback')).toBeVisible();
-      await expect(page.locator('.feedback')).toContainText(/You said\s*45,000,000|✓/);
-      await next(page);
-    }
-    expect(seen, 'one Area and one Population question').toBe(2);
-  });
-
-  for (const size of [{ width: 390, height: 664, ios: 18 }, { width: 375, height: 548, ios: 17 }] as const) {
-    test(`the box, Skip and Submit stay above the keyboard at ${size.width}×${size.height} (iOS ${size.ios})`, async ({ page }, info) => {
-      test.skip(!isPhone(info), 'phone layout');
-      test.setTimeout(180_000);
-      await page.setViewportSize({ width: size.width, height: size.height });
-      await page.goto('/#/classic/world/play');
-      let seen = 0;
-      for (let at = 0; (at = await playTo(page, ['Area', 'Population'], at)) < 5; at += 1) {
-        seen += 1;
-        const kind = (await questionHeading(page).innerText()).trim();
-        const visible = size.height - KEYBOARD;
-        const aboveKeyboard = async (what: string): Promise<void> => {
-          // The question itself stays readable too, with nothing to scroll.
-          for (const selector of ['.round-bar', '.prompt', '.answer-entry input', submit, '.answer-dock .skip', '.unit-buttons']) {
-            const at = await box(page, selector);
-            expect(at.y, `${kind}, ${what}: ${selector} top`).toBeGreaterThanOrEqual(0);
-            expect(at.y + at.height, `${kind}, ${what}: ${selector} foot, with ${visible} px above the keyboard`).toBeLessThanOrEqual(visible + 0.5);
-          }
-          const [prompt, entry] = [await box(page, '.prompt'), await box(page, '.answer-entry input')];
-          expect(prompt.y + prompt.height, `${kind}, ${what}: the question clears the box`).toBeLessThanOrEqual(entry.y + 0.5);
-          await expectMainOnRight(page.locator(submit), page.locator('.answer-dock .skip'));
-        };
-
-        await raiseKeyboard(page, KEYBOARD, size.ios);
-        await aboveKeyboard('keyboard up');
-        await page.evaluate(() => document.querySelector<HTMLFormElement>('.answer-form')!.requestSubmit()); // nothing typed
-        await expect(page.locator('#answer-error')).toHaveText('Type an answer first.');
-        await aboveKeyboard('a message');
-        await page.locator('.hint-button').click();
-        await expect(page.locator('.answer-form > .hint')).toBeVisible();
-        await aboveKeyboard('hint open');
-        const [hint, entry] = [await box(page, '.answer-form > .hint'), await box(page, '.answer-entry input')];
-        expect(hint.y + hint.height, `${kind}: the hint is above the box`).toBeLessThanOrEqual(entry.y + 0.5);
-
-        // A long answer shows whole in the box.
-        await page.locator('.answer-entry input').fill('1,234,567,890');
-        expect(await page.locator('.answer-entry input').evaluate((el) => el.scrollWidth - el.clientWidth), `${kind}: cut off`).toBeLessThanOrEqual(0);
-
-        // Submit works with the keyboard up, and the page is whole again once it goes.
-        await page.locator('.answer-entry input').fill('2');
-        await page.locator(submit).click();
-        await lowerKeyboard(page);
-        await expect(page.locator('.feedback')).toBeVisible();
-        expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), `${kind}: answered`).toBeLessThanOrEqual(0);
-        await next(page);
-      }
-      expect(seen).toBe(2);
-    });
-  }
-});
-
-// WM, 16 Dec 2026, on an iPhone: zoomed right in, a dropped pin didn't show and the globe was hard to steer.
 test.describe('the globe at full zoom', () => {
   /**
    * Where the pin is, in px from the middle of the globe: the average of its blue pixels, with what lies over the globe

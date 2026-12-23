@@ -2,6 +2,7 @@
 // review. Not a check: runs only with SHOTS=1.
 //   SHOTS=1 SHOT_DIR=docs/screenshots/consistency npx playwright test e2e/consistency.spec.ts --project=phone-webkit
 import { expect, Page, test } from './fixtures';
+import { turnDial } from './dial';
 
 const DIR = process.env.SHOT_DIR ?? 'docs/screenshots/consistency';
 
@@ -47,7 +48,7 @@ const answer = async (page: Page): Promise<void> => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await page.keyboard.press('Enter');
   } else {
-    await page.keyboard.type('2m');
+    await turnDial(page); // an estimate: the dial, one stop up from where it stands
     await page.keyboard.press('Enter');
   }
   await expect(page.locator('.feedback')).toBeVisible();

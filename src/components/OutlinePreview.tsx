@@ -99,7 +99,17 @@ export const OutlinePreview = ({ geometry, label = 'Outline shape', compact = fa
 const WAIT_MS = 3000;
 
 /** One place's outline in the quiz and Learn, which have the maps too: their shape is drawn if the accurate one can't be had or is slow. */
-export const PlaceOutline = ({ scope, unit, label, compact, within }: { scope: GeoScope; unit: GeoUnitRecord; label: string; compact?: boolean; within?: Size }) => {
+type PlaceOutlineProps = {
+  scope: GeoScope;
+  unit: GeoUnitRecord;
+  label: string;
+  compact?: boolean;
+  within?: Size;
+  /** The shape is on screen: where it is the question, the answer's time runs from then. */
+  onShown?: () => void;
+};
+
+export const PlaceOutline = ({ scope, unit, label, compact, within, onShown }: PlaceOutlineProps) => {
   const [outline] = useOutlines(scope, [unit.id]);
   const waiting = outline === undefined;
   const [late, setLate] = useState<string | null>(null);
@@ -109,6 +119,10 @@ export const PlaceOutline = ({ scope, unit, label, compact, within }: { scope: G
     return () => window.clearTimeout(timer);
   }, [waiting, unit.id]);
   const shape = shapeOf(unit, waiting && late === unit.id ? null : outline);
+  const drawn = Boolean(shape);
+  useEffect(() => {
+    if (drawn) onShown?.();
+  }, [drawn, unit.id, onShown]);
   return (
     <OutlinePreview
       geometry={shape?.geometry}

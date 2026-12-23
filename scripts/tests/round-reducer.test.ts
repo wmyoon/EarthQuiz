@@ -2,7 +2,7 @@
 // Run by scripts/run-tests.ts.
 import { sampleWorldRegistry } from '../../src/data/sample-world-registry.ts';
 import type { RoundQuestion } from '../../src/engine/picker.ts';
-import { guessText, initialRoundState, roundReducer, RoundState, RoundSummary } from '../../src/app/roundReducer.ts';
+import { initialRoundState, roundReducer, RoundState, RoundSummary } from '../../src/app/roundReducer.ts';
 import { parseGuess } from '../../src/app/roundHelpers.ts';
 import type { QuestionResult } from '../../src/types.ts';
 
@@ -30,14 +30,13 @@ const result = (finalScore: number, hintUsed = false): QuestionResult => ({
 });
 const question = (state: RoundState) => ({
   textGuess: state.textGuess,
-  unitGuess: state.unitGuess,
   choiceGuessId: state.choiceGuessId,
   locationGuess: state.locationGuess,
   hintUsed: state.hintUsed,
   submitted: state.submitted,
   inputError: state.inputError,
 });
-const fresh = { textGuess: '', unitGuess: '', choiceGuessId: null, locationGuess: null, hintUsed: false, submitted: null, inputError: '' };
+const fresh = { textGuess: '', choiceGuessId: null, locationGuess: null, hintUsed: false, submitted: null, inputError: '' };
 
 export const roundReducerTests = [
   {
@@ -57,38 +56,26 @@ export const roundReducerTests = [
     },
   },
   {
-    name: 'Number answers: the unit buttons join what is typed (iPhone’s number keypad has no letters)',
+    name: 'An estimate: the dial’s figure is the round’s text, and it clears an error',
     run: () => {
       const start = roundReducer(initialRoundState, { type: 'begin', questions, retry: false });
-      const typed = (value: string, state = start): RoundState => roundReducer(state, { type: 'text', value });
-      const unit = (value: 'k' | 'm' | 'b', state: RoundState): RoundState => roundReducer(state, { type: 'unit', value });
-      const number = (state: RoundState): number | null => parseGuess('population', guessText(state), 'metric').parsedPreview;
-      same(number(unit('m', typed('2.8'))), 2_800_000, '2.8 and million');
-      same(number(unit('b', typed('1,4'))), 1_400_000_000, 'a decimal comma (the European keypad)');
-      same(number(unit('k', typed('1,200'))), 1_200_000, 'a thousands comma');
-      same(number(typed('650000')), 650_000, 'no unit');
-      same(guessText(unit('m', start)), '', 'a unit on its own is no answer yet');
-      // The unit can come first, and a second tap lets go.
-      const million = unit('m', start);
-      same(number(typed('45', million)), 45_000_000, 'million first, then the number');
-      same([unit('m', million).unitGuess, number(typed('45', unit('m', million)))], ['', 45], 'tapped again: no unit');
-      same(number(unit('b', typed('45', million))), 45_000_000_000, 'another unit takes over');
-      // Letters typed in the box are a unit too, and never doubled up with a button.
-      same([typed('45k', million).unitGuess, number(typed('45k', million))], ['', 45_000], 'a typed unit replaces the button');
-      same(number(unit('m', typed('1.2 billion'))), 1_200_000, 'a button replaces a typed unit');
-      // Pressing a unit clears an error; the next question starts with none.
-      const failed = roundReducer(typed('45'), { type: 'error', message: 'e' });
-      same(unit('m', failed).inputError, '', 'the error goes');
-      const answered = roundReducer(unit('m', typed('45')), { type: 'answer', result: result(90) });
-      same(question(roundReducer(answered, { type: 'next', results: [result(90)] })), fresh, 'next question');
+      const dialled = (value: number, state = start): RoundState => roundReducer(state, { type: 'text', value: String(value) });
+      const number = (state: RoundState): number | null => parseGuess('population', state.textGuess, 'metric').parsedRaw;
+      same(number(start), null, 'no answer until the dial is moved');
+      same(number(dialled(2_800_000)), 2_800_000, 'a figure from the dial');
+      same(number(dialled(14_300_000, dialled(2_800_000))), 14_300_000, 'the last figure stands');
+      // In miles the dial reads square miles; the game scores km².
+      same(parseGuess('area', dialled(100).textGuess, 'imperial').parsedRaw, 258.998811034, 'an area dialled in sq mi');
+      const failed = roundReducer(start, { type: 'error', message: 'e' });
+      same(dialled(1500, failed).inputError, '', 'the error goes');
     },
   },
   {
     name: 'D1: round reducer: typing, picking, pinning, hint, error and answer',
     run: () => {
       let state = roundReducer(initialRoundState, { type: 'begin', questions, retry: false });
-      state = roundReducer(state, { type: 'error', message: 'Type an answer first.' });
-      check(state.inputError === 'Type an answer first.', 'error shown');
+      state = roundReducer(state, { type: 'error', message: 'Slide the dial first.' });
+      check(state.inputError === 'Slide the dial first.', 'error shown');
       state = roundReducer(state, { type: 'text', value: 'Par' });
       same([state.textGuess, state.inputError], ['Par', ''], 'typing clears the error');
       state = roundReducer({ ...state, inputError: 'e' }, { type: 'choose', id: 'FRA' });
@@ -107,7 +94,6 @@ export const roundReducerTests = [
       let state = roundReducer(initialRoundState, { type: 'begin', questions, retry: false });
       for (const action of [
         { type: 'text', value: '45' },
-        { type: 'unit', value: 'm' },
         { type: 'choose', id: 'FRA' },
         { type: 'pin', point: { lat: 48, lng: 2 } },
         { type: 'hint' },

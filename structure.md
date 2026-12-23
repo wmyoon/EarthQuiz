@@ -35,6 +35,7 @@ src/
     scoring.ts             every scoring curve
     questions.ts           answer checking for each question type
     capitals.ts            the cities a capital is picked from
+    dial.ts                the dial an estimate is answered on: its stops, and the rules a hand is read by
     picker.ts              which places a round asks about
     daily.ts, share.ts     the Daily puzzle and its share text
     pinpoint.ts, choice.ts, silhouette.ts, flight.ts, bigger.ts, characters.ts   one per mode
@@ -62,7 +63,9 @@ src/
     keyboard.ts            where the on-screen keyboard is, so it never covers a typed field
     press.ts               a button that still counts a touch when the finger slides a little (Name It)
     tokens.css, shell.css  design tokens (light and dark) and the shared layout
+    Dial.tsx               the dial an estimate is answered on (its stops and hand rules: engine/dial.ts)
     NamePicker.tsx         the window a place or a city is picked in, over the round
+    OutdatedNote.tsx       "EarthQuiz needs updating", over every screen but a question, once the server has refused this copy as too old (src/beta/outdated.ts)
     RoundBar.tsx, Sheet.tsx, LevelProgress.tsx, NewStamps.tsx, SpotTimer.tsx,
     SoundToggle.tsx, sound.ts, Segmented.tsx (one of a few choices), MetricIcon.tsx, people.tsx, column.ts, theme.ts
     measure.ts             the player's choice of metric or imperial
