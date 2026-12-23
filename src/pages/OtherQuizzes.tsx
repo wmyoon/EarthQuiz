@@ -50,8 +50,8 @@ const characters = ({ china }: SiteData): PublicPage => ({
         plates, and in the names of railways and motorways.
       </p>
       <p>
-        In the game, you read a name and find the place on the map, in two tries. Easy gives the full name (
-        <span lang="zh-Hans">广东省</span>), and Advanced the short one alone (<span lang="zh-Hans">粤</span>).
+        In the game, you read a name and find the place on the map, in two tries. Choose full names (
+        <span lang="zh-Hans">广东省</span>) or short names (<span lang="zh-Hans">粤</span>).
       </p>
       <p className="page-buttons">
         <a className="button primary" href={`/${routeHash({ name: 'characters', scope: 'china' })}`}>

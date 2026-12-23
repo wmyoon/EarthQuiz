@@ -17,7 +17,7 @@ import { mulberry32 } from '../lib/random';
 import { GeoScope, GeoUnitRecord } from '../types';
 import { ANSWER_XP } from './levels';
 import { MARK_POINTS } from './scoring';
-import { ALL_REGIONS, inRegion, inTier, regionOf } from './pinpoint';
+import { ALL_REGIONS, inRegion, inTier, OPEN_OCEAN, regionOf } from './pinpoint';
 
 export const CHOICE_SIZE: Record<GeoScope, number> = { world: 10, china: 8 };
 export const CHOICE_POINTS = 5000;
@@ -38,12 +38,30 @@ const WINDOW = 8;
 
 export type ChoiceQuestion = { unitId: string; options: string[] };
 
+/**
+ * What a round of the whole World asks (WM, 23 Dec 2026): two of Pinpoint's tiers, under the same names. Pinpoint's third,
+ * every country, isn't here: a micro-state would be a dot on the map. China, and a round of one region, have one level.
+ */
+export type ChoiceLevel = 'easy' | 'medium';
+export const CHOICE_LEVELS: ChoiceLevel[] = ['easy', 'medium'];
+
 /** Too small to make out on the map of China without zooming (WM, 11 Dec 2026): never asked, nor one of the four names. */
 const TOO_SMALL = new Set(['CN-HK', 'CN-MO']);
 
-/** World: no micro-states (they'd be a dot on the map); China: every division but Hong Kong and Macau. */
-export const choicePool = (scope: GeoScope, units: GeoUnitRecord[]): GeoUnitRecord[] =>
-  units.filter((u) => (scope === 'world' ? inTier(u, scope, 'medium') : !TOO_SMALL.has(u.id)));
+/** World: the level's countries, never a micro-state (it'd be a dot on the map); China: every division but Hong Kong and Macau. */
+export const choicePool = (scope: GeoScope, units: GeoUnitRecord[], level: ChoiceLevel = 'medium'): GeoUnitRecord[] =>
+  units.filter((u) => (scope === 'world' ? inTier(u, scope, level) : !TOO_SMALL.has(u.id)));
+
+/**
+ * The region a country's four names come from when the whole World is played. A region with fewer than four countries at
+ * a level can't make a four of its own, and its countries would never be asked: Oceania's three well-known ones (Australia,
+ * New Zealand, Papua New Guinea) are taken with Asia's, and Mauritius, in no region, with Africa's.
+ */
+const homeOf = (unit: GeoUnitRecord, level: ChoiceLevel): string => {
+  const region = regionOf(unit, 'world');
+  if (region === OPEN_OCEAN) return 'africa';
+  return level === 'easy' && region === 'oceania' ? 'asia' : region;
+};
 
 const shuffle = <T,>(items: T[], rng: () => number): T[] => {
   const out = [...items];
@@ -54,7 +72,7 @@ const shuffle = <T,>(items: T[], rng: () => number): T[] => {
   return out;
 };
 
-const worldRound = (pool: GeoUnitRecord[], rng: () => number, region: string, size: number): ChoiceQuestion[] => {
+const worldRound = (pool: GeoUnitRecord[], rng: () => number, region: string, size: number, level: ChoiceLevel): ChoiceQuestion[] => {
   const used = new Set<string>();
   const questions: ChoiceQuestion[] = [];
   const targets = shuffle(pool.filter((u) => inRegion(u, 'world', region)), rng);
@@ -62,9 +80,9 @@ const worldRound = (pool: GeoUnitRecord[], rng: () => number, region: string, si
     if (questions.length >= size) break;
     if (used.has(target.id)) continue;
     // The other three come from the chosen region (Russia in an Asia round is among Asian places).
-    const home = region === ALL_REGIONS ? regionOf(target, 'world') : region;
+    const home = region === ALL_REGIONS ? homeOf(target, level) : region;
     const list = pool
-      .filter((u) => inRegion(u, 'world', home) && (u.id === target.id || !used.has(u.id)))
+      .filter((u) => (inRegion(u, 'world', home) || (region === ALL_REGIONS && homeOf(u, level) === home)) && (u.id === target.id || !used.has(u.id)))
       .sort((a, b) => b.areaKm2.value - a.areaKm2.value || a.id.localeCompare(b.id));
     if (list.length < 4) continue;
     const w = Math.min(WINDOW, list.length);
@@ -131,14 +149,23 @@ export const choiceRoundSize = (scope: GeoScope, units: GeoUnitRecord[], region:
   return Math.min(CHOICE_SIZE[scope], Math.floor(units.filter((u) => inRegion(u, scope, region)).length / 4));
 };
 
-/** One round. `region` is the Play screen's region chip (a smaller region may give a shorter round). */
-export const buildChoiceRound = (scope: GeoScope, units: GeoUnitRecord[], seed: number, region: string = ALL_REGIONS): ChoiceQuestion[] => {
+/**
+ * One round. `region`: one region's, from a public page's link (a smaller region gives a shorter round); `level`: which
+ * countries, for the whole World.
+ */
+export const buildChoiceRound = (
+  scope: GeoScope,
+  units: GeoUnitRecord[],
+  seed: number,
+  region: string = ALL_REGIONS,
+  level: ChoiceLevel = 'medium',
+): ChoiceQuestion[] => {
   const rng = mulberry32(seed);
   // China's regions are too small for fair fours without repeats (Northeast has 3 places), so China
   // always plays the whole country (Gate 3, R1-2).
   if (scope === 'china') return chinaRound(choicePool(scope, units), rng, ALL_REGIONS, CHOICE_SIZE.china);
   // A World region plays every place in it (micro-states too, ringed on the map), so even South America
   // (12 places) gives a round of its own, shorter, rather than quietly playing the whole world.
-  if (region !== ALL_REGIONS) return worldRound(units, rng, region, choiceRoundSize(scope, units, region));
-  return worldRound(choicePool(scope, units), rng, region, CHOICE_SIZE.world);
+  if (region !== ALL_REGIONS) return worldRound(units, rng, region, choiceRoundSize(scope, units, region), 'medium');
+  return worldRound(choicePool(scope, units, level), rng, region, CHOICE_SIZE.world, level);
 };

@@ -22,7 +22,11 @@ export const GlassDialog = ({ title, onClose, foot, className, children }: Props
   const dialog = useRef<HTMLDialogElement | null>(null);
   const titleId = useId();
   useLayoutEffect(() => {
-    if (dialog.current && !dialog.current.open) dialog.current.showModal();
+    if (!dialog.current || dialog.current.open) return;
+    dialog.current.showModal();
+    // Its title takes the focus, as in Sheet: left to the browser it goes to the text below, which Safari then outlines
+    // in blue, as if a keyboard had chosen it.
+    dialog.current.querySelector<HTMLElement>('.glass-body > h2')?.focus();
   }, []);
   // On the page itself, so it takes nothing from the card its button is in (alignment, heading styles).
   return createPortal(
@@ -38,7 +42,9 @@ export const GlassDialog = ({ title, onClose, foot, className, children }: Props
       <div className="join-card">
         {/* Focusable, so it can be scrolled from the keyboard where it doesn't fit. */}
         <div className="glass-body" tabIndex={0}>
-          <h2 id={titleId}>{title}</h2>
+          <h2 id={titleId} tabIndex={-1}>
+            {title}
+          </h2>
           {children}
         </div>
         <div className="glass-foot">{foot}</div>

@@ -116,6 +116,21 @@ for (const scope of ['world', 'china'] as const) {
   }
 }
 
+test('the bar of a game that counts its marks shows the game’s whole name, at the end of a perfect round too', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 548 });
+  for (const hash of ['#/characters/play', '#/choice/world/all/play']) {
+    await page.goto(`/${hash}`);
+    await expect(page.locator('.round-score')).toBeVisible();
+    const cut = await page.locator('.round-bar').evaluate((bar) => {
+      bar.querySelector('.round-stats > span')!.textContent = '10/10';
+      bar.querySelector('.round-score')!.textContent = '100';
+      const title = bar.querySelector('.round-title')!;
+      return title.scrollWidth - title.clientWidth;
+    });
+    expect(cut, hash).toBe(0);
+  }
+});
+
 test('Pinpoint and Free Play have the same bar and the same place for the button', async ({ page }) => {
   test.setTimeout(180_000);
   await page.setViewportSize({ width: 375, height: 548 });

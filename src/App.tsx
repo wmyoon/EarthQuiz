@@ -898,7 +898,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     );
   }
 
-  const modeTitle = isDaily ? `Daily ${dailyLabel(dailyNo, dailyDay)}` : isPinpoint ? `Pinpoint · ${TIER_LABEL[pinTier]}` : isReview ? 'Review' : 'Free Play';
+  const modeTitle = isDaily ? `Daily ${dailyLabel(dailyNo, dailyDay)}` : isPinpoint ? `Pinpoint · ${TIER_LABEL[selectedScope][pinTier]}` : isReview ? 'Review' : 'Free Play';
   return (
     <main className={phase === 'summary' ? 'app-shell in-round round-summary screen-fit' : phase !== 'intro' ? 'app-shell in-round' : 'app-shell mode-intro'}>
       {phase !== 'intro' ? (
@@ -923,7 +923,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                 <DailyRules scope={selectedScope} />
               </HelpButton>
             ) : isPinpoint ? (
-              <HelpButton how={howPinpoint(selectedScope)} help="pinpoint" skip="pinpoint" />
+              <HelpButton how={howPinpoint(selectedScope, pinRegion)} help="pinpoint" skip="pinpoint" />
             ) : isReview ? (
               <HelpButton how={howReview()} help="review" skip="review" />
             ) : (
@@ -945,7 +945,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       ) : null}
       {intro && activeRegistry && (inRound || isPinpoint) ? (
         <GameIntro
-          how={isPinpoint ? howPinpoint(selectedScope) : isReview ? howReview() : howClassic(selectedScope, questionOrder.length)}
+          how={isPinpoint ? howPinpoint(selectedScope, pinRegion) : isReview ? howReview() : howClassic(selectedScope, questionOrder.length)}
           skip={mode as StartGame}
           setup={
             isPinpoint ? (

@@ -126,7 +126,7 @@ button {
 }
 
 /* BUTTONS */
-.mode-button, .option-button {
+.option-button {
   border: none;
   border-right: var(--line-w) solid var(--color-line);
   background: var(--surface);
@@ -140,19 +140,15 @@ button {
   transition: background 150ms ease, color 150ms ease;
 }
 
-.mode-button:last-child {
-  border-right: none;
-}
-
 /* For a real pointer only, on every answer and list option (as .button below): iOS keeps :hover on the spot last
    tapped, so whichever option appeared where Next had been looked chosen (WM, 15 Dec 2026). */
 @media (hover: hover) {
-  .mode-button:hover, .option-button:hover {
+  .option-button:hover {
     background: var(--surface-soft);
   }
 }
 
-.mode-button.active, .option-button.selected {
+.option-button.selected {
   background: var(--ink);
   color: var(--surface);
 }
@@ -268,7 +264,7 @@ button {
   font-size: 1.1rem;
   font-weight: 600;
 }
-/* Pinpoint, China, Normal and Hard: the name asked, in characters large enough to read. */
+/* Pinpoint, China, Chinese and Short names: the name asked, in characters large enough to read. */
 .prompt-chinese {
   display: inline-block;
   font-size: 1.6em;
@@ -1318,16 +1314,12 @@ input[type='text']:focus, select:focus {
   .app-shell { padding: 1rem; gap: 1rem; }
   .hero h1 { font-size: clamp(1.8rem, 8vw, 2.2rem); }
   .option-grid { grid-template-columns: minmax(0, 1fr); }
-  .mode-button { border-right: none; border-bottom: var(--line-w) solid var(--color-line); }
-  .mode-button:last-child { border-bottom: none; }
   .stats-table { min-width: 0; }
   .stats-table th, .stats-table td { padding: 0.5rem 0.4rem; }
   .map-unit-label { font-size: 9px; }
 }
 
 @container app (max-width: 520px) {
-  .mode-button { border-bottom: none; border-right: var(--line-w) solid var(--color-line); padding: 0.5rem; font-size: 0.8rem; }
-  .mode-button:last-child { border-right: none; }
   .actions-row { flex-direction: column; align-items: stretch; }
   /* Title and score wrap instead of pushing the page sideways (Gate 1, F7). */
   .in-round .hero { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem; }
@@ -1550,15 +1542,6 @@ input[type='text']:focus, select:focus {
 .setup-label {
   font-weight: var(--weight-strong);
   margin-bottom: var(--space-1);
-}
-.setup-options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-.setup-options .mode-button {
-  min-height: var(--tap-min);
-  min-width: 96px;
 }
 .setup-help {
   font-size: var(--text-sm);
@@ -3251,7 +3234,7 @@ html[data-in-round] .outdated-note {
 }
 
 /* Name It's XP catch-up line: the same quiet note as the level bar's (visual consistency, 12 Dec 2026). */
-/* …and every other quiet note on a summary ("Your best with this setup: n" in Pinpoint and Characters). */
+/* …and every other quiet note on a summary ("Your best with this setup: n" in Pinpoint, Name It and Characters). */
 .round-summary .meta,
 .round-summary .xp-catch-up {
   margin: 0;
@@ -3322,6 +3305,12 @@ html[data-in-round] .outdated-note {
   .round-bar:has(.help-toggle) .round-scope,
   .round-title.qualified > .round-scope:last-child {
     display: none;
+  }
+}
+/* On the narrower iPhones (375) the bar's parts stand a little closer: "Characters" was cut short beside "10/10  100 marks". */
+@container app (max-width: 380px) {
+  .round-bar {
+    column-gap: 0.5rem;
   }
 }
 /* The score holds a slot wide enough for "100 marks", so "1/5" beside it stays put as the score grows. */

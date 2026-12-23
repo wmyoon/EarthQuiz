@@ -1,7 +1,7 @@
 // Pinpoint (src/engine/pinpoint.ts): tiers, rounds, regions.
 // Run by scripts/run-tests.ts (moved there from run-tests.ts itself, MNT-1).
 import { CHINA_ABBREVIATIONS } from '../../src/data/china-abbreviations.ts';
-import { inRegion, pinpointPool, regionOptions, regionsOf, buildPinpointRound, chineseAsk, inTier, pinpointBestKey } from '../../src/engine/pinpoint.ts';
+import { inRegion, pinpointPool, regionOptions, regionsOf, buildPinpointRound, chineseAsk, inTier, pinpointBestKey, TIER_LABEL, tierLine, pinpointLead, nameItLead } from '../../src/engine/pinpoint.ts';
 import { mulberry32 } from '../../src/lib/random.ts';
 import { TestCase, assertEqual, assert, realWorld, realChina } from './harness.ts';
 
@@ -37,7 +37,7 @@ export const pinpointTests: TestCase[] = [
       assert(round.every((q) => q.dimension === 'location'), 'location only');
       assertEqual(new Set(round.map((q) => q.unit.id)).size, 5, 'distinct');
       assert(round.every((q) => q.unit.regionHint === 'Africa' && inTier(q.unit, 'world', 'easy')), 'in tier and region');
-      // China: every tier is all 34. Easy asks in English, Normal by full Chinese name, Hard by that or a 简称 (WM, 11 Dec 2026).
+      // China: every tier is all 34. English asks in English, Chinese by full Chinese name, Short names by that or a 简称 (WM, 11 Dec 2026).
       for (const tier of ['easy', 'medium', 'hard'] as const) {
         assertEqual(pinpointPool('china', realChina.units, tier, 'all').length, 34, `China ${tier} is all 34`);
         const larger = pinpointPool('china', realChina.units, tier, 'larger');
@@ -67,6 +67,39 @@ export const pinpointTests: TestCase[] = [
       assertEqual(pinpointBestKey('china', 'easy', 'larger'), 'pinpoint:china:easy:all', 'the old Easy is Larger only');
       assertEqual(buildPinpointRound('china', realChina.units, 'hard', 'northeast', 1, new Set(), {}).length, 3, 'Northeast has 3');
       assertEqual(buildPinpointRound('world', realWorld.units, 'easy', 'oceania', 1, new Set(), {}).length, 3, 'Oceania Easy has 3');
+    },
+  },
+  {
+    name: 'Pinpoint’s choice says what is asked, never how hard it is; its line counts what is really asked (WM, 23 Dec 2026)',
+    run: () => {
+      assertEqual(Object.values(TIER_LABEL.world).join(), 'Well-known,Most,All', 'World');
+      assertEqual(Object.values(TIER_LABEL.china).join(), 'English,Chinese,Short names', 'China');
+      const says = (tier: 'easy' | 'medium' | 'hard', region: string) => tierLine('world', tier, (option) => pinpointPool('world', realWorld.units, option, region).length);
+      assertEqual(says('easy', 'all'), '125 countries, each over 3 million people.', 'Well-known');
+      assertEqual(says('medium', 'all'), '175 countries, each over 1,000 km².', 'Most');
+      assertEqual(says('hard', 'all'), 'All 212 countries, small islands included.', 'All');
+      // One region, from the Passport or a public page's link: its own counts.
+      assertEqual(says('easy', 'oceania'), '3 countries, each over 3 million people.', 'Oceania');
+      assertEqual(says('hard', 'south-america'), 'All 12 countries.', 'no small ones to include');
+      // What each line claims of its countries holds.
+      for (const region of ['all', 'oceania', 'europe']) {
+        assert(pinpointPool('world', realWorld.units, 'easy', region).every((u) => u.population.value > 3_000_000), `${region}: over 3 million people`);
+        assert(pinpointPool('world', realWorld.units, 'medium', region).every((u) => u.areaKm2.value > 1000), `${region}: over 1,000 km²`);
+      }
+      assertEqual((['easy', 'medium', 'hard'] as const).map((tier) => tierLine('china', tier, () => 34)).join(' | '), 'In English: Jilin. | In Chinese, in full: 吉林省. | In Chinese, in full (吉林省) or short (吉).', 'China');
+    },
+  },
+  {
+    name: 'A round of one region says so in its window’s first line, as the region isn’t chosen there (WM, 23 Dec 2026)',
+    run: () => {
+      const leads = (['all', 'africa', 'north-america'] as const).map((region) => pinpointLead('world', region));
+      assertEqual(leads.join(' '), 'Find each country on the map. Find each country in Africa on the map. Find each country in North America on the map.', 'World');
+      assertEqual(pinpointLead('china', 'all'), 'Find each province on the map.', 'China');
+      assertEqual(pinpointLead('china', 'northeast'), 'Find each place in the Northeast region on the map.', 'one of its regions');
+      assertEqual(pinpointLead('china', 'hk-macau-taiwan'), 'Find each place in Hong Kong, Macau and Taiwan on the map.', 'not called provinces');
+      assertEqual(pinpointLead('china', 'larger'), 'Find each of the larger provinces on the map.', 'an old link');
+      assertEqual(nameItLead('world', 'europe'), 'Name the place in Europe filled in on the map, against the clock.', 'Name It');
+      assertEqual(nameItLead('world', 'all'), 'Name the place filled in on the map, against the clock.', 'Name It, the whole World');
     },
   },
   {

@@ -175,6 +175,10 @@ export const storeTests: TestCase[] = [
       assertEqual(mapChoice('pinpoint'), 'auto', 'then Pinpoint changes alone');
       assertEqual(mapChoice('classic'), 'flat', 'Classic keeps it');
       assertEqual(loadSettings().surface, undefined, 'the old field is gone once saved');
+      // Name It's level (WM, 23 Dec 2026): two of them, and anything else is dropped.
+      saveSettings({ nameLevel: 'easy' });
+      saveSettings({ nameLevel: 'hard' } as never);
+      assertEqual(loadSettings().nameLevel, 'easy', 'Name It’s level is kept');
     },
   },
   {

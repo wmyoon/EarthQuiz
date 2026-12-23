@@ -342,7 +342,9 @@ html[data-focused] .app-frame {
   white-space: nowrap;
   cursor: pointer;
 }
-.seg > * + * {
+/* As exact as the rule above, which clears every border: between two choices neither of which is pressed, it is all that parts them. */
+.seg > a + a,
+.seg > button + button {
   border-left: var(--line-w) solid var(--color-line-strong);
 }
 .seg > a:not([aria-current='page']):hover,
@@ -2140,39 +2142,6 @@ html[data-keyboard] .pick-letters {
   letter-spacing: var(--tracking-label);
   color: var(--color-accent);
 }
-/* A setup's difficulty switch: Pinpoint's and Characters' (visual consistency, 12 Dec 2026). */
-.intro-setup .segmented {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 1fr;
-  gap: 0;
-  border: var(--line-w) solid var(--color-line);
-  overflow: hidden;
-}
-.intro-setup .segmented .mode-button {
-  min-width: 0;
-  border: 0;
-  border-radius: 0;
-}
-.intro-setup .segmented .mode-button + .mode-button {
-  border-left: var(--line-w) solid var(--color-line);
-}
-.pinpoint-region-select {
-  min-height: var(--tap-min);
-  width: 100%;
-  padding: 0 2.25rem 0 var(--space-3);
-  font: inherit;
-  font-weight: var(--weight-strong);
-  color: var(--color-ink);
-  /* Its own arrow: the browser's drawing of a select reads as a stray form field here. */
-  -webkit-appearance: none;
-  appearance: none;
-  background: var(--color-surface)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23857a72' stroke-width='2'/%3E%3C/svg%3E")
-    no-repeat right var(--space-3) center / 12px 8px;
-  border: var(--line-w) solid var(--color-line);
-  border-radius: 0; /* square, like every field in the games */
-}
 /* How a game starts (WM, 13 Dec 2026): the Daily's see-through window over the game, with Play. Under Play,
    the box that skips it for this game from then on. */
 .skip-start {
@@ -2220,22 +2189,27 @@ button.home-link {
 html:has(dialog.game-intro-dialog[open]) {
   overflow: hidden;
 }
-/* A game's setup in that window (Pinpoint's difficulty and region, Characters' difficulty). */
+/* What a game asks, chosen in that window (ui/LevelChoice.tsx: Pinpoint, Name It, Characters; WM, 23 Dec 2026): the
+   app's own switch, as wide as Play, with no box round it. */
 .intro-setup {
   display: grid;
   gap: var(--space-2);
-  padding: var(--space-3);
-  border: var(--line-w) solid var(--color-line);
-  border-radius: var(--radius-md);
-  background: var(--color-bg);
+  margin-top: var(--space-1);
 }
-.intro-setup .results-label,
+.intro-setup .seg {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+}
 .intro-setup .setup-help {
   margin: 0;
-}
-.intro-setup .setup-help {
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
+  line-height: 1.35;
   color: var(--color-ink-soft);
+}
+/* Chinese letters sit lower on the line, and would make it a pixel taller than one without them. */
+.intro-setup .setup-help .cjk {
+  line-height: 1;
 }
 /* A game's start screen and summary: the round bar's arrow, where the logo is elsewhere. */
 .site-home-arrow {
@@ -2272,10 +2246,6 @@ html:has(dialog.game-intro-dialog[open]) {
   .skip-start {
     min-height: 40px;
     margin-top: 0;
-  }
-  .intro-setup {
-    padding: var(--space-2);
-    gap: var(--space-1);
   }
 }
 /* The shortest phones (375×548): a Daily's result with its league part has no room for the "Daily complete"

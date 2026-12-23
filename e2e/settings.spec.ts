@@ -103,8 +103,8 @@ test('Imperial: Learn, its tables and the games are in miles, and an area typed 
   await expect(page.getByRole('columnheader', { name: /Area sq\smi/ })).toBeVisible();
   await expect(page.getByRole('row', { name: /Monaco/ }).getByRole('cell', { name: '0.8', exact: true })).toBeVisible();
 
-  await page.goto('/#/pinpoint/world/easy/all');
-  await expect(page.getByRole('dialog')).toContainText(/at least 3 million people and 11,600\ssq\smi/);
+  await page.goto('/#/pinpoint/world/medium/all');
+  await expect(page.getByRole('dialog').locator('.setup-help')).toHaveText(/^175 countries, each over 386\ssq\smi\.$/);
 
   // The Daily's Area question. Today's, and as a tester, so the answer is kept as it will be posted.
   await page.goto(`/#/daily/world/${TODAY}/play`);

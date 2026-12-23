@@ -1,6 +1,7 @@
 // How to play each game, for its intro window and its ? (ui/StartScreen). Only how to play: no scoring
 // (WM, 13 Dec 2026). The Daily's own is DailyRules.
 import { SPOT_SECONDS } from '../engine/choice';
+import { ALL_REGIONS, nameItLead, pinpointLead } from '../engine/pinpoint';
 import type { GeoScope } from '../types';
 import type { HowTo } from '../ui/StartScreen';
 import { Kinds } from './DailyRules';
@@ -18,8 +19,8 @@ export const howClassic = (scope: GeoScope, questions: number): HowTo => ({
   ],
 });
 
-export const howPinpoint = (scope: GeoScope): HowTo => ({
-  lead: `Find each ${place(scope)} on the map.`,
+export const howPinpoint = (scope: GeoScope, region: string = ALL_REGIONS): HowTo => ({
+  lead: pinpointLead(scope, region),
   steps: [
     { title: scope === 'world' ? 'Turn the globe to the place named' : 'Find the place named on the map' },
     { title: 'Drop your pin on it', body: scope === 'world' ? 'Line it up under the crosshair and press Drop pin. Changed your mind? Move the globe before the pin lands. With a mouse, click the place, then press Submit.' : 'Tap the place, then press Submit.' },
@@ -35,8 +36,8 @@ export const howReview = (): HowTo => ({
   ],
 });
 
-export const howNameIt = (scope: GeoScope): HowTo => ({
-  lead: 'Name the place filled in on the map, against the clock.',
+export const howNameIt = (scope: GeoScope, region: string = ALL_REGIONS): HowTo => ({
+  lead: nameItLead(scope, region),
   steps: [
     { title: `One ${place(scope)} is filled in on the map` },
     { title: 'Pick from four choices' },
@@ -78,7 +79,7 @@ export const howCapitalFlight = (scope: GeoScope): HowTo => ({
 export const howCharacters = (): HowTo => ({
   lead: 'Read the Chinese name, then find the place on the map.',
   steps: [
-    { title: 'Read the name', body: <p>Easy gives the full name (<span lang="zh-Hans">吉林省</span>); Advanced its one-character short name (<span lang="zh-Hans">吉</span>).</p> },
+    { title: 'Read the name' },
     { title: 'Tap that place on the map', body: 'You get two tries. Leave before you find it, and you’ll get a new one when you come back.' },
   ],
 });

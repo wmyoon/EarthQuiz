@@ -144,8 +144,8 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
     // Free Play (Classic until 21 Dec 2026): as many rounds as you like in the Daily's format. Its id, route and saved
     // rounds keep the name classic. As many cards as questions in its picture: China's has a sixth, 中 (WM, 16 Dec 2026).
     { id: 'classic', title: 'Free Play', detail: line.classic, image: scope === 'china' ? tileClassicChina : tileClassic, go: () => onNavigate({ name: 'classic', scope }) },
-    // Pinpoint and Name It ask for a region on their own start screens; from here they open on the whole scope, or on
-    // the setup of a round left under way, so that Resume finds it.
+    // Pinpoint and Name It open on the whole scope, or on the setup of a round left under way (one region's, from the
+    // Passport or a public page's link), so that Resume finds it.
     {
       id: 'pinpoint',
       title: 'Pinpoint',

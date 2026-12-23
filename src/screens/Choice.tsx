@@ -13,17 +13,19 @@ import { nameItScoring } from '../engine/gameScoring';
 import { Route } from '../app/router';
 import { placeToStudy } from '../engine/study';
 import { SpotMap } from '../components/SpotMap';
-import { buildChoiceRound, ChoiceQuestion, choiceRoundSize, SPOT_SECONDS, timedPoints } from '../engine/choice';
+import { buildChoiceRound, CHOICE_LEVELS, ChoiceLevel, choicePool, ChoiceQuestion, choiceRoundSize, SPOT_SECONDS, timedPoints } from '../engine/choice';
 import type { LevelInfo } from '../engine/levels';
-import { ALL_REGIONS, regionLabel, regionOptions } from '../engine/pinpoint';
+import { ALL_REGIONS, regionLabel, TIER_CHOICE, TIER_LABEL, tierLine } from '../engine/pinpoint';
+import { areaLimit, inMeasure } from '../lib/measure';
 import { loadRegistry } from '../lib/registry';
 import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
-import { recordScoredRound, recordBest } from '../store/progress';
+import { loadBest, loadSettings, recordScoredRound, recordBest, saveSettings } from '../store/progress';
 import { recordRound } from '../beta/records';
 import { useRoundRecord } from '../beta/roundRecord';
 import { collectSpotXp, settleSpotPick } from '../store/spotLedger';
 import { GeoRegistryBundle, GeoScope, GeoUnitRecord, QuestionResult } from '../types';
 import { useInRound } from '../ui/AppShell';
+import { LevelChoice } from '../ui/LevelChoice';
 import { LevelProgress } from '../ui/LevelProgress';
 import { LEAVE_NOTE } from '../ui/LeaveRound';
 import { Best, BestLine } from '../ui/BestLine';
@@ -37,6 +39,7 @@ import { useBackAfterAway } from '../app/useBackAfterAway';
 import { onPress } from '../ui/press';
 import { GameIntro, HelpButton, skipsStart } from '../ui/StartScreen';
 import { SpotTimer } from '../ui/SpotTimer';
+import { useMeasure } from '../ui/measure';
 
 type Props = { scope: GeoScope; region: string; autoStart?: 'new' | 'resume'; onNavigate: (route: Route) => void };
 
@@ -50,42 +53,26 @@ const READY_MS = 1200;
 const CHINA_FOOT_ROOM = 64;
 const seconds = (ms: number): string => `${(Math.min(ms, SPOT_SECONDS * 1000) / 1000).toFixed(1)}\u00a0s`; // the unit never wraps away from its figure
 
-/** A change of region opens the new round's own screen: its window stays up, even with "Skip this screen next time" ticked. */
-let regionChanging = false;
-
 /**
- * Name It's setup, in the window before a round (WM, 22 Dec 2026: the region was chosen on the globe of the Play page
- * until then). World only: China's regions are too small for fair fours. A region too small for three questions is
- * not offered; one smaller than a full round says how many it asks.
+ * The level Name It was last played at, where it starts again. It has been kept only since the levels came (WM, 23 Dec
+ * 2026): someone with a best from before them was playing what is now Most, and goes on with it until they choose.
  */
-const ChoiceSetup = ({ units, region, onNavigate }: { units: GeoUnitRecord[]; region: string; onNavigate: (route: Route) => void }) => {
-  const full = choiceRoundSize('world', units, ALL_REGIONS);
-  const options = regionOptions('world', units, 'hard')
-    .map((option) => ({ ...option, size: choiceRoundSize('world', units, option.id) }))
-    .filter((option) => option.size >= 3);
+const lastLevel = (): ChoiceLevel => {
+  const before = `nameit:world:${ALL_REGIONS}`;
+  return loadSettings().nameLevel ?? ((loadBest(marksBestKey(before)) ?? loadBest(before)) === null ? 'easy' : 'medium');
+};
+
+/** Name It's setup, in the window before a round (WM, 23 Dec 2026): which countries, as in Pinpoint, less its All. */
+const ChoiceSetup = ({ units, level, onChange }: { units: GeoUnitRecord[]; level: ChoiceLevel; onChange: (level: ChoiceLevel) => void }) => {
+  const measure = useMeasure();
   return (
-    <section className="intro-setup" aria-label="Setup">
-      <h3 className="results-label">
-        <label htmlFor="choice-region-select">Region</label>
-      </h3>
-      <select
-        id="choice-region-select"
-        className="pinpoint-region-select"
-        value={region}
-        onChange={(event) => {
-          if (event.target.value === region) return;
-          regionChanging = true;
-          onNavigate({ name: 'choice', scope: 'world', region: event.target.value });
-        }}
-      >
-        {options.map((option) => (
-          <option key={option.id} value={option.id}>
-            {option.label}
-            {option.size < full ? ` (${option.size} questions)` : ''}
-          </option>
-        ))}
-      </select>
-    </section>
+    <LevelChoice
+      label={TIER_CHOICE.world}
+      value={level}
+      options={CHOICE_LEVELS.map((option) => [option, TIER_LABEL.world[option]])}
+      says={inMeasure(tierLine('world', level, () => choicePool('world', units, level).length), measure, areaLimit)}
+      onChange={(next) => next !== level && onChange(next)}
+    />
   );
 };
 
@@ -98,6 +85,8 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
   // How long each pick took (ms), for its points.
   const [times, setTimes] = useState<number[]>([]);
   const [done, setDone] = useState(false);
+  /** Which countries the round asks, and the next one will: the whole World only (see `levels`, below). */
+  const [level, setLevel] = useState<ChoiceLevel>(lastLevel);
   const [xp, setXp] = useState<{ gained: number; before: LevelInfo; after: LevelInfo } | null>(null);
   const [behind, setBehind] = useState(0);
   const [seed] = useState(() => Date.now() % 2_147_483_647);
@@ -134,6 +123,8 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
   // (Gate 3, R2-5).
   const playRegion =
     scope === 'china' || (registry && region !== ALL_REGIONS && choiceRoundSize(scope, registry.units, region) < 3) ? ALL_REGIONS : region;
+  /** The whole World has levels to choose from. One region (from a public page's link) plays every place in it. */
+  const levels = scope === 'world' && playRegion === ALL_REGIONS;
 
   // A round left under way (WM, 13 Dec 2026): kept for this tab, carried on from Play, where its tile says so.
   // A question left unanswered counts as time's up, so leaving can't be used to look a place up; so does one
@@ -141,8 +132,8 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
   const saved = useMemo(() => (registry && !round ? readSavedChoice(scope, playRegion) : null), [registry, round, scope, playRegion]);
   useEffect(() => {
     if (!round || waiting) return; // not kept until Play is pressed
-    writeSavedChoice(done ? null : { scope, region: playRegion, roundId, round, index, picks, times });
-  }, [round, waiting, done, index, picks, times, scope, playRegion, roundId]);
+    writeSavedChoice(done ? null : { scope, region: playRegion, ...(levels ? { level } : {}), roundId, round, index, picks, times });
+  }, [round, waiting, done, index, picks, times, scope, playRegion, levels, level, roundId]);
   const resume = (from: SavedChoice): void => {
     const nextPicks = [...from.picks];
     const nextTimes = [...from.times];
@@ -154,6 +145,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
     rounds.current += 1;
     setAway(from.picks[from.index] ? null : `${rounds.current}-${from.index}`);
     setRoundId(from.roundId);
+    setLevel(from.level === 'easy' ? 'easy' : 'medium');
     setRound(from.round);
     setIndex(from.index);
     setPicks(nextPicks);
@@ -172,11 +164,11 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
     return () => window.clearTimeout(id);
   }, [countIn]);
 
-  const start = (how: 'now' | 'beat' | 'held' = 'now'): void => {
+  const start = (how: 'now' | 'beat' | 'held' = 'now', at: ChoiceLevel = level): void => {
     if (!registry) return;
     rounds.current += 1;
     setRoundId(newRunId());
-    setRound(buildChoiceRound(scope, registry.units, seed + rounds.current * 7919, playRegion));
+    setRound(buildChoiceRound(scope, registry.units, seed + rounds.current * 7919, playRegion, at));
     setIndex(0);
     setPicks([]);
     setTimes([]);
@@ -195,12 +187,17 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
     if (!registry || autoStarted.current) return;
     autoStarted.current = true;
     if (saved) resume(saved);
-    else start(autoStart ? 'now' : skipsStart('choice') && !regionChanging ? 'beat' : 'held');
-    regionChanging = false;
+    else start(autoStart ? 'now' : skipsStart('choice') ? 'beat' : 'held');
     window.history.replaceState(null, '', `#/choice/${scope}/${region}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [registry, autoStart]);
+  /** Another level, in that window: a new round is drawn behind it, so Play begins what it says. */
+  const changeLevel = (next: ChoiceLevel): void => {
+    setLevel(next);
+    start('held', next);
+  };
   const playFromIntro = (): void => {
+    if (levels) saveSettings({ nameLevel: level }); // it starts at this level next time
     shownAt.current = performance.now();
     setWaiting(false);
   };
@@ -286,8 +283,9 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
     const right = results.filter((r) => r.isCorrect).length;
     const recorded = recordScoredRound(scope, questions, results, collected.roundXp, { scope, mode: 'choice', score: right, max: results.length, marks: score, outOf: results.length * MARK_MAX, note: `${right} of ${results.length} right` });
     setXp(recorded);
-    // The best in marks, afresh beside the old one in points, which is never converted.
-    const result = recordBest(marksBestKey(`nameit:${scope}:${playRegion}`), score);
+    // The best in marks, afresh beside the old one in points, which is never converted. Most keeps the one from before
+    // there were levels, when it was what every round asked.
+    const result = recordBest(marksBestKey(`nameit:${scope}:${playRegion}${levels && level === 'easy' ? ':easy' : ''}`), score);
     setBest({ best: result.isNew ? score : result.previous, isNew: result.isNew && result.previous !== null });
     recordRound({ roundId, mode: 'nameit', scope, score: right, max: results.length, questions: results.length });
     setBehind(collected.behind);
@@ -352,8 +350,8 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
       {round ? (
         <RoundBar
           scope={scope}
-          title="Name It"
-          help={done ? undefined : <HelpButton how={howNameIt(scope)} help="nameit" skip="choice" />}
+          title={levels ? <>Name It <span className="round-scope">· {TIER_LABEL.world[level]}</span></> : 'Name It'}
+          help={done ? undefined : <HelpButton how={howNameIt(scope, playRegion)} help="nameit" skip="choice" />}
           leave={
             done
               ? undefined
@@ -377,9 +375,9 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
 
       {waiting ? (
         <GameIntro
-          how={howNameIt(scope)}
+          how={howNameIt(scope, playRegion)}
           skip="choice"
-          setup={scope === 'world' && registry ? <ChoiceSetup units={registry.units} region={playRegion} onNavigate={onNavigate} /> : undefined}
+          setup={levels && registry ? <ChoiceSetup units={registry.units} level={level} onChange={changeLevel} /> : undefined}
           onPlay={playFromIntro}
           onLeave={() => onNavigate({ name: 'home', scope })}
         />
@@ -395,14 +393,14 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
         ) : done ? (
           <>
             <p className="eyebrow">
-              Name It complete · {playRegion === ALL_REGIONS ? '' : `${regionLabel(playRegion, scope)} · `}
+              Name It complete · {levels ? `${TIER_LABEL.world[level]} · ` : playRegion === ALL_REGIONS ? '' : `${regionLabel(playRegion, scope)} · `}
               {scope === 'world' ? 'World' : 'China'}
             </p>
             <SummaryHead headingRef={headingRef} marks={score} most={total} end={`${round.filter((q, i) => picks[i] === q.unitId).length} of ${round.length} right`} />
             <SummaryMedals medals={round.map((_q, i) => scoreBand(pointsAt(i)))}>
               <GameScoringHelp lines={nameItScoring()} />
             </SummaryMedals>
-            <BestLine best={best} setup={playRegion !== ALL_REGIONS} />
+            <BestLine best={best} setup={scope === 'world'} />
             {xp ? <LevelProgress info={xp.after} gained={xp.gained} levelledUp={xp.after.level > xp.before.level} /> : null}
             {behind > 0 ? (
               // XP comes once the balance passes its best: more than `behind` right picks in a row (Gate 3, R4-4).
@@ -441,6 +439,12 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
               <button type="button" className="button primary" onClick={() => start()}>
                 Play again
               </button>
+              {levels ? (
+                // Back to the window, whether or not its box says to skip it: the way to the other level, as in Pinpoint.
+                <button type="button" className="button secondary" onClick={() => start('held')}>
+                  Change setup
+                </button>
+              ) : null}
               {(() => {
                 const id = placeToStudy(round, (q) => q.unitId, (_q, i) => pointsAt(i));
                 const unit = id ? byId.get(id) : undefined;
