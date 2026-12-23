@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import type { FactsFile } from '../../src/data/facts.ts';
 import { buildDailyQuestions, DAILY_EPOCH, DAILY_ROUNDS } from '../../src/engine/daily.ts';
+import { scoreBand } from '../../src/engine/scoring.ts';
 import { lightUnitsFromFacts } from '../../src/lib/registry.ts';
 import { IN_VIEW_DEG, marksFor, nearMiddle, PLACES_SAYS, placesOf, viewOfPlaces } from '../../src/screens/frontPlaces.ts';
 import { TestCase, assert, assertEqual, readData } from './harness.ts';
@@ -27,20 +28,40 @@ export const frontPlacesTests: TestCase[] = [
     },
   },
   {
-    name: 'Home’s five places: all five are marked or none, since the line under the globe says five',
+    name: 'Home’s five places: all five are marked or none, since the line under the globe says five; each has its answer’s band, as the banner’s squares have (WM, 23 Dec 2026)',
     run: () => {
       const units = facts('world-facts.json').units;
       const five = ['HRV', 'CZE', 'RWA', 'MMR', 'SGP'];
-      assertEqual(marksFor(units, five)?.length, DAILY_ROUNDS, 'five places the facts hold');
-      assertEqual(JSON.stringify(marksFor(units, five)), JSON.stringify(placesOf(units, five)), 'in the order asked');
-      assertEqual(marksFor(units, []), null, 'a Daily kept without its places');
-      assertEqual(marksFor(units, five.slice(0, 4)), null, 'four places');
-      assertEqual(marksFor(units, [...five, 'FRA']), null, 'six places');
-      assertEqual(marksFor(units, [...five.slice(0, 4), 'NOT-A-PLACE']), null, 'a place the facts don’t hold');
-      assertEqual(marksFor(units, [...five.slice(0, 4), 'HRV']), null, 'one place twice');
+      const scores = [5000, 4000, 2000, 500, 499];
+      const marks = marksFor(units, five, scores);
+      assertEqual(marks?.length, DAILY_ROUNDS, 'five places the facts hold');
+      assertEqual(JSON.stringify(marks?.map(({ lat, lng }) => ({ lat, lng }))), JSON.stringify(placesOf(units, five)), 'in the order asked');
+      // The same lines as the banner's five squares (scoreBand): 4,000 Great, 2,000 Good, 500 Close.
+      assertEqual(marks?.map((mark) => mark.band).join(' '), 'great great good close miss', 'each with its answer’s band');
+      assertEqual(marks?.map((mark) => mark.band).join(' '), scores.map(scoreBand).join(' '), 'by the one rule the banner uses');
+      assertEqual(marksFor(units, [], scores), null, 'a Daily kept without its places');
+      assertEqual(marksFor(units, five.slice(0, 4), scores.slice(0, 4)), null, 'four places');
+      assertEqual(marksFor(units, [...five, 'FRA'], [...scores, 0]), null, 'six places');
+      assertEqual(marksFor(units, [...five.slice(0, 4), 'NOT-A-PLACE'], scores), null, 'a place the facts don’t hold');
+      assertEqual(marksFor(units, [...five.slice(0, 4), 'HRV'], scores), null, 'one place twice');
+      assertEqual(marksFor(units, five, scores.slice(0, 4)), null, 'a score missing');
+      // Every band has its colours on both globes: the flat one's in the stylesheet, the 3D one's read from the palette.
+      const css = fs.readFileSync('src/screens/home.css', 'utf8');
+      const globe3d = fs.readFileSync('src/screens/HeroGlobe3D.tsx', 'utf8');
+      for (const band of ['great', 'good', 'close', 'miss']) {
+        assert(css.includes(`.hero-place.${band} {`), `the flat globe’s ${band} mark has its colours`);
+        assert(new RegExp(`\\b${band}: \\{ fill: token\\('--color-`).test(globe3d), `the 3D globe’s ${band} mark has its colours`);
+      }
+      // A Miss is empty, so it has its square's cross on both globes.
+      assert(css.includes('.hero-place-cross {'), 'the flat globe’s Miss has a cross');
+      assert(/if \(point\.band !== 'miss'\) return;/.test(fs.readFileSync('src/screens/heroGlobeScene.ts', 'utf8')), 'the 3D globe’s Miss has a cross, and no other mark has');
+      for (const band of ['great', 'good', 'close']) {
+        assert(css.includes(`fill: var(--color-band-${band});\n  stroke: var(--color-band-${band}-ink);`), `${band}: the band’s colour and its ink, flat`);
+        assert(globe3d.includes(`${band}: { fill: token('--color-band-${band}',`) && globe3d.includes(`edge: token('--color-band-${band}-ink',`), `${band}: the band’s colour and its ink, 3D`);
+      }
       // Home asks for the marks of a finished Daily only (loadDaily), never of one under way (loadDailyProgress).
       const front = fs.readFileSync('src/screens/Front.tsx', 'utf8');
-      assert(/loadDaily\(scope, utcDay\(\)\)\?\.unitIds/.test(front), 'the places are a finished Daily’s');
+      assert(front.includes('const daily = loadDaily(scope, utcDay());'), 'the places are a finished Daily’s');
       assert(!front.includes('loadDailyProgress'), 'and never a Daily’s under way');
     },
   },

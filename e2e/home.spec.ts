@@ -3,7 +3,7 @@
 // The games are on the Games page (#/), which every way back from a game opens, and the Games tab from anywhere
 // else. On the Games page itself the Games tab opens Home (WM, 23 Dec 2026), so the first tab goes between the two.
 // Home's globe is lit as the Earth is at that moment: day where the sun is up, night where it is down. Once today's
-// Daily is played, the day's five places are marked on it (WM, 23 Dec 2026).
+// Daily is played, the day's five places are marked on it, each in the colour of its answer's band (WM, 23 Dec 2026).
 import AxeBuilder from '@axe-core/playwright';
 import { expect, Page, test } from './fixtures';
 
@@ -11,7 +11,10 @@ const logo = (page: Page) => page.getByRole('link', { name: 'EarthQuiz, Home' })
 const tabs = (page: Page) => page.getByRole('navigation', { name: 'Main' });
 const globe = (page: Page) => page.locator('.front-stage .hero-globe-box');
 
-/** A finished Daily for today, as the app keeps it; `unitIds` are the places it asked about. */
+/**
+ * A finished Daily for today, as the app keeps it; `unitIds` are the places it asked about. Its five answers are, in
+ * order, Great, Great, Good, Close and a Miss.
+ */
 const playToday = (page: Page, scope: 'world' | 'china', unitIds: string[] = []) =>
   page.evaluate(
     ([of, ids]) => {
@@ -343,13 +346,21 @@ test('Home once the Daily is played marks the day’s five places on the globe, 
     return [...document.querySelectorAll('.front-stage .hero-globe-svg .hero-place')].map((mark) => {
       const { x, y, width, height } = mark.getBoundingClientRect();
       const under = document.elementsFromPoint(x + width / 2, y + height / 2).map((el) => el.getAttribute('class') ?? '');
-      return { out: Math.hypot(x + width / 2 - (box.x + box.width / 2), y + height / 2 - (box.y + box.height / 2)) / r, top: under[0], dark: under.includes('hero-night') };
+      return { out: Math.hypot(x + width / 2 - (box.x + box.width / 2), y + height / 2 - (box.y + box.height / 2)) / r, top: under[0], dark: under.includes('hero-night'), fill: getComputedStyle(mark).fill };
     });
   });
-  for (const mark of seen) {
-    expect(mark.out, 'inside the globe').toBeLessThan(1);
-    expect(mark.top, 'the mark is on top').toBe('hero-place');
-  }
+  for (const mark of seen) expect(mark.out, 'inside the globe').toBeLessThan(1);
+  // Each has its answer's band, in the order asked, and is on top of whatever is under it.
+  expect(seen.map((mark) => mark.top), 'the marks, on top').toEqual(['great', 'great', 'good', 'close', 'miss'].map((band) => `hero-place ${band}`));
+  // The colours are the ones the banner's five squares have for the same five answers.
+  const squares = await page.locator('.daily-card .daily-squares .score-chip').evaluateAll((chips) => chips.map((chip) => getComputedStyle(chip).backgroundColor));
+  expect(squares).toHaveLength(5);
+  expect(seen.map((mark) => mark.fill)).toEqual(squares);
+  expect(new Set(squares).size, 'four bands, four colours').toBe(4);
+  // The Miss, and only the Miss, has its square's cross.
+  const stage = page.locator('.front-stage .hero-globe-svg');
+  await expect(stage.locator('.hero-place-cross')).toHaveCount(1);
+  await expect(stage.locator('g:has(> .hero-place.miss) > .hero-place-cross')).toHaveCount(1);
   // The night is still drawn, and at this hour Croatia, Czechia and Rwanda are in it; Myanmar and Singapore are not.
   await expect(night).toBeVisible();
   expect(seen.filter((mark) => mark.dark).length, 'places in the dark').toBe(3);
@@ -397,44 +408,59 @@ test('the day’s five places go when the day does: at midnight UTC the globe is
   await expect(page.locator('.daily-card .daily-go')).toHaveText('Play');
 });
 
-/** How many points of a part of the page ({x, y, width, height} in CSS px) are within `within` of a colour, from a picture of it. */
-const countColour = async (page: Page, part: { x: number; y: number; width: number; height: number }, colour: [number, number, number], within: number): Promise<number> => {
+/** How many points of a part of the page ({x, y, width, height} in CSS px) are within `within` of each colour, from one picture of it. */
+const countColours = async (page: Page, part: { x: number; y: number; width: number; height: number }, colours: Record<string, [number, number, number]>, within: number): Promise<Record<string, number>> => {
   const png = (await page.screenshot({ scale: 'css', clip: part })).toString('base64');
   return page.evaluate(
-    async ([picture, [red, green, blue], near]) => {
+    async ([picture, wanted, near]) => {
       const bytes = Uint8Array.from(atob(picture), (c) => c.charCodeAt(0));
       const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
       const canvas = new OffscreenCanvas(image.width, image.height);
       const context = canvas.getContext('2d')!;
       context.drawImage(image, 0, 0);
       const { data } = context.getImageData(0, 0, image.width, image.height);
-      let count = 0;
-      for (let i = 0; i < data.length; i += 4) if (Math.abs(data[i] - red) + Math.abs(data[i + 1] - green) + Math.abs(data[i + 2] - blue) <= near) count += 1;
-      return count;
+      const counts: Record<string, number> = {};
+      for (const [name, [red, green, blue]] of Object.entries(wanted)) {
+        let count = 0;
+        for (let i = 0; i < data.length; i += 4) if (Math.abs(data[i] - red) + Math.abs(data[i + 1] - green) + Math.abs(data[i + 2] - blue) <= near) count += 1;
+        counts[name] = count;
+      }
+      return counts;
     },
-    [png, colour, within] as const,
+    [png, colours, within] as const,
   );
 };
 
-test('the moving globe marks the day’s five places too', async ({ page }) => {
-  /** The answer's colour (--color-target in the light theme): nothing else on the globe has it. */
-  const claret: [number, number, number] = [153, 15, 61];
-  // 18:00 UTC: all five places are in the dark. A mark drawn under the night would be dimmed with the land, and
-  // no longer this colour.
+test('the moving globe marks the day’s five places too, in their bands’ colours', async ({ page }) => {
+  /** Gold, silver and bronze (the same in both themes): nothing else on the globe has them. */
+  const bands: Record<string, [number, number, number]> = { gold: [212, 167, 44], silver: [185, 190, 196], bronze: [176, 112, 58] };
+  const counted = async (): Promise<Record<string, number>> => countColours(page, (await globe(page).boundingBox())!, bands, 30);
+  // Egypt, Libya, Sudan, Chad and Saudi Arabia: close together and near the middle of the globe's view, so they are
+  // in it for the first twenty seconds of its turning. 18:00 UTC: all five are in the dark, and a mark drawn under
+  // the night would be dimmed with the land, and no longer its own colour.
+  const near = ['EGY', 'LBY', 'SDN', 'TCD', 'SAU'];
   await page.clock.setFixedTime(new Date('2026-12-23T18:00:00Z'));
   await page.goto('/#/home');
   const box = globe(page);
   await expect(box.locator('canvas')).toBeVisible({ timeout: 60_000 });
-  expect(await countColour(page, (await box.boundingBox())!, claret, 30), 'before the Daily: no marks').toBe(0);
+  expect(await counted(), 'before the Daily: no marks').toEqual({ gold: 0, silver: 0, bronze: 0 });
 
-  await playToday(page, 'world', FIVE);
+  await playToday(page, 'world', near);
   await page.reload();
   await expect(box.locator('canvas')).toBeVisible({ timeout: 60_000 });
   await expect(page.locator('.front-stage .hero-caption')).toHaveText('Today’s five places.');
-  // No drawn marks: the moving globe has its own. Five of them come to some hundreds of points, one whole mark to
-  // fifty at most, and there were none before.
+  // No drawn marks: the moving globe has its own. Two gold (Egypt and Libya), one silver (Sudan), one bronze (Chad),
+  // each about 150 points of the picture as the globe opens; all three colours are looked for in one picture.
   await expect(box.locator('.hero-place')).toHaveCount(0);
-  await expect.poll(async () => countColour(page, (await box.boundingBox())!, claret, 30), { timeout: 20_000 }).toBeGreaterThan(60);
+  await expect
+    .poll(
+      async () => {
+        const now = await counted();
+        return now.gold > 40 && now.silver > 15 && now.bronze > 15 ? 'all three' : JSON.stringify(now);
+      },
+      { timeout: 20_000 },
+    )
+    .toBe('all three');
 });
 
 test('Home never scrolls: the globe takes all the room the banner, the line under it and the bars leave, on every phone', async ({ page }) => {
