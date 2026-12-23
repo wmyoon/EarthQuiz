@@ -37,6 +37,13 @@ const TheDaily = () => (
   </>
 );
 
+const CapitalFlight = () => (
+  <>
+    <Steps how={howCapitalFlight('world')} />
+    <p>China’s games skip the easy ones: three medium, then two hard.</p>
+  </>
+);
+
 /** Each game, in the order Home has them: its address in the app, and how to play it. */
 export const GAMES: Array<{ id: string; hash: string; how: ReactNode }> = [
   { id: 'daily', hash: '#/daily/world', how: <TheDaily /> },
@@ -45,7 +52,7 @@ export const GAMES: Array<{ id: string; hash: string; how: ReactNode }> = [
   { id: 'name-it', hash: '#/choice/world', how: <Steps how={howNameIt('world')} /> },
   { id: 'size-off', hash: '#/bigger/world', how: <Steps how={howSizeOff()} /> },
   { id: 'silhouette', hash: '#/silhouette/world', how: <Steps how={howSilhouette('world')} /> },
-  { id: 'capital-flight', hash: '#/flight/world', how: <Steps how={howCapitalFlight('world')} /> },
+  { id: 'capital-flight', hash: '#/flight/world', how: <CapitalFlight /> },
   { id: 'characters', hash: '#/characters', how: <Steps how={howCharacters()} /> },
   { id: 'review', hash: '#/review/world', how: <Steps how={howReview()} /> },
 ];
