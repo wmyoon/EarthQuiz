@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import { GAME_NAMES, type GameMode } from '../../src/api/contract.ts';
 import { pageTitle, screenTitle, SITE_TITLE } from '../../src/app/pageTitle.ts';
 import { parseHash } from '../../src/app/router.ts';
+import { DAILY_ROUNDS } from '../../src/engine/daily.ts';
 import { boardWords } from '../../src/beta/text.ts';
 import { TestCase, assert, assertEqual } from './harness.ts';
 
@@ -123,11 +124,23 @@ export const pageTests: TestCase[] = [
     },
   },
   {
-    name: 'Titles: every screen names the browser tab; Home (World) keeps the site’s own title',
+    name: 'The Daily’s banner says how many questions a Daily has, the same in World and 中国: the word is held to the rule',
+    run: () => {
+      // 中国 has six kinds of question and a Daily of five (engine/daily.ts); the banner once said six for it (22 Dec 2026).
+      const words: Record<number, string> = { 3: 'Three', 4: 'Four', 5: 'Five', 6: 'Six', 7: 'Seven' };
+      const banner = read('src/screens/DailyBanner.tsx');
+      assert(banner.includes(`export const DAILY_SAYS = '${words[DAILY_ROUNDS]} questions. One go.';`), `the banner should say ${words[DAILY_ROUNDS]} questions`);
+      assert(!/questions\. One go\./.test(banner.replace(/export const DAILY_SAYS = '[^']*';/, '')), 'and say it in one place only');
+    },
+  },
+  {
+    name: 'Titles: every screen names the browser tab; Home (World), which the site opens on, keeps the site’s own title',
     run: () => {
       const titles: Record<string, string> = {
-        '#/': SITE_TITLE,
-        '#/china': 'Play: China · EarthQuiz',
+        '#/': 'Games: World · EarthQuiz',
+        '#/china': 'Games: China · EarthQuiz',
+        '#/home': SITE_TITLE,
+        '#/home/china': 'Home: China · EarthQuiz',
         '#/classic/world': 'Free Play: World · EarthQuiz',
         '#/daily/world': 'Daily: World · EarthQuiz',
         '#/pinpoint/china': 'Pinpoint: China · EarthQuiz',
@@ -151,7 +164,7 @@ export const pageTests: TestCase[] = [
       assertEqual(pageTitle(parseHash('#/learn/world/FRA')), 'Learn: World · EarthQuiz', 'a place, before its name is known');
       assertEqual(pageTitle(parseHash('#/learn/world/FRA'), 'France'), 'Learn: France · EarthQuiz', 'a place');
       // A retired game's link opens Home, with Home's title.
-      assertEqual(pageTitle(parseHash('#/hotcold/china')), 'Play: China · EarthQuiz', 'a retired link');
+      assertEqual(pageTitle(parseHash('#/hotcold/china')), 'Games: China · EarthQuiz', 'a retired link');
     },
   },
   {

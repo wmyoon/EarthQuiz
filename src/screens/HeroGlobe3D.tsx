@@ -6,8 +6,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { LandBuffers } from '../surfaces/landBuild';
 import { token } from '../ui/theme';
 import { Point } from '../types';
+import type { PlaceMark } from './frontPlaces';
 import type { HeroRing } from './HeroGlobe';
-import { ALTITUDE, HeroGlobeScene } from './heroGlobeScene';
+import { ALTITUDE, HeroGlobeScene, LIT_ALTITUDE } from './heroGlobeScene';
 
 type View = { centre: [number, number]; chosen: boolean };
 
@@ -17,6 +18,8 @@ const HeroGlobe3D = ({
   ring,
   highlight,
   chosen,
+  sun,
+  places,
   onPick,
   size,
   onError,
@@ -27,6 +30,10 @@ const HeroGlobe3D = ({
   highlight: ReadonlySet<string>;
   /** A region is chosen: hold still on it. */
   chosen: boolean;
+  /** Home's globe: the place the sun is over now, so the other half is drawn as night. */
+  sun: Point | null;
+  /** Home, after the Daily: the day's places, each marked where it is in the colour of its answer's band. */
+  places: readonly PlaceMark[] | null;
   onPick?: (point: Point) => void;
   size: number;
   onError: () => void;
@@ -40,6 +47,14 @@ const HeroGlobe3D = ({
       atmosphere: token('--color-atmosphere', '#f6c9a8'),
       ring: token('--color-on-ocean', '#fff1e5'),
       lit: token('--color-target', '#990f3d'),
+      // A day's place: its answer's band and that band's ink for its edge, as the banner's squares have (.hero-place).
+      marks: {
+        great: { fill: token('--color-band-great', '#d4a72c'), edge: token('--color-band-great-ink', '#1d1a18') },
+        good: { fill: token('--color-band-good', '#b9bec4'), edge: token('--color-band-good-ink', '#1d1a18') },
+        close: { fill: token('--color-band-close', '#b0703a'), edge: token('--color-band-close-ink', '#1a0e05') },
+        miss: { fill: token('--color-surface', '#fff7ef'), edge: token('--color-ink', '#33302e') },
+      },
+      night: token('--color-night', '#070c14'),
     }),
     [],
   );
@@ -51,6 +66,13 @@ const HeroGlobe3D = ({
   latest.current = { centre, chosen };
   const sizeRef = useRef(size);
   sizeRef.current = size;
+  const sunRef = useRef(sun);
+  sunRef.current = sun;
+  const placesRef = useRef(places);
+  placesRef.current = places;
+  // Lit or not is settled when the globe is made: Home's is, and no other screen has one.
+  const [lit] = useState(sun !== null);
+  const altitude = lit ? LIT_ALTITUDE : ALTITUDE;
   /** The view the scene was last turned to. */
   const shown = useRef<View | null>(null);
 
@@ -58,7 +80,7 @@ const HeroGlobe3D = ({
   useEffect(() => {
     let scene: HeroGlobeScene;
     try {
-      scene = new HeroGlobeScene(land, colours);
+      scene = new HeroGlobeScene(land, colours, lit);
     } catch {
       errorRef.current();
       return undefined;
@@ -68,8 +90,11 @@ const HeroGlobe3D = ({
     canvas.addEventListener('webglcontextlost', onContextLost);
     host.current?.appendChild(canvas);
     const view = latest.current;
-    scene.pointOfView({ lng: view.centre[0], lat: view.centre[1], altitude: ALTITUDE }, 0);
+    scene.pointOfView({ lng: view.centre[0], lat: view.centre[1], altitude }, 0);
     scene.setSpin(!view.chosen);
+    // Before its first picture is drawn (setSize draws one), so the globe is never seen lit all over.
+    if (sunRef.current) scene.setSun(sunRef.current);
+    if (placesRef.current) scene.setPlaces(placesRef.current);
     scene.setSize(sizeRef.current);
     shown.current = view;
     setGlobe(scene);
@@ -87,10 +112,16 @@ const HeroGlobe3D = ({
       scene.dispose();
       setGlobe(null);
     };
-  }, [land, colours]);
+  }, [land, colours, lit, altitude]);
 
   useEffect(() => globe?.setSize(size), [globe, size]);
   useEffect(() => globe?.recolour(highlight), [globe, highlight]);
+  const sunLat = sun?.lat;
+  const sunLng = sun?.lng;
+  useEffect(() => {
+    if (globe && sunLat !== undefined && sunLng !== undefined) globe.setSun({ lat: sunLat, lng: sunLng });
+  }, [globe, sunLat, sunLng]);
+  useEffect(() => globe?.setPlaces(places ?? []), [globe, places]);
   const ringLat = ring?.point.lat;
   const ringLng = ring?.point.lng;
   useEffect(() => globe?.setMarker(ringLat === undefined || ringLng === undefined ? null : { lat: ringLat, lng: ringLng }), [globe, ringLat, ringLng]);
@@ -101,9 +132,9 @@ const HeroGlobe3D = ({
     const was = shown.current;
     if (was && was.centre === centre && was.chosen === chosen) return;
     shown.current = { centre, chosen };
-    globe.pointOfView({ lng: centre[0], lat: centre[1], altitude: ALTITUDE }, 900);
+    globe.pointOfView({ lng: centre[0], lat: centre[1], altitude }, 900);
     globe.setSpin(!chosen);
-  }, [globe, centre, chosen]);
+  }, [globe, centre, chosen, altitude]);
 
   const down = useRef<{ x: number; y: number } | null>(null);
 

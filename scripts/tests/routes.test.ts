@@ -1,5 +1,6 @@
 // Routes (src/app/router.ts): retired modes, Results and Learn addresses.
 // Run by scripts/run-tests.ts (moved there from run-tests.ts itself, MNT-1).
+import { frontDoor } from '../../src/app/frontDoor.ts';
 import { parseHash, routeHash } from '../../src/app/router.ts';
 import { TestCase, assert, assertEqual } from './harness.ts';
 
@@ -11,6 +12,29 @@ export const routesTests: TestCase[] = [
       assertEqual(JSON.stringify(parseHash('#/sprint/world/europe')), JSON.stringify({ name: 'home', scope: 'world', retired: 'Find them all, fast' }), 'sprint');
       assertEqual(JSON.stringify(parseHash('#/hotcold')), JSON.stringify({ name: 'home', scope: 'world', retired: 'Hot & Cold' }), 'no scope');
       assertEqual(parseHash('#/silhouette/world').name, 'silhouette', 'other modes untouched');
+    },
+  },
+  {
+    name: 'Home, the screen with the globe (WM, 22 Dec 2026): #/home and #/home/china round-trip; #/ and #/china are still Games',
+    run: () => {
+      assertEqual(JSON.stringify(parseHash('#/home')), JSON.stringify({ name: 'front', scope: 'world' }), 'world');
+      assertEqual(JSON.stringify(parseHash('#/home/china')), JSON.stringify({ name: 'front', scope: 'china' }), 'china');
+      assertEqual(JSON.stringify(parseHash('#/home/bogus')), JSON.stringify({ name: 'front', scope: 'world' }), 'unknown part ignored');
+      for (const hash of ['#/home', '#/home/china', '#/', '#/china']) assertEqual(routeHash(parseHash(hash)), hash, hash);
+      assertEqual(parseHash('#/').name, 'home', 'the bare address is Games');
+      assertEqual(parseHash('#/china').name, 'home', 'and so is 中国’s');
+    },
+  },
+  {
+    name: 'Where the site opens (WM, 22 Dec 2026): the bare address is Home until a first Daily is finished here; any link, #/ included, opens what it names',
+    run: () => {
+      assertEqual(frontDoor('', true), '#/home', 'a new player, the bare address');
+      assertEqual(frontDoor('#', true), '#/home', 'a bare #');
+      assertEqual(frontDoor('', false), null, 'a Daily finished: Games, the address left alone');
+      for (const hash of ['#/', '#/china', '#/home', '#/learn/world', '#/daily/world', '#/settings/world', '#/beta']) {
+        assertEqual(frontDoor(hash, true), null, `${hash} for a new player`);
+        assertEqual(frontDoor(hash, false), null, hash);
+      }
     },
   },
   {

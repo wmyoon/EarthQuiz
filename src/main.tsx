@@ -13,6 +13,7 @@ import { installRecords } from './beta/records';
 import { BETA_ON } from './beta/switch';
 import { installTabletFit } from './app/tabletFit';
 import { registerServiceWorker } from './app/serviceWorker';
+import { openFrontDoor } from './app/frontDoor';
 
 // After a deploy, an open tab asks for screen files that no longer exist. Reload once to get the new
 // version (B1); if that already happened moments ago, the error boundary shows a Reload button. Safari also
@@ -39,6 +40,9 @@ if (oldHost) {
   }
   // The offline copy (src/app/serviceWorker.ts). Not on the old address, which only forwards.
   registerServiceWorker();
+  // A new player opens on Home, the screen with the globe (src/app/frontDoor.ts). Before the first draw, so the
+  // app starts on that screen and never shows another first.
+  openFrontDoor();
   ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
       <ErrorBoundary>

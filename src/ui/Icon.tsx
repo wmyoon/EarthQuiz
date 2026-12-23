@@ -3,10 +3,12 @@
 // 12,12, and is drawn with the same stroke (shell.css: .icon, .tab-bar svg). Keep new icons to that box.
 import { ReactNode } from 'react';
 
-export type IconName = 'play' | 'learn' | 'results' | 'passport' | 'calendar' | 'flame' | 'snowflake';
+export type IconName = 'play' | 'games' | 'learn' | 'results' | 'passport' | 'calendar' | 'flame' | 'snowflake';
 
 export const ICON_PATHS: Record<IconName, ReactNode> = {
   play: <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm-2 5.5 6 3.5-6 3.5Z" />,
+  // Four tiles: the list of games (WM, 22 Dec 2026). The triangle above stays where it means play.
+  games: <path d="M4.6 3h4.800a1.600 1.600 0 0 1 1.600 1.600v4.800a1.600 1.600 0 0 1-1.600 1.600H4.600a1.600 1.600 0 0 1-1.600-1.600V4.600A1.600 1.600 0 0 1 4.600 3ZM14.600 3h4.800a1.600 1.600 0 0 1 1.600 1.600v4.800a1.600 1.600 0 0 1-1.600 1.600h-4.800a1.600 1.600 0 0 1-1.600-1.600V4.600a1.600 1.600 0 0 1 1.600-1.600ZM4.600 13h4.800a1.600 1.600 0 0 1 1.600 1.600v4.800a1.600 1.600 0 0 1-1.600 1.600H4.600a1.600 1.600 0 0 1-1.600-1.600v-4.800a1.600 1.600 0 0 1 1.600-1.600ZM14.600 13h4.800a1.600 1.600 0 0 1 1.600 1.600v4.800a1.600 1.600 0 0 1-1.600 1.600h-4.800a1.600 1.600 0 0 1-1.600-1.600v-4.800a1.600 1.600 0 0 1 1.600-1.600Z" />,
   learn: (
     <>
       <circle cx="12" cy="12" r="9" />
@@ -46,3 +48,38 @@ export const Icon = ({ name }: { name: IconName }) => (
     {ICON_PATHS[name]}
   </svg>
 );
+
+/**
+ * The tab bar's four drawings filled in, for the tab you are on (WM, 22 Dec 2026). The lines inside a filled shape are
+ * cut out in the bar's own ground (.tab-cut in shell.css).
+ */
+export const SOLID_TAB_PATHS: Record<'games' | 'learn' | 'results' | 'passport', ReactNode> = {
+  games: (
+    <g className="tab-fill">
+      <rect x="3.2" y="3.2" width="8" height="8" rx="1.6" />
+      <rect x="12.8" y="3.2" width="8" height="8" rx="1.6" />
+      <rect x="3.2" y="12.8" width="8" height="8" rx="1.6" />
+      <rect x="12.8" y="12.8" width="8" height="8" rx="1.6" />
+    </g>
+  ),
+  learn: (
+    <>
+      <circle className="tab-fill" cx="12" cy="12" r="9.6" />
+      <path className="tab-cut" d="M3 12h18M12 3c2.6 2.6 2.6 15.4 0 18M12 3c-2.6 2.6-2.6 15.4 0 18" />
+    </>
+  ),
+  results: (
+    <>
+      <path className="tab-fill tab-edge" d="M6.5 3h11v6.5a5.5 5.5 0 0 1-11 0Z" />
+      <path d="M6.5 5H3v2a4 4 0 0 0 3.8 4.2M17.5 5H21v2a4 4 0 0 1-3.8 4.2M12 15v3" />
+      <path className="tab-fill tab-edge" d="M8 21h8l-1-3H9Z" />
+    </>
+  ),
+  passport: (
+    <>
+      <rect className="tab-fill" x="4.1" y="2.1" width="15.8" height="19.8" rx="2.6" />
+      <circle className="tab-cut" cx="12" cy="10.5" r="3.4" />
+      <path className="tab-cut" d="M9 17h6" />
+    </>
+  ),
+};

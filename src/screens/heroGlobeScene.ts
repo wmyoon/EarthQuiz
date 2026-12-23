@@ -8,14 +8,18 @@ import {
   AmbientLight,
   BackSide,
   BufferGeometry,
+  CircleGeometry,
+  PlaneGeometry,
   Color,
   CylinderGeometry,
   DirectionalLight,
+  FrontSide,
   Group,
   Line,
   LineBasicMaterial,
   Matrix4,
   Mesh,
+  MeshBasicMaterial,
   MeshLambertMaterial,
   MeshPhongMaterial,
   PerspectiveCamera,
@@ -27,13 +31,24 @@ import {
   WebGLRenderer,
 } from 'three';
 import type { LandBuffers } from '../surfaces/landBuild';
-import { LandLayer } from '../surfaces/landMesh';
+import type { ScoreBand } from '../engine/scoring';
+import { LAND_ALTITUDE, LandLayer } from '../surfaces/landMesh';
 import { Point } from '../types';
 
 /** three-globe's radius (the land mesh is built in these units). */
 const R = 100;
 /** Camera distance as the library's altitude: 1.75 globe radii above the surface. */
 export const ALTITUDE = 1.75;
+/** How much the camera sees from top to bottom, in degrees (the library's). */
+export const FIELD_OF_VIEW = 50;
+/**
+ * Home's globe, lit as the Earth is now, stands closer: its disc is 95% of the picture's width, the size of the drawn
+ * stand-in's (HeroGlobe.tsx), so the rim drawn round both fits both. tan(asin(1 / 2.469)) / tan(25°) = 0.95, with
+ * 25° half of FIELD_OF_VIEW.
+ */
+export const LIT_ALTITUDE = 1.469;
+/** How much of the night's colour is laid over the land and sea where the sun is down (.hero-night has the same). */
+const NIGHT_OPACITY = 0.42;
 const ATMOSPHERE_ALTITUDE = 0.14;
 const SPIN_SPEED = 0.35; // OrbitControls.autoRotateSpeed
 const DAMPING = 0.1; // globe.gl's OrbitControls.dampingFactor
@@ -44,8 +59,28 @@ const RING_ALTITUDE = 1.5e-3;
 const POINT_RADIUS_DEG = 0.5;
 const POINT_ALTITUDE = 0.01;
 const POINT_GROW_MS = 1000;
+/**
+ * A marked place of the day (Home, after the Daily): a flat disc lying on the globe, with an edge round it. In globe
+ * radii. In the middle of the picture it is as large as the drawn stand-in's (4.5% of the disc's radius there; this
+ * camera makes the near side 1.5 times larger than a flat drawing does), and a fifth of it is edge, as on board P16.
+ */
+const PLACE_RADIUS = 0.03;
+const PLACE_EDGE = 0.2;
+/** A Miss's cross, as parts of the mark's radius: each bar's length, and its width (the edge's own). */
+const PLACE_CROSS = 1;
 
-export type HeroColours = { ocean: string; land: string; context: string; line: string; atmosphere: string; ring: string; lit: string };
+export type HeroColours = {
+  ocean: string;
+  land: string;
+  context: string;
+  line: string;
+  atmosphere: string;
+  ring: string;
+  lit: string;
+  night: string;
+  /** A day's place, by the band of its answer: the mark's own colour and its edge's. */
+  marks: Record<ScoreBand, { fill: string; edge: string }>;
+};
 
 const toXyz = (lat: number, lng: number, altitude = 0): Vector3 => {
   const phi = ((90 - lat) * Math.PI) / 180;
@@ -98,6 +133,24 @@ void main() {
   gl_FragColor = vec4(color, intensity);
 }`;
 
+// The night side: a shell over the land, dark where the sun is down. The edge is soft, as dusk is: full night once the
+// sun is about seven degrees under the horizon, none from three degrees above it.
+const NIGHT_VERTEX = `
+varying vec3 vOut;
+void main() {
+  vOut = normalize(position);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+const NIGHT_FRAGMENT = `
+uniform vec3 sun;
+uniform vec3 color;
+uniform float opacity;
+varying vec3 vOut;
+void main() {
+  float up = dot(normalize(vOut), sun);
+  gl_FragColor = vec4(color, opacity * (1.0 - smoothstep(-0.12, 0.05, up)));
+}`;
+
 /** A unit circle as a line, starting at the top (three-globe's CircleLineGeometry). */
 const circleLine = (segments: number): BufferGeometry => {
   const points: Vector3[] = [];
@@ -115,7 +168,7 @@ export class HeroGlobeScene {
   readonly canvas: HTMLCanvasElement;
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
-  private readonly camera = new PerspectiveCamera(50, 1, 0.05, R * 500 * 2.5);
+  private readonly camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, 0.05, R * 500 * 2.5);
   private readonly disposables: Array<{ dispose: () => void }> = [];
   private readonly land: LandLayer;
   private frame = 0;
@@ -137,8 +190,16 @@ export class HeroGlobeScene {
   private nextRing = 0;
   private marker: Marker | null = null;
   private markerMove: { from: Marker; to: Marker; start: number } | null = null;
+  /** Where the night shell is told the sun is (Home's lit globe only). */
+  private readonly sunAt: Vector3 | null = null;
+  // The day's places.
+  private readonly placeGroup = new Group();
+  private readonly placeGeometry = new CircleGeometry(1, 40);
+  private readonly placeBar = new PlaneGeometry(1, 1);
+  private readonly placeMaterials: Record<ScoreBand, { fill: MeshBasicMaterial; edge: MeshBasicMaterial }>;
 
-  constructor(land: LandBuffers, private readonly colours: HeroColours) {
+  /** `lit`: Home's globe, with a night side placed by `setSun` and no glow round it (a rim is drawn there instead). */
+  constructor(land: LandBuffers, private readonly colours: HeroColours, lit = false) {
     this.renderer = new WebGLRenderer({ antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
     this.renderer.setClearColor(new Color('#000000'), 0);
@@ -152,24 +213,47 @@ export class HeroGlobeScene {
     const oceanMaterial = new MeshPhongMaterial({ color: colours.ocean, shininess: 4 });
     this.scene.add(new Mesh(sphere, oceanMaterial));
 
-    const glowGeometry = new SphereGeometry(R * (1 + ATMOSPHERE_ALTITUDE), 90, 45);
-    const glowMaterial = new ShaderMaterial({
-      depthWrite: false,
-      transparent: true,
-      side: BackSide,
-      vertexShader: GLOW_VERTEX,
-      fragmentShader: GLOW_FRAGMENT,
-      uniforms: {
-        coefficient: { value: 0.1 },
-        color: { value: new Color(colours.atmosphere) },
-        power: { value: 3.5 },
-        hollowRadius: { value: R },
-      },
-    });
-    this.scene.add(new Mesh(glowGeometry, glowMaterial));
+    if (!lit) {
+      const glowGeometry = new SphereGeometry(R * (1 + ATMOSPHERE_ALTITUDE), 90, 45);
+      const glowMaterial = new ShaderMaterial({
+        depthWrite: false,
+        transparent: true,
+        side: BackSide,
+        vertexShader: GLOW_VERTEX,
+        fragmentShader: GLOW_FRAGMENT,
+        uniforms: {
+          coefficient: { value: 0.1 },
+          color: { value: new Color(colours.atmosphere) },
+          power: { value: 3.5 },
+          hollowRadius: { value: R },
+        },
+      });
+      this.scene.add(new Mesh(glowGeometry, glowMaterial));
+      this.disposables.push(glowGeometry, glowMaterial);
+    }
 
     this.land = new LandLayer(land, () => colours.land, colours.line);
     this.scene.add(this.land.group);
+
+    if (lit) {
+      // At the land's own height, so its edge is the globe's edge. Only the faces towards the camera are drawn, and
+      // drawn last without asking what is in front: that is the half of the globe in view, and nothing can flicker.
+      this.sunAt = new Vector3(0, 0, 1);
+      const nightGeometry = new SphereGeometry(R * (1 + LAND_ALTITUDE), 90, 45);
+      const nightMaterial = new ShaderMaterial({
+        depthTest: false,
+        depthWrite: false,
+        transparent: true,
+        side: FrontSide,
+        vertexShader: NIGHT_VERTEX,
+        fragmentShader: NIGHT_FRAGMENT,
+        uniforms: { sun: { value: this.sunAt }, color: { value: new Color(colours.night) }, opacity: { value: NIGHT_OPACITY } },
+      });
+      const night = new Mesh(nightGeometry, nightMaterial);
+      night.renderOrder = 10;
+      this.scene.add(night);
+      this.disposables.push(nightGeometry, nightMaterial);
+    }
 
     // The marked place: a short cylinder standing on the surface (three-globe's point).
     const pointGeometry = new CylinderGeometry(1, 1, 1, 12);
@@ -183,7 +267,19 @@ export class HeroGlobeScene {
     this.markerGroup.visible = false;
     this.ringGroup.visible = false;
 
-    this.disposables.push(this.renderer, sphere, oceanMaterial, glowGeometry, glowMaterial, this.land, pointGeometry, pointMaterial, this.ringGeometry, this.ringMaterial);
+    // The day's places: unlit, so each is the palette's own colour by day and by night, and drawn after the night
+    // without asking what is in front. Only the side of a disc that faces out is drawn, which is to say only while
+    // its place is on the half of the globe in view.
+    const flat = { transparent: true, depthTest: false, depthWrite: false, side: FrontSide } as const;
+    const pair = (band: ScoreBand): { fill: MeshBasicMaterial; edge: MeshBasicMaterial } => ({
+      fill: new MeshBasicMaterial({ color: colours.marks[band].fill, ...flat }),
+      edge: new MeshBasicMaterial({ color: colours.marks[band].edge, ...flat }),
+    });
+    this.placeMaterials = { great: pair('great'), good: pair('good'), close: pair('close'), miss: pair('miss') };
+    this.scene.add(this.placeGroup);
+
+    this.disposables.push(this.renderer, sphere, oceanMaterial, this.land, pointGeometry, pointMaterial, this.ringGeometry, this.ringMaterial, this.placeGeometry, this.placeBar);
+    for (const { fill, edge } of Object.values(this.placeMaterials)) this.disposables.push(fill, edge);
   }
 
   setSize(size: number): void {
@@ -217,6 +313,50 @@ export class HeroGlobeScene {
 
   setSpin(on: boolean): void {
     this.spin = on;
+    this.wake();
+  }
+
+  /** The place the sun is over now: the night side is the half of the globe turned away from it. */
+  setSun(point: Point): void {
+    if (!this.sunAt) return;
+    this.sunAt.copy(toXyz(point.lat, point.lng)).normalize();
+    this.wake();
+  }
+
+  /**
+   * The day's places (Home, after the Daily): a mark on each in its answer's band's colour, in the order given, a
+   * later one over an earlier. A Miss is empty and has its square's cross, north up.
+   */
+  setPlaces(points: ReadonlyArray<Point & { band: ScoreBand }>): void {
+    this.placeGroup.clear();
+    points.forEach((point, i) => {
+      const at = toXyz(point.lat, point.lng, LAND_ALTITUDE);
+      const out = at.clone().multiplyScalar(2);
+      const { fill, edge } = this.placeMaterials[point.band];
+      const parts: Array<[MeshBasicMaterial, number]> = [
+        [edge, PLACE_RADIUS * (1 + PLACE_EDGE / 2)],
+        [fill, PLACE_RADIUS * (1 - PLACE_EDGE / 2)],
+      ];
+      parts.forEach(([material, radius], part) => {
+        const disc = new Mesh(this.placeGeometry, material);
+        disc.position.copy(at);
+        disc.lookAt(out);
+        disc.scale.setScalar(R * radius);
+        // After the night (10), and each place whole before the next.
+        disc.renderOrder = 11 + i * 3 + part;
+        this.placeGroup.add(disc);
+      });
+      if (point.band !== 'miss') return;
+      for (const turn of [Math.PI / 4, -Math.PI / 4]) {
+        const bar = new Mesh(this.placeBar, edge);
+        bar.position.copy(at);
+        bar.lookAt(out);
+        bar.rotateZ(turn);
+        bar.scale.set(R * PLACE_RADIUS * PLACE_CROSS, R * PLACE_RADIUS * PLACE_EDGE, 1);
+        bar.renderOrder = 11 + i * 3 + 2;
+        this.placeGroup.add(bar);
+      }
+    });
     this.wake();
   }
 

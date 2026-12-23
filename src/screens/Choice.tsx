@@ -13,7 +13,7 @@ import { placeToStudy } from '../engine/study';
 import { SpotMap } from '../components/SpotMap';
 import { buildChoiceRound, CHOICE_POINTS, ChoiceQuestion, choiceRoundSize, SPOT_SECONDS, timedPoints } from '../engine/choice';
 import type { LevelInfo } from '../engine/levels';
-import { ALL_REGIONS, regionLabel } from '../engine/pinpoint';
+import { ALL_REGIONS, regionLabel, regionOptions } from '../engine/pinpoint';
 import { loadRegistry } from '../lib/registry';
 import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
 import { recordScoredRound, recordBest } from '../store/progress';
@@ -47,6 +47,45 @@ const READY_MS = 1200;
  * a place in the south). */
 const CHINA_FOOT_ROOM = 64;
 const seconds = (ms: number): string => `${(Math.min(ms, SPOT_SECONDS * 1000) / 1000).toFixed(1)}\u00a0s`; // the unit never wraps away from its figure
+
+/** A change of region opens the new round's own screen: its window stays up, even with "Skip this screen next time" ticked. */
+let regionChanging = false;
+
+/**
+ * Name It's setup, in the window before a round (WM, 22 Dec 2026: the region was chosen on the globe of the Play page
+ * until then). World only: China's regions are too small for fair fours. A region too small for three questions is
+ * not offered; one smaller than a full round says how many it asks.
+ */
+const ChoiceSetup = ({ units, region, onNavigate }: { units: GeoUnitRecord[]; region: string; onNavigate: (route: Route) => void }) => {
+  const full = choiceRoundSize('world', units, ALL_REGIONS);
+  const options = regionOptions('world', units, 'hard')
+    .map((option) => ({ ...option, size: choiceRoundSize('world', units, option.id) }))
+    .filter((option) => option.size >= 3);
+  return (
+    <section className="intro-setup" aria-label="Setup">
+      <h3 className="results-label">
+        <label htmlFor="choice-region-select">Region</label>
+      </h3>
+      <select
+        id="choice-region-select"
+        className="pinpoint-region-select"
+        value={region}
+        onChange={(event) => {
+          if (event.target.value === region) return;
+          regionChanging = true;
+          onNavigate({ name: 'choice', scope: 'world', region: event.target.value });
+        }}
+      >
+        {options.map((option) => (
+          <option key={option.id} value={option.id}>
+            {option.label}
+            {option.size < full ? ` (${option.size} questions)` : ''}
+          </option>
+        ))}
+      </select>
+    </section>
+  );
+};
 
 export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
   const [registry, setRegistry] = useState<GeoRegistryBundle | null>(null);
@@ -154,7 +193,8 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
     if (!registry || autoStarted.current) return;
     autoStarted.current = true;
     if (saved) resume(saved);
-    else start(autoStart ? 'now' : skipsStart('choice') ? 'beat' : 'held');
+    else start(autoStart ? 'now' : skipsStart('choice') && !regionChanging ? 'beat' : 'held');
+    regionChanging = false;
     window.history.replaceState(null, '', `#/choice/${scope}/${region}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [registry, autoStart]);
@@ -331,7 +371,13 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
       )}
 
       {waiting ? (
-        <GameIntro how={howNameIt(scope)} skip="choice" onPlay={playFromIntro} onLeave={() => onNavigate({ name: 'home', scope })} />
+        <GameIntro
+          how={howNameIt(scope)}
+          skip="choice"
+          setup={scope === 'world' && registry ? <ChoiceSetup units={registry.units} region={playRegion} onNavigate={onNavigate} /> : undefined}
+          onPlay={playFromIntro}
+          onLeave={() => onNavigate({ name: 'home', scope })}
+        />
       ) : null}
 
       <section className="card quiz-card spot">

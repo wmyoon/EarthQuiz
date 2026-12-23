@@ -15,7 +15,7 @@ const help = (page: Page) => roundBar(page).getByRole('button', { name: 'How to 
 
 test.describe('how a game starts', () => {
   test('every game opens behind the same window: how to play, Play, and nothing about scoring; put away, nothing has begun', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#/');
     for (const [name, says] of [
       ['Free Play', ''],
       ['Pinpoint', ''],
@@ -53,14 +53,14 @@ test.describe('how a game starts', () => {
     await skipBox(page).check();
     await play(page).click();
     await page.evaluate(() => sessionStorage.clear());
-    await page.goto('/');
+    await page.goto('/#/');
     await page.goto('/#/china');
     await tile(page, 'Characters').click();
     await expect(roundBar(page)).toContainText('Advanced');
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
     await page.evaluate(() => sessionStorage.clear());
-    await page.goto('/');
+    await page.goto('/#/');
     await tile(page, 'Pinpoint').click();
     await skipBox(page).check();
     // Ticked, then another level and region: each draws a new round, and the window is still there for Play.
@@ -77,7 +77,7 @@ test.describe('how a game starts', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await page.evaluate(() => sessionStorage.clear());
     await page.goto('/#/china');
-    await page.goto('/');
+    await page.goto('/#/');
     await tile(page, 'Pinpoint').click();
     await expect(page).toHaveURL(/#\/pinpoint\/world\/hard\//);
     await expect(roundBar(page)).toBeVisible();
@@ -86,7 +86,7 @@ test.describe('how a game starts', () => {
 
   test('on the smallest iPhone, Play and the box under it are in view in a window with a setup', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 548 });
-    for (const [home, name] of [['/', 'Pinpoint'], ['/#/china', 'Characters']]) {
+    for (const [home, name] of [['/#/', 'Pinpoint'], ['/#/china', 'Characters']]) {
       await page.goto(home);
       await tile(page, name).click();
       await expect(play(page)).toBeInViewport({ ratio: 1 });
@@ -96,7 +96,7 @@ test.describe('how a game starts', () => {
   });
 
   test('Name It gives nothing away behind the window: map covered, names hidden, clock still', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#/');
     await tile(page, 'Name It').click();
     await expect(play(page)).toBeVisible();
     await expect(page.locator('.spot-ready')).toBeVisible();
@@ -110,7 +110,7 @@ test.describe('how a game starts', () => {
   });
 
   test('the box skips that game only, and Name It then starts with a Ready beat', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#/');
     await tile(page, 'Name It').click();
     await skipBox(page).check();
     await page.keyboard.press('Escape');
@@ -125,7 +125,7 @@ test.describe('how a game starts', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
     await page.evaluate(() => sessionStorage.clear());
-    await page.goto('/');
+    await page.goto('/#/');
     await tile(page, 'Size Off').click();
     await expect(play(page)).toBeVisible();
   });
@@ -168,7 +168,7 @@ test.describe('how a game starts', () => {
 
   test('a round left under way carries on from its tile, which says Resume', async ({ page }) => {
     for (const [name, hash] of [['Size Off', 'bigger'], ['Silhouette', 'silhouette'], ['Pinpoint', 'pinpoint']] as const) {
-      await page.goto('/');
+      await page.goto('/#/');
       await tile(page, name).click();
       await play(page).click();
       await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -195,12 +195,12 @@ test.describe('how a game starts', () => {
       if (over) break;
     }
     await expect(page.getByRole('heading', { name: /Chain of \d+/ })).toBeVisible();
-    await page.getByRole('link', { name: 'EarthQuiz: back to Play' }).click();
+    await page.getByRole('link', { name: 'EarthQuiz: back to Games' }).click();
     await expect(page).toHaveURL(/#\/$/);
   });
 
   test('Pinpoint’s window holds its setup, and opens at the difficulty last played', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#/');
     await tile(page, 'Pinpoint').click();
     await intro(page).getByRole('button', { name: 'Hard', exact: true }).click();
     await expect(intro(page).getByRole('button', { name: 'Hard', exact: true })).toHaveAttribute('aria-pressed', 'true');
@@ -235,7 +235,7 @@ test.describe('how a game starts', () => {
   });
 
   test('Name It keeps a round left under way, and a question left counts as time’s up', async ({ page }) => {
-    for (const home of ['/', '/#/china']) {
+    for (const home of ['/#/', '/#/china']) {
       await page.goto(home);
       await expect(page.locator('.mode-tile-paused')).toHaveCount(0);
       await tile(page, 'Name It').click();

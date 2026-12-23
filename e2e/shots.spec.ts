@@ -23,11 +23,9 @@ test('phase 3 screens', async ({ page }, info) => {
   await expect(page.getByRole('cell', { name: 'Kabul' })).toBeVisible();
   await shot(page, p, '3b-learn-tables');
 
-  await page.goto('/');
+  await page.goto('/#/');
   await expect(page.getByRole('navigation', { name: 'Games' })).toBeVisible();
   await shot(page, p, '3c-play-world');
-  await page.getByRole('group', { name: 'Region' }).getByRole('button', { name: 'Europe', exact: true }).click();
-  await shot(page, p, '3c-play-europe');
   await page.goto('/#/china');
   await expect(page.getByRole('navigation', { name: 'Games' })).toBeVisible();
   await shot(page, p, '3c-play-china');

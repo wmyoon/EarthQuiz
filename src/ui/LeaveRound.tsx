@@ -1,5 +1,5 @@
 // The way out of a round (WM, 13 Dec 2026): the ← in the round's bar. In a round it asks first, the same in
-// every game: keep playing, save and leave (the round waits, and its tile on Play says Resume), or quit the
+// every game: keep playing, save and leave (the round waits, and its line on Games says Resume), or quit the
 // round. The Daily's one go can't be thrown away, so it has no Quit. On a summary the ← is a plain link.
 import { useState } from 'react';
 import type { GeoScope } from '../types';
@@ -22,7 +22,7 @@ export const LeaveLink = ({ scope, leave }: { scope: GeoScope; leave?: Leave }) 
   );
   if (!leave) {
     return (
-      <a className="home-link" href={home} aria-label="EarthQuiz: back to Play">
+      <a className="home-link" href={home} aria-label="EarthQuiz: back to Games">
         {face}
       </a>
     );

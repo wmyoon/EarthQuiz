@@ -128,7 +128,7 @@ test.describe('public pages, with scripts off', () => {
 
   test('every page reads in full, and the home page’s own words lead to each, or to a list that does', async ({ page }) => {
     for (const { path, from, heading, line } of PAGES) {
-      await page.goto('/');
+      await page.goto('/#/');
       await page.locator(`.site-about a[href="${from ?? path}"]`).click();
       if (from) await page.locator(`.page-table a[href="${path}"]`).click();
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(heading);

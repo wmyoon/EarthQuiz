@@ -1,7 +1,7 @@
 // The 3D globe's land (src/surfaces/landBuild.ts): drawn where the map has it, and nowhere else.
 // Run by scripts/run-tests.ts.
 import { BufferGeometry, Mesh, PerspectiveCamera, Vector3 } from 'three';
-import { decodeGlobe, GlobeShapes } from '../../src/data/globe.ts';
+import { decodeGlobe, GlobeShapes, loadGlobe } from '../../src/data/globe.ts';
 import { buildLandBuffers, GLOBE_RADIUS, LandBuffers, LandPart, landParts, packShapes, scoringShapes, sliceLandBuffers, unpackShapes } from '../../src/surfaces/landBuild.ts';
 import { LAND_RESOLUTION } from '../../src/surfaces/landLoader.ts';
 import { LAND_ALTITUDE, LandLayer, RAISED_ALTITUDE } from '../../src/surfaces/landMesh.ts';
@@ -89,6 +89,31 @@ const sharedBorder = (rings: number[][][]): number => {
 };
 
 export const globeLandTests: TestCase[] = [
+  {
+    // Audit C-08 (13 Dec 2026). A browser test watched Home's globe for this until the globe left that page (22 Dec 2026).
+    name: 'A map that failed to download once is fetched again, not kept failed',
+    run: async () => {
+      const real = globalThis.fetch;
+      let asked = 0;
+      globalThis.fetch = (async () => {
+        asked += 1;
+        return asked === 1 ? new Response('', { status: 503 }) : new Response(JSON.stringify(globeFile('china')));
+      }) as typeof fetch;
+      try {
+        let failed = false;
+        await loadGlobe('china').catch(() => {
+          failed = true;
+        });
+        assert(failed, 'the first try fails');
+        const shapes = await loadGlobe('china');
+        assert(shapes.units.size > 30, 'the second try has China’s shapes');
+        await loadGlobe('china');
+        assertEqual(asked, 2, 'downloads: one that failed, one kept');
+      } finally {
+        globalThis.fetch = real;
+      }
+    },
+  },
   {
     name: 'The globe’s land follows long borders: no step over half a degree, and neighbours still share every point',
     run: () => {

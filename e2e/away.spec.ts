@@ -86,7 +86,7 @@ for (const [game, path, size, before] of [
 }
 
 test('Daily: the question waits, however long the player is away', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/#/');
   await page.getByRole('button', { name: /^Play today’s challenge/ }).click();
   await expect(page.locator('.quiz-card h2').first()).toBeVisible();
   await expect.poll(async () => (await round(page))?.questions.length).toBe(5);

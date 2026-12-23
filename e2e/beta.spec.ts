@@ -325,7 +325,7 @@ const playRound = async (page: Page, questions = 5): Promise<void> => {
 test.describe('beta', () => {
   test('first launch on Home: Home loads behind a see-through welcome that fits 375×548, passes axe, and links to the detail page', async ({ page }) => {
     const api = await mockApi(page);
-    await page.goto('/');
+    await page.goto('/#/');
     const dialog = prompt(page);
     await expect(dialog).toBeVisible();
     await expect(dialog).toBeFocused();
@@ -447,6 +447,42 @@ test.describe('beta', () => {
     await joinFromPrompt(page);
     await expect.poll(() => api.stored.map((e) => [e.kind, e.what, e.screen, e.beforeJoining])).toEqual([['open', 'policy', 'welcome', true]]);
     expect(api.count('POST', '/api/count/policy')).toBe(1);
+  });
+
+  test('first launch at the bare address: the welcome is over Home, the screen with the globe, and joining leaves the new player there (WM, 22 Dec 2026)', async ({ page }) => {
+    await mockApi(page);
+    await page.goto('/');
+    const dialog = prompt(page);
+    await expect(dialog).toBeVisible();
+    await expect(page).toHaveURL(/#\/home$/);
+    // Behind the window: Home, drawn and out of reach, with no tab lit. The games are not what a new player meets.
+    await expect(page.locator('.beta-behind .front-stage .hero-globe-box')).toBeVisible();
+    expect(await page.locator('.beta-behind').evaluate((el) => (el as HTMLElement).inert)).toBe(true);
+    await expect(page.locator('nav.mode-tiles')).toHaveCount(0);
+    await expect(page.getByRole('navigation', { name: 'Main', includeHidden: true }).locator('[aria-current]')).toHaveCount(0);
+    expect(await axeViolations(page)).toEqual([]);
+    await page.emulateMedia({ colorScheme: 'dark' });
+    expect(await axeViolations(page), 'dark').toEqual([]);
+    await page.emulateMedia({ colorScheme: 'light' });
+
+    await joinFromPrompt(page);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page).toHaveURL(/#\/home$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Home: World' })).toBeFocused();
+    await expect(page.locator('.daily-card .daily-says')).toHaveText('Five questions. One go.');
+    // The one thing to do there is the Daily, and before a first one it says how to play. A moment first: the second
+    // tap of a double tap on Join the beta is ignored for a third of a second, so it can't start the Daily by mistake.
+    await page.waitForTimeout(500);
+    await page.getByRole('button', { name: /^Play today’s challenge/ }).click();
+    await expect(page.getByRole('dialog', { name: 'How to play' })).toBeVisible();
+  });
+
+  test('first launch at the bare address, Not now: the tab goes to About, as from any other page', async ({ page }) => {
+    await mockApi(page);
+    await page.goto('/');
+    await expect(page).toHaveURL(/#\/home$/);
+    await prompt(page).getByRole('button', { name: 'Not now' }).click();
+    await expectAbout(page);
   });
 
   test('the data policy’s Back, and the arrow at the top: to wherever it was opened from, or Home', async ({ page }) => {
@@ -575,7 +611,7 @@ test.describe('beta', () => {
 
   test('Not now: the tab goes to About, only the visit totals are sent and nothing is stored, and Play there asks again', async ({ page }) => {
     const api = await mockApi(page);
-    await page.goto('/');
+    await page.goto('/#/');
     await prompt(page).getByRole('button', { name: 'Not now' }).click();
     await expectAbout(page);
     await expect.poll(() => api.visits).toEqual(['shown', 'notnow']); // two daily totals, nothing about them
@@ -652,7 +688,7 @@ test.describe('beta', () => {
 
   test('a double tap on Join the beta: the second tap does nothing to the screen they arrive at (WM, 15 Dec 2026)', async ({ page }) => {
     await mockApi(page);
-    await page.goto('/');
+    await page.goto('/#/');
     await expect(prompt(page)).toBeVisible();
     // The worst moment for the second tap: as soon as the window has gone, on a game's tile.
     await page.evaluate(() => {
@@ -679,7 +715,7 @@ test.describe('beta', () => {
 
   test('Not now while the app is still loading: a file cut off by leaving doesn’t reload the app instead', async ({ page }) => {
     const api = await mockApi(page);
-    await page.goto('/');
+    await page.goto('/#/');
     await expect(prompt(page)).toBeVisible();
     // Leaving cancels files still on their way: to the app that looks like one it couldn't load.
     await prompt(page)
@@ -754,7 +790,7 @@ test.describe('beta', () => {
   test('Join: a device key and no name; a finished round is sent as a record of play', async ({ page }) => {
     test.setTimeout(150_000);
     const api = await mockApi(page);
-    await page.goto('/');
+    await page.goto('/#/');
     await expect(prompt(page)).toBeVisible();
     expect(api.calls).toEqual([]); // nothing is sent until they join
     // One button, and they're in: no name is asked for (WM, 20 Dec 2026). That waits until a league is started or joined.
@@ -1266,7 +1302,7 @@ test.describe('beta', () => {
       await page.context().unrouteAll({ behavior: 'ignoreErrors' });
       options.leagues = [...leagues];
       await mockApi(page, options);
-      await page.goto('/');
+      await page.goto('/#/');
       await page.evaluate(([day, value]) => {
         const store = JSON.parse(localStorage.getItem('geofusion-v3')!);
         store.dailies[`world:${day}`].post = value;
@@ -1684,7 +1720,7 @@ test.describe('beta', () => {
   test('the way to the leagues is the card at the top of Results: not Home (WM, 11 Dec 2026)', async ({ page }) => {
     await seedJoined(page);
     await mockApi(page, { leagues: [FRIDAY, OFFICE] });
-    await page.goto('/');
+    await page.goto('/#/');
     await expect(page.locator('.hero, main').first()).toBeVisible();
     await expect(page.getByRole('link', { name: /Leagues/ })).toHaveCount(0);
     await page.locator('.tab-bar').getByRole('link', { name: 'Results' }).click();
@@ -1701,7 +1737,7 @@ test.describe('beta', () => {
   test('the level bar on Play opens Results at Level, below the leagues’ card (WM, 11 Dec 2026)', async ({ page }) => {
     await seedJoined(page);
     await mockApi(page, { leagues: [FRIDAY, OFFICE] });
-    await page.goto('/');
+    await page.goto('/#/');
     await page.locator('.level-cell').click();
     await expect(page).toHaveURL(/#\/results\/world\/level$/);
     await expect(page.locator('.leagues-box .league-list')).toBeVisible();
@@ -1807,7 +1843,7 @@ test.describe('beta', () => {
   test('the "beta" mark beside EarthQuiz: on Play only, and it opens Settings, as the old link to it does', async ({ page }) => {
     await seedJoined(page);
     await mockApi(page);
-    await page.goto('/');
+    await page.goto('/#/');
     const mark = page.locator('.site-bar').getByRole('link', { name: 'The beta test' });
     await expect(mark).toHaveText('beta');
     await shoot(page, 'home-beta-mark');
@@ -1886,7 +1922,7 @@ test.describe('beta', () => {
     await page.waitForURL(WIKIPEDIA);
     expect(visits).toHaveLength(1);
     // A later visit is like any first visit: the prompt, nothing joined.
-    await page.goto('/');
+    await page.goto('/#/');
     await expect(prompt(page)).toBeVisible();
     await expect(page.getByText('You’ve left the beta')).toHaveCount(0);
     // A shared link opened later asks first, as for anyone: no calls.
@@ -1925,7 +1961,7 @@ test.describe('beta', () => {
     test.setTimeout(120_000);
     await seedJoined(page, {}, 1);
     const api = await mockApi(page);
-    await page.goto('/');
+    await page.goto('/#/');
     const dialog = page.getByRole('dialog', { name: 'EarthQuiz beta update' });
     await expect(dialog).toBeVisible();
     await expect(dialog.locator('.welcome-text')).toContainText('What’s new');
@@ -1962,7 +1998,7 @@ test.describe('beta', () => {
     test(`joining ${label}: says so, lets nobody in, and works later with the same key`, async ({ page }) => {
       const options: Parameters<typeof mockApi>[1] = { join: failure };
       const api = await mockApi(page, options);
-      await page.goto('/');
+      await page.goto('/#/');
       await joinFromPrompt(page);
       const step = prompt(page);
       await expect(step.getByRole('alert')).toHaveText(message);
@@ -1988,7 +2024,7 @@ test.describe('beta', () => {
     page.on('requestfailed', (request) => {
       if (new URL(request.url()).pathname === '/api/beta/join') options.join = 'ok';
     });
-    await page.goto('/');
+    await page.goto('/#/');
     await joinFromPrompt(page);
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta?.playerId)).toBe('42');
@@ -2024,7 +2060,7 @@ test.describe('beta', () => {
     await page.context().route('**/api/**', (route) =>
       route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'not_joined', message: 'Not in the beta.' }) }),
     );
-    await page.goto('/');
+    await page.goto('/#/');
     await expect(prompt(page)).toBeVisible();
     await expect(page.locator('.beta-behind')).toHaveAttribute('inert', '');
   });
@@ -2035,7 +2071,7 @@ test.describe('beta', () => {
     await page.context().route('**/api/beta/me', (route) =>
       route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'not_joined', message: 'Not in the beta.' }) }),
     );
-    await page.goto('/');
+    await page.goto('/#/');
     await expect(prompt(page)).toBeVisible();
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!));
     expect([saved.beta ?? null, saved.xp]).toEqual([null, 777]);
@@ -2052,7 +2088,7 @@ test.describe('beta', () => {
       return offline ? route.abort('internetdisconnected') : route.fallback();
     });
     const key = () => page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta?.key);
-    await page.goto('/');
+    await page.goto('/#/');
     await expect.poll(() => tried).toBeGreaterThan(0);
     await expect(page.locator('.beta-behind')).not.toHaveAttribute('inert', '');
     expect(await key()).toBe(KEY);
@@ -2073,25 +2109,8 @@ test.describe('beta', () => {
     expect(await key()).toBe(KEY);
   });
 
-  test('a map that failed to download once is fetched again, not kept failed (audit C-08, 13 Dec 2026) @fallback', async ({ page }) => {
-    // The drawn (no-WebGL) globe on Home shows whether its shapes arrived.
-    test.skip(test.info().project.name !== 'no-webgl', 'the SVG globe is the no-WebGL one');
-    await seedJoined(page);
-    await mockApi(page);
-    let asked = 0;
-    await page.route('**/data/world-globe.json', async (route) => {
-      asked += 1;
-      if (asked === 1) await route.fulfill({ status: 503, body: '' });
-      else await route.continue();
-    });
-    await page.goto('/');
-    await expect.poll(() => asked).toBeGreaterThanOrEqual(1);
-    const land = page.locator('.hero-globe-svg .hero-land:not(.hero-lit)');
-    // Away and back: Home's globe asks again, and is drawn.
-    await page.locator('.tab-bar').getByRole('link', { name: 'Learn' }).click();
-    await page.locator('.tab-bar').getByRole('link', { name: 'Play' }).click();
-    await expect(land).toHaveAttribute('d', /^M/);
-  });
+  // A map that failed to download once is fetched again (audit C-08): checked in scripts/tests/globe-land.test.ts since
+  // Home's globe, which this watched, left the page (22 Dec 2026).
 
   test('export and import: in Settings', async ({ page }) => {
     await seedJoined(page);
@@ -2212,7 +2231,7 @@ test.describe('beta', () => {
   test('import on the welcome: the file’s account moves to this device, and nobody signs up twice (WM, 18 Dec 2026)', async ({ page }) => {
     const server: MockOptions = { oldAccount: 'offline' };
     const api = await mockApi(page, server);
-    await page.goto('/');
+    await page.goto('/#/');
     const step = prompt(page); // on the welcome itself: joining has no name step (WM, 20 Dec 2026)
     await expect(step).toContainText('Played EarthQuiz before? Import your progress to keep your name, scores and leagues.');
     await expect(step).not.toContainText('Importing replaces'); // nothing on this device to replace
@@ -2244,7 +2263,7 @@ test.describe('beta', () => {
 
   test('import on the welcome, account gone: joining brings the file’s progress in under the new account', async ({ page }) => {
     const api = await mockApi(page, { oldAccount: 'gone' });
-    await page.goto('/');
+    await page.goto('/#/');
     const step = prompt(page);
     const text = JSON.stringify({ app: 'earthquiz', version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, xp: 4444, xpCurve: 2, settings: { dailyHelp: 'seen' }, beta: { key: OLD_KEY, playerId: '9', name: 'Old Name 10', nameKind: 'madeup', termsVersion: 2, acceptedAt: '2026-12-01T00:00:00Z' } });
     await step.locator('input[type="file"]').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(text) });

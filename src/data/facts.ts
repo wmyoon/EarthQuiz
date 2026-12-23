@@ -41,6 +41,10 @@ export type FactsFile = {
 // does (audit P-04, 13 Dec 2026: Home fetched and parsed the file again on every return to the app). Callers
 // only read it.
 const factsCache = new Map<GeoScope, Promise<FactsFile>>();
+const factsLoaded = new Map<GeoScope, FactsFile>();
+
+/** The facts if this page has them already, without waiting: a screen can then draw with them at its first picture. */
+export const peekFacts = (scope: GeoScope): FactsFile | null => factsLoaded.get(scope) ?? null;
 
 export const loadFacts = (scope: GeoScope): Promise<FactsFile> => {
   let pending = factsCache.get(scope);
@@ -48,7 +52,9 @@ export const loadFacts = (scope: GeoScope): Promise<FactsFile> => {
     pending = fetch(dataUrl(scope, 'facts'))
       .then(async (response) => {
         if (!response.ok) throw new Error(`Could not load the ${scope} facts`);
-        return (await response.json()) as FactsFile;
+        const file = (await response.json()) as FactsFile;
+        factsLoaded.set(scope, file);
+        return file;
       })
       .catch((error: unknown) => {
         factsCache.delete(scope);

@@ -55,8 +55,9 @@ html[data-in-round]:not([data-keyboard]) {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   padding: 0 env(safe-area-inset-right) var(--tab-bar-foot) env(safe-area-inset-left);
-  border-top: var(--line-w) solid var(--color-line);
-  background: var(--color-surface);
+  /* Typeset (WM, 22 Dec 2026): the page's own paper under an ink line, so the bar reads as part of the page. */
+  border-top: var(--line-w) solid var(--color-ink);
+  background: var(--color-bg);
 }
 .tab-bar a {
   position: relative;
@@ -70,9 +71,10 @@ html[data-in-round]:not([data-keyboard]) {
   padding: 5px 0 3px;
   box-sizing: border-box;
   color: var(--color-ink-soft);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-strong);
-  line-height: 1.2;
+  font-family: var(--font-display);
+  font-size: 0.8125rem;
+  font-weight: var(--weight-display);
+  line-height: 1.1;
   text-decoration: none;
 }
 /* Labels never wrap or shrink, so a long one (Achievements) keeps the same line box as the rest. */
@@ -103,16 +105,40 @@ html[data-in-round]:not([data-keyboard]) {
   stroke-linejoin: round;
   stroke-linecap: round;
 }
-/* The current tab: ink colour plus a bar along its top edge (not colour alone: 1.4.1). */
+/* While today's Daily is still to play: a dot at the top right corner of the first tab's drawing. */
+.tab-bar .tab-dot {
+  position: absolute;
+  top: 2px;
+  left: calc(50% + 10px);
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--color-bg);
+  border-radius: 50%;
+  background: var(--color-accent);
+}
+/* The current tab: ink, its drawing filled in, and a claret line along its top edge (not colour alone: 1.4.1). */
 .tab-bar a[aria-current='page'] {
-  color: var(--color-accent);
+  color: var(--color-ink);
+}
+.tab-bar .tab-fill {
+  fill: currentColor;
+  stroke: none;
+}
+.tab-bar .tab-fill.tab-edge {
+  stroke: currentColor;
+}
+.tab-bar .tab-cut {
+  fill: none;
+  stroke: var(--color-bg);
+  stroke-width: 1.5;
 }
 .tab-bar a[aria-current='page']::before {
   content: '';
   position: absolute;
-  top: 0;
-  left: 25%;
-  right: 25%;
+  top: -1px;
+  left: 0;
+  right: 0;
   height: 3px;
   border-radius: 0;
   background: var(--color-accent);
@@ -216,6 +242,22 @@ html[data-in-round] .tab-bar {
 }
 .scope-option + .scope-option {
   border-left: var(--line-w) solid var(--color-line);
+}
+/* The other Daily is waiting (WM, 22 Dec 2026): a dot in the corner of World or 中国, as on the Games tab. Only ever
+   on the one not chosen, so it sits on the surface colour. */
+.scope-option {
+  position: relative;
+}
+.scope-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--color-surface);
+  border-radius: 50%;
+  background: var(--color-accent);
 }
 .scope-option.active {
   background: var(--color-fill);
@@ -548,6 +590,23 @@ html[data-keyboard] .sheet {
   font-size: var(--text-lg);
   font-weight: var(--weight-display);
   color: var(--color-ink);
+}
+/* On Games and Home the site's name is a link to Home, as the logo beside it is (WM, 22 Dec 2026). Its row is as tall as
+   a finger needs without moving anything: the padding is taken back by the margin, so the name can still be cut
+   short with "…" on a narrow phone. */
+.site-title-home {
+  padding-block: 9px;
+  margin-block: -9px;
+}
+.site-name {
+  padding-block: 9px;
+  color: inherit;
+  text-decoration: none;
+}
+@media (hover: hover) {
+  .site-name:hover {
+    text-decoration: underline;
+  }
 }
 .site-bar-row {
   flex-wrap: nowrap;

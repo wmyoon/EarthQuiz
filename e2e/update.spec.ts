@@ -48,7 +48,7 @@ const notice = (page: Page) => page.locator('.update-notice');
 const version = (page: Page) => page.locator('meta[name="test-version"]').getAttribute('content');
 /** Opens the app as a returning player: the copy is stored and in charge of the page. */
 const open = async (page: Page, site: Site): Promise<void> => {
-  await page.goto(`${site.url}/`);
+  await page.goto(`${site.url}/#/`);
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
   await page.reload();
   await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
@@ -72,11 +72,11 @@ test.describe('a new version', () => {
   test('is offered on Play once stored, moves nothing, and Update opens it', async ({ page, site }) => {
     await open(page, site);
     await expect(notice(page)).toHaveCount(0);
-    const globe = page.locator('.hero-globe');
-    await expect(page.locator('.hero-caption')).toContainText('Tap a continent');
+    const globe = page.locator('nav.mode-tiles'); // the list of games; the globe was here until 22 Dec 2026
+    await expect(globe.locator('.mode-tile').first()).toBeVisible();
     const before = await globe.boundingBox();
-    // The notice's empty holder takes no room: the globe starts where its section does.
-    expect(before!.y).toBe((await page.locator('.play-stage').boundingBox())!.y);
+    // The notice's empty holder takes no room: the list starts where its section does.
+    expect(before!.y).toBe((await page.locator('.games-stage').boundingBox())!.y);
     site.publish('Forty-five characters is as long as it may be');
     await look(page);
     await expect(notice(page)).toContainText('A new version is ready');
@@ -85,7 +85,7 @@ test.describe('a new version', () => {
     const box = (await notice(page).boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(before!.x);
     expect(box.x + box.width).toBeLessThanOrEqual(before!.x + before!.width);
-    expect(box.y).toBeGreaterThan(before!.y);
+    expect(box.y).toBeGreaterThanOrEqual(before!.y);
     expect(box.height).toBeLessThan(90);
     const later = (await page.getByRole('button', { name: 'Later' }).boundingBox())!;
     const update = (await page.getByRole('button', { name: 'Update' }).boundingBox())!;
@@ -94,7 +94,32 @@ test.describe('a new version', () => {
     expect(await version(page)).toBe('1');
     await page.getByRole('button', { name: 'Update' }).click();
     await expect.poll(() => version(page).catch(() => null)).toBe('2');
-    await expect(page.locator('.hero-globe')).toBeVisible();
+    await expect(page.locator('nav.mode-tiles')).toBeVisible();
+    await expect(notice(page)).toHaveCount(0);
+  });
+
+  test('is offered on Home too, over the top of the globe, and Update comes back to Home (WM, 22 Dec 2026)', async ({ page, site }) => {
+    await open(page, site);
+    await page.getByRole('link', { name: 'EarthQuiz, Home' }).click();
+    const globe = page.locator('.front-stage .hero-globe-box');
+    // Once the globe has taken its size (it measures the room it has).
+    await expect
+      .poll(async () => {
+        const first = await globe.boundingBox();
+        await page.waitForTimeout(200);
+        const second = await globe.boundingBox();
+        return Boolean(first && second && first.width > 240 && JSON.stringify(first) === JSON.stringify(second));
+      })
+      .toBe(true);
+    const before = await globe.boundingBox();
+    site.publish('A new globe');
+    await look(page);
+    await expect(notice(page)).toContainText('A new version is ready');
+    expect(await globe.boundingBox(), 'the notice moves nothing').toEqual(before);
+    await page.getByRole('button', { name: 'Update' }).click();
+    await expect.poll(() => version(page).catch(() => null)).toBe('2');
+    await expect(page).toHaveURL(/#\/home$/);
+    await expect(globe).toBeVisible();
     await expect(notice(page)).toHaveCount(0);
   });
 
@@ -109,7 +134,7 @@ test.describe('a new version', () => {
     await expect(notice(page)).toHaveCount(0);
     await leaveFor(page, '05:00');
     await page.reload();
-    await expect(page.locator('.hero-caption')).toContainText('Tap a continent');
+    await expect(page.locator('nav.mode-tiles')).toBeVisible();
     await page.waitForTimeout(1000);
     await expect(notice(page)).toHaveCount(0);
     expect(await version(page)).toBe('1');
@@ -164,7 +189,7 @@ test.describe('a new version', () => {
   });
 
   test('is offered on a first visit too, when the copy isn’t yet in charge of the page', async ({ page, site }) => {
-    await page.goto(`${site.url}/`);
+    await page.goto(`${site.url}/#/`);
     await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
     site.publish();
     await look(page);
@@ -201,6 +226,6 @@ test.describe('a new version', () => {
     await context.setOffline(true);
     await page.getByRole('button', { name: 'Update' }).click();
     await expect.poll(() => version(page).catch(() => null)).toBe('2');
-    await expect(page.locator('.hero-globe')).toBeVisible();
+    await expect(page.locator('nav.mode-tiles')).toBeVisible();
   });
 });

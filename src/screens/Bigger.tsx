@@ -70,7 +70,7 @@ const Confetti = () => (
 /** How long level 2's band takes to cross the screen; answers wait for it (its animation in styles.css). */
 const BAND_MS = 2200;
 
-const LEAVE_NOTE = 'Save and leave keeps your chain: the game’s tile on Play will say Resume, and a new pair will be waiting. Quit round throws this chain away.';
+const LEAVE_NOTE = 'Save and leave keeps your chain: Size Off will say Resume on the Games page, and a new pair will be waiting. Quit round throws this chain away.';
 
 /** The current pair (and its answer once given), shared with other tabs through sharedRun (R9-2). */
 type Saved = Versioned & {

@@ -1,9 +1,9 @@
 // The app frame (Phase 4, WM 6 Dec 2026: phone only, permanent navigation on every screen):
-// a top bar with the wordmark and the one World / 中国 switch, and a tab bar at the foot with Play,
-// Learn, Results and Passport (WM, 8 Dec 2026: Tables moved into Learn; Results took its place, then was renamed Achievements, then Awards on 9 Dec 2026, then back to Results on 11 Dec 2026). The scope switch is a two-button group with aria-pressed. During a round
+// a top bar with the wordmark and the one World / 中国 switch, and a tab bar at the foot with Games (Play until
+// 22 Dec 2026), Learn, Results and Passport (WM, 8 Dec 2026: Tables moved into Learn; Results took its place, then was renamed Achievements, then Awards on 9 Dec 2026, then back to Results on 11 Dec 2026). The scope switch is a two-button group with aria-pressed. During a round
 // the screen sets data-in-round on <html> and both bars step aside (CSS): the question gets the space,
 // and the screen's own header has the way out.
-import { lazy, ReactNode, Suspense, useEffect } from 'react';
+import { lazy, ReactNode, Suspense, useEffect, useState } from 'react';
 import { hashBeforePolicy, parseHash, Route, routeBeforeSettings, routeHash } from '../app/router';
 import { STAGE_LABEL } from '../app/stage';
 import { BETA_ON } from '../beta/switch';
@@ -11,12 +11,13 @@ import { noteRoundAway, noteRoundStart } from '../beta/records';
 import { boardWords, leaguesHome } from '../beta/text';
 import { GeoScope } from '../types';
 import './shell.css';
-import { ICON_PATHS } from './Icon';
+import { ICON_PATHS, SOLID_TAB_PATHS } from './Icon';
 import { SoundToggle } from './SoundToggle';
 import { holdRound } from '../app/appUpdate';
 import { dailyInScope } from '../app/dailyLink';
 import { screenTitle } from '../app/pageTitle';
-import { loadSettings } from '../store/progress';
+import { utcDay } from '../engine/daily';
+import { loadDaily, loadSettings, loadStore } from '../store/progress';
 import logoUrl from './logo.webp';
 import { untilReloaded } from './Recovery';
 
@@ -25,9 +26,10 @@ const LeagueHelp = lazy(() => import('./LeagueHelp').then(untilReloaded).then((m
 
 export type Tab = 'play' | 'learn' | 'results' | 'passport';
 
-/** Which tab a screen belongs to: Learn includes its tables; leagues are under Results; every game screen is under Play; Settings is under none. */
+/** Which tab a screen belongs to: Learn includes its tables; leagues are under Results; every game screen is under Games (the tab's key is still 'play'); Settings is under none. */
 export const tabOf = (route: Route): Tab | null =>
-  route.name === 'settings'
+  // Home is the cover, not a fifth place: no tab is lit on it (WM, 22 Dec 2026).
+  route.name === 'settings' || route.name === 'front'
     ? null
     : route.name === 'passport'
       ? 'passport'
@@ -36,6 +38,21 @@ export const tabOf = (route: Route): Tab | null =>
         : route.name === 'results' || route.name === 'boards' || route.name === 'league' || route.name === 'join'
           ? 'results'
           : 'play';
+
+/**
+ * The other Daily is waiting (WM, 22 Dec 2026): today's is not played in that scope, and it is one this player plays,
+ * having finished a Daily there in the last seven days. So someone who never plays 中国 is not nagged about it.
+ */
+const otherDailyWaiting = (scope: GeoScope): boolean => {
+  const today = utcDay();
+  if (loadDaily(scope, today)) return false;
+  const dailies = loadStore().dailies ?? {};
+  const midnight = Date.parse(`${today}T00:00:00Z`);
+  for (let back = 1; back <= 7; back += 1) {
+    if (dailies[`${scope}:${new Date(midnight - back * 86_400_000).toISOString().slice(0, 10)}`]) return true;
+  }
+  return false;
+};
 
 const SCOPES: Array<{ scope: GeoScope; label: string; local?: string }> = [
   { scope: 'world', label: 'World' },
@@ -51,6 +68,7 @@ export const inScope = (route: Route, scope: GeoScope): Route => {
       return { name: 'passport', scope };
     case 'results':
     case 'settings':
+    case 'front':
       return { name: route.name, scope };
     case 'classic':
     case 'review':
@@ -128,7 +146,7 @@ const BackTitle = ({ title, back, onNavigate, children }: { title: string; back:
   <button
     type="button"
     className="site-title site-back"
-    aria-label={`${title}, back to ${back.name === 'home' ? 'Play' : screenTitle(back)}`}
+    aria-label={`${title}, back to ${back.name === 'home' ? 'Games' : back.name === 'front' ? 'Home' : screenTitle(back)}`}
     onClick={() => onNavigate(back)}
   >
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -165,13 +183,14 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
       </button>
       <div className="site-bar-row">
         {/* On a game's start screen and summary the logo gives way to the round bar's own arrow, so the way
-            back to Play is the same at every stage of every game (WM, 13 Dec 2026). */}
+            back to Games is the same at every stage of every game (WM, 13 Dec 2026). */}
         {inGame ? (
-          <a className="site-wordmark site-home-arrow" href={routeHash({ name: 'home', scope })} aria-label="EarthQuiz: back to Play">
+          <a className="site-wordmark site-home-arrow" href={routeHash({ name: 'home', scope })} aria-label="EarthQuiz: back to Games">
             ←
           </a>
         ) : (
-          <a className="site-wordmark" href={routeHash({ name: 'home', scope })} aria-label="EarthQuiz, Play">
+          // The logo opens Home, the screen with the globe (WM, 22 Dec 2026); the Games tab opens the games.
+          <a className="site-wordmark" href={routeHash({ name: 'front', scope })} aria-label="EarthQuiz, Home" aria-current={route.name === 'front' ? 'page' : undefined}>
             <Logo />
           </a>
         )}
@@ -190,10 +209,18 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
             {screenTitle(route)}
           </BackTitle>
         ) : (
-          <p className={screenTitle(route).length > 12 ? 'site-title site-title-long' : 'site-title'}>
-            <span aria-hidden="true">{screenTitle(route)}</span>
-            {/* Play only, in builds with the beta test (WM, 9 Dec 2026): a "beta" mark that opens Settings, where the beta test's parts are. */}
-            {route.name === 'home' && BETA_ON ? (
+          <p className={route.name === 'home' || route.name === 'front' ? 'site-title site-title-home' : screenTitle(route).length > 12 ? 'site-title site-title-long' : 'site-title'}>
+            {/* The site's name opens Home too, as the logo beside it does (WM, 22 Dec 2026). For a finger or a mouse only:
+                a keyboard and a screen reader have the logo's link, so the same link is not met twice. */}
+            {route.name === 'home' || route.name === 'front' ? (
+              <a className="site-name" href={routeHash({ name: 'front', scope })} tabIndex={-1} aria-hidden="true">
+                {screenTitle(route)}
+              </a>
+            ) : (
+              <span aria-hidden="true">{screenTitle(route)}</span>
+            )}
+            {/* Games and Home only, in builds with the beta test (WM, 9 Dec 2026): a "beta" mark that opens Settings, where the beta test's parts are. */}
+            {(route.name === 'home' || route.name === 'front') && BETA_ON ? (
               <a className="beta-mark" href={routeHash({ name: 'settings', scope })} aria-label="The beta test">
                 beta
               </a>
@@ -239,6 +266,7 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
                 ) : (
                   <span className="scope-label">{item.label}</span>
                 )}
+                {item.scope !== scope && otherDailyWaiting(item.scope) ? <i className="scope-dot" role="img" aria-label="Today’s Daily is waiting" /> : null}
               </button>
             ))}
           </div>
@@ -249,10 +277,13 @@ export const SiteBar = ({ route, onNavigate }: { route: Route; onNavigate: (rout
 };
 
 // The tabs' icons are from the app's one set (ui/Icon.tsx).
-const TAB_ICONS: Record<Tab, ReactNode> = { play: ICON_PATHS.play, learn: ICON_PATHS.learn, results: ICON_PATHS.results, passport: ICON_PATHS.passport };
+// The first tab is called Games and drawn as four tiles (WM, 22 Dec 2026): Play is a button that starts something,
+// never a place. Its key stays 'play'. The tab you are on has its drawing filled in.
+const TAB_ICONS: Record<Tab, ReactNode> = { play: ICON_PATHS.games, learn: ICON_PATHS.learn, results: ICON_PATHS.results, passport: ICON_PATHS.passport };
+const TAB_SOLID: Record<Tab, ReactNode> = { play: SOLID_TAB_PATHS.games, learn: SOLID_TAB_PATHS.learn, results: SOLID_TAB_PATHS.results, passport: SOLID_TAB_PATHS.passport };
 
 const TABS: Array<{ tab: Tab; label: string }> = [
-  { tab: 'play', label: 'Play' },
+  { tab: 'play', label: 'Games' },
   { tab: 'learn', label: 'Learn' },
   { tab: 'results', label: 'Results' },
   { tab: 'passport', label: 'Passport' },
@@ -267,20 +298,51 @@ const learnAsLeft = (scope: GeoScope): Route => (loadSettings().learnView === 't
 /**
  * The permanent tab bar at the foot of every screen (Phase 4, WM 6 Dec 2026): the same four places
  * everywhere, so the way around never changes. Links (each is a URL); the current one has
- * aria-current and a bar above it, not colour alone. Hidden mid-round (WM chose): the round's own
- * header has the way out, and the question gets the height.
+ * aria-current, a filled drawing and a line above it, not colour alone. Hidden mid-round (WM chose): the round's own
+ * header has the way out, and the question gets the height. While today's Daily is still to play, the first tab
+ * carries a dot (WM, 22 Dec 2026). On the Games page itself, Games opens Home, the screen with the globe (WM, 23 Dec
+ * 2026): from anywhere else it opens the games, so the first tab goes between the two.
  */
 export const TabBar = ({ route }: { route: Route }) => {
   const scope = routeScope(route);
   const current = tabOf(route);
+  const gamesToHome = route.name === 'home';
+  const to = (tab: Tab): Route =>
+    tab === 'play' && gamesToHome ? { name: 'front', scope } : tab === 'learn' && current !== 'learn' ? learnAsLeft(scope) : tabRoute(tab, scope);
+  // Read again when the tab comes back into view or another tab plays the Daily; a route change redraws the bar anyway.
+  // And when a round ends: the bar steps aside for a round by CSS and comes back without being redrawn, so the dot
+  // would outlast the Daily just played (seen in the iPhone Simulator, 22 Dec 2026).
+  const [, setSeen] = useState(0);
+  useEffect(() => {
+    const again = (): void => setSeen((n) => n + 1);
+    window.addEventListener('storage', again);
+    document.addEventListener('visibilitychange', again);
+    const round = new MutationObserver(again);
+    round.observe(document.documentElement, { attributes: true, attributeFilter: ['data-in-round'] });
+    return () => {
+      window.removeEventListener('storage', again);
+      document.removeEventListener('visibilitychange', again);
+      round.disconnect();
+    };
+  }, []);
+  const dailyWaiting = !loadDaily(scope, utcDay());
   return (
     <nav className="tab-bar" aria-label="Main">
       {TABS.map(({ tab, label }) => (
-        <a key={tab} href={routeHash(tab === 'learn' && current !== 'learn' ? learnAsLeft(scope) : tabRoute(tab, scope))} aria-current={tab === current ? 'page' : undefined}>
+        <a
+          key={tab}
+          href={routeHash(to(tab))}
+          aria-current={tab === current ? 'page' : undefined}
+          // Read out where it goes: the tab's own word alone would name the page you are already on. A label takes
+          // the place of what the link holds, so the dot's words are said here too.
+          aria-label={tab === 'play' && gamesToHome ? `Games, back to Home${dailyWaiting ? '. Today’s Daily is waiting' : ''}` : undefined}
+        >
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            {TAB_ICONS[tab]}
+            {tab === current ? TAB_SOLID[tab] : TAB_ICONS[tab]}
           </svg>
           <span>{label}</span>
+          {/* After the label, so the tab's text is still its name alone; it is drawn at the drawing's corner. */}
+          {tab === 'play' && dailyWaiting ? <i className="tab-dot" role="img" aria-label="Today’s Daily is waiting" /> : null}
         </a>
       ))}
     </nav>

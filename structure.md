@@ -11,11 +11,15 @@ src/
   styles.css               global styles (rounds, cards, maps, Learn, Passport, Characters…)
   app/router.ts            hash routes (#/classic/world, #/learn/china/CN-GD…): parseHash / routeHash
   app/pageTitle.ts         the name of each screen, for the top bar and the browser tab
+  app/frontDoor.ts         where the site opens: the bare address is Home until a first Daily is finished here
   app/useOutlines.ts       the accurate outlines on a screen: loaded once, with the map's shape if one can't be had
   screens/                 one file per page or mode
-    Home.tsx, home.css     Play: hero globe, Daily card, mode tiles
+    Home.tsx, home.css     Games (#/): the Daily's banner and the list of games
+    Front.tsx              Home (#/home): the Daily's banner and the globe, lit as the Earth is now, with the day's five places once the Daily is played; what the logo opens
+    frontPlaces.ts         where a played Daily's five places are, and the view of the globe that shows the most of them (Front.tsx)
+    DailyBanner.tsx        Today's Daily as a page's headline, shared by Games and Home
     UpdateNotice.tsx       Play's "A new version is ready" bar (src/app/appUpdate.ts)
-    HeroGlobe.tsx          Home's globe: static SVG first, then HeroGlobe3D.tsx where the device can run it
+    HeroGlobe.tsx          Home's globe (Front.tsx): static SVG first, then HeroGlobe3D.tsx where the device can run it
     Choice.tsx             Name It
     Silhouette.tsx         Silhouette
     Flight.tsx             Capital Flight (its reveal's 3D globe is FlightGlobe3D.tsx)
@@ -67,6 +71,7 @@ src/
     geo.ts                 point-in-polygon, distances, bounds, fitted outlines
     projection.ts          Equal Earth, Albers, Lambert and orthographic projections
     days.ts                UTC days (YYYY-MM-DD) for the app and the server
+    sun.ts                 where the sun is overhead at a moment, the night side of a drawn globe, Home's opening view
     measure.ts             km and km² as a player on miles reads and types them; everything is kept and scored in km
     random.ts, strings.ts, smallPlaces.ts, spotFrame.ts
   api/                     shared with the server: contract.ts (the API's types and limits), names.ts, codes.ts

@@ -5,8 +5,9 @@
 import { expect, Page, test } from './fixtures';
 
 const SCREENS: Array<[name: string, path: string, ready: (page: Page) => Promise<unknown>]> = [
-  ['Games', '/', (page) => page.getByRole('navigation', { name: 'Games' }).waitFor()],
+  ['Games', '/#/', (page) => page.getByRole('navigation', { name: 'Games' }).waitFor()],
   ['Games, China', '/#/china', (page) => page.getByRole('navigation', { name: 'Games' }).waitFor()],
+  ['Home', '/#/home', (page) => page.locator('.front-stage .hero-globe-box').waitFor()],
   ['Learn', '/#/learn/world', (page) => page.getByRole('heading', { level: 1 }).first().waitFor()],
   ['Results', '/#/results/world', (page) => page.getByRole('heading', { level: 1 }).first().waitFor()],
   ['Passport', '/#/passport/world', (page) => page.getByRole('heading', { level: 1 }).first().waitFor()],

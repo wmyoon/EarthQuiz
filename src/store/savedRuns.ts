@@ -42,6 +42,11 @@ export const readSavedChoice = (scope: GeoScope, region: string): SavedChoice | 
   // Over once the last question has its answer: the summary isn't kept.
   return saved.index < saved.round.length && saved.picks.filter(Boolean).length < saved.round.length ? saved : null;
 };
+/** The region of a Name It round left under way in this scope, so the Games list opens that round and not another region's. */
+export const savedChoiceRegion = (scope: GeoScope): string | null => {
+  const saved = read('choice');
+  return saved && saved.scope === scope && typeof saved.region === 'string' && readSavedChoice(scope, saved.region) ? saved.region : null;
+};
 export const writeSavedChoice = (saved: SavedChoice | null): void => {
   try {
     if (saved) sessionStorage.setItem(KEYS.choice, JSON.stringify(saved));

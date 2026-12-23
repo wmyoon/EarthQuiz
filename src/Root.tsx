@@ -8,7 +8,6 @@ import { utcDay } from './engine/daily';
 import { SiteBar, TabBar } from './ui/AppShell';
 import { useKeyboard } from './ui/keyboard';
 import { Home } from './screens/Home';
-import { heroShapes } from './screens/HeroGlobe';
 import { primeSound } from './ui/sound';
 import { ErrorBoundary, leaveFor, SaveNote, untilReloaded } from './ui/Recovery';
 import { policyOpened } from './beta/policy';
@@ -46,6 +45,8 @@ const App = (props: ComponentProps<typeof AppType>) => {
     </Suspense>
   );
 };
+// Home, the screen with the globe: its own file, so the page everyone opens on (Games) stays light.
+const Front = lazy(() => import('./screens/Front').then(untilReloaded).then((m) => ({ default: m.Front })));
 const Learn = lazy(() => import('./screens/Learn').then(untilReloaded).then((m) => ({ default: m.Learn })));
 const Passport = lazy(() => import('./screens/Passport').then(untilReloaded).then((m) => ({ default: m.Passport })));
 const Characters = lazy(() => import('./screens/Characters').then(untilReloaded).then((m) => ({ default: m.Characters })));
@@ -70,8 +71,9 @@ const ScreenLoading = () => (
 );
 
 /**
- * On Home, fetch the round screens once the globe has drawn and the page is idle, so a tap on Play
- * doesn't wait for them. Runs once; a failure here is ignored (the tap loads it again, with recovery).
+ * On Games, fetch the round screens once the page has drawn and is idle, so a tap on a game doesn't wait for
+ * them. Runs once; a failure here is ignored (the tap loads it again, with recovery). It waited for Home's globe
+ * until the globe left the page (22 Dec 2026): the page no longer downloads the globe's shapes at all.
  */
 let appPrefetched = false;
 const prefetchApp = (): void => {
@@ -79,10 +81,8 @@ const prefetchApp = (): void => {
   appPrefetched = true;
   const idle = (run: () => void) =>
     'requestIdleCallback' in window ? window.requestIdleCallback(run, { timeout: 4000 }) : globalThis.setTimeout(run, 1500);
-  // After the globe's outline arrives and two frames have painted it.
-  void heroShapes()
-    .catch(() => undefined)
-    .then(() => requestAnimationFrame(() => requestAnimationFrame(() => idle(() => void loadApp().catch(() => undefined)))));
+  // After two frames have painted the page.
+  requestAnimationFrame(() => requestAnimationFrame(() => idle(() => void loadApp().catch(() => undefined))));
 };
 
 const DailyIntro = lazy(() => import('./app/DailyIntro').then((m) => ({ default: m.DailyIntro })));
@@ -101,7 +101,7 @@ const needsHowTo = (route: Route): route is Route & { name: 'daily' } =>
 
 /** The screen to leave behind that window: the one they were on, if a Daily can be started from it. */
 const behindHowTo = (route: Route): Route | null =>
-  route.name === 'home' ? { name: 'home', scope: route.scope } : route.name === 'boards' || route.name === 'league' ? route : null;
+  route.name === 'home' ? { name: 'home', scope: route.scope } : route.name === 'front' || route.name === 'boards' || route.name === 'league' ? route : null;
 
 /** The address to show in place of `current` for this route, or null to leave it. */
 const shownAddress = (asked: Route, route: Route, current: string): string | null => {
@@ -262,6 +262,13 @@ const Screen = ({ route, first }: { route: Route; first: boolean }) => {
     );
   }
   prefetchApp(); // once per page; safe to call from render
+  if (route.name === 'front') {
+    return (
+      <Suspense fallback={<ScreenLoading />}>
+        <Front key={`front:${route.scope}`} scope={route.scope} onNavigate={navigate} focusOnMount={!first} />
+      </Suspense>
+    );
+  }
   return <Home key={route.scope} scope={route.scope} retired={route.retired} onNavigate={navigate} focusOnMount={!first} />;
 };
 
@@ -291,7 +298,7 @@ const ignoreStrayTaps = (): void => {
     event.preventDefault();
     event.stopPropagation();
   };
-  // Both: the globe on Home answers a press, everything else a click.
+  // Both: a globe or a map answers a press, everything else a click.
   const kinds = ['pointerdown', 'click'];
   for (const kind of kinds) window.addEventListener(kind, ignore, true);
   window.setTimeout(() => {
@@ -389,7 +396,7 @@ const Root = () => {
   // While the prompt is open, Home is drawn behind it (inert): no game screen runs until it's answered.
   // Likewise how to play, before a first Daily: the screen they came from stays behind it, or Home.
   const shown: Route =
-    showWelcome && route.name !== 'home'
+    showWelcome && route.name !== 'home' && route.name !== 'front'
       ? { name: 'home', scope: 'scope' in route ? route.scope : 'world' }
       : howTo
         ? (cameFrom.current ?? { name: 'home', scope: howTo.scope })

@@ -52,7 +52,7 @@ const isSafe = (): boolean => {
   const fields = [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')];
   return (
     !document.documentElement.dataset.inRound &&
-    ['home', 'learn', 'passport', 'results'].includes(parseHash(window.location.hash).name) &&
+    ['home', 'front', 'learn', 'passport', 'results'].includes(parseHash(window.location.hash).name) &&
     !document.querySelector('dialog[open]') &&
     !fields.some((field) => field === document.activeElement || (!['checkbox', 'radio'].includes(field.type) && field.value))
   );
