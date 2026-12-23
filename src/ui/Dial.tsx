@@ -1,14 +1,15 @@
 // The dial an estimate is answered on (the Daily plan, package 7; WM chose it over a track on 22 Dec 2026): the scale
 // slides under a pointer. It keeps to the hand, opens up fourfold when the hand slows, and once more when it rests:
-// then every step is one figure of three digits. − and + step at whatever level is open. No keyboard, no unit buttons.
+// then every step is one figure of two digits (7.6, 7.7), and of three digits if the hand goes on resting (WM, 23 Dec
+// 2026: 7.7 million was very hard to set). − and + step at whatever level is open. No keyboard, no unit buttons.
 // Built from the working page WM tuned on an iPhone; the rules and their settings are in engine/dial.ts.
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type Ref } from 'react';
 import {
   chosenStop,
   dialScale,
   DWELL,
-  EXACT,
   FLING,
+  gaugeOf,
   inShort,
   inWords,
   leftExact,
@@ -19,6 +20,8 @@ import {
   PITCH,
   placeAt,
   REST,
+  REST_AGAIN,
+  restLevel,
   runOnStop,
   sensedVelocity,
   SLOW,
@@ -27,6 +30,7 @@ import {
   stepFrom,
   STRAY,
   toThree,
+  toTwo,
   type DialKind,
   type DialLevel,
   type DialScale,
@@ -36,7 +40,8 @@ import './dial.css';
 type View = { index: number; level: DialLevel; touched: boolean };
 type From = 'start' | 'drag' | 'step' | 'key' | 'wheel';
 type Sample = { at: number; x: number; index: number };
-type Hand = { x: number; at: number; velocity: number; slowSince: number | null; trail: Sample[]; anchor: number; anchorAt: number; movedAt: number; opened: number | null };
+/** `opened`: the stop it stood on when a rest first brought finer steps in during this touch; `again`: when a second rest brought the third digit. */
+type Hand = { x: number; at: number; velocity: number; slowSince: number | null; trail: Sample[]; anchor: number; anchorAt: number; movedAt: number; opened: number | null; again: number | null };
 type Glide = { from: number; tau: number; running: boolean; place0: number; spot0: number; place: number; spot: number };
 
 type Engine = {
@@ -64,7 +69,8 @@ const makeDial = (dial: HTMLDivElement, canvas: HTMLCanvasElement, scale: DialSc
   let place = scale.at[index]; // where the scale is, counted in main stops (between stops while it is moving)
   let spot = index; // the same, counted in stops of every kind
   let zoom = 1; // 1 closed up, OPEN for a slow hand
-  let deep = 0; // 0 to 1: how far the exact steps have come in
+  let deep = 0; // 0 to 1: how far a resting hand's steps have come in
+  let gauge = gaugeOf(3); // px to a stop while they are in: 1 with the figures of two digits, EXACT with those of three
   let wide = 0;
   let high = 0;
   let hand: Hand | null = null;
@@ -80,9 +86,9 @@ const makeDial = (dial: HTMLDivElement, canvas: HTMLCanvasElement, scale: DialSc
     const p = PITCH * zoom;
     const mid = wide / 2;
     const open = Math.max(0, Math.min(1, (zoom - 1.2) / 1.4)); // how far the finer stops have come in
-    // Closed up or opened up, a stop's distance from the pointer goes by its place on the scale. With the exact steps
-    // in, it goes by the count of stops, so every step is the same travel.
-    const xOf = (at: number, i: number): number => Math.round(mid + (at - place) * p * (1 - deep) + (i - spot) * EXACT * deep);
+    // Closed up or opened up, a stop's distance from the pointer goes by its place on the scale. With a resting hand's
+    // steps in, it goes by the count of stops, so every step is the same travel.
+    const xOf = (at: number, i: number): number => Math.round(mid + (at - place) * p * (1 - deep) + (i - spot) * gauge * deep);
     const seen = (x: number): boolean => x > -40 && x < wide + 40;
     pen.clearRect(0, 0, wide, high);
     pen.fillStyle = ink;
@@ -91,18 +97,25 @@ const makeDial = (dial: HTMLDivElement, canvas: HTMLCanvasElement, scale: DialSc
     pen.textBaseline = 'alphabetic';
     pen.font = label;
     if (deep > 0) {
-      // every figure of three digits: a longer tick at each fifth and tenth, and a label at each fifth
+      // A resting hand's steps. Every figure of two digits: a longer tick at each whole figure and each half, and a
+      // label at those. Then, as it opens once more, every figure of three: a longer tick at each fifth and tenth, and
+      // a label at each fifth.
       const named = Math.max(0, Math.min(1, (deep - 0.6) / 0.4));
+      const third = Math.max(0, Math.min(1, (gauge - 2) / 4)); // how far the figures of three digits have come in
       const near = Math.round(spot);
-      for (let i = Math.max(0, near - 300); i <= Math.min(last, near + 300); i += 1) {
+      const reach = Math.ceil((wide / 2 + 40) / gauge);
+      for (let i = Math.max(0, near - reach); i <= Math.min(last, near + reach); i += 1) {
+        const n = scale.lead[i];
+        const two = n % 10 === 0;
+        if (!two && third === 0) continue;
         const x = xOf(scale.at[i], i);
         if (!seen(x)) continue;
-        const n = scale.lead[i];
-        pen.globalAlpha = deep;
+        pen.globalAlpha = two ? deep : deep * third;
         pen.fillStyle = ink;
-        pen.fillRect(x, LINE + 1, 1, n % 10 === 0 ? 9 : n % 5 === 0 ? 7 : 4);
-        if (named > 0 && n % 5 === 0) {
-          pen.globalAlpha = named;
+        pen.fillRect(x, LINE + 1, 1, third < 0.5 ? (n % 100 === 0 ? 11 : n % 50 === 0 ? 8 : 5) : two ? 9 : n % 5 === 0 ? 7 : 4);
+        const shown = n % 50 === 0 ? named : n % 5 === 0 ? named * third : 0;
+        if (shown > 0) {
+          pen.globalAlpha = shown;
           pen.fillStyle = soft;
           pen.fillText(inShort(scale.stops[i]), x, LABELS);
         }
@@ -141,6 +154,7 @@ const makeDial = (dial: HTMLDivElement, canvas: HTMLCanvasElement, scale: DialSc
     // For the tests, and for nothing else: where the scale stands.
     dial.dataset.zoom = zoom.toFixed(2);
     dial.dataset.deep = deep.toFixed(2);
+    dial.dataset.gauge = gauge.toFixed(2);
     dial.dataset.place = place.toFixed(3);
   };
 
@@ -185,22 +199,36 @@ const makeDial = (dial: HTMLDivElement, canvas: HTMLCanvasElement, scale: DialSc
     const dt = Math.max(1, Math.min(64, now - then));
     then = now;
     const calm = still();
-    // A hand that has stopped is a slow hand, and one that goes on resting gets the exact steps. The figure it stopped on stays.
+    // A hand that has stopped is a slow hand, and one that goes on resting gets finer steps: the figures of two digits,
+    // then (still resting) those of three. The figure it stopped on stays.
     if (hand && level === 0 && now - hand.movedAt >= DWELL) {
       setLevel(1);
       glideTo(index, 60, false);
     }
     if (hand && level < 2 && now - hand.anchorAt >= REST) {
-      level = 2;
+      level = restLevel(scale, index);
       setIndex(index, 'drag'); // a rest counts as an answer
       hand.opened = index;
+      hand.anchorAt = now; // a second rest is counted from here
+      spot = index;
+      glideTo(index, 60, false);
+    } else if (hand && level === 2 && now - hand.anchorAt >= REST_AGAIN) {
+      level = 3;
+      view();
+      hand.again = index;
       spot = index;
       glideTo(index, 60, false);
     }
     const goal = level >= 1 ? OPEN : 1;
     zoom += (goal - zoom) * (1 - Math.exp(-dt / 90));
     if (calm || Math.abs(goal - zoom) < 0.004) zoom = goal;
-    const depth = level === 2 ? 1 : 0;
+    const depth = level >= 2 ? 1 : 0;
+    // The travel to a stop goes with the level. Coming in from the scale it is set at once; from two digits to three
+    // (or back) it opens over a moment, as the scale does for a slow hand. Going out, it stays as it was.
+    const travel = level >= 2 ? gaugeOf(level) : gauge;
+    if (calm || deep < 0.02) gauge = travel;
+    else gauge += (travel - gauge) * (1 - Math.exp(-dt / 90));
+    if (Math.abs(travel - gauge) < 0.02) gauge = travel;
     deep += (depth - deep) * (1 - Math.exp(-dt / 110));
     if (calm || Math.abs(depth - deep) < 0.004) deep = depth;
     if (glide) {
@@ -215,7 +243,7 @@ const makeDial = (dial: HTMLDivElement, canvas: HTMLCanvasElement, scale: DialSc
       if (place === glide.place) glide = null;
     }
     draw();
-    if (hand || glide || zoom !== goal || deep !== depth) run();
+    if (hand || glide || zoom !== goal || deep !== depth || gauge !== travel) run();
   }
 
   /** How fast the hand is going, and what that opens or closes. Returns how far it has moved. */
@@ -225,8 +253,8 @@ const makeDial = (dial: HTMLDivElement, canvas: HTMLCanvasElement, scale: DialSc
     held.x = event.clientX;
     held.at = event.timeStamp;
     const speed = Math.abs(held.velocity);
-    if (level === 2) {
-      // The exact steps stay in until the hand really moves off.
+    if (level >= 2) {
+      // A resting hand's steps stay in until the hand really moves off.
       const since = held.trail.filter((sample) => sample.at <= event.timeStamp - 120).pop() ?? held.trail[0];
       if (since && leftExact(event.clientX - since.x)) {
         setLevel(1);
@@ -259,7 +287,7 @@ const makeDial = (dial: HTMLDivElement, canvas: HTMLCanvasElement, scale: DialSc
     take();
     if (level < 2) spot = spotOf(scale, place);
     const now = performance.now();
-    hand = { x: event.clientX, at: event.timeStamp, velocity: 0, slowSince: null, trail: [], anchor: event.clientX, anchorAt: now, movedAt: now, opened: null };
+    hand = { x: event.clientX, at: event.timeStamp, velocity: 0, slowSince: null, trail: [], anchor: event.clientX, anchorAt: now, movedAt: now, opened: null, again: null };
     leaveTrail(hand, event);
     run();
   };
@@ -268,9 +296,9 @@ const makeDial = (dial: HTMLDivElement, canvas: HTMLCanvasElement, scale: DialSc
     take();
     const dx = sense(hand, event);
     hand.movedAt = performance.now();
-    if (level === 2) {
-      // the exact steps: the same travel to each
-      spot = Math.max(0, Math.min(last, spot - dx / EXACT));
+    if (level >= 2) {
+      // a resting hand's steps: the same travel to each (EXACT px), whether it is a figure of two digits or of three
+      spot = Math.max(0, Math.min(last, spot - dx / gaugeOf(level)));
       place = placeAt(scale, spot);
     } else {
       place = Math.max(0, Math.min(mains - 1, place - dx / (PITCH * zoom)));
@@ -282,7 +310,7 @@ const makeDial = (dial: HTMLDivElement, canvas: HTMLCanvasElement, scale: DialSc
   };
   const drop = (event: PointerEvent): void => {
     if (!hand) return;
-    const { velocity, at, trail, opened } = hand;
+    const { velocity, at, trail, opened, again } = hand;
     hand = null;
     const wasStill = event.timeStamp - at > 90;
     if (event.type === 'pointerup' && !wasStill && Math.abs(velocity) > FLING && level < 2) {
@@ -295,9 +323,11 @@ const makeDial = (dial: HTMLDivElement, canvas: HTMLCanvasElement, scale: DialSc
         const before = trail.filter((sample) => sample.at <= event.timeStamp - 90).pop();
         if (before && before.index !== index && Math.abs(event.clientX - before.x) <= 6) setIndex(before.index, 'drag');
       }
-      // Let go with the exact steps in but not used (they came in during this touch, and the figure is as it was):
+      // Let go with a rest's steps in but not used (they came in during this touch, and the figure is as it was):
       // they go again, so that − and + step as they did. Once used, they stay until the hand moves off at speed.
-      if (level === 2 && opened === index) setLevel(1);
+      // The third digit first, back to the steps of two digits it came in over; then those, if they weren't used either.
+      if (level === 3 && again === index) setLevel(2);
+      if (level >= 2 && opened === index) setLevel(1);
       glideTo(index, 60, false);
     }
     run();
@@ -343,11 +373,11 @@ const makeDial = (dial: HTMLDivElement, canvas: HTMLCanvasElement, scale: DialSc
     lay,
     step: (by, from) => setIndex(stepFrom(scale, level, index, by), from),
     toMain: (by) => {
-      if (level === 2) level = 1;
+      if (level >= 2) level = 1;
       setIndex(mainFrom(scale, index, by), 'key');
     },
     toEnd: (by) => {
-      if (level === 2) level = 1;
+      if (level >= 2) level = 1;
       setIndex(by > 0 ? last : 0, 'key');
     },
     level: () => level,
@@ -421,22 +451,22 @@ export const Dial = ({ kind, unit, label, value, onChange, dialRef, describedBy,
   };
   useEffect(() => release, []);
 
-  // − and +: one step, a finer one or, while the exact steps are in, an exact one. Held down it runs on, by bigger
-  // steps after a moment.
+  // − and +: one step, a finer one or, while a resting hand's steps are in, one of those. Held down it runs on, by
+  // bigger steps after a moment.
   const press = (by: 1 | -1) => (event: ReactPointerEvent<HTMLButtonElement>) => {
     const made = engine.current;
     if (!made || event.button > 0 || event.currentTarget.disabled) return;
     made.step(by, 'step');
     release();
     let ran = 0;
-    const far = made.level() === 2 ? 24 : 12; // exact steps first, then finer ones, then main stops
+    const far = made.level() >= 2 ? 24 : 12; // a rest's steps first, then finer ones, then main stops
     holding.current.wait = window.setTimeout(() => {
       holding.current.every = window.setInterval(() => {
         ran += 1;
         if (ran > far) {
           made.toMain(by);
         } else {
-          if (ran > 12 && made.level() === 2) made.setLevel(1);
+          if (ran > 12 && made.level() >= 2) made.setLevel(1);
           made.step(by, 'step');
         }
       }, 70);
@@ -462,13 +492,15 @@ export const Dial = ({ kind, unit, label, value, onChange, dialRef, describedBy,
     </button>
   );
 
-  // Keys: the arrows a finer stop (with Shift, an exact step), Page Up and Down a main one, Home and End the ends.
+  // Keys: the arrows a finer stop (with Alt, a figure of two digits; with Shift, an exact step of three), Page Up and
+  // Down a main one, Home and End the ends.
   const onKey = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     const made = engine.current;
     if (!made) return;
     const by = ({ ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 } as const)[event.key as 'ArrowLeft'];
     if (by) {
-      if (event.shiftKey && made.level() < 2) made.setLevel(2);
+      if (event.shiftKey) made.setLevel(3);
+      else if (event.altKey) made.setLevel(2);
       made.step(by, 'key');
     } else if (event.key === 'PageUp') made.toMain(1);
     else if (event.key === 'PageDown') made.toMain(-1);
@@ -481,14 +513,14 @@ export const Dial = ({ kind, unit, label, value, onChange, dialRef, describedBy,
 
   const figure = scale.stops[view.index];
   return (
-    <div className={['dial-entry', view.touched ? '' : 'unset', view.level >= 1 ? 'fine' : '', view.level === 2 ? 'exact' : ''].filter(Boolean).join(' ')}>
+    <div className={['dial-entry', view.touched ? '' : 'unset', view.level >= 1 ? 'fine' : '', view.level === 3 ? 'exact' : ''].filter(Boolean).join(' ')}>
       <div className="dial-stepper">
         {stepper(-1, 'A little less', '−', view.index === 0)}
         {/* What the dial reads. A screen reader has it from the dial itself. */}
         <div className="dial-readout" aria-hidden="true">
-          {/* With the exact steps in, three digits always: 14.0 million. Otherwise as many as the figure has. */}
-          <output>{view.level === 2 ? toThree(figure) : inWords(figure)}</output>
-          <span className="dial-unit">{view.touched ? (view.level === 2 ? `${unit} · exact` : unit) : `${unit} · slide to answer`}</span>
+          {/* With a rest's steps in, the digits they step by, always: 7.0 million, then 7.00 million. Otherwise as many as the figure has. */}
+          <output>{view.level === 3 ? toThree(figure) : view.level === 2 ? toTwo(figure) : inWords(figure)}</output>
+          <span className="dial-unit">{view.touched ? (view.level === 3 ? `${unit} · exact` : unit) : `${unit} · slide to answer`}</span>
         </div>
         {stepper(1, 'A little more', '+', view.index === scale.stops.length - 1)}
       </div>
