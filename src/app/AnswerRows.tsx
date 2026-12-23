@@ -39,6 +39,30 @@ const perText = (score: number, per: number, outOf: number | undefined, band: Sc
   return outOf ? `${mark} out of ${outOf} · ${word}` : `${mark} · ${word}`;
 };
 
+/** What a row's window says: how it went, what was said and the answer. Home's globe opens the same window (Front.tsx). */
+export const AnswerDetail = ({ row, scope }: { row: AnswerRow; scope: GeoScope }) => (
+  <div className="answer-detail">
+    <p className="answer-detail-mark">
+      <ScoreChip score={row.score} band={row.band} per={row.per} outOf={row.outOf} drawn /> <strong>{row.headline}</strong>
+      <span className="feedback-mark">{row.per ? perText(row.score, row.per, row.outOf, row.band) : markText(row.score)}</span>
+    </p>
+    <dl className="feedback-answers">
+      {row.facts.map(([label, value]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+    {row.note ? <p className="meta">{row.note}</p> : null}
+    {row.place ? (
+      <a className="button secondary" href={routeHash({ name: 'learn', scope, place: row.place.id })}>
+        See {row.place.name} in Learn
+      </a>
+    ) : null}
+  </div>
+);
+
 export const AnswerRows = ({ rows, scope }: { rows: AnswerRow[]; scope: GeoScope }) => (
   <ol className="answer-rows" aria-label="Your answers">
     {rows.map((row) => (
@@ -58,26 +82,7 @@ export const AnswerRows = ({ rows, scope }: { rows: AnswerRow[]; scope: GeoScope
             </>
           }
         >
-          <div className="answer-detail">
-            <p className="answer-detail-mark">
-              <ScoreChip score={row.score} band={row.band} per={row.per} outOf={row.outOf} drawn /> <strong>{row.headline}</strong>
-              <span className="feedback-mark">{row.per ? perText(row.score, row.per, row.outOf, row.band) : markText(row.score)}</span>
-            </p>
-            <dl className="feedback-answers">
-              {row.facts.map(([label, value]) => (
-                <div key={label}>
-                  <dt>{label}</dt>
-                  <dd>{value}</dd>
-                </div>
-              ))}
-            </dl>
-            {row.note ? <p className="meta">{row.note}</p> : null}
-            {row.place ? (
-              <a className="button secondary" href={routeHash({ name: 'learn', scope, place: row.place.id })}>
-                See {row.place.name} in Learn
-              </a>
-            ) : null}
-          </div>
+          <AnswerDetail row={row} scope={scope} />
         </SheetButton>
       </li>
     ))}

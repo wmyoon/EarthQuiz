@@ -541,6 +541,10 @@ html[data-keyboard] .sheet {
   font-family: var(--font-display);
   font-size: var(--text-lg);
 }
+/* A window with no button of its own (an answer opened from Home's globe) gives its title the focus: nothing to outline. */
+.sheet-head h2:focus {
+  outline: none;
+}
 .sheet p {
   margin: 0;
   line-height: 1.5;

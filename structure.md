@@ -17,11 +17,12 @@ src/
   app/SummaryHead.tsx      the top of every result: the marks, what they are out of, and the medals won
   screens/                 one file per page or mode
     Home.tsx, home.css     Games (#/): the Daily's banner and the list of games
-    Front.tsx              Home (#/home): the Daily's banner and the globe, lit as the Earth is now, with the day's five places once the Daily is played; what the logo opens
-    frontPlaces.ts         where a played Daily's five places are, and the view of the globe that shows the most of them (Front.tsx)
+    Front.tsx              Home (#/home): the Daily's banner and the globe, lit as the Earth is now and turned by hand, with the day's five places once the Daily is played and, under it, the one in front named as its row on the result is, whose answer opens there (app/AnswerRows.tsx); what the logo opens
+    frontPlaces.ts         where a played Daily's five places are, what each was asked and marked, and the view of the globe that shows the most of them (Front.tsx)
     DailyBanner.tsx        Today's Daily as a page's headline, shared by Games and Home
     UpdateNotice.tsx       Play's "A new version is ready" bar (src/app/appUpdate.ts)
-    HeroGlobe.tsx          Home's globe (Front.tsx): static SVG first, then HeroGlobe3D.tsx where the device can run it
+    HeroGlobe.tsx          Home's globe (Front.tsx): static SVG first, then HeroGlobe3D.tsx where the device can run it; reads the hand and says which place is in front (rules: engine/globeTurn.ts)
+    globeHand.ts           the hand on Home's globe: a press read as a tap, a sideways drag or a push (HeroGlobe.tsx)
     Choice.tsx             Name It
     Silhouette.tsx         Silhouette
     Flight.tsx             Capital Flight (its reveal's 3D globe is FlightGlobe3D.tsx)
@@ -39,6 +40,7 @@ src/
     questions.ts           answer checking for each question type
     capitals.ts            the cities a capital is picked from
     dial.ts                the dial an estimate is answered on: its stops, and the rules a hand is read by
+    globeTurn.ts           Home's globe turned by hand: the place in front, a tap's meaning, the push and its run-on, with the settings to tune
     picker.ts              which places a round asks about
     daily.ts, share.ts     the Daily puzzle and its share text
     dailyResult.ts         a Daily's result: its name for each ten marks, and a perfect day's time

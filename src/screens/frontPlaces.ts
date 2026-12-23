@@ -1,14 +1,21 @@
 // The day's five places on Home's globe, once today's Daily is played (WM, 23 Dec 2026; board P16). A played Daily
 // keeps the ids of the places it asked about and the score of each answer; the facts file says where each place is.
 // Each mark has the colour of its answer's medal, as the banner's five discs have: gold, silver, bronze, and the
-// empty look of an answer that won none.
+// empty look of an answer that won none. The place in front is named under the globe as its row on the Daily's result
+// names it: its mark in its medal's disc, the kind of question, and the place (WM's yes of 23 Dec 2026).
 import type { PlaceFacts } from '../data/facts';
 import { DAILY_ROUNDS } from '../engine/daily';
+import { dimensionLabel } from '../engine/questions';
 import { ScoreBand, scoreBand } from '../engine/scoring';
-import { Point } from '../types';
+import { shortEnglishName } from '../lib/strings';
+import { Point, QuizDimension } from '../types';
 
-/** A place of the day and the band of the answer given about it. */
-export type PlaceMark = Point & { band: ScoreBand };
+/**
+ * A place of the day and the band of the answer given about it; and what its row on the result says of it: the
+ * answer's exact `score`, the `kind` of question ("Outline"; null for a Daily kept without its kinds) and the place's
+ * `name` as the games write it ('' if it isn't known).
+ */
+export type PlaceMark = Point & { band: ScoreBand; score: number; kind: string | null; name: string };
 
 const RAD = Math.PI / 180;
 
@@ -30,16 +37,22 @@ export const placesOf = (units: ReadonlyArray<Pick<PlaceFacts, 'id' | 'centroid'
 /**
  * The places to mark for a played Daily, each with its answer's band, or null for none: all of them or nothing, since
  * the line under the globe says five. None for a Daily kept without its places (or with fewer, or one twice, or
- * without a score for each), and none if the facts no longer hold one of them.
+ * without a score for each), and none if the facts no longer hold one of them. `dimensions`: the kind of each
+ * question, as the Daily keeps them. `names`: each place's name by its id, as the games have it (lightUnitsFromFacts),
+ * which is what the result's rows are written from.
  */
 export const marksFor = (
   units: ReadonlyArray<Pick<PlaceFacts, 'id' | 'centroid' | 'labelPoint'>>,
   unitIds: readonly string[],
   scores: readonly number[],
+  dimensions: readonly QuizDimension[] = [],
+  names: ReadonlyMap<string, string> = new Map(),
 ): PlaceMark[] | null => {
   if (unitIds.length !== DAILY_ROUNDS || new Set(unitIds).size !== DAILY_ROUNDS || scores.length !== DAILY_ROUNDS) return null;
   const places = placesOf(units, unitIds);
-  return places.length === DAILY_ROUNDS ? places.map((place, i) => ({ ...place, band: scoreBand(scores[i]) })) : null;
+  if (places.length !== DAILY_ROUNDS) return null;
+  const kinds = dimensions.length === DAILY_ROUNDS ? dimensions.map(dimensionLabel) : null;
+  return places.map((place, i) => ({ ...place, band: scoreBand(scores[i]), score: scores[i], kind: kinds ? kinds[i] : null, name: shortEnglishName(names.get(unitIds[i]) ?? '') }));
 };
 
 /**

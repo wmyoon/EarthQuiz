@@ -698,3 +698,531 @@ test('Home passes the accessibility rules in both themes, and the globe is a pic
   await expect(page).toHaveURL(/#\/home$/);
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
 });
+
+// Home's globe turned by hand (WM's yes of 23 Dec 2026). The rules and their settings are src/engine/globeTurn.ts
+// (unit-tested); these check that a hand on the real page does what they say. The globe's box says where it faces
+// (data-facing, a longitude), what it is doing (data-motion) and which of the day's places is in front (data-front).
+// Presses are sent as pointer events, all of one press's moves in one go where a push is wanted, so that a slow
+// machine can only make a wait longer, never change what the hand did.
+
+/** A longitude brought into -180 to 180, and the short way from one to another. */
+const wrap = (lng: number): number => ((((lng + 180) % 360) + 360) % 360) - 180;
+const round = (from: number, to: number): number => wrap(to - from);
+const facing = async (page: Page): Promise<number> => Number(await globe(page).getAttribute('data-facing'));
+/** The settings these tests go by (src/engine/globeTurn.ts; its own test holds them to these figures). */
+const HAND = { slop: 8, rest: 2000, opening: 4000, runOn: (400 - 2) * 0.65 };
+/** The World's globe is seen from 22° north; the 3D one from 2.469 globe radii, through a lens 50° high. */
+const VIEW = { lat: 22, far: 2.469, half: Math.tan((25 * Math.PI) / 180) };
+const RAD = Math.PI / 180;
+/** The degrees of longitude a px of drag turns each globe in a box `size` px across: the land in the middle follows the finger. */
+const perPx = {
+  moving: (size: number): number => 1 / ((size / 2 / VIEW.half / (VIEW.far - 1)) * Math.cos(VIEW.lat * RAD) * RAD),
+  // The drawn globe's disc is 152 of its drawing's 320 units in radius.
+  drawn: (size: number): number => 1 / (((152 / 320) * size) * Math.cos(VIEW.lat * RAD) * RAD),
+};
+/**
+ * One press on the page: down at the first point, through the rest, and up at the last. `gap`: ms between its moves
+ * (none: all at one moment, which is the fastest push there is). `hold`: ms the finger rests before it lifts (a finger
+ * that has rested has not pushed). `cancel`: the browser takes the press for its own instead of the finger lifting.
+ * Returns where the globe faced just before.
+ */
+const hand = (page: Page, points: Array<[number, number]>, how: { gap?: number; hold?: number; cancel?: boolean } = {}): Promise<number> =>
+  page.evaluate(
+    async ([path, gap, hold, cancel]) => {
+      const before = Number(document.querySelector('.front-stage .hero-globe-box')!.getAttribute('data-facing'));
+      const [x0, y0] = path[0];
+      const target = document.elementFromPoint(x0, y0)!;
+      const send = (type: string, [x, y]: [number, number]): boolean =>
+        target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, isPrimary: true, pointerType: 'touch', clientX: x, clientY: y, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
+      const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
+      send('pointerdown', path[0]);
+      for (const point of path.slice(1)) {
+        if (gap) await wait(gap);
+        send('pointermove', point);
+      }
+      if (hold) await wait(hold);
+      send(cancel ? 'pointercancel' : 'pointerup', path[path.length - 1]);
+      return before;
+    },
+    [points, how.gap ?? 0, how.hold ?? 0, how.cancel ?? false] as const,
+  );
+/**
+ * Has the page write down each change of what the globe is doing, with the page's own time and where the globe then
+ * faced: how long a slow machine takes to ask is then no part of what is measured.
+ */
+type Motion = { motion: string; at: number; facing: number };
+const watchMotion = (page: Page): Promise<void> =>
+  page.evaluate(() => {
+    const box = document.querySelector('.front-stage .hero-globe-box')!;
+    const seen: Array<{ motion: string; at: number; facing: number }> = [];
+    (window as unknown as { globeMotions: typeof seen }).globeMotions = seen;
+    let last = box.getAttribute('data-motion');
+    new MutationObserver(() => {
+      const motion = box.getAttribute('data-motion') ?? '';
+      if (motion === last) return;
+      last = motion;
+      seen.push({ motion, at: performance.now(), facing: Number(box.getAttribute('data-facing')) });
+    }).observe(box, { attributes: true, attributeFilter: ['data-motion'] });
+  });
+/** The globe's last rest that has ended: where it stood, how long it stood there, and where it was when it turned by itself again. */
+const lastRest = (page: Page): Promise<{ stood: number; ms: number; went: number }> =>
+  page.evaluate(() => {
+    const seen = (window as unknown as { globeMotions: Motion[] }).globeMotions;
+    for (let i = seen.length - 1; i > 0; i -= 1) {
+      if (seen[i].motion === 'own' && seen[i - 1].motion === 'rest') return { stood: seen[i - 1].facing, ms: seen[i].at - seen[i - 1].at, went: seen[i].facing };
+    }
+    throw new Error(`the globe has not rested and turned on: ${JSON.stringify(seen)}`);
+  });
+/**
+ * One press through the points, and after each of its moves the `touchmove` a phone sends with it: whether the globe
+ * kept that move from the page (the page may then not scroll with it). The browser then takes the press away.
+ */
+const kept = (page: Page, points: Array<[number, number]>): Promise<boolean[]> =>
+  page.evaluate((path) => {
+    const [x0, y0] = path[0];
+    const target = document.elementFromPoint(x0, y0)!;
+    const send = (type: string, [x, y]: [number, number]): boolean =>
+      target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 9, isPrimary: true, pointerType: 'touch', clientX: x, clientY: y, button: 0, buttons: 1 }));
+    send('pointerdown', path[0]);
+    const was = path.slice(1).map((point) => {
+      send('pointermove', point);
+      return !target.dispatchEvent(new Event('touchmove', { bubbles: true, cancelable: true }));
+    });
+    send('pointercancel', path[path.length - 1]);
+    return was;
+  }, points);
+/** A drag of 50 px to the right from a point: the first 9 px are the tap's allowance and the start of the drag. */
+const dragRight = (from: [number, number]): Array<[number, number]> => [from, [from[0] + 9, from[1]], [from[0] + 29, from[1]], [from[0] + 59, from[1]]];
+/** Today's finished Daily (playToday) given what the app keeps of each answer, so that its result page can be opened and each place has its kind of question. */
+const KINDS = ['outline', 'capital', 'population', 'area', 'location'];
+const withAnswers = (page: Page, scope: 'world' | 'china') =>
+  page.evaluate(
+    ([of, dimensions]) => {
+      const store = JSON.parse(localStorage.getItem('geofusion-v3')!);
+      const key = `${of}:${new Date().toISOString().slice(0, 10)}`;
+      const results = (store.dailies[key].scores as number[]).map((score, i) => ({ dimension: dimensions[i], rawScore: score, finalScore: score, hintUsed: false, isCorrect: score === 5000, guessLabel: 'x', answerLabel: 'y', feedback: '' }));
+      localStorage.setItem('geofusion-v3', JSON.stringify({ ...store, dailies: { ...store.dailies, [key]: { ...store.dailies[key], dimensions, results } } }));
+    },
+    [scope, KINDS] as const,
+  );
+/** Where each of these places is, as Home has it: the point its name is written at on a map. */
+const whereAre = (page: Page, ids: string[]): Promise<Array<{ lat: number; lng: number }>> =>
+  page.evaluate(async (wanted) => {
+    const file = (await (await fetch('/data/world-facts.json')).json()) as { units: Array<{ id: string; centroid: { lat: number; lng: number }; labelPoint?: { lat: number; lng: number } }> };
+    return wanted.map((id) => {
+      const unit = file.units.find((candidate) => candidate.id === id)!;
+      return unit.labelPoint ?? unit.centroid;
+    });
+  }, ids);
+/** The line's disc and words while it names a place: ["10", "great", "Outline · Croatia"]. */
+const named = (page: Page): Promise<string[]> =>
+  line(page).evaluate((says) => {
+    const chip = says.querySelector('.score-chip');
+    return [chip?.textContent ?? '', ['great', 'good', 'close', 'miss'].find((band) => chip?.classList.contains(band)) ?? '', says.querySelector('.front-name')?.textContent ?? ''];
+  });
+
+test('Home’s globe turns by hand: a sideways drag turns it with the land under the finger, a push runs on and slows to a stop, and left alone it turns by itself again (WM, 23 Dec 2026)', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto('/#/home');
+  const box = globe(page);
+  await expect(box.locator('canvas')).toBeVisible({ timeout: 60_000 });
+  // It turns by itself, slowly and to the west, as it always has.
+  await expect(box).toHaveAttribute('data-motion', 'own');
+  const first = await facing(page);
+  await page.waitForTimeout(1000);
+  const drift = round(first, await facing(page));
+  expect(drift, 'its own turning in a second or so').toBeLessThan(-0.5);
+  expect(drift).toBeGreaterThan(-8);
+  // A sideways drag is the globe's; up, down and a pinch stay the page's.
+  expect(await box.evaluate((el) => getComputedStyle(el).touchAction)).toBe('pan-y pinch-zoom');
+  const { x, y, width, height } = (await box.boundingBox())!;
+  const middle: [number, number] = [x + width / 2, y + height / 2];
+  const each = perPx.moving(width);
+  await watchMotion(page);
+  /** Left alone for two seconds it turns by itself again, from where it stood (WM, 23 Dec 2026: two, not four). */
+  const turnsOnFrom = async (stood: number, words: string): Promise<void> => {
+    await expect(box, words).toHaveAttribute('data-motion', 'own', { timeout: 20_000 });
+    const rest = await lastRest(page);
+    expect(Math.abs(round(stood, rest.stood)), `${words}: it stood at ${rest.stood}`).toBeLessThanOrEqual(0.2);
+    expect(rest.ms, `${words}: left alone for two seconds`).toBeGreaterThan(HAND.rest - 200);
+    expect(rest.ms, `${words}: and not for much longer`).toBeLessThan(HAND.rest + 1500);
+    expect(Math.abs(round(rest.stood, rest.went)), `${words}: from where it stood`).toBeLessThanOrEqual(0.5);
+  };
+
+  // A drag of 50 px to the right, the finger then resting on the globe for over half a second before it lifts. The
+  // globe has turned by what 50 px of its middle are, and by nothing more: held, it does not turn by itself.
+  let before = await hand(page, dragRight(middle), { gap: 20, hold: 600 });
+  await expect(box).toHaveAttribute('data-motion', 'rest');
+  const dragged = await facing(page);
+  expect(Math.abs(round(before - 50 * each, dragged)), `dragged from ${before} to ${dragged}`).toBeLessThanOrEqual(0.5);
+  // No push, so it stays where it was let go...
+  await page.waitForTimeout(400);
+  expect(await facing(page)).toBe(dragged);
+  await expect(box).toHaveAttribute('data-motion', 'rest');
+  // ...and left alone it turns by itself again, from there.
+  await turnsOnFrom(dragged, 'after a drag');
+
+  // A push: the same drag with the finger lifted while it is moving. The globe runs on and slows to a stop, as far
+  // as the rules say the fastest push goes, however many pictures this machine draws of it; and it is from that stop
+  // that its two seconds are counted.
+  before = await hand(page, dragRight(middle));
+  await expect(box).toHaveAttribute('data-motion', 'run');
+  const stops = wrap(before - 50 * each - HAND.runOn);
+  await expect(box).toHaveAttribute('data-motion', 'own', { timeout: 30_000 });
+  const ran = (await lastRest(page)).stood;
+  expect(Math.abs(round(stops, ran)), `pushed from ${before}, it stopped at ${ran}`).toBeLessThanOrEqual(2);
+  await turnsOnFrom(ran, 'after a push');
+
+  // A finger that lands on the turning globe stops it at once; a press that goes up or down is not a drag, and one
+  // the browser takes for a scroll is not either: the globe is then as if it had not been touched.
+  for (const cancel of [false, true]) {
+    before = await hand(page, [middle, [middle[0] + 3, middle[1] + 20], [middle[0] + 5, middle[1] + 60]], { gap: 20, hold: 300, cancel });
+    await expect(box, cancel ? 'taken by the browser' : 'up and down').toHaveAttribute('data-motion', 'own', { timeout: 2000 });
+    expect(Math.abs(round(before, await facing(page)))).toBeLessThanOrEqual(3);
+  }
+  // Before the Daily is played a tap does nothing, as before: no place, no page, and the globe turns on.
+  await hand(page, [middle]);
+  await expect(box).toHaveAttribute('data-motion', 'own', { timeout: 2000 });
+  await expect(box).not.toHaveAttribute('data-front');
+  await expect(page).toHaveURL(/#\/home$/);
+  await expect(line(page)).toHaveCount(0);
+  // Safari goes on judging a press after it has begun: a drag of the globe that then drifts up or down it took for a
+  // scroll of the page, and let the globe go (seen in the iOS Simulator; no other browser here does it). So once a
+  // press is a drag of the globe its moves are kept from the page, wherever the finger then goes; and only then: a
+  // press still within the tap's allowance, and one going up or down, are the page's to take.
+  expect(await kept(page, [middle, [middle[0] + 4, middle[1] + 2], [middle[0] + 30, middle[1] + 6], [middle[0] + 60, middle[1] + 40]])).toEqual([false, true, true]);
+  expect(await kept(page, [middle, [middle[0] + 2, middle[1] + 20], [middle[0] + 4, middle[1] + 60]])).toEqual([false, false]);
+  // Nothing of this moved the page.
+  expect(await page.evaluate(() => [window.scrollY, document.documentElement.scrollHeight - window.innerHeight, document.documentElement.scrollWidth - window.innerWidth])).toEqual([0, 0, 0]);
+});
+
+test('once the Daily is played each of its five places comes to the front at a tap, is named under the globe as its row on the result is, and a tap on its mark opens that answer (WM, 23 Dec 2026)', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto('/#/home');
+  await playToday(page, 'world', FIVE);
+  await withAnswers(page, 'world');
+  await page.reload();
+  const box = globe(page);
+  await expect(box.locator('canvas')).toBeVisible({ timeout: 60_000 });
+  const says = line(page);
+  // As it opens the line says what the marks are, and no place is in front yet.
+  await expect(says).toHaveText('Today’s five places, and the medals you won.');
+  await expect(box).not.toHaveAttribute('data-front');
+  const plain = (await says.boundingBox())!;
+  const places = await whereAre(page, FIVE);
+  const { x, y, width, height } = (await box.boundingBox())!;
+  const middle: [number, number] = [x + width / 2, y + height / 2];
+  /** Where a place's mark is on the moving globe while it faces `lng`: the camera's own arithmetic. */
+  const seenAt = (place: { lat: number; lng: number }, lng: number): [number, number] => {
+    const out = (lat: number, at: number): number[] => [Math.cos(lat * RAD) * Math.sin(at * RAD), Math.sin(lat * RAD), Math.cos(lat * RAD) * Math.cos(at * RAD)];
+    const dot = (a: number[], b: number[]): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const cross = (a: number[], b: number[]): number[] => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    const eye = out(VIEW.lat, lng);
+    const ahead = eye.map((v) => -v);
+    const right = cross(ahead, [0, 1, 0]);
+    const size = Math.hypot(...right);
+    const east = right.map((v) => v / size);
+    const north = cross(east, ahead);
+    const from = out(place.lat, place.lng).map((v, i) => v - eye[i] * VIEW.far);
+    const deep = dot(from, ahead);
+    return [middle[0] + ((dot(from, east) / deep / VIEW.half) * width) / 2, middle[1] - ((dot(from, north) / deep / VIEW.half) * height) / 2];
+  };
+  /** The globe has come to rest facing a place, which is in front and named. */
+  const arrived = async (index: number, chip: string, band: string, words: string): Promise<void> => {
+    await expect(box, words).toHaveAttribute('data-front', String(index), { timeout: 15_000 });
+    // Asked of the page itself at each picture it draws: the globe rests for two seconds only, and a slow machine's
+    // questions could miss them.
+    await page.waitForFunction(
+      (lng) => {
+        const globe = document.querySelector('.front-stage .hero-globe-box')!;
+        const off = Number(globe.getAttribute('data-facing')) - lng;
+        return globe.getAttribute('data-motion') === 'rest' && Math.abs(((((off + 180) % 360) + 360) % 360) - 180) <= 0.3;
+      },
+      places[index].lng,
+      { timeout: 15_000 },
+    );
+    expect(await named(page), words).toEqual([chip, band, words]);
+  };
+  // A tap on the globe away from every mark (low on its disc, over the South Atlantic or the Indian Ocean) turns it
+  // to the next of the five in the order asked: all five, and round to the first again, without a drag.
+  const away: [number, number] = [middle[0], middle[1] + height * 0.38];
+  const rows: Array<[string, string, string]> = [
+    ['10', 'great', 'Outline · Croatia'],
+    ['8', 'great', 'Capital · Czech Republic'],
+    ['6', 'good', 'Population · Rwanda'],
+    ['3', 'close', 'Area · Myanmar'],
+    ['0', 'miss', 'Location · Singapore'],
+  ];
+  // The page writes down every change of the place in front, from the first tap on.
+  await page.evaluate(() => {
+    const el = document.querySelector('.front-stage .hero-globe-box')!;
+    const fronts: Array<string | null> = [];
+    (window as unknown as { globeFronts: typeof fronts }).globeFronts = fronts;
+    new MutationObserver(() => fronts.push(el.getAttribute('data-front'))).observe(el, { attributes: true, attributeFilter: ['data-front'] });
+  });
+  // The first two taps come one on the other: the second finger lands while the globe is still turning to Croatia
+  // (a turn of 40° takes over a third of a second) and stays down a moment. The globe stops under it, and the line
+  // goes on naming Croatia until that press is a tap, which turns the globe on to the Czech Republic.
+  await page.evaluate(
+    async ([px, py]) => {
+      const target = document.elementFromPoint(px, py)!;
+      const send = (type: string): boolean =>
+        target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 11, isPrimary: true, pointerType: 'touch', clientX: px, clientY: py, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
+      const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
+      send('pointerdown');
+      send('pointerup');
+      await wait(150);
+      send('pointerdown');
+      await wait(150);
+      send('pointerup');
+    },
+    away,
+  );
+  await arrived(1, ...rows[1]);
+  for (const index of [2, 3, 4, 0]) {
+    await hand(page, [away]);
+    await arrived(index, ...rows[index]);
+  }
+  // Each tap named the place the globe was going to, from the tap itself, and nothing else on the way: neither a
+  // place it passed, nor a neighbour reached a moment sooner (Croatia and the Czech Republic are two degrees apart,
+  // and in the iOS Simulator the wrong one of them was named for an instant), nor the line's first words again
+  // while a finger was down (in the Simulator it did, tapping quickly).
+  expect(await page.evaluate(() => (window as unknown as { globeFronts: Array<string | null> }).globeFronts)).toEqual(['0', '1', '2', '3', '4', '0']);
+  // The line is one line of the height it had, hidden from screen readers with the picture, and clear of the tab bar.
+  const naming = (await says.boundingBox())!;
+  expect([naming.y, naming.height], 'the line keeps its place and its height').toEqual([plain.y, plain.height]);
+  await expect(says).toHaveAttribute('aria-hidden', 'true');
+  await expectLineClear(page);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBe(0);
+
+  // Croatia is in front. A tap on another place's mark (Rwanda's, which is in view) turns the globe to that one.
+  await hand(page, [seenAt(places[2], places[0].lng)]);
+  await arrived(2, ...rows[2]);
+  // Left alone it turns by itself again, and the place stays named while it is near the middle.
+  await expect(box).toHaveAttribute('data-motion', 'own', { timeout: 15_000 });
+  await expect(box).toHaveAttribute('data-front', '2');
+  // A tap on the mark of the place in front opens that answer's window here, over the globe: Home stays (WM, 23 Dec
+  // 2026: going to the result page for it was too abrupt). The window rises, so it is not there all at once.
+  await hand(page, [seenAt(places[2], await facing(page))]);
+  const answer = page.getByRole('dialog', { name: 'Population · Rwanda' });
+  await expect(answer).toBeVisible();
+  expect(await answer.evaluate((el) => getComputedStyle(el).animationName)).toBe('front-answer-rises');
+  await expect(answer).toContainText('6 out of 10 · silver');
+  await expect(page.locator('dialog[open]')).toHaveCount(1);
+  await expect(page).toHaveURL(/#\/home$/);
+  // Its title has the focus: it is read first, and Close is not outlined as if a keyboard had chosen it (Safari did that).
+  await expect(answer.getByRole('heading', { name: 'Population · Rwanda' })).toBeFocused();
+  expect(await answer.getByRole('heading', { name: 'Population · Rwanda' }).evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('none');
+  // The globe waits behind it, longer than it rests by itself, and turns again once the window has closed.
+  await expect(box).toHaveAttribute('data-motion', 'held');
+  const waiting = await facing(page);
+  await page.waitForTimeout(2500);
+  expect(await facing(page)).toBe(waiting);
+  await expect(box).toHaveAttribute('data-motion', 'held');
+  await answer.getByRole('button', { name: 'Close' }).click();
+  await expect(page.locator('dialog')).toHaveCount(0);
+  await expect(box).toHaveAttribute('data-motion', 'rest');
+  await expect(box).toHaveAttribute('data-motion', 'own', { timeout: 15_000 });
+
+  // A real touch, with all a browser makes of one: the click it sends as the finger lifts would land on the window
+  // that has just opened there, and close it or press what is under it. It is kept from the page.
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as unknown as { clicksSeen: string[] }).clicksSeen = seen;
+    document.addEventListener('click', (event) => seen.push((event.target as Element).tagName), true);
+  });
+  await page.touchscreen.tap(...away);
+  await arrived(3, ...rows[3]);
+  await page.touchscreen.tap(...seenAt(places[3], places[3].lng));
+  const next = page.getByRole('dialog', { name: 'Area · Myanmar' });
+  await expect(next).toBeVisible();
+  await page.waitForTimeout(500);
+  await expect(next).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { clicksSeen: string[] }).clicksSeen)).toEqual([]);
+  // A tap on the dimmed page above it closes it, as it does any window.
+  await page.touchscreen.tap(195, 40);
+  await expect(page.locator('dialog')).toHaveCount(0);
+  await expect(page).toHaveURL(/#\/home$/);
+  // Its words are the result's own: the same row there opens the same window.
+  await page.touchscreen.tap(...seenAt(places[3], places[3].lng));
+  const here = await next.innerText();
+  await next.getByRole('button', { name: 'Close' }).click();
+  await page.locator('.daily-card .daily-go').click();
+  await expect(page.getByRole('heading', { name: 'Round complete: 27 out of 50. Pathfinder', exact: true })).toBeVisible();
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await page.locator('.answer-row').nth(3).click();
+  expect(await next.innerText()).toBe(here);
+});
+
+test('with motion reduced, or no 3D globe, the drawn globe is turned by hand too: a drag turns it, it never runs on or turns by itself, and a tap on a mark turns to it at once', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto('/#/home');
+  await playToday(page, 'world', FIVE);
+  await withAnswers(page, 'world');
+  await page.reload();
+  const box = globe(page);
+  const marks = page.locator('.front-stage .hero-globe-svg .hero-place');
+  await expect(marks).toHaveCount(5);
+  await expect(box).toHaveAttribute('data-motion', 'still');
+  await expect(line(page)).toHaveText('Today’s five places, and the medals you won.');
+  const places = await whereAre(page, FIVE);
+  const { x, y, width, height } = (await box.boundingBox())!;
+  const middle: [number, number] = [x + width / 2, y + height / 2];
+  const opened = await facing(page);
+  const centreOf = async (mark: typeof marks): Promise<[number, number]> => {
+    const at = (await mark.boundingBox())!;
+    return [at.x + at.width / 2, at.y + at.height / 2];
+  };
+
+  // A drag of 50 px to the right, the finger lifted while it is moving: the land has followed it, and there it stays.
+  await hand(page, dragRight(middle));
+  await expect.poll(async () => Math.abs(round(opened - 50 * perPx.drawn(width), await facing(page)))).toBeLessThanOrEqual(0.2);
+  const dragged = await facing(page);
+  await page.waitForTimeout(700);
+  expect(await facing(page), 'no run-on').toBe(dragged);
+  await expect(box).toHaveAttribute('data-motion', 'still');
+  // The drag has brought Rwanda within 15° of the middle (the globe opened facing 57° east and now faces about 39°;
+  // Rwanda is at 30°): it is in front, and named. A touch is all it takes: the line does not wait to say so.
+  expect(Math.abs(round(dragged, places[2].lng)), 'Rwanda, from the middle').toBeLessThan(15);
+  await expect(box).toHaveAttribute('data-front', '2');
+  expect(await named(page)).toEqual(['6', 'good', 'Population · Rwanda']);
+  // Up and down is the page's, and a press the browser takes is no drag: the globe stays as it is.
+  for (const cancel of [false, true]) {
+    await hand(page, [middle, [middle[0] + 3, middle[1] + 20], [middle[0] + 5, middle[1] + 60]], { gap: 20, cancel });
+    expect(await facing(page)).toBe(dragged);
+  }
+  await expect(box).toHaveAttribute('data-front', '2');
+
+  // A tap on Myanmar's mark (the bronze one, the fourth asked): the globe faces Myanmar at once, its mark is the larger
+  // one and drawn over the others, and the line names it as its row on the result does.
+  const myanmar = page.locator('.front-stage .hero-globe-svg .hero-place.close');
+  /** How many times larger than a plain mark each mark is drawn, in the order they are drawn (its group's own scale, down the picture). */
+  const grown = (): Promise<number[]> => marks.evaluateAll((all) => all.map((mark) => Number(/scale\(\S+ (\S+)\)$/.exec(mark.parentElement!.getAttribute('transform')!)![1])));
+  expect(await grown(), 'Rwanda’s, in front, is drawn last and larger').toEqual([1, 1, 1, 1, 1.35]);
+  await hand(page, [await centreOf(myanmar)]);
+  await expect(box).toHaveAttribute('data-front', '3');
+  expect(Math.abs(round(places[3].lng, await facing(page)))).toBeLessThanOrEqual(0.05);
+  const front = page.locator('.front-stage .hero-globe-svg .hero-place-front');
+  await expect(front).toHaveCount(1);
+  await expect(front).toHaveClass(/\bclose\b/);
+  expect(await marks.last().evaluate((mark) => mark.classList.contains('hero-place-front')), 'drawn last, over the others').toBe(true);
+  expect(await grown(), 'a third larger than the others').toEqual([1, 1, 1, 1, 1.35]);
+  // In the middle of the picture a mark is a circle: Myanmar's is 1.35 times as wide as a plain mark is there (4.5% of the disc's radius).
+  const plainMark = 2 * 0.045 * (152 / 320) * width;
+  expect((await front.boundingBox())!.width / plainMark, 'its size on the screen').toBeGreaterThan(1.3);
+  expect(await named(page)).toEqual(['3', 'close', 'Area · Myanmar']);
+  await expectLineClear(page);
+  // A tap away from the marks: the next in the order asked, Singapore, then round to Croatia.
+  const away: [number, number] = [middle[0], middle[1] + height * 0.4];
+  await hand(page, [away]);
+  await expect(box).toHaveAttribute('data-front', '4');
+  expect(await named(page)).toEqual(['0', 'miss', 'Location · Singapore']);
+  await hand(page, [away]);
+  await expect(box).toHaveAttribute('data-front', '0');
+  expect(await named(page)).toEqual(['10', 'great', 'Outline · Croatia']);
+  expect(Math.abs(round(places[0].lng, await facing(page)))).toBeLessThanOrEqual(0.05);
+  // A tap on the mark in front opens that answer over the globe, at once (no rise, nothing dims in): and a mouse's does too.
+  const [mx, my] = await centreOf(front);
+  await page.mouse.click(mx, my);
+  const answer = page.getByRole('dialog', { name: 'Outline · Croatia' });
+  await expect(answer).toBeVisible();
+  expect(await answer.evaluate((el) => [getComputedStyle(el).animationName, getComputedStyle(el, '::backdrop').animationName])).toEqual(['none', 'none']);
+  await page.waitForTimeout(300);
+  await expect(answer).toBeVisible();
+  await expect(page).toHaveURL(/#\/home$/);
+  await answer.getByRole('link', { name: 'See Croatia in Learn' }).click();
+  await expect(page).toHaveURL(/#\/learn\/world\/HRV$/);
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+});
+
+test('the line under the globe is one line of one height whatever it says, cut short with an ellipsis on a narrow phone, and says what the marks are before it names a place', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const box = globe(page);
+  const says = line(page);
+  /** The globe's box and the line under it, and whether the page scrolls. */
+  const measured = () =>
+    page.evaluate(() => {
+      const rect = (selector: string) => {
+        const { x, y, width, height } = document.querySelector(selector)!.getBoundingClientRect();
+        return { x, y, width, height };
+      };
+      const name = document.querySelector('.front-stage .front-name');
+      return {
+        globe: rect('.front-stage .hero-globe-box'),
+        line: rect('.front-stage .hero-caption'),
+        // How much of the place's name does not fit, and whether an ellipsis stands for it.
+        cut: name ? name.scrollWidth - name.clientWidth : 0,
+        ellipsis: name ? getComputedStyle(name).textOverflow : '',
+        scroll: document.documentElement.scrollHeight - window.innerHeight,
+        wide: document.documentElement.scrollWidth - window.innerWidth,
+      };
+    });
+  // The longest name a place has in the game, as the third of the five: "Population · Saint Vincent and the Grenadines".
+  const long = ['HRV', 'CZE', 'VCT', 'MMR', 'SGP'];
+  for (const phone of [
+    { width: 390, height: 664 },
+    { width: 375, height: 548 },
+    { width: 320, height: 548 },
+  ]) {
+    const where = `at ${phone.width}×${phone.height}`;
+    await page.setViewportSize(phone);
+    await page.goto('/#/home');
+    await playToday(page, 'world', long);
+    await withAnswers(page, 'world');
+    await page.reload();
+    // (Saint Vincent is on the far side of the drawn globe as it opens: four of the five marks are in view.)
+    await expect(says, where).toHaveText('Today’s five places, and the medals you won.');
+    await expect(page.locator('.front-stage .hero-place'), where).toHaveCount(4);
+    await page.evaluate(() => document.fonts.ready);
+    const plain = await measured();
+    const { x, y, width, height } = plain.globe;
+    const away: [number, number] = [x + width / 2, y + height * 0.9];
+    // A short name, then the longest.
+    await hand(page, [away]);
+    await expect(box, where).toHaveAttribute('data-front', '0');
+    expect(await named(page), where).toEqual(['10', 'great', 'Outline · Croatia']);
+    const short = await measured();
+    await hand(page, [away]);
+    await hand(page, [away]);
+    await expect(box, where).toHaveAttribute('data-front', '2');
+    expect(await named(page), where).toEqual(['6', 'good', 'Population · Saint Vincent and the Grenadines']);
+    const longest = await measured();
+    for (const [what, now] of [['a short name', short], ['the longest name', longest]] as const) {
+      expect(now.line, `${where}, ${what}: the line is where it was, and as tall`).toEqual(plain.line);
+      expect(now.globe, `${where}, ${what}: the globe has not moved`).toEqual(plain.globe);
+      expect([now.scroll, now.wide], `${where}, ${what}: the page does not scroll`).toEqual([0, 0]);
+      expect(now.ellipsis, `${where}, ${what}`).toBe('ellipsis');
+    }
+    expect(short.cut, `${where}: a short name is whole`).toBe(0);
+    if (phone.width === 320) expect(longest.cut, `${where}: the longest is cut short`).toBeGreaterThan(0);
+    // The disc is no taller than the line it stands in.
+    const disc = (await says.locator('.score-chip').boundingBox())!;
+    expect(disc.height, `${where}: the disc fits the line`).toBeLessThanOrEqual(longest.line.height);
+    expect(disc.y, where).toBeGreaterThanOrEqual(longest.line.y);
+    expect(disc.x, `${where}: and is on the screen`).toBeGreaterThanOrEqual(longest.line.x);
+    await expectLineClear(page);
+  }
+
+  // 中国's globe faces China, so one of its five places is near the middle from the start (Guangxi, 4° off). The line
+  // still says what the marks are first, for about four seconds, and only then names it.
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto('/#/home/china');
+  await playToday(page, 'china', FIVE_CHINA);
+  await withAnswers(page, 'china');
+  await page.reload();
+  await expect(page.locator('.front-stage .hero-place')).toHaveCount(5);
+  const shown = Date.now();
+  await expect(says).toHaveText('Today’s five places, and the medals you won.');
+  await expect(box).not.toHaveAttribute('data-front');
+  await expect(box).toHaveAttribute('data-front', '4', { timeout: 15_000 });
+  expect(Date.now() - shown, 'after about four seconds').toBeGreaterThan(HAND.opening - 1000);
+  expect(await named(page)).toEqual(['0', 'miss', 'Location · Guangxi']);
+  // A touch ends the wait at once: after a reload, a tap away from the marks names the first place straight away.
+  await page.reload();
+  await expect(page.locator('.front-stage .hero-place')).toHaveCount(5);
+  const china = (await box.boundingBox())!;
+  await hand(page, [[china.x + china.width / 2, china.y + china.height * 0.9]]);
+  await expect(box).toHaveAttribute('data-front', '0', { timeout: 2000 });
+  expect(await named(page)).toEqual(['10', 'great', 'Outline · Guangdong']);
+});
