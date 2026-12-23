@@ -59,6 +59,21 @@ export const ScoringTable = ({ scope, daily }: { scope: GeoScope; daily: boolean
   );
 };
 
+/**
+ * The same link on the result of a game that has no table (Name It, Silhouette, Characters, Capital Flight): its rule in
+ * a few lines (engine/gameScoring.ts) and, where an answer is out of 10, the medals' key.
+ */
+export const GameScoringHelp = ({ lines, legend = true }: { lines: readonly string[]; legend?: boolean }) => (
+  <SheetButton label={SCORING_TITLE} title={SCORING_TITLE} className="text-button scoring-link">
+    <div className="scoring-help">
+      {lines.map((line) => (
+        <p key={line}>{line}</p>
+      ))}
+      {legend ? <ScoreLegend /> : null}
+    </div>
+  </SheetButton>
+);
+
 /** The link at the end of a result's key. */
 export const ScoringHelp = ({ scope, daily }: { scope: GeoScope; daily: boolean }) => (
   <SheetButton label={SCORING_TITLE} title={SCORING_TITLE} className="text-button scoring-link">

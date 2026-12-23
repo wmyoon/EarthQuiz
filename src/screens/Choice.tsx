@@ -2,16 +2,18 @@
 // for how the four are chosen fairly. 10 seconds a question (WM, 8 Dec 2026; was 20): a right name scores for the time left (5,000
 // within the first second, then falling to 0), a wrong one or none scores 0 (WM, 7 Dec 2026). A pick is recognition, so it
 // schedules Review gently and earns no Passport stamp.
-import { ScoreLegend } from '../ui/ScoreLegend';
 import { chinaDockAtTop } from '../lib/geo';
 import { ScoreChip } from '../ui/ScoreChip';
-import { scoreBand } from '../engine/scoring';
+import { MARK_MAX, markOf, marksBestKey, scoreBand } from '../engine/scoring';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnswerRows } from '../app/AnswerRows';
+import { GameScoringHelp } from '../app/ScoringHelp';
+import { SummaryHead, SummaryMedals } from '../app/SummaryHead';
+import { nameItScoring } from '../engine/gameScoring';
 import { Route } from '../app/router';
 import { placeToStudy } from '../engine/study';
 import { SpotMap } from '../components/SpotMap';
-import { buildChoiceRound, CHOICE_POINTS, ChoiceQuestion, choiceRoundSize, SPOT_SECONDS, timedPoints } from '../engine/choice';
+import { buildChoiceRound, ChoiceQuestion, choiceRoundSize, SPOT_SECONDS, timedPoints } from '../engine/choice';
 import type { LevelInfo } from '../engine/levels';
 import { ALL_REGIONS, regionLabel, regionOptions } from '../engine/pinpoint';
 import { loadRegistry } from '../lib/registry';
@@ -207,7 +209,8 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
   const target = question ? byId.get(question.unitId) ?? null : null;
   const picked = round ? picks[index] ?? null : null;
   const pointsAt = (i: number): number => (round && picks[i] === round[i]?.unitId ? timedPoints(times[i] ?? Infinity) : 0);
-  const score = round ? picks.reduce((sum, _id, i) => sum + pointsAt(i), 0) : 0;
+  /** The round in marks: each pick's, added. */
+  const score = round ? picks.reduce((sum, _id, i) => sum + markOf(pointsAt(i)), 0) : 0;
 
   useEffect(() => {
     if (done) headingRef.current?.focus();
@@ -281,9 +284,10 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
     });
     const collected = collectSpotXp(scope);
     const right = results.filter((r) => r.isCorrect).length;
-    const recorded = recordScoredRound(scope, questions, results, collected.roundXp, { scope, mode: 'choice', score: right, max: results.length, note: `${right} of ${results.length} right` });
+    const recorded = recordScoredRound(scope, questions, results, collected.roundXp, { scope, mode: 'choice', score: right, max: results.length, marks: score, outOf: results.length * MARK_MAX, note: `${right} of ${results.length} right` });
     setXp(recorded);
-    const result = recordBest(`nameit:${scope}:${playRegion}`, score);
+    // The best in marks, afresh beside the old one in points, which is never converted.
+    const result = recordBest(marksBestKey(`nameit:${scope}:${playRegion}`), score);
     setBest({ best: result.isNew ? score : result.previous, isNew: result.isNew && result.previous !== null });
     recordRound({ roundId, mode: 'nameit', scope, score: right, max: results.length, questions: results.length });
     setBehind(collected.behind);
@@ -315,7 +319,8 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const total = round ? round.length * CHOICE_POINTS : 0;
+  /** The most marks: ten a question, so 100 in World, 80 in China, and fewer in a region with fewer places. */
+  const total = round ? round.length * MARK_MAX : 0;
   /** How a question out of time is put. */
   const timeUp = away === `${rounds.current}-${index}` ? `You were away: time’s up. It was ${target ? name(target) : ''}.` : `Time’s up: it was ${target ? name(target) : ''}.`;
 
@@ -362,8 +367,8 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
           }
         >
           <span>{done ? 'Done' : `${index + 1}/${round.length}`}</span>
-          <span className="round-score points" data-one={score === 1 || undefined} aria-label={`Score ${formatNumber(score)} of ${formatNumber(total)}`}>
-            {formatNumber(score)}
+          <span className="round-score marks" data-one={score === 1 || undefined} aria-label={`${score} out of ${total} so far`}>
+            {score}
           </span>
         </RoundBar>
       ) : (
@@ -393,12 +398,10 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
               Name It complete · {playRegion === ALL_REGIONS ? '' : `${regionLabel(playRegion, scope)} · `}
               {scope === 'world' ? 'World' : 'China'}
             </p>
-            <h2 ref={headingRef} tabIndex={-1}>
-              {formatNumber(score)} / {formatNumber(total)}{' '}
-              <span className="summary-sub">
-                {round.filter((q, i) => picks[i] === q.unitId).length} of {round.length} right
-              </span>
-            </h2>
+            <SummaryHead headingRef={headingRef} marks={score} most={total} end={`${round.filter((q, i) => picks[i] === q.unitId).length} of ${round.length} right`} />
+            <SummaryMedals medals={round.map((_q, i) => scoreBand(pointsAt(i)))}>
+              <GameScoringHelp lines={nameItScoring()} />
+            </SummaryMedals>
             <BestLine best={best} setup={playRegion !== ALL_REGIONS} />
             {xp ? <LevelProgress info={xp.after} gained={xp.gained} levelledUp={xp.after.level > xp.before.level} /> : null}
             {behind > 0 ? (
@@ -415,7 +418,6 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
                 </SheetButton>
               </div>
             ) : null}
-            <ScoreLegend />
             <AnswerRows
               scope={scope}
               rows={round.map((q, i) => {
@@ -498,7 +500,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
             <p className="sr-only" role="status">
               {picked
                 ? picked === target.id
-                  ? `Right: ${name(target)}, ${formatNumber(pointsAt(index))} points.`
+                  ? `Right: ${name(target)}, ${markOf(pointsAt(index))} out of ${MARK_MAX}.`
                   : picked === TIMED_OUT
                     ? timeUp
                     : `Not this one: it was ${name(target)}.`

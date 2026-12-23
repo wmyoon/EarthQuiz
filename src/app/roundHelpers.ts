@@ -1,7 +1,7 @@
 // Small helpers shared by the App screen (Classic, Daily, Pinpoint, Review) and its parts.
-import { ScoreBand, scoreBand, STRONG_SCORE } from '../engine/scoring';
+import { MARK_POINTS, ScoreBand, scoreBand, STRONG_SCORE } from '../engine/scoring';
 import { typedInKm2, type Measure } from '../lib/measure';
-import { formatNumber, parseHumanNumber } from '../lib/strings';
+import { parseHumanNumber } from '../lib/strings';
 import { loadDaily, loadDailyProgress, loadProgress } from '../store/progress';
 import { SavedRound } from '../store/round';
 import { readSharedRun, runGone } from '../store/sharedRun';
@@ -42,7 +42,8 @@ export const averageScore = (results: QuestionResult[]): number =>
   results.reduce((sum, item) => sum + item.finalScore, 0) / Math.max(1, results.length);
 
 export const missCount = (results: QuestionResult[]): number => results.filter((item) => item.finalScore < STRONG_SCORE).length;
-export const formatScore = (value: number): string => formatNumber(Math.round(value));
+/** An average of exact scores, as a mark out of 10 to one place: 3,200 is "6.4". */
+export const formatScore = (value: number): string => (value / MARK_POINTS).toFixed(1);
 export const sumScores = (results: QuestionResult[]): number => results.reduce((sum, item) => sum + item.finalScore, 0);
 
 export const scopeLabel = (scope: GeoScope): string => (scope === 'world' ? 'World Countries' : 'China Provinces');

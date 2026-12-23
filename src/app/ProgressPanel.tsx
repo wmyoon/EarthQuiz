@@ -2,7 +2,7 @@
 // sheet) reset and notes on the data. Export and import are in Settings (src/ui/ProgressFile.tsx).
 import { Dispatch, SetStateAction } from 'react';
 import { dimensionLabel } from '../engine/questions';
-import { ROUND_MAX } from '../engine/scoring';
+import { MARK_MAX, ROUND_MAX } from '../engine/scoring';
 import { clearProgress, loadProgress } from '../store/progress';
 import type { GeoRegistryBundle, GeoScope, ProgressState, QuizDimension } from '../types';
 import { SheetButton } from '../ui/Sheet';
@@ -54,7 +54,7 @@ export const ProgressPanel = ({
         {progress.roundsPlayed === 0
           ? 'Finish a round to start tracking your strengths.'
           : strongest && weakest
-            ? `Strongest: ${dimensionLabel(strongest.dimension)} (${formatScore(strongest.average)}). Work on: ${dimensionLabel(weakest.dimension)} (${formatScore(weakest.average)}).`
+            ? `Strongest: ${dimensionLabel(strongest.dimension)} (${formatScore(strongest.average)} out of ${MARK_MAX}). Work on: ${dimensionLabel(weakest.dimension)} (${formatScore(weakest.average)}).`
             : `Play a few more rounds to see your strongest and weakest skills.`}
       </p>
 

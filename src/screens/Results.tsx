@@ -17,13 +17,14 @@ import {
   recentByDay,
   roundsByMode,
   streakCalendar,
+  historyScore,
   StreakDay,
   streakFacts,
   xpByDay,
 } from '../engine/results';
 import { HINT_COST, ROUND_MAX } from '../engine/scoring';
 import { formatNumber } from '../lib/strings';
-import { HistoryEntry, loadCoveredDays, loadDayStreak, loadFreezes, loadResultsData } from '../store/progress';
+import { loadCoveredDays, loadDayStreak, loadFreezes, loadResultsData } from '../store/progress';
 import { GeoScope, QuizDimension } from '../types';
 import { Icon } from '../ui/Icon';
 import { JumpBar, Part, useJumps } from '../ui/JumpBar';
@@ -56,10 +57,6 @@ const dayHeading = (day: string, today: string): string => {
   return day === localDayOf(yesterday) ? 'Yesterday' : shortDate(day);
 };
 
-const scoreText = (h: HistoryEntry): string => {
-  if (h.mode === 'bigger' || h.mode === 'choice') return h.note ?? formatNumber(h.score);
-  return h.max ? `${formatNumber(h.score)} / ${formatNumber(h.max)}` : formatNumber(h.score);
-};
 
 const XpChart = ({ days }: { days: Array<{ day: string; xp: number }> }) => {
   const top = Math.max(50, ...days.map((d) => d.xp));
@@ -359,7 +356,7 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
                       {MODE_LABEL[h.mode]}
                       {h.note && h.mode !== 'bigger' && h.mode !== 'choice' ? <span className="meta"> · {h.note}</span> : null}
                     </span>
-                    <span className="history-score">{scoreText(h)}</span>
+                    <span className="history-score">{historyScore(h)}</span>
                     <span className="history-xp meta">+{formatNumber(h.xp)} XP</span>
                   </li>
                 ))}

@@ -2,7 +2,7 @@
 // Run by scripts/run-tests.ts (moved there from run-tests.ts itself, MNT-1).
 import { awardDailyXp, awardPracticeXp, loadStore, HISTORY_LIMIT, loadHistory, recordScoredRound, sanitizeHistory } from '../../src/store/progress.ts';
 import { levelFromXp } from '../../src/engine/levels.ts';
-import { combinedHistory, coveringNote, freezeNote, nextFreezeIn, recentByDay, roundsByMode, roundsToNextLevel, streakCalendar, streakFacts, xpByDay } from '../../src/engine/results.ts';
+import { combinedHistory, coveringNote, freezeNote, historyScore, nextFreezeIn, recentByDay, roundsByMode, roundsToNextLevel, streakCalendar, streakFacts, xpByDay } from '../../src/engine/results.ts';
 import { TestCase, assertEqual, memoryStorage } from './harness.ts';
 
 export const resultsTests: TestCase[] = [
@@ -39,6 +39,33 @@ export const resultsTests: TestCase[] = [
       const many = Array.from({ length: HISTORY_LIMIT + 5 }, (_, i) => ({ at: at.toISOString(), scope: 'world', mode: 'review', score: i, xp: 1 }));
       assertEqual(sanitizeHistory(many)!.length, HISTORY_LIMIT, 'capped');
       assertEqual(sanitizeHistory(many)![0].score, 5, 'oldest dropped first');
+    },
+  },
+  {
+    name: 'Results: a round is listed in the scale it was played in: marks since the games went over to them, points before (nothing old is converted)',
+    run: () => {
+      memoryStorage();
+      const at = new Date('2026-12-24T10:00:00Z');
+      // A round from before: its points, as it always read.
+      awardPracticeXp(18, { scope: 'world', mode: 'classic', score: 12_000, max: 25_000 }, at);
+      // Rounds since: the same points, and the marks their result showed.
+      awardPracticeXp(18, { scope: 'world', mode: 'classic', score: 12_300, max: 25_000, marks: 23, outOf: 50 }, at);
+      awardPracticeXp(10, { scope: 'world', mode: 'choice', score: 7, max: 10, marks: 64, outOf: 100, note: '7 of 10 right' }, at);
+      awardPracticeXp(10, { scope: 'world', mode: 'choice', score: 7, max: 10, note: '7 of 10 right' }, at);
+      awardPracticeXp(10, { scope: 'china', mode: 'flight', score: 2900, max: 5000, marks: 58, outOf: 100 }, at);
+      awardPracticeXp(10, { scope: 'world', mode: 'flight', score: 0, max: 5000, marks: 0, outOf: 100 }, at);
+      awardPracticeXp(28, { scope: 'world', mode: 'bigger', score: 7, note: '7 in a row' }, at);
+      assertEqual(loadHistory().map(historyScore).join(' | '), '12,000 / 25,000 | 23 out of 50 | 64 out of 100 | 7 of 10 right | 58 out of 100 | 0 out of 100 | 7 in a row', 'each row');
+      // What is kept is checked on the way back in: marks are whole, never over what they are out of, and never without it.
+      const clean = sanitizeHistory([
+        { at: at.toISOString(), scope: 'world', mode: 'classic', score: 12_300, max: 25_000, marks: 23, outOf: 50, xp: 1 },
+        { at: at.toISOString(), scope: 'world', mode: 'classic', score: 1, marks: 70, outOf: 50, xp: 1 },
+        { at: at.toISOString(), scope: 'world', mode: 'classic', score: 1, marks: 'x', outOf: 50.9, xp: 1 },
+        { at: at.toISOString(), scope: 'world', mode: 'classic', score: 1, marks: 12, xp: 1 },
+        { at: at.toISOString(), scope: 'world', mode: 'classic', score: 1, marks: 12, outOf: 0, xp: 1 },
+      ])!;
+      assertEqual(clean.map((h) => `${h.marks}/${h.outOf}`).join(' '), '23/50 50/50 0/50 undefined/undefined undefined/undefined', 'marks as kept');
+      assertEqual(historyScore(clean[3]), '1', 'a row with no scale of its own reads as before');
     },
   },
   {

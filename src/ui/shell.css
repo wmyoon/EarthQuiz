@@ -1252,7 +1252,7 @@ html[data-keyboard] .learn-results {
   align-items: baseline;
   column-gap: 0.4rem;
 }
-/* The other games' line under their score (their totals are a later change). */
+/* Size Off's line beside its chain ("Your best: 7"). */
 .round-summary .summary-sub {
   display: block;
   font-size: 0.95rem;
@@ -1274,10 +1274,21 @@ html[data-keyboard] .learn-results {
   font-size: 1.35rem;
   white-space: nowrap;
 }
+/* The other games' far end: how many were right, set quietly ("7 of 10 right"). It shares the score's line, so it
+   costs no line of its own, on the smallest phone either. */
+.round-summary .summary-count {
+  margin-left: auto;
+  font-family: var(--font-body);
+  font-size: 0.95rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--color-ink-soft);
+  white-space: nowrap;
+}
 .round-summary .level-progress {
   gap: 0.15rem;
 }
-/* The medals' key on the other games' results (Name It, Silhouette, Characters). */
+/* The medals' key, in the window "How scoring works" opens from a result (it was once under every result). */
 .round-summary .score-legend {
   font-size: 0.75rem;
   line-height: 1.6;
@@ -1544,15 +1555,23 @@ html[data-keyboard] .learn-results {
     display: none;
   }
 }
-/* A round of ten (Name It, Characters, a Review) on a short screen: the key, the line under the level and some of
-   the gaps give way to the rows; where there are just two buttons they share a line, the main one on the right. */
+/* A round of ten (Name It, Characters, a Review) on a short screen: the line under the level and some of the gaps
+   give way to the rows; where there are just two buttons they share a line, the main one on the right. */
 @media (max-height: 800px) {
   .app-shell.in-round.round-summary .quiz-card:has(> .answer-rows > :nth-child(8)) {
     gap: 0.25rem;
   }
-  .round-summary .quiz-card:has(> .answer-rows > :nth-child(8)) > .score-legend,
   .round-summary .quiz-card:has(> .answer-rows > :nth-child(8)) .level-note:not(.xp-from) {
     display: none;
+  }
+  /* The medals won have a line of their own above the rows (it was the key's, which hid here): the score is set a
+     little smaller and a row may be a pixel shorter, so Characters' ten rows over its three buttons still all show
+     at 390×664. The row's disc (1.6rem) still fits. */
+  .round-summary .quiz-card:has(> .answer-rows > :nth-child(8)) .summary-score {
+    font-size: 2.25rem;
+  }
+  .round-summary .answer-rows:has(> :nth-child(8)) > li {
+    min-height: 27px;
   }
   .round-summary .answer-rows:has(> :nth-child(8)) ~ .actions-row:has(> :nth-child(2):last-child) > .button.primary {
     grid-column: 2;
@@ -1586,10 +1605,9 @@ html[data-keyboard] .learn-results {
     clip: rect(0 0 0 0);
   }
 }
-/* The SE's short frame: the line under the level bar (unless it says where the XP came from) and the band key give way. */
+/* The SE's short frame: the line under the level bar gives way, unless it says where the XP came from. */
 @media (max-height: 600px) {
-  .round-summary .level-note:not(.xp-from),
-  .round-summary .score-legend {
+  .round-summary .level-note:not(.xp-from) {
     display: none;
   }
   .round-summary .summary-sub {

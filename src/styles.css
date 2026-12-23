@@ -570,8 +570,8 @@ input[type='text']:focus, select:focus {
   height: 1.3rem;
   font-size: 0.75rem;
 }
-/* The smallest iPhone: closer set, so the whole table is in the window without scrolling it. Its key stays: a
-   result's own key gives way on this phone (shell.css), and this window is where the medals are explained. */
+/* The smallest iPhone: closer set, so the whole table and the medals' key under it are in the window without
+   scrolling it. */
 @media (max-height: 600px) {
   .scoring-help {
     gap: 0.3rem;
@@ -588,9 +588,6 @@ input[type='text']:focus, select:focus {
     width: 1.05rem;
     height: 1.05rem;
     font-size: 0.65rem;
-  }
-  .scoring-help .score-legend.score-legend {
-    display: flex;
   }
 }
 /* Right, where there are no points to band (Size Off's chain). */
@@ -3262,21 +3259,22 @@ html[data-in-round] .outdated-note {
   color: var(--color-ink-soft);
 }
 
-/* The running score in every round bar is marked as points, so "1/5  0 pts" never reads as two counts. */
+/* The running score in every round bar says what it counts, so "1/5  0 marks" never reads as two counts. (Marks
+   since the games went over to them; it was "pts".) */
 .round-score.chain::after {
   content: ' chain';
   font-size: 0.75em;
   font-weight: 400;
   color: var(--color-ink-soft);
 }
-.round-score.points::after {
-  content: ' pts';
+.round-score.marks::after {
+  content: ' marks';
   font-size: 0.75em;
   font-weight: 400;
   color: var(--color-ink-soft);
 }
-.round-score.points[data-one]::after {
-  content: ' pt';
+.round-score.marks[data-one]::after {
+  content: ' mark';
 }
 
 /* Number-key chips only help with a keyboard: not shown on touch screens. */
@@ -3326,12 +3324,12 @@ html[data-in-round] .outdated-note {
     display: none;
   }
 }
-/* The score holds a slot wide enough for "25,000 pts", so "1/5" beside it stays put as the score grows. */
-.round-score.points,
+/* The score holds a slot wide enough for "100 marks", so "1/5" beside it stays put as the score grows. */
+.round-score.marks,
 .round-score.chain {
   display: inline-block;
   min-width: 4.4em;
-  text-align: left; /* reads "1/5  2 pts", with the room for more digits after it */
+  text-align: left; /* reads "1/5  2 marks", with the room for more digits after it */
 }
 
 /* --- Size Off: the chain row, the result's banner and a new best (WM, 20 and 21 Dec 2026) --------------------- */

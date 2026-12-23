@@ -23,6 +23,7 @@ import {
   speedBonus,
   srsRating,
 } from '../../src/engine/scoring.ts';
+import { charactersScoring, flightScoring, nameItScoring, silhouetteScoring } from '../../src/engine/gameScoring.ts';
 import { TestCase, assertEqual, assert, usa, palau } from './harness.ts';
 
 /** The table as WM decided it on 22 Dec 2026 (docs: SCORING 4.1), written out again here, mark by mark from 10 to 1. */
@@ -248,6 +249,35 @@ export const scoringTests: TestCase[] = [
       assertEqual(srsRating(4132, false, false), 'hard', 'neighbour pin');
       assertEqual(srsRating(2000, false, true), 'hard', 'hard');
       assertEqual(srsRating(1999, false, true), 'again', 'again');
+    },
+  },
+  {
+    name: 'How each game is marked, in words (the result’s “How scoring works”): the lines as written, made from the rules’ own figures',
+    run: () => {
+      assertEqual(
+        nameItScoring().join(' | '),
+        'A correct pick scores 10 in the first second, and one less for each second after it. It never scores less than 1. | A wrong pick, or none in 10 seconds, scores 0.',
+        'Name It',
+      );
+      assertEqual(
+        silhouetteScoring('world').join(' | '),
+        'An outline scores by the guess that names it: 10, 9, 7, 6, 4, then 3. | An outline you don’t name scores 1 if you used every guess and one of them borders it. Otherwise it scores 0.',
+        'Silhouette, World',
+      );
+      // A neighbour found counts on the World map only.
+      assertEqual(silhouetteScoring('china')[1], 'An outline you don’t name scores 0.', 'Silhouette, China');
+      assertEqual(
+        charactersScoring().join(' | '),
+        'A place found on the first try scores 10. On the second try it scores 5. | A place not found in two tries scores 0.',
+        'Characters',
+      );
+      assertEqual(
+        flightScoring('world').join(' | '),
+        'A correct answer scores 10 on an easy question, 20 on a medium one and 40 on a hard one. The five questions add up to 100. | A wrong pick scores up to half as much: the further away it is, the more. | A correct answer wins gold. A wrong pick wins silver at half the question’s marks, and bronze from three tenths.',
+        'Capital Flight, World',
+      );
+      // China asks no easy question, and its game is scaled to 100 (WM, 23 Dec 2026).
+      assertEqual(flightScoring('china')[0], 'A correct answer scores 14 on a medium question and 29 on a hard one. The five questions add up to 100.', 'Capital Flight, China');
     },
   },
 ];

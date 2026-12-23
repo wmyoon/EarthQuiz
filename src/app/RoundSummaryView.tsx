@@ -5,13 +5,12 @@ import { msUntilNextDaily } from '../engine/daily';
 import { perfectLine, resultName } from '../engine/dailyResult';
 import type { LevelInfo } from '../engine/levels';
 import type { RoundQuestion } from '../engine/picker';
-import { MARK_MAX, marksOf, MEDAL_WORD, scoreBand } from '../engine/scoring';
+import { MARK_MAX, marksOf, scoreBand } from '../engine/scoring';
 import { duePlaceCount, REVIEW_SIZE } from '../engine/srs';
 import { shortEnglishName } from '../lib/strings';
 import { loadCards, loadLevel } from '../store/progress';
 import type { GeoScope } from '../types';
 import { Icon } from '../ui/Icon';
-import { MedalDisc } from '../ui/ScoreChip';
 import { LevelProgress } from '../ui/LevelProgress';
 import { NewStamps } from '../ui/NewStamps';
 import { useMeasure } from '../ui/measure';
@@ -20,6 +19,7 @@ import { Route } from './router';
 import type { RoundSummary } from './roundReducer';
 import { AppMode, hoursMinutes, missCount } from './roundHelpers';
 import { ScoringHelp } from './ScoringHelp';
+import { SummaryHead, SummaryMedals } from './SummaryHead';
 import { BestLine } from '../ui/BestLine';
 
 /** `note`: where it came from, in words. `freeze`: what the round did with streak freezes, if anything. */
@@ -79,8 +79,6 @@ export const RoundSummaryView = ({
   const most = scores.length * MARK_MAX;
   // A Daily's result has a name for each ten marks; a perfect one has its own line in that place (WM, 23 Dec 2026).
   const named = isDaily && !summary.isRetry && scores.length > 0 ? (marks === most ? perfectLine(daily?.seconds ?? null) : resultName(marks)) : null;
-  // "1 gold, 2 bronze": the medals won, in the order of their worth.
-  const won = (['great', 'good', 'close'] as const).map((medal) => [medal, scores.filter((score) => scoreBand(score) === medal).length] as const).filter(([, count]) => count > 0);
   const toPractise = missCount(summary.results);
   // A short label, so it stays on one line in a two-column row; "unscored" is in its name (and the practice says so).
   const practise =
@@ -98,31 +96,9 @@ export const RoundSummaryView = ({
           : (([game, ...rest]) => [`${game} complete`, ...rest].join(' · '))(modeTitle.split(' · '))}{' '}
         · {summary.scope === 'world' ? 'World' : 'China'}
       </p>
-      {/* Its name for a screen reader is written out whole ("Round complete: 17 out of 50. Explorer"): put together
-          from the pieces below, a browser reads a gap before the full stop. */}
-      <h2
-        ref={headingRef}
-        tabIndex={-1}
-        className="summary-head"
-        aria-label={`${summary.isRetry ? 'Practice complete' : 'Round complete'}: ${marks} out of ${most}${named ? `. ${named}` : ''}`}
-      >
-        {/* The marks are the headline; what they are out of is set smaller beside them (WM, 21 and 23 Dec 2026). */}
-        <span className="summary-score">{marks}</span> <span className="summary-max">out of {most}</span>
-        {named ? <span className="summary-name">{named}</span> : null}
-      </h2>
+      <SummaryHead headingRef={headingRef} done={summary.isRetry ? 'Practice complete' : 'Round complete'} marks={marks} most={most} end={named} endClass="summary-name" />
       {/* The medals won, and a link that only explains: how an answer is marked (board S3). */}
-      <div className="summary-medals">
-        <span className="summary-medal-counts">
-          {won.length
-            ? won.map(([medal, count]) => (
-                <span key={medal}>
-                  <MedalDisc medal={medal} /> {count} {MEDAL_WORD[medal]}
-                </span>
-              ))
-            : 'No medals'}
-        </span>
-        {summary.placesChanged ? null : <ScoringHelp scope={scope} daily={isDaily} />}
-      </div>
+      <SummaryMedals medals={scores.map(scoreBand)}>{summary.placesChanged ? null : <ScoringHelp scope={scope} daily={isDaily} />}</SummaryMedals>
       {/* The Daily has a best of its own (22 Dec 2026; it was once compared with Free Play's). Its result says so only
           when the day beat it: the best itself is for its record page, and this page has no line to spare. */}
       {(isPinpoint || mode === 'classic' || (isDaily && pinBest.isNew)) && !summary.isRetry ? <BestLine best={pinBest} setup={isPinpoint} /> : null}

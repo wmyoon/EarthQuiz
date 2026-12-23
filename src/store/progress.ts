@@ -184,13 +184,19 @@ export type ProgressStore = {
 export const PLAY_MODES = ['classic', 'daily', 'pinpoint', 'review', 'silhouette', 'bigger', 'characters', 'choice', 'flight'] as const;
 export type PlayMode = (typeof PLAY_MODES)[number];
 
-/** One finished round. `score` is the round's points; `max` when the round has one; `note` a short extra ("7 in a row"). */
+/**
+ * One finished round. `score` is the round's points; `max` when the round has one; `note` a short extra ("7 in a row").
+ * `marks` and `outOf`: the round in marks, on every round finished since the games went over to them. A row without
+ * them was played in points and is shown in points: nothing old is converted (WM, 22 Dec 2026).
+ */
 export type HistoryEntry = {
   at: string;
   scope: GeoScope;
   mode: PlayMode;
   score: number;
   max?: number;
+  marks?: number;
+  outOf?: number;
   xp: number;
   note?: string;
 };
@@ -215,6 +221,10 @@ export const sanitizeHistory = (input: unknown): HistoryEntry[] | undefined => {
       xp: Math.max(0, Math.floor(Number(raw.xp) || 0)),
     };
     if (Number(raw.max) > 0) entry.max = Number(raw.max);
+    if (Number(raw.outOf) > 0) {
+      entry.outOf = Math.floor(Number(raw.outOf));
+      entry.marks = Math.min(entry.outOf, Math.max(0, Math.floor(Number(raw.marks) || 0)));
+    }
     if (typeof raw.note === 'string' && raw.note) entry.note = raw.note.slice(0, 60);
     out.push(entry);
   }
