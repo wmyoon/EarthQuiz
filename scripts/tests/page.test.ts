@@ -134,12 +134,12 @@ export const pageTests: TestCase[] = [
     },
   },
   {
-    name: 'Titles: every screen names the browser tab; Home (World) keeps the site’s own title',
+    name: 'Titles: every screen names the browser tab; Home (World), which the site opens on, keeps the site’s own title',
     run: () => {
       const titles: Record<string, string> = {
-        '#/': SITE_TITLE,
+        '#/': 'Games: World · EarthQuiz',
         '#/china': 'Games: China · EarthQuiz',
-        '#/home': 'Home: World · EarthQuiz',
+        '#/home': SITE_TITLE,
         '#/home/china': 'Home: China · EarthQuiz',
         '#/classic/world': 'Free Play: World · EarthQuiz',
         '#/daily/world': 'Daily: World · EarthQuiz',

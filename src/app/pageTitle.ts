@@ -46,9 +46,10 @@ const titled = (screen: string): string => `${screen} · EarthQuiz`;
 export const pageTitle = (route: Route, place?: string): string => {
   switch (route.name) {
     case 'home':
-      return route.scope === 'world' ? SITE_TITLE : titled(`Games: ${SCOPE_NAME[route.scope]}`);
+      return titled(`Games: ${SCOPE_NAME[route.scope]}`);
     case 'front':
-      return titled(`Home: ${SCOPE_NAME[route.scope]}`);
+      // The page the site opens on for a new player, and for a search engine: it keeps the site's own title.
+      return route.scope === 'world' ? SITE_TITLE : titled(`Home: ${SCOPE_NAME[route.scope]}`);
     case 'learn':
       return titled(`${route.view ? 'Tables' : 'Learn'}: ${place ?? SCOPE_NAME[route.scope]}`);
     case 'beta':
