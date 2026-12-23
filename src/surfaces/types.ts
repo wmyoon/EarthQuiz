@@ -41,10 +41,18 @@ export type SurfaceProps = {
   reveal: SurfaceReveal | null;
   /** The surface's own Submit, and Enter on it, once a pin is placed. */
   onSubmitRequest?: () => void;
+  /** In a round: the surface can take a pin (the globe has arrived, or the flat map is drawn). The answer's time runs from then. */
+  onReady?: () => void;
   /** True just after a question appears, when a press is the second half of a double tap on Next. */
   ignoreTap?: () => boolean;
   /** In a round: the Skip button beside it. */
   onSkip?: () => void;
+  /**
+   * In a round: where the surface draws its own buttons (Skip, and Drop pin or Submit): the foot of the question,
+   * the one place every question has its button (board A3 of the Daily audit; WM, 23 Dec 2026). They stay the
+   * surface's own, since Drop pin is the globe's to carry out. Nothing is drawn there once the answer is in.
+   */
+  actionsHost?: HTMLElement | null;
   ariaLabel: string;
   /** Screen-reader text describing where the pin is. */
   pinDescription?: string;

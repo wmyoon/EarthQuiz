@@ -1,39 +1,59 @@
-// The map's share of a phone screen is the screen less a fixed reserve for the question and the controls.
-// A long place name ("Bosnia and Herzegovina") wraps the question onto a second line and the page then
-// scrolled by that line (21 px at 375×548; WM, 9 Dec 2026). This measures what's actually on screen and
-// takes any overflow back off the map, so the whole question fits whatever the name.
-// Once the answer is in, Next and the feedback lie over the map's foot: shareInView says how much is left to show it in.
-import { useEffect, useState } from 'react';
+// In a round the question's card fills the phone's screen and ends in its button, at the foot (styles.css: .pinned).
+// The map takes what the rest leaves: the screen less the question above it and the button below, whatever they come
+// to. A long place name ("Bosnia and Herzegovina") wraps the question onto a second line, and the Daily has a clock
+// over Hint: `useRoom` measures what's actually on screen, so the whole question fits and the button never moves.
+// Once the answer is in, the feedback lies over the map's foot: shareInView says how much is left to show it in.
+import { useEffect, useLayoutEffect, useState } from 'react';
 
 /** The share of a map's height still in view above what lies over its foot in a round (1: all of it). */
-export const shareInView = (map: Element | null | undefined, coveredBy = '.answer-dock'): number => {
+export const shareInView = (map: Element | null | undefined, coveredBy = '.feedback-slot'): number => {
   const frame = map?.getBoundingClientRect();
   const over = map?.closest('.quiz-card')?.querySelector(coveredBy)?.getBoundingClientRect();
   if (!frame?.height || !over?.height) return 1;
   return Math.min(1, Math.max(0.4, (over.top - frame.top) / frame.height));
 };
 
+/** Never so small that the map is no use: on a screen shorter than that the page scrolls. */
+const LEAST = 180;
+
+const measure = (selector: string): number | null => {
+  const map = document.querySelector(`.quiz-card ${selector}`);
+  const card = map?.closest('.quiz-card');
+  if (!map || !card) return null;
+  // The height the card fills (its min-height, in px). None: it isn't a card that fills the screen.
+  const fills = parseFloat(getComputedStyle(card).minHeight);
+  if (!(fills > 0)) return null;
+  // What the card has over (the map is too tall for it), or what is spare: the globe's frame takes that itself, and
+  // under a flat map it is left in `.map-slack` (LocationSurface).
+  const over = Math.max(0, card.getBoundingClientRect().height - fills);
+  const spare = map.closest('.location-surface')?.querySelector('.map-slack')?.getBoundingClientRect().height ?? 0;
+  return Math.max(LEAST, Math.floor(map.getBoundingClientRect().height + spare - over));
+};
+
 /**
- * Pixels to take off the map so the page doesn't scroll. Only while `active` (a question being answered):
- * once the answer is shown it holds still, so the reveal never moves the map.
+ * The height the map (the element `selector` finds in the question's card) may take so the card just fills the screen:
+ * null until measured, or where the card doesn't fill it. Only while `active` (a question being answered): once the
+ * answer is shown it holds still, so the reveal never moves the map.
  */
-export const useOverflowTrim = (active: boolean): number => {
-  const [trim, setTrim] = useState(0);
+export const useRoom = (selector: string, active: boolean): number | null => {
+  const [room, setRoom] = useState<number | null>(null);
+  // Before the first paint, so the map is never drawn at a height it then gives up.
+  useLayoutEffect(() => {
+    if (active) setRoom((was) => measure(selector) ?? was);
+  }, [selector, active]);
   useEffect(() => {
     if (!active || typeof ResizeObserver === 'undefined') return undefined;
-    const check = (): void => {
-      const over = document.documentElement.scrollHeight - window.innerHeight;
-      // Give back room when there's slack, take it when there's overflow; settles at 0 overflow or no trim.
-      setTrim((t) => Math.max(0, Math.round(t + over)));
-    };
-    // It also checks once on starting; a check of our own as well would take the same overflow off twice.
+    const check = (): void => setRoom((was) => measure(selector) ?? was);
+    // The card grows when what's around the map does; the map's own frame grows when that shrinks.
     const observer = new ResizeObserver(check);
-    observer.observe(document.body);
+    const map = document.querySelector(`.quiz-card ${selector}`);
+    const surface = map?.closest('.location-surface');
+    for (const el of [map, surface, surface?.querySelector('.map-slack'), map?.closest('.quiz-card')]) if (el) observer.observe(el);
     window.addEventListener('resize', check);
     return () => {
       observer.disconnect();
       window.removeEventListener('resize', check);
     };
-  }, [active]);
-  return trim;
+  }, [selector, active]);
+  return room;
 };

@@ -14,10 +14,12 @@ type Props = { scope: GeoScope; day: string; /** The question on screen, and whe
 export const DailyClock = ({ scope, day, index, answered }: Props) => {
   const [face, setFace] = useState<ClockFace | null>(null);
   useEffect(() => {
-    // Read from the saved attempt, which every tab shares; on the first tick, once App has saved this question.
+    // Read from the saved attempt, which every tab shares; once App has saved this question with its time, which
+    // runs from when it can be answered (an outline or the globe may still be on its way).
     let round: SavedRound | null = null;
+    const timed = (saved: SavedRound | null): boolean => Boolean(saved && saved.clockFrom !== undefined && (answered || (saved.index === index && saved.shownAt !== undefined)));
     const tick = (): void => {
-      round ??= loadDailyProgress(scope, day);
+      if (!timed(round)) round = loadDailyProgress(scope, day);
       const next = clockFace(round, Date.now());
       setFace((shown) => (JSON.stringify(shown) === JSON.stringify(next) ? shown : next));
     };

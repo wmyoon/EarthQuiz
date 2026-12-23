@@ -1,19 +1,20 @@
 // The question on screen in a Classic, Daily, Pinpoint or Review round: the prompt and hint, the outline,
 // map or options, the answer form, and the answer dock: a typed answer's box (with the unit buttons for a
-// number), Skip and Submit or Next, and the feedback.
+// number), the feedback, and at the foot the one place for the button that moves the round on: Skip and Submit
+// (or the map's Drop pin), then Next question or See results (board A3; WM, 23 Dec 2026).
 import { AwayNote } from '../ui/AwayNote';
 import { ScoreChip } from '../ui/ScoreChip';
-import { Dispatch, FormEvent, ReactNode, RefObject, useEffect } from 'react';
+import { Dispatch, FormEvent, ReactNode, RefObject, useEffect, useState } from 'react';
 import { PlaceOutline } from '../components/OutlinePreview';
 import { dimensionLabel, HINT_PENALTY_POINTS, questionHint, questionPrompt } from '../engine/questions';
 import type { RoundQuestion } from '../engine/picker';
-import { BAND_GLYPH, ROUND_MAX, scoreBand } from '../engine/scoring';
+import { ROUND_MAX } from '../engine/scoring';
 import { areaText, inMeasure } from '../lib/measure';
 import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
 import { LocationSurface } from '../surfaces/LocationSurface';
 import type { MapGame } from '../store/progress';
 import type { PinMethod, SurfaceProps, SurfaceReveal } from '../surfaces/types';
-import type { GeoScope, GeoUnitRecord, QuestionResult } from '../types';
+import type { GeoScope, GeoUnitRecord } from '../types';
 import { useMeasure } from '../ui/measure';
 import { NamePicker, PickerOption } from '../ui/NamePicker';
 import { guessText } from './roundReducer';
@@ -54,10 +55,12 @@ type Props = {
   question: RoundQuestion;
   /** Why this question is here, if one left unanswered was replaced by it (or it was skipped). */
   note?: string | null;
-  /** The Daily's clock, beside the progress squares. */
+  /** The Daily's clock, beside the question, over Hint. */
   clock?: ReactNode;
-  /** The round's results so far, with the answer on screen once it's in. */
-  liveRoundResults: QuestionResult[];
+  /** A first Daily, question 1: the rule in a line, over the question (it was a window before the Daily). */
+  rule?: ReactNode;
+  /** The question can be answered: an outline to name is drawn, or the globe or map has arrived. */
+  onReady?: () => void;
   /** Chinese name: the options, in order. */
   choiceOptions: GeoUnitRecord[];
   /** What an answer is picked from: every place for an outline, every city for a capital. */
@@ -85,7 +88,8 @@ export const QuestionView = ({
   question,
   note,
   clock,
-  liveRoundResults,
+  rule,
+  onReady,
   choiceOptions,
   pickerOptions,
   cityOptions,
@@ -126,29 +130,26 @@ export const QuestionView = ({
     </p>
   ) : null;
   const pressedUnit = UNITS.find((item) => item.unit === unitGuess);
+  // Where a map question's own buttons go (Skip, and Drop pin or Submit): the foot, where every other question has
+  // its Submit. State, not a ref, so the map draws them once the place exists.
+  const [mapActions, setMapActions] = useState<HTMLElement | null>(null);
+  const isMap = currentDimension === 'location';
+  // What the place is, shown with the answer (it was folded under "About this answer"). The name is in the question
+  // or the answer already; the name in its own writing leads where there is one.
+  const fact = [
+    activeUnit.nameLocal && activeUnit.nameLocal !== activeUnit.name ? activeUnit.nameLocal : '',
+    `capital ${activeUnit.capitalPrimary}`,
+    `${formatNumber(activeUnit.population.value)} people (${activeUnit.population.refDate})`,
+    areaText(activeUnit.areaKm2.value, measure),
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <>
-      <div className="quiz-head">
-        <h2>{dimensionLabel(currentDimension)}</h2>
-        {clock}
-        <ol className="progress-pill" aria-label={`Question ${questionIndex + 1} of ${roundQuestions.length}`}>
-          {roundQuestions.map((question, index) => {
-            const result = liveRoundResults[index];
-            const band = result ? scoreBand(result.finalScore) : null;
-            const cls = band ? `dot done ${band}` : index === questionIndex ? 'dot current' : 'dot';
-            return (
-              <li
-                key={`${question.dimension}-${question.unit.id}-${index}`}
-                className={cls}
-                aria-label={result ? `${dimensionLabel(question.dimension)}: ${formatScore(result.finalScore)}` : dimensionLabel(question.dimension)}
-              >
-                {band ? <span aria-hidden="true">{BAND_GLYPH[band]}</span> : null}
-              </li>
-            );
-          })}
-        </ol>
-      </div>
+      {/* The kind of question is in the question's own words; its name stays for screen readers. */}
+      <h2 className="sr-only">{dimensionLabel(currentDimension)}</h2>
+      {rule ? <p className="first-rule">{rule}</p> : null}
 
       {/* The hint sits small beside the question, not in the answer dock, so the map gets the room
           (WM, 7 Dec 2026). It keeps its place once the answer is in, so the question never rewraps. */}
@@ -165,27 +166,33 @@ export const QuestionView = ({
             read(questionPrompt(currentDimension, activeUnit, scope))
           )}
         </p>
-        <button
-          type="button"
-          className="hint-button"
-          onClick={() => dispatch({ type: 'hint' })}
-          disabled={hintUsed}
-          style={submittedResult ? { visibility: 'hidden' } : undefined}
-        >
-          {/* Both labels share one cell, the unused one hidden, so the button keeps its width. */}
-          <span className="hint-label" style={hintUsed ? { visibility: 'hidden' } : undefined}>
-            Hint −{formatScore(HINT_PENALTY_POINTS)}
-          </span>
-          <span className="hint-label" style={hintUsed ? undefined : { visibility: 'hidden' }}>
-            Hint shown
-          </span>
-        </button>
+        {/* The Daily's clock, while it has one, is over Hint: in the bar it would not fit the narrowest phone once
+            it says "Question 0:42", and a line of its own took the room of one. */}
+        <div className="prompt-side">
+          {/* Its room is kept from the start: the clock is drawn a moment after the question. */}
+          {clock ? <span className="clock-slot">{clock}</span> : null}
+          <button
+            type="button"
+            className="hint-button"
+            onClick={() => dispatch({ type: 'hint' })}
+            disabled={hintUsed}
+            style={submittedResult ? { visibility: 'hidden' } : undefined}
+          >
+            {/* Both labels share one cell, the unused one hidden, so the button keeps its width. */}
+            <span className="hint-label" style={hintUsed ? { visibility: 'hidden' } : undefined}>
+              Hint −{formatScore(HINT_PENALTY_POINTS)}
+            </span>
+            <span className="hint-label" style={hintUsed ? undefined : { visibility: 'hidden' }}>
+              Hint shown
+            </span>
+          </button>
+        </div>
       </div>
 
       <AwayNote>{note}</AwayNote>
 
       {currentDimension === 'outline' ? (
-        <PlaceOutline scope={scope} unit={activeUnit} label={`Outline of the mystery ${ROUND_LENGTH_LABEL[scope]}`} />
+        <PlaceOutline scope={scope} unit={activeUnit} label={`Outline of the mystery ${ROUND_LENGTH_LABEL[scope]}`} onShown={onReady} />
       ) : null}
 
       {isNumericQuestion || isCapital ? (
@@ -218,6 +225,8 @@ export const QuestionView = ({
           onSkip={onSkip}
           pinDescription={pinDescription}
           onPinMethod={onPinMethod}
+          onReady={onReady}
+          actionsHost={mapActions}
         />
       ) : null}
 
@@ -288,17 +297,11 @@ export const QuestionView = ({
           </fieldset>
         ) : null}
 
-        {inputError && !isNumericQuestion ? (
-          <p id="answer-error" className="error-text" role="alert">
-            {inputError}
-          </p>
-        ) : null}
-
         {picked ? null : hintLine}
 
-      {/* The answer dock: the next action and the feedback stay pinned to the bottom of a phone screen,
+      {/* The answer dock: the feedback and the next action stay pinned to the bottom of a phone screen,
           so Next never needs scrolling (Phase 3d, WM #1/#3). */}
-      <div className={!submittedResult && currentDimension === 'location' ? 'answer-dock empty' : 'answer-dock'}>
+      <div className="answer-dock">
         {/* A typed answer's box (Population, Area) is in the dock too, with Submit under it: the dock rises with the
             on-screen keyboard, so the keyboard never covers what is being typed (WM, 15 Dec 2026). Once the answer
             is in, the feedback's "You said" takes its place. */}
@@ -359,39 +362,13 @@ export const QuestionView = ({
             )}
           </div>
         ) : null}
-        {/* Next comes first, above the feedback: at the foot of an iPhone screen Safari's toolbar
-            can cover the bottom of the dock, and Next must never need scrolling (WM, 6 Dec 2026). */}
-        {/* A map question has no Skip and Submit here: the map or globe has its own, under it. */}
-        {!submittedResult && currentDimension === 'location' ? null : (
-        <div className="actions-row">
-          {!submittedResult ? (
-            <>
-              <button type="button" className="button secondary skip" onClick={onSkip}>
-                Skip
-              </button>
-              <button key="submit" type="submit" className="button primary">
-                Submit
-              </button>
-            </>
-          ) : (
-            <button
-              key="next"
-              ref={nextButtonRef}
-              type="button"
-              className="button primary"
-              onClick={onNext}
-              onKeyDown={(event) => {
-                // A held-down Enter from the submit keypress auto-repeats; ignore repeats.
-                if (event.repeat) {
-                  event.preventDefault();
-                }
-              }}
-            >
-              {questionIndex === roundQuestions.length - 1 ? 'See results' : 'Next question →'}
-            </button>
-          )}
-        </div>
-        )}
+        {/* What is missing ("Tap the map to drop your pin first."), over the button. A number's is under its box. */}
+        {inputError && !isNumericQuestion ? (
+          <p id="answer-error" className="error-text" role="alert">
+            {inputError}
+          </p>
+        ) : null}
+
       <div aria-live="polite" className="feedback-slot">
         {submittedResult ? (
           <section className={`feedback ${bandClass(submittedResult.finalScore)}`}>
@@ -417,22 +394,56 @@ export const QuestionView = ({
                 </div>
               </dl>
             )}
-            <details className="feedback-more">
-              <summary>About this answer</summary>
-            {submittedResult.detail ? <p className="feedback-detail">{read(submittedResult.detail)}</p> : null}
-            <p className="feedback-facts">
-              {shortEnglishName(activeUnit.name)}
-              {activeUnit.nameLocal && activeUnit.nameLocal !== activeUnit.name ? ` (${activeUnit.nameLocal})` : ''} · capital{' '}
-              {activeUnit.capitalPrimary} · {formatNumber(activeUnit.population.value)} people ({activeUnit.population.refDate}) ·{' '}
-              {areaText(activeUnit.areaKm2.value, measure)}
-            </p>
-            </details>
+            <p className="feedback-facts">{fact.charAt(0).toUpperCase() + fact.slice(1)}</p>
+            {/* How an estimate or a pin was scored stays folded, where it was. */}
+            {submittedResult.detail ? (
+              <details className="feedback-more">
+                <summary>About this answer</summary>
+                <p className="feedback-detail">{read(submittedResult.detail)}</p>
+              </details>
+            ) : null}
             {submittedResult.hintUsed ? (
               <p className="penalty-note">Hint used: −{formatScore(HINT_PENALTY_POINTS)} points.</p>
             ) : null}
           </section>
         ) : null}
       </div>
+        {/* One place for the button that moves the round on, at the foot (board A3): Submit, the map's Drop pin, then
+            Next question or See results, each where the last one was. The dock is pinned to the foot of the screen
+            and ends above Safari's toolbar. */}
+        <div className="actions-row">
+          {!submittedResult ? (
+            isMap ? (
+              // The map or globe draws its own Skip, and Drop pin or Submit, here (surfaces/types.ts: actionsHost).
+              <div className="map-actions" ref={setMapActions} />
+            ) : (
+              <>
+                <button type="button" className="button secondary skip" onClick={onSkip}>
+                  Skip
+                </button>
+                <button key="submit" type="submit" className="button primary">
+                  Submit
+                </button>
+              </>
+            )
+          ) : (
+            <button
+              key="next"
+              ref={nextButtonRef}
+              type="button"
+              className="button primary"
+              onClick={onNext}
+              onKeyDown={(event) => {
+                // A held-down Enter from the submit keypress auto-repeats; ignore repeats.
+                if (event.repeat) {
+                  event.preventDefault();
+                }
+              }}
+            >
+              {questionIndex === roundQuestions.length - 1 ? 'See results' : 'Next question →'}
+            </button>
+          )}
+        </div>
 
       </div>
       </form>

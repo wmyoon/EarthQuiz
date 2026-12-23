@@ -180,10 +180,10 @@ export const redealTests: TestCase[] = [
       same([none.action.submitted?.finalScore, none.action.submitted?.feedback.startsWith('Skipped.'), none.away.skipped], [0, true, true], 'nothing else: skipped');
       // Saved again, the dropped places go with the round, and through another return.
       const next = roundReducer(initialRoundState, back.action);
-      const snapshot = roundSnapshot({ round: next, mode: 'classic', scope: 'world', dailyDay: '', setupKey: '', meta: emptyMeta, betaDaily: false, now: 1, today: '2026-12-21' }).snapshot;
+      const snapshot = roundSnapshot({ round: next, mode: 'classic', scope: 'world', dailyDay: '', setupKey: '', meta: emptyMeta, betaDaily: false, ready: true, now: 1, today: '2026-12-21' }).snapshot;
       same(snapshot.dropped, [classic[1].unit.id], 'kept in the saved round');
       same(resumed(snapshot).dropped, [classic[1].unit.id], 'and read back');
-      assert(!('dropped' in roundSnapshot({ round: state(round()), mode: 'classic', scope: 'world', dailyDay: '', setupKey: '', meta: emptyMeta, betaDaily: false, now: 1, today: '2026-12-21' }).snapshot), 'a round with none is saved as before');
+      assert(!('dropped' in roundSnapshot({ round: state(round()), mode: 'classic', scope: 'world', dailyDay: '', setupKey: '', meta: emptyMeta, betaDaily: false, ready: true, now: 1, today: '2026-12-21' }).snapshot), 'a round with none is saved as before');
     },
   },
   {

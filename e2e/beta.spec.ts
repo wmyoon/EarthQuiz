@@ -470,11 +470,14 @@ test.describe('beta', () => {
     await expect(page).toHaveURL(/#\/home$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Home: World' })).toBeFocused();
     await expect(page.locator('.daily-card .daily-says')).toHaveText('Five questions. One go.');
-    // The one thing to do there is the Daily, and before a first one it says how to play. A moment first: the second
-    // tap of a double tap on Join the beta is ignored for a third of a second, so it can't start the Daily by mistake.
+    // The one thing to do there is the Daily: its first question opens at once, the rule in a line over it (WM,
+    // 23 Dec 2026; a window said how to play first). A moment first: the second tap of a double tap on Join the beta is
+    // ignored for a third of a second, so it can't start the Daily by mistake.
     await page.waitForTimeout(500);
     await page.getByRole('button', { name: /^Play today’s challenge/ }).click();
-    await expect(page.getByRole('dialog', { name: 'How to play' })).toBeVisible();
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('.first-rule')).toHaveText('The same five questions for everyone, every day. You get one go.');
   });
 
   test('first launch at the bare address, Not now: the tab goes to About, as from any other page', async ({ page }) => {
@@ -645,9 +648,9 @@ test.describe('beta', () => {
       expect(await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3') ?? '{}').beta ?? null)).toBeNull();
       await joinFromPrompt(page);
       await expect(prompt(page)).toHaveCount(0);
-      // A Daily link shows Home with a window over it, not a screen of its own: for someone new, how to play
-      // (WM, 11 Dec 2026), in place of the window asking to play it (10 Dec 2026).
-      if (hash.startsWith('#/daily')) await expect(page.getByRole('dialog', { name: 'How to play' })).toBeVisible();
+      // A Daily link shows Home with a window over it, not a screen of its own: the one asking to play it (WM,
+      // 10 Dec 2026), for someone new too (23 Dec 2026: the rule is said on question 1, not in a window first).
+      if (hash.startsWith('#/daily')) await expect(page.getByRole('dialog', { name: 'Today’s Daily' })).toContainText('You get one go.');
       else if (hash.startsWith('#/league')) await expect(page.getByRole('table', { name: 'Friday quiz: scores' })).toBeVisible();
       else await expect(page.getByRole('button', { name: 'Join a league' })).toBeVisible();
       // The Leagues page has gone (WM, 11 Dec 2026): its old address opens Results, whose card lists them.
@@ -986,23 +989,27 @@ test.describe('beta', () => {
     await expect(clock).toBeVisible();
     expect(await left()).toBeLessThanOrEqual(before);
 
-    // A question's last seconds take its place; the longest heading there is still fits beside it.
+    // A question's last seconds take its place. It is over Hint, beside the question (WM, 23 Dec 2026: the line it
+    // shared with the kind of question has gone), and at its longest the question still has most of the line.
     await page.clock.fastForward(28_000);
     await expect(clock).toHaveText(/^Question 0:\d\d$/);
     await expect(clock).toHaveAccessibleName(/^\d+ seconds? left on this question$/);
     const size = page.viewportSize()!;
     for (const width of info.project.name === 'desktop' ? [size.width] : [size.width, 375]) {
       await page.setViewportSize({ width, height: size.height });
-      const row = await page.locator('.quiz-head').evaluate((head) => {
-        const h2 = head.querySelector('h2')!;
-        const was = h2.textContent;
-        h2.textContent = 'Chinese name';
-        const out = { over: head.scrollWidth - head.clientWidth, lines: h2.getBoundingClientRect().height / parseFloat(getComputedStyle(h2).fontSize) };
-        h2.textContent = was;
-        return out;
+      const row = await page.locator('.prompt-row').evaluate((line) => {
+        const box = (selector: string) => line.querySelector(selector)!.getBoundingClientRect();
+        const [question, side, timer, hint] = [box('.prompt'), box('.prompt-side'), box('.daily-clock'), box('.hint-button')];
+        return {
+          over: line.scrollWidth - line.clientWidth,
+          clear: question.right <= side.left + 1,
+          timerOverHint: timer.bottom <= hint.top + 1 && timer.right <= side.right + 1 && hint.right <= side.right + 1,
+          share: question.width / line.getBoundingClientRect().width,
+        };
       });
+      expect(row, `${width} px`).toMatchObject({ clear: true, timerOverHint: true });
       expect(row.over, `${width} px`).toBeLessThanOrEqual(0);
-      expect(row.lines, `${width} px: the heading on one line`).toBeLessThan(2);
+      expect(row.share, `${width} px: the question has most of the line`).toBeGreaterThan(0.55);
     }
     await page.setViewportSize(size);
 
@@ -1160,85 +1167,84 @@ test.describe('beta', () => {
     await expect(page).toHaveURL(/#\/league\/world\/[A-Z0-9]{6}$/);
   });
 
-  test('a first Daily starts with how to play, before its clock; not the next time, and the ? brings it back', async ({ page }) => {
+  test('a first Daily opens on question 1, the rule in a line over it; not on question 2 or the next Daily, and the ? has the rules', async ({ page }) => {
     await seedJoined(page, { settings: {} });
     const api = await mockApi(page, { leagues: [FRIDAY], newcomer: true });
     await page.goto('/#/');
-    const tile = page.getByRole('button', { name: /^Play today’s challenge/ });
-    await tile.click();
-    const heading = page.getByRole('heading', { name: 'How to play' });
-    await expect(heading).toBeVisible();
-    // A window over Home, with one button.
-    const intro = page.getByRole('dialog', { name: 'How to play' });
-    await expect(intro.getByRole('button')).toHaveText(['Play']);
-    await expect(page.locator('main.home, .feature-tile').first()).toBeVisible();
-    await expect(page.locator('.how-kinds li')).toHaveText(['Outline', 'Location', 'Capital', 'Population', 'Area']);
+    await page.getByRole('button', { name: /^Play today’s challenge/ }).click();
+    // No window before it (WM, 23 Dec 2026): the question at once, and its clock with it.
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect.poll(() => api.count('POST', /\/start$/)).toBe(1);
+    const rule = page.locator('.first-rule');
+    await expect(rule).toHaveText('The same five questions for everyone, every day. You get one go.');
+    // Never a word about scoring, as in every how to play.
+    await expect(rule).not.toContainText(/5,000|points|score/i);
+    const [line, question] = [(await rule.boundingBox())!, (await page.locator('.prompt').boundingBox())!];
+    expect(line.y + line.height, 'over the question').toBeLessThanOrEqual(question.y);
     expect(await axeViolations(page)).toEqual([]);
-    await shoot(page, 'daily-how-to-play');
+    await shoot(page, 'daily-first-question');
     const size = page.viewportSize()!;
     for (const [width, height] of [[390, 664], [375, 548]]) {
       await page.setViewportSize({ width, height });
-      // All of it on one screen, nothing under the button or scrolled out of sight.
-      expect(await page.locator('.glass-body').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
+      // On one screen with the question and its button, and "You get one go." in one piece.
+      expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), `${width} × ${height}`).toBeLessThanOrEqual(0);
+      expect(await rule.locator('strong').evaluate((el) => el.getClientRects().length), `${width} × ${height}: one piece`).toBe(1);
+    }
+    await page.setViewportSize(size);
+    // The rules are behind the ?, all of them on one screen.
+    await page.getByRole('button', { name: 'How to play' }).click();
+    const sheet = page.getByRole('dialog', { name: 'How to play' });
+    await expect(sheet.locator('.how-kinds li')).toHaveText(['Outline', 'Location', 'Capital', 'Population', 'Area']);
+    await expect(sheet.getByRole('button')).toHaveText(['Back to the game']);
+    expect(await axeViolations(page)).toEqual([]);
+    await shoot(page, 'daily-question-help');
+    for (const [width, height] of [[390, 664], [375, 548]]) {
+      await page.setViewportSize({ width, height });
+      // Nothing under the button or scrolled out of sight.
+      expect(await sheet.locator('.glass-body').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
       // The marks a round uses (gold, silver, bronze, claret), not the share text's squares (WM, 15 Dec 2026).
-      await expect(page.locator('.how-score .score-chip')).toHaveText(['●', '◐', '○', '✕']);
-      const [last, buttons] = await Promise.all([page.locator('.how-steps').boundingBox(), page.locator('.glass-foot').boundingBox()]);
+      await expect(sheet.locator('.how-score .score-chip')).toHaveText(['●', '◐', '○', '✕']);
+      const [last, buttons] = await Promise.all([sheet.locator('.how-steps').boundingBox(), sheet.locator('.glass-foot').boundingBox()]);
       expect(last!.y + last!.height).toBeLessThanOrEqual(buttons!.y + 1);
       expect(buttons!.y + buttons!.height).toBeLessThanOrEqual(height + 1);
     }
     await page.setViewportSize(size);
-    // Anything but Play puts it away: a click in the window or outside it, or Escape. It comes up again next time.
-    const away = [() => page.mouse.click(4, 4), () => intro.getByText('You get one go.').click(), () => intro.locator('.how-kinds').click(), () => page.keyboard.press('Escape')];
-    for (const dismiss of away) {
-      await dismiss();
-      await expect(heading).toHaveCount(0);
-      await expect(page).toHaveURL(/#\/$/);
-      await tile.click();
-      await expect(heading).toBeVisible();
-    }
-    // From a league's page, it's that page behind, and the one gone back to. From an address, it's Home.
-    await page.goto('/#/boards/world');
-    await page.getByRole('link', { name: /^Friday quiz/ }).or(page.getByRole('button', { name: /^Friday quiz/ })).click();
-    await page.getByRole('button', { name: 'Play today’s Daily' }).click();
-    await expect(heading).toBeVisible();
-    await expect(page.locator('.league-card')).toBeVisible();
-    await page.mouse.click(4, 4);
-    await expect(heading).toHaveCount(0);
-    await expect(page).toHaveURL(/#\/league\/world\/FRND42$/);
-    await page.goto('/#/daily/world/' + TODAY + '/play');
-    await page.reload(); // a fresh visit: nowhere they came from
-    await expect(heading).toBeVisible();
-    await page.mouse.click(4, 4);
-    await expect(page).toHaveURL(/#\/$/);
-    await tile.click();
-    expect(api.count('POST', /\/start$/)).toBe(0);
-    await page.getByRole('button', { name: 'Play', exact: true }).click();
-    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
-    await expect.poll(() => api.count('POST', /\/start$/)).toBe(1);
-    // In the round: behind the ?.
-    await shoot(page, 'daily-question-help');
-    await page.getByRole('button', { name: 'How to play' }).click();
-    const sheet = page.getByRole('dialog', { name: 'How to play' });
-    await expect(sheet.locator('.how-kinds li')).toHaveCount(5);
-    expect(await axeViolations(page)).toEqual([]);
     await sheet.getByRole('button', { name: 'Back to the game' }).click();
-    // Another Daily: straight in.
+    await expect(sheet).toHaveCount(0);
+
+    // The line stays as long as question 1 does: over a reload, and beside its answer.
+    await page.reload();
+    await expect(rule).toBeVisible();
+    await answerByKeyboard(page);
+    await expect(rule).toBeVisible();
+    await next(page);
+    await expect(page.locator('.progress-pill')).toHaveAttribute('aria-label', 'Question 2 of 5');
+    await expect(rule).toHaveCount(0);
+    // Said once: another Daily starts without it.
     await page.goto('/#/daily/china/' + TODAY + '/play');
-    await expect(page.locator('.quiz-card')).toBeVisible();
-    await expect(heading).toHaveCount(0);
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await expect(page.locator('.progress-pill')).toHaveAttribute('aria-label', 'Question 1 of 5');
+    await expect(rule).toHaveCount(0);
   });
 
-  test('how to play before a first 中国 Daily fits the smallest phone too, in the dark', async ({ page }) => {
+  test('a first 中国 Daily on the smallest phone, in the dark: the rule, the question and its button on one screen, and the rules behind the ?', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await seedJoined(page, { settings: {} });
     await mockApi(page);
     await page.setViewportSize({ width: 375, height: 548 });
     await page.goto(`/#/daily/china/${TODAY}/play`);
-    await expect(page.getByRole('dialog', { name: 'How to play' }).locator('.how-kinds li')).toHaveCount(6);
-    expect(await page.locator('.glass-body').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await expect(page.locator('.first-rule')).toHaveText('The same five questions for everyone, every day. You get one go.');
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
+    const button = (await page.locator('.answer-dock .button.primary').boundingBox())!;
+    expect(button.y + button.height).toBeLessThanOrEqual(548);
     expect(await axeViolations(page)).toEqual([]);
-    await page.mouse.click(4, 4);
-    await expect(page).toHaveURL(/#\/china$/);
+    await page.getByRole('button', { name: 'How to play' }).click();
+    const sheet = page.getByRole('dialog', { name: 'How to play' });
+    await expect(sheet.locator('.how-kinds li')).toHaveCount(6);
+    expect(await sheet.locator('.glass-body').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
+    expect(await axeViolations(page)).toEqual([]);
   });
 
   test('the Daily with no league: nothing about leagues (WM, 11 Dec 2026); one started from Results, today’s score can be posted', async ({ page }) => {
@@ -1608,10 +1614,10 @@ test.describe('beta', () => {
     await expectMainOnRight(play, league);
     expect(await axeViolations(page)).toEqual([]);
     await shoot(page, 'invite-new-3', () => page.waitForTimeout(2500)); // the confetti has landed
-    // How to play (their first), then the Daily; Back comes to the league, not to the welcome again.
+    // Their first Daily, at its first question; Back comes to the league, not to the welcome again.
     await play.click();
-    await page.getByRole('button', { name: 'Play', exact: true }).click();
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await expect(page.locator('.first-rule')).toBeVisible();
     await page.goBack();
     await expect(page).toHaveURL(/#\/league\/world\/FRND42$/);
   });
@@ -1794,24 +1800,23 @@ test.describe('beta', () => {
     await shoot(page, 'awards-ten-leagues');
   });
 
-  test('a first-timer’s link to today’s Daily opens how to play, not the window asking to play', async ({ page }) => {
+  test('a first-timer’s link to today’s Daily asks to play it, like anyone’s; then question 1, with the rule over it', async ({ page }) => {
     await seedJoined(page, { settings: {} });
     const api = await mockApi(page);
     await page.goto(`/#/daily/world/${TODAY}`);
-    const how = page.getByRole('dialog', { name: 'How to play' });
-    await expect(how).toBeVisible();
-    await expect(page.getByRole('dialog', { name: /Today’s Daily/ })).toHaveCount(0);
-    await page.mouse.click(4, 4);
-    await expect(how).toHaveCount(0);
+    const asks = page.getByRole('dialog', { name: 'Today’s Daily' });
+    await expect(asks).toContainText('Five questions, the same for everyone today. You get one go.');
+    await expect(page.getByRole('dialog')).toHaveCount(1);
+    await asks.getByRole('button', { name: 'Not now' }).click();
     await expect(page).toHaveURL(/#\/$/);
     await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(api.count('POST', /\/start$/)).toBe(0);
     await page.goto(`/#/daily/world/${TODAY}`);
-    await how.getByRole('button', { name: 'Play' }).click();
+    await asks.getByRole('button', { name: 'Play now' }).click();
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('.first-rule')).toHaveText('The same five questions for everyone, every day. You get one go.');
     await expect.poll(() => api.count('POST', /\/start$/)).toBe(1);
-    // Read once: the next link asks as before.
-    await page.goto(`/#/daily/china/${TODAY}`);
-    await expect(page.getByRole('dialog', { name: /Today’s Daily/ })).toBeVisible();
   });
 
   test('Settings: the tester’s name and changing it; the server’s rules are shown on error', async ({ page }) => {
@@ -1936,9 +1941,9 @@ test.describe('beta', () => {
     expect(api.count('POST', '/api/beta/join')).toBe(0);
     // Join works as usual.
     await joinFromPrompt(page);
-    // Then the link's own window (WM, 10 Dec 2026), for someone new how to play (11 Dec 2026): the only one left.
+    // Then the link's own window (WM, 10 Dec 2026): the only one left.
     await expect(page.getByRole('dialog')).toHaveCount(1);
-    await expect(page.getByRole('dialog', { name: 'How to play' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Today’s Daily' })).toBeVisible();
     expect(api.count('POST', '/api/beta/join')).toBe(1);
   });
 

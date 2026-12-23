@@ -239,14 +239,6 @@ button {
 }
 
 /* QUIZ UI */
-.quiz-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-  border-bottom: var(--line-w) solid var(--color-line);
-  padding-bottom: 0.5rem;
-}
 
 .progress-pill {
   border: var(--line-w) solid var(--color-line);
@@ -295,6 +287,31 @@ button {
   min-width: 0;
   margin: 0;
 }
+/* Beside the question: Hint, and over it the Daily's clock while it has one. */
+.prompt-side {
+  flex: none;
+  display: grid;
+  justify-items: end;
+  gap: 0.25rem;
+}
+/* The clock's room, kept before it is drawn so nothing under it moves. */
+.clock-slot {
+  display: flex;
+  min-height: 1.7rem;
+}
+/* A first Daily, question 1: the rule in a line over the question (board A2). */
+.first-rule {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border: var(--line-w) solid var(--color-line);
+  background: var(--color-surface-2);
+  font-size: var(--text-sm);
+  line-height: 1.3;
+}
+/* "You get one go." stays in one piece. */
+.first-rule strong {
+  white-space: nowrap;
+}
 .hint-button {
   flex: none;
   min-height: 32px;
@@ -327,19 +344,15 @@ button {
   outline-offset: 2px;
 }
 /* Drop pin, and a mouse's Submit: one width. */
-.globe-controls .drop-pin {
+.globe-controls .drop-pin,
+.actions-row .drop-pin {
   min-width: 7rem;
   white-space: nowrap;
 }
-/* Nothing in the dock until a map question is answered: no strip or shadow over the page, and out of
-   the flow, so it adds no gap under the map (it stays in the page for its live region). */
-.answer-dock.empty {
-  padding: 0;
-  box-shadow: none;
-  border-top: 0;
-}
-.in-round .answer-dock.empty {
-  position: absolute;
+/* A map question's own Skip, and Drop pin or Submit, drawn by the map at the foot (surfaces/types.ts: actionsHost):
+   they lie in the row as any question's Skip and Submit do. */
+.map-actions {
+  display: contents;
 }
 
 /* INPUTS */
@@ -1229,7 +1242,6 @@ input[type='text']:focus, select:focus {
 @container app (max-width: 520px) {
   .mode-button { border-bottom: none; border-right: var(--line-w) solid var(--color-line); padding: 0.5rem; font-size: 0.8rem; }
   .mode-button:last-child { border-right: none; }
-  .quiz-head { flex-direction: column; align-items: flex-start; }
   .actions-row { flex-direction: column; align-items: stretch; }
   /* Title and score wrap instead of pushing the page sideways (Gate 1, F7). */
   .in-round .hero { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem; }
@@ -2076,11 +2088,9 @@ details > summary {
 .round-score {
   font-family: var(--font-display);
 }
-.quiz-head {
-  align-items: center;
-}
-.quiz-head h2 {
-  margin: 0;
+/* The marks keep their size; the title gives way. */
+.round-bar .progress-pill {
+  flex: none;
 }
 .feedback-more summary {
   cursor: pointer;
@@ -2122,14 +2132,6 @@ details > summary {
     background: transparent;
     gap: 0.6rem;
   }
-  .in-round .quiz-head {
-    flex-direction: row;
-    align-items: center;
-    padding-bottom: 0.25rem;
-  }
-  .in-round .quiz-head h2 {
-    font-size: var(--text-lg);
-  }
   /* Skip and Submit side by side, a third and two thirds (WM, 15 Dec 2026); Next full width. */
   .in-round .answer-dock .actions-row {
     flex-direction: row;
@@ -2167,6 +2169,30 @@ details > summary {
   .answer-dock .feedback-answers {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  /* A map question: the map keeps its place when the answer comes, and the feedback lies over its foot, above the
+     button (the map shows the answer in what is left of it: surfaces/fitScreen.ts). It adds nothing to the page's
+     height, so a map answer fits the screen like any other (it was 170 px taller than a 390 × 664 phone). The same
+     over the four options of a Chinese name: the card says which was right. */
+  .in-round .quiz-card:is(.pinned, .chosen) .feedback-slot {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 100%;
+  }
+  /* Likewise what is missing ("Tap the map to drop your pin first."): a map never changes its size for a line of text. */
+  .in-round .quiz-card:is(.pinned, .chosen) .answer-dock > .error-text {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 100%;
+    margin: 0;
+    padding: 0.4rem 0.6rem;
+    border: var(--line-w) solid var(--color-line);
+    background: var(--color-surface);
+  }
+  .answer-dock > .error-text {
+    margin: 0;
+  }
 }
 
 /* A typed answer (Population, Area; WM, 15 Dec 2026): the box is in the answer dock with Submit
@@ -2197,13 +2223,83 @@ details > summary {
   line-height: 1.3;
 }
 @container app (max-width: 520px) {
-  .in-round .quiz-card:is(.typed, .picked) {
+  /* Every kind of question fills the screen and ends in the dock, so its button is in one place whatever is asked:
+     Submit, the map's Drop pin, Next question (board A3; WM, 23 Dec 2026). */
+  .in-round .quiz-card:is(.typed, .picked, .pinned, .chosen) {
     display: flex;
     flex-direction: column;
     min-height: calc(100svh - 72px);
   }
-  .in-round .quiz-card:is(.typed, .picked) .answer-dock {
+  .in-round .quiz-card:is(.typed, .picked, .pinned, .chosen) .answer-dock {
     margin-top: auto;
+  }
+  /* A Chinese name to match: the name takes the room the four options leave. */
+  .in-round .quiz-card.chosen > .local-name-card {
+    flex: 1 1 0;
+    min-height: 3.75rem;
+    display: grid;
+    place-items: center;
+    padding-block: 0.25rem;
+  }
+  .in-round .quiz-card.chosen .local-name-text {
+    min-height: 0;
+    margin: 0;
+  }
+  /* The smallest phones (375 × 548): the options draw closer, so all four and the name are in sight above the button. */
+  @media (max-height: 600px) {
+    .in-round .quiz-card.chosen .dimension-picker {
+      padding: 0.5rem;
+      gap: 0.25rem;
+    }
+    .in-round .quiz-card.chosen .option-grid {
+      gap: 0.35rem;
+    }
+    /* A first Daily that opens on a Chinese name: the rule's line is one more thing to fit, once in a player's life.
+       The options' heading is kept for a screen reader only, the options are as low as a finger allows (44 px), and
+       the name is smaller. */
+    .in-round .quiz-card.chosen:has(> .first-rule) > .first-rule {
+      padding-block: 0.3rem;
+    }
+    .in-round .quiz-card.chosen:has(> .first-rule) > .local-name-card {
+      min-height: 2.25rem;
+      padding-block: 0;
+    }
+    .in-round .quiz-card.chosen:has(> .first-rule) .local-name-text {
+      font-size: 2.1rem;
+    }
+    .in-round .quiz-card.chosen:has(> .first-rule) .dimension-picker {
+      padding-block: 0.35rem;
+    }
+    .in-round .quiz-card.chosen:has(> .first-rule) .dimension-picker legend {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .in-round .quiz-card.chosen:has(> .first-rule) .option-button {
+      min-height: 44px;
+      padding-block: 0.25rem;
+    }
+  }
+  /* The map takes the room between the question and the button (its height is measured: surfaces/fitScreen.ts). A
+     globe is no taller than it is wide: on a tall phone its frame takes the rest, the globe in the middle of it
+     (board A4). */
+  .in-round .quiz-card.pinned > .location-surface,
+  .in-round .quiz-card.pinned .globe-surface {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+  }
+  .in-round .quiz-card.pinned .globe-canvas {
+    flex: 1 1 auto;
+    display: grid;
+    align-content: center;
+  }
+  .in-round .quiz-card.pinned .map-slack {
+    flex: 1 1 0;
+    min-height: 0;
   }
   /* The outline takes whatever height the question and the dock leave, down to none. The same for an answer picked from a
      list (Outline, Capital): its field is above the dock. */
@@ -2278,7 +2374,10 @@ details > summary {
   /* Little room above the keyboard (under 330 px: a small iPhone with a suggestions bar or a taller
      keyboard; tested down to 212): the section name is hidden visually (still read), the outline goes, and Skip and Submit
      move up beside the number's total, so all of them stay above the keyboard. */
-  html[data-keyboard='short'] .in-round .quiz-card.typed > .quiz-head {
+  html[data-keyboard='short'] .in-round .quiz-card.typed > .first-rule {
+    display: none;
+  }
+  html[data-keyboard='short'] .in-round .quiz-card.typed .clock-slot {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -3220,10 +3319,6 @@ details > summary {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.quiz-head:has(.daily-clock) {
-  gap: 0.5rem;
-}
-
 /* Number-key chips only help with a keyboard: not shown on touch screens. */
 @media (hover: none) and (pointer: coarse) {
   .choice-key { display: none; }

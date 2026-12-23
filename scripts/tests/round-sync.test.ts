@@ -11,7 +11,7 @@ import {
 import { clockFace, digits, spoken, spokenRoughly } from '../../src/app/clockFace.ts';
 import { readSharedView } from '../../src/app/roundHelpers.ts';
 import { DailyRecord, loadDaily, loadDailyProgress, recordDaily, saveDailyProgress } from '../../src/store/progress.ts';
-import type { SavedRound } from '../../src/store/round.ts';
+import { mergeForward, type SavedRound } from '../../src/store/round.ts';
 import type { DailyAnswer } from '../../src/api/contract.ts';
 import type { QuestionResult } from '../../src/types.ts';
 
@@ -197,7 +197,7 @@ export const roundSyncTests = [
     name: 'MNT-1 D4: the snapshot saved after every change: day, setup, run id, start day (R2-1), clock and beta answers',
     run: () => {
       const meta: RoundMeta = { runId: 'run-a', startDay: null, dailyAnswers: [answer('Paris'), null], shownAt: null };
-      const base = { round: playing(1, { hintUsed: true }), scope: 'world' as const, dailyDay: DAY, setupKey: 'easy:all', meta, now: 1000, today: DAY };
+      const base = { round: playing(1, { hintUsed: true }), scope: 'world' as const, dailyDay: DAY, setupKey: 'easy:all', meta, ready: true, now: 1000, today: DAY };
       const daily = roundSnapshot({ ...base, mode: 'daily', betaDaily: true });
       same([daily.snapshot.day, daily.snapshot.setup, daily.snapshot.runId, daily.snapshot.startedDay], [DAY, undefined, undefined, DAY], 'Daily: its day, no run id, today as start day');
       same([daily.snapshot.index, daily.snapshot.hintUsed, daily.snapshot.answers, daily.snapshot.shownAt], [1, true, [answer('Paris'), null], 1000], 'beta: answers and when the question appeared');
@@ -205,6 +205,17 @@ export const roundSyncTests = [
       same(daily.snapshot.questions, saved, 'questions by id');
       const later = roundSnapshot({ ...base, mode: 'daily', betaDaily: true, meta: daily.meta, now: 9000, today: '2026-12-15' });
       same([later.snapshot.shownAt, later.snapshot.startedDay], [1000, '2026-12-15'], 'same question keeps its time; the Daily\'s start day is "today" again (first write wins in the merge)');
+      // A question that can't be answered yet (its outline or the globe is on its way) has no time: it runs from the first save that says it can.
+      const waiting = roundSnapshot({ ...base, mode: 'daily', betaDaily: true, ready: false });
+      same(['shownAt' in waiting.snapshot, waiting.snapshot.answers, waiting.meta.shownAt], [false, [answer('Paris'), null], null], 'not ready: saved, with its answers, but without a time');
+      const arrived = roundSnapshot({ ...base, mode: 'daily', betaDaily: true, meta: waiting.meta, now: 4000 });
+      same([arrived.snapshot.shownAt, arrived.meta.shownAt], [4000, { index: 1, at: 4000 }], 'ready: its time starts then');
+      same(roundSnapshot({ ...base, mode: 'daily', betaDaily: true, meta: arrived.meta, ready: false, now: 9000 }).snapshot.shownAt, 4000, 'and is kept whatever comes after');
+      const first = { ...base, round: playing(0), mode: 'daily' as const, betaDaily: true, meta: { ...meta, dailyAnswers: [] } };
+      check(!('clockFrom' in roundSnapshot({ ...first, ready: false }).snapshot), 'question 1 not ready: the Daily\'s clock has not started');
+      same(roundSnapshot({ ...first, now: 2500 }).snapshot.clockFrom, 2500, 'question 1 ready: the Daily\'s clock starts with it');
+      // Another tab's copy, saved before this one's question was ready, takes its time from the one that was.
+      same(mergeForward(waiting.snapshot, arrived.snapshot).shownAt, 4000, 'merged: the first time given stands');
       check(roundSnapshot({ ...base, mode: 'daily', betaDaily: false }).snapshot.answers === undefined, 'not joined: no answers or clock');
       const review = roundSnapshot({ ...base, mode: 'review', betaDaily: false, today: '2026-12-13' });
       same([review.snapshot.runId, review.snapshot.startedDay, review.meta.startDay, review.snapshot.day], ['run-a', '2026-12-13', '2026-12-13', undefined], 'Review: run id, start day set once');
@@ -277,7 +288,7 @@ export const roundSyncTests = [
     run: () => {
       memoryStorage();
       const save = (index: number, now: number, meta = emptyMeta) => {
-        const s = roundSnapshot({ round: playing(index), mode: 'daily', scope: 'world', dailyDay: DAY, setupKey: 'easy:all', meta, betaDaily: true, now, today: DAY });
+        const s = roundSnapshot({ round: playing(index), mode: 'daily', scope: 'world', dailyDay: DAY, setupKey: 'easy:all', meta, betaDaily: true, ready: true, now, today: DAY });
         saveDailyProgress('world', DAY, s.snapshot);
         return s.meta;
       };
@@ -286,7 +297,7 @@ export const roundSyncTests = [
       same(loadDailyProgress('world', DAY)?.clockFrom, 1000, 'question 1');
       save(1, 50_000);
       same(loadDailyProgress('world', DAY)?.clockFrom, 1000, 'question 2');
-      same(roundSnapshot({ round: playing(0), mode: 'daily', scope: 'world', dailyDay: DAY, setupKey: 'easy:all', meta: emptyMeta, betaDaily: false, now: 1, today: DAY }).snapshot.clockFrom, undefined, 'not joined: none kept');
+      same(roundSnapshot({ round: playing(0), mode: 'daily', scope: 'world', dailyDay: DAY, setupKey: 'easy:all', meta: emptyMeta, betaDaily: false, ready: true, now: 1, today: DAY }).snapshot.clockFrom, undefined, 'not joined: none kept');
     },
   },
   {
@@ -297,7 +308,7 @@ export const roundSyncTests = [
       same(metaForBegin(meta, false, newId), { runId: 'run-11', startDay: null, dailyAnswers: [], shownAt: null }, 'U7: no start day from the round before');
       same(metaForBegin(meta, true, newId).runId, null, 'practice: no run');
       // After a run ended in another tab yesterday, Play starts a Review today: it counts for today.
-      const review = roundSnapshot({ round: playing(0), mode: 'review', scope: 'world', dailyDay: DAY, setupKey: 'easy:all', meta: metaForBegin(meta, false, newId), betaDaily: false, now: 1, today: '2026-12-02' });
+      const review = roundSnapshot({ round: playing(0), mode: 'review', scope: 'world', dailyDay: DAY, setupKey: 'easy:all', meta: metaForBegin(meta, false, newId), betaDaily: false, ready: true, now: 1, today: '2026-12-02' });
       same(review.snapshot.startedDay, '2026-12-02', 'U7: the first save gives it today');
       const first = withDailyAnswer(emptyMeta, 1, answer('Paris'));
       same(first.dailyAnswers, [undefined, answer('Paris')].map((a) => a ?? null), 'kept at its question');
@@ -308,7 +319,7 @@ export const roundSyncTests = [
     name: 'MNT-1 D2/D3/D5: two tabs on one Daily through the real store: the later tab follows, the first answer stands, a finish elsewhere shows',
     run: () => {
       memoryStorage();
-      const base = { scope: 'world' as const, mode: 'daily' as const, dailyDay: DAY, setupKey: '', betaDaily: false, now: 1, today: DAY };
+      const base = { scope: 'world' as const, mode: 'daily' as const, dailyDay: DAY, setupKey: '', betaDaily: false, ready: true, now: 1, today: DAY };
       // Tab A answers question 1 with 5,000 and saves; tab B, still on question 1 unanswered, looks.
       const tabA = roundReducer(playing(0), { type: 'answer', result: result(5000) });
       saveDailyProgress('world', DAY, roundSnapshot({ ...base, round: tabA, meta: emptyMeta }).snapshot);

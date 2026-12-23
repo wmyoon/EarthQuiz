@@ -7,13 +7,14 @@
 // - on touch screens the default is a crosshair: rotate the globe under a fixed reticle and press
 //   "Drop pin", so small countries don't depend on finger size.
 import { KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Globe, { GlobeMethods } from 'react-globe.gl';
 import { MeshPhongMaterial } from 'three';
 import { unitAtPoint } from '../engine/questions';
 import { shortEnglishName } from '../lib/strings';
 import { Point } from '../types';
 import { prefersReducedMotion } from './capability';
-import { shareInView, useOverflowTrim } from './fitScreen';
+import { shareInView, useRoom } from './fitScreen';
 import { followFinger, MIN_ALTITUDE, slideUp } from './globeCamera';
 import { landParts, sliceLandBuffers } from './landBuild';
 import { LAND_RESOLUTION, loadQuestionLand, sharpenLand, WorldLand } from './landLoader';
@@ -22,7 +23,6 @@ import { describePosition } from './describe';
 import { DROP_MS, play } from '../ui/sound';
 import { token } from '../ui/theme';
 import { FallbackReason, showGuessOnReveal, SurfaceProps } from './types';
-import { appWidth } from '../ui/column';
 import { markerRing, scopeMarkers } from '../lib/smallPlaces';
 
 // Colours come from the design tokens (light or dark theme), read once per mount.
@@ -102,7 +102,7 @@ type Props = SurfaceProps & {
 
 const NO_MARKERS: object[] = [];
 
-const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitRequest, ignoreTap, onSkip, ariaLabel, pinDescription, browse = false, crosshair, onFallback, maxHeight, onPinMethod, capitals }: Props) => {
+const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitRequest, onReady, ignoreTap, onSkip, actionsHost, ariaLabel, pinDescription, browse = false, crosshair, onFallback, maxHeight, onPinMethod, capitals }: Props) => {
   const globeRef = useRef<GlobeMethods | undefined>(undefined);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const [world, setWorld] = useState<WorldLand | null>(null);
@@ -121,6 +121,10 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
   // Circles around the small places (all of them, every question), so the Maldives can be found.
   const markers = useMemo(() => scopeMarkers(units).map((m) => ({ id: m.id, ring: markerRing(m) })), [units]);
   // Learn's capitals (WM, 21 Dec 2026): a dot each, the chosen place's larger and named.
+  // The globe has arrived: a pin can go down (again for each question it stays up for, as `onReady` changes with it).
+  useEffect(() => {
+    if (ready) onReady?.();
+  }, [ready, onReady]);
   const capitalDots = useMemo(() => (ready ? (capitals ?? []).map((c) => ({ ...c.point, id: c.id, name: c.name })) : []), [capitals, ready]);
   const flyingRef = useRef(false);
   const movedSinceDropRef = useRef(true);
@@ -168,20 +172,17 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  // As tall as the screen allows with the question above it and the Drop pin row under it still in view (Phase 3d):
-  // they take 214 px, so the whole question fits a 375×548 phone without scrolling (WM, 8 Dec 2026; it was 315 px
-  // until the controls under that row went into Map options, 16 Dec 2026).
+  // In a round: as tall as the screen has left between the question above it and the button at the foot (fitScreen.ts),
+  // so the whole question fits a 375×548 phone without scrolling (WM, 8 Dec 2026), and never taller than it is wide:
+  // on a tall phone its frame takes the rest (styles.css). Until that is measured, the screen less 214 px.
   const [screenH, setScreenH] = useState(() => window.visualViewport?.height ?? window.innerHeight);
   useEffect(() => {
     const onResize = (): void => setScreenH(window.visualViewport?.height ?? window.innerHeight);
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
-  // Less any overflow a two-line question causes (fitScreen.ts); held still once the answer shows.
-  const trim = useOverflowTrim(!maxHeight && !browse && !reveal && appWidth() <= 600);
-  const height = Math.round(
-    maxHeight ? clamp(Math.min(width, maxHeight), 140, 560) : clamp(Math.min(width, screenH - 214 - trim), Math.max(180, 220 - trim), 560),
-  );
+  const room = useRoom('.globe-canvas', !maxHeight && !browse && !reveal);
+  const height = Math.round(maxHeight ? clamp(Math.min(width, maxHeight), 140, 560) : clamp(Math.min(width, room ?? screenH - 214), 180, 560));
 
   // All the land as one mesh (its buffers are shared with the other globes); the answer, once revealed, is
   // a second small mesh lifted out of the map in the answer colour. It is cut from the land on screen, so the two
@@ -614,42 +615,45 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
         {showReticle ? <span className={dropping ? 'globe-reticle dropped' : 'globe-reticle'} aria-hidden="true" /> : null}
       </div>
 
-      <div className="globe-controls">
-        {onSkip ? (
-          <button type="button" className="button secondary skip" style={reveal ? { visibility: 'hidden' } : undefined} onClick={onSkip}>
-            Skip
-          </button>
-        ) : null}
-        {crosshair ? (
-          // Drop pin is the answer once the pin lands: there is no Submit (WM, 16 Dec 2026; see `dropping`).
-          <button
-            type="button"
-            // Claret from the start in a question (WM, 13 Dec 2026): a pin question has a main button like any other.
-            className={`button ${browse ? 'secondary' : 'primary'} drop-pin`}
-            // Kept in place (hidden) once the answer is in, so the row below the globe doesn't close up.
-            style={reveal && !browse ? { visibility: 'hidden' } : undefined}
-            onClick={dropAtCentre}
-          >
-            {browse ? (
-              <>
-                {/* The same short label as Drop pin on phones (the long one ran over the links beside it);
-                    the full words stay for screen readers. */}
-                Choose<span className="phone-sr-only"> the place</span>
-              </>
-            ) : (
-              <>
+      {/* Learn has Choose under its globe. In a round the buttons go to the foot of the question (actionsHost), and
+          go once the answer is in: Next question takes their place there. */}
+      {browse ? (
+        crosshair ? (
+          <div className="globe-controls">
+            <button type="button" className="button secondary drop-pin" onClick={dropAtCentre}>
+              {/* The same short label as Drop pin on phones (the long one ran over the links beside it);
+                  the full words stay for screen readers. */}
+              Choose<span className="phone-sr-only"> the place</span>
+            </button>
+          </div>
+        ) : (
+          <div className="globe-controls" />
+        )
+      ) : reveal || !actionsHost ? null : (
+        createPortal(
+          <>
+            {onSkip ? (
+              <button type="button" className="button secondary skip" onClick={onSkip}>
+                Skip
+              </button>
+            ) : null}
+            {crosshair ? (
+              // Drop pin is the answer once the pin lands: there is no Submit (WM, 16 Dec 2026; see `dropping`).
+              // Claret from the start (WM, 13 Dec 2026): a pin question has a main button like any other.
+              <button type="button" className="button primary drop-pin" onClick={dropAtCentre}>
                 {/* Short on phones (it wrapped to three lines); the full name stays for screen readers. */}
                 Drop pin<span className="phone-sr-only"> at the centre</span>
-              </>
+              </button>
+            ) : (
+              // With a mouse: a click places the pin, another moves it, and this sends it.
+              <button type="button" className="button primary drop-pin" onClick={onSubmitRequest}>
+                Submit
+              </button>
             )}
-          </button>
-        ) : browse ? null : (
-          // With a mouse: a click places the pin, another moves it, and this sends it.
-          <button type="button" className="button primary drop-pin" style={reveal ? { visibility: 'hidden' } : undefined} onClick={onSubmitRequest}>
-            Submit
-          </button>
-        )}
-      </div>
+          </>,
+          actionsHost,
+        )
+      )}
       <p id="globe-pin-status" className="sr-only" aria-live="polite">
         {[dropping ? 'Dropping the pin. Move the globe to call it off.' : reticleText, pinDescription].filter(Boolean).join(' ')}
       </p>

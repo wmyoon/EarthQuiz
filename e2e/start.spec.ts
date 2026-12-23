@@ -157,11 +157,10 @@ test.describe('how a game starts', () => {
       await expect(skipBox(page)).toBeVisible();
       await page.keyboard.press('Escape');
     }
+    // The Daily has no window before it: its rules are behind the ? only, and there is nothing to skip.
     await page.goto('/#/daily/world/play');
-    // A first Daily shows how to play first.
-    const first = intro(page).getByRole('button', { name: 'Play' });
-    await expect(first.or(roundBar(page)).first()).toBeVisible();
-    if (await first.isVisible()) await first.click();
+    await expect(roundBar(page)).toBeVisible();
+    await expect(intro(page)).toHaveCount(0);
     await help(page).click();
     await expect(intro(page).getByRole('checkbox')).toHaveCount(0);
   });
