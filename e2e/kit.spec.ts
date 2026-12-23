@@ -10,6 +10,7 @@ const SCREENS: Array<[name: string, path: string, ready: (page: Page) => Promise
   ['Home', '/#/home', (page) => page.locator('.front-stage .hero-globe-box').waitFor()],
   ['Learn', '/#/learn/world', (page) => page.getByRole('heading', { level: 1 }).first().waitFor()],
   ['Results', '/#/results/world', (page) => page.getByRole('heading', { level: 1 }).first().waitFor()],
+  ['Daily History', '/#/daily-history/world', (page) => page.getByRole('heading', { level: 1 }).first().waitFor()],
   ['Passport', '/#/passport/world', (page) => page.getByRole('heading', { level: 1 }).first().waitFor()],
   ['Settings', '/#/settings/world', (page) => page.getByRole('heading', { level: 1 }).first().waitFor()],
   ['Leagues', '/#/boards/world', (page) => page.getByRole('heading', { level: 1 }).first().waitFor()],
