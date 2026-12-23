@@ -895,6 +895,7 @@ button.league-sent:hover {
 }
 /* The window's boxes and buttons all have its rounded corners. */
 .join-card .button,
+.join-card .mini-button,
 .join-card .name-fields input {
   border-radius: var(--radius-lg);
 }

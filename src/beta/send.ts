@@ -55,6 +55,12 @@ export const loadMyLeagues = async (): Promise<{ leagues: LeagueSummary[] }> => 
   return answer;
 };
 
+/** A league just started or joined, by the server's answer. */
+export const noteInLeague = (): void => {
+  const beta = activeBeta();
+  if (beta && !beta.inLeague) saveBeta({ ...beta, inLeague: true });
+};
+
 const isLate = (record: DailyRecord): boolean =>
   !postableDay(record.day) &&
   // It was waiting to go when its day closed; or it was begun in time and finished after. (Not one from Daily History,
@@ -146,7 +152,14 @@ export const installSending = (): void => {
     if (document.visibilityState !== 'hidden') void sendDailies();
   });
   window.addEventListener('online', () => void sendDailies());
-  onBetaChange(() => void sendDailies());
+  let agreed = activeBeta()?.key;
+  onBetaChange(() => {
+    const now = activeBeta()?.key;
+    // Just agreed, here: a tester from before may be in a league, and their next Daily may have no connection.
+    if (now && now !== agreed) void loadMyLeagues().catch(() => {});
+    agreed = now;
+    void sendDailies();
+  });
   void sendDailies();
 };
 

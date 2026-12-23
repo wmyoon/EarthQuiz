@@ -1157,7 +1157,7 @@ test.describe('beta', () => {
     expect(await page.evaluate((day) => JSON.parse(localStorage.getItem('geofusion-v3')!).dailies[`world:${day}`].post.score, TODAY)).toBe(21000);
   });
 
-  test('the result’s row opens the biggest league’s table: your row, your place today, and a switch between leagues', async ({ page }) => {
+  test('the result’s row opens the biggest league’s table: your row, your place today, and a switch between leagues', async ({ page, browserName }) => {
     await seedJoined(page, finishedDaily(TODAY));
     await mockApi(page, { leagues: [OFFICE, FRIDAY], post: POSTED }); // the smaller one joined first
     await page.goto(`/#/daily/world/${TODAY}`);
@@ -1198,7 +1198,7 @@ test.describe('beta', () => {
     await expect(sheet.getByRole('button', { name: 'Office' })).toHaveAttribute('aria-pressed', 'true');
     await sheet.getByRole('button', { name: 'Close' }).click();
     await expect(sheet).toHaveCount(0);
-    await expect(row).toBeFocused();
+    if (browserName !== 'webkit') await expect(row).toBeFocused(); // Safari doesn't focus a button on a click
     await row.click();
     await sheet.getByRole('button', { name: 'Go to the league' }).click();
     await expect(page).toHaveURL(/#\/league\/world\/[A-Z0-9]{6}$/);
@@ -1493,6 +1493,7 @@ test.describe('beta', () => {
     await expect(page.getByRole('heading', { level: 2, name: 'Your league is ready!' })).toBeVisible();
     await expect(page.locator('main')).toContainText('You’ve started Office. Now invite your friends.');
     await expect(page.locator('.league-code')).toContainText('K7QX2M');
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta.inLeague)).toBe(true); // for a Daily finished with no connection
     await expect(page.locator('.tab-bar')).toBeHidden();
     await expect(page.locator('.button.primary:visible')).toHaveCount(1);
     expect(await axeViolations(page)).toEqual([]);
@@ -2060,7 +2061,7 @@ test.describe('beta', () => {
   test('a newer beta text: asked again (with Leave offered), nothing sent until accepted', async ({ page }) => {
     test.setTimeout(120_000);
     await seedJoined(page, {}, BETA_TERMS_VERSION - 1);
-    const api = await mockApi(page);
+    const api = await mockApi(page, { leagues: [{ code: 'K7QX2M', name: 'Office', members: 3 }] });
     await page.goto('/#/');
     const dialog = page.getByRole('dialog', { name: 'EarthQuiz beta update' });
     await expect(dialog).toBeVisible();
@@ -2085,6 +2086,8 @@ test.describe('beta', () => {
     await expect(page.locator('nav.mode-tiles')).toBeVisible();
     expect(api.bodies('POST', '/api/beta/accept')).toEqual([{ termsVersion: BETA_TERMS_VERSION }]);
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta.termsVersion)).toBe(BETA_TERMS_VERSION);
+    // That they're in a league is learnt at once: a Daily they then finish with no connection says it's waiting.
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta.inLeague)).toBe(true);
   });
 
   for (const [label, failure, message, tries] of [

@@ -12,7 +12,7 @@ import { chooseName } from '../beta/membership';
 import { boardScopeName, boardsOpen, boardWords, LEAGUE_HELP, LEAGUE_SENDS, leaguesHome, leagueInvite, normaliseCode, playerCount, tableNote, weekLeft, weekStart } from '../beta/text';
 import { acceptInvite, inviteAccepted } from '../beta/invite';
 import { leagueTable, playedIn, type TableBy } from '../beta/league';
-import { loadMyLeagues, sendDailies } from '../beta/send';
+import { loadMyLeagues, noteInLeague, sendDailies } from '../beta/send';
 import { loadDaily, loadDailyProgress } from '../store/progress';
 import { GeoScope } from '../types';
 import { NameFields, useNamePick, type NamePickState } from '../ui/NameChoice';
@@ -247,7 +247,10 @@ const LeagueForm = ({
 const StartOrJoin = ({ scope, keyValue, quiet, onNavigate }: { scope: GeoScope; keyValue: string; quiet: boolean; onNavigate: (route: Route) => void }) => {
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
-  const enter = (league: League): void => onNavigate({ name: 'league', scope, code: league.code, welcome: true });
+  const enter = (league: League): void => {
+    noteInLeague();
+    onNavigate({ name: 'league', scope, code: league.code, welcome: true });
+  };
   return (
     <div className={quiet ? 'actions-row league-actions quiet' : 'actions-row league-actions'}>
       <LeagueForm
@@ -482,6 +485,7 @@ export const LeagueInvite = ({ scope, code, onNavigate }: { scope: GeoScope; cod
     try {
       await first.save();
       const league = await api.joinLeague(key, code);
+      noteInLeague();
       window.location.replace(routeHash({ name: 'league', scope, code: league.code, welcome: true }));
     } catch (e) {
       setError(errorMessage(e));
