@@ -168,6 +168,47 @@
   background: none;
   border-radius: 0;
   cursor: default;
+  /* The rim and the shadow are drawn a little outside the box. */
+  overflow: visible;
+}
+/* Home's globe, lit as the Earth is now (board P15). The night side: the same dark over land and sea. */
+.hero-night {
+  fill: var(--color-night);
+  opacity: 0.42;
+}
+.hero-globe-lit {
+  position: relative;
+  /* Its own layer, so the shadow can lie under the globe and still over the page. */
+  isolation: isolate;
+}
+/* The rim, round the disc of either globe (95% of the box): a fine dark line, then a band of the paper's peach. */
+.hero-rim {
+  position: absolute;
+  inset: 2.5%;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1.25px var(--color-ocean),
+    0 0 0 4.5px var(--color-atmosphere);
+  pointer-events: none;
+}
+/* Its shadow on the page, under it. */
+.hero-globe-lit::before {
+  content: '';
+  position: absolute;
+  left: 22%;
+  right: 22%;
+  bottom: 0;
+  height: 3.5%;
+  border-radius: 50%;
+  /* Dark in both themes: on the dark page it is all but unseen, which is right for a shadow. */
+  background: var(--color-globe-shadow);
+  z-index: -1;
+  filter: blur(7px);
+  pointer-events: none;
+}
+.front-says {
+  flex: none;
+  margin-top: var(--space-1, 4px);
 }
 .play.screen-fit > .games-stage {
   flex: 1;

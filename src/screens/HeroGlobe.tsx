@@ -5,9 +5,13 @@
 // A tap on land picks that place's region (`onPick` gets the point; the screen decides what it means).
 // The globe is a shortcut only: the region buttons beside it do the same, so it stays hidden from
 // screen readers and takes no keyboard focus, and nothing needs dragging (WCAG 2.5.7).
+//
+// On Home (`lit`) it is a picture and nothing else: lit as the Earth is at that moment, the half turned from the
+// sun drawn as night, with a rim round it and its shadow under it (WM, 22 Dec 2026; board P15).
 import { lazy, RefObject, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { GlobeShapes, loadGlobe } from '../data/globe';
 import { orthographic, orthographicInvert, orthographicPath } from '../lib/projection';
+import { nightPath, subsolar } from '../lib/sun';
 import { hasWebGL, isLowPower, prefersReducedMotion } from '../surfaces/capability';
 import type { LandBuffers } from '../surfaces/landBuild';
 import { loadWorldLand } from '../surfaces/landLoader';
@@ -40,7 +44,26 @@ type GlobeProps = {
   onPick?: (point: Point) => void;
 };
 
-const StaticGlobe = ({ shapes, centre, ring, highlight, onPick }: GlobeProps & { shapes: GlobeShapes | null }) => {
+/** How often the sun is read again: it moves a quarter of a degree a minute. */
+const SUN_EVERY_MS = 60_000;
+
+/** The place the sun is over now, while `on`: read each minute, and when the tab comes back into view. */
+const useSun = (on: boolean): Point | null => {
+  const [sun, setSun] = useState<Point | null>(() => (on ? subsolar(new Date()) : null));
+  useEffect(() => {
+    if (!on) return undefined;
+    const read = (): void => setSun(subsolar(new Date()));
+    const timer = window.setInterval(read, SUN_EVERY_MS);
+    document.addEventListener('visibilitychange', read);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', read);
+    };
+  }, [on]);
+  return sun;
+};
+
+const StaticGlobe = ({ shapes, centre, ring, highlight, sun, onPick }: GlobeProps & { shapes: GlobeShapes | null; sun: Point | null }) => {
   const paths = useMemo(() => {
     if (!shapes) return null;
     const project = orthographic(centre[0], centre[1]);
@@ -57,6 +80,8 @@ const StaticGlobe = ({ shapes, centre, ring, highlight, onPick }: GlobeProps & {
     const [x, y, visible] = orthographic(centre[0], centre[1])(ring.point.lng, ring.point.lat);
     return visible ? { x: SIZE / 2 + R * x, y: SIZE / 2 - R * y } : null;
   }, [ring, centre]);
+  // Drawn past the rim and cut to the disc, so the blur softens the line between day and night and not the rim.
+  const night = useMemo(() => (sun ? nightPath(orthographic(centre[0], centre[1]), sun, SIZE, R, 1.25) : null), [sun, centre]);
   const down = useRef<{ x: number; y: number } | null>(null);
 
   return (
@@ -87,14 +112,24 @@ const StaticGlobe = ({ shapes, centre, ring, highlight, onPick }: GlobeProps & {
         <clipPath id="hero-disc">
           <circle cx={SIZE / 2} cy={SIZE / 2} r={R} />
         </clipPath>
+        {/* Dusk: the line between day and night is soft. */}
+        <filter id="hero-dusk" x="-30%" y="-30%" width="160%" height="160%">
+          <feGaussianBlur stdDeviation="7" />
+        </filter>
       </defs>
-      <circle cx={SIZE / 2} cy={SIZE / 2} r={SIZE / 2} fill="url(#hero-atmosphere)" />
+      {/* The lit globe has a rim instead of the glow (.hero-rim). */}
+      {night ? null : <circle cx={SIZE / 2} cy={SIZE / 2} r={SIZE / 2} fill="url(#hero-atmosphere)" />}
       <circle cx={SIZE / 2} cy={SIZE / 2} r={R} className="hero-ocean" />
       {paths ? (
         <g clipPath="url(#hero-disc)">
           <path d={paths.context} className="hero-context" />
           <path d={paths.land} className="hero-land" />
           <path d={paths.lit} className="hero-land hero-lit" />
+        </g>
+      ) : null}
+      {night ? (
+        <g clipPath="url(#hero-disc)">
+          <path d={night} className="hero-night" filter="url(#hero-dusk)" />
         </g>
       ) : null}
       {ringXY ? (
@@ -130,12 +165,20 @@ const useStageSize = (ref: RefObject<HTMLDivElement | null>): number => {
 
 const NO_HIGHLIGHT: ReadonlySet<string> = new Set();
 
-export const HeroGlobe = ({ centre, ring = null, highlight = NO_HIGHLIGHT, chosen = false, onPick }: Partial<GlobeProps> & { centre: [number, number] }) => {
+export const HeroGlobe = ({
+  centre,
+  ring = null,
+  highlight = NO_HIGHLIGHT,
+  chosen = false,
+  lit = false,
+  onPick,
+}: Partial<GlobeProps> & { centre: [number, number]; /** Home's globe: lit as the Earth is now. */ lit?: boolean }) => {
   const [shapes, setShapes] = useState<GlobeShapes | null>(null);
   const [failed3d, setFailed3d] = useState(false);
   const [land, setLand] = useState<LandBuffers | null>(null);
   const stage = useRef<HTMLDivElement | null>(null);
   const size = useStageSize(stage);
+  const sun = useSun(lit);
   const animated = useMemo(
     // Not a game's flat-map choice (WM, 9 Dec 2026: one game's settings never change another screen).
     () => !prefersReducedMotion() && hasWebGL() && !isLowPower(),
@@ -163,17 +206,19 @@ export const HeroGlobe = ({ centre, ring = null, highlight = NO_HIGHLIGHT, chose
     };
   }, [animated]);
 
-  const still = <StaticGlobe shapes={shapes} centre={centre} ring={ring} highlight={highlight} onPick={onPick} />;
+  const still = <StaticGlobe shapes={shapes} centre={centre} ring={ring} highlight={highlight} sun={sun} onPick={onPick} />;
   return (
     <div className="hero-globe" aria-hidden="true" ref={stage}>
-      <div className="hero-globe-box" style={{ width: size, height: size }}>
+      <div className={lit ? 'hero-globe-box hero-globe-lit' : 'hero-globe-box'} style={{ width: size, height: size }}>
         {animated && shapes && land && !failed3d ? (
           <Suspense fallback={still}>
-            <HeroGlobe3D land={land} centre={centre} ring={ring} highlight={highlight} chosen={chosen} onPick={onPick} size={size} onError={() => setFailed3d(true)} />
+            <HeroGlobe3D land={land} centre={centre} ring={ring} highlight={highlight} chosen={chosen} sun={sun} onPick={onPick} size={size} onError={() => setFailed3d(true)} />
           </Suspense>
         ) : (
           still
         )}
+        {/* Round the disc of either globe: both are 95% of the box across. */}
+        {lit ? <span className="hero-rim" /> : null}
       </div>
     </div>
   );

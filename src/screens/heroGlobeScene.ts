@@ -11,6 +11,7 @@ import {
   Color,
   CylinderGeometry,
   DirectionalLight,
+  FrontSide,
   Group,
   Line,
   LineBasicMaterial,
@@ -27,13 +28,23 @@ import {
   WebGLRenderer,
 } from 'three';
 import type { LandBuffers } from '../surfaces/landBuild';
-import { LandLayer } from '../surfaces/landMesh';
+import { LAND_ALTITUDE, LandLayer } from '../surfaces/landMesh';
 import { Point } from '../types';
 
 /** three-globe's radius (the land mesh is built in these units). */
 const R = 100;
 /** Camera distance as the library's altitude: 1.75 globe radii above the surface. */
 export const ALTITUDE = 1.75;
+/** How much the camera sees from top to bottom, in degrees (the library's). */
+export const FIELD_OF_VIEW = 50;
+/**
+ * Home's globe, lit as the Earth is now, stands closer: its disc is 95% of the picture's width, the size of the drawn
+ * stand-in's (HeroGlobe.tsx), so the rim drawn round both fits both. tan(asin(1 / 2.469)) / tan(25°) = 0.95, with
+ * 25° half of FIELD_OF_VIEW.
+ */
+export const LIT_ALTITUDE = 1.469;
+/** How much of the night's colour is laid over the land and sea where the sun is down (.hero-night has the same). */
+const NIGHT_OPACITY = 0.42;
 const ATMOSPHERE_ALTITUDE = 0.14;
 const SPIN_SPEED = 0.35; // OrbitControls.autoRotateSpeed
 const DAMPING = 0.1; // globe.gl's OrbitControls.dampingFactor
@@ -45,7 +56,7 @@ const POINT_RADIUS_DEG = 0.5;
 const POINT_ALTITUDE = 0.01;
 const POINT_GROW_MS = 1000;
 
-export type HeroColours = { ocean: string; land: string; context: string; line: string; atmosphere: string; ring: string; lit: string };
+export type HeroColours = { ocean: string; land: string; context: string; line: string; atmosphere: string; ring: string; lit: string; night: string };
 
 const toXyz = (lat: number, lng: number, altitude = 0): Vector3 => {
   const phi = ((90 - lat) * Math.PI) / 180;
@@ -98,6 +109,24 @@ void main() {
   gl_FragColor = vec4(color, intensity);
 }`;
 
+// The night side: a shell over the land, dark where the sun is down. The edge is soft, as dusk is: full night once the
+// sun is about seven degrees under the horizon, none from three degrees above it.
+const NIGHT_VERTEX = `
+varying vec3 vOut;
+void main() {
+  vOut = normalize(position);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+const NIGHT_FRAGMENT = `
+uniform vec3 sun;
+uniform vec3 color;
+uniform float opacity;
+varying vec3 vOut;
+void main() {
+  float up = dot(normalize(vOut), sun);
+  gl_FragColor = vec4(color, opacity * (1.0 - smoothstep(-0.12, 0.05, up)));
+}`;
+
 /** A unit circle as a line, starting at the top (three-globe's CircleLineGeometry). */
 const circleLine = (segments: number): BufferGeometry => {
   const points: Vector3[] = [];
@@ -115,7 +144,7 @@ export class HeroGlobeScene {
   readonly canvas: HTMLCanvasElement;
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
-  private readonly camera = new PerspectiveCamera(50, 1, 0.05, R * 500 * 2.5);
+  private readonly camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, 0.05, R * 500 * 2.5);
   private readonly disposables: Array<{ dispose: () => void }> = [];
   private readonly land: LandLayer;
   private frame = 0;
@@ -137,8 +166,11 @@ export class HeroGlobeScene {
   private nextRing = 0;
   private marker: Marker | null = null;
   private markerMove: { from: Marker; to: Marker; start: number } | null = null;
+  /** Where the night shell is told the sun is (Home's lit globe only). */
+  private readonly sunAt: Vector3 | null = null;
 
-  constructor(land: LandBuffers, private readonly colours: HeroColours) {
+  /** `lit`: Home's globe, with a night side placed by `setSun` and no glow round it (a rim is drawn there instead). */
+  constructor(land: LandBuffers, private readonly colours: HeroColours, lit = false) {
     this.renderer = new WebGLRenderer({ antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
     this.renderer.setClearColor(new Color('#000000'), 0);
@@ -152,24 +184,47 @@ export class HeroGlobeScene {
     const oceanMaterial = new MeshPhongMaterial({ color: colours.ocean, shininess: 4 });
     this.scene.add(new Mesh(sphere, oceanMaterial));
 
-    const glowGeometry = new SphereGeometry(R * (1 + ATMOSPHERE_ALTITUDE), 90, 45);
-    const glowMaterial = new ShaderMaterial({
-      depthWrite: false,
-      transparent: true,
-      side: BackSide,
-      vertexShader: GLOW_VERTEX,
-      fragmentShader: GLOW_FRAGMENT,
-      uniforms: {
-        coefficient: { value: 0.1 },
-        color: { value: new Color(colours.atmosphere) },
-        power: { value: 3.5 },
-        hollowRadius: { value: R },
-      },
-    });
-    this.scene.add(new Mesh(glowGeometry, glowMaterial));
+    if (!lit) {
+      const glowGeometry = new SphereGeometry(R * (1 + ATMOSPHERE_ALTITUDE), 90, 45);
+      const glowMaterial = new ShaderMaterial({
+        depthWrite: false,
+        transparent: true,
+        side: BackSide,
+        vertexShader: GLOW_VERTEX,
+        fragmentShader: GLOW_FRAGMENT,
+        uniforms: {
+          coefficient: { value: 0.1 },
+          color: { value: new Color(colours.atmosphere) },
+          power: { value: 3.5 },
+          hollowRadius: { value: R },
+        },
+      });
+      this.scene.add(new Mesh(glowGeometry, glowMaterial));
+      this.disposables.push(glowGeometry, glowMaterial);
+    }
 
     this.land = new LandLayer(land, () => colours.land, colours.line);
     this.scene.add(this.land.group);
+
+    if (lit) {
+      // At the land's own height, so its edge is the globe's edge. Only the faces towards the camera are drawn, and
+      // drawn last without asking what is in front: that is the half of the globe in view, and nothing can flicker.
+      this.sunAt = new Vector3(0, 0, 1);
+      const nightGeometry = new SphereGeometry(R * (1 + LAND_ALTITUDE), 90, 45);
+      const nightMaterial = new ShaderMaterial({
+        depthTest: false,
+        depthWrite: false,
+        transparent: true,
+        side: FrontSide,
+        vertexShader: NIGHT_VERTEX,
+        fragmentShader: NIGHT_FRAGMENT,
+        uniforms: { sun: { value: this.sunAt }, color: { value: new Color(colours.night) }, opacity: { value: NIGHT_OPACITY } },
+      });
+      const night = new Mesh(nightGeometry, nightMaterial);
+      night.renderOrder = 10;
+      this.scene.add(night);
+      this.disposables.push(nightGeometry, nightMaterial);
+    }
 
     // The marked place: a short cylinder standing on the surface (three-globe's point).
     const pointGeometry = new CylinderGeometry(1, 1, 1, 12);
@@ -183,7 +238,7 @@ export class HeroGlobeScene {
     this.markerGroup.visible = false;
     this.ringGroup.visible = false;
 
-    this.disposables.push(this.renderer, sphere, oceanMaterial, glowGeometry, glowMaterial, this.land, pointGeometry, pointMaterial, this.ringGeometry, this.ringMaterial);
+    this.disposables.push(this.renderer, sphere, oceanMaterial, this.land, pointGeometry, pointMaterial, this.ringGeometry, this.ringMaterial);
   }
 
   setSize(size: number): void {
@@ -217,6 +272,13 @@ export class HeroGlobeScene {
 
   setSpin(on: boolean): void {
     this.spin = on;
+    this.wake();
+  }
+
+  /** The place the sun is over now: the night side is the half of the globe turned away from it. */
+  setSun(point: Point): void {
+    if (!this.sunAt) return;
+    this.sunAt.copy(toXyz(point.lat, point.lng)).normalize();
     this.wake();
   }
 
