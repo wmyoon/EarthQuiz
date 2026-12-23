@@ -395,7 +395,7 @@ input[type='text']:focus, select:focus {
 
 .local-name-card {
   border: var(--line-w) solid var(--color-line);
-  /* Theme tokens: a hard-coded #f0f0f0 left dark mode's light text unreadable (Gate 2, R11-1). */
+  /* Theme tokens: a hard-coded light grey left dark mode's light text unreadable (Gate 2, R11-1). */
   background: var(--color-surface-2);
   color: var(--color-ink);
   padding: 1rem;
@@ -506,7 +506,7 @@ input[type='text']:focus, select:focus {
   padding: 1rem;
   display: grid;
   place-items: center;
-  /* Theme tokens: hard-coded #fafafa made dark mode's cream outlines all but invisible (Gate 2, R12-1). */
+  /* Theme tokens: a hard-coded near-white made dark mode's cream outlines all but invisible (Gate 2, R12-1). */
   background: var(--color-surface-2);
 }
 
@@ -691,7 +691,7 @@ input[type='text']:focus, select:focus {
 /* Filled, with a white rim and a white point at its middle, where it marks (WM, 16 Dec 2026; it was a thin ring). */
 .guess-marker circle:first-child {
   fill: var(--color-pin-map);
-  stroke: #fff;
+  stroke: var(--color-on-map);
 }
 
 /* A dark halo, so the pin keeps 3:1 against light land in dark mode too (Gate 2, R13-2). */
@@ -706,7 +706,7 @@ input[type='text']:focus, select:focus {
 }
 
 .guess-marker circle:last-child {
-  fill: #fff;
+  fill: var(--color-on-map);
 }
 
 .target-marker circle:last-child {
@@ -1036,7 +1036,7 @@ input[type='text']:focus, select:focus {
 
 .legend-dot:first-child { margin-left: 0; }
 /* Like the pin, white in the middle: the answer's dot beside it is a red too. */
-.legend-dot.guess { background: radial-gradient(circle, #fff 1.5px, var(--color-pin-map) 2px); }
+.legend-dot.guess { background: radial-gradient(circle, var(--color-on-map) 1.5px, var(--color-pin-map) 2px); }
 .legend-dot.target { background: var(--color-target); }
 
 .option-button {
@@ -1349,16 +1349,16 @@ input[type='text']:focus, select:focus {
   width: 28px;
   height: 28px;
   margin: -14px 0 0 -14px;
-  border: 2px solid #fff;
+  border: 2px solid var(--color-on-map);
   border-radius: 50%;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 0 0 1px var(--color-on-map-edge);
   pointer-events: none;
 }
 .globe-reticle::before,
 .globe-reticle::after {
   content: '';
   position: absolute;
-  background: #fff;
+  background: var(--color-on-map);
 }
 .globe-reticle::before {
   left: 50%;
@@ -1475,7 +1475,7 @@ input[type='text']:focus, select:focus {
   color: var(--color-ink);
   background: var(--color-surface);
   border: var(--line-w) solid var(--color-line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
 }
 
 /* --- Level progress -------------------------------------------------------------------------------- */
@@ -1501,7 +1501,7 @@ input[type='text']:focus, select:focus {
   height: 10px;
   background: var(--color-surface-2);
   border: var(--line-w) solid var(--color-line);
-  border-radius: 6px;
+  border-radius: var(--radius-full);
   overflow: hidden;
 }
 .level-bar span {
@@ -1600,7 +1600,7 @@ input[type='text']:focus, select:focus {
   max-height: 520px;
   overflow-y: auto;
   border: var(--line-w) solid var(--color-line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
 }
 .place-option {
   width: 100%;
@@ -1689,7 +1689,7 @@ details > summary {
   padding: 0 var(--space-1);
   background: linear-gradient(90deg, var(--color-surface-2) var(--p), transparent var(--p));
   border: var(--line-w) solid var(--color-line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
 }
 .reveal-row {
   display: flex;
@@ -1949,7 +1949,7 @@ details > summary {
   display: inline-block;
   width: 14px;
   height: 14px;
-  border-radius: 3px;
+  border-radius: 0;
   vertical-align: middle;
   border: 1px solid var(--color-line);
 }
@@ -2014,7 +2014,7 @@ details > summary {
 .medal.medal-compact::before { width: 0.7rem; height: 0.7rem; flex: none; }
 .medal-key .medal.medal-compact { font-weight: inherit; color: inherit; }
 /* A share of a region's places stamped, in the stamp colour (the summary's swatch is its key). */
-.stamp-bar { display: flex; height: 6px; min-width: 2rem; border-radius: 3px; background: var(--color-line); overflow: hidden; }
+.stamp-bar { display: flex; height: 6px; min-width: 2rem; border-radius: var(--radius-full); background: var(--color-line); overflow: hidden; }
 .stamp-bar > span { flex: none; min-width: 3px; height: 100%; background: var(--color-stamp); }
 .stamp-bar > .stamp-bar-started { background: var(--color-started); }
 .region-detail { display: grid; gap: 0.6rem; }
@@ -2626,7 +2626,7 @@ details > summary {
 .spot-timer-track {
   flex: 1;
   height: 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-full);
   background: var(--color-line);
   overflow: hidden;
 }
@@ -2744,7 +2744,7 @@ details > summary {
   bottom: 0.35rem;
   margin: 0;
   padding: 0.1rem 0.4rem;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   font-size: var(--text-xs);
   color: var(--color-ink-soft);
   background: color-mix(in srgb, var(--color-bg) 85%, transparent);
@@ -2864,7 +2864,7 @@ details > summary {
   min-width: 1.5em;
   height: 1.5em;
   border: var(--line-w) solid var(--color-line);
-  border-radius: 4px;
+  border-radius: 0;
   font-size: var(--text-xs);
   color: var(--color-ink-soft);
 }
@@ -3353,7 +3353,7 @@ details > summary {
 /* A new best: gold, with a sheen across it once. */
 .pair-banner.record {
   color: var(--color-band-great-ink);
-  background: var(--color-medal-gold) linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.65) 50%, transparent 65%) no-repeat;
+  background: var(--color-medal-gold) linear-gradient(105deg, transparent 35%, var(--color-sheen) 50%, transparent 65%) no-repeat;
   background-size: 250% 100%;
   background-position: 120% 0;
   animation: banner-sheen 900ms ease-out 150ms backwards;

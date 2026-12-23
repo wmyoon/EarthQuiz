@@ -166,6 +166,30 @@ export const uiTests: TestCase[] = [
     },
   },
   {
+    // The kit (WM, 22 Dec 2026): one set of colours and three corners on every screen. Nothing held a stylesheet to
+    // it before; a loose colour was how dark mode lost its text twice (Gate 2, R11-1 and R12-1).
+    name: 'The kit: no stylesheet holds a colour or a corner that is not a token; corners are square, 6 px, 10 px or a full round',
+    run: () => {
+      const dir = new URL('../../src/', import.meta.url);
+      const files = fs.readdirSync(dir, { recursive: true }).map(String).filter((f) => f.endsWith('.css') && !/ \d\.css$/.test(f));
+      const tokens = fs.readFileSync(new URL('ui/tokens.css', dir), 'utf8');
+      const radii = [...tokens.matchAll(/--radius-([a-z]+):\s*([^;]+);/g)].map((m) => `${m[1]}=${m[2].trim()}`).sort();
+      assertEqual(radii.join(' '), 'full=999px lg=10px md=6px', 'the corner tokens');
+      const CORNER = /^(0|50%|var\(--radius-(md|lg|full)\))$/;
+      const COLOUR = /#[0-9a-fA-F]{3,8}\b|\b(rgba?|hsla?|oklch|oklab|lab|lch)\(|:\s*(white|black)\s*[;}]/;
+      const faults: string[] = [];
+      for (const file of files.filter((f) => !f.endsWith('tokens.css'))) {
+        const css = fs.readFileSync(new URL(file, dir), 'utf8').replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '));
+        css.split('\n').forEach((line, i) => {
+          if (COLOUR.test(line)) faults.push(`${file}:${i + 1} a colour that is not a token: ${line.trim()}`);
+          const corner = /border(?:-[a-z]+)*-radius:\s*([^;}]+)/.exec(line);
+          if (corner && !corner[1].trim().split(/\s+/).every((part) => CORNER.test(part))) faults.push(`${file}:${i + 1} a corner outside the kit: ${line.trim()}`);
+        });
+      }
+      assertEqual(faults.join('\n'), '', 'every colour and corner is a token');
+    },
+  },
+  {
     name: 'Every stylesheet has balanced braces (a lost } silently drops the rules after it)',
     run: () => {
       const dir = new URL('../../src/', import.meta.url);

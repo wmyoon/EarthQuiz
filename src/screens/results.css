@@ -123,7 +123,7 @@
   padding: var(--space-2);
   background: var(--color-bg);
   border: var(--line-w) solid var(--color-line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   min-width: 0;
 }
 /* In a part of Results: columns split by hairlines, no boxes. */
@@ -302,7 +302,7 @@ td.cal-today:not(.cal-played) > span:first-child {
 .skill-bar {
   height: 8px;
   background: var(--color-surface-2);
-  border-radius: 4px;
+  border-radius: var(--radius-full);
   overflow: hidden;
 }
 .skill-bar span {
@@ -326,7 +326,7 @@ td.cal-today:not(.cal-played) > span:first-child {
 .mode-counts li {
   padding: 2px var(--space-2);
   border: var(--line-w) solid var(--color-line);
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   font-size: var(--text-sm);
   background: var(--color-bg);
 }

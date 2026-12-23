@@ -372,7 +372,7 @@
   padding: 0 var(--space-3);
   box-sizing: border-box;
   border: var(--line-w) solid var(--color-ink);
-  border-radius: 999px;
+  border-radius: 0;
   background: var(--color-fill);
   color: var(--color-fill-ink);
   font-weight: var(--weight-strong);
@@ -418,7 +418,7 @@
   flex: none;
   width: 48px;
   height: 48px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 .feature-text {
   display: grid;
@@ -515,7 +515,7 @@
   width: 100%;
   height: auto;
   aspect-ratio: 1;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 /* Review: how many places are due, on the tile's corner. */
 .mode-tile-badge {
@@ -524,7 +524,7 @@
   right: -4px;
   min-width: 18px;
   padding: 0 4px;
-  border-radius: 9px;
+  border-radius: var(--radius-full);
   background: var(--color-fill);
   color: var(--color-fill-ink);
   font-size: 0.7rem;
