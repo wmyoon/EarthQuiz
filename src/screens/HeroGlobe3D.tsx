@@ -55,7 +55,7 @@ const HeroGlobe3D = ({
         miss: { fill: token('--color-surface', '#fff7ef'), edge: token('--color-ink', '#33302e') },
       },
       night: token('--color-night', '#070c14'),
-      nightOpacity: Number(token('--night-opacity', '0.42')) || 0.42,
+      nightOpacity: Number(token('--night-opacity', '0.85')) || 0.85,
     }),
     [],
   );
