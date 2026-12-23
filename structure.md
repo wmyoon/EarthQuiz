@@ -15,7 +15,8 @@ src/
   app/useOutlines.ts       the accurate outlines on a screen: loaded once, with the map's shape if one can't be had
   screens/                 one file per page or mode
     Home.tsx, home.css     Games (#/): the Daily's banner and the list of games
-    Front.tsx              Home (#/home): the Daily's banner and the globe, lit as the Earth is now; what the logo opens
+    Front.tsx              Home (#/home): the Daily's banner and the globe, lit as the Earth is now, with the day's five places once the Daily is played; what the logo opens
+    frontPlaces.ts         where a played Daily's five places are, and the view of the globe that shows the most of them (Front.tsx)
     DailyBanner.tsx        Today's Daily as a page's headline, shared by Games and Home
     UpdateNotice.tsx       Play's "A new version is ready" bar (src/app/appUpdate.ts)
     HeroGlobe.tsx          Home's globe (Front.tsx): static SVG first, then HeroGlobe3D.tsx where the device can run it

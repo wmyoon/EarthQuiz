@@ -8,6 +8,7 @@ import {
   AmbientLight,
   BackSide,
   BufferGeometry,
+  CircleGeometry,
   Color,
   CylinderGeometry,
   DirectionalLight,
@@ -17,6 +18,7 @@ import {
   LineBasicMaterial,
   Matrix4,
   Mesh,
+  MeshBasicMaterial,
   MeshLambertMaterial,
   MeshPhongMaterial,
   PerspectiveCamera,
@@ -55,8 +57,15 @@ const RING_ALTITUDE = 1.5e-3;
 const POINT_RADIUS_DEG = 0.5;
 const POINT_ALTITUDE = 0.01;
 const POINT_GROW_MS = 1000;
+/**
+ * A marked place of the day (Home, after the Daily): a flat disc lying on the globe, with an edge round it. In globe
+ * radii. In the middle of the picture it is as large as the drawn stand-in's (4.5% of the disc's radius there; this
+ * camera makes the near side 1.5 times larger than a flat drawing does), and a fifth of it is edge, as on board P16.
+ */
+const PLACE_RADIUS = 0.03;
+const PLACE_EDGE = 0.2;
 
-export type HeroColours = { ocean: string; land: string; context: string; line: string; atmosphere: string; ring: string; lit: string; night: string };
+export type HeroColours = { ocean: string; land: string; context: string; line: string; atmosphere: string; ring: string; lit: string; edge: string; night: string };
 
 const toXyz = (lat: number, lng: number, altitude = 0): Vector3 => {
   const phi = ((90 - lat) * Math.PI) / 180;
@@ -168,6 +177,11 @@ export class HeroGlobeScene {
   private markerMove: { from: Marker; to: Marker; start: number } | null = null;
   /** Where the night shell is told the sun is (Home's lit globe only). */
   private readonly sunAt: Vector3 | null = null;
+  // The day's places.
+  private readonly placeGroup = new Group();
+  private readonly placeGeometry = new CircleGeometry(1, 40);
+  private readonly placeFill: MeshBasicMaterial;
+  private readonly placeEdge: MeshBasicMaterial;
 
   /** `lit`: Home's globe, with a night side placed by `setSun` and no glow round it (a rim is drawn there instead). */
   constructor(land: LandBuffers, private readonly colours: HeroColours, lit = false) {
@@ -238,7 +252,15 @@ export class HeroGlobeScene {
     this.markerGroup.visible = false;
     this.ringGroup.visible = false;
 
-    this.disposables.push(this.renderer, sphere, oceanMaterial, this.land, pointGeometry, pointMaterial, this.ringGeometry, this.ringMaterial);
+    // The day's places: unlit, so each is the palette's own colour by day and by night, and drawn after the night
+    // without asking what is in front. Only the side of a disc that faces out is drawn, which is to say only while
+    // its place is on the half of the globe in view.
+    const flat = { transparent: true, depthTest: false, depthWrite: false, side: FrontSide } as const;
+    this.placeFill = new MeshBasicMaterial({ color: colours.lit, ...flat });
+    this.placeEdge = new MeshBasicMaterial({ color: colours.edge, ...flat });
+    this.scene.add(this.placeGroup);
+
+    this.disposables.push(this.renderer, sphere, oceanMaterial, this.land, pointGeometry, pointMaterial, this.ringGeometry, this.ringMaterial, this.placeGeometry, this.placeFill, this.placeEdge);
   }
 
   setSize(size: number): void {
@@ -279,6 +301,29 @@ export class HeroGlobeScene {
   setSun(point: Point): void {
     if (!this.sunAt) return;
     this.sunAt.copy(toXyz(point.lat, point.lng)).normalize();
+    this.wake();
+  }
+
+  /** The day's places (Home, after the Daily): a mark on each, in the order given, a later one over an earlier. */
+  setPlaces(points: readonly Point[]): void {
+    this.placeGroup.clear();
+    points.forEach((point, i) => {
+      const at = toXyz(point.lat, point.lng, LAND_ALTITUDE);
+      const out = at.clone().multiplyScalar(2);
+      const parts: Array<[MeshBasicMaterial, number]> = [
+        [this.placeEdge, PLACE_RADIUS * (1 + PLACE_EDGE / 2)],
+        [this.placeFill, PLACE_RADIUS * (1 - PLACE_EDGE / 2)],
+      ];
+      parts.forEach(([material, radius], part) => {
+        const disc = new Mesh(this.placeGeometry, material);
+        disc.position.copy(at);
+        disc.lookAt(out);
+        disc.scale.setScalar(R * radius);
+        // After the night (10), and each place whole before the next.
+        disc.renderOrder = 11 + i * 2 + part;
+        this.placeGroup.add(disc);
+      });
+    });
     this.wake();
   }
 

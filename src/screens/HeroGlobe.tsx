@@ -7,7 +7,8 @@
 // screen readers and takes no keyboard focus, and nothing needs dragging (WCAG 2.5.7).
 //
 // On Home (`lit`) it is a picture and nothing else: lit as the Earth is at that moment, the half turned from the
-// sun drawn as night, with a rim round it and its shadow under it (WM, 22 Dec 2026; board P15).
+// sun drawn as night, with a rim round it and its shadow under it (WM, 22 Dec 2026; board P15). Once today's Daily
+// is played, the day's five places are marked on it (`places`; board P16 without its medals).
 import { lazy, RefObject, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { GlobeShapes, loadGlobe } from '../data/globe';
 import { orthographic, orthographicInvert, orthographicPath } from '../lib/projection';
@@ -28,6 +29,8 @@ export const heroShapes = (): Promise<GlobeShapes> => loadGlobe('world');
 
 const SIZE = 320;
 const R = SIZE / 2 - 8;
+/** A marked place of the day: its mark's radius, as on board P16 (4.5% of the globe's). heroGlobeScene.ts has the same. */
+const PLACE_R = R * 0.045;
 /** Movement (px) past which a press is a drag, not a tap. */
 const TAP_SLOP = 8;
 
@@ -41,6 +44,8 @@ type GlobeProps = {
   highlight: ReadonlySet<string>;
   /** A region is chosen: the 3D globe holds still on it. */
   chosen?: boolean;
+  /** Home, after the Daily: the day's places, each marked where it is. */
+  places?: readonly Point[] | null;
   onPick?: (point: Point) => void;
 };
 
@@ -63,7 +68,7 @@ const useSun = (on: boolean): Point | null => {
   return sun;
 };
 
-const StaticGlobe = ({ shapes, centre, ring, highlight, sun, onPick }: GlobeProps & { shapes: GlobeShapes | null; sun: Point | null }) => {
+const StaticGlobe = ({ shapes, centre, ring, highlight, sun, places, onPick }: GlobeProps & { shapes: GlobeShapes | null; sun: Point | null }) => {
   const paths = useMemo(() => {
     if (!shapes) return null;
     const project = orthographic(centre[0], centre[1]);
@@ -82,6 +87,17 @@ const StaticGlobe = ({ shapes, centre, ring, highlight, sun, onPick }: GlobeProp
   }, [ring, centre]);
   // Drawn past the rim and cut to the disc, so the blur softens the line between day and night and not the rim.
   const night = useMemo(() => (sun ? nightPath(orthographic(centre[0], centre[1]), sun, SIZE, R, 1.25) : null), [sun, centre]);
+  // Each mark lies on the globe, so it is seen more and more edge-on towards the rim: narrower along the line from
+  // the middle of the picture by the cosine of how far round it is, as the 3D globe shows it.
+  const marks = useMemo(() => {
+    if (!places) return [];
+    const project = orthographic(centre[0], centre[1]);
+    return places.flatMap((place) => {
+      const [x, y, visible] = project(place.lng, place.lat);
+      if (!visible) return [];
+      return [{ x: SIZE / 2 + R * x, y: SIZE / 2 - R * y, narrow: Math.sqrt(Math.max(0, 1 - x * x - y * y)), turn: (Math.atan2(-y, x) * 180) / Math.PI }];
+    });
+  }, [places, centre]);
   const down = useRef<{ x: number; y: number } | null>(null);
 
   return (
@@ -132,6 +148,14 @@ const StaticGlobe = ({ shapes, centre, ring, highlight, sun, onPick }: GlobeProp
           <path d={night} className="hero-night" filter="url(#hero-dusk)" />
         </g>
       ) : null}
+      {/* Over the night: a place is marked as clearly after dark as by day. */}
+      {marks.length ? (
+        <g clipPath="url(#hero-disc)">
+          {marks.map((mark, i) => (
+            <circle key={i} className="hero-place" r={PLACE_R} transform={`translate(${mark.x.toFixed(1)} ${mark.y.toFixed(1)}) rotate(${mark.turn.toFixed(1)}) scale(${mark.narrow.toFixed(3)} 1)`} />
+          ))}
+        </g>
+      ) : null}
       {ringXY ? (
         <g className="hero-ring">
           <circle cx={ringXY.x} cy={ringXY.y} r={4} className="hero-ring-core" />
@@ -171,6 +195,7 @@ export const HeroGlobe = ({
   highlight = NO_HIGHLIGHT,
   chosen = false,
   lit = false,
+  places = null,
   onPick,
 }: Partial<GlobeProps> & { centre: [number, number]; /** Home's globe: lit as the Earth is now. */ lit?: boolean }) => {
   const [shapes, setShapes] = useState<GlobeShapes | null>(null);
@@ -206,13 +231,13 @@ export const HeroGlobe = ({
     };
   }, [animated]);
 
-  const still = <StaticGlobe shapes={shapes} centre={centre} ring={ring} highlight={highlight} sun={sun} onPick={onPick} />;
+  const still = <StaticGlobe shapes={shapes} centre={centre} ring={ring} highlight={highlight} sun={sun} places={places} onPick={onPick} />;
   return (
     <div className="hero-globe" aria-hidden="true" ref={stage}>
       <div className={lit ? 'hero-globe-box hero-globe-lit' : 'hero-globe-box'} style={{ width: size, height: size }}>
         {animated && shapes && land && !failed3d ? (
           <Suspense fallback={still}>
-            <HeroGlobe3D land={land} centre={centre} ring={ring} highlight={highlight} chosen={chosen} sun={sun} onPick={onPick} size={size} onError={() => setFailed3d(true)} />
+            <HeroGlobe3D land={land} centre={centre} ring={ring} highlight={highlight} chosen={chosen} sun={sun} places={places} onPick={onPick} size={size} onError={() => setFailed3d(true)} />
           </Suspense>
         ) : (
           still

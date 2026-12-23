@@ -176,6 +176,13 @@
   fill: var(--color-night);
   opacity: 0.42;
 }
+/* A place of today's Daily, once it is played: the answer's colour, with the edge that keeps it clear of land and
+   sea in both themes. */
+.hero-place {
+  fill: var(--color-target);
+  stroke: var(--color-target-edge);
+  stroke-width: 1.4;
+}
 .hero-globe-lit {
   position: relative;
   /* Its own layer, so the shadow can lie under the globe and still over the page. */
