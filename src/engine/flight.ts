@@ -1,5 +1,6 @@
 // Capital Flight: given a capital, pick the one of four capitals that is furthest away. A game is five questions:
-// two easy, two medium, then one hard (WM, 21 Dec 2026; at first one easy and three medium).
+// two easy, two medium, then one hard in World (WM, 21 Dec 2026; at first one easy and three medium), and three medium,
+// then two hard in China, where an easy question's answer was nearly always Urumqi, Lhasa or Harbin (WM, 23 Dec 2026).
 //
 // Rules WM approved with the sample questions (21 Dec 2026):
 // - Choices are capitals by name alone; only a place's main capital is used (Pretoria, not Cape Town).
@@ -30,10 +31,17 @@ import { ROUND_MAX } from './scoring';
 export type FlightLevel = 'easy' | 'medium' | 'hard';
 
 /** The game's five questions, in order. */
-export const GAME_LEVELS: readonly FlightLevel[] = ['easy', 'easy', 'medium', 'medium', 'hard'];
+export const GAME_LEVELS: Record<GeoScope, readonly FlightLevel[]> = {
+  world: ['easy', 'easy', 'medium', 'medium', 'hard'],
+  china: ['medium', 'medium', 'medium', 'hard', 'hard'],
+};
 
-/** A right answer's points, doubling with each level. A perfect game is 5,000, as in the other games. */
+/** A right answer's points, doubling with each level. A perfect game is 5,000 in World and 7,000 in China. */
 export const LEVEL_POINTS: Record<FlightLevel, number> = { easy: 500, medium: 1000, hard: 2000 };
+
+/** A perfect score for these questions: by the game itself, so one saved before its levels changed keeps its own. */
+export const flightMax = (questions: ReadonlyArray<Pick<FlightQuestion, 'level'>>): number =>
+  questions.reduce((sum, q) => sum + LEVEL_POINTS[q.level], 0);
 
 /** The answer is at least this many times as far as the runner-up... */
 export const CLEAR_RATIO = 1.2;
@@ -289,7 +297,7 @@ export const buildFlightGame = (scope: GeoScope, pool: readonly FlightCapital[],
   const rng = mulberry32(seed);
   const usedFrom = new Set<string>();
   const usedAnswers = new Set<string>();
-  return GAME_LEVELS.map((level) => {
+  return GAME_LEVELS[scope].map((level) => {
     const question = makeQuestion(scope, level, pool, usedFrom, usedAnswers, rng);
     usedFrom.add(question.from.id);
     usedAnswers.add(question.answerId);

@@ -6,6 +6,7 @@ import {
   CLEAR_GAP_KM,
   CLEAR_RATIO,
   flightAnswerScore,
+  flightMax,
   flightPool,
   FlightQuestion,
   GAME_LEVELS,
@@ -117,8 +118,13 @@ export const flightTests: TestCase[] = [
       assert(isFlightAnswer(canberra, 'London') && !isFlightAnswer(canberra, 'Suva'), 'the answer');
       assertEqual(scoreFlight(canberra, 'Nowhere'), 0, 'not a choice');
       // Two easy, two medium, then one hard, and still 5,000 for a perfect game (WM, 21 Dec 2026).
-      assertEqual(GAME_LEVELS.join(), 'easy,easy,medium,medium,hard', 'the levels in order');
-      assertEqual(GAME_LEVELS.reduce((sum, level) => sum + LEVEL_POINTS[level], 0), 5000, 'a perfect game');
+      assertEqual(GAME_LEVELS.world.join(), 'easy,easy,medium,medium,hard', 'World: the levels in order');
+      assertEqual(GAME_LEVELS.world.reduce((sum, level) => sum + LEVEL_POINTS[level], 0), 5000, 'World: a perfect game');
+      // China: no easy ones, where the answer was nearly always Urumqi, Lhasa or Harbin; out of 7,000 (WM, 23 Dec 2026).
+      assertEqual(GAME_LEVELS.china.join(), 'medium,medium,medium,hard,hard', 'China: the levels in order');
+      assertEqual(flightMax(buildFlightGame('china', pools.china, 1)), 7000, 'China: a perfect game');
+      // A China game begun before then is still out of 5,000.
+      assertEqual(flightMax(GAME_LEVELS.world.map((level) => ({ level }))), 5000, 'by the game itself');
     },
   },
   {
@@ -128,7 +134,7 @@ export const flightTests: TestCase[] = [
         const byId = new Map(pools[scope].map((c) => [c.id, c]));
         for (const [g, game] of gamesOf(scope).entries()) {
           const where = `${scope} game ${g}`;
-          assertEqual(game.map((q) => q.level).join(), GAME_LEVELS.join(), `${where}: two easy, two medium, hard`);
+          assertEqual(game.map((q) => q.level).join(), GAME_LEVELS[scope].join(), `${where}: the levels in order`);
           const froms = game.map((q) => q.from.id);
           const answers = game.map((q) => q.answerId);
           assertEqual(new Set(froms).size, 5, `${where}: no given capital twice`);

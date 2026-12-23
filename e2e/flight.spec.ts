@@ -120,4 +120,20 @@ test.describe('capital flight', () => {
     expect(after.y - before.y, 'down').toBeGreaterThan(30 * 0.5);
     expect(after.y - before.y, 'down').toBeLessThan(30 * 1.3);
   });
+
+  test('China: three medium, then two hard, out of 7,000 (WM, 23 Dec 2026)', async ({ page }) => {
+    await page.goto('/#/flight/china');
+    await expect(page.getByRole('dialog')).toContainText('Three medium, then two hard.');
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    const choices = page.getByRole('group', { name: 'Four capitals: pick the furthest' }).getByRole('button');
+    for (let i = 0; i < 5; i += 1) {
+      await expect(page.locator('.round-bar')).toContainText(`${i + 1}/5`);
+      await page.waitForTimeout(400); // past the double-tap guard
+      await choices.first().click();
+      await page.getByRole('button', { name: i < 4 ? 'Next question →' : 'See results' }).click();
+    }
+    await expect(page.getByRole('heading', { name: /\/ 7,000/ })).toBeVisible();
+    const levels = (await page.locator('.answer-rows .answer-row-what').allInnerTexts()).map((text) => text.split(' · ').pop());
+    expect(levels).toEqual(['medium', 'medium', 'medium', 'hard', 'hard']);
+  });
 });
