@@ -637,7 +637,8 @@ test.describe('silhouette', () => {
       const next = page.getByRole('button', { name: 'Next outline →' });
       if (await next.count()) await next.click();
     }
-    await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
+    // In marks: ten an outline (since 23 Dec 2026; it was "/ 25,000").
+    await expect(page.getByRole('heading', { name: /^Round complete: \d+ out of 50\. \d of 5 solved$/ })).toBeVisible();
     await expect(page.getByRole('progressbar', { name: /Progress to level/ })).toBeVisible();
     await expectSummaryFits(page, 'silhouette summary');
     // A row for each outline, as in Classic (WM, 16 Dec 2026); a tap says which places were guessed.
@@ -1148,6 +1149,54 @@ test.describe('results', () => {
     await page.getByRole('button', { name: /China/ }).click();
     await expect(page).toHaveURL(/#\/results\/china$/);
     await expect(page.getByText('No rounds yet.')).toBeVisible();
+  });
+
+  test('recent rounds: a round is listed in the scale it was played in, marks since the games went over to them and points before', async ({ page }) => {
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem('seeded')) return;
+      sessionStorage.setItem('seeded', '1');
+      const at = (minutes: number): string => new Date(Date.now() - minutes * 60_000).toISOString();
+      localStorage.setItem(
+        'geofusion-v3',
+        JSON.stringify({
+          version: 3,
+          savedAt: new Date().toISOString(),
+          scopes: { world: { roundsPlayed: 2 }, china: {} },
+          xp: 900,
+          xpCurve: 2,
+          history: [
+            // Played in points, before the marks: shown as they always were.
+            { at: at(9), scope: 'world', mode: 'classic', score: 18_000, max: 25_000, xp: 180 },
+            { at: at(8), scope: 'world', mode: 'choice', score: 7, max: 10, xp: 40, note: '7 of 10 right' },
+            { at: at(7), scope: 'world', mode: 'flight', score: 3200, max: 5000, xp: 60 },
+            // Played since: the marks their results showed.
+            { at: at(6), scope: 'world', mode: 'daily', score: 15_300, max: 25_000, marks: 30, outOf: 50, xp: 310, note: 'Daily #12' },
+            { at: at(5), scope: 'world', mode: 'classic', score: 12_300, max: 25_000, marks: 23, outOf: 50, xp: 120 },
+            { at: at(4), scope: 'world', mode: 'choice', score: 8, max: 10, marks: 53, outOf: 100, xp: 45, note: '8 of 10 right' },
+            { at: at(3), scope: 'world', mode: 'silhouette', score: 11_000, max: 25_000, marks: 22, outOf: 50, xp: 80 },
+            { at: at(2), scope: 'world', mode: 'flight', score: 2900, max: 5000, marks: 58, outOf: 100, xp: 60 },
+            // Size Off is a chain, as ever.
+            { at: at(1), scope: 'world', mode: 'bigger', score: 7, xp: 70, note: '7 in a row' },
+          ],
+        }),
+      );
+    });
+    await page.goto('/#/results/world');
+    const rows = page.locator('.history-list li');
+    await expect(rows).toHaveCount(9);
+    // Newest first.
+    expect((await rows.locator('.history-score').allInnerTexts()).map((text) => text.trim())).toEqual([
+      '7 in a row', '58 out of 100', '22 out of 50', '53 out of 100', '23 out of 50', '30 out of 50', '3,200 / 5,000', '7 of 10 right', '18,000 / 25,000',
+    ]);
+    // Nothing is pushed off the side of a small phone by the longer words.
+    await page.setViewportSize({ width: 375, height: 548 });
+    await expect(rows.first()).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'sideways scroll').toBeLessThanOrEqual(0);
+    for (const row of await rows.all()) {
+      const [mode, score, xp] = await Promise.all(['.history-mode', '.history-score', '.history-xp'].map(async (part) => (await row.locator(part).boundingBox())!));
+      expect(mode.x + mode.width, 'the game, then its score').toBeLessThanOrEqual(score.x + 1);
+      expect(score.x + score.width, 'the score, then its XP').toBeLessThanOrEqual(xp.x + 1);
+    }
   });
 });
 
@@ -2663,7 +2712,8 @@ test.describe('phase 3g: Name It', () => {
       await page.waitForTimeout(300);
       await page.keyboard.press('Enter');
     }
-    await expect(page.getByRole('heading', { name: /\/ 50,000/ })).toBeVisible();
+    // In marks: ten a question, so a round in World is out of 100 (since 23 Dec 2026; it was "/ 50,000").
+    await expect(page.getByRole('heading', { name: /^Round complete: \d+ out of 100\. \d+ of 10 right$/ })).toBeVisible();
     await expect(page.locator('.passport-new')).toHaveCount(0);
     await expectSummaryFits(page, 'name it summary');
     await expectNoAxeViolations(page, 'name it summary');

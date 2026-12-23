@@ -11,6 +11,14 @@ const axeViolations = async (page: Page): Promise<string[]> => {
 const distances = async (page: Page): Promise<number[]> =>
   (await page.locator('.flight-list .flight-km').allInnerTexts()).map((text) => Number(text.replace(/[^\d]/g, '')));
 
+/** Each row of the result: its marks and what they are out of ("7 out of 20, bronze." for a screen reader). */
+const rowMarks = async (page: Page): Promise<Array<[mark: number, outOf: number]>> =>
+  (await page.locator('.answer-rows').getByRole('button').allInnerTexts()).map((text) => {
+    const said = text.replace(/\s+/g, ' ').match(/^(\d+) \1 out of (\d+), (gold|silver|bronze|no medal|miss)\. /);
+    expect(said, `a row's mark: ${text}`).not.toBeNull();
+    return [Number(said![1]), Number(said![2])];
+  });
+
 test.describe('capital flight', () => {
   test('pick the furthest of four: a reveal furthest first, a refresh brings a new question, and a summary', async ({ page }) => {
     test.setTimeout(120_000);
@@ -46,6 +54,8 @@ test.describe('capital flight', () => {
       expect([...km].sort((a, b) => b - a)).toEqual(km);
       await expect(page.locator('.flight-list li').first()).toContainText('✓');
       await expect(page.locator('.feedback')).toContainText(/is furthest\./);
+      // The game so far, in marks out of its 100 (since 23 Dec 2026; it was points).
+      await expect(page.locator('.round-score')).toHaveAttribute('aria-label', /^\d+ out of 100 so far$/);
       if (i === 0) {
         await expect(page.locator('.flight-globe-hint')).toContainText('Drag to turn');
         expect(await axeViolations(page), 'axe on the reveal').toEqual([]);
@@ -55,7 +65,10 @@ test.describe('capital flight', () => {
       if (i < 4) await expect(page.locator('.round-bar')).toContainText(`${i + 2}/5`);
     }
 
-    await expect(page.getByRole('heading', { name: /\/ 5,000/ })).toBeVisible();
+    // The result, in marks out of 100 (it was "/ 5,000").
+    const heading = page.getByRole('heading', { name: /^Round complete: \d+ out of 100\. \d of 5 correct$/ });
+    await expect(heading).toBeVisible();
+    const total = Number((await heading.getAttribute('aria-label'))!.match(/: (\d+) out of/)![1]);
     await expect(page.getByText(/of 5 correct/)).toBeVisible();
     await expect(page.getByRole('progressbar', { name: /Progress to level/ })).toBeVisible();
     const rows = page.locator('.answer-rows').getByRole('button');
@@ -63,6 +76,22 @@ test.describe('capital flight', () => {
     // Two easy, two medium, then one hard (WM, 21 Dec 2026).
     const levels = (await page.locator('.answer-rows .answer-row-what').allInnerTexts()).map((text) => text.split(' · ').pop());
     expect(levels).toEqual(['easy', 'easy', 'medium', 'medium', 'hard']);
+    // Each answer says what it is out of, and the five add up to the total shown.
+    const marks = await rowMarks(page);
+    expect(marks.map(([, outOf]) => outOf), 'what each question is out of').toEqual([10, 10, 20, 20, 40]);
+    expect(marks.reduce((sum, [mark]) => sum + mark, 0), 'the answers add up to the total').toBe(total);
+    // The link beside the medals won only explains: how this game is marked.
+    await page.getByRole('button', { name: 'How scoring works' }).click();
+    const scoring = page.getByRole('dialog', { name: 'How scoring works' });
+    await expect(scoring).toContainText('A correct answer scores 10 on an easy question, 20 on a medium one and 40 on a hard one. The five questions add up to 100.');
+    await expect(scoring).toContainText('A wrong pick scores up to half as much: the further away it is, the more.');
+    expect(await axeViolations(page), 'axe on how scoring works').toEqual([]);
+    await scoring.getByRole('button', { name: 'Close' }).click();
+    await expect(scoring).toHaveCount(0);
+    // The best is kept in marks, under a name of its own.
+    const bests = await page.evaluate(() => (JSON.parse(localStorage.getItem('geofusion-v3')!) as { bests?: Record<string, number> }).bests ?? {});
+    expect(bests['marks:flight:world'], 'the best, in marks').toBe(total);
+    expect(bests['flight:world'], 'no best in points is written any more').toBeUndefined();
     await rows.first().click();
     // "Your pick" only when it wasn't the furthest; the furthest always.
     await expect(page.getByRole('dialog').locator('dt').first()).toHaveText(/^(Your pick|Furthest)$/);
@@ -121,7 +150,19 @@ test.describe('capital flight', () => {
     expect(after.y - before.y, 'down').toBeLessThan(30 * 1.3);
   });
 
-  test('China: three medium, then two hard, out of 7,000 (WM, 23 Dec 2026)', async ({ page }) => {
+  test('Capital Flight is not New again for someone who finished a game before the marks (their best in points is still read)', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, bests: { 'flight:world': 3200 } }));
+    });
+    await page.goto('/#/');
+    await expect(page.getByRole('button', { name: /^Capital Flight Which is further from Manila/ })).toBeVisible();
+    await expect(page.locator('nav.mode-tiles .mode-flight .mode-tile-new')).toHaveCount(0);
+    // In 中国 they have not played it: New there.
+    await page.goto('/#/china');
+    await expect(page.locator('nav.mode-tiles .mode-flight .mode-tile-new')).toHaveText('New');
+  });
+
+  test('China: three medium, then two hard, out of 100 as in World (WM, 23 Dec 2026)', async ({ page }) => {
     await page.goto('/#/flight/china');
     await expect(page.getByRole('dialog')).toContainText('Three medium, then two hard.');
     await page.getByRole('button', { name: 'Play', exact: true }).click();
@@ -132,8 +173,17 @@ test.describe('capital flight', () => {
       await choices.first().click();
       await page.getByRole('button', { name: i < 4 ? 'Next question →' : 'See results' }).click();
     }
-    await expect(page.getByRole('heading', { name: /\/ 7,000/ })).toBeVisible();
+    // Scaled to 100 (it was out of 7,000 points, which would have been 140 marks).
+    const heading = page.getByRole('heading', { name: /^Round complete: \d+ out of 100\. \d of 5 correct$/ });
+    await expect(heading).toBeVisible();
+    const total = Number((await heading.getAttribute('aria-label'))!.match(/: (\d+) out of/)![1]);
     const levels = (await page.locator('.answer-rows .answer-row-what').allInnerTexts()).map((text) => text.split(' · ').pop());
     expect(levels).toEqual(['medium', 'medium', 'medium', 'hard', 'hard']);
+    // A medium question is worth 14 and a hard one 29, so the five still add up to 100, and the answers to the total.
+    const marks = await rowMarks(page);
+    expect(marks.map(([, outOf]) => outOf), 'what each question is out of').toEqual([14, 14, 14, 29, 29]);
+    expect(marks.reduce((sum, [mark]) => sum + mark, 0), 'the answers add up to the total').toBe(total);
+    await page.getByRole('button', { name: 'How scoring works' }).click();
+    await expect(page.getByRole('dialog', { name: 'How scoring works' })).toContainText('A correct answer scores 14 on a medium question and 29 on a hard one. The five questions add up to 100.');
   });
 });
