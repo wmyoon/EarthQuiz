@@ -97,8 +97,8 @@ export const placesTests: TestCase[] = [
         assert(!bad, `/${path}: "${text.slice(Math.max(0, (bad?.index ?? 0) - 40), (bad?.index ?? 0) + 40)}"`);
       }
       (await opened('world/united-states')).says('Its capital is Washington D.C. Open the map');
-      (await opened('world/monaco')).says('In Pinpoint: asked on Hard only');
-      (await opened('world/mauritius')).says('In Pinpoint: asked on Normal and Hard, when you play the whole world');
+      (await opened('world/monaco')).says('In Pinpoint: asked only when you choose All');
+      (await opened('world/mauritius')).says('In Pinpoint: asked when you choose Most or All and play the whole world');
       (await opened('world/lesotho')).says('Landlocked: South Africa surrounds it');
       (await opened('china/guangdong')).says('Guangdong (广东省) is a province in the south of China. Its capital is Guangzhou (广州).');
     },

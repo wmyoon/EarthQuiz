@@ -3,7 +3,7 @@
 import { parseGuess } from '../../src/app/roundHelpers.ts';
 import type { FactsFile } from '../../src/data/facts.ts';
 import { placeFacts } from '../../src/engine/facts.ts';
-import { regionOptions, TIER_RULE, TIERS } from '../../src/engine/pinpoint.ts';
+import { pinpointPool, tierLine, TIERS } from '../../src/engine/pinpoint.ts';
 import { evaluateLocationQuestion, evaluateTextQuestion, questionHint, questionPrompt } from '../../src/engine/questions.ts';
 import { areaLimit, areaText, distanceText, inMeasure, roughDistanceText, typedInKm2 } from '../../src/lib/measure.ts';
 import { parseHumanNumber } from '../../src/lib/strings.ts';
@@ -90,7 +90,7 @@ export const measureTests: TestCase[] = [
           for (const result of [area, pin]) said.push(result.feedback, result.guessLabel, result.answerLabel, result.detail ?? '');
           said.push(...placeFacts(facts.units.find(({ id }) => id === unit.id)!, facts).map(({ text }) => text));
         }
-        said.push(...TIERS.map((tier) => TIER_RULE[scope][tier]), ...regionOptions(scope, registry.units, 'hard').map(({ label }) => label));
+        said.push(...TIERS.map((tier) => tierLine(scope, tier, (option) => pinpointPool(scope, registry.units, option, 'all').length)));
       }
       assert(said.filter((line) => /\bkm/.test(line)).length > 1000, 'the lines are the ones with units');
       const left = said.map(miles).filter((line) => /\bkm|\d\s?²/.test(line));

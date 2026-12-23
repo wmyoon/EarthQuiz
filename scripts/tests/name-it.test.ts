@@ -2,10 +2,11 @@
 // Run by scripts/run-tests.ts (moved there from run-tests.ts itself, MNT-1).
 import type { QuestionResult } from '../../src/types.ts';
 import { reviewCard } from '../../src/engine/srs.ts';
+import { pinpointPool } from '../../src/engine/pinpoint.ts';
 import { applyRoundToPassport, stampedIds } from '../../src/engine/passport.ts';
 import { parseHash, routeHash } from '../../src/app/router.ts';
 import { landShare, MAX_HALF_SPAN, MIN_LAND_SHARE, spotHalfSpan } from '../../src/lib/spotFrame.ts';
-import { buildChoiceRound, CHOICE_SIZE, settleSpotLedger, SpotLedger, timedPoints } from '../../src/engine/choice.ts';
+import { buildChoiceRound, CHOICE_LEVELS, CHOICE_SIZE, choicePool, settleSpotLedger, SpotLedger, timedPoints } from '../../src/engine/choice.ts';
 import { haversineDistanceKm, localScene, outlineSpan } from '../../src/lib/geo.ts';
 import { shortEnglishName } from '../../src/lib/strings.ts';
 import { TestCase, assertEqual, assert, realWorld, realChina } from './harness.ts';
@@ -14,7 +15,9 @@ export const nameItTests: TestCase[] = [
   {
     name: 'Name It (3g): fair fours (every knowledge-free rule at 25 ±2%), no repeats, uniform position; recognition never stamps',
     run: () => {
-      for (const reg of [realWorld, realChina]) {
+      // World at both its levels: Well-known has fewer countries to a four, and Oceania's go with Asia's.
+      for (const [reg, level] of [[realWorld, 'medium'], [realWorld, 'easy'], [realChina, 'medium']] as const) {
+        const at = `${reg.scope}${reg.scope === 'world' ? ` ${level}` : ''}`;
         const byId = new Map(reg.units.map((u) => [u.id, u]));
         const hits: Record<string, number> = {};
         let n = 0;
@@ -22,8 +25,8 @@ export const nameItTests: TestCase[] = [
           hits[key] = (hits[key] ?? 0) + (ok ? 1 : 0);
         };
         for (let r = 0; r < 500; r += 1) {
-          const round = buildChoiceRound(reg.scope, reg.units, 1 + r * 7919);
-          assertEqual(round.length, CHOICE_SIZE[reg.scope], `${reg.scope}: full round`);
+          const round = buildChoiceRound(reg.scope, reg.units, 1 + r * 7919, 'all', level);
+          assertEqual(round.length, CHOICE_SIZE[reg.scope], `${at}: full round`);
           const seen = new Set<string>();
           for (const q of round) {
             assertEqual(q.options.length, 4, 'four options');
@@ -49,7 +52,7 @@ export const nameItTests: TestCase[] = [
         }
         for (const [key, count] of Object.entries(hits)) {
           const rate = count / n;
-          assert(Math.abs(rate - 0.25) < 0.02, `${reg.scope} ${key}: ${(rate * 100).toFixed(1)}% over ${n}`);
+          assert(Math.abs(rate - 0.25) < 0.02, `${at} ${key}: ${(rate * 100).toFixed(1)}% over ${n}`);
         }
       }
       // A region narrows the round (World: every option from that region).
@@ -69,6 +72,26 @@ export const nameItTests: TestCase[] = [
         }
       }
       assertEqual(stampedIds(passport, 'world').size, 0, 'no stamp from picks');
+    },
+  },
+  {
+    name: 'Name It’s two levels are Pinpoint’s first two, and every country the window counts can come up (WM, 23 Dec 2026)',
+    run: () => {
+      for (const level of CHOICE_LEVELS) {
+        const pool = choicePool('world', realWorld.units, level);
+        assertEqual(pool.map((u) => u.id).join(), pinpointPool('world', realWorld.units, level, 'all').map((u) => u.id).join(), `${level}: the same countries`);
+        const asked = new Set<string>();
+        const offered = new Set<string>();
+        for (let r = 0; r < 1500; r += 1) {
+          for (const q of buildChoiceRound('world', realWorld.units, 5 + r * 7919, 'all', level)) {
+            asked.add(q.unitId);
+            q.options.forEach((id) => offered.add(id));
+          }
+        }
+        // Oceania has only three well-known countries, too few for a four of its own; Mauritius is in no region.
+        assertEqual(pool.filter((u) => !asked.has(u.id)).map((u) => u.name).join(), '', `${level}: never asked`);
+        assertEqual([...offered].filter((id) => !pool.some((u) => u.id === id)).join(), '', `${level}: offered, but not one of its countries`);
+      }
     },
   },
   {

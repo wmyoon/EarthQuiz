@@ -186,8 +186,8 @@ export const pagesTests: TestCase[] = [
 
         // Its buttons open that region's games, at a level that has enough places to play.
         const easy = regionOptions('world', WORLD, 'easy').find((region) => region.id === id);
-        assert(easy?.playable, `${label}: Easy can be played`);
-        says(`Easy asks about ${inWords(easy.count)} well-known countries`);
+        assert(easy?.playable, `${label}: Well-known can be played`);
+        says(`Choose Well-known (${inWords(easy.count)} countries${easy.count < 5 ? `, so a round is ${inWords(easy.count)}` : ''}), Most (`);
         says(`a round is ${inWords(choiceRoundSize('world', WORLD, id))} questions.`);
         for (const game of [`/#/choice/world/${id}`, `/#/pinpoint/world/easy/${id}`]) assert(html.includes(`href="${game}"`), `${label}: a button to ${game}`);
       }
