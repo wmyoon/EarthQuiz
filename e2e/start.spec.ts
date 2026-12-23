@@ -28,7 +28,7 @@ test.describe('how a game starts', () => {
       await expect(intro(page)).toHaveClass(/daily-intro/);
       await expect(intro(page).locator('.how-steps > li').first()).toBeVisible();
       // The title has the focus: on an iPhone the text under it was outlined in blue.
-      await expect(intro(page).getByRole('heading', { level: 2 })).toBeFocused();
+      await expect(intro(page).locator('.glass-body > h2')).toBeFocused();
       await expect(intro(page)).toContainText(says);
       await expect(intro(page).getByRole('button')).toHaveText([...(name === 'Pinpoint' ? ['Well-known', 'Most', 'All'] : name === 'Name It' ? ['Well-known', 'Most'] : []), 'Play']);
       await expect(intro(page)).not.toContainText(/5,000|points|score|\bmarks?\b|medal/i);
