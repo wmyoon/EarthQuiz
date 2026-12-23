@@ -300,11 +300,15 @@ const learnAsLeft = (scope: GeoScope): Route => (loadSettings().learnView === 't
  * everywhere, so the way around never changes. Links (each is a URL); the current one has
  * aria-current, a filled drawing and a line above it, not colour alone. Hidden mid-round (WM chose): the round's own
  * header has the way out, and the question gets the height. While today's Daily is still to play, the first tab
- * carries a dot (WM, 22 Dec 2026).
+ * carries a dot (WM, 22 Dec 2026). On the Games page itself, Games opens Home, the screen with the globe (WM, 23 Dec
+ * 2026): from anywhere else it opens the games, so the first tab goes between the two.
  */
 export const TabBar = ({ route }: { route: Route }) => {
   const scope = routeScope(route);
   const current = tabOf(route);
+  const gamesToHome = route.name === 'home';
+  const to = (tab: Tab): Route =>
+    tab === 'play' && gamesToHome ? { name: 'front', scope } : tab === 'learn' && current !== 'learn' ? learnAsLeft(scope) : tabRoute(tab, scope);
   // Read again when the tab comes back into view or another tab plays the Daily; a route change redraws the bar anyway.
   // And when a round ends: the bar steps aside for a round by CSS and comes back without being redrawn, so the dot
   // would outlast the Daily just played (seen in the iPhone Simulator, 22 Dec 2026).
@@ -325,7 +329,14 @@ export const TabBar = ({ route }: { route: Route }) => {
   return (
     <nav className="tab-bar" aria-label="Main">
       {TABS.map(({ tab, label }) => (
-        <a key={tab} href={routeHash(tab === 'learn' && current !== 'learn' ? learnAsLeft(scope) : tabRoute(tab, scope))} aria-current={tab === current ? 'page' : undefined}>
+        <a
+          key={tab}
+          href={routeHash(to(tab))}
+          aria-current={tab === current ? 'page' : undefined}
+          // Read out where it goes: the tab's own word alone would name the page you are already on. A label takes
+          // the place of what the link holds, so the dot's words are said here too.
+          aria-label={tab === 'play' && gamesToHome ? `Games, back to Home${dailyWaiting ? '. Today’s Daily is waiting' : ''}` : undefined}
+        >
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
             {tab === current ? TAB_SOLID[tab] : TAB_ICONS[tab]}
           </svg>
