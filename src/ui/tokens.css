@@ -55,6 +55,11 @@
   --color-band-close-ink: #1a0e05;
   /* A right answer (correct guess rows, right options): teal, not gold, so it reads on paper. */
   --color-correct: var(--teal);
+  /* Name It's clock, running down: time to spare, then half gone, then the last quarter (WM, 23 Dec 2026). The seconds
+     are written beside it, so colour is never the only signal. */
+  --color-clock-plenty: var(--color-correct);
+  --color-clock-low: var(--amber);
+  --color-clock-last: var(--color-fill);
   /* A miss, and a wrong pick: ink, in both themes (WM, 21 Dec 2026). Claret is the main button's colour. */
   --color-band-miss: var(--color-ink);
   --color-band-miss-ink: var(--color-bg);

@@ -81,6 +81,7 @@ src/
     OutdatedNote.tsx       "EarthQuiz needs updating", over every screen but a question, once the server has refused this copy as too old (src/beta/outdated.ts)
     RoundBar.tsx, Sheet.tsx, LevelProgress.tsx, NewStamps.tsx, SpotTimer.tsx,
     SoundToggle.tsx, sound.ts, Segmented.tsx (one of a few choices), MetricIcon.tsx, people.tsx, column.ts, theme.ts
+    FourNames.tsx          four names to pick one from (Name It, Capital Flight)
     LevelChoice.tsx        what a round asks, chosen in the window before it (Pinpoint, Name It, Characters)
     measure.ts             the player's choice of metric or imperial
   lib/

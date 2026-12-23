@@ -178,15 +178,16 @@ test('Name It: a question left while its clock ran counts as out of time', async
   const running = page.locator('.choice-option:not(.waiting)');
   await expect(running).toHaveCount(4, { timeout: 15_000 }); // after "Ready"
   await hide(page, 3500);
-  const feedback = page.locator('.feedback');
-  await expect(feedback).toContainText('You were away: time’s up. It was');
+  const feedback = page.locator('.spot-said');
+  await expect(feedback).toContainText('You were away: time’s up.');
   await expect(feedback.locator('.score-chip.miss')).toHaveText('00 out of 10, miss.'); // the 0 in its disc, then the same in words for a screen reader
 
   // The next one the same way, after a reload.
+  await page.waitForTimeout(400); // past the double-tap guard on Next
   await page.getByRole('button', { name: 'Next question →' }).click();
   await expect(running).toHaveCount(4);
   await expect.poll(async () => (await stored<{ index: number }>(page, key))?.index).toBe(1);
   await page.reload();
-  await expect(feedback).toContainText('You were away: time’s up. It was');
+  await expect(feedback).toContainText('You were away: time’s up.');
   expect((await stored<{ picks: string[] }>(page, key)).picks).toEqual(['(time)', '(time)']);
 });

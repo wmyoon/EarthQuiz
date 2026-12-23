@@ -2442,8 +2442,8 @@ test.describe('phase 3c: play', () => {
     for (let i = 0; i < 10; i += 1) {
       await page.waitForTimeout(500); // past the double-tap guard
       await page.keyboard.press(String((i % 4) + 1));
-      await expect(page.locator('.choice-option.right')).toHaveCount(1);
-      await page.waitForTimeout(300);
+      await expect(page.locator('.spot-answer')).toBeVisible();
+      await page.waitForTimeout(400); // past the double-tap guard on Next
       await page.keyboard.press('Enter');
     }
     await expect(page.locator('.quiz-card .eyebrow').first()).toHaveText('Name It complete · Well-known · World');
@@ -2452,6 +2452,7 @@ test.describe('phase 3c: play', () => {
     expect(bests['marks:nameit:world:all'], 'the best at Most is left alone').toBe(100);
     expect(bests['marks:nameit:world:all:easy'] ?? 0, 'and this round set its own').toBe(round);
     // The way to the other level: back to the window, where the one just played is chosen.
+    await page.waitForTimeout(400); // the results' buttons ignore the second half of a double tap on See results
     await page.getByRole('button', { name: 'Change setup' }).click();
     await expect(intro.getByRole('button', { name: 'Well-known' })).toHaveAttribute('aria-pressed', 'true');
   });
@@ -2741,10 +2742,10 @@ test.describe('phase 3g: Name It', () => {
       }
       await page.waitForTimeout(400);
       await page.keyboard.press(String((i % 4) + 1));
-      await expect(page.locator('.choice-option.right')).toHaveCount(1);
+      await expect(page.locator('.spot-answer')).toBeVisible();
       if (i === 0) await expectNoAxeViolations(page, 'name it answered');
       if (i === 0) await shot(page, { path: `${SPOT_SHOTS}/${info.project.name}-spot-answer.png`, fullPage: true });
-      await page.waitForTimeout(300);
+      await page.waitForTimeout(400); // past the double-tap guard on Next
       await page.keyboard.press('Enter');
     }
     // In marks: ten a question, so a round in World is out of 100 (since 23 Dec 2026; it was "/ 50,000").
@@ -2760,10 +2761,10 @@ test.describe('Name It countdown', () => {
   test('10 seconds a question: the bar runs down, running out is a miss, and nothing moves', async ({ page }) => {
     await page.clock.install();
     await page.goto('/#/choice/world/all/play');
-    await expect(page.locator('.spot-timer')).toBeVisible();
+    await expect(page.locator('.spot-timer-track')).toBeVisible();
     const boxes = () =>
       page.evaluate(() =>
-        ['.spot-timer', '.spot-map', '.choice-options'].flatMap((s) => {
+        ['.spot-timer-track', '.spot-map', '.spot-window'].flatMap((s) => {
           const b = document.querySelector(s)!.getBoundingClientRect();
           return [b.top, b.height];
         }),
@@ -2783,19 +2784,26 @@ test.describe('Name It countdown', () => {
     // Within 2 px: the map fills the space left, which sub-pixel layout rounds either way. WebKit and Chromium
     // phones sometimes gave 1.6 px (unseeable) and the check failed now and then (WM, 10 Dec 2026; was 1 px).
     const unmoved = async () => (await boxes()).forEach((v, i) => expect(Math.abs(v - before[i]), `box value ${i}`).toBeLessThanOrEqual(2));
+    // Teal with time to spare, gold from half, claret for the last quarter (WM, 23 Dec 2026).
+    const bar = page.locator('.spot-timer-fill');
+    await expect(bar).toHaveAttribute('data-left', 'plenty');
     await page.clock.runFor(5_000);
+    await expect(bar).toHaveAttribute('data-left', 'low');
     await expect(page.locator('.spot-timer-seconds')).toHaveText('5 s');
     await expect(page.locator('.spot-timer-seconds')).toHaveAccessibleName('5 seconds left');
     await page.clock.runFor(6_000);
-    await expect(page.locator('.feedback')).toContainText('Time’s up: it was');
+    await expect(bar).toHaveAttribute('data-left', 'last');
+    // The place's name, and under it what happened; the names are gone from the window.
+    await expect(page.locator('.spot-said p')).toHaveText(/^\S.*Time’s up\.$/);
+    await expect(page.locator('.choice-option')).toHaveCount(0);
+    await expect(page.getByRole('status').filter({ hasText: 'It was' })).toHaveText(/^Time’s up\. It was .+\.$/);
     // (The 0 in its disc, then the same in words for a screen reader.)
-    await expect(page.locator('.feedback .score-chip.miss')).toHaveText('00 out of 10, miss.');
-    await expect(page.locator('.choice-option.right')).toHaveCount(1);
+    await expect(page.locator('.spot-said .score-chip.miss')).toHaveText('00 out of 10, miss.');
     await expect(page.locator('.spot-timer-seconds')).toHaveText('0 s');
     await unmoved();
     // A late key does nothing more; Next goes on, with a full 10 seconds.
     await page.keyboard.press('1');
-    await expect(page.locator('.choice-option.wrong')).toHaveCount(0);
+    await expect(page.locator('.spot-said')).toContainText('Time’s up.');
     await page.getByRole('button', { name: 'Next question →' }).click();
     await expect(page.locator('.spot-timer-seconds')).toHaveText('10 s');
     await unmoved();
@@ -2806,13 +2814,13 @@ test.describe('one press, one count (audit C-03, 13 Dec 2026)', () => {
   test('two clicks on See results in one moment record the Name It round once', async ({ page }) => {
     await page.clock.install();
     await page.goto('/#/choice/world/all/play');
-    await expect(page.locator('.spot-timer')).toBeVisible();
+    await expect(page.locator('.spot-timer-track')).toBeVisible();
     const history = () => page.evaluate(() => (JSON.parse(localStorage.getItem('geofusion-v3') ?? '{}').history ?? []).length);
     const before = await history();
     // Let each question run out, then go on, to the last.
     for (;;) {
       await page.clock.runFor(11_000);
-      await expect(page.locator('.feedback')).toContainText('Time’s up');
+      await expect(page.locator('.spot-said')).toContainText('Time’s up');
       const last = page.getByRole('button', { name: 'See results' });
       if (await last.count()) break;
       await page.getByRole('button', { name: 'Next question →' }).click();
@@ -2822,9 +2830,23 @@ test.describe('one press, one count (audit C-03, 13 Dec 2026)', () => {
       const button = [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('See results'))!;
       button.click();
       button.click();
+      // A double tap's second half, on whatever the results put under the finger, does nothing either.
+      const seen = new MutationObserver(() => {
+        const again = [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Play again'));
+        if (!again) return;
+        seen.disconnect();
+        again.click();
+        document.documentElement.dataset.pressed = 'yes';
+      });
+      seen.observe(document.body, { childList: true, subtree: true });
     });
+    await expect(page.locator('html')).toHaveAttribute('data-pressed', 'yes');
     await expect(page.getByText(/^Name It complete/)).toBeVisible();
     expect(await history()).toBe(before + 1);
+    // Meant this time.
+    await page.clock.runFor(400);
+    await page.getByRole('button', { name: 'Play again' }).click();
+    await expect(page.locator('.choice-option')).toHaveCount(4);
   });
 });
 
@@ -2847,7 +2869,8 @@ test.describe('a light tap on a Name It button (WM, 15 Dec 2026)', () => {
     const box = (await page.locator(selector).first().boundingBox())!;
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   };
-  const NEXT = '.answer-dock .button';
+  const NEXT = '.spot-answer > .button';
+  const ANSWER = '.spot-answer';
 
   test('a finger that slides a little still answers, and moves on, once; sliding off a name or scrolling doesn’t answer', async ({ page }, info) => {
     test.skip(info.project.name !== 'phone', 'real touches: Chromium only');
@@ -2857,23 +2880,24 @@ test.describe('a light tap on a Name It button (WM, 15 Dec 2026)', () => {
     let at = await middle(page, '.choice-option');
     await slide(page, at, { x: at.x, y: at.y - 90 }); // up, onto the map
     await page.waitForTimeout(200);
-    await expect(page.locator('.feedback')).toHaveCount(0);
+    await expect(page.locator(ANSWER)).toHaveCount(0);
     await slide(page, at, { x: at.x + 22, y: at.y + 12 });
-    await expect(page.locator('.feedback p')).toHaveText(/^(Right: |That’s )/);
+    await expect(page.locator('.spot-said p')).toHaveText(/(in \d+\.\d\ss|You said .+\.)$/);
 
+    await page.waitForTimeout(400); // Next has just come up under the finger: a double tap doesn't press it
     at = await middle(page, NEXT);
     await slide(page, at, { x: at.x + 22, y: at.y + 12 });
     await expect(page.locator('.round-bar')).toContainText('2/10');
     await page.waitForTimeout(400);
     await expect(page.locator('.round-bar')).toContainText('2/10');
-    await expect(page.locator('.feedback')).toHaveCount(0);
+    await expect(page.locator(ANSWER)).toHaveCount(0);
 
     // Too short a screen for the whole question: dragging a name scrolls it.
     await page.setViewportSize({ width: 320, height: 420 });
     at = await middle(page, '.choice-option');
     await slide(page, at, { x: at.x, y: at.y - 90 });
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
-    await expect(page.locator('.feedback')).toHaveCount(0);
+    await expect(page.locator(ANSWER)).toHaveCount(0);
   });
 
   // What an iPhone goes by: it can't be given real touches here. Tried in the iOS Simulator, 15 Dec 2026.
@@ -2884,11 +2908,14 @@ test.describe('a light tap on a Name It button (WM, 15 Dec 2026)', () => {
     await expect(page.locator('.choice-option')).toHaveCount(4);
     expect(await touch('.choice-option')).toBe('pinch-zoom');
     expect(await touch('.round-bar button')).toBe('manipulation');
+    const size = page.viewportSize()!;
+    await page.setViewportSize({ width: 320, height: 420 });
+    expect(await touch('.choice-option')).toBe('manipulation');
+    await page.setViewportSize(size);
     await page.waitForTimeout(400);
     await page.locator('.choice-option').first().click();
     expect(await touch(NEXT)).toBe('pinch-zoom');
     await page.setViewportSize({ width: 320, height: 420 });
-    expect(await touch('.choice-option')).toBe('manipulation');
     expect(await touch(NEXT)).toBe('manipulation');
   });
 });
@@ -2972,27 +2999,11 @@ test.describe('gate 3 fixes', () => {
     expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(1);
   });
 
-  test('R5-1, R5-2: the Name It map is as wide as the names (2.2:1 at most); a pick changes no button size', { tag: '@desktop' }, async ({ page }, info) => {
+  test('China’s map in Name It: the chosen province’s edge is fine (WM, 11 Dec 2026)', async ({ page }, info) => {
     await page.goto('/#/choice/china/all/play');
     await expect(page.locator('.choice-option')).toHaveCount(4);
-    // China's map can't be zoomed, so the chosen province's edge is fine (WM, 11 Dec 2026).
     expect(await page.locator('.spot-target').evaluate((el) => getComputedStyle(el).strokeWidth)).toBe('0.6px');
     if (info.project.name === 'phone') await shot(page.locator('.spot-map'), { path: `${SPOT_SHOTS}/phone-spot-china-edge.png` });
-    const width = async (selector: string): Promise<number> => (await page.locator(selector).boundingBox())!.width;
-    const map = await width('.spot-map');
-    const names = await width('.choice-options');
-    const box = (await page.locator('.spot-map').boundingBox())!;
-    expect(map >= names - 2 || map >= box.height * 2.2 - 2, `map ${map} vs names ${names}`).toBe(true);
-    const heights = async (): Promise<number[]> =>
-      page.locator('.choice-option').evaluateAll((buttons) => buttons.map((b) => Math.round(b.getBoundingClientRect().height)));
-    const before = await heights();
-    await page.waitForTimeout(450);
-    await page.keyboard.press('1');
-    // Next is always at the map's foot, just above the names; the score card may be at the top (WM, 21 Dec 2026).
-    await expect(page.locator('.answer-dock:not(.top) .button')).toBeVisible();
-    const next = (await page.locator('.answer-dock:not(.top) .button').boundingBox())!;
-    expect(box.y + box.height - (next.y + next.height)).toBeLessThan(16);
-    expect(await heights()).toEqual(before);
   });
 
   test('R3-1: a Name It pick counts the moment it is made, so leaving the round can’t undo it', async ({ page }) => {
@@ -3000,7 +3011,7 @@ test.describe('gate 3 fixes', () => {
     await expect(page.locator('.choice-option')).toHaveCount(4);
     await page.waitForTimeout(450);
     await page.keyboard.press('1');
-    await expect(page.locator('.answer-dock')).toBeVisible();
+    await expect(page.locator('.spot-answer')).toBeVisible();
     const ledger = await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-spot-ledger-v1') ?? '{}'));
     expect([1, -0.5]).toContain(ledger.world?.balance);
     // Leave without finishing: the pick stays counted.
@@ -3222,8 +3233,8 @@ test.describe('a round’s answers as rows', () => {
       await expect(page.locator('.choice-option')).toHaveCount(4);
       await page.waitForTimeout(700); // past "Ready" and the double-tap guard
       await page.keyboard.press(String((i % 4) + 1));
-      await expect(page.locator('.choice-option.right')).toHaveCount(1);
-      await page.waitForTimeout(300);
+      await expect(page.locator('.spot-answer')).toBeVisible();
+      await page.waitForTimeout(400); // past the double-tap guard on Next
       await page.keyboard.press('Enter');
     }
     const rows = page.locator('.answer-rows').getByRole('button');

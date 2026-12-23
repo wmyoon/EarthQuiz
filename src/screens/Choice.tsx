@@ -2,10 +2,9 @@
 // for how the four are chosen fairly. 10 seconds a question (WM, 8 Dec 2026; was 20): a right name scores for the time left (5,000
 // within the first second, then falling to 0), a wrong one or none scores 0 (WM, 7 Dec 2026). A pick is recognition, so it
 // schedules Review gently and earns no Passport stamp.
-import { chinaDockAtTop } from '../lib/geo';
 import { ScoreChip } from '../ui/ScoreChip';
 import { MARK_MAX, markOf, marksBestKey, scoreBand } from '../engine/scoring';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnswerRows } from '../app/AnswerRows';
 import { GameScoringHelp } from '../app/ScoringHelp';
 import { SummaryHead, SummaryMedals } from '../app/SummaryHead';
@@ -25,6 +24,7 @@ import { useRoundRecord } from '../beta/roundRecord';
 import { collectSpotXp, settleSpotPick } from '../store/spotLedger';
 import { GeoRegistryBundle, GeoScope, GeoUnitRecord, QuestionResult } from '../types';
 import { useInRound } from '../ui/AppShell';
+import { FourNames } from '../ui/FourNames';
 import { LevelChoice } from '../ui/LevelChoice';
 import { LevelProgress } from '../ui/LevelProgress';
 import { LEAVE_NOTE } from '../ui/LeaveRound';
@@ -48,9 +48,8 @@ const KEYS = ['1', '2', '3', '4'];
 const TIMED_OUT = '(time)';
 /** How long "Ready" shows before question 1 when the start screen was skipped. */
 const READY_MS = 1200;
-/** CSS px at the foot of China's map that China is drawn above: room for Next (the score card moves to the top for
- * a place in the south). */
-const CHINA_FOOT_ROOM = 64;
+/** A second tap this soon is part of the first, a double tap: it doesn't count for what has just appeared under it. */
+const DOUBLE_TAP_MS = 350;
 const seconds = (ms: number): string => `${(Math.min(ms, SPOT_SECONDS * 1000) / 1000).toFixed(1)}\u00a0s`; // the unit never wraps away from its figure
 
 /**
@@ -95,6 +94,10 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
   const firstRef = useRef<HTMLButtonElement | null>(null);
   const nextRef = useRef<HTMLButtonElement | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
+  /** The window over the map's foot, which holds the four names and then the answer. */
+  const windowRef = useRef<HTMLDivElement | null>(null);
+  /** How much of the map, from its foot up, that window covers (CSS px): the place is drawn in the middle of the rest. */
+  const [covered, setCovered] = useState(0);
   // Drawn behind the window that says how to play: the map stays covered and the clock doesn't run until Play.
   const [waiting, setWaiting] = useState(false);
   const [best, setBest] = useState<Best>({ best: null, isNew: false });
@@ -215,6 +218,20 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
     else firstRef.current?.focus({ preventScroll: true });
   }, [round, index, picked, done, waiting]);
 
+  const asking = Boolean(target) && !done;
+  useLayoutEffect(() => {
+    const pane = windowRef.current;
+    const stage = pane?.parentElement;
+    if (!asking || !pane || !stage) return undefined;
+    const measure = (): void => setCovered(Math.round(stage.getBoundingClientRect().bottom - pane.getBoundingClientRect().top));
+    measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(pane);
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, [asking]);
+
   // Once per question, for an answer and for moving on: two presses in one moment (before React re-renders) would
   // otherwise answer twice or record the round twice (audit C-03, 13 Dec 2026). A new round is a new array.
   const answeredAt = useRef<{ round: unknown; index: number }>({ round: null, index: -1 });
@@ -224,9 +241,13 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
     step.current = { round, index };
     return true;
   };
+  /** When the window last changed what it holds, or the results came up in its place. */
+  const changedAt = useRef(-Infinity);
+  const doubleTap = (): boolean => performance.now() - changedAt.current < DOUBLE_TAP_MS;
 
   const answer = (id: string, ms: number): void => {
     if (!round || !once(answeredAt)) return;
+    changedAt.current = performance.now();
     settleSpotPick(scope, id === round[index]?.unitId);
     play(id === round[index]?.unitId ? 'great' : 'miss');
     setPicks((list) => {
@@ -243,7 +264,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
 
   const pick = (id: string): void => {
     const ms = performance.now() - shownAt.current;
-    if (!round || picked || ms < 350 || ms >= SPOT_SECONDS * 1000) return; // double-tap guard; too late
+    if (!round || picked || ms < DOUBLE_TAP_MS || ms >= SPOT_SECONDS * 1000) return; // too soon, or too late
     answer(id, ms);
   };
 
@@ -294,7 +315,8 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
   };
 
   const next = (): void => {
-    if (!round || !picked || !once(movedAt)) return;
+    if (!round || !picked || doubleTap() || !once(movedAt)) return;
+    changedAt.current = performance.now();
     if (index >= round.length - 1) {
       finish();
       return;
@@ -319,31 +341,13 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
 
   /** The most marks: ten a question, so 100 in World, 80 in China, and fewer in a region with fewer places. */
   const total = round ? round.length * MARK_MAX : 0;
-  /** How a question out of time is put. */
-  const timeUp = away === `${rounds.current}-${index}` ? `You were away: time’s up. It was ${target ? name(target) : ''}.` : `Time’s up: it was ${target ? name(target) : ''}.`;
-
-  /** A place in China's south: its score card lies over the top of the map, not the foot. */
-  const southern = scope === 'china' && target ? chinaDockAtTop(target.geometry) : false;
-  const feedbackCard =
-    picked && target && round ? (
-      <section className={`feedback ${scoreBand(pointsAt(index))}`}>
-        <div className="feedback-row">
-          <ScoreChip score={pointsAt(index)} />
-          <p>
-            <strong>
-              {picked === target.id ? `Right: ${name(target)}, in ${seconds(times[index] ?? 0)}.` : picked === TIMED_OUT ? timeUp : picked && byId.get(picked) ? `That’s ${name(byId.get(picked)!)}. This is ${name(target)}.` : `This is ${name(target)}.`}
-            </strong>
-          </p>
-        </div>
-      </section>
-    ) : null;
-  const nextRow = round ? (
-    <div className="actions-row">
-      <button type="button" className="button primary" ref={nextRef} {...onPress(next)}>
-        {index >= round.length - 1 ? 'See results' : 'Next question →'}
-      </button>
-    </div>
-  ) : null;
+  /** What came of the question on screen, under the place's name. */
+  const outcome = (): string => {
+    if (picked === target?.id) return `in ${seconds(times[index] ?? 0)}`;
+    if (picked === TIMED_OUT) return away === `${rounds.current}-${index}` ? 'You were away: time’s up.' : 'Time’s up.';
+    const said = byId.get(picked ?? '');
+    return said ? `You said ${name(said)}.` : '';
+  };
 
   return (
     <main className={round && done ? 'app-shell in-round round-summary screen-fit' : round ? 'app-shell in-round' : 'app-shell game-intro'}>
@@ -436,12 +440,12 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
               })}
             />
             <div className="actions-row">
-              <button type="button" className="button primary" onClick={() => start()}>
+              <button type="button" className="button primary" onClick={() => doubleTap() || start()}>
                 Play again
               </button>
               {levels ? (
                 // Back to the window, whether or not its box says to skip it: the way to the other level, as in Pinpoint.
-                <button type="button" className="button secondary" onClick={() => start('held')}>
+                <button type="button" className="button secondary" onClick={() => doubleTap() || start('held')}>
                   Change setup
                 </button>
               ) : null}
@@ -449,7 +453,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
                 const id = placeToStudy(round, (q) => q.unitId, (_q, i) => pointsAt(i));
                 const unit = id ? byId.get(id) : undefined;
                 return unit ? (
-                  <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'learn', scope, place: unit.id })}>
+                  <button type="button" className="button secondary" onClick={() => doubleTap() || onNavigate({ name: 'learn', scope, place: unit.id })}>
                     Study {name(unit)}
                   </button>
                 ) : null;
@@ -458,47 +462,65 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
           </>
         ) : question && target ? (
           <>
-            <h2 className="spot-question">Which {scope === 'world' ? 'place' : 'division'} is filled in?</h2>
-            <SpotTimer
-              key={`${rounds.current}-${index}`}
-              startedAt={shownAt.current}
-              seconds={SPOT_SECONDS}
-              stoppedAfter={picked ? (times[index] ?? SPOT_SECONDS * 1000) : null}
-              onExpire={expire}
-            />
-            {/* On phones the feedback lies over the map, so nothing moves when it appears (Gate 3, R3-6). */}
-            <div className="spot-stage">
-              <SpotMap
-                scope={scope}
-                target={target}
-                units={registry.units}
-                context={context}
-                footRoom={scope === 'china' ? CHINA_FOOT_ROOM : 0}
+            <div className="spot-head">
+              <h2>Which {scope === 'world' ? 'place' : 'division'} is filled in?</h2>
+              <SpotTimer
+                key={`${rounds.current}-${index}`}
+                startedAt={shownAt.current}
+                seconds={SPOT_SECONDS}
+                stoppedAfter={picked ? (times[index] ?? SPOT_SECONDS * 1000) : null}
+                onExpire={expire}
               />
+            </div>
+            {/* The names lie over the map's foot in a window; the answer and Next take their place in it, at the same
+                size (WM, 23 Dec 2026). So nothing moves, and the place asked about is never covered. */}
+            <div className="spot-stage">
+              <SpotMap scope={scope} target={target} units={registry.units} context={context} covered={covered} />
               {countIn || waiting ? (
                 <p className="spot-ready" role="status">
                   {countIn ? 'Ready' : ''}
                 </p>
               ) : null}
-              {picked ? (
-                scope === 'china' ? (
-                  // China: Next always lies at the map's foot, just above the names; the score card lies over the
-                  // top of the map for a place in the south, so the revealed place stays in view (WM, 21 Dec 2026).
-                  <>
-                    {southern ? <div className="answer-dock top">{feedbackCard}</div> : null}
-                    <div className="answer-dock">
-                      {southern ? null : feedbackCard}
-                      {nextRow}
+              <div className="spot-window" ref={windowRef}>
+                {picked ? (
+                  <div className="spot-answer">
+                    <div className="spot-said">
+                      <ScoreChip score={pointsAt(index)} />
+                      <p>
+                        <strong>
+                          {name(target)}
+                          {target.nameLocal ? (
+                            <span lang="zh-Hans" className="cjk">
+                              {' '}
+                              {shortChineseName(target.nameLocal)}
+                            </span>
+                          ) : null}
+                        </strong>
+                        <span>{outcome()}</span>
+                      </p>
+                      {picked === target.id ? (
+                        <span className="spot-tick" aria-hidden="true">
+                          ✓
+                        </span>
+                      ) : null}
                     </div>
-                  </>
-                ) : (
-                  // The shared answer dock: Next first, then the feedback card with its score chip (as in Classic).
-                  <div className="answer-dock">
-                    {nextRow}
-                    {feedbackCard}
+                    <button type="button" className="button primary" ref={nextRef} {...onPress(next)}>
+                      {index >= round.length - 1 ? 'See results' : 'Next question →'}
+                    </button>
                   </div>
-                )
-              ) : null}
+                ) : (
+                  <FourNames
+                    label="Four names: pick one"
+                    options={question.options.flatMap((id) => {
+                      const unit = byId.get(id);
+                      return unit ? [{ id, name: name(unit), chinese: unit.nameLocal ? shortChineseName(unit.nameLocal) : undefined }] : [];
+                    })}
+                    firstRef={firstRef}
+                    waiting={countIn || waiting}
+                    onPick={pick}
+                  />
+                )}
+              </div>
             </div>
             {/* Always mounted, so the result is announced when it appears. */}
             <p className="sr-only" role="status">
@@ -506,55 +528,10 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
                 ? picked === target.id
                   ? `Right: ${name(target)}, ${markOf(pointsAt(index))} out of ${MARK_MAX}.`
                   : picked === TIMED_OUT
-                    ? timeUp
+                    ? `${outcome()} It was ${name(target)}.`
                     : `Not this one: it was ${name(target)}.`
                 : ''}
             </p>
-            <div className="choice-options" role="group" aria-label="Four names: pick one">
-              {question.options.map((id, i) => {
-                const unit = byId.get(id);
-                if (!unit) return null;
-                const state = picked ? (id === target.id ? ' right' : id === picked ? ' wrong' : '') : '';
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    ref={i === 0 ? firstRef : undefined}
-                    className={`choice-option${state}${countIn || waiting ? ' waiting' : ''}`}
-                    {...onPress(() => pick(id))}
-                    aria-disabled={Boolean(picked) || countIn || waiting}
-                    aria-keyshortcuts={KEYS[i]}
-                  >
-                    <span className="choice-key" aria-hidden="true">
-                      {KEYS[i]}
-                    </span>
-                    {/* The longest names ("Central African Republic") are set smaller, so every name fits the
-                        two lines each button keeps (no button, and so no map, changes height). */}
-                    <span className={name(unit).length > 22 ? 'long-name' : undefined}>
-                      {name(unit)}
-                      {unit.nameLocal ? (
-                        <span lang="zh-Hans" className="cjk">
-                          {' '}
-                          {shortChineseName(unit.nameLocal)}
-                        </span>
-                      ) : null}
-                    </span>
-                    {/* A fixed slot, so a mark never rewraps the name and moves the buttons (Gate 3, R4-5). */}
-                    {picked && id === target.id ? (
-                      <span className="choice-mark" aria-label="the right answer">
-                        ✓
-                      </span>
-                    ) : picked && id === picked ? (
-                      <span className="choice-mark" aria-label="your pick">
-                        ✕
-                      </span>
-                    ) : (
-                      <span className="choice-mark" aria-hidden="true" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
           </>
         ) : null}
       </section>

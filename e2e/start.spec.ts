@@ -273,6 +273,7 @@ test.describe('how a game starts', () => {
       await expect(page.locator('.choice-option')).toHaveCount(4);
       await page.waitForTimeout(450);
       await page.keyboard.press('1');
+      await page.waitForTimeout(450); // past the double-tap guard on Next
       await page.getByRole('button', { name: 'Next question →' }).click();
       await expect(roundBar(page)).toContainText(/2\/(10|8)/);
       await page.locator('.round-bar .home-link').click();
@@ -285,7 +286,7 @@ test.describe('how a game starts', () => {
       await nameIt.click();
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await expect(roundBar(page)).toContainText(/2\/(10|8)/);
-      await expect(page.locator('.feedback')).toContainText('You were away: time’s up');
+      await expect(page.locator('.spot-said')).toContainText('You were away: time’s up.');
       await expect(page.getByRole('button', { name: 'Next question →' })).toBeVisible();
       await page.evaluate(() => sessionStorage.clear());
     }

@@ -1,6 +1,6 @@
-// Name It's countdown (WM, 7 Dec 2026; 10 seconds since 8 Dec): a bar that empties and runs from cool to hot, with the
-// seconds beside it. Its own component, ticking on animation frames, so the map never re-renders for it.
-// It always takes the same room, running or stopped, so nothing on the page moves.
+// Name It's countdown (WM, 7 Dec 2026; 10 seconds since 8 Dec): a bar that empties along the top of the map, teal, then
+// gold, then claret (the app's own colours: WM, 23 Dec 2026), with the seconds beside the question. Its own component, ticking on
+// animation frames, so the map never re-renders for it. It always takes the same room, running or stopped, so nothing on the page moves.
 import { useEffect, useRef, useState } from 'react';
 
 type Props = {
@@ -14,8 +14,8 @@ type Props = {
   onExpire: () => void;
 };
 
-/** Blue with time to spare, through amber, to red at the end (left: 1 → 0). */
-const heat = (left: number): string => `hsl(${Math.round(210 * left ** 1.2)} 75% 45%)`;
+/** Which of its three colours the bar is in (left: 1 → 0): the last quarter is the hot one. */
+const heat = (left: number): string => (left > 0.5 ? 'plenty' : left > 0.25 ? 'low' : 'last');
 
 export const SpotTimer = ({ startedAt, seconds, stoppedAfter, onExpire }: Props) => {
   const total = seconds * 1000;
@@ -29,7 +29,7 @@ export const SpotTimer = ({ startedAt, seconds, stoppedAfter, onExpire }: Props)
       const left = Math.min(1, Math.max(0, 1 - elapsed / total)); // a start still to come (the "Ready" beat) shows a full bar
       if (fill.current) {
         fill.current.style.transform = `scaleX(${left})`;
-        fill.current.style.background = heat(left);
+        fill.current.dataset.left = heat(left);
       }
       setShown(Math.ceil((total - Math.min(total, Math.max(0, elapsed))) / 1000));
     };

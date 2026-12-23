@@ -127,9 +127,9 @@ test('name it', async ({ page }) => {
     if (i === 0) await shot(page, '4-nameit', '2-question');
     await page.waitForTimeout(400);
     await page.keyboard.press(String((i % 4) + 1));
-    await expect(page.locator('.choice-option.right')).toHaveCount(1);
+    await expect(page.locator('.spot-answer')).toBeVisible();
     if (i === 0) await shot(page, '4-nameit', '3-answer');
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(400); // past the double-tap guard on Next
     await page.keyboard.press('Enter');
   }
   await expect(page.getByRole('heading', { name: /out of 100\. \d+ of 10 right$/ })).toBeVisible();
