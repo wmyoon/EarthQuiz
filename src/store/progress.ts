@@ -981,19 +981,19 @@ export const recordDaily = (
   record: DailyRecord,
   today = utcToday(),
   startedDay?: string,
-): { record: DailyRecord; streak: number } => {
+): { record: DailyRecord; streak: number; counted: boolean } => {
   const store = loadStore();
   const key = `${record.scope}:${record.day}`;
   const existing = store.dailies?.[key];
-  if (existing) return { record: existing, streak: loadDayStreak(today) };
-  store.dailies = { ...store.dailies, [key]: record };
   const countsForStreak = record.day === today || (startedDay === record.day && record.day === shiftDay(today, -1));
+  if (existing) return { record: existing, streak: loadDayStreak(today), counted: countsForStreak };
+  store.dailies = { ...store.dailies, [key]: record };
   if (countsForStreak) {
     store.streakDays = [...new Set([...(store.streakDays ?? []), record.day])].sort();
     store.streak = replayStreak(store.streakBase, store.streakDays);
   }
   writeStore(store);
-  return { record, streak: currentDayStreak(store.streak, today) };
+  return { record, streak: currentDayStreak(store.streak, today), counted: countsForStreak };
 };
 
 // --- The closed beta ---------------------------------------------------------------------------------

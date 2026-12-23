@@ -4,18 +4,20 @@
 import { dailyNumber, msUntilNextDaily, utcDay } from '../engine/daily';
 import { dailyLabel } from '../engine/share';
 import { hoursMinutes } from '../app/roundHelpers';
+import { agreeToDaily } from '../app/dailyLink';
 import type { Route } from '../app/router';
 import { loadDailyProgress } from '../store/progress';
 import type { GeoScope } from '../types';
 import { BetaSheet } from '../ui/BetaSheet';
 import '../ui/beta.css';
 
-type Props = { scope: GeoScope; day: string; onClose: () => void; onNavigate: (route: Route) => void };
+/** `stays`: opened over the page it was picked on (Daily History), so saying no goes nowhere. */
+type Props = { scope: GeoScope; day: string; stays?: boolean; onClose: () => void; onNavigate: (route: Route) => void };
 
 const shortDate = (day: string): string =>
   new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
-export const DailyLinkDialog = ({ scope, day, onClose, onNavigate }: Props) => {
+export const DailyLinkDialog = ({ scope, day, stays = false, onClose, onNavigate }: Props) => {
   const today = utcDay();
   const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
   const saved = loadDailyProgress(scope, day);
@@ -23,8 +25,13 @@ export const DailyLinkDialog = ({ scope, day, onClose, onNavigate }: Props) => {
   // Started before midnight UTC and finished now: it still counts (pendingYesterdayDaily).
   const countsYesterday = Boolean(saved && day === yesterday && saved.startedDay === day);
   const region = scope === 'china' ? ' · China' : '';
-  const title = isToday ? `Today’s Daily${region}` : `Daily ${dailyLabel(dailyNumber(day), day)} · ${shortDate(day)}${region}`;
-  const play = (): void => onNavigate({ name: 'daily', scope, day, start: saved ? 'resume' : 'new' });
+  // One from before #1 is named by its date already ("Daily preview 12 Nov").
+  const number = dailyNumber(day);
+  const title = isToday ? `Today’s Daily${region}` : `Daily ${dailyLabel(number, day)}${number >= 1 ? ` · ${shortDate(day)}` : ''}${region}`;
+  const play = (): void => {
+    agreeToDaily(scope, day);
+    onNavigate({ name: 'daily', scope, day, start: saved ? 'resume' : 'new' });
+  };
   const where = saved ? `question ${Math.min(saved.index + 1, saved.questions.length)} of ${saved.questions.length}` : '';
 
   let text: string;
@@ -49,7 +56,7 @@ export const DailyLinkDialog = ({ scope, day, onClose, onNavigate }: Props) => {
       ? `A past Daily you started (${where}). It doesn’t count for your streak.`
       : 'The five questions everyone had that day. It doesn’t count for your streak.';
     go = saved ? 'Resume' : 'Play this past Daily';
-    stay = 'Go to today’s';
+    stay = stays ? 'Not now' : 'Go to today’s';
   }
 
   return (

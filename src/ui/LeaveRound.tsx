@@ -2,6 +2,8 @@
 // every game: keep playing, save and leave (the round waits, and its line on Games says Resume), or quit the
 // round. The Daily's one go can't be thrown away, so it has no Quit. On a summary the ← is a plain link.
 import { useState } from 'react';
+import { screenTitle } from '../app/pageTitle';
+import { Route, routeHash } from '../app/router';
 import type { GeoScope } from '../types';
 import { closeGlass, GlassDialog } from './GlassDialog';
 
@@ -12,17 +14,20 @@ export type Leave = {
   note: string;
 };
 
-export const LeaveLink = ({ scope, leave }: { scope: GeoScope; leave?: Leave }) => {
+/** `back`: where it leads when that isn't Games (a past Daily picked on Daily History). */
+export const LeaveLink = ({ scope, leave, back }: { scope: GeoScope; leave?: Leave; back?: Route }) => {
   const [open, setOpen] = useState(false);
-  const home = scope === 'world' ? '#/' : '#/china';
+  const to = back ?? { name: 'home', scope };
+  const home = routeHash(to);
+  const elsewhere = to.name === 'home' ? null : screenTitle(to);
   const face = (
     <>
-      ←<span className="round-bar-home"> EarthQuiz</span>
+      ←<span className="round-bar-home"> {elsewhere ?? 'EarthQuiz'}</span>
     </>
   );
   if (!leave) {
     return (
-      <a className="home-link" href={home} aria-label="EarthQuiz: back to Games">
+      <a className="home-link" href={home} aria-label={elsewhere ? `Back to ${elsewhere}` : 'EarthQuiz: back to Games'}>
         {face}
       </a>
     );

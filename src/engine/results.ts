@@ -3,7 +3,9 @@
 import { DAY_MS, shiftDay } from '../lib/days';
 import { formatNumber } from '../lib/strings';
 import { GeoScope } from '../types';
+import { DAILY_EPOCH } from './daily';
 import { DayStreak, extendStreak, FREEZE_EVERY, LevelInfo, MAX_FREEZES, xpForScore } from './levels';
+import { dailyLabel } from './share';
 import type { DailyRecord, HistoryEntry, PlayMode } from '../store/progress';
 
 export const MODE_LABEL: Record<PlayMode, string> = {
@@ -51,6 +53,12 @@ export const historyScore = (h: HistoryEntry): string => {
   if (h.outOf) return `${formatNumber(h.marks ?? 0)} out of ${formatNumber(h.outOf)}`;
   if (h.mode === 'choice') return h.note ?? formatNumber(h.score);
   return h.max ? `${formatNumber(h.score)} / ${formatNumber(h.max)}` : formatNumber(h.score);
+};
+
+/** A round's note in the list of rounds. A Daily from before #1 is named by its date, as everywhere else ("Daily preview 28 Nov"). */
+export const historyNote = (h: HistoryEntry): string => {
+  const before = h.mode === 'daily' ? /^Daily #(0|-\d+)$/.exec(h.note ?? '') : null;
+  return before ? `Daily ${dailyLabel(Number(before[1]), shiftDay(DAILY_EPOCH, Number(before[1]) - 1))}` : h.note ?? '';
 };
 
 /** XP per local day for the last `days` days, oldest first (today last). */

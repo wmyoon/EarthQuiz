@@ -141,8 +141,10 @@ const scoreInStore = (
     }, undefined, attempt?.startedDay);
     dailyRecord = saved.record;
     streak = saved.streak;
-    xp = awardDailyXp(roundTotal, saved.streak, log);
-    xpNote = dailyXpNote(roundTotal, saved.streak);
+    // A past Daily, played after its day, is practice: it pays what Free Play does, with nothing for a streak it
+    // doesn't count for (WM, 22 Dec 2026).
+    xp = saved.counted ? awardDailyXp(roundTotal, saved.streak, log) : awardPracticeXp(answersXp(scores), log);
+    xpNote = saved.counted ? dailyXpNote(roundTotal, saved.streak) : answersXpNote(scores, xp.gained);
     saveDailyProgress(scope, dailyDay, null);
   }
   const freeze = freezeNote(streakBase, daysBefore, loadResultsData().streakDays);

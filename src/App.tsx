@@ -27,6 +27,7 @@ import {
   loadDailyProgress,
   saveDailyProgress,
   loadDayStreak,
+  loadResultsData,
   loadSettings,
   saveSettings,
   type StartGame,
@@ -35,7 +36,7 @@ import { shortEnglishName } from './lib/strings';
 import { GeoScope, GeoUnitRecord, ProgressState, QuestionResult, QuizDimension } from './types';
 import { readSavedRound, SavedRound, writeSavedRound } from './store/round';
 import { newRunId, publishRun, readSharedRun, runGone } from './store/sharedRun';
-import { Route, routeHash } from './app/router';
+import { Route, routeBeforeDaily, routeHash } from './app/router';
 import { useMeasure } from './ui/measure';
 import { PickerOption } from './ui/NamePicker';
 import { cityList } from './engine/capitals';
@@ -846,8 +847,8 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
           scores: dailyRecord.scores,
           // The streak is the one the Daily was finished into: its text has it on the day it was finished (that is the
           // day after its own, for one begun before midnight and finished after), and none when an older result is
-          // opened again, which used to carry today's streak.
-          streak: utcDay(new Date(dailyRecord.completedAt)) === utcDay() ? dayStreak : 0,
+          // opened again, or for a past Daily played today: neither is what the streak is for.
+          streak: utcDay(new Date(dailyRecord.completedAt)) === utcDay() && loadResultsData().streakDays.includes(dailyDay) ? dayStreak : 0,
           seconds: dailySeconds(dailyRecord),
           url: `${window.location.origin}${window.location.pathname}#/daily/${selectedScope}/${dailyDay}`,
         })
@@ -910,6 +911,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
           index={questionIndex}
           total={roundQuestions.length}
           liveRoundResults={liveRoundResults}
+          back={isDaily ? routeBeforeDaily(selectedScope) : undefined}
           leave={
             !inRound
               ? undefined

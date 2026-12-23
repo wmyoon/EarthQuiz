@@ -1069,6 +1069,8 @@ test.describe('beta', () => {
     await mockApi(page, { leagues: [FRIDAY] });
     for (const [path, hint] of [[`/#/daily/china/${TODAY}/play`, 0], ['/#/daily/china/2026-12-02/play', 0], ['/#/classic/china/play', 1]] as const) {
       await page.goto(path);
+      // A past Daily's link says first that it doesn't count, however it ends (23 Dec 2026).
+      if (path.includes('2026-12-02')) await page.getByRole('button', { name: 'Play this past Daily' }).click();
       await expect(questionHeading(page)).toHaveText(DIMENSIONS);
       await page.waitForTimeout(600);
       await expect(page.getByRole('timer'), path).toHaveCount(0);
