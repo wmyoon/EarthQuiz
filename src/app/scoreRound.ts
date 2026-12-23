@@ -97,7 +97,7 @@ const scoreInStore = (
   const note = isDaily
     ? `Daily #${dailyNo}`
     : isPinpoint
-      ? [TIER_LABEL[pinTier], pinRegion === 'all' ? '' : regionLabel(pinRegion as RegionId, scope)].filter(Boolean).join(' · ')
+      ? [TIER_LABEL[scope][pinTier], pinRegion === 'all' ? '' : regionLabel(pinRegion as RegionId, scope)].filter(Boolean).join(' · ')
       : undefined;
   const scores = results.map((result) => result.finalScore);
   // The row in the list of rounds: its points as before, and the marks the result showed.

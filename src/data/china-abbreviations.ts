@@ -1,5 +1,5 @@
 // One-character short names (简称) of China's provincial-level divisions, with their pinyin and origin:
-// asked in Characters (Advanced) and Pinpoint (China, Hard), and listed in Learn › Tables.
+// asked in Characters and Pinpoint (China), in both at Short names, and listed in Learn › Tables.
 //
 // The list is WM's (11 Dec 2026). It replaces the 23 read from official pages on 30 Nov – 1 Dec 2026,
 // whose sources are in this file's history.

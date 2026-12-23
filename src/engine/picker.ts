@@ -10,7 +10,7 @@ export type RoundQuestion = {
   dimension: QuizDimension;
   unit: GeoUnitRecord;
   choiceOptionIds?: string[];
-  /** Pinpoint, China, Normal and Hard: the Chinese the place is asked by (吉林省 or 吉), in place of its English name. */
+  /** Pinpoint, China, Chinese and Short names: the Chinese the place is asked by (吉林省 or 吉), in place of its English name. */
   askedAs?: string;
 };
 

@@ -86,6 +86,8 @@ export type Settings = {
   skipStart?: Partial<Record<StartGame, boolean>>;
   /** Pinpoint's last difficulty in each scope, so Play starts where the player left off. */
   pinTier?: Partial<Record<GeoScope, 'easy' | 'medium' | 'hard'>>;
+  /** Name It's last level (World). None saved: see `lastLevel` in screens/Choice.tsx. */
+  nameLevel?: 'easy' | 'medium';
   /** Characters' last level. */
   charLevel?: 'easy' | 'advanced';
   /** Learn's Map / Tables switch and its choice of table as last left, so the Learn tab reopens there. */
@@ -383,6 +385,7 @@ const sanitizeSettings = (input: unknown): Settings => {
     if (value === 'easy' || value === 'medium' || value === 'hard') pinTier[scope] = value;
   }
   if (Object.keys(pinTier).length) out.pinTier = pinTier;
+  if (raw.nameLevel === 'easy' || raw.nameLevel === 'medium') out.nameLevel = raw.nameLevel;
   if (raw.charLevel === 'easy' || raw.charLevel === 'advanced') out.charLevel = raw.charLevel;
   if (raw.learnView === 'map' || raw.learnView === 'tables') out.learnView = raw.learnView;
   if (raw.learnTable === 'capitals' || raw.learnTable === 'ranks') out.learnTable = raw.learnTable;

@@ -27,7 +27,7 @@ export type XpResult = { gained: number; before: LevelInfo; after: LevelInfo; no
 
 type Props = {
   mode: AppMode;
-  /** "Classic", "Daily #12 · 8 Dec", "Pinpoint · Easy", "Review". */
+  /** "Classic", "Daily #12 · 8 Dec", "Pinpoint · Most", "Review". */
   modeTitle: string;
   scope: GeoScope;
   summary: RoundSummary;
@@ -46,7 +46,7 @@ type Props = {
   headingRef: RefObject<HTMLHeadingElement | null>;
   /** New Round, Play again or Review more. */
   onStart: () => void;
-  /** Pinpoint: back to the intro to change difficulty or region. */
+  /** Pinpoint: back to the intro to change what it asks. */
   onChangeSetup: () => void;
   /** A practice pass over the misses. */
   onPractise: () => void;

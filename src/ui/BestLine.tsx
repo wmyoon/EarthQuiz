@@ -1,5 +1,5 @@
 // "Your best" on every game's summary (WM, 13 Dec 2026): the score to beat, or a gold badge when this round
-// beat it. A first round sets the best quietly, and a best of nothing isn't shown. `setup`: the best is for this difficulty or region only.
+// beat it. A first round sets the best quietly, and a best of nothing isn't shown. `setup`: the best is for this level or region only.
 import { formatNumber } from '../lib/strings';
 
 export type Best = { best: number | null; isNew: boolean };

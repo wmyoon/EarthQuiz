@@ -146,9 +146,9 @@ const InFigures = ({ data, unit }: { data: ScopeData; unit: GeoUnitRecord }) => 
   if (fact.enclaveOf) lines.push(['Landlocked', `${capitalised(inText(units.find((other) => other.id === fact.enclaveOf)!))} surrounds it`]);
   else if (fact.landlocked) lines.push(['Landlocked', 'no coast on the open sea']);
   if (!china) {
-    const levels = TIERS.slice(TIERS.indexOf(tier)).map((option) => TIER_LABEL[option]);
-    const onlyWorld = regionsOf(unit, 'world').includes(OPEN_OCEAN) ? ', when you play the whole world' : '';
-    lines.push(['In Pinpoint', `${levels.length === TIERS.length ? 'asked at every level' : `asked on ${listed(levels)}${levels.length === 1 ? ' only' : ''}`}${onlyWorld}`]);
+    const levels = TIERS.slice(TIERS.indexOf(tier)).map((option) => TIER_LABEL.world[option]);
+    const onlyWorld = regionsOf(unit, 'world').includes(OPEN_OCEAN) ? ' and play the whole world' : '';
+    lines.push(['In Pinpoint', levels.length === TIERS.length ? 'asked at every level' : `asked ${levels.length === 1 ? 'only ' : ''}when you choose ${listed(levels, 'or')}${onlyWorld}`]);
   }
   return (
     <>

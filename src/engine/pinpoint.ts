@@ -12,20 +12,26 @@ export const PINPOINT_ROUND = 5;
 /** A region needs at least this many places to make a round. */
 export const MIN_POOL = 3;
 
-export const TIER_LABEL: Record<Tier, string> = { easy: 'Easy', medium: 'Normal', hard: 'Hard' };
+/**
+ * The tiers in the player's words: what is asked, never how hard it is (WM, 23 Dec 2026: none of the games is easy; they
+ * were Easy, Normal and Hard). Rounds already in the list on Results keep the words they were recorded with.
+ */
+export const TIER_LABEL: Record<GeoScope, Record<Tier, string>> = {
+  world: { easy: 'Well-known', medium: 'Most', hard: 'All' },
+  china: { easy: 'English', medium: 'Chinese', hard: 'Short names' },
+};
+/** What the tiers choose between. */
+export const TIER_CHOICE: Record<GeoScope, string> = { world: 'Countries', china: 'Names' };
 
-/** What each tier includes, in the player's words (shown on the setup screen). */
-export const TIER_RULE: Record<GeoScope, Record<Tier, string>> = {
-  world: {
-    easy: 'Well-known countries: at least 3 million people and 30,000 km².',
-    medium: 'Everything except micro-states (under 1,000 km²).',
-    hard: 'Every country, micro-states and small islands included.',
-  },
-  china: {
-    easy: 'Places are named in English (Jilin).',
-    medium: 'Places are named in full in Chinese (吉林省).',
-    hard: 'Places are named in Chinese: in full (吉林省) or by 简称 (吉).',
-  },
+/** What a tier holds, on one line under the switch. `count`: how many places it has, in the region played. */
+export const tierLine = (scope: GeoScope, tier: Tier, count: (tier: Tier) => number): string => {
+  if (scope === 'china') {
+    return { easy: 'In English: Jilin.', medium: 'In Chinese, in full: 吉林省.', hard: 'In Chinese, in full (吉林省) or short (吉).' }[tier];
+  }
+  const places = count(tier);
+  if (tier === 'easy') return `${places} countries, each over 3 million people.`;
+  if (tier === 'medium') return `${places} countries, each over 1,000 km².`;
+  return `All ${places} countries${places > count('medium') ? ', small islands included' : ''}.`;
 };
 
 export const inTier = (unit: GeoUnitRecord, scope: GeoScope, tier: Tier): boolean => {
@@ -78,6 +84,19 @@ export const regionLabel = (id: RegionId, scope: GeoScope): string => {
   return scope === 'china' ? `${words} region` : words;
 };
 
+/**
+ * A round of one region, from the Passport or a public page's link, says so in the first line of the window before it: the
+ * region isn't chosen there any more (WM, 23 Dec 2026). China's are places, not provinces: one group is Hong Kong, Macau
+ * and Taiwan.
+ */
+const within = (scope: GeoScope, region: RegionId): string =>
+  region === ALL_REGIONS ? '' : ` ${scope === 'china' && region !== 'hk-macau-taiwan' ? 'in the' : 'in'} ${regionLabel(region, scope)}`;
+export const pinpointLead = (scope: GeoScope, region: RegionId): string =>
+  region === LARGER_ONLY
+    ? 'Find each of the larger provinces on the map.'
+    : `Find each ${scope === 'world' ? 'country' : region === ALL_REGIONS ? 'province' : 'place'}${within(scope, region)} on the map.`;
+export const nameItLead = (scope: GeoScope, region: RegionId): string => `Name the place${within(scope, region)} filled in on the map, against the clock.`;
+
 export type RegionOption = { id: RegionId; label: string; count: number; playable: boolean };
 
 /** Regions for this scope and tier, with how many places each holds; "all" first. */
@@ -118,10 +137,10 @@ export const pinpointPool = (scope: GeoScope, units: GeoUnitRecord[], tier: Tier
       (scope === 'china' && region === LARGER_ONLY ? unit.areaKm2.value >= LARGER_KM2 : inRegion(unit, scope, region)),
   );
 
-/** True if the tier names places in Chinese (China's Normal and Hard). */
+/** True if the tier names places in Chinese (China's Chinese and Short names). */
 export const asksInChinese = (scope: GeoScope, tier: Tier): boolean => scope === 'china' && tier !== 'easy';
 
-/** What a China place is asked by: Normal, its full Chinese name; Hard, half the time that, otherwise one of its 简称. */
+/** What a China place is asked by: Chinese, its full Chinese name; Short names, half the time that, otherwise one of its 简称. */
 export const chineseAsk = (unit: GeoUnitRecord, tier: Tier, rng: () => number): string => {
   if (tier === 'medium' && unit.nameLocal) return unit.nameLocal;
   const names = CHINA_ABBREVIATIONS[unit.id]?.names ?? [];

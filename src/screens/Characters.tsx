@@ -1,6 +1,6 @@
 import './results.css'; // the setup card and its tiles, as Pinpoint's
 // Characters (China only): ten places to find on the map (two tries), each given by its Chinese name
-// (Easy) or by a one-character short name (简称) alone (Advanced). Rules: engine/characters.ts.
+// or by a one-character short name (简称) alone. Rules: engine/characters.ts.
 import { ScoreChip } from '../ui/ScoreChip';
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnswerRows } from '../app/AnswerRows';
@@ -24,6 +24,7 @@ import { awardPracticeXp, loadSettings, recordBest, saveSettings } from '../stor
 import { recordRound } from '../beta/records';
 import { useRoundRecord } from '../beta/roundRecord';
 import { GeoRegistryBundle, GeoUnitRecord, Point } from '../types';
+import { LevelChoice } from '../ui/LevelChoice';
 import { LevelProgress } from '../ui/LevelProgress';
 import { latestRun, newRunId, publishRun, advanceRun, Versioned } from '../store/sharedRun';
 import { useInRound } from '../ui/AppShell';
@@ -47,7 +48,7 @@ type Saved = Versioned & { level: CharacterLevel; items: Item[]; index: number; 
 const readSaved = (): Saved | null => {
   try {
     const saved = JSON.parse(sessionStorage.getItem(SAVE_KEY) ?? 'null') as Saved | null;
-    // Rounds saved in an older format (ten questions, before Easy and Advanced) are dropped.
+    // Rounds saved in an older format (ten questions, before there were levels) are dropped.
     if (!saved || typeof saved.runId !== 'string' || !Array.isArray(saved.items) || !saved.items.length) return null;
     if (saved.level !== 'easy' && saved.level !== 'advanced') return null;
     // Another tab may have moved this run on (or finished it): resume from the newest state.
@@ -82,7 +83,9 @@ const PHONE_CHROME = 232;
 const PROMPT_LINE = 29;
 const BEST_KEY = (level: CharacterLevel): string => `characters:china:${level}:10`;
 const LEVELS: CharacterLevel[] = ['easy', 'advanced'];
-const LEVEL_LABEL: Record<CharacterLevel, string> = { easy: 'Easy', advanced: 'Advanced' };
+/** What is asked, never how hard it is (WM, 23 Dec 2026; they were Easy and Advanced). */
+const LEVEL_LABEL: Record<CharacterLevel, string> = { easy: 'Full names', advanced: 'Short names' };
+const LEVEL_LINE: Record<CharacterLevel, string> = { easy: 'In full: 吉林省.', advanced: 'One character: 吉.' };
 
 type Props = { autoStart?: 'new' | 'resume'; onNavigate: (route: Route) => void };
 
@@ -376,24 +379,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
           onPlay={playFromIntro}
           onLeave={leaveIntro}
           setup={
-            <section className="intro-setup" aria-labelledby="characters-difficulty">
-              <h3 id="characters-difficulty" className="results-label">
-                Difficulty
-              </h3>
-              <div className="setup-options segmented" role="group" aria-labelledby="characters-difficulty">
-                {LEVELS.map((option) => (
-                  <button
-                    key={option}
-                    type="button"
-                    className={option === level ? 'mode-button active' : 'mode-button'}
-                    aria-pressed={option === level}
-                    onClick={() => setLevel(option)}
-                  >
-                    {LEVEL_LABEL[option]}
-                  </button>
-                ))}
-              </div>
-            </section>
+            <LevelChoice label="Names" value={level} options={LEVELS.map((option) => [option, LEVEL_LABEL[option]])} says={LEVEL_LINE[level]} onChange={setLevel} />
           }
         />
       ) : null}
@@ -472,7 +458,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
                 Play again
               </button>
               <button type="button" className="button secondary" onClick={() => start(round.level === 'easy' ? 'advanced' : 'easy')}>
-                Try {LEVEL_LABEL[round.level === 'easy' ? 'advanced' : 'easy']}
+                Try {LEVEL_LABEL[round.level === 'easy' ? 'advanced' : 'easy'].toLowerCase()}
               </button>
               {(() => {
                 const id = placeToStudy(round.items, (it) => it.unitId, itemScore);

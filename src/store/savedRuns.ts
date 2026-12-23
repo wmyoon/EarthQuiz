@@ -1,7 +1,7 @@
 // Rounds left under way in the games that keep their own (this tab's sessionStorage): whether there is one, for
 // Play's tiles (WM, 13 Dec 2026: an unfinished game shows on its tile), and Name It's own round, which it didn't
 // keep before. Each game's screen still reads its own round in full; this only answers "is there one?".
-import type { ChoiceQuestion } from '../engine/choice';
+import type { ChoiceLevel, ChoiceQuestion } from '../engine/choice';
 import type { GeoScope } from '../types';
 import { latestRun } from './sharedRun';
 
@@ -19,6 +19,8 @@ export type SavedChoice = {
   scope: GeoScope;
   /** The region it plays (the whole scope when a region is too small). */
   region: string;
+  /** Which countries it asks (World). Not in rounds begun before 23 Dec 2026, which ask what 'medium' does. */
+  level?: ChoiceLevel;
   roundId: string;
   round: ChoiceQuestion[];
   index: number;
