@@ -718,12 +718,18 @@ export const apiTests = [
       const a = await h.join();
       const b = await h.join();
       let pointsA = 0;
+      let marksA = 0;
+      // A day's marks: each answer's exact score over 500, rounded down, then added (never the day's total over 500).
+      const marksOfDay = (perQuestion: number[]): number => perQuestion.reduce((sum, score) => sum + Math.floor(score / 500), 0);
       const start = Date.parse('2026-12-07T10:00:00Z'); // Monday
       for (let d = 0; d < 3; d += 1) {
         const day = new Date(start + d * 86_400_000).toISOString().slice(0, 10);
         h.now = start + d * 86_400_000;
-        pointsA += (await play(h, a.key, 'world', answersScoring('world', 1, day), 60, day)).body.score as number;
-        pointsA += (await play(h, a.key, 'china', answersScoring('china', 2, day), 60, day)).body.score as number;
+        for (const [scope, right] of [['world', 1], ['china', 2]] as const) {
+          const posted = (await play(h, a.key, scope, answersScoring(scope, right, day), 60, day)).body as { score: number; perQuestion: number[] };
+          pointsA += posted.score;
+          marksA += marksOfDay(posted.perQuestion);
+        }
         if (d !== 1) await play(h, b.key, 'world', rightAnswers('world', day), 60, day);
       }
       // A post stored as untimed (before 22 Dec 2026) counts for the streak, not for points.
@@ -731,12 +737,21 @@ export const apiTests = [
       await h.call('POST', 'daily/world/2026-12-10', { key: a.key, body: { startId: null, dataVersion: dataVersion('world'), answers: rightAnswers('world', '2026-12-10') } });
       h.db.sqlite.prepare("UPDATE daily_scores SET untimed = 1 WHERE player_id = ? AND day = '2026-12-10'").run(a.id);
       const points = await h.call('GET', 'board/week/points', { key: a.key });
-      const rowA = (points.body.rows as Array<{ playerId: string; score: number }>).find((r) => r.playerId === a.id)!;
+      const rowA = (points.body.rows as Array<{ playerId: string; score: number; marks?: number }>).find((r) => r.playerId === a.id)!;
       equal(rowA.score, pointsA, 'points: the week\'s timed scores, both scopes');
+      // What a league shows and goes by (22 Dec 2026): the days' marks added, sent beside the exact score.
+      equal(rowA.marks, marksA, 'marks: each counted day\'s, added');
+      const rowB = (points.body.rows as Array<{ playerId: string; marks?: number }>).find((r) => r.playerId === b.id)!;
+      equal(rowB.marks, 100, 'two perfect days: 50 marks each');
+      equal((points.body.me as { marks?: number }).marks, marksA, 'and on the player\'s own row');
+      const dayBoard = await h.call('GET', 'board/daily/world/2026-12-09', { key: a.key });
+      equal((dayBoard.body.rows as Array<{ playerId: string; marks?: number }>).find((r) => r.playerId === b.id)!.marks, 50, 'a day\'s row carries its marks');
+      equal(typeof (dayBoard.body.me as { marks?: number }).marks, 'number', 'the player\'s own day too');
       equal(points.body.count, 2, 'two players');
       const streak = await h.call('GET', 'board/week/streak', { key: a.key });
       equal((streak.body.me as { score: number }).score, 4, 'A: 4 days in a row');
       equal((streak.body.rows as Array<{ playerId: string; score: number }>).map((r) => [r.playerId, r.score]), [[a.id, 4], [b.id, 1]], 'B broke the streak on Tuesday');
+      check((streak.body.rows as Array<{ marks?: number }>).every((r) => r.marks === undefined), 'a streak row counts days: it has no marks');
       h.now = Date.parse('2026-12-12T10:00:00Z');
       equal((await h.call('GET', 'board/week/streak')).body.count, 0, 'no post yesterday or today: no live streak');
       equal((await h.call('GET', 'board/week/points?week=2026-11-30')).body.count, 0, 'last week');

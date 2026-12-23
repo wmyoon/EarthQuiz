@@ -127,8 +127,9 @@
   margin: var(--space-1) 0 var(--space-2);
 }
 .daily-squares .score-chip {
-  /* Glyph-only here: undo the games' fixed 5.75rem chip, or five of them run off the tile on a phone. */
+  /* Five in a row: no wider than their share of it, or they run off the tile on a phone. */
   width: auto;
+  height: auto;
   min-width: 28px;
   text-align: center;
 }
@@ -177,7 +178,7 @@
   opacity: var(--night-opacity);
 }
 /* A place of today's Daily, once it is played: the colour of its answer's band with that band's ink round it, as
-   the banner's five squares are (.score-chip). A Miss is empty, with an ink edge and its square's cross. */
+   the banner's five discs are (.score-chip). One that won no medal is empty, with an ink edge and a cross. */
 .hero-place {
   stroke-width: 1.4;
 }
@@ -376,12 +377,13 @@
 }
 .daily-band .score-chip {
   width: auto;
+  height: auto;
   min-width: 0;
   padding: 0;
   aspect-ratio: 1;
   display: grid;
   place-items: center;
-  font-size: 0.65rem;
+  font-size: 0.7rem;
   line-height: 1;
 }
 .feature-title {
@@ -432,6 +434,18 @@
 .daily-result strong {
   font-weight: inherit;
   font-variant-numeric: tabular-nums;
+}
+/* A perfect day's line is longer than any figure ("Perfect in 1:42", and a slow one "Perfect in 12:34"), so it is set
+   a size down where the figure is at its largest: it must end clear of the button beside it on a 390 px phone. */
+.daily-result .daily-perfect {
+  font-size: min(1em, 1.75rem);
+}
+/* "out of 50" beside the figure, smaller than it (layout B: WM, 23 Dec 2026): half its size, and never under 0.95rem. */
+.daily-out-of {
+  font-family: var(--font-body);
+  font-size: max(0.5em, 0.95rem);
+  font-weight: var(--weight-strong);
+  letter-spacing: 0;
 }
 /* Until a first Daily is finished here: what a Daily is. */
 .daily-says {
@@ -667,6 +681,11 @@
   }
   .daily-band .daily-squares {
     margin-bottom: 1px;
+  }
+  /* The discs are smaller here: a "10" still stands clear of its rim. */
+  .daily-band .score-chip {
+    font-size: 0.6rem;
+    letter-spacing: -0.03em;
   }
   .feature-title {
     font-size: 1.5rem;

@@ -3,7 +3,7 @@
 // arrow and a compass word: "Japan 1,200 km ↗" reads "it is 1,200 km north-east of Japan"; WM, 13 Dec 2026,
 // reversing 8 Dec 2026)
 // and a proximity percentage.
-// Scoring: 5,000 for a first-guess solve, −800 per extra guess (scoreByGuesses in scoring.ts).
+// Scoring: 10 marks for a first-guess solve, then 9, 7, 6, 4 and 3 (scoreByGuesses in scoring.ts).
 //
 // Fairer rules, for the World only (WM, 21 Dec 2026; China's provinces are too few and too close together for
 // them): the clue shows the distance rounded (lib/measure.ts, roughDistanceText) and the engine keeps the exact
@@ -113,7 +113,7 @@ export const findPlace = (text: string, units: GeoUnitRecord[]): GeoUnitRecord |
   );
 };
 
-/** An outline left unsolved after every guess, one of which bordered it: the bottom of the "close" band. */
+/** An outline left unsolved after every guess, one of which bordered it: 1 mark, and no medal. */
 export const NEAR_MISS_SCORE = 500;
 
 /**

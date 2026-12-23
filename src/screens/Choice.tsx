@@ -325,7 +325,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
     picked && target && round ? (
       <section className={`feedback ${scoreBand(pointsAt(index))}`}>
         <div className="feedback-row">
-          <ScoreChip score={pointsAt(index)} of={CHOICE_POINTS} />
+          <ScoreChip score={pointsAt(index)} />
           <p>
             <strong>
               {picked === target.id ? `Right: ${name(target)}, in ${seconds(times[index] ?? 0)}.` : picked === TIMED_OUT ? timeUp : picked && byId.get(picked) ? `That’s ${name(byId.get(picked)!)}. This is ${name(target)}.` : `This is ${name(target)}.`}

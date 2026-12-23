@@ -1,7 +1,7 @@
 // The day's five places on Home's globe, once today's Daily is played (WM, 23 Dec 2026; board P16). A played Daily
 // keeps the ids of the places it asked about and the score of each answer; the facts file says where each place is.
-// Each mark has the colour of its answer's band, as the banner's five squares have: gold for Great, silver for Good,
-// bronze for Close, and the empty look of a Miss. (The board calls them medals; that word comes with the new marks.)
+// Each mark has the colour of its answer's medal, as the banner's five discs have: gold, silver, bronze, and the
+// empty look of an answer that won none.
 import type { PlaceFacts } from '../data/facts';
 import { DAILY_ROUNDS } from '../engine/daily';
 import { ScoreBand, scoreBand } from '../engine/scoring';
@@ -13,7 +13,7 @@ export type PlaceMark = Point & { band: ScoreBand };
 const RAD = Math.PI / 180;
 
 /** Under the globe once the places are marked. A unit test holds the word to the Daily's number of questions. */
-export const PLACES_SAYS = 'Today’s five places.';
+export const PLACES_SAYS = 'Today’s five places, and the medals you won.';
 
 /**
  * Where each of a played Daily's places is, in the order they were asked: the point its name is written at on a map,

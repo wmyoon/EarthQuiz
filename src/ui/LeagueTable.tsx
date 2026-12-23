@@ -1,5 +1,6 @@
 // A league's scores: one row for everyone in it (WM, 11 Dec 2026). One bold column, the one the places go by;
-// everything else steps back. Today's and the week's scores side by side, or today's alone.
+// everything else steps back. Today's and the week's marks side by side, or today's alone; a row placed above
+// another with the same marks, by its exact score, says "closer" (22 Dec 2026).
 import type { LeagueRow } from '../beta/league';
 import { formatNumber } from '../lib/strings';
 import { Icon } from './Icon';
@@ -65,10 +66,12 @@ export const LeagueTable = ({ rows, me, label, today, by = 'week' }: Props) => {
               </td>
               <th scope="row">
                 {row.name}
-                {mine || row.untimed || streak ? (
+                {mine || row.untimed || streak || row.closer ? (
                   <span className="league-sub">
                     {mine ? <span> You</span> : null}
-                    {mine && (row.untimed || streak) ? <span aria-hidden="true"> · </span> : null}
+                    {mine && (row.untimed || streak || row.closer) ? <span aria-hidden="true"> · </span> : null}
+                    {row.closer ? <span> closer</span> : null}
+                    {row.closer && (row.untimed || streak) ? <span aria-hidden="true"> · </span> : null}
                     {row.untimed ? <span> Untimed, not counted</span> : null}
                     {streak ? (
                       <span>

@@ -1,9 +1,10 @@
 // Saved progress (src/store/progress.ts): migration, files, streaks, XP once, settings, the parsed-store cache, saving failures, COR-1, PERF-2.
 // Run by scripts/run-tests.ts (moved there from run-tests.ts itself, MNT-1).
 import { utcDay } from '../../src/engine/daily.ts';
-import { currentDayStreak, exportProgress, extendStreak, legacyStreak, migrateLegacy, parseProgressFile, STORE_VERSION, awardPracticeXp, loadDayStreak, loadStore, pendingYesterdayDaily, recordDaily, saveDailyProgress, saveProgress, applyRoundToProgress, createEmptyProgress, loadCards, recordScoredRound, loadSettings, mapChoice, saveMapChoice, saveSettings, DAILY_DETAIL_DAYS, loadResultsData, loadXp, onSaveFailure, pruneDailies, STORE_KEY, storeParseCount, sanitizeCard, sanitizeSavedDaily, savingIsStopped, resumeSavingForTests, hasNewerStore, inOneWrite } from '../../src/store/progress.ts';
+import { currentDayStreak, exportProgress, extendStreak, legacyStreak, migrateLegacy, parseProgressFile, STORE_VERSION, awardPracticeXp, loadDayStreak, loadStore, pendingYesterdayDaily, recordDaily, saveDailyProgress, saveProgress, applyRoundToProgress, createEmptyProgress, loadCards, recordScoredRound, loadSettings, mapChoice, saveMapChoice, saveSettings, DAILY_DETAIL_DAYS, loadResultsData, loadXp, onSaveFailure, pruneDailies, STORE_KEY, storeParseCount, sanitizeCard, sanitizeSavedDaily, savingIsStopped, resumeSavingForTests, hasNewerStore, inOneWrite, loadBest } from '../../src/store/progress.ts';
 import { combinedHistory } from '../../src/engine/results.ts';
 import { scoreRound } from '../../src/app/scoreRound.ts';
+import { marksBestKey } from '../../src/engine/scoring.ts';
 import type { RoundQuestion } from '../../src/engine/picker.ts';
 import { TestCase, assertEqual, assert, memoryStorage } from './harness.ts';
 
@@ -336,6 +337,32 @@ export const storeTests: TestCase[] = [
       assertEqual(stored.scopes.world.roundsPlayed, 1, 'stats saved');
       assert(Boolean(stored.dailies?.[`world:${day}`]), 'and the Daily record with them');
       assertEqual(stored.xp > 18, true, 'and its XP');
+    },
+  },
+  {
+    name: 'Bests are in marks, under names of their own: the Daily has one, a first round sets it quietly, and the old bests in points are left alone',
+    run: () => {
+      memoryStorage();
+      awardPracticeXp(18); // a store exists
+      const old = JSON.parse(localStorage.getItem(STORE_KEY)!);
+      localStorage.setItem(STORE_KEY, JSON.stringify({ ...old, bests: { 'classic:world': 21_400 } }));
+      const unit = { id: 'FRA', name: 'France' } as unknown as RoundQuestion['unit'];
+      const round = (scores: number[]) => ({
+        questions: scores.map(() => ({ dimension: 'capital', unit }) as RoundQuestion),
+        results: scores.map((score) => ({ dimension: 'capital' as const, rawScore: score, finalScore: score, hintUsed: false, isCorrect: score >= 4000, guessLabel: '', answerLabel: 'Paris', feedback: '' })),
+      });
+      assertEqual([marksBestKey('classic:world'), marksBestKey('daily:china')].join(' '), 'marks:classic:world marks:daily:china', 'the names');
+      const play = (mode: 'daily' | 'classic', scores: number[], day: string) => {
+        const { questions, results } = round(scores);
+        return scoreRound({ scope: 'world', mode, dailyDay: day, dailyNo: 1, pinTier: 'easy', pinRegion: 'all', bestKey: marksBestKey(`${mode}:world`) }, questions, results, null, day).pinBest;
+      };
+      // 10 + 8 + 4 + 2 + 0 marks: the best is what the result shows, not the points behind it.
+      assertEqual(JSON.stringify(play('daily', [5000, 4499, 2000, 1499, 499], '2026-12-21')), JSON.stringify({ best: 24, isNew: false }), 'a first Daily sets its best quietly');
+      assertEqual(loadBest('marks:daily:world'), 24, 'kept in marks');
+      assertEqual(JSON.stringify(play('daily', [5000, 0, 0, 0, 0], '2026-12-22')), JSON.stringify({ best: 24, isNew: false }), 'a lower day leaves it');
+      assertEqual(JSON.stringify(play('daily', [5000, 5000, 5000, 0, 0], '2026-12-23')), JSON.stringify({ best: 30, isNew: true }), 'a higher day is a new best');
+      assertEqual(JSON.stringify(play('classic', [5000, 5000, 0, 0, 0], '2026-12-23')), JSON.stringify({ best: 20, isNew: false }), 'Free Play has its own, apart from the Daily’s');
+      assertEqual([loadBest('marks:daily:world'), loadBest('marks:classic:world'), loadBest('classic:world')].join(' '), '30 20 21400', 'and the old best in points is untouched');
     },
   },
   {

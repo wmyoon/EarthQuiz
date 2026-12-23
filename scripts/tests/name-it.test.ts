@@ -142,14 +142,19 @@ export const nameItTests: TestCase[] = [
       assert(xp < 8, `guessing earned ${xp.toFixed(0)} XP over 2,000 rounds`);
       // A perfect round from a fresh start pays 40 XP; 7 of 10 pays 22.
       assertEqual(settleSpotLedger({ balance: 0, best: 0 }, 10, 0).xp, 40, 'perfect round');
-      // 10 seconds a question (WM, 8 Dec 2026; was 20); a right pick scores for the time left, in steps of 50.
+      // 10 seconds a question (WM, 8 Dec 2026; was 20). A right pick is 10 marks in the first second, a mark less for
+      // each second after it, and never under 1 (WM, 22 Dec 2026).
       assertEqual(timedPoints(0), 5000, 'at once');
       assertEqual(timedPoints(1000), 5000, 'full marks within a second');
-      assertEqual(timedPoints(1234), 4850, '1.2 s');
-      assertEqual(timedPoints(3500), 3600, '3.5 s');
-      assertEqual(timedPoints(5000), 2800, '5 s');
-      assertEqual(timedPoints(10_000), 0, 'at the bell');
-      assertEqual(timedPoints(30_000), 0, 'never below 0');
+      assertEqual(timedPoints(1001), 4500, 'the second second: a 9');
+      assertEqual(timedPoints(1234), 4500, '1.2 s');
+      assertEqual(timedPoints(2000), 4500, 'to the end of it');
+      assertEqual(timedPoints(3500), 3500, '3.5 s: a 7');
+      assertEqual(timedPoints(5000), 3000, '5 s: a 6');
+      assertEqual(timedPoints(9001), 500, 'the tenth second: a 1');
+      assertEqual(timedPoints(10_000), 500, 'at the bell');
+      assertEqual(timedPoints(30_000), 500, 'a right pick never scores under 1 mark');
+      for (let ms = 0; ms <= 12_000; ms += 37) assertEqual(timedPoints(ms) % 500, 0, `a whole mark at ${ms} ms`);
       assertEqual(settleSpotLedger({ balance: 0, best: 0 }, 7, 3).xp, 22, '7 of 10');
       // After a long mash the balance is at most LEDGER_DEPTH under its best: good play earns again.
       assert(ledger.best - ledger.balance <= 50, 'deficit is capped');

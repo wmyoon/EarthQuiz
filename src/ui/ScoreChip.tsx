@@ -1,18 +1,29 @@
-// The score chip, one look in every game (visual consistency review, 12 Dec 2026): the band's colour and its
-// glyph (●◐○✕), so colour is never the only signal, then the points. `of`: the most there was to score, said on
-// the answer just given ("545 of 5,000"), so a score has a scale (WM, 15 Dec 2026); the lists on a summary
-// leave it out, as their heading has the total.
-import { BAND_GLYPH, ScoreBand, scoreBand } from '../engine/scoring';
-import { formatNumber } from '../lib/strings';
+// The score chip, one look in every game: a disc in the medal's colour with the answer's mark in it (WM, 22 Dec
+// 2026; boards S1 and S2 of the Daily audit). The mark is a figure, so colour is never the only signal. It took the
+// place of a band of colour with a glyph and the points ("● 5,000 of 5,000"), and is a fraction of its width.
+import { MARK_MAX, MEDAL_WORD, ScoreBand, markOf, medalWord, scoreBand } from '../engine/scoring';
 
-/** `band`: where the score isn't out of ROUND_MAX (Capital Flight), the band it counts as. */
-export const ScoreChip = ({ score, of, band: given }: { score: number; of?: number; band?: ScoreBand }) => {
-  const band = given ?? scoreBand(score);
+type Props = {
+  /** The answer's exact score. */
+  score: number;
+  /** Where the answer isn't out of ROUND_MAX (Capital Flight): the medal it counts as, and the points that make a mark there. */
+  band?: ScoreBand;
+  per?: number;
+  /** The words beside it already say the mark and the medal: the disc is then only drawn. (Otherwise it has them for a
+   *  screen reader, ending in a full stop: a row's name is then "10 out of 10, gold. Outline · Croatia".) */
+  drawn?: boolean;
+};
+
+export const ScoreChip = ({ score, band, per, drawn = false }: Props) => {
+  const mark = per ? Math.floor(score / per) : markOf(score);
+  const medal = band ?? scoreBand(score);
   return (
-    <span className={`score-chip ${band}${of ? ' with-max' : ''}`}>
-      <span aria-hidden="true">{BAND_GLYPH[band]} </span>
-      {formatNumber(Math.round(score))}
-      {of ? <span className="score-max"> of {formatNumber(of)}</span> : null}
+    <span className={`score-chip mark-disc ${medal}`} aria-hidden={drawn || undefined}>
+      <span aria-hidden="true">{mark}</span>
+      {drawn ? null : <span className="sr-only">{per ? `${mark} marks, ${MEDAL_WORD[medal]}.` : `${mark} out of ${MARK_MAX}, ${medalWord(score)}.`}</span>}
     </span>
   );
 };
+
+/** A medal's disc with nothing in it, for a key or a count: gold, silver, bronze, or the empty one. */
+export const MedalDisc = ({ medal }: { medal: ScoreBand }) => <span className={`score-chip mark-disc mark-disc-key ${medal}`} aria-hidden="true" />;

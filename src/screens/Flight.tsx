@@ -14,7 +14,7 @@ import {
   FlightLevel,
   flightPool,
   FlightQuestion,
-  LEVEL_POINTS,
+  FLIGHT_MARK_POINTS,
   replaceFlightQuestion,
   scoreFlight,
 } from '../engine/flight';
@@ -414,7 +414,7 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
                   lead: `From ${q.from.capital}`,
                   rest: LEVEL_NAME[q.level].toLowerCase(),
                   score: pointsAt(round, i),
-                  of: LEVEL_POINTS[q.level],
+                  per: FLIGHT_MARK_POINTS,
                   band: bandAt(round, i),
                   headline: pickId === q.answerId ? `Correct: ${answer.capital} is furthest.` : `${answer.capital} is furthest.`,
                   facts: [
@@ -473,7 +473,7 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
                 </div>
                 <section className={`feedback ${bandAt(round, round.index)}`}>
                   <div className="feedback-row">
-                    <ScoreChip score={pointsAt(round, round.index)} of={LEVEL_POINTS[question.level]} band={bandAt(round, round.index)} />
+                    <ScoreChip score={pointsAt(round, round.index)} per={FLIGHT_MARK_POINTS} band={bandAt(round, round.index)} />
                     <p>
                       <strong>
                         {picked === question.answerId

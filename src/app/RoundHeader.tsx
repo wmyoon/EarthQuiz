@@ -1,9 +1,8 @@
 import type { ReactNode } from 'react';
-import { ROUND_MAX } from '../engine/scoring';
+import { MARK_MAX, marksOf } from '../engine/scoring';
 import type { GeoScope, QuestionResult } from '../types';
 import { Leave, LeaveLink } from '../ui/LeaveRound';
 import { SoundToggle } from '../ui/SoundToggle';
-import { averageScore, formatScore, sumScores } from './roundHelpers';
 import { RoundMarks } from './RoundMarks';
 
 type Props = {
@@ -26,10 +25,10 @@ type Props = {
 /**
  * One line during a round and on its summary (Phase 3d, WM #3): the way home, what this is and where you are.
  * In a round that is one row of marks, a mark for each question (board A2; WM, 23 Dec 2026): "1/5" and the running
- * total are gone, and the summary still says "Done" with the total.
+ * total are gone, and the summary still says "Done" with the round's marks.
  */
 export const RoundHeader = ({ scope, title, isRetry, inRound, index, total, liveRoundResults, help, leave }: Props) => {
-  const liveRoundScore = liveRoundResults.length > 0 ? averageScore(liveRoundResults) : null;
+  const marks = marksOf(liveRoundResults.map((result) => result.finalScore));
   // Practising the misses is no longer that Daily or that game: the bar says so, where "Practice 1/5" did.
   const practising = isRetry && inRound;
   return (
@@ -53,8 +52,8 @@ export const RoundHeader = ({ scope, title, isRetry, inRound, index, total, live
       ) : (
         <p className="round-stats">
           <span>Done</span>
-          <span className="round-score points" data-one={(liveRoundScore !== null && sumScores(liveRoundResults) === 1) || undefined} aria-label={liveRoundScore === null ? 'No score yet' : `Score ${formatScore(sumScores(liveRoundResults))} of ${formatScore(total * ROUND_MAX)}`}>
-            {formatScore(liveRoundScore === null ? 0 : sumScores(liveRoundResults))}
+          <span className="round-score" aria-label={liveRoundResults.length ? `${marks} out of ${total * MARK_MAX}` : 'No score yet'}>
+            {marks}/{total * MARK_MAX}
           </span>
         </p>
       )}

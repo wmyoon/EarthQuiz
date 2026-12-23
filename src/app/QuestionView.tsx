@@ -6,9 +6,9 @@ import { AwayNote } from '../ui/AwayNote';
 import { ScoreChip } from '../ui/ScoreChip';
 import { Dispatch, FormEvent, ReactNode, RefObject, useEffect, useState } from 'react';
 import { PlaceOutline } from '../components/OutlinePreview';
-import { dimensionLabel, HINT_PENALTY_POINTS, questionHint, questionPrompt } from '../engine/questions';
+import { dimensionLabel, questionHint, questionPrompt } from '../engine/questions';
 import type { RoundQuestion } from '../engine/picker';
-import { ROUND_MAX } from '../engine/scoring';
+import { HINT_MARKS, markText, ROUND_MAX } from '../engine/scoring';
 import { areaText, areaUnit, inMeasure } from '../lib/measure';
 import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
 import { LocationSurface } from '../surfaces/LocationSurface';
@@ -22,7 +22,6 @@ import type { RoundAction, RoundState } from './roundReducer';
 import {
   answerFieldLabel,
   bandClass,
-  formatScore,
   isPicked,
   ROUND_LENGTH_LABEL,
   scopeLabel,
@@ -168,7 +167,7 @@ export const QuestionView = ({
           >
             {/* Both labels share one cell, the unused one hidden, so the button keeps its width. */}
             <span className="hint-label" style={hintUsed ? { visibility: 'hidden' } : undefined}>
-              Hint −{formatScore(HINT_PENALTY_POINTS)}
+              Hint −{HINT_MARKS}
             </span>
             <span className="hint-label" style={hintUsed ? undefined : { visibility: 'hidden' }}>
               Hint shown
@@ -323,9 +322,11 @@ export const QuestionView = ({
         {submittedResult ? (
           <section className={`feedback ${bandClass(submittedResult.finalScore)}`}>
             <div className="feedback-row">
-              <ScoreChip score={submittedResult.finalScore} of={ROUND_MAX} />
+              {/* The disc, what happened, and under it the mark in words with its medal: "4 out of 10 · bronze" (board S2). */}
+              <ScoreChip score={submittedResult.finalScore} drawn />
               <p>
                 <strong>{read(submittedResult.feedback)}</strong>
+                <span className="feedback-mark">{markText(submittedResult.finalScore)}</span>
               </p>
             </div>
             {submittedResult.rawScore === ROUND_MAX && submittedResult.dimension !== 'population' && submittedResult.dimension !== 'area' ? (
@@ -353,7 +354,7 @@ export const QuestionView = ({
               </details>
             ) : null}
             {submittedResult.hintUsed ? (
-              <p className="penalty-note">Hint used: −{formatScore(HINT_PENALTY_POINTS)} points.</p>
+              <p className="penalty-note">Hint used: −{HINT_MARKS} marks.</p>
             ) : null}
           </section>
         ) : null}

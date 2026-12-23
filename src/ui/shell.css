@@ -1245,12 +1245,20 @@ html[data-keyboard] .learn-results {
   font-size: var(--text-xl, 1.5rem);
   line-height: 1.2;
 }
+/* "17 out of 50" with the result's name at the far end of the line (board S3). */
+.round-summary .quiz-card h2.summary-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.4rem;
+}
+/* The other games' line under their score (their totals are a later change). */
 .round-summary .summary-sub {
   display: block;
   font-size: 0.95rem;
 }
 .round-summary .summary-score {
-  font-size: 1.75rem;
+  font-size: 2.5rem;
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
@@ -1261,16 +1269,51 @@ html[data-keyboard] .learn-results {
   letter-spacing: 0;
   color: var(--color-ink-soft);
 }
+.round-summary .summary-name {
+  margin-left: auto;
+  font-size: 1.35rem;
+  white-space: nowrap;
+}
 .round-summary .level-progress {
   gap: 0.15rem;
 }
+/* The medals' key on the other games' results (Name It, Silhouette, Characters). */
 .round-summary .score-legend {
   font-size: 0.75rem;
   line-height: 1.6;
 }
-.round-summary .score-legend .score-chip {
-  width: auto;
-  padding: 0 0.3rem;
+/* Under it, one line: the medals won, each with a disc of its colour, and at the far end the link to how an answer
+   is marked. */
+.round-summary .summary-medals {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.9rem;
+  line-height: 1.3;
+}
+.round-summary .summary-medal-counts {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.75em;
+  color: var(--color-ink-soft);
+}
+.round-summary .summary-medal-counts > span {
+  white-space: nowrap;
+}
+/* The link keeps its 44 px touch area as an invisible halo, as "Why?" in the XP note does, so the line is one line
+   tall: at 375×548 the fullest result (a league, a freeze, a level won) has no room for more. */
+.round-summary .summary-medals .scoring-link {
+  flex: none;
+  position: relative;
+  min-height: 0;
+  padding: 0;
+  font-size: inherit;
+}
+.round-summary .summary-medals .scoring-link::after {
+  content: '';
+  position: absolute;
+  inset: -0.85rem -0.5rem;
 }
 /* Size Off's chain, drawn (ui/ChainLinks.tsx). */
 .chain-links {
@@ -1354,12 +1397,12 @@ html[data-keyboard] .learn-results {
 .answer-row:focus-visible {
   outline-offset: -3px; /* the list would clip it */
 }
-.answer-row .score-chip {
+/* The row's disc is as tall as a short row allows (28 px, less the line under it). */
+.answer-row .score-chip.mark-disc {
   flex: none;
-  width: 1.4rem;
-  min-width: 0;
-  padding: 0;
-  text-align: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  font-size: 0.85rem;
 }
 .answer-row-what {
   flex: 1 1 auto;
@@ -1368,16 +1411,22 @@ html[data-keyboard] .learn-results {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.answer-row-score {
-  font-weight: var(--weight-strong);
-  font-variant-numeric: tabular-nums;
-}
 .answer-row-more {
   color: var(--color-ink-soft);
 }
 .answer-detail {
   display: grid;
   gap: 0.75rem;
+}
+/* The disc, then what happened with the mark in words under it, as on the question's own answer card. */
+.answer-detail-mark {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 0.75rem;
+  align-items: center;
+}
+.answer-detail-mark .score-chip {
+  grid-row: 1 / span 2;
 }
 .answer-detail > * {
   margin: 0;
@@ -1440,14 +1489,9 @@ html[data-keyboard] .learn-results {
 .round-summary .quiz-card > .actions-row .button.secondary:last-child:nth-child(even) {
   grid-column: 1 / -1;
 }
-/* Where the browser can share (Safari on a phone), Copy and Share… share the first row, so the Daily's
-   buttons stay two rows and "Practise N misses" stays above the tab bar at 375×548. */
-.round-summary .quiz-card > .actions-row:has(> .share-button) > .button.primary,
-.round-summary .quiz-card > .actions-row:has(> .share-button) > .button.secondary:last-child:nth-child(even) {
+/* A played Daily's two: Practise on the left and the one that passes the result on, highlighted, on the right. */
+.round-summary .quiz-card > .actions-row > .button.secondary:first-child + .button.primary:last-child {
   grid-column: auto;
-}
-.round-summary .quiz-card > .actions-row:has(> .share-button) > .button.secondary:last-child:nth-child(odd) {
-  grid-column: 1 / -1;
 }
 .round-summary .xp-catch-up .text-button {
   display: inline;
@@ -1493,17 +1537,10 @@ html[data-keyboard] .learn-results {
   width: 1em;
   height: 1em;
 }
-/* A Daily with its league part in it, on an iPhone in Safari (390×664): the band key and the line the top
-   bar already says give way, or Copy result goes under the tab bar (WM, 11 Dec 2026). */
+/* A Daily with its league part in it, on an iPhone in Safari (390×664): the line the top bar already says gives
+   way, or the buttons go under the tab bar (WM, 11 Dec 2026). */
 @media (max-height: 700px) {
-  .round-summary .quiz-card:has(.post-score) > .score-legend,
   .round-summary .quiz-card:has(.post-score) .level-note:not(.xp-from) {
-    display: none;
-  }
-}
-/* …and with a freeze's line there as well, so does the count of strong answers: the rows below show it. */
-@media (max-height: 700px) {
-  .round-summary .quiz-card:has(.post-score):has(> .freeze-note) .summary-sub {
     display: none;
   }
 }
@@ -1526,7 +1563,7 @@ html[data-keyboard] .learn-results {
     grid-row: 1;
   }
 }
-/* Every answer shows as a row, so on a short screen the share text gives way: Copy and Share… still send it. */
+/* Every answer shows as a row, so on a short screen the share text gives way: Share (or Copy result) still sends it. */
 @media (max-height: 600px) {
   .round-summary .share-card .share-text {
     position: absolute;
@@ -1537,8 +1574,10 @@ html[data-keyboard] .learn-results {
     clip: rect(0 0 0 0);
   }
 }
+/* …and so it does on a taller one when the league part has something in it (Post my score, or where it went). With
+   nothing there (a player in no league) the text shows: the result's two buttons on one line leave it the room. */
 @media (max-height: 800px) {
-  .round-summary .share-card:has(.post-score) .share-text {
+  .round-summary .share-card:has(.post-score > :not(dialog)) .share-text {
     position: absolute;
     width: 1px;
     height: 1px;

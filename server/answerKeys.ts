@@ -5,7 +5,7 @@
 // Why: parsing the 1.37 MB World registry and decoding its shapes takes ~37 ms of CPU in Node, far over
 // Workers Free's 10 ms per request. A key holds, per scope and data version, every unit's names and
 // figures (no shapes, ~34 kB for World), the shape of each place that a Location question in the window
-// asks about (as its own JSON string, parsed only when needed), D for distance scoring, and per day the
+// asks about (as its own JSON string, parsed only when needed), and per day the
 // five questions as [dimension, unit id, choice option ids]. Questions come from buildDailyQuestions and
 // answers are scored by the app's own evaluate* functions in src/engine/questions.ts: nothing is copied.
 import type { DailyAnswer, Scope } from '../src/api/contract';
@@ -30,8 +30,6 @@ export type ScopeKeys = {
   scope: Scope;
   /** First 16 hex characters of SHA-256 over the registry file's bytes (contract: DailyPostRequest). */
   dataVersion: string;
-  /** D for distance decay, scopeDiagonalKm over the full registry. */
-  diagonalKm: number;
   /** JSON of KeyUnit[]: every unit, sorted by id. */
   units: string;
   /** Unit id → JSON of its RegionGeometry, for the places Location questions ask about in the window. */
@@ -126,7 +124,6 @@ export const scoreAnswer = (keys: ScopeKeys, question: KeyQuestion, answer: Dail
     return evaluateLocationQuestion(unitFromKey(key, geometryOf(keys, unitId)), { lng: point[0], lat: point[1] }, hint, {
       scope: keys.scope,
       units: [],
-      diagonalKm: keys.diagonalKm,
     });
   }
   if (dimension === 'chineseName') {

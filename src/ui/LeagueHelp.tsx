@@ -12,8 +12,8 @@ import './beta.css';
 
 /** The example's players: one of them is you. */
 const EXAMPLE: LeagueRow[] = [
-  { playerId: 'friend', name: 'Bold Otter', rank: 1, today: 21_400, untimed: false, week: 64_300, streak: 4 },
-  { playerId: 'you', name: 'Amber Heron', rank: 2, today: 19_850, untimed: false, week: 41_200, streak: 0 },
+  { playerId: 'friend', name: 'Bold Otter', rank: 1, today: 42, untimed: false, week: 126, closer: false, streak: 4 },
+  { playerId: 'you', name: 'Amber Heron', rank: 2, today: 39, untimed: false, week: 81, closer: false, streak: 0 },
 ];
 
 /**

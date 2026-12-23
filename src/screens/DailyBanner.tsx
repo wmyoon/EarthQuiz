@@ -4,9 +4,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { isFirstDaily } from '../app/frontDoor';
 import { Route } from '../app/router';
 import { dailyNumber, formatCountdown, msUntilNextDaily, utcDay } from '../engine/daily';
-import { BAND_GLYPH, BAND_LABEL, scoreBand } from '../engine/scoring';
+import { dailySeconds, perfectLine } from '../engine/dailyResult';
+import { MARK_MAX, markOf, marksOf, markText, scoreBand } from '../engine/scoring';
 import { dailyLabel } from '../engine/share';
-import { formatNumber } from '../lib/strings';
 import { loadDaily, loadDailyProgress } from '../store/progress';
 import { GeoScope } from '../types';
 
@@ -111,17 +111,24 @@ export const DailyBanner = ({ scope, tick, again, onNavigate }: { scope: GeoScop
             <DailyCountdown next />
             <span className="sr-only">. </span>
           </span>
-          {/* The day's five marks: at the right end of that line, or beside the score on a short phone. */}
+          {/* The day's five marks, each in its medal's colour: over the button, or beside the result on a short phone. */}
           <span className="daily-squares" aria-hidden="true">
             {dailyDone.scores.map((v, i) => (
-              <span key={i} className={`score-chip ${scoreBand(v)}`}>
-                {BAND_GLYPH[scoreBand(v)]}
+              <span key={i} className={`score-chip mark-disc ${scoreBand(v)}`}>
+                {markOf(v)}
               </span>
             ))}
           </span>
+          {/* "17 out of 50", the last words smaller than the figure; a perfect day says so, with its time (WM, 23 Dec 2026). */}
           <span className="feature-title daily-result">
-            <strong>{formatNumber(dailyDone.scores.reduce((sum, v) => sum + v, 0))}</strong>
-            <span className="sr-only"> of {formatNumber(dailyDone.max)}. Rounds: {dailyDone.scores.map((v) => BAND_LABEL[scoreBand(v)]).join(', ')}</span>
+            {marksOf(dailyDone.scores) === dailyDone.scores.length * MARK_MAX ? (
+              <strong className="daily-perfect">{perfectLine(dailySeconds(dailyDone))}</strong>
+            ) : (
+              <>
+                <strong>{marksOf(dailyDone.scores)}</strong> <span className="daily-out-of">out of {dailyDone.scores.length * MARK_MAX}</span>
+              </>
+            )}
+            <span className="sr-only">. Answers: {dailyDone.scores.map((v) => markText(v).replace(' · ', ', ')).join('; ')}</span>
           </span>
         </>
       ) : (

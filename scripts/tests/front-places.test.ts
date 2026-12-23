@@ -32,11 +32,11 @@ export const frontPlacesTests: TestCase[] = [
     run: () => {
       const units = facts('world-facts.json').units;
       const five = ['HRV', 'CZE', 'RWA', 'MMR', 'SGP'];
-      const scores = [5000, 4000, 2000, 500, 499];
+      const scores = [5000, 4000, 2500, 1500, 1499];
       const marks = marksFor(units, five, scores);
       assertEqual(marks?.length, DAILY_ROUNDS, 'five places the facts hold');
       assertEqual(JSON.stringify(marks?.map(({ lat, lng }) => ({ lat, lng }))), JSON.stringify(placesOf(units, five)), 'in the order asked');
-      // The same lines as the banner's five squares (scoreBand): 4,000 Great, 2,000 Good, 500 Close.
+      // The same lines as the banner's five medals (scoreBand): gold from 8 marks, silver from 5, bronze from 3.
       assertEqual(marks?.map((mark) => mark.band).join(' '), 'great great good close miss', 'each with its answer’s band');
       assertEqual(marks?.map((mark) => mark.band).join(' '), scores.map(scoreBand).join(' '), 'by the one rule the banner uses');
       assertEqual(marksFor(units, [], scores), null, 'a Daily kept without its places');
@@ -120,7 +120,7 @@ export const frontPlacesTests: TestCase[] = [
     name: 'Home’s five places: the line under the globe says the Daily’s own number, and 中国’s five are all in view from where its globe faces',
     run: () => {
       const words: Record<number, string> = { 3: 'three', 4: 'four', 5: 'five', 6: 'six', 7: 'seven' };
-      assertEqual(PLACES_SAYS, `Today’s ${words[DAILY_ROUNDS]} places.`, 'the line');
+      assertEqual(PLACES_SAYS, `Today’s ${words[DAILY_ROUNDS]} places, and the medals you won.`, 'the line');
       const front = fs.readFileSync('src/screens/Front.tsx', 'utf8');
       assert(front.includes('const CHINA: [number, number] = [104, 33];'), '中国’s globe faces 104°E, 33°N');
       const least = Math.cos(IN_VIEW_DEG * RAD);

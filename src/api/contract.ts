@@ -253,7 +253,12 @@ export type DailyPostResponse = {
 
 // ---- Boards ------------------------------------------------------------------------------------
 
-export type BoardRow = { rank: number; playerId: string; name: string; score: number; untimed?: boolean };
+/**
+ * `score`: the exact score (a day's, or a week's days added). `marks`: the same in marks, each answer's added
+ * (22 Dec 2026), which is what a league shows and goes by; a copy of the app from before then ignores it. Not on a
+ * streak board, whose score is a count of days.
+ */
+export type BoardRow = { rank: number; playerId: string; name: string; score: number; marks?: number; untimed?: boolean };
 export type Board = { rows: BoardRow[]; me: BoardRow | null; count: number };
 
 /** Both public boards are 404 not_found for days and weeks before PUBLIC_BOARDS_FROM. */

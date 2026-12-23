@@ -3,7 +3,6 @@
 import { createHash } from 'node:crypto';
 import type { Scope } from '../src/api/contract.ts';
 import { buildDailyQuestions } from '../src/engine/daily.ts';
-import { scopeDiagonalKm } from '../src/engine/scoring.ts';
 import { normalizeChina, normalizeWorld } from '../src/lib/registry.ts';
 import { decodeRegistryShapes } from '../src/lib/registryArcs.ts';
 import type { GeoRegistryBundle } from '../src/types.ts';
@@ -67,7 +66,6 @@ export const buildScopeKeys = (scope: Scope, bytes: Uint8Array, days: string[]):
   return {
     scope,
     dataVersion: dataVersionOf(bytes),
-    diagonalKm: scopeDiagonalKm(registry.units),
     units: JSON.stringify(keyUnits),
     geometries,
     days: dayKeys,

@@ -1,62 +1,72 @@
-// All scoring rules, as pure functions on the 5,000-point round scale (25,000 for a five-round match).
-// Nothing here touches the DOM, so every curve is covered by `npm test`.
-import { haversineDistanceKm } from '../lib/geo';
-import { GeoUnitRecord } from '../types';
+// All scoring rules, as pure functions. Nothing here touches the DOM, so every line is covered by `npm test`.
+//
+// An answer has an exact score out of 5,000 and a mark out of 10 (WM, 22 Dec 2026). The mark is what a player
+// sees; the exact score sets XP and says which of two equal marks was the closer answer. Both come from one table
+// (EDGES below): the furthest out an answer can be and still earn each mark. The exact score runs in straight
+// lines between the table's points, 5,000 at the edge of a 10, 4,500 at the edge of a 9 and so on down to 500 at
+// the edge of a 1, then to nothing. A mark is the exact score over 500, rounded down, so the two can't disagree.
+import { GeoScope } from '../types';
 
 export const ROUND_MAX = 5000;
-/** A hint costs 15% of the round maximum; the button shows this before use. */
-export const HINT_COST = Math.round(ROUND_MAX * 0.15); // 750
+/** The exact score that makes one mark, and the most marks an answer earns. */
+export const MARK_POINTS = 500;
+export const MARK_MAX = ROUND_MAX / MARK_POINTS; // 10
 
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 
-// --- Distance -------------------------------------------------------------------------------------
+/** An answer's mark out of 10, from its exact score. */
+export const markOf = (score: number): number => clamp(Math.floor(score / MARK_POINTS), 0, MARK_MAX);
+/** A round's marks: each answer's, added. Never the round's exact score over 500, which could be a mark more. */
+export const marksOf = (scores: readonly number[]): number => scores.reduce((sum, score) => sum + markOf(score), 0);
 
 /**
- * Diagonal of the scope's bounding box in km, from the data itself (corner-to-corner great circle).
- * World ≈ 15,518 km, China ≈ 6,508 km with the shipped registries, so China is automatically tighter.
+ * Where a best in marks is kept: under a new name beside the old one in points, which stays as it was and is never
+ * converted (a converted best could be a mark or two out, and then couldn't be beaten fairly).
  */
-const diagonalCache = new WeakMap<readonly GeoUnitRecord[], number>();
-export const scopeDiagonalKm = (units: readonly GeoUnitRecord[]): number => {
-  const cached = diagonalCache.get(units);
-  if (cached) return cached;
-  let minLng = 180, minLat = 90, maxLng = -180, maxLat = -90;
-  const visit = (coords: unknown): void => {
-    if (Array.isArray(coords) && typeof coords[0] === 'number') {
-      const [lng, lat] = coords as number[];
-      if (lng < minLng) minLng = lng;
-      if (lng > maxLng) maxLng = lng;
-      if (lat < minLat) minLat = lat;
-      if (lat > maxLat) maxLat = lat;
-    } else if (Array.isArray(coords)) {
-      coords.forEach(visit);
-    }
-  };
-  units.forEach((unit) => visit(unit.geometry.coordinates));
-  const diagonal = haversineDistanceKm({ lng: minLng, lat: minLat }, { lng: maxLng, lat: maxLat });
-  const value = Number.isFinite(diagonal) && diagonal > 0 ? diagonal : WORLD_DIAGONAL_KM;
-  diagonalCache.set(units, value);
-  return value;
-};
+export const marksBestKey = (key: string): string => `marks:${key}`;
 
-/** Fallbacks matching the shipped data, for callers without a registry (tests, the samples). */
-export const WORLD_DIAGONAL_KM = 15_518;
-export const CHINA_DIAGONAL_KM = 6_508;
-
-/** GeoGuessr-style decay: 5,000 inside the border, else round(5000 · e^(−10·d/D)), d = km to the border. */
-export const scoreDistance = (distanceKm: number, inside: boolean, diagonalKm: number): number => {
-  if (inside) return ROUND_MAX;
-  const d = Math.max(0, distanceKm);
-  return Math.round(ROUND_MAX * Math.exp((-10 * d) / diagonalKm));
-};
+/** A hint costs 2 marks; the button shows this before use. No hints in the Daily. */
+export const HINT_MARKS = 2;
+export const HINT_COST = HINT_MARKS * MARK_POINTS; // 1,000
 
 /**
- * Decision D5: the score keeps the gentle decay, but "knew it" (spaced repetition Good, speed bonus)
- * needs the pin inside the border or within 1% of D (≈155 km World, ≈65 km China). Otherwise a pin
- * in the neighbouring country would count as knowing where Laos is.
+ * The exact score for an answer `out` from the truth, where `edges` are the furthest out for a 10, a 9 … a 1 and
+ * `zero` is where the score reaches nothing. Rounded down: an answer just past an edge is under that edge's score.
  */
-export const KNEW_IT_FRACTION = 0.01;
-export const knewItLocation = (distanceKm: number, inside: boolean, diagonalKm: number): boolean =>
-  inside || distanceKm <= KNEW_IT_FRACTION * diagonalKm;
+const fromTable = (out: number, edges: readonly number[], zero: number): number => {
+  if (!(out > edges[0])) return ROUND_MAX;
+  if (out >= zero) return 0;
+  let i = 1;
+  while (i < edges.length && out > edges[i]) i += 1;
+  const from = edges[i - 1];
+  const to = i < edges.length ? edges[i] : zero;
+  return Math.floor(ROUND_MAX - (i - 1) * MARK_POINTS - MARK_POINTS * ((out - from) / (to - from)));
+};
+
+// --- A pin ----------------------------------------------------------------------------------------
+
+/**
+ * Kilometres outside the border, on the World map: the furthest for a 10 (inside), a 9, an 8 … a 1, and where the
+ * exact score reaches nothing.
+ */
+export const PIN_EDGES_KM: readonly number[] = [0, 150, 300, 500, 750, 1000, 1500, 2000, 2500, 3500];
+export const PIN_ZERO_KM = 5000;
+/** On the map of China every distance is two fifths of the World's: a stated rule, not the map's measured size. */
+const pinScale = (scope: GeoScope, km: number): number => (scope === 'china' ? (km * 2) / 5 : km);
+export const pinEdgesKm = (scope: GeoScope): number[] => PIN_EDGES_KM.map((km) => pinScale(scope, km));
+export const pinZeroKm = (scope: GeoScope): number => pinScale(scope, PIN_ZERO_KM);
+
+/** 5,000 inside the border; outside it, by the table, from the kilometres to the border. */
+export const scorePin = (distanceKm: number, inside: boolean, scope: GeoScope): number =>
+  inside ? ROUND_MAX : fromTable(Math.max(0, distanceKm), pinEdgesKm(scope), pinZeroKm(scope));
+
+/**
+ * "Knew it" (spaced repetition Good, the speed bonus) needs the pin inside the border or within a 9's distance of
+ * it (150 km on the World map, 60 km on China's): a pin in the neighbouring country isn't knowing where Laos is.
+ */
+export const knewItKm = (scope: GeoScope): number => pinEdgesKm(scope)[1];
+export const knewItLocation = (distanceKm: number, inside: boolean, scope: GeoScope): boolean =>
+  inside || distanceKm <= knewItKm(scope);
 
 // --- Estimates ------------------------------------------------------------------------------------
 
@@ -66,63 +76,24 @@ export const estimateRatio = (guess: number, actual: number): number => Math.max
 /** Kept for callers that still think in "error" (ratio − 1). */
 export const ratioError = (guess: number, actual: number): number => estimateRatio(guess, actual) - 1;
 
-// Control points on the old tiers (×50), plus a taper to 0 at ×4 so ×3 is not a cliff (decision D4).
-const ESTIMATE_POINTS: Array<[ratio: number, score: number]> = [
-  [1.1, 5000],
-  [1.25, 3750],
-  [1.5, 2500],
-  [2, 1500],
-  [3, 500],
-  [4, 0],
-];
-
-/**
- * Monotone cubic (Fritsch–Carlson / PCHIP) through the control points in log-ratio space, with flat
- * ends so the curve meets 5,000 and 0 smoothly. Monotone: a better guess can never score less.
- */
-const estimateCurve = (() => {
-  const xs = ESTIMATE_POINTS.map(([r]) => Math.log(r));
-  const ys = ESTIMATE_POINTS.map(([, s]) => s);
-  const n = xs.length;
-  const h = xs.slice(1).map((x, i) => x - xs[i]);
-  const delta = h.map((hi, i) => (ys[i + 1] - ys[i]) / hi);
-  const m = new Array<number>(n).fill(0);
-  for (let i = 1; i < n - 1; i += 1) {
-    if (delta[i - 1] * delta[i] > 0) {
-      const w1 = 2 * h[i] + h[i - 1];
-      const w2 = h[i] + 2 * h[i - 1];
-      m[i] = (w1 + w2) / (w1 / delta[i - 1] + w2 / delta[i]);
-    }
-  }
-  return (logRatio: number): number => {
-    if (logRatio <= xs[0]) return ys[0];
-    if (logRatio >= xs[n - 1]) return ys[n - 1];
-    let i = 0;
-    while (logRatio > xs[i + 1]) i += 1;
-    const t = (logRatio - xs[i]) / h[i];
-    const t2 = t * t;
-    const t3 = t2 * t;
-    return (
-      (2 * t3 - 3 * t2 + 1) * ys[i] +
-      (t3 - 2 * t2 + t) * h[i] * m[i] +
-      (-2 * t3 + 3 * t2) * ys[i + 1] +
-      (t3 - t2) * h[i] * m[i + 1]
-    );
-  };
-})();
+/** How many times too big or too small: the furthest for a 10, a 9 … a 1, and where the score reaches nothing. */
+export const ESTIMATE_EDGES: readonly number[] = [1.1, 1.15, 1.2, 1.3, 1.4, 1.5, 1.75, 2, 2.5, 3];
+export const ESTIMATE_ZERO = 4;
 
 export const scoreEstimate = (guess: number, actual: number): number => {
   if (!(guess > 0) || !(actual > 0)) return 0;
-  return Math.round(clamp(estimateCurve(Math.log(estimateRatio(guess, actual))), 0, ROUND_MAX));
+  return fromTable(estimateRatio(guess, actual), ESTIMATE_EDGES, ESTIMATE_ZERO);
 };
 
-/** The control points, for on-screen "how scoring works" text. */
-export const ESTIMATE_SCORING_TEXT = 'Full marks within ×1.1; ×1.25 → 3,750 · ×1.5 → 2,500 · ×2 → 1,500 · ×3 → 500 · ×4 → 0.';
-
+/** The rule under an estimate, in the table's terms. */
+export const ESTIMATE_SCORING_TEXT = 'Full marks within 1.1 times. A medal up to double or half.';
 // --- Names ----------------------------------------------------------------------------------------
 
 export type NameKind = 'outline' | 'capital';
-/** The existing partial-credit tiers, ×50. Another unit's exact name always scores 0 ("That's Hebei"). */
+/**
+ * A typed name that is nearly right: a 7 or a 4 for an outline, an 8 or a 5 for a capital. Another unit's exact name
+ * always scores 0 ("That's Hebei"). A name picked from the list, as in the Daily, is right or wrong.
+ */
 export const scoreName = (kind: NameKind, match: { exact: boolean; confused: boolean; similarity: number }): number => {
   if (match.exact) return ROUND_MAX;
   if (match.confused) return 0;
@@ -132,9 +103,10 @@ export const scoreName = (kind: NameKind, match: { exact: boolean; confused: boo
 
 // --- Guess-count modes (phase 2) ------------------------------------------------------------------
 
-/** Silhouette: −800 per extra guess over six tries. */
+/** Silhouette: 10, 9, 7, 6, 4 and 3 marks by the guess that solved it (WM, 22 Dec 2026), so every solve wins a medal. */
+export const GUESS_SCORES: readonly number[] = [5000, 4500, 3500, 3000, 2000, 1500];
 export const scoreByGuesses = (guessesUsed: number, solved: boolean): number =>
-  !solved || guessesUsed < 1 ? 0 : Math.max(0, ROUND_MAX - (guessesUsed - 1) * 800);
+  !solved || guessesUsed < 1 ? 0 : (GUESS_SCORES[guessesUsed - 1] ?? 0);
 
 // --- Hints and speed ------------------------------------------------------------------------------
 
@@ -152,19 +124,33 @@ export const speedBonus = (baseScore: number, seconds: number, timerSeconds: num
   return Math.round(SPEED_POT * (1 - t / timerSeconds / 2));
 };
 
-// --- Bands, glyphs and spaced-repetition ratings -------------------------------------------------
+// --- Medals, and spaced-repetition ratings -------------------------------------------------------
 
+/**
+ * An answer's medal, by its mark: gold from 8, silver from 5, bronze from 3 (WM, 22 Dec 2026). The keys are the
+ * words these bands had before (great is gold, good silver, close bronze, miss no medal) and are kept as they are
+ * the class names and the sounds' names all over the app; no player sees them.
+ */
 export type ScoreBand = 'great' | 'good' | 'close' | 'miss';
-export const scoreBand = (score: number): ScoreBand =>
-  score >= 4000 ? 'great' : score >= 2000 ? 'good' : score >= 500 ? 'close' : 'miss';
+export const GOLD_MARK = 8;
+export const SILVER_MARK = 5;
+export const BRONZE_MARK = 3;
+export const scoreBand = (score: number): ScoreBand => {
+  const mark = markOf(score);
+  return mark >= GOLD_MARK ? 'great' : mark >= SILVER_MARK ? 'good' : mark >= BRONZE_MARK ? 'close' : 'miss';
+};
 
-/** Colour is never the only signal: each band has a glyph, a word and a share square. */
-export const BAND_GLYPH: Record<ScoreBand, string> = { great: '●', good: '◐', close: '○', miss: '✕' };
-export const BAND_LABEL: Record<ScoreBand, string> = { great: 'Great', good: 'Good', close: 'Close', miss: 'Miss' };
-export const BAND_SQUARE: Record<ScoreBand, string> = { great: '🟩', good: '🟨', close: '🟧', miss: '⬛' };
+/** The medal's word. A 1 or a 2 still scores, with no medal; "miss" means 0 only (WM, 22 Dec 2026). */
+export const MEDAL_WORD: Record<ScoreBand, string> = { great: 'gold', good: 'silver', close: 'bronze', miss: 'no medal' };
+export const medalWord = (score: number): string => (markOf(score) === 0 ? 'miss' : MEDAL_WORD[scoreBand(score)]);
+/** "4 out of 10 · bronze": an answer's mark and its medal, in words. */
+export const markText = (score: number): string => `${markOf(score)} out of ${MARK_MAX} · ${medalWord(score)}`;
+/** The share text's discs: the medals' colours, and black for none (emoji has no grey disc, so silver is white). */
+export const MEDAL_DISC: Record<ScoreBand, string> = { great: '🟡', good: '⚪', close: '🟤', miss: '⚫' };
 
 export type SrsRating = 'again' | 'hard' | 'good' | 'easy';
 /**
+ * How soon practice brings a place back keeps its own lines, left where they were when the medals' lines moved.
  * Score → FSRS rating: ≥ 4,000 Good (a clean 5,000 without a hint is Easy), 2,000–3,999 Hard,
  * under 2,000 Again. `knewIt` caps the rating at Hard when the score was high but the answer was not
  * really known (a pin in the neighbouring country, a misspelt name).
@@ -175,5 +161,5 @@ export const srsRating = (score: number, hintUsed: boolean, knewIt: boolean): Sr
   return byScore;
 };
 
-/** A strong answer: used for "misses to practise" and the per-place "last answer was strong" count. */
+/** A strong answer, which is a gold one: the answers under it are offered for practice, and a place counts its last. */
 export const STRONG_SCORE = 4000;

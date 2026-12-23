@@ -105,16 +105,17 @@ export const flightTests: TestCase[] = [
     run: () => {
       const berlin = sampleQuestion('medium', [['Madrid', 1868], ['Paris', 877], ['Stockholm', 811], ['Warsaw', 517]]);
       assertEqual(scoreFlight(berlin, 'Madrid'), 1000, 'right, medium');
-      assertEqual(scoreFlight(berlin, 'Paris'), 130, 'Paris');
-      assertEqual(scoreFlight(berlin, 'Stockholm'), 110, 'Stockholm');
+      // Part credit is rounded to 50, a whole mark of this game (WM, 22 Dec 2026): 133 and 109 before rounding.
+      assertEqual(scoreFlight(berlin, 'Paris'), 150, 'Paris');
+      assertEqual(scoreFlight(berlin, 'Stockholm'), 100, 'Stockholm');
       assertEqual(scoreFlight(berlin, 'Warsaw'), 0, 'the nearest earns nothing');
       const wellington = sampleQuestion('hard', [['Madrid', 19855], ['London', 18814], ['Cairo', 16523], ['Washington D.C.', 14083]]);
       assertEqual(scoreFlight(wellington, 'Madrid'), 2000, 'right, hard');
-      assertEqual(scoreFlight(wellington, 'London'), 820, 'London');
-      assertEqual(scoreFlight(wellington, 'Cairo'), 420, 'Cairo');
+      assertEqual(scoreFlight(wellington, 'London'), 800, 'London');
+      assertEqual(scoreFlight(wellington, 'Cairo'), 400, 'Cairo');
       const canberra = sampleQuestion('easy', [['London', 16981], ['Suva', 3458], ['Port Moresby', 2880], ['Wellington', 2327]]);
       assertEqual(scoreFlight(canberra, 'London'), 500, 'right, easy');
-      assertEqual(scoreFlight(canberra, 'Suva'), 20, 'Suva');
+      assertEqual(scoreFlight(canberra, 'Suva'), 0, 'Suva: under half a mark');
       assert(isFlightAnswer(canberra, 'London') && !isFlightAnswer(canberra, 'Suva'), 'the answer');
       assertEqual(scoreFlight(canberra, 'Nowhere'), 0, 'not a choice');
       // Two easy, two medium, then one hard, and still 5,000 for a perfect game (WM, 21 Dec 2026).

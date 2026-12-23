@@ -755,9 +755,10 @@ export const betaTests = [
     },
   },
   {
-    name: 'Beta: a league’s table — everyone in it, best week first, ties sharing a place, an untimed score marked',
+    name: 'Beta: a league’s table — everyone in it, in marks, best week first; level on marks, the closer answers rank higher and say so; level on both share a place; an untimed score marked',
     run: () => {
-      const row = (playerId: string, score: number, untimed = false) => ({ rank: 1, playerId, name: playerId, score, ...(untimed ? { untimed } : {}) });
+      // The server sends each row's marks beside its exact score (here a day's or a week's at 9 marks to 4,500).
+      const row = (playerId: string, score: number, untimed = false, marks = Math.floor(score / 500)) => ({ rank: 1, playerId, name: playerId, score, marks, ...(untimed ? { untimed } : {}) });
       const none = { rows: [], me: null, count: 0 };
       const league = {
         players: ['ann', 'bo', 'cy', 'di', 'ed'].map((playerId) => ({ playerId, name: playerId })),
@@ -765,12 +766,29 @@ export const betaTests = [
         week: { points: { ...none, rows: [row('bo', 30000), row('cy', 30000), row('ann', 9000)] }, streak: { ...none, rows: [row('bo', 3)] } },
       };
       same(leagueTable(league, 'world').map((r) => [r.rank, r.name, r.today, r.untimed, r.week, r.streak]), [
-        [1, 'bo', null, false, 30000, 3],
-        [1, 'cy', null, false, 30000, 0],
-        [3, 'ann', 9000, false, 9000, 0],
-        [null, 'ed', 23000, true, 0, 0],
+        [1, 'bo', null, false, 60, 3],
+        [1, 'cy', null, false, 60, 0],
+        [3, 'ann', 18, false, 18, 0],
+        [null, 'ed', 46, true, 0, 0],
         [null, 'di', null, false, 0, 0],
-      ], 'the table');
+      ], 'the table, in marks');
+      same(leagueTable(league, 'world').some((r) => r.closer), false, 'level on marks and on the exact score: a shared place, and nobody is closer');
+      // 44 marks from 23,497 and 46 marks from 23,000 (SCORING 4.1): marks first, so the 46 is above, and the exact score
+      // only settles rows with the same marks.
+      const close = {
+        ...league,
+        players: ['ann', 'bo', 'cy', 'di'].map((playerId) => ({ playerId, name: playerId })),
+        daily: { world: { ...none, rows: [row('ann', 23497, false, 44), row('bo', 23000, false, 46), row('cy', 22100, false, 44), row('di', 22100, false, 44)] }, china: none },
+      };
+      same(leagueTable(close, 'world', 'today').map((r) => [r.rank, r.name, r.today, r.closer]), [
+        [1, 'bo', 46, false],
+        [2, 'ann', 44, true],
+        [3, 'cy', 44, false],
+        [3, 'di', 44, false],
+      ], 'marks, then the exact score: the 46 above the 44s; of the 44s the closer first, and it says so');
+      // A server from before the marks sends none: the table still shows something sensible.
+      const old = { ...league, week: { ...league.week, points: { ...none, rows: [{ rank: 1, playerId: 'bo', name: 'bo', score: 30000 }] } } };
+      same(leagueTable(old, 'world')[0].week, 60, 'no marks sent: the exact score over 500');
       const today = leagueTable({ ...league, daily: { world: { ...none, rows: [row('ann', 0), row('ed', 23000, true), row('bo', 9000)] }, china: none } }, 'world', 'today');
       same(today.map((r) => [r.rank, r.name]), [[1, 'bo'], [2, 'ann'], [null, 'cy'], [null, 'di'], [null, 'ed']], 'by today’s scores: a 0 has a place, an untimed score none');
       same(placeText(today, 'ann', 'today'), 'You’re 2nd of 2 so far today', 'the place');
