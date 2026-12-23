@@ -31,6 +31,7 @@ import { resultsTests } from './tests/results.test.ts';
 import { routesTests } from './tests/routes.test.ts';
 import { sunTests } from './tests/sun.test.ts';
 import { dialTests } from './tests/dial.test.ts';
+import { estimateScaleTests } from './tests/estimate-scale.test.ts';
 import { frontPlacesTests } from './tests/front-places.test.ts';
 import { globeTurnTests } from './tests/globe-turn.test.ts';
 import { warmUpTests } from './tests/warm-up.test.ts';
@@ -81,6 +82,7 @@ const suites: Record<string, TestCase[]> = {
   'routes': routesTests,
   'sun': sunTests,
   'dial': dialTests,
+  'estimate-scale': estimateScaleTests,
   'front-places': frontPlacesTests,
   'globe-turn': globeTurnTests,
   'warm-up': warmUpTests,

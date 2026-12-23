@@ -98,8 +98,12 @@ for (const scope of ['world', 'china'] as const) {
         expect(card.y, 'the feedback starts on screen').toBeGreaterThanOrEqual(0);
         expect(card.y + card.height, 'and ends above the button').toBeLessThanOrEqual(button.y + 1);
         if (map) expect(await map.boundingBox(), 'the map keeps its place and size').toEqual(before);
-        // What the place is, in a line or two; how an estimate or a pin was scored stays folded.
-        await expect(feedback.locator('.feedback-facts')).toHaveText(/capital .+ · [\d,]+ people \(\d{4}(-\d\d-\d\d)?\) · [\d,.]+ km²$/i);
+        // What the place is, in a line or two, without the figure an estimate asked for (it is just above); how an
+        // estimate or a pin was scored stays folded.
+        const people = String.raw`[\d,]+ people \(\d{4}(-\d\d-\d\d)?\)`;
+        const size = String.raw`[\d,.]+ km²`;
+        const facts = what === 'Population' ? size : what === 'Area' ? people : `${people} · ${size}`;
+        await expect(feedback.locator('.feedback-facts')).toHaveText(new RegExp(`capital [^·]+ · ${facts}$`, 'i'));
         const more = feedback.locator('details.feedback-more');
         if (['Location', 'Population', 'Area'].includes(what)) {
           await expect(more.locator('summary')).toHaveText('About this answer');
