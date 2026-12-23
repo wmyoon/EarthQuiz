@@ -319,7 +319,7 @@ export const evaluateTextQuestion = (
  * box it is in (audit P-06, 13 Dec 2026). A box wider than half the globe (a shape across ±180°) isn't used to
  * rule out longitudes.
  */
-export const unitAtPoint = (point: Point, units: GeoUnitRecord[]): GeoUnitRecord | null =>
+export const unitAtPoint = <T extends { geometry: RegionGeometry }>(point: Point, units: readonly T[]): T | null =>
   units.find((candidate) => {
     const [w, s, e, n] = bboxOf(candidate.geometry);
     if (point.lat < s || point.lat > n) return false;
