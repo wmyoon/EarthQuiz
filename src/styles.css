@@ -2183,6 +2183,21 @@ html[data-in-round] .outdated-note {
 .round-bar .progress-pill {
   flex: none;
 }
+/* "About this answer", with what a hint cost beside it: one row, so the place's outline keeps its room on a short phone.
+   Opened, it has the width to itself. */
+.feedback-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  column-gap: var(--space-3);
+}
+.feedback-foot p {
+  margin: 0;
+}
+.feedback-more[open] {
+  flex-basis: 100%;
+}
 .feedback-more summary {
   cursor: pointer;
   color: var(--color-link);

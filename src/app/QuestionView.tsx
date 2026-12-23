@@ -6,6 +6,7 @@ import { AwayNote } from '../ui/AwayNote';
 import { ScoreChip } from '../ui/ScoreChip';
 import { Dispatch, FormEvent, ReactNode, RefObject, useEffect, useState } from 'react';
 import { PlaceOutline } from '../components/OutlinePreview';
+import { figureIn } from '../engine/estimateScale';
 import { dimensionLabel, questionHint, questionPrompt } from '../engine/questions';
 import type { RoundQuestion } from '../engine/picker';
 import { HINT_MARKS, markText, ROUND_MAX } from '../engine/scoring';
@@ -16,6 +17,7 @@ import type { MapGame } from '../store/progress';
 import type { PinMethod, SurfaceProps, SurfaceReveal } from '../surfaces/types';
 import type { GeoScope, GeoUnitRecord } from '../types';
 import { Dial } from '../ui/Dial';
+import { EstimateScale } from '../ui/EstimateScale';
 import { useMeasure } from '../ui/measure';
 import { NamePicker, PickerOption } from '../ui/NamePicker';
 import type { RoundAction, RoundState } from './roundReducer';
@@ -106,6 +108,8 @@ export const QuestionView = ({
   /** A question, an answer or its feedback, all made in kilometres, in the player's units. */
   const read = (text: string): string => inMeasure(text, measure);
   const isNumericQuestion = currentDimension === 'population' || currentDimension === 'area';
+  /** What was said to an estimate, in the answer's own unit (km² for an area); null when it was skipped. */
+  const estimate = isNumericQuestion && submittedResult ? figureIn(submittedResult.guessLabel) : null;
   const chineseNameDisplay =
     currentDimension === 'chineseName' && activeUnit.nameLocal ? shortChineseName(activeUnit.nameLocal) : '';
   const picked = isPicked(currentDimension);
@@ -126,12 +130,12 @@ export const QuestionView = ({
   const [mapActions, setMapActions] = useState<HTMLElement | null>(null);
   const isMap = currentDimension === 'location';
   // What the place is, shown with the answer (it was folded under "About this answer"). The name is in the question
-  // or the answer already; the name in its own writing leads where there is one.
+  // or the answer already, and so is the figure an estimate asked for; the name in its own writing leads where there is one.
   const fact = [
     activeUnit.nameLocal && activeUnit.nameLocal !== activeUnit.name ? activeUnit.nameLocal : '',
     `capital ${activeUnit.capitalPrimary}`,
-    `${formatNumber(activeUnit.population.value)} people (${activeUnit.population.refDate})`,
-    areaText(activeUnit.areaKm2.value, measure),
+    currentDimension === 'population' ? '' : `${formatNumber(activeUnit.population.value)} people (${activeUnit.population.refDate})`,
+    currentDimension === 'area' ? '' : areaText(activeUnit.areaKm2.value, measure),
   ]
     .filter(Boolean)
     .join(' · ');
@@ -290,7 +294,7 @@ export const QuestionView = ({
           so Next never needs scrolling (Phase 3d, WM #1/#3). */}
       <div className="answer-dock">
         {/* An estimate's dial (Population, Area) is in the dock, with Submit under it. Once the answer is in, the
-            feedback's "You said" takes its place. Its figure is kept as the round's text, in the player's own unit. */}
+            answer's scale takes its place (ui/EstimateScale.tsx). Its figure is kept as the round's text, in the player's own unit. */}
         {isNumericQuestion && !submittedResult ? (
           <div className="answer-entry">
             <Dial
@@ -329,7 +333,14 @@ export const QuestionView = ({
                 <span className="feedback-mark">{markText(submittedResult.finalScore)}</span>
               </p>
             </div>
-            {submittedResult.rawScore === ROUND_MAX && submittedResult.dimension !== 'population' && submittedResult.dimension !== 'area' ? (
+            {estimate ? (
+              <EstimateScale
+                guess={estimate}
+                actual={currentDimension === 'population' ? activeUnit.population.value : activeUnit.areaKm2.value}
+                said={read(submittedResult.guessLabel)}
+                answer={read(submittedResult.answerLabel)}
+              />
+            ) : submittedResult.rawScore === ROUND_MAX && !isNumericQuestion ? (
               <p className="feedback-correct">✓ {submittedResult.answerLabel}</p>
             ) : (
               <dl className="feedback-answers">
@@ -347,14 +358,16 @@ export const QuestionView = ({
             )}
             <p className="feedback-facts">{fact.charAt(0).toUpperCase() + fact.slice(1)}</p>
             {/* How an estimate or a pin was scored stays folded, where it was. */}
-            {submittedResult.detail ? (
-              <details className="feedback-more">
-                <summary>About this answer</summary>
-                <p className="feedback-detail">{read(submittedResult.detail)}</p>
-              </details>
-            ) : null}
-            {submittedResult.hintUsed ? (
-              <p className="penalty-note">Hint used: −{HINT_MARKS} marks.</p>
+            {submittedResult.detail || submittedResult.hintUsed ? (
+              <div className="feedback-foot">
+                {submittedResult.detail ? (
+                  <details className="feedback-more">
+                    <summary>About this answer</summary>
+                    <p className="feedback-detail">{read(submittedResult.detail)}</p>
+                  </details>
+                ) : null}
+                {submittedResult.hintUsed ? <p className="penalty-note">Hint used: −{HINT_MARKS} marks.</p> : null}
+              </div>
             ) : null}
           </section>
         ) : null}

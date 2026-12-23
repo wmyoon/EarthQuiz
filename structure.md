@@ -45,6 +45,7 @@ src/
     questions.ts           answer checking for each question type
     capitals.ts            the cities a capital is picked from
     dial.ts                the dial an estimate is answered on: its stops, and the rules a hand is read by
+    estimateScale.ts       the scale on an estimate's answer: each medal's stretch, and where the figure said fell
     globeTurn.ts           Home's globe turned by hand: the place in front, a tap's meaning, the push and its run-on, with the settings to tune
     warmUp.ts              the warm-up on Home's globe: what it asks, what Guess answers with and what is shown, with the settings to tune
     picker.ts              which places a round asks about
@@ -79,6 +80,7 @@ src/
     press.ts               a button that still counts a touch when the finger slides a little (Name It)
     tokens.css, shell.css  design tokens (light and dark) and the shared layout
     Dial.tsx               the dial an estimate is answered on (its stops and hand rules: engine/dial.ts)
+    EstimateScale.tsx      the scale on an estimate's answer, drawn (rules: engine/estimateScale.ts)
     NamePicker.tsx         the window a place or a city is picked in, over the round
     OutdatedNote.tsx       "EarthQuiz needs updating", over every screen but a question, once the server has refused this copy as too old (src/beta/outdated.ts)
     RoundBar.tsx, Sheet.tsx, LevelProgress.tsx, NewStamps.tsx, SpotTimer.tsx,
