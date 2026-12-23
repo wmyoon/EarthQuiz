@@ -132,7 +132,7 @@ test('name it', async ({ page }) => {
     await page.waitForTimeout(300);
     await page.keyboard.press('Enter');
   }
-  await expect(page.getByRole('heading', { name: /\/ 50,000/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /out of 100\. \d+ of 10 right$/ })).toBeVisible();
   await shot(page, '4-nameit', '4-summary');
 });
 
@@ -192,7 +192,7 @@ test('silhouette', async ({ page }) => {
     const nextOutline = page.getByRole('button', { name: 'Next outline →' });
     if (await nextOutline.count()) await nextOutline.click();
   }
-  await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /out of 50\. \d of 5 solved$/ })).toBeVisible();
   await shot(page, '6-silhouette', '4-summary');
 });
 

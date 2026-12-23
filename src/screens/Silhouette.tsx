@@ -1,15 +1,17 @@
 // Silhouette: five mystery outlines per round, up to six guesses each. Wrong guesses show distance, an
 // arrow from the guess towards the mystery place, and proximity. A wrong guess that shares a land border with
 // the mystery place is also outlined beside it (unnamed); any other guess adds no outline. The reveal shows the place on a small globe.
-import { ScoreLegend } from '../ui/ScoreLegend';
 import { ScoreChip } from '../ui/ScoreChip';
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { AnswerRows } from '../app/AnswerRows';
+import { GameScoringHelp } from '../app/ScoringHelp';
+import { SummaryHead, SummaryMedals } from '../app/SummaryHead';
+import { silhouetteScoring } from '../engine/gameScoring';
 import { Route } from '../app/router';
 import { placeToStudy } from '../engine/study';
 import { OutlinePreview } from '../components/OutlinePreview';
 import { buildRoundQuestions } from '../engine/picker';
-import { ROUND_MAX, scoreBand } from '../engine/scoring';
+import { MARK_MAX, markOf, marksBestKey, marksOf, ROUND_MAX, scoreBand } from '../engine/scoring';
 import { guessCount, OutlineItem, replaceOutline } from '../engine/redeal';
 import { useBackAfterAway } from '../app/useBackAfterAway';
 import { AwayNote } from '../ui/AwayNote';
@@ -35,7 +37,7 @@ import { unitSrsWeight } from '../engine/srs';
 import { answersXpNote, type LevelInfo } from '../engine/levels';
 import { hasShape, prefetchOutlines, shapeOf, useOutlines, usePlaces } from '../app/useOutlines';
 import { areaFigure, areaUnit, distanceText, roughDistanceText } from '../lib/measure';
-import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
+import { shortChineseName, shortEnglishName } from '../lib/strings';
 import { loadCards, recordScoredRound, recordBest } from '../store/progress';
 import { recordRound } from '../beta/records';
 import { useRoundRecord } from '../beta/roundRecord';
@@ -421,13 +423,17 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
       };
     });
     const points = results.reduce((sum, r) => sum + r.finalScore, 0);
-    setXp(recordScoredRound(scope, questions, results, undefined, { scope, mode: 'silhouette', score: points, max: results.length * ROUND_MAX }));
-    const result = recordBest(`silhouette:${scope}`, points);
-    setBest({ best: result.isNew ? points : result.previous, isNew: result.isNew && result.previous !== null });
+    const marks = marksOf(results.map((r) => r.finalScore));
+    setXp(recordScoredRound(scope, questions, results, undefined, { scope, mode: 'silhouette', score: points, max: results.length * ROUND_MAX, marks, outOf: results.length * MARK_MAX }));
+    // The best in marks, afresh beside the old one in points, which is never converted.
+    const result = recordBest(marksBestKey(`silhouette:${scope}`), marks);
+    setBest({ best: result.isNew ? marks : result.previous, isNew: result.isNew && result.previous !== null });
     recordRound({ roundId: finished.runId, mode: 'silhouette', scope, score: points, max: results.length * ROUND_MAX, questions: results.length });
   };
 
-  const total = round ? round.items.reduce((sum, it) => sum + (it.done ? itemScore(it) : 0), 0) : 0;
+  /** The round in marks so far, and the most it can reach: ten an outline. */
+  const total = round ? round.items.reduce((sum, it) => sum + (it.done ? markOf(itemScore(it)) : 0), 0) : 0;
+  const most = round ? round.items.length * MARK_MAX : 0;
   const options = useMemo<PickerOption[]>(
     () =>
       registry
@@ -455,8 +461,8 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
               {round.index + 1}/{round.items.length}
             </span>
           )}
-          <span className="round-score points" data-one={total === 1 || undefined} aria-label={`Score ${formatNumber(total)} of ${formatNumber(round.items.length * ROUND_MAX)}`}>
-            {formatNumber(total)}
+          <span className="round-score marks" data-one={total === 1 || undefined} aria-label={`${total} out of ${most} so far`}>
+            {total}
           </span>
         </RoundBar>
       ) : (
@@ -483,18 +489,15 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
         ) : roundDone ? (
           <>
             <p className="eyebrow">Silhouette complete · {scope === 'world' ? 'World' : 'China'}</p>
-            <h2 ref={headingRef} tabIndex={-1}>
-              {formatNumber(total)} / {formatNumber(round.items.length * ROUND_MAX)}{' '}
-              <span className="summary-sub">
-                {round.items.filter((it) => it.guesses.includes(it.unitId)).length} of {round.items.length} solved
-              </span>
-            </h2>
+            <SummaryHead headingRef={headingRef} marks={total} most={most} end={`${round.items.filter((it) => it.guesses.includes(it.unitId)).length} of ${round.items.length} solved`} />
+            <SummaryMedals medals={round.items.map((it) => scoreBand(itemScore(it)))}>
+              <GameScoringHelp lines={silhouetteScoring(scope)} />
+            </SummaryMedals>
             <BestLine best={best} />
             {xp ? <LevelProgress info={xp.after} gained={xp.gained} note={answersXpNote(round.items.map(itemScore), xp.gained)} levelledUp={xp.after.level > xp.before.level} /> : null}
                 {xp?.newStamps?.length && registry ? (
                   <NewStamps scope={scope} names={xp.newStamps.map((id) => shortEnglishName(registry.units.find((u) => u.id === id)?.name ?? id))} />
                 ) : null}
-            <ScoreLegend />
             <AnswerRows
               scope={scope}
               rows={round.items.map((it) => {
@@ -578,10 +581,10 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
               {(() => {
                 const last = feedback[feedback.length - 1];
                 if (!last) return finishedItem ? `It was ${label(target)}.` : '';
-                if (last.correct) return `${label(last.unit)}: correct. Solved in ${guessCount(item)} ${guessCount(item) === 1 ? 'guess' : 'guesses'}, ${formatNumber(itemScore(item))} points.`;
+                if (last.correct) return `${label(last.unit)}: correct. Solved in ${guessCount(item)} ${guessCount(item) === 1 ? 'guess' : 'guesses'}, ${markOf(itemScore(item))} out of ${MARK_MAX}.`;
                 const clue = `The mystery place is ${clueDistance(last.distanceKm)} to the ${last.direction} of ${label(last.unit)}, ${last.proximity}% proximity.`;
                 return finishedItem
-                  ? `${clue} It was ${label(target)}.${nearMiss(item) ? ` ${formatNumber(NEAR_MISS_SCORE)} points for finding a neighbour.` : ''}`
+                  ? `${clue} It was ${label(target)}.${nearMiss(item) ? ` ${markOf(NEAR_MISS_SCORE)} out of ${MARK_MAX} for finding a neighbour.` : ''}`
                   : `${clue}${(last.borders || clues.some((c) => c.unit.id === last.unit.id)) ? ' It borders the mystery place: its outline is shown beside it.' : ''} Guess ${guessCount(item) + 1} of ${MAX_GUESSES}.`;
               })()}
             </p>

@@ -3,6 +3,8 @@
 // globe, and lists them furthest first with their countries and distances. Counts for XP and Results, not the Passport.
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { AnswerRows } from '../app/AnswerRows';
+import { GameScoringHelp } from '../app/ScoringHelp';
+import { SummaryHead, SummaryMedals } from '../app/SummaryHead';
 import { Route } from '../app/router';
 import { useBackAfterAway } from '../app/useBackAfterAway';
 import { loadFacts } from '../data/facts';
@@ -15,15 +17,17 @@ import {
   flightPool,
   FlightQuestion,
   FLIGHT_MARK_POINTS,
+  LEVEL_MARKS,
   replaceFlightQuestion,
   scoreFlight,
 } from '../engine/flight';
+import { flightScoring } from '../engine/gameScoring';
 import { answersXp, answersXpNote, type LevelInfo } from '../engine/levels';
-import { scoreBand } from '../engine/scoring';
+import { marksBestKey, scoreBand } from '../engine/scoring';
 import { midpointOf } from '../lib/geo';
 import { distanceText } from '../lib/measure';
 import { lightUnitsFromFacts } from '../lib/registry';
-import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
+import { shortChineseName, shortEnglishName } from '../lib/strings';
 import { recordRound } from '../beta/records';
 import { useRoundRecord } from '../beta/roundRecord';
 import { awardPracticeXp, recordBest } from '../store/progress';
@@ -37,7 +41,7 @@ import { LevelProgress } from '../ui/LevelProgress';
 import { useMeasure } from '../ui/measure';
 import { onPress } from '../ui/press';
 import { RoundBar } from '../ui/RoundBar';
-import { ScoreChip } from '../ui/ScoreChip';
+import { chipWords, ScoreChip } from '../ui/ScoreChip';
 import { play } from '../ui/sound';
 import { howCapitalFlight } from '../app/howToPlay';
 import { GameIntro, HelpButton, skipsStart } from '../ui/StartScreen';
@@ -217,18 +221,25 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
 
   const pointsAt = (saved: Saved, i: number): number => {
     const pick = saved.picks[i];
-    return pick ? scoreFlight(saved.questions[i], pick) : 0;
+    return pick ? scoreFlight(scope, saved.questions[i], pick) : 0;
   };
-  const bandAt = (saved: Saved, i: number) => scoreBand(flightAnswerScore(saved.questions[i], pointsAt(saved, i)));
+  const bandAt = (saved: Saved, i: number) => scoreBand(flightAnswerScore(scope, saved.questions[i], pointsAt(saved, i)));
+  /** The game in marks: an answer's, what its question is worth, and the whole game's (100, unless it was saved before its levels changed). */
+  const marksAt = (saved: Saved, i: number): number => pointsAt(saved, i) / FLIGHT_MARK_POINTS;
+  const worthAt = (saved: Saved, i: number): number => LEVEL_MARKS[scope][saved.questions[i].level];
+  const mostOf = (saved: Saved): number => flightMax(scope, saved.questions) / FLIGHT_MARK_POINTS;
 
   const finishRound = (finished: Saved): void => {
     const points = finished.questions.map((_, i) => pointsAt(finished, i));
     const total = points.reduce((sum, p) => sum + p, 0);
-    const scaled = finished.questions.map((q, i) => flightAnswerScore(q, points[i]));
-    setXp(awardPracticeXp(answersXp(scaled), { scope, mode: 'flight', score: total, max: flightMax(finished.questions) }));
-    const result = recordBest(`flight:${scope}`, total);
-    setBest({ best: result.isNew ? total : result.previous, isNew: result.isNew && result.previous !== null });
-    recordRound({ roundId: finished.runId, mode: 'flight', scope, score: total, max: flightMax(finished.questions), questions: finished.questions.length });
+    const scaled = finished.questions.map((q, i) => flightAnswerScore(scope, q, points[i]));
+    const marks = total / FLIGHT_MARK_POINTS;
+    setXp(awardPracticeXp(answersXp(scaled), { scope, mode: 'flight', score: total, max: flightMax(scope, finished.questions), marks, outOf: mostOf(finished) }));
+    // The best in marks, afresh beside the old one in points (which is left as it was: Games reads it for "New").
+    const result = recordBest(marksBestKey(`flight:${scope}`), marks);
+    setBest({ best: result.isNew ? marks : result.previous, isNew: result.isNew && result.previous !== null });
+    // The beta's record of the round stays in exact points, as every game's does.
+    recordRound({ roundId: finished.runId, mode: 'flight', scope, score: total, max: flightMax(scope, finished.questions), questions: finished.questions.length });
   };
 
   const pick = (id: string): void => {
@@ -277,7 +288,7 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
     const unit = byId.get(id);
     return unit ? shortEnglishName(unit.name) : id;
   };
-  const total = round ? round.questions.reduce((sum, _, i) => sum + pointsAt(round, i), 0) : 0;
+  const total = round ? round.questions.reduce((sum, _, i) => sum + marksAt(round, i), 0) : 0;
   const correct = round ? round.questions.filter((q, i) => round.picks[i] === q.answerId).length : 0;
 
   // The globe: before the pick, centred on the given capital, with only it marked; after, centred halfway to the
@@ -357,8 +368,8 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
               {round.index + 1}/{round.questions.length}
             </span>
           )}
-          <span className="round-score points" data-one={total === 1 || undefined} aria-label={`Score ${formatNumber(total)} of ${formatNumber(flightMax(round.questions))}`}>
-            {formatNumber(total)}
+          <span className="round-score marks" data-one={total === 1 || undefined} aria-label={`${total} out of ${mostOf(round)} so far`}>
+            {total}
           </span>
         </RoundBar>
       ) : (
@@ -385,19 +396,17 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
         ) : roundDone ? (
           <>
             <p className="eyebrow">Capital Flight complete · {scope === 'world' ? 'World' : 'China'}</p>
-            <h2 ref={headingRef} tabIndex={-1}>
-              {formatNumber(total)} / {formatNumber(flightMax(round.questions))}{' '}
-              <span className="summary-sub">
-                {correct} of {round.questions.length} correct
-              </span>
-            </h2>
+            <SummaryHead headingRef={headingRef} marks={total} most={mostOf(round)} end={`${correct} of ${round.questions.length} correct`} />
+            <SummaryMedals medals={round.questions.map((_, i) => bandAt(round, i))}>
+              <GameScoringHelp lines={flightScoring(scope)} legend={false} />
+            </SummaryMedals>
             <BestLine best={best} />
             {xp ? (
               <LevelProgress
                 info={xp.after}
                 gained={xp.gained}
                 note={answersXpNote(
-                  round.questions.map((q, i) => flightAnswerScore(q, pointsAt(round, i))),
+                  round.questions.map((q, i) => flightAnswerScore(scope, q, pointsAt(round, i))),
                   xp.gained,
                 )}
                 levelledUp={xp.after.level > xp.before.level}
@@ -415,6 +424,7 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
                   rest: LEVEL_NAME[q.level].toLowerCase(),
                   score: pointsAt(round, i),
                   per: FLIGHT_MARK_POINTS,
+                  outOf: worthAt(round, i),
                   band: bandAt(round, i),
                   headline: pickId === q.answerId ? `Correct: ${answer.capital} is furthest.` : `${answer.capital} is furthest.`,
                   facts: [
@@ -461,7 +471,7 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
                 ? `${picked === question.answerId ? 'Correct' : 'Not this one'}. Furthest first: ${[...question.choices]
                     .sort((a, b) => b.km - a.km)
                     .map((c) => `${c.capital}, ${distanceText(c.km, measure)}`)
-                    .join('; ')}. ${formatNumber(pointsAt(round, round.index))} points.`
+                    .join('; ')}. ${chipWords({ score: pointsAt(round, round.index), per: FLIGHT_MARK_POINTS, outOf: worthAt(round, round.index), band: bandAt(round, round.index) })}.`
                 : ''}
             </p>
             {picked ? (
@@ -473,7 +483,7 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
                 </div>
                 <section className={`feedback ${bandAt(round, round.index)}`}>
                   <div className="feedback-row">
-                    <ScoreChip score={pointsAt(round, round.index)} per={FLIGHT_MARK_POINTS} band={bandAt(round, round.index)} />
+                    <ScoreChip score={pointsAt(round, round.index)} per={FLIGHT_MARK_POINTS} outOf={worthAt(round, round.index)} band={bandAt(round, round.index)} />
                     <p>
                       <strong>
                         {picked === question.answerId

@@ -5,7 +5,7 @@ import type { RoundQuestion } from '../engine/picker';
 import { utcDay } from '../engine/daily';
 import { answersXp, answersXpNote, dailyXpNote, reviewXp, reviewXpNote } from '../engine/levels';
 import { freezeNote } from '../engine/results';
-import { marksOf, ROUND_MAX } from '../engine/scoring';
+import { MARK_MAX, marksOf, ROUND_MAX } from '../engine/scoring';
 import {
   applyRoundToProgress,
   awardDailyXp,
@@ -99,9 +99,10 @@ const scoreInStore = (
     : isPinpoint
       ? [TIER_LABEL[pinTier], pinRegion === 'all' ? '' : regionLabel(pinRegion as RegionId, scope)].filter(Boolean).join(' · ')
       : undefined;
-  const log = { scope, mode, score: roundTotal, max: questions.length * ROUND_MAX, ...(note ? { note } : {}) };
-  // Practice XP now; the Daily's waits for its streak, below (scoring review 5.6).
   const scores = results.map((result) => result.finalScore);
+  // The row in the list of rounds: its points as before, and the marks the result showed.
+  const log = { scope, mode, score: roundTotal, max: questions.length * ROUND_MAX, marks: marksOf(scores), outOf: questions.length * MARK_MAX, ...(note ? { note } : {}) };
+  // Practice XP now; the Daily's waits for its streak, below (scoring review 5.6).
   let xp = isDaily ? null : awardPracticeXp(mode === 'review' ? reviewXp(roundTotal) : answersXp(scores), log);
   let xpNote = xp ? (mode === 'review' ? reviewXpNote(roundTotal, xp.gained) : answersXpNote(scores, xp.gained)) : '';
   // Beta: one record of play per finished round (nothing unless the tester has joined).

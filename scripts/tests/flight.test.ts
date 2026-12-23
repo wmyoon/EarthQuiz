@@ -9,8 +9,11 @@ import {
   flightMax,
   flightPool,
   FlightQuestion,
+  FLIGHT_MARK_POINTS,
+  FLIGHT_MARKS,
   GAME_LEVELS,
-  LEVEL_POINTS,
+  LEVEL_MARKS,
+  levelPoints,
   hasClearWinner,
   isFlightAnswer,
   levelOfDistances,
@@ -104,28 +107,57 @@ export const flightTests: TestCase[] = [
     name: "Capital Flight: scoring by level, and part credit by how far a wrong pick was (WM's samples)",
     run: () => {
       const berlin = sampleQuestion('medium', [['Madrid', 1868], ['Paris', 877], ['Stockholm', 811], ['Warsaw', 517]]);
-      assertEqual(scoreFlight(berlin, 'Madrid'), 1000, 'right, medium');
+      assertEqual(scoreFlight('world', berlin, 'Madrid'), 1000, 'right, medium');
       // Part credit is rounded to 50, a whole mark of this game (WM, 22 Dec 2026): 133 and 109 before rounding.
-      assertEqual(scoreFlight(berlin, 'Paris'), 150, 'Paris');
-      assertEqual(scoreFlight(berlin, 'Stockholm'), 100, 'Stockholm');
-      assertEqual(scoreFlight(berlin, 'Warsaw'), 0, 'the nearest earns nothing');
+      assertEqual(scoreFlight('world', berlin, 'Paris'), 150, 'Paris');
+      assertEqual(scoreFlight('world', berlin, 'Stockholm'), 100, 'Stockholm');
+      assertEqual(scoreFlight('world', berlin, 'Warsaw'), 0, 'the nearest earns nothing');
       const wellington = sampleQuestion('hard', [['Madrid', 19855], ['London', 18814], ['Cairo', 16523], ['Washington D.C.', 14083]]);
-      assertEqual(scoreFlight(wellington, 'Madrid'), 2000, 'right, hard');
-      assertEqual(scoreFlight(wellington, 'London'), 800, 'London');
-      assertEqual(scoreFlight(wellington, 'Cairo'), 400, 'Cairo');
+      assertEqual(scoreFlight('world', wellington, 'Madrid'), 2000, 'right, hard');
+      assertEqual(scoreFlight('world', wellington, 'London'), 800, 'London');
+      assertEqual(scoreFlight('world', wellington, 'Cairo'), 400, 'Cairo');
       const canberra = sampleQuestion('easy', [['London', 16981], ['Suva', 3458], ['Port Moresby', 2880], ['Wellington', 2327]]);
-      assertEqual(scoreFlight(canberra, 'London'), 500, 'right, easy');
-      assertEqual(scoreFlight(canberra, 'Suva'), 0, 'Suva: under half a mark');
+      assertEqual(scoreFlight('world', canberra, 'London'), 500, 'right, easy');
+      assertEqual(scoreFlight('world', canberra, 'Suva'), 0, 'Suva: under half a mark');
       assert(isFlightAnswer(canberra, 'London') && !isFlightAnswer(canberra, 'Suva'), 'the answer');
-      assertEqual(scoreFlight(canberra, 'Nowhere'), 0, 'not a choice');
+      assertEqual(scoreFlight('world', canberra, 'Nowhere'), 0, 'not a choice');
       // Two easy, two medium, then one hard, and still 5,000 for a perfect game (WM, 21 Dec 2026).
       assertEqual(GAME_LEVELS.world.join(), 'easy,easy,medium,medium,hard', 'World: the levels in order');
-      assertEqual(GAME_LEVELS.world.reduce((sum, level) => sum + LEVEL_POINTS[level], 0), 5000, 'World: a perfect game');
-      // China: no easy ones, where the answer was nearly always Urumqi, Lhasa or Harbin; out of 7,000 (WM, 23 Dec 2026).
+      assertEqual(GAME_LEVELS.world.reduce((sum, level) => sum + levelPoints('world', level), 0), 5000, 'World: a perfect game');
+      // China: no easy ones, where the answer was nearly always Urumqi, Lhasa or Harbin (WM, 23 Dec 2026).
       assertEqual(GAME_LEVELS.china.join(), 'medium,medium,medium,hard,hard', 'China: the levels in order');
-      assertEqual(flightMax(buildFlightGame('china', pools.china, 1)), 7000, 'China: a perfect game');
-      // A China game begun before then is still out of 5,000.
-      assertEqual(flightMax(GAME_LEVELS.world.map((level) => ({ level }))), 5000, 'by the game itself');
+    },
+  },
+  {
+    name: 'Capital Flight: a game is out of 100 marks in World and in China alike (WM, 23 Dec 2026: China’s is scaled to 100, not left at 140)',
+    run: () => {
+      for (const scope of ['world', 'china'] as const) {
+        // The marks of the five questions asked add up to 100 exactly, so what each answer shows adds up to the total.
+        assertEqual(GAME_LEVELS[scope].reduce((sum, level) => sum + LEVEL_MARKS[scope][level], 0), FLIGHT_MARKS, `${scope}: the five questions' marks`);
+        assertEqual(flightMax(scope, buildFlightGame(scope, pools[scope], 1)) / FLIGHT_MARK_POINTS, FLIGHT_MARKS, `${scope}: a perfect game`);
+        for (const level of ['easy', 'medium', 'hard'] as const) {
+          assert(Number.isInteger(LEVEL_MARKS[scope][level]) && LEVEL_MARKS[scope][level] > 0, `${scope} ${level}: a whole number of marks`);
+          assertEqual(levelPoints(scope, level), LEVEL_MARKS[scope][level] * 50, `${scope} ${level}: 50 points a mark`);
+        }
+      }
+      assertEqual(JSON.stringify(LEVEL_MARKS.world), '{"easy":10,"medium":20,"hard":40}', 'World: 10, 20, 40');
+      // China's medium and hard are the World's 20 and 40 scaled by 100/140 and rounded: 14.3 and 28.6.
+      assertEqual(LEVEL_MARKS.china.medium, Math.round((20 * 100) / 140), 'China: a medium question');
+      assertEqual(LEVEL_MARKS.china.hard, Math.round((40 * 100) / 140), 'China: a hard question');
+      // A China game begun before its levels changed (two easy, two medium, one hard) is out of what its own questions are worth.
+      assertEqual(flightMax('china', GAME_LEVELS.world.map((level) => ({ level }))) / FLIGHT_MARK_POINTS, 7 + 7 + 14 + 14 + 29, 'by the game itself');
+      // Every answer in China is a whole number of marks too, and a wrong pick never passes half the question's.
+      for (let seed = 1; seed <= 200; seed += 1) {
+        for (const question of buildFlightGame('china', pools.china, seed)) {
+          const worth = LEVEL_MARKS.china[question.level];
+          assertEqual(scoreFlight('china', question, question.answerId), worth * FLIGHT_MARK_POINTS, `China ${seed}: a right answer`);
+          for (const choice of question.choices) {
+            if (choice.id === question.answerId) continue;
+            const marks = scoreFlight('china', question, choice.id) / FLIGHT_MARK_POINTS;
+            assert(Number.isInteger(marks) && marks >= 0 && marks <= worth / 2, `China ${seed}: ${choice.capital} scores ${marks} of ${worth}`);
+          }
+        }
+      }
     },
   },
   {
@@ -220,10 +252,14 @@ export const flightTests: TestCase[] = [
     name: 'Capital Flight: for XP, a right answer counts as great at every level, part credit as less',
     run: () => {
       const question = (level: 'easy' | 'medium' | 'hard'): FlightQuestion => ({ level, from: { id: 'A', capital: 'A' }, choices: [], answerId: 'B' });
-      assertEqual(flightAnswerScore(question('easy'), 500), 5000, 'easy, right');
-      assertEqual(flightAnswerScore(question('hard'), 2000), 5000, 'hard, right');
-      assertEqual(flightAnswerScore(question('medium'), 500), 2500, 'medium, the most part credit');
-      assertEqual(flightAnswerScore(question('hard'), 0), 0, 'the nearest');
+      assertEqual(flightAnswerScore('world', question('easy'), 500), 5000, 'easy, right');
+      assertEqual(flightAnswerScore('world', question('hard'), 2000), 5000, 'hard, right');
+      assertEqual(flightAnswerScore('world', question('medium'), 500), 2500, 'medium, the most part credit');
+      assertEqual(flightAnswerScore('world', question('hard'), 0), 0, 'the nearest');
+      // China's own marks: a right answer is still gold, and half a medium question's 14 is still silver.
+      assertEqual(flightAnswerScore('china', question('medium'), 700), 5000, 'China, medium, right');
+      assertEqual(flightAnswerScore('china', question('hard'), 1450), 5000, 'China, hard, right');
+      assertEqual(flightAnswerScore('china', question('medium'), 350), 2500, 'China, medium, the most part credit');
     },
   },
 ];

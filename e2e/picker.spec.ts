@@ -157,7 +157,7 @@ test('picking with a keyboard alone: type at once, Enter picks, Enter sends, and
 // every guess is used. China's clues and scores are as they were. (An outline's chip has its mark in its disc, then
 // the same in words for a screen reader: 500 is 1 mark, and no medal.)
 test.describe('Silhouette’s clues, World and China', () => {
-  test('World: distances to the nearest 100 km; unsolved after six with a neighbour found scores 500', async ({ page }) => {
+  test('World: distances to the nearest 100 km; unsolved after six with a neighbour found scores 1 mark', async ({ page }) => {
     await openSilhouette(page, 'FRA', ['JPN', 'EGY', 'POL', 'ESP', 'DEU']);
     const slots = page.locator('.clue-slot.filled');
     await expect(slots).toHaveCount(5);
@@ -169,7 +169,9 @@ test.describe('Silhouette’s clues, World and China', () => {
     await expect(page.locator('.silhouette-head .eyebrow')).toHaveText('Not solved');
     await expect(page.locator('.silhouette-reveal .score-chip.miss')).toHaveText('11 out of 10, no medal.');
     await expect(page.locator('.silhouette-reveal')).toContainText('for finding a neighbour');
-    await expect(page.locator('.round-score')).toHaveText('500');
+    // The round's score so far, in marks ("1 mark" on the bar).
+    await expect(page.locator('.round-score')).toHaveText('1');
+    await expect(page.locator('.round-score')).toHaveAttribute('aria-label', '1 out of 50 so far');
   });
 
   test('World: giving up scores nothing, neighbour or not', async ({ page }) => {

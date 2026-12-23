@@ -1,10 +1,12 @@
 import './results.css'; // the setup card and its tiles, as Pinpoint's
 // Characters (China only): ten places to find on the map (two tries), each given by its Chinese name
 // (Easy) or by a one-character short name (简称) alone (Advanced). Rules: engine/characters.ts.
-import { ScoreLegend } from '../ui/ScoreLegend';
 import { ScoreChip } from '../ui/ScoreChip';
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnswerRows } from '../app/AnswerRows';
+import { GameScoringHelp } from '../app/ScoringHelp';
+import { SummaryHead, SummaryMedals } from '../app/SummaryHead';
+import { charactersScoring } from '../engine/gameScoring';
 import { Route } from '../app/router';
 import { placeToStudy } from '../engine/study';
 import { WorldMapPicker } from '../components/WorldMapPicker';
@@ -14,10 +16,10 @@ import { CharacterItem, missCount, replaceCharacter } from '../engine/redeal';
 import { useBackAfterAway } from '../app/useBackAfterAway';
 import { answersXp, answersXpNote, type LevelInfo } from '../engine/levels';
 import { clickedPlace, resolveClick } from '../engine/questions';
-import { ROUND_MAX, scoreBand } from '../engine/scoring';
+import { MARK_MAX, markOf, marksBestKey, marksOf, ROUND_MAX, scoreBand } from '../engine/scoring';
 import { chinaDockAtTop } from '../lib/geo';
 import { loadRegistry } from '../lib/registry';
-import { formatNumber, shortEnglishName } from '../lib/strings';
+import { shortEnglishName } from '../lib/strings';
 import { awardPracticeXp, loadSettings, recordBest, saveSettings } from '../store/progress';
 import { recordRound } from '../beta/records';
 import { useRoundRecord } from '../beta/roundRecord';
@@ -244,7 +246,9 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
     const height = promptRef.current?.offsetHeight;
     if (height) setPromptExtra(Math.max(0, height - PROMPT_LINE));
   }, [phone, item?.unitId, item?.char]);
-  const total = round ? round.items.reduce((sum, it) => sum + (itemDone(it) ? itemScore(it) : 0), 0) : 0;
+  /** The round in marks so far, and the most it can reach: ten a place. */
+  const total = round ? round.items.reduce((sum, it) => sum + (itemDone(it) ? markOf(itemScore(it)) : 0), 0) : 0;
+  const most = round ? round.items.length * MARK_MAX : 0;
 
   // End of round: XP and best, once.
   useEffect(() => {
@@ -259,10 +263,12 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
     publishRun({ ...newest, v: newest.v + 1, recorded: true });
     play('round');
     const score = round.items.reduce((sum, it) => sum + itemScore(it), 0);
-    setXp(awardPracticeXp(answersXp(round.items.map(itemScore)), { scope: 'china', mode: 'characters', score, max: round.items.length * ROUND_MAX }));
+    const marks = marksOf(round.items.map(itemScore));
+    setXp(awardPracticeXp(answersXp(round.items.map(itemScore)), { scope: 'china', mode: 'characters', score, max: round.items.length * ROUND_MAX, marks, outOf: round.items.length * MARK_MAX }));
     recordRound({ roundId: round.runId, mode: 'characters', scope: 'china', score, max: round.items.length * ROUND_MAX, questions: round.items.length });
-    const result = recordBest(BEST_KEY(round.level), score);
-    setBest({ best: result.isNew ? score : result.previous, isNew: result.isNew && result.previous !== null });
+    // The best in marks, afresh beside the old one in points, which is never converted.
+    const result = recordBest(marksBestKey(BEST_KEY(round.level)), marks);
+    setBest({ best: result.isNew ? marks : result.previous, isNew: result.isNew && result.previous !== null });
     writeSaved(null);
     headingRef.current?.focus();
   }, [finished, round]);
@@ -355,8 +361,8 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
           <span>
             {Math.min(round.index + 1, round.items.length)}/{round.items.length}
           </span>
-          <span className="round-score points" data-one={total === 1 || undefined} aria-label={`Score ${formatNumber(total)}`}>
-            {formatNumber(total)}
+          <span className="round-score marks" data-one={total === 1 || undefined} aria-label={`${total} out of ${most} so far`}>
+            {total}
           </span>
         </RoundBar>
       ) : (
@@ -410,15 +416,12 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
         ) : finished ? (
           <>
             <p className="eyebrow">Characters complete · {LEVEL_LABEL[round.level]}</p>
-            <h2 ref={headingRef} tabIndex={-1}>
-              {formatNumber(total)} / {formatNumber(round.items.length * ROUND_MAX)}{' '}
-              <span className="summary-sub">
-                {round.items.filter((it) => itemScore(it) > 0).length} of {round.items.length} found
-              </span>
-            </h2>
+            <SummaryHead headingRef={headingRef} marks={total} most={most} end={`${round.items.filter((it) => itemScore(it) > 0).length} of ${round.items.length} found`} />
+            <SummaryMedals medals={round.items.map((it) => scoreBand(itemScore(it)))}>
+              <GameScoringHelp lines={charactersScoring()} />
+            </SummaryMedals>
             <BestLine best={best} setup />
             {xp ? <LevelProgress info={xp.after} gained={xp.gained} note={answersXpNote(round.items.map(itemScore), xp.gained)} levelledUp={xp.after.level > xp.before.level} /> : null}
-            <ScoreLegend />
             <AnswerRows
               scope="china"
               rows={round.items.map((it) => {

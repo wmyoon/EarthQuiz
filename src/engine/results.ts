@@ -1,6 +1,7 @@
 // The Results page (WM, 7 Dec 2026): play history, level and streak figures. Pure rules, tested without
 // a browser. Level and streak are one for the player (both scopes); history and skills are per scope.
 import { DAY_MS, shiftDay } from '../lib/days';
+import { formatNumber } from '../lib/strings';
 import { GeoScope } from '../types';
 import { DayStreak, extendStreak, FREEZE_EVERY, LevelInfo, MAX_FREEZES, xpForScore } from './levels';
 import type { DailyRecord, HistoryEntry, PlayMode } from '../store/progress';
@@ -38,6 +39,18 @@ export const combinedHistory = (history: HistoryEntry[], dailies: Record<string,
       return { at: d.completedAt, scope: d.scope, mode: 'daily', score, max: d.max, xp: xpForScore(score), note: `Daily #${d.number}` };
     });
   return [...older, ...history].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+};
+
+/**
+ * A round's score in the list of rounds, in the scale it was played in (WM, 22 Dec 2026: nothing old is converted).
+ * A round finished since the games went over to marks says "30 out of 50"; an older one keeps its points,
+ * "15,000 / 25,000". Size Off is a chain, and an older Name It round is its picks.
+ */
+export const historyScore = (h: HistoryEntry): string => {
+  if (h.mode === 'bigger') return h.note ?? formatNumber(h.score);
+  if (h.outOf) return `${formatNumber(h.marks ?? 0)} out of ${formatNumber(h.outOf)}`;
+  if (h.mode === 'choice') return h.note ?? formatNumber(h.score);
+  return h.max ? `${formatNumber(h.score)} / ${formatNumber(h.max)}` : formatNumber(h.score);
 };
 
 /** XP per local day for the last `days` days, oldest first (today last). */

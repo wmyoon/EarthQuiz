@@ -1,7 +1,7 @@
 // The answers of a finished round, a row each, so all of them show at once (WM's usability plan, item 6, 15 Dec
 // 2026: a strip swiped sideways showed one and a half of five). A tap on a row opens what was said and the answer.
 import type { ReactNode } from 'react';
-import { markText, ROUND_MAX, ScoreBand } from '../engine/scoring';
+import { markText, MEDAL_WORD, ROUND_MAX, ScoreBand, scoreBand } from '../engine/scoring';
 import { dimensionLabel } from '../engine/questions';
 import { inMeasure, Measure } from '../lib/measure';
 import { shortEnglishName } from '../lib/strings';
@@ -19,8 +19,9 @@ export type AnswerRow = {
   /** The detail's heading, when it isn't the lead alone. */
   title?: string;
   score: number;
-  /** Where an answer isn't out of ROUND_MAX (Capital Flight's 500, 1,000 or 2,000): the points that make a mark, and its medal. */
+  /** Where an answer isn't out of ROUND_MAX (Capital Flight): the points that make a mark, the marks it is out of, and its medal. */
   per?: number;
+  outOf?: number;
   band?: ScoreBand;
   /** How it went, in the detail. */
   headline: string;
@@ -29,6 +30,13 @@ export type AnswerRow = {
   note?: string;
   /** Its page in Learn. */
   place?: { id: string; name: string };
+};
+
+/** "7 out of 20 · bronze": the same line where an answer isn't out of 10. A 0 is a miss. */
+const perText = (score: number, per: number, outOf: number | undefined, band: ScoreBand | undefined): string => {
+  const mark = Math.floor(score / per);
+  const word = mark === 0 ? 'miss' : MEDAL_WORD[band ?? scoreBand(score)];
+  return outOf ? `${mark} out of ${outOf} · ${word}` : `${mark} · ${word}`;
 };
 
 export const AnswerRows = ({ rows, scope }: { rows: AnswerRow[]; scope: GeoScope }) => (
@@ -40,7 +48,7 @@ export const AnswerRows = ({ rows, scope }: { rows: AnswerRow[]; scope: GeoScope
           title={row.title ?? row.lead}
           label={
             <>
-              <ScoreChip score={row.score} band={row.band} per={row.per} />
+              <ScoreChip score={row.score} band={row.band} per={row.per} outOf={row.outOf} />
               <span className="answer-row-what">
                 <strong>{row.lead}</strong> · {row.rest}
               </span>
@@ -52,8 +60,8 @@ export const AnswerRows = ({ rows, scope }: { rows: AnswerRow[]; scope: GeoScope
         >
           <div className="answer-detail">
             <p className="answer-detail-mark">
-              <ScoreChip score={row.score} band={row.band} per={row.per} drawn={!row.per} /> <strong>{row.headline}</strong>
-              {row.per ? null : <span className="feedback-mark">{markText(row.score)}</span>}
+              <ScoreChip score={row.score} band={row.band} per={row.per} outOf={row.outOf} drawn /> <strong>{row.headline}</strong>
+              <span className="feedback-mark">{row.per ? perText(row.score, row.per, row.outOf, row.band) : markText(row.score)}</span>
             </p>
             <dl className="feedback-answers">
               {row.facts.map(([label, value]) => (
