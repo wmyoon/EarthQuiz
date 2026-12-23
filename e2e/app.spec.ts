@@ -1553,21 +1553,29 @@ test.describe('gate 1 fixes', () => {
     await second.close();
   });
 
-  test('N6 (round 3): a hint seen in one tab costs in the other', async ({ page, context }) => {
+  // The Daily offers no hint since 22 Dec 2026. One taken in a tab still running an older copy of EarthQuiz is saved
+  // with the attempt all the same, and this tab follows it as before.
+  test('N6 (round 3): a hint taken in another tab, on an older copy, shows and costs here too', async ({ page, context }) => {
     const today = new Date().toISOString().slice(0, 10);
     await page.goto(`/#/daily/world/${today}/play`);
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await expect(page.locator('.hint-button')).toHaveCount(0);
     const second = await context.newPage();
     await second.goto(`/#/daily/world/${today}/play`);
     await expect(second.locator('.quiz-card h2').first()).toHaveText(DIMENSIONS);
 
     await page.bringToFront();
     await page.waitForTimeout(500);
-    await page.getByRole('button', { name: /^Hint/ }).click();
-    await expect(page.getByRole('button', { name: 'Hint shown' })).toBeVisible();
+    // As the older copy saves the attempt when its Hint is pressed.
+    await page.evaluate((day) => {
+      const store = JSON.parse(localStorage.getItem('geofusion-v3')!);
+      store.dailyProgress[`world:${day}`].hintUsed = true;
+      localStorage.setItem('geofusion-v3', JSON.stringify(store));
+    }, today);
 
     await second.bringToFront();
-    await expect(second.getByRole('button', { name: 'Hint shown' })).toBeVisible(); // followed tab A
+    await expect(second.locator('.hint[role="status"]')).toHaveText(/^Hint: /); // followed tab A
+    await expect(second.locator('.hint-button')).toHaveCount(0); // and still offers none of its own
     await answerByKeyboard(second);
     await expect(second.locator('.penalty-note')).toContainText('Hint used');
     await second.close();

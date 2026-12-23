@@ -11,14 +11,21 @@ const TYPES: Record<string, string> = {
   '.woff2': 'font/woff2', '.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml',
 };
 
-type Site = { url: string; publish: (news?: string) => void };
+/** `serve`: how the beta's API answers from then on. 'refused': what the beta records has changed, so this copy is too old. */
+type Site = { url: string; publish: (news?: string) => void; serve: (api: 'refused' | 'current') => void };
 const test = base.extend<{ site: Site }>({
   // eslint-disable-next-line no-empty-pattern
   site: async ({}, provide) => {
     let version = 1;
     let news = '';
+    let api: 'none' | 'refused' | 'current' = 'none';
     const server = http.createServer((request, response) => {
       const name = new URL(request.url ?? '/', 'http://localhost').pathname;
+      if (api !== 'none' && name.startsWith('/api/') && request.method !== 'GET') {
+        const [status, body] = api === 'refused' ? [403, { error: 'terms_outdated', message: 'What the beta records has changed. Please accept the new text first.' }] : [200, { stored: 0 }];
+        response.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(body));
+        return;
+      }
       const file = path.join('dist', path.normalize(name === '/' ? '/index.html' : name));
       if (!fs.existsSync(file) || !fs.statSync(file).isFile()) {
         response.writeHead(404).end();
@@ -36,6 +43,9 @@ const test = base.extend<{ site: Site }>({
       publish: (line = '') => {
         version += 1;
         news = line;
+      },
+      serve: (answers) => {
+        api = answers;
       },
     });
     server.closeAllConnections();
@@ -216,6 +226,37 @@ test.describe('a new version', () => {
     await page.getByRole('button', { name: 'Update' }).click();
     await expect.poll(() => version(page).catch(() => null)).toBe('2');
     await expect.poll(() => version(other).catch(() => null)).toBe('2');
+  });
+
+  // A copy the server has refused as too old says so on every screen (src/beta/outdated.ts, ui/OutdatedNote.tsx). Its
+  // Update can be pressed before the new version is stored, or even looked for (22 Dec 2026).
+  test('for a copy the server has refused as too old, Update fetches the new version first, then opens it', async ({ page, site }) => {
+    // The server's answers, whichever way a call leaves the page: through the test's own routing (which otherwise
+    // answers every call with success, e2e/fixtures.ts) or straight to the test's server.
+    let refused = false;
+    await page.route('**/api/**', (route) =>
+      refused && route.request().method() !== 'GET'
+        ? route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: 'terms_outdated', message: 'What the beta records has changed. Please accept the new text first.' }) })
+        : route.fallback(),
+    );
+    await open(page, site);
+    const note = page.locator('.outdated-note');
+    await expect(note).toHaveCount(0);
+    // A release that changes what the beta records: a new version, which this tab hasn't looked for, and a server
+    // that takes nothing more from the old one.
+    site.publish();
+    site.serve('refused');
+    refused = true;
+    await page.evaluate(() => void (window.location.hash = '#/beta')); // the data policy, opened by a tester: a record of play is sent
+    await expect(note).toContainText('EarthQuiz needs updating before it can post your scores.', { timeout: 20_000 });
+    await expect(note.getByRole('button', { name: 'Update' })).toBeVisible();
+    await expect(notice(page)).toHaveCount(0); // nothing is stored yet, so Play has nothing to offer
+    expect(await version(page)).toBe('1');
+    site.serve('current'); // the new version is one the server takes
+    refused = false;
+    await note.getByRole('button', { name: 'Update' }).click();
+    await expect.poll(() => version(page).catch(() => null), { timeout: 30_000 }).toBe('2');
+    await expect(note).toHaveCount(0);
   });
 
   test('Update needs no connection', async ({ page, context, site }) => {

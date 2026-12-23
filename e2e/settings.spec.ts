@@ -118,8 +118,7 @@ test('Imperial: Learn, its tables and the games are in miles, and an area typed 
     await expect(page.locator('.progress-pill')).toHaveAttribute('aria-label', `Question ${at + 2} of 5`);
   }
   await expect(page.locator('.prompt')).toHaveText(/^Estimate .+’?'s area in sq\smi \(\d{4}\)\.$/);
-  await page.locator('.hint-button').click();
-  await expect(page.locator('.hint[role="status"]')).toHaveText(/^Hint: Order of magnitude: \S+ to \S+ sq\smi\.$/);
+  // (The Daily offers no hint since 22 Dec 2026; a hint's own miles are checked in scripts/tests/measure.test.ts.)
   await page.getByRole('textbox', { name: /^Area in sq\smi$/ }).fill('250');
   await expect(page.locator('#parsed-preview')).toHaveText(/^= 250\ssq\smi$/);
   await page.waitForTimeout(500);
