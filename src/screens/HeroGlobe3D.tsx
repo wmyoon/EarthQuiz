@@ -1,6 +1,6 @@
 // Slowly rotating 3D globe for Home (lazy chunk). It never takes focus and has no handlers of its own: HeroGlobe.tsx
 // reads the hand on the box round it and tells this globe what to do through `driver` (held, turned, let go with a
-// push, turned to a place), and hears from it where it faces. It stops turning by itself once a region is chosen, and
+// push, turned to a place, brought nearer), and hears from it where it faces. It stops turning by itself once a region is chosen, and
 // stops drawing while the page is hidden. Drawn with three.js directly (heroGlobeScene.ts), so Home doesn't load the
 // globe library.
 import { MutableRefObject, useEffect, useMemo, useRef, useState } from 'react';
@@ -10,7 +10,7 @@ import { token } from '../ui/theme';
 import { Point } from '../types';
 import type { PlaceMark } from './frontPlaces';
 import type { GlobeDriver, HeroRing } from './HeroGlobe';
-import { ALTITUDE, GlobeMotion, HeroGlobeScene, LIT_ALTITUDE } from './heroGlobeScene';
+import { ALTITUDE, GlobeMotion, GlobeView, HeroGlobeScene, LIT_ALTITUDE, litAltitude } from './heroGlobeScene';
 
 type View = { centre: [number, number]; chosen: boolean };
 
@@ -28,6 +28,7 @@ const HeroGlobe3D = ({
   driver,
   onFacing,
   opensAt,
+  waiting,
 }: {
   land: LandBuffers;
   centre: [number, number];
@@ -46,9 +47,11 @@ const HeroGlobe3D = ({
   /** How this globe answers to the hand, while it is the one drawn. */
   driver: MutableRefObject<GlobeDriver | null>;
   /** Told where it faces and what it is doing, whenever either changes. */
-  onFacing: (lng: number, motion: GlobeMotion) => void;
-  /** Where the globe drawn before this one was left facing (a longitude), if it was turned: this one opens there. */
-  opensAt: MutableRefObject<number | null>;
+  onFacing: (view: GlobeView, motion: GlobeMotion, speed: number) => void;
+  /** Where the globe drawn before this one was left facing: this one opens there. */
+  opensAt: MutableRefObject<GlobeView | null>;
+  /** The warm-up's answer is showing: it doesn't turn by itself. */
+  waiting: boolean;
 }) => {
   const colours = useMemo(
     () => ({
@@ -67,7 +70,7 @@ const HeroGlobe3D = ({
         miss: { fill: token('--color-surface', '#fff7ef'), edge: token('--color-ink', '#33302e') },
       },
       night: token('--color-night', '#070c14'),
-      nightOpacity: Number(token('--night-opacity', '0.85')) || 0.85,
+      nightOpacity: Number(token('--night-opacity', '0.65')) || 0.65,
     }),
     [],
   );
@@ -105,16 +108,19 @@ const HeroGlobe3D = ({
     canvas.addEventListener('webglcontextlost', onContextLost);
     host.current?.appendChild(canvas);
     const view = latest.current;
-    scene.pointOfView({ lng: opensAt.current ?? view.centre[0], lat: view.centre[1], altitude }, 0);
+    const left = opensAt.current;
+    scene.pointOfView(left && lit ? { lng: left.lng, lat: left.lat, altitude: litAltitude(left.near) } : { lng: view.centre[0], lat: view.centre[1], altitude }, 0);
     scene.setSpin(!view.chosen);
-    scene.onTurn = (lng, motion) => facingRef.current(lng, motion);
+    scene.onTurn = (at, motion, speed) => facingRef.current(at, motion, speed);
     const mine: GlobeDriver = {
       dragDegrees: () => scene.dragDegrees(sizeRef.current),
       grab: () => scene.grab(),
-      turnBy: (degrees) => scene.turnBy(degrees),
-      letGo: (speed) => scene.letGo(speed),
+      turnBy: (east, north) => scene.turnBy(east, north),
+      letGo: (east, north, push) => scene.letGo(east, north, push),
       free: () => scene.free(),
-      turnTo: (lng) => scene.turnTo(lng, turnMs(shortWay(scene.facing(), lng))),
+      turnTo: (to, ms) => scene.turnTo(to, ms ?? turnMs(shortWay(scene.facing(), to.lng))),
+      stepBack: () => scene.stepBack(),
+      lens: () => scene.lens(sizeRef.current),
       markAt: (x, y) => nearestWithin(scene.placePoints(sizeRef.current), x, y),
       pick: (x, y) => scene.pick(x, y, sizeRef.current, sizeRef.current),
     };
@@ -151,6 +157,7 @@ const HeroGlobe3D = ({
   }, [globe, sunLat, sunLng]);
   useEffect(() => globe?.setPlaces(places ?? []), [globe, places]);
   useEffect(() => globe?.setFront(front), [globe, front]);
+  useEffect(() => globe?.setWaiting(waiting), [globe, waiting]);
   const ringLat = ring?.point.lat;
   const ringLng = ring?.point.lng;
   useEffect(() => globe?.setMarker(ringLat === undefined || ringLng === undefined ? null : { lat: ringLat, lng: ringLng }), [globe, ringLat, ringLng]);

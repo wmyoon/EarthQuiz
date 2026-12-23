@@ -17,9 +17,15 @@
 // place in the order asked, so nothing needs a drag. The rules and their settings are in engine/globeTurn.ts; this
 // file reads the hand (globeHand.ts) and tells whichever globe is drawn, flat or 3D, what to do (GlobeDriver).
 // It is still a picture to a screen reader and a keyboard: all of it is in the banner's Answers.
-import { lazy, MutableRefObject, RefObject, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+//
+// Before the Daily is played, the World's is also what the warm-up is played on (`game`; engine/warmUp.ts, approved by
+// WM on 23 Dec 2026). It then turns north and south as well, has a ring in its middle, draws the places the game is
+// about over the night (GlobePaint.tsx), comes nearer to show an answer, and is turned with the arrow keys too.
+import { KeyboardEvent, lazy, MutableRefObject, RefObject, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { GlobeShapes, loadGlobe } from '../data/globe';
-import { degreesPerPx, FRONT_GROW, inFront, nearestWithin, OPENING_MS, shortWay, tapMeans, wrapLng } from '../engine/globeTurn';
+import { clampLat, degreesPerPx, FRONT_GROW, inFront, nearestWithin, OPENING_MS, Push, PUSH, shortWay, tapMeans, wrapLng } from '../engine/globeTurn';
+import { AIM_PUSH, Painted } from '../engine/warmUp';
+import type { GlobeLens } from '../lib/globeLens';
 import { orthographic, orthographicInvert, orthographicPath } from '../lib/projection';
 import { nightPath, subsolar } from '../lib/sun';
 import { hasWebGL, isLowPower, prefersReducedMotion } from '../surfaces/capability';
@@ -29,7 +35,8 @@ import { Point, RegionGeometry } from '../types';
 import { untilReloaded } from '../ui/Recovery';
 import type { PlaceMark } from './frontPlaces';
 import { useGlobeHand } from './globeHand';
-import type { GlobeMotion } from './heroGlobeScene';
+import { GlobePaint } from './GlobePaint';
+import type { GlobeMotion, GlobeView } from './heroGlobeScene';
 
 /** A marked place on the hero globe (yesterday's Daily answer, or the chosen region's centre in China). */
 export type HeroRing = { point: Point; label: string };
@@ -48,28 +55,53 @@ const PLACE_CROSS = +(PLACE_R * 0.36).toFixed(2);
 
 /** What either globe, flat or 3D, does for the hand. Lengths are CSS px of the globe's box, from its top left. */
 export type GlobeDriver = {
-  /** The degrees of longitude one px of sideways drag turns it. */
-  dragDegrees: () => number;
+  /** The degrees one px of drag turns it, sideways and up or down. */
+  dragDegrees: () => { east: number; north: number };
   /** A finger is on it: it stops. */
   grab: () => void;
-  /** Turned by the finger that holds it, east positive. */
-  turnBy: (degrees: number) => void;
+  /** Turned by the finger that holds it, in degrees, east and north positive. */
+  turnBy: (east: number, north: number) => void;
   /** Let go after a drag, at this many degrees a second: a push may run on. */
-  letGo: (speed: number) => void;
+  letGo: (east: number, north: number, push?: Push) => void;
   /** Let go without having been turned: as if it had not been touched. */
   free: () => void;
-  /** Turned to a longitude, the short way round. */
-  turnTo: (lng: number) => void;
+  /** Turned to a longitude, the short way round, in this many ms (by how far it is, if none are given); to a latitude and nearer too, if told. */
+  turnTo: (to: { lng: number; lat?: number; near?: number }, ms?: number) => void;
+  /** Back to the whole globe, wherever it faces. */
+  stepBack: () => void;
+  /** How it is seen now, for what is drawn over it. */
+  lens: () => GlobeLens;
   /** The day's place whose mark is nearest a point, within a tap's reach and on the half in view; or null. */
   markAt: (x: number, y: number) => number | null;
   /** The place on the globe under a point, or null off it. */
   pick: (x: number, y: number) => Point | null;
 };
-/** Told where the globe faces and what it is doing, whenever either changes. */
-type OnFacing = (lng: number, motion: GlobeMotion) => void;
+/** Told where the globe faces and what it is doing, whenever either changes; and how fast it runs on after a push, in degrees a second. */
+type OnFacing = (view: GlobeView, motion: GlobeMotion, speed: number) => void;
 
-/** SVG path for one geometry on the visible hemisphere; far-side rings are dropped, near-repeat points too. */
-const orthoPath = (geometry: RegionGeometry, project: ReturnType<typeof orthographic>): string => orthographicPath(geometry, project, SIZE, R, 0.7);
+/** The warm-up, while it can be played: what of it is drawn on the globe, and what it is told of the hand and the globe. */
+export type GlobeGame = {
+  painted: Painted;
+  /** An answer is showing: the globe doesn't turn by itself. */
+  waiting: boolean;
+  /** What the globe is, and what the keys do, for a screen reader. */
+  label: string;
+  /** A hand is on the globe (or an arrow key has turned it). */
+  onHand: () => void;
+  /** The finger on it moves at this many px a second. */
+  onPace: (pxPerSecond: number) => void;
+  /** The hand has left it: after a drag, or after a tap at (x, y). */
+  onLeft: (tap?: { x: number; y: number }) => void;
+  /** Where it faces and what it is doing; `pace`: how fast it runs on, in px a second. */
+  onView: (view: GlobeView, motion: GlobeMotion, pace: number) => void;
+  /** Enter pressed on it. */
+  onEnter: () => void;
+};
+
+/** SVG path for one geometry on the visible hemisphere of a globe of radius `r`; far-side rings are dropped, near-repeat points too. */
+const orthoPath = (geometry: RegionGeometry, project: ReturnType<typeof orthographic>, r = R): string => orthographicPath(geometry, project, SIZE, r, 0.7);
+/** Degrees an arrow key turns the whole globe; fewer when it is nearer. */
+const KEY_DEG = 6;
 
 type GlobeProps = {
   centre: [number, number];
@@ -115,43 +147,58 @@ const useSun = (on: boolean): Point | null => {
  */
 const StaticGlobe = ({ shapes, centre: opens, ring, highlight, sun, places, front, driver, onFacing }: GlobeProps & DrawnProps & { shapes: GlobeShapes | null; sun: Point | null }) => {
   // Where the hand has turned it to, until the screen says where it faces afresh (`opens` is then another one).
-  const [turned, setTurned] = useState<{ of: [number, number]; lng: number } | null>(null);
-  const lng = turned && turned.of === opens ? turned.lng : opens[0];
-  const centre = useMemo<[number, number]>(() => [lng, opens[1]], [lng, opens]);
+  const [turned, setTurned] = useState<{ of: [number, number]; at: GlobeView } | null>(null);
+  const { lng, lat, near } = turned && turned.of === opens ? turned.at : { lng: opens[0], lat: opens[1], near: 1 };
+  const centre = useMemo<[number, number]>(() => [lng, lat], [lng, lat]);
   const svg = useRef<SVGSVGElement | null>(null);
-  const view = useRef({ opens, lng, places });
-  view.current = { opens, lng, places };
-  useEffect(() => onFacing(lng, 'still'), [lng, onFacing]);
+  const view = useRef({ opens, lng, lat, near, places });
+  view.current = { opens, lng, lat, near, places };
+  // Before the picture is shown, so that what is drawn over the globe turns with it.
+  useLayoutEffect(() => onFacing({ lng, lat, near }, 'still', 0), [lng, lat, near, onFacing]);
   useEffect(() => {
     let frame = 0;
-    let owed = 0;
+    let owed = { east: 0, north: 0 };
     /** The picture's px to one of the drawing's own units. */
     const scale = (): number => (svg.current?.getBoundingClientRect().width || SIZE) / SIZE;
-    const face = (to: number): void => setTurned({ of: view.current.opens, lng: wrapLng(to) });
+    // Known here at once: the picture of it may come after the next frame's turn, which goes on from this one.
+    const face = (to: GlobeView): void => {
+      const at = { lng: wrapLng(to.lng), lat: clampLat(to.lat), near: to.near };
+      view.current = { ...view.current, ...at };
+      setTurned({ of: view.current.opens, at });
+    };
     const mine: GlobeDriver = {
-      dragDegrees: () => degreesPerPx(R * scale(), view.current.opens[1]),
+      dragDegrees: () => {
+        const radius = R * scale() * view.current.near;
+        return { east: degreesPerPx(radius, view.current.lat), north: degreesPerPx(radius, 0) };
+      },
       grab: () => undefined,
       // One picture a frame, however many times the finger is read in it.
-      turnBy: (degrees) => {
-        owed += degrees;
+      turnBy: (east, north) => {
+        owed = { east: owed.east + east, north: owed.north + north };
         if (frame) return;
         frame = requestAnimationFrame(() => {
           frame = 0;
           const by = owed;
-          owed = 0;
-          face(view.current.lng + by);
+          owed = { east: 0, north: 0 };
+          const now = view.current;
+          face({ lng: now.lng + by.east, lat: now.lat + by.north, near: now.near });
         });
       },
       letGo: () => undefined,
       free: () => undefined,
       turnTo: (to) => {
-        owed = 0;
-        face(to);
+        owed = { east: 0, north: 0 };
+        const now = view.current;
+        face({ lng: to.lng, lat: to.lat ?? now.lat, near: to.near ?? now.near });
       },
+      stepBack: () => {
+        if (view.current.near !== 1) face({ lng: view.current.lng, lat: view.current.lat, near: 1 });
+      },
+      lens: () => ({ lng: view.current.lng, lat: view.current.lat, eye: Infinity, scale: R * scale() * view.current.near, ground: 1 }),
       markAt: (x, y) => {
-        const { places: marked, lng: at, opens: from } = view.current;
+        const { places: marked, lng: at, lat: up } = view.current;
         if (!marked?.length) return null;
-        const project = orthographic(at, from[1]);
+        const project = orthographic(at, up);
         const by = scale();
         return nearestWithin(
           marked.map((place) => {
@@ -164,7 +211,8 @@ const StaticGlobe = ({ shapes, centre: opens, ring, highlight, sun, places, fron
       },
       pick: (x, y) => {
         const by = scale();
-        const hit = orthographicInvert(view.current.lng, view.current.opens[1])((x / by - SIZE / 2) / R, (SIZE / 2 - y / by) / R);
+        const r = R * view.current.near;
+        const hit = orthographicInvert(view.current.lng, view.current.lat)((x / by - SIZE / 2) / r, (SIZE / 2 - y / by) / r);
         return hit ? { lng: hit[0], lat: hit[1] } : null;
       },
     };
@@ -180,18 +228,18 @@ const StaticGlobe = ({ shapes, centre: opens, ring, highlight, sun, places, fron
     let land = '';
     let lit = '';
     for (const [id, g] of shapes.units) {
-      if (highlight.has(id)) lit += orthoPath(g, project);
-      else land += orthoPath(g, project);
+      if (highlight.has(id)) lit += orthoPath(g, project, R * near);
+      else land += orthoPath(g, project, R * near);
     }
-    return { land, lit, context: shapes.contextLand.map((c) => orthoPath(c.geometry, project)).join('') };
-  }, [shapes, centre, highlight]);
+    return { land, lit, context: shapes.contextLand.map((c) => orthoPath(c.geometry, project, R * near)).join('') };
+  }, [shapes, centre, near, highlight]);
   const ringXY = useMemo(() => {
     if (!ring) return null;
     const [x, y, visible] = orthographic(centre[0], centre[1])(ring.point.lng, ring.point.lat);
     return visible ? { x: SIZE / 2 + R * x, y: SIZE / 2 - R * y } : null;
   }, [ring, centre]);
   // Drawn past the rim and cut to the disc, so the blur softens the line between day and night and not the rim.
-  const night = useMemo(() => (sun ? nightPath(orthographic(centre[0], centre[1]), sun, SIZE, R, 1.25) : null), [sun, centre]);
+  const night = useMemo(() => (sun ? nightPath(orthographic(centre[0], centre[1]), sun, SIZE, R * near, 1.25) : null), [sun, centre, near]);
   // Each mark lies on the globe, so it is seen more and more edge-on towards the rim: narrower along the line from
   // the middle of the picture by the cosine of how far round it is, as the 3D globe shows it.
   const marks = useMemo(() => {
@@ -294,6 +342,8 @@ export const HeroGlobe = ({
   onFront,
   onOpen,
   held = false,
+  drive,
+  game = null,
 }: Partial<GlobeProps> & {
   centre: [number, number];
   /** Home's globe: lit as the Earth is now, and turned by hand. */
@@ -304,6 +354,10 @@ export const HeroGlobe = ({
   onOpen?: (index: number) => void;
   /** Something is open over it: it stays as it is, and turns by itself again a moment after that closes. */
   held?: boolean;
+  /** Filled with what the globe that is drawn does for the hand (one and the same ref for as long as the globe is there). */
+  drive?: MutableRefObject<GlobeDriver | null>;
+  /** The warm-up, while it can be played. */
+  game?: GlobeGame | null;
 }) => {
   const [shapes, setShapes] = useState<GlobeShapes | null>(null);
   const [failed3d, setFailed3d] = useState(false);
@@ -341,44 +395,61 @@ export const HeroGlobe = ({
   // The hand. Whichever globe is drawn answers to it through `driver`, and says where it faces (`facing`): the 3D
   // globe opens where the flat one before it was left.
   const box = useRef<HTMLDivElement | null>(null);
-  const driver = useRef<GlobeDriver | null>(null);
-  const facing = useRef<number | null>(null);
+  const own = useRef<GlobeDriver | null>(null);
+  const driver = drive ?? own;
+  const facing = useRef<GlobeView | null>(null);
+  /** Draws what lies over the globe again, for each picture it turns in (GlobePaint.tsx). */
+  const paint = useRef<(() => void) | null>(null);
   const said = useRef('');
+  const doing = useRef<GlobeMotion>('still');
   const [front, setFront] = useState<number | null>(null);
   /** `front`: the place in front. `aim`: the one a tap is turning to. `from`: the one last turned to. `named`: the opening is over. */
   const hand = useRef<{ front: number | null; aim: number | null; from: number | null; named: boolean }>({ front: null, aim: null, from: null, named: false });
-  const latest = useRef({ places, onPick, onFront, onOpen });
-  latest.current = { places, onPick, onFront, onOpen };
+  const latest = useRef({ places, onPick, onFront, onOpen, game });
+  latest.current = { places, onPick, onFront, onOpen, game };
   /** Which place is in front now, by the rules (engine/globeTurn.ts): told on, and drawn, only when it changes. */
   const judge = useCallback((): void => {
     const now = hand.current;
     const marked = latest.current.places;
-    const lng = facing.current;
+    const lng = facing.current?.lng ?? null;
     const next = marked && lng !== null && now.named ? inFront(marked.map((place) => shortWay(lng, place.lng)), now.front, now.aim) : null;
     if (next === now.front) return;
     now.front = next;
     setFront(next);
     latest.current.onFront?.(next);
   }, []);
+  /**
+   * For the browser tests. The globe says where it faces on every frame it turns, so this is written straight to the
+   * page, and only when what is written has changed (a tenth of a degree, or what it is doing).
+   */
+  const say = useCallback((): void => {
+    const view = facing.current;
+    if (!view || !box.current) return;
+    const says = `${view.lng.toFixed(1)} ${view.lat.toFixed(1)} ${view.near.toFixed(2)} ${doing.current}`;
+    if (says === said.current) return;
+    said.current = says;
+    box.current.setAttribute('data-facing', view.lng.toFixed(1));
+    box.current.setAttribute('data-latitude', view.lat.toFixed(1));
+    box.current.setAttribute('data-near', view.near.toFixed(2));
+    box.current.setAttribute('data-motion', doing.current);
+  }, []);
+  // The flat globe says so before its box is there to be written on.
+  useLayoutEffect(say, [say]);
   const onFacing = useCallback<OnFacing>(
-    (lng, motion) => {
-      facing.current = lng;
+    (view, motion, speed) => {
+      facing.current = view;
+      doing.current = motion;
       // The turn a tap asked for is over: the place it went to has had the front from the tap (judge), and from here
       // keeps it only as any place in front does. A finger that lands on the globe meanwhile stops it, and the place
       // stays named until that press is known for a drag or for the next tap: tapping round the five quickly, the
       // line goes from one name to the next and never back to its first words between them.
       if (motion !== 'turn' && motion !== 'held') hand.current.aim = null;
-      // For the browser tests. The globe says where it faces on every frame it turns, so this is written straight to
-      // the page, and only when what is written has changed (a tenth of a degree, or what it is doing).
-      const says = `${lng.toFixed(1)} ${motion}`;
-      if (says !== said.current && box.current) {
-        said.current = says;
-        box.current.setAttribute('data-facing', lng.toFixed(1));
-        box.current.setAttribute('data-motion', motion);
-      }
+      say();
       judge();
+      paint.current?.();
+      latest.current.game?.onView(view, motion, speed && driver.current ? speed / driver.current.dragDegrees().north : 0);
     },
-    [judge],
+    [judge, say, driver],
   );
   // New marks, or none: nothing is in front at first. For a moment the line under the globe says what the marks are;
   // a touch ends that moment at once.
@@ -394,26 +465,45 @@ export const HeroGlobe = ({
   }, [places, judge]);
   const handlers = useGlobeHand({
     turns: lit,
+    tips: game !== null,
     onGrab: () => {
       hand.current.named = true;
       driver.current?.grab();
       judge();
+      latest.current.game?.onHand();
     },
-    onDrag: (px) => {
+    onDrag: (right, down, pace) => {
       const drive = driver.current;
       if (!drive) return;
       // The globe now goes where the finger takes it: no place is being turned to.
       hand.current.aim = null;
-      drive.turnBy(-px * drive.dragDegrees());
+      const by = drive.dragDegrees();
+      drive.turnBy(-right * by.east, down * by.north);
+      latest.current.game?.onPace(pace);
     },
-    onLetGo: (pxPerSecond) => {
+    onLetGo: (right, down) => {
       const drive = driver.current;
-      drive?.letGo(-pxPerSecond * drive.dragDegrees());
+      if (!drive) return;
+      const by = drive.dragDegrees();
+      const { game: playing } = latest.current;
+      drive.letGo(-right * by.east, down * by.north, playing ? AIM_PUSH : PUSH);
+      playing?.onLeft();
     },
-    onDrop: () => driver.current?.free(),
+    onDrop: () => {
+      const { game: playing } = latest.current;
+      if (playing) driver.current?.letGo(0, 0);
+      else driver.current?.free();
+      playing?.onLeft();
+    },
     onTap: (x, y) => {
       const drive = driver.current;
       if (!drive) return;
+      // In the warm-up any touch is a hand on the globe: it rests, and then turns by itself again.
+      if (latest.current.game) {
+        drive.letGo(0, 0);
+        latest.current.game.onLeft({ x, y });
+        return;
+      }
       drive.free();
       const { places: marked, onPick: pick, onOpen: open } = latest.current;
       const hit = lit && marked ? drive.markAt(x, y) : null;
@@ -431,7 +521,7 @@ export const HeroGlobe = ({
       }
       hand.current.aim = what.turn;
       hand.current.from = what.turn;
-      drive.turnTo(marked![what.turn].lng);
+      drive.turnTo({ lng: marked![what.turn].lng });
       judge();
     },
   }, box);
@@ -439,22 +529,61 @@ export const HeroGlobe = ({
   const wasHeld = useRef(false);
   useEffect(() => {
     if (held) driver.current?.grab();
-    else if (wasHeld.current) driver.current?.letGo(0);
+    else if (wasHeld.current) driver.current?.letGo(0, 0);
     wasHeld.current = held;
-  }, [held]);
+  }, [held, driver]);
+
+  /** The warm-up by keyboard: the arrow keys turn the globe, a step at a time, and Enter is Guess. */
+  const onKeyDown = (event: KeyboardEvent): void => {
+    const drive = driver.current;
+    if (!drive || !game || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      game.onEnter();
+      return;
+    }
+    const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[event.key];
+    if (!way) return;
+    event.preventDefault();
+    const step = KEY_DEG / (facing.current?.near ?? 1);
+    drive.grab();
+    game.onHand();
+    drive.turnBy(way[0] * step, way[1] * step);
+    drive.letGo(0, 0);
+    game.onLeft();
+  };
+  const lens = useCallback(() => driver.current?.lens() ?? null, [driver]);
 
   const drawn = { front, driver, onFacing };
   const still = <StaticGlobe shapes={shapes} centre={centre} ring={ring} highlight={highlight} sun={sun} places={places} {...drawn} />;
   return (
-    <div className="hero-globe" aria-hidden="true" ref={stage}>
-      <div className={lit ? 'hero-globe-box hero-globe-lit' : 'hero-globe-box'} style={{ width: size, height: size }} ref={box} data-front={front ?? undefined} {...handlers}>
+    <div className="hero-globe" aria-hidden={game ? undefined : true} ref={stage}>
+      <div
+        className={`hero-globe-box${lit ? ' hero-globe-lit' : ''}${game ? ' hero-globe-game' : ''}`}
+        style={{ width: size, height: size }}
+        ref={box}
+        data-front={front ?? undefined}
+        {...handlers}
+        {...(game ? { role: 'application', 'aria-roledescription': 'globe', 'aria-label': game.label, tabIndex: 0, onKeyDown } : null)}
+      >
         {animated && shapes && land && !failed3d ? (
           <Suspense fallback={still}>
-            <HeroGlobe3D land={land} centre={centre} ring={ring} highlight={highlight} chosen={chosen} sun={sun} places={places} size={size} onError={() => setFailed3d(true)} opensAt={facing} {...drawn} />
+            <HeroGlobe3D land={land} centre={centre} ring={ring} highlight={highlight} chosen={chosen} sun={sun} places={places} size={size} onError={() => setFailed3d(true)} opensAt={facing} waiting={game?.waiting ?? false} {...drawn} />
           </Suspense>
         ) : (
           still
         )}
+        {game && shapes ? (
+          <>
+            <GlobePaint size={size} shapes={shapes} painted={game.painted} lens={lens} again={paint} />
+            <svg className={game.painted.ring ? 'hero-aim' : 'hero-aim hero-aim-off'} viewBox="-16 -16 32 32" aria-hidden="true">
+              <circle className="hero-aim-halo" r="10" />
+              <circle className="hero-aim-ring" r="10" />
+              <circle className="hero-aim-halo-dot" r="2.4" />
+              <circle className="hero-aim-dot" r="1.4" />
+            </svg>
+          </>
+        ) : null}
         {/* Round the disc of either globe: both are 95% of the box across. */}
         {lit ? <span className="hero-rim" /> : null}
       </div>
