@@ -526,7 +526,8 @@ html[data-keyboard] .beta-sheet .beta-form > .actions-row .button {
 /* The scores (board S4 of the Daily audit): a line under the headings, a line under each row, and your own row tinted. */
 .league-table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
 }
@@ -646,9 +647,9 @@ html[data-keyboard] .beta-sheet .beta-form > .actions-row .button {
   letter-spacing: 0;
   color: var(--color-ink-soft);
 }
-/* Yours. A shadow, not a background: a row's background is drawn cell by cell, with hairlines between. */
-.league-table .league-me {
-  box-shadow: inset 0 0 0 100vmax var(--color-surface-2);
+/* Yours. Coloured cell by cell: Safari draws no shadow on a row. */
+.league-table .league-me > * {
+  background: var(--color-surface-2);
 }
 .league-table .league-me th {
   font-weight: var(--weight-strong);

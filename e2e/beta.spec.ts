@@ -1172,6 +1172,10 @@ test.describe('beta', () => {
     // Everyone in it, with a medal for each answer; the tie's reason under the name of the row that came out above.
     await expect(sheet.locator('tbody th')).toHaveText([/^You\s*closer$/, 'Bold Otter 31', 'Quiet Lynx 58', 'Sunny Koala 14']);
     await expect(sheet.locator('tbody tr').first()).toHaveClass(/league-me/);
+    // Its tint is on the cells: Safari draws none on a row.
+    const tints = await sheet.locator('tbody tr').evaluateAll((rows) => rows.map((tr) => new Set([...tr.children].map((cell) => getComputedStyle(cell).backgroundColor)).size === 1 && getComputedStyle(tr.children[0]).backgroundColor));
+    expect(tints[0]).toBeTruthy();
+    expect(tints[1]).not.toBe(tints[0]);
     await expect(sheet.locator('tbody tr').nth(1).locator('.league-medals')).toHaveText('gold, gold, gold, silver, bronze');
     await expect(sheet.locator('tbody tr').nth(1).locator('.score-chip')).toHaveClass([/\bgreat\b/, /\bgreat\b/, /\bgreat\b/, /\bgood\b/, /\bclose\b/]);
     expect(await axeViolations(page)).toEqual([]);
