@@ -30,7 +30,19 @@ const playToday = (page: Page, scope: 'world' | 'china', unitIds: string[] = [])
 const FIVE = ['HRV', 'CZE', 'RWA', 'MMR', 'SGP'];
 /** Five of 中国's: Guangdong, Beijing, Zhejiang, Henan and Guangxi. */
 const FIVE_CHINA = ['CN-GD', 'CN-BJ', 'CN-ZJ', 'CN-HA', 'CN-GX'];
-const DAY_AND_NIGHT = 'Day and night, as they are right now.';
+/** The line under the globe: only once the day's places are marked (WM, 23 Dec 2026: no line about day and night). */
+const line = (page: Page) => page.locator('.front-stage .hero-caption');
+/** That line lies under everything the globe draws, and clear of the tab bar. */
+const expectLineClear = async (page: Page): Promise<void> => {
+  const [outer, says, bar] = await page.evaluate(() =>
+    ['.front-stage .hero-globe-box', '.front-stage .hero-caption', 'nav.tab-bar'].map((selector) => {
+      const { y, height } = document.querySelector(selector)!.getBoundingClientRect();
+      return { y, height };
+    }),
+  );
+  expect(says.y, 'the line is under the globe').toBeGreaterThanOrEqual(outer.y + outer.height - 1);
+  expect(says.y + says.height, 'and clear of the tab bar').toBeLessThanOrEqual(bar.y + 1);
+};
 
 test('the site opens on Home for a new player, and on Games once a first Daily is finished here (WM, 22 Dec 2026)', async ({ page }) => {
   // The bare address, and no Daily finished on this phone: Home. The address says so, so a reload stays.
@@ -91,10 +103,10 @@ test('the logo and the site’s name open Home, the screen with the globe; the G
   await expect(page.getByRole('heading', { level: 1, name: 'Home: World' })).toBeFocused();
   await expect(page).toHaveTitle('EarthQuiz: daily geography quiz and map games');
   await expect(globe(page)).toBeVisible();
-  // A cover, not a second menu: today's Daily and the globe, a line saying what the globe shows, and nothing else to
-  // choose.
+  // A cover, not a second menu: today's Daily and the globe, nothing written under it, and nothing else to choose.
   await expect(page.locator('.daily-card')).toBeVisible();
-  await expect(page.locator('.front-stage .hero-caption')).toHaveText('Day and night, as they are right now.');
+  await expect(line(page)).toHaveCount(0);
+  await expect(page.locator('.front-stage')).not.toContainText('Day and night');
   await expect(page.locator('.mode-tile, .region-chip, .progress-row')).toHaveCount(0);
   // No tab is lit, and the dot that says a Daily is waiting stays on Games.
   await expect(tabs(page).locator('[aria-current]')).toHaveCount(0);
@@ -261,17 +273,15 @@ const coloursAt = async (page: Page, points: Array<[number, number]>): Promise<n
 };
 const apart = (a: number[], b: number[]): number => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
 
-test('Home’s globe has its rim and the line under it, moving or still, and the globe fills its rim', async ({ page }) => {
+test('Home’s globe has its rim and nothing written under it, moving or still, and the globe fills its rim', async ({ page }) => {
   await page.goto('/#/home');
   const box = globe(page);
   await expect(box).toHaveClass(/hero-globe-lit/);
   // The moving globe, where the phone can draw it: no drawn night (it lights itself), no glow, the rim round it.
   await expect(box.locator('canvas')).toBeVisible({ timeout: 60_000 });
   await expect(box.locator('.hero-night')).toHaveCount(0);
-  const says = page.locator('.front-stage .hero-caption');
-  await expect(says).toHaveText('Day and night, as they are right now.');
-  await expect(says).toBeVisible();
-  /** The box, its rim, the line and the tab bar, read together once the globe has taken its size. */
+  await expect(line(page)).toHaveCount(0);
+  /** The box, its rim and the tab bar, read together once the globe has taken its size. */
   const measured = async () => {
     const read = () =>
       page.evaluate(() => {
@@ -279,7 +289,7 @@ test('Home’s globe has its rim and the line under it, moving or still, and the
           const { x, y, width, height } = document.querySelector(selector)!.getBoundingClientRect();
           return { x, y, width, height };
         };
-        return { outer: rect('.front-stage .hero-globe-box'), rim: rect('.front-stage .hero-rim'), line: rect('.front-stage .hero-caption'), bar: rect('nav.tab-bar') };
+        return { outer: rect('.front-stage .hero-globe-box'), rim: rect('.front-stage .hero-rim'), bar: rect('nav.tab-bar') };
       });
     let last = await read();
     await expect
@@ -297,12 +307,12 @@ test('Home’s globe has its rim and the line under it, moving or still, and the
     await page.emulateMedia({ reducedMotion: motion });
     await page.reload();
     await expect(box.locator(motion === 'reduce' ? 'svg' : 'canvas'), motion).toBeVisible({ timeout: 60_000 });
-    const { outer, rim, line, bar } = await measured();
+    const { outer, rim, bar } = await measured();
     expect(Math.abs(rim.width - outer.width * 0.95), `${motion}: the rim is 95% of the box across`).toBeLessThanOrEqual(1);
     expect(Math.abs(rim.x + rim.width / 2 - (outer.x + outer.width / 2)), `${motion}: and in its middle`).toBeLessThanOrEqual(0.5);
-    // Nothing the globe draws lies over the line, and the line is clear of the tab bar.
-    expect(line.y, motion).toBeGreaterThanOrEqual(outer.y + outer.height - 1);
-    expect(line.y + line.height, motion).toBeLessThanOrEqual(bar.y + 1);
+    // With no line under it the globe has the room to the tab bar, and stays clear of it.
+    await expect(line(page)).toHaveCount(0);
+    expect(outer.y + outer.height, motion).toBeLessThanOrEqual(bar.y + 1);
 
     // The picture itself: the globe reaches its rim. A corner of the box is bare page; nine tenths of the way out
     // from the middle, on each diagonal, there is globe (sea, land or night), not page. The moving globe stood
@@ -326,12 +336,12 @@ test('Home once the Daily is played marks the day’s five places on the globe, 
   // still in the dark. Only two of the five places below are on that side of the Earth.
   await page.clock.setFixedTime(new Date('2026-12-23T03:00:00Z'));
   const marks = page.locator('.front-stage .hero-globe-svg .hero-place');
-  const says = page.locator('.front-stage .hero-caption');
+  const says = line(page);
   const night = page.locator('.front-stage .hero-globe-svg .hero-night');
   await page.goto('/#/home');
   await expect(night).toBeVisible();
   await expect(marks).toHaveCount(0);
-  await expect(says).toHaveText(DAY_AND_NIGHT);
+  await expect(says).toHaveCount(0);
 
   await playToday(page, 'world', FIVE);
   await page.reload();
@@ -339,6 +349,7 @@ test('Home once the Daily is played marks the day’s five places on the globe, 
   await expect(marks).toHaveCount(5);
   await expect(says).toHaveText('Today’s five places.');
   await expect(says).toHaveAttribute('aria-hidden', 'true');
+  await expectLineClear(page);
   // Each mark is inside the globe, and on top of whatever is there: land, sea or the night. Read in one go.
   const seen = await page.evaluate(() => {
     const box = document.querySelector('.front-stage .hero-globe-box')!.getBoundingClientRect();
@@ -372,13 +383,14 @@ test('Home once the Daily is played marks the day’s five places on the globe, 
   await page.goto('/#/home/china');
   await expect(night).toBeVisible();
   await expect(marks).toHaveCount(0);
-  await expect(says).toHaveText(DAY_AND_NIGHT);
+  await expect(says).toHaveCount(0);
   await playToday(page, 'china', FIVE_CHINA);
   await page.reload();
   await expect(marks).toHaveCount(5);
   await expect(says).toHaveText('Today’s five places.');
 
-  // A Daily kept without its places, or with one the app no longer knows: no marks, and the line does not say five.
+  // A Daily kept without its places, or with one the app no longer knows: no marks, and nothing is said under the
+  // globe. With no places kept there is no line at all; with one that can't be found its room stays, empty.
   for (const ids of [[], [...FIVE.slice(0, 4), 'NOT-A-PLACE']]) {
     await playToday(page, 'world', ids);
     await page.goto('/#/home');
@@ -389,7 +401,8 @@ test('Home once the Daily is played marks the day’s five places on the globe, 
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))));
     await expect(night).toBeVisible();
     await expect(page.locator('.daily-card .daily-go')).toHaveText('Answers');
-    await expect(says).toHaveText(DAY_AND_NIGHT);
+    await expect(says).toHaveCount(ids.length ? 1 : 0);
+    await expect(page.locator('.front-stage')).not.toContainText(/five places|Day and night/);
     await expect(marks).toHaveCount(0);
   }
 });
@@ -404,7 +417,7 @@ test('the day’s five places go when the day does: at midnight UTC the globe is
   await expect(marks).toHaveCount(5);
   await page.clock.fastForward(125_000);
   await expect(marks).toHaveCount(0);
-  await expect(page.locator('.front-stage .hero-caption')).toHaveText(DAY_AND_NIGHT);
+  await expect(line(page)).toHaveCount(0);
   await expect(page.locator('.daily-card .daily-go')).toHaveText('Play');
 });
 
@@ -448,7 +461,8 @@ test('the moving globe marks the day’s five places too, in their bands’ colo
   await playToday(page, 'world', near);
   await page.reload();
   await expect(box.locator('canvas')).toBeVisible({ timeout: 60_000 });
-  await expect(page.locator('.front-stage .hero-caption')).toHaveText('Today’s five places.');
+  await expect(line(page)).toHaveText('Today’s five places.');
+  await expectLineClear(page);
   // No drawn marks: the moving globe has its own. Two gold (Egypt and Libya), one silver (Sudan), one bronze (Chad),
   // each about 150 points of the picture as the globe opens; all three colours are looked for in one picture.
   await expect(box.locator('.hero-place')).toHaveCount(0);
@@ -528,7 +542,7 @@ test('the Daily plays from Home: its first question opens at once, with the rule
   // Not at once, and not a moment later either (marks would come once the app had looked the places up).
   await page.waitForTimeout(500);
   await expect(page.locator('.front-stage .hero-place')).toHaveCount(0);
-  await expect(page.locator('.front-stage .hero-caption')).toHaveText(DAY_AND_NIGHT);
+  await expect(line(page)).toHaveCount(0);
 });
 
 test('Home once the Daily is played: the score, and Answers opens the day’s result; Settings comes back to Home', async ({ page }) => {
@@ -613,10 +627,10 @@ test('Home passes the accessibility rules in both themes, and the globe is a pic
     const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
     expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).slice(0, 3).join(' | ')}`), scheme).toEqual([]);
   }
-  // Hidden from screen readers, with the line that says what it shows, and a tap on it does nothing: no page change,
-  // no scroll.
+  // Hidden from screen readers, with nothing written under it before the Daily is played (the line that comes with
+  // the day's places is hidden too: see that test), and a tap on it does nothing: no page change, no scroll.
   await expect(page.locator('.front-stage .hero-globe')).toHaveAttribute('aria-hidden', 'true');
-  await expect(page.locator('.front-stage .hero-caption')).toHaveAttribute('aria-hidden', 'true');
+  await expect(line(page)).toHaveCount(0);
   const box = (await globe(page).boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.waitForTimeout(300);
