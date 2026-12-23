@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useInRound } from './ui/AppShell';
 import { PinMethod } from './surfaces/types';
 import { describePosition } from './surfaces/describe';
@@ -25,6 +25,7 @@ import {
   loadDailyProgress,
   saveDailyProgress,
   loadDayStreak,
+  loadSettings,
   saveSettings,
   type StartGame,
 } from './store/progress';
@@ -391,8 +392,23 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const measure = useMeasure();
   const { isNumeric: isNumericQuestion, typed, parsedRaw } = parseGuess(currentDimension, textGuess, measure);
   // How it's answered shapes the card (styles.css): a number is typed in the dock, above the keyboard; a place or a city is
-  // picked in a window over the round. In both the outline takes the room that's left.
-  const answerKind = isNumericQuestion ? 'typed' : isPicked(currentDimension) ? 'picked' : '';
+  // picked in a window over the round; a pin goes on the map; a Chinese name is chosen from four. In each the picture
+  // takes the room that's left, so the button at the foot is in one place whatever is asked.
+  const answerKind = isNumericQuestion ? 'typed' : isPicked(currentDimension) ? 'picked' : currentDimension === 'location' ? 'pinned' : 'chosen';
+
+  // An answer's time runs from when its question can be answered (WM, 23 Dec 2026): an outline to name has to be
+  // drawn first, and a pin needs its globe or map. Any other question can be answered as soon as it is read.
+  const questionKey = `${questionIndex}:${dropped.length}:${activeUnit?.id ?? ''}:${currentDimension}`;
+  const [readyFor, setReadyFor] = useState<string | null>(null);
+  const onQuestionReady = useCallback(() => setReadyFor(questionKey), [questionKey]);
+  const answerable = (currentDimension !== 'location' && currentDimension !== 'outline') || readyFor === questionKey;
+
+  // A first Daily (WM, 23 Dec 2026): question 1 opens at once, the rule in a line over it, where a "How to play"
+  // window stood before the Daily. Only until question 2: the rules stay behind "?".
+  const [firstDaily] = useState(() => isDaily && !loadSettings().dailyHelp);
+  useEffect(() => {
+    if (firstDaily && phase === 'quiz' && !isRetryRound && questionIndex > 0) saveSettings({ dailyHelp: 'seen' });
+  }, [firstDaily, phase, isRetryRound, questionIndex]);
 
   // Keyboard flow: focus the answer on each new question, then "Next" once feedback shows,
   // so a desktop player can type → Enter → Enter. On phones, bring the question card into view. A question
@@ -623,18 +639,20 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     });
   };
 
-  // Beta: the Daily's clock on the server starts when question 1 appears (joined testers only, once).
+  // Beta: the Daily's clock on the server starts when question 1 can be answered, as the clock on screen does
+  // (joined testers only, once).
   useEffect(() => {
-    if (isDaily && phase === 'quiz' && !isRetryRound && questionIndex === 0) startDaily(selectedScope, dailyDay);
+    if (isDaily && phase === 'quiz' && !isRetryRound && questionIndex === 0 && answerable) startDaily(selectedScope, dailyDay);
     // This tab is playing it: a refresh goes straight back to the question, not to Home's dialog.
     if (isDaily && phase === 'quiz' && !isRetryRound) markDailyPlaying(selectedScope, dailyDay);
-  }, [isDaily, phase, isRetryRound, questionIndex, selectedScope, dailyDay]);
+  }, [isDaily, phase, isRetryRound, questionIndex, answerable, selectedScope, dailyDay]);
 
   useEffect(() => {
     if (phase !== 'quiz' || intro) {
       return;
     }
-    // The round as it stands; the clock of the question on screen and the round's start day are set on its first save.
+    // The round as it stands; the round's start day is set on its first save, and the clock of the question on screen
+    // on the first one once it can be answered.
     const saved = roundSnapshot({
       round: { questions: roundQuestions, index: questionIndex, results, isRetry: isRetryRound, submitted: submittedResult, hintUsed, dropped },
       mode,
@@ -643,6 +661,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       setupKey,
       meta: meta.current,
       betaDaily: isDaily && !isRetryRound && activeBeta() !== null,
+      ready: answerable,
       now: Date.now(),
       today: utcDay(),
     });
@@ -655,7 +674,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     }
     // The Daily's attempt is also kept in localStorage, so no tab can start it afresh (practice excluded).
     if (isDaily && !isRetryRound) saveDailyProgress(selectedScope, dailyDay, snapshot);
-  }, [phase, intro, selectedScope, mode, isDaily, dailyDay, isPinpoint, setupKey, roundQuestions, questionIndex, dropped, results, isRetryRound, submittedResult, hintUsed]);
+  }, [phase, intro, selectedScope, mode, isDaily, dailyDay, isPinpoint, setupKey, roundQuestions, questionIndex, dropped, results, isRetryRound, submittedResult, hintUsed, answerable]);
 
   /** What takes the place of a question left unanswered, as this game draws its questions. */
   const deal = (action: ResumeAction): Redeal => {
@@ -739,6 +758,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       setupKey,
       meta: meta.current,
       betaDaily: false,
+      ready: answerable,
       now: Date.now(),
       today: utcDay(),
     });
@@ -971,13 +991,20 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                     : 'You were away, so here’s a new question.'
                   : null
               }
+              rule={
+                firstDaily && !isRetryRound && questionIndex === 0 ? (
+                  <>
+                    The same five questions for everyone, every day. <strong>You get one go.</strong>
+                  </>
+                ) : undefined
+              }
+              onReady={onQuestionReady}
               clock={
                 // Only while this Daily can still be posted to a league.
                 isDaily && !isRetryRound && activeBeta() && postableDay(dailyDay) ? (
                   <DailyClock scope={selectedScope} day={dailyDay} index={questionIndex} answered={Boolean(submittedResult)} />
                 ) : undefined
               }
-              liveRoundResults={liveRoundResults}
               choiceOptions={choiceOptions}
               pickerOptions={pickerOptions}
               cityOptions={cityOptions}

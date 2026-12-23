@@ -18,7 +18,7 @@ export type RoundMeta = {
   startDay: string | null;
   /** Beta, the Daily: each answer as given (kept across a reload). */
   dailyAnswers: Array<DailyAnswer | null>;
-  /** Beta, the Daily: when the question on screen appeared. */
+  /** Beta, the Daily: when the question on screen could first be answered (its outline or the globe had arrived). */
   shownAt: { index: number; at: number } | null;
 };
 
@@ -176,16 +176,22 @@ export type SnapshotInput = {
   meta: RoundMeta;
   /** The Daily, for a joined tester (not a practice pass): its answers and clock go with the snapshot. */
   betaDaily: boolean;
+  /**
+   * The question on screen can be answered: an outline to name has been drawn, the globe or map of a pin question has
+   * arrived (any other question can be from the start). Its time, and on question 1 the Daily's clock, run from the
+   * first save that says so, not from the question appearing (WM, 23 Dec 2026): a slow connection costs no seconds.
+   */
+  ready: boolean;
   /** Now (ms) and today's UTC day. */
   now: number;
   today: string;
 };
 
 /** The round on screen as saved after every change, and the meta with its shown time and start day set. */
-export const roundSnapshot = ({ round, mode, scope, dailyDay, setupKey, meta, betaDaily, now, today }: SnapshotInput): { snapshot: SavedRound; meta: RoundMeta } => {
+export const roundSnapshot = ({ round, mode, scope, dailyDay, setupKey, meta, betaDaily, ready, now, today }: SnapshotInput): { snapshot: SavedRound; meta: RoundMeta } => {
   const isDaily = mode === 'daily';
-  // Beta: when this question appeared (a resumed one keeps its time).
-  const shownAt = meta.shownAt && meta.shownAt.index === round.index ? meta.shownAt : { index: round.index, at: now };
+  // Beta: when this question could first be answered (a resumed one keeps its time). None yet while it can't be.
+  const shownAt = meta.shownAt && meta.shownAt.index === round.index ? meta.shownAt : ready ? { index: round.index, at: now } : null;
   // First write wins in the shared copy, so this records the day the attempt began. Other rounds keep
   // the day they began too, so a Review started before midnight counts for that day (Gate 2, R2-1).
   const startedDay = isDaily ? today : (meta.startDay ?? today);
@@ -205,7 +211,7 @@ export const roundSnapshot = ({ round, mode, scope, dailyDay, setupKey, meta, be
     runId: isDaily ? undefined : meta.runId ?? undefined,
     shown: true,
     ...(round.dropped.length ? { dropped: round.dropped } : {}),
-    ...(betaDaily ? { answers: [...meta.dailyAnswers], shownAt: shownAt.at, ...(round.index === 0 ? { clockFrom: shownAt.at } : {}) } : {}),
+    ...(betaDaily ? { answers: [...meta.dailyAnswers], ...(shownAt ? { shownAt: shownAt.at, ...(round.index === 0 ? { clockFrom: shownAt.at } : {}) } : {}) } : {}),
   };
   return { snapshot, meta: { ...meta, shownAt, startDay } };
 };
