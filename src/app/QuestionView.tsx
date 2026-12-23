@@ -1,5 +1,5 @@
 // The question on screen in a Classic, Daily, Pinpoint or Review round: the prompt and hint, the outline,
-// map or options, the answer form, and the answer dock: a typed answer's box (with the unit buttons for a
+// map or options, the answer form, and the answer dock: an estimate's dial (for a
 // number), the feedback, and at the foot the one place for the button that moves the round on: Skip and Submit
 // (or the map's Drop pin), then Next question or See results (board A3; WM, 23 Dec 2026).
 import { AwayNote } from '../ui/AwayNote';
@@ -9,38 +9,31 @@ import { PlaceOutline } from '../components/OutlinePreview';
 import { dimensionLabel, HINT_PENALTY_POINTS, questionHint, questionPrompt } from '../engine/questions';
 import type { RoundQuestion } from '../engine/picker';
 import { ROUND_MAX } from '../engine/scoring';
-import { areaText, inMeasure } from '../lib/measure';
+import { areaText, areaUnit, inMeasure } from '../lib/measure';
 import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
 import { LocationSurface } from '../surfaces/LocationSurface';
 import type { MapGame } from '../store/progress';
 import type { PinMethod, SurfaceProps, SurfaceReveal } from '../surfaces/types';
 import type { GeoScope, GeoUnitRecord } from '../types';
+import { Dial } from '../ui/Dial';
 import { useMeasure } from '../ui/measure';
 import { NamePicker, PickerOption } from '../ui/NamePicker';
-import { guessText } from './roundReducer';
-import type { NumberUnit, RoundAction, RoundState } from './roundReducer';
+import type { RoundAction, RoundState } from './roundReducer';
 import {
   answerFieldLabel,
   bandClass,
   formatScore,
   isPicked,
-  parseGuess,
   ROUND_LENGTH_LABEL,
   scopeLabel,
 } from './roundHelpers';
 import { prefetchOutlines } from './useOutlines';
 
-/** The unit buttons beside a number answer: a tap saves typing the zeros (the number keypad has no letters). */
-const UNITS: { unit: NumberUnit; label: string }[] = [
-  { unit: 'k', label: 'thousand' },
-  { unit: 'm', label: 'million' },
-  { unit: 'b', label: 'billion' },
-];
-
 /** The elements App focuses and submits from outside (keyboard flow, the map's own Submit). */
 export type QuestionRefs = {
   form: RefObject<HTMLFormElement | null>;
-  answerInput: RefObject<HTMLInputElement | null>;
+  /** An estimate's dial. */
+  answerInput: RefObject<HTMLDivElement | null>;
   pickerButton: RefObject<HTMLButtonElement | null>;
   nextButton: RefObject<HTMLButtonElement | null>;
 };
@@ -104,7 +97,7 @@ export const QuestionView = ({
   onSkip,
   onNext,
 }: Props) => {
-  const { textGuess, unitGuess, choiceGuessId, locationGuess, hintUsed, submitted: submittedResult, inputError } = round;
+  const { textGuess, choiceGuessId, locationGuess, hintUsed, submitted: submittedResult, inputError } = round;
   const { form: formRef, answerInput: answerInputRef, pickerButton: pickerButtonRef, nextButton: nextButtonRef } = refs;
   const currentDimension = question.dimension;
   const activeUnit = question.unit;
@@ -113,7 +106,7 @@ export const QuestionView = ({
   const measure = useMeasure();
   /** A question, an answer or its feedback, all made in kilometres, in the player's units. */
   const read = (text: string): string => inMeasure(text, measure);
-  const { isNumeric: isNumericQuestion, parsedRaw, parsedPreview } = parseGuess(currentDimension, guessText(round), measure);
+  const isNumericQuestion = currentDimension === 'population' || currentDimension === 'area';
   const chineseNameDisplay =
     currentDimension === 'chineseName' && activeUnit.nameLocal ? shortChineseName(activeUnit.nameLocal) : '';
   const picked = isPicked(currentDimension);
@@ -129,7 +122,6 @@ export const QuestionView = ({
       Hint: {hint}
     </p>
   ) : null;
-  const pressedUnit = UNITS.find((item) => item.unit === unitGuess);
   // Where a map question's own buttons go (Skip, and Drop pin or Submit): the foot, where every other question has
   // its Submit. State, not a ref, so the map draws them once the place exists.
   const [mapActions, setMapActions] = useState<HTMLElement | null>(null);
@@ -298,67 +290,29 @@ export const QuestionView = ({
       {/* The answer dock: the feedback and the next action stay pinned to the bottom of a phone screen,
           so Next never needs scrolling (Phase 3d, WM #1/#3). */}
       <div className="answer-dock">
-        {/* A typed answer's box (Population, Area) is in the dock too, with Submit under it: the dock rises with the
-            on-screen keyboard, so the keyboard never covers what is being typed (WM, 15 Dec 2026). Once the answer
-            is in, the feedback's "You said" takes its place. */}
+        {/* An estimate's dial (Population, Area) is in the dock, with Submit under it. Once the answer is in, the
+            feedback's "You said" takes its place. Its figure is kept as the round's text, in the player's own unit. */}
         {isNumericQuestion && !submittedResult ? (
           <div className="answer-entry">
-            <div className="answer-entry-row">
-              <label className="field">
-                <span className="sr-only">{read(answerFieldLabel(currentDimension, scope))}</span>
-                <input
-                  ref={answerInputRef}
-                  type="text"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  autoCorrect="off"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  enterKeyHint="go"
-                  value={textGuess}
-                  placeholder="Your estimate"
-                  onChange={(event) => {
-                    dispatch({ type: 'text', value: event.target.value });
-                  }}
-                  aria-invalid={Boolean(inputError)}
-                  aria-describedby={inputError ? 'answer-error' : 'parsed-preview'}
-                />
-              </label>
-              <div className="seg unit-buttons" role="group" aria-label="Unit">
-                {UNITS.map(({ unit, label }) => (
-                  <button
-                    key={unit}
-                    type="button"
-                    aria-pressed={unitGuess === unit}
-                    // The box keeps the keyboard: a unit is picked without closing it.
-                    onPointerDown={(event) => event.preventDefault()}
-                    onClick={() => dispatch({ type: 'unit', value: unit })}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
+            <Dial
+              key={`${questionIndex}:${activeUnit.id}:${measure}`}
+              kind={currentDimension === 'population' ? 'population' : measure === 'imperial' ? 'areaMiles' : 'area'}
+              unit={currentDimension === 'population' ? 'people' : areaUnit(measure)}
+              label={read(answerFieldLabel(currentDimension, scope))}
+              value={textGuess.trim() ? Number(textGuess) : null}
+              onChange={(value) => dispatch({ type: 'text', value: String(value) })}
+              dialRef={answerInputRef}
+              describedBy={inputError ? 'answer-error' : undefined}
+              invalid={Boolean(inputError)}
+            />
             {inputError ? (
               <p id="answer-error" className="error-text" role="alert">
                 {inputError}
               </p>
-            ) : (
-              <small id="parsed-preview" className="parsed-preview" aria-live="polite">
-                {parsedPreview !== null
-                  ? `= ${currentDimension === 'area' ? areaText(parsedPreview, measure) : `${formatNumber(parsedPreview)} people`}`
-                  : parsedRaw !== null
-                    ? 'Must be more than 0.'
-                    : textGuess.trim()
-                      ? 'Not a number yet. Try 1.2 or 650000.'
-                      : pressedUnit
-                        ? `How many ${pressedUnit.label}?`
-                        : 'Tap a unit to save typing the zeros.'}
-              </small>
-            )}
+            ) : null}
           </div>
         ) : null}
-        {/* What is missing ("Tap the map to drop your pin first."), over the button. A number's is under its box. */}
+        {/* What is missing ("Tap the map to drop your pin first."), over the button. An estimate's is under its dial. */}
         {inputError && !isNumericQuestion ? (
           <p id="answer-error" className="error-text" role="alert">
             {inputError}

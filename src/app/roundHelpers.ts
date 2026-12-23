@@ -73,19 +73,18 @@ export const answerFieldLabel = (dimension: QuizDimension, scope: GeoScope): str
 export const isPicked = (dimension: QuizDimension | null): boolean => dimension === 'outline' || dimension === 'capital';
 
 /**
- * What's typed, as it's scored and sent (`typed`: an area is in km², whichever it's typed in), and a population or
- * area estimate read as a number (null when it isn't one yet).
+ * An answer's text as it's scored and sent (`typed`: an area is in km², whichever unit the dial reads in), and a
+ * population or area estimate as a number (null until the dial is moved).
  */
 export const parseGuess = (
   dimension: QuizDimension | null,
   textGuess: string,
   measure: Measure,
-): { isNumeric: boolean; typed: string; parsedRaw: number | null; parsedPreview: number | null } => {
+): { isNumeric: boolean; typed: string; parsedRaw: number | null } => {
   const isNumeric = dimension === 'population' || dimension === 'area';
   const typed = dimension === 'area' ? typedInKm2(textGuess, measure) : textGuess;
   const parsedRaw = isNumeric && typed.trim() ? parseHumanNumber(typed) : null;
-  const parsedPreview = parsedRaw !== null && parsedRaw > 0 ? parsedRaw : null;
-  return { isNumeric, typed, parsedRaw, parsedPreview };
+  return { isNumeric, typed, parsedRaw };
 };
 
 export const scrollBehavior = (): ScrollBehavior =>

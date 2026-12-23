@@ -3,6 +3,7 @@
 // leaving have theirs in beta.spec.ts; sound, in app.spec.ts.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, Page, test } from './fixtures';
+import { dialTo } from './dial';
 
 const TODAY = new Date().toISOString().slice(0, 10);
 
@@ -119,8 +120,10 @@ test('Imperial: Learn, its tables and the games are in miles, and an area typed 
   }
   await expect(page.locator('.prompt')).toHaveText(/^Estimate .+’?'s area in sq\smi \(\d{4}\)\.$/);
   // (The Daily offers no hint since 22 Dec 2026; a hint's own miles are checked in scripts/tests/measure.test.ts.)
-  await page.getByRole('textbox', { name: /^Area in sq\smi$/ }).fill('250');
-  await expect(page.locator('#parsed-preview')).toHaveText(/^= 250\ssq\smi$/);
+  // The dial reads square miles, from a tenth of one (Monaco is 0.8).
+  await expect(page.getByRole('slider', { name: /^Area in sq\smi$/ })).toBeVisible();
+  await dialTo(page, 250);
+  await expect(page.locator('.dial-readout')).toHaveText(/^250\s*sq\smi/);
   await page.waitForTimeout(500);
   await page.keyboard.press('Enter');
   const feedback = page.locator('.feedback');
