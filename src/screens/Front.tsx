@@ -29,10 +29,11 @@ const opening = (scope: GeoScope): [number, number] => (scope === 'china' ? CHIN
 
 /**
  * Where today's played Daily's places are (`places`), or null: before it is finished (a Daily under way would be
- * given away), and when they can't all be marked (frontPlaces.ts, marksFor). `waiting` while the facts that say where
- * they are are on their way. `tick` is the page's own (useFresh): the marks go when the day rolls over.
+ * given away), and when they can't all be marked (frontPlaces.ts, marksFor). `played`: today's Daily is finished and
+ * its places are kept, so marks are here or may be on their way. `tick` is the page's own (useFresh): the marks go
+ * when the day rolls over.
  */
-const usePlaces = (scope: GeoScope, tick: number): { places: PlaceMark[] | null; waiting: boolean } => {
+const usePlaces = (scope: GeoScope, tick: number): { places: PlaceMark[] | null; played: boolean } => {
   // The played Daily's places and scores as one line of text, so that nothing below runs again until one of them changes.
   const played = useMemo(() => {
     const daily = loadDaily(scope, utcDay());
@@ -69,7 +70,7 @@ const usePlaces = (scope: GeoScope, tick: number): { places: PlaceMark[] | null;
       alive = false;
     };
   }, [scope, key, marks, done, again]);
-  return { places: settled?.points ?? null, waiting: Boolean(key) && !done && failed !== key };
+  return { places: settled?.points ?? null, played: Boolean(key) };
 };
 
 export const Front = ({ scope, onNavigate, focusOnMount = false }: { scope: GeoScope; onNavigate: (route: Route) => void; focusOnMount?: boolean }) => {
@@ -79,7 +80,7 @@ export const Front = ({ scope, onNavigate, focusOnMount = false }: { scope: GeoS
     if (focusOnMount) headingRef.current?.focus({ preventScroll: true });
   }, [focusOnMount]);
   const daylight = useMemo(() => opening(scope), [scope]);
-  const { places, waiting } = usePlaces(scope, tick);
+  const { places, played } = usePlaces(scope, tick);
   // With the places marked, the World's globe turns to where the most of them are in view; 中国's already faces them.
   const centre = useMemo<[number, number]>(() => (places && scope === 'world' ? viewOfPlaces(places, WORLD_LAT) : daylight), [places, scope, daylight]);
   return (
@@ -89,14 +90,17 @@ export const Front = ({ scope, onNavigate, focusOnMount = false }: { scope: GeoS
       </h1>
       <DailyBanner scope={scope} tick={tick} again={again} onNavigate={onNavigate} />
       {/* A picture only: it is hidden from screen readers and takes no focus (HeroGlobe.tsx), and a tap on it does nothing.
-          The line under it says what the picture shows, so it is hidden with it. */}
+          Nothing is written under it (WM, 23 Dec 2026: a line saying it shows day and night was redundant) until the
+          day's places are marked: a line then says what the marks are, and is hidden with the picture. */}
       <div className="front-stage">
         <UpdateNotice />
         <HeroGlobe centre={centre} lit places={places} />
-        <p className="hero-caption front-says" aria-hidden="true">
-          {/* Empty for the moment it takes to learn where a played Daily's places are, so it never says one thing and then another. */}
-          {waiting ? '' : places ? PLACES_SAYS : 'Day and night, as they are right now.'}
-        </p>
+        {played ? (
+          <p className="hero-caption front-says" aria-hidden="true">
+            {/* Its room is kept, empty, for the moment it takes to learn where the places are, so the globe doesn't move when it comes. */}
+            {places ? PLACES_SAYS : ''}
+          </p>
+        ) : null}
       </div>
     </main>
   );
