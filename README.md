@@ -287,8 +287,13 @@ JSON only, under `/api/*` (`public/_routes.json` keeps every other path static a
   year of Dailies. Parsing the full registry per request would take ~37 ms of CPU, over Workers Free's
   10 ms; with the keys a post takes ~1–5 ms. A Daily past the last key day can't be posted until the
   next deploy: the daily clean-up workflow warns two weeks ahead.
-- **Start token** limits (`DAILY_MIN_SECONDS`, `DAILY_MAX_SECONDS`, `QUESTION_MAX_SECONDS`) are server
-  constants in the contract.
+- **Start token:** a Daily finished in under `DAILY_MIN_SECONDS` (a server constant in the contract) is
+  refused. There is no longest time, and a post needs no start (since 22 Dec 2026; before, a Daily over five
+  minutes, with a question over 60 seconds, or with no start was stored as untimed).
+- **A copy of the app too old for the server:** every call carries the number of the Daily's draw rules the
+  copy plays by (`DAILY_DRAW`, in the `X-EarthQuiz-Draw` header). A copy that is behind, or whose tester the
+  server finds on an older beta text than the copy knows of, is refused, and says it needs updating
+  (`src/beta/outdated.ts`, `src/ui/OutdatedNote.tsx`).
 - **Rate limits** use the `rate_counters` table (`server/rateLimit.ts`). The IP address is never stored:
   the counter key is an HMAC of the day and the address with the Pages secret `IP_HASH_SECRET`.
 - **Retention:** `.github/workflows/beta-retention.yml` runs `scripts/retention.sql` daily on both
