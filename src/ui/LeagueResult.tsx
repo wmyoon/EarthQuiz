@@ -39,10 +39,10 @@ export const LeagueResult = ({ open, leagues, record, onClose, onNavigate }: Pro
     <BetaSheet open={open} title={by === 'today' ? 'Today’s scores' : 'This week’s scores'} onClose={onClose}>
       <div className="league-result">
         {leagues.length > 1 ? (
-          <div className="region-chips" role="group" aria-label="Your leagues">
+          <div className="league-chips" role="group" aria-label="Your leagues">
             {leagues.map((l) => (
-              <button key={l.code} type="button" className="region-chip" aria-pressed={l.code === league.code} onClick={() => setChosen(l.code)}>
-                <span className="region-chip-face">{l.name}</span>
+              <button key={l.code} type="button" className="league-chip" aria-pressed={l.code === league.code} onClick={() => setChosen(l.code)}>
+                <span className="league-chip-face">{l.name}</span>
               </button>
             ))}
           </div>

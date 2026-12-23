@@ -1184,6 +1184,13 @@ test.describe('beta', () => {
       await expect(sheet.getByRole('button', { name: 'Go to the league' })).toBeInViewport({ ratio: 1 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     }
+    // The switch wears the site's own look, not a plain browser button's (its styles were once lost with Play's region
+    // buttons): no box round the target, and the chosen league filled in ink.
+    const looks = await sheet.getByRole('group', { name: 'Your leagues' }).getByRole('button').evaluateAll((buttons) =>
+      buttons.map((el) => ({ border: getComputedStyle(el).borderTopWidth, tall: el.getBoundingClientRect().height >= 40, face: getComputedStyle(el.firstElementChild!).backgroundColor })),
+    );
+    expect(looks.map(({ border, tall }) => [border, tall])).toEqual([['0px', true], ['0px', true]]);
+    expect(looks[0].face).not.toBe(looks[1].face);
     await sheet.getByRole('button', { name: 'Office' }).click();
     await expect(sheet.getByRole('heading', { name: 'Office' })).toBeVisible();
     await expect(sheet.locator('.league-place')).toHaveText('1st of 2 today. Level with Bold Otter 31 on 40, and closer.');

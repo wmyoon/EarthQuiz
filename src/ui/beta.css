@@ -973,6 +973,65 @@ button.league-sent:hover {
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
 }
+/* A button for each league, where there are several: one row, which scrolls sideways if it must. The chosen one is filled
+   in ink with a tick (not colour alone). The face is small; each button is a 40 px tall target round it. */
+.league-chips {
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+  /* Each button's side padding holds the focus ring; the faces line up with the card's edges. */
+  margin-inline: -3px;
+}
+.league-chips::-webkit-scrollbar {
+  display: none;
+}
+.league-chip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 3px;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+.league-chip-face {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 0 var(--space-2);
+  box-sizing: border-box;
+  border: var(--line-w) solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+  line-height: 1;
+  white-space: nowrap;
+}
+.league-chip:hover .league-chip-face {
+  border-color: var(--color-ink);
+}
+.league-chip[aria-pressed='true'] .league-chip-face {
+  background: var(--color-ink);
+  border-color: var(--color-ink);
+  color: var(--color-bg);
+}
+.league-chip[aria-pressed='true'] .league-chip-face::before {
+  /* Decorative: the empty alt text keeps the tick out of the button's name (aria-pressed says it). */
+  content: '✓ ';
+  content: '✓ ' / '';
+  white-space: pre;
+}
+.league-chip:focus-visible {
+  outline: none;
+}
+.league-chip:focus-visible .league-chip-face {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
 .league-place {
   text-align: center;
 }
