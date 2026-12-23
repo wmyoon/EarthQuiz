@@ -48,7 +48,7 @@ const notice = (page: Page) => page.locator('.update-notice');
 const version = (page: Page) => page.locator('meta[name="test-version"]').getAttribute('content');
 /** Opens the app as a returning player: the copy is stored and in charge of the page. */
 const open = async (page: Page, site: Site): Promise<void> => {
-  await page.goto(`${site.url}/`);
+  await page.goto(`${site.url}/#/`);
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
   await page.reload();
   await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
@@ -95,6 +95,31 @@ test.describe('a new version', () => {
     await page.getByRole('button', { name: 'Update' }).click();
     await expect.poll(() => version(page).catch(() => null)).toBe('2');
     await expect(page.locator('nav.mode-tiles')).toBeVisible();
+    await expect(notice(page)).toHaveCount(0);
+  });
+
+  test('is offered on Home too, over the top of the globe, and Update comes back to Home (WM, 22 Dec 2026)', async ({ page, site }) => {
+    await open(page, site);
+    await page.getByRole('link', { name: 'EarthQuiz, Home' }).click();
+    const globe = page.locator('.front-stage .hero-globe-box');
+    // Once the globe has taken its size (it measures the room it has).
+    await expect
+      .poll(async () => {
+        const first = await globe.boundingBox();
+        await page.waitForTimeout(200);
+        const second = await globe.boundingBox();
+        return Boolean(first && second && first.width > 240 && JSON.stringify(first) === JSON.stringify(second));
+      })
+      .toBe(true);
+    const before = await globe.boundingBox();
+    site.publish('A new globe');
+    await look(page);
+    await expect(notice(page)).toContainText('A new version is ready');
+    expect(await globe.boundingBox(), 'the notice moves nothing').toEqual(before);
+    await page.getByRole('button', { name: 'Update' }).click();
+    await expect.poll(() => version(page).catch(() => null)).toBe('2');
+    await expect(page).toHaveURL(/#\/home$/);
+    await expect(globe).toBeVisible();
     await expect(notice(page)).toHaveCount(0);
   });
 
@@ -164,7 +189,7 @@ test.describe('a new version', () => {
   });
 
   test('is offered on a first visit too, when the copy isn’t yet in charge of the page', async ({ page, site }) => {
-    await page.goto(`${site.url}/`);
+    await page.goto(`${site.url}/#/`);
     await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
     site.publish();
     await look(page);

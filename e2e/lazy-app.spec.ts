@@ -15,7 +15,7 @@ test.describe('round screens load on demand', () => {
         if ([...document.querySelectorAll('main .card')].some((card) => card.textContent === 'Loading…')) w.loadingSeen = true;
       }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
     });
-    await page.goto('./');
+    await page.goto('./#/');
     // Fetched only after the list has drawn (idle prefetch), never with the first paint.
     const appStart = () =>
       page.evaluate(() => performance.getEntriesByType('resource').find((e) => /\/assets\/App-[\w-]+\.js$/.test(new URL(e.name).pathname))?.startTime ?? null);

@@ -186,7 +186,7 @@ test.describe('home', () => {
       const host = new URL(request.url()).host;
       if (host && host !== 'localhost:4173') foreign.add(host);
     });
-    await page.goto('/');
+    await page.goto('/#/');
     await expect(page.getByRole('link', { name: 'EarthQuiz, Home' })).toBeVisible();
     await expect(page.getByRole('heading', { name: /^Games/ })).toBeVisible();
     await expect(page.locator('.daily-card')).toBeVisible();
@@ -262,7 +262,7 @@ test.describe('classic', () => {
     await expect(page.locator('.progress-pill')).toHaveAttribute('aria-label', label!);
     await expect(page.getByRole('dialog')).toHaveCount(0);
     // Home offers the same round too.
-    await page.goto('/');
+    await page.goto('/#/');
     await expect(page.getByRole('button', { name: /^Free Play.*In progress\. Question 2 of/ })).toBeVisible();
   });
 });
@@ -288,7 +288,7 @@ test.describe('daily', () => {
         if (!('share' in navigator)) Object.defineProperty(navigator, 'share', { value: async () => undefined });
       });
     }
-    await page.goto('/');
+    await page.goto('/#/');
     await expect(page.locator('.daily-card .daily-countdown')).toHaveText(/^\d{1,2}:\d{2}:\d{2} left$/);
     await page.getByRole('button', { name: /^Play today’s challenge/ }).click();
     await expect(page).toHaveURL(/#\/daily\/world\/\d{4}-\d{2}-\d{2}$/);
@@ -318,7 +318,7 @@ test.describe('daily', () => {
     await expect(page.locator('.quiz-card form')).toHaveCount(0);
 
     // Home shows today's score and offers the result, not another go.
-    await page.goto('/');
+    await page.goto('/#/');
     await expect(page.getByRole('button', { name: /^See result and share/ })).toBeVisible();
     await expect(page.locator('.daily-squares .score-chip')).toHaveCount(5);
     await expectNoAxeViolations(page, 'home after the daily');
@@ -326,7 +326,7 @@ test.describe('daily', () => {
   });
 
   test('leaving mid-Daily keeps it: Home offers to resume at the same question', async ({ page }, info) => {
-    await page.goto('/');
+    await page.goto('/#/');
     await shot(page, { path: `${DAILY_SHOTS}/${info.project.name}-home.png`, fullPage: true });
     await page.getByRole('button', { name: /^Play today’s challenge/ }).click();
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
@@ -370,7 +370,7 @@ test.describe('pinpoint', () => {
       if (localStorage.length === 0)
         localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, settings: { muted: true, surfaces: { pinpoint: 'flat' } } }));
     });
-    await page.goto('/');
+    await page.goto('/#/');
     await page.getByRole('button', { name: /^Pinpoint/ }).click();
     await expect(page).toHaveURL(/#\/pinpoint\/world\/easy\/all$/);
     // The setup is in the window before the round (WM, 13 Dec 2026).
@@ -457,7 +457,7 @@ test.describe('learn', () => {
 
   test('search, choose a place, follow a neighbour; screen-reader path via the list', async ({ page }, info) => {
     test.setTimeout(180_000); // the 3D globe renders in software in headless Chromium: slow under parallel load
-    await page.goto('/');
+    await page.goto('/#/');
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Learn' }).click();
     await expect(page).toHaveURL(/#\/learn\/world$/);
     await page.getByRole('searchbox', { name: /Search/ }).fill('vientiane');
@@ -501,7 +501,7 @@ test.describe('learn', () => {
       if (localStorage.length === 0)
         localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, xp: 123456, xpCurve: 2 }));
     });
-    await page.goto('/');
+    await page.goto('/#/');
     await expect(page.locator('.level-cell').getByRole('progressbar')).toBeVisible();
     await expect(page.locator('.level-cell .level-line')).toHaveText(/^Level \d+· 123,456 XP/);
     if (isPhone(info)) await page.setViewportSize({ width: 375, height: 548 });
@@ -526,7 +526,7 @@ test.describe('review', () => {
     await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
 
     await page.clock.setSystemTime(new Date('2026-12-03T09:00:00Z'));
-    await page.goto('/');
+    await page.goto('/#/');
     await expect(page.getByRole('button', { name: /^Review\s*\d+ places? due/ })).toBeVisible();
     await shot(page, { path: `${REVIEW_SHOTS}/${info.project.name}-home-review.png`, fullPage: true });
     await page.getByRole('button', { name: /^Review/ }).click();
@@ -543,7 +543,7 @@ test.describe('review', () => {
     await expectSummaryFits(page, 'review summary');
     await expectNoAxeViolations(page, 'review summary');
     await shot(page, { path: `${REVIEW_SHOTS}/${info.project.name}-review-summary.png`, fullPage: true });
-    await page.goto('/');
+    await page.goto('/#/');
     await expect(page.locator('.streak-chip')).toContainText('1');
   });
 });
@@ -551,7 +551,7 @@ test.describe('review', () => {
 test.describe('silhouette', () => {
   test('guess with distance, direction and proximity; give up reveals; a refresh brings a new outline; summary', async ({ page }, info) => {
     test.setTimeout(180_000);
-    await page.goto('/');
+    await page.goto('/#/');
     await page.getByRole('button', { name: /^Silhouette/ }).click();
     await page.getByRole('button', { name: 'Play', exact: true }).click(); // its start screen first (13 Dec 2026)
     await expect(page.getByRole('heading', { name: /Which country is this/ })).toBeVisible();
@@ -840,7 +840,7 @@ test.describe('bigger or smaller', () => {
 
   test('keyboard chain until the first wrong answer; values and true scale only after choosing', async ({ page }, info) => {
     test.setTimeout(180_000);
-    await page.goto('/');
+    await page.goto('/#/');
     await page.getByRole('button', { name: /^Size Off/ }).click();
     await page.getByRole('button', { name: 'Play', exact: true }).click(); // its start screen first (13 Dec 2026)
     await expect(page.getByRole('heading', { name: /Which has more people\?|Which has the larger area\?/ })).toBeVisible();
@@ -900,7 +900,7 @@ test.describe('sound', () => {
         return { oscillators: a.oscillators, connections: a.connections, muted: a.muted, gains: a.gates.map((g) => g.gain.value) };
       });
     const tones = async (): Promise<number> => (await audio()).oscillators;
-    await page.goto('/');
+    await page.goto('/#/');
     await expect(page.getByRole('button', { name: /^Size Off/ })).toBeVisible();
     expect(await tones()).toBe(0); // nothing plays on load
     await page.getByRole('button', { name: /^Size Off/ }).click();
@@ -1035,7 +1035,7 @@ test.describe('results', () => {
     await sheet.getByRole('button', { name: 'Close' }).click();
     await expect(sheet).toBeHidden();
 
-    await page.goto('/');
+    await page.goto('/#/');
     await page.getByRole('button', { name: /^Play today’s challenge/ }).click();
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
     await playFive(page);
@@ -1084,7 +1084,7 @@ test.describe('results', () => {
         }),
       );
     });
-    await page.goto('/');
+    await page.goto('/#/');
     await page.getByRole('link', { name: /^Level \d+, .*See your results/ }).click();
     await expect(page).toHaveURL(/#\/results\/world\/level$/);
     await expect(page.getByRole('heading', { name: 'Level', level: 2 })).toBeFocused();
@@ -1112,7 +1112,7 @@ test.describe('results', () => {
     await sheet.getByRole('button', { name: 'Close' }).click();
     await expect(sheet).toBeHidden();
 
-    await page.goto('/');
+    await page.goto('/#/');
     await page.getByRole('link', { name: /2-day streak.*See your streak/ }).click();
     await expect(page).toHaveURL(/#\/results\/world\/streak$/);
     await expect(page.getByRole('heading', { name: 'Streak', level: 2 })).toBeFocused();
@@ -1335,7 +1335,7 @@ test.describe('passport', () => {
       );
     });
     // Phase 4: the Passport is a tab on every screen; its count is on the Passport screen.
-    await page.goto('/');
+    await page.goto('/#/');
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Passport' }).click();
     await expect(page).toHaveURL(/#\/passport\/world$/);
     await expect(page.getByRole('heading', { name: 'World Passport' })).toBeAttached();
@@ -1514,7 +1514,7 @@ test.describe('gate 2 fixes', () => {
 
 test.describe('gate 1 fixes', () => {
   test('F2: a started Daily can only be resumed, even from another tab', async ({ page, context }) => {
-    await page.goto('/');
+    await page.goto('/#/');
     await page.getByRole('button', { name: /^Play today’s challenge/ }).click();
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
     await answerByKeyboard(page);
@@ -1525,7 +1525,7 @@ test.describe('gate 1 fixes', () => {
     // WebKit hands localStorage to a new tab's process a moment late (about 1 run in 5), so a tab opened
     // at once may load before the save arrives: reload until it has.
     await expect(async () => {
-      await second.goto('/');
+      await second.goto('/#/');
       await expect(second.getByRole('button', { name: /^Resume today’s challenge/ })).toBeVisible({ timeout: 2000 });
     }).toPass({ timeout: 15_000 });
     await second.goto(`/#/daily/world/${new Date().toISOString().slice(0, 10)}/play`);
@@ -1576,7 +1576,7 @@ test.describe('gate 1 fixes', () => {
   test('the Daily’s banner: a countdown to the second, a claret rule until played, ink once done (WM, 9 and 22 Dec 2026)', { tag: '@desktop-only' }, async ({ page }) => {
     await page.clock.install({ time: new Date('2026-12-04T21:57:00Z') });
     await page.clock.pauseAt(new Date('2026-12-04T21:57:30Z')); // time stands still until runFor
-    await page.goto('/');
+    await page.goto('/#/');
     const tile = page.locator('.daily-card');
     await expect(tile.locator('.daily-countdown')).toHaveText('2:02:30 left');
     await page.clock.runFor(1000);
@@ -1613,7 +1613,7 @@ test.describe('gate 1 fixes', () => {
 
   test('Round 5: a Home tab left open across 00:00 UTC rolls over to the new Daily', { tag: '@desktop-only' }, async ({ page }) => {
     await page.clock.install({ time: new Date('2026-12-04T23:58:00Z') });
-    await page.goto('/');
+    await page.goto('/#/');
     await expect(page.locator('.daily-card .feature-title')).toContainText('#4');
     await page.clock.fastForward('05:00');
     await expect(page.locator('.daily-card .feature-title')).toContainText('#5');
@@ -1624,7 +1624,7 @@ test.describe('gate 1 fixes', () => {
   test('N10, N15: after midnight, Home offers to finish yesterday’s started Daily, and keeps its map answer back until then', { tag: '@desktop-only' }, async ({ page }) => {
     test.setTimeout(240_000);
     await page.clock.install({ time: new Date('2026-12-01T23:57:00Z') });
-    await page.goto('/');
+    await page.goto('/#/');
     await page.getByRole('button', { name: /^Play today’s challenge/ }).click();
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
     await answerByKeyboard(page);
@@ -1632,7 +1632,7 @@ test.describe('gate 1 fixes', () => {
 
     // After midnight UTC: yesterday's Daily still counts, so its answer must not be on Home.
     await page.clock.setSystemTime(new Date('2026-12-02T00:05:00Z'));
-    await page.goto('/');
+    await page.goto('/#/');
     await expect(page.locator('.daily-card')).toBeVisible();
 
     // Finish it: it counts.
@@ -1643,7 +1643,7 @@ test.describe('gate 1 fixes', () => {
       await next(page);
     }
     await expect(page.locator('.share-text')).toContainText('🔥1');
-    await page.goto('/');
+    await page.goto('/#/');
     await expect(page.getByRole('button', { name: 'Finish yesterday’s Daily' })).toHaveCount(0);
     await expect(page.locator('.streak-chip')).toContainText('1');
   });
@@ -1840,7 +1840,7 @@ test.describe('phase 3b: site bar', () => {
   });
 
   test('the dot on Games goes the moment today’s Daily is finished: the tab bar comes back without it', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#/');
     const tabs = page.getByRole('navigation', { name: 'Main' });
     await expect(tabs.locator('.tab-dot')).toHaveCount(1);
     await page.getByRole('button', { name: /^Play today’s challenge/ }).click();
@@ -1875,7 +1875,7 @@ test.describe('phase 3b: site bar', () => {
     await expect(page).toHaveURL(/#\/learn\/world\/tables$/);
     await expect(page.getByRole('cell', { name: 'Kabul' })).toBeVisible();
     // Home's level row still opens Achievements too.
-    await page.goto('/');
+    await page.goto('/#/');
     await page.getByRole('link', { name: /^Level \d+, .*See your results/ }).click();
     await expect(page).toHaveURL(/#\/results\/world\/level$/);
   });
@@ -2208,7 +2208,7 @@ test.describe('phase 3c: play', () => {
 
   test('the Daily’s banner says what a Daily is until a first one is finished here (WM, 22 Dec 2026)', async ({ page }) => {
     await page.clock.install({ time: new Date('2026-12-04T10:00:00Z') });
-    await page.goto('/');
+    await page.goto('/#/');
     await expect(page.locator('.daily-card .daily-says')).toHaveText('Five questions. One go.');
     // 中国's Daily has five too: its six kinds of question take turns.
     await page.goto('/#/china');
@@ -2249,7 +2249,7 @@ test.describe('phase 3c: play', () => {
     // Free Play's two sentences: side by side on a 390 px phone, one under the other on the narrowest.
     const tops = () => page.locator('.mode-classic .mode-tile-sentence').evaluateAll((parts) => parts.map((part) => Math.round(part.getBoundingClientRect().top)));
     await page.setViewportSize({ width: 390, height: 664 });
-    await page.goto('/');
+    await page.goto('/#/');
     await expect.poll(async () => new Set(await tops()).size).toBe(1);
     await page.setViewportSize({ width: 320, height: 664 });
     await expect.poll(async () => new Set(await tops()).size).toBe(2);
@@ -2298,7 +2298,7 @@ test.describe('phase 3c: play', () => {
   });
 
   test('Name It asks for its region on its own start screen, and plays it (WM, 22 Dec 2026)', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#/');
     await page.getByRole('button', { name: /^Name It/ }).click();
     await expect(page).toHaveURL(/#\/choice\/world\/all$/);
     const region = page.getByRole('dialog', { name: 'How to play' }).getByRole('combobox', { name: 'Region' });
@@ -2312,7 +2312,7 @@ test.describe('phase 3c: play', () => {
     await page.getByRole('dialog', { name: 'How to play' }).getByRole('button', { name: 'Play', exact: true }).click();
     await expect(page.locator('.choice-option')).toHaveCount(4);
     // Left under way, the list opens that round, not the whole world's.
-    await page.goto('/');
+    await page.goto('/#/');
     await expect(page.locator('.mode-choice .mode-tile-paused')).toHaveText('Resume');
     await page.getByRole('button', { name: /^Name It/ }).click();
     await expect(page).toHaveURL(/#\/choice\/world\/europe$/);
@@ -2477,7 +2477,7 @@ test.describe('phase 3e: other modes in the round frame', () => {
   });
 
   test('the logo in the top bar is 40 px (WM, 9 Dec 2026)', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#/');
     const box = await page.locator('.site-bar .logo').boundingBox();
     expect(Math.round(box!.width)).toBe(40);
     expect(Math.round(box!.height)).toBe(40);
@@ -2507,7 +2507,7 @@ test.describe('phase 3e′: Silhouette neighbour clues', () => {
 
   test('only a wrong guess that borders the answer is outlined; any other guess adds nothing (WM, 9 Dec 2026)', async ({ page }) => {
     // A fixed round: South Africa first. Guessing South Korea once showed Zimbabwe's outline.
-    await page.goto('/');
+    await page.goto('/#/');
     await page.evaluate(() => {
       const run = { runId: 'e2e-sil', v: 1, scope: 'world', index: 0, items: ['ZAF', 'FRA', 'BRA', 'IND', 'EGY'].map((unitId) => ({ unitId, guesses: [], done: false })) };
       sessionStorage.setItem('geofusion-silhouette-round', JSON.stringify(run));
@@ -2583,7 +2583,7 @@ const SPOT_SHOTS = 'docs/screenshots/phase3g';
 test.describe('phase 3g: Name It', () => {
   test('from Play: a highlighted place, four names, keys 1–4; no name on the map; summary without stamps', { tag: '@desktop' }, async ({ page }, info) => {
     test.setTimeout(120_000);
-    await page.goto('/');
+    await page.goto('/#/');
     await page.getByRole('button', { name: /^Name It/ }).click();
     await page.getByRole('button', { name: 'Play', exact: true }).click(); // its start screen first (13 Dec 2026)
     await expect(page).toHaveURL(/#\/choice\/world\/all$/);
@@ -3297,7 +3297,7 @@ test.describe('daily links', () => {
 
   test('partway through: the tile says Resume, a refresh goes back to the question, a link in a new tab asks', async ({ page, context }) => {
     test.setTimeout(120_000);
-    await page.goto('/');
+    await page.goto('/#/');
     await page.locator('.daily-card').click();
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
     await answerByKeyboard(page);
@@ -3309,7 +3309,7 @@ test.describe('daily links', () => {
     await expect(page.locator('.progress-pill .dot.current')).toHaveCount(1);
     await expect(dialog(page)).toHaveCount(0);
     // Home: the tile says so plainly.
-    await page.goto('/');
+    await page.goto('/#/');
     await expect(page.locator('.daily-card .daily-resume')).toHaveText('Resume · Q2 of 5');
     await expect(page.locator('.daily-card')).toHaveClass(/daily-in-progress/);
     // The link opened in another tab: a reminder, with Resume and Later.
@@ -3360,11 +3360,11 @@ test.describe('daily links', () => {
     const noon = new Date();
     noon.setUTCHours(12, 0, 0, 0);
     await page.clock.setFixedTime(noon);
-    await page.goto('/');
+    await page.goto('/#/');
     await expect(tag(page)).toContainText('New');
     const later = await context.newPage(); // another visit the same day
     await later.clock.setFixedTime(noon);
-    await later.goto('/');
+    await later.goto('/#/');
     await expect(tag(later)).toContainText('New');
     await later.close();
     // Started: gone, with Resume in its place.
@@ -3384,7 +3384,7 @@ test.describe('daily links', () => {
     // The next day: back.
     const tomorrow = await context.newPage();
     await tomorrow.clock.setFixedTime(noon.getTime() + 24 * 60 * 60 * 1000);
-    await tomorrow.goto('/');
+    await tomorrow.goto('/#/');
     await expect(tag(tomorrow)).toContainText('New');
   });
 });
@@ -3414,13 +3414,13 @@ test.describe('a place changed by a data update (U2)', () => {
     });
 
   test('a started Daily starts again from the first question, with a note', { tag: '@desktop-only' }, async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#/');
     await page.getByRole('button', { name: /^Play today’s challenge/ }).click();
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
     await answerByKeyboard(page);
     await next(page);
     await expect(page.locator('.progress-pill')).toHaveAttribute('aria-label', 'Question 2 of 5');
-    await page.goto('/');
+    await page.goto('/#/');
     await renameFirstPlace(page);
     await page.reload();
     await page.getByRole('button', { name: /^Resume today’s challenge/ }).click();
@@ -3433,7 +3433,7 @@ test.describe('a place changed by a data update (U2)', () => {
   });
 
   test('a finished Daily shows its score and a note, without the questions', { tag: '@desktop-only' }, async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#/');
     await page.evaluate(([day, dimensions]) => {
       const results = dimensions.map((dimension) => ({ dimension, rawScore: 3000, finalScore: 3000, hintUsed: false, isCorrect: true, guessLabel: 'Guess', answerLabel: 'Answer', feedback: 'Close' }));
       const record = { scope: 'world', day, number: 9, dimensions, unitIds: ['CHE', 'THA', 'SVK', 'SRB', 'MAR'], scores: [3000, 3000, 3000, 3000, 3000], max: 25000, completedAt: new Date().toISOString(), results };

@@ -71,7 +71,7 @@ const playFive = async (page: Page, game: string): Promise<void> => {
 test.describe.configure({ mode: 'serial' });
 
 test('home', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/#/');
   await expect(page.getByRole('navigation', { name: 'Games' })).toBeVisible();
   await shot(page, '0-home', 'world');
   await page.goto('/#/china');

@@ -11,7 +11,7 @@ const SIZES = [
 ];
 
 const home = async (page: Page): Promise<void> => {
-  await page.goto('./');
+  await page.goto('./#/');
   await expect(page.getByRole('link', { name: 'EarthQuiz, Home' })).toBeVisible();
 };
 

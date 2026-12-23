@@ -1,4 +1,5 @@
-// Home (#/home and #/home/china), the screen with the globe (WM, 22 Dec 2026): what the logo and the site's name open.
+// Home (#/home and #/home/china), the screen with the globe (WM, 22 Dec 2026): what the site opens on for a new
+// player, and what the logo and the site's name open for everyone.
 // The games are on the Games page (#/), which is what the Games tab and every way back from a game open.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, Page, test } from './fixtures';
@@ -17,15 +18,64 @@ const playToday = (page: Page, scope: 'world' | 'china') =>
     localStorage.setItem('geofusion-v3', JSON.stringify({ ...store, dailies: { ...store.dailies, [`${of}:${day}`]: daily } }));
   }, scope);
 
-test('the logo and the site’s name open Home, the screen with the globe; the Games tab opens the games', async ({ page }) => {
+test('the site opens on Home for a new player, and on Games once a first Daily is finished here (WM, 22 Dec 2026)', async ({ page }) => {
+  // The bare address, and no Daily finished on this phone: Home. The address says so, so a reload stays.
   await page.goto('/');
+  await expect(page).toHaveURL(/#\/home$/);
+  await expect(globe(page)).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Home: World' })).toBeAttached();
+  await expect(page.locator('nav.mode-tiles')).toHaveCount(0);
+  // The front door keeps the site's own title, the one a search result shows.
+  await expect(page).toHaveTitle('EarthQuiz: daily geography quiz and map games');
+  await page.reload();
+  await expect(page).toHaveURL(/#\/home$/);
+  await expect(globe(page)).toBeVisible();
+
+  // Only the bare address is the front door. Games is Games for a new player too, and a reload stays there.
+  await tabs(page).getByRole('link', { name: /^Games/ }).click();
+  await expect(page).toHaveURL(/#\/$/);
+  await page.reload();
+  await expect(page.getByRole('navigation', { name: 'Games' })).toBeVisible();
+  await expect(page).toHaveURL(/#\/$/);
+  await expect(page).toHaveTitle('Games: World · EarthQuiz');
+  // So is any other link: a new player sent to Learn arrives at Learn.
+  await page.goto('/#/learn/world');
+  await expect(page).toHaveURL(/#\/learn\/world$/);
+
+  // A Daily begun is not a Daily finished: still Home, and the banner offers to go on with it.
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Play today’s challenge/ }).click();
+  await expect(page.locator('.progress-pill')).toHaveAttribute('aria-label', 'Question 1 of 5');
+  await page.goto('/');
+  await expect(page).toHaveURL(/#\/home$/);
+  await expect(page.locator('.daily-card .daily-go')).toHaveText('Resume');
+
+  // One Daily finished, in the World or in 中国, on any day: from then on the bare address is Games.
+  await page.evaluate(() => {
+    const daily = { scope: 'china', day: '2026-12-02', number: 2, dimensions: [], unitIds: [], scores: [3000, 3000, 3000, 3000, 3000], max: 25000, completedAt: '2026-12-02T09:00:00.000Z', results: [] };
+    const store = JSON.parse(localStorage.getItem('geofusion-v3')!);
+    localStorage.setItem('geofusion-v3', JSON.stringify({ ...store, dailies: { 'china:2026-12-02': daily } }));
+  });
+  await page.goto('/#/learn/world');
+  await page.goto('/');
+  await expect(page.getByRole('navigation', { name: 'Games' })).toBeVisible();
+  expect(new URL(page.url()).hash, 'the address is left as it was').toBe('');
+  await expect(page.locator('.front-stage')).toHaveCount(0);
+  // Home is still there, behind the logo.
+  await logo(page).click();
+  await expect(page).toHaveURL(/#\/home$/);
+  await expect(globe(page)).toBeVisible();
+});
+
+test('the logo and the site’s name open Home, the screen with the globe; the Games tab opens the games', async ({ page }) => {
+  await page.goto('/#/');
   await expect(page.getByRole('navigation', { name: 'Games' })).toBeVisible();
   await expect(tabs(page).getByRole('link', { name: /^Games/ })).toHaveAttribute('aria-current', 'page');
 
   await logo(page).click();
   await expect(page).toHaveURL(/#\/home$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Home: World' })).toBeFocused();
-  await expect(page).toHaveTitle('Home: World · EarthQuiz');
+  await expect(page).toHaveTitle('EarthQuiz: daily geography quiz and map games');
   await expect(globe(page)).toBeVisible();
   // A cover, not a second menu: today's Daily and the globe, and nothing else to choose.
   await expect(page.locator('.daily-card')).toBeVisible();
@@ -61,11 +111,11 @@ test('the logo and the site’s name open Home, the screen with the globe; the G
     await logo(page).click();
     await expect(page, hash).toHaveURL(/#\/home\/china$/);
   }
-  // In a game the corner is the arrow back to the games, as before.
+  // In a game the corner is the game's own arrow, as before, and there is no logo: the way out is to Games
+  // (e2e/start.spec.ts follows it).
   await page.goto('/#/bigger/world');
+  await expect(page.getByRole('button', { name: 'Leave this round' })).toBeVisible();
   await expect(logo(page)).toHaveCount(0);
-  await page.getByRole('link', { name: 'EarthQuiz: back to Games' }).click();
-  await expect(page).toHaveURL(/#\/$/);
 });
 
 test('Home never scrolls: the globe takes all the room the banner and the bars leave, on every phone', async ({ page }) => {

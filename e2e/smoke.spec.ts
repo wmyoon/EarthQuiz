@@ -27,11 +27,14 @@ test.afterEach(() => {
 
 test.describe('smoke', () => {
   test('@smoke Games loads with its list and the stage badge', async ({ page }) => {
-    await page.goto('./');
+    await page.goto('./#/');
     await expect(page.getByRole('link', { name: 'EarthQuiz, Home' })).toBeVisible();
     await expect(page.getByRole('heading', { name: /^Games/ })).toBeVisible();
     await expect(page.locator('nav.mode-tiles .mode-tile').first()).toBeVisible({ timeout: 30_000 });
     await expect(page.locator('.stage-badge')).toHaveText(process.env.SMOKE_BADGE ?? 'Staging');
+    // The page a new player opens on is a file of its own: check that this deploy serves it.
+    await page.getByRole('link', { name: 'EarthQuiz, Home' }).click();
+    await expect(page.locator('.front-stage .hero-globe-box')).toBeVisible({ timeout: 30_000 });
   });
 
   test('@smoke a Classic question appears', async ({ page }) => {

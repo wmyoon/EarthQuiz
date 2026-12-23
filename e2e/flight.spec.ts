@@ -14,7 +14,7 @@ const distances = async (page: Page): Promise<number[]> =>
 test.describe('capital flight', () => {
   test('pick the furthest of four: a reveal furthest first, a refresh brings a new question, and a summary', async ({ page }) => {
     test.setTimeout(120_000);
-    await page.goto('/');
+    await page.goto('/#/');
     // New on its tile until a game of it is finished; Silhouette at the far right (WM, 21 Dec 2026).
     const tile = page.locator('nav.mode-tiles .mode-flight');
     await expect(tile.locator('.mode-tile-new')).toHaveText('New');
@@ -71,7 +71,7 @@ test.describe('capital flight', () => {
     expect(await axeViolations(page), 'axe on the summary').toEqual([]);
 
     // Played once: no longer New.
-    await page.goto('/');
+    await page.goto('/#/');
     await expect(page.getByRole('button', { name: /^Capital Flight Which is further from Manila/ })).toBeVisible();
     await expect(tile.locator('.mode-tile-new')).toHaveCount(0);
   });
