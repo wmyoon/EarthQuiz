@@ -10,6 +10,7 @@ import type { Page, Request, Route } from '@playwright/test';
 import { KEPT } from '../src/beta/kept';
 import { shiftDay } from '../src/lib/days';
 import { expect, mutedTest as test } from './fixtures';
+import { turnDial } from './dial';
 import { beginAnswer } from './begin';
 import { raiseKeyboard } from './keyboard';
 import { expectMainOnRight } from './layout';
@@ -309,7 +310,7 @@ const answerByKeyboard = async (page: Page): Promise<void> => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await page.keyboard.press('Enter');
   } else {
-    await page.keyboard.type('2m');
+    await turnDial(page); // an estimate: the dial, one stop up from where it stands
     await page.keyboard.press('Enter');
   }
   await expect(page.locator('.feedback')).toBeVisible();
@@ -951,7 +952,7 @@ test.describe('beta', () => {
     const byDimension = Object.fromEntries(post.answers.map((a) => [a.dimension, a.input]));
     if (byDimension.location) expect(byDimension.location.point).toHaveLength(2);
     if (byDimension.capital) expect(byDimension.capital.text).toBe('Abidjan'); // the first city with an A
-    if (byDimension.population) expect(byDimension.population).toEqual({ text: '2m', number: 2_000_000 });
+    if (byDimension.population) expect(byDimension.population).toEqual({ text: '1600000', number: 1_600_000 }); // the dial, one stop up from 1.5 million
 
     // Posted: the league's table at once, with a way there; no public board.
     const posted = page.getByRole('dialog', { name: 'Score posted' });

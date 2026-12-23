@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { beginAnswer } from './begin';
 import { expect, Page, test } from './fixtures';
+import { turnDial } from './dial';
 import { lowerKeyboard, raiseKeyboard } from './keyboard';
 import { openSaved } from './saved';
 import { expectMainOnRight } from './layout';
@@ -167,7 +168,7 @@ const answerByKeyboard = async (page: Page): Promise<string> => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await page.keyboard.press('Enter');
   } else {
-    await page.keyboard.type('2m');
+    await turnDial(page); // an estimate: the dial, one stop up from where it stands
     await page.keyboard.press('Enter');
   }
   await expect(page.locator('.feedback')).toBeVisible();
@@ -2912,119 +2913,8 @@ test.describe('gate 3 fixes', () => {
 
 // A typed answer (Population, Area) and its Submit stay above the iPhone keyboard (WM, 15 Dec 2026).
 // The fields outside a round have their own tests (keyboard.spec.ts), and so does the search in one (picker.spec.ts).
-test.describe('typed answers', () => {
-  /** Taller than a plain iPhone number keypad, to leave room for a suggestions bar. */
-  const KEYBOARD = 291;
+// An estimate's dial has its own tests: e2e/dial.spec.ts.
 
-  /** Plays the round on screen up to its next question of one of these kinds; false when it has no more. */
-  const playTo = async (page: Page, kinds: readonly string[], from: number): Promise<number> => {
-    for (let i = from; i < 5; i += 1) {
-      await expect(questionHeading(page)).toHaveText(DIMENSIONS);
-      if (kinds.includes((await questionHeading(page).innerText()).trim())) {
-        await page.waitForTimeout(500); // the double-tap guard ignores Submit for 350 ms after a question appears
-        return i;
-      }
-      await answerByKeyboard(page);
-      await next(page);
-    }
-    return 5;
-  };
-  const box = async (page: Page, selector: string) => (await page.locator(selector).first().boundingBox())!;
-  const submit = '.answer-dock button[type="submit"]';
-
-  test('Area and Population: the box and its unit buttons sit under the outline, right above Submit', async ({ page }, info) => {
-    test.setTimeout(180_000);
-    await page.goto('/#/classic/world/play');
-    let seen = 0;
-    for (let at = 0; (at = await playTo(page, ['Area', 'Population'], at)) < 5; at += 1) {
-      seen += 1;
-      const kind = (await questionHeading(page).innerText()).trim();
-      const input = page.getByRole('textbox', { name: kind === 'Area' ? 'Area in km²' : 'Population' });
-      const unit = (name: string) => page.getByRole('group', { name: 'Unit' }).getByRole('button', { name });
-      await expect(input).toBeFocused();
-      await expect(input).toBeInViewport();
-      const [outlineBox, entryBox, submitBox] = [await box(page, '.outline-preview'), await box(page, '.answer-entry'), await box(page, submit)];
-      expect(outlineBox.y + outlineBox.height, kind).toBeLessThanOrEqual(entryBox.y);
-      expect(entryBox.y + entryBox.height, kind).toBeLessThanOrEqual(submitBox.y);
-      await shot(page, { path: `docs/screenshots/${info.project.name}-${kind.toLowerCase()}-question.png` });
-
-      // The number, then its unit: the total is spelled out, and the box keeps the keyboard.
-      await input.fill('2.8');
-      await unit('million').click();
-      await expect(input).toBeFocused();
-      await expect(unit('million')).toHaveAttribute('aria-pressed', 'true');
-      await expect(page.locator('#parsed-preview')).toHaveText(kind === 'Area' ? '= 2,800,000 km²' : '= 2,800,000 people');
-      await unit('thousand').click();
-      await expect(page.locator('#parsed-preview')).toHaveText(kind === 'Area' ? '= 2,800 km²' : '= 2,800 people');
-      await unit('thousand').click(); // again: no unit
-      await expect(page.locator('#parsed-preview')).toHaveText(kind === 'Area' ? '= 2.8 km²' : '= 3 people');
-      if (kind === 'Population') await expectNoAxeViolations(page, 'a number question');
-
-      // Letters typed in the box still work, and the answer scored is the total on screen.
-      await unit('billion').click();
-      await input.fill('45m');
-      await expect(unit('billion')).toHaveAttribute('aria-pressed', 'false');
-      await unit('million').click();
-      await page.keyboard.press('Enter');
-      await expect(page.locator('.feedback')).toBeVisible();
-      await expect(page.locator('.feedback')).toContainText(/You said\s*45,000,000|✓/);
-      await next(page);
-    }
-    expect(seen, 'one Area and one Population question').toBe(2);
-  });
-
-  for (const size of [{ width: 390, height: 664, ios: 18 }, { width: 375, height: 548, ios: 17 }] as const) {
-    test(`the box, Skip and Submit stay above the keyboard at ${size.width}×${size.height} (iOS ${size.ios})`, async ({ page }, info) => {
-      test.skip(!isPhone(info), 'phone layout');
-      test.setTimeout(180_000);
-      await page.setViewportSize({ width: size.width, height: size.height });
-      await page.goto('/#/classic/world/play');
-      let seen = 0;
-      for (let at = 0; (at = await playTo(page, ['Area', 'Population'], at)) < 5; at += 1) {
-        seen += 1;
-        const kind = (await questionHeading(page).innerText()).trim();
-        const visible = size.height - KEYBOARD;
-        const aboveKeyboard = async (what: string): Promise<void> => {
-          // The question itself stays readable too, with nothing to scroll.
-          for (const selector of ['.round-bar', '.prompt', '.answer-entry input', submit, '.answer-dock .skip', '.unit-buttons']) {
-            const at = await box(page, selector);
-            expect(at.y, `${kind}, ${what}: ${selector} top`).toBeGreaterThanOrEqual(0);
-            expect(at.y + at.height, `${kind}, ${what}: ${selector} foot, with ${visible} px above the keyboard`).toBeLessThanOrEqual(visible + 0.5);
-          }
-          const [prompt, entry] = [await box(page, '.prompt'), await box(page, '.answer-entry input')];
-          expect(prompt.y + prompt.height, `${kind}, ${what}: the question clears the box`).toBeLessThanOrEqual(entry.y + 0.5);
-          await expectMainOnRight(page.locator(submit), page.locator('.answer-dock .skip'));
-        };
-
-        await raiseKeyboard(page, KEYBOARD, size.ios);
-        await aboveKeyboard('keyboard up');
-        await page.evaluate(() => document.querySelector<HTMLFormElement>('.answer-form')!.requestSubmit()); // nothing typed
-        await expect(page.locator('#answer-error')).toHaveText('Type an answer first.');
-        await aboveKeyboard('a message');
-        await page.locator('.hint-button').click();
-        await expect(page.locator('.answer-form > .hint')).toBeVisible();
-        await aboveKeyboard('hint open');
-        const [hint, entry] = [await box(page, '.answer-form > .hint'), await box(page, '.answer-entry input')];
-        expect(hint.y + hint.height, `${kind}: the hint is above the box`).toBeLessThanOrEqual(entry.y + 0.5);
-
-        // A long answer shows whole in the box.
-        await page.locator('.answer-entry input').fill('1,234,567,890');
-        expect(await page.locator('.answer-entry input').evaluate((el) => el.scrollWidth - el.clientWidth), `${kind}: cut off`).toBeLessThanOrEqual(0);
-
-        // Submit works with the keyboard up, and the page is whole again once it goes.
-        await page.locator('.answer-entry input').fill('2');
-        await page.locator(submit).click();
-        await lowerKeyboard(page);
-        await expect(page.locator('.feedback')).toBeVisible();
-        expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), `${kind}: answered`).toBeLessThanOrEqual(0);
-        await next(page);
-      }
-      expect(seen).toBe(2);
-    });
-  }
-});
-
-// WM, 16 Dec 2026, on an iPhone: zoomed right in, a dropped pin didn't show and the globe was hard to steer.
 test.describe('the globe at full zoom', () => {
   /**
    * Where the pin is, in px from the middle of the globe: the average of its blue pixels, with what lies over the globe

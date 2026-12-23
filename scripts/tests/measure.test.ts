@@ -101,7 +101,8 @@ export const measureTests: TestCase[] = [
   {
     name: 'Imperial: a typed area counts as the same area in km², whatever it is typed in',
     run: () => {
-      const km2 = (text: string, measure: 'metric' | 'imperial'): number | null => parseGuess('area', text, measure).parsedPreview;
+      const positive = (value: number | null): number | null => (value !== null && value > 0 ? value : null);
+      const km2 = (text: string, measure: 'metric' | 'imperial'): number | null => positive(parseGuess('area', text, measure).parsedRaw);
       const near = (actual: number | null, expected: number, what: string): void =>
         assert(actual !== null && Math.abs(actual / expected - 1) < 1e-9, `${what}: ${actual} is not ${expected}`);
       near(km2('250', 'imperial'), 647.497027584, 'square miles');
@@ -114,7 +115,7 @@ export const measureTests: TestCase[] = [
       for (const text of ['250 sq mi', '250 square miles', '250 sq. mi.', '250 mi²', '250mi2']) near(km2(text, 'metric'), 647.497027584, `"${text}" typed by a player on Metric`);
       for (const text of ['2 million', '2 mil', '2 mio', '2m']) assertEqual(km2(text, 'metric'), 2_000_000, `"${text}" is millions, not miles`);
       for (const text of ['', 'abc', '-5']) assertEqual(km2(text, 'imperial'), null, `"${text}" is no answer`);
-      assertEqual(parseGuess('population', '5m', 'imperial').parsedPreview, 5_000_000, 'people are never converted');
+      assertEqual(parseGuess('population', '5m', 'imperial').parsedRaw, 5_000_000, 'people are never converted');
       assertEqual(parseGuess('capital', '5 mi', 'imperial').typed, '5 mi', 'nor is a capital');
       // The same estimate earns the same points.
       const laos = world('LAO');

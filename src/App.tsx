@@ -38,7 +38,7 @@ import { useMeasure } from './ui/measure';
 import { PickerOption } from './ui/NamePicker';
 import { cityList } from './engine/capitals';
 import { play, playScore } from './ui/sound';
-import { guessText, initialRoundState, roundReducer } from './app/roundReducer';
+import { initialRoundState, roundReducer } from './app/roundReducer';
 import {
   adopted,
   emptyMeta,
@@ -172,20 +172,20 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     hintUsed,
     submitted: submittedResult,
     inputError,
+    // A picked name, or an estimate's figure from the dial, in the player's own unit.
+    textGuess,
   } = roundState;
-  // What's typed, with a number answer's unit button after it (thousand, million, billion).
-  const textGuess = guessText(roundState);
   // How the map takes a pin right now (the globe's crosshair, or a tap), for the "pin first" message.
   const [pinMethod, setPinMethod] = useState<PinMethod>('tap');
   // On a short phone the message can land under the sticky answer dock: bring it into view (its scroll
-  // margin clears the dock). 'nearest' leaves the page alone when it's already in view. A typed answer's
+  // margin clears the dock). 'nearest' leaves the page alone when it's already in view. An estimate's
   // message is in the dock itself, always in view: scrolling to it would push the question off.
   useEffect(() => {
     const message = inputError ? document.getElementById('answer-error') : null;
     if (message && !message.closest('.answer-dock')) message.scrollIntoView({ block: 'nearest' });
   }, [inputError]);
 
-  const answerInputRef = useRef<HTMLInputElement | null>(null);
+  const answerInputRef = useRef<HTMLDivElement | null>(null);
   const pickerButtonRef = useRef<HTMLButtonElement | null>(null);
   // Time of the last submit: a double click / double tap / held Enter must not skip the feedback.
   const submittedAtRef = useRef(0);
@@ -390,10 +390,10 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
 
   const measure = useMeasure();
   const { isNumeric: isNumericQuestion, typed, parsedRaw } = parseGuess(currentDimension, textGuess, measure);
-  // How it's answered shapes the card (styles.css): a number is typed in the dock, above the keyboard; a place or a city is
+  // How it's answered shapes the card (styles.css): an estimate is set on a dial in the dock; a place or a city is
   // picked in a window over the round; a pin goes on the map; a Chinese name is chosen from four. In each the picture
   // takes the room that's left, so the button at the foot is in one place whatever is asked.
-  const answerKind = isNumericQuestion ? 'typed' : isPicked(currentDimension) ? 'picked' : currentDimension === 'location' ? 'pinned' : 'chosen';
+  const answerKind = isNumericQuestion ? 'dialled' : isPicked(currentDimension) ? 'picked' : currentDimension === 'location' ? 'pinned' : 'chosen';
 
   // An answer's time runs from when its question can be answered (WM, 23 Dec 2026): an outline to name has to be
   // drawn first, and a pin needs its globe or map. Any other question can be answered as soon as it is read.
@@ -429,14 +429,14 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     if (card && card.getBoundingClientRect().top < 0) {
       card.scrollIntoView({ block: 'start', behavior: scrollBehavior() });
     }
-    const field = answerInputRef.current ?? pickerButtonRef.current;
+    // Skip the dial and the map on touch screens, where a focus ring only looks like an error state.
+    const coarse = window.matchMedia?.('(pointer: coarse)').matches;
+    const field = pickerButtonRef.current ?? (coarse ? null : answerInputRef.current);
     if (field) {
       field.focus({ preventScroll: true });
     } else {
       // Map / multiple-choice: move focus off the stale button onto the question itself
       // (the option group, not an option, so Enter submits rather than re-picking option 1).
-      // Skip the map on touch screens, where a focus ring only looks like an error state.
-      const coarse = window.matchMedia?.('(pointer: coarse)').matches;
       const target = card?.querySelector<HTMLElement>(coarse ? '.dimension-picker' : '.world-map, .dimension-picker');
       target?.focus({ preventScroll: true });
     }
@@ -521,7 +521,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     }
 
     let next: QuestionResult | null;
-    let emptyMessage = 'Type an answer first.';
+    let emptyMessage = 'Slide the dial first.';
 
     if (currentDimension === 'outline') {
       next = evaluateOutlineTextQuestion(activeUnit, textGuess, hint, activeRegistry.units);
@@ -539,14 +539,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       emptyMessage = 'Pick one of the options first.';
     } else {
       next = evaluateTextQuestion(currentDimension, activeUnit, typed, hint, activeRegistry.units);
-      if (currentDimension === 'capital') {
-        emptyMessage = 'Choose a city first.';
-      } else if (textGuess.trim()) {
-        emptyMessage =
-          parsedRaw !== null && parsedRaw <= 0
-            ? 'Must be more than 0.'
-            : 'Couldn’t read that number. Try 1.2 or 650000.';
-      }
+      if (currentDimension === 'capital') emptyMessage = 'Choose a city first.';
     }
 
     if (!next) {

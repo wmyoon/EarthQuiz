@@ -1,5 +1,6 @@
 // An answer begun on whatever kind of question is showing, but not sent.
 import { expect, Page } from '@playwright/test';
+import { turnDial } from './dial';
 
 /** Types, picks or pins something, and says which kind of question it was. */
 export const beginAnswer = async (page: Page): Promise<string> => {
@@ -19,7 +20,7 @@ export const beginAnswer = async (page: Page): Promise<string> => {
     await page.keyboard.press('1');
     await expect(page.locator('.option-button.selected')).toHaveCount(1);
   } else {
-    await page.locator('.answer-entry input').fill('2m');
+    await turnDial(page);
   }
   return kind;
 };
