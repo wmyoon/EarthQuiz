@@ -1,6 +1,8 @@
 // Home (#/home and #/home/china), the screen with the globe (WM, 22 Dec 2026): what the site opens on for a new
 // player, and what the logo and the site's name open for everyone.
-// The games are on the Games page (#/), which is what the Games tab and every way back from a game open.
+// The games are on the Games page (#/), which every way back from a game opens, and the Games tab from anywhere
+// else. On the Games page itself the Games tab opens Home (WM, 23 Dec 2026), so the first tab goes between the two.
+// Home's globe is lit as the Earth is at that moment: day where the sun is up, night where it is down.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, Page, test } from './fixtures';
 
@@ -77,9 +79,11 @@ test('the logo and the site’s name open Home, the screen with the globe; the G
   await expect(page.getByRole('heading', { level: 1, name: 'Home: World' })).toBeFocused();
   await expect(page).toHaveTitle('EarthQuiz: daily geography quiz and map games');
   await expect(globe(page)).toBeVisible();
-  // A cover, not a second menu: today's Daily and the globe, and nothing else to choose.
+  // A cover, not a second menu: today's Daily and the globe, a line saying what the globe shows, and nothing else to
+  // choose.
   await expect(page.locator('.daily-card')).toBeVisible();
-  await expect(page.locator('.mode-tile, .region-chip, .progress-row, .hero-caption')).toHaveCount(0);
+  await expect(page.locator('.front-stage .hero-caption')).toHaveText('Day and night, as they are right now.');
+  await expect(page.locator('.mode-tile, .region-chip, .progress-row')).toHaveCount(0);
   // No tab is lit, and the dot that says a Daily is waiting stays on Games.
   await expect(tabs(page).locator('[aria-current]')).toHaveCount(0);
   await expect(tabs(page).locator('.tab-dot')).toHaveCount(1);
@@ -118,7 +122,192 @@ test('the logo and the site’s name open Home, the screen with the globe; the G
   await expect(logo(page)).toHaveCount(0);
 });
 
-test('Home never scrolls: the globe takes all the room the banner and the bars leave, on every phone', async ({ page }) => {
+test('the Games tab goes between the games and Home: on the Games page it opens Home, from anywhere else the games (WM, 23 Dec 2026)', async ({ page }) => {
+  const games = tabs(page).getByRole('link', { name: /^Games/ });
+  await page.goto('/#/');
+  await expect(page.getByRole('navigation', { name: 'Games' })).toBeVisible();
+  // Lit, as the page you are on; and read out with where it goes, since its own word names that page. The dot's
+  // words are still said while today's Daily waits.
+  await expect(games).toHaveAttribute('aria-current', 'page');
+  await expect(games).toHaveAccessibleName('Games, back to Home. Today’s Daily is waiting');
+  await expect(games).toHaveText('Games');
+  await games.click();
+  await expect(page).toHaveURL(/#\/home$/);
+  await expect(globe(page)).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Home: World' })).toBeFocused();
+
+  // On Home it is the way to the games again, under its plain name (and the dot's, while today's Daily waits).
+  await expect(games).not.toHaveAttribute('aria-current', 'page');
+  await expect(games).toHaveAccessibleName('Games Today’s Daily is waiting');
+  await games.click();
+  await expect(page).toHaveURL(/#\/$/);
+  await expect(page.getByRole('navigation', { name: 'Games' })).toBeVisible();
+  // Each is a page of its own in the browser's history.
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/home$/);
+  await expect(globe(page)).toBeVisible();
+
+  // 中国 keeps its place both ways.
+  await page.goto('/#/china');
+  await games.click();
+  await expect(page).toHaveURL(/#\/home\/china$/);
+  await games.click();
+  await expect(page).toHaveURL(/#\/china$/);
+
+  // From every other page it opens the games, as it always has, and never Home.
+  for (const hash of ['#/learn/world', '#/results/world', '#/passport/world', '#/settings/world']) {
+    await page.goto(`/${hash}`);
+    await expect(games, hash).toHaveAccessibleName('Games Today’s Daily is waiting');
+    await games.click();
+    await expect(page, hash).toHaveURL(/#\/$/);
+    await expect(page.getByRole('navigation', { name: 'Games' }), hash).toBeVisible();
+  }
+  // Once today's Daily is played the dot goes, and its words with it.
+  await playToday(page, 'world');
+  await page.reload();
+  await expect(games).toHaveAccessibleName('Games, back to Home');
+  await expect(tabs(page).locator('.tab-dot')).toHaveCount(0);
+});
+
+test('Home’s globe is lit as the Earth is at that moment: day in the middle of the picture at any hour, night where the sun is down (WM, 23 Dec 2026)', async ({ page }) => {
+  // The drawn globe, which a phone set to reduce motion keeps, has its night side as a shape that can be asked for.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const night = page.locator('.front-stage .hero-globe-svg .hero-night');
+  /** Whether a point of the disc is in the night: `east` and `south` are shares of its radius from the middle. */
+  const inNight = async (east: number, south: number): Promise<boolean> => {
+    const box = (await globe(page).boundingBox())!;
+    const r = box.width * 0.475; // the disc is 95% of its box across
+    return page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.classList.contains('hero-night') ?? false, [box.x + box.width / 2 + east * r, box.y + box.height / 2 + south * r]);
+  };
+  // Through a day: the World's globe opens on the daylight, with dusk coming on at its eastern side.
+  for (const time of ['07:30', '12:00', '16:00', '21:00']) {
+    await page.clock.setFixedTime(new Date(`2026-12-23T${time}:00Z`));
+    await page.goto('/#/home');
+    await page.reload();
+    await expect(night, time).toBeVisible();
+    expect(await inNight(0, 0), `${time}: the middle of the picture`).toBe(false);
+    expect(await inNight(-0.9, 0), `${time}: its western side`).toBe(false);
+    expect(await inNight(0.9, 0), `${time}: its eastern side`).toBe(true);
+  }
+  // While the daylight is over the open Pacific the picture is of East Asia and Australia instead, in their morning:
+  // still day in the middle, and now it is the west that is dark.
+  await page.clock.setFixedTime(new Date('2026-12-23T23:30:00Z'));
+  await page.reload();
+  await expect(night).toBeVisible();
+  expect(await inNight(0, 0), 'over the Pacific: the middle').toBe(false);
+  expect(await inNight(0.9, 0), 'over the Pacific: the east').toBe(false);
+  expect(await inNight(-0.9, 0), 'over the Pacific: the west').toBe(true);
+
+  // 中国's globe faces China at every hour: in daylight at noon in Beijing, in the dark at midnight there.
+  await page.clock.setFixedTime(new Date('2026-12-23T04:00:00Z'));
+  await page.goto('/#/home/china');
+  await page.reload();
+  await expect(night).toBeVisible();
+  expect(await inNight(0, 0), 'China at noon').toBe(false);
+  await page.clock.setFixedTime(new Date('2026-12-23T16:00:00Z'));
+  await page.reload();
+  await expect(night).toBeVisible();
+  expect(await inNight(0, 0), 'China at midnight').toBe(true);
+  // Night right to the rim, to the east and over the Arctic (Europe, at the western rim, still has its afternoon):
+  // the drawn night is soft only along the line between day and night.
+  for (const [east, south] of [[0.97, 0], [0.69, -0.69], [0.69, 0.69], [0, -0.97]]) expect(await inNight(east, south), `China at midnight, at the rim (${east}, ${south})`).toBe(true);
+  expect(await inNight(-0.97, 0), 'China at midnight: Europe, at the western rim').toBe(false);
+});
+
+test('Home left open keeps up with the sun: it is read again each minute, and when the tab comes back into view', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.clock.install({ time: new Date('2026-12-23T09:00:00Z') });
+  await page.goto('/#/home');
+  const night = page.locator('.front-stage .hero-globe-svg .hero-night');
+  await expect(night).toBeVisible();
+  const first = await night.getAttribute('d');
+  // A minute on, by the page's own timer: the sun has gone a quarter of a degree west, and the night with it.
+  await page.clock.fastForward(61_000);
+  await expect.poll(() => night.getAttribute('d')).not.toBe(first);
+  const second = await night.getAttribute('d');
+  // Coming back to the tab part-way through a minute reads it at once.
+  await page.clock.fastForward(20_000);
+  expect(await night.getAttribute('d')).toBe(second);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect.poll(() => night.getAttribute('d')).not.toBe(second);
+});
+
+/** The colours of points of the page ([x, y] in CSS px), read from a picture of it: [red, green, blue] for each. */
+const coloursAt = async (page: Page, points: Array<[number, number]>): Promise<number[][]> => {
+  const png = (await page.screenshot({ scale: 'css' })).toString('base64');
+  return page.evaluate(
+    async ([picture, at]) => {
+      const bytes = Uint8Array.from(atob(picture as string), (c) => c.charCodeAt(0));
+      const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+      const canvas = new OffscreenCanvas(image.width, image.height);
+      const context = canvas.getContext('2d')!;
+      context.drawImage(image, 0, 0);
+      return (at as Array<[number, number]>).map(([x, y]) => [...context.getImageData(Math.round(x), Math.round(y), 1, 1).data.slice(0, 3)]);
+    },
+    [png, points] as const,
+  );
+};
+const apart = (a: number[], b: number[]): number => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
+
+test('Home’s globe has its rim and the line under it, moving or still, and the globe fills its rim', async ({ page }) => {
+  await page.goto('/#/home');
+  const box = globe(page);
+  await expect(box).toHaveClass(/hero-globe-lit/);
+  // The moving globe, where the phone can draw it: no drawn night (it lights itself), no glow, the rim round it.
+  await expect(box.locator('canvas')).toBeVisible({ timeout: 60_000 });
+  await expect(box.locator('.hero-night')).toHaveCount(0);
+  const says = page.locator('.front-stage .hero-caption');
+  await expect(says).toHaveText('Day and night, as they are right now.');
+  await expect(says).toBeVisible();
+  /** The box, its rim, the line and the tab bar, read together once the globe has taken its size. */
+  const measured = async () => {
+    const read = () =>
+      page.evaluate(() => {
+        const rect = (selector: string) => {
+          const { x, y, width, height } = document.querySelector(selector)!.getBoundingClientRect();
+          return { x, y, width, height };
+        };
+        return { outer: rect('.front-stage .hero-globe-box'), rim: rect('.front-stage .hero-rim'), line: rect('.front-stage .hero-caption'), bar: rect('nav.tab-bar') };
+      });
+    let last = await read();
+    await expect
+      .poll(async () => {
+        await page.waitForTimeout(200);
+        const now = await read();
+        const same = JSON.stringify(now) === JSON.stringify(last) && now.outer.width > 240;
+        last = now;
+        return same;
+      })
+      .toBe(true);
+    return last;
+  };
+  for (const motion of ['no-preference', 'reduce'] as const) {
+    await page.emulateMedia({ reducedMotion: motion });
+    await page.reload();
+    await expect(box.locator(motion === 'reduce' ? 'svg' : 'canvas'), motion).toBeVisible({ timeout: 60_000 });
+    const { outer, rim, line, bar } = await measured();
+    expect(Math.abs(rim.width - outer.width * 0.95), `${motion}: the rim is 95% of the box across`).toBeLessThanOrEqual(1);
+    expect(Math.abs(rim.x + rim.width / 2 - (outer.x + outer.width / 2)), `${motion}: and in its middle`).toBeLessThanOrEqual(0.5);
+    // Nothing the globe draws lies over the line, and the line is clear of the tab bar.
+    expect(line.y, motion).toBeGreaterThanOrEqual(outer.y + outer.height - 1);
+    expect(line.y + line.height, motion).toBeLessThanOrEqual(bar.y + 1);
+
+    // The picture itself: the globe reaches its rim. A corner of the box is bare page; nine tenths of the way out
+    // from the middle, on each diagonal, there is globe (sea, land or night), not page. The moving globe stood
+    // further off before (its disc 84% of the box), which would leave page there.
+    const middle: [number, number] = [outer.x + outer.width / 2, outer.y + outer.height / 2];
+    const r = outer.width * 0.475;
+    const out = (share: number, degrees: number): [number, number] => [middle[0] + share * r * Math.cos((degrees * Math.PI) / 180), middle[1] + share * r * Math.sin((degrees * Math.PI) / 180)];
+    const [paper, ...seen] = await coloursAt(page, [[outer.x + 3, outer.y + 3], out(0.9, 45), out(0.9, 135), out(0.9, 225), out(0.9, 315), out(0.5, 45), out(0.5, 225)]);
+    for (const colour of seen) expect(apart(colour, paper), `${motion}: globe, not page, inside the rim (${colour} against ${paper})`).toBeGreaterThan(25);
+    // And the rim itself is a band of another colour just outside the disc, at the left and the right.
+    const [left, right] = await coloursAt(page, [[middle[0] - r - 3, middle[1]], [middle[0] + r + 3, middle[1]]]);
+    expect(apart(left, paper), `${motion}: the rim, left`).toBeGreaterThan(25);
+    expect(apart(right, paper), `${motion}: the rim, right`).toBeGreaterThan(25);
+  }
+});
+
+test('Home never scrolls: the globe takes all the room the banner, the line under it and the bars leave, on every phone', async ({ page }) => {
   for (const scope of ['world', 'china'] as const) {
     await page.goto(scope === 'world' ? '/#/home' : '/#/home/china');
     for (const played of [false, true]) {
@@ -134,7 +323,8 @@ test('Home never scrolls: the globe takes all the room the banner and the bars l
         await expect
           .poll(async () => {
             const box = (await globe(page).boundingBox())!;
-            const stage = (await page.locator('.front-stage').boundingBox())!;
+            // The globe's own room: the stage, less the line under the globe.
+            const stage = (await page.locator('.front-stage .hero-globe').boundingBox())!;
             return Math.round(Math.min(stage.width, stage.height, 400) - box.width);
           }, { message: at })
           .toBe(0);
@@ -216,8 +406,10 @@ test('Home passes the accessibility rules in both themes, and the globe is a pic
     const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
     expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).slice(0, 3).join(' | ')}`), scheme).toEqual([]);
   }
-  // Hidden from screen readers, and a tap on it does nothing: no page change, no scroll.
+  // Hidden from screen readers, with the line that says what it shows, and a tap on it does nothing: no page change,
+  // no scroll.
   await expect(page.locator('.front-stage .hero-globe')).toHaveAttribute('aria-hidden', 'true');
+  await expect(page.locator('.front-stage .hero-caption')).toHaveAttribute('aria-hidden', 'true');
   const box = (await globe(page).boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.waitForTimeout(300);
