@@ -287,18 +287,6 @@ button {
   min-width: 0;
   margin: 0;
 }
-/* Beside the question: Hint, and over it the Daily's clock while it has one. */
-.prompt-side {
-  flex: none;
-  display: grid;
-  justify-items: end;
-  gap: 0.25rem;
-}
-/* The clock's room, kept before it is drawn so nothing under it moves. */
-.clock-slot {
-  display: flex;
-  min-height: 1.7rem;
-}
 /* A first Daily, question 1: the rule in a line over the question (board A2). */
 .first-rule {
   margin: 0;
@@ -2046,6 +2034,28 @@ details > summary {
   margin: 0.75rem 0;
 }
 
+/* This copy of the app is too old for the server (ui/OutdatedNote): the sentence, and Update on the right, in line
+   with the page under it. */
+.outdated-note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-3) var(--space-4) 0;
+  font-size: var(--text-sm);
+  line-height: 1.35;
+}
+.outdated-note > span {
+  flex: 1;
+  min-width: 0;
+}
+.outdated-note .mini-button {
+  flex: none;
+}
+/* Never over a question, which has no room for it. */
+html[data-in-round] .outdated-note {
+  display: none;
+}
+
 /* --- Round frame (Phase 3d, WM #1/#3) -------------------------------------------------------------
    One line of header, the question, the map taking what's left, and an answer dock pinned to the
    bottom of a phone screen with the feedback and Next. min-height and sticky only: with large text or
@@ -2376,14 +2386,6 @@ details > summary {
      move up beside the number's total, so all of them stay above the keyboard. */
   html[data-keyboard='short'] .in-round .quiz-card.typed > .first-rule {
     display: none;
-  }
-  html[data-keyboard='short'] .in-round .quiz-card.typed .clock-slot {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
   }
   html[data-keyboard='short'] .in-round .quiz-card.typed > .outline-preview {
     display: none;
@@ -3282,43 +3284,6 @@ details > summary {
   content: ' pt';
 }
 
-/* The Daily's clock, left of the progress squares. Claret for a question's last seconds. */
-.daily-clock {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  margin-left: auto;
-  padding: 0.15rem 0.4rem;
-  border: var(--line-w) solid var(--color-line);
-  background: var(--surface);
-  font-size: var(--text-sm);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.daily-clock svg {
-  width: 0.9em;
-  height: 0.9em;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.5;
-}
-.daily-clock.question {
-  border-color: var(--color-accent);
-  color: var(--color-accent);
-  font-weight: var(--weight-strong);
-}
-.daily-clock.over {
-  color: var(--color-ink-soft);
-}
-/* Beside a word the picture gives way, so "Chinese name" keeps to one line at 375 px. */
-.daily-clock.question svg,
-.daily-clock.over svg {
-  display: none;
-}
-.post-time {
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
 /* Number-key chips only help with a keyboard: not shown on touch screens. */
 @media (hover: none) and (pointer: coarse) {
   .choice-key { display: none; }

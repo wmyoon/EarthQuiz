@@ -13,10 +13,23 @@ export type Scope = 'world' | 'china';
 /** Bump when what the beta records changes; testers on an older version are asked again. */
 export const BETA_TERMS_VERSION = 2;
 
-/** Start-token limits (WM, 8 Dec 2026; 9 Dec 2026: the Daily 10 → 5 minutes, a question 90 → 60 s). Server constants. */
+/**
+ * A Daily finished in less than this is refused. There is no longest time (WM, 22 Dec 2026: no limit; until then
+ * five minutes for the Daily and 60 seconds a question decided whether a post counted in a league).
+ */
 export const DAILY_MIN_SECONDS = 10;
-export const DAILY_MAX_SECONDS = 300;
-export const QUESTION_MAX_SECONDS = 60;
+/**
+ * The number of the rules by which a day's five questions are chosen, sent with every call (`DRAW_HEADER`). It goes up
+ * when those rules change. The server may then answer a phone that sends a lower one with `app_outdated`, and the
+ * phone says it needs updating (beta/outdated.ts). Nothing on the server reads it yet.
+ */
+export const DAILY_DRAW = 1;
+export const DRAW_HEADER = 'X-EarthQuiz-Draw';
+/**
+ * What a copy of the app that is too old for the server says, beside an Update button (ui/OutdatedNote), and what
+ * the server answers with `app_outdated`, for a copy that doesn't know that code and shows the words as they come.
+ */
+export const APP_OUTDATED_MESSAGE = 'EarthQuiz needs updating before it can post your scores.';
 /** The longest typed answer kept and accepted, on the device and the server alike (audit C-04, 13 Dec 2026). */
 export const ANSWER_TEXT_MAX = 200;
 
@@ -38,6 +51,7 @@ export type ApiErrorCode =
   | 'unauthorised' // no or unknown device key
   | 'not_joined' // key unknown: the app should treat the player as not in the beta
   | 'terms_outdated' // accepted terms version is older than BETA_TERMS_VERSION
+  | 'app_outdated' // this copy of the app is older than the server can work with: it should update
   | 'wrong_day' // not today's Daily (UTC, 1 hour grace)
   | 'stale_data' // registry version differs from the deployed one: reload
   | 'already_posted'
@@ -217,7 +231,7 @@ export type DailyPostResponse = {
   score: number; // the server's score, never the client's total
   max: number;
   perQuestion: number[];
-  untimed: boolean; // kept for the player, left off public boards
+  untimed: boolean; // never true for a Daily posted since the limits went (22 Dec 2026); older posts keep theirs
   rank: number | null; // null when untimed
   of: number; // timed scores on today's board
   beatPercent: number | null; // "you beat N% today"; null when untimed or first

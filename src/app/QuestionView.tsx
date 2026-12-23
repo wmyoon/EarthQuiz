@@ -55,8 +55,8 @@ type Props = {
   question: RoundQuestion;
   /** Why this question is here, if one left unanswered was replaced by it (or it was skipped). */
   note?: string | null;
-  /** The Daily's clock, beside the question, over Hint. */
-  clock?: ReactNode;
+  /** The Daily offers no hint (WM, 22 Dec 2026). One taken in an older copy of the app still shows, and still costs. */
+  noHint?: boolean;
   /** A first Daily, question 1: the rule in a line, over the question (it was a window before the Daily). */
   rule?: ReactNode;
   /** The question can be answered: an outline to name is drawn, or the globe or map has arrived. */
@@ -87,7 +87,7 @@ export const QuestionView = ({
   dispatch,
   question,
   note,
-  clock,
+  noHint,
   rule,
   onReady,
   choiceOptions,
@@ -166,11 +166,7 @@ export const QuestionView = ({
             read(questionPrompt(currentDimension, activeUnit, scope))
           )}
         </p>
-        {/* The Daily's clock, while it has one, is over Hint: in the bar it would not fit the narrowest phone once
-            it says "Question 0:42", and a line of its own took the room of one. */}
-        <div className="prompt-side">
-          {/* Its room is kept from the start: the clock is drawn a moment after the question. */}
-          {clock ? <span className="clock-slot">{clock}</span> : null}
+        {noHint ? null : (
           <button
             type="button"
             className="hint-button"
@@ -186,7 +182,7 @@ export const QuestionView = ({
               Hint shown
             </span>
           </button>
-        </div>
+        )}
       </div>
 
       <AwayNote>{note}</AwayNote>

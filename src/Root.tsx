@@ -9,6 +9,7 @@ import { useKeyboard } from './ui/keyboard';
 import { Home } from './screens/Home';
 import { primeSound } from './ui/sound';
 import { ErrorBoundary, leaveFor, SaveNote, untilReloaded } from './ui/Recovery';
+import { OutdatedNote } from './ui/OutdatedNote';
 import { policyOpened } from './beta/policy';
 import { betaStatus, LATER_KEY, useBeta, useLeftBeta } from './beta/state';
 import { BETA_ON } from './beta/switch';
@@ -377,6 +378,7 @@ const Root = () => {
         <SiteBar route={bars} onNavigate={navigate} />
         <div className="app-frame">
           <SaveNote />
+          <OutdatedNote />
           {/* A screen that fails (e.g. its file was removed by a deploy) never blanks the page; the bars stay. */}
           <ErrorBoundary resetKey={JSON.stringify(shown)}>
             <Screen key={imports} route={shown} first={firstRender.current} />

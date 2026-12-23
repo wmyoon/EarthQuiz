@@ -14,12 +14,11 @@ import './beta.css';
 const EXAMPLE: LeagueRow[] = [
   { playerId: 'friend', name: 'Bold Otter', rank: 1, today: 21_400, untimed: false, week: 64_300, streak: 4 },
   { playerId: 'you', name: 'Amber Heron', rank: 2, today: 19_850, untimed: false, week: 41_200, streak: 0 },
-  { playerId: 'other', name: 'Quiet Lynx', rank: null, today: 23_000, untimed: true, week: 0, streak: 0 },
 ];
 
 /**
- * The window's version (WM, 11 Dec 2026: no bigger than the welcome): the steps, two rows of an example, and one
- * line for what the week adds up and who sees it.
+ * The window's version (WM, 11 Dec 2026: no bigger than the welcome): the steps, the example, and one line for what
+ * the week adds up and who sees it.
  */
 const ShortRules = () => (
   <>
@@ -28,7 +27,7 @@ const ShortRules = () => (
         <li key={step}>{step}</li>
       ))}
     </ol>
-    <LeagueTable rows={EXAMPLE.slice(0, 2)} me="you" today="Today" label="Example: a league’s scores" />
+    <LeagueTable rows={EXAMPLE} me="you" today="Today" label="Example: a league’s scores" />
     <p className="league-short">{LEAGUE_HELP.short}</p>
   </>
 );

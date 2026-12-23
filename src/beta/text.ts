@@ -59,7 +59,6 @@ export const LEAGUE_HELP = {
     ['Today', 'your score in today’s Daily'],
     ['This week', 'your scores added up, World and 中国, Monday to Sunday'],
     ['🔥 4 days', 'days in a row you’ve posted'],
-    ['Untimed', 'took too long, or started with no connection, so it doesn’t count towards the week'],
   ],
   seen: 'Only people in your leagues can see your player name and the scores you post.',
   /** The window's short version of the key and of who sees what (WM, 11 Dec 2026: no bigger than the welcome). */
@@ -77,6 +76,7 @@ export const todayHeading = (scope: Scope): string => `${boardScopeName(scope)} 
 /** World or 中国, as the boards name them. */
 export const boardScopeName = (scope: Scope): string => (scope === 'world' ? 'World' : '中国');
 
+// A Daily posted since 22 Dec 2026 is never untimed (WM: no time limit). The lines below are for one posted before.
 export const UNTIMED_NOTE = 'Took a while? Games that take too long don’t go on the board, so everyone’s playing the same game.';
 /** Untimed because the Daily's clock never started on the server: the device was offline at question 1. */
 export const OFFLINE_START_NOTE = 'No connection when you started, so this one’s off the board. Your score still counts on your Results.';

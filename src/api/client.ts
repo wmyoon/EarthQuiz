@@ -23,6 +23,8 @@ import type {
   VisitCount,
   WeekBoardKind,
 } from './contract';
+import { APP_OUTDATED_MESSAGE, DAILY_DRAW, DRAW_HEADER } from './contract';
+import { isOutdatedRefusal, noteOutdated } from '../beta/outdated';
 
 export const OFFLINE_MESSAGE = 'Couldn’t reach EarthQuiz. Check your connection and try again.';
 /** The site's own sign-in has run out (staging and previews only: Cloudflare Access). */
@@ -72,12 +74,14 @@ export const makeDeviceKey = (): string => {
 type Options = { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; key?: string | null; body?: unknown; keepalive?: boolean };
 
 const KNOWN_CODES = new Set<string>([
-  'bad_request', 'unauthorised', 'not_joined', 'terms_outdated', 'wrong_day', 'stale_data', 'already_posted',
+  'bad_request', 'unauthorised', 'not_joined', 'terms_outdated', 'app_outdated', 'wrong_day', 'stale_data', 'already_posted',
   'name_rejected', 'name_needed', 'rate_limited', 'not_found', 'league_full', 'too_many_leagues', 'server_error',
 ]);
 
 const request = async <T>(path: string, { method = 'GET', key, body, keepalive }: Options = {}): Promise<T> => {
-  const headers: Record<string, string> = { Accept: 'application/json' };
+  // The rules of the Daily's draw this copy plays by: the same number from every copy of a version, so it says
+  // nothing about who is asking. The server may answer a copy that is behind with `app_outdated`.
+  const headers: Record<string, string> = { Accept: 'application/json', [DRAW_HEADER]: String(DAILY_DRAW) };
   if (key) headers.Authorization = `Device ${key}`;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   let response: Response;
@@ -105,6 +109,12 @@ const request = async <T>(path: string, { method = 'GET', key, body, keepalive }
     const error = data as Partial<ApiErrorBody> | null;
     const code = error && typeof error.error === 'string' && KNOWN_CODES.has(error.error) ? (error.error as ApiErrorCode) : 'server_error';
     const message = error && typeof error.message === 'string' && error.message ? error.message : FALLBACK_MESSAGE;
+    // This copy is too old for the server: one sentence says so wherever the failure shows, and ui/OutdatedNote
+    // offers Update. (The server's own words for a changed text ask for a step this copy can't offer.)
+    if (isOutdatedRefusal(code, key)) {
+      noteOutdated();
+      throw new ApiError(code, response.status, APP_OUTDATED_MESSAGE, data);
+    }
     throw new ApiError(code, response.status, message, data);
   }
   return data as T;

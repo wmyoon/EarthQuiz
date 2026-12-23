@@ -77,11 +77,10 @@ import { useDailyClock } from './app/useDaily';
 import { useOnSharedChange } from './app/useSharedRoundSync';
 import type { SurfaceProps } from './surfaces/types';
 import { isPublicDay } from './api/contract';
-import { NOTHING_GIVEN, postableDay, rawAnswer, startDaily, type GivenAnswer } from './beta/daily';
+import { NOTHING_GIVEN, rawAnswer, startDaily, type GivenAnswer } from './beta/daily';
 import { dailyRoundId } from './beta/records';
 import { useRoundRecord } from './beta/roundRecord';
 import { activeBeta } from './beta/state';
-import { DailyClock } from './app/DailyClock';
 import { DailyRules } from './app/DailyRules';
 import { PostScore } from './app/PostScore';
 import { LEAVE_NOTE } from './ui/LeaveRound';
@@ -639,8 +638,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     });
   };
 
-  // Beta: the Daily's clock on the server starts when question 1 can be answered, as the clock on screen does
-  // (joined testers only, once).
+  // Beta: the server is told the Daily has begun when question 1 can be answered (joined testers only, once).
   useEffect(() => {
     if (isDaily && phase === 'quiz' && !isRetryRound && questionIndex === 0 && answerable) startDaily(selectedScope, dailyDay);
     // This tab is playing it: a refresh goes straight back to the question, not to Home's dialog.
@@ -651,7 +649,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     if (phase !== 'quiz' || intro) {
       return;
     }
-    // The round as it stands; the round's start day is set on its first save, and the clock of the question on screen
+    // The round as it stands; the round's start day is set on its first save, and the time of the question on screen
     // on the first one once it can be answered.
     const saved = roundSnapshot({
       round: { questions: roundQuestions, index: questionIndex, results, isRetry: isRetryRound, submitted: submittedResult, hintUsed, dropped },
@@ -917,7 +915,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
             !inRound
               ? undefined
               : isDaily && !isRetryRound
-                ? { onQuit: null, note: 'Your Daily is kept, and you can come back to finish it. Its clock keeps running while you’re away.' }
+                ? { onQuit: null, note: 'Your Daily is kept, and you can come back to finish it.' }
                 : { onQuit: quitRound, note: LEAVE_NOTE }
           }
           help={
@@ -999,12 +997,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                 ) : undefined
               }
               onReady={onQuestionReady}
-              clock={
-                // Only while this Daily can still be posted to a league.
-                isDaily && !isRetryRound && activeBeta() && postableDay(dailyDay) ? (
-                  <DailyClock scope={selectedScope} day={dailyDay} index={questionIndex} answered={Boolean(submittedResult)} />
-                ) : undefined
-              }
+              noHint={isDaily && !isRetryRound}
               choiceOptions={choiceOptions}
               pickerOptions={pickerOptions}
               cityOptions={cityOptions}
