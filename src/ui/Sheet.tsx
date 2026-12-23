@@ -8,7 +8,8 @@ import type { HelpPage } from '../api/contract';
 import { recordOpen } from '../beta/records';
 
 type Props = {
-  label: ReactNode;
+  /** Its button's words. None: it has no button, and is open from the moment it is put on the page (Sheet, below). */
+  label?: ReactNode;
   title: string;
   /** Content, or a function given `close` (e.g. a list whose choice should shut the sheet). */
   children: ReactNode | ((close: () => void) => ReactNode);
@@ -22,21 +23,20 @@ type Props = {
   /** Opens the sheet: its own button is still rendered, this lets the caller label it. */
   buttonProps?: Record<string, unknown>;
   buttonRef?: Ref<HTMLButtonElement>;
-  /** Open as the page opens, as if its button had been tapped (a result opened on one of its answers). */
-  startOpen?: boolean;
 };
 
-export const SheetButton = ({ label, title, children, className = 'text-button', help, dialogClassName, onClosed, buttonProps, buttonRef, startOpen = false }: Props) => {
+export const SheetButton = ({ label, title, children, className = 'text-button', help, dialogClassName, onClosed, buttonProps, buttonRef }: Props) => {
   const dialog = useRef<HTMLDialogElement | null>(null);
-  const [open, setOpen] = useState(startOpen);
+  const alone = label === undefined;
+  const [open, setOpen] = useState(alone);
   const titleId = useId();
   useEffect(() => {
     if (!open || !dialog.current || dialog.current.open) return;
     dialog.current.showModal();
-    // Opened with the page and not by a tap: its title takes the focus, and is what a screen reader then reads. Left
-    // to the browser the focus goes to Close, which Safari then outlines as if a keyboard had chosen it.
-    if (startOpen) dialog.current.querySelector<HTMLElement>('.sheet-head h2')?.focus();
-  }, [open, startOpen]);
+    // Not opened by a button: its title takes the focus, and is what a screen reader then reads. Left to the browser
+    // the focus goes to Close, which Safari then outlines as if a keyboard had chosen it.
+    if (alone) dialog.current.querySelector<HTMLElement>('.sheet-head h2')?.focus();
+  }, [open, alone]);
   // The content goes at once, not on the close event: Chromium sends that only with the next frame, and till then the
   // closed sheet still held it, out of sight (Silhouette's test found its outline twice, 21 Dec 2026).
   const close = (): void => {
@@ -54,9 +54,11 @@ export const SheetButton = ({ label, title, children, className = 'text-button',
   };
   return (
     <>
-      <button type="button" className={className} aria-haspopup="dialog" ref={buttonRef} {...buttonProps} onClick={openNow}>
-        {label}
-      </button>
+      {alone ? null : (
+        <button type="button" className={className} aria-haspopup="dialog" ref={buttonRef} {...buttonProps} onClick={openNow}>
+          {label}
+        </button>
+      )}
       <dialog
         ref={dialog}
         className={dialogClassName ? `sheet ${dialogClassName}` : 'sheet'}
@@ -75,7 +77,7 @@ export const SheetButton = ({ label, title, children, className = 'text-button',
         {open ? (
           <div className="sheet-body">
             <div className="sheet-head">
-              <h2 id={titleId} tabIndex={startOpen ? -1 : undefined}>
+              <h2 id={titleId} tabIndex={alone ? -1 : undefined}>
                 {title}
               </h2>
               <button type="button" className="sheet-close" onClick={close}>
@@ -89,3 +91,6 @@ export const SheetButton = ({ label, title, children, className = 'text-button',
     </>
   );
 };
+
+/** A sheet opened by something other than a button (a tap on Home's globe): open while it is on the page. `onClosed`: the caller takes it away. */
+export const Sheet = (props: Pick<Props, 'title' | 'children' | 'dialogClassName'> & { onClosed: () => void }) => <SheetButton {...props} />;

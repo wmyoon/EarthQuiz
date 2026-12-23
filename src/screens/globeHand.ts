@@ -6,6 +6,9 @@
 // Safari goes on judging a press after it has begun: a sideways drag that then drifts ten points up or down is taken
 // for a scroll of the page and the globe is let go in the middle of its turn (seen in the iOS Simulator; Playwright
 // never does it). So once a press is a drag of the globe, each further move of that finger is kept from the page.
+//
+// A tap is known as the finger lifts, and the browser then sends a click to whatever is by now under that point. A tap
+// that opens a window over the globe would so press the window: that click is kept from the page.
 import { useEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { pushSpeed, TAP_SLOP_PX } from '../engine/globeTurn';
 
@@ -34,6 +37,7 @@ export const useGlobeHand = (hand: GlobeHand, box: RefObject<HTMLElement | null>
   const latest = useRef(hand);
   latest.current = hand;
   const press = useRef<Press | null>(null);
+  const tapped = useRef(false);
   useEffect(() => {
     const element = box.current;
     if (!element) return;
@@ -41,8 +45,16 @@ export const useGlobeHand = (hand: GlobeHand, box: RefObject<HTMLElement | null>
     const keep = (event: TouchEvent) => {
       if (press.current?.dragging && event.cancelable) event.preventDefault();
     };
+    const noClick = (event: TouchEvent) => {
+      if (tapped.current && event.cancelable) event.preventDefault();
+      tapped.current = false;
+    };
     element.addEventListener('touchmove', keep, { passive: false });
-    return () => element.removeEventListener('touchmove', keep);
+    element.addEventListener('touchend', noClick, { passive: false });
+    return () => {
+      element.removeEventListener('touchmove', keep);
+      element.removeEventListener('touchend', noClick);
+    };
   }, [box]);
   return useMemo<Handlers>(
     () => ({
@@ -50,6 +62,7 @@ export const useGlobeHand = (hand: GlobeHand, box: RefObject<HTMLElement | null>
         // One finger, or the mouse's main button: a second finger is the browser's (a pinch).
         if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return;
         press.current = { id: event.pointerId, x0: event.clientX, y0: event.clientY, x: event.clientX, dragging: false, samples: [] };
+        tapped.current = false;
         if (!latest.current.turns) return;
         try {
           // So a mouse dragged off the globe still turns it.
@@ -88,6 +101,7 @@ export const useGlobeHand = (hand: GlobeHand, box: RefObject<HTMLElement | null>
           latest.current.onDrop();
           return;
         }
+        tapped.current = event.pointerType === 'touch';
         const box = event.currentTarget.getBoundingClientRect();
         latest.current.onTap(event.clientX - box.left, event.clientY - box.top);
       },

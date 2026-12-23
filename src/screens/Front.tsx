@@ -3,18 +3,23 @@
 // The globe is lit as the Earth is at that moment: day where the sun is up, night where it is down (board P15).
 // Once today's Daily is played, the day's five places are marked on it, each in the colour of its answer's band
 // (board P16; WM, 23 Dec 2026). The globe turns by hand (WM's yes of 23 Dec 2026; HeroGlobe.tsx): the place brought
-// to the front is named under it as its row on the result names it, and a tap on its mark opens that answer.
+// to the front is named under it as its row on the result names it, and a tap on its mark opens that answer's window
+// here, over the globe (WM, 23 Dec 2026: going to the result page for it was too abrupt).
 // The games are on the Games page; no tab is lit here. It never scrolls (WM #1).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { openAnswerNext } from '../app/openAnswer';
+import { AnswerDetail, AnswerRow, roundRows } from '../app/AnswerRows';
+import { summaryFromDailyRecord } from '../app/roundEnd';
 import { Route } from '../app/router';
 import { FactsFile, loadFacts, peekFacts } from '../data/facts';
 import { utcDay } from '../engine/daily';
+import type { Measure } from '../lib/measure';
 import { lightUnitsFromFacts } from '../lib/registry';
 import { daylightView, subsolar } from '../lib/sun';
 import { loadDaily } from '../store/progress';
 import { GeoScope, QuizDimension } from '../types';
+import { useMeasure } from '../ui/measure';
 import { ScoreChip } from '../ui/ScoreChip';
+import { Sheet } from '../ui/Sheet';
 import { DailyBanner, useFresh } from './DailyBanner';
 import { marksFor, PlaceMark, PLACES_SAYS, viewOfPlaces } from './frontPlaces';
 import { HeroGlobe } from './HeroGlobe';
@@ -86,6 +91,14 @@ const usePlaces = (scope: GeoScope, tick: number): { places: PlaceMark[] | null;
   return { places: settled?.points ?? null, played: Boolean(key) };
 };
 
+/** Today's answer with this number (0 for the first), as its row on the Daily's result has it; null if it isn't kept. */
+const answerOf = (scope: GeoScope, index: number, measure: Measure): AnswerRow | null => {
+  const daily = loadDaily(scope, utcDay());
+  const facts = peekFacts(scope); // here already: the marks were placed from it
+  const result = daily && facts ? summaryFromDailyRecord(daily, lightUnitsFromFacts(facts), scope) : null;
+  return result ? (roundRows(result.summary, measure)[index] ?? null) : null;
+};
+
 export const Front = ({ scope, onNavigate, focusOnMount = false }: { scope: GeoScope; onNavigate: (route: Route) => void; focusOnMount?: boolean }) => {
   const [tick, again] = useFresh();
   const headingRef = useRef<HTMLHeadingElement | null>(null);
@@ -100,15 +113,10 @@ export const Front = ({ scope, onNavigate, focusOnMount = false }: { scope: GeoS
   const [front, setFront] = useState<{ of: PlaceMark[]; index: number } | null>(null);
   const onFront = useCallback((index: number | null) => setFront(index === null || !places ? null : { of: places, index }), [places]);
   const named = places && front && front.of === places ? places[front.index] : null;
-  // Its mark tapped: the day's result, with that answer's window open over it (the result page takes the note once).
-  const onOpen = useCallback(
-    (index: number) => {
-      const day = utcDay();
-      openAnswerNext(scope, day, index);
-      onNavigate({ name: 'daily', scope, day });
-    },
-    [scope, onNavigate],
-  );
+  // Its mark tapped: that answer's window, the same as on the result, over the globe, which waits for it to close.
+  const measure = useMeasure();
+  const [answer, setAnswer] = useState<AnswerRow | null>(null);
+  const onOpen = useCallback((index: number) => setAnswer(answerOf(scope, index, measure)), [scope, measure]);
   return (
     <main className="app-shell home play front screen-fit">
       <h1 className="sr-only" ref={headingRef} tabIndex={-1}>
@@ -122,7 +130,7 @@ export const Front = ({ scope, onNavigate, focusOnMount = false }: { scope: GeoS
           (the banner's Answers has all of it). */}
       <div className="front-stage">
         <UpdateNotice />
-        <HeroGlobe centre={centre} lit places={places} onFront={onFront} onOpen={onOpen} />
+        <HeroGlobe centre={centre} lit places={places} onFront={onFront} onOpen={onOpen} held={answer !== null} />
         {played ? (
           <p className={named?.name ? 'hero-caption front-says front-names' : 'hero-caption front-says'} aria-hidden="true">
             {/* Its room is kept, empty, for the moment it takes to learn where the places are, so the globe doesn't move when it comes. */}
@@ -146,6 +154,11 @@ export const Front = ({ scope, onNavigate, focusOnMount = false }: { scope: GeoS
           </p>
         ) : null}
       </div>
+      {answer ? (
+        <Sheet title={answer.title ?? answer.lead} dialogClassName="front-answer" onClosed={() => setAnswer(null)}>
+          <AnswerDetail row={answer} scope={scope} />
+        </Sheet>
+      ) : null}
     </main>
   );
 };

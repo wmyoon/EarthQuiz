@@ -1,8 +1,7 @@
 // Home's globe turned by hand (src/engine/globeTurn.ts): the place in front and its give, the next place, the short
-// way round, the push and its run-on; the note that opens a result on one answer (src/app/openAnswer.ts); and how a
-// place in front is named (src/screens/frontPlaces.ts). Run by scripts/run-tests.ts.
+// way round, the push and its run-on; and how a place in front is named (src/screens/frontPlaces.ts). Run by
+// scripts/run-tests.ts.
 import fs from 'node:fs';
-import { openAnswerNext, takeOpenAnswer } from '../../src/app/openAnswer.ts';
 import type { FactsFile } from '../../src/data/facts.ts';
 import {
   degreesPerPx,
@@ -279,28 +278,6 @@ export const globeTurnTests: TestCase[] = [
       const chinaMarks = marksFor(china.units, ['CN-GD', 'CN-BJ', 'CN-ZJ', 'CN-HA', 'CN-GX'], scores, kinds, chinaNames);
       assertEqual(chinaMarks?.map((mark) => mark.name).join('; '), ['CN-GD', 'CN-BJ', 'CN-ZJ', 'CN-HA', 'CN-GX'].map((id) => shortEnglishName(chinaNames.get(id)!)).join('; '), '中国’s names');
       assert(chinaMarks?.every((mark) => mark.name.length > 0), 'each has one');
-    },
-  },
-  {
-    name: 'Home’s globe by hand: the note that opens a result on one answer is taken once, by that Daily’s result only, and is forgotten if it is not taken soon',
-    run: () => {
-      assertEqual(takeOpenAnswer('world', '2026-12-23', 1000), null, 'no note');
-      openAnswerNext('world', '2026-12-23', 3, 1000);
-      assertEqual(takeOpenAnswer('world', '2026-12-23', 1500), 3, 'taken by its Daily’s result');
-      assertEqual(takeOpenAnswer('world', '2026-12-23', 1600), null, 'once only');
-      openAnswerNext('world', '2026-12-23', 0, 1000);
-      assertEqual(takeOpenAnswer('world', '2026-12-23', 1001), 0, 'the first answer is number 0');
-      openAnswerNext('world', '2026-12-23', 2, 1000);
-      assertEqual(takeOpenAnswer('china', '2026-12-23', 1500), null, '中国’s result does not take the World’s');
-      assertEqual(takeOpenAnswer('world', '2026-12-23', 1600), null, 'and it is used up all the same');
-      openAnswerNext('world', '2026-12-23', 2, 1000);
-      assertEqual(takeOpenAnswer('world', '2026-12-22', 1500), null, 'nor another day’s');
-      openAnswerNext('world', '2026-12-23', 2, 1000);
-      assertEqual(takeOpenAnswer('world', '2026-12-23', 1000 + 60_000), null, 'a minute later it is forgotten');
-      openAnswerNext('world', '2026-12-23', 2, 1000);
-      assertEqual(takeOpenAnswer('world', null, 1500), null, 'a result with no day takes none');
-      // The address is not used: the router has nothing about it.
-      assert(!/openAnswer|answer=/.test(fs.readFileSync('src/app/router.ts', 'utf8')), 'nothing in the router');
     },
   },
 ];

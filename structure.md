@@ -15,10 +15,9 @@ src/
   app/useOutlines.ts       the accurate outlines on a screen: loaded once, with the map's shape if one can't be had
   app/ScoringHelp.tsx      "How scoring works": the scoring table, or a game's own rule in words, behind a link on a result
   app/SummaryHead.tsx      the top of every result: the marks, what they are out of, and the medals won
-  app/openAnswer.ts        a note, kept for a moment and used once: the Daily's result is to open on one answer (a tap on Home's globe)
   screens/                 one file per page or mode
     Home.tsx, home.css     Games (#/): the Daily's banner and the list of games
-    Front.tsx              Home (#/home): the Daily's banner and the globe, lit as the Earth is now and turned by hand, with the day's five places once the Daily is played and, under it, the one in front named as its row on the result is; what the logo opens
+    Front.tsx              Home (#/home): the Daily's banner and the globe, lit as the Earth is now and turned by hand, with the day's five places once the Daily is played and, under it, the one in front named as its row on the result is, whose answer opens there (app/AnswerRows.tsx); what the logo opens
     frontPlaces.ts         where a played Daily's five places are, what each was asked and marked, and the view of the globe that shows the most of them (Front.tsx)
     DailyBanner.tsx        Today's Daily as a page's headline, shared by Games and Home
     UpdateNotice.tsx       Play's "A new version is ready" bar (src/app/appUpdate.ts)

@@ -766,3 +766,26 @@
 .daily-link .actions-row {
   margin-top: var(--space-2);
 }
+
+/* An answer opened from the globe rises from the foot of the screen, and the page dims behind it as it comes. */
+.front-answer[open] {
+  animation: front-answer-rises 320ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.front-answer[open]::backdrop {
+  animation: front-answer-dims 320ms ease-out;
+}
+@keyframes front-answer-rises {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes front-answer-dims {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .front-answer[open]::backdrop {
+    animation: none; /* the app's own rule (styles.css) does not reach a backdrop */
+  }
+}

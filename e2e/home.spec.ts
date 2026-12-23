@@ -1001,26 +1001,57 @@ test('once the Daily is played each of its five places comes to the front at a t
   // Left alone it turns by itself again, and the place stays named while it is near the middle.
   await expect(box).toHaveAttribute('data-motion', 'own', { timeout: 15_000 });
   await expect(box).toHaveAttribute('data-front', '2');
-  // A tap on the mark of the place in front opens the day's result with that answer's window open over it.
+  // A tap on the mark of the place in front opens that answer's window here, over the globe: Home stays (WM, 23 Dec
+  // 2026: going to the result page for it was too abrupt). The window rises, so it is not there all at once.
   await hand(page, [seenAt(places[2], await facing(page))]);
-  await expect(page).toHaveURL(/#\/daily\/world\/\d{4}-\d{2}-\d{2}$/);
   const answer = page.getByRole('dialog', { name: 'Population · Rwanda' });
   await expect(answer).toBeVisible();
+  expect(await answer.evaluate((el) => getComputedStyle(el).animationName)).toBe('front-answer-rises');
   await expect(answer).toContainText('6 out of 10 · silver');
   await expect(page.locator('dialog[open]')).toHaveCount(1);
-  // Opened with its page and not by a tap, the window's title has the focus: it is read first, and Close is not
-  // outlined as if a keyboard had chosen it (Safari did that).
+  await expect(page).toHaveURL(/#\/home$/);
+  // Its title has the focus: it is read first, and Close is not outlined as if a keyboard had chosen it (Safari did that).
   await expect(answer.getByRole('heading', { name: 'Population · Rwanda' })).toBeFocused();
   expect(await answer.getByRole('heading', { name: 'Population · Rwanda' }).evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('none');
+  // The globe waits behind it, longer than it rests by itself, and turns again once the window has closed.
+  await expect(box).toHaveAttribute('data-motion', 'held');
+  const waiting = await facing(page);
+  await page.waitForTimeout(2500);
+  expect(await facing(page)).toBe(waiting);
+  await expect(box).toHaveAttribute('data-motion', 'held');
   await answer.getByRole('button', { name: 'Close' }).click();
-  await expect(answer).toBeHidden();
-  await expect(page.getByRole('heading', { name: 'Round complete: 27 out of 50. Pathfinder', exact: true })).toBeVisible();
-  // That was for once: the same result opened by the banner's Answers has no window open.
-  await page.goBack();
+  await expect(page.locator('dialog')).toHaveCount(0);
+  await expect(box).toHaveAttribute('data-motion', 'rest');
+  await expect(box).toHaveAttribute('data-motion', 'own', { timeout: 15_000 });
+
+  // A real touch, with all a browser makes of one: the click it sends as the finger lifts would land on the window
+  // that has just opened there, and close it or press what is under it. It is kept from the page.
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as unknown as { clicksSeen: string[] }).clicksSeen = seen;
+    document.addEventListener('click', (event) => seen.push((event.target as Element).tagName), true);
+  });
+  await page.touchscreen.tap(...away);
+  await arrived(3, ...rows[3]);
+  await page.touchscreen.tap(...seenAt(places[3], places[3].lng));
+  const next = page.getByRole('dialog', { name: 'Area · Myanmar' });
+  await expect(next).toBeVisible();
+  await page.waitForTimeout(500);
+  await expect(next).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { clicksSeen: string[] }).clicksSeen)).toEqual([]);
+  // A tap on the dimmed page above it closes it, as it does any window.
+  await page.touchscreen.tap(195, 40);
+  await expect(page.locator('dialog')).toHaveCount(0);
   await expect(page).toHaveURL(/#\/home$/);
+  // Its words are the result's own: the same row there opens the same window.
+  await page.touchscreen.tap(...seenAt(places[3], places[3].lng));
+  const here = await next.innerText();
+  await next.getByRole('button', { name: 'Close' }).click();
   await page.locator('.daily-card .daily-go').click();
   await expect(page.getByRole('heading', { name: 'Round complete: 27 out of 50. Pathfinder', exact: true })).toBeVisible();
   await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await page.locator('.answer-row').nth(3).click();
+  expect(await next.innerText()).toBe(here);
 });
 
 test('with motion reduced, or no 3D globe, the drawn globe is turned by hand too: a drag turns it, it never runs on or turns by itself, and a tap on a mark turns to it at once', async ({ page }) => {
@@ -1091,11 +1122,18 @@ test('with motion reduced, or no 3D globe, the drawn globe is turned by hand too
   await expect(box).toHaveAttribute('data-front', '0');
   expect(await named(page)).toEqual(['10', 'great', 'Outline · Croatia']);
   expect(Math.abs(round(places[0].lng, await facing(page)))).toBeLessThanOrEqual(0.05);
-  // A tap on the mark in front opens that answer over the day's result.
-  await hand(page, [await centreOf(front)]);
-  await expect(page).toHaveURL(/#\/daily\/world\/\d{4}-\d{2}-\d{2}$/);
-  await expect(page.getByRole('dialog', { name: 'Outline · Croatia' })).toBeVisible();
-  await expect(page.locator('dialog[open]')).toHaveCount(1);
+  // A tap on the mark in front opens that answer over the globe, at once (no rise, nothing dims in): and a mouse's does too.
+  const [mx, my] = await centreOf(front);
+  await page.mouse.click(mx, my);
+  const answer = page.getByRole('dialog', { name: 'Outline · Croatia' });
+  await expect(answer).toBeVisible();
+  expect(await answer.evaluate((el) => [getComputedStyle(el).animationName, getComputedStyle(el, '::backdrop').animationName])).toEqual(['none', 'none']);
+  await page.waitForTimeout(300);
+  await expect(answer).toBeVisible();
+  await expect(page).toHaveURL(/#\/home$/);
+  await answer.getByRole('link', { name: 'See Croatia in Learn' }).click();
+  await expect(page).toHaveURL(/#\/learn\/world\/HRV$/);
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
 });
 
 test('the line under the globe is one line of one height whatever it says, cut short with an ellipsis on a narrow phone, and says what the marks are before it names a place', async ({ page }) => {

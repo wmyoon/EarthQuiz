@@ -293,6 +293,7 @@ export const HeroGlobe = ({
   onPick,
   onFront,
   onOpen,
+  held = false,
 }: Partial<GlobeProps> & {
   centre: [number, number];
   /** Home's globe: lit as the Earth is now, and turned by hand. */
@@ -301,6 +302,8 @@ export const HeroGlobe = ({
   onFront?: (index: number | null) => void;
   /** The mark of the place in front was tapped. */
   onOpen?: (index: number) => void;
+  /** Something is open over it: it stays as it is, and turns by itself again a moment after that closes. */
+  held?: boolean;
 }) => {
   const [shapes, setShapes] = useState<GlobeShapes | null>(null);
   const [failed3d, setFailed3d] = useState(false);
@@ -432,6 +435,13 @@ export const HeroGlobe = ({
       judge();
     },
   }, box);
+
+  const wasHeld = useRef(false);
+  useEffect(() => {
+    if (held) driver.current?.grab();
+    else if (wasHeld.current) driver.current?.letGo(0);
+    wasHeld.current = held;
+  }, [held]);
 
   const drawn = { front, driver, onFacing };
   const still = <StaticGlobe shapes={shapes} centre={centre} ring={ring} highlight={highlight} sun={sun} places={places} {...drawn} />;
