@@ -1031,6 +1031,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                       onCopy: () => void copyShare(),
                       onShare: () => void nativeShare(),
                       seconds: dailySeconds(dailyRecord),
+                      day: dailyRecord.day,
                       post: <PostScore key={`${dailyRecord.scope}:${dailyRecord.day}`} record={dailyRecord} onNavigate={onNavigate} />,
                     }
                   : null

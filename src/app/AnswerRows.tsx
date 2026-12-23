@@ -39,12 +39,14 @@ const perText = (score: number, per: number, outOf: number | undefined, band: Sc
   return outOf ? `${mark} out of ${outOf} · ${word}` : `${mark} · ${word}`;
 };
 
-export const AnswerRows = ({ rows, scope }: { rows: AnswerRow[]; scope: GeoScope }) => (
+/** `open`: the number of the row whose window is open as the page opens (from Home's globe: app/openAnswer.ts). */
+export const AnswerRows = ({ rows, scope, open = null }: { rows: AnswerRow[]; scope: GeoScope; open?: number | null }) => (
   <ol className="answer-rows" aria-label="Your answers">
-    {rows.map((row) => (
+    {rows.map((row, index) => (
       <li key={row.key}>
         <SheetButton
           className="answer-row"
+          startOpen={index === open}
           title={row.title ?? row.lead}
           label={
             <>

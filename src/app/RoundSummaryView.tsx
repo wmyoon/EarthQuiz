@@ -1,6 +1,6 @@
 // The end of a Classic, Daily, Pinpoint or Review round (or a practice pass): the marks (and, for a Daily, the name
 // of the result), best and level, new Passport stamps, each answer, the Daily's share card, and what to do next.
-import { ReactNode, RefObject } from 'react';
+import { ReactNode, RefObject, useState } from 'react';
 import { msUntilNextDaily } from '../engine/daily';
 import { perfectLine, resultName } from '../engine/dailyResult';
 import type { LevelInfo } from '../engine/levels';
@@ -15,6 +15,7 @@ import { LevelProgress } from '../ui/LevelProgress';
 import { NewStamps } from '../ui/NewStamps';
 import { useMeasure } from '../ui/measure';
 import { AnswerRows, roundRows } from './AnswerRows';
+import { takeOpenAnswer } from './openAnswer';
 import { Route } from './router';
 import type { RoundSummary } from './roundReducer';
 import { AppMode, hoursMinutes, missCount } from './roundHelpers';
@@ -40,9 +41,9 @@ type Props = {
   roundQuestions: RoundQuestion[];
   /**
    * A played Daily: its share text, what Copy or Share just did, and those two actions; `seconds`: how long its answers
-   * took, for a perfect day's line (null if not kept).
+   * took, for a perfect day's line (null if not kept); `day`: the day it is the Daily of.
    */
-  daily: { shareText: string; status: string; onCopy: () => void; onShare: () => void; seconds: number | null; post?: ReactNode } | null;
+  daily: { shareText: string; status: string; onCopy: () => void; onShare: () => void; seconds: number | null; day: string; post?: ReactNode } | null;
   headingRef: RefObject<HTMLHeadingElement | null>;
   /** New Round, Play again or Review more. */
   onStart: () => void;
@@ -79,6 +80,9 @@ export const RoundSummaryView = ({
   const most = scores.length * MARK_MAX;
   // A Daily's result has a name for each ten marks; a perfect one has its own line in that place (WM, 23 Dec 2026).
   const named = isDaily && !summary.isRetry && scores.length > 0 ? (marks === most ? perfectLine(daily?.seconds ?? null) : resultName(marks)) : null;
+  // Opened from Home's globe on one of the day's places: that answer's window is open over the result (openAnswer.ts).
+  // The note is taken once, as the page opens.
+  const [openAt] = useState(() => (isDaily && daily && !summary.isRetry ? takeOpenAnswer(scope, daily.day) : null));
   const toPractise = missCount(summary.results);
   // A short label, so it stays on one line in a two-column row; "unscored" is in its name (and the practice says so).
   const practise =
@@ -128,7 +132,7 @@ export const RoundSummaryView = ({
           This Daily’s questions can’t be shown: a place in it has changed in an update.
         </p>
       ) : (
-        <AnswerRows rows={roundRows(summary, measure)} scope={scope} />
+        <AnswerRows rows={roundRows(summary, measure)} scope={scope} open={openAt} />
       )}
       {daily && !summary.isRetry ? (
         <section className="share-card" aria-labelledby="share-heading">

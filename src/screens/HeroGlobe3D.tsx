@@ -1,14 +1,16 @@
-// Slowly rotating 3D globe for the Play screen (lazy chunk). A tap on land picks a region (Phase 3c);
-// the globe never takes focus, drags or scroll gestures, so it can't trap a finger or a keyboard.
-// It stops turning once a region is chosen, and stops drawing while the page is hidden.
-// Drawn with three.js directly (heroGlobeScene.ts), so Home doesn't load the globe library.
-import { useEffect, useMemo, useRef, useState } from 'react';
+// Slowly rotating 3D globe for Home (lazy chunk). It never takes focus and has no handlers of its own: HeroGlobe.tsx
+// reads the hand on the box round it and tells this globe what to do through `driver` (held, turned, let go with a
+// push, turned to a place), and hears from it where it faces. It stops turning by itself once a region is chosen, and
+// stops drawing while the page is hidden. Drawn with three.js directly (heroGlobeScene.ts), so Home doesn't load the
+// globe library.
+import { MutableRefObject, useEffect, useMemo, useRef, useState } from 'react';
+import { nearestWithin, shortWay, turnMs } from '../engine/globeTurn';
 import type { LandBuffers } from '../surfaces/landBuild';
 import { token } from '../ui/theme';
 import { Point } from '../types';
 import type { PlaceMark } from './frontPlaces';
-import type { HeroRing } from './HeroGlobe';
-import { ALTITUDE, HeroGlobeScene, LIT_ALTITUDE } from './heroGlobeScene';
+import type { GlobeDriver, HeroRing } from './HeroGlobe';
+import { ALTITUDE, GlobeMotion, HeroGlobeScene, LIT_ALTITUDE } from './heroGlobeScene';
 
 type View = { centre: [number, number]; chosen: boolean };
 
@@ -20,9 +22,12 @@ const HeroGlobe3D = ({
   chosen,
   sun,
   places,
-  onPick,
   size,
   onError,
+  front,
+  driver,
+  onFacing,
+  opensAt,
 }: {
   land: LandBuffers;
   centre: [number, number];
@@ -34,9 +39,16 @@ const HeroGlobe3D = ({
   sun: Point | null;
   /** Home, after the Daily: the day's places, each marked where it is in the colour of its answer's band. */
   places: readonly PlaceMark[] | null;
-  onPick?: (point: Point) => void;
   size: number;
   onError: () => void;
+  /** The place in front (its number in `places`), drawn larger; or null. */
+  front: number | null;
+  /** How this globe answers to the hand, while it is the one drawn. */
+  driver: MutableRefObject<GlobeDriver | null>;
+  /** Told where it faces and what it is doing, whenever either changes. */
+  onFacing: (lng: number, motion: GlobeMotion) => void;
+  /** Where the globe drawn before this one was left facing (a longitude), if it was turned: this one opens there. */
+  opensAt: MutableRefObject<number | null>;
 }) => {
   const colours = useMemo(
     () => ({
@@ -71,6 +83,8 @@ const HeroGlobe3D = ({
   sunRef.current = sun;
   const placesRef = useRef(places);
   placesRef.current = places;
+  const facingRef = useRef(onFacing);
+  facingRef.current = onFacing;
   // Lit or not is settled when the globe is made: Home's is, and no other screen has one.
   const [lit] = useState(sun !== null);
   const altitude = lit ? LIT_ALTITUDE : ALTITUDE;
@@ -91,8 +105,20 @@ const HeroGlobe3D = ({
     canvas.addEventListener('webglcontextlost', onContextLost);
     host.current?.appendChild(canvas);
     const view = latest.current;
-    scene.pointOfView({ lng: view.centre[0], lat: view.centre[1], altitude }, 0);
+    scene.pointOfView({ lng: opensAt.current ?? view.centre[0], lat: view.centre[1], altitude }, 0);
     scene.setSpin(!view.chosen);
+    scene.onTurn = (lng, motion) => facingRef.current(lng, motion);
+    const mine: GlobeDriver = {
+      dragDegrees: () => scene.dragDegrees(sizeRef.current),
+      grab: () => scene.grab(),
+      turnBy: (degrees) => scene.turnBy(degrees),
+      letGo: (speed) => scene.letGo(speed),
+      free: () => scene.free(),
+      turnTo: (lng) => scene.turnTo(lng, turnMs(shortWay(scene.facing(), lng))),
+      markAt: (x, y) => nearestWithin(scene.placePoints(sizeRef.current), x, y),
+      pick: (x, y) => scene.pick(x, y, sizeRef.current, sizeRef.current),
+    };
+    driver.current = mine;
     // Before its first picture is drawn (setSize draws one), so the globe is never seen lit all over.
     if (sunRef.current) scene.setSun(sunRef.current);
     if (placesRef.current) scene.setPlaces(placesRef.current);
@@ -107,13 +133,14 @@ const HeroGlobe3D = ({
     document.addEventListener('visibilitychange', onVisibility);
     if (document.visibilityState !== 'hidden') scene.start();
     return () => {
+      if (driver.current === mine) driver.current = null;
       document.removeEventListener('visibilitychange', onVisibility);
       canvas.removeEventListener('webglcontextlost', onContextLost);
       canvas.remove();
       scene.dispose();
       setGlobe(null);
     };
-  }, [land, colours, lit, altitude]);
+  }, [land, colours, lit, altitude, driver, opensAt]);
 
   useEffect(() => globe?.setSize(size), [globe, size]);
   useEffect(() => globe?.recolour(highlight), [globe, highlight]);
@@ -123,6 +150,7 @@ const HeroGlobe3D = ({
     if (globe && sunLat !== undefined && sunLng !== undefined) globe.setSun({ lat: sunLat, lng: sunLng });
   }, [globe, sunLat, sunLng]);
   useEffect(() => globe?.setPlaces(places ?? []), [globe, places]);
+  useEffect(() => globe?.setFront(front), [globe, front]);
   const ringLat = ring?.point.lat;
   const ringLng = ring?.point.lng;
   useEffect(() => globe?.setMarker(ringLat === undefined || ringLng === undefined ? null : { lat: ringLat, lng: ringLng }), [globe, ringLat, ringLng]);
@@ -137,25 +165,7 @@ const HeroGlobe3D = ({
     globe.setSpin(!chosen);
   }, [globe, centre, chosen, altitude]);
 
-  const down = useRef<{ x: number; y: number } | null>(null);
-
-  return (
-    <div
-      className="hero-globe-3d"
-      ref={host}
-      onPointerDown={(event) => {
-        down.current = { x: event.clientX, y: event.clientY };
-      }}
-      onPointerUp={(event) => {
-        const start = down.current;
-        down.current = null;
-        if (!onPick || !globe || !start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8) return;
-        const box = event.currentTarget.getBoundingClientRect();
-        const hit = globe.pick(event.clientX - box.left, event.clientY - box.top, size, size);
-        if (hit) onPick(hit);
-      }}
-    />
-  );
+  return <div className="hero-globe-3d" ref={host} />;
 };
 
 export default HeroGlobe3D;

@@ -2,8 +2,10 @@
 // so Home loads only the parts of three.js it uses. It draws what the library drew for this globe, with
 // the same numbers: a Phong ocean sphere under the library's two lights, the shared land mesh, the
 // library's atmosphere shader, and the marked place as a short cylinder with rings spreading from it.
-// The camera works as the library's did: a point of view of lat/lng/altitude, eased moves, and an idle
-// spin with OrbitControls' damping. Only what Home uses is here: no dragging, zooming or hover.
+// The camera works as the library's did: a point of view of lat/lng/altitude and eased moves. It turns slowly by
+// itself, and by hand (WM, 23 Dec 2026): held, turned, let go with a push that runs on, and turned to a place. The
+// rules of the hand are in engine/globeTurn.ts; everything here that moves goes by the clock, not by the frame.
+// Only what Home uses is here: no tilting, zooming or hover.
 import {
   AmbientLight,
   BackSide,
@@ -31,6 +33,7 @@ import {
   WebGLRenderer,
 } from 'three';
 import type { LandBuffers } from '../surfaces/landBuild';
+import { degreesPerPx, firstPush, FRONT_GROW, REST_MS, runOn } from '../engine/globeTurn';
 import type { ScoreBand } from '../engine/scoring';
 import { LAND_ALTITUDE, LandLayer } from '../surfaces/landMesh';
 import { Point } from '../types';
@@ -48,8 +51,11 @@ export const FIELD_OF_VIEW = 50;
  */
 export const LIT_ALTITUDE = 1.469;
 const ATMOSPHERE_ALTITUDE = 0.14;
-const SPIN_SPEED = 0.35; // OrbitControls.autoRotateSpeed
-const DAMPING = 0.1; // globe.gl's OrbitControls.dampingFactor
+/** Its own slow turning, in degrees a second: a turn in just under three minutes (OrbitControls' autoRotateSpeed of 0.35). */
+const OWN_DEG_S = 2.1;
+/** Seconds: how quickly its own turning takes up and leaves off (as the library's damping did at 60 pictures a second). */
+const OWN_EASE_S = 0.16;
+const RAD = Math.PI / 180;
 const RING_MAX_DEG = 3.5;
 const RING_SPEED_DEG_S = 1.6;
 const RING_PERIOD_MS = 1400;
@@ -163,6 +169,11 @@ const circleLine = (segments: number): BufferGeometry => {
 
 type Pov = { lat: number; lng: number; altitude: number };
 type Marker = { lat: number; lng: number; alt: number; r: number };
+/**
+ * What the globe is doing: turning by itself, held by a finger, running on after a push, turning to a place, at rest
+ * after any of those, or still (a region is chosen, so it doesn't turn by itself).
+ */
+export type GlobeMotion = 'own' | 'held' | 'run' | 'turn' | 'rest' | 'still';
 
 export class HeroGlobeScene {
   readonly canvas: HTMLCanvasElement;
@@ -177,9 +188,19 @@ export class HeroGlobeScene {
   private wanted = false;
   private last = 0;
   private spin = true;
-  private spinDelta = 0;
+  /** Its own turning's speed now, in degrees a second (west, so under 0): it eases up to OWN_DEG_S and down to 0. */
+  private own = 0;
+  /** The hand: not on it, holding it, having pushed it (it runs on at `speed`), or just off it (it rests, then turns by itself again). */
+  private hand: 'free' | 'held' | 'run' | 'rest' = 'free';
+  private speed = 0;
+  private restTimer = 0;
   private readonly spherical = new Spherical();
-  private move: { from: Pov; to: Pov; start: number; ms: number } | null = null;
+  /** `rest`: a turn made by hand, which the globe rests after. */
+  private move: { from: Pov; to: Pov; start: number; ms: number; rest: boolean } | null = null;
+  /** Told where the globe faces (its longitude) and what it is doing, whenever either changes. */
+  onTurn: ((lng: number, motion: GlobeMotion) => void) | null = null;
+  private toldLng = NaN;
+  private toldMotion: GlobeMotion | null = null;
   // The marked place.
   private readonly markerGroup = new Group();
   private readonly pointMesh: Mesh;
@@ -194,6 +215,9 @@ export class HeroGlobeScene {
   private readonly sunAt: Vector3 | null = null;
   // The day's places.
   private readonly placeGroup = new Group();
+  /** Each place's own parts, and where it is: the one in front is drawn larger, and a tap looks for the nearest. */
+  private placeParts: Array<{ group: Group; at: Vector3 }> = [];
+  private front: number | null = null;
   private readonly placeGeometry = new CircleGeometry(1, 40);
   private readonly placeBar = new PlaneGeometry(1, 1);
   private readonly placeMaterials: Record<ScoreBand, { fill: MeshBasicMaterial; edge: MeshBasicMaterial }>;
@@ -295,11 +319,12 @@ export class HeroGlobeScene {
     this.wake();
   }
 
-  /** Where the camera looks from, as the library's pointOfView (eased over `ms`, cubic in-out). */
-  pointOfView(to: Pov, ms: number): void {
+  /** Where the camera looks from, as the library's pointOfView (eased over `ms`, cubic in-out). `rest`: a turn made by hand. */
+  pointOfView(to: Pov, ms: number, rest = false): void {
     if (!ms) {
       this.move = null;
       this.place(to);
+      if (rest) this.rest();
       this.wake();
       return;
     }
@@ -307,13 +332,95 @@ export class HeroGlobeScene {
     // Never turn more than 180° of longitude.
     while (from.lng - to.lng > 180) from.lng -= 360;
     while (from.lng - to.lng < -180) from.lng += 360;
-    this.move = { from, to, start: performance.now(), ms };
+    this.move = { from, to, start: performance.now(), ms, rest };
     this.wake();
   }
 
   setSpin(on: boolean): void {
     this.spin = on;
     this.wake();
+  }
+
+  /** The longitude in the middle of the picture. */
+  facing(): number {
+    return toLatLng(this.camera.position).lng;
+  }
+
+  /** The degrees of longitude one px of sideways drag turns it, in a picture `size` px across: the land in the middle keeps under the finger. */
+  dragDegrees(size: number): number {
+    const far = this.camera.position.length();
+    const pxPerRadian = (size / 2 / Math.tan((FIELD_OF_VIEW / 2) * RAD)) * (R / (far - R));
+    return degreesPerPx(pxPerRadian, toLatLng(this.camera.position).lat);
+  }
+
+  /** A finger is on it: it stops where it is, whatever it was doing. */
+  grab(): void {
+    window.clearTimeout(this.restTimer);
+    this.hand = 'held';
+    this.own = 0;
+    this.speed = 0;
+    this.move = null;
+    this.wake();
+  }
+
+  /** Turned by the finger that holds it: `degrees` of longitude, east positive. */
+  turnBy(degrees: number): void {
+    this.turn(degrees);
+    this.wake();
+  }
+
+  /** Let go after a drag, the finger moving at `speed` (degrees of longitude a second): a push runs on and slows; then it rests. */
+  letGo(speed: number): void {
+    this.speed = firstPush(speed);
+    if (this.speed) this.hand = 'run';
+    else this.rest();
+    this.wake();
+  }
+
+  /** Let go without having been turned (a tap, or a press the browser took for its own): as if it had not been touched. */
+  free(): void {
+    window.clearTimeout(this.restTimer);
+    this.hand = 'free';
+    this.speed = 0;
+    this.wake();
+  }
+
+  /** Turned to a longitude the short way round, over `ms` (0: at once), keeping its latitude; then it rests. */
+  turnTo(lng: number, ms: number): void {
+    const now = toLatLng(this.camera.position);
+    window.clearTimeout(this.restTimer);
+    this.hand = 'free';
+    this.speed = 0;
+    this.pointOfView({ lat: now.lat, lng, altitude: now.altitude }, ms, true);
+  }
+
+  /** At rest after the hand: REST_MS later it turns by itself again. Nothing is drawn meanwhile. */
+  private rest(): void {
+    window.clearTimeout(this.restTimer);
+    this.hand = 'rest';
+    this.speed = 0;
+    this.restTimer = window.setTimeout(() => {
+      if (this.hand !== 'rest') return;
+      this.hand = 'free';
+      this.wake();
+    }, REST_MS);
+  }
+
+  private motion(): GlobeMotion {
+    if (this.hand === 'held') return 'held';
+    if (this.move) return 'turn';
+    if (this.hand === 'run') return 'run';
+    if (this.hand === 'rest') return 'rest';
+    return this.spin ? 'own' : 'still';
+  }
+
+  /** Round its axis by `degrees` of longitude (east positive), at the latitude and distance it has. */
+  private turn(degrees: number): void {
+    this.spherical.setFromVector3(this.camera.position);
+    this.spherical.theta += degrees * RAD;
+    this.spherical.makeSafe();
+    this.camera.position.setFromSpherical(this.spherical);
+    this.camera.lookAt(0, 0, 0);
   }
 
   /** The place the sun is over now: the night side is the half of the globe turned away from it. */
@@ -329,9 +436,13 @@ export class HeroGlobeScene {
    */
   setPlaces(points: ReadonlyArray<Point & { band: ScoreBand }>): void {
     this.placeGroup.clear();
+    this.placeParts = [];
     points.forEach((point, i) => {
       const at = toXyz(point.lat, point.lng, LAND_ALTITUDE);
-      const out = at.clone().multiplyScalar(2);
+      // The place's own parts lie flat on the globe where it is, facing out: the group is turned, and its parts with it.
+      const group = new Group();
+      group.position.copy(at);
+      group.lookAt(at.clone().multiplyScalar(2));
       const { fill, edge } = this.placeMaterials[point.band];
       const parts: Array<[MeshBasicMaterial, number]> = [
         [edge, PLACE_RADIUS * (1 + PLACE_EDGE / 2)],
@@ -339,25 +450,56 @@ export class HeroGlobeScene {
       ];
       parts.forEach(([material, radius], part) => {
         const disc = new Mesh(this.placeGeometry, material);
-        disc.position.copy(at);
-        disc.lookAt(out);
         disc.scale.setScalar(R * radius);
         // After the night (10), and each place whole before the next.
         disc.renderOrder = 11 + i * 3 + part;
-        this.placeGroup.add(disc);
+        group.add(disc);
       });
+      this.placeGroup.add(group);
+      this.placeParts.push({ group, at });
       if (point.band !== 'miss') return;
       for (const turn of [Math.PI / 4, -Math.PI / 4]) {
         const bar = new Mesh(this.placeBar, edge);
-        bar.position.copy(at);
-        bar.lookAt(out);
         bar.rotateZ(turn);
         bar.scale.set(R * PLACE_RADIUS * PLACE_CROSS, R * PLACE_RADIUS * PLACE_EDGE, 1);
         bar.renderOrder = 11 + i * 3 + 2;
-        this.placeGroup.add(bar);
+        group.add(bar);
       }
     });
+    this.showFront();
     this.wake();
+  }
+
+  /** The place in front (its number in the order given), or null: its mark is drawn FRONT_GROW times larger, over the others. */
+  setFront(index: number | null): void {
+    if (index === this.front) return;
+    this.front = index;
+    this.showFront();
+    this.wake();
+  }
+
+  private showFront(): void {
+    this.placeParts.forEach(({ group }, i) => {
+      const front = i === this.front;
+      group.scale.setScalar(front ? FRONT_GROW : 1);
+      // Each part keeps its turn among its own place's (the last figure); the place in front is drawn after every other.
+      group.children.forEach((part) => {
+        part.renderOrder = 11 + (front ? this.placeParts.length : i) * 3 + ((part.renderOrder - 11) % 3);
+      });
+    });
+  }
+
+  /**
+   * Where each place's mark is in a picture `size` px across (CSS px from its top left), in the order given: null for
+   * one on the half of the globe turned away, whose mark is not drawn.
+   */
+  placePoints(size: number): Array<{ x: number; y: number } | null> {
+    this.camera.updateMatrixWorld();
+    return this.placeParts.map(({ at }) => {
+      if (at.dot(this.camera.position) <= at.lengthSq()) return null;
+      const seen = at.clone().project(this.camera);
+      return { x: ((seen.x + 1) / 2) * size, y: ((1 - seen.y) / 2) * size };
+    });
   }
 
   setMarker(point: Point | null): void {
@@ -386,6 +528,7 @@ export class HeroGlobeScene {
 
   /** The place under a point of the canvas (CSS px), or null off the globe. */
   pick(x: number, y: number, width: number, height: number): Point | null {
+    this.camera.updateMatrixWorld();
     const ndc = new Vector3((x / width) * 2 - 1, -(y / height) * 2 + 1, 0.5);
     const origin = this.camera.position;
     const dir = ndc.unproject(this.camera).sub(origin).normalize();
@@ -409,9 +552,13 @@ export class HeroGlobeScene {
     cancelAnimationFrame(this.frame);
   }
 
-  /** Nothing turning, moving, growing or spreading: the picture won't change until something is asked. */
+  /**
+   * Nothing turning, moving, growing or spreading: the picture won't change until something is asked. A globe that is
+   * held still, or at rest after the hand, is not drawn either.
+   */
   private idle(): boolean {
-    return !this.spin && !this.move && !this.marker && !this.markerMove && Math.abs(this.spinDelta) <= 1e-9 && !this.rings.length;
+    const turning = this.own !== 0 || this.hand === 'run' || (this.spin && this.hand === 'free');
+    return !turning && !this.move && !this.marker && !this.markerMove && !this.rings.length;
   }
 
   /** Runs the loop (if wanted) until the globe is still again: a still globe isn't drawn 60 times a second. */
@@ -434,6 +581,8 @@ export class HeroGlobeScene {
 
   dispose(): void {
     this.stop();
+    window.clearTimeout(this.restTimer);
+    this.onTurn = null;
     for (const ring of this.rings) this.ringGroup.remove(ring.line);
     for (const item of this.disposables) item.dispose();
     this.renderer.forceContextLoss();
@@ -466,19 +615,26 @@ export class HeroGlobeScene {
       const t = Math.min(1, (now - start) / ms);
       const e = cubicInOut(t);
       this.place({ lat: from.lat + (to.lat - from.lat) * e, lng: from.lng + (to.lng - from.lng) * e, altitude: from.altitude + (to.altitude - from.altitude) * e });
-      if (t >= 1) this.move = null;
+      if (t >= 1) {
+        const { rest } = this.move;
+        this.move = null;
+        if (rest) this.rest();
+      }
+    } else if (this.hand === 'run') {
+      // A push runs on and slows by the clock (engine/globeTurn.ts); stopped, the globe rests.
+      const ran = runOn(this.speed, dt * 1000);
+      this.turn(ran.turned);
+      this.speed = ran.speed;
+      if (!ran.speed) this.rest();
     }
 
-    // The idle spin, as OrbitControls turns it (autoRotate with damping, around the polar axis).
-    if (this.spin) this.spinDelta -= ((2 * Math.PI) / 60) * SPIN_SPEED * dt;
-    if (Math.abs(this.spinDelta) > 1e-9) {
-      this.spherical.setFromVector3(this.camera.position);
-      this.spherical.theta += this.spinDelta * DAMPING;
-      this.spherical.makeSafe();
-      this.camera.position.setFromSpherical(this.spherical);
-      this.camera.lookAt(0, 0, 0);
-      this.spinDelta *= 1 - DAMPING;
+    // Its own turning, round the polar axis: it takes up and leaves off gently, and waits while the hand has the globe.
+    const want = this.spin && this.hand === 'free' && !this.move ? -OWN_DEG_S : 0;
+    if (this.own !== want) {
+      this.own += (want - this.own) * (1 - Math.exp(-dt / OWN_EASE_S));
+      if (Math.abs(want - this.own) < 1e-3) this.own = want;
     }
+    if (this.own && !this.move) this.turn(this.own * dt);
 
     // The marked place: the point grows in, rings spread from it.
     if (this.markerMove) {
@@ -509,5 +665,18 @@ export class HeroGlobeScene {
         return true;
       });
     }
+
+    this.tell();
+  }
+
+  /** Says where the globe faces and what it is doing, if either has changed since it was last said. */
+  private tell(): void {
+    if (!this.onTurn) return;
+    const lng = this.facing();
+    const motion = this.motion();
+    if (motion === this.toldMotion && Math.abs(lng - this.toldLng) < 0.005) return;
+    this.toldLng = lng;
+    this.toldMotion = motion;
+    this.onTurn(lng, motion);
   }
 }

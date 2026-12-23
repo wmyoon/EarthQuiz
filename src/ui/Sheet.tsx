@@ -22,15 +22,21 @@ type Props = {
   /** Opens the sheet: its own button is still rendered, this lets the caller label it. */
   buttonProps?: Record<string, unknown>;
   buttonRef?: Ref<HTMLButtonElement>;
+  /** Open as the page opens, as if its button had been tapped (a result opened on one of its answers). */
+  startOpen?: boolean;
 };
 
-export const SheetButton = ({ label, title, children, className = 'text-button', help, dialogClassName, onClosed, buttonProps, buttonRef }: Props) => {
+export const SheetButton = ({ label, title, children, className = 'text-button', help, dialogClassName, onClosed, buttonProps, buttonRef, startOpen = false }: Props) => {
   const dialog = useRef<HTMLDialogElement | null>(null);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startOpen);
   const titleId = useId();
   useEffect(() => {
-    if (open && dialog.current && !dialog.current.open) dialog.current.showModal();
-  }, [open]);
+    if (!open || !dialog.current || dialog.current.open) return;
+    dialog.current.showModal();
+    // Opened with the page and not by a tap: its title takes the focus, and is what a screen reader then reads. Left
+    // to the browser the focus goes to Close, which Safari then outlines as if a keyboard had chosen it.
+    if (startOpen) dialog.current.querySelector<HTMLElement>('.sheet-head h2')?.focus();
+  }, [open, startOpen]);
   // The content goes at once, not on the close event: Chromium sends that only with the next frame, and till then the
   // closed sheet still held it, out of sight (Silhouette's test found its outline twice, 21 Dec 2026).
   const close = (): void => {
@@ -69,7 +75,9 @@ export const SheetButton = ({ label, title, children, className = 'text-button',
         {open ? (
           <div className="sheet-body">
             <div className="sheet-head">
-              <h2 id={titleId}>{title}</h2>
+              <h2 id={titleId} tabIndex={startOpen ? -1 : undefined}>
+                {title}
+              </h2>
               <button type="button" className="sheet-close" onClick={close}>
                 Close
               </button>
