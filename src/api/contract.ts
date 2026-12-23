@@ -21,15 +21,16 @@ export const DAILY_MIN_SECONDS = 10;
 /**
  * The number of the rules by which a day's five questions are chosen, sent with every call (`DRAW_HEADER`). It goes up
  * when those rules change. The server may then answer a phone that sends a lower one with `app_outdated`, and the
- * phone says it needs updating (beta/outdated.ts). Nothing on the server reads it yet.
+ * phone says it needs updating (beta/outdated.ts). No copy is behind while it is 1.
  */
 export const DAILY_DRAW = 1;
 export const DRAW_HEADER = 'X-EarthQuiz-Draw';
 /**
  * What a copy of the app that is too old for the server says, beside an Update button (ui/OutdatedNote), and what
  * the server answers with `app_outdated`, for a copy that doesn't know that code and shows the words as they come.
+ * WM's words (23 Dec 2026).
  */
-export const APP_OUTDATED_MESSAGE = 'EarthQuiz needs updating before it can post your scores.';
+export const APP_OUTDATED_MESSAGE = 'EarthQuiz needs updating.';
 /** The longest typed answer kept and accepted, on the device and the server alike (audit C-04, 13 Dec 2026). */
 export const ANSWER_TEXT_MAX = 200;
 

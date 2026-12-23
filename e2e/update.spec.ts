@@ -248,7 +248,7 @@ test.describe('a new version', () => {
     site.serve('refused');
     refused = true;
     await page.evaluate(() => void (window.location.hash = '#/beta')); // the data policy, opened by a tester: a record of play is sent
-    await expect(note).toContainText('EarthQuiz needs updating before it can post your scores.', { timeout: 20_000 });
+    await expect(note).toContainText('EarthQuiz needs updating.', { timeout: 20_000 });
     await expect(note.getByRole('button', { name: 'Update' })).toBeVisible();
     await expect(notice(page)).toHaveCount(0); // nothing is stored yet, so Play has nothing to offer
     expect(await version(page)).toBe('1');

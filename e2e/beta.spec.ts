@@ -1079,7 +1079,7 @@ test.describe('beta', () => {
     const api = await mockApi(page, options);
     await page.goto(`/#/daily/world/${TODAY}`);
     const note = page.locator('.outdated-note');
-    const SAYS = 'EarthQuiz needs updating before it can post your scores.';
+    const SAYS = 'EarthQuiz needs updating.';
     // A post fails in the same sentence: not in the server's, which asks for a step this copy can't offer.
     await page.getByRole('button', { name: 'Post to your league', exact: true }).click();
     await expect(page.locator('.post-score .form-error')).toHaveText(SAYS);

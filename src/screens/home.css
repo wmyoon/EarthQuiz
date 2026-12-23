@@ -577,13 +577,13 @@
   line-height: 1.2;
   white-space: nowrap;
 }
-/* 13.5 px: Free Play's line, the longest, fits beside the picture on a 390 px phone. */
+/* 13.5 px: chosen when Free Play's line was the longest, to fit beside the picture on a 390 px phone. */
 .mode-tile-line {
   font-size: 0.84375rem;
   line-height: 1.3;
   color: var(--color-ink-soft);
 }
-/* A sentence of a two-sentence line stays whole: on a narrower phone the second goes to a line of its own. */
+/* A sentence of a two-sentence line stays whole: where the two don't fit side by side, the second goes to a line of its own. */
 .mode-tile-sentence {
   white-space: nowrap;
 }

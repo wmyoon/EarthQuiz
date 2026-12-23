@@ -33,11 +33,12 @@ import tileSilhouette from '../assets/tiles/silhouette-192.webp';
  * What each game says under its name (WM, 22 Dec 2026): one line, a real question from the game asked as a challenge.
  * Every pair or place named is one the game does ask: Name It offers Chad with Mali and Hubei with Hunan among its
  * four; Italy and Romania, and Guangdong and Shandong, are a quarter apart in size; Characters asks by Chinese name.
+ * Free Play's line says what it is for; "With hints." is WM's of 23 Dec 2026, when the Daily lost its clock and its hints.
  * The same line is read to screen readers.
  */
 const LINES: Record<GeoScope, Record<string, string>> = {
   world: {
-    classic: 'Unlimited practice for the Daily. Hints, and no clock.',
+    classic: 'Unlimited practice for the Daily. With hints.',
     pinpoint: 'Can you find Paraguay on the globe?',
     choice: 'Can you tell Chad from Mali in ten seconds?',
     bigger: 'Which is bigger: Italy or Romania?',
@@ -45,7 +46,7 @@ const LINES: Record<GeoScope, Record<string, string>> = {
     silhouette: 'Would you know Laos by its outline alone?',
   },
   china: {
-    classic: 'Unlimited practice for the Daily. Hints, and no clock.',
+    classic: 'Unlimited practice for the Daily. With hints.',
     pinpoint: 'Can you find Guizhou on the map?',
     choice: 'Can you tell Hubei from Hunan in ten seconds?',
     bigger: 'Which is bigger: Guangdong or Shandong?',
