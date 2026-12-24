@@ -1877,7 +1877,7 @@ html[data-keyboard] .pick-letters {
 }
 /* The outline has less room meanwhile, so it pulls back less for its neighbours: it is what's being named. */
 .in-round .quiz-card.silhouette:has(.pick-window[open]) > .outline-preview svg > path {
-  transform: scale(max(var(--zoom, 1), 0.7));
+  --pull: max(var(--zoom, 1), 0.7);
 }
 .in-round .quiz-card.silhouette:has(.pick-window[open]) .clue-key {
   display: none;
@@ -2209,7 +2209,7 @@ button.home-link {
 html:has(dialog.game-intro-dialog[open]) {
   overflow: hidden;
 }
-/* What a game asks, chosen in that window (ui/LevelChoice.tsx: Pinpoint, Name It, Characters; WM, 23 Dec 2026): the
+/* What a game asks, chosen in that window (ui/LevelChoice.tsx; WM, 23 Dec 2026): the
    app's own switch, as wide as Play, with no box round it. */
 .intro-setup {
   display: grid;
@@ -2230,6 +2230,23 @@ html:has(dialog.game-intro-dialog[open]) {
 /* Chinese letters sit lower on the line, and would make it a pixel taller than one without them. */
 .intro-setup .setup-help .cjk {
   line-height: 1;
+}
+/* The smallest phones, for a window with a setup under three steps that each say something (Silhouette): the steps in
+   smaller type and closer together, so the setup and its line are in sight too, with a line of text to spare. */
+@media (max-height: 600px) {
+  .game-intro-dialog:has(.intro-setup) .how-steps:has(> :first-child p):has(> :nth-child(3)) {
+    gap: 6px;
+  }
+  .game-intro-dialog:has(.intro-setup) .how-steps:has(> :first-child p):has(> :nth-child(3)) > li {
+    gap: 0;
+  }
+  .game-intro-dialog:has(.intro-setup) .how-steps:has(> :first-child p):has(> :nth-child(3)) p {
+    font-size: var(--text-sm);
+    line-height: 1.3;
+  }
+  .how-steps:has(> :first-child p):has(> :nth-child(3)) + .intro-setup {
+    margin-top: 0;
+  }
 }
 /* A game's start screen and summary: the round bar's arrow, where the logo is elsewhere. */
 .site-home-arrow {

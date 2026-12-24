@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { hasShape, shapeOf, useOutlines } from '../app/useOutlines';
 import { askedFor } from '../data/outlines';
 import { GeoScope, GeoUnitRecord, RegionGeometry } from '../types';
-import { fittedScene, geometryToFittedPath, outlineExtent } from '../lib/geo';
+import { fittedScene, geometryToFittedPath, outlineExtent, turnedFit } from '../lib/geo';
 
 type OutlinePreviewProps = {
   /** Undefined while it's on its way: the frame is there, at its full size, and soon says so. */
@@ -30,6 +30,13 @@ type OutlinePreviewProps = {
   steady?: boolean;
   /** Opt-in (Silhouette): the shape was named, so it is outlined in the "correct" colour. */
   solved?: boolean;
+  /**
+   * Opt-in (Silhouette, Rotated): the shape, and what is drawn around it, lie turned this many degrees clockwise, as
+   * large as the frame then lets them be.
+   */
+  turn?: number;
+  /** With `turn` and `steady`: it is over, and they turn back upright. */
+  righted?: boolean;
 };
 type Size = { width: number; height: number };
 
@@ -49,24 +56,33 @@ const frameOf = (geometry: RegionGeometry, most: Size): Size => {
   return { width: Math.ceil(width * scale) + LINE_ROOM * 2, height: Math.ceil(height * scale) + LINE_ROOM * 2 };
 };
 
-export const OutlinePreview = ({ geometry, label = 'Outline shape', compact = false, counted, around = NONE, within, standIn, steady = false, solved = false }: OutlinePreviewProps) => {
+export const OutlinePreview = ({ geometry, label = 'Outline shape', compact = false, counted, around = NONE, within, standIn, steady = false, solved = false, turn = 0, righted = false }: OutlinePreviewProps) => {
   const proportions = geometry ?? standIn;
   const frame = useMemo(() => (within ? (proportions ? frameOf(proportions, within) : within) : VIEWBOX), [within, proportions]);
   const padding = within ? LINE_ROOM : 18;
+  const lies = righted ? 0 : turn;
   const scene = useMemo((): ReturnType<typeof fittedScene> => {
     if (!geometry) return { target: '', others: [] };
     const others = counted ? [...around, counted] : around;
     return others.length
-      ? fittedScene(geometry, others, frame.width, frame.height, padding, undefined, steady ? { floor: STEADY_FLOOR } : undefined)
+      ? fittedScene(geometry, others, frame.width, frame.height, padding, undefined, steady ? { floor: STEADY_FLOOR, turn: lies } : undefined)
       : { target: geometryToFittedPath(geometry, frame.width, frame.height, padding), others: [] };
-  }, [geometry, counted, around, frame, padding, steady]);
+  }, [geometry, counted, around, frame, padding, steady, lies]);
+  const fit = useMemo(() => (geometry && lies ? turnedFit(geometry, lies, frame.width, frame.height, padding) : null), [geometry, lies, frame, padding]);
+  const moved = steady || turn !== 0;
   return (
-    <figure className={`outline-preview${compact ? ' compact' : ''}${steady ? ' steady' : ''}`}>
+    <figure className={`outline-preview${compact ? ' compact' : ''}${steady ? ' steady' : ''}${turn ? ' turned' : ''}${turn && righted ? ' righted' : ''}`}>
       <svg
+        // Steady: the shape's first picture is there at once, not eased into from the empty frame.
+        key={steady && geometry ? 'drawn' : 'frame'}
         viewBox={`0 0 ${frame.width} ${frame.height}`}
-        // Steady: each shape is scaled about the frame's middle, where the mystery shape is. CSS does it, and eases the
-        // change (Reduce Motion doesn't).
-        style={{ ...(within ? { width: frame.width } : null), ...(steady ? { ['--zoom' as string]: scene.zoom ?? 1, ['--middle' as string]: `${frame.width / 2}px ${frame.height / 2}px` } : null) }}
+        // Each shape is scaled, and turned, about the frame's middle, where the mystery shape is. CSS does it, and eases
+        // the change where it's steady (Reduce Motion doesn't).
+        style={{
+          ...(within ? { width: frame.width } : null),
+          ...(moved ? { ['--zoom' as string]: scene.zoom ?? 1, ['--middle' as string]: `${frame.width / 2}px ${frame.height / 2}px` } : null),
+          ...(fit ? { ['--turn' as string]: `${lies}deg`, ['--size' as string]: fit.size, ['--shift' as string]: `${fit.x}px, ${fit.y}px` } : null),
+        }}
         role="img"
         aria-label={geometry ? label : 'Loading…'}
       >
