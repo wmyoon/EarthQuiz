@@ -189,9 +189,9 @@ export const pagesTests: TestCase[] = [
         assert(easy?.playable, `${label}: Well-known can be played`);
         says(`Choose Well-known (${inWords(easy.count)} countries${easy.count < 5 ? `, so a round is ${inWords(easy.count)}` : ''}), Most (`);
         const places = WORLD.filter((unit) => inRegion(unit, 'world', id));
-        const bordered = places.filter((unit) => inTier(unit, 'world', 'borderless')).length;
+        const joined = places.filter((unit) => inTier(unit, 'world', 'borderless')).length;
         // Oceania has only one, Papua New Guinea: too few for a round.
-        says(id === 'oceania' ? `) or All (${places.length}).` : `), All (${places.length}) or No borders (the ${bordered} with a land border, hidden until you answer).`);
+        says(id === 'oceania' ? `) or All (${places.length}).` : `), All (${places.length}) or No borders (${joined}, their borders hidden until you answer).`);
         says(`a round is ${inWords(choiceRoundSize('world', WORLD, id))} questions.`);
         for (const game of [`/#/choice/world/${id}`, `/#/pinpoint/world/easy/${id}`]) assert(html.includes(`href="${game}"`), `${label}: a button to ${game}`);
       }

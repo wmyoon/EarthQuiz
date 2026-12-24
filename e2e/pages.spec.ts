@@ -118,7 +118,7 @@ playerTest('a region’s page opens its games for that region', async ({ page })
   await page.getByRole('link', { name: 'Play Pinpoint' }).click();
   await expect(page).toHaveURL(/\/#\/pinpoint\/world\/easy\/oceania$/);
   await expect(page.getByRole('dialog')).toContainText('Find each country in Oceania on the map.');
-  // No borders isn't offered: only one country there has a land border (WM, 24 Dec 2026).
+  // No borders isn't offered: only Papua New Guinea is joined to another country (WM, 24 Dec 2026).
   await expect(page.getByRole('dialog').getByRole('button')).toHaveText(['Well-known', 'Most', 'All', 'Play']);
   await page.goBack();
   await page.getByRole('link', { name: 'Play Name It' }).click();

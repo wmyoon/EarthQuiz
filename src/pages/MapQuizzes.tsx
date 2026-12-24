@@ -66,14 +66,14 @@ const HowItPlays = ({ scope, units, region, levels }: { scope: GeoScope; units: 
   </>
 );
 
-/** How many places each of Pinpoint's World levels asks about: "Well-known (28 countries), Most (40), All (46) or No borders (the 42 …)". */
+/** How many places each of Pinpoint's World levels asks about: "Well-known (28 countries), Most (40), All (46) or No borders (42, …)". */
 const worldLevels = (places: GeoUnitRecord[]): string => {
   const levels = tiersFor('world', places, ALL_REGIONS).map((tier) => {
     const count = places.filter((unit) => inTier(unit, 'world', tier)).length;
     let about = inWords(count);
     // Oceania: too few well-known ones for a whole round.
     if (tier === 'easy') about += ` countries${count < PINPOINT_ROUND ? `, so a round is ${about}` : ''}`;
-    if (tier === 'borderless') about = `the ${about} with a land border, hidden until you answer`;
+    if (tier === 'borderless') about += ', their borders hidden until you answer';
     return `${TIER_LABEL.world[tier]} (${about})`;
   });
   return `Choose ${listed(levels, 'or')}.`;

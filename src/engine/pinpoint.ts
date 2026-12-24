@@ -7,7 +7,7 @@ import { GeoScope, GeoUnitRecord, QuizDimension, UnitProgress } from '../types';
 import { buildRoundQuestions, RepetitionWeight, RoundQuestion } from './picker';
 
 export type Tier = 'easy' | 'medium' | 'hard' | 'borderless';
-/** Each map's levels, in their order. The World has one more: the countries with a land border, on a map that shows none (WM, 24 Dec 2026). */
+/** Each map's levels, in their order. The World has one more: the countries joined to another, on a map that shows no borders (WM, 24 Dec 2026). */
 export const TIERS: Record<GeoScope, Tier[]> = { world: ['easy', 'medium', 'hard', 'borderless'], china: ['easy', 'medium', 'hard'] };
 /** The level, or this map's first if it hasn't got it: No borders is the World's alone. */
 export const tierIn = (scope: GeoScope, tier: Tier): Tier => (TIERS[scope].includes(tier) ? tier : TIERS[scope][0]);
@@ -35,24 +35,25 @@ export const tierLine = (scope: GeoScope, tier: Tier, count: (tier: Tier) => num
   const places = count(tier);
   if (tier === 'easy') return `${places} countries, each over 3 million people.`;
   if (tier === 'medium') return `${places} countries, each over 1,000 km².`;
-  if (tier === 'borderless') return `${places} countries, their land borders hidden.`;
+  if (tier === 'borderless') return `${places} countries, their borders hidden.`;
   return `All ${places} countries${places > count('medium') ? ', small islands included' : ''}.`;
 };
 
 /**
- * The 53 with no land border (a bridge or a tunnel isn't one). A map without borders makes them no harder to find, so No
- * borders asks only the other 159 (WM, 24 Dec 2026). A test holds this list to the map's facts.
+ * The 53 not joined to another of the 212 by land, a bridge or a tunnel. A map without borders makes them no harder to find,
+ * so No borders asks only the other 159 (WM, 24 Dec 2026). Singapore and Bahrain have a bridge; Cuba and Cyprus border only
+ * bases and a buffer zone. A test holds this list to the map's facts.
  */
-const NO_LAND_BORDER = new Set(
+const NOT_JOINED = new Set(
   (
-    'ABW ASM ATG AUS BHR BHS BMU BRB COM CPV CUW CYM DMA FJI FRO FSM GRD GRL GUM IMN ISL JAM JPN KIR KNA LCA LKA ' +
-    'MDG MDV MHL MLT MNP MUS NCL NRU NZL PHL PLW PRI PYF SGP SLB STP SYC TCA TON TTO TUV VCT VGB VIR VUT WSM'
+    'ABW ASM ATG AUS BHS BMU BRB COM CPV CUB CUW CYM CYP DMA FJI FRO FSM GRD GRL GUM IMN ISL JAM JPN KIR KNA LCA ' +
+    'LKA MDG MDV MHL MLT MNP MUS NCL NRU NZL PHL PLW PRI PYF SLB STP SYC TCA TON TTO TUV VCT VGB VIR VUT WSM'
   ).split(' '),
 );
 
 export const inTier = (unit: GeoUnitRecord, scope: GeoScope, tier: Tier): boolean => {
   if (tier === 'hard' || scope === 'china') return true;
-  if (tier === 'borderless') return !NO_LAND_BORDER.has(unit.id);
+  if (tier === 'borderless') return !NOT_JOINED.has(unit.id);
   const area = unit.areaKm2.value;
   return tier === 'easy' ? unit.population.value >= 3_000_000 && area >= 30_000 : area >= 1_000;
 };
@@ -154,7 +155,7 @@ export const pinpointPool = (scope: GeoScope, units: GeoUnitRecord[], tier: Tier
       (scope === 'china' && region === LARGER_ONLY ? unit.areaKm2.value >= LARGER_KM2 : inRegion(unit, scope, region)),
   );
 
-/** The levels with enough places for a round here. In Oceania only Papua New Guinea has a land border, so it has no No borders. */
+/** The levels with enough places for a round here. In Oceania only Papua New Guinea is joined to another, so it has no No borders. */
 export const tiersFor = (scope: GeoScope, units: GeoUnitRecord[], region: RegionId): Tier[] =>
   TIERS[scope].filter((tier) => pinpointPool(scope, units, tier, region).length >= MIN_POOL);
 
