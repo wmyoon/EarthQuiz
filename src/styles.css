@@ -1406,6 +1406,10 @@ input[type='text']:focus, select:focus {
   border: var(--line-w) solid var(--color-line);
   overflow: hidden;
   touch-action: none;
+  /* A finger that aims slowly is no long press: an iPhone selected the text round the globe and offered to copy it. */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 /* The globe is drawn as large as the frame with its border: pulled out over it, so its middle, where a pin is scored, is
    the crosshair's. It was a pixel off. */

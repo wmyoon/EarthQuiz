@@ -3268,6 +3268,8 @@ test.describe('the globe at full zoom', () => {
     const reticle = page.locator('.globe-reticle');
     const falling = page.locator('.pin-fall');
     const land = await holdDrop(page);
+    // A finger that aims slowly selects nothing. Only Safari on an iPhone takes it for a long press, so its rule is checked.
+    expect(await page.locator('.globe-canvas canvas').evaluate((c) => getComputedStyle(c).getPropertyValue('-webkit-user-select'))).toBe('none');
     // Moved while the pin is on its way down: no answer, no mark left, and Drop pin again.
     await drop.click();
     await expect(reticle).toHaveClass(/dropped/);
