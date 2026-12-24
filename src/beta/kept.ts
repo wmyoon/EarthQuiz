@@ -26,6 +26,11 @@ export const KEPT = [
     'The Daily',
     'all of that too, and when you start it (kept for about 3\u00a0days). If you’re in a league: its date, your answers, the type, score and time of each question, any hint you used, your total score and time, and when it was sent. For older ones, also whether you kept to the time limit and how many days in a row you’d posted.',
   ],
+  // About no player: counted, not kept (server/api/totals.ts). Never deleted, as nothing in them belongs to anyone.
+  [
+    'Totals, not under your ID',
+    'for each place, in each game (World or China) and level: how many answers there were to each kind of question, how close they were, whether an estimate was too high or too low, how long they took, hints and skips, and which wrong place was picked. How often it was remembered in Review, and after how many days.',
+  ],
   [
     'Your player',
     'player name, whether EarthQuiz made it up, when it last changed, when you joined, when you agreed to this page and which version of it, and the last day you used EarthQuiz.',

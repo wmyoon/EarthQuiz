@@ -34,6 +34,9 @@ export const LIMITS = {
   // Events stored, counted one by one (SEC-1, 14 Dec 2026): a round sends its start, at most one progress per
   // answer and its end, so a very busy day is about 1,000. Without it one key could store 115,000 rows a day.
   eventRows: [{ who: 'key', max: 5000, per: 'day' }],
+  // Answers added to the totals, counted one by one (api/totals.ts). A day of nothing but play is some hundreds; past
+  // this, a device's answers are quietly not counted, so that no one device can swamp a total.
+  answers: [{ who: 'key', max: 2000, per: 'day' }],
   leagueCreate: [{ who: 'key', max: 5, per: 'day' }],
   leagueJoin: [{ who: 'key', max: 20, per: 'day' }],
   leagueInvite: [{ who: 'ip', max: 60, per: 'hour' }],

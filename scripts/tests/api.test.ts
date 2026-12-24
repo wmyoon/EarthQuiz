@@ -6,9 +6,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  APP_OUTDATED_MESSAGE, BETA_TERMS_VERSION, DAILY_DRAW, DAILY_ORDER_FROM, DRAW_HEADER, EARLY_ERRORS_MAX, HELP_PAGES, isPublicDay, NEXT_STEPS, PRESSES, PUBLIC_BOARDS_FROM, RETENTION_DAYS,
-  SCREENS, VISIT_COUNT_MAX, VISIT_PROBLEMS_MAX, VISIT_SCREENS_MAX,
-  type DailyAnswer, type ErrorEvent, type League, type ProgressEvent, type RoundEvent, type Scope, type StartEvent, type VisitEvent,
+  ANSWER_RULES, ANSWERS_MAX, APP_OUTDATED_MESSAGE, BETA_TERMS_VERSION, DAILY_DRAW, DAILY_ORDER_FROM, DAY_EDGES, DRAW_HEADER, EARLY_ERRORS_MAX, HELP_PAGES, isPublicDay, NEXT_STEPS, PICKS_MAX,
+  PRESSES, PUBLIC_BOARDS_FROM, RETENTION_DAYS, SCREENS, TIME_EDGES, VISIT_COUNT_MAX, VISIT_PROBLEMS_MAX, VISIT_SCREENS_MAX,
+  type AnswerCount, type DailyAnswer, type ErrorEvent, type League, type ProgressEvent, type RoundEvent, type Scope, type StartEvent, type VisitEvent,
 } from '../../src/api/contract.ts';
 import { isMadeUpName, madeUpName } from '../../src/api/names.ts';
 import { KEPT } from '../../src/beta/kept.ts';
@@ -16,7 +16,7 @@ import { regionOptions } from '../../src/engine/pinpoint.ts';
 import type { AnswerKeys } from '../../server/answerKeys.ts';
 import { scoreDaily } from '../../server/answerKeys.ts';
 import { checkPlayerName, shownName, standInName } from '../../server/names.ts';
-import { ipCounterId } from '../../server/rateLimit.ts';
+import { ipCounterId, LIMITS } from '../../server/rateLimit.ts';
 import { handleApi, normaliseCode } from '../../server/routes.ts';
 import type { Env } from '../../server/types.ts';
 import { buildAnswerKeys, REGISTRY_FILES } from '../answer-keys.ts';
@@ -134,9 +134,11 @@ const play = async (h: H, key: string, scope: Scope, answers: DailyAnswer[], sec
  */
 const fullRecords = (at: string) => {
   const about = { at, device: 'phone', appVersion: '1' } as const;
+  // An answer with everything one can hold. It is counted (api/totals.ts) and never stored with the round.
+  const answer: Required<AnswerCount> = { place: 'FRA', asking: 'location', marks: 4, took: 2, level: 'borderless', hint: true, skip: true, way: 'over', picked: ['ESP'], after: 3, remembered: false };
   const round: Required<RoundEvent> = {
     ...about, kind: 'round', roundId: 'r1', mode: 'daily', scope: 'world', score: 18000, max: 25000, questions: 5, seconds: 95,
-    setup: 'medium:north-america', map: 'globe', medals: [2, 1, 0], hints: 1, skips: 1, hour: 21, back: 1,
+    setup: 'medium:north-america', map: 'globe', medals: [2, 1, 0], hints: 1, skips: 1, hour: 21, back: 1, answers: [answer],
   };
   const start: Required<StartEvent> = { ...about, kind: 'start', roundId: 'r2', mode: 'pinpoint', scope: 'china', questions: 10, setup: 'easy', asking: 'outline', back: 1 };
   const progress: Required<ProgressEvent> = { kind: 'progress', at, roundId: 'r2', answered: 3, asking: 'location', map: 'flat', left: 'saved' };
@@ -1277,7 +1279,11 @@ export const apiTests = [
         ],
         ['how long EarthQuiz, its maps and the globe took to load, and problems it dealt with by itself', 'visits.data.loads visits.data.problems'],
         ['the message of any error. These are daily totals, with no ID', 'early_errors.day early_errors.message early_errors.count'],
-        ['the versions of EarthQuiz and its map data', 'events.app_version unfinished_rounds.app_version opens.app_version visits.app_version daily_scores.data_version'],
+        // `rules`: the version of the scoring the totals were counted under (ANSWER_RULES).
+        [
+          'the versions of EarthQuiz and its map data',
+          'events.app_version unfinished_rounds.app_version opens.app_version visits.app_version daily_scores.data_version answer_totals.rules pick_totals.rules review_totals.rules',
+        ],
         ['when each record arrives', 'events.received_at opens.received_at visits.received_at'],
         [
           'ID numbers',
@@ -1287,6 +1293,15 @@ export const apiTests = [
         ['a code made from the secret key on your device', 'players.key_hash'],
         ['a mark on EarthQuiz’s own test players', 'players.is_mine'],
         ['a code made from your IP address, and how many requests of each kind come from it and from your device, and when', 'rate_counters.key rate_counters.count rate_counters.window_start'],
+        // The totals for answers: about no player, and with no player, key or day in them (checked in a test of their own).
+        [
+          'for each place, in each game (World or China) and level',
+          'answer_totals.place answer_totals.mode answer_totals.scope answer_totals.level pick_totals.place pick_totals.mode pick_totals.scope review_totals.place review_totals.scope',
+        ],
+        ['how many answers there were to each kind of question, how close they were', 'answer_totals.count answer_totals.asking answer_totals.marks pick_totals.asking review_totals.asking'],
+        ['whether an estimate was too high or too low, how long they took, hints and skips', 'answer_totals.how answer_totals.took answer_totals.hint'],
+        ['which wrong place was picked', 'pick_totals.picked pick_totals.count'],
+        ['How often it was remembered in Review, and after how many days', 'review_totals.remembered review_totals.days review_totals.count'],
         // About no player: the day's totals (under "Counting visits") and what a Daily asked, the same for everyone.
         ['', 'daily_counts.day daily_counts.what daily_counts.count daily_questions.scope daily_questions.day daily_questions.data_version daily_questions.questions'],
         // Reported names: nothing in the app sends a report yet (checked below).
@@ -1300,6 +1315,131 @@ export const apiTests = [
       const src = new URL('../../src/', import.meta.url);
       const reporting = (fs.readdirSync(src, { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f) && fs.readFileSync(new URL(f, src), 'utf8').includes('reportName'));
       equal(reporting, [path.join('api', 'client.ts')], 'a screen that reports a name: the list has to say so');
+    },
+  },
+  {
+    // Counted, not kept (WM, 23 Dec 2026): migrations/0006, server/api/totals.ts.
+    name: 'Totals: each answer of a finished round is counted once for its place, and nothing of it is kept under the player',
+    run: async () => {
+      const h = harness();
+      const [p, other] = [await h.join(), await h.join()];
+      const at = new Date(h.now).toISOString();
+      const roundOf = (roundId: string | undefined, mode: string, answers: unknown, scope: Scope = 'world') => ({
+        kind: 'round', at, ...(roundId ? { roundId } : {}), mode, scope, score: 30, max: 50, questions: 5, seconds: 60, device: 'phone', appVersion: '1', answers,
+      });
+      const send = (key: string, ...events: unknown[]) => h.call('POST', 'events', { key, body: { events } });
+      const ORDER = { answer_totals: 'place, asking, marks', pick_totals: 'place, asking, picked', review_totals: 'place, asking, days, remembered' };
+      const totals = (table: keyof typeof ORDER = 'answer_totals') => h.db.sqlite.prepare(`SELECT * FROM ${table} ORDER BY ${ORDER[table]}`).all() as Array<Record<string, string | number>>;
+      const answers: AnswerCount[] = [
+        { place: 'FRA', asking: 'location', marks: 10, took: 1, level: 'hard' },
+        { place: 'FRA', asking: 'location', marks: 10, took: 1, level: 'hard' }, // the same again: one row, two answers
+        { place: 'TCD', asking: 'location', marks: 3, took: 4, level: 'hard', hint: true, picked: ['NER', 'NER', 'TCD', 'XXX'] },
+        { place: 'DEU', asking: 'population', marks: 6, took: 2, way: 'over' },
+        { place: 'DEU', asking: 'area', marks: 0, skip: true, way: 'under' }, // a skip is a skip, whatever else it says
+        { place: 'XXX', asking: 'capital', marks: 10 }, // not a place of the quiz: not counted
+      ];
+      equal((await send(p.key, roundOf('t-1', 'pinpoint', answers))).body, { stored: 1 }, 'a round with its answers');
+      const key = (row: Record<string, string | number>) => `${row.mode} ${row.scope} ${row.level}|${row.place} ${row.asking} ${row.marks}|${row.took} ${row.hint} ${row.how}|${row.count}`;
+      const counted = [
+        'pinpoint world |DEU area 0|-1 0 skip|1',
+        'pinpoint world |DEU population 6|2 0 over|1',
+        'pinpoint world hard|FRA location 10|1 0 |2',
+        'pinpoint world hard|TCD location 3|4 1 |1',
+      ];
+      equal(totals().map(key), counted, 'a row for each way an answer went');
+      check(totals().every((row) => row.rules === ANSWER_RULES), 'under the scoring rules of now');
+      equal(totals('pick_totals').map((row) => `${row.mode} ${row.scope} ${row.place} ${row.asking} ${row.picked} ${row.count}`), ['pinpoint world TCD location NER 1'], 'a wrong pick once an answer, if it is a place');
+      equal(totals('review_totals'), [], 'nothing for Review from another game');
+
+      // The same round again, as after a lost reply, alone or with others: stored once, counted once.
+      equal((await send(p.key, roundOf('t-1', 'pinpoint', answers))).body, { stored: 1 }, 'sent again');
+      equal((await send(p.key, roundOf('t-1', 'pinpoint', answers), roundOf('t-1', 'pinpoint', answers))).body, { stored: 2 }, 'and twice in one request');
+      equal(totals().map(key), counted, 'the totals are as they were');
+      equal(h.count('SELECT COUNT(*) AS n FROM events'), 1, 'one record of the round');
+      // Without an id a round can't be told from itself sent again, so its answers aren't counted. Nor those of a game
+      // this server doesn't know.
+      await send(p.key, roundOf(undefined, 'pinpoint', answers), roundOf('t-2', 'newgame', answers));
+      equal(totals().map(key), counted, 'no id, or an unknown game: not counted');
+      equal(h.count('SELECT COUNT(*) AS n FROM events'), 3, 'their records are kept all the same');
+
+      // Another player's answers go to the same rows. Review says how long since, and whether it was remembered.
+      await send(
+        other.key,
+        roundOf('t-1', 'pinpoint', [answers[0]]),
+        roundOf('t-3', 'review', [{ place: 'CN-BJ', asking: 'chineseName', marks: 10, after: 3, remembered: true }, { place: 'CN-BJ', asking: 'chineseName', marks: 2, after: 3, remembered: false }, { place: 'CN-SH', asking: 'capital', marks: 10 }], 'china'),
+      );
+      equal(totals().filter((row) => row.place === 'FRA').map(key), ['pinpoint world hard|FRA location 10|1 0 |3'], 'three answers, two players, one row');
+      equal(
+        totals('review_totals').map((row) => `${row.scope} ${row.place} ${row.asking} ${row.days} ${row.remembered} ${row.count}`),
+        ['china CN-BJ chineseName 3 1 1', 'china CN-BJ chineseName 3 0 1'].sort(),
+        'Review: by days since, remembered or not',
+      );
+      equal(totals().filter((row) => row.mode === 'review').length, 3, 'and its answers are counted like any other');
+
+      // Nothing of an answer is with the round or under the player: not in any other table, and no table of totals has
+      // a column that could say who or when.
+      const everything = (name: string) => JSON.stringify(h.db.sqlite.prepare(`SELECT * FROM ${name}`).all());
+      const tables = (h.db.sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as Array<{ name: string }>).map((t) => t.name);
+      for (const name of tables.filter((t) => !t.endsWith('_totals'))) check(!/TCD|NER|"answers"/.test(everything(name)), `${name} holds nothing of the answers`);
+      for (const name of tables.filter((t) => t.endsWith('_totals'))) {
+        const columns = (h.db.sqlite.prepare(`SELECT name FROM pragma_table_info('${name}')`).all() as Array<{ name: string }>).map((c) => c.name);
+        check(!columns.some((c) => /player|key|id$|^at$|day$|time|received|version/.test(c)), `${name} has no column for a player or a time (${columns})`);
+        check(![p.id, other.id].some((id) => everything(name).includes(id)), `${name} holds no player`);
+      }
+      equal(tables.filter((t) => t.endsWith('_totals')).sort(), ['answer_totals', 'pick_totals', 'review_totals'], 'the three tables of totals');
+
+      // Leaving the beta deletes the player, and the totals stay as they are: nothing in them is theirs to take out.
+      const before = [totals(), totals('pick_totals'), totals('review_totals')];
+      equal((await h.call('DELETE', 'player', { key: p.key })).body, { deleted: true }, 'left');
+      equal([totals(), totals('pick_totals'), totals('review_totals')], before, 'the totals after leaving');
+      equal(h.count('SELECT COUNT(*) AS n FROM rate_counters WHERE key LIKE ?', `%${createHash('sha256').update(p.key).digest('hex')}%`), 0, 'no counter of theirs is left');
+    },
+  },
+  {
+    name: 'Totals: answers that aren’t as the app sends them are refused with their round; one device adds at most 2,000 a day',
+    run: async () => {
+      const h = harness();
+      const p = await h.join();
+      const at = new Date(h.now).toISOString();
+      const roundOf = (roundId: string, answers: unknown) => ({ kind: 'round', at, roundId, mode: 'classic', scope: 'world', score: 30, max: 50, questions: 5, seconds: 60, device: 'phone', appVersion: '1', answers });
+      const send = (...events: unknown[]) => h.call('POST', 'events', { key: p.key, body: { events } });
+      const good: AnswerCount = { place: 'FRA', asking: 'capital', marks: 10, took: 0 };
+      const bad: Array<[what: string, answers: unknown]> = [
+        ['not a list', { place: 'FRA' }],
+        ['too many', Array(ANSWERS_MAX + 1).fill(good)],
+        ['a field nobody counts', [{ ...good, text: 'Paris' }]],
+        ['a place that isn’t an id', [{ ...good, place: 'france' }]],
+        ['a kind of question nobody asks', [{ ...good, asking: 'flag' }]],
+        ['more marks than there are', [{ ...good, marks: 11 }]],
+        ['a time, not its band', [{ ...good, took: TIME_EDGES.length + 1 }]],
+        ['seconds with a fraction', [{ ...good, took: 1.5 }]],
+        ['a level that isn’t a word', [{ ...good, level: 'Hard 1' }]],
+        ['hint: false', [{ ...good, hint: false }]],
+        ['a way that isn’t over or under', [{ ...good, way: 'near' }]],
+        ['too many picks', [{ ...good, picked: Array(PICKS_MAX + 1).fill('ESP') }]],
+        ['a pick that isn’t an id', [{ ...good, picked: ['Spain'] }]],
+        ['days past the last band', [{ ...good, after: DAY_EDGES.length + 1 }]],
+        ['remembered: 1', [{ ...good, remembered: 1 }]],
+      ];
+      for (const [what, answers] of bad) equal((await send(roundOf('b-1', answers))).body.error, 'bad_request', what);
+      equal([h.count('SELECT COUNT(*) AS n FROM events'), h.count('SELECT COUNT(*) AS n FROM answer_totals')], [0, 0], 'nothing stored, nothing counted');
+      equal((await send(roundOf('b-1', []))).body, { stored: 1 }, 'a round with no answers is a round');
+
+      // The cap: 2,000 answers a day from one device. Past it a round is still recorded, and its answers aren't counted.
+      const cap = LIMITS.answers[0].max;
+      equal(cap, 2000, 'the cap');
+      const sum = () => h.count('SELECT COALESCE(SUM(count), 0) AS n FROM answer_totals');
+      const full = Array(ANSWERS_MAX).fill(good);
+      for (let i = 0; i < cap / ANSWERS_MAX; i += 1) equal((await send(roundOf(`c-${i}`, full))).status, 200, `round ${i + 1}`);
+      equal(sum(), cap, 'all of them counted, in one row');
+      equal(h.count('SELECT COUNT(*) AS n FROM answer_totals'), 1, 'one row');
+      equal((await send(roundOf('c-over', [good]))).body, { stored: 1 }, 'one more round is recorded');
+      equal(sum(), cap, 'and its answer isn’t counted');
+      equal(h.count("SELECT COUNT(*) AS n FROM events WHERE round_id = 'c-over'"), 1, 'the round is there');
+      // Sent again later, it is still the round that was stored: its answers stay uncounted, never counted twice.
+      h.now += 86_400_000;
+      await send(roundOf('c-over', [good]), roundOf('c-next', [good, good]));
+      equal(sum(), cap + 2, 'the next day counts again, each round once');
     },
   },
   {
@@ -1416,6 +1556,10 @@ export const apiTests = [
         db.prepare("INSERT INTO daily_questions VALUES ('world', ?, 'v', '[]')").run(daysAgo(n).slice(0, 10));
         db.prepare("INSERT INTO daily_counts VALUES (?, 'joined', 1)").run(daysAgo(n).slice(0, 10));
       }
+      // The totals for answers have no day in them and belong to no player: the clean-up never touches them.
+      db.prepare("INSERT INTO answer_totals VALUES (1, 'classic', 'world', '', 'FRA', 'capital', 10, 0, 0, '', 7)").run();
+      db.prepare("INSERT INTO pick_totals VALUES (1, 'classic', 'world', 'FRA', 'capital', 'ESP', 2)").run();
+      db.prepare("INSERT INTO review_totals VALUES (1, 'world', 'FRA', 'capital', 3, 1, 4)").run();
       db.prepare("INSERT INTO rate_counters VALUES ('a', ?, 1)").run(daysAgo(3).slice(0, 13));
       db.prepare("INSERT INTO rate_counters VALUES ('b', ?, 1)").run(daysAgo(0).slice(0, 13));
       db.prepare("INSERT INTO leagues (code, name, owner_id, created_at) VALUES ('AAAAAA', 'L', 'idle', 'x')").run();
@@ -1431,6 +1575,8 @@ export const apiTests = [
       equal(n('SELECT COUNT(*) AS n FROM rate_counters'), 1, 'old counter deleted');
       equal(n('SELECT COUNT(*) AS n FROM leagues'), 0, 'empty league deleted');
       for (const table of ['unfinished_rounds', 'opens', 'visits', 'daily_questions', 'daily_counts', 'early_errors']) equal(n(`SELECT COUNT(*) AS n FROM ${table}`), 1, `${table}: only the recent one, of a player still here`);
+      equal(['answer_totals', 'pick_totals', 'review_totals'].map((table) => n(`SELECT SUM(count) AS n FROM ${table}`)), [7, 2, 4], 'the totals for answers are left as they are');
+      check(!/_totals/.test(sql.replace(/^--.*$/gm, '')), 'no statement of the clean-up names a table of totals');
     },
   },
   {

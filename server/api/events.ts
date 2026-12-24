@@ -8,6 +8,7 @@ import { DAY_MS, utcDay } from '../time';
 import { type D1PreparedStatement } from '../types';
 import { boolean, integer, number, object, oneOf, onlyKeys, string } from '../validate';
 import { SCOPES, playerOf, limit, iso, touch, type Ctx } from './context';
+import { answersOf, countAnswers, type RoundAnswers } from './totals';
 
 // ---- Records of play -----------------------------------------------------------------------------
 
@@ -97,8 +98,14 @@ const visitData = (event: Record<string, unknown>): string => {
   });
 };
 
+/**
+ * The statements that store an event for a player. A finished round also has its `answers`, for the totals: they are in
+ * none of its statements. Its first statement answers with a row only when the round is stored for the first time.
+ */
+type Checked = { store: (playerId: string) => D1PreparedStatement[]; answers?: RoundAnswers };
+
 /** Checks one event and returns the statements that store it for a player. */
-export const parseEvent = (ctx: Ctx, value: unknown): ((playerId: string) => D1PreparedStatement[]) => {
+export const parseEvent = (ctx: Ctx, value: unknown): Checked => {
   const { db, now } = ctx;
   const received = iso(now);
   const event = object(value, 'An event');
@@ -107,7 +114,7 @@ export const parseEvent = (ctx: Ctx, value: unknown): ((playerId: string) => D1P
   if (kind === 'round') {
     onlyKeys(
       event,
-      ['kind', 'at', 'roundId', 'mode', 'scope', 'score', 'max', 'questions', 'seconds', 'setup', 'map', 'medals', 'hints', 'skips', 'hour', 'back', 'device', 'appVersion'],
+      ['kind', 'at', 'roundId', 'mode', 'scope', 'score', 'max', 'questions', 'seconds', 'setup', 'map', 'medals', 'hints', 'skips', 'hour', 'back', 'answers', 'device', 'appVersion'],
       'a round event',
     );
     const roundId = event.roundId === undefined ? null : roundIdOf(event.roundId);
@@ -127,15 +134,21 @@ export const parseEvent = (ctx: Ctx, value: unknown): ((playerId: string) => D1P
       back: optional(event.back, count('back')),
       device: oneOf(event.device, DEVICES, 'device'),
     };
+    // For the totals only (api/totals.ts): never part of `data`, which is what's kept of the round under the player.
+    const answers = optional(event.answers, answersOf);
     const at = eventTime(event.at, now);
     const appVersion = appVersionOf(event.appVersion);
-    return (playerId) => [
-      // The same round sent again (a retry after a lost answer) is stored once.
-      db
-        .prepare('INSERT INTO events (player_id, at, received_at, kind, app_version, data, round_id) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING')
-        .bind(playerId, at, received, kind, appVersion, JSON.stringify(data), roundId),
-      ...(roundId ? [db.prepare('DELETE FROM unfinished_rounds WHERE player_id = ? AND round_id = ?').bind(playerId, roundId)] : []),
-    ];
+    return {
+      store: (playerId) => [
+        // The same round sent again (a retry after a lost answer) is stored once: only then does a row come back.
+        db
+          .prepare('INSERT INTO events (player_id, at, received_at, kind, app_version, data, round_id) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING id')
+          .bind(playerId, at, received, kind, appVersion, JSON.stringify(data), roundId),
+        ...(roundId ? [db.prepare('DELETE FROM unfinished_rounds WHERE player_id = ? AND round_id = ?').bind(playerId, roundId)] : []),
+      ],
+      // Only a round with an id is stored once, so only its answers can be counted once.
+      ...(answers?.length && roundId ? { answers: { mode: data.mode, scope: data.scope, answers } } : {}),
+    };
   }
 
   if (kind === 'start') {
@@ -148,7 +161,7 @@ export const parseEvent = (ctx: Ctx, value: unknown): ((playerId: string) => D1P
     const device = oneOf(event.device, DEVICES, 'device');
     const appVersion = appVersionOf(event.appVersion);
     const data = known({ setup: optional(event.setup, setupOf), asking: optional(event.asking, askingOf), back: optional(event.back, count('back')) });
-    return (playerId) => [
+    return { store: (playerId) => [
       // Taken up again: the first start stands, and the round isn't left alone any more. Already finished
       // (in another tab, say): nothing.
       db
@@ -159,7 +172,7 @@ export const parseEvent = (ctx: Ctx, value: unknown): ((playerId: string) => D1P
             "data = json_remove(json_patch(data, excluded.data), '$.left')",
         )
         .bind(playerId, roundId, mode, scope, questions, at, device, appVersion, data),
-    ];
+    ] };
   }
 
   if (kind === 'progress') {
@@ -172,11 +185,11 @@ export const parseEvent = (ctx: Ctx, value: unknown): ((playerId: string) => D1P
       map: optional(event.map, mapOf),
       left: optional(event.left, (value) => oneOf(value, ['saved', 'quit'] as const, 'left')),
     });
-    return (playerId) => [
+    return { store: (playerId) => [
       db
         .prepare('UPDATE unfinished_rounds SET answered = MAX(answered, ?1), updated_at = MAX(updated_at, ?2), data = json_patch(data, ?5) WHERE player_id = ?3 AND round_id = ?4')
         .bind(answered, at, playerId, roundId, data),
-    ];
+    ] };
   }
 
   // What was done straight after a round goes on the round's own record. Sent twice, it says the same.
@@ -185,9 +198,9 @@ export const parseEvent = (ctx: Ctx, value: unknown): ((playerId: string) => D1P
     eventTime(event.at, now);
     const roundId = roundIdOf(event.roundId);
     const what = oneOf(event.what, NEXT_STEPS, 'what');
-    return (playerId) => [
+    return { store: (playerId) => [
       db.prepare('UPDATE events SET data = json_patch(data, ?1) WHERE player_id = ?2 AND round_id = ?3').bind(JSON.stringify({ [what]: true }), playerId, roundId),
-    ];
+    ] };
   }
 
   if (kind === 'visit') {
@@ -198,7 +211,7 @@ export const parseEvent = (ctx: Ctx, value: unknown): ((playerId: string) => D1P
     const data = visitData(event);
     const device = oneOf(event.device, DEVICES, 'device');
     const appVersion = appVersionOf(event.appVersion);
-    return (playerId) => [
+    return { store: (playerId) => [
       // One row a visit: the newest account of it stands, whichever order they arrive in.
       db
         .prepare(
@@ -207,7 +220,7 @@ export const parseEvent = (ctx: Ctx, value: unknown): ((playerId: string) => D1P
             'device = excluded.device, app_version = excluded.app_version WHERE excluded.seconds >= visits.seconds',
         )
         .bind(playerId, visitId, at, received, seconds, data, device, appVersion),
-    ];
+    ] };
   }
 
   if (kind === 'press') {
@@ -216,11 +229,11 @@ export const parseEvent = (ctx: Ctx, value: unknown): ((playerId: string) => D1P
     const what = oneOf(event.what, PRESSES, 'what');
     const device = oneOf(event.device, DEVICES, 'device');
     const appVersion = appVersionOf(event.appVersion);
-    return (playerId) => [
+    return { store: (playerId) => [
       db
         .prepare("INSERT INTO opens (player_id, at, received_at, what, screen, before_joining, device, app_version) VALUES (?, ?, ?, ?, '', 0, ?, ?)")
         .bind(playerId, at, received, what, device, appVersion),
-    ];
+    ] };
   }
 
   if (kind === 'open') {
@@ -231,11 +244,11 @@ export const parseEvent = (ctx: Ctx, value: unknown): ((playerId: string) => D1P
     const before = event.beforeJoining === undefined ? false : boolean(event.beforeJoining, 'beforeJoining');
     const device = oneOf(event.device, DEVICES, 'device');
     const appVersion = appVersionOf(event.appVersion);
-    return (playerId) => [
+    return { store: (playerId) => [
       db
         .prepare('INSERT INTO opens (player_id, at, received_at, what, screen, before_joining, device, app_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
         .bind(playerId, at, received, what, screen, before ? 1 : 0, device, appVersion),
-    ];
+    ] };
   }
 
   onlyKeys(event, ['kind', 'at', 'message', 'screen', 'where', 'system', 'mode', 'asking', 'offline', 'device', 'appVersion'], 'an error event');
@@ -251,11 +264,11 @@ export const parseEvent = (ctx: Ctx, value: unknown): ((playerId: string) => D1P
   };
   const at = eventTime(event.at, now);
   const appVersion = appVersionOf(event.appVersion);
-  return (playerId) => [
+  return { store: (playerId) => [
     db
       .prepare('INSERT INTO events (player_id, at, received_at, kind, app_version, data) VALUES (?, ?, ?, ?, ?, ?)')
       .bind(playerId, at, received, kind, appVersion, JSON.stringify(data)),
-  ];
+  ] };
 };
 
 export const events = async (ctx: Ctx): Promise<Response> => {
@@ -269,7 +282,17 @@ export const events = async (ctx: Ctx): Promise<Response> => {
   // written, not even the request counters. The body is at most 4 KB, so checking it first costs little.
   if (parsed.length) await limit(ctx, 'eventRows', player.keyHash, parsed.length);
   await limit(ctx, 'events', player.keyHash);
-  await ctx.db.batch([...parsed.flatMap((store) => store(player.id)), touch(ctx, player.id)]);
+  const statements = parsed.map(({ store }) => store(player.id));
+  const results = await ctx.db.batch([...statements.flat(), touch(ctx, player.id)]);
+  // The totals, once the records are in: the answers of each round stored for the first time (its first statement
+  // answered with a row), so a round that arrives twice adds to them once.
+  const fresh: RoundAnswers[] = [];
+  let at = 0;
+  parsed.forEach(({ answers }, i) => {
+    if (answers && results[at]?.results.length) fresh.push(answers);
+    at += statements[i].length;
+  });
+  if (fresh.length) await countAnswers(ctx, player.keyHash, fresh);
   return json({ stored: parsed.length });
 };
 

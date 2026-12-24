@@ -31,5 +31,8 @@ DELETE FROM name_reports WHERE at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-365 
 DELETE FROM daily_starts WHERE day < date('now', '-2 days');
 DELETE FROM rate_counters WHERE window_start < date('now', '-1 days');
 
+-- Not here, on purpose: the totals for answers (answer_totals, pick_totals, review_totals). They hold no player and no
+-- day, so there is nothing of anyone's in them to delete, and nothing to say how old a count is (migrations/0006).
+
 -- Leagues left with no members.
 DELETE FROM leagues WHERE NOT EXISTS (SELECT 1 FROM league_members WHERE league_members.league_id = leagues.id);

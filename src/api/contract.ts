@@ -154,11 +154,65 @@ export type RoundEvent = {
   hour?: number;
   /** How many times it was left and taken up again. */
   back?: number;
+  /**
+   * Its answers, for the totals (below). They travel with the round so that a round sent twice is counted once; the
+   * server counts them and stores none of them with the round, or anywhere under the player.
+   */
+  answers?: AnswerCount[];
   device: DeviceClass;
   appVersion: string;
 };
 
 export type MapUsed = 'globe' | 'flat';
+
+// ---- Totals for answers ------------------------------------------------------------------------
+//
+// Counted, not kept (WM, 23 Dec 2026): each answer of a finished round adds one to a total for its place and kind of
+// question (server/api/totals.ts). A total has no player, no key and no day on it, so nothing in it says whose an
+// answer was or when it was given. The answers are sent with the device key, which only limits how many one device
+// can add.
+
+/**
+ * The number of the rules the totals are counted by. It goes up when a mark, a band or a level comes to mean something
+ * else, so that what was counted before is kept apart: the totals have no day on them to tell by.
+ */
+export const ANSWER_RULES = 1;
+
+/** How long an answer took, as a band: under 3 seconds, under 5, 10, 20, 30 or 60, or a minute and more. Never the time itself. */
+export const TIME_EDGES = [3, 5, 10, 20, 30, 60] as const;
+/** Review: how long since the place was last asked, as a band: the same day, 1 day, 2 to 3, 4 to 7, 8 to 14, 15 to 30, 31 to 90, or more. */
+export const DAY_EDGES = [1, 2, 4, 8, 15, 31, 91] as const;
+/** The band a number falls in: how many of the edges it has reached (0 for one below them all). */
+export const bandOf = (value: number, edges: readonly number[]): number => edges.filter((edge) => value >= edge).length;
+
+/** At most this many answers travel with a round: the last ones, of a chain longer than that. */
+export const ANSWERS_MAX = 40;
+/** At most this many wrong picks are counted for one answer (Silhouette's six guesses, less the right one). */
+export const PICKS_MAX = 6;
+
+/** One answer, as the totals count it. */
+export type AnswerCount = {
+  /** The place asked about, by its id. */
+  place: string;
+  /** The kind of question. */
+  asking: QuizDimension;
+  /** How close it was: 0 to 10, before a hint's cost. */
+  marks: number;
+  /** How long it took, as a band of seconds (`TIME_EDGES`); absent where a game doesn't time it. */
+  took?: number;
+  /** The level it was asked at ('easy', 'rotated'); absent where a game has none. */
+  level?: string;
+  hint?: true;
+  /** Skipped or given up, or the time ran out. */
+  skip?: true;
+  /** An estimate: too high or too low. */
+  way?: 'over' | 'under';
+  /** The wrong places picked instead, by their ids, in order. */
+  picked?: string[];
+  /** Review: how long since the place was last asked, as a band of days (`DAY_EDGES`), and whether it was remembered. */
+  after?: number;
+  remembered?: boolean;
+};
 
 /** What an error came from: the kind of system, never its version, the browser or the model. */
 export const SYSTEMS = ['ios', 'android', 'mac', 'windows', 'other'] as const;
