@@ -44,12 +44,26 @@ const writeHeld = (rounds: Held[]): void => {
  */
 export const holdAnswer = (roundId: string | null | undefined, index: number, answer: AnswerCount): void => {
   if (!roundId || !activeBeta()) return;
+  // Marks the server would refuse aren't held: one such answer would take its round's record with it.
+  if (!Number.isInteger(answer.marks)) return;
   const rounds = readHeld();
   const held: Record<string, AnswerCount> = { ...rounds.find(([id]) => id === roundId)?.[1], [index]: answer };
   // No more than can be sent: of a very long chain, the last ones.
   const asked = Object.keys(held).map(Number).sort((a, b) => a - b);
   for (const early of asked.slice(0, Math.max(0, asked.length - ANSWERS_MAX))) delete held[early];
   writeHeld([...rounds.filter(([id]) => id !== roundId), [roundId, held]]);
+};
+
+/**
+ * This device isn't in the beta any more, though Leave wasn't pressed here (its account was deleted elsewhere): the
+ * answers held go, with the key. Leave itself wipes everything (store/progress.ts wipeAppStorage).
+ */
+export const forgetAnswers = (): void => {
+  try {
+    localStorage.removeItem(ANSWERS_KEY);
+  } catch {
+    // storage unavailable: nothing was held
+  }
 };
 
 /** A round was thrown away, or is over: its answers aren't held any longer. */

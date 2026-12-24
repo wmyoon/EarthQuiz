@@ -7,7 +7,7 @@ import type { DeviceClass, ErrorEvent, GameMode, HelpPage, MapUsed, NextStep, Pl
 import { api, isApiError } from '../api/client';
 import { scoreBand } from '../engine/scoring';
 import { loadBeta, saveBeta, savingIsStopped } from '../store/progress';
-import { dropAnswers, takeAnswers } from './answers';
+import { dropAnswers, forgetAnswers, takeAnswers } from './answers';
 import { noteProblem } from './noticed';
 import { activeBeta, betaStatus } from './state';
 
@@ -118,6 +118,7 @@ export const flushEvents = (): Promise<void> => {
         if (isApiError(error) && (error.code === 'not_joined' || error.code === 'unauthorised')) {
           // The server doesn't know this key (deleted elsewhere): not in the beta any more, nothing more is sent.
           writeQueue([]);
+          forgetAnswers();
           saveBeta(undefined); // so the welcome comes back: no playing without joining
           return;
         }

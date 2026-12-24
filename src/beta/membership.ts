@@ -3,6 +3,7 @@
 import { BETA_TERMS_VERSION, LeagueSummary, Me, NameKind } from '../api/contract';
 import { api, ApiError, isApiError, makeDeviceKey, OFFLINE_MESSAGE } from '../api/client';
 import { BetaState, importProgress, loadBeta, loadStore, parseProgressFile, saveBeta } from '../store/progress';
+import { forgetAnswers } from './answers';
 import { recordPolicyReadBefore } from './policy';
 
 /**
@@ -53,6 +54,7 @@ export const acceptTerms = async (): Promise<void> => {
     await api.accept(beta.key, BETA_TERMS_VERSION);
   } catch (error) {
     if (isApiError(error) && (error.code === 'not_joined' || error.code === 'unauthorised')) {
+      forgetAnswers();
       saveBeta(undefined);
       return;
     }
@@ -85,6 +87,7 @@ export const checkMembership = async (): Promise<void> => {
   const me = await findAccount(beta.key).catch(() => undefined);
   const current = loadBeta();
   if (me === undefined || current?.key !== beta.key) return;
+  if (!me) forgetAnswers(); // deleted elsewhere: what was held for the totals goes with the key
   saveBeta(me ? { ...current, playerId: me.playerId, name: me.name, nameKind: me.nameKind } : undefined);
 };
 

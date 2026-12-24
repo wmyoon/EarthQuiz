@@ -14,7 +14,7 @@ import { answerCount, ANSWER_ROUNDS_CAP, ANSWERS_KEY, dropAnswers, holdAnswer, r
 import { noteLoad, noteProblem } from '../../src/beta/noticed.ts';
 import { forgetVisitForTests, languageOf, NEW_VISIT_MS, screenName, tickVisit, VISIT_KEY, visitHidden, visitScreen, visitShown, wayIn } from '../../src/beta/visitRecord.ts';
 import { accountCheckDue } from '../../src/beta/accountCheck.ts';
-import { finishSwitch, importOnWelcome, importWithItsName, joinBeta, lessProgressNote, switchToFileAccount } from '../../src/beta/membership.ts';
+import { acceptTerms, checkMembership, finishSwitch, importOnWelcome, importWithItsName, joinBeta, lessProgressNote, switchToFileAccount } from '../../src/beta/membership.ts';
 import { betaStatus, changesSince, wipeAppStorage } from '../../src/beta/state.ts';
 import { forgetOutdated, isOutdated, isOutdatedRefusal } from '../../src/beta/outdated.ts';
 import { alreadyPosted, dailyPostBody, NOTHING_GIVEN, postableDay, rawAnswer } from '../../src/beta/daily.ts';
@@ -328,6 +328,43 @@ export const betaTests = [
       localStorage.setItem(ANSWERS_KEY, 'not JSON');
       holdAnswer('after', 1, answer('FRA'));
       same(takeAnswers('after'), [answer('FRA')], 'and holding goes on');
+      // Marks the server would refuse: not held, or the round's whole record would be refused with them.
+      for (const marks of [NaN, 2.5, Infinity]) holdAnswer('odd', 0, answer('FRA', marks));
+      same(localStorage.getItem(ANSWERS_KEY), null, 'marks that aren’t a whole number');
+    },
+  },
+  {
+    // The account can be deleted elsewhere (another device with the same file, or an unused account). The device learns
+    // of it in three places, and in each the answers it held go with the key: nothing is held for someone not joined.
+    name: 'Totals: when the server no longer knows this device, the answers it held go with its key',
+    run: async () => {
+      const gone = (): Response => Response.json({ error: 'not_joined', message: 'Not in the beta.' }, { status: 401 });
+      const holding = (): void => {
+        joined();
+        holdAnswer('r-1', 0, { place: 'FRA', asking: 'capital', marks: 10 });
+        check(localStorage.getItem(ANSWERS_KEY) !== null, 'an answer is held');
+      };
+      const left = (): unknown => [loadBeta(), localStorage.getItem(ANSWERS_KEY)];
+      // As records of play are sent.
+      holding();
+      recordPress('invite');
+      await asking(flushEvents, gone);
+      same(left(), [undefined, null], 'sending records');
+      // As the new text is agreed to.
+      holding();
+      await asking(acceptTerms, gone);
+      same(left(), [undefined, null], 'agreeing to the text');
+      // As EarthQuiz opens and checks its account.
+      holding();
+      await asking(checkMembership, gone);
+      same(left(), [undefined, null], 'checking the account');
+      // An account that is still there, or a server that can't be reached: the answers stay.
+      holding();
+      await asking(checkMembership, () => Response.json({ playerId: '42', name: 'Amber Heron 27', nameKind: 'madeup' }));
+      await asking(checkMembership, () => {
+        throw new TypeError('no connection');
+      });
+      check(loadBeta()?.key === KEY && localStorage.getItem(ANSWERS_KEY) !== null, 'still joined: still held');
     },
   },
   {
