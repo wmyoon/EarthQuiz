@@ -3228,6 +3228,8 @@ test.describe('Skip', () => {
 test.describe('a round’s answers as rows', () => {
   test('Name It: ten rows, all on screen on an iPhone; on the smallest the list scrolls, the buttons staying put', async ({ page }) => {
     test.setTimeout(120_000);
+    // Far behind on XP, so the summary has the line about it: its fullest.
+    await page.addInitScript(() => localStorage.setItem('geofusion-spot-ledger-v1', JSON.stringify({ world: { balance: 0, best: 20, pending: 0 } })));
     await page.goto('/#/choice/world/all/play');
     for (let i = 0; i < 10; i += 1) {
       await expect(page.locator('.choice-option')).toHaveCount(4);
@@ -3245,9 +3247,19 @@ test.describe('a round’s answers as rows', () => {
     const size = page.viewportSize()!;
     const hidden = () => page.locator('.answer-rows').evaluate((el) => el.scrollHeight - el.clientHeight);
     await page.setViewportSize({ width: 390, height: 664 });
+    await expect(page.locator('.xp-catch-up')).toBeVisible();
     expect(await hidden(), 'no row out of sight').toBeLessThanOrEqual(1);
     // Three buttons, as in Characters: Play again across the width, the other two under it.
     await expect(page.locator('.quiz-card > .actions-row').getByRole('button')).toHaveText(['Play again', 'Change setup', /^Study /]);
+    // Which place the last one names is luck: with the longest names there are, it's no taller and every row still shows.
+    const study = page.getByRole('button', { name: /^Study / });
+    const named = await study.textContent();
+    for (const name of ['Study Republic of the Congo', 'Study Democratic Republic of the Congo', 'Study Saint Vincent and the Grenadines']) {
+      await study.evaluate((el, text) => (el.textContent = text), name);
+      expect((await study.boundingBox())!.height, name).toBeLessThan(45);
+      expect(await hidden(), `no row out of sight: ${name}`).toBeLessThanOrEqual(1);
+    }
+    await study.evaluate((el, text) => (el.textContent = text), named);
     await page.setViewportSize({ width: 375, height: 548 });
     expect(await hidden(), 'the list scrolls').toBeGreaterThan(1);
     await rows.last().scrollIntoViewIfNeeded();
