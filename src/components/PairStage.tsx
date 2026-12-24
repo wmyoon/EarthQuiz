@@ -3,7 +3,7 @@
 // its half (not to scale), full of people if that is the question. The answer shrinks both to true relative scale, the
 // bigger place in the maps' claret, and the window then holds what came of it and Next, at the same size. The names
 // come up under the outlines, into room kept for them from the start, so nothing else moves.
-import { RefObject, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { CSSProperties, RefObject, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { metricValue, Pair, winner } from '../engine/bigger';
 import { geometryToFittedPath, outlineExtent } from '../lib/geo';
 import { shortChineseName, shortEnglishName } from '../lib/strings';
@@ -108,7 +108,7 @@ const PairOutline = ({ shape, box: { w, h }, metric, scale, result, zoom = 1, ro
   const size = Math.min(1.25, (step - 1) / 10);
   const length = Math.max(2, w * row);
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} aria-hidden="true" focusable="false" className={`pair-outline ${metric}${result ? ` ${result}` : ''}`}>
+    <svg viewBox={`0 0 ${w} ${h}`} aria-hidden="true" focusable="false" className={`pair-outline ${metric}${result ? ` ${result}` : ''}`} style={{ '--zoom': zoom } as CSSProperties}>
       {drawn ? <path className={drawn.counted ? 'pair-shape partly' : 'pair-shape'} d={drawn.whole} transform={transform} /> : null}
       {drawn?.counted ? <path className="pair-shape" d={drawn.counted} transform={transform} /> : null}
       {/* Still on its way. After a population answer the people have its place. */}

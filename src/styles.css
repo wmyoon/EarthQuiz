@@ -2746,19 +2746,19 @@ html[data-in-round] .outdated-note {
   height: 100%;
 }
 /* Land in the maps' colours, with an edge of the same, or strings of small islands (the Bahamas, Fiji) are lost on the sea.
-   The edge keeps its width while the reveal shrinks the shape. */
+   The edge keeps its width while the reveal shrinks the shape (--zoom). Not by vector-effect: Safari then leaves specks of the
+   larger shape behind on the sea. */
 .pair-shape {
   --land: var(--color-land);
   fill: var(--land);
   stroke: var(--land);
-  stroke-width: 1;
+  stroke-width: calc(var(--edge, 1px) / var(--zoom, 1));
   stroke-linejoin: round;
-  vector-effect: non-scaling-stroke;
 }
 .pair-outline.right > .pair-shape {
   --land: var(--color-target);
   stroke: var(--color-target-edge);
-  stroke-width: 2;
+  --edge: 2px;
   paint-order: stroke; /* the edge goes behind the land: over it, it hides small islands' colour */
 }
 /* In the dark that edge is the sea's own colour, which parts neighbours on a map. Here it would eat into small islands
@@ -2766,7 +2766,7 @@ html[data-in-round] .outdated-note {
 @media (prefers-color-scheme: dark) {
   .pair-outline.right > .pair-shape {
     stroke: var(--land);
-    stroke-width: 1;
+    --edge: 1px;
   }
 }
 /* The other place's people are the comparison: its land steps back behind them. */

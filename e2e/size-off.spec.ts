@@ -128,6 +128,30 @@ test('the answer: the larger place in the maps’ claret, both to one scale, its
   expect(rows[0] / rows[1]).toBeLessThan(0.4);
 });
 
+test('the outlines’ edge keeps its width while they shrink, and not by vector-effect, after which Safari leaves specks on the sea', async ({ page }) => {
+  await open(page, 'world', 'CAF', 'BIH', 'area');
+  // Bosnia and Herzegovina, in every frame from before the answer until it has shrunk to its true size.
+  const reveal = page.evaluate(async () => {
+    const seen: { zoom: number; edge: number; effect: string }[] = [];
+    for (const end = performance.now() + 15000; performance.now() < end; ) {
+      await new Promise(requestAnimationFrame);
+      const path = document.querySelectorAll<SVGPathElement>('.pair-option .pair-shape')[1];
+      const zoom = path.transform.baseVal.consolidate()?.matrix.a ?? 1;
+      if (seen.length > 0 || zoom > 1) seen.push({ zoom, edge: zoom * parseFloat(getComputedStyle(path).strokeWidth), effect: getComputedStyle(path).vectorEffect });
+      if (seen.length > 0 && zoom === 1) break;
+    }
+    return seen;
+  });
+  await page.keyboard.press('1');
+  const seen = await reveal;
+  expect(seen[0]?.zoom, 'it starts at the size it had').toBeGreaterThan(2);
+  expect(seen.at(-1)?.zoom).toBe(1);
+  for (const { zoom, edge, effect } of seen) {
+    expect(edge, `the edge at ${zoom} times the final size`).toBeCloseTo(1, 2);
+    expect(effect).toBe('none');
+  }
+});
+
 test('a double tap on a name doesn’t press Next, which comes up under it, nor one on Next pick a name', async ({ page }) => {
   await open(page, 'china', 'CN-GD', 'CN-HI', 'population');
   // The foot of the name's half lies where Next will be.
