@@ -149,12 +149,12 @@ test('size off', async ({ page }) => {
     await page.keyboard.press('1');
     await expect(page.locator('.pair-value')).toHaveCount(2);
     if (i === 0) await shot(page, '5-sizeoff', '3-answer');
-    const over = (await page.locator('.pair-banner.miss').count()) > 0;
-    await page.waitForTimeout(100);
+    const over = (await page.locator('.pair-window.miss').count()) > 0;
+    await page.waitForTimeout(400); // past the double-tap guard on Next
     await page.keyboard.press('Enter');
     if (over) break;
   }
-  await expect(page.getByRole('heading', { name: /Chain of \d+/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Round complete: \d+ in a row/ })).toBeVisible();
   await shot(page, '5-sizeoff', '4-summary');
 });
 

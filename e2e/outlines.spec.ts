@@ -57,11 +57,11 @@ const colour = (page: Page, token: string): Promise<string> =>
     return color;
   }, token);
 /** Cyprus whole and in grey, and over it the part that isn't: without the north, nor the peninsula in the north-east. */
-const expectWholeCyprus = async (page: Page, paths: ReturnType<typeof outline>): Promise<void> => {
+const expectWholeCyprus = async (page: Page, paths: ReturnType<typeof outline>, land = '--color-ink'): Promise<void> => {
   await expect(paths).toHaveCount(2);
   const [island, part] = await drawn(paths);
   expect(island.fill).toBe(await colour(page, '--color-context-land'));
-  expect(part.fill).toBe(await colour(page, '--color-ink'));
+  expect(part.fill).toBe(await colour(page, land));
   expect(part.top).toBeGreaterThan(island.top + 10);
   expect(part.right).toBeLessThan(island.right - 10);
 };
@@ -88,11 +88,19 @@ test.describe('accurate outlines', () => {
     await expectWholeCyprus(page, outline(page));
     await page.goto('about:blank');
     await openSizeOff(page, 'CYP', 'LBN', 'area');
-    await expectWholeCyprus(page, firstCard(page));
+    await expectWholeCyprus(page, firstCard(page), '--color-land');
+    // The larger of the two is claret after the answer: its grey part stays grey.
+    await page.goto('about:blank');
+    await openSizeOff(page, 'LUX', 'CYP', 'area');
+    await pickSecond(page);
+    await expect(page.locator('.pair-window.right')).toBeVisible();
+    await expectWholeCyprus(page, page.locator('.pair-option').nth(1).locator('.pair-shape'), '--color-target');
     await page.goto('about:blank');
     await openSizeOff(page, 'CYP', 'LBN', 'population');
     await expect(firstCard(page)).toHaveCount(1);
-    expect((await drawn(firstCard(page)))[0].fill).toContain('url(');
+    const layers = page.locator('.pair-option').first().locator('.pair-outline > path');
+    expect((await drawn(layers))[1].fill).toContain('url(');
+    expect(await layers.nth(1).getAttribute('d')).toBe(await layers.first().getAttribute('d'));
     await page.goto('/#/learn/world/CYP');
     await expectWholeCyprus(page, page.locator('.learn-card .outline-preview svg > path'));
   });
@@ -128,7 +136,7 @@ test.describe('accurate outlines', () => {
     await page.goto('about:blank');
     await openSizeOff(page, 'CYP', 'LBN', 'area');
     await pickSecond(page);
-    await expect(page.locator('.pair-banner.right')).toBeVisible();
+    await expect(page.locator('.pair-window.right')).toBeVisible();
     await page.goto('about:blank');
     await openSilhouette(page, FIVE);
     await expect(page.getByRole('alert')).toHaveText('Couldn’t load the maps. Check the connection and reload.');
@@ -269,7 +277,7 @@ test.describe('accurate outlines', () => {
     await expect(firstCard(page).first()).toHaveAttribute('d', /^M/);
     await pickSecond(page);
     await expect.poll(() => outlinesIn(files).length).toBeGreaterThan(2);
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(400); // past the double-tap guard on Next
     const before = outlinesIn(files);
     await page.getByRole('button', { name: 'Next pair →' }).click();
     await expect(page.locator('.pair-value')).toHaveCount(0);

@@ -659,9 +659,11 @@ test.describe('silhouette', () => {
   });
 });
 
-/** Size Off's results draw the chain: a link for each right answer, then the broken one (unless it is a new best), all inside the picture. */
+/** Size Off's results, by the name of their heading: "Round complete: 7 in a row. Your best: 9". */
+const chainResults = (page: Page) => page.getByRole('heading', { name: /^Round complete: \d+ in a row/ });
+/** They draw the chain: a link for each right answer, then the broken one (unless it is a new best), all inside the picture. */
 const expectChainDrawn = async (page: Page): Promise<number> => {
-  const length = Number((await page.getByRole('heading', { name: /Chain of \d+/ }).innerText()).match(/Chain of (\d+)/)![1]);
+  const length = Number(await chainResults(page).locator('.summary-score').innerText());
   // A new best ends whole: no broken link (WM, 21 Dec 2026).
   const broken = (await page.locator('.badge-record').count()) ? 0 : 1;
   await expect(page.locator('.chain-links > g')).toHaveCount(length + broken);
@@ -689,14 +691,14 @@ test.describe('bigger or smaller', () => {
         await page.waitForTimeout(450); // past the double-tap guard
         await page.keyboard.press('1');
         await expect(page.locator('.pair-value')).toHaveCount(2);
-        const over = (await page.locator('.pair-banner.miss').count()) > 0;
-        await page.waitForTimeout(100);
+        const over = (await page.locator('.pair-window.miss').count()) > 0;
+        await page.waitForTimeout(400); // and on Next
         if (over) break;
         await page.keyboard.press('Enter');
       }
       // Read in the moment the results appear.
       const moving = await page.evaluate(async () => {
-        document.querySelector<HTMLElement>('.pair-step .button.primary')!.click();
+        document.querySelector<HTMLElement>('.pair-answer .button.primary')!.click();
         while (!document.querySelector('.chain-links')) await new Promise(requestAnimationFrame);
         return document.querySelector('.chain-links')!.getAnimations({ subtree: true }).length;
       });
@@ -724,8 +726,8 @@ test.describe('bigger or smaller', () => {
         await page.waitForTimeout(450); // past the double-tap guard
         await page.keyboard.press('1');
         await expect(page.locator('.pair-value')).toHaveCount(2);
-        const over = (await page.locator('.pair-banner.miss').count()) > 0;
-        await page.waitForTimeout(100);
+        const over = (await page.locator('.pair-window.miss').count()) > 0;
+        await page.waitForTimeout(400); // and on Next
         await page.keyboard.press('Enter');
         if (over) break;
       }
@@ -745,7 +747,8 @@ test.describe('bigger or smaller', () => {
     const first = await saved();
     await page.goto('about:blank');
     await page.goto('/#/bigger/world/resume');
-    await expect(page.locator('.pair-step-hint')).toHaveText('You were away, so here’s a new pair.');
+    await expect(page.locator('.pair-stage .away-note')).toHaveText('You were away, so here’s a new pair.');
+    await expect(page.locator('.pair-stage .away-note')).toBeInViewport({ ratio: 1 });
     await expect(page.locator('.chain-bar .sr-only')).toHaveText(/^Chain 7, /); // the chain is kept
     const second = await saved();
     expect(second.chain).toBe(7);
@@ -777,7 +780,8 @@ test.describe('bigger or smaller', () => {
     await hide(3500);
     await page.waitForTimeout(200);
     expect(await saved()).toEqual(answered);
-    await expect(page.locator('.pair-banner')).toBeVisible();
+    await expect(page.locator('.pair-answer')).toBeVisible();
+    await expect(page.locator('.pair-stage .away-note')).toBeEmpty(); // the figures have its place
   });
 
   test('China: after a chain of 24, a province against a country, announced by a band that crosses the screen', async ({ page }) => {
@@ -785,27 +789,29 @@ test.describe('bigger or smaller', () => {
     await expect(page.locator('.pair-option')).toHaveCount(2);
     await page.waitForTimeout(450);
     await page.keyboard.press('1'); // Guangdong has more people than Hainan
-    await expect(page.locator('.pair-banner.right strong')).toHaveText('✓ Correct');
-    await expect(page.locator('.pair-banner.right span')).toHaveText(/^Guangdong has \d+× as many people as Hainan$/);
+    await expect(page.locator('.pair-window.right .pair-said strong')).toHaveText('Correct');
+    await expect(page.locator('.pair-window.right .pair-said p > span')).toHaveText(/^Guangdong has \d+× as many people as Hainan$/);
     await expect(page.locator('.chain-bar-count')).toHaveText('24');
     await expect(page.locator('.level-band')).toHaveCount(0);
+    await expect(page.locator('.level-tag')).toHaveCount(0);
     // Level 2 is announced as its first pair is dealt, by a band that leaves by itself (WM, 21 Dec 2026).
+    await page.waitForTimeout(400); // past the double-tap guard on Next
     await page.keyboard.press('Enter');
     await expect(page.locator('.level-band strong')).toHaveText('Level 2');
     await expect(page.locator('.level-band small')).toHaveText('24 in a row');
-    await expect(page.locator('.quiz-card [role="status"]')).toHaveText('Level 2: now a province against a country.');
-    await expect(page.locator('.pair-head .eyebrow')).toHaveText('Level 2 Pair 25');
+    await expect(page.locator('.quiz-card > [role="status"]')).toHaveText('Level 2: now a province against a country.');
+    await expect(page.locator('.level-tag')).toHaveText('Level 2'); // and it stays, beside the chain
     // No answer is taken under the band.
     await page.waitForTimeout(500);
     await page.keyboard.press('1');
-    await expect(page.locator('.pair-banner')).toHaveCount(0);
+    await expect(page.locator('.pair-answer')).toHaveCount(0);
     await expect(page.locator('.level-band')).toHaveCount(0);
     // One with a Chinese name beside it (the province), one without (the country).
     await expect(page.locator('.pair-name')).toHaveCount(2);
     await expect(page.locator('.pair-name .cjk')).toHaveCount(1);
   });
 
-  test('passing the best: a gold banner, confetti that takes no taps, and gold on the chain', async ({ page }) => {
+  test('passing the best: the window in gold, confetti that takes no taps, and gold on the chain', async ({ page }) => {
     await page.goto('/about');
     await page.evaluate(() => {
       const store = JSON.parse(localStorage.getItem('geofusion-v3') ?? '{"version":3,"scopes":{"world":{},"china":{}}}') as { bests?: Record<string, number> };
@@ -815,14 +821,18 @@ test.describe('bigger or smaller', () => {
     await expect(page.locator('.chain-bar-best')).toHaveText('Best 4');
     await page.waitForTimeout(450);
     await page.keyboard.press('1');
-    await expect(page.locator('.pair-banner.record strong')).toHaveText('✓ Correct · New best! · Closer pairs next');
+    // The window has room for one of the two in large; the new best is in gold beside the chain, and both are read out.
+    await expect(page.locator('.pair-window.record .pair-said strong')).toHaveText('Correct · Closer pairs next');
+    await expect(page.locator('.quiz-card > [role="status"]')).toContainText(/New best!.*Closer pairs next/);
     await expect(page.locator('.confetti i').first()).toBeAttached();
     expect(await page.locator('.confetti').evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none');
     await expect(page.locator('.chain-bar-best')).toHaveText('New best');
     await expect(page.locator('.chain-bar-link.record')).toHaveCount(1);
+    await page.waitForTimeout(400); // past the double-tap guard on Next
     await page.getByRole('button', { name: 'Next pair →' }).click(); // through the confetti
     await expect(page.locator('.confetti')).toHaveCount(0);
-    await expect(page.locator('.pair-head .eyebrow')).toHaveText('Pair 6');
+    await expect(page.locator('.pair-answer')).toHaveCount(0);
+    await expect(page.locator('.chain-bar-count')).toHaveText('5');
 
     // A best of 0 (a first answer missed) is passed by the first right answer.
     await page.goto('/about');
@@ -834,7 +844,7 @@ test.describe('bigger or smaller', () => {
     await expect(page.locator('.pair-option')).toHaveCount(2);
     await page.waitForTimeout(450);
     await page.keyboard.press('1');
-    await expect(page.locator('.pair-banner.record strong')).toHaveText('✓ Correct · New best!');
+    await expect(page.locator('.pair-window.record .pair-said strong')).toHaveText('Correct · New best!');
     await expect(page.locator('.confetti i').first()).toBeAttached();
   });
 
@@ -849,9 +859,10 @@ test.describe('bigger or smaller', () => {
       await expect(page.locator('.pair-option')).toHaveCount(2);
       await page.waitForTimeout(450);
       await page.keyboard.press('2'); // Hainan: wrong
-      await expect(page.locator('.pair-banner.miss strong')).toHaveText('✕ Incorrect');
+      await expect(page.locator('.pair-window.miss .pair-said strong')).toHaveText('Incorrect');
+      await page.waitForTimeout(400); // past the double-tap guard on Next
       await page.keyboard.press('Enter');
-      await expect(page.getByRole('heading', { name: 'Chain of 6' })).toBeVisible();
+      await expect(chainResults(page)).toHaveAccessibleName(best > 6 ? `Round complete: 6 in a row. Your best: ${best}` : 'Round complete: 6 in a row');
     };
     await play(4);
     await expect(page.locator('.badge-record')).toBeVisible();
@@ -874,26 +885,25 @@ test.describe('bigger or smaller', () => {
     await page.getByRole('button', { name: 'Play', exact: true }).click(); // its start screen first (13 Dec 2026)
     await expect(page.getByRole('heading', { name: /Which has more people\?|Which has the larger area\?/ })).toBeVisible();
     await expect(page.locator('.pair-value')).toHaveCount(0); // no figures before choosing
-    // A picture says what is compared (WM, 7 Dec 2026): people or area, in the question and on each card.
-    await expect(page.locator('.pair-question .metric-icon')).toHaveCount(1);
+    // A picture says what is compared (WM, 7 Dec 2026): people or area, over each name.
     await expect(page.locator('.pair-option .metric-icon')).toHaveCount(2);
     await expectNoAxeViolations(page, 'bigger question');
     if (isPhone(info)) {
-      // Phones (WM, 7 Dec 2026): the pair number sits beside the question, and each card has its outline
-      // on the left and the name on the right.
-      const tag = (await page.locator('.pair-head .eyebrow').boundingBox())!;
+      // Phones (WM, 24 Dec 2026): the chain's length ends the question's line, and each half of the screen has its
+      // outline above and its name under it (e2e/size-off.spec.ts has the rest).
+      const count = (await page.locator('.chain-bar-count').boundingBox())!;
       const heading = (await page.locator('.pair-head h2').boundingBox())!;
-      expect(tag.x + tag.width).toBeLessThanOrEqual(heading.x);
-      expect(tag.y).toBeLessThan(heading.y + heading.height);
+      expect(count.x).toBeGreaterThanOrEqual(heading.x + heading.width);
+      expect(count.y).toBeLessThan(heading.y + heading.height);
       const outline = (await page.locator('.pair-outline').first().boundingBox())!;
       const name = (await page.locator('.pair-name').first().boundingBox())!;
-      expect(outline.x + outline.width).toBeLessThanOrEqual(name.x + 1);
+      expect(outline.y + outline.height).toBeLessThanOrEqual(name.y + 1);
     }
     await shot(page, { path: `${BIG_SHOTS}/${info.project.name}-bigger-question.png`, fullPage: true });
     // The question and the reveal share one layout: choosing moves and resizes nothing (WM, 7 Dec 2026).
     const cardBoxes = (): Promise<string> =>
       page.evaluate(() =>
-        [...document.querySelectorAll('.pair-outline, .pair-name')]
+        [...document.querySelectorAll('.pair-head, .chain-bar-row, .pair-outline, .pair-window')]
           .map((el) => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(','); })
           .join(' '),
       );
@@ -904,12 +914,12 @@ test.describe('bigger or smaller', () => {
       await expect(page.locator('.pair-value')).toHaveCount(2);
       expect(await cardBoxes()).toBe(before);
       if (i === 0) await shot(page, { path: `${BIG_SHOTS}/${info.project.name}-bigger-reveal.png`, fullPage: true });
-      const over = (await page.locator('.pair-banner.miss').count()) > 0;
-      await page.waitForTimeout(100);
+      const over = (await page.locator('.pair-window.miss').count()) > 0;
+      await page.waitForTimeout(400); // past the double-tap guard on Next
       await page.keyboard.press('Enter');
       if (over) break;
     }
-    await expect(page.getByRole('heading', { name: /Chain of \d+/ })).toBeVisible();
+    await expect(chainResults(page)).toBeVisible();
     await expect(page.getByRole('progressbar', { name: /Progress to level/ })).toBeVisible();
     await expectSummaryFits(page, 'bigger summary');
     await expectChainDrawn(page);
@@ -1518,11 +1528,11 @@ test.describe('gate 2 fixes', () => {
     await expect(page.locator('.pair-value')).toHaveCount(0);
     await page.waitForTimeout(400);
     await page.locator('.pair-option').first().click();
-    const firstWasRight = await page.locator('.pair-banner strong').innerText();
+    const firstWasRight = await page.locator('.pair-said strong').innerText();
     await dup2.waitForTimeout(400);
     await dup2.locator('.pair-option').nth(1).click(); // the other place
     // The duplicate adopted tab 1's answer: same outcome text, not its own pick.
-    await expect(dup2.locator('.pair-banner strong')).toHaveText(firstWasRight);
+    await expect(dup2.locator('.pair-said strong')).toHaveText(firstWasRight);
   });
 
   test('R12-3: Classic in a duplicated tab adopts the other tab’s answer instead of scoring its own', { tag: '@desktop-only' }, async ({ page, context }) => {
@@ -1777,7 +1787,7 @@ test.describe('gate 1 fixes', () => {
     await page.goto('/#/choice/world/all/play');
     await expectHoverShading('.choice-option');
     await page.goto('/#/bigger/world/play');
-    await expectHoverShading('.pair-option');
+    await expectHoverShading('.pair-pick');
     await page.goto('/#/learn/world');
     await page.getByRole('button', { name: 'A–Z' }).click();
     await expectHoverShading('.place-option');
@@ -2703,7 +2713,7 @@ test.describe('phase 3f: Bigger or Smaller E3', () => {
       await page.waitForTimeout(450);
       await page.keyboard.press('1');
       await expect(page.locator('.pair-value')).toHaveCount(2);
-      const right = (await page.locator('.pair-banner.right').count()) > 0;
+      const right = (await page.locator('.pair-window.right').count()) > 0;
       await page.waitForTimeout(500);
       await page.keyboard.press('Enter');
       if (right) {

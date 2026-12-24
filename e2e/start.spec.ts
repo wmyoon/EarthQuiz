@@ -225,11 +225,12 @@ test.describe('how a game starts', () => {
       await page.waitForTimeout(400);
       await page.keyboard.press('1');
       await expect(page.locator('.pair-value')).toHaveCount(2);
-      const over = (await page.locator('.pair-banner.miss').count()) > 0;
+      const over = (await page.locator('.pair-window.miss').count()) > 0;
+      await page.waitForTimeout(400); // past the double-tap guard on Next
       await page.keyboard.press('Enter');
       if (over) break;
     }
-    await expect(page.getByRole('heading', { name: /Chain of \d+/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Round complete: \d+ in a row/ })).toBeVisible();
     await page.getByRole('link', { name: 'EarthQuiz: back to Games' }).click();
     await expect(page).toHaveURL(/#\/$/);
   });
