@@ -3,6 +3,7 @@
 //   SHOTS=1 SHOT_DIR=docs/screenshots/consistency npx playwright test e2e/consistency.spec.ts --project=phone-webkit
 import { expect, Page, test } from './fixtures';
 import { turnDial } from './dial';
+import { searchBox } from './pickerSearch';
 
 const DIR = process.env.SHOT_DIR ?? 'docs/screenshots/consistency';
 
@@ -161,7 +162,7 @@ test('size off', async ({ page }) => {
 const pickPlace = async (page: Page, name: string): Promise<void> => {
   await page.locator('.name-picker-field').first().click();
   const sheet = page.getByRole('dialog');
-  await sheet.getByRole('searchbox', { name: 'Search places' }).fill(name);
+  await (await searchBox(page)).fill(name);
   await sheet.locator('.name-picker-option').filter({ hasText: new RegExp(`^${name}`) }).first().click();
   await expect(sheet).toHaveCount(0);
   await page.keyboard.press('Enter');

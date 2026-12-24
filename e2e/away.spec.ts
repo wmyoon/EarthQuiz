@@ -2,6 +2,7 @@
 // Save and leave, or after the page was hidden for three seconds or more. So leaving can't be used to look it up.
 // Answered ones stay, and the Daily is left alone. What replaces it is in scripts/tests/redeal.test.ts.
 import { expect, Page, test } from './fixtures';
+import { searchBox } from './pickerSearch';
 
 const NEW_QUESTION = 'You were away, so here’s a new question.';
 
@@ -109,7 +110,7 @@ test('Silhouette: an outline left unsolved is replaced, and the guesses used on 
   const [name, id] = first.items[0].unitId === 'JPN' ? ['Brazil', 'BRA'] : ['Japan', 'JPN'];
   await page.waitForTimeout(500); // past the double-tap guard
   await page.locator('.name-picker-field').first().click();
-  await page.getByRole('dialog').getByRole('searchbox').fill(name);
+  await (await searchBox(page)).fill(name);
   await page.getByRole('dialog').locator('.name-picker-option').filter({ hasText: name }).first().click();
   await page.keyboard.press('Enter');
   await expect(page.locator('.guess-table tbody tr')).toHaveCount(1);

@@ -4,6 +4,7 @@
 import { expect, Page, test } from './fixtures';
 import { lowerKeyboard, raiseKeyboard } from './keyboard';
 import { openSaved } from './saved';
+import { searchBox } from './pickerSearch';
 
 /** A Classic round at its first question: this one. */
 const openQuestion = async (page: Page, dimension: 'outline' | 'capital', unitId: string): Promise<void> => {
@@ -28,7 +29,7 @@ const pickWindow = (page: Page) => page.getByRole('dialog');
 const search = (page: Page) => pickWindow(page).getByRole('searchbox');
 const pick = async (page: Page, name: string): Promise<void> => {
   await field(page).click();
-  await search(page).fill(name);
+  await (await searchBox(page)).fill(name);
   await pickWindow(page).getByRole('button', { name, exact: true }).click();
   await expect(pickWindow(page)).toHaveCount(0);
 };
@@ -46,18 +47,19 @@ test.describe('picking an answer on a phone', () => {
   test.skip(({ isMobile }) => !isMobile, 'phone layout');
 
   for (const { width, height, ios, left } of [{ width: 390, height: 664, ios: 18, left: 328 }, { width: 375, height: 548, ios: 17, left: 212 }] as const) {
-    for (const { kind, open, asked, name, send } of [
-      { kind: 'Outline', open: (page: Page) => openQuestion(page, 'outline', 'KEN'), asked: ['.prompt'], name: 'Kenya', send: 'Submit' },
-      { kind: 'Capital', open: (page: Page) => openQuestion(page, 'capital', 'AUS'), asked: ['.prompt'], name: 'Canberra', send: 'Submit' },
-      { kind: 'Silhouette', open: (page: Page) => openSilhouette(page, 'HUN', ['ESP', 'CAF', 'AUT']), asked: ['.clue-slot.filled'], name: 'Hungary', send: 'Guess Hungary' },
+    for (const { kind, open, asked, name, send, empty, roomy } of [
+      { kind: 'Outline', open: (page: Page) => openQuestion(page, 'outline', 'KEN'), asked: ['.prompt'], name: 'Kenya', send: 'Submit', empty: 'Tap to choose', roomy: false },
+      { kind: 'Capital', open: (page: Page) => openQuestion(page, 'capital', 'AUS'), asked: ['.prompt'], name: 'Canberra', send: 'Submit', empty: 'Tap to choose', roomy: false },
+      { kind: 'Silhouette', open: (page: Page) => openSilhouette(page, 'HUN', ['ESP', 'CAF', 'AUT']), asked: ['.clue-slot.filled'], name: 'Hungary', send: 'Guess Hungary', empty: 'Tap to guess', roomy: true },
     ]) {
       test(`${kind} at ${width}×${height}: what’s asked stays in view, with and without the keyboard, and nothing scrolls`, async ({ page }) => {
         await page.setViewportSize({ width, height });
         await open(page);
         await field(page).tap();
-        // It opens on the list: the search, focused, would raise the keyboard.
-        await expect(search(page)).toBeVisible();
-        await expect(search(page)).not.toBeFocused();
+        // It opens on the list: the search, focused, would raise the keyboard. Silhouette's is a word until it's tapped.
+        if (roomy) await expect(search(page)).toHaveCount(0);
+        else await expect(search(page)).toBeVisible();
+        if (!roomy) await expect(search(page)).not.toBeFocused();
         const frame = (await pickWindow(page).boundingBox())!;
         expect(frame.y + frame.height, 'the window’s foot').toBeLessThanOrEqual(height);
         for (const selector of [...asked, '.quiz-card > .outline-preview']) {
@@ -74,11 +76,13 @@ test.describe('picking an answer on a phone', () => {
         // A tap on the round puts it away, with nothing picked.
         await page.touchscreen.tap(width / 2, frame.y / 2);
         await expect(pickWindow(page)).toHaveCount(0);
-        await expect(field(page)).toContainText('Tap to choose');
+        await expect(field(page)).toContainText(empty);
 
         // The keyboard: the window is all there is above it, with the outline, or "Capital of Australia", by the search.
         await field(page).tap();
-        await search(page).tap();
+        if (roomy) await pickWindow(page).getByRole('button', { name: 'Search', exact: true }).tap();
+        else await search(page).tap();
+        if (roomy) await expect(search(page)).toBeFocused();
         await raiseKeyboard(page, height - left, ios);
         await search(page).fill(name.slice(0, 3));
         for (const item of [pickWindow(page), pickWindow(page).locator('.pick-recap'), search(page), pickWindow(page).getByRole('button', { name, exact: true })]) {
@@ -116,6 +120,72 @@ test.describe('picking an answer on a phone', () => {
     expect((await inList(page)).at(-1)).toMatch(/^Z/);
     await pickWindow(page).getByRole('list').evaluate((list) => list.scrollTo(0, 0));
     await expect(marked).toHaveText('A');
+  });
+
+  // WM, 24 Dec 2026: the outline keeps most of the screen while a name is chosen, and is one size before and after.
+  test('Silhouette: the next box is the field; the outline grows while a name is chosen, and is one size before and after the answer', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 664 });
+    await openSilhouette(page, 'HUN', ['ESP']);
+    const outline = page.locator('.quiz-card > .outline-preview');
+    const before = (await outline.boundingBox())!;
+    // The field is the second box, beside the guess made, and a finger high; a box after it opens the list too.
+    await expect(page.locator('.clue-slot.next')).toContainText('Tap to guess');
+    const next = (await page.locator('.clue-slot.next').boundingBox())!;
+    const made = (await page.locator('.clue-slot.filled').boundingBox())!;
+    expect(next.y).toBe(made.y);
+    expect(next.height).toBeGreaterThanOrEqual(44);
+    await page.locator('.clue-key').tap(); // the line about the arrows lies over those boxes after one guess
+    await expect(pickWindow(page)).toBeVisible();
+    // The top bar, the question and the empty boxes make way; the clue stays, above the window.
+    await expect(page.locator('.round-bar')).toBeHidden();
+    await expect(page.locator('.silhouette-head')).toBeHidden();
+    await expect(page.locator('.clue-slot:visible')).toHaveCount(1);
+    const frame = (await pickWindow(page).boundingBox())!;
+    const open = (await outline.boundingBox())!;
+    expect(open.height, 'the outline while choosing').toBeGreaterThan(before.height + 60);
+    expect(open.height, 'more than half the screen').toBeGreaterThan(664 / 2);
+    expect(made.height).toBeGreaterThan(0);
+    const clue = (await page.locator('.clue-slot.filled').boundingBox())!;
+    expect(clue.y + clue.height).toBeLessThanOrEqual(frame.y + 0.5);
+    // Names two across.
+    const names = await pickWindow(page).locator('.name-picker-option').evaluateAll((all) => all.slice(0, 2).map((el) => Math.round(el.getBoundingClientRect().top)));
+    expect(names[0]).toBe(names[1]);
+    expect(await overflow(page)).toEqual([0, 0]);
+    await pickWindow(page).getByRole('button', { name: 'Hungary', exact: true }).evaluate((el) => (el as HTMLElement).click());
+    await expect(page.locator('.clue-slot.next')).toContainText('Hungary');
+    await expect(page.locator('.round-bar')).toBeVisible();
+    expect((await outline.boundingBox())!.height, 'with a name picked').toBe(before.height);
+    await page.getByRole('button', { name: 'Guess Hungary', exact: true }).tap();
+    await expect(page.locator('.feedback')).toBeVisible();
+    expect((await outline.boundingBox())!.height, 'at the answer').toBe(before.height);
+  });
+
+  test('Silhouette: a finger slid along the one row of letters takes the list to each, and shows the letter above it', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 664 });
+    await openSilhouette(page, 'HUN', []);
+    await field(page).tap();
+    const letters = pickWindow(page).getByRole('group', { name: 'Jump to a letter' });
+    await expect(letters.locator('button:disabled')).toHaveText(['W', 'X']); // no place starts with either: greyed
+    const row = (await letters.boundingBox())!;
+    const tops = await letters.locator('button').evaluateAll((all) => new Set(all.map((el) => Math.round(el.getBoundingClientRect().top))).size);
+    expect(tops, 'one row').toBe(1);
+    // Under the names, so the hand doesn't cover them.
+    const list = (await pickWindow(page).getByRole('list').boundingBox())!;
+    expect(row.y).toBeGreaterThanOrEqual(list.y + list.height - 1);
+    const marked = letters.locator('[aria-current]');
+    const at = (letter: string): number => row.x + ((letter.charCodeAt(0) - 65 + 0.5) / 26) * row.width;
+    await page.mouse.move(at('C'), row.y + row.height / 2);
+    await page.mouse.down();
+    await expect(marked).toHaveText(/^C/);
+    await expect(letters.locator('.letter-bubble')).toHaveText('C');
+    await page.mouse.move(at('M'), row.y + row.height / 2, { steps: 5 });
+    await expect(marked).toHaveText(/^M/);
+    expect((await inList(page))[0]).toMatch(/^M/);
+    // A letter with no names gives the one before it; a finger that strays off the row is still followed.
+    await page.mouse.move(at('X'), row.y - 60, { steps: 5 });
+    await expect(marked).toHaveText(/^V/);
+    await page.mouse.up();
+    await expect(letters.locator('.letter-bubble')).toHaveCount(0);
   });
 
   test('a capital: a famous city is there to pick, and wrong; where a second city is right, it’s the one shown', async ({ page }) => {

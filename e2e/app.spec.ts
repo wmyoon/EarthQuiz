@@ -7,6 +7,7 @@ import { lowerKeyboard, raiseKeyboard } from './keyboard';
 import { openSaved } from './saved';
 import { expectMainOnRight } from './layout';
 import { shot } from './shot';
+import { searchBox } from './pickerSearch';
 
 const SHOTS = 'docs/screenshots/phase1-4a';
 const DAILY_SHOTS = 'docs/screenshots/phase1-4b';
@@ -213,7 +214,7 @@ const mapOption = async (page: Page, name: string): Promise<void> => {
 const pickPlace = async (page: Page, name: string, submit = true): Promise<void> => {
   await page.locator('.name-picker-field').first().click();
   const sheet = page.getByRole('dialog');
-  await sheet.getByRole('searchbox', { name: 'Search places' }).fill(name);
+  await (await searchBox(page)).fill(name);
   await sheet.locator('.name-picker-option').filter({ hasText: new RegExp(`^${name}`) }).first().click();
   await expect(sheet).toHaveCount(0);
   if (submit) await page.keyboard.press('Enter'); // focus is on Guess / Submit after a pick
@@ -674,7 +675,7 @@ test.describe('silhouette', () => {
     await expect(page.locator('#silhouette-error')).toBeEmpty();
     await expect(page.locator('.guess-table')).toHaveCount(0);
     await page.locator('.name-picker-field').first().click();
-    await page.getByRole('searchbox', { name: 'Search places' }).fill('Atlantis');
+    await (await searchBox(page)).fill('Atlantis');
     await expect(page.getByRole('dialog')).toContainText('No matches');
     await expectNoAxeViolations(page, 'silhouette place picker');
     await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();

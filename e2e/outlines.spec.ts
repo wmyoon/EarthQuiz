@@ -4,6 +4,7 @@
 import { expect, Page, test } from './fixtures';
 import { lowerKeyboard, raiseKeyboard } from './keyboard';
 import { openSaved } from './saved';
+import { searchBox } from './pickerSearch';
 
 /** The data files asked for from now on. */
 const dataAskedFor = (page: Page): string[] => {
@@ -395,7 +396,7 @@ test.describe('Silhouette, Rotated', () => {
     await expect(page.locator('.clue-key')).toHaveText('Arrows point from your guess towards the mystery place, as on a world map, however the outline is rotated.');
 
     await page.locator('.name-picker-field').click();
-    const search = page.getByRole('searchbox', { name: 'Search places' });
+    const search = await searchBox(page);
     await search.click();
     await raiseKeyboard(page, 336, 18);
     expect(await turnOf(page, '.pick-recap .outline-preview')).toBe(turn);
