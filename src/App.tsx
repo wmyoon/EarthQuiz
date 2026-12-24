@@ -450,7 +450,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const locationReveal = useMemo(
     () =>
       submittedResult && activeUnit
-        ? { target: activeUnit, targetPoint: activeUnit.labelPoint, score: submittedResult.finalScore }
+        ? { target: activeUnit, targetPoint: activeUnit.labelPoint, score: submittedResult.rawScore }
         : null,
     [submittedResult, activeUnit],
   );
