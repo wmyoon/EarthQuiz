@@ -1,5 +1,5 @@
 // "See results" ends a round, and the results come up under the finger. A quick second tap there used to press what
-// they brought: Play again (Size Off, Silhouette, Characters), the tab bar (Name It) or a row (Capital Flight).
+// they brought: Play again (Silhouette, Characters), the tab bar (Name It, Size Off) or a row (Capital Flight).
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { openSaved } from './saved';
@@ -64,7 +64,7 @@ for (const [game, play] of Object.entries(GAMES)) {
     await page.waitForTimeout(400);
     await expect(results).toBeVisible();
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    if (game !== 'Size Off') return;
+    if (game !== 'Silhouette') return;
     // Meant this time: the same spot is Play again, and it plays again.
     await page.mouse.click(atX, atY);
     await expect(results).toHaveCount(0);
