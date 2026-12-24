@@ -41,6 +41,9 @@ export const LIMITS = {
   leagueJoin: [{ who: 'key', max: 20, per: 'day' }],
   leagueInvite: [{ who: 'ip', max: 60, per: 'hour' }],
   report: [{ who: 'key', max: 20, per: 'day' }],
+  // What a tester writes (api/feedback.ts): a long day of either is a handful.
+  feedback: [{ who: 'key', max: 10, per: 'day' }],
+  questionReport: [{ who: 'key', max: 40, per: 'day' }],
   // A public board asked with a key isn't cached (it holds "me"), so it is counted: generous for an app
   // reopened all day, not for a script (audit P-01, 13 Dec 2026). Without a key the 30 s cache answers.
   boardKeyed: [{ who: 'ip', max: 600, per: 'hour' }],

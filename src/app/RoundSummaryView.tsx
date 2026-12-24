@@ -128,7 +128,7 @@ export const RoundSummaryView = ({
           This Daily’s questions can’t be shown: a place in it has changed in an update.
         </p>
       ) : (
-        <AnswerRows rows={roundRows(summary, measure)} scope={scope} />
+        <AnswerRows rows={roundRows(summary, measure)} scope={scope} game={mode} />
       )}
       {daily && !summary.isRetry ? (
         <section className="share-card" aria-labelledby="share-heading">

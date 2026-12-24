@@ -190,6 +190,23 @@ export const uiTests: TestCase[] = [
     },
   },
   {
+    // A mistake a tester reports is filed under a game and a kind of question (src/ui/TesterNote.tsx). Each of these
+    // screens lists its own answers, and says both itself: they must be the ones its rounds and its counted answers
+    // go under, or the report couldn't be set beside the totals for that question.
+    name: 'A mistake reported in an answer names the game its screen records rounds as, and the kind of question it counts answers as',
+    run: () => {
+      for (const file of ['Flight', 'Silhouette', 'Choice', 'Characters']) {
+        const source = fs.readFileSync(new URL(`../../src/screens/${file}.tsx`, import.meta.url), 'utf8');
+        const all = (pattern: RegExp) => [...new Set([...source.matchAll(pattern)].map((m) => m[1]))].join(' ');
+        const recorded = all(/recordRound\(\{[^}]*?\bmode: '(\w+)'/g);
+        const counted = all(/answerCount\([^,]+, '(\w+)'/g);
+        assert(/^\w+$/.test(recorded) && /^\w+$/.test(counted), `${file}: one game (${recorded}) and one kind of question (${counted})`);
+        assertEqual(all(/<AnswerRows[^>]*?\bgame="(\w+)"/g), recorded, `${file}: the game its answers are reported under`);
+        assertEqual(all(/\basking: '(\w+)' as const/g), counted, `${file}: the kind of question they are reported as`);
+      }
+    },
+  },
+  {
     name: 'Every stylesheet has balanced braces (a lost } silently drops the rules after it)',
     run: () => {
       const dir = new URL('../../src/', import.meta.url);

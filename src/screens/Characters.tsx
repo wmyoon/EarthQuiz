@@ -426,6 +426,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
             {xp ? <LevelProgress info={xp.after} gained={xp.gained} note={answersXpNote(round.items.map(itemScore), xp.gained)} levelledUp={xp.after.level > xp.before.level} /> : null}
             <AnswerRows
               scope="china"
+              game="characters"
               rows={round.items.map((it) => {
                 const u = byId.get(it.unitId);
                 const short = abbreviationFor(it.unitId);
@@ -466,6 +467,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
                       : []),
                   ],
                   place: u ? { id: u.id, name: en(u) } : undefined,
+                  asking: 'chineseName' as const,
                 };
               })}
             />

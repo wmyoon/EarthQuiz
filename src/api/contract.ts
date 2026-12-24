@@ -442,3 +442,20 @@ export type LeagueWeek = { playerId: string; marks: number; exact: number; days:
 
 /** POST /api/report-name [key] { playerId } → { reported: true }. */
 export type ReportNameRequest = { playerId: string };
+
+/**
+ * POST /api/feedback [key] → { sent: true }. What a tester writes in Settings (WM, 24 Dec 2026): kept as typed, under
+ * their ID, with the time it arrived.
+ */
+export const FEEDBACK_MAX = 1000;
+/** Whether something typed says anything: more than space and characters that show nothing (a zero-width space, say). */
+export const saysSomething = (text: string): boolean => /[^\s\p{Cf}\p{Cc}]/u.test(text);
+export type FeedbackRequest = { text: string; device: DeviceClass; appVersion: string };
+
+/**
+ * POST /api/report-question [key] → { sent: true }. A tester says a question is wrong: the game and map it was asked in,
+ * the place and the kind of question, with a note if they add one. Kept once for each tester and question: a later
+ * report of the same one changes what is kept only if it has a note.
+ */
+export const QUESTION_NOTE_MAX = 300;
+export type QuestionReportRequest = { mode: GameMode; scope: Scope; place: string; asking: QuizDimension; note?: string; device: DeviceClass; appVersion: string };

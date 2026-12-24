@@ -55,6 +55,7 @@ export const TERMS_CHANGES: Record<number, string[]> = {
     'A game’s score sheet also says how the game was set up, any hints or skips, and where you stopped if you left.',
     'Each answer adds to a total for that place, such as how many players found France on the map. The total isn’t kept under your ID number.',
     'It also records how fast EarthQuiz loads, your settings, your language, and more about anything that goes wrong.',
+    'You can send feedback, and report a mistake in a question.',
   ],
 };
 

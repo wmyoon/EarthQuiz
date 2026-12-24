@@ -11,6 +11,7 @@ import type {
   DailyPostResponse,
   EarlyErrorRequest,
   EventsRequest,
+  FeedbackRequest,
   JoinRequest,
   JoinResponse,
   League,
@@ -19,6 +20,7 @@ import type {
   LeaveResponse,
   Me,
   NameKind,
+  QuestionReportRequest,
   Scope,
   StartResponse,
   VisitCount,
@@ -151,4 +153,6 @@ export const api = {
   /** What an invite link is to. No key (nothing about whoever opened it) before they've joined. */
   leagueInvitation: (key: string | null, code: string) => request<LeagueInvitation>(`/api/league/${encodeURIComponent(code)}/invite`, { key }),
   reportName: (key: string, playerId: string) => request<{ reported: true }>('/api/report-name', { method: 'POST', key, body: { playerId } }),
+  feedback: (key: string, body: FeedbackRequest) => request<{ sent: true }>('/api/feedback', { method: 'POST', key, body }),
+  reportQuestion: (key: string, body: QuestionReportRequest) => request<{ sent: true }>('/api/report-question', { method: 'POST', key, body }),
 };
