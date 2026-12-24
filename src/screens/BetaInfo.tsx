@@ -5,6 +5,7 @@
 // Every line is a promise, so it has to match what the app and the server do:
 // - "never leaves your device": nothing in api/contract.ts carries a level, XP, skills, stamps, the places someone finds
 //   hard or an answer, except a league member's answers to the Daily. A new field there may make this page untrue.
+// - "never which places you read about": a visit names its screens, and nothing else of their addresses (beta/visitRecord.ts).
 // - "the full list": beta/kept.ts, which a unit test compares with everything the server stores.
 // - "keeps" and "deleted": migrations/, server/rateLimit.ts (the code made from an IP address), scripts/retention.sql
 //   and leaving (server/api/membership.ts). The 7 days are Cloudflare's own backup on the free plan; on the paid one, 30.
@@ -81,10 +82,13 @@ export const BetaInfo = () => {
       <section aria-labelledby="beta-kept">
         <h2 id="beta-kept">What EarthQuiz keeps</h2>
         <p>
-          A score sheet for each game: the name of the game, your score and how long it took. Your answers aren’t on it, except the Daily’s if
-          you’re in a league.
+          A score sheet for each game: the name of the game, how it was set up, your score, any hints or skips, and how long it took. Your answers
+          aren’t on it, except the Daily’s if you’re in a league.
         </p>
-        <p>It’s kept under a random ID number, and under your player name once you choose one, to run {words.run}, fix problems and make the games better.</p>
+        <p>
+          EarthQuiz also records each visit: when you open it, for how long, and which screens you use. Never which places you read about.
+        </p>
+        <p>It’s all kept under a random ID number, and under your player name once you choose one, to run {words.run}, fix problems and make the games better.</p>
         <details>
           <summary>The full list: everything that’s kept</summary>
           <p>Every single item is here, not just the kinds of data. If something isn’t on this list, EarthQuiz doesn’t keep it.</p>
@@ -95,7 +99,7 @@ export const BetaInfo = () => {
               </li>
             ))}
           </ul>
-          <p>The records of games, Dailies, help pages and errors are deleted after 12&nbsp;months, even if you keep playing.</p>
+          <p>The records of visits, games, Dailies, help pages and errors are deleted after 12&nbsp;months, even if you keep playing.</p>
         </details>
       </section>
 
@@ -133,8 +137,8 @@ export const BetaInfo = () => {
         <p>
           <strong>Counting visits:</strong> Cloudflare counts visits and times how fast pages load, without cookies. Visits are grouped by page,
           country, the site they came from, type of device (phone, tablet or computer), and the browser and operating system, with their versions.
-          EarthQuiz counts how many new visitors see the welcome, choose Not now or open this page, and how many people join or leave. None of this
-          is linked to a player.
+          EarthQuiz counts how many new visitors see the welcome, choose Not now, open this page, or arrive by a league’s invitation or a shared
+          result, how many people join or leave, and any errors new visitors meet. None of this is linked to a player.
         </p>
       </details>
 

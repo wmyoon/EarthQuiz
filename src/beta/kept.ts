@@ -5,15 +5,22 @@
 
 /** A name, then every item under it, as the page shows them. */
 export const KEPT = [
-  ['Your device', 'EarthQuiz keeps one word about it: phone, tablet or computer. It never records the browser type, model number or IMEI.'],
+  [
+    'Your device',
+    'EarthQuiz keeps one word about it: small phone, phone, tablet or computer. It also keeps the language it asks for, such as English or Chinese, and, with an error only, the kind of system: iPhone or iPad, Android, Mac, Windows or other. It never records the browser type, model number or IMEI.',
+  ],
   // Straight after the device, as it's the one exception to "never records the browser type".
   [
     'Visits',
     'Cloudflare counts these, by country and browser type for example, but never links them to a player. It’s the only place the browser type is noted. Everything it counts is under Technical details, below.',
   ],
   [
+    'Each visit',
+    'when you opened EarthQuiz and for how long, whether from the Home Screen or a browser, whether by a league’s invitation, a shared result or another link, which screens you opened and for how long, and whether you were online.',
+  ],
+  [
     'Each game',
-    'its name, World or China, how many questions it had, your score, the most you could get, how long it took and when it ended. If you stop partway: when you started, how many questions you answered and when you last answered one.',
+    'its name, World or China, its level and any other choice you made, the globe or the flat map, how many questions it had, your score and the most you could get, how many answers won each medal, hints and skips, how long it took, the hour on your clock, and when it ended. If you stop partway: when you started, the question you stopped at and its kind, whether you saved the game or quit, and when you last played it. Whether you came back to it, and what you did next: played again, practised, shared or opened Learn.',
   ],
   [
     'The Daily',
@@ -24,8 +31,21 @@ export const KEPT = [
     'player name, whether EarthQuiz made it up, when it last changed, when you joined, when you agreed to this page and which version of it, and the last day you used EarthQuiz.',
   ],
   ['Your leagues', 'which ones, and when you joined each. For one you start: its name, its code and when you started it.'],
+  [
+    'Settings',
+    'sound, kilometres or miles, the map you chose for each game, and the start windows you’ve turned off. When you export or import your progress, never the file.',
+  ],
+  ['Leagues and sharing', 'when you look at a league, and when you press Share or Invite. Never who it went to.'],
   ['Help', 'which help page you open, when, and from which screen. The same for this page, even if you read it just before joining.'],
-  ['Errors', 'if something breaks, the error message, the screen it was on and when.'],
+  [
+    'Errors',
+    'if something breaks: the error message, where in EarthQuiz’s code it was, the screen, game and kind of question, whether you were online, and when.',
+  ],
+  [
+    'How well it runs',
+    'how long EarthQuiz, its maps and the globe took to load, and problems it dealt with by itself, such as a map that wouldn’t load or an update that failed.',
+  ],
+  ['Before you join', 'how many people open an invitation or a shared link, and the message of any error. These are daily totals, with no ID.'],
   [
     'Bookkeeping',
     'ID numbers, the versions of EarthQuiz and its map data, when each record arrives, a code made from the secret key on your device, and a mark on EarthQuiz’s own test players.',
