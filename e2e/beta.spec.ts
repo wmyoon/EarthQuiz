@@ -641,8 +641,12 @@ test.describe('beta', () => {
     const first = visits().at(-1)!;
     expect(first).toEqual({
       kind: 'visit', at: expect.any(String), visitId: expect.any(String), seconds: expect.any(Number), language: 'en', screens: expect.any(Array),
-      settings: { sound: false, miles: true, flat: [], skip: [] }, loads: { app: expect.any(Number), map: expect.any(Number) }, device: 'phone', appVersion: expect.any(String),
+      settings: { sound: false, miles: true, flat: [], skip: [] }, loads: expect.any(Object), device: 'phone', appVersion: expect.any(String),
     });
+    // The app and its map are always timed. Learn's globe is too, when it was ready before the page went out of sight:
+    // on a computer with a graphics chip it sometimes is, and on one without, the flat map is drawn.
+    const { globe = 0, ...loads } = first.loads as Record<string, number>;
+    expect({ ...loads, globe }).toEqual({ app: expect.any(Number), map: expect.any(Number), globe: expect.any(Number) });
     expect(JSON.stringify(first)).not.toMatch(/FRA|France/);
     await page.reload();
     await expect(page.getByRole('heading', { name: 'France' }).first()).toBeVisible();
