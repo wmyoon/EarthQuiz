@@ -22,7 +22,8 @@ The scope switch in the top bar changes every screen at once.
 - **Daily**: one shared puzzle per scope per UTC day, one attempt, with a spoiler-free share card.
 - **Pinpoint**: drop a pin on the named place; choose Well-known, Most or All countries; 中国 asks in English, in Chinese, or by short names too.
 - **Name It**: a place is highlighted; pick its name from four.
-- **Silhouette**: name the outline in six guesses, with distance and direction clues.
+- **Silhouette**: name the outline in six guesses, with distance and direction clues; outlines are upright, or each is
+  rotated by a random amount.
 - **Capital Flight**: given a capital, pick which of four capitals is furthest from it; five questions, getting harder.
 - **Bigger or Smaller**: pick the bigger of two places; the chain runs until the first miss.
 - **Characters** (China only): read the full Chinese name or its one-character 简称 and find the place on the map.

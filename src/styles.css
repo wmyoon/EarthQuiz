@@ -3280,10 +3280,17 @@ html[data-in-round] .outdated-note {
 }
 /* The steady outline (Silhouette): neighbours come in by the scene pulling back about its middle, eased. Reduce
    Motion turns every transition and animation off (above), so then it simply changes. */
-.outline-preview.steady svg > path {
-  transform: scale(var(--zoom, 1));
+.outline-preview:is(.steady, .turned) svg > path {
+  --pull: var(--zoom, 1);
+  transform: scale(calc(var(--size, 1) * var(--pull))) translate(var(--shift, 0px, 0px)) rotate(var(--turn, 0deg));
   transform-origin: var(--middle);
+}
+.outline-preview.steady svg > path {
   transition: transform 250ms var(--ease-out);
+}
+/* Rotated, once answered: it turns upright, slowly enough to be followed. */
+.outline-preview.steady.righted svg > path {
+  transition: transform 700ms ease-in-out;
 }
 .outline-preview.steady .outline-around {
   animation: outline-around-in 250ms var(--ease-out) backwards;

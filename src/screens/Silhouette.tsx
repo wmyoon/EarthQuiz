@@ -1,6 +1,7 @@
 // Silhouette: five mystery outlines per round, up to six guesses each. Wrong guesses show distance, an
 // arrow from the guess towards the mystery place, and proximity. A wrong guess that shares a land border with
 // the mystery place is also outlined beside it (unnamed); any other guess adds no outline. The reveal shows the place on a small globe.
+// Two levels: outlines with north at the top, or each turned by a random amount (OutlineLevel in engine/silhouette.ts).
 import { ScoreChip } from '../ui/ScoreChip';
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { AnswerRows } from '../app/AnswerRows';
@@ -29,6 +30,11 @@ import {
   guessedNeighbours,
   landNeighbours,
   NeighbourClue,
+  OUTLINE_LEVEL_LABEL,
+  OUTLINE_LEVEL_LINE,
+  OUTLINE_LEVELS,
+  OutlineLevel,
+  outlineTurn,
   silhouetteScore,
 } from '../engine/silhouette';
 import { answerFieldLabel } from '../app/roundHelpers';
@@ -38,10 +44,11 @@ import { answersXpNote, type LevelInfo } from '../engine/levels';
 import { hasShape, prefetchOutlines, shapeOf, useOutlines, usePlaces } from '../app/useOutlines';
 import { areaFigure, areaUnit, distanceText, roughDistanceText } from '../lib/measure';
 import { shortChineseName, shortEnglishName } from '../lib/strings';
-import { loadCards, recordScoredRound, recordBest } from '../store/progress';
+import { loadCards, loadSettings, recordScoredRound, recordBest, saveSettings } from '../store/progress';
 import { recordRound } from '../beta/records';
 import { useRoundRecord } from '../beta/roundRecord';
 import { GeoScope, GeoUnitRecord, QuestionResult } from '../types';
+import { LevelChoice } from '../ui/LevelChoice';
 import { LevelProgress } from '../ui/LevelProgress';
 import { advanceRun, latestRun, newRunId, publishRun, Versioned } from '../store/sharedRun';
 import { NewStamps } from '../ui/NewStamps';
@@ -63,9 +70,13 @@ const ROUND = 5;
 const SAVE_KEY = 'geofusion-silhouette-round';
 
 type Item = OutlineItem;
-/** Shared with other tabs through sharedRun (R9-2). `shown`: its outline has been on screen (rounds saved before
- * the rule below lack it). `dropped`: outlines replaced after being left unanswered. */
-type Saved = Versioned & { scope: GeoScope; items: Item[]; index: number; shown?: boolean; dropped?: string[] };
+/** Shared with other tabs through sharedRun (R9-2). `level`: absent from rounds saved before there were two, which
+ * are upright. `shown`: its outline has been on screen (rounds saved before the rule below lack it). `dropped`:
+ * outlines replaced after being left unanswered. */
+type Saved = Versioned & { scope: GeoScope; level?: OutlineLevel; items: Item[]; index: number; shown?: boolean; dropped?: string[] };
+const levelOf = (round: Saved): OutlineLevel => (round.level === 'rotated' ? 'rotated' : 'upright');
+/** A best for each level. The upright one goes on where it was before there were two. */
+const bestKey = (round: Saved): string => marksBestKey(`silhouette:${round.scope}${levelOf(round) === 'rotated' ? ':rotated' : ''}`);
 
 const readSaved = (scope: GeoScope): Saved | null => {
   try {
@@ -161,7 +172,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   const fairFor = (cards: ReturnType<typeof loadCards>): FairRound | undefined =>
     borders ? { borders, heldBack: heldBackOutlines(scope, Object.keys(cards)) } : undefined;
 
-  const start = (): void => {
+  const start = (level: OutlineLevel): void => {
     if (!registry) return;
     const cards = loadCards();
     roundCount.current += 1;
@@ -172,7 +183,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
     const places = fair
       ? buildSilhouetteRound(scope, registry.units, ROUND, roundSeed, avoid, repetition, fair)
       : buildRoundQuestions(scope, registry.units, Array.from({ length: ROUND }, () => 'outline' as const), roundSeed, avoid, {}, repetition).map((q) => q.unit);
-    const next: Saved = { runId: newRunId(), v: 0, scope, items: places.map((unit) => ({ unitId: unit.id, guesses: [], done: false })), index: 0, shown: true };
+    const next: Saved = { runId: newRunId(), v: 0, scope, level, items: places.map((unit) => ({ unitId: unit.id, guesses: [], done: false })), index: 0, shown: true };
     publishRun(next);
     setRound(next);
     setAway(null);
@@ -182,8 +193,11 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
     writeSaved(next);
   };
 
+  /** The level last played, where the game starts again. */
+  const lastLevel = (): OutlineLevel => loadSettings().outlineLevel ?? 'upright';
+
   // Opened from Play: a round left under way carries on; otherwise a new one is drawn at once, behind the window
-  // that says how to play (unless that's skipped, or a link asked to start straight away).
+  // that says how to play and asks the level (unless that's skipped, or a link asked to start straight away).
   const autoStarted = useRef(false);
   useEffect(() => {
     // The facts too (or word that they can't be had): a fair round is drawn from their borders.
@@ -195,7 +209,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
       comeBack(saved);
       setSavedForResume(null);
     } else {
-      start();
+      start(lastLevel());
       setIntro(!autoStart && !skipsStart('silhouette'));
     }
     window.history.replaceState(null, '', `#/silhouette/${scope}`);
@@ -231,6 +245,12 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
     setText('');
     setError('');
     setAway(note ? next.items[next.index].unitId : null);
+  };
+  /** The round's level; with none on screen, the next one's. */
+  const level = round ? levelOf(round) : lastLevel();
+  const playFromIntro = (): void => {
+    saveSettings({ outlineLevel: level }); // it starts at this level next time
+    setIntro(false);
   };
   /** The window put away without Play, or Quit round: nothing is kept. */
   const leaveIntro = (): void => {
@@ -289,6 +309,9 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   );
   const clueShapes = useMemo(() => clues.map((c) => c.beside), [clues]);
   const finishedItem = Boolean(item?.done);
+  /** How far the outline on screen is turned, until it is answered. */
+  const turn = round && item && level === 'rotated' ? outlineTurn(round.runId, item.unitId) : 0;
+  const arrowsKey = `Arrows point from your guess towards the mystery place, as on a world map${turn ? ', however the outline is rotated' : ''}.`;
   const showKey = !finishedItem && feedback.length === 1 && !feedback[0].correct && !(item?.lost ?? 0);
   // The summary waits for "See results", so the last outline gets its reveal too (Gate 2, R5-3).
   const [showSummary, setShowSummary] = useState(false);
@@ -426,7 +449,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
     const marks = marksOf(results.map((r) => r.finalScore));
     setXp(recordScoredRound(scope, questions, results, undefined, { scope, mode: 'silhouette', score: points, max: results.length * ROUND_MAX, marks, outOf: results.length * MARK_MAX }));
     // The best in marks, afresh beside the old one in points, which is never converted.
-    const result = recordBest(marksBestKey(`silhouette:${scope}`), marks);
+    const result = recordBest(bestKey(finished), marks);
     setBest({ best: result.isNew ? marks : result.previous, isNew: result.isNew && result.previous !== null });
     recordRound({ roundId: finished.runId, mode: 'silhouette', scope, score: points, max: results.length * ROUND_MAX, questions: results.length });
   };
@@ -450,7 +473,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
       {round ? (
         <RoundBar
           scope={scope}
-          title="Silhouette"
+          title={<>Silhouette <span className="round-scope">· {OUTLINE_LEVEL_LABEL[level]}</span></>}
           leave={roundDone ? undefined : { onQuit: leaveIntro, note: LEAVE_NOTE }}
           help={roundDone ? undefined : <HelpButton how={howSilhouette(scope)} help="silhouette" skip="silhouette" />}
         >
@@ -469,7 +492,24 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
         <h1 className="page-title">Silhouette · {scope === 'world' ? 'World' : 'China'}</h1>
       )}
 
-      {intro ? <GameIntro how={howSilhouette(scope)} skip="silhouette" onPlay={() => setIntro(false)} onLeave={leaveIntro} /> : null}
+      {intro ? (
+        <GameIntro
+          how={howSilhouette(scope)}
+          skip="silhouette"
+          setup={
+            <LevelChoice
+              label="Outlines"
+              value={level}
+              options={OUTLINE_LEVELS.map((option) => [option, OUTLINE_LEVEL_LABEL[option]])}
+              says={OUTLINE_LEVEL_LINE[level]}
+              // Five other outlines: the one behind the window has been seen as the other level shows it.
+              onChange={(next) => next !== level && start(next)}
+            />
+          }
+          onPlay={playFromIntro}
+          onLeave={leaveIntro}
+        />
+      ) : null}
 
       <section className="card quiz-card silhouette">
         {failed && (!registry || outline === null) ? (
@@ -479,7 +519,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
         ) : !round ? (
           opened ? (
             <div className="actions">
-              <button type="button" className="button primary" onClick={() => start()}>
+              <button type="button" className="button primary" onClick={() => start(level)}>
                 Play
               </button>
             </div>
@@ -488,12 +528,14 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
           )
         ) : roundDone ? (
           <>
-            <p className="eyebrow">Silhouette complete · {scope === 'world' ? 'World' : 'China'}</p>
+            <p className="eyebrow">
+              Silhouette complete · {OUTLINE_LEVEL_LABEL[level]} · {scope === 'world' ? 'World' : 'China'}
+            </p>
             <SummaryHead headingRef={headingRef} marks={total} most={most} end={`${round.items.filter((it) => it.guesses.includes(it.unitId)).length} of ${round.items.length} solved`} />
             <SummaryMedals medals={round.items.map((it) => scoreBand(itemScore(it)))}>
               <GameScoringHelp lines={silhouetteScoring(scope)} />
             </SummaryMedals>
-            <BestLine best={best} />
+            <BestLine best={best} setup />
             {xp ? <LevelProgress info={xp.after} gained={xp.gained} note={answersXpNote(round.items.map(itemScore), xp.gained)} levelledUp={xp.after.level > xp.before.level} /> : null}
                 {xp?.newStamps?.length && registry ? (
                   <NewStamps scope={scope} names={xp.newStamps.map((id) => shortEnglishName(registry.units.find((u) => u.id === id)?.name ?? id))} />
@@ -522,8 +564,19 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
               })}
             />
             <div className="actions-row">
-              <button type="button" className="button primary" onClick={start}>
+              <button type="button" className="button primary" onClick={() => start(level)}>
                 Play again
+              </button>
+              {/* Back to the window, whether or not its box says to skip it: the way to the other level, as in Name It. */}
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => {
+                  start(level);
+                  setIntro(true);
+                }}
+              >
+                Change setup
               </button>
               {(() => {
                 const id = placeToStudy(round.items, (it) => it.unitId, itemScore);
@@ -568,12 +621,15 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                 : null}
             </AwayNote>
             <OutlinePreview
+              key={`${round.runId}:${item.unitId}`} // its own picture, so it never turns into place from the one before
               geometry={shape?.geometry}
               counted={shape?.counted}
               around={clueShapes}
               steady
               solved={finishedItem && solved}
-              label={`Outline of the mystery ${unitWord(scope)}${clues.length ? `, filled, with ${clues.length} unnamed ${clues.length === 1 ? 'neighbour' : 'neighbours'} in outline` : ''}`}
+              turn={turn}
+              righted={finishedItem}
+              label={`Outline of the mystery ${unitWord(scope)}${turn && !finishedItem ? ', rotated' : ''}${clues.length ? `, filled, with ${clues.length} unnamed ${clues.length === 1 ? 'neighbour' : 'neighbours'} in outline` : ''}`}
             />
 
             {/* Always mounted, so each clue (or the result) is announced as it changes. */}
@@ -628,7 +684,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
               {/* Only while there is one wrong guess: what the arrows mean, over the slots not yet reached. */}
               {showKey ? (
                 <li key="key" className="clue-key">
-                  Arrows point from your guess towards the mystery place, as on a world map.
+                  {arrowsKey}
                 </li>
               ) : null}
             </ol>
@@ -669,7 +725,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
             {/* Wider screens, where the table is on show: under it, as before. Phones have it among the slots. */}
             {feedback.some((f) => !f.correct) ? (
               <p className="meta guess-key" aria-hidden="true">
-                Arrows point from your guess towards the mystery place, as on a world map.
+                {arrowsKey}
               </p>
             ) : null}
 
@@ -725,7 +781,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                   fieldLabel={answerFieldLabel('outline', scope)}
                   title={`Which ${unitWord(scope)} is it?`}
                   // Shown by the search when the keyboard is up: the question, so it is named as the round's outline is.
-                  recap={<OutlinePreview geometry={shape?.geometry} counted={shape?.counted} label={`Outline of the mystery ${unitWord(scope)}`} compact />}
+                  recap={<OutlinePreview geometry={shape?.geometry} counted={shape?.counted} turn={turn} label={`Outline of the mystery ${unitWord(scope)}${turn ? ', rotated' : ''}`} compact />}
                   options={options}
                   value={text}
                   used={used}
