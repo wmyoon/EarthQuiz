@@ -643,23 +643,6 @@ test.describe('learn', () => {
     await expectNoAxeViolations(page, 'learn china');
     await shot(page, { path: `${LEARN_SHOTS}/${info.project.name}-learn-china.png`, fullPage: true });
   });
-
-  test('Home shows the level and all XP earned, on one line', async ({ page }, info) => {
-    // A long figure, so the line is tested at its widest likely length.
-    // Checks the length, not getItem: the shared fixture answers getItem for an empty store.
-    await page.addInitScript(() => {
-      if (localStorage.length === 0)
-        localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, xp: 123456, xpCurve: 2 }));
-    });
-    await page.goto('/#/');
-    await expect(page.locator('.level-cell').getByRole('progressbar')).toBeVisible();
-    await expect(page.locator('.level-cell .level-line')).toHaveText(/^Level \d+· 123,456 XP/);
-    if (isPhone(info)) await page.setViewportSize({ width: 375, height: 548 });
-    const line = page.locator('.level-cell .level-line');
-    const lineHeight = await line.evaluate((el) => parseFloat(getComputedStyle(el.querySelector('strong')!).lineHeight) || 30);
-    expect((await line.boundingBox())!.height).toBeLessThan(lineHeight * 1.6);
-    await shot(page, { path: `${LEARN_SHOTS}/${info.project.name}-home.png`, fullPage: true });
-  });
 });
 
 test.describe('review', () => {
@@ -693,8 +676,8 @@ test.describe('review', () => {
     await expectSummaryFits(page, 'review summary');
     await expectNoAxeViolations(page, 'review summary');
     await shot(page, { path: `${REVIEW_SHOTS}/${info.project.name}-review-summary.png`, fullPage: true });
-    await page.goto('/#/');
-    await expect(page.locator('.streak-chip')).toContainText('1');
+    await page.goto('/#/results/world/streak');
+    await expect(page.locator('.streak-now')).toContainText('1 day');
   });
 });
 
@@ -1223,7 +1206,7 @@ test.describe('results', () => {
     await expect(card.locator('td.cal-frozen')).toHaveCount(0);
   });
 
-  test('the level bar opens Results at Level, the streak chip at Streak; history and skills in text', async ({ page }) => {
+  test('Results opens at Level or at Streak from its address; history and skills in text', async ({ page }) => {
     await page.addInitScript(() => {
       if (sessionStorage.getItem('seeded')) return;
       sessionStorage.setItem('seeded', '1');
@@ -1247,9 +1230,7 @@ test.describe('results', () => {
         }),
       );
     });
-    await page.goto('/#/');
-    await page.getByRole('link', { name: /^Level \d+, .*See your results/ }).click();
-    await expect(page).toHaveURL(/#\/results\/world\/level$/);
+    await page.goto('/#/results/world/level');
     await expect(page.getByRole('heading', { name: 'Level', level: 2 })).toBeFocused();
     await expect(page.locator('.results-stats').first()).toContainText('450');
     // Total XP, the last 7 and 30 days; no "to level" box and no XP rules (WM, 9 Dec 2026).
@@ -1275,9 +1256,7 @@ test.describe('results', () => {
     await sheet.getByRole('button', { name: 'Close' }).click();
     await expect(sheet).toBeHidden();
 
-    await page.goto('/#/');
-    await page.getByRole('link', { name: /2-day streak.*See your streak/ }).click();
-    await expect(page).toHaveURL(/#\/results\/world\/streak$/);
+    await page.goto('/#/results/world/streak');
     await expect(page.getByRole('heading', { name: 'Streak', level: 2 })).toBeFocused();
     await expect(page.locator('.streak-now')).toContainText('2');
     await expect(page.locator('.cal-today')).toHaveClass(/cal-played/);
@@ -1865,7 +1844,8 @@ test.describe('gate 1 fixes', () => {
     await expect(page.locator('.share-text')).toContainText('🔥1');
     await page.goto('/#/');
     await expect(page.getByRole('button', { name: 'Finish yesterday’s Daily' })).toHaveCount(0);
-    await expect(page.locator('.streak-chip')).toContainText('1');
+    await page.goto('/#/results/world/streak');
+    await expect(page.locator('.streak-now')).toContainText('1 day');
   });
 
   // N14's rollover of an unstarted Daily screen went with that screen (WM, 10 Dec 2026): Home's tile moves
@@ -2094,10 +2074,6 @@ test.describe('phase 3b: site bar', () => {
     await page.goto('/#/tables');
     await expect(page).toHaveURL(/#\/learn\/world\/tables$/);
     await expect(page.getByRole('cell', { name: 'Kabul' })).toBeVisible();
-    // Home's level row still opens Achievements too.
-    await page.goto('/#/');
-    await page.getByRole('link', { name: /^Level \d+, .*See your results/ }).click();
-    await expect(page).toHaveURL(/#\/results\/world\/level$/);
   });
 
   test('the fourth tab reads Results with a trophy (back from Awards: WM, 11 Dec 2026), lights on #/results and fits a 375 px phone', async ({ page }) => {
@@ -2689,9 +2665,8 @@ test.describe('phase 3c: play', () => {
     });
     expect(fit).toEqual({ list: 0, page: 0, underTheBar: 0, shortest: fit.shortest });
     expect(fit.shortest).toBeGreaterThanOrEqual(38);
-    // The heading gives way there, and only there: it is still read out.
-    await expect(page.getByRole('heading', { name: 'The games' })).toBeAttached();
-    expect(await page.locator('.games-head').evaluate((el) => el.getBoundingClientRect().height)).toBeLessThanOrEqual(1);
+    // Its heading has room there too, since the level and the streak left the top of the page (WM, 24 Dec 2026).
+    expect((await page.getByRole('heading', { name: 'The games' }).boundingBox())!.height).toBeGreaterThan(10);
     // An iPhone 16 (393×659 in Safari) keeps the full headline, and the eight rows still fit under it.
     await page.setViewportSize({ width: 393, height: 659 });
     const tall = await page.evaluate(() => {
@@ -2699,9 +2674,6 @@ test.describe('phase 3c: play', () => {
       return { list: nav.scrollHeight - nav.clientHeight, page: document.documentElement.scrollHeight - window.innerHeight, title: parseFloat(getComputedStyle(document.querySelector('.daily-card .feature-title')!).fontSize) };
     });
     expect(tall).toEqual({ list: 0, page: 0, title: 36 });
-    // On a tall phone the heading has its room back.
-    await page.setViewportSize({ width: 412, height: 780 });
-    expect(await page.locator('.games-head').evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThan(10);
   });
 
   test('Name It asks which countries in its own window; a round left under way comes back at its own level (WM, 23 Dec 2026)', async ({ page }) => {
