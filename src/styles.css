@@ -2329,7 +2329,17 @@ html[data-in-round] .outdated-note {
 
 /* --- Phase 3e: Silhouette, Bigger, Characters in the round frame ---------------------------------- */
 .clue-grid {
-  display: none;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* Wider than a phone the guesses are a table, and of the boxes only the field is on show, as a field. */
+@container app (min-width: 520.01px) {
+  .clue-slot:not(.next),
+  .clue-key,
+  .clue-slot.next > .clue-number {
+    display: none;
+  }
 }
 @container app (max-width: 520px) {
   /* Silhouette's guesses on a phone: six slots, two across, there from the start, so the outline above them and the
@@ -2340,10 +2350,69 @@ html[data-in-round] .outdated-note {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-auto-rows: 26px;
     gap: 4px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
     position: relative;
+  }
+  /* While guessing the boxes are the height of a finger: the next one is the field, and those after it open the list
+     too (WM, 24 Dec 2026). They have the room the field under them had, and give it back to the answer's card, so
+     the outline above is one size throughout. 3 x 44 + 2 x 5 + 64 under them = 3 x 26 + 2 x 4 + 120. */
+  .quiz-card.silhouette:has(.guess-form) .clue-grid {
+    grid-auto-rows: 44px;
+    gap: 5px;
+  }
+  .quiz-card.silhouette:has(.guess-form) .clue-key {
+    inset-block-start: 49px;
+  }
+  .in-round .quiz-card.silhouette > .answer-dock:has(.guess-form) {
+    min-height: calc(64px + 0.5rem + max(0.5rem, env(safe-area-inset-bottom)));
+  }
+  .quiz-card.silhouette:has(.guess-form) .clue-slot:not(.filled):not(.lost):not(.next) {
+    cursor: pointer;
+  }
+  .clue-slot.next {
+    padding: 0;
+    border: 1.5px solid var(--color-ink);
+    background: var(--color-surface);
+  }
+  .clue-slot.next > .clue-number {
+    position: absolute;
+    left: 0.4rem;
+    pointer-events: none;
+  }
+  .clue-slot.next .name-picker {
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 100%;
+  }
+  .clue-slot.next .name-picker > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .clue-slot.next .name-picker-field {
+    min-height: 0;
+    height: 100%;
+    padding: 0 0.5rem 0 1.25rem;
+    border: 0;
+    background: transparent;
+    color: var(--color-link);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+  }
+  .clue-slot.next.chosen .name-picker-field {
+    color: var(--color-ink);
+  }
+  .clue-slot.next .name-picker .name-picker-field span {
+    font-size: inherit;
+    font-weight: inherit;
+  }
+  .clue-slot.next .name-picker-field > span:first-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .clue-slot {
     position: relative;
