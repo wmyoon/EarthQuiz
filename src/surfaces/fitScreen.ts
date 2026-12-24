@@ -5,12 +5,12 @@
 // Once the answer is in, the feedback lies over the map's foot: shareInView says how much is left to show it in.
 import { useEffect, useLayoutEffect, useState } from 'react';
 
-/** A map's height, and how much of it is still in view above what lies over its foot in a round (px). */
-export const heightInView = (map: Element | null | undefined, coveredBy = '.feedback-slot'): { frame: number; seen: number } => {
+/** A map's height, the shorter of its sides, and how much of it is still in view above what lies over its foot in a round (px). */
+export const heightInView = (map: Element | null | undefined, coveredBy = '.feedback-slot'): { frame: number; side: number; seen: number } => {
   const frame = map?.getBoundingClientRect();
   const over = map?.closest('.quiz-card')?.querySelector(coveredBy)?.getBoundingClientRect();
-  if (!frame) return { frame: 0, seen: 0 };
-  return { frame: frame.height, seen: over?.height ? Math.min(frame.height, over.top - frame.top) : frame.height };
+  if (!frame) return { frame: 0, side: 0, seen: 0 };
+  return { frame: frame.height, side: Math.min(frame.width, frame.height), seen: over?.height ? Math.min(frame.height, over.top - frame.top) : frame.height };
 };
 /** The same as a share (1: all of it), and never so little that the map is no use. */
 export const shareInView = (map: Element | null | undefined, coveredBy?: string): number => {

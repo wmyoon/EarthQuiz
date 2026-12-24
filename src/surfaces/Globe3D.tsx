@@ -16,7 +16,7 @@ import { shortEnglishName } from '../lib/strings';
 import { Point } from '../types';
 import { prefersReducedMotion } from './capability';
 import { heightInView, shareInView, useRoom } from './fitScreen';
-import { followFinger, MAX_ALTITUDE, MIN_ALTITUDE, showBoth, slideUp } from './globeCamera';
+import { fillWindow, followFinger, MAX_ALTITUDE, MIN_ALTITUDE, showBoth, slideUp } from './globeCamera';
 import { landParts, sliceLandBuffers } from './landBuild';
 import { LAND_RESOLUTION, loadQuestionLand, sharpenLand, WorldLand } from './landLoader';
 import { LAND_ALTITUDE, LandLayer, RAISED_ALTITUDE, useSceneObject } from './landMesh';
@@ -125,9 +125,10 @@ const NO_MARKERS: object[] = [];
 
 const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitRequest, onReady, ignoreTap, onSkip, actionsHost, ariaLabel, pinDescription, browse = false, crosshair, onFallback, maxHeight, onPinMethod, capitals }: Props) => {
   const globeRef = useRef<GlobeMethods | undefined>(undefined);
-  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const frameRef = useRef<HTMLDivElement | null>(null);
   const [world, setWorld] = useState<WorldLand | null>(null);
-  const [width, setWidth] = useState(0);
+  // The frame's own size: the globe is drawn over all of it.
+  const [{ width, tall }, setSize] = useState({ width: 0, tall: 0 });
   // The page says how to place a pin when Submit comes first: with the crosshair, a tap on the globe does
   // nothing and Drop pin is the way (WM, 7 Dec 2026). Back to 'tap' if the flat map takes over.
   useEffect(() => {
@@ -195,17 +196,21 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
     };
   }, [ready]);
 
-  // Responsive square-ish canvas; the height is fixed per width so results never shift the layout.
   useEffect(() => {
-    const el = wrapRef.current;
-    if (!el) return undefined;
-    const observer = new ResizeObserver(([entry]) => setWidth(Math.round(entry.contentRect.width)));
-    observer.observe(el);
+    const frame = frameRef.current;
+    if (!frame) return undefined;
+    const observer = new ResizeObserver(() => {
+      const box = frame.getBoundingClientRect();
+      // Never a hair short of the frame, which cuts off what is over.
+      const size = { width: Math.round(box.width), tall: Math.ceil(box.height) };
+      setSize((was) => (was.width === size.width && was.tall === size.tall ? was : size));
+    });
+    observer.observe(frame);
     return () => observer.disconnect();
   }, []);
-  // In a round: as tall as the screen has left between the question above it and the button at the foot (fitScreen.ts),
-  // so the whole question fits a 375×548 phone without scrolling (WM, 8 Dec 2026), and never taller than it is wide:
-  // on a tall phone its frame takes the rest (styles.css). Until that is measured, the screen less 214 px.
+  // In a round the frame is as tall as the screen has left between the question above it and the button at the foot
+  // (fitScreen.ts), so the whole question fits a 375×548 phone without scrolling (WM, 8 Dec 2026). It asks for no more
+  // than its width, and on a tall phone it takes the rest (styles.css). Until that is measured, the screen less 214 px.
   const [screenH, setScreenH] = useState(() => window.visualViewport?.height ?? window.innerHeight);
   useEffect(() => {
     const onResize = (): void => setScreenH(window.visualViewport?.height ?? window.innerHeight);
@@ -254,6 +259,7 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
   const onGlobeReady = useCallback(() => {
     const globe = globeRef.current;
     if (!globe) return;
+    fillWindow(globe);
     globe.pointOfView(lastView, 0);
     readyRef.current = true;
     setReady(true);
@@ -305,6 +311,18 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
     };
     requestAnimationFrame(tick);
   }, [onFallback, reducedMotion]);
+
+  // Its frame has another size: a longer question, or the phone turned. The library has drawn that size with the view of the
+  // last one; drawn again here, before it shows, the globe never jumps.
+  useEffect(() => {
+    const globe = ready ? globeRef.current : undefined;
+    if (!globe) return undefined;
+    const observer = new ResizeObserver(() => {
+      if (fillWindow(globe)) globe.renderer().render(globe.scene(), globe.camera());
+    });
+    observer.observe(globe.renderer().domElement);
+    return () => observer.disconnect();
+  }, [ready]);
 
   // With the crosshair, a pinch keeps the place under it. The library zooms towards the fingers, and Safari reports
   // them one at a time, so even a pinch on the crosshair slid the map sideways (WM, 16 Dec 2026).
@@ -483,7 +501,7 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
     // Next and the feedback card lie over the map's foot: the globe slides up to the middle of what is still in view,
     // so neither the answer nor the pin is left under the card. Where that is little (an iPhone SE), it is seen from
     // further back, so that both still fit.
-    const frame = wrapRef.current?.firstElementChild;
+    const frame = frameRef.current;
     const inView = browse ? 1 : shareInView(frame);
     const back = Math.max(1, 0.6 / inView);
     let view = { ...reveal.targetPoint, altitude: altitudeFor(reveal.target.areaKm2.value) * back, lift: (1 - inView) / 2 };
@@ -496,10 +514,9 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
         altitude: clamp(Math.max(view.altitude, Math.hypot(dLat * back, dLng) / 28), 0.3, inView < 1 ? MAX_ALTITUDE : 2.4),
       };
       // The pin stands up from its place: on a small phone its head could be cut off, or the answer lost under the card.
-      const picture = frame?.querySelector('canvas')?.clientHeight;
       const { minLat: south, maxLat: north } = mainPartBounds(reveal.target.geometry);
       const place = { ...reveal.targetPoint, south, north };
-      const shown = showPin && picture ? showBoth(guess, place, both, { ...heightInView(frame), picture, head: PIN_HEAD }) : both;
+      const shown = showPin && frame ? showBoth(guess, place, both, { ...heightInView(frame), head: PIN_HEAD }) : both;
       // Frame both the guess and the answer when they are far apart, but not when they are half a world apart: the
       // midpoint would leave both on the globe's rim, so the answer itself is centred instead. So it is if they don't fit.
       const farSide = Math.hypot(dLat, dLng) > 80;
@@ -588,9 +605,10 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
   const element = useCallback((d: object): HTMLElement => ('pin' in d ? pinHost : capitalElement(d)), [pinHost]);
 
   return (
-    <div className="globe-surface" ref={wrapRef}>
+    <div className="globe-surface">
       <div
         className="globe-canvas"
+        ref={frameRef}
         style={{ height, '--fall': `${DROP.fall}ms` } as CSSProperties}
         role="application"
         aria-roledescription="globe"
@@ -608,7 +626,7 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
           <Globe
             ref={globeRef}
             width={width}
-            height={height}
+            height={tall}
             backgroundColor="rgba(0,0,0,0)"
             globeMaterial={globeMaterial}
             showAtmosphere

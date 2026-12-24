@@ -73,10 +73,11 @@ const expectSummaryFits = async (page: Page, label: string): Promise<void> => {
 };
 const questionHeading = (page: Page) => page.locator('.quiz-card h2').first();
 
-type Found = { n: number; x: number; y: number } | null;
+type Found = { n: number; x: number; y: number; left: number; right: number; top: number } | null;
 /**
  * Colours in one picture of an element: for each, the pixels with one channel (0 red, 1 green, 2 blue) at least `by`
- * above another. How many there are, and where their middle is, in px from the element's. Null if there are none.
+ * above another. How many there are, where their middle is, in px from the element's, and how far in from its left, right
+ * and top they begin. Null if there are none.
  */
 const coloursIn = async (page: Page, selector: string, colours: [high: number, low: number, by: number][]): Promise<Found[]> => {
   const png = (await page.locator(selector).screenshot({ scale: 'css' })).toString('base64');
@@ -91,14 +92,18 @@ const coloursIn = async (page: Page, selector: string, colours: [high: number, l
       ctx.drawImage(image, 0, 0);
       const { data: px } = ctx.getImageData(0, 0, image.width, image.height);
       return colours.map(([high, low, by]) => {
-        let [n, x, y] = [0, 0, 0];
+        let [n, x, y, left, right, top] = [0, 0, 0, image.width, image.width, image.height];
         for (let i = 0; i < px.length; i += 4) {
           if (px[i + high] - px[i + low] < by) continue;
+          const [across, down] = [(i / 4) % image.width, Math.floor(i / 4 / image.width)];
           n += 1;
-          x += (i / 4) % image.width;
-          y += Math.floor(i / 4 / image.width);
+          x += across;
+          y += down;
+          left = Math.min(left, across);
+          right = Math.min(right, image.width - 1 - across);
+          top = Math.min(top, down);
         }
-        return n ? { n, x: x / n - image.width / 2, y: y / n - image.height / 2 } : null;
+        return n ? { n, x: x / n - image.width / 2, y: y / n - image.height / 2, left, right, top } : null;
       });
     },
     { png, colours },
@@ -2288,10 +2293,28 @@ test.describe('phase 3c: play', () => {
         const [top, bottom] = [Math.min(head, place), Math.max(foot, place)];
         expect(Math.abs((top + bottom) / 2 - inView / 2), 'in the middle').toBeLessThan(inView * 0.15);
       }).toPass({ timeout: 60_000 }); // a picture of the globe can take ten seconds on a busy machine
-      // On a taller phone the globe's picture ends short of its frame, and the library cut the pin's head off there.
-      expect(await page.locator('.globe-pin').evaluate((pin) => getComputedStyle(pin.parentElement!).overflow)).toBe('visible');
     });
   }
+
+  // Its picture stopped at a square: on a phone higher than that, the land ended in a hard line with an empty strip above.
+  test('globe: on a tall phone it fills its frame, and is no bigger for it (WM, 24 Dec 2026)', async ({ page }) => {
+    test.setTimeout(180_000); // the 3D globe renders in software here: slow under parallel load
+    await pinpointOn(page, 'COD', 'DR Congo');
+    const frame = (await page.locator('.globe-canvas').boundingBox())!;
+    expect(frame.height, 'a tall frame').toBeGreaterThan(frame.width * 1.5);
+    // The land is redder than anything else here (Map options and the crosshair are paler). All of the globe shows at first.
+    const land = async () => (await colourIn(page, '.globe-canvas', 0, 2, 30))!;
+    const { left, right } = await land();
+    expect(Math.min(left, right), 'the globe is no wider than the frame').toBeGreaterThan(frame.width * 0.03);
+    expect(Math.max(left, right), 'nor any smaller').toBeLessThan(frame.width * 0.08);
+    // From closer, once the answer is in, there is land to the top.
+    await page.locator('.drop-pin').click();
+    await expect(page.locator('.feedback')).toBeVisible();
+    await page.waitForTimeout(1_300); // its flight there is over
+    await expect(async () => {
+      expect((await land()).top, 'land at the top of the frame').toBeLessThan(5);
+    }).toPass({ timeout: 60_000 }); // a picture of the globe can take ten seconds on a busy machine
+  });
 
   test('a pin falls onto the crosshair from the top of the map, faster and faster, and its tap is set for its landing (WM, 24 Dec 2026)', async ({ page }) => {
     test.setTimeout(180_000); // the 3D globe renders in software here: slow under parallel load
