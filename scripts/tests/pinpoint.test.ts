@@ -1,10 +1,10 @@
 // Pinpoint (src/engine/pinpoint.ts): tiers, rounds, regions.
 // Run by scripts/run-tests.ts (moved there from run-tests.ts itself, MNT-1).
 import { CHINA_ABBREVIATIONS } from '../../src/data/china-abbreviations.ts';
-import { inRegion, pinpointPool, regionOptions, regionsOf, buildPinpointRound, chineseAsk, inTier, pinpointBestKey, Tier, TIER_LABEL, tierIn, tierLine, TIERS, pinpointLead, nameItLead } from '../../src/engine/pinpoint.ts';
+import { inRegion, pinpointPool, playableRegion, regionOptions, regionsOf, buildPinpointRound, chineseAsk, inTier, pinpointBestKey, Tier, TIER_LABEL, tierIn, tierLine, TIERS, tiersFor, pinpointLead, nameItLead } from '../../src/engine/pinpoint.ts';
 import { mulberry32 } from '../../src/lib/random.ts';
 import { parseHash, routeHash } from '../../src/app/router.ts';
-import { TestCase, assertEqual, assert, realWorld, realChina } from './harness.ts';
+import { TestCase, assertEqual, assert, factsFile, realWorld, realChina } from './harness.ts';
 
 export const pinpointTests: TestCase[] = [
   {
@@ -80,10 +80,11 @@ export const pinpointTests: TestCase[] = [
       assertEqual(says('easy', 'all'), '125 countries, each over 3 million people.', 'Well-known');
       assertEqual(says('medium', 'all'), '175 countries, each over 1,000 km².', 'Most');
       assertEqual(says('hard', 'all'), 'All 212 countries, small islands included.', 'All');
-      assertEqual(says('borderless', 'all'), 'All 212 countries, with no borders shown.', 'No borders');
+      assertEqual(says('borderless', 'all'), '159 countries, their land borders hidden.', 'No borders');
       // One region, from the Passport or a public page's link: its own counts.
       assertEqual(says('easy', 'oceania'), '3 countries, each over 3 million people.', 'Oceania');
       assertEqual(says('hard', 'south-america'), 'All 12 countries.', 'no small ones to include');
+      assertEqual(says('borderless', 'africa'), '48 countries, their land borders hidden.', 'Africa, without its islands');
       // What each line claims of its countries holds.
       for (const region of ['all', 'oceania', 'europe']) {
         assert(pinpointPool('world', realWorld.units, 'easy', region).every((u) => u.population.value > 3_000_000), `${region}: over 3 million people`);
@@ -93,10 +94,25 @@ export const pinpointTests: TestCase[] = [
     },
   },
   {
-    name: 'No borders is the World’s alone: it asks every country and keeps a best of its own, and China’s links and rounds use a level China has (WM, 24 Dec 2026)',
+    name: 'No borders asks the countries the map’s facts give a land border, and no other; a region with too few of them hasn’t got it (WM, 24 Dec 2026)',
     run: () => {
-      const ids = (tier: Tier, region: string) => pinpointPool('world', realWorld.units, tier, region).map((unit) => unit.id).join();
-      for (const region of ['all', 'africa']) assertEqual(ids('borderless', region), ids('hard', region), `the same places as All: ${region}`);
+      const asked = pinpointPool('world', realWorld.units, 'borderless', 'all').map((unit) => unit.id);
+      const bordered = factsFile('world').units.filter(({ neighbours }) => neighbours.some((other) => other.kind === 'land')).map(({ id }) => id);
+      assertEqual(asked.sort().join(), bordered.sort().join(), 'the same places');
+      assertEqual(asked.length, 159, 'as many as WM was told');
+      const has = (id: string) => asked.includes(id);
+      assert(['GBR', 'HTI', 'PNG', 'SXM', 'MCO'].every(has), 'an island two countries share, and the smallest on a mainland');
+      assert(!['JPN', 'AUS', 'SGP', 'BHR'].some(has), 'no island country, with a bridge or without');
+      const regions = regionOptions('world', realWorld.units, 'hard').map(({ id }) => id);
+      const without = regions.filter((region) => !tiersFor('world', realWorld.units, region).includes('borderless'));
+      assertEqual(without.join(), 'oceania', 'only Papua New Guinea has one there');
+      assertEqual(tiersFor('world', realWorld.units, 'oceania').join(), 'easy,medium,hard', 'Oceania’s levels');
+      assertEqual(playableRegion('world', realWorld.units, 'borderless', 'oceania'), 'all', 'a link to it there plays the whole world');
+    },
+  },
+  {
+    name: 'No borders is the World’s alone: it keeps a best of its own, and China’s links and rounds use a level China has (WM, 24 Dec 2026)',
+    run: () => {
       assertEqual(pinpointBestKey('world', 'borderless', 'all'), 'pinpoint:world:borderless:all', 'its own best');
       const link = '#/pinpoint/world/borderless/all';
       assertEqual(routeHash(parseHash(link)), link, 'its link');

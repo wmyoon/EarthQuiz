@@ -7,7 +7,7 @@ import { GeoScope, GeoUnitRecord, QuizDimension, UnitProgress } from '../types';
 import { buildRoundQuestions, RepetitionWeight, RoundQuestion } from './picker';
 
 export type Tier = 'easy' | 'medium' | 'hard' | 'borderless';
-/** Each map's levels, in their order. The World has one more: every country, on a map that shows no borders (WM, 24 Dec 2026). */
+/** Each map's levels, in their order. The World has one more: the countries with a land border, on a map that shows none (WM, 24 Dec 2026). */
 export const TIERS: Record<GeoScope, Tier[]> = { world: ['easy', 'medium', 'hard', 'borderless'], china: ['easy', 'medium', 'hard'] };
 /** The level, or this map's first if it hasn't got it: No borders is the World's alone. */
 export const tierIn = (scope: GeoScope, tier: Tier): Tier => (TIERS[scope].includes(tier) ? tier : TIERS[scope][0]);
@@ -35,12 +35,24 @@ export const tierLine = (scope: GeoScope, tier: Tier, count: (tier: Tier) => num
   const places = count(tier);
   if (tier === 'easy') return `${places} countries, each over 3 million people.`;
   if (tier === 'medium') return `${places} countries, each over 1,000 km².`;
-  if (tier === 'borderless') return `All ${places} countries, with no borders shown.`;
+  if (tier === 'borderless') return `${places} countries, their land borders hidden.`;
   return `All ${places} countries${places > count('medium') ? ', small islands included' : ''}.`;
 };
 
+/**
+ * The 53 with no land border (a bridge or a tunnel isn't one). A map without borders makes them no harder to find, so No
+ * borders asks only the other 159 (WM, 24 Dec 2026). A test holds this list to the map's facts.
+ */
+const NO_LAND_BORDER = new Set(
+  (
+    'ABW ASM ATG AUS BHR BHS BMU BRB COM CPV CUW CYM DMA FJI FRO FSM GRD GRL GUM IMN ISL JAM JPN KIR KNA LCA LKA ' +
+    'MDG MDV MHL MLT MNP MUS NCL NRU NZL PHL PLW PRI PYF SGP SLB STP SYC TCA TON TTO TUV VCT VGB VIR VUT WSM'
+  ).split(' '),
+);
+
 export const inTier = (unit: GeoUnitRecord, scope: GeoScope, tier: Tier): boolean => {
-  if (tier === 'hard' || tier === 'borderless' || scope === 'china') return true;
+  if (tier === 'hard' || scope === 'china') return true;
+  if (tier === 'borderless') return !NO_LAND_BORDER.has(unit.id);
   const area = unit.areaKm2.value;
   return tier === 'easy' ? unit.population.value >= 3_000_000 && area >= 30_000 : area >= 1_000;
 };
@@ -141,6 +153,10 @@ export const pinpointPool = (scope: GeoScope, units: GeoUnitRecord[], tier: Tier
       inTier(unit, scope, tier) &&
       (scope === 'china' && region === LARGER_ONLY ? unit.areaKm2.value >= LARGER_KM2 : inRegion(unit, scope, region)),
   );
+
+/** The levels with enough places for a round here. In Oceania only Papua New Guinea has a land border, so it has no No borders. */
+export const tiersFor = (scope: GeoScope, units: GeoUnitRecord[], region: RegionId): Tier[] =>
+  TIERS[scope].filter((tier) => pinpointPool(scope, units, tier, region).length >= MIN_POOL);
 
 /** True if the tier names places in Chinese (China's Chinese and Short names). */
 export const asksInChinese = (scope: GeoScope, tier: Tier): boolean => scope === 'china' && tier !== 'easy';

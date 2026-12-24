@@ -520,7 +520,7 @@ test.describe('pinpoint', () => {
     });
     await page.goto('/#/pinpoint/world/easy/all');
     await page.getByRole('button', { name: 'No borders', exact: true }).click();
-    await expect(page.locator('.setup-help')).toHaveText('All 212 countries, with no borders shown.');
+    await expect(page.locator('.setup-help')).toHaveText('159 countries, their land borders hidden.');
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     /** How many colours the countries and the grey land are filled and edged with, and how many small places are circled. */
     const drawn = () =>
