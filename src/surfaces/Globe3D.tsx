@@ -14,8 +14,8 @@ import { unitAtPoint } from '../engine/questions';
 import { shortEnglishName } from '../lib/strings';
 import { Point } from '../types';
 import { prefersReducedMotion } from './capability';
-import { shareInView, useRoom } from './fitScreen';
-import { followFinger, MIN_ALTITUDE, slideUp } from './globeCamera';
+import { heightInView, shareInView, useRoom } from './fitScreen';
+import { followFinger, MAX_ALTITUDE, MIN_ALTITUDE, showBoth, slideUp } from './globeCamera';
 import { landParts, sliceLandBuffers } from './landBuild';
 import { LAND_RESOLUTION, loadQuestionLand, sharpenLand, WorldLand } from './landLoader';
 import { LAND_ALTITUDE, LandLayer, RAISED_ALTITUDE, useSceneObject } from './landMesh';
@@ -79,9 +79,11 @@ const PinShadow = () => (
   </>
 );
 
+/** How far it stands up from its place once the answer is in (px): .pin-rest in styles.css. */
+const PIN_HEAD = 32;
+
 const RING_RGB = '153, 15, 61';
 
-const MAX_ALTITUDE = 3.2;
 const FLY_MS = 1100; // brief: ≤ 1.2 s
 // Frame-rate watchdog: skip the warm-up (shaders compile and buffers upload in the first frames; when
 // three-globe built a mesh per polygon here it was 5 → 26 → 27 → 46 → 62 fps per half-second on an M1),
@@ -480,32 +482,37 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
     // Next and the feedback card lie over the map's foot: the globe slides up to the middle of what is still in view,
     // so neither the answer nor the pin is left under the card. Where that is little (an iPhone SE), it is seen from
     // further back, so that both still fit.
-    const inView = browse ? 1 : shareInView(wrapRef.current?.firstElementChild);
+    const frame = wrapRef.current?.firstElementChild;
+    const inView = browse ? 1 : shareInView(frame);
     const back = Math.max(1, 0.6 / inView);
-    const lift = (1 - inView) / 2;
-    const target = { ...reveal.targetPoint, altitude: altitudeFor(reveal.target.areaKm2.value) * back };
-    // Frame both the guess and the answer when they are far apart, but not when they are half a world
-    // apart: the midpoint would leave both on the globe's rim, so the answer itself is centred instead.
-    const farSide = guess ? Math.hypot(guess.lat - reveal.targetPoint.lat, wrapLng(guess.lng - reveal.targetPoint.lng)) > 80 : false;
-    if (guess && farSide) {
-      target.altitude = Math.max(target.altitude, 1.6);
-    } else if (guess) {
-      const dLat = Math.abs(guess.lat - target.lat);
-      const dLng = Math.abs(wrapLng(guess.lng - target.lng));
-      target.altitude = clamp(Math.max(target.altitude, Math.hypot(dLat * back, dLng) / 28), 0.3, inView < 1 ? MAX_ALTITUDE : 2.4);
-      target.lat = (guess.lat + target.lat) / 2;
-      target.lng = wrapLng(target.lng + wrapLng(guess.lng - target.lng) / 2);
+    let view = { ...reveal.targetPoint, altitude: altitudeFor(reveal.target.areaKm2.value) * back, lift: (1 - inView) / 2 };
+    if (guess) {
+      const [dLat, dLng] = [guess.lat - view.lat, wrapLng(guess.lng - view.lng)];
+      const both = {
+        ...view,
+        lat: view.lat + dLat / 2,
+        lng: wrapLng(view.lng + dLng / 2),
+        altitude: clamp(Math.max(view.altitude, Math.hypot(dLat * back, dLng) / 28), 0.3, inView < 1 ? MAX_ALTITUDE : 2.4),
+      };
+      // The pin stands up from its place: on a small phone its head could be cut off, or the answer lost under the card.
+      const picture = frame?.querySelector('canvas')?.clientHeight;
+      const shown = showPin && picture ? showBoth(guess, reveal.targetPoint, both, { ...heightInView(frame), picture, head: PIN_HEAD }) : both;
+      // Frame both the guess and the answer when they are far apart, but not when they are half a world apart: the
+      // midpoint would leave both on the globe's rim, so the answer itself is centred instead. So it is if they don't fit.
+      const farSide = Math.hypot(dLat, dLng) > 80;
+      view = shown && !farSide ? shown : { ...view, altitude: Math.max(view.altitude, 1.6) };
     }
-    flightTarget.current = { ...target, lift };
+    flightTarget.current = view;
     const duration = reducedMotion ? 0 : FLY_MS;
     flyingRef.current = duration > 0;
+    const { lift, ...target } = view;
     globe.pointOfView(target, duration);
     slide(lift, duration);
     flightTimer.current = window.setTimeout(() => {
       flyingRef.current = false;
     }, duration);
     return () => window.clearTimeout(flightTimer.current);
-  }, [reveal, guess, reducedMotion, ready, browse, slide]);
+  }, [reveal, guess, showPin, reducedMotion, ready, browse, slide]);
 
   // Next question: the player's zoom again, over the last right answer (see the reveal above).
   useEffect(() => {

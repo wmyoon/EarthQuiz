@@ -4,8 +4,9 @@ import type { GlobeMethods } from 'react-globe.gl';
 import type { PerspectiveCamera } from 'three';
 import type { Point } from '../types';
 
-/** As close as the question globe can be zoomed in. */
+/** As close as the question globe can be zoomed in, and as far out. */
 export const MIN_ALTITUDE = 0.12;
+export const MAX_ALTITUDE = 3.2;
 /** The same scale in a window of another height, where that one is about 350 px high on a phone. */
 export const closestAltitude = (height: number): number => MIN_ALTITUDE * Math.min(1, height / 350);
 
@@ -110,6 +111,42 @@ export const turnedTo = (place: Point, x: number, y: number, { lng, altitude }: 
   const turn = Math.cos((place.lng - lng) * RAD) < 0 ? Math.PI - east : east; // or past the pole
   const lat = (Math.atan2(sin, cos * Math.cos(turn)) - Math.atan2(at.up, at.near)) / RAD;
   return { lat: Math.max(-89, Math.min(89, lat)), lng: place.lng - turn / RAD, altitude };
+};
+
+/** How far up from the middle of the picture a place is, as a share of the picture's height (50° from top to bottom). */
+export const heightOf = ({ lat, lng }: Point, view: View): number => {
+  const [sin, cos, turn] = [Math.sin(lat * RAD), Math.cos(lat * RAD), Math.cos((lng - view.lng) * RAD)];
+  const [s, c] = [Math.sin(view.lat * RAD), Math.cos(view.lat * RAD)];
+  const slope = (sin * c - cos * s * turn) / (1 + view.altitude - (sin * s + cos * c * turn));
+  return slope / (2 * Math.tan(25 * RAD));
+};
+
+/**
+ * A pin and the right place, both in the part of a round's globe that the answer's card leaves in view. In px: `frame`
+ * and `picture` are the heights of the window and of the globe's picture in the middle of it, `seen` is what is in view
+ * from the window's top, and `head` how far the pin stands up from its place. `lift` is how far the picture is slid up,
+ * as a share of its height (slideUp). The view as it is if both show in it; if not, from as far back as it takes, with
+ * the two in the middle. Null if they can't both show.
+ */
+export const showBoth = <V extends View & { lift: number }>(
+  pin: Point,
+  place: Point,
+  view: V,
+  { frame, picture, seen, head }: { frame: number; picture: number; seen: number; head: number },
+): V | null => {
+  // How far up from the picture's middle the two reach, and how far down, with a little room (more round the place).
+  const reach = (altitude: number): [number, number] => {
+    const [at, right] = [pin, place].map((point) => heightOf(point, { ...view, altitude }) * picture);
+    return [Math.max(at + head + 6, right + 12), Math.min(at - 6, right - 12)];
+  };
+  const middle = frame / 2 - view.lift * picture;
+  const [up, down] = reach(view.altitude);
+  if (middle - up >= 0 && middle - down <= seen) return view;
+  for (let { altitude } = view; ; altitude = Math.min(MAX_ALTITUDE, altitude * 1.05)) {
+    const [top, foot] = reach(altitude);
+    if (top - foot <= seen) return { ...view, altitude, lift: (frame - seen - top - foot) / 2 / picture };
+    if (altitude >= MAX_ALTITUDE) return null;
+  }
 };
 
 /**

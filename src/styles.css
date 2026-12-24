@@ -1557,6 +1557,11 @@ input[type='text']:focus, select:focus {
 .globe-pin {
   pointer-events: none;
 }
+/* The library cuts its page elements off where the globe's picture ends. On a tall phone that is short of the frame, and
+   the pin lost its head there. */
+.globe-canvas div:has(> .globe-pin) {
+  overflow: visible !important;
+}
 .pin-rest {
   position: absolute;
   width: 0;
