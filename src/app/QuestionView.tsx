@@ -129,8 +129,8 @@ export const QuestionView = ({
   // its Submit. State, not a ref, so the map draws them once the place exists.
   const [mapActions, setMapActions] = useState<HTMLElement | null>(null);
   const isMap = currentDimension === 'location';
-  // What the place is, shown with the answer (it was folded under "About this answer"). The name is in the question
-  // or the answer already, and so is the figure an estimate asked for; the name in its own writing leads where there is one.
+  // What the place is, shown with the answer. The name is in the question or the answer already, and so is the figure an
+  // estimate asked for; the name in its own writing leads where there is one.
   const fact = [
     activeUnit.nameLocal && activeUnit.nameLocal !== activeUnit.name ? activeUnit.nameLocal : '',
     `capital ${activeUnit.capitalPrimary}`,
@@ -357,18 +357,9 @@ export const QuestionView = ({
               </dl>
             )}
             <p className="feedback-facts">{fact.charAt(0).toUpperCase() + fact.slice(1)}</p>
-            {/* How an estimate or a pin was scored stays folded, where it was. */}
-            {submittedResult.detail || submittedResult.hintUsed ? (
-              <div className="feedback-foot">
-                {submittedResult.detail ? (
-                  <details className="feedback-more">
-                    <summary>About this answer</summary>
-                    <p className="feedback-detail">{read(submittedResult.detail)}</p>
-                  </details>
-                ) : null}
-                {submittedResult.hintUsed ? <p className="penalty-note">Hint used: −{HINT_MARKS} marks.</p> : null}
-              </div>
-            ) : null}
+            {/* How an estimate or a pin is marked is not here (WM, 24 Dec 2026): the map has the room. It is in the answer's
+                own window after the round, and in How scoring works. */}
+            {submittedResult.hintUsed ? <p className="penalty-note">Hint used: −{HINT_MARKS} marks.</p> : null}
           </section>
         ) : null}
       </div>
