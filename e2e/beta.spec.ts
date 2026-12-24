@@ -2185,6 +2185,19 @@ test.describe('beta', () => {
     await expect(dialog.locator('.welcome-text')).toContainText('It’s kept for up to 12 months.'); // sooner if unused (WM, 19 Dec 2026)
     await expect(page.getByRole('button', { name: 'Leave the beta' })).toBeVisible();
     expect(await axeViolations(page)).toEqual([]);
+    // Longer than the smallest phone shows: the buttons stay, and the rest of the text is reached from the keyboard too.
+    const before = page.viewportSize()!;
+    await page.setViewportSize({ width: 375, height: 548 });
+    const text = dialog.locator('.welcome-text');
+    const below = () => text.evaluate((el) => Math.round(el.scrollHeight - el.clientHeight - el.scrollTop));
+    expect(await below()).toBeGreaterThan(0);
+    expect(await axeViolations(page)).toEqual([]);
+    await text.focus();
+    await page.keyboard.press('End');
+    await expect.poll(below).toBeLessThanOrEqual(1);
+    await expect(page.getByRole('button', { name: 'Stay in the beta' })).toBeInViewport({ ratio: 1 });
+    await shoot(page, 'update-window');
+    await page.setViewportSize(before);
     // Reading the data policy first sends nothing either (they're in the beta, so nothing is counted as a visitor's).
     await dialog.getByRole('link', { name: 'Data policy' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Data policy' })).toBeVisible();

@@ -321,7 +321,8 @@ export const Welcome = ({
         }}
         tabIndex={-1}
       >
-        <div className="welcome-text">
+        {/* A changed text can be longer than a phone shows: focusable, as in GlassDialog, so the keyboard can scroll it (Safari). */}
+        <div className="welcome-text" tabIndex={changed ? 0 : undefined}>
           {invited ? (
             <div className="league-welcome">
               <Trophy />

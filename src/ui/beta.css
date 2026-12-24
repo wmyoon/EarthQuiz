@@ -1076,10 +1076,12 @@ dialog.glass-dialog::backdrop {
   color: var(--color-ink);
 }
 .glass-body:focus,
-.glass-body > h2:focus {
+.glass-body > h2:focus,
+.welcome-text:focus {
   outline: none;
 }
-.glass-body:focus-visible {
+.glass-body:focus-visible,
+.welcome-text:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;
 }
