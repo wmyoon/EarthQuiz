@@ -3,6 +3,7 @@
 //   SHOTS=1 SHOT_DIR=docs/screenshots/consistency npx playwright test e2e/consistency.spec.ts --project=phone-webkit
 import { expect, Page, test } from './fixtures';
 import { turnDial } from './dial';
+import { searchBox } from './pickerSearch';
 
 const DIR = process.env.SHOT_DIR ?? 'docs/screenshots/consistency';
 
@@ -149,19 +150,19 @@ test('size off', async ({ page }) => {
     await page.keyboard.press('1');
     await expect(page.locator('.pair-value')).toHaveCount(2);
     if (i === 0) await shot(page, '5-sizeoff', '3-answer');
-    const over = (await page.locator('.pair-banner.miss').count()) > 0;
-    await page.waitForTimeout(100);
+    const over = (await page.locator('.pair-window.miss').count()) > 0;
+    await page.waitForTimeout(400); // past the double-tap guard on Next
     await page.keyboard.press('Enter');
     if (over) break;
   }
-  await expect(page.getByRole('heading', { name: /Chain of \d+/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Round complete: \d+ in a row/ })).toBeVisible();
   await shot(page, '5-sizeoff', '4-summary');
 });
 
 const pickPlace = async (page: Page, name: string): Promise<void> => {
   await page.locator('.name-picker-field').first().click();
   const sheet = page.getByRole('dialog');
-  await sheet.getByRole('searchbox', { name: 'Search places' }).fill(name);
+  await (await searchBox(page)).fill(name);
   await sheet.locator('.name-picker-option').filter({ hasText: new RegExp(`^${name}`) }).first().click();
   await expect(sheet).toHaveCount(0);
   await page.keyboard.press('Enter');
@@ -213,6 +214,7 @@ test('characters', async ({ page }) => {
     }
     await expect(page.locator('.characters-feedback')).toContainText('This is');
     if (q === 0) await shot(page, '7-characters', '3-answer');
+    await page.waitForTimeout(400); // past the double-tap guard on Next
     await page.getByRole('button', { name: q < 9 ? 'Next' : 'See results' }).click();
   }
   await expect(page.getByText('Characters complete')).toBeVisible();

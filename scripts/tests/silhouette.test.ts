@@ -15,8 +15,10 @@ import {
   guessedNeighbours,
   heldBackOutlines,
   landNeighbours,
+  LEAST_TURN,
   MAX_GUESSES,
   NEAR_MISS_SCORE,
+  outlineTurn,
   proximityFor,
   silhouetteScore,
 } from '../../src/engine/silhouette.ts';
@@ -26,9 +28,9 @@ import { applyRoundToPassport } from '../../src/engine/passport.ts';
 import { buildRoundQuestions } from '../../src/engine/picker.ts';
 import { scoreBand, scoreByGuesses, srsRating } from '../../src/engine/scoring.ts';
 import { applyRoundToCards, unitSrsWeight } from '../../src/engine/srs.ts';
-import { fittedScene, geometryToFittedPath, haversineDistanceKm } from '../../src/lib/geo.ts';
+import { fittedScene, geometryToFittedPath, haversineDistanceKm, turnedFit } from '../../src/lib/geo.ts';
 import { lightUnitsFromFacts } from '../../src/lib/registry.ts';
-import type { QuestionResult } from '../../src/types.ts';
+import type { QuestionResult, RegionGeometry } from '../../src/types.ts';
 import { TestCase, assertEqual, assert, readData, realWorld, realChina, factsFile } from './harness.ts';
 
 export const silhouetteTests: TestCase[] = [
@@ -378,6 +380,80 @@ export const silhouetteTests: TestCase[] = [
       };
       const dots = Object.values(outlines).filter((file) => ink(file) < 2).map((file) => file.id).sort();
       assertEqual(dots.join(), [...DOT_OUTLINES].sort().join(), 'DOT_OUTLINES (engine/silhouette.ts) matches the outlines');
+    },
+  },
+  // --- Rotated (WM, 24 Dec 2026) ----------------------------------------------------------------------------
+  {
+    name: 'Rotated: each outline is turned by an amount of its own, the same again in the same round, and never nearly upright',
+    run: () => {
+      const runs = Array.from({ length: 40 }, (_, i) => `mjk2x9p${i}-a1b2c3`);
+      const turns = runs.flatMap((run) => realWorld.units.map((unit) => outlineTurn(run, unit.id)));
+      assert(turns.every((turn) => Number.isInteger(turn) && Math.abs(turn) >= LEAST_TURN && Math.abs(turn) <= 180), 'whole degrees, at least 45 either way');
+      assertEqual(outlineTurn(runs[0], 'FRA'), outlineTurn(runs[0], 'FRA'), 'the same round and place: the same turn');
+      assert(new Set(runs.map((run) => outlineTurn(run, 'FRA'))).size > 30, 'another round: another turn');
+      assert(new Set(realWorld.units.map((unit) => outlineTurn(runs[0], unit.id))).size > 100, 'another place: another turn');
+      // Every way about as often as any other: nine parts of 30 degrees or so, from 45 round to 315.
+      const parts = new Array<number>(9).fill(0);
+      for (const turn of turns) parts[Math.min(8, Math.floor(((turn + 360) % 360 - LEAST_TURN) / (271 / 9)))] += 1;
+      for (const count of parts) assert(Math.abs(count / turns.length - 1 / 9) < 0.02, `an even spread: ${parts.join(', ')}`);
+    },
+  },
+  {
+    name: 'Rotated: every outline fills the picture as it lies, in the middle of it, with every neighbour in view; upright ones are drawn as before',
+    run: () => {
+      const [W, H, PAD, FLOOR] = [280, 220, 18, 0.45]; // as in OutlinePreview
+      type XY = [number, number];
+      const points = (d: string): XY[] => [...d.matchAll(/[ML](-?[\d.]+) (-?[\d.]+)/g)].map((m) => [+m[1], +m[2]]);
+      /** What the stylesheet does to each path: scale(size · zoom) translate(x, y) rotate(turn), about the frame's middle. */
+      const shown = (all: XY[], turn: number, fit: { size: number; x: number; y: number }, zoom: number): XY[] => {
+        const [cos, sin] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
+        const scale = fit.size * zoom;
+        return all.map(([px, py]) => {
+          const [x, y] = [px - W / 2, py - H / 2];
+          return [W / 2 + scale * (x * cos - y * sin + fit.x), H / 2 + scale * (x * sin + y * cos + fit.y)];
+        });
+      };
+      const boxOf = (all: XY[]) => {
+        const [xs, ys] = [all.map(([x]) => x), all.map(([, y]) => y)];
+        const least = (values: number[]) => values.reduce((a, b) => Math.min(a, b), Infinity);
+        const most = (values: number[]) => values.reduce((a, b) => Math.max(a, b), -Infinity);
+        return { left: least(xs), right: most(xs), top: least(ys), bottom: most(ys) };
+      };
+      const outlines = JSON.parse(fs.readFileSync('public/data/outlines.json', 'utf8')) as Record<string, OutlineFile>;
+      const world = Object.fromEntries(Object.values(outlines).map((file) => [file.id, decodeOutline(file)]));
+      const china = Object.fromEntries(realChina.units.map((unit) => [unit.id, unit]));
+      const places: Array<{ id: string; geometry: RegionGeometry; around: RegionGeometry[] }> = [
+        ...Object.entries(world).map(([id, place]) => ({ id, geometry: place.geometry, around: place.near.slice(0, MAX_GUESSES - 1).map((near) => world[near].beside) })),
+        ...realChina.units.map((unit) => ({
+          id: unit.id,
+          geometry: unit.outlineGeometry ?? unit.geometry,
+          around: landNeighbours(unit, factsFile('china').units.find((u) => u.id === unit.id)!.neighbours, realChina.units)
+            .slice(0, MAX_GUESSES - 1)
+            .map((near) => china[near.unit.id].outlineGeometry ?? china[near.unit.id].geometry),
+        })),
+      ];
+      for (const { id, geometry, around } of places) {
+        const turn = outlineTurn('fit', id);
+        const fit = turnedFit(geometry, turn, W, H, PAD);
+        const alone = boxOf(shown(points(geometryToFittedPath(geometry, W, H, PAD)), turn, fit, 1));
+        const sides = [alone.left - PAD, W - PAD - alone.right, alone.top - PAD, H - PAD - alone.bottom];
+        assert(sides.every((gap) => gap > -0.1), `${id} turned ${turn}°: inside the picture (${sides.map((gap) => gap.toFixed(1)).join(', ')})`);
+        assert(Math.min(sides[0] + sides[1], sides[2] + sides[3]) < 0.2, `${id} turned ${turn}°: fills it one way`);
+        assert(Math.abs(sides[0] - sides[1]) < 0.2 && Math.abs(sides[2] - sides[3]) < 0.2, `${id} turned ${turn}°: in the middle`);
+        if (!around.length) continue;
+        const scene = fittedScene(geometry, around, W, H, PAD, undefined, { floor: FLOOR, turn });
+        assert(scene.zoom! > 0 && scene.zoom! <= 1.0001, `${id}: the picture only ever pulls back (${scene.zoom})`);
+        scene.others.forEach((other, i) => {
+          assert(shown(points(other), turn, fit, scene.zoom!).some(([x, y]) => x >= 0 && x <= W && y >= 0 && y <= H), `${id} turned ${turn}°: neighbour ${i + 1} is in view`);
+        });
+        // The paths themselves are those of the upright picture: only the transform turns them.
+        const upright = fittedScene(geometry, around, W, H, PAD, undefined, { floor: FLOOR });
+        assertEqual([scene.target, ...scene.others].join(), [upright.target, ...upright.others].join(), `${id}: the same paths, turned or not`);
+      }
+      const none = turnedFit(world.ITA.geometry, 0, W, H, PAD);
+      assertEqual([none.size, none.x, none.y].map((value) => value.toFixed(6)).join(), '1.000000,0.000000,0.000000', 'no turn: nothing moves');
+      const [plain, zero] = [undefined, 0].map((turn) => JSON.stringify(fittedScene(world.BOL.geometry, world.BOL.near.map((id) => world[id].beside), W, H, PAD, undefined, { floor: FLOOR, turn })));
+      assertEqual(plain, zero, 'a turn of nothing is no turn');
     },
   },
 ];

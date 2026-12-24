@@ -129,7 +129,6 @@ test('Imperial: Learn, its tables and the games are in miles, and an area typed 
   const feedback = page.locator('.feedback');
   await expect(feedback).toContainText(/You said\s*250\ssq\smi/);
   await expect(feedback).toContainText(/Answer\s*[\d,.]+\ssq\smi/);
-  await feedback.getByText('About this answer').click();
   await inMiles('the answer');
   const sent = await page.evaluate(
     ([day, index]) => JSON.parse(localStorage.getItem('geofusion-v3')!).dailyProgress[`world:${day}`].answers[index].input as unknown,

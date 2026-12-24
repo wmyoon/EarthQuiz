@@ -3,7 +3,7 @@
 // 22 Dec 2026), Learn, Results and Passport (WM, 8 Dec 2026: Tables moved into Learn; Results took its place, then was renamed Achievements, then Awards on 9 Dec 2026, then back to Results on 11 Dec 2026). The scope switch is a two-button group with aria-pressed. During a round
 // the screen sets data-in-round on <html> and both bars step aside (CSS): the question gets the space,
 // and the screen's own header has the way out.
-import { lazy, ReactNode, Suspense, useEffect, useState } from 'react';
+import { lazy, ReactNode, Suspense, useEffect, useRef, useState } from 'react';
 import { hashBeforePolicy, parseHash, Route, routeBeforeDaily, routeBeforeSettings, routeHash } from '../app/router';
 import { STAGE_LABEL } from '../app/stage';
 import { BETA_ON } from '../beta/switch';
@@ -17,6 +17,7 @@ import { holdRound } from '../app/appUpdate';
 import { dailyInScope } from '../app/dailyLink';
 import { screenTitle } from '../app/pageTitle';
 import { utcDay } from '../engine/daily';
+import { tierIn } from '../engine/pinpoint';
 import { loadDaily, loadSettings, loadStore } from '../store/progress';
 import logoUrl from './logo.webp';
 import { untilReloaded } from './Recovery';
@@ -81,7 +82,7 @@ export const inScope = (route: Route, scope: GeoScope): Route => {
       // The other region's summary if it's finished there, else its Home: never a Daily intro (WM, 10 Dec 2026).
       return dailyInScope(scope, route.day);
     case 'pinpoint':
-      return { name: 'pinpoint', scope, tier: route.tier, region: 'all' };
+      return { name: 'pinpoint', scope, tier: tierIn(scope, route.tier), region: 'all' };
     case 'choice':
       return { name: 'choice', scope, region: 'all' };
     case 'characters':
@@ -110,21 +111,53 @@ export const useFocused = (focused: boolean): void => {
   }, [focused]);
 };
 
-/** Marks the page as mid-round, so the site bar steps aside (see shell.css). */
+type Tap = { x: number; y: number };
+
+/**
+ * A quick second tap on "See results" lands on whatever the results bring up under the finger: Play again, a row, the
+ * tab bar. For a moment a tap at the same spot does nothing; one elsewhere, or from the keyboard, is meant.
+ */
+const SECOND_TAP_MS = 350;
+const SAME_SPOT_PX = 40;
+const ignoreSecondTap = (first: Tap): (() => void) => {
+  const drop = (event: MouseEvent): void => {
+    if (event.detail === 0 || Math.hypot(event.clientX - first.x, event.clientY - first.y) > SAME_SPOT_PX) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  const stop = (): void => window.removeEventListener('click', drop, true);
+  window.addEventListener('click', drop, true);
+  const timer = window.setTimeout(stop, SECOND_TAP_MS);
+  return () => {
+    window.clearTimeout(timer);
+    stop();
+  };
+};
+
+/**
+ * Marks the page as mid-round, so the site bar steps aside (see shell.css). Once a round gives way to its results, the
+ * second half of a double tap is dropped.
+ */
 export const useInRound = (inRound: boolean): void => {
+  const lastTap = useRef<Tap | null>(null);
   useEffect(() => {
     const root = document.documentElement;
     if (!inRound) {
       delete root.dataset.inRound;
-      return undefined;
+      return lastTap.current ? ignoreSecondTap(lastTap.current) : undefined;
     }
     root.dataset.inRound = 'true';
+    const note = (event: MouseEvent): void => {
+      lastTap.current = { x: event.clientX, y: event.clientY };
+    };
+    window.addEventListener('click', note, true);
     // The round's clock for the beta's records of play (how long it took): it runs while the round is on screen.
     noteRoundStart();
     // Other tabs can tell that a round is under way here, and don't update EarthQuiz underneath it.
     const release = holdRound();
     return () => {
       release();
+      window.removeEventListener('click', note, true);
       delete root.dataset.inRound;
       noteRoundAway();
     };

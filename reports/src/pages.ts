@@ -4,6 +4,7 @@ import { addDays, mondayOf } from '../../server/time';
 import { GAME_NAMES, type DeviceClass, type GameMode, type HelpPage, type LoadName, type NextStep, type Press, type ScreenName, type SystemKind, type WayIn } from '../../src/api/contract';
 import type { Problem } from '../../src/beta/noticed';
 import { regionLabel, TIER_LABEL } from '../../src/engine/pinpoint';
+import { OUTLINE_LEVEL_LABEL } from '../../src/engine/silhouette';
 import type { Account, AccountRow, Attention, EarlyError, Entry, ErrorDetail, ErrorGroup, Measure, MeasureKey, Overview, RoundDetail, SignUps } from './data';
 import { daysBack, DELETE_UNSEEN_DAYS, times } from './data';
 import { html, Raw, type Content } from './html';
@@ -61,7 +62,7 @@ const CHARACTER_LEVELS: Record<string, string> = { easy: 'Full names', advanced:
 const setupWords = (mode: string, scope: string, setup: string | undefined): string => {
   if (!setup) return '';
   const map = scope === 'china' ? 'china' : 'world';
-  const levels: Record<string, string> = mode === 'characters' ? CHARACTER_LEVELS : mode === 'pinpoint' || mode === 'nameit' ? TIER_LABEL[map] : {};
+  const levels: Record<string, string> = mode === 'characters' ? CHARACTER_LEVELS : mode === 'silhouette' ? OUTLINE_LEVEL_LABEL : mode === 'pinpoint' || mode === 'nameit' ? TIER_LABEL[map] : {};
   const [first, region] = setup.split(':');
   // Name It asked about one region has no level: the region is all there is.
   const level = Object.hasOwn(levels, first) ? levels[first] : mode === 'nameit' ? regionLabel(first, map) : first;

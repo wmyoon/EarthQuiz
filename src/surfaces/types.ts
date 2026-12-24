@@ -19,6 +19,7 @@ export type SurfaceReveal = {
   target: GeoUnitRecord;
   /** Where the camera flies and the ring bursts: a point inside the target. */
   targetPoint: Point;
+  /** The answer's own, before a hint's cost: a right answer is one with or without a hint. */
   score: number;
 };
 
@@ -30,6 +31,12 @@ export type SurfaceProps = {
   /** Detailed units: used only for screen-reader naming and the 2D map, never for drawing hints. */
   units: GeoUnitRecord[];
   contextGeometries?: RegionGeometry[];
+  /**
+   * Pinpoint's No borders (WM, 24 Dec 2026): until the answer is in, the map is land and sea and no more. No borders, no
+   * grey for land that isn't asked about (it would show where that ends), and no circle round a small place on a larger
+   * one's land. All of them are back with the answer, to learn from.
+   */
+  borderless?: boolean;
   guess: Point | null;
   /**
    * Places the pin, or moves it. A tap or click on a map never answers: Submit sends it (WM, 15 Dec 2026: no

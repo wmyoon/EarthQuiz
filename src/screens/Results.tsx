@@ -1,6 +1,7 @@
-// Results (WM, 7 Dec 2026): leagues, play history and progress. Opened from Home: the level bar opens it at
-// Level, the streak chip at Streak. Level and streak are one for the player; skills and the history
-// follow the World / China switch. Everything here is read from this device's own store.
+// Results (WM, 7 Dec 2026): leagues, play history and progress. Its tab opens it at the top; #/results/world/level and
+// /streak open it at that part (the Games page's level bar and streak chip did, until 24 Dec 2026). Level and streak
+// are one for the player; skills and the history follow the World / China switch. Everything here is read from this
+// device's own store.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ResultsFocus, Route } from '../app/router';
 import { activeBeta, useBeta } from '../beta/state';

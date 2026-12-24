@@ -90,7 +90,7 @@ export const measureTests: TestCase[] = [
           for (const result of [area, pin]) said.push(result.feedback, result.guessLabel, result.answerLabel, result.detail ?? '');
           said.push(...placeFacts(facts.units.find(({ id }) => id === unit.id)!, facts).map(({ text }) => text));
         }
-        said.push(...TIERS.map((tier) => tierLine(scope, tier, (option) => pinpointPool(scope, registry.units, option, 'all').length)));
+        said.push(...TIERS[scope].map((tier) => tierLine(scope, tier, (option) => pinpointPool(scope, registry.units, option, 'all').length)));
       }
       assert(said.filter((line) => /\bkm/.test(line)).length > 1000, 'the lines are the ones with units');
       const left = said.map(miles).filter((line) => /\bkm|\d\s?²/.test(line));

@@ -126,7 +126,6 @@ html[data-keyboard] .join-card .welcome-actions {
 .welcome-buttons .button {
   flex: 1;
   padding-inline: var(--space-2);
-  border-radius: var(--radius-lg);
 }
 .welcome-buttons .button.secondary {
   border-color: var(--color-line-strong);
@@ -894,12 +893,6 @@ button.league-sent:hover {
   max-width: 22rem;
   text-wrap: balance;
 }
-/* The window's boxes and buttons all have its rounded corners. */
-.join-card .button,
-.join-card .mini-button,
-.join-card .name-fields input {
-  border-radius: var(--radius-lg);
-}
 /* Just joined: congratulations over a burst of confetti, the scores, and what to do next at the screen's foot. */
 .boards .league-joined p {
   color: var(--color-ink);
@@ -1102,7 +1095,6 @@ dialog.glass-dialog::backdrop {
 }
 .glass-foot .button {
   width: 100%;
-  border-radius: var(--radius-lg);
 }
 /* How leagues work, in it. */
 .glass-dialog .league-line {

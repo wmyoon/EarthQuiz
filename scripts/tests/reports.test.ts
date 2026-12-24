@@ -405,6 +405,7 @@ export const reportsTests = [
       for (const [mode, scope, setup, words] of [
         ['pinpoint', 'world', 'easy', 'Well-known · World'], ['pinpoint', 'china', 'hard', 'Short names · 中国'], ['pinpoint', 'china', 'easy:hk-macau-taiwan', 'English, Hong Kong, Macau and Taiwan · 中国'],
         ['nameit', 'world', 'medium', 'Most · World'], ['nameit', 'world', 'north-america', 'North America · World'],
+        ['pinpoint', 'world', 'borderless', 'No borders · World'], ['silhouette', 'world', 'rotated', 'Rotated · World'], ['silhouette', 'china', 'upright', 'Upright · 中国'],
         ['characters', 'china', 'advanced', 'Short names · 中国'], ['characters', 'china', 'easy', 'Full names · 中国'], ['tomorrow', 'world', 'constructor', 'constructor · World'],
       ]) check((await played('round', { ...round, mode, scope, setup })).startsWith(`<strong>${mode in GAME_NAMES ? GAME_NAMES[mode as keyof typeof GAME_NAMES] : mode}</strong> · ${words}: `), `${mode}, ${setup}`);
 

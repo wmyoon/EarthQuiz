@@ -71,6 +71,7 @@ test.describe('offline', () => {
       await page.getByRole('button', { name: 'Give up?', exact: true }).click();
       await page.getByRole('button', { name: left > 1 ? 'Next outline →' : 'See results' }).click();
     }
+    await page.waitForTimeout(400); // in See results' place: a second tap there at once is dropped (double-tap.spec.ts)
     await page.getByRole('button', { name: 'Play again' }).click();
     await expect(shape).toHaveAttribute('d', /^M/);
     expect(await page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(false);

@@ -35,6 +35,7 @@ export const Map2D = ({
   scope,
   units,
   contextGeometries,
+  borderless = false,
   guess,
   onGuess,
   reveal,
@@ -66,6 +67,7 @@ export const Map2D = ({
     units={units}
     projection={scope}
     contextGeometries={contextGeometries}
+    borderless={borderless && !reveal}
     selectedPoint={showGuessOnReveal(reveal, browse) ? guess : null}
     onSelect={onGuess}
     // The target is handed over only at reveal, so nothing in the page can give it away earlier.
