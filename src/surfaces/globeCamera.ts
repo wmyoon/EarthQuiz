@@ -126,27 +126,35 @@ export const heightOf = ({ lat, lng }: Point, view: View): number => {
  * and `picture` are the heights of the window and of the globe's picture in the middle of it, `seen` is what is in view
  * from the window's top, and `head` how far the pin stands up from its place. `lift` is how far the picture is slid up,
  * as a share of its height (slideUp). The view as it is if both show in it; if not, from as far back as it takes, with
- * the two in the middle. Null if they can't both show.
+ * the two in the middle: the whole place, from its south to its north, or else its middle. Null if they can't both show.
  */
 export const showBoth = <V extends View & { lift: number }>(
   pin: Point,
-  place: Point,
+  place: Point & { south: number; north: number },
   view: V,
   { frame, picture, seen, head }: { frame: number; picture: number; seen: number; head: number },
 ): V | null => {
-  // How far up from the picture's middle the two reach, and how far down, with a little room (more round the place).
-  const reach = (altitude: number): [number, number] => {
-    const [at, right] = [pin, place].map((point) => heightOf(point, { ...view, altitude }) * picture);
-    return [Math.max(at + head + 6, right + 12), Math.min(at - 6, right - 12)];
-  };
+  // The land ends where the globe's picture does, at its top and at its foot; the pin's head, on the page, needn't.
+  const edge = Math.max(0, (frame - picture) / 2);
+  const under = Math.max(0, seen - (frame - edge));
   const middle = frame / 2 - view.lift * picture;
-  const [up, down] = reach(view.altitude);
-  if (middle - up >= 0 && middle - down <= seen) return view;
-  for (let { altitude } = view; ; altitude = Math.min(MAX_ALTITUDE, altitude * 1.05)) {
-    const [top, foot] = reach(altitude);
-    if (top - foot <= seen) return { ...view, altitude, lift: (frame - seen - top - foot) / 2 / picture };
-    if (altitude >= MAX_ALTITUDE) return null;
-  }
+  const fit = (ends: number[]): V | null => {
+    // How far up from the picture's middle the two reach, and how far down, with a little room.
+    const reach = (altitude: number): [number, number] => {
+      const heights = (points: Point[]): number[] => points.map((point) => heightOf(point, { ...view, altitude }) * picture);
+      const [at, right] = heights([pin, place]);
+      const land = [right - 12, right + 12, ...heights(ends.map((lat) => ({ lat, lng: place.lng })))];
+      return [Math.max(at + 6 + Math.max(head, edge), Math.max(...land) + 4 + edge), Math.min(at - 6, Math.min(...land) - 4) - under];
+    };
+    const [up, down] = reach(view.altitude);
+    if (middle - up >= 0 && middle - down <= seen) return view;
+    for (let { altitude } = view; ; altitude = Math.min(MAX_ALTITUDE, altitude * 1.05)) {
+      const [top, foot] = reach(altitude);
+      if (top - foot <= seen) return { ...view, altitude, lift: (frame - seen - top - foot) / 2 / picture };
+      if (altitude >= MAX_ALTITUDE) return null;
+    }
+  };
+  return fit([place.south, place.north]) ?? fit([]);
 };
 
 /**

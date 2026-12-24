@@ -4,11 +4,23 @@ import { evaluateLocationQuestion } from '../../src/engine/questions.ts';
 import { orthographic, orthographicInvert, chinaAlbers, equalEarth, lambertAzimuthal } from '../../src/lib/projection.ts';
 import { closeEnoughToSmallPlace, isSmallPlace, markerRing, markersFor, MIN_MARKER_KM, NEAR_KM, scopeMarkers, smallPlaceAt } from '../../src/lib/smallPlaces.ts';
 import { describePosition } from '../../src/surfaces/describe.ts';
-import { distanceToGeometryKm, haversineDistanceKm, geometryToFittedPath, outlinePolygons } from '../../src/lib/geo.ts';
+import { distanceToGeometryKm, haversineDistanceKm, geometryToFittedPath, mainPartBounds, outlinePolygons } from '../../src/lib/geo.ts';
 import { shortEnglishName } from '../../src/lib/strings.ts';
 import { TestCase, assertEqual, assert, readData, realWorld, realChina } from './harness.ts';
 
 export const geoTests: TestCase[] = [
+  {
+    name: 'How far north and south a place reaches is its largest part’s, without far-off land',
+    run: () => {
+      const reach = (id: string): number[] => {
+        const { minLat, maxLat } = mainPartBounds(realWorld.units.find((unit) => unit.id === id)!.geometry);
+        return [Math.round(minLat), Math.round(maxLat)];
+      };
+      assertEqual(reach('COD').join(' to '), '-13 to 5', 'DR Congo');
+      assertEqual(reach('FRA').join(' to '), '42 to 51', 'France, without French Guiana');
+      assertEqual(reach('USA').join(' to '), '25 to 49', 'the USA, without Alaska and Hawaii');
+    },
+  },
   {
     name: 'Projections round-trip and preserve area (Equal Earth, Albers)',
     run: () => {

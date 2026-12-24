@@ -11,6 +11,7 @@ import { createPortal } from 'react-dom';
 import Globe, { GlobeMethods } from 'react-globe.gl';
 import { MeshPhongMaterial } from 'three';
 import { unitAtPoint } from '../engine/questions';
+import { mainPartBounds } from '../lib/geo';
 import { shortEnglishName } from '../lib/strings';
 import { Point } from '../types';
 import { prefersReducedMotion } from './capability';
@@ -496,7 +497,9 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
       };
       // The pin stands up from its place: on a small phone its head could be cut off, or the answer lost under the card.
       const picture = frame?.querySelector('canvas')?.clientHeight;
-      const shown = showPin && picture ? showBoth(guess, reveal.targetPoint, both, { ...heightInView(frame), picture, head: PIN_HEAD }) : both;
+      const { minLat: south, maxLat: north } = mainPartBounds(reveal.target.geometry);
+      const place = { ...reveal.targetPoint, south, north };
+      const shown = showPin && picture ? showBoth(guess, place, both, { ...heightInView(frame), picture, head: PIN_HEAD }) : both;
       // Frame both the guess and the answer when they are far apart, but not when they are half a world apart: the
       // midpoint would leave both on the globe's rim, so the answer itself is centred instead. So it is if they don't fit.
       const farSide = Math.hypot(dLat, dLng) > 80;
