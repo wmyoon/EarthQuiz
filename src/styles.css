@@ -1411,7 +1411,7 @@ input[type='text']:focus, select:focus {
   user-select: none;
   -webkit-touch-callout: none;
 }
-/* The globe is drawn as large as the frame with its border: pulled out over it, so its middle, where a pin is scored, is
+/* The globe is drawn over the whole frame, its border too: pulled out over that, so its middle, where a pin is scored, is
    the crosshair's. It was a pixel off. */
 .globe-canvas > div:first-child {
   margin: calc(var(--line-w) * -1);
@@ -1560,11 +1560,6 @@ input[type='text']:focus, select:focus {
 /* The pin on the globe, its tip on the place. Smaller once the answer is in, so it hides less of the map. */
 .globe-pin {
   pointer-events: none;
-}
-/* The library cuts its page elements off where the globe's picture ends. On a tall phone that is short of the frame, and
-   the pin lost its head there. */
-.globe-canvas div:has(> .globe-pin) {
-  overflow: visible !important;
 }
 .pin-rest {
   position: absolute;
@@ -2260,8 +2255,7 @@ html[data-in-round] .outdated-note {
     }
   }
   /* The map takes the room between the question and the button (its height is measured: surfaces/fitScreen.ts). A
-     globe is no taller than it is wide: on a tall phone its frame takes the rest, the globe in the middle of it
-     (board A4). */
+     globe's frame takes all of it, and the globe is drawn over the whole frame, in the middle (board A4; Globe3D). */
   .in-round .quiz-card.pinned > .location-surface,
   .in-round .quiz-card.pinned .globe-surface {
     flex: 1 1 auto;
