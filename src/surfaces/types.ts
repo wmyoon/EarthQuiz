@@ -19,6 +19,7 @@ export type SurfaceReveal = {
   target: GeoUnitRecord;
   /** Where the camera flies and the ring bursts: a point inside the target. */
   targetPoint: Point;
+  /** The answer's own, before a hint's cost: a right answer is one with or without a hint. */
   score: number;
 };
 
