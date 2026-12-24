@@ -5,9 +5,9 @@ import { utcDay } from '../../server/time';
 import { deleteAccount, fromThisSite, setMine } from './actions';
 import { CSS, JS } from './assets';
 import { GAME_NAMES } from '../../src/api/contract';
-import { account, accounts, errorsReport, overview, overviewMark, questions, Reader, type Memory } from './data';
+import { account, accounts, errorsReport, feedback, overview, overviewMark, questions, Reader, type Memory } from './data';
 import type { Raw } from './html';
-import { accountPage, accountsPage, errorsPage, messagePage, overviewLive, overviewPage, page, questionsPage } from './pages';
+import { accountPage, accountsPage, errorsPage, feedbackPage, messagePage, overviewLive, overviewPage, page, questionsPage } from './pages';
 
 /** `memory`: what Overview and Questions keep between requests, for as long as the site runs (src/data.ts, Memory). */
 export type Site = { db?: D1Database; staging: boolean; now: number; allowed: (request: Request) => Promise<boolean>; memory?: Memory };
@@ -77,6 +77,7 @@ export const handleReports = async (request: Request, site: Site): Promise<Respo
       const report = await questions(reader, mode, scope, get('level'), get('kind'), site.memory);
       return send('Questions', '/questions', questionsPage(report, { sort: get('sort') || 'marks', all: get('all') === '1' }, site.now));
     }
+    if (path === '/feedback') return send('Feedback', '/feedback', feedbackPage(await feedback(reader), today, new Set(url.searchParams.getAll('all'))));
     if (path === '/errors') {
       const days = daysOf(url);
       const { groups, names, early } = await errorsReport(reader, days);

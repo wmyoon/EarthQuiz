@@ -8,11 +8,16 @@ import { isAllowed, keyStore } from '../../reports/src/access.ts';
 import { handleReports, type Site } from '../../reports/src/app.ts';
 import { CSS } from '../../reports/src/assets.ts';
 import { setMine } from '../../reports/src/actions.ts';
-import { accounts, account, cleanUpMissed, DELETE_UNSEEN_DAYS, FEWEST_LISTED, middleBand, MOST_KEPT, overview, questions, Reader, SETTLED_MS, TOTALS_KEPT_MS, type Memory, type Overview, type OverviewMemory } from '../../reports/src/data.ts';
-import { PLACES_LISTED } from '../../reports/src/pages.ts';
-import { placeName } from '../../reports/src/places.ts';
+import { accounts, account, cleanUpMissed, DELETE_UNSEEN_DAYS, feedback, FEWEST_LISTED, middleBand, MOST_KEPT, overview, questions, Reader, SETTLED_MS, TOTALS_KEPT_MS, type Memory, type Overview, type OverviewMemory } from '../../reports/src/data.ts';
+import { FEEDBACK_LISTED, MISTAKES_LISTED, PLACES_LISTED } from '../../reports/src/pages.ts';
+import { placeFact, placeName } from '../../reports/src/places.ts';
 import { sampleDb, sampleId } from '../../reports/sample.ts';
+import chinaFacts from '../../public/data/china-facts.json';
+import worldFacts from '../../public/data/world-facts.json';
 import { ANSWER_RULES, GAME_NAMES, NEXT_STEPS, PRESSES, SCREENS, SYSTEMS, WAYS_IN } from '../../src/api/contract.ts';
+import type { FactsFile } from '../../src/data/facts.ts';
+import { capitalsOf } from '../../src/engine/capitals.ts';
+import { lightUnitsFromFacts } from '../../src/lib/registry.ts';
 import { LEAGUE_UNSEEN_DAYS } from '../../server/api/leagues.ts';
 import { deletePlayer } from '../../server/deletePlayer.ts';
 import type { D1Value } from '../../server/types.ts';
@@ -30,7 +35,7 @@ const SITE = 'https://reports.example.com';
 // With a memory of its own, as the real site has: asked twice, the second Overview reads only what's new.
 const site = (db: NodeD1 | undefined, more: Partial<Site> = {}): Site => ({ db, staging: false, now: NOW, allowed: async () => true, memory: {}, ...more });
 const get = (where: string, s: Site, method = 'GET') => handleReports(new Request(SITE + where, { method }), s);
-const PAGES = ['/', '/live', '/accounts', '/accounts?mine=1', '/accounts?sort=-rounds&q=a&days=90', '/errors', '/questions', '/questions?game=pinpoint&level=hard&sort=-answers&all=1', '/questions?game=review&kind=capital&sort=place', '/questions?game=nothing&scope=moon&level=x&kind=y&sort=z', ...[...Array(10).keys()].map((i) => `/account/${sampleId(i)}`), `/account/${sampleId(1)}?type=daily&game=daily&scope=world&page=9`, '/account/ffffffffffffffff', '/nothing'];
+const PAGES = ['/', '/live', '/accounts', '/accounts?mine=1', '/accounts?sort=-rounds&q=a&days=90', '/errors', '/questions', '/questions?game=pinpoint&level=hard&sort=-answers&all=1', '/questions?game=review&kind=capital&sort=place', '/questions?game=nothing&scope=moon&level=x&kind=y&sort=z', '/feedback', '/feedback?all=written&all=mistakes', ...[...Array(10).keys()].map((i) => `/account/${sampleId(i)}`), `/account/${sampleId(1)}?type=daily&game=daily&scope=world&page=9`, `/account/${sampleId(7)}?type=mistake&scope=china`, '/account/ffffffffffffffff', '/nothing'];
 
 /** As a round begun before migration 0005 stands: nothing is known of how it was set up, or left. */
 const UNFINISHED = '(player_id, round_id, mode, scope, questions, answered, started_at, updated_at, device, app_version)';
@@ -70,6 +75,42 @@ const counted = () => {
 };
 
 const encode = (value: unknown): string => Buffer.from(JSON.stringify(value)).toString('base64url');
+
+const [ANN, BOB, MINE, GONE] = ['a', 'b', 'm', 'f'].map((c) => c.repeat(16));
+/**
+ * The small database, and hands to put in it what a tester sends in their own words (migration 0007): feedback, and a
+ * mistake reported in a question. `sent`: four pieces of feedback and seven questions that count, and some that don't
+ * (WM's own, and an account that has just left). Today is 20 January: the last 7 days begin on the 14th.
+ */
+const withFeedback = () => {
+  const { db, reader } = small();
+  const wrote = (player: string, at: string, text: string, device = 'phone'): void => void db.sqlite.prepare('INSERT INTO feedback (player_id, at, text, device, app_version) VALUES (?,?,?,?,?)').run(player, at, text, device, 'v1');
+  const reported = (player: string, at: string, mode: string, scope: string, place: string, asking: string, note = ''): void =>
+    void db.sqlite.prepare('INSERT INTO question_reports VALUES (?,?,?,?,?,?,?,?,?)').run(player, mode, scope, place, asking, note, at, 'tablet', 'v2');
+  const sent = (): void => {
+    wrote(ANN, '2027-01-13T23:59:59.000Z', 'Seven days ago');
+    wrote(ANN, '2027-01-13T23:59:59.000Z', 'In the same second, sent after it');
+    wrote(BOB, '2027-01-14T00:00:00.000Z', 'Six days ago', 'desktop');
+    wrote(ANN, '2027-01-20T09:00:00.000Z', 'The newest.\nOn two lines.');
+    wrote(MINE, '2027-01-20T10:00:00.000Z', 'From my own phone');
+    wrote(GONE, '2027-01-20T11:00:00.000Z', 'From an account that has just left');
+    reported(BOB, '2027-01-19T08:00:00.000Z', 'flight', 'world', 'PRY', 'capital', 'It should be Asunción.');
+    reported(ANN, '2027-01-12T08:00:00.000Z', 'flight', 'world', 'PRY', 'capital'); // the same question: one line, two accounts
+    reported(MINE, '2027-01-20T08:00:00.000Z', 'flight', 'world', 'PRY', 'capital', 'My own note');
+    reported(GONE, '2027-01-20T08:30:00.000Z', 'flight', 'world', 'PRY', 'capital', 'A note that has gone');
+    reported(MINE, '2027-01-20T08:40:00.000Z', 'pinpoint', 'world', 'LAO', 'location'); // questions nobody else reported
+    reported(GONE, '2027-01-20T08:50:00.000Z', 'pinpoint', 'world', 'KEN', 'location');
+    reported(ANN, '2027-01-20T07:00:00.000Z', 'daily', 'world', 'PRY', 'capital'); // the same place and kind in another game: another question
+    reported(ANN, '2027-01-10T07:00:00.000Z', 'daily', 'world', 'PRY', 'population', 'Too high'); // and another kind
+    reported(BOB, '2027-01-14T00:00:00.000Z', 'characters', 'china', 'CN-GS', 'chineseName');
+    reported(BOB, '2027-01-13T23:00:00.000Z', 'silhouette', 'world', 'ISL', 'outline');
+    reported(BOB, '2027-01-11T00:00:00.000Z', 'daily', 'china', 'CN-AH', 'area');
+    reported(BOB, '2027-01-09T00:00:00.000Z', 'daily', 'world', '<b>X</b>', 'capital'); // a place this site doesn't know
+  };
+  return { db, reader, wrote, reported, sent };
+};
+/** How many times `part` is in `text`. */
+const timesIn = (text: string, part: string): number => text.split(part).length - 1;
 
 export const reportsTests = [
   {
@@ -148,8 +189,9 @@ export const reportsTests = [
     run: async () => {
       const s = site(sampleDb(NOW));
       const everything = (await Promise.all(PAGES.map(async (where) => (await get(where, s)).text()))).join('');
-      for (const bad of ['<b>Sly', '<script>alert', '<img src=x', '<i>nerds']) check(!everything.includes(bad), `${bad} is escaped`);
-      for (const shown of ['&lt;b&gt;Sly&lt;/b&gt; &amp; &quot;Co&quot;', '&lt;script&gt;alert(1)', '&lt;img src=x', '&lt;i&gt;nerds', '小熊猫']) check(everything.includes(shown), `${shown} is shown`);
+      for (const bad of ['<b>Sly', '<script>alert', '<img src=x', '<i>nerds', '<b>No borders', '<i>Please']) check(!everything.includes(bad), `${bad} is escaped`);
+      // What they wrote as feedback, and beside a mistake they reported, too.
+      for (const shown of ['&lt;b&gt;Sly&lt;/b&gt; &amp; &quot;Co&quot;', '&lt;script&gt;alert(1)', '&lt;img src=x', '&lt;i&gt;nerds', '小熊猫', '&lt;script&gt;alert(&quot;feedback&quot;)&lt;/script&gt; Pinpoint', 'The &lt;b&gt;No borders&lt;/b&gt; level', '&lt;i&gt;Please&lt;/i&gt; fix.', '希望有更多城市的题目', 'اللعبة ممتعة']) check(everything.includes(shown), `${shown} is shown`);
       const search = await (await get(`/accounts?${new URLSearchParams({ q: '"><script>x', sort: '"><script>y' })}`, s)).text();
       check(!search.includes('<script>x') && !search.includes('<script>y'), 'what is in the address is escaped');
     },
@@ -1072,6 +1114,205 @@ export const reportsTests = [
       const text = await (await get(`/questions?${new URLSearchParams({ game: 'silhouette', sort: '"><script>y', level: '"><script>z' })}`, site(odd))).text();
       for (const bad of ['<b>X', '<i>new', '<u>kind', '<img src=x', '<script>y', '<script>z']) check(!text.includes(bad), `${bad} is escaped`);
       for (const shown of ['&lt;b&gt;X&lt;/b&gt;', '&lt;i&gt;new&lt;/i&gt;', '&lt;u&gt;kind&lt;/u&gt;', '&lt;img src=x&gt;', '>Rotated</a>']) check(text.includes(shown), shown);
+    },
+  },
+  {
+    name: 'Reports: Feedback lists what testers wrote, and each reported question once with everyone who reported it, the newest first; WM’s own and an account that has left are left out',
+    run: async () => {
+      const { db, reader, sent } = withFeedback();
+      const nothing = await (await get('/feedback', site(db))).text();
+      for (const text of ['<a href="/feedback" aria-current="page">Feedback</a>', 'Nobody has written any yet.', 'No mistake has been reported yet.', '<dt>Feedback</dt><dd><span class="figure">0</span> <span class="meta">none in the last 7 days</span>', '<dt>Questions reported</dt><dd><span class="figure">0</span> <span class="meta">none in the last 7 days</span>']) check(nothing.includes(text), text);
+      sent();
+      const report = await feedback(reader);
+      equal(report.said.map((f) => [f.name, f.at.slice(5, 16), f.text, f.device, f.version]), [
+        ['Ann', '01-20T09:00', 'The newest.\nOn two lines.', 'phone', 'v1'],
+        ['Bob', '01-14T00:00', 'Six days ago', 'desktop', 'v1'],
+        ['Ann', '01-13T23:59', 'In the same second, sent after it', 'phone', 'v1'],
+        ['Ann', '01-13T23:59', 'Seven days ago', 'phone', 'v1'],
+      ], 'the feedback, the newest first, and of two sent in one second the later');
+      equal(report.reported.map((q) => [q.mode, q.scope, q.place, q.asking, q.last.slice(5, 13), q.reporters.map((who) => `${who.name}: ${who.note}`)]), [
+        ['daily', 'world', 'PRY', 'capital', '01-20T07', ['Ann: ']],
+        ['flight', 'world', 'PRY', 'capital', '01-19T08', ['Bob: It should be Asunción.', 'Ann: ']],
+        ['characters', 'china', 'CN-GS', 'chineseName', '01-14T00', ['Bob: ']],
+        ['silhouette', 'world', 'ISL', 'outline', '01-13T23', ['Bob: ']],
+        ['daily', 'china', 'CN-AH', 'area', '01-11T00', ['Bob: ']],
+        ['daily', 'world', 'PRY', 'population', '01-10T07', ['Ann: Too high']],
+        ['daily', 'world', '<b>X</b>', 'capital', '01-09T00', ['Bob: ']],
+      ], 'each question once, by when it was last reported, with whoever reported it, the latest first');
+      equal([report.senders, report.accounts, report.own], [2, 2, 1], 'two accounts sent something, of two that count');
+      equal(report.reported[1].reporters.map((who) => [who.player, who.device, who.version]), [[BOB, 'tablet', 'v2'], [ANN, 'tablet', 'v2']], 'whose each report is, and what it was sent on');
+
+      const page = await (await get('/feedback', site(db))).text();
+      for (const text of [
+        '<dt>Feedback</dt><dd><span class="figure">4</span> <span class="meta">2 in the last 7 days</span>',
+        '<dt>Questions reported</dt><dd><span class="figure">7</span> <span class="meta">3 in the last 7 days, 1 by more than one account</span>',
+        '<dt>Accounts that wrote or reported</dt><dd><span class="figure">2</span> <span class="meta">of 2 in the beta</span>',
+        'Your own account is left out.',
+        // Whose it is, when, and that it's new; then the words as they were typed, on their own lines; then what it was sent on.
+        `<p class="reach"><a href="/account/${ANN}"><bdi>Ann</bdi></a> <span class="meta">20 Jan 2027, 09:00</span> <span class="tag warn">New</span></p>\n<p class="said" dir="auto">The newest.\nOn two lines.</p>\n<p class="meta">phone · app v1</p>`,
+        `<p class="reach"><a href="/account/${BOB}"><bdi>Bob</bdi></a> <span class="meta">14 Jan 2027, 00:00</span> <span class="tag warn">New</span></p>\n<p class="said" dir="auto">Six days ago</p>\n<p class="meta">desktop · app v1</p>`,
+        `<span class="meta">13 Jan 2027, 23:59</span></p>\n<p class="said" dir="auto">Seven days ago</p>`,
+        // A question: what it asks about, its game (which leads to how it's answered), by how many, and when last.
+        '<p class="reach"><strong>Paraguay</strong>, Capital <span class="tag warn">New</span></p>\n<p><a href="/questions?game=flight&amp;scope=world&amp;kind=capital">Capital Flight, World</a> · <strong>2 accounts</strong> · last reported yesterday</p>',
+        '<a href="/questions?game=daily&amp;scope=world&amp;kind=capital">Daily, World</a> · <strong>1 account</strong> · last reported today</p>',
+        '<a href="/questions?game=characters&amp;scope=china&amp;kind=chineseName">Characters, 中国</a> · <strong>1 account</strong> · last reported 6 days ago</p>',
+        '<p class="reach"><strong>Iceland</strong>, Outline</p>',
+        // What someone said of it, and who; then whoever said nothing.
+        `<p class="said" dir="auto">It should be Asunción.</p><p class="meta from"><a href="/account/${BOB}"><bdi>Bob</bdi></a> <span class="meta">19 Jan 2027, 08:00 · tablet · app v2</span></p>`,
+        `<p class="meta">With no note: <a href="/account/${ANN}"><bdi>Ann</bdi></a> <span class="meta">12 Jan 2027, 08:00 · tablet · app v2</span></p>`,
+        '<p class="reach"><strong>&lt;b&gt;X&lt;/b&gt;</strong>, Capital</p>',
+      ]) check(page.includes(text), text);
+      equal(timesIn(page, '<span class="tag warn">New</span>'), 5, 'New: two pieces of feedback and three questions from the last 7 days, the first of them 6 days ago');
+      for (const hidden of ['From my own phone', 'just left', 'My own note', 'A note that has gone', 'Laos', 'Kenya', 'Pinpoint', '<b>X']) check(!page.includes(hidden), `${hidden} isn’t shown`);
+      const order = ['The newest.', 'Six days ago', 'In the same second', 'Seven days ago', 'Daily, World', 'Capital Flight, World', 'Characters, 中国', 'Silhouette, World', 'Daily, 中国', 'Too high', '&lt;b&gt;X'].map((text) => page.indexOf(text));
+      check(order.every((at, i) => at > (order[i - 1] ?? 0)), `the feedback, then the questions, each the newest first (${order})`);
+
+      // Beside a question, what the game holds as its answer: nothing for one answered on the map, or a place not known here.
+      const item = (name: string, kind: string): string => page.slice(page.indexOf(`<strong>${name}</strong>, ${kind}`)).split('</li>')[0];
+      const paraguay = worldFacts.units.find((unit) => unit.id === 'PRY')!;
+      const anhui = chinaFacts.units.find((unit) => unit.id === 'CN-AH')!;
+      const people = `${paraguay.population.value.toLocaleString('en-GB')} people (${paraguay.population.year})`;
+      const land = `${anhui.area.value.toLocaleString('en-GB')} km² (${anhui.area.refDate.slice(0, 4)})`;
+      equal(
+        [['Paraguay', 'Capital'], ['Paraguay', 'Population'], ['Gansu', 'Chinese name'], ['Anhui', 'Area'], ['Iceland', 'Outline'], ['&lt;b&gt;X&lt;/b&gt;', 'Capital']].map(([name, kind]) => /In the data: <bdi>([^<]*)<\/bdi>/.exec(item(name, kind))?.[1] ?? null),
+        ['Asuncion', people, '甘肃省; short name 甘 or 陇', land, null, null],
+        'in the data',
+      );
+      equal([placeFact('PRY', 'capital'), placeFact('PRY', 'population'), placeFact('CN-AH', 'area'), placeFact('PRY', 'chineseName'), placeFact('CN-AH', 'outline'), placeFact('CN-AH', 'location'), placeFact('PRY', 'x'), placeFact('nowhere', 'capital')], ['Asuncion', people, land, '', '', '', '', ''], 'what the game holds, or nothing');
+      check(/^\d{1,3}(,\d{3})+ people \(20\d\d\)$/.test(people) && /^\d{1,3}(,\d{3})+ km² \(20\d\d\)$/.test(land), `a figure, what it counts and its year (${people}; ${land})`);
+      // The capital is the one the game shows, which isn't always the file's: it corrects some as it loads them, and
+      // takes a second capital too. Every place is held to the game's own list of right cities.
+      const right = (facts: unknown): Array<[string, string[]]> => lightUnitsFromFacts(facts as FactsFile).map((unit) => [unit.id, capitalsOf(unit).map((city) => city.label)]);
+      const places = [...right(worldFacts), ...right(chinaFacts)];
+      for (const [id, [shown, ...also]] of places) equal(placeFact(id, 'capital'), also.length ? `${shown}; also right: ${also.join(', ')}` : shown, `the capital of ${id}`);
+      check(places.length > 240 && places.filter(([, cities]) => cities.length > 1).length >= 10, `every place of both maps, some with a second capital (${places.length})`);
+      equal(['UKR', 'BDI', 'ISR', 'ZAF', 'CN-AH'].map((id) => placeFact(id, 'capital')), ['Kyiv', 'Gitega; also right: Bujumbura', 'Jerusalem; also right: Tel Aviv', 'Pretoria; also right: Cape Town, Bloemfontein', 'Hefei'], 'a corrected capital, and a second one');
+      equal(worldFacts.units.find((unit) => unit.id === 'UKR')!.capital, 'Kiev', 'the file’s own isn’t what the game shows');
+      // Characters asks the name or, at Short names, its one character: a report doesn't say which, so both are given.
+      equal(['CN-AH', 'CN-GS', 'CN-SN'].map((id) => placeFact(id, 'chineseName')), ['安徽省; short name 皖', '甘肃省; short name 甘 or 陇', '陕西省; short name 陕 or 秦'], 'the name in Chinese and its short names');
+    },
+  },
+  {
+    name: 'Reports: Feedback lists the newest 10 pieces and 25 questions until asked for all, and each list has a button of its own',
+    run: async () => {
+      const { db, wrote, reported } = withFeedback();
+      const pad = (n: number): string => String(n).padStart(2, '0');
+      for (let n = 1; n <= FEEDBACK_LISTED + 2; n += 1) wrote(ANN, `2027-01-18T10:${pad(n)}:00.000Z`, `Piece ${pad(n)}.`);
+      for (let n = 1; n <= MISTAKES_LISTED + 2; n += 1) reported(BOB, `2027-01-18T11:${pad(n)}:00.000Z`, 'daily', 'world', `P${pad(n)}`, 'capital');
+      const shown = (page: string): unknown => [timesIn(page, '>Piece '), timesIn(page, '<strong>P'), page.includes('Piece 03.'), page.includes('Piece 02.'), page.includes('<strong>P03</strong>'), page.includes('<strong>P02</strong>')];
+      const first = await (await get('/feedback', site(db))).text();
+      equal(shown(first), [FEEDBACK_LISTED, MISTAKES_LISTED, true, false, true, false], 'the newest of each');
+      equal([FEEDBACK_LISTED, MISTAKES_LISTED], [10, 25], 'as the page’s name for this test says');
+      // Ann only wrote, and Bob only reported: two accounts sent something.
+      for (const text of ['<form action="/feedback#written"><input type="hidden" name="all" value="written"><button>Show all 12 pieces of feedback</button></form>', '<form action="/feedback#mistakes"><input type="hidden" name="all" value="mistakes"><button>Show all 27 reported questions</button></form>', '<span class="figure">12</span>', '<span class="figure">27</span>', '<dt>Accounts that wrote or reported</dt><dd><span class="figure">2</span>']) check(first.includes(text), text);
+      // Each button brings all of its own list, and leaves the other as it is: its form carries what the other shows.
+      const written = await (await get('/feedback?all=written', site(db))).text();
+      equal(shown(written), [FEEDBACK_LISTED + 2, MISTAKES_LISTED, true, true, true, false], 'all the feedback, and the questions as they were');
+      for (const text of ['<form action="/feedback#written"><button>Show only the newest 10</button></form>', '<form action="/feedback#mistakes"><input type="hidden" name="all" value="written"><input type="hidden" name="all" value="mistakes"><button>Show all 27 reported questions</button></form>']) check(written.includes(text), text);
+      const reportedOnly = await (await get('/feedback?all=mistakes', site(db))).text();
+      equal(shown(reportedOnly), [FEEDBACK_LISTED, MISTAKES_LISTED + 2, true, false, true, true], 'all the questions, and the feedback as it was');
+      for (const text of ['<form action="/feedback#written"><input type="hidden" name="all" value="written"><input type="hidden" name="all" value="mistakes"><button>Show all 12 pieces of feedback</button></form>', '<form action="/feedback#mistakes"><button>Show only the newest 25</button></form>']) check(reportedOnly.includes(text), text);
+      const all = await (await get('/feedback?all=written&all=mistakes', site(db))).text();
+      equal(shown(all), [FEEDBACK_LISTED + 2, MISTAKES_LISTED + 2, true, true, true, true], 'all of both');
+      for (const text of ['<form action="/feedback#written"><input type="hidden" name="all" value="mistakes"><button>Show only the newest 10</button></form>', '<form action="/feedback#mistakes"><input type="hidden" name="all" value="written"><button>Show only the newest 25</button></form>']) check(all.includes(text), text);
+      equal(shown(await (await get('/feedback?all=1&all=yes', site(db))).text()), shown(first), 'only a list’s own name asks for all of it');
+      // With no more than are listed, there's nothing to ask for.
+      db.sqlite.exec("DELETE FROM feedback WHERE text IN ('Piece 01.', 'Piece 02.'); DELETE FROM question_reports WHERE place IN ('P01', 'P02')");
+      const exact = await (await get('/feedback', site(db))).text();
+      equal([shown(exact), exact.includes('Show all'), exact.includes('Show only the newest')], [[FEEDBACK_LISTED, MISTAKES_LISTED, true, false, true, false], false, false], 'ten and twenty-five: no button');
+    },
+  },
+  {
+    name: 'Reports: before the game’s database has the tables of what testers send, every page still opens, with nothing sent',
+    run: async () => {
+      // This site is deployed minutes before the game's deploy applies a new migration, and stays up if that fails.
+      const db = sampleDb(NOW);
+      db.sqlite.exec('DROP TABLE feedback; DROP TABLE question_reports');
+      const s = site(db);
+      // As with them: one of these addresses is of an account that isn't there.
+      const usual = site(sampleDb(NOW));
+      for (const where of PAGES) equal([where, (await get(where, s)).status], [where, (await get(where, usual)).status], 'opens as it does with the tables');
+      equal([(await get('/', s)).status, (await get('/live', s)).status, (await get('/feedback', s)).status, (await get(`/account/${sampleId(7)}`, s)).status], [200, 200, 200, 200], 'the four that read them');
+      const page = await (await get('/feedback', s)).text();
+      for (const text of ['Nobody has written any yet.', 'No mistake has been reported yet.', '<dt>Accounts that wrote or reported</dt><dd><span class="figure">0</span>']) check(page.includes(text), text);
+      const home = await (await get('/', s)).text();
+      check(home.includes('Needs attention') && !home.includes('Mistake reported') && !home.includes('pieces of feedback'), 'Overview has its other lines, and none of these two');
+      const mark = /data-live="([^"]+)"/.exec(home)![1];
+      equal((await get(`/live?seen=${encodeURIComponent(mark)}`, s)).status, 204, 'and its update finds nothing new');
+      const history = await (await get(`/account/${sampleId(7)}`, s)).text();
+      check(history.includes('Joined the beta') && !history.includes('Reported a mistake'), 'an account’s history has the rest');
+      // Only those two tables are forgiven: any other that is missing is still an error.
+      db.sqlite.exec('DROP TABLE visits');
+      equal([(await get(`/account/${sampleId(7)}`, s)).status, (await get('/feedback', s)).status], [500, 200], 'another missing table is an error on the page that reads it');
+      const whole = sampleDb(NOW);
+      whole.sqlite.exec('DROP TABLE feedback');
+      equal([(await get('/feedback', site(whole))).status, (await get('/', site(whole))).status, (await get('/live', site(whole))).status], [200, 200, 200], 'one of the two there and the other not');
+      check((await (await get('/feedback', site(whole))).text()).includes('<strong>Paraguay</strong>, Capital'), 'the one that is there is read');
+      // And only their absence is forgiven: anything else wrong with one of them is an error.
+      const odd = sampleDb(NOW);
+      odd.sqlite.exec('ALTER TABLE question_reports RENAME COLUMN at TO sent_at');
+      equal(await Promise.all(['/', '/live', '/feedback', `/account/${sampleId(7)}`].map(async (where) => (await get(where, site(odd))).status)), [500, 500, 500, 500], 'a column that has gone is an error wherever the table is read');
+    },
+  },
+  {
+    name: 'Reports: what an account wrote and reported is in its history, and can be picked out; Overview says how much came in the last 7 days, and updates when more does',
+    run: async () => {
+      const { db, reader, wrote, reported, sent } = withFeedback();
+      sent();
+      const ann = (await account(reader, ANN))!;
+      equal(ann.entries.flatMap((e) => (e.type === 'feedback' ? [[e.at.slice(5, 16), e.text, e.device, e.version]] : [])), [['01-20T09:00', 'The newest.\nOn two lines.', 'phone', 'v1'], ['01-13T23:59', 'In the same second, sent after it', 'phone', 'v1'], ['01-13T23:59', 'Seven days ago', 'phone', 'v1']], 'what Ann wrote, and nobody else: the newest first, and of two sent in one second the later, as on Feedback');
+      equal(ann.entries.flatMap((e) => (e.type === 'mistake' ? [[e.at.slice(5, 10), e.mode, e.scope, e.place, e.asking, e.note, e.device, e.version]] : [])), [['01-20', 'daily', 'world', 'PRY', 'capital', '', 'tablet', 'v2'], ['01-12', 'flight', 'world', 'PRY', 'capital', '', 'tablet', 'v2'], ['01-10', 'daily', 'world', 'PRY', 'population', 'Too high', 'tablet', 'v2']], 'what Ann reported');
+      const history = async (who: string, more: string): Promise<string> => (await get(`/account/${who}?${more}`, site(db))).text();
+      const everything = await history(ANN, '');
+      for (const text of [
+        '<option value="feedback">Feedback</option><option value="mistake">Reported mistakes</option>',
+        '<strong>Feedback</strong> <span class="meta">phone · v1</span><p class="said" dir="auto">The newest.\nOn two lines.</p>',
+        'Reported a mistake: <strong>Paraguay</strong>, Capital · Capital Flight, World <span class="meta">tablet · v2</span></div>',
+        'Reported a mistake: <strong>Paraguay</strong>, Population · Daily, World <span class="meta">tablet · v2</span><p class="said" dir="auto">Too high</p>',
+      ]) check(everything.includes(text), text);
+      const picked = async (who: string, more: string): Promise<unknown> => {
+        const page = await history(who, more);
+        return [timesIn(page, '<strong>Feedback</strong>'), timesIn(page, 'Reported a mistake:'), /(\d+) entr/.exec(page)?.[1]];
+      };
+      equal(await picked(ANN, 'type=feedback'), [3, 0, '3'], 'only the feedback');
+      equal(await picked(ANN, 'type=mistake'), [0, 3, '3'], 'only the mistakes');
+      equal(await picked(ANN, 'type=mistake&game=flight'), [0, 1, '1'], 'in one game');
+      equal(await picked(BOB, 'type=mistake&scope=china'), [0, 2, '2'], 'on one map');
+      equal(await picked(BOB, 'type=feedback&game=daily'), [0, 0, '0'], 'feedback belongs to no game');
+      check(!(await history(BOB, '')).includes('The newest.') && !(await history(BOB, '')).includes('Too high'), 'nothing of Ann’s is in Bob’s');
+
+      // Overview: what came in the last 7 days, which begin on 14 January. A question two accounts reported is one.
+      const attention = async (): Promise<unknown> => (await overview(new Reader(db, NOW))).attention.map((a) => [a.kind, a.text, a.href]);
+      const error = ['error', 'New error this week, once: Oops', '/errors'];
+      equal(await attention(), [['mistake', 'A mistake has been reported in 3 questions in the last 7 days.', '/feedback#mistakes'], ['feedback', '2 pieces of feedback in the last 7 days.', '/feedback'], error], 'three questions and two pieces, before the errors; WM’s own and the one that left aren’t counted');
+      const s = site(db);
+      const shown = await (await get('/', s)).text();
+      for (const text of [
+        '<li><span class="tag">Mistake reported</span> <span><a href="/feedback#mistakes">A mistake has been reported in 3 questions in the last 7 days.</a></span></li>',
+        '<li><span class="tag">Feedback</span> <span><a href="/feedback">2 pieces of feedback in the last 7 days.</a></span></li>',
+      ]) check(shown.includes(text), text);
+      // It updates when a piece of feedback arrives, and when a question is reported.
+      let mark = /data-live="([^"]+)"/.exec(shown)![1];
+      const live = async (): Promise<number> => {
+        const answer = await get(`/live?seen=${encodeURIComponent(mark)}`, s);
+        mark = answer.headers.get('X-Mark') ?? mark;
+        return answer.status;
+      };
+      equal(await live(), 204, 'nothing new');
+      wrote(BOB, '2027-01-20T11:30:00.000Z', 'One more.\n\n\n \n\n\nAfter six line breaks.\n\nAnd two.');
+      equal([await live(), await live()], [200, 204], 'new feedback is something new, once');
+      for (const where of ['/feedback', `/account/${BOB}`]) check((await (await get(where, s)).text()).includes('<p class="said" dir="auto">One more.\n\nAfter six line breaks.\n\nAnd two.</p>'), `a run of empty lines is shown as one (${where})`);
+      // Ann reports the Capital Flight question again, now with a note: the server keeps one row for each account and question, and changes it.
+      db.sqlite.prepare("UPDATE question_reports SET note = 'Ann again, now with a note', at = '2027-01-20T11:40:00.000Z' WHERE player_id = ? AND mode = 'flight'").run(ANN);
+      equal([await live(), await live()], [200, 204], 'and so is a question reported again with a note');
+      reported(BOB, '2027-01-20T11:50:00.000Z', 'daily', 'world', 'PRY', 'capital');
+      equal([await live(), await live()], [200, 204], 'and one reported by someone else');
+      equal(((await attention()) as unknown[][]).slice(0, 2).map((line) => line[1]), ['A mistake has been reported in 3 questions in the last 7 days.', '3 pieces of feedback in the last 7 days.'], 'a question reported again, or by a second account, is still one question');
+      // One of each is said in the singular; none, and there's no line.
+      db.sqlite.exec("DELETE FROM feedback WHERE at >= '2027-01-14T00:00:00.001Z'; DELETE FROM question_reports WHERE at >= '2027-01-14T00:00:00.001Z'");
+      equal(await attention(), [['mistake', 'A mistake has been reported in 1 question in the last 7 days.', '/feedback#mistakes'], ['feedback', '1 piece of feedback in the last 7 days.', '/feedback'], error], 'one of each, sent in the first second of the 7 days');
+      db.sqlite.exec("DELETE FROM feedback WHERE at >= '2027-01-14'; DELETE FROM question_reports WHERE at >= '2027-01-14'");
+      equal(await attention(), [error], 'nothing from before the 7 days');
     },
   },
   {

@@ -426,7 +426,8 @@ and the server together. To open them:
 ### Reading feedback and reported mistakes
 
 A tester can write feedback in Settings, and report a mistake in a question from an answer's window after a round
-(`server/api/feedback.ts`, tables `feedback` and `question_reports`). Until the reports site has a page for them:
+(`server/api/feedback.ts`, tables `feedback` and `question_reports`). The reports site lists both on its Feedback
+page, and says on Overview how many came in the last 7 days (`reports/README.md`). From the command line:
 
 ```bash
 npx wrangler d1 execute geofusion --remote --command "SELECT at, player_id, text FROM feedback ORDER BY at DESC LIMIT 50"

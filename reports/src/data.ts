@@ -57,6 +57,18 @@ export const players = async (r: Reader): Promise<Player[]> =>
 
 const ownIds = (everyone: Player[]): Set<string> => new Set(everyone.filter((p) => p.is_mine).map((p) => p.id));
 
+/**
+ * The two tables of what testers send (migration 0007) may not be there yet: this site is deployed a few minutes
+ * before the game's deploy applies its migrations, and stays up if that deploy fails. Until they are there, nothing
+ * has been sent. Any other error is still one.
+ */
+const notThereYet = (error: unknown): boolean => /no such table: (feedback|question_reports)\b/.test(String(error instanceof Error ? error.message : error));
+const sentSoFar = <T>(reading: Promise<T[]>): Promise<T[]> =>
+  reading.catch((error: unknown) => {
+    if (notThereYet(error)) return [];
+    throw error;
+  });
+
 type EventRow = { id: number; player_id: string; at: string; kind: 'round' | 'error'; app_version: string; data: string };
 /** From version 3 of the beta text (WM, 23 Dec 2026): how a round was set up and went. Older records have none of it. */
 export type RoundDetail = { setup?: string; map?: string; medals?: number[]; hints?: number; skips?: number; hour?: number; back?: number } & Partial<Record<NextStep, boolean>>;
@@ -100,7 +112,7 @@ export type MeasureKey = 'active' | 'rounds' | 'abandoned' | 'dailies' | 'dailyW
  */
 export type Measure = { key: MeasureKey; label: string; now: number | null; before: number | null; bad?: boolean; days: Array<number | null> };
 /** `kind` says what sort of thing it is, so the list can be scanned by it. */
-export type Attention = { kind: 'cleanup' | 'name' | 'error' | 'quiet' | 'stopped'; text: string; href: string | null };
+export type Attention = { kind: 'cleanup' | 'name' | 'mistake' | 'feedback' | 'error' | 'quiet' | 'stopped'; text: string; href: string | null };
 /** How many accounts that played, then stopped, are listed one by one: the rest are counted in a last line. */
 export const MOST_STOPPED = 5;
 /**
@@ -165,15 +177,23 @@ const keptAnd = async <T>(kept: Kept<T> | undefined, start: string, settled: str
 
 /** Cheap to read: changes whenever Overview would. */
 export const overviewMark = async (r: Reader): Promise<string> => {
-  const [row] = await r.all<Record<string, unknown>>(
-    'SELECT (SELECT MAX(id) FROM events) AS e, (SELECT MAX(updated_at) FROM unfinished_rounds) AS u, ' +
-      '(SELECT COUNT(*) FROM daily_scores WHERE day >= ?1) AS d, (SELECT SUM(count) FROM daily_counts WHERE day >= ?1) AS c, p, m, n ' +
-      // One pass over the accounts, not three: this is asked every 30 seconds.
-      'FROM (SELECT SUM(reported) AS p, SUM(is_mine) AS m, COUNT(*) AS n FROM players)',
-    addDays(r.today, -1),
-  );
+  const read = (sent: boolean): Promise<Array<Record<string, unknown>>> =>
+    r.all<Record<string, unknown>>(
+      'SELECT (SELECT MAX(id) FROM events) AS e, (SELECT MAX(updated_at) FROM unfinished_rounds) AS u, ' +
+        '(SELECT COUNT(*) FROM daily_scores WHERE day >= ?1) AS d, (SELECT SUM(count) FROM daily_counts WHERE day >= ?1) AS c, ' +
+        // What a tester wrote or reported: the newest of each, which its index gives without reading the rest. (Two
+        // reports sent in the same instant, the later stamped no later, would leave it as it was until the next thing.)
+        (sent ? '(SELECT MAX(id) FROM feedback) AS f, (SELECT MAX(at) FROM question_reports) AS q, ' : '') +
+        // One pass over the accounts, not three: this is asked every 30 seconds.
+        'p, m, n FROM (SELECT SUM(reported) AS p, SUM(is_mine) AS m, COUNT(*) AS n FROM players)',
+      addDays(r.today, -1),
+    );
+  const [row] = await read(true).catch((error: unknown) => {
+    if (notThereYet(error)) return read(false);
+    throw error;
+  });
   // Rounds become abandoned, and days pass, with nothing new recorded: so it changes each hour too.
-  return [new Date(r.now).toISOString().slice(0, 13), row.e, row.u, row.d, row.c, row.p, row.m, row.n].join('|').replace(/[^\w|:.-]/g, '');
+  return [new Date(r.now).toISOString().slice(0, 13), row.e, row.u, row.d, row.c, row.f, row.q, row.p, row.m, row.n].join('|').replace(/[^\w|:.-]/g, '');
 };
 
 /** `memory`: what an earlier refresh read, if the site has kept it; it's brought up to date. Without one, everything is read. */
@@ -182,7 +202,8 @@ export const overview = async (r: Reader, memory?: OverviewMemory): Promise<Over
   const start = addDays(today, -27);
   const yesterday = addDays(today, -1);
   const kept = memory?.day === today ? memory : {};
-  const [everyone, arrived, posts, unfinished, tallies, [first], [counters]] = await Promise.all([
+  const weekStart = `${addDays(today, -6)}T00:00:00.000Z`;
+  const [everyone, arrived, posts, unfinished, tallies, [first], [counters], written, mistakes] = await Promise.all([
     players(r),
     keptAnd(kept.events, `${start}T00:00:00.000Z`, new Date(now - SETTLED_MS).toISOString(), (e) => e.received_at, async (from) =>
       (await r.all<EventRow & { received_at: string }>('SELECT id, player_id, MIN(at, received_at) AS at, received_at, kind, app_version, data FROM events WHERE received_at >= ?', from)).map(parsed),
@@ -196,6 +217,9 @@ export const overview = async (r: Reader, memory?: OverviewMemory): Promise<Over
     // Stops at the first day counted. MIN(day) read every row of the table.
     r.all<{ day: string }>("SELECT day FROM daily_counts WHERE what = 'shown' ORDER BY day LIMIT 1"),
     r.all<{ oldest: string | null }>('SELECT MIN(window_start) AS oldest FROM rate_counters'),
+    // Sent in the last 7 days, by the server's clock. Few, and found by their time, so they aren't kept.
+    sentSoFar(r.all<{ player_id: string }>('SELECT player_id FROM feedback WHERE at >= ?', weekStart)),
+    sentSoFar(r.all<{ player_id: string; mode: string; scope: string; place: string; asking: string }>('SELECT player_id, mode, scope, place, asking FROM question_reports WHERE at >= ?', weekStart)),
   ]);
   const own = ownIds(everyone);
   const accounts = everyone.filter((p) => !own.has(p.id));
@@ -257,6 +281,11 @@ export const overview = async (r: Reader, memory?: OverviewMemory): Promise<Over
   }
   const reported = accounts.filter((p) => p.reported);
   for (const p of reported) attention.push({ kind: 'name', text: `The name “${p.name}” has been reported, and is hidden on the boards.`, href: `/account/${p.id}` });
+  // What testers sent this week: how many, and where to read them. A question two of them reported is one question.
+  const wrong = new Set(not(mistakes).map(questionKey)).size;
+  if (wrong) attention.push({ kind: 'mistake', text: `A mistake has been reported in ${wrong === 1 ? '1 question' : `${wrong} questions`} in the last 7 days.`, href: '/feedback#mistakes' });
+  const pieces = not(written).length;
+  if (pieces) attention.push({ kind: 'feedback', text: `${pieces === 1 ? '1 piece' : `${pieces} pieces`} of feedback in the last 7 days.`, href: '/feedback' });
   const earlier = new Set(errors.filter((e) => e.at.slice(0, 10) < weeks[0].from).map((e) => e.data.message));
   for (const g of groupErrors(errors.filter((e) => e.at.slice(0, 10) >= weeks[0].from)).slice(0, 3)) {
     attention.push({ kind: 'error', text: `${earlier.has(g.message) ? 'Error' : 'New error'} this week, ${times(g.count)}: ${g.message}`, href: '/errors' });
@@ -414,6 +443,8 @@ export type Entry =
   | { type: 'open'; at: string; what: string; screen: string; before: boolean }
   | { type: 'press'; at: string; what: Press }
   | { type: 'visit'; at: string; seconds: number; device: string; version: string; detail: VisitDetail }
+  | { type: 'feedback'; at: string; text: string; device: string; version: string }
+  | { type: 'mistake'; at: string; mode: string; scope: string; place: string; asking: string; note: string; device: string; version: string }
   | { type: 'account'; at: string; text: string };
 
 /** A visit, as src/beta/visitRecord.ts sends it. */
@@ -499,7 +530,7 @@ export const account = async (r: Reader, id: string): Promise<Account | null> =>
   const index = everyone.findIndex((p) => p.id === id);
   if (index < 0) return null;
   const player = everyone[index];
-  const [events, dailies, unfinished, opens, visits, leagues, [reports], canDelete] = await Promise.all([
+  const [events, dailies, unfinished, opens, visits, leagues, [reports], canDelete, written, mistakes] = await Promise.all([
     r.all<EventRow>(`${EVENT} WHERE player_id = ?`, id),
     r.all<DailyRow>(
       'SELECT s.scope, s.day, s.score, s.max, s.per_question, s.answers, s.seconds, s.posted_at, q.questions FROM daily_scores s ' +
@@ -512,6 +543,9 @@ export const account = async (r: Reader, id: string): Promise<Account | null> =>
     r.all<{ name: string; joined_at: string; owner_id: string | null }>('SELECT l.name, m.joined_at, l.owner_id FROM league_members m JOIN leagues l ON l.id = m.league_id WHERE m.player_id = ?', id),
     r.all<{ n: number }>('SELECT COUNT(*) AS n FROM name_reports WHERE player_id = ?', id),
     deletable(r, player),
+    // The later first, so that of two sent in the same instant the later stays first once sorted by time below.
+    sentSoFar(r.all<SaidRow>(`${SAID} WHERE player_id = ? ORDER BY id DESC`, id)),
+    sentSoFar(r.all<MistakeRow>(`${MISTAKE} WHERE player_id = ?`, id)),
   ]);
   const entries: Entry[] = [
     ...events.map(parsed).map((e): Entry => {
@@ -527,6 +561,8 @@ export const account = async (r: Reader, id: string): Promise<Account | null> =>
     }),
     ...opens.map((o): Entry => (isPress(o.what) ? { type: 'press', at: o.at, what: o.what } : { type: 'open', at: o.at, what: o.what, screen: o.screen, before: Boolean(o.before_joining) })),
     ...visits.map((v): Entry => ({ type: 'visit', at: v.at, seconds: v.seconds, device: v.device, version: v.app_version, detail: json<VisitDetail>(v.data) })),
+    ...written.map((f): Entry => ({ type: 'feedback', at: f.at, text: f.text, device: f.device, version: f.app_version })),
+    ...mistakes.map((m): Entry => ({ type: 'mistake', at: m.at, mode: m.mode, scope: m.scope, place: m.place, asking: m.asking, note: m.note, device: m.device, version: m.app_version })),
     ...leagues.map((l): Entry => ({ type: 'account', at: l.joined_at, text: l.owner_id === id ? `Started the league “${l.name}”` : `Joined the league “${l.name}”` })),
     { type: 'account', at: player.created_at, text: 'Joined the beta' },
   ];
@@ -536,6 +572,52 @@ export const account = async (r: Reader, id: string): Promise<Account | null> =>
   const activeDays = new Set(entries.flatMap((e) => (e.type === 'round' ? [e.at.slice(0, 10)] : e.type === 'daily' ? [e.day] : [])));
   const others = (list: Player[]): Player[] => list.filter((p) => !p.is_mine);
   return { player, own: Boolean(player.is_mine), previous: others(everyone.slice(0, index)).at(-1) ?? null, next: others(everyone.slice(index + 1))[0] ?? null, entries, activeDays, reports: Number(reports?.n ?? 0), leagues: leagues.map((l) => l.name), deletable: canDelete };
+};
+
+// ---- Feedback ------------------------------------------------------------------------------------
+//
+// What testers send in their own words (server/api/feedback.ts): feedback written in Settings, and a mistake reported
+// in a question from an answer's window. Both are kept under the player, for 12 months at most, so everything there is
+// is read: a tester may send 10 pieces of feedback and report 40 questions a day, and few send any.
+
+type SaidRow = { id: number; player_id: string; at: string; text: string; device: string; app_version: string };
+type MistakeRow = { player_id: string; mode: string; scope: string; place: string; asking: string; note: string; at: string; device: string; app_version: string };
+const SAID = 'SELECT id, player_id, at, text, device, app_version FROM feedback';
+const MISTAKE = 'SELECT player_id, mode, scope, place, asking, note, at, device, app_version FROM question_reports';
+/** One question: a game, a map, a place and a kind of question. */
+const questionKey = (q: { mode: string; scope: string; place: string; asking: string }): string => JSON.stringify([q.mode, q.scope, q.place, q.asking]);
+
+/** A piece of feedback, and whose it is. */
+export type Said = { id: number; player: string; name: string; at: string; text: string; device: string; version: string };
+/** Someone who reported a question: `note` is '' if they left it empty. */
+export type Reporter = { player: string; name: string; at: string; note: string; device: string; version: string };
+/** A question reported, with everyone who reported it, the latest first. `last`: when the latest did. */
+export type Reported = { mode: string; scope: string; place: string; asking: string; last: string; reporters: Reporter[] };
+/**
+ * `said` and `reported` are the newest first. `senders`: the accounts that wrote or reported anything, of the
+ * `accounts` in the beta. WM's own accounts (`own` of them) are left out of all of it.
+ */
+export type Feedback = { said: Said[]; reported: Reported[]; senders: number; accounts: number; own: number };
+
+export const feedback = async (r: Reader): Promise<Feedback> => {
+  const [everyone, written, mistakes] = await Promise.all([players(r), sentSoFar(r.all<SaidRow>(SAID)), sentSoFar(r.all<MistakeRow>(MISTAKE))]);
+  const own = ownIds(everyone);
+  // Leaving the beta deletes an account and everything it sent in one go: a row with no account has just lost it.
+  const names = new Map(everyone.filter((p) => !own.has(p.id)).map((p) => [p.id, p.name]));
+  const counted = <T extends { player_id: string }>(rows: T[]): T[] => rows.filter((row) => names.has(row.player_id));
+  const pieces = counted(written)
+    .map((f): Said => ({ id: f.id, player: f.player_id, name: names.get(f.player_id)!, at: f.at, text: f.text, device: f.device, version: f.app_version }))
+    .sort((a, b) => b.at.localeCompare(a.at) || b.id - a.id);
+  const reported = [...grouped(counted(mistakes), questionKey).values()]
+    .map((group): Reported => {
+      const reporters = group
+        .map((m): Reporter => ({ player: m.player_id, name: names.get(m.player_id)!, at: m.at, note: m.note, device: m.device, version: m.app_version }))
+        .sort((a, b) => b.at.localeCompare(a.at) || a.player.localeCompare(b.player));
+      const { mode, scope, place, asking } = group[0];
+      return { mode, scope, place, asking, last: reporters[0].at, reporters };
+    })
+    .sort((a, b) => b.last.localeCompare(a.last) || b.reporters.length - a.reporters.length || questionKey(a).localeCompare(questionKey(b)));
+  return { said: pieces, reported, senders: new Set([...pieces.map((f) => f.player), ...reported.flatMap((q) => q.reporters.map((who) => who.player))]).size, accounts: names.size, own: own.size };
 };
 
 // ---- Questions -----------------------------------------------------------------------------------

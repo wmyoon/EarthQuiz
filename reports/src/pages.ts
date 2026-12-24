@@ -7,10 +7,10 @@ import { LEVEL_MARKS } from '../../src/engine/flight';
 import { regionLabel, TIER_LABEL } from '../../src/engine/pinpoint';
 import { MARK_MAX } from '../../src/engine/scoring';
 import { OUTLINE_LEVEL_LABEL } from '../../src/engine/silhouette';
-import type { Account, AccountRow, Attention, EarlyError, Entry, ErrorDetail, ErrorGroup, Measure, MeasureKey, Overview, PlaceTally, Questions, RoundDetail, SignUps, Tally } from './data';
+import type { Account, AccountRow, Attention, EarlyError, Entry, ErrorDetail, ErrorGroup, Feedback, Measure, MeasureKey, Overview, PlaceTally, Questions, Reported, Reporter, RoundDetail, Said, SignUps, Tally } from './data';
 import { daysBack, DELETE_UNSEEN_DAYS, FEWEST_LISTED, middleBand, times, TOTALS_KEPT_MS } from './data';
 import { html, Raw, type Content } from './html';
-import { placeName } from './places';
+import { placeFact, placeName } from './places';
 
 // The games are the app's own list (GAME_NAMES): this site had one of its own, which called Name It `choice` when its
 // rounds say `nameit`, and never heard of Capital Flight. A game's "?" is its How to play; the other help pages
@@ -139,7 +139,7 @@ const split = (parts: Part[], whole: string, share: boolean): Raw => {
 // ---- The frame -----------------------------------------------------------------------------------
 
 export type Frame = { staging: boolean; rows: number; now: number };
-const NAV: Array<[string, string]> = [['/', 'Overview'], ['/accounts', 'Accounts'], ['/questions', 'Questions'], ['/errors', 'Errors']];
+const NAV: Array<[string, string]> = [['/', 'Overview'], ['/accounts', 'Accounts'], ['/questions', 'Questions'], ['/feedback', 'Feedback'], ['/errors', 'Errors']];
 
 export const page = (title: string, current: string, body: Raw, frame: Frame): string =>
   html`<!doctype html>
@@ -175,7 +175,7 @@ const period = (path: string, days: number, extra = ''): Raw =>
 // Needs attention, then the last 7 days: one figure leads (active accounts, with its 28 days beside it), four more each
 // head a card, and what supports each sits under it in small rows. Before, all fifteen were tiles of one size.
 
-const KINDS_OF_ATTENTION: Record<Attention['kind'], string> = { cleanup: 'Clean-up', name: 'Name reported', error: 'Error', quiet: 'No play', stopped: 'Stopped playing' };
+const KINDS_OF_ATTENTION: Record<Attention['kind'], string> = { cleanup: 'Clean-up', name: 'Name reported', mistake: 'Mistake reported', feedback: 'Feedback', error: 'Error', quiet: 'No play', stopped: 'Stopped playing' };
 
 const pick = (o: Overview, key: MeasureKey): Measure => o.measures.find((m) => m.key === key)!;
 /** A figure, or a dash where it isn't counted yet. */
@@ -368,7 +368,7 @@ ${rows.length ? html`<div class="scroll" role="region" aria-label="Accounts" tab
 export type Filter = { type: string; game: string; scope: string; page: number };
 export const PER_PAGE = 100;
 const TYPES: Array<[Entry['type'] | '', string]> = [
-  ['', 'Everything'], ['visit', 'Visits'], ['round', 'Rounds'], ['unfinished', 'Unfinished rounds'], ['daily', 'Posted Dailies'], ['error', 'Errors'], ['open', 'Help and data policy'], ['press', 'Leagues, sharing and export'], ['account', 'Account'],
+  ['', 'Everything'], ['visit', 'Visits'], ['round', 'Rounds'], ['unfinished', 'Unfinished rounds'], ['daily', 'Posted Dailies'], ['error', 'Errors'], ['feedback', 'Feedback'], ['mistake', 'Reported mistakes'], ['open', 'Help and data policy'], ['press', 'Leagues, sharing and export'], ['account', 'Account'],
 ];
 
 const matches = (e: Entry, f: Filter): boolean => {
@@ -377,6 +377,15 @@ const matches = (e: Entry, f: Filter): boolean => {
   if (f.game && mode !== f.game) return false;
   return !f.scope || ('scope' in e && e.scope === f.scope);
 };
+
+/**
+ * What a tester typed, set apart from this site's own words by a rule down its side, with its line breaks kept. It may
+ * be in any script, so the browser decides which way it runs.
+ */
+// A run of empty lines is shown as one: a thousand characters can be nearly all line breaks.
+const words = (text: string): Raw => html`<p class="said" dir="auto">${text.replace(/\n(?:[^\S\n]*\n){2,}/g, '\n\n')}</p>`;
+/** A question, by what it asks about: "Paraguay, Capital". */
+const asked = (q: { place: string; asking: string }): Raw => html`<strong>${placeName(q.place)}</strong>, ${label(KINDS, q.asking)}`;
 
 /** What's known beside an entry's own line, small beneath it: nothing at all for a record from before it was kept. */
 const beneath = (parts: Array<string | false | undefined>): Raw | null => {
@@ -449,6 +458,10 @@ const entryView = (e: Entry): Raw => {
         return html`<strong class="bad">Error</strong>: <code>${e.message}</code> <span class="meta">on ${e.screen || '(unknown)'}</span> ${on}${errorDetail(e.detail, e.mode)}`;
       case 'visit':
         return visitView(e);
+      case 'feedback':
+        return html`<strong>Feedback</strong> ${on}${words(e.text)}`;
+      case 'mistake':
+        return html`Reported a mistake: ${asked(e)} · ${game(e.mode)}, ${place(e.scope)} ${on}${e.note ? words(e.note) : null}`;
       case 'press':
         return html`${label(PRESSED, e.what)}`;
       case 'open':
@@ -589,6 +602,75 @@ ${g.where ? html`<p class="meta">In the code: <code>${g.where}</code></p>` : nul
 <p class="meta">First ${date(g.first)} ${clock(g.first)}, last ${date(g.last)} ${clock(g.last)} · seen by ${g.players.slice(0, 5).map((id, i) => html`${i ? ', ' : ''}<a href="/account/${id}">${person(names.get(id) ?? 'someone who left')}</a>`)}${g.players.length > 5 ? ` and ${g.players.length - 5} more` : ''}</p>
 </li>`)}</ul>` : html`<p>No errors in the last ${days} days.</p>`}
 ${earlyErrors(early, days, today)}`;
+};
+
+// ---- Feedback ------------------------------------------------------------------------------------
+//
+// What testers sent in their own words (src/data.ts, feedback): what they wrote in Settings, then the questions they
+// reported a mistake in. The newest come first, and a few of each are listed until all are asked for: the page is for
+// reading what has come in, and nothing on it can be marked as dealt with (pages only read).
+
+/** How many of each are listed before "Show all" is pressed. */
+export const FEEDBACK_LISTED = 10;
+export const MISTAKES_LISTED = 25;
+
+/** Sent in the last 7 days, today among them: marked New, and counted at the top. */
+const lately = (at: string, today: string): boolean => daysAgo(at, today) <= 6;
+const when = (at: string): string => `${date(at, true)}, ${clock(at)}`;
+const sentOn = (who: { device: string; version: string }): string => [deviceWord(who.device), who.version ? `app ${who.version}` : ''].filter(Boolean).join(' · ');
+const by = (who: { player: string; name: string }): Raw => html`<a href="/account/${who.player}">${person(who.name)}</a>`;
+
+const saidItem = (f: Said, today: string): Raw => html`<li>
+<p class="reach">${by(f)} <span class="meta">${when(f.at)}</span>${lately(f.at, today) ? html` <span class="tag warn">New</span>` : null}</p>
+${words(f.text)}
+<p class="meta">${sentOn(f)}</p>
+</li>`;
+
+const reportedItem = (q: Reported, today: string): Raw => {
+  const fact = placeFact(q.place, q.asking);
+  const noted = q.reporters.filter((who) => who.note);
+  const silent = q.reporters.filter((who) => !who.note);
+  const line = (who: Reporter): Raw => html`${by(who)} <span class="meta">${when(who.at)}${sentOn(who) ? ` · ${sentOn(who)}` : ''}</span>`;
+  return html`<li>
+<p class="reach">${asked(q)}${lately(q.last, today) ? html` <span class="tag warn">New</span>` : null}</p>
+<p><a href="/questions?${new URLSearchParams({ game: q.mode, scope: q.scope, kind: q.asking }).toString()}">${game(q.mode)}, ${place(q.scope)}</a> · <strong>${plural(q.reporters.length, 'account')}</strong> · last reported ${seen(q.last, today).replace(/^[TY]/, (c) => c.toLowerCase())}</p>
+${fact ? html`<p class="meta">In the data: <bdi>${fact}</bdi></p>` : null}
+${noted.map((who) => html`${words(who.note)}<p class="meta from">${line(who)}</p>`)}
+${silent.length ? html`<p class="meta">With no note: ${silent.map((who, i) => html`${i ? '; ' : ''}${line(who)}`)}</p>` : null}
+</li>`;
+};
+
+/** The two lists, by the name each has in the address: `/feedback?all=written&all=mistakes` asks for all of both. */
+type FeedbackList = 'written' | 'mistakes';
+
+export const feedbackPage = (f: Feedback, today: string, all: ReadonlySet<string>): Raw => {
+  const count = f.said.length;
+  const recent = f.said.filter((piece) => lately(piece.at, today)).length;
+  const recentlyReported = f.reported.filter((q) => lately(q.last, today)).length;
+  const shared = f.reported.filter((q) => q.reporters.length > 1).length;
+  const week = (n: number): string => (n ? `${num(n)} in the last 7 days` : 'none in the last 7 days');
+  /** The button under a list longer than what's shown: all of that list, or back to its newest. The other list stays as it is. */
+  const more = (listed: number, total: number, id: FeedbackList, things: string): Raw | null =>
+    total > listed
+      ? html`<form action="/feedback#${id}">${(['written', 'mistakes'] as const).filter((list) => all.has(list) !== (list === id)).map((list) => html`<input type="hidden" name="all" value="${list}">`)}<button>${all.has(id) ? `Show only the newest ${listed}` : `Show all ${num(total)} ${things}`}</button></form>`
+      : null;
+  return html`<h1>Feedback</h1>
+<dl class="stats">
+${stat('Feedback', num(count), week(recent))}
+${stat('Questions reported', num(f.reported.length), [week(recentlyReported), shared ? `${num(shared)} by more than one account` : ''].filter(Boolean).join(', '))}
+${stat('Accounts that wrote or reported', num(f.senders), `of ${num(f.accounts)} in the beta`)}
+</dl>
+<p class="meta">What testers wrote in Settings, and the questions they reported a mistake in. Each is deleted 12 months after it was sent, or with its account. ${f.own ? `Your own ${f.own === 1 ? 'account is' : `${f.own} accounts are`} left out.` : 'Your own accounts are counted until you mark them: open one in Accounts and choose This is mine.'}</p>
+<section aria-labelledby="written"><h2 id="written">What testers wrote</h2>
+${count ? html`<p class="meta">The newest first.</p>
+<ul class="errors">${(all.has('written') ? f.said : f.said.slice(0, FEEDBACK_LISTED)).map((piece) => saidItem(piece, today))}</ul>
+${more(FEEDBACK_LISTED, count, 'written', 'pieces of feedback')}` : html`<p>Nobody has written any yet.</p>`}
+</section>
+<section aria-labelledby="mistakes"><h2 id="mistakes">Reported mistakes</h2>
+${f.reported.length ? html`<p class="meta">Each question once, with everyone who reported it: the one reported most lately comes first. A question’s game leads to how it is answered, in Questions.</p>
+<ul class="errors">${(all.has('mistakes') ? f.reported : f.reported.slice(0, MISTAKES_LISTED)).map((q) => reportedItem(q, today))}</ul>
+${more(MISTAKES_LISTED, f.reported.length, 'mistakes', 'reported questions')}` : html`<p>No mistake has been reported yet.</p>`}
+</section>`;
 };
 
 // ---- Questions -----------------------------------------------------------------------------------
