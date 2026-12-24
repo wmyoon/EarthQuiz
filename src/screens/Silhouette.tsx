@@ -45,6 +45,7 @@ import { hasShape, prefetchOutlines, shapeOf, useOutlines, usePlaces } from '../
 import { areaFigure, areaUnit, distanceText, roughDistanceText } from '../lib/measure';
 import { shortChineseName, shortEnglishName } from '../lib/strings';
 import { loadCards, loadSettings, recordScoredRound, recordBest, saveSettings } from '../store/progress';
+import { answerCount, holdAnswer } from '../beta/answers';
 import { medalsWon, recordRound } from '../beta/records';
 import { useRoundRecord } from '../beta/roundRecord';
 import { GeoScope, GeoUnitRecord, QuestionResult } from '../types';
@@ -320,6 +321,19 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   useInRound(Boolean(round) && !roundDone);
   const answered = round ? round.items.filter((i) => i.done).length : 0;
   useRoundRecord(round && !intro && answered < round.items.length ? { roundId: round.runId, mode: 'silhouette', scope, questions: round.items.length, answered, setup: levelOf(round) } : null);
+  // Beta: when the outline on screen appeared, and what its answer adds to the totals for its place once it has one:
+  // how many guesses, how long, and the wrong places guessed (beta/answers.ts). Kept under no player.
+  const itemShownAt = useRef(0);
+  const runId = round?.runId;
+  const itemIndex = round?.index;
+  const itemPlace = item?.unitId; // an outline left unanswered is replaced by another, timed afresh
+  useEffect(() => {
+    itemShownAt.current = performance.now();
+  }, [runId, itemIndex, itemPlace, intro]);
+  const countItem = (saved: Saved, gaveUp: boolean): void => {
+    const it = saved.items[saved.index];
+    holdAnswer(saved.runId, saved.index, answerCount(it.unitId, 'outline', itemScore(it), { ms: performance.now() - itemShownAt.current, level: levelOf(saved), skip: gaveUp, picked: it.guesses }));
+  };
 
   const itemScore = (it: Item): number => {
     const t = byId.get(it.unitId);
@@ -407,6 +421,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
     if (place.id === target.id) play(scoreBand(silhouetteScore((item.lost ?? 0) + guesses.length, true)));
     else play('miss');
     const next = update({ items, index: round.index });
+    if (done) countItem(next, false);
     if (items.every((i) => i.done)) finishRound(next);
   };
 
@@ -420,6 +435,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
     if (behind()) return;
     const items = round.items.map((it, i) => (i === round.index ? { ...it, done: true } : it));
     const next = update({ items, index: round.index });
+    countItem(next, true);
     if (items.every((i) => i.done)) finishRound(next);
   };
 

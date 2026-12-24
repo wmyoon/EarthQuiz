@@ -15,6 +15,7 @@ import { turnDial } from './dial';
 import { beginAnswer } from './begin';
 import { raiseKeyboard } from './keyboard';
 import { expectMainOnRight } from './layout';
+import { searchBox } from './pickerSearch';
 import { shot } from './shot';
 
 const SHOTS = 'docs/screenshots/feature-beta-ui';
@@ -360,6 +361,27 @@ const playRound = async (page: Page, questions = 5): Promise<void> => {
   }
 };
 
+/**
+ * A finished round's answers, as they go for the totals: one for each question, and only what the totals count. A place
+ * by its id, the kind of question, marks, a band of time; never what was typed, where the pin was, or when.
+ */
+const ANSWER_FIELDS = ['place', 'asking', 'marks', 'took', 'level', 'hint', 'skip', 'way', 'picked', 'after', 'remembered'];
+type Counted = { place: string; asking: string; marks: number; took?: number; level?: string; hint?: true; skip?: true; way?: string; picked?: string[]; after?: number; remembered?: boolean };
+const expectAnswers = (round: Record<string, unknown> | undefined, questions: number): Counted[] => {
+  const answers = (round?.answers ?? []) as Counted[];
+  expect(answers).toHaveLength(questions);
+  for (const answer of answers) {
+    expect(Object.keys(answer).filter((field) => !ANSWER_FIELDS.includes(field))).toEqual([]);
+    expect(answer.place).toMatch(/^([A-Z]{3}|CN-[A-Z]{2})$/);
+    expect(answer.marks).toBeGreaterThanOrEqual(0);
+    expect(answer.marks).toBeLessThanOrEqual(10);
+    expect([0, 1, 2, 3, 4, 5, 6]).toContain(answer.took);
+    for (const picked of answer.picked ?? []) expect(picked).toMatch(/^([A-Z]{3}|CN-[A-Z]{2})$/);
+    expect(answer.picked ?? []).not.toContain(answer.place);
+  }
+  return answers;
+};
+
 // ---- Tests --------------------------------------------------------------------------------------
 
 test.describe('beta', () => {
@@ -611,6 +633,8 @@ test.describe('beta', () => {
     const fields = new Set(api.play().flatMap((e) => Object.keys(e)));
     fields.delete('map');
     expect([...fields].sort()).toEqual(['answered', 'appVersion', 'asking', 'at', 'back', 'device', 'kind', 'mode', 'questions', 'roundId', 'scope']);
+    // Nor are they sent for the totals: those go with a round that is finished, and wait on the device until then.
+    expect(await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('geofusion-beta-answers') ?? '[]')[0]?.[1] ?? {}))).toEqual(['0', '1']);
     // Leave says which button it was, and taking the round up again from Games is one more start of the same round.
     await page.getByRole('button', { name: 'Leave this round' }).click();
     await page.getByRole('button', { name: 'Save and leave' }).click();
@@ -944,10 +968,13 @@ test.describe('beta', () => {
     expect(new Set(api.play().map((e) => e.roundId)).size).toBe(1);
     const events = { events: api.stored.filter((e) => e.kind === 'round') };
     expect(events.events[0]).toMatchObject({ kind: 'round', mode: 'classic', scope: 'world', max: 25000, questions: 5 });
-    // And nothing else: the data policy says answers, level, XP, skills, stamps and hard places never leave the device.
+    // And nothing else: the data policy says level, XP, skills, stamps and the list of places to review never leave the
+    // device. Its answers go with it for the totals, which are kept under no player (the tests of the totals, below).
     expect(Object.keys(events.events[0]).sort()).toEqual([
-      'appVersion', 'at', 'device', 'hints', 'hour', 'kind', 'map', 'max', 'medals', 'mode', 'questions', 'roundId', 'scope', 'score', 'seconds', 'skips',
+      'answers', 'appVersion', 'at', 'device', 'hints', 'hour', 'kind', 'map', 'max', 'medals', 'mode', 'questions', 'roundId', 'scope', 'score', 'seconds', 'skips',
     ]);
+    expectAnswers(events.events[0], 5);
+    expect((events.events[0].answers as Array<{ asking: string }>).map((a) => a.asking).sort()).toEqual(['area', 'capital', 'location', 'outline', 'population']);
     expect(events.events[0]).toMatchObject({ hints: 0, skips: 0, map: expect.stringMatching(/^(globe|flat)$/), hour: await page.evaluate((at) => new Date(at).getHours(), String(events.events[0].at)) });
     expect(events.events[0].seconds).toBeGreaterThan(0);
     expect(['phone', 'tablet', 'desktop']).toContain(events.events[0].device);
@@ -958,6 +985,203 @@ test.describe('beta', () => {
     // What came straight after it, on the same record: here Learn, from the bar.
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Learn' }).click();
     await expect.poll(() => api.stored.filter((e) => e.kind === 'next').map((e) => [e.what, e.roundId])).toEqual([['learn', events.events[0].roundId]]);
+  });
+
+  // ---- The totals: counted, not kept (WM, 23 Dec 2026). Each game's answers go with its finished round. ----------
+
+  /** The one finished round the mock server has been sent: only it carries answers, and none wait on the device after it. */
+  const sentRound = async (page: Page, api: Mock, mode: string): Promise<Record<string, unknown>> => {
+    await expect.poll(() => api.stored.filter((e) => e.kind === 'round').length).toBe(1);
+    const round = api.stored.find((e) => e.kind === 'round')!;
+    expect(round.mode).toBe(mode);
+    expect(api.stored.filter((e) => e.kind !== 'round' && 'answers' in e)).toEqual([]);
+    expect(await page.evaluate(() => localStorage.getItem('geofusion-beta-answers'))).toBeNull();
+    return round;
+  };
+
+  test('totals: Pinpoint’s answers go with its round: the place, the level and how close, and the place a pin fell in', async ({ page }) => {
+    test.setTimeout(150_000); // five globes, drawn in software on GitHub
+    await seedJoined(page);
+    const api = await mockApi(page);
+    await page.goto('/#/pinpoint/world/easy/all/play');
+    await expect(questionHeading(page)).toHaveText('Location');
+    await playRound(page);
+    await expect(page.getByRole('heading', { name: /^Round complete: \d+ out of 50$/ })).toBeVisible();
+    const answers = expectAnswers(await sentRound(page, api, 'pinpoint'), 5);
+    for (const answer of answers) {
+      expect(answer).toMatchObject({ asking: 'location', level: 'easy' });
+      expect((answer.picked ?? []).length).toBeLessThanOrEqual(1); // the one place the pin was in, if it was another
+      expect(Object.keys(answer).filter((field) => ['skip', 'way', 'after', 'remembered'].includes(field))).toEqual([]);
+    }
+  });
+
+  test('totals: Review says how many days since a place was last asked, and whether it was remembered', async ({ page }) => {
+    test.setTimeout(60_000);
+    // One place due: France's capital, last asked five days ago.
+    const asked = new Date(Date.now() - 5 * 86_400_000).toISOString();
+    await seedJoined(page, { srs: { 'world:FRA:capital': { ...DUE['world:FRA:capital'], last_review: asked } } });
+    const api = await mockApi(page);
+    await page.goto('/#/review/world/play');
+    await expect(questionHeading(page)).toHaveText('Capital');
+    await answerByKeyboard(page); // the first capital the list offers for "a": not Paris
+    await next(page);
+    const [answer] = expectAnswers(await sentRound(page, api, 'review'), 1);
+    expect(answer).toMatchObject({ place: 'FRA', asking: 'capital', after: 3, remembered: false }); // four to seven days
+    expect(answer.marks).toBeLessThan(4);
+    expect(answer.picked).toHaveLength(1); // the place whose capital was picked
+    expect(answer.level).toBeUndefined();
+  });
+
+  test('totals: Name It’s picks go with its round: right or wrong, how fast, and the wrong place picked', async ({ page }) => {
+    test.setTimeout(120_000);
+    await seedJoined(page);
+    const api = await mockApi(page);
+    await page.goto('/#/choice/world/all');
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    for (let i = 0; i < 10; i += 1) {
+      await expect(page.locator('.choice-option')).toHaveCount(4);
+      await page.waitForTimeout(400);
+      await page.keyboard.press(String((i % 4) + 1));
+      await expect(page.locator('.spot-answer')).toBeVisible();
+      await page.waitForTimeout(400); // past the double-tap guard on Next
+      await page.keyboard.press('Enter');
+    }
+    const heading = page.getByRole('heading', { name: /out of 100\. \d+ of 10 right$/ });
+    await expect(heading).toBeVisible();
+    const right = Number((await heading.getAttribute('aria-label') ?? await heading.innerText()).match(/(\d+) of 10 right/)![1]);
+    const round = await sentRound(page, api, 'nameit');
+    const answers = expectAnswers(round, 10);
+    for (const answer of answers) {
+      expect(answer).toMatchObject({ asking: 'location', level: round.setup });
+      // A right pick has marks, by how fast; a wrong one has none, and says which place was picked.
+      expect((answer.picked ?? []).length).toBe(answer.marks === 0 ? 1 : 0);
+      expect(answer.skip).toBeUndefined();
+    }
+    expect(answers.filter((answer) => answer.marks > 0)).toHaveLength(right);
+  });
+
+  test('totals: Size Off’s answers go with its chain: the bigger place each time, and the one wrongly picked at the end', async ({ page }) => {
+    test.setTimeout(120_000);
+    await seedJoined(page);
+    const api = await mockApi(page);
+    await page.goto('/#/bigger/world');
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await expect(page.locator('.pair-option')).toHaveCount(2);
+    for (let i = 0; i < 60; i += 1) {
+      await page.waitForTimeout(450);
+      await page.keyboard.press(i < 2 ? '1' : '2'); // sooner or later the smaller one
+      await expect(page.locator('.pair-value')).toHaveCount(2);
+      const over = (await page.locator('.pair-window.miss').count()) > 0;
+      await page.waitForTimeout(400); // past the double-tap guard on Next
+      await page.keyboard.press('Enter');
+      if (over) break;
+    }
+    await expect(page.getByRole('heading', { name: /^Round complete: \d+ in a row/ })).toBeVisible();
+    const round = await sentRound(page, api, 'bigger');
+    const answers = expectAnswers(round, Number(round.questions));
+    expect(answers.map((answer) => answer.marks)).toEqual([...Array(answers.length - 1).fill(10), 0]);
+    for (const answer of answers) {
+      expect(['population', 'area']).toContain(answer.asking);
+      expect(answer.level).toBeUndefined();
+    }
+    expect(answers.slice(0, -1).filter((answer) => answer.picked)).toEqual([]);
+    expect(answers.at(-1)!.picked).toHaveLength(1); // the smaller of the two
+  });
+
+  test('totals: Silhouette’s answers go with its round: the level, the wrong guesses, and giving up as a skip', async ({ page }) => {
+    test.setTimeout(120_000);
+    await seedJoined(page);
+    const api = await mockApi(page);
+    await page.goto('/#/silhouette/world');
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await expect(page.locator('.name-picker-field')).toBeVisible();
+    // Two guesses at the first outline, then every outline given up (one that was guessed right has nothing to give up).
+    for (const name of ['Brazil', 'Japan']) {
+      if ((await page.locator('.guess-form').count()) === 0) break;
+      await page.waitForTimeout(400);
+      await page.locator('.name-picker-field').first().click();
+      await (await searchBox(page)).fill(name);
+      await page.getByRole('dialog').locator('.name-picker-option').filter({ hasText: new RegExp(`^${name}`) }).first().click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await page.keyboard.press('Enter');
+    }
+    for (let i = 0; i < 5; i += 1) {
+      if (await page.locator('.guess-form').count()) {
+        // Give up asks once more, and its second tap ends the outline.
+        await page.getByRole('button', { name: 'Give up', exact: true }).click();
+        await page.getByRole('button', { name: 'Give up?', exact: true }).click();
+      }
+      await expect(page.locator('.feedback')).toBeVisible();
+      if (i === 4) {
+        await page.getByRole('button', { name: 'See results' }).click();
+        break;
+      }
+      await page.getByRole('button', { name: 'Next outline →' }).click();
+    }
+    await expect(page.getByRole('heading', { name: /out of 50\. \d of 5 solved$/ })).toBeVisible();
+    const answers = expectAnswers(await sentRound(page, api, 'silhouette'), 5);
+    for (const answer of answers) expect(answer).toMatchObject({ asking: 'outline', level: 'upright' });
+    const [first, ...rest] = answers;
+    // The first: its wrong guesses in the order made, up to the right one if it happened to be Brazil or Japan.
+    expect(first.picked).toEqual(first.place === 'BRA' ? undefined : first.place === 'JPN' ? ['BRA'] : ['BRA', 'JPN']);
+    expect(first.skip).toBe(first.place === 'BRA' || first.place === 'JPN' ? undefined : true);
+    for (const answer of rest) expect(answer).toMatchObject({ marks: 0, skip: true });
+    expect(rest.filter((answer) => answer.picked)).toEqual([]);
+  });
+
+  test('totals: Capital Flight’s answers go with its round: the furthest capital’s place, the question’s level, and the capital wrongly picked', async ({ page }) => {
+    test.setTimeout(120_000);
+    await seedJoined(page);
+    const api = await mockApi(page);
+    await page.goto('/#/flight/world');
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    const choices = page.getByRole('group', { name: 'Four capitals: pick the furthest' }).getByRole('button');
+    for (let i = 0; i < 5; i += 1) {
+      await expect(page.locator('.round-bar')).toContainText(`${i + 1}/5`);
+      await page.waitForTimeout(400); // past the double-tap guard
+      await choices.first().click();
+      await page.getByRole('button', { name: i < 4 ? 'Next question →' : 'See results' }).click();
+    }
+    const heading = page.getByRole('heading', { name: /^Round complete: \d+ out of 100\. \d of 5 correct$/ });
+    await expect(heading).toBeVisible();
+    const right = Number((await heading.getAttribute('aria-label') ?? await heading.innerText()).match(/(\d) of 5 correct/)![1]);
+    const answers = expectAnswers(await sentRound(page, api, 'flight'), 5);
+    for (const answer of answers) {
+      expect(answer.asking).toBe('capital');
+      expect(['easy', 'medium', 'hard']).toContain(answer.level);
+      expect((answer.picked ?? []).length).toBe(answer.marks === 10 ? 0 : 1);
+    }
+    expect(answers.filter((answer) => answer.marks === 10)).toHaveLength(right);
+  });
+
+  test('totals: Characters’ answers go with its round: the place, the level, and found or not', async ({ page }) => {
+    test.setTimeout(120_000);
+    await seedJoined(page);
+    const api = await mockApi(page);
+    await page.goto('/#/characters');
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await expect(page.locator('.characters-name')).toBeVisible();
+    const map = page.locator('.world-map').first();
+    for (let q = 0; q < 10; q += 1) {
+      const box = (await map.boundingBox())!;
+      // Two taps in the corner, where no place is: both tries used, and no other place named.
+      for (let t = 0; t < 2; t += 1) {
+        await page.waitForTimeout(300);
+        await page.mouse.click(box.x + 6, box.y + box.height - 6);
+      }
+      await expect(page.locator('.characters-feedback')).toContainText('This is');
+      await page.waitForTimeout(400); // past the double-tap guard on Next
+      await page.getByRole('button', { name: q < 9 ? 'Next' : 'See results' }).click();
+    }
+    await expect(page.getByText('Characters complete')).toBeVisible();
+    const round = await sentRound(page, api, 'characters');
+    const answers = expectAnswers(round, 10);
+    for (const answer of answers) {
+      expect(answer).toMatchObject({ asking: 'chineseName', level: round.setup, marks: 0 });
+      expect(answer.place).toMatch(/^CN-/);
+      expect(answer.picked).toBeUndefined();
+    }
+    expect(new Set(answers.map((answer) => answer.place)).size).toBe(10); // ten different places
   });
 
   test('offline: records of play wait in a queue and go on the next visit', async ({ page }) => {

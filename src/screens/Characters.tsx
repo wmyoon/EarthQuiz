@@ -21,6 +21,7 @@ import { chinaDockAtTop } from '../lib/geo';
 import { loadRegistry } from '../lib/registry';
 import { shortEnglishName } from '../lib/strings';
 import { awardPracticeXp, loadSettings, recordBest, saveSettings } from '../store/progress';
+import { answerCount, holdAnswer } from '../beta/answers';
 import { medalsWon, recordRound } from '../beta/records';
 import { useRoundRecord } from '../beta/roundRecord';
 import { GeoRegistryBundle, GeoUnitRecord, Point } from '../types';
@@ -236,6 +237,13 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
       ? { roundId: round.runId, mode: 'characters', scope: 'china', questions: round.items.length, answered: round.items.filter(itemDone).length, setup: round.level }
       : null,
   );
+  // Beta: when the question on screen appeared, for how long its answer took (the totals: beta/answers.ts).
+  const itemShownAt = useRef(0);
+  const shownRun = round?.runId;
+  const shownIndex = round?.index;
+  useEffect(() => {
+    itemShownAt.current = performance.now();
+  }, [shownRun, shownIndex, intro]);
   // The map frame grows taller (sea and neighbours above and below China) to use
   // the screen down to its foot, less what is drawn round the map (PHONE_CHROME); China itself is never
   // cropped (Gate 3, R2-4). A taller question (a 简称, or a long name on two lines) takes its height from
@@ -321,6 +329,10 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
     const items = round.items.map((it, i) => (i === round.index ? nextItem : it));
     play(nextItem.found ? 'great' : 'miss');
     update({ items });
+    // Beta: found, or out of tries: what it adds to the totals for its place, with the wrong places clicked. Kept under no player.
+    if (mapDone(nextItem)) {
+      holdAnswer(round.runId, round.index, answerCount(nextItem.unitId, 'chineseName', itemScore(nextItem), { ms: performance.now() - itemShownAt.current, level: round.level, picked: nextItem.misses }));
+    }
     setPin(null);
   };
 

@@ -7,6 +7,7 @@ import type { DeviceClass, ErrorEvent, GameMode, HelpPage, MapUsed, NextStep, Pl
 import { api, isApiError } from '../api/client';
 import { scoreBand } from '../engine/scoring';
 import { loadBeta, saveBeta, savingIsStopped } from '../store/progress';
+import { dropAnswers, takeAnswers } from './answers';
 import { noteProblem } from './noticed';
 import { activeBeta, betaStatus } from './state';
 
@@ -410,7 +411,20 @@ export const recordInRound = (round: RoundInProgress, now = Date.now()): void =>
 /** Leave was pressed in the round on screen (ui/LeaveRound.tsx): kept for later, or thrown away. */
 export const recordLeaving = (left: NonNullable<ProgressEvent['left']>, now = Date.now()): void => {
   if (!activeBeta() || !current || !watch?.on || watch.roundId !== current.roundId) return;
+  // Thrown away: its answers will never be counted, so they aren't held here either.
+  if (left === 'quit') dropAnswers(current.roundId);
   recordProgress(current, new Date(now).toISOString(), left);
+};
+
+/** A round's record with its answers is kept under this size, so that it always fits one request (server/http.ts). */
+export const ROUND_BYTES = 3400;
+
+/** The round's record with as many of its answers as fit: the last ones, of a very long chain. */
+const withAnswers = (event: RoundEvent, answers: NonNullable<RoundEvent['answers']>): RoundEvent => {
+  let fit = answers;
+  const size = (list: typeof answers): number => new TextEncoder().encode(JSON.stringify({ ...event, answers: list })).length;
+  while (fit.length && size(fit) > ROUND_BYTES) fit = fit.slice(1);
+  return fit.length ? { ...event, answers: fit } : event;
 };
 
 /** One finished round, from any mode. Nothing happens unless the tester has joined (current text). */
@@ -422,7 +436,7 @@ export const recordRound = (round: RoundRecord, now = Date.now()): void => {
   const seconds = Math.min(MAX_SECONDS, Math.round(endRoundTime(roundId, now) / 1000));
   current = null;
   finished = roundId ? { round, roundId, next: new Set() } : null;
-  record({
+  const event: RoundEvent = {
     kind: 'round',
     at: new Date(now).toISOString(),
     ...(roundId ? { roundId } : {}),
@@ -441,7 +455,9 @@ export const recordRound = (round: RoundRecord, now = Date.now()): void => {
     ...(back ? { back } : {}),
     device: deviceClass(),
     appVersion: APP_VERSION,
-  });
+  };
+  // Its answers, for the totals: counted for each place, and kept under no player (beta/answers.ts).
+  record(withAnswers(event, takeAnswers(roundId)));
 };
 
 /** What the player did after the round that has just ended, once each. Nothing if they have gone on to something else. */

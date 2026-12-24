@@ -19,6 +19,7 @@ import { areaLimit, inMeasure } from '../lib/measure';
 import { loadRegistry } from '../lib/registry';
 import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
 import { loadBest, loadSettings, recordScoredRound, recordBest, saveSettings } from '../store/progress';
+import { answerCount, holdAnswer } from '../beta/answers';
 import { medalsWon, recordRound } from '../beta/records';
 import { useRoundRecord } from '../beta/roundRecord';
 import { collectSpotXp, settleSpotPick } from '../store/spotLedger';
@@ -139,6 +140,14 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
     if (!round || waiting) return; // not kept until Play is pressed
     writeSavedChoice(done ? null : { scope, region: playRegion, ...(levels ? { level } : {}), roundId, round, index, picks, times });
   }, [round, waiting, done, index, picks, times, scope, playRegion, levels, level, roundId]);
+  /**
+   * Beta: what a pick adds to the totals for its place: right or not, how long it took, and the wrong place picked
+   * (beta/answers.ts). Out of time counts as a skip. Kept under no player.
+   */
+  const countPick = (ofRound: string, at: number, unitId: string | undefined, id: string, ms: number, asked: ChoiceLevel | undefined): void => {
+    if (!unitId) return;
+    holdAnswer(ofRound, at, answerCount(unitId, 'location', id === unitId ? timedPoints(ms) : 0, { ms, level: asked, skip: id === TIMED_OUT, picked: [id === TIMED_OUT ? null : id] }));
+  };
   const resume = (from: SavedChoice): void => {
     const nextPicks = [...from.picks];
     const nextTimes = [...from.times];
@@ -146,6 +155,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
       nextPicks[from.index] = TIMED_OUT;
       nextTimes[from.index] = SPOT_SECONDS * 1000;
       settleSpotPick(scope, false);
+      countPick(from.roundId, from.index, from.round[from.index]?.unitId, TIMED_OUT, SPOT_SECONDS * 1000, levels ? (from.level === 'easy' ? 'easy' : 'medium') : undefined);
     }
     rounds.current += 1;
     setAway(from.picks[from.index] ? null : `${rounds.current}-${from.index}`);
@@ -251,6 +261,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
     if (!round || !once(answeredAt)) return;
     changedAt.current = performance.now();
     settleSpotPick(scope, id === round[index]?.unitId);
+    countPick(roundId, index, round[index]?.unitId, id, ms, levels ? level : undefined);
     play(id === round[index]?.unitId ? 'great' : 'miss');
     setPicks((list) => {
       const next = [...list];

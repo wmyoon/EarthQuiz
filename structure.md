@@ -64,6 +64,7 @@ src/
     sprint.ts              parked mode, kept type-checked and tested
   beta/                    the beta: joining, its text (text.ts, kept.ts), leagues
     records.ts             records of play: each round, error, help page and press, and the queue they are sent from
+    answers.ts             a round's answers, held until it is recorded: counted in the totals, kept under no player
     visitRecord.ts         a tester's visits, one record each: the screens by name, settings, loading times, problems
     noticed.ts             how the rest of the app says that something loaded, or went wrong and was dealt with
     send.ts                a league member's Daily, sent to their leagues by itself, and what became of it
@@ -121,7 +122,7 @@ functions/api/[[path]].ts  Cloudflare Pages Function: hands every /api/* request
 server/                    the beta API (Cloudflare D1)
   routes.ts                the routing; the routes are in api/, one file per topic:
   api/                     context.ts (keys, players, helpers), membership.ts, events.ts, daily.ts, boards.ts,
-                           leagues.ts, reports.ts
+                           leagues.ts, reports.ts, totals.ts (answers counted for each place, with no player)
   boards.ts                the ranked board queries; answerKeys.ts re-scores the Daily; names.ts, rateLimit.ts,
                            time.ts, validate.ts, http.ts; deletePlayer.ts, shared with the reports site
 migrations/                the D1 tables
