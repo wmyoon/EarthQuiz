@@ -158,6 +158,7 @@ test.describe('accurate outlines', () => {
     await page.getByRole('button', { name: 'Give up?', exact: true }).click();
     await page.getByRole('button', { name: 'See results' }).click();
     const files = dataAskedFor(page);
+    await page.waitForTimeout(400); // in See results' place: a second tap there at once is dropped (double-tap.spec.ts)
     await page.getByRole('button', { name: 'Play again' }).click();
     await expect(alone(page)).toBeVisible();
     await expect(outline(page).last()).toHaveAttribute('d', /^M/);
