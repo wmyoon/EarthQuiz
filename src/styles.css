@@ -1699,9 +1699,6 @@ input[type='text']:focus, select:focus {
   font-size: var(--text-sm);
   color: var(--color-ink-soft);
 }
-.level-progress.compact .level-line strong {
-  font-size: var(--text-md);
-}
 
 /* --- Learn ----------------------------------------------------------------------------------------- */
 .place-local {

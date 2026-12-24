@@ -1,22 +1,20 @@
 // Games (#/ and #/china; called Play until 22 Dec 2026). One phone screen, no scrolling to reach anything (WM #1, #3):
-//   your level · today's Daily, as the page's headline · the list of games, each with one line that asks a real
-//   question from the game (WM, 22 Dec 2026).
+//   today's Daily, as the page's headline · the list of games, each with one line that asks a real question from the
+//   game (WM, 22 Dec 2026).
+// The Daily is where Home, the screen with the globe, has it, so it stays still when the Games tab goes from one to the
+// other (WM, 24 Dec 2026). The level and the streak were over it here until then; both are on Results.
 // No globe and no regions here any more: a game that can be narrowed to a region asks on its own start screen.
 // Loads nothing but the page: a game's maps load when it opens.
 import { ReactNode, useEffect, useMemo, useRef } from 'react';
-import { isFirstDaily } from '../app/frontDoor';
-import { Route, routeHash } from '../app/router';
+import { Route } from '../app/router';
 import { utcDay } from '../engine/daily';
 import { ALL_REGIONS, isTier } from '../engine/pinpoint';
 import { duePlaceCount, REVIEW_SIZE } from '../engine/srs';
-import { formatNumber } from '../lib/strings';
 import { marksBestKey } from '../engine/scoring';
-import { loadBest, loadCards, loadDaily, loadDayStreak, loadFreezes, loadLevel, loadSettings, loadXp, pendingYesterdayDaily } from '../store/progress';
+import { loadBest, loadCards, loadSettings, pendingYesterdayDaily } from '../store/progress';
 import { hasSavedRun, savedChoiceRegion } from '../store/savedRuns';
 import { readSavedRound } from '../store/round';
 import { GeoScope } from '../types';
-import { Icon } from '../ui/Icon';
-import { LevelProgress } from '../ui/LevelProgress';
 import { DailyBanner, useFresh } from './DailyBanner';
 import { DailyLinkDialog } from './DailyLinkDialog';
 import { UpdateNotice } from './UpdateNotice';
@@ -85,13 +83,8 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
   const saved = useMemo(() => readSavedRound(), [tick]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const today = useMemo(() => utcDay(), [tick]);
-  const dailyDone = useMemo(() => loadDaily(scope, today), [scope, today, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const inScope = saved && saved.scope === scope && saved.index < saved.questions.length ? saved : null;
   const resumable = inScope && (inScope.mode ?? 'classic') === 'classic' ? inScope : null;
-  const streak = useMemo(() => loadDayStreak(today), [today, tick]); // eslint-disable-line react-hooks/exhaustive-deps
-  const freezes = useMemo(() => loadFreezes(), [tick]); // eslint-disable-line react-hooks/exhaustive-deps
-  const level = useMemo(() => loadLevel(), [tick]); // eslint-disable-line react-hooks/exhaustive-deps
-  const totalXp = useMemo(() => loadXp(), [tick]); // eslint-disable-line react-hooks/exhaustive-deps
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const due = useMemo(() => duePlaceCount(loadCards(), scope), [scope, tick]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -102,8 +95,6 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
     if (focusOnMount) headingRef.current?.focus({ preventScroll: true });
   }, [focusOnMount]);
 
-  // The banner has one more line until a first Daily is finished here (DailyBanner.tsx): the list makes room for it.
-  const firstDaily = useMemo(() => isFirstDaily(), [tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const closeDailyLink = (): void => window.location.replace(scope === 'world' ? '#/' : `#/${scope}`);
 
   // The games, as a list (WM, 22 Dec 2026; a row of picture tiles that scrolled sideways from 21 Dec). Each has its
@@ -177,32 +168,6 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
       <h1 className="sr-only" ref={headingRef} tabIndex={-1}>
         Games: {scope === 'world' ? 'World' : 'China'}
       </h1>
-      <section className="progress-row" aria-label="Your progress">
-        {/* Just under the top bar (WM, 8 Dec 2026). Both open Achievements (WM, 7 Dec 2026): the level bar at Level, the streak chip at Streak. */}
-        <a
-          className="level-cell progress-link"
-          href={routeHash({ name: 'results', scope, focus: 'level' })}
-          aria-label={`Level ${level.level}, ${formatNumber(totalXp)} XP in all, ${formatNumber(level.into)} of ${formatNumber(level.needed)} XP to level ${level.level + 1}. See your results`}
-        >
-          <LevelProgress info={level} compact totalXp={totalXp} />
-        </a>
-        {streak > 0 ? (
-          <a
-            className="streak-chip streak-link"
-            href={routeHash({ name: 'results', scope, focus: 'streak' })}
-            aria-label={`${streak}-day streak${freezes ? `, ${freezes} streak ${freezes === 1 ? 'freeze' : 'freezes'} saved` : ''}. See your streak`}
-          >
-            <Icon name="flame" /> {streak}
-            {freezes ? (
-              <span className="freezes" aria-hidden="true">
-                {' '}
-                <Icon name="snowflake" />
-                {freezes}
-              </span>
-            ) : null}
-          </a>
-        ) : null}
-      </section>
       {retired ? (
         <p className="notice" role="status">
           {retired} isn't available any more. Pick another game below.
@@ -229,8 +194,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
 
       <div className="games-stage">
         <UpdateNotice />
-      {/* Eight rows and the banner's extra line are more than the smallest iPhone holds: there the heading gives way. */}
-      <nav className={tiles.length >= 8 && firstDaily && !dailyDone ? 'mode-tiles games-tight' : 'mode-tiles'} aria-label="Games" data-count={tiles.length}>
+      <nav className="mode-tiles" aria-label="Games" data-count={tiles.length}>
         <h2 className="games-head">The games</h2>
         {tiles.map((tile) => (
           <button key={tile.id} type="button" className={`mode-tile mode-${tile.id}`} onClick={tile.go}>

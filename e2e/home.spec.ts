@@ -118,7 +118,7 @@ test('the logo and the site’s name open Home, the screen with the globe; the G
   await expect(page.locator('.daily-card')).toBeVisible();
   await expect(line(page)).toHaveCount(0);
   await expect(page.locator('.front-stage')).not.toContainText('Day and night');
-  await expect(page.locator('.mode-tile, .region-chip, .progress-row')).toHaveCount(0);
+  await expect(page.locator('.mode-tile, .region-chip')).toHaveCount(0);
   // No tab is lit, and the dot that says a Daily is waiting stays on Games.
   await expect(tabs(page).locator('[aria-current]')).toHaveCount(0);
   await expect(tabs(page).locator('.tab-dot')).toHaveCount(1);
@@ -202,6 +202,87 @@ test('the Games tab goes between the games and Home: on the Games page it opens 
   await page.reload();
   await expect(games).toHaveAccessibleName('Games, back to Home');
   await expect(tabs(page).locator('.tab-dot')).toHaveCount(0);
+});
+
+test.describe('today’s Daily is at the very same place on Home and over the games: nothing jumps as the Games tab goes between them (WM, 24 Dec 2026)', () => {
+  // The level and the streak were over it on the Games page, and pushed it down by 52 px; both are on Results.
+  const PHONE = { width: 390, height: 664 };
+  /** One who has played for a while: a level, a streak with a freeze, yesterday's Daily, and a place to review. */
+  const playBefore = (page: Page) =>
+    page.evaluate(() => {
+      const day = (ago: number): string => new Date(Date.now() - ago * 864e5).toISOString().slice(0, 10);
+      const daily = { scope: 'world', day: day(1), number: 21, dimensions: [], unitIds: [], scores: [3000, 3000, 3000, 3000, 3000], max: 25000, completedAt: new Date(Date.now() - 864e5).toISOString(), results: [] };
+      const card = { due: '2026-01-01T00:00:00.000Z', stability: 1, difficulty: 5, scheduled_days: 1, reps: 1, lapses: 1, learning_steps: 0, state: 2 };
+      const store = JSON.parse(localStorage.getItem('geofusion-v3')!);
+      localStorage.setItem(
+        'geofusion-v3',
+        JSON.stringify({
+          ...store, xp: 112_340, xpCurve: 2, dailies: { [`world:${day(1)}`]: daily }, srs: { 'world:FRA:capital': card, 'china:CN-GD:capital': card },
+          streakBase: { days: 0, lastDay: null, freezes: 0 }, streakDays: [8, 7, 6, 5, 4, 3, 2, 1].map(day), streak: { days: 8, lastDay: day(1), freezes: 1 },
+        }),
+      );
+    });
+  /** Where the banner is, everything in it, and the top of what is under it, to a tenth of a pixel, on a phone, the smallest iPhone and a computer. */
+  const measured = async (page: Page): Promise<string[][]> => {
+    const all: string[][] = [];
+    for (const size of [{ width: 375, height: 548 }, { width: 1280, height: 900 }, PHONE]) {
+      await page.setViewportSize(size);
+      all.push(
+        await page.evaluate(() =>
+          [...document.querySelectorAll('.daily-card, .daily-card .daily-line, .daily-card .feature-title, .daily-card .daily-says, .daily-card .daily-squares, .daily-card .daily-go, .front-stage, .games-stage')].map((el) => {
+            const { left, top, height } = el.getBoundingClientRect();
+            const stage = el.matches('.front-stage, .games-stage'); // its height is what the page has left, which is its own affair
+            return [stage ? 'under it' : el.className, ...[left, top, ...(stage ? [] : [height])].map((value) => Math.round(value * 10) / 10)].join(' ');
+          }),
+        ),
+      );
+    }
+    return all;
+  };
+
+  const STATES: Array<[string, Array<'world' | 'china'>, (page: Page) => Promise<unknown>]> = [
+    ['a new player', ['world', 'china'], async () => undefined],
+    ['the Daily to play', ['world', 'china'], playBefore],
+    ['the Daily under way', ['world'], async (page) => (await playBefore(page), beginToday(page))],
+    ['the Daily played', ['world', 'china'], async (page) => (await playBefore(page), await playToday(page, 'world', FIVE), playToday(page, 'china', FIVE_CHINA))],
+  ];
+  for (const [state, scopes, prepare] of STATES) {
+    test(state, async ({ page }) => {
+      const games = tabs(page).getByRole('link', { name: /^Games/ });
+      await page.setViewportSize(PHONE);
+      await page.goto('/#/home');
+      await prepare(page);
+      await page.reload();
+      for (const scope of scopes) {
+        await page.goto(scope === 'world' ? '/#/home' : '/#/home/china');
+        await expect(globe(page)).toBeVisible();
+        await page.evaluate(() => document.fonts.ready);
+        const home = await measured(page);
+        // Watched through the tap, picture by picture: it is never anywhere else, or gone.
+        await page.evaluate(() => {
+          const w = window as unknown as { tops: Set<string>; watch: boolean };
+          w.tops = new Set();
+          w.watch = true;
+          const look = (): void => {
+            w.tops.add([...document.querySelectorAll('.daily-card')].map((card) => Math.round(card.getBoundingClientRect().top)).join(' and ') || 'gone');
+            if (w.watch) requestAnimationFrame(look);
+          };
+          look();
+        });
+        await games.click();
+        await expect(page.locator('nav.mode-tiles .mode-tile').first()).toBeVisible();
+        await page.waitForTimeout(200);
+        const tops = await page.evaluate(() => {
+          const w = window as unknown as { tops: Set<string>; watch: boolean };
+          w.watch = false;
+          return [...w.tops];
+        });
+        expect(tops, `${scope}: through the tap`).toEqual(['64']);
+        expect(await measured(page), scope).toEqual(home);
+        await expect(page.locator('main'), scope).not.toContainText(/Level|XP/);
+      }
+    });
+  }
 });
 
 test('Home’s globe is lit as the Earth is at that moment: day in the middle of the picture at any hour, night where the sun is down (WM, 23 Dec 2026)', async ({ page }) => {
