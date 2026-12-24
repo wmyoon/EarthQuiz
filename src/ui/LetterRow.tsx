@@ -1,4 +1,4 @@
-// One row of letters, A to Z, under Silhouette's list of names (WM, 24 Dec 2026): a finger slid along it takes the
+// One row of letters, A to Z, under the list a name is picked from (WM, 24 Dec 2026): a finger slid along it takes the
 // list to each letter it passes, and the letter under the finger is shown above it. A tap on a letter works too, as
 // does a keyboard. The row is under the names, so the hand that slides doesn't cover them.
 import { PointerEvent, useMemo, useRef, useState } from 'react';

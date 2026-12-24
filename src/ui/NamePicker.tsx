@@ -1,12 +1,12 @@
 // The answer picked from a list: a place's name (Outline, Silhouette) or a capital. The field is a button that opens a
 // glass window over the lower half of the round (WM, 15 and 17 Dec 2026), so what's being asked stays in view: the
 // question's card ends where the window starts, and its picture gives up the height (shell.css). The window opens
-// without the on-screen keyboard, with letters to jump by. The search box raises it, and the window then takes the room
+// without the on-screen keyboard, with one row of letters under the names to slide a finger along (LetterRow.tsx). The search box raises it, and the window then takes the room
 // left above it, with a small copy of the question (`recap`), as the round is out of sight. Picking a name fills the
 // answer and closes the window; the round's own Guess / Submit button then sends it.
 //
-// Silhouette's window (`roomy`; WM, 24 Dec 2026) leaves the outline most of the screen: the names two across, the
-// letters in one row under them to slide a finger along (LetterRow.tsx), and Search a word that brings its box.
+// Silhouette's window (`roomy`; WM, 24 Dec 2026) leaves the outline most of the screen: the names two across, and
+// Search a word that brings its box.
 import { ReactNode, Ref, RefObject, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { normalizeGuess } from '../lib/strings';
@@ -39,7 +39,7 @@ type Props = {
   describedBy?: string;
   invalid?: boolean;
   buttonRef?: Ref<HTMLButtonElement>;
-  /** Silhouette: a short window, with the names two across and one row of letters under them. */
+  /** Silhouette: a short window, with the names two across and Search a word. */
   roomy?: boolean;
   /** What the field says with nothing picked. */
   emptyLabel?: string;
@@ -153,17 +153,7 @@ const PickerList = ({ options, used, onPick, what, recap, hint, roomy }: ListPro
         />
       </label>
       )}
-      {query ? null : roomy ? (
-        <LetterRow letters={letters} at={at} onJump={jump} />
-      ) : (
-        <div className="pick-letters" role="group" aria-label="Jump to a letter" style={{ ['--across' as string]: Math.ceil(letters.length / 2) }}>
-          {letters.map((letter) => (
-            <button key={letter} type="button" aria-current={letter === at ? 'true' : undefined} onClick={() => jump(letter)}>
-              {letter}
-            </button>
-          ))}
-        </div>
-      )}
+      {query ? null : <LetterRow letters={letters} at={at} onJump={jump} />}
       <p className="sr-only" aria-live="polite">
         {shown.length === options.length ? `${options.length} ${what}` : `${shown.length} ${shown.length === 1 ? 'match' : 'matches'}`}
       </p>

@@ -111,13 +111,20 @@ test.describe('picking an answer on a phone', () => {
     const letters = pickWindow(page).getByRole('group', { name: 'Jump to a letter' });
     const marked = letters.locator('[aria-current]');
     await expect(marked).toHaveText('A');
-    await letters.getByRole('button', { name: 'S', exact: true }).tap();
+    // One row, under the names (WM, 24 Dec 2026). The row reads the finger, so a tap is aimed at the letter's place.
+    const row = (await letters.boundingBox())!;
+    const list = (await pickWindow(page).getByRole('list').boundingBox())!;
+    expect(row.y).toBeGreaterThanOrEqual(list.y + list.height - 1);
+    const tap = (letter: string) => letters.tap({ position: { x: ((letter.charCodeAt(0) - 65 + 0.5) / 26) * row.width, y: row.height / 2 } });
+    await tap('S');
     await expect(marked).toHaveText('S');
     expect((await inList(page))[0]).toMatch(/^S/);
     // The last names can't come up to the top of the list.
-    await letters.getByRole('button', { name: 'Z', exact: true }).tap();
+    await tap('Z');
     await expect(marked).toHaveText('Z');
     expect((await inList(page)).at(-1)).toMatch(/^Z/);
+    // The jump's own scroll is told first: a browser tells of scrolls once a frame, and two in one frame are one.
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     await pickWindow(page).getByRole('list').evaluate((list) => list.scrollTo(0, 0));
     await expect(marked).toHaveText('A');
   });
