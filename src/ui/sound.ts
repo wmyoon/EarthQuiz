@@ -10,17 +10,16 @@
 // - The audio context starts only on a tap or key press (browsers' autoplay rules). It is suspended
 //   while the page is hidden, to save battery.
 // - One on/off switch, kept on this device: in Settings, and beside the title all through a game.
-// - Quiet and short: soft attack and release (no clicks), at most about half a second (the pin's drop
-//   lasts as long as its animation: 0.8 s).
+// - Quiet and short: soft attack and release (no clicks), at most about half a second.
 import { useSyncExternalStore } from 'react';
 import { loadSettings, onSettingsChange, saveSettings, STORE_KEY } from '../store/progress';
 import { scoreBand, ScoreBand } from '../engine/scoring';
 
-export type Cue = ScoreBand | 'round' | 'stamp' | 'drop';
+export type Cue = ScoreBand | 'round' | 'stamp';
 
-type Note = { freq: number; at: number; length: number; type?: OscillatorType; level?: number; slideTo?: number; hold?: number };
+type Note = { freq: number; at: number; length: number; type?: OscillatorType; level?: number; slideTo?: number };
 
-/** The sounds, as notes: frequency (Hz), start and length (seconds). A note fades from its start, or after `hold`. */
+/** The sounds, as notes: frequency (Hz), start and length (seconds). A note fades from its start. */
 export const CUES: Record<Cue, Note[]> = {
   // Great: two bright, rising notes. They are in the key the pin's tap ends on, a breath after it: a score often
   // follows a drop, and the two clashed (WM, 16 Dec 2026).
@@ -45,16 +44,13 @@ export const CUES: Record<Cue, Note[]> = {
     { freq: 140, at: 0, length: 0.1, type: 'sine', slideTo: 70 },
     { freq: 1567.98, at: 0.08, length: 0.45, type: 'sine', level: 0.5 },
   ],
-  // A pin dropped at the crosshair: a soft falling whistle while its dot shrinks, then a tap as it settles. It
-  // starts and ends with the animation (pin-lands in styles.css, 800 ms; a test compares the two).
-  drop: [
-    { freq: 880, at: 0, length: 0.68, type: 'sine', level: 0.35, slideTo: 294, hold: 0.45 },
-    { freq: 587.33, at: 0.64, length: 0.16, type: 'triangle', level: 0.8, slideTo: 392, hold: 0.05 },
-  ],
 };
 
-/** How long a pin takes to land: its sound, its animation, and the time to change your mind (Globe3D.tsx). */
-export const DROP_MS = Math.round(1000 * Math.max(...CUES.drop.map((n) => n.at + n.length)));
+/**
+ * How a pin goes down on the globe (Globe3D.tsx), in ms: its fall (WM chose the time, 24 Dec 2026), then how long it
+ * stands there before it is the answer. Moving the globe until then calls it off.
+ */
+export const DROP = { fall: 350, settle: 240 };
 
 const MASTER = 0.2;
 
@@ -109,57 +105,142 @@ const unlock = (): void => {
   }
 };
 
+const listen = (): void => {
+  for (const type of GESTURES) window.addEventListener(type, unlock, GESTURE_OPTIONS);
+};
+
 /** Listens for the first gestures, so a sound triggered by one already has a running context. */
 export const primeSound = (): void => {
   if (primed || typeof window === 'undefined') return;
   primed = true;
-  for (const type of GESTURES) window.addEventListener(type, unlock, GESTURE_OPTIONS);
+  listen();
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && context?.state === 'running') void context.suspend();
+    if (!document.hidden) return;
+    if (context?.state === 'running') void context.suspend();
+    listen(); // the first touch back wakes it: waking takes a moment, and a pin's fall is short
   });
 };
 
-/** Plays a cue now, or after `delay` seconds. Silent when sound is off, the page is hidden, or no
- *  tap has unlocked audio yet (so nothing ever plays on load). Returns a way to cut it short. */
-export const play = (cue: Cue, delay = 0): (() => void) => {
-  const nothing = (): void => undefined;
-  if (!enabled() || typeof document === 'undefined' || document.hidden) return nothing;
+/** The audio context, if a sound may play now: not with sound off or the page hidden, nor before a tap has unlocked it. */
+const player = (): AudioContext | null => {
+  if (!enabled() || typeof document === 'undefined' || document.hidden) return null;
   unlock();
-  const ctx = context;
-  if (!ctx || ctx.state === 'closed') return nothing;
+  return context && context.state !== 'closed' ? context : null;
+};
+
+/** One sound's way out to the speakers. */
+const output = (ctx: AudioContext): GainNode => {
+  const out = ctx.createGain();
+  out.gain.value = MASTER;
+  out.connect(ctx.destination);
+  return out;
+};
+
+/** A tone between two times, silent until its level is set. Returns its pitch and its level. */
+const tone = (out: GainNode, type: OscillatorType, from: number, to: number): [AudioParam, AudioParam] => {
+  const osc = out.context.createOscillator();
+  const env = out.context.createGain();
+  osc.type = type;
+  env.gain.setValueAtTime(0.0001, from);
+  osc.connect(env).connect(out);
+  osc.start(from);
+  osc.stop(to);
+  return [osc.frequency, env.gain];
+};
+
+/** Plays a cue now, or after `delay` seconds. Silent when sound is off, the page is hidden, or no
+ *  tap has unlocked audio yet (so nothing ever plays on load). */
+export const play = (cue: Cue, delay = 0): void => {
+  const ctx = player();
+  if (!ctx) return;
   try {
     const start = ctx.currentTime + 0.01 + delay;
-    const out = ctx.createGain();
-    out.gain.value = MASTER;
-    out.connect(ctx.destination);
+    const out = output(ctx);
     for (const note of CUES[cue]) {
-      const osc = ctx.createOscillator();
-      const env = ctx.createGain();
       const t0 = start + note.at;
       const t1 = t0 + note.length;
-      osc.type = note.type ?? 'sine';
-      osc.frequency.setValueAtTime(note.freq, t0);
-      if (note.slideTo) osc.frequency.exponentialRampToValueAtTime(note.slideTo, t1);
+      const [pitch, level] = tone(out, note.type ?? 'sine', t0, t1 + 0.02);
+      pitch.setValueAtTime(note.freq, t0);
+      if (note.slideTo) pitch.exponentialRampToValueAtTime(note.slideTo, t1);
       // A 10 ms attack and an exponential release: no clicks.
-      env.gain.setValueAtTime(0.0001, t0);
-      env.gain.exponentialRampToValueAtTime(note.level ?? 1, t0 + 0.01);
-      if (note.hold) env.gain.setValueAtTime(note.level ?? 1, t0 + note.hold);
-      env.gain.exponentialRampToValueAtTime(0.0001, t1);
-      osc.connect(env).connect(out);
-      osc.start(t0);
-      osc.stop(t1 + 0.02);
+      level.exponentialRampToValueAtTime(note.level ?? 1, t0 + 0.01);
+      level.exponentialRampToValueAtTime(0.0001, t1);
     }
-    return () => {
-      out.gain.setTargetAtTime(0, ctx.currentTime, 0.01); // a quick fade: no click
-    };
   } catch {
     // Sound is extra: a failure never interrupts the game.
-    return nothing;
   }
 };
 
+/** A delay the browser reports (s), if it can be one: after a return from another app, Safari's is from before it left. */
+const believable = (late: number | undefined): number => (late && late > 0 && late < 0.35 ? late : 0);
+
+/**
+ * The audio clock's time for a moment on the page's clock (performance.now(), in ms) to be heard then. A sound comes out
+ * a little after its time, through wireless headphones a good deal, so it is set that much earlier. Browsers report that
+ * delay in either of two ways: the longer of the two is taken.
+ */
+const heardAt = (ctx: AudioContext, at: number): number => {
+  const plain = ctx.currentTime + (at - performance.now()) / 1000;
+  const { contextTime = 0, performanceTime = 0 } = ctx.getOutputTimestamp?.() ?? {};
+  const stamped = contextTime > 0 && performanceTime > 0 ? plain - (contextTime + (at - performanceTime) / 1000) : 0;
+  return plain - Math.max(believable(stamped), believable(ctx.outputLatency));
+};
+
+/** The whistle's pitch (Hz) when this share of the fall's time has passed: it comes down as the pin does. */
+const whistleAt = (passed: number): number => 294 * (880 / 294) ** (1 - passed ** 2);
+
+/**
+ * A pin's drop, heard: a soft whistle that comes down with it, then a tap as it lands. `lands` is that moment on the
+ * page's clock, taken from the fall itself (Globe3D.tsx). If the sound has to wake first, it joins the fall where it has
+ * got to, so the tap is still on time. Returns the way to cut it short.
+ */
+export const playDrop = (lands: number): (() => void) => {
+  const ctx = player();
+  let out: GainNode | null = null;
+  let off = false;
+  const begin = (): void => {
+    // More than a moment after the landing, a tap would no longer belong to it.
+    if (!ctx || off || ctx.state !== 'running' || performance.now() > lands + 80) return;
+    try {
+      out = output(ctx);
+      const fall = DROP.fall / 1000;
+      const tap = Math.max(ctx.currentTime, heardAt(ctx, lands));
+      const from = Math.max(ctx.currentTime, tap - fall);
+      if (tap - from > 0.06) {
+        const [pitch, level] = tone(out, 'sine', from, tap + 0.01);
+        const steps = 12;
+        for (let i = 0; i <= steps; i += 1) {
+          const t = from + ((tap - from) * i) / steps;
+          const hz = whistleAt(1 - (tap - t) / fall);
+          if (i) pitch.exponentialRampToValueAtTime(hz, t);
+          else pitch.setValueAtTime(hz, t);
+        }
+        // A little louder as it nears, and gone as the tap begins.
+        level.exponentialRampToValueAtTime(0.24, from + 0.012);
+        level.linearRampToValueAtTime(0.36, tap - 0.02);
+        level.linearRampToValueAtTime(0.0001, tap);
+      }
+      // It starts at once (in 3 ms), as a knock does, so the ear puts the landing there.
+      const [pitch, level] = tone(out, 'triangle', tap, tap + 0.18);
+      pitch.setValueAtTime(587.33, tap);
+      pitch.exponentialRampToValueAtTime(392, tap + 0.16);
+      level.exponentialRampToValueAtTime(0.8, tap + 0.003);
+      level.setValueAtTime(0.8, tap + 0.05);
+      level.exponentialRampToValueAtTime(0.0001, tap + 0.16);
+    } catch {
+      // Sound is extra: a failure never interrupts the game.
+    }
+  };
+  if (ctx?.state === 'running') begin();
+  else void ctx?.resume().then(begin, () => undefined);
+  return () => {
+    off = true;
+    out?.gain.setTargetAtTime(0, out.context.currentTime, 0.01); // a quick fade: no click
+  };
+};
+
 /** The cue for an answer's score: the same four bands the screen shows. */
-export const playScore = (score: number): void => void play(scoreBand(score));
+export const playScore = (score: number): void => play(scoreBand(score));
 
 // --- The on/off switch -------------------------------------------------------------------------
 

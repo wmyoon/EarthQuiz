@@ -1407,6 +1407,11 @@ input[type='text']:focus, select:focus {
   overflow: hidden;
   touch-action: none;
 }
+/* The globe is drawn as large as the frame with its border: pulled out over it, so its middle, where a pin is scored, is
+   the crosshair's. It was a pixel off. */
+.globe-canvas > div:first-child {
+  margin: calc(var(--line-w) * -1);
+}
 .globe-canvas:focus-visible {
   outline: 3px solid var(--color-focus);
   outline-offset: 2px;
@@ -1456,28 +1461,112 @@ input[type='text']:focus, select:focus {
   height: 2px;
   margin-top: -1px;
 }
-/* The pin is on its way down, here: the cross makes way, and a dot lands and shrinks to the pin's own size. Then it
-   is the answer; moving the globe first calls it off (WM, 16 Dec 2026). With reduced motion the dot is the pin's
-   size from the start. The time is DROP_MS in sound.ts. */
-.globe-reticle.dropped::after {
-  display: none;
+/* A pin going down onto the crosshair (Globe3D.tsx), as a dropped thing falls: slowly at first, then faster and faster
+   (the curve is exactly that of free fall), until it stops dead at the centre as its tap sounds, and quivers. Its shadow
+   closes in on the spot meanwhile, and the crosshair bursts as it lands. Then it is the answer; moving the globe first
+   calls it off (WM, 16 and 24 Dec 2026). --fall is DROP.fall in sound.ts. */
+.pin-fall {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 0;
+  height: 50%;
+  pointer-events: none;
 }
-.globe-reticle.dropped::before {
-  inset: 50% auto auto 50%;
-  width: 20px;
-  height: 20px;
-  margin: -10px 0 0 -10px;
-  box-sizing: border-box;
-  border: 3px solid var(--color-pin-halo-light);
-  border-radius: 50%;
-  background: var(--color-pin);
-  transform: scale(0.42);
-  animation: pin-lands 800ms ease-in-out;
+.pin-path {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 100%;
+  animation: pin-falls var(--fall) cubic-bezier(0.3333, 0, 0.6667, 0.3333), pin-shows 60ms linear;
+}
+/* From the top of the frame, all of it in view, and a little nearer the eye (1.17 times its size). */
+@keyframes pin-falls {
+  from { transform: perspective(900px) translate3d(0, calc((54px - 100%) * 0.8556), 130px); }
+  to { transform: perspective(900px) translate3d(0, 0, 0); }
+}
+@keyframes pin-shows {
+  from { opacity: 0; }
+}
+/* Its tip is at the foot of the box around it. */
+.pin-drawing {
+  position: absolute;
+  left: -17px;
+  bottom: -4px;
+  width: 34px;
+  height: 46px;
+  transform-origin: 17px 42px;
+  overflow: visible;
+}
+.pin-drawing .halo { fill: none; stroke: var(--color-pin-halo); stroke-width: 5; stroke-linejoin: round; }
+.pin-drawing .edge { fill: none; stroke: var(--color-pin-halo-light); stroke-width: 3; stroke-linejoin: round; }
+.pin-drawing .body { fill: var(--color-pin); }
+.pin-drawing .shade { fill: var(--color-pin-halo); opacity: 0.28; }
+.pin-drawing .eye { fill: var(--color-pin-halo-light); }
+.pin-path .pin-drawing {
+  animation: pin-lands 320ms var(--fall) ease-in-out;
 }
 @keyframes pin-lands {
-  0% { transform: scale(1.5); }
-  25% { transform: scale(1); }
-  90%, 100% { transform: scale(0.42); }
+  0% { transform: scaleY(0.88); }
+  14% { transform: scaleY(1.04) rotate(4deg); }
+  32% { transform: rotate(-3deg); }
+  50% { transform: rotate(2deg); }
+  68% { transform: rotate(-1.1deg); }
+  84% { transform: rotate(0.4deg); }
+  100% { transform: none; }
+}
+.pin-shadow {
+  position: absolute;
+  left: -26px;
+  top: calc(100% - 13px);
+  width: 52px;
+  height: 26px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--color-pin-halo), transparent);
+  opacity: 0.6;
+  transform: scale(0.62);
+}
+.pin-shadow.close {
+  opacity: 0.8;
+  transform: scale(0.3);
+}
+.pin-fall .pin-shadow {
+  animation: pin-shadow var(--fall) cubic-bezier(0.3333, 0, 0.6667, 0.3333);
+}
+.pin-fall .pin-shadow.close {
+  animation-name: pin-shadow-close;
+}
+@keyframes pin-shadow {
+  from { opacity: 0.08; transform: scale(2); }
+}
+@keyframes pin-shadow-close {
+  from { opacity: 0; transform: scale(1); }
+  50% { opacity: 0; }
+}
+.globe-reticle.dropped {
+  animation: reticle-struck 340ms var(--fall) cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+}
+@keyframes reticle-struck {
+  to { transform: scale(2.1); opacity: 0; }
+}
+/* A right answer lights up where the pin is, and needs no pin (WM, 7 Dec 2026). */
+.pin-fall.gone {
+  opacity: 0;
+  transition: opacity 180ms linear;
+}
+/* The pin on the globe, its tip on the place. Smaller once the answer is in, so it hides less of the map. */
+.globe-pin {
+  pointer-events: none;
+}
+.pin-rest {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.pin-rest.answered {
+  animation: pin-rests 1100ms ease-in-out both;
+}
+@keyframes pin-rests {
+  to { transform: scale(0.7); }
 }
 .globe-controls {
   display: flex;
