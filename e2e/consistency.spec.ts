@@ -213,6 +213,7 @@ test('characters', async ({ page }) => {
     }
     await expect(page.locator('.characters-feedback')).toContainText('This is');
     if (q === 0) await shot(page, '7-characters', '3-answer');
+    await page.waitForTimeout(400); // past the double-tap guard on Next
     await page.getByRole('button', { name: q < 9 ? 'Next' : 'See results' }).click();
   }
   await expect(page.getByText('Characters complete')).toBeVisible();
