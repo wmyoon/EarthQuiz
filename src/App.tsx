@@ -16,7 +16,7 @@ import { buildDailyQuestions, dailyNumber, utcDay } from './engine/daily';
 import { dailySeconds } from './engine/dailyResult';
 import { marksBestKey } from './engine/scoring';
 import { dailyLabel, shareText } from './engine/share';
-import { buildPinpointRound, pinpointBestKey, Tier, TIER_LABEL, playableRegion } from './engine/pinpoint';
+import { buildPinpointRound, pinpointBestKey, Tier, TIER_LABEL, tierIn, playableRegion } from './engine/pinpoint';
 import { buildReviewQuestions, unitSrsWeight } from './engine/srs';
 import {
   DailyRecord,
@@ -105,7 +105,7 @@ export type ClassicProps = {
   scope: GeoScope;
   /** 'daily': the day's shared five questions, one attempt. 'pinpoint': five map questions. Default 'classic'. */
   mode?: 'classic' | 'daily' | 'pinpoint' | 'review';
-  /** Pinpoint difficulty and region (region id from regionOptions, or 'all'). */
+  /** Pinpoint's level and region (region id from regionOptions, or 'all'). */
   tier?: Tier;
   region?: string;
   /** UTC day for a Daily. */
@@ -118,7 +118,7 @@ export type ClassicProps = {
 const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate }: ClassicProps) => {
   const isPinpoint = mode === 'pinpoint';
   const isReview = mode === 'review';
-  const pinTier: Tier = tier ?? 'easy';
+  const pinTier: Tier = tierIn(scope, tier ?? 'easy');
   const pinRegion = region ?? 'all';
   const setupKey = `${pinTier}:${pinRegion}`;
   // Classic keeps a best too (WM, 13 Dec 2026): every summary shows the score to beat.
@@ -251,7 +251,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       isDaily
         ? dailyInScope(next, dailyDay)
         : isPinpoint
-          ? { name: 'pinpoint', scope: next, tier: pinTier, region: 'all' }
+          ? { name: 'pinpoint', scope: next, tier: tierIn(next, pinTier), region: 'all' }
           : isReview
             ? { name: 'review', scope: next }
             : { name: 'classic', scope: next },
@@ -453,7 +453,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const locationReveal = useMemo(
     () =>
       submittedResult && activeUnit
-        ? { target: activeUnit, targetPoint: activeUnit.labelPoint, score: submittedResult.finalScore }
+        ? { target: activeUnit, targetPoint: activeUnit.labelPoint, score: submittedResult.rawScore }
         : null,
     [submittedResult, activeUnit],
   );
@@ -1011,6 +1011,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
               pickerOptions={pickerOptions}
               cityOptions={cityOptions}
               contextGeometries={contextGeometries}
+              borderless={isPinpoint && pinTier === 'borderless'}
               locationReveal={locationReveal}
               pinDescription={pinDescription}
               refs={questionRefs}

@@ -179,6 +179,13 @@ export const storeTests: TestCase[] = [
       saveSettings({ nameLevel: 'easy' });
       saveSettings({ nameLevel: 'hard' } as never);
       assertEqual(loadSettings().nameLevel, 'easy', 'Name It’s level is kept');
+      // Silhouette's (WM, 24 Dec 2026): the same.
+      saveSettings({ outlineLevel: 'rotated' });
+      saveSettings({ outlineLevel: 'hard' } as never);
+      assertEqual(loadSettings().outlineLevel, 'rotated', 'Silhouette’s level is kept');
+      // Pinpoint's, one for each map (No borders: WM, 24 Dec 2026).
+      for (const pinTier of [{ world: 'borderless' }, { china: 'hard' }, { world: 'hardest' }]) saveSettings({ pinTier } as never);
+      assertEqual(JSON.stringify(loadSettings().pinTier), '{"world":"borderless","china":"hard"}', 'Pinpoint’s levels are kept');
     },
   },
   {

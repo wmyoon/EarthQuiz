@@ -4,10 +4,32 @@ import type { GlobeMethods } from 'react-globe.gl';
 import type { PerspectiveCamera } from 'three';
 import type { Point } from '../types';
 
-/** As close as the question globe can be zoomed in. */
+/** As close as the question globe can be zoomed in, and as far out. */
 export const MIN_ALTITUDE = 0.12;
+export const MAX_ALTITUDE = 3.2;
 /** The same scale in a window of another height, where that one is about 350 px high on a phone. */
 export const closestAltitude = (height: number): number => MIN_ALTITUDE * Math.min(1, height / 350);
+
+/** The camera sees this from top to bottom, in degrees: the library's own. */
+const SEES = 50;
+/** The slope of a line of sight to the edge of a square picture. */
+const EDGE = Math.tan((SEES * Math.PI) / 360);
+/**
+ * Draws the globe over the whole of a window higher than it is wide, at the size it has in a square one: the camera sees
+ * more above and below instead. The picture used to stop at the square: on a tall phone the land ended in a hard line
+ * there, with an empty strip above it (WM, 24 Dec 2026). Again whenever the window's size changes; true if that called for
+ * another view.
+ */
+export const fillWindow = (globe: GlobeMethods): boolean => {
+  const camera = globe.camera() as PerspectiveCamera;
+  const { clientWidth, clientHeight } = globe.renderer().domElement;
+  if (!clientWidth) return false; // not laid out yet
+  const fov = (Math.atan(EDGE * Math.max(1, clientHeight / clientWidth)) * 360) / Math.PI;
+  if (Math.abs(fov - camera.fov) < 1e-6) return false;
+  camera.fov = fov;
+  camera.updateProjectionMatrix();
+  return true;
+};
 
 /** The whole globe with its glow, in a window at least as wide as it is high. */
 const WHOLE = 1.8;
@@ -29,13 +51,14 @@ const followAt = (altitude: number): number => Math.min(1, Math.max(0, (SPIN_ABO
 export const followFinger = (globe: GlobeMethods): (() => void) => {
   const controls = globe.controls();
   // How fast a drag turns the globe, after the library has set its own.
-  const fov = (globe.camera() as PerspectiveCamera).fov;
   const setSpeed = (): void => {
     const { altitude } = globe.pointOfView();
     const follow = followAt(altitude);
+    // The library reckons a drag as a share of the window's height: one higher than a square (fillWindow) needs more.
+    const higher = Math.tan(((globe.camera() as PerspectiveCamera).fov * Math.PI) / 360) / EDGE;
     // At this speed the ground at the centre keeps pace with the finger.
-    const exact = Math.tan((fov * Math.PI) / 360) / Math.PI;
-    controls.rotateSpeed = altitude * (SPIN + (exact - SPIN) * follow);
+    const exact = EDGE / Math.PI;
+    controls.rotateSpeed = altitude * higher * (SPIN + (exact - SPIN) * follow);
     controls.dampingFactor = 0.1 + 0.1 * follow; // and less glide
   };
   controls.addEventListener('change', setSpeed);
@@ -110,6 +133,47 @@ export const turnedTo = (place: Point, x: number, y: number, { lng, altitude }: 
   const turn = Math.cos((place.lng - lng) * RAD) < 0 ? Math.PI - east : east; // or past the pole
   const lat = (Math.atan2(sin, cos * Math.cos(turn)) - Math.atan2(at.up, at.near)) / RAD;
   return { lat: Math.max(-89, Math.min(89, lat)), lng: place.lng - turn / RAD, altitude };
+};
+
+/** How far up from the middle of the picture a place is, as a share of a square picture's height (fillWindow). */
+export const heightOf = ({ lat, lng }: Point, view: View): number => {
+  const [sin, cos, turn] = [Math.sin(lat * RAD), Math.cos(lat * RAD), Math.cos((lng - view.lng) * RAD)];
+  const [s, c] = [Math.sin(view.lat * RAD), Math.cos(view.lat * RAD)];
+  const slope = (sin * c - cos * s * turn) / (1 + view.altitude - (sin * s + cos * c * turn));
+  return slope / (2 * EDGE);
+};
+
+/**
+ * A pin and the right place, both in the part of a round's globe that the answer's card leaves in view. In px: `frame`
+ * is the window's height and `side` the shorter of its sides, `seen` is what is in view from its top, and `head` how far
+ * the pin stands up from its place. `lift` is how far the picture is slid up, as a share of its height (slideUp). The
+ * view as it is if both show in it; if not, from as far back as it takes, with the two in the middle: the whole place,
+ * from its south to its north, or else its middle. Null if they can't both show.
+ */
+export const showBoth = <V extends View & { lift: number }>(
+  pin: Point,
+  place: Point & { south: number; north: number },
+  view: V,
+  { frame, side, seen, head }: { frame: number; side: number; seen: number; head: number },
+): V | null => {
+  const middle = (0.5 - view.lift) * frame;
+  const fit = (ends: number[]): V | null => {
+    // How far up from the picture's middle the two reach, and how far down, with a little room.
+    const reach = (altitude: number): [number, number] => {
+      const heights = (points: Point[]): number[] => points.map((point) => heightOf(point, { ...view, altitude }) * side);
+      const [at, right] = heights([pin, place]);
+      const land = [right - 12, right + 12, ...heights(ends.map((lat) => ({ lat, lng: place.lng })))];
+      return [Math.max(at + head + 6, Math.max(...land) + 4), Math.min(at - 6, Math.min(...land) - 4)];
+    };
+    const [up, down] = reach(view.altitude);
+    if (middle - up >= 0 && middle - down <= seen) return view;
+    for (let { altitude } = view; ; altitude = Math.min(MAX_ALTITUDE, altitude * 1.05)) {
+      const [top, foot] = reach(altitude);
+      if (top - foot <= seen) return { ...view, altitude, lift: (frame - seen - top - foot) / 2 / frame };
+      if (altitude >= MAX_ALTITUDE) return null;
+    }
+  };
+  return fit([place.south, place.north]) ?? fit([]);
 };
 
 /**

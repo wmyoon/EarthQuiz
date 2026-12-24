@@ -81,6 +81,9 @@ const NEXT_ROOM = 64;
 const PHONE_CHROME = 232;
 /** On a phone, the question's height on one line (px); more is taken from the map. */
 const PROMPT_LINE = 29;
+/** A press on Next this soon is the tap that answered, or the second half of a double tap: Next has just come up under
+ * the finger. Taken for a press, it left the answer unseen. */
+const DOUBLE_TAP_MS = 350;
 const BEST_KEY = (level: CharacterLevel): string => `characters:china:${level}:10`;
 const LEVELS: CharacterLevel[] = ['easy', 'advanced'];
 /** What is asked, never how hard it is (WM, 23 Dec 2026; they were Easy and Advanced). */
@@ -322,7 +325,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
   };
 
   const next = (): void => {
-    if (!round) return;
+    if (!round || performance.now() - lastClick.current < DOUBLE_TAP_MS) return;
     if (behind()) return;
     update({ index: round.index + 1 });
     setPin(null);
@@ -499,7 +502,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
             </p>
             {/* As in Name It, the answer lies over the map, so nothing moves or scrolls when it appears (visual
                 consistency, 12 Dec 2026). */}
-            <div className="spot-stage characters-stage">
+            <div className="characters-stage">
             <WorldMapPicker
               units={registry.units}
               projection="china"

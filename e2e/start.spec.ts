@@ -12,6 +12,8 @@ const play = (page: Page) => intro(page).getByRole('button', { name: 'Play', exa
 const skipBox = (page: Page) => intro(page).getByRole('checkbox', { name: 'Skip this screen next time' });
 const roundBar = (page: Page) => page.locator('.round-bar');
 const help = (page: Page) => roundBar(page).getByRole('button', { name: 'How to play' });
+/** What a game's window has to choose from, where it asks. */
+const LEVELS: Record<string, string[]> = { Pinpoint: ['Well-known', 'Most', 'All', 'No borders'], 'Name It': ['Well-known', 'Most'], Silhouette: ['Upright', 'Rotated'] };
 
 test.describe('how a game starts', () => {
   test('every game opens behind the same window: how to play, Play, and nothing about scoring; put away, nothing has begun', async ({ page }) => {
@@ -30,7 +32,7 @@ test.describe('how a game starts', () => {
       // The title has the focus: on an iPhone the text under it was outlined in blue.
       await expect(intro(page).locator('.glass-body > h2')).toBeFocused();
       await expect(intro(page)).toContainText(says);
-      await expect(intro(page).getByRole('button')).toHaveText([...(name === 'Pinpoint' ? ['Well-known', 'Most', 'All'] : name === 'Name It' ? ['Well-known', 'Most'] : []), 'Play']);
+      await expect(intro(page).getByRole('button')).toHaveText([...(LEVELS[name] ?? []), 'Play']);
       await expect(intro(page)).not.toContainText(/5,000|points|score|\bmarks?\b|medal/i);
       // The game itself is behind it.
       await expect(roundBar(page)).toBeVisible();
@@ -83,7 +85,7 @@ test.describe('how a game starts', () => {
 
   test('on the smallest iPhone, Play and the box under it are in view in a window with a setup', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 548 });
-    for (const [home, name] of [['/#/', 'Pinpoint'], ['/#/', 'Name It'], ['/#/china', 'Characters']]) {
+    for (const [home, name] of [['/#/', 'Pinpoint'], ['/#/', 'Name It'], ['/#/', 'Silhouette'], ['/#/china', 'Silhouette'], ['/#/china', 'Characters']]) {
       await page.goto(home);
       await tile(page, name).click();
       await expect(play(page)).toBeInViewport({ ratio: 1 });
@@ -96,10 +98,12 @@ test.describe('how a game starts', () => {
     for (const [width, height] of [[390, 664], [375, 548], [320, 568]]) {
       await page.setViewportSize({ width, height });
       for (const [hash, label, levels] of [
-        ['#/pinpoint/world/easy/all', 'Countries', 3],
+        ['#/pinpoint/world/easy/all', 'Countries', 4],
         ['#/pinpoint/china/easy/all', 'Names', 3],
         ['#/choice/world/all', 'Countries', 2],
         ['#/characters', 'Names', 2],
+        ['#/silhouette/world', 'Outlines', 2],
+        ['#/silhouette/china', 'Outlines', 2],
       ] as const) {
         // (A Characters round behind its window carries on after a reload: start each one afresh.)
         await page.goto('/#/');
@@ -116,8 +120,9 @@ test.describe('how a game starts', () => {
               const line = dialog.querySelector('.setup-help')!;
               const box = [...dialog.querySelectorAll('button')].at(-1)!.getBoundingClientRect(); // Play
               const lines = Math.round(line.getBoundingClientRect().height / parseFloat(getComputedStyle(line).lineHeight));
-              const cut = [...dialog.querySelectorAll('.seg > button')].some((el) => el.scrollWidth > el.clientWidth);
-              return `${lines} line, Play at ${Math.round(box.top)}, ${cut ? 'a name cut' : 'names whole'}, ${dialog.scrollHeight > dialog.clientHeight + 1 ? 'scrolls' : 'no scroll'}`;
+              // (A switch wider than the window cuts its last name, though each has all its room.)
+              const cut = [...dialog.querySelectorAll('.seg, .seg > button')].some((el) => el.scrollWidth > el.clientWidth);
+              return `${lines} line, Play at ${Math.round(box.top)}, ${cut ? 'a name cut' : 'names whole'}, ${[dialog, dialog.querySelector('.glass-body')!].some((el) => el.scrollHeight > el.clientHeight + 1) ? 'scrolls' : 'no scroll'}`;
             }),
           );
         }
@@ -221,11 +226,12 @@ test.describe('how a game starts', () => {
       await page.waitForTimeout(400);
       await page.keyboard.press('1');
       await expect(page.locator('.pair-value')).toHaveCount(2);
-      const over = (await page.locator('.pair-banner.miss').count()) > 0;
+      const over = (await page.locator('.pair-window.miss').count()) > 0;
+      await page.waitForTimeout(400); // past the double-tap guard on Next
       await page.keyboard.press('Enter');
       if (over) break;
     }
-    await expect(page.getByRole('heading', { name: /Chain of \d+/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Round complete: \d+ in a row/ })).toBeVisible();
     await page.getByRole('link', { name: 'EarthQuiz: back to Games' }).click();
     await expect(page).toHaveURL(/#\/$/);
   });

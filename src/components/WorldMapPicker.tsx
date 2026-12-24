@@ -1,4 +1,4 @@
-import { markerRing, scopeMarkers } from '../lib/smallPlaces';
+import { markerRing, ON_A_MAINLAND, scopeMarkers } from '../lib/smallPlaces';
 import { KeyboardEvent, PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { GeoUnitRecord, Point, RegionGeometry } from '../types';
 import { chinaAlbers, equalEarth, Projection } from '../lib/projection';
@@ -61,6 +61,8 @@ type WorldMapPickerProps = {
   coveredBy?: string;
   /** Non-quizzable land drawn for context so the map has no holes. */
   contextGeometries?: RegionGeometry[];
+  /** Only land and sea: no borders, no grey, no circle on a mainland (Pinpoint's No borders, until the answer is in). */
+  borderless?: boolean;
   /** Learn: capitals as dots; one with a name is the chosen place's, drawn larger and named (WM, 21 Dec 2026). */
   capitals?: Array<{ id: string; point: Point; name?: string }>;
   /** Equal Earth for the world, Albers conic for China. */
@@ -394,6 +396,7 @@ export const WorldMapPicker = ({
   onSubmitRequest,
   pinDescription,
   contextGeometries,
+  borderless = false,
   projection = 'world',
   frameGeometries,
   fitWhole = false,
@@ -439,6 +442,7 @@ export const WorldMapPicker = ({
   const markerPaths = useMemo(() => {
     const byUnit = new Map<string, string[]>();
     for (const marker of scopeMarkers(units)) {
+      if (borderless && ON_A_MAINLAND.has(marker.id)) continue;
       const parts = byUnit.get(marker.id) ?? [];
       byUnit.set(marker.id, parts);
       let previous: { x: number; y: number } | null = null;
@@ -451,7 +455,7 @@ export const WorldMapPicker = ({
       }
     }
     return [...byUnit].map(([unitId, parts]) => ({ unitId, d: parts.join(' ') }));
-  }, [units, bounds]);
+  }, [units, bounds, borderless]);
   const contextPaths = useMemo(
     () => (contextGeometries ?? []).map((geometry) => geometryToPath(geometry, bounds)),
     [contextGeometries, bounds],
@@ -692,7 +696,7 @@ export const WorldMapPicker = ({
     <div className="world-map-wrap" ref={wrapRef}>
       <svg
         ref={svgRef}
-        className="world-map"
+        className={borderless ? 'world-map borderless' : 'world-map'}
         style={maxHeight ? { height: maxHeight } : fillHeight ? { maxHeight: fillHeight } : undefined}
         viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
         role={interactive ? 'application' : 'img'}

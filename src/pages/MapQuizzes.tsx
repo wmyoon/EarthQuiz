@@ -3,9 +3,9 @@
 import type { ReactNode } from 'react';
 import { routeHash } from '../app/router';
 import { SPOT_SECONDS, choiceRoundSize } from '../engine/choice';
-import { ALL_REGIONS, PINPOINT_ROUND, TIER_LABEL, inRegion, inTier, regionOptions } from '../engine/pinpoint';
+import { ALL_REGIONS, PINPOINT_ROUND, TIER_LABEL, inRegion, inTier, regionOptions, tiersFor } from '../engine/pinpoint';
 import { GeoScope, GeoUnitRecord } from '../types';
-import { inWords, nameOf, top, type ScopeData, type SiteData } from './data';
+import { inWords, listed, nameOf, top, type ScopeData, type SiteData } from './data';
 import { RegionMap, WholeMap, type Frame } from './maps';
 import { AlsoAccepted, ChinaSources, PlaceName, PlaceTable, WorldSources } from './PlaceTable';
 import type { PublicPage } from './render';
@@ -66,12 +66,17 @@ const HowItPlays = ({ scope, units, region, levels }: { scope: GeoScope; units: 
   </>
 );
 
-/** How many places each of Pinpoint's World levels asks about: "Well-known (39 countries), Most (51) or All (52)". */
+/** How many places each of Pinpoint's World levels asks about: "Well-known (28 countries), Most (40), All (46) or No borders (42, …)". */
 const worldLevels = (places: GeoUnitRecord[]): string => {
-  const [wellKnown, most] = (['easy', 'medium'] as const).map((tier) => places.filter((unit) => inTier(unit, 'world', tier)).length);
-  // Oceania: too few for a whole round.
-  const short = wellKnown < PINPOINT_ROUND ? `, so a round is ${inWords(wellKnown)}` : '';
-  return `Choose ${TIER_LABEL.world.easy} (${inWords(wellKnown)} countries${short}), ${TIER_LABEL.world.medium} (${inWords(most)}) or ${TIER_LABEL.world.hard} (${inWords(places.length)}).`;
+  const levels = tiersFor('world', places, ALL_REGIONS).map((tier) => {
+    const count = places.filter((unit) => inTier(unit, 'world', tier)).length;
+    let about = inWords(count);
+    // Oceania: too few well-known ones for a whole round.
+    if (tier === 'easy') about += ` countries${count < PINPOINT_ROUND ? `, so a round is ${about}` : ''}`;
+    if (tier === 'borderless') about += ', their borders hidden until you answer';
+    return `${TIER_LABEL.world[tier]} (${about})`;
+  });
+  return `Choose ${listed(levels, 'or')}.`;
 };
 
 const names = (units: GeoUnitRecord[]): string => units.map(nameOf).join(', ');

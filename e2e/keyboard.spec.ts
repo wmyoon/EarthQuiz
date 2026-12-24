@@ -4,6 +4,7 @@
 import { expect, mutedTest, Page, test } from './fixtures';
 import { BETA_TERMS_VERSION } from '../src/api/contract';
 import { lowerKeyboard, raiseKeyboard } from './keyboard';
+import { searchBox } from './pickerSearch';
 
 type Locator = ReturnType<Page['locator']>;
 
@@ -144,7 +145,7 @@ for (const phone of PHONES) {
       await page.goto('/#/silhouette/world/play');
       await page.locator('.name-picker-field').first().click();
       const sheet = page.getByRole('dialog');
-      const field = sheet.getByRole('searchbox', { name: 'Search places' });
+      const field = await searchBox(page);
       await field.fill('an');
       const last = sheet.locator('.name-picker-option').last();
       for (const top of [0, phone.covered]) {

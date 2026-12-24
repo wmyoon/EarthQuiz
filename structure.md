@@ -31,7 +31,7 @@ src/
     Choice.tsx             Name It
     Silhouette.tsx         Silhouette
     Flight.tsx             Capital Flight (its reveal's 3D globe is FlightGlobe3D.tsx)
-    Bigger.tsx             Bigger or Smaller
+    Bigger.tsx             Size Off, first called Bigger or Smaller (its pair: components/PairStage.tsx)
     Characters.tsx         Characters (China only)
     Learn.tsx              Learn: a page per place
     StudyTables.tsx        Learn › Tables
@@ -78,7 +78,7 @@ src/
     Map2D.tsx              flat map (Equal Earth / Albers, drawn by components/WorldMapPicker.tsx)
     describe.ts            screen-reader text for the pin
     stubs/                 empty modules for three.js entry points the app never uses (see vite.config.ts)
-  components/              WorldMapPicker.tsx (flat map), SpotMap.tsx (Name It map), OutlinePreview.tsx (a place on its own)
+  components/              WorldMapPicker.tsx (flat map), SpotMap.tsx (Name It map), PairStage.tsx (Size Off's pair), OutlinePreview.tsx (a place on its own)
   ui/                      the app frame and shared widgets
     AppShell.tsx           top bar and tab bar
     keyboard.ts            where the on-screen keyboard is, so it never covers a typed field

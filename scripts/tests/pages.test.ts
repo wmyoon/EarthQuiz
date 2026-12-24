@@ -7,7 +7,7 @@ import { parseHash, type Route } from '../../src/app/router.ts';
 import { CHINA_ABBREVIATIONS } from '../../src/data/china-abbreviations.ts';
 import { populationFloor, STAGES } from '../../src/engine/bigger.ts';
 import { choiceRoundSize } from '../../src/engine/choice.ts';
-import { ALL_REGIONS, OPEN_OCEAN, inRegion, regionOptions, regionsOf } from '../../src/engine/pinpoint.ts';
+import { ALL_REGIONS, OPEN_OCEAN, inRegion, inTier, regionOptions, regionsOf } from '../../src/engine/pinpoint.ts';
 import { isPointInsideGeometry } from '../../src/lib/geo.ts';
 import { formatNumber } from '../../src/lib/strings.ts';
 import { inWords, nameOf } from '../../src/pages/data.ts';
@@ -188,6 +188,10 @@ export const pagesTests: TestCase[] = [
         const easy = regionOptions('world', WORLD, 'easy').find((region) => region.id === id);
         assert(easy?.playable, `${label}: Well-known can be played`);
         says(`Choose Well-known (${inWords(easy.count)} countries${easy.count < 5 ? `, so a round is ${inWords(easy.count)}` : ''}), Most (`);
+        const places = WORLD.filter((unit) => inRegion(unit, 'world', id));
+        const joined = places.filter((unit) => inTier(unit, 'world', 'borderless')).length;
+        // Oceania has only one, Papua New Guinea: too few for a round.
+        says(id === 'oceania' ? `) or All (${places.length}).` : `), All (${places.length}) or No borders (${joined}, their borders hidden until you answer).`);
         says(`a round is ${inWords(choiceRoundSize('world', WORLD, id))} questions.`);
         for (const game of [`/#/choice/world/${id}`, `/#/pinpoint/world/easy/${id}`]) assert(html.includes(`href="${game}"`), `${label}: a button to ${game}`);
       }

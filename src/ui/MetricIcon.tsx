@@ -1,18 +1,14 @@
-// Bigger or Smaller: a picture of what is being compared, people or area, because "more people" and
-// "larger area" are easy to misread at a glance (WM, 7 Dec 2026). Decorative: the words say it too.
-import { FIGURE, PEOPLE_COLOURS } from './people';
+// Size Off: a picture of what is being compared, people or area, because "more people" and "larger area" are easy to
+// misread at a glance (WM, 7 Dec 2026). The Daily's How to play has them too. Drawn in the text's colour. Decorative:
+// the words say it too.
+import { FIGURE } from './people';
 
 type Props = { metric: 'population' | 'area'; className?: string };
 
 export const MetricIcon = ({ metric, className }: Props) => (
   <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" className={`metric-icon ${metric}${className ? ` ${className}` : ''}`}>
     {metric === 'population' ? (
-      <>
-        {/* Three people, in the colours of the population fill. */}
-        {[0, 1, 2].map((i) => (
-          <path key={i} d={FIGURE} transform={`translate(${0.4 + i * 7.8} ${i === 1 ? 2 : 4}) scale(0.86)`} fill={PEOPLE_COLOURS[i]} />
-        ))}
-      </>
+      [0, 1, 2].map((i) => <path key={i} d={FIGURE} transform={`translate(${0.4 + i * 7.8} ${i === 1 ? 2 : 4}) scale(0.86)`} />)
     ) : (
       <>
         {/* A shaded field with its width and height marked. */}
