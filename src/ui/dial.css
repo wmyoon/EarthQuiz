@@ -15,7 +15,7 @@
   height: 48px;
   padding: 0;
   border: var(--line-w) solid var(--color-line);
-  border-radius: 0;
+  border-radius: var(--radius-md);
   background: var(--surface-soft);
   color: var(--color-ink);
   font: inherit;

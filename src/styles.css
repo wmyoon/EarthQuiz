@@ -48,6 +48,17 @@ button, input, select {
   font: inherit;
   border-radius: 0;
 }
+/* One corner for every button, field and stepper: the 6 px that cards, switches and search boxes have (WM chose it from
+   three, 24 Dec 2026). It was square on pages and 10 px in windows. Tiles, tabs and the rows of a list are not buttons
+   to look at and keep their own shape; the halves of one control are square where they meet. */
+.button,
+.map-zoom,
+.name-picker-field,
+input[type='text'],
+select,
+textarea {
+  border-radius: var(--radius-md);
+}
 
 /* Whenever the page is zoomed in at all, Safari holds a tap back for a third of a second in case a second one follows (a
    double tap zooms). Not on a button (WM, 15 Dec 2026); pinching still zooms. */
@@ -301,7 +312,7 @@ button {
   min-height: 32px;
   padding: 0.2rem 0.6rem;
   border: var(--line-w, 1px) solid var(--color-line);
-  border-radius: 0;
+  border-radius: var(--radius-md);
   letter-spacing: 0.05em;
   background: var(--color-surface-2);
   color: var(--color-ink);
@@ -1200,7 +1211,7 @@ input[type='text']:focus, select:focus {
   min-height: var(--tap-min);
   padding: 0 var(--space-3);
   border: var(--line-w) solid var(--color-line);
-  border-radius: 0; /* one button shape: square, like .button (visual consistency review, 12 Dec 2026) */
+  border-radius: var(--radius-md); /* one button shape, like .button */
   background: var(--color-surface-2);
   color: var(--color-ink);
   font: inherit;
@@ -2636,7 +2647,7 @@ html[data-in-round] .outdated-note {
   padding: 0.5rem 0.75rem 0.75rem;
 }
 :is(.spot-answer, .pair-answer) > .button {
-  border-radius: var(--radius-lg); /* as in every glass window */
+  border-radius: var(--radius-md); /* as every button */
   -webkit-tap-highlight-color: transparent;
 }
 /* Pressed, it darkens by itself: iOS's grey flash outlasts it, and would lie over the next question's names. */
@@ -2768,7 +2779,7 @@ html[data-in-round] .outdated-note {
   min-height: 8.625rem; /* room for two lines in every part, so nothing changes size from question to question */
   overflow: hidden;
   border: var(--line-w) solid var(--color-line-strong);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
   background: var(--color-surface);
 }
 .choice-option {
@@ -2985,7 +2996,7 @@ html[data-in-round] .outdated-note {
   justify-content: center;
   gap: 0.35rem;
   padding: 0.25rem 0.3rem;
-  border-radius: var(--radius-lg) 0 0 var(--radius-lg);
+  border-radius: var(--radius-md) 0 0 var(--radius-md);
   font-size: 1.5rem;
   text-align: center;
   color: var(--color-ink);
@@ -2993,7 +3004,7 @@ html[data-in-round] .outdated-note {
 .pair-option + .pair-option > .pair-pick {
   margin: var(--line-w) calc(0.5rem + var(--line-w)) 0 0;
   border-left: var(--line-w) solid var(--color-line);
-  border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
 }
 .pair-pick > .metric-icon {
   width: 1.75rem;

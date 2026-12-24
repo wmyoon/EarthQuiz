@@ -60,9 +60,12 @@ const faults = (): string[] => {
     }
     if (el.classList.contains('button')) {
       if (!KINDS.some((kind) => el.classList.contains(kind))) out.push(`${name(el)} is a button of no kind`);
-      // In a glass window (the welcome, a game's start) a button takes the window's own 10 px corner (WM, 11 Dec 2026).
-      const corner = el.closest('.join-card, .glass-foot, .welcome-buttons') ? 10 : 0;
-      if (parseFloat(style.borderTopLeftRadius) !== corner) out.push(`${name(el)} is a button with a corner of ${style.borderTopLeftRadius}, not ${corner}px`);
+      // One corner for every button, on a page or in a window: 6 px (WM chose it from three, 24 Dec 2026).
+      if (parseFloat(style.borderTopLeftRadius) !== 6) out.push(`${name(el)} is a button with a corner of ${style.borderTopLeftRadius}, not 6px`);
+    }
+    // And for every other boxed button, field and stepper that stands alone.
+    if (el.matches('.hint-button, .mini-button, .name-picker-field, .map-zoom, .dial-step, .past-turn, .past-day, .daily-go, input[type=text], select') && parseFloat(style.borderTopLeftRadius) !== 6) {
+      out.push(`${name(el)} has a corner of ${style.borderTopLeftRadius}, not 6px`);
     }
   }
   // Side by side, the main button is the one on the right.
