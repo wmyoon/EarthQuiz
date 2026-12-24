@@ -1,4 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
+import type { Locator } from '@playwright/test';
 import { beginAnswer } from './begin';
 import { expect, Page, test } from './fixtures';
 import { turnDial } from './dial';
@@ -2968,11 +2969,39 @@ test.describe('gate 3 fixes', () => {
       await expect(next).toBeVisible();
       const button = (await next.boundingBox())!;
       tops.push(Math.round(button.y));
-      // Next lies at the map's foot.
-      expect(box.y + box.height - (button.y + button.height)).toBeLessThan(16);
+      // Next lies at the map's foot, over the map itself.
+      const below = box.y + box.height - (button.y + button.height);
+      expect(below).toBeGreaterThanOrEqual(0);
+      expect(below).toBeLessThan(16);
       await next.click();
     }
     expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(1);
+  });
+
+  test('Characters: the answer lies over the map, clear of Next: at the top for a place in the south', async ({ page }) => {
+    const map = page.locator('.world-map').first();
+    const box = async (where: Locator) => (await where.boundingBox())!;
+    const height = () => page.evaluate(() => document.documentElement.scrollHeight);
+    for (const [unitId, name, south] of [['CN-HN', '湖南省', true], ['CN-HL', '黑龙江省', false]] as const) {
+      const items = [unitId, 'CN-SD'].map((id) => ({ unitId: id, misses: [], found: false }));
+      await openSaved(page, '/#/characters/resume', 'geofusion-characters-round', { runId: `e2e-${unitId}`, v: 1, level: 'easy', items, index: 0 });
+      await expect(page.locator('.characters-name')).toHaveText(name);
+      const asked = { map: await box(map), height: await height() };
+      for (let t = 0; t < 2; t += 1) {
+        await page.waitForTimeout(400); // past the double-click guard
+        await page.mouse.click(asked.map.x + 6, asked.map.y + asked.map.height / 2);
+      }
+      const next = await box(page.locator('.answer-dock:not(.top) .button.primary'));
+      const card = await box(page.locator('.characters-step'));
+      const now = await box(map);
+      if (south) expect(card.y + card.height).toBeLessThan(now.y + now.height / 2);
+      else expect(card.y + card.height).toBeLessThanOrEqual(next.y);
+      expect(card.y).toBeGreaterThanOrEqual(now.y - 1);
+      expect(next.y + next.height).toBeLessThanOrEqual(now.y + now.height);
+      // Nothing moved, and the page is no longer than it was.
+      expect(Math.abs(now.y - asked.map.y)).toBeLessThanOrEqual(1);
+      expect(await height()).toBeLessThanOrEqual(asked.height);
+    }
   });
 
   test('R1-5: at 375×667 Name It and Silhouette fit without scrolling; the Characters map stays put after a miss', async ({ page }, info) => {

@@ -499,7 +499,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
             </p>
             {/* As in Name It, the answer lies over the map, so nothing moves or scrolls when it appears (visual
                 consistency, 12 Dec 2026). */}
-            <div className="spot-stage characters-stage">
+            <div className="characters-stage">
             <WorldMapPicker
               units={registry.units}
               projection="china"
