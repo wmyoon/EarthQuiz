@@ -740,7 +740,7 @@
   padding: 0 var(--space-3);
   box-sizing: border-box;
   border: var(--line-w) solid var(--color-ink);
-  border-radius: 0;
+  border-radius: var(--radius-md); /* as every button */
   background: var(--color-fill);
   color: var(--color-fill-ink);
   font-weight: var(--weight-strong);
