@@ -241,9 +241,10 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
   const itemShownAt = useRef(0);
   const shownRun = round?.runId;
   const shownIndex = round?.index;
+  const shownPlace = round?.items[round.index]?.unitId; // a question left unanswered is replaced by another, timed afresh
   useEffect(() => {
     itemShownAt.current = performance.now();
-  }, [shownRun, shownIndex, intro]);
+  }, [shownRun, shownIndex, shownPlace, intro]);
   // The map frame grows taller (sea and neighbours above and below China) to use
   // the screen down to its foot, less what is drawn round the map (PHONE_CHROME); China itself is never
   // cropped (Gate 3, R2-4). A taller question (a 简称, or a long name on two lines) takes its height from

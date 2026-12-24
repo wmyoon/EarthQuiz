@@ -1188,6 +1188,91 @@ test.describe('beta', () => {
     expect(new Set(answers.map((answer) => answer.place)).size).toBe(10); // ten different places
   });
 
+  /** The answers held on the device for the round being played, by the number of the question. */
+  const heldAnswers = (page: Page): Promise<Record<string, Counted>> =>
+    page.evaluate(() => (JSON.parse(localStorage.getItem('geofusion-beta-answers') ?? '[]') as Array<[string, Record<string, unknown>]>).at(-1)?.[1] ?? {}) as Promise<Record<string, Counted>>;
+
+  test('totals: an outline skipped before it was drawn isn’t timed; the answers before it are', async ({ page }) => {
+    test.setTimeout(150_000);
+    await seedJoined(page);
+    await mockApi(page);
+    await page.goto('/#/classic/world/play');
+    // Up to the outline, wherever this round asks for it.
+    let at = 0;
+    for (; at < 5; at += 1) {
+      await page.waitForTimeout(500);
+      if ((await questionHeading(page).innerText()).trim() === 'Outline') break;
+      await answerByKeyboard(page);
+      await next(page);
+    }
+    expect(at, 'a round asks for one outline').toBeLessThan(5);
+    // Its file never comes, as on a slow connection, and the page is loaded again: for three seconds there is nothing
+    // to name, so no time is running. On a machine too slow to press Skip within them, the page is loaded once more.
+    await page.route('**/data/outlines/*.json', () => undefined);
+    let skipped = false;
+    for (let tries = 0; tries < 6 && !skipped; tries += 1) {
+      await page.reload();
+      await expect(questionHeading(page)).toHaveText('Outline');
+      await expect(page.getByRole('button', { name: 'Skip', exact: true })).toBeVisible();
+      await page.waitForTimeout(400); // past the double-tap guard
+      skipped = await page.evaluate(() => {
+        if (document.querySelector('.quiz-card > .outline-preview svg')?.getAttribute('aria-label') !== 'Loading…') return false;
+        document.querySelector<HTMLButtonElement>('button.skip')!.click();
+        return true;
+      });
+    }
+    expect(skipped, 'Skip was pressed while the outline was still loading').toBe(true);
+    await expect(page.locator('.feedback')).toBeVisible();
+    const held = await heldAnswers(page);
+    expect(held[at]).toEqual({ place: expect.stringMatching(/^[A-Z]{3}$/), asking: 'outline', marks: 0, skip: true }); // no `took`
+    for (let i = 0; i < at; i += 1) expect([0, 1, 2, 3, 4, 5, 6], `question ${i + 1} was timed`).toContain(held[i].took);
+  });
+
+  test('totals: a question that replaces one left unanswered is timed from when it appeared (Capital Flight, Characters)', async ({ page }) => {
+    test.setTimeout(120_000);
+    await seedJoined(page);
+    await mockApi(page);
+    // The first question stays up for two minutes (the page's stopwatch is put on by that much), then the page is out
+    // of sight for longer than three seconds. A new question takes its place, and its answer comes at once.
+    const leftAndBack = (): Promise<void> =>
+      page.evaluate(() => {
+        const stopwatch = performance.now.bind(performance);
+        performance.now = () => stopwatch() + 120_000;
+        const now = Date.now;
+        const set = (state: string): void => {
+          Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+          document.dispatchEvent(new Event('visibilitychange'));
+        };
+        set('hidden');
+        Date.now = () => now() + 3_500;
+        set('visible');
+        Date.now = now;
+      });
+
+    await page.goto('/#/flight/world');
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await expect(page.locator('.round-bar')).toContainText('1/5');
+    await leftAndBack();
+    await expect(page.locator('.away-note')).toContainText('here’s a new question');
+    await page.waitForTimeout(400); // past the double-tap guard
+    await page.getByRole('group', { name: 'Four capitals: pick the furthest' }).getByRole('button').first().click();
+    await expect.poll(async () => (await heldAnswers(page))[0]?.asking).toBe('capital');
+    expect((await heldAnswers(page))[0].took, 'Capital Flight: not the two minutes of the question before').toBeLessThan(6);
+
+    await page.goto('/#/characters');
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await expect(page.locator('.characters-name')).toBeVisible();
+    await leftAndBack();
+    await expect(page.locator('.characters-feedback')).toContainText('here’s a new question');
+    const box = (await page.locator('.world-map').first().boundingBox())!;
+    for (let tap = 0; tap < 2; tap += 1) {
+      await page.waitForTimeout(400);
+      await page.mouse.click(box.x + 6, box.y + box.height - 6); // open sea: both tries used
+    }
+    await expect.poll(async () => (await heldAnswers(page))[0]?.asking).toBe('chineseName');
+    expect((await heldAnswers(page))[0].took, 'Characters: not the two minutes of the question before').toBeLessThan(6);
+  });
+
   test('offline: records of play wait in a queue and go on the next visit', async ({ page }) => {
     test.setTimeout(150_000);
     await seedJoined(page);

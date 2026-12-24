@@ -140,9 +140,10 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
   const questionShownAt = useRef(0);
   const shownRun = round?.runId;
   const shownIndex = round?.index;
+  const shownQuestion = question ? `${question.from.id}:${question.answerId}` : null; // one left unanswered is replaced by another, timed afresh
   useEffect(() => {
     questionShownAt.current = performance.now();
-  }, [shownRun, shownIndex, intro]);
+  }, [shownRun, shownIndex, shownQuestion, intro]);
 
   const start = (): void => {
     if (!pool.length) return;

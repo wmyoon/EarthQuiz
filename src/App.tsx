@@ -514,7 +514,9 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const noteAnswer = (given: GivenAnswer, hint: boolean, result: QuestionResult): void => {
     submittedAtRef.current = performance.now();
     if (!currentDimension || !activeUnit || isRetryRound || !activeBeta()) return;
-    const shownAt = meta.current.shownAt?.index === questionIndex ? meta.current.shownAt.at : Date.now();
+    // When it could first be answered; none if it was skipped before that, and then its answer isn't timed.
+    const timedFrom = meta.current.shownAt?.index === questionIndex ? meta.current.shownAt.at : null;
+    const shownAt = timedFrom ?? Date.now();
     // Beta: the Daily's answer as given, for the player's leagues (testers only; the first answer stands).
     if (isDaily && !meta.current.dailyAnswers[questionIndex]) {
       meta.current = withDailyAnswer(meta.current, questionIndex, rawAnswer(currentDimension, given, hint, (Date.now() - shownAt) / 1000));
@@ -525,7 +527,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     const skipped = given === NOTHING_GIVEN;
     const detail = skipped ? {} : answerDetail(currentDimension, activeUnit, given, activeRegistry?.units ?? []);
     const counted = answerCount(activeUnit.id, currentDimension, result.rawScore, {
-      ms: Date.now() - shownAt,
+      ms: timedFrom === null ? undefined : Date.now() - timedFrom,
       hint: result.hintUsed,
       skip: skipped,
       way: detail.way,
