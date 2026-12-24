@@ -1,13 +1,16 @@
 // The pages, as HTML. Plain links and forms: they work without the script, which only adds live updates and
 // the chart's read-out.
 import { addDays, mondayOf } from '../../server/time';
-import { GAME_NAMES, type DeviceClass, type GameMode, type HelpPage, type LoadName, type NextStep, type Press, type ScreenName, type SystemKind, type WayIn } from '../../src/api/contract';
+import { DAY_EDGES, GAME_NAMES, TIME_EDGES, type DeviceClass, type GameMode, type HelpPage, type LoadName, type NextStep, type Press, type ScreenName, type SystemKind, type WayIn } from '../../src/api/contract';
 import type { Problem } from '../../src/beta/noticed';
+import { LEVEL_MARKS } from '../../src/engine/flight';
 import { regionLabel, TIER_LABEL } from '../../src/engine/pinpoint';
+import { MARK_MAX } from '../../src/engine/scoring';
 import { OUTLINE_LEVEL_LABEL } from '../../src/engine/silhouette';
-import type { Account, AccountRow, Attention, EarlyError, Entry, ErrorDetail, ErrorGroup, Measure, MeasureKey, Overview, RoundDetail, SignUps } from './data';
-import { daysBack, DELETE_UNSEEN_DAYS, times } from './data';
+import type { Account, AccountRow, Attention, EarlyError, Entry, ErrorDetail, ErrorGroup, Measure, MeasureKey, Overview, PlaceTally, Questions, RoundDetail, SignUps, Tally } from './data';
+import { daysBack, DELETE_UNSEEN_DAYS, FEWEST_LISTED, middleBand, times, TOTALS_KEPT_MS } from './data';
 import { html, Raw, type Content } from './html';
+import { placeName } from './places';
 
 // The games are the app's own list (GAME_NAMES): this site had one of its own, which called Name It `choice` when its
 // rounds say `nameit`, and never heard of Capital Flight. A game's "?" is its How to play; the other help pages
@@ -136,7 +139,7 @@ const split = (parts: Part[], whole: string, share: boolean): Raw => {
 // ---- The frame -----------------------------------------------------------------------------------
 
 export type Frame = { staging: boolean; rows: number; now: number };
-const NAV: Array<[string, string]> = [['/', 'Overview'], ['/accounts', 'Accounts'], ['/errors', 'Errors']];
+const NAV: Array<[string, string]> = [['/', 'Overview'], ['/accounts', 'Accounts'], ['/questions', 'Questions'], ['/errors', 'Errors']];
 
 export const page = (title: string, current: string, body: Raw, frame: Frame): string =>
   html`<!doctype html>
@@ -586,6 +589,191 @@ ${g.where ? html`<p class="meta">In the code: <code>${g.where}</code></p>` : nul
 <p class="meta">First ${date(g.first)} ${clock(g.first)}, last ${date(g.last)} ${clock(g.last)} · seen by ${g.players.slice(0, 5).map((id, i) => html`${i ? ', ' : ''}<a href="/account/${id}">${person(names.get(id) ?? 'someone who left')}</a>`)}${g.players.length > 5 ? ` and ${g.players.length - 5} more` : ''}</p>
 </li>`)}</ul>` : html`<p>No errors in the last ${days} days.</p>`}
 ${earlyErrors(early, days, today)}`;
+};
+
+// ---- Questions -----------------------------------------------------------------------------------
+//
+// What the answers add up to, for one game on one map (src/data.ts, questions). The totals have no dates, so nothing
+// here is "the last 7 days": every figure is everything counted so far.
+
+/** A level in the words its game uses. Capital Flight's have no names: a question is worth so many marks. */
+const levelWord = (mode: string, scope: string, level: string): string => {
+  const map = scope === 'china' ? 'china' : 'world';
+  if (mode === 'flight') return Object.hasOwn(LEVEL_MARKS[map], level) ? `Worth ${LEVEL_MARKS[map][level as keyof (typeof LEVEL_MARKS)[typeof map]]}` : level;
+  return label(mode === 'characters' ? CHARACTER_LEVELS : mode === 'silhouette' ? OUTLINE_LEVEL_LABEL : mode === 'pinpoint' || mode === 'nameit' ? TIER_LABEL[map] : {}, level);
+};
+
+const LAST_EDGE = TIME_EDGES[TIME_EDGES.length - 1];
+/** A band of seconds, in words and as short as a chart's axis needs. */
+const bandWords = (band: number): string => (band <= 0 ? `Under ${TIME_EDGES[0]} s` : band >= TIME_EDGES.length ? `${LAST_EDGE} s or more` : `${TIME_EDGES[band - 1]} to ${TIME_EDGES[band]} s`);
+const bandShort = (band: number): string => (band <= 0 ? `<${TIME_EDGES[0]}` : band >= TIME_EDGES.length ? `${LAST_EDGE}+` : `${TIME_EDGES[band - 1]}–${TIME_EDGES[band]}`);
+/** Half of the timed answers took no longer than this. */
+const halfIn = (t: Tally): string => {
+  const band = middleBand(t);
+  return band < 0 ? '–' : band >= TIME_EDGES.length ? `${LAST_EDGE} s or more` : `Under ${TIME_EDGES[band]} s`;
+};
+/** Review: how long since the place was last asked. */
+const sinceWords = (band: number): string => {
+  if (band <= 0) return 'The same day';
+  if (band >= DAY_EDGES.length) return `${DAY_EDGES[DAY_EDGES.length - 1]} days or more`;
+  const [from, to] = [DAY_EDGES[band - 1], DAY_EDGES[band] - 1];
+  return from === to ? plural(from, 'day') : `${from} to ${to} days`;
+};
+
+const average = (t: Tally): number => (t.answers ? t.marks / t.answers : 0);
+const answersWord = (n: number): string => plural(n, 'answer');
+/** A bar the eye can run down, and the figure: `n` of `of`. */
+const meter = (n: number, of: number): Raw => {
+  const width = 56;
+  const filled = n > 0 && of > 0 ? Math.max(8, Math.min(1, n / of) * width) : 0;
+  return html`<svg class="meter" width="${width}" height="8" aria-hidden="true"><rect class="track" width="${width}" height="8" rx="4" />${filled ? html`<rect class="fill" width="${filled.toFixed(1)}" height="8" rx="4" />` : null}</svg>`;
+};
+
+/** What every table here says of a set of answers. `highFirst`: as in Accounts. */
+type Figure = { key: string; name: string; number?: boolean; highFirst?: boolean; value: (t: Tally) => number; show: (t: Tally) => Content };
+const FIGURES: Figure[] = [
+  { key: 'answers', name: 'Answers', number: true, highFirst: true, value: (t) => t.answers, show: (t) => num(t.answers) },
+  { key: 'marks', name: 'Average marks', value: average, show: (t) => html`${meter(average(t), MARK_MAX)}${average(t).toFixed(1)}` },
+  { key: 'full', name: 'Full marks', number: true, highFirst: true, value: (t) => t.full, show: (t) => num(t.full) },
+  { key: 'none', name: 'No marks', number: true, highFirst: true, value: (t) => t.none, show: (t) => num(t.none) },
+  { key: 'skipped', name: 'Skipped', number: true, highFirst: true, value: (t) => t.skipped, show: (t) => num(t.skipped) },
+  { key: 'hints', name: 'With a hint', number: true, highFirst: true, value: (t) => t.hints, show: (t) => num(t.hints) },
+  { key: 'time', name: 'Half answered in', highFirst: true, value: middleBand, show: halfIn },
+];
+const figureCells = (t: Tally): Raw => html`${FIGURES.map((f) => html`<td${f.number ? new Raw(' class="n"') : null}>${f.show(t)}</td>`)}`;
+const figureHeads = (): Raw => html`${FIGURES.map((f) => html`<th scope="col"${f.number ? new Raw(' class="n"') : null}>${f.name}</th>`)}`;
+
+/**
+ * A few steps side by side, each a column with its name beneath: marks from 0 to 10, or bands of seconds. Laid out in
+ * percentages of its width like the charts of days, and read out the same way: the step pointed at, in words below.
+ */
+const steps = (title: string, values: number[], names: string[], words: (i: number) => string, rest: string): Raw => {
+  const step = 100 / values.length;
+  const gap = Math.min(3, step / 4);
+  const top = Math.max(1, ...values);
+  const [head, floor, height] = [20, 86, 106];
+  return html`<figure class="chart" data-chart>
+<h3>${title}</h3>
+<svg width="100%" height="${height}" role="img" aria-label="${title}: ${values.map((n, i) => `${words(i)}, ${num(n)}`).join('; ')}.">
+${values.map((n, i) => html`<g data-tip="${words(i)}: ${answersWord(n)}"><rect class="hit" x="${(i * step).toFixed(2)}%" y="0" width="${step.toFixed(2)}%" height="${floor}" />${n ? html`<rect class="bar" x="${(i * step + gap / 2).toFixed(2)}%" y="${(floor - Math.max(3, (n / top) * (floor - head))).toFixed(1)}" width="${(step - gap).toFixed(2)}%" height="${(Math.max(3, (n / top) * (floor - head)) + 4).toFixed(1)}" rx="3" />` : null}</g>`)}
+<rect class="cover" x="0" y="${floor}" width="100%" height="${height - floor}" />
+<line x1="0" x2="100%" y1="${floor}" y2="${floor}" class="base" />
+<text x="0" y="11" class="axis">${num(top)}</text>
+${names.map((name, i) => html`<text x="${((i + 0.5) * step).toFixed(2)}%" y="${height - 4}" class="axis" text-anchor="middle">${name}</text>`)}
+</svg>
+<figcaption class="meta" data-readout data-rest="${rest}">${rest}</figcaption>
+</figure>`;
+};
+const marksChart = (title: string, t: Tally): Raw =>
+  steps(title, t.byMarks, t.byMarks.map((_, mark) => String(mark)), (mark) => plural(mark, 'mark'), `${answersWord(t.answers)}, by marks from 0 to ${MARK_MAX}.`);
+const timeChart = (t: Tally): Raw =>
+  steps('Seconds to answer', t.took, t.took.map((_, band) => bandShort(band)), bandWords, `${answersWord(t.timed)} timed${t.answers > t.timed ? `, ${num(t.answers - t.timed)} not` : ''}.`);
+
+export type QuestionsView = { sort: string; all: boolean };
+/** The places listed before "Show all" is pressed. */
+export const PLACES_LISTED = 25;
+
+type PlaceColumn = { key: string; name: string; number?: boolean; highFirst?: boolean; value: (line: PlaceTally) => string | number; show: (line: PlaceTally) => Content };
+
+export const questionsPage = (q: Questions, view: QuestionsView, now: number): Raw => {
+  const option = (value: string, name: string, chosen: string): Raw => html`<option value="${value}"${value === chosen ? new Raw(' selected') : null}>${name}</option>`;
+  const kindWord = (asking: string): string => label(KINDS, asking);
+  const level = (name: string): string => levelWord(q.game, q.scope, name);
+  const t = q.all;
+  const which = `${game(q.game)}, ${place(q.scope)}${q.level ? `, ${level(q.level)}` : ''}${q.kind ? `, ${kindWord(q.kind)}` : ''}`;
+  const form = html`<form class="filters" action="/questions">
+<label>Game <select name="game">${Object.entries(GAME_NAMES).map(([v, n]) => option(v, n, q.game))}</select></label>
+<label>Map <select name="scope">${option('world', 'World', q.scope)}${option('china', '中国', q.scope)}</select></label>
+${q.levels.length > 1 ? html`<label>Level <select name="level">${option('', 'Every level', q.level)}${q.levels.map((name) => option(name, level(name), q.level))}</select></label>` : null}
+${q.asked.length > 1 ? html`<label>Kind of question <select name="kind">${option('', 'Every kind', q.kind)}${q.asked.map((asking) => option(asking, kindWord(asking), q.kind))}</select></label>` : null}
+<button>Show</button></form>`;
+  if (!t.answers) return html`<h1>Questions</h1>
+${form}
+<p>No answers have been counted for ${game(q.game)}, ${place(q.scope)} yet.</p>
+<p class="meta">An answer is counted when its round is finished, from version 3 of the beta text on.</p>`;
+
+  const some = t.answers - t.full - t.none;
+  const shownKinds = !q.kind && q.kinds.length > 1;
+  const shownLevels = !q.level && q.byLevel.length > 1;
+  const estimates = q.kinds.filter((k) => (!q.kind || k.asking === q.kind) && k.over + k.under > 0);
+
+  // The places: hardest first, until a heading is tapped.
+  const columns: PlaceColumn[] = [
+    { key: 'place', name: 'Place', value: (line) => placeName(line.place).toLowerCase(), show: (line) => placeName(line.place) },
+    ...(shownKinds ? [{ key: 'kind', name: 'Kind', value: (line: PlaceTally) => kindWord(line.asking), show: (line: PlaceTally) => kindWord(line.asking) }] : []),
+    ...FIGURES.map((f) => ({ ...f, value: (line: PlaceTally) => f.value(line), show: (line: PlaceTally) => f.show(line) })),
+    { key: 'instead', name: 'Given instead', highFirst: true, value: (line) => line.picked[0]?.count ?? 0, show: (line) => (line.picked[0] ? html`${placeName(line.picked[0].picked)} <span class="meta">${num(line.picked[0].count)}</span>` : '–') },
+  ];
+  const descending = view.sort.startsWith('-');
+  const column = columns.find((c) => c.key === view.sort.replace(/^-/, '')) ?? columns.find((c) => c.key === 'marks')!;
+  const compare = (a: PlaceTally, b: PlaceTally): number => {
+    const [x, y] = [column.value(a), column.value(b)];
+    return typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y));
+  };
+  const sorted = [...q.lines].sort((a, b) => (descending ? -1 : 1) * compare(a, b) || b.answers - a.answers || placeName(a.place).localeCompare(placeName(b.place)) || a.asking.localeCompare(b.asking));
+  const listed = view.all ? sorted : sorted.slice(0, PLACES_LISTED);
+  const params = (more: Record<string, string> = {}, all = view.all): URLSearchParams =>
+    new URLSearchParams({ game: q.game, scope: q.scope, ...(q.level ? { level: q.level } : {}), ...(q.kind ? { kind: q.kind } : {}), sort: view.sort, ...(all ? { all: '1' } : {}), ...more });
+  const address = (more: Record<string, string>): string => params(more).toString();
+  const link = (c: PlaceColumn): string => `/questions?${address({ sort: c === column ? (descending ? c.key : `-${c.key}`) : c.highFirst ? `-${c.key}` : c.key })}#places`;
+  const hidden = (all: boolean): Raw => html`${[...params({}, all)].map(([name, value]) => html`<input type="hidden" name="${name}" value="${value}">`)}`;
+
+  return html`<h1>Questions</h1>
+${form}
+<div class="panel">
+<p class="says"><strong>${num(t.full)}</strong> of ${answersWord(t.answers)} had full marks</p>
+${split([{ name: 'Full marks', n: t.full }, { name: 'Some marks', n: some }, { name: 'No marks', n: t.none }], `Of ${answersWord(t.answers)}, by their marks`, false)}
+</div>
+<dl class="stats">
+${stat('Average marks', average(t).toFixed(1), `out of ${MARK_MAX}`)}
+${stat('Skipped', num(t.skipped), 'or given up, or out of time')}
+${stat('With a hint', num(t.hints))}
+${stat('Half answered in', halfIn(t), t.timed ? `of ${num(t.timed)} timed` : 'none was timed')}
+</dl>
+<p class="meta">${which}: every answer of a finished round. ${plural(q.places, 'place')} ${q.places === 1 ? 'has' : 'have'} been asked. The totals carry no dates, so nothing here is by day.${q.readAt !== now ? ` Read at ${clock(new Date(q.readAt).toISOString())}, and kept for ${TOTALS_KEPT_MS / 60_000} minutes.` : ''}</p>
+<div class="charts">
+${marksChart('Marks', t)}
+${t.timed ? timeChart(t) : null}
+</div>
+${shownKinds ? html`<section aria-labelledby="kinds"><h2 id="kinds">Kinds of question</h2>
+<div class="scroll" role="region" aria-label="Kinds of question" tabindex="0"><table>
+<thead><tr><th scope="col">Kind</th>${figureHeads()}</tr></thead>
+<tbody>${q.kinds.map((k) => html`<tr><th scope="row"><a href="/questions?${address({ kind: k.asking })}">${kindWord(k.asking)}</a></th>${figureCells(k)}</tr>`)}</tbody>
+</table></div>
+<div class="charts">${q.kinds.map((k) => marksChart(kindWord(k.asking), k))}</div>
+</section>` : null}
+${shownLevels ? html`<section aria-labelledby="levels"><h2 id="levels">Levels</h2>
+<div class="scroll" role="region" aria-label="Levels" tabindex="0"><table>
+<thead><tr><th scope="col">Level</th>${figureHeads()}</tr></thead>
+<tbody>${q.byLevel.map((l) => html`<tr><th scope="row"><a href="/questions?${address({ level: l.level })}">${level(l.level)}</a></th>${figureCells(l)}</tr>`)}</tbody>
+</table></div>
+</section>` : null}
+<section aria-labelledby="places"><h2 id="places">Places</h2>
+<p class="meta">A place is listed from ${FEWEST_LISTED} answers${shownKinds ? ' of one kind' : ''}: fewer could all be one player’s.${q.few ? ` ${num(q.few)} more ${q.few === 1 ? 'has' : 'have'} fewer.` : ''}${column.key === 'marks' && !descending ? ' The lowest average marks come first.' : ''} Given instead: the wrong place given most often${q.level ? ', over every level' : ''}.</p>
+${sorted.length ? html`<div class="scroll" role="region" aria-label="Places" tabindex="0"><table class="places">
+<thead><tr>${columns.map((c) => html`<th scope="col"${c.number ? new Raw(' class="n"') : null}${c === column ? new Raw(` aria-sort="${descending ? 'descending' : 'ascending'}"`) : null}><a href="${link(c)}">${c.name}${c === column ? html`<span aria-hidden="true"> ${descending ? '↓' : '↑'}</span>` : null}</a></th>`)}</tr></thead>
+<tbody>${listed.map((line) => html`<tr>${columns.map((c, i) => (i === 0 ? html`<th scope="row">${c.show(line)}</th>` : html`<td${c.number ? new Raw(' class="n"') : null}>${c.show(line)}</td>`))}</tr>`)}</tbody>
+</table></div>
+${sorted.length > PLACES_LISTED ? html`<form action="/questions#places">${hidden(!view.all)}<button>${view.all ? `Show the first ${PLACES_LISTED}` : `Show all ${num(sorted.length)}`}</button></form>` : null}` : html`<p>No place has ${FEWEST_LISTED} answers yet.</p>`}
+</section>
+${q.mixed.length ? html`<section aria-labelledby="mixed"><h2 id="mixed">Given instead</h2>
+<p class="meta">The wrong places named, pointed at or picked most often, from ${FEWEST_LISTED} times.${q.level ? ' Counted over every level.' : ''}</p>
+<div class="scroll" role="region" aria-label="Given instead" tabindex="0"><table>
+<thead><tr><th scope="col">Asked for</th>${shownKinds ? html`<th scope="col">Kind</th>` : null}<th scope="col">Given instead</th><th scope="col" class="n">Times</th></tr></thead>
+<tbody>${q.mixed.slice(0, 15).map((m) => html`<tr><th scope="row">${placeName(m.place)}</th>${shownKinds ? html`<td>${kindWord(m.asking)}</td>` : null}<td>${placeName(m.picked)}</td><td class="n">${num(m.count)}</td></tr>`)}</tbody>
+</table></div>
+</section>` : null}
+${estimates.length ? html`<section aria-labelledby="estimates"><h2 id="estimates">Estimates</h2>
+<p class="meta">Of the estimates that missed the figure.</p>
+<div class="charts">${estimates.map((k) => html`<div class="chart"><h3>${kindWord(k.asking)}</h3>${split([{ name: 'Too low', n: k.under }, { name: 'Too high', n: k.over }], `${kindWord(k.asking)}: of ${plural(k.under + k.over, 'estimate')} that missed the figure`, false)}</div>`)}</div>
+</section>` : null}
+${q.review.length ? html`<section aria-labelledby="review"><h2 id="review">Remembered</h2>
+<p class="meta">By how long since the place was last asked.</p>
+<div class="scroll" role="region" aria-label="Remembered" tabindex="0"><table>
+<thead><tr><th scope="col">Since last asked</th><th scope="col" class="n">Answers</th><th scope="col">Remembered</th><th scope="col" class="n">Forgotten</th></tr></thead>
+<tbody>${q.review.map((line) => html`<tr><th scope="row">${sinceWords(line.days)}</th><td class="n">${num(line.remembered + line.forgotten)}</td><td>${meter(line.remembered, line.remembered + line.forgotten)}${num(line.remembered)}</td><td class="n">${num(line.forgotten)}</td></tr>`)}</tbody>
+</table></div>
+</section>` : null}`;
 };
 
 export const messagePage = (title: string, text: string): Raw => html`<h1>${title}</h1><p>${text}</p><p><a href="/">Go to Overview</a></p>`;

@@ -44,7 +44,7 @@ code{font-family:ui-monospace,'SF Mono',Menlo,monospace;font-size:.9em;overflow-
 .lead,.card,.panel,.stats div{border:1px solid var(--line);border-radius:6px;background:var(--surface)}
 .lead{display:grid;grid-template-columns:14rem minmax(0,1fr);align-items:start;gap:1rem 1.5rem;padding:.75rem 1rem}
 .lead .chart{padding:0;border:0;background:none}
-.lead h3,.card h3{margin:0;color:var(--soft);font:600 .875rem/1.4 -apple-system,'Segoe UI','Helvetica Neue',Arial,sans-serif}
+.lead h3,.card h3,.chart h3{margin:0;color:var(--soft);font:600 .875rem/1.4 -apple-system,'Segoe UI','Helvetica Neue',Arial,sans-serif}
 .lead p,.card p{margin:0}
 .hero{font-size:3.5rem;font-weight:700;line-height:1.1}
 .figure{display:block;font-size:2rem;font-weight:700;line-height:1.2}
@@ -74,7 +74,8 @@ code{font-family:ui-monospace,'SF Mono',Menlo,monospace;font-size:.9em;overflow-
 .card{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:.75rem;align-items:end}.card h3,.card .figure,.card .moved{grid-column:1}.card .spark{grid-column:2;grid-row:1/3;margin:0}.card .read{grid-column:2;grid-row:3}.card .rows{grid-column:1/3}
 .chart figcaption{min-height:3em}}
 .chart{margin:0;padding:.75rem;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
-.chart svg{display:block}.chart svg.calendar{width:100%;height:auto;max-width:24rem}.chart.small{max-width:26rem}
+.chart svg{display:block}.chart h3+svg{margin-top:.4rem}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(17rem,1fr));gap:.75rem;margin:.75rem 0}.chart svg.calendar{width:100%;height:auto;max-width:24rem}.chart.small{max-width:26rem}
 .bar,.on{fill:var(--accent)}.old{fill:var(--mute)}.off{fill:var(--wheat)}.hit{fill:transparent}g:hover .hit{fill:var(--wheat)}
 .base{stroke:var(--line)}.axis{fill:var(--soft);font-size:.75rem}
 figcaption{margin-top:.5rem;min-height:1.5em}
@@ -83,6 +84,7 @@ summary{cursor:pointer;min-height:44px;display:list-item;align-content:center;co
 table{border-collapse:collapse;width:100%;font-size:.9375rem}
 th,td{padding:.5rem .75rem .5rem 0;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;white-space:nowrap}
 tbody th{font-weight:600}.n{text-align:right;padding-right:1.5rem;font-variant-numeric:tabular-nums}
+.places tbody th,.places td:last-child{min-width:8rem;white-space:normal}
 label{display:inline-flex;flex-direction:column;font-size:.875rem;color:var(--soft)}
 input,select,button{min-height:44px;padding:.25rem .75rem;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);font:inherit;max-width:100%}
 button{border-color:var(--accent);color:var(--accent);font-weight:700;cursor:pointer}

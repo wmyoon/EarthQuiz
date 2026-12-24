@@ -8,9 +8,11 @@ import { isAllowed, keyStore } from '../../reports/src/access.ts';
 import { handleReports, type Site } from '../../reports/src/app.ts';
 import { CSS } from '../../reports/src/assets.ts';
 import { setMine } from '../../reports/src/actions.ts';
-import { accounts, account, cleanUpMissed, DELETE_UNSEEN_DAYS, MOST_KEPT, overview, Reader, SETTLED_MS, type Overview, type OverviewMemory } from '../../reports/src/data.ts';
+import { accounts, account, cleanUpMissed, DELETE_UNSEEN_DAYS, FEWEST_LISTED, middleBand, MOST_KEPT, overview, questions, Reader, SETTLED_MS, TOTALS_KEPT_MS, type Memory, type Overview, type OverviewMemory } from '../../reports/src/data.ts';
+import { PLACES_LISTED } from '../../reports/src/pages.ts';
+import { placeName } from '../../reports/src/places.ts';
 import { sampleDb, sampleId } from '../../reports/sample.ts';
-import { GAME_NAMES, NEXT_STEPS, PRESSES, SCREENS, SYSTEMS, WAYS_IN } from '../../src/api/contract.ts';
+import { ANSWER_RULES, GAME_NAMES, NEXT_STEPS, PRESSES, SCREENS, SYSTEMS, WAYS_IN } from '../../src/api/contract.ts';
 import { LEAGUE_UNSEEN_DAYS } from '../../server/api/leagues.ts';
 import { deletePlayer } from '../../server/deletePlayer.ts';
 import type { D1Value } from '../../server/types.ts';
@@ -28,7 +30,7 @@ const SITE = 'https://reports.example.com';
 // With a memory of its own, as the real site has: asked twice, the second Overview reads only what's new.
 const site = (db: NodeD1 | undefined, more: Partial<Site> = {}): Site => ({ db, staging: false, now: NOW, allowed: async () => true, memory: {}, ...more });
 const get = (where: string, s: Site, method = 'GET') => handleReports(new Request(SITE + where, { method }), s);
-const PAGES = ['/', '/live', '/accounts', '/accounts?mine=1', '/accounts?sort=-rounds&q=a&days=90', '/errors', ...[...Array(10).keys()].map((i) => `/account/${sampleId(i)}`), `/account/${sampleId(1)}?type=daily&game=daily&scope=world&page=9`, '/account/ffffffffffffffff', '/nothing'];
+const PAGES = ['/', '/live', '/accounts', '/accounts?mine=1', '/accounts?sort=-rounds&q=a&days=90', '/errors', '/questions', '/questions?game=pinpoint&level=hard&sort=-answers&all=1', '/questions?game=review&kind=capital&sort=place', '/questions?game=nothing&scope=moon&level=x&kind=y&sort=z', ...[...Array(10).keys()].map((i) => `/account/${sampleId(i)}`), `/account/${sampleId(1)}?type=daily&game=daily&scope=world&page=9`, '/account/ffffffffffffffff', '/nothing'];
 
 /** As a round begun before migration 0005 stands: nothing is known of how it was set up, or left. */
 const UNFINISHED = '(player_id, round_id, mode, scope, questions, answered, started_at, updated_at, device, app_version)';
@@ -55,6 +57,16 @@ const small = (): { db: NodeD1; reader: Reader } => {
   db.sqlite.prepare("INSERT INTO daily_scores VALUES (?, 'world', '2027-01-19', 4000, 5000, '[]', '[]', 'v', 60, '2027-01-19T10:00:00.000Z', 0, 3)").run('b'.repeat(16));
   db.sqlite.exec("INSERT INTO daily_counts VALUES ('2027-01-20','joined',2), ('2027-01-13','joined',1), ('2027-01-20','left',1), ('2027-01-20','policy',9), ('2027-01-19','shown',4), ('2027-01-20','shown',6), ('2027-01-20','notnow',3), ('2027-01-19','invite',7), ('2027-01-20','invite',3), ('2027-01-20','shared',1)");
   return { db, reader: new Reader(db, NOW) };
+};
+
+/** An empty database, and a hand to put totals in it (migration 0006), by the rules of now. */
+const counted = () => {
+  const db = NodeD1.migrated();
+  const total = (mode: string, scope: string, level: string, place: string, asking: string, marks: number, took: number, hint: number, how: string, count: number): void =>
+    void db.sqlite.prepare('INSERT INTO answer_totals VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(ANSWER_RULES, mode, scope, level, place, asking, marks, took, hint, how, count);
+  const pick = (mode: string, scope: string, place: string, asking: string, picked: string, count: number): void =>
+    void db.sqlite.prepare('INSERT INTO pick_totals VALUES (?,?,?,?,?,?,?)').run(ANSWER_RULES, mode, scope, place, asking, picked, count);
+  return { db, reader: new Reader(db, NOW), total, pick };
 };
 
 const encode = (value: unknown): string => Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -871,6 +883,195 @@ export const reportsTests = [
           check(apart(c[a], c[b]) >= 15, `${mode}: ${a} and ${b} are ${apart(c[a], c[b]).toFixed(1)} apart`);
         }
       }
+    },
+  },
+  {
+    name: 'Reports: Questions adds up one game on one map, by level: marks, skips, hints and time; a place and a wrong place are listed from five',
+    run: async () => {
+      const { db, reader, total, pick } = counted();
+      // Pinpoint, World. Peru at the first level: 4 right in 3 to 5 s, 2 near with a hint, 1 skipped before it could be timed.
+      total('pinpoint', 'world', 'easy', 'PER', 'location', 10, 1, 0, '', 4);
+      total('pinpoint', 'world', 'easy', 'PER', 'location', 6, 3, 1, '', 2);
+      total('pinpoint', 'world', 'easy', 'PER', 'location', 0, -1, 0, 'skip', 1);
+      total('pinpoint', 'world', 'hard', 'PER', 'location', 0, 6, 0, '', 3);
+      total('pinpoint', 'world', 'hard', 'LAO', 'location', 10, 0, 0, '', 4); // one short of being listed
+      // Not this game's, not this map's, and counted by rules that no longer hold.
+      total('daily', 'world', '', 'PER', 'location', 10, 0, 0, '', 50);
+      total('pinpoint', 'china', 'easy', 'CN-SC', 'location', 10, 0, 0, '', 9);
+      db.sqlite.prepare("INSERT INTO answer_totals VALUES (?, 'pinpoint', 'world', 'easy', 'PER', 'location', 10, 0, 0, '', 100)").run(ANSWER_RULES - 1);
+      pick('pinpoint', 'world', 'PER', 'location', 'BOL', 6);
+      pick('pinpoint', 'world', 'PER', 'location', 'ECU', 4); // one short
+      pick('pinpoint', 'world', 'LAO', 'location', 'VNM', 5);
+      pick('daily', 'world', 'PER', 'location', 'CHL', 40);
+      equal(FEWEST_LISTED, 5, 'from five');
+
+      const q = await questions(reader, 'pinpoint', 'world', '', '');
+      const whole = { answers: 14, marks: 92, byMarks: [4, 0, 0, 0, 0, 0, 2, 0, 0, 0, 8], full: 8, none: 4, skipped: 1, hints: 2, over: 0, under: 0, took: [4, 4, 0, 2, 0, 0, 3], timed: 13 };
+      equal(q.all, whole, 'every level');
+      equal([q.places, q.levels, q.asked, q.level, q.kind, q.few], [2, ['easy', 'hard'], ['location'], '', '', 1], 'what it is about');
+      equal(q.byLevel.map((l) => [l.level, l.answers, l.marks, l.full, l.none, l.timed]), [['easy', 7, 52, 4, 1, 6], ['hard', 7, 40, 4, 3, 7]], 'each level');
+      equal(q.lines.map((l) => [l.place, l.asking, l.answers, l.marks, l.picked.map((w) => [w.picked, w.count])]), [['PER', 'location', 10, 52, [['BOL', 6]]]], 'Peru is listed, Laos has too few; Ecuador was given too seldom');
+      equal(q.mixed.map((w) => [w.place, w.picked, w.count]), [['PER', 'BOL', 6], ['LAO', 'VNM', 5]], 'given instead, the most frequent first');
+      // Half of the 13 timed answers were in by the second band: 4 under 3 s, then 4 more under 5.
+      equal([middleBand(q.all), middleBand({ took: [0, 0, 0, 0, 0, 0, 0], timed: 0 }), middleBand({ took: [1, 0, 0, 0, 0, 0, 1], timed: 2 })], [1, -1, 0], 'the middle band');
+      const hard = await questions(reader, 'pinpoint', 'world', 'hard', '');
+      equal([hard.level, hard.all.answers, hard.all.full, hard.lines.length, hard.few, hard.byLevel.length], ['hard', 7, 4, 0, 2, 2], 'one level: its answers, and each level still');
+      equal((await questions(reader, 'pinpoint', 'world', 'nonsense', 'nonsense')).all, whole, 'a level or kind it hasn’t got is every one');
+      equal((await questions(reader, 'pinpoint', 'china', '', '')).all.answers, 9, 'the other map');
+
+      const s = site(db);
+      const text = await (await get('/questions?game=pinpoint', s)).text();
+      for (const shown of [
+        '<p class="says"><strong>8</strong> of 14 answers had full marks</p>',
+        'aria-label="Of 14 answers, by their marks: Full marks 8, Some marks 2, No marks 4."',
+        '<dt>Average marks</dt><dd><span class="figure">6.6</span> <span class="meta">out of 10</span></dd>',
+        '<dt>Skipped</dt><dd><span class="figure">1</span>',
+        '<dt>With a hint</dt><dd><span class="figure">2</span>',
+        '<dt>Half answered in</dt><dd><span class="figure">Under 5 s</span> <span class="meta">of 13 timed</span></dd>',
+        'Pinpoint, World: every answer of a finished round. 2 places have been asked. The totals carry no dates, so nothing here is by day.',
+        // Both charts can be read: a step pointed at, and all of it for a screen reader.
+        'data-tip="10 marks: 8 answers"',
+        'data-tip="1 mark: 0 answers"',
+        'data-tip="Under 3 s: 4 answers"',
+        'data-tip="3 to 5 s: 4 answers"',
+        'data-tip="60 s or more: 3 answers"',
+        '13 answers timed, 1 not.',
+        'aria-label="Seconds to answer: Under 3 s, 4; 3 to 5 s, 4; 5 to 10 s, 0; 10 to 20 s, 2; 20 to 30 s, 0; 30 to 60 s, 0; 60 s or more, 3."',
+        // The levels, in the words Pinpoint's start window uses.
+        '<option value="easy">Well-known</option><option value="hard">All</option>',
+        '>Well-known</a></th><td class="n">7</td>',
+        '>All</a></th><td class="n">7</td>',
+        // Peru, by name, with what was given instead of it most often. Laos only where a wrong place is listed.
+        '<th scope="row">Peru</th><td class="n">10</td>',
+        'Bolivia <span class="meta">6</span>',
+        '1 more has fewer.',
+        '<th scope="row">Laos</th><td>Vietnam</td><td class="n">5</td>',
+        '<th scope="col" aria-sort="ascending"><a href="/questions?game=pinpoint&amp;scope=world&amp;sort=-marks#places">Average marks',
+      ]) check(text.includes(shown), shown);
+      for (const absent of ['Ecuador', 'Chile', 'Sichuan', 'id="kinds"', 'id="estimates"', 'id="review"', 'Show all', 'Read at']) check(!text.includes(absent), `no ${absent}`);
+      equal(text.match(/<th scope="row">Laos<\/th>/g)?.length, 1, 'Laos isn’t among the places');
+      const atHard = await (await get('/questions?game=pinpoint&level=hard', s)).text();
+      for (const shown of ['<strong>4</strong> of 7 answers had full marks', '<option value="hard" selected>All</option>', 'Pinpoint, World, All: every answer', 'No place has 5 answers yet.', '2 more have fewer.', 'the wrong place given most often, over every level.', 'id="mixed"']) check(atHard.includes(shown), shown);
+      check(!atHard.includes('id="levels"'), 'one level has no table of levels');
+      equal([placeName('PER'), placeName('CN-SC'), placeName('XX-NEW')], ['Peru', 'Sichuan', 'XX-NEW'], 'a place by its name; one not known here by its id');
+    },
+  },
+  {
+    name: 'Reports: Questions tells the kinds of question apart, estimates too low from too high, and what Review remembered by how long ago; the places can be put in another order',
+    run: async () => {
+      const { db, reader, total } = counted();
+      total('daily', 'world', '', 'PER', 'capital', 10, 1, 0, '', 5);
+      total('daily', 'world', '', 'PER', 'capital', 0, 2, 0, '', 1);
+      total('daily', 'world', '', 'KEN', 'capital', 10, 1, 0, '', 6);
+      total('daily', 'world', '', 'PER', 'population', 4, 3, 0, 'under', 3);
+      total('daily', 'world', '', 'PER', 'population', 7, 3, 0, 'over', 2);
+      total('daily', 'world', '', 'PER', 'population', 10, 3, 0, '', 1);
+      const q = await questions(reader, 'daily', 'world', '', '');
+      equal(q.kinds.map((k) => [k.asking, k.answers, k.marks, k.under, k.over]), [['capital', 12, 110, 0, 0], ['population', 6, 36, 3, 2]], 'each kind, in the Daily’s order');
+      equal([q.asked, q.levels, q.byLevel], [['capital', 'population'], [], []], 'kinds, and no levels');
+      const capital = await questions(reader, 'daily', 'world', '', 'capital');
+      equal([capital.kind, capital.all.answers, capital.places, capital.lines.map((l) => l.place).sort()], ['capital', 12, 2, ['KEN', 'PER']], 'one kind');
+
+      const s = site(db);
+      const page = async (more: string): Promise<string> => (await get(`/questions${more}`, s)).text();
+      const daily = await page('');
+      for (const shown of [
+        '<option value="daily" selected>Daily</option>',
+        '<option value="capital">Capital</option><option value="population">Population</option>',
+        '<h2 id="kinds">Kinds of question</h2>',
+        '>Capital</a></th><td class="n">12</td>',
+        '>Population</a></th><td class="n">6</td>',
+        'aria-label="Population: of 5 estimates that missed the figure: Too low 3, Too high 2."',
+        'A place is listed from 5 answers of one kind',
+      ]) check(daily.includes(shown), shown);
+      for (const mode of Object.keys(GAME_NAMES)) check(daily.includes(`<option value="${mode}"`), `${mode} can be picked`);
+      // The lowest average marks first; a heading tapped turns the order round, and tapped again turns it back.
+      const order = (text: string): string[] => [.../<table class="places">.*?<\/table>/s.exec(text)![0].matchAll(/<th scope="row">([^<]+)<\/th><td>([^<]+)</g)].map((m) => `${m[1]} ${m[2]}`);
+      equal(order(daily), ['Peru Population', 'Peru Capital', 'Kenya Capital'], 'hardest first');
+      equal(order(await page('?sort=-marks')), ['Kenya Capital', 'Peru Capital', 'Peru Population'], 'best known first');
+      equal(order(await page('?sort=place')), ['Kenya Capital', 'Peru Capital', 'Peru Population'], 'by name');
+      equal(order(await page('?sort=-answers')), ['Kenya Capital', 'Peru Capital', 'Peru Population'], 'most answers first: 6, 6 and 6, then by name');
+      check((await page('?sort=-marks')).includes('aria-sort="descending"><a href="/questions?game=daily&amp;scope=world&amp;sort=marks#places">Average marks'), 'and back');
+      const one = await page('?kind=capital');
+      for (const shown of ['<option value="capital" selected>Capital</option>', 'Daily, World, Capital: every answer', '<strong>11</strong> of 12 answers had full marks', 'A place is listed from 5 answers:']) check(one.includes(shown), shown);
+      for (const absent of ['id="kinds"', 'id="estimates"', '>Kind</a>']) check(!one.includes(absent), `one kind: no ${absent}`);
+
+      // Review: remembered or not, by how long since the place was last asked. Capital Flight's levels are what a question is worth.
+      total('review', 'world', '', 'PER', 'capital', 10, 1, 0, '', 4);
+      total('review', 'world', '', 'PER', 'area', 2, 1, 0, 'over', 2);
+      const review = (asking: string, days: number, remembered: number, count: number): void => void db.sqlite.prepare("INSERT INTO review_totals VALUES (?, 'world', 'PER', ?, ?, ?, ?)").run(ANSWER_RULES, asking, days, remembered, count);
+      review('capital', 2, 1, 3);
+      review('capital', 2, 0, 1);
+      review('area', 0, 0, 2);
+      review('capital', 7, 1, 2);
+      total('flight', 'china', 'medium', 'CN-SC', 'capital', 10, 1, 0, '', 2);
+      total('flight', 'china', 'hard', 'CN-SC', 'capital', 0, 1, 0, '', 2);
+      total('flight', 'china', 'later', 'CN-SC', 'capital', 0, 1, 0, '', 1);
+      const fresh = site(db);
+      const remembered = await (await get('/questions?game=review', fresh)).text();
+      for (const shown of [
+        '<h2 id="review">Remembered</h2>',
+        '<th scope="row">The same day</th><td class="n">2</td>',
+        '<th scope="row">2 to 3 days</th><td class="n">4</td>',
+        '<th scope="row">91 days or more</th><td class="n">2</td>',
+        '</svg>3</td><td class="n">1</td>',
+      ]) check(remembered.includes(shown), shown);
+      const ofCapital = await (await get('/questions?game=review&kind=capital', fresh)).text();
+      check(!ofCapital.includes('The same day') && ofCapital.includes('2 to 3 days'), 'Review, one kind');
+      const flight = await (await get('/questions?game=flight&scope=china', fresh)).text();
+      for (const shown of ['<option value="china" selected>中国</option>', '>Worth 14</a>', '>Worth 29</a>', '>later</a>']) check(flight.includes(shown), shown);
+      // Characters is played on 中国 only; a game with nothing counted says so, and so does a game this site doesn't know.
+      check((await (await get('/questions?game=characters&scope=world', fresh)).text()).includes('No answers have been counted for Characters, 中国 yet.'), 'Characters');
+      check((await (await get('/questions?game=bigger', fresh)).text()).includes('No answers have been counted for Size Off, World yet.'), 'nothing yet');
+      check((await (await get('/questions?game=tomorrow', fresh)).text()).includes('<option value="daily" selected>'), 'a game it doesn’t know is the Daily');
+    },
+  },
+  {
+    name: 'Reports: Questions keeps a game’s totals for five minutes, lists 25 places until asked for all, and shows a place it doesn’t know as text',
+    run: async () => {
+      const db = sampleDb(NOW);
+      const memory: Memory = {};
+      const at = (minutes: number): Site => site(db, { memory, now: NOW + minutes * 60_000 });
+      const reads = async (where: string, s: Site): Promise<[number, string]> => {
+        db.log.length = 0;
+        const text = await (await get(where, s)).text();
+        return [db.log.length, text];
+      };
+      const [first, page] = await reads('/questions', at(0));
+      equal(first, 2, 'the answers and the wrong places: two reads');
+      check(!page.includes('Read at'), 'just read');
+      const rows = (text: string): number => (/<table class="places">.*?<\/table>/s.exec(text)![0].match(/<tr>/g)?.length ?? 0) - 1;
+      const all = Number(/<button>Show all ([\d,]+)<\/button>/.exec(page)?.[1].replace(',', ''));
+      equal([rows(page), all > PLACES_LISTED], [PLACES_LISTED, true], 'the first 25');
+      // Another kind, another order, all the places: nothing is read again.
+      const [second, capital] = await reads('/questions?kind=capital&sort=-answers', at(1));
+      equal(second, 0, 'kept');
+      check(capital.includes('Read at 12:00, and kept for 5 minutes.'), 'and says when it was read');
+      const [third, whole] = await reads('/questions?all=1', at(4.9));
+      equal([third, rows(whole)], [0, all], 'every place');
+      check(whole.includes(`<button>Show the first ${PLACES_LISTED}</button>`) && !whole.includes('name="all"'), 'and back to the first 25');
+      equal((await reads('/questions?game=pinpoint', at(4.9)))[0], 2, 'another game is read');
+      equal(TOTALS_KEPT_MS, 5 * 60_000, 'five minutes');
+      const [later, again] = await reads('/questions', at(5));
+      equal(later, 2, 'read again after five minutes');
+      check(!again.includes('Read at'), 'and no longer says so');
+      equal((await reads('/questions', site(db, { memory: undefined })))[0] + (await reads('/questions', site(db, { memory: undefined })))[0], 4, 'with no memory, every time');
+      equal((await reads('/questions?game=review', at(5)))[0], 3, 'Review reads what was remembered too');
+      // What's kept: each game read in the last five minutes, and nothing older.
+      equal([...memory.totals!.keys()], ['pinpoint world', 'daily world', 'review world'], 'three games kept');
+      await reads('/questions?game=flight', at(9.95));
+      equal([...memory.totals!.keys()], ['daily world', 'review world', 'flight world'], 'Pinpoint’s were read over five minutes ago, and go');
+      await reads('/questions?game=flight', at(-1));
+      equal([...memory.totals!.keys()], ['flight world'], 'a clock that has gone back keeps nothing from ahead of it');
+
+      // A place and a level the app has since been given, or text that isn't either: shown as it came, never run.
+      const { db: odd, total, pick } = counted();
+      total('silhouette', 'world', '<i>new</i>', '<b>X</b>', 'outline', 10, 0, 0, '', 6);
+      total('silhouette', 'world', 'rotated', 'PER', '<u>kind</u>', 10, 0, 0, '', 6);
+      pick('silhouette', 'world', '<b>X</b>', 'outline', '<img src=x>', 9);
+      const text = await (await get(`/questions?${new URLSearchParams({ game: 'silhouette', sort: '"><script>y', level: '"><script>z' })}`, site(odd))).text();
+      for (const bad of ['<b>X', '<i>new', '<u>kind', '<img src=x', '<script>y', '<script>z']) check(!text.includes(bad), `${bad} is escaped`);
+      for (const shown of ['&lt;b&gt;X&lt;/b&gt;', '&lt;i&gt;new&lt;/i&gt;', '&lt;u&gt;kind&lt;/u&gt;', '&lt;img src=x&gt;', '>Rotated</a>']) check(text.includes(shown), shown);
     },
   },
   {
