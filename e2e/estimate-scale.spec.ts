@@ -82,15 +82,7 @@ for (const [width, height] of [[390, 664], [375, 548], [320, 568]] as const) {
       expect(await over(page), `${figure}: nothing scrolls`).toEqual([0, 0]);
       const outline = (await page.locator('.outline-preview').boundingBox())!;
       expect(outline.height, `${figure}: the place can still be made out`).toBeGreaterThanOrEqual(60);
-      // A hint's cost is beside "About this answer", which has the row to itself once opened.
-      if (hint) {
-        const [about, cost] = [(await page.getByText('About this answer').boundingBox())!, (await page.locator('.penalty-note').boundingBox())!];
-        expect(cost.y >= about.y && cost.y + cost.height <= about.y + about.height + 1, 'on one row').toBe(true);
-        expect(cost.x, 'side by side').toBeGreaterThan(about.x + 100);
-        await page.getByText('About this answer').click();
-        await expect(page.locator('.feedback-detail')).toHaveText('Full marks within 1.1 times. A medal up to double or half.');
-        expect((await page.locator('.penalty-note').boundingBox())!.y, 'opened, it is under it').toBeGreaterThan((await page.locator('.feedback-detail').boundingBox())!.y);
-      }
+      await expect(page.locator('.penalty-note')).toHaveText(hint ? ['Hint used: −2 marks.'] : []);
       await next(page);
     }
     // A question skipped has nothing to place: the answer alone.
@@ -99,6 +91,10 @@ for (const [width, height] of [[390, 664], [375, 548], [320, 568]] as const) {
     await expect(page.locator('.feedback')).toContainText('Skipped.');
     await expect(page.locator('.estimate-scale')).toHaveCount(0);
     await expect(page.locator('.feedback dt')).toHaveText(['Answer']);
+    // How an estimate is marked is not on the card: it is in the answer's own window, after the round (WM, 24 Dec 2026).
+    await next(page);
+    await page.locator('.answer-rows').getByRole('button').first().click();
+    await expect(page.getByRole('dialog')).toContainText('Full marks within 1.1 times. A medal up to double or half.');
   });
 }
 

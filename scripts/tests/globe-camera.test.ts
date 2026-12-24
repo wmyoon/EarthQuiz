@@ -55,16 +55,20 @@ export const globeCameraTests: TestCase[] = [
     },
   },
   {
-    // The pin stands 32 px up from its place, and lost its head on a small phone when it was north of the answer (24 Dec 2026).
-    name: 'Globe: after an answer the whole pin and the right place are in view above the card, or the place alone is asked for',
+    // The pin stands 32 px up from its place, and lost its head on a small phone when it was north of the answer; and of
+    // DR Congo only the north was above the card (24 Dec 2026).
+    name: 'Globe: after an answer the whole pin and the whole right place are in view above the card, or the place alone is asked for',
     run: () => {
-      let [same, back, alone] = [0, 0, 0];
-      // The window, the globe's picture in it, and what the card leaves in view: an iPhone SE's, then taller phones'.
-      for (const [frame, picture, seen] of [[345, 344, 112], [345, 344, 134], [345, 344, 156], [461, 366, 250], [641, 366, 430]]) {
+      let [same, back, part, alone] = [0, 0, 0, 0];
+      // The window, the globe's picture in it, and what the card leaves in view: an iPhone SE's, then taller phones'. On
+      // the last, a tall narrow one, the picture ends above the card.
+      for (const [frame, picture, seen] of [[345, 344, 134], [345, 344, 159], [345, 344, 181], [461, 366, 297], [641, 366, 477], [679, 320, 506]]) {
         const inView = Math.max(0.4, seen / frame); // as Globe3D has it
         const lift = (1 - inView) / 2;
-        for (const pin of [{ lat: 58, lng: 29 }, { lat: 49, lng: 20 }, { lat: 20, lng: 10 }, { lat: -40, lng: 25 }]) {
-          for (const place of [{ lat: 26, lng: 30 }, { lat: -29, lng: 24 }, { lat: 48, lng: 67 }, { lat: 15, lng: -5 }, { lat: 57, lng: 31 }]) {
+        for (const pin of [{ lat: 58, lng: 29 }, { lat: 49, lng: 20 }, { lat: 20, lng: 10 }, { lat: -40, lng: 25 }, { lat: -15, lng: -60 }]) {
+          // Where Egypt, South Africa, Kazakhstan, Mali, DR Congo and Chile are, a small place, and one from pole to pole, near enough.
+          for (const [lat, lng, south, north] of [[26, 30, 22, 32], [-29, 24, -35, -22], [48, 67, 41, 55], [17, -4, 10, 25], [-3, 23, -13, 5], [-24, -69, -54, -18], [57, 31, 56, 58], [0, 20, -70, 70]]) {
+            const place = { lat, lng, south, north };
             const apart = Math.hypot(pin.lat - place.lat, pin.lng - place.lng);
             const view = { lat: (pin.lat + place.lat) / 2, lng: (pin.lng + place.lng) / 2, altitude: Math.min(MAX_ALTITUDE, Math.max(0.3, (apart * Math.max(1, 0.6 / inView)) / 28)), lift };
             for (const point of [pin, place]) assert(Math.abs(heightOf(point, view) - inPicture(point, view, 1).y / 2) < 1e-9, 'the height three.js draws it at');
@@ -74,18 +78,27 @@ export const globeCameraTests: TestCase[] = [
               assert(seen < 200 && apart > 25, `${seen} px of view is enough for places ${apart.toFixed(0)}° apart`);
               continue;
             }
-            if (shown === view) same += 1;
-            else back += 1;
             assert(shown.altitude >= view.altitude && shown.altitude <= MAX_ALTITUDE, 'never closer, nor further than the globe goes');
             // From the window's top, in px, once the picture has slid up.
             const [tip, right] = [pin, place].map((point) => frame / 2 - (shown.lift + inPicture(point, shown, 1).y / 2) * picture);
             const where = `the pin at ${tip.toFixed(0)} and the place at ${right.toFixed(0)}, of ${seen} px in view`;
             assert(tip - 32 >= 5.9 && tip <= seen - 5.9, `the whole pin: ${where}`);
-            assert(right >= 11.9 && right <= seen - 11.9, `the place: ${where}`);
+            // Nothing of the globe is drawn past its picture: the pin's head may stand there, but not its tip.
+            const [top, foot] = [(frame - picture) / 2, Math.min(seen, (frame + picture) / 2)];
+            assert(tip >= top + 5.9 && tip <= foot - 5.9, `the pin is on the globe: ${where}, drawn from ${top}`);
+            assert(right >= top + 11.9 && right <= foot - 11.9, `the place: ${where}`);
+            const ends = [north, south].map((end) => frame / 2 - (shown.lift + inPicture({ lat: end, lng }, shown, 1).y / 2) * picture);
+            if (ends.every((end) => end >= top + 3.9 && end <= foot - 3.9)) {
+              if (shown === view) same += 1;
+              else back += 1;
+            } else {
+              part += 1;
+              assert(north - south > 100 || (seen < 200 && (apart > 25 || north - south > 20)), `all of the place, from ${south}° to ${north}°, ${ends.map(Math.round).join(' to ')} of ${seen} px in view`);
+            }
           }
         }
       }
-      assert(same > 10 && back > 10 && alone > 10, `all three come up: ${same} as they were, ${back} from further back, ${alone} the place alone`);
+      assert(same > 10 && back > 10 && part > 3 && alone > 5, `all four come up: ${same} as they were, ${back} from further back, ${part} the place's middle, ${alone} the place alone`);
     },
   },
   {

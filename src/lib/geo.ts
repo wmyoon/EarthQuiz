@@ -72,6 +72,14 @@ export const geometryBounds = (geometry: RegionGeometry): { minLng: number; maxL
   return { minLng, maxLng, minLat, maxLat };
 };
 
+/** The box of a place's largest part: far-off islands don't count, nor a piece across 180°. */
+export const mainPartBounds = (geometry: RegionGeometry): ReturnType<typeof geometryBounds> => {
+  const parts = geometry.type === 'Polygon' ? [geometry.coordinates as number[][][]] : (geometry.coordinates as number[][][][]);
+  const boxes = parts.map((coordinates) => geometryBounds({ type: 'Polygon', coordinates }));
+  const size = (box: (typeof boxes)[number]): number => (box.maxLng - box.minLng) * (box.maxLat - box.minLat);
+  return boxes.reduce((a, b) => (size(b) > size(a) ? b : a));
+};
+
 export const geometriesBounds = (geometries: RegionGeometry[]): { minLng: number; maxLng: number; minLat: number; maxLat: number } => {
   let minLng = Number.POSITIVE_INFINITY;
   let maxLng = Number.NEGATIVE_INFINITY;
