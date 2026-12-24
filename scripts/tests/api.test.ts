@@ -12,7 +12,12 @@ import {
 } from '../../src/api/contract.ts';
 import { isMadeUpName, madeUpName } from '../../src/api/names.ts';
 import { KEPT } from '../../src/beta/kept.ts';
-import { regionOptions } from '../../src/engine/pinpoint.ts';
+import type { CharacterLevel } from '../../src/engine/characters.ts';
+import { CHOICE_LEVELS } from '../../src/engine/choice.ts';
+import type { FlightLevel } from '../../src/engine/flight.ts';
+import { regionOptions, TIERS } from '../../src/engine/pinpoint.ts';
+import { OUTLINE_LEVELS } from '../../src/engine/silhouette.ts';
+import type { QuizDimension } from '../../src/types.ts';
 import type { AnswerKeys } from '../../server/answerKeys.ts';
 import { scoreDaily } from '../../server/answerKeys.ts';
 import { checkPlayerName, shownName, standInName } from '../../server/names.ts';
@@ -1393,6 +1398,38 @@ export const apiTests = [
       equal((await h.call('DELETE', 'player', { key: p.key })).body, { deleted: true }, 'left');
       equal([totals(), totals('pick_totals'), totals('review_totals')], before, 'the totals after leaving');
       equal(h.count('SELECT COUNT(*) AS n FROM rate_counters WHERE key LIKE ?', `%${createHash('sha256').update(p.key).digest('hex')}%`), 0, 'no counter of theirs is left');
+    },
+  },
+  {
+    // A round's record is refused whole if one of its answers isn't as the server expects, so everything the app can
+    // send has to pass: every place of both maps, every kind of question, every level of every game.
+    name: 'Totals: every place of the quiz can be counted, for every kind of question and at every level a game has',
+    run: async () => {
+      const h = harness();
+      const p = await h.join();
+      const at = new Date(h.now).toISOString();
+      const send = (roundId: string, scope: Scope, answers: AnswerCount[]) =>
+        h.call('POST', 'events', { key: p.key, body: { events: [{ kind: 'round', at, roundId, mode: 'classic', scope, score: 1, max: 50, questions: 5, seconds: 60, device: 'phone', appVersion: '1', answers }] } });
+      let places = 0;
+      for (const scope of ['world', 'china'] as const) {
+        const ids = (JSON.parse(keys().scopes[scope].units) as Array<[string]>).map((unit) => unit[0]);
+        check(ids.length > 30, `${scope}: ${ids.length} places`);
+        places += ids.length;
+        for (let i = 0; i < ids.length; i += ANSWERS_MAX) {
+          const reply = await send(`${scope}-${i}`, scope, ids.slice(i, i + ANSWERS_MAX).map((place) => ({ place, asking: 'location', marks: 10 })));
+          equal(reply.body, { stored: 1 }, `${scope}, from ${ids[i]}`);
+        }
+      }
+      equal([h.count('SELECT COUNT(DISTINCT place) AS n FROM answer_totals'), h.count('SELECT SUM(count) AS n FROM answer_totals')], [places, places], 'each place counted once');
+      const kinds: QuizDimension[] = ['outline', 'location', 'capital', 'population', 'area', 'chineseName'];
+      const characters: CharacterLevel[] = ['easy', 'advanced'];
+      const flight: FlightLevel[] = ['easy', 'medium', 'hard'];
+      const levels = [...new Set([...TIERS.world, ...TIERS.china, ...CHOICE_LEVELS, ...OUTLINE_LEVELS, ...characters, ...flight])];
+      check(levels.length >= 7, `the levels: ${levels}`);
+      equal((await send('kinds', 'china', kinds.map((asking) => ({ place: 'CN-BJ', asking, marks: 5, level: 'kinds' })))).body, { stored: 1 }, 'every kind of question');
+      equal((await send('levels', 'world', levels.map((level) => ({ place: 'FRA', asking: 'outline', marks: 5, level })))).body, { stored: 1 }, 'every level');
+      equal(h.count("SELECT COUNT(*) AS n FROM answer_totals WHERE level = 'kinds'"), kinds.length, 'a row for each kind');
+      equal(h.count("SELECT COUNT(*) AS n FROM answer_totals WHERE place = 'FRA' AND asking = 'outline'"), levels.length, 'a row for each level');
     },
   },
   {
