@@ -1511,10 +1511,12 @@ html[data-keyboard] .learn-results {
   grid-template-columns: 1fr 1fr;
   gap: 0.5rem;
 }
+/* A long place's name ("Study Republic of the Congo") takes two lines, and they fit the 44 px: a button that grew
+   squeezed a round of ten's last row out of sight at 390×664. */
 .round-summary .quiz-card > .actions-row .button {
   width: auto;
   min-height: 44px;
-  padding: 0.5rem 0.6rem;
+  padding: 0.2rem 0.5rem;
   font-size: 0.9rem;
   line-height: 1.2;
 }
