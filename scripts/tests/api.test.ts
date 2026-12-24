@@ -1440,6 +1440,20 @@ export const apiTests = [
       h.now += 86_400_000;
       await send(roundOf('c-over', [good]), roundOf('c-next', [good, good]));
       equal(sum(), cap + 2, 'the next day counts again, each round once');
+
+      // A database without the tables of totals, as a pull request's preview has until it is merged: counting fails,
+      // says so in the server's log, and the round is recorded all the same.
+      for (const table of ['answer_totals', 'pick_totals', 'review_totals']) h.db.sqlite.exec(`DROP TABLE ${table}`);
+      const logged: string[] = [];
+      const realError = console.error;
+      console.error = (...words: unknown[]) => void logged.push(words.join(' '));
+      try {
+        equal((await send(roundOf('c-preview', [{ ...good, picked: ['ESP'], marks: 0 }]))).body, { stored: 1 }, 'recorded without its totals');
+      } finally {
+        console.error = realError;
+      }
+      equal(h.count("SELECT COUNT(*) AS n FROM events WHERE round_id = 'c-preview'"), 1, 'the round is there');
+      check(logged.length === 1 && /^Not counted: .*no such table/.test(logged[0]), `one line in the log (${logged})`);
     },
   },
   {
