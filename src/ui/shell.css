@@ -1516,7 +1516,7 @@ html[data-keyboard] .learn-results {
 .round-summary .quiz-card > .actions-row .button {
   width: auto;
   min-height: 44px;
-  padding: 0.2rem 0.5rem;
+  padding: 0.2rem 0.25rem;
   font-size: 0.9rem;
   line-height: 1.2;
 }
