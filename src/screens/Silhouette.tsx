@@ -594,7 +594,9 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
           <>
             {/* The guess count is a tag beside the question, as Size Off's pair number is (visual consistency). */}
             {/* Once it's decided the heading is the answer: the outline keeps its place and gets its name. */}
-            <div className={finishedItem ? 'pair-head silhouette-head answered' : 'pair-head silhouette-head'}>
+            {/* A heading of its own for the question and for the answer (the key): Safari kept the answer's column, as wide as
+                its name, for the next question, which was then squeezed into it and cut off (iPhone, 24 Dec 2026). */}
+            <div key={finishedItem ? 'answer' : `question:${item.unitId}`} className={finishedItem ? 'pair-head silhouette-head answered' : 'pair-head silhouette-head'}>
               <p className="eyebrow">
                 {finishedItem
                   ? solved
