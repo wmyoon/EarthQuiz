@@ -3,6 +3,73 @@
 Every release of EarthQuiz to earthquiz.org, newest first. How releases are numbered and recorded:
 [docs/VERSIONING.md](docs/VERSIONING.md).
 
+## 0.7.0 (24 December 2026)
+
+A new Home page with a globe, a Games tab, and a Daily with no clock: every answer is now marked out of 10, with
+medals, and estimates are set on a dial. Saved progress keeps its version and gains optional fields: a round's marks,
+Name It's and Silhouette's last level, and Pinpoint's new level; a Daily's clock is no longer kept. The beta terms,
+the database and the data are as in 0.6.1: nothing to migrate. Leagues: a day posted before this release keeps the
+score it was given, so the week of 21 December adds days in points to days in marks.
+
+### Added
+
+- New Home page with a globe lit by day and night as they are right now, and a Games tab with every game in one list.
+  Once the Daily is played, its five places show on the globe, each in the colour of your answer
+  ([#59](https://github.com/wmyoon/EarthQuiz/pull/59)), ([#65](https://github.com/wmyoon/EarthQuiz/pull/65)). The
+  globe turns by hand, and a tap brings each of the day's places to the front
+  ([#72](https://github.com/wmyoon/EarthQuiz/pull/72)).
+- A warm-up on Home's globe before the Daily: touch it and turn it to find a country. Not scored
+  ([#73](https://github.com/wmyoon/EarthQuiz/pull/73)).
+- A population or an area is set on a dial: no more typing zeros ([#66](https://github.com/wmyoon/EarthQuiz/pull/66)),
+  ([#70](https://github.com/wmyoon/EarthQuiz/pull/70)). After an estimate, a scale shows how close you were
+  ([#77](https://github.com/wmyoon/EarthQuiz/pull/77)).
+- Results shows your Daily average and medals, and Daily History has every past Daily to play
+  ([#76](https://github.com/wmyoon/EarthQuiz/pull/76)).
+- Choose what Pinpoint, Name It and Characters ask, the same way in each; Name It gets well-known countries
+  ([#74](https://github.com/wmyoon/EarthQuiz/pull/74)).
+- Silhouette: choose to have each outline rotated by a random amount
+  ([#83](https://github.com/wmyoon/EarthQuiz/pull/83)).
+- Pinpoint has a new level, No borders: find countries on a map with no borders drawn
+  ([#89](https://github.com/wmyoon/EarthQuiz/pull/89)).
+- An out-of-date copy of EarthQuiz says it needs updating ([#64](https://github.com/wmyoon/EarthQuiz/pull/64)).
+
+### Changed
+
+- **Breaking:** from Monday 11 January 2027 the Daily asks its five questions in the same order every day, and stops
+  repeating places. A copy older than this release can't play the Daily from that day and says it needs updating
+  ([#68](https://github.com/wmyoon/EarthQuiz/pull/68)).
+- The Daily has no clock, no time limit and no hints ([#64](https://github.com/wmyoon/EarthQuiz/pull/64)).
+- Every answer is marked out of 10, with gold, silver and bronze medals; a Daily is out of 50. A league goes by marks,
+  then by the exact score ([#69](https://github.com/wmyoon/EarthQuiz/pull/69)). Every game's score is in marks: Name
+  It, Characters and Capital Flight out of 100, Silhouette out of 50. Rounds played before are still shown in points
+  ([#71](https://github.com/wmyoon/EarthQuiz/pull/71)).
+- Every question has its button in one place at the foot, a map answer fits the screen, and a first Daily opens on its
+  first question ([#63](https://github.com/wmyoon/EarthQuiz/pull/63)). After each answer more of the map shows, most
+  of all on small phones ([#87](https://github.com/wmyoon/EarthQuiz/pull/87)).
+- Once the Daily is played, its five marks line up over the button, which now says Answers
+  ([#67](https://github.com/wmyoon/EarthQuiz/pull/67)). The Daily keeps its place between Home and the games, and your
+  level and streak are on Results ([#92](https://github.com/wmyoon/EarthQuiz/pull/92)).
+- Name It has a bigger map, with the four names in a clear window over it and the answer in their place
+  ([#75](https://github.com/wmyoon/EarthQuiz/pull/75)).
+- Size Off has a new look: two larger outlines side by side on the sea, with the names in a window below and the
+  answer in their place ([#85](https://github.com/wmyoon/EarthQuiz/pull/85)).
+- Silhouette: your guess goes in the next box, and the outline fills most of the screen while you choose a name. In
+  every list of names, slide a finger along one row of letters ([#90](https://github.com/wmyoon/EarthQuiz/pull/90)).
+- Pinpoint: the pin falls onto the map like a dropped pin, and its tap sounds as it lands
+  ([#86](https://github.com/wmyoon/EarthQuiz/pull/86)). On taller phones the globe fills its whole frame
+  ([#88](https://github.com/wmyoon/EarthQuiz/pull/88)).
+- Every button, box to type in and stepper has the same slightly rounded corner
+  ([#58](https://github.com/wmyoon/EarthQuiz/pull/58)), ([#91](https://github.com/wmyoon/EarthQuiz/pull/91)).
+
+### Fixed
+
+- In several leagues, the buttons to switch between them look right again after posting a Daily
+  ([#78](https://github.com/wmyoon/EarthQuiz/pull/78)).
+- After a round of ten, every answer shows, however long the name on the Study button
+  ([#80](https://github.com/wmyoon/EarthQuiz/pull/80)).
+- Characters: a tap low on the map no longer skips the answer ([#82](https://github.com/wmyoon/EarthQuiz/pull/82)).
+- A quick second tap on See results no longer starts a new round ([#84](https://github.com/wmyoon/EarthQuiz/pull/84)).
+
 ## 0.6.1 (23 December 2026)
 
 Capital Flight in China is tougher. Saved progress, the beta terms, the database and the data are as in 0.6.0: nothing
