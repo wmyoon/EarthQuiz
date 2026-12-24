@@ -43,7 +43,8 @@ const word = (what: string, pattern: RegExp) => (value: unknown): string => {
   const text = string(value, what, 60, 1);
   return pattern.test(text) ? text : fail('bad_request', `${what} is not valid.`);
 };
-const setupOf = word('setup', /^[a-z]+(:[a-z-]+)?$/);
+/** A level, a region, or both: 'easy', 'north-america', 'medium:north-america' (engine/pinpoint.ts regionOf). */
+const setupOf = word('setup', /^[a-z]+(-[a-z]+)*(:[a-z]+(-[a-z]+)*)?$/);
 const askingOf = word('asking', /^[a-zA-Z]{1,20}$/);
 const mapOf = (value: unknown) => oneOf(value, ['globe', 'flat'] as const, 'map');
 const trueOnly = (what: string) => (value: unknown): true => (value === true ? true : fail('bad_request', `${what} must be true.`));
