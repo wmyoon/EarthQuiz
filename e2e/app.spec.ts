@@ -73,14 +73,15 @@ const expectSummaryFits = async (page: Page, label: string): Promise<void> => {
 };
 const questionHeading = (page: Page) => page.locator('.quiz-card h2').first();
 
+type Found = { n: number; x: number; y: number } | null;
 /**
- * A colour in the picture of an element: the pixels with one channel (0 red, 1 green, 2 blue) at least `by` above
- * another. How many there are, and where their middle is, in px from the element's. Null if there are none.
+ * Colours in one picture of an element: for each, the pixels with one channel (0 red, 1 green, 2 blue) at least `by`
+ * above another. How many there are, and where their middle is, in px from the element's. Null if there are none.
  */
-const colourIn = async (page: Page, selector: string, high: number, low: number, by: number): Promise<{ n: number; x: number; y: number } | null> => {
+const coloursIn = async (page: Page, selector: string, colours: [high: number, low: number, by: number][]): Promise<Found[]> => {
   const png = (await page.locator(selector).screenshot({ scale: 'css' })).toString('base64');
   return page.evaluate(
-    async ({ png, high, low, by }) => {
+    async ({ png, colours }) => {
       const image = new Image();
       image.src = `data:image/png;base64,${png}`;
       await image.decode();
@@ -89,18 +90,22 @@ const colourIn = async (page: Page, selector: string, high: number, low: number,
       const ctx = canvas.getContext('2d')!;
       ctx.drawImage(image, 0, 0);
       const { data: px } = ctx.getImageData(0, 0, image.width, image.height);
-      let [n, x, y] = [0, 0, 0];
-      for (let i = 0; i < px.length; i += 4) {
-        if (px[i + high] - px[i + low] < by) continue;
-        n += 1;
-        x += (i / 4) % image.width;
-        y += Math.floor(i / 4 / image.width);
-      }
-      return n ? { n, x: x / n - image.width / 2, y: y / n - image.height / 2 } : null;
+      return colours.map(([high, low, by]) => {
+        let [n, x, y] = [0, 0, 0];
+        for (let i = 0; i < px.length; i += 4) {
+          if (px[i + high] - px[i + low] < by) continue;
+          n += 1;
+          x += (i / 4) % image.width;
+          y += Math.floor(i / 4 / image.width);
+        }
+        return n ? { n, x: x / n - image.width / 2, y: y / n - image.height / 2 } : null;
+      });
     },
-    { png, high, low, by },
+    { png, colours },
   );
 };
+const colourIn = async (page: Page, selector: string, high: number, low: number, by: number): Promise<Found> =>
+  (await coloursIn(page, selector, [[high, low, by]]))[0];
 
 /** A pinch, in Chromium: two fingers side by side, `gap` px apart, with x, y between them. */
 type Fingers = { x: number; y: number; gap: number };
@@ -118,6 +123,82 @@ const pinch = async (page: Page, from: Fingers, to: Fingers): Promise<void> => {
   }
   await touch('touchEnd', to);
   await cdp.detach();
+};
+
+/** A Pinpoint round on the globe whose first question asks for this place. */
+const pinpointOn = async (page: Page, unitId: string, name: string): Promise<void> => {
+  await page.goto('/#/pinpoint/world/easy/all/play');
+  await expect(page.locator('.globe-canvas canvas')).toBeVisible({ timeout: 60_000 });
+  await page.evaluate((id) => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith('geofusion-run:'))!;
+    const run = JSON.parse(localStorage.getItem(key)!) as { questions: { unitId: string }[] };
+    run.questions[0].unitId = id;
+    localStorage.setItem(key, JSON.stringify(run));
+    // As not yet seen (this tab's copy says), or it would be replaced on the way back.
+    const mine = JSON.parse(sessionStorage.getItem('geo-fusion-round-in-progress')!) as { shown?: boolean };
+    delete mine.shown;
+    sessionStorage.setItem('geo-fusion-round-in-progress', JSON.stringify(mine));
+  }, unitId);
+  await page.goto('about:blank');
+  await page.goto('/#/pinpoint/world/easy/all/resume');
+  await expect(page.locator('.prompt')).toContainText(name);
+  await expect(page.locator('.globe-canvas canvas')).toBeVisible({ timeout: 60_000 });
+};
+
+/** Where the tip of the globe's own pin is, in px from the globe's middle. Null if there is none in view. */
+const pinAt = (page: Page): Promise<{ x: number; y: number } | null> =>
+  page.evaluate(() => {
+    const pin = document.querySelector('.globe-canvas .globe-pin')?.getClientRects()[0];
+    const frame = document.querySelector('.globe-canvas')!.getBoundingClientRect();
+    return pin ? { x: pin.x - (frame.x + frame.width / 2), y: pin.y - (frame.y + frame.height / 2) } : null;
+  });
+
+type Held = { __held: Map<number, () => void>; __fall?: Animation[] };
+/**
+ * Holds the clock of a pin's drop, so a slow machine can't land it before a test is done with it. Its fall begins `ago`
+ * ms before it is drawn, however long the machine takes over that; its animations are kept, since one that has ended is
+ * no longer listed. Returns the way to land the pin.
+ */
+const holdDrop = async (page: Page, ago = 0): Promise<() => Promise<void>> => {
+  await page.evaluate((ago) => {
+    const [set, clear] = [window.setTimeout, window.clearTimeout];
+    const held: Held = { __held: new Map() };
+    const setTimeout = (fn: () => void, ms = 0, ...rest: unknown[]): number => {
+      // Not the globe's own, of 1 ms.
+      if (ms <= 5 || !document.querySelector('.globe-reticle.dropped')) return set(fn, ms, ...rest);
+      const id = set(() => undefined, ms);
+      held.__held.set(id, fn);
+      return id;
+    };
+    const clearTimeout = (id?: number): void => {
+      held.__held.delete(id!);
+      clear(id);
+    };
+    Object.assign(window, held, { setTimeout, clearTimeout });
+    const w = window as unknown as Held;
+    new MutationObserver(() => {
+      const pin = document.querySelector('.pin-fall');
+      if (!pin) w.__fall = undefined;
+      else if (!w.__fall) {
+        w.__fall = pin.getAnimations({ subtree: true });
+        for (const a of w.__fall) a.startTime = performance.now() - ago;
+      }
+    }).observe(document.querySelector('.globe-canvas')!, { childList: true });
+  }, ago);
+  return async () => {
+    await page.waitForFunction(() => (window as unknown as Held).__held.size > 0);
+    await page.evaluate(() => (window as unknown as Held).__held.forEach((land) => land()));
+  };
+};
+
+/** Drags the globe from its middle, with a mouse or as a finger does. */
+const dragGlobe = async (page: Page, x: number, y: number): Promise<void> => {
+  const box = (await page.locator('.globe-canvas').boundingBox())!;
+  const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  await page.mouse.move(cx + x, cy + y, { steps: 10 });
+  await page.mouse.up();
 };
 
 /** Chooses something in the sheet behind the map's one button (surfaces/MapOptions.tsx). */
@@ -2178,41 +2259,109 @@ test.describe('phase 3c: play', () => {
     await expect(options).toHaveCount(0);
   });
 
-  test('globe: the pin and the answer show in the middle of what the feedback card leaves in view', async ({ page }) => {
-    test.setTimeout(120_000); // the 3D globe renders in software here: slow under parallel load
-    await page.setViewportSize({ width: 375, height: 548 });
-    await page.goto('/#/pinpoint/world/easy/all/play');
-    await expect(page.locator('.globe-canvas canvas')).toBeVisible({ timeout: 60_000 });
-    // Kazakhstan, with the pin where the globe opens, in Niger: at this size it ended up on the globe's rim.
-    await page.evaluate(() => {
-      const key = Object.keys(localStorage).find((k) => k.startsWith('geofusion-run:'))!;
-      const run = JSON.parse(localStorage.getItem(key)!) as { questions: { unitId: string }[] };
-      run.questions[0].unitId = 'KAZ';
-      localStorage.setItem(key, JSON.stringify(run));
-      // As not yet seen (this tab's copy says), or it would be replaced on the way back.
-      const mine = JSON.parse(sessionStorage.getItem('geo-fusion-round-in-progress')!) as { shown?: boolean };
-      delete mine.shown;
-      sessionStorage.setItem('geo-fusion-round-in-progress', JSON.stringify(mine));
+  // The pin is where the globe opens, in Niger, south of Kazakhstan and north of Angola: standing up from its place, it
+  // lost its head there (24 Dec 2026).
+  for (const [unitId, name] of [['KAZ', 'Kazakhstan'], ['AGO', 'Angola']] as const) {
+    test(`globe: the whole pin and the answer show in the middle of what the feedback card leaves in view: ${name}`, async ({ page }) => {
+      test.setTimeout(180_000); // the 3D globe renders in software here: slow under parallel load
+      await page.setViewportSize({ width: 375, height: 548 });
+      await pinpointOn(page, unitId, name);
+      await page.locator('.drop-pin').click();
+      await expect(page.locator('.feedback')).toBeVisible();
+      await expect(page.locator('.pin-fall'), 'one pin: the globe’s own').toHaveCount(0);
+      // The feedback lies over the map's foot, above the bar with Next.
+      const [frame, card] = [(await page.locator('.globe-canvas').boundingBox())!, (await page.locator('.feedback-slot').boundingBox())!];
+      const inView = card.y - frame.y;
+      expect(inView, 'the feedback is over the map').toBeLessThan(frame.height);
+      // The card has both colours too: hidden, it keeps its place.
+      await page.addStyleTag({ content: '.answer-dock { visibility: hidden !important; }' });
+      await page.waitForTimeout(1_300); // its flight there is over
+      await expect(async () => {
+        const [answer, blue] = await coloursIn(page, '.globe-canvas', [[0, 1, 90], [2, 0, 80]]);
+        const pin = (await page.locator('.globe-pin .pin-drawing').boundingBox())!;
+        const [place, drawn, head, foot] = [answer!.y + frame.height / 2, blue!.y + frame.height / 2, pin.y - frame.y, pin.y + pin.height - frame.y];
+        expect(head, 'the pin’s head is below the top').toBeGreaterThan(3);
+        expect(foot, 'its tip is above the card').toBeLessThan(inView - 3);
+        expect(drawn > head && drawn < foot, 'and it is drawn there').toBe(true);
+        expect(place, 'the answer is below the top').toBeGreaterThan(inView * 0.1);
+        expect(place, 'the answer is above the card').toBeLessThan(inView * 0.9);
+        const [top, bottom] = [Math.min(head, place), Math.max(foot, place)];
+        expect(Math.abs((top + bottom) / 2 - inView / 2), 'in the middle').toBeLessThan(inView * 0.15);
+      }).toPass({ timeout: 60_000 }); // a picture of the globe can take ten seconds on a busy machine
+      // On a taller phone the globe's picture ends short of its frame, and the library cut the pin's head off there.
+      expect(await page.locator('.globe-pin').evaluate((pin) => getComputedStyle(pin.parentElement!).overflow)).toBe('visible');
     });
-    await page.goto('about:blank');
-    await page.goto('/#/pinpoint/world/easy/all/resume');
-    await expect(page.locator('.prompt')).toContainText('Kazakhstan');
-    await expect(page.locator('.globe-canvas canvas')).toBeVisible({ timeout: 60_000 });
+  }
+
+  test('a pin falls onto the crosshair from the top of the map, faster and faster, and its tap is set for its landing (WM, 24 Dec 2026)', async ({ page }) => {
+    test.setTimeout(180_000); // the 3D globe renders in software here: slow under parallel load
+    await page.setViewportSize({ width: 375, height: 548 });
+    type Heard = Held & { __tones: { type: string; at: number }[]; __ctx?: AudioContext };
+    await page.addInitScript(() => {
+      // When each tone is set to sound, on the page's clock, with no delay on its way out (a unit test has those).
+      const w = window as unknown as Heard;
+      w.__tones = [];
+      const { start } = OscillatorNode.prototype;
+      OscillatorNode.prototype.start = function (this: OscillatorNode, at = 0) {
+        w.__tones.push({ type: this.type, at: performance.now() + (at - this.context.currentTime) * 1000 });
+        start.call(this, at);
+      };
+      window.AudioContext = class extends AudioContext {
+        constructor() {
+          super();
+          w.__ctx = this;
+        }
+      };
+      Object.defineProperty(AudioContext.prototype, 'outputLatency', { get: () => 0 });
+      AudioContext.prototype.getOutputTimestamp = () => ({ contextTime: 0, performanceTime: 0 });
+    });
+    await page.goto('/#/pinpoint/world/easy/all/play');
+    const drop = page.locator('.drop-pin');
+    await expect(drop).toBeVisible({ timeout: 60_000 });
+    await page.locator('.prompt').click(); // the first touch wakes the sound
+    await page.waitForFunction(() => (window as unknown as Heard).__ctx?.state === 'running');
+    const AGO = 100;
+    await holdDrop(page, AGO);
+    await drop.click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as Heard).__tones.map((t) => t.type)), { message: 'a whistle and a tap' }).toEqual(['sine', 'triangle']);
+    const { tap, lands, places, middle, off } = await page.evaluate(() => {
+      const { __tones: tones, __fall: animations = [] } = window as unknown as Heard;
+      const fall = animations.find((a) => (a as CSSAnimation).animationName === 'pin-falls')!;
+      const time = Number(fall.effect!.getComputedTiming().endTime);
+      const lands = Number(fall.startTime) + time;
+      const [frame, path, drawing] = ['.globe-canvas', '.pin-path', '.pin-path .pin-drawing'].map((s) => document.querySelector(s)!);
+      const box = frame.getBoundingClientRect();
+      // Stopped at every quarter of its own time, whatever the machine's.
+      const places = [0, 0.25, 0.5, 0.75, 1].map((share) => {
+        for (const a of animations) {
+          a.pause();
+          a.currentTime = share * time;
+        }
+        return { tip: path.getBoundingClientRect().bottom - box.top, top: drawing.getBoundingClientRect().top - box.top };
+      });
+      const globe = frame.querySelector('canvas')!.getBoundingClientRect();
+      const off = Math.hypot(globe.x + globe.width / 2 - (box.x + box.width / 2), globe.y + globe.height / 2 - (box.y + box.height / 2));
+      return { tap: tones[1].at, lands, places, middle: box.height / 2, off };
+    });
+    expect(Math.abs(tap - lands), `the tap is ${(tap - lands).toFixed(1)} ms from the landing`).toBeLessThan(AGO / 3);
+    expect(places[0].top, 'all of it in view as it begins').toBeGreaterThanOrEqual(0);
+    expect(places[0].tip, 'from the top').toBeLessThan(middle * 0.4);
+    const steps = places.slice(1).map((place, i) => place.tip - places[i].tip);
+    expect(steps, 'each quarter takes it further').toEqual([...steps].sort((a, b) => a - b));
+    expect(steps[3], 'a good deal further').toBeGreaterThan(steps[0] * 3);
+    expect(Math.abs(places[4].tip - middle), 'onto the crosshair').toBeLessThan(0.5);
+    expect(off, 'which is over the globe’s own middle, where a pin is scored').toBeLessThan(0.1);
+  });
+
+  test('a right answer lights up and needs no pin, after a hint too (WM, 7 Dec 2026)', async ({ page }) => {
+    test.setTimeout(120_000); // the 3D globe renders in software here: slow under parallel load
+    await pinpointOn(page, 'NER', 'Niger'); // where the globe opens
+    await page.getByRole('button', { name: /^Hint/ }).click();
     await page.locator('.drop-pin').click();
-    await expect(page.locator('.feedback')).toBeVisible();
-    // The feedback lies over the map's foot, above the bar with Next.
-    const [frame, card] = [(await page.locator('.globe-canvas').boundingBox())!, (await page.locator('.feedback-slot').boundingBox())!];
-    const inView = card.y - frame.y;
-    expect(inView, 'the feedback is over the map').toBeLessThan(frame.height);
-    // The card has both colours too: hidden, it keeps its place.
-    await page.addStyleTag({ content: '.answer-dock { visibility: hidden !important; }' });
-    await expect(async () => {
-      const [answer, pin] = [await colourIn(page, '.globe-canvas', 0, 1, 90), await colourIn(page, '.globe-canvas', 2, 0, 80)];
-      const [a, b] = [answer!.y + frame.height / 2, pin!.y + frame.height / 2];
-      expect(Math.min(a, b), 'below the top').toBeGreaterThan(inView * 0.1);
-      expect(Math.max(a, b), 'above the card').toBeLessThan(inView * 0.9);
-      expect(Math.abs((a + b) / 2 - inView / 2), 'in the middle').toBeLessThan(inView * 0.15);
-    }).toPass({ timeout: 20_000 });
+    await expect(page.locator('.feedback')).toContainText('8 out of 10 · gold');
+    // The one that fell goes when the globe has drawn its own, or when none is coming.
+    await expect(page.locator('.pin-fall')).toHaveCount(0);
+    expect(await pinAt(page)).toBeNull();
   });
 
   test('globe: no tap or click is the answer: Drop pin is on a phone, Enter or Submit on a computer (WM, 15 and 16 Dec 2026)', { tag: '@desktop' }, async ({ page }, info) => {
@@ -3101,17 +3250,6 @@ test.describe('gate 3 fixes', () => {
 // An estimate's dial has its own tests: e2e/dial.spec.ts.
 
 test.describe('the globe at full zoom', () => {
-  /**
-   * Where the pin is, in px from the middle of the globe: the average of its blue pixels, with what lies over the globe
-   * hidden (Linux draws the letters of Map options with blue edges).
-   */
-  const pinAt = async (page: Page): Promise<{ x: number; y: number } | null> => {
-    const hide = await page.addStyleTag({ content: '.globe-reticle, .map-options { visibility: hidden !important; }' });
-    const pin = await colourIn(page, '.globe-canvas', 2, 0, 80);
-    await hide.evaluate((el) => (el as Element).remove());
-    return pin;
-  };
-
   const zoomRightIn = async (page: Page): Promise<void> => {
     await page.goto('/#/pinpoint/world/easy/all/play');
     await expect(page.locator('.drop-pin')).toBeVisible({ timeout: 60_000 });
@@ -3122,40 +3260,23 @@ test.describe('the globe at full zoom', () => {
       await page.waitForTimeout(250);
     }
   };
-  const drag = async (page: Page, x: number, y: number): Promise<void> => {
-    const box = (await page.locator('.globe-canvas').boundingBox())!;
-    const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
-    await page.mouse.move(cx, cy);
-    await page.mouse.down();
-    await page.mouse.move(cx + x, cy + y, { steps: 10 });
-    await page.mouse.up();
-  };
 
   test('Drop pin is the answer once the pin lands; moving the globe before then calls it off (WM, 16 Dec 2026)', async ({ page }) => {
     test.setTimeout(180_000);
     await zoomRightIn(page);
     const drop = page.locator('.drop-pin');
     const reticle = page.locator('.globe-reticle');
-    const tones = () => page.evaluate(() => (window as unknown as { __audio: { oscillators: number } }).__audio.oscillators);
-    expect(await tones()).toBe(0);
+    const falling = page.locator('.pin-fall');
+    const land = await holdDrop(page);
     // Moved while the pin is on its way down: no answer, no mark left, and Drop pin again.
-    await page.evaluate(() => {
-      // The drop's clock is held, so a slow machine can't land the pin before the drag below.
-      const real = window.setTimeout;
-      const w = window as unknown as { __land?: () => void; setTimeout: unknown };
-      w.setTimeout = (fn: () => void, ms?: number, ...rest: unknown[]) => {
-        if (ms !== 800) return real(fn, ms, ...rest);
-        w.__land = fn;
-        return real(() => undefined, 0);
-      };
-    });
     await drop.click();
     await expect(reticle).toHaveClass(/dropped/);
-    await expect.poll(tones).toBe(2); // a falling note and a tap
+    await expect(falling).toHaveCount(1);
     await expect(drop).toHaveText(/^Drop pin/); // no Submit
-    await drag(page, 60, 50);
+    await dragGlobe(page, 60, 50);
     await expect(reticle).not.toHaveClass(/dropped/);
-    expect(await pinAt(page), 'no mark').toBeNull();
+    await expect(falling, 'no mark').toHaveCount(0);
+    expect(await pinAt(page), 'nor one on the globe').toBeNull();
     await expect(page.locator('.feedback')).toHaveCount(0);
     // So is pressing another button.
     await drop.click();
@@ -3166,7 +3287,7 @@ test.describe('the globe at full zoom', () => {
     // Left alone, it lands and is scored.
     await drop.click();
     await expect(reticle).toHaveClass(/dropped/);
-    await page.evaluate(() => (window as unknown as { __land: () => void }).__land());
+    await land();
     await expect(page.locator('.feedback')).toBeVisible();
     await expect(drop).toBeHidden();
   });
@@ -3192,8 +3313,8 @@ test.describe('the globe at full zoom', () => {
     test.setTimeout(180_000);
     await zoomRightIn(page);
     expect(await pinAt(page)).toBeNull();
-    const near = async (x: number, y: number, what: string): Promise<void> => {
-      await expect.poll(async () => { const at = await pinAt(page); return at ? Math.hypot(at.x - x, at.y - y) : 999; }, { message: what, timeout: 10_000 }).toBeLessThan(8);
+    const near = async (x: number, y: number, what: string, within = 8): Promise<void> => {
+      await expect.poll(async () => { const at = await pinAt(page); return at ? Math.hypot(at.x - x, at.y - y) : 999; }, { message: what, timeout: 10_000 }).toBeLessThan(within);
     };
     const box = (await page.locator('.globe-canvas').boundingBox())!;
     const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
@@ -3201,13 +3322,19 @@ test.describe('the globe at full zoom', () => {
     await page.mouse.down();
     await page.waitForTimeout(100);
     await page.mouse.up();
-    await near(0, 0, 'the pin shows where it was put');
+    await near(0, 0, 'the pin is where it was put', 2);
+    // And it shows, all of it: the blue of its head and body, above the place (at full zoom the land once hid it). Without
+    // Map options, whose letters Linux draws with blue edges.
+    await page.addStyleTag({ content: '.map-options { visibility: hidden; }' });
+    const blue = (await colourIn(page, '.globe-canvas', 2, 0, 80))!;
+    expect(Math.hypot(blue.x, blue.y + 24), `its blue is at ${blue.x.toFixed(0)}, ${blue.y.toFixed(0)}`).toBeLessThan(5);
+    await page.addStyleTag({ content: '.map-options { visibility: visible !important; }' });
     await mapOption(page, 'The crosshair'); // a phone's way to steer
     const aside = { x: cx + 60, y: cy + 50 };
     await pinch(page, { ...aside, gap: 180 }, { ...aside, gap: 60 }); // out, and in again, to one side of the crosshair
     await pinch(page, { ...aside, gap: 60 }, { ...aside, gap: 200 });
     await near(0, 0, 'the place under the crosshair stayed there');
-    await drag(page, 70, 60);
+    await dragGlobe(page, 70, 60);
     await near(70, 60, 'the pin went as far as the finger');
   });
 });
