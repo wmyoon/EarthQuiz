@@ -4,8 +4,8 @@
 // - A visit is one tab's, from opening EarthQuiz until it has been out of sight for half an hour. A reload carries it
 //   on, so it's kept in this tab (sessionStorage) as it goes.
 // - Its time is the time on screen, counted as a round's is (records.ts): not in the background or behind a locked phone.
-// - It is sent soon after it begins, as the screen changes and as the page goes out of sight. Each time it's the whole
-//   visit again, and the server keeps the newest: one row a visit.
+// - It goes with whatever is sent next (or by itself after a minute) when the screen has changed, and as the page goes out
+//   of sight. Each time it's the whole visit again, and the server keeps the newest: one row a visit.
 // - Never which place, day or league a screen showed, and never the address that led here.
 import { useEffect } from 'react';
 import type { LoadName, ScreenName, VisitEvent, WayIn } from '../api/contract';
@@ -21,6 +21,8 @@ import { activeBeta, BetaStatus, betaStatus } from './state';
 export const VISIT_KEY = 'geofusion-beta-visit';
 /** Out of sight for this long: coming back is a new visit. */
 export const NEW_VISIT_MS = 30 * 60_000;
+/** It isn't worth a request of its own for each screen: it waits this long for something else to go with. */
+const SEND_MS = 60_000;
 const MAX_SECONDS = 86_400;
 
 /** The visit so far. Times in milliseconds; `last`: when it was last on screen. */
@@ -150,7 +152,7 @@ const eventOf = (v: Visit): VisitEvent => {
 const queue = (): VisitEvent | null => {
   if (!visit || !activeBeta()) return null;
   const event = eventOf(visit);
-  recordNewest(event, (e) => e.kind === 'visit' && e.visitId === event.visitId);
+  recordNewest(event, (e) => e.kind === 'visit' && e.visitId === event.visitId, SEND_MS);
   return event;
 };
 

@@ -153,7 +153,7 @@ const record = (event: PlayEvent): void => {
   scheduleFlush();
 };
 
-/** Progress and visits wait this long, so a quick player's answers go in one request. */
+/** Progress waits this long, so a quick player's answers go in one request. */
 const PROGRESS_MS = 10_000;
 
 /** Queues the newest account of something in place of the one still waiting to go (`old` says which that is). */
@@ -360,8 +360,9 @@ const recordProgress = ({ roundId, answered, asking }: RoundInProgress, at: stri
   );
 
 /**
- * A round has begun, or got further: its start once per page load, then the number of questions answered
- * (never the answers). A round that is started and never finished is an abandoned one.
+ * A round has begun, or got further: a start each time it comes on screen, new or taken up again (the server keeps the
+ * first), then the number of questions answered (never the answers). A round that is started and never finished is an
+ * abandoned one.
  */
 export const recordInRound = (round: RoundInProgress, now = Date.now()): void => {
   if (!activeBeta()) return;
@@ -375,7 +376,8 @@ export const recordInRound = (round: RoundInProgress, now = Date.now()): void =>
     noteRoundAway(now);
     watch = startWatch(now);
   }
-  if (watch.roundId === null) {
+  const comesOnScreen = watch.roundId === null;
+  if (comesOnScreen) {
     watch.roundId = roundId;
     watch.carried = keptTime(roundId);
     watch.back = keptBack(roundId) + (watch.carried > 0 ? 1 : 0);
@@ -385,6 +387,8 @@ export const recordInRound = (round: RoundInProgress, now = Date.now()): void =>
   if (before === undefined) {
     if (finished && finished.round.mode === mode && finished.round.scope === scope) recordNext('again', now);
     recorded.set(roundId, { answered: 0, asking });
+  }
+  if (comesOnScreen) {
     record({
       kind: 'start', at, roundId, mode, scope, questions,
       ...(setup ? { setup } : {}),

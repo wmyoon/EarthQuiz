@@ -246,7 +246,7 @@ export type VisitEvent = {
   screens: Array<[screen: ScreenName, seconds: number]>;
   settings: VisitSettings;
   loads?: Partial<Record<LoadName, number>>;
-  /** Problems EarthQuiz dealt with by itself (beta/problems.ts), and how often. */
+  /** Problems EarthQuiz dealt with by itself (beta/noticed.ts), and how often. */
   problems?: Record<string, number>;
   device: DeviceClass;
   appVersion: string;
