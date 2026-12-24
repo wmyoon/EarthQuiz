@@ -7,7 +7,7 @@ import { ReactNode, useEffect, useMemo, useRef } from 'react';
 import { isFirstDaily } from '../app/frontDoor';
 import { Route, routeHash } from '../app/router';
 import { utcDay } from '../engine/daily';
-import { ALL_REGIONS } from '../engine/pinpoint';
+import { ALL_REGIONS, isTier } from '../engine/pinpoint';
 import { duePlaceCount, REVIEW_SIZE } from '../engine/srs';
 import { formatNumber } from '../lib/strings';
 import { marksBestKey } from '../engine/scoring';
@@ -156,7 +156,7 @@ export const Home = ({ scope, onNavigate, focusOnMount = false, retired, dailyLi
         onNavigate({
           name: 'pinpoint',
           scope,
-          tier: tier === 'easy' || tier === 'medium' || tier === 'hard' ? tier : (loadSettings().pinTier?.[scope] ?? 'easy'),
+          tier: isTier(tier) ? tier : (loadSettings().pinTier?.[scope] ?? 'easy'),
           region: region || ALL_REGIONS,
         });
       },

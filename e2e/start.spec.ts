@@ -13,7 +13,7 @@ const skipBox = (page: Page) => intro(page).getByRole('checkbox', { name: 'Skip 
 const roundBar = (page: Page) => page.locator('.round-bar');
 const help = (page: Page) => roundBar(page).getByRole('button', { name: 'How to play' });
 /** What a game's window has to choose from, where it asks. */
-const LEVELS: Record<string, string[]> = { Pinpoint: ['Well-known', 'Most', 'All'], 'Name It': ['Well-known', 'Most'], Silhouette: ['Upright', 'Rotated'] };
+const LEVELS: Record<string, string[]> = { Pinpoint: ['Well-known', 'Most', 'All', 'No borders'], 'Name It': ['Well-known', 'Most'], Silhouette: ['Upright', 'Rotated'] };
 
 test.describe('how a game starts', () => {
   test('every game opens behind the same window: how to play, Play, and nothing about scoring; put away, nothing has begun', async ({ page }) => {
@@ -98,7 +98,7 @@ test.describe('how a game starts', () => {
     for (const [width, height] of [[390, 664], [375, 548], [320, 568]]) {
       await page.setViewportSize({ width, height });
       for (const [hash, label, levels] of [
-        ['#/pinpoint/world/easy/all', 'Countries', 3],
+        ['#/pinpoint/world/easy/all', 'Countries', 4],
         ['#/pinpoint/china/easy/all', 'Names', 3],
         ['#/choice/world/all', 'Countries', 2],
         ['#/characters', 'Names', 2],
@@ -120,7 +120,8 @@ test.describe('how a game starts', () => {
               const line = dialog.querySelector('.setup-help')!;
               const box = [...dialog.querySelectorAll('button')].at(-1)!.getBoundingClientRect(); // Play
               const lines = Math.round(line.getBoundingClientRect().height / parseFloat(getComputedStyle(line).lineHeight));
-              const cut = [...dialog.querySelectorAll('.seg > button')].some((el) => el.scrollWidth > el.clientWidth);
+              // (A switch wider than the window cuts its last name, though each has all its room.)
+              const cut = [...dialog.querySelectorAll('.seg, .seg > button')].some((el) => el.scrollWidth > el.clientWidth);
               return `${lines} line, Play at ${Math.round(box.top)}, ${cut ? 'a name cut' : 'names whole'}, ${[dialog, dialog.querySelector('.glass-body')!].some((el) => el.scrollHeight > el.clientHeight + 1) ? 'scrolls' : 'no scroll'}`;
             }),
           );

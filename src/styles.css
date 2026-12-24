@@ -687,6 +687,13 @@ input[type='text']:focus, select:focus {
   vector-effect: non-scaling-stroke;
 }
 
+/* Pinpoint's No borders, until the answer is in (WM, 24 Dec 2026): one land from coast to coast, each shape's edge in the
+   land's own colour so that no seam shows. */
+.world-map.borderless :is(.country-shape, .context-shape) {
+  fill: var(--color-land);
+  stroke: var(--color-land);
+}
+
 .country-shape.highlight {
   fill: var(--color-target);
   /* A dark edge (against land) with a light glow outside it (against the ocean), so the answer stands

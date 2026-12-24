@@ -24,7 +24,7 @@ import { describePosition } from './describe';
 import { DROP, playDrop } from '../ui/sound';
 import { token } from '../ui/theme';
 import { FallbackReason, showGuessOnReveal, SurfaceProps } from './types';
-import { markerRing, scopeMarkers } from '../lib/smallPlaces';
+import { markerRing, ON_A_MAINLAND, scopeMarkers } from '../lib/smallPlaces';
 
 // Colours come from the design tokens (light or dark theme), read once per mount.
 const readColours = () => ({
@@ -123,7 +123,7 @@ type Props = SurfaceProps & {
 
 const NO_MARKERS: object[] = [];
 
-const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitRequest, onReady, ignoreTap, onSkip, actionsHost, ariaLabel, pinDescription, browse = false, crosshair, onFallback, maxHeight, onPinMethod, capitals }: Props) => {
+const Globe3D = ({ units, contextGeometries, borderless = false, guess, onGuess, reveal, onSubmitRequest, onReady, ignoreTap, onSkip, actionsHost, ariaLabel, pinDescription, browse = false, crosshair, onFallback, maxHeight, onPinMethod, capitals }: Props) => {
   const globeRef = useRef<GlobeMethods | undefined>(undefined);
   const frameRef = useRef<HTMLDivElement | null>(null);
   const [world, setWorld] = useState<WorldLand | null>(null);
@@ -140,8 +140,11 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
   // Set once the globe has rendered, so a reveal that arrived earlier (Learn opened on a place) still plays.
   const [ready, setReady] = useState(false);
   const [ringScale, setRingScale] = useState(() => ringScaleFor(lastView.altitude));
+  // Pinpoint's No borders: nothing on the land until the answer is in.
+  const blank = borderless && !reveal;
   // Circles around the small places (all of them, every question), so the Maldives can be found.
-  const markers = useMemo(() => scopeMarkers(units).map((m) => ({ id: m.id, ring: markerRing(m) })), [units]);
+  const circles = useMemo(() => scopeMarkers(units).map((m) => ({ id: m.id, ring: markerRing(m) })), [units]);
+  const markers = useMemo(() => (blank ? circles.filter((m) => !ON_A_MAINLAND.has(m.id)) : circles), [circles, blank]);
   // Learn's capitals (WM, 21 Dec 2026): a dot each, the chosen place's larger and named.
   // The globe has arrived: a pin can go down (again for each question it stays up for, as `onReady` changes with it).
   useEffect(() => {
@@ -227,8 +230,9 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
   useEffect(() => () => land?.dispose(), [land]);
   const targetId = reveal?.target.id;
   useEffect(() => {
-    land?.recolour((id, context) => (id === targetId ? COLOURS.target : context ? COLOURS.context : COLOURS.land));
-  }, [land, targetId, COLOURS]);
+    land?.recolour((id, context) => (id === targetId ? COLOURS.target : context && !blank ? COLOURS.context : COLOURS.land));
+    land?.showBorders(!blank);
+  }, [land, targetId, blank, COLOURS]);
   const raised = useMemo(() => {
     if (!world || !targetId) return null;
     const geometry = world.shapes.units.get(targetId);
@@ -253,6 +257,10 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
   // Freed when replaced or on leaving (audit C-11, 13 Dec 2026).
   useEffect(() => () => globeMaterial.dispose(), [globeMaterial]);
 
+  // Where a question starts: the player's own view. With no borders, close in there is only land, and nothing to steer
+  // by: then no closer than the whole globe.
+  const startView = useCallback(() => ({ ...lastView, altitude: Math.max(lastView.altitude, borderless ? START_ALTITUDE : 0) }), [borderless]);
+
   // Restore the player's last view once the globe exists. Until then, view changes are the library's own
   // starting camera (altitude 2.5), not the player's, so they mustn't overwrite the saved view.
   const readyRef = useRef(false);
@@ -260,7 +268,7 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
     const globe = globeRef.current;
     if (!globe) return;
     fillWindow(globe);
-    globe.pointOfView(lastView, 0);
+    globe.pointOfView(startView(), 0);
     readyRef.current = true;
     setReady(true);
     const controls = globe.controls();
@@ -310,7 +318,7 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
       if (median < FPS_FLOOR) onFallback('slow');
     };
     requestAnimationFrame(tick);
-  }, [onFallback, reducedMotion]);
+  }, [onFallback, reducedMotion, startView]);
 
   // Its frame has another size: a longer question, or the phone turned. The library has drawn that size with the view of the
   // last one; drawn again here, before it shows, the globe never jumps.
@@ -538,10 +546,10 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
   useEffect(() => {
     if (!reveal) flyingRef.current = false; // Next was pressed before the fly-to ended
     if (!reveal && globeRef.current) {
-      globeRef.current.pointOfView(lastView, reducedMotion ? 0 : 600);
+      globeRef.current.pointOfView(startView(), reducedMotion ? 0 : 600);
       slide(0, reducedMotion ? 0 : 600);
     }
-  }, [reveal, reducedMotion, slide]);
+  }, [reveal, reducedMotion, slide, startView]);
 
   // --- Keyboard: arrows rotate, +/− zoom, Enter drops a pin at the reticle (or sends a clicked one) --
   // Each key steps from the previous key's target, not from the camera mid-animation; otherwise fast
