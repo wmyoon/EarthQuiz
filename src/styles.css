@@ -1230,14 +1230,6 @@ input[type='text']:focus, select:focus {
   color: var(--color-fill-ink);
 }
 
-.summary-sub {
-  display: block;
-  font-size: 0.9rem;
-  letter-spacing: 0;
-  color: var(--ink-soft);
-  margin-top: 0.3rem;
-}
-
 .badge {
   display: inline-block;
   justify-self: start;
@@ -1813,137 +1805,6 @@ details > summary {
   gap: var(--space-2);
 }
 
-/* --- Bigger or Smaller ----------------------------------------------------------------------------- */
-.pair {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3);
-}
-.pair-option {
-  display: grid;
-  justify-items: center;
-  gap: var(--space-2);
-  min-height: var(--tap-min);
-  padding: var(--space-3);
-  font: inherit;
-  color: var(--color-ink);
-  background: var(--color-surface);
-  border: var(--line-w) solid var(--color-line);
-  border-radius: 0;
-  cursor: pointer;
-}
-@media (hover: hover) {
-  .pair-option:hover:not([aria-disabled='true']) {
-    border-color: var(--color-accent);
-  }
-}
-.pair-option:focus-visible {
-  outline: 3px solid var(--color-focus);
-  outline-offset: 2px;
-}
-.pair-option.right {
-  border-color: var(--color-correct);
-  box-shadow: inset 0 0 0 1px var(--color-correct);
-}
-.pair-option.picked.wrong {
-  border-color: var(--color-band-miss);
-  box-shadow: inset 0 0 0 1px var(--color-band-miss);
-}
-.pair-outline {
-  width: 100%;
-  max-width: 220px;
-  height: auto;
-}
-.pair-outline > path {
-  fill: var(--color-ink);
-}
-/* Population: the shape is filled with people (its fill comes from the pattern), edged so it reads. */
-.pair-outline.population > path {
-  stroke: var(--color-ink);
-  stroke-width: 1.5;
-  stroke-linejoin: round;
-}
-/* The reveal scales the smaller shape down; its edge keeps its width while it does. */
-.pair-outline > .pair-shape {
-  vector-effect: non-scaling-stroke;
-}
-.pair-outline > .outline-loading {
-  font-size: 20px; /* its picture is drawn smaller */
-}
-/* An island that is partly grey on the maps (Cyprus): the whole of it, grey and edged, under the part that isn't. */
-.pair-outline > .partly {
-  fill: var(--color-context-land);
-  stroke: var(--color-ink);
-  stroke-width: 1.5;
-  stroke-linejoin: round;
-}
-/* After the answer the population shape is a pale ground under the row of people. */
-.pair-outline.population.to-scale > path {
-  fill: color-mix(in srgb, var(--color-ink) 14%, transparent);
-}
-.pair-outline .people-row path {
-  stroke: var(--color-surface);
-  stroke-width: 1;
-  paint-order: stroke;
-}
-
-/* The pair number stays beside the question; the question wraps within its own column. */
-.pair-head {
-  display: flex;
-  align-items: center;
-  column-gap: var(--space-3);
-}
-.pair-head .eyebrow {
-  flex: none;
-}
-.pair-head h2 {
-  flex: 1 1 0;
-  min-width: 0;
-}
-.pair-head .eyebrow,
-.pair-head h2 {
-  margin: 0;
-}
-.pair-text {
-  display: grid;
-  /* As wide as its place and no wider: a long figure (the USA's population) would stretch the name's box too. */
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-1);
-  justify-items: center;
-  text-align: center;
-}
-.pair-name {
-  font-weight: var(--weight-strong);
-  font-size: var(--text-lg);
-}
-/* The figure on one line and its unit on the next, before choosing ("?") and after: the same two lines,
-   so a long figure never wraps and moves the name (WM, 7 Dec 2026). */
-.pair-value,
-.pair-value-unknown {
-  display: grid;
-  justify-items: inherit;
-  font-size: var(--text-sm);
-  white-space: nowrap;
-}
-.pair-unit {
-  line-height: 1.4;
-  height: 1.4em;
-}
-.pair-tick {
-  line-height: 1;
-  color: var(--color-correct); /* teal ✓, ink ✕: the colours of the card's outline and the chip */
-}
-.pair-tick.wrong {
-  color: var(--color-band-miss);
-}
-.pair-figure {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35em;
-}
-.pair-value-unknown {
-  color: var(--color-ink-soft);
-}
 /* What is being compared, as a picture (WM, 7 Dec 2026): people or a measured field. */
 .metric-icon {
   flex: none;
@@ -1962,53 +1823,6 @@ details > summary {
   stroke: currentColor;
   stroke-width: 1.6;
   stroke-linecap: round;
-}
-.pair-question {
-  display: flex;
-  align-items: center;
-  gap: 0.4em;
-}
-.pair-question .metric-icon {
-  flex: none;
-  width: 1.1em;
-  height: 1.1em;
-  color: var(--color-accent);
-}
-/* The result's place, kept before choosing: the same box, with the text held to two lines' height and
-   room for Next, so the cards above never resize or move when the result appears. */
-/* Next above a feedback card, the same answer dock as every other game. */
-.pair-step {
-  display: grid;
-  gap: 0.5rem;
-}
-.pair-step p {
-  margin: 0;
-  line-height: 1.5;
-}
-/* Before choosing: a plain caption, flush with the content edge, in the reserved space. */
-.quiz-card.bigger .pair-step {
-  /* The result's row keeps two lines' room (the waiting caption's height) whether or not it is filled,
-     so the cards above never move; the real feedback card hugs its text at the top of that row. */
-  --pair-pad: 1rem;
-  grid-template-rows: auto minmax(calc(3rem + 2 * var(--pair-pad) + 2 * var(--line-w)), auto);
-  align-content: start;
-}
-.quiz-card.bigger .pair-step > .feedback {
-  align-self: start;
-  padding-block: var(--pair-pad);
-}
-.quiz-card.bigger .pair-step.pair-step-waiting .pair-step-hint p {
-  min-height: 3rem;
-}
-.quiz-card.bigger .pair-step.pair-step-waiting .pair-step-hint.feedback {
-  border-color: transparent;
-  padding-inline: 0;
-  font-size: var(--text-sm);
-  background: transparent;
-  color: var(--color-ink-soft);
-}
-.pair-step-ghost {
-  visibility: hidden;
 }
 
 /* --- Painted maps (Passport) ----------------------------------------------------------------------- */
@@ -2620,25 +2434,28 @@ html[data-in-round] .outdated-note {
 
 /* Name It (Phase 3g). The map takes all that is left of the screen, to its edges on both sides and at the foot, with the four
    names in a see-through window over it; after the pick the same window holds the answer and Next, at the same size, so
-   nothing moves and the place is never covered (WM, 23 Dec 2026). The app is a phone's width on every screen. */
-.quiz-card.spot {
+   nothing moves and the place is never covered (WM, 23 Dec 2026). The app is a phone's width on every screen.
+   Size Off's screen is made the same way (WM, 24 Dec 2026): a rule for :is(.spot-…, .pair-…) is both games'. */
+.quiz-card:is(.spot, .bigger) {
   --spot-window: 8.625rem; /* two rows of names, or the answer over Next */
 }
-.in-round.app-shell:has(.spot-stage) {
+.in-round.app-shell:has(:is(.spot-stage, .pair-stage)) {
   padding-bottom: 0;
 }
-.in-round .quiz-card.spot:has(> .spot-stage) {
+.in-round .quiz-card:is(.spot, .bigger):has(> :is(.spot-stage, .pair-stage)) {
   gap: 0; /* the clock is the map's top edge */
   padding-bottom: 0;
   min-height: calc(100svh - 60px); /* the round bar above it, with the shell's padding and gap */
 }
-.spot-stage {
+:is(.spot-stage, .pair-stage) {
   position: relative;
   flex: 1 1 0;
+  margin-inline: -0.75rem; /* the shell's padding and the card's */
+}
+.spot-stage {
   min-height: calc(180px + var(--spot-window) + 1rem);
   display: flex;
   flex-direction: column;
-  margin-inline: -0.75rem; /* the shell's padding and the card's */
 }
 .spot-map {
   flex: 1 1 0;
@@ -2647,7 +2464,7 @@ html[data-in-round] .outdated-note {
   overflow: hidden;
 }
 /* The glass of the window that lists places in the Daily (.pick-window). */
-.spot-window {
+:is(.spot-window, .pair-window) {
   position: absolute;
   z-index: 3;
   inset: auto 0.5rem max(0.5rem, env(safe-area-inset-bottom));
@@ -2668,7 +2485,7 @@ html[data-in-round] .outdated-note {
   border-radius: 0;
   background: none;
 }
-.spot-answer {
+:is(.spot-answer, .pair-answer) {
   box-sizing: border-box;
   height: 100%;
   display: grid;
@@ -2676,16 +2493,16 @@ html[data-in-round] .outdated-note {
   gap: 0.5rem;
   padding: 0.5rem 0.75rem 0.75rem;
 }
-.spot-answer > .button {
+:is(.spot-answer, .pair-answer) > .button {
   border-radius: var(--radius-lg); /* as in every glass window */
 }
-.spot-said {
+:is(.spot-said, .pair-said) {
   display: flex;
   align-items: center;
   gap: 0.75rem;
   min-width: 0;
 }
-.spot-said p {
+:is(.spot-said, .pair-said) p {
   flex: 1;
   min-width: 0;
   display: grid;
@@ -2695,7 +2512,7 @@ html[data-in-round] .outdated-note {
   font-size: var(--text-sm);
   color: var(--color-ink);
 }
-.spot-said strong {
+:is(.spot-said, .pair-said) strong {
   font-family: var(--font-display);
   font-size: 1.3125rem;
   font-weight: var(--weight-display);
@@ -2707,11 +2524,11 @@ html[data-in-round] .outdated-note {
   color: var(--color-correct);
 }
 /* A Chinese name is a line of its own under the English one, never broken between its characters (Gate 3, R6-2). */
-.choice-option .cjk {
+:is(.choice-option, .pair-name) .cjk {
   display: block;
   white-space: nowrap;
 }
-:is(.choice-option, .spot-said) .cjk {
+:is(.choice-option, .spot-said, .pair-name) .cjk {
   font-family: var(--font-cjk);
   font-size: 0.85em;
   font-weight: 500;
@@ -2752,14 +2569,14 @@ html[data-in-round] .outdated-note {
   stroke-width: 3;
 }
 /* The question with the seconds left beside it, and the countdown under both: one height, running or stopped, so nothing
-   moves (WM, 7 Dec 2026). */
-.spot-head {
+   moves (WM, 7 Dec 2026). Size Off's has the chain's length there, and the chain under both. */
+:is(.spot-head, .pair-head) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: baseline;
   gap: 0.4rem 0.75rem;
 }
-.spot-head > h2 {
+:is(.spot-head, .pair-head) > h2 {
   margin: 0;
 }
 .spot-timer {
@@ -2837,10 +2654,10 @@ html[data-in-round] .outdated-note {
 /* The narrowest phones (320): the longest names keep to two lines, and the question to one beside the seconds. */
 @container app (max-width: 340px) {
   .choice-option,
-  .spot-said strong {
+  :is(.spot-said, .pair-said) strong {
     font-size: 1.0625rem;
   }
-  .spot-head > h2 {
+  :is(.spot-head, .pair-head) > h2 {
     font-size: 1.2rem;
   }
 }
@@ -2860,8 +2677,282 @@ html[data-in-round] .outdated-note {
    press (see ui/press.ts) or a pinch. On a shorter screen, or with very large text, dragging them still scrolls. */
 @media (min-height: 500px) {
   .choice-option,
-  .spot-answer > .button {
+  .pair-option,
+  :is(.spot-answer, .pair-answer) > .button {
     touch-action: pinch-zoom;
+  }
+}
+
+/* Size Off (WM, 24 Dec 2026; components/PairStage.tsx). The pair is on the maps' sea, its names in Name It's window over the
+   foot. Each half of the screen is one button in three parts: its outline; the room for the name and figure that come under
+   it with the answer; and its half of the window, where the name is until then. */
+.pair-stage {
+  --pair-label: 4.75rem; /* a name on two lines, and its figure */
+  --pair-foot: max(0.5rem, env(safe-area-inset-bottom)); /* under the window */
+  isolation: isolate; /* the confetti falls in front of it all */
+  min-height: calc(var(--spot-window) + var(--pair-label) + 9rem);
+  background: var(--color-ocean);
+  forced-color-adjust: none; /* the land would be lost on a sea of the system's colour */
+}
+.pair {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.pair-option {
+  position: relative; /* for the line between the two */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) var(--pair-label) calc(var(--spot-window) + var(--pair-foot));
+  padding: 0;
+  color: var(--color-on-ocean);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent; /* the shading below instead of iOS's grey flash */
+}
+.pair-option[aria-disabled='true'] {
+  cursor: default;
+}
+.pair-option + .pair-option::before {
+  content: '';
+  position: absolute;
+  inset: 0.75rem auto calc(var(--spot-window) + var(--pair-foot) + 0.75rem) 0;
+  width: 1px;
+  background: color-mix(in srgb, var(--color-on-ocean) 22%, transparent);
+}
+.pair-box {
+  position: relative;
+  display: block;
+  min-width: 0;
+  min-height: 0;
+}
+.pair-option > .pair-box {
+  margin: 0.6rem 0.35rem 0.3rem;
+}
+.pair-outline {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/* Land in the maps' colours, with an edge of the same, or strings of small islands (the Bahamas, Fiji) are lost on the sea.
+   The edge keeps its width while the reveal shrinks the shape. */
+.pair-shape {
+  --land: var(--color-land);
+  fill: var(--land);
+  stroke: var(--land);
+  stroke-width: 1;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.pair-outline.right > .pair-shape {
+  --land: var(--color-target);
+  stroke: var(--color-target-edge);
+  stroke-width: 1.5;
+}
+/* The other place's people are the comparison: its land steps back behind them. */
+.pair-outline.population.other > .pair-shape {
+  --land: color-mix(in srgb, var(--color-land) 58%, var(--color-ocean));
+}
+/* An island that is partly grey on the maps (Cyprus): the whole of it, grey, under the part that isn't. */
+.pair-outline > .pair-shape.partly {
+  --land: var(--color-context-land);
+}
+.pair-outline pattern {
+  fill: var(--color-ocean);
+}
+.people-row {
+  fill: var(--color-on-ocean);
+  stroke: var(--color-ocean);
+  stroke-width: 1.4;
+  paint-order: stroke;
+}
+.pair-outline > .outline-loading {
+  fill: var(--color-on-ocean);
+}
+.pair-name {
+  font-family: var(--font-display);
+  font-weight: var(--weight-display);
+  line-height: 1.12;
+}
+.pair-text {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  justify-items: center;
+  gap: 0.1rem;
+  padding: 0 0.25rem;
+  font-size: 1.25rem;
+  text-align: center;
+}
+.pair-value {
+  font-size: var(--text-sm);
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.pair-value b {
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+}
+.pair-tick {
+  display: inline-grid;
+  place-items: center;
+  width: 1.25em;
+  height: 1.25em;
+  margin-left: 0.15em;
+  border-radius: 50%;
+  font-size: 0.85em;
+  font-weight: var(--weight-strong);
+  line-height: 1;
+  color: var(--color-bg);
+  background: var(--color-correct);
+}
+.pair-tick.wrong {
+  color: inherit;
+  background: none;
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+/* Just inside the window's edge. */
+.pair-pick {
+  grid-row: 3;
+  box-sizing: border-box;
+  height: calc(var(--spot-window) - 2 * var(--line-w));
+  margin: var(--line-w) 0 0 calc(0.5rem + var(--line-w));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.3rem;
+  border-radius: var(--radius-lg) 0 0 var(--radius-lg);
+  font-size: 1.5rem;
+  text-align: center;
+  color: var(--color-ink);
+}
+.pair-option + .pair-option > .pair-pick {
+  margin: var(--line-w) calc(0.5rem + var(--line-w)) 0 0;
+  border-left: var(--line-w) solid var(--color-line);
+  border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
+}
+.pair-pick > .metric-icon {
+  width: 1.75rem;
+  height: 1.75rem;
+  color: var(--color-accent);
+}
+@media (hover: hover) {
+  .pair-option:hover > .pair-pick {
+    background: var(--color-surface-2);
+  }
+}
+/* While the finger is down, so a press shows at once, as on a name in Name It. */
+.pair-option:active > .pair-pick {
+  background: var(--color-surface-2);
+}
+/* The ring is round the name; once that has gone, round the outline, in a colour that shows on the sea. */
+.pair-option:focus-visible {
+  outline: 0;
+}
+.pair-option:focus-visible > .pair-pick {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -4px;
+}
+.pair-option[aria-disabled='true']:focus-visible > .pair-box {
+  outline: 2px solid var(--color-on-ocean);
+}
+/* Under the names until there is an answer to hold. */
+.pair-window:empty {
+  z-index: 1;
+}
+/* "The Central African Republic is 12× the size of Bosnia and Herzegovina": two even lines. */
+.pair-said p > span,
+.last-pair > figcaption {
+  text-wrap: balance;
+}
+/* A new best: gold, with a sheen across it once. */
+.pair-window.record {
+  background: var(--color-medal-gold) linear-gradient(105deg, transparent 35%, var(--color-sheen) 50%, transparent 65%) no-repeat;
+  background-size: 250% 100%;
+  background-position: 120% 0;
+  animation: banner-sheen 900ms ease-out 150ms backwards;
+}
+.pair-window.record .pair-said :is(p, strong) {
+  color: var(--color-band-great-ink);
+}
+@keyframes banner-sheen {
+  from { background-position: -60% 0; }
+}
+/* Why a new pair is here: in the room the answer will take, over the line between the two. */
+.pair-stage > .away-note {
+  position: absolute;
+  inset: auto 0 calc(var(--spot-window) + var(--pair-foot) + 1rem);
+  z-index: 2;
+  width: fit-content;
+  margin-inline: auto;
+  padding-inline: 0.5rem;
+  color: var(--color-on-ocean);
+  background: var(--color-ocean);
+  pointer-events: none;
+}
+/* On the results: the pair that ended the chain, where the chain itself leaves it room. */
+.round-summary .quiz-card > .last-pair {
+  container-type: size;
+  flex: 1 1 0;
+  min-height: 0;
+  max-height: 16rem;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 0.35rem;
+}
+.last-pair > figcaption {
+  font-size: var(--text-md);
+  font-weight: var(--weight-strong);
+}
+.last-pair-sea {
+  grid-row: 2;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  color: var(--color-on-ocean);
+  background: var(--color-ocean);
+  forced-color-adjust: none;
+}
+.last-pair-side {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  padding: 0.4rem 0.25rem;
+}
+.last-pair .pair-text {
+  gap: 0;
+  font-size: 1.0625rem;
+}
+/* A small iPhone (375×548) has room for the pair without the sentence, which the figures say too. With less, there is neither. */
+@container (max-height: 150px) {
+  .last-pair > figcaption {
+    display: none;
+  }
+}
+@container (max-height: 130px) {
+  .last-pair > .last-pair-sea {
+    display: none;
+  }
+}
+/* The narrowest phones (320). */
+@container app (max-width: 340px) {
+  .pair-pick {
+    font-size: 1.1875rem;
+  }
+  .pair-text {
+    font-size: 1.0625rem;
+  }
+  .pair-value,
+  .pair-said p {
+    font-size: 0.75rem;
+  }
+  .pair-said {
+    gap: 0.5rem;
   }
 }
 /* Capital Flight (21 Dec 2026): the reveal's arcs from the given capital, in the colours of the list below the globe: the
@@ -3053,6 +3144,7 @@ html[data-in-round] .outdated-note {
 @container app (max-width: 520px) {
   .in-round .quiz-card.silhouette,
   .in-round .quiz-card.characters,
+  .in-round .quiz-card.bigger,
   .in-round .quiz-card.spot {
     display: flex;
     flex-direction: column;
@@ -3066,46 +3158,6 @@ html[data-in-round] .outdated-note {
   .in-round .quiz-card.characters .characters-prompt {
     margin-bottom: 0;
     padding-block: 0; /* the same gap under the question as the other single-kind games */
-  }
-  /* Bigger or Smaller: the two cards stack and share the height, so the outlines are large. */
-  .in-round .quiz-card.bigger {
-    display: flex;
-    flex-direction: column;
-    min-height: calc(100svh - 72px);
-  }
-  .in-round .quiz-card.bigger .pair {
-    flex: 1 1 0;
-    min-height: 0;
-    grid-template-columns: minmax(0, 1fr);
-    grid-auto-rows: minmax(0, 1fr);
-  }
-  /* Each card is a row: the outline on the left, as tall as the card, and the name and figure on the
-     right (WM, 7 Dec 2026), so the outline gets the height rather than sharing it with the text. */
-  .in-round .quiz-card.bigger .pair-option {
-    grid-template-columns: auto minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr);
-    align-items: center;
-    justify-items: stretch;
-    column-gap: var(--space-3);
-    min-height: 0;
-    padding: var(--space-2);
-  }
-  .in-round .quiz-card.bigger .pair-outline {
-    height: 100%;
-    width: auto;
-    aspect-ratio: 1 / 1;
-    max-width: 62vw;
-    min-height: 0;
-  }
-  .in-round .quiz-card.bigger .pair-text {
-    justify-items: start;
-    text-align: left;
-  }
-  .in-round .quiz-card.bigger .pair-step {
-    --pair-pad: 0.6rem;
-  }
-  .in-round .quiz-card.bigger .pair-step .feedback {
-    padding-inline: 0.75rem;
   }
   /* The Characters map stays right under the prompt: centring it would move it when feedback appears. */
   .in-round .quiz-card.characters .world-map-wrap {
@@ -3394,16 +3446,6 @@ html[data-in-round] .outdated-note {
   margin: 0;
 }
 
-/* Single-kind games: the same space under the question heading (Silhouette, Size Off, Characters). */
-.in-round .quiz-card > .pair-head {
-  margin-bottom: 0.5rem;
-}
-/* Size Off on a phone: the metric icon is on each card, so the heading drops it and keeps to one line. */
-@container app (max-width: 520px) {
-  .pair-question .metric-icon {
-    display: none;
-  }
-}
 .reveal-row .reveal-fact strong { font-weight: var(--weight-strong); }
 /* Every round bar carries a ? (first the Daily's; all of them since 13 Dec 2026), so on a phone it names just
    the game (its start screen and summary name the scope): the title then fits whole however the score grows. */
@@ -3427,9 +3469,17 @@ html[data-in-round] .outdated-note {
   text-align: left; /* reads "1/5  2 marks", with the room for more digits after it */
 }
 
-/* --- Size Off: the chain row, the result's banner and a new best (WM, 20 and 21 Dec 2026) --------------------- */
-/* The chain while it is built (ui/ChainBar.tsx): its length, large; solid links made; outlined ones still to the best. */
+/* --- Size Off: the chain row, level 2 and a new best (WM, 20 and 21 Dec 2026) --------------------------------- */
+/* The chain while it is built (ui/ChainBar.tsx): its length, large, on the question's line; under both, solid links made,
+   outlined ones still to the best. */
+.pair-head {
+  row-gap: 0;
+}
 .chain-bar {
+  display: contents;
+}
+.chain-bar-row {
+  grid-area: 2 / 1 / auto / -1;
   display: flex;
   align-items: center;
   gap: 0.4rem;
@@ -3446,6 +3496,7 @@ html[data-in-round] .outdated-note {
   min-width: 1.1em;
   font: 700 1.75rem/1 var(--font-display);
   font-variant-numeric: tabular-nums;
+  text-align: right;
   color: var(--color-ink);
   animation: chain-bar-snap 280ms cubic-bezier(0.3, 1.8, 0.5, 1) backwards;
 }
@@ -3478,55 +3529,8 @@ html[data-in-round] .outdated-note {
 @keyframes chain-bar-snap {
   from { opacity: 0; transform: scale(1.7); }
 }
-.in-round .quiz-card.bigger > .chain-bar {
-  margin-bottom: 0.25rem;
-}
-/* The question's line and the banner that takes its place are one height, so the cards never move. */
-.quiz-card.bigger .pair-head {
-  min-height: 3.4rem;
-}
-.pair-banner {
-  display: grid;
-  align-content: center;
-  padding: 0.3rem 0.75rem;
-  color: var(--color-bg);
-  background: var(--color-correct);
-  line-height: 1.25;
-}
-.pair-banner.miss {
-  color: var(--color-ink);
-  background: var(--color-surface);
-  box-shadow: inset 0 0 0 2px var(--color-ink);
-}
-/* A new best: gold, with a sheen across it once. */
-.pair-banner.record {
-  color: var(--color-band-great-ink);
-  background: var(--color-medal-gold) linear-gradient(105deg, transparent 35%, var(--color-sheen) 50%, transparent 65%) no-repeat;
-  background-size: 250% 100%;
-  background-position: 120% 0;
-  animation: banner-sheen 900ms ease-out 150ms backwards;
-}
-@keyframes banner-sheen {
-  from { background-position: -60% 0; }
-}
-.pair-banner strong {
-  font-family: var(--font-display);
-  font-size: var(--text-lg);
-}
-.pair-banner span {
-  font-size: var(--text-sm);
-}
-.pair-banner strong,
-.pair-banner span {
-  color: inherit;
-}
-/* What the answer reached, under Next, in the room kept there. */
-.quiz-card.bigger .pair-step > .pair-note {
-  font-size: var(--text-sm);
-  color: var(--color-ink-soft);
-}
 /* Level 2 (China; WM, 21 Dec 2026): a claret band crosses the screen once, as its first pair is dealt, and a tag
-   stays by the pair number. With reduced motion the band stands still for the same time. */
+   stays by the chain. With reduced motion the band stands still for the same time. */
 .level-band {
   position: fixed;
   z-index: 10;
@@ -3561,10 +3565,11 @@ html[data-in-round] .outdated-note {
   to { transform: translateX(calc(-100% - 10px)); }
 }
 .level-tag {
-  display: block;
-  width: max-content;
-  margin-bottom: 0.1rem;
+  flex: none;
   padding: 0 0.4rem;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+  line-height: 1.5;
   color: var(--color-fill-ink);
   background: var(--color-fill);
 }

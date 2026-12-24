@@ -5,12 +5,13 @@ import type { ReactNode, RefObject } from 'react';
 import { MEDAL_WORD, ScoreBand } from '../engine/scoring';
 import { MedalDisc } from '../ui/ScoreChip';
 
-type HeadProps = {
+/** What the number is of: "out of 50", or its own words (Size Off's chain is "in a row"). */
+type Of = { most: number; of?: undefined } | { most?: undefined; of: string };
+type HeadProps = Of & {
   headingRef: RefObject<HTMLHeadingElement | null>;
   /** "Round complete" (the default) or "Practice complete": said first to a screen reader. */
   done?: string;
   marks: number;
-  most: number;
   /** At the far end of the line, in words: "Explorer", "7 of 10 right". */
   end?: string | null;
   /** How the far end is set: a Daily's name large, a count small. */
@@ -21,10 +22,10 @@ type HeadProps = {
  * Its name for a screen reader is written out whole ("Round complete: 17 out of 50. Explorer"): put together from
  * the pieces, a browser reads a gap before the full stop.
  */
-export const SummaryHead = ({ headingRef, done = 'Round complete', marks, most, end, endClass = 'summary-count' }: HeadProps) => (
-  <h2 ref={headingRef} tabIndex={-1} className="summary-head" aria-label={`${done}: ${marks} out of ${most}${end ? `. ${end}` : ''}`}>
+export const SummaryHead = ({ headingRef, done = 'Round complete', marks, most, of = `out of ${most}`, end, endClass = 'summary-count' }: HeadProps) => (
+  <h2 ref={headingRef} tabIndex={-1} className="summary-head" aria-label={`${done}: ${marks} ${of}${end ? `. ${end}` : ''}`}>
     {/* The marks are the headline; what they are out of is set smaller beside them (WM, 21 and 23 Dec 2026). */}
-    <span className="summary-score">{marks}</span> <span className="summary-max">out of {most}</span>
+    <span className="summary-score">{marks}</span> <span className="summary-max">{of}</span>
     {end ? <span className={endClass}>{end}</span> : null}
   </h2>
 );
