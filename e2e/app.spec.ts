@@ -1,4 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
+import type { Locator } from '@playwright/test';
 import { beginAnswer } from './begin';
 import { expect, Page, test } from './fixtures';
 import { turnDial } from './dial';
@@ -1001,6 +1002,7 @@ test.describe('characters', () => {
       }
       await expect(page.locator('.characters-feedback')).toContainText('This is');
       if (q === 0) await shot(page, { path: `${CHAR_SHOTS}/${info.project.name}-characters-answer.png`, fullPage: true });
+      await page.waitForTimeout(400); // past the double-tap guard on Next
       await page.getByRole('button', { name: q < 9 ? 'Next' : 'See results' }).click();
     }
     await expect(page.getByText('Characters complete')).toBeVisible();
@@ -1486,6 +1488,7 @@ test.describe('gate 2 fixes', () => {
         await page.waitForTimeout(300);
         await page.mouse.click(box.x + 6, box.y + box.height - 6);
       }
+      await page.waitForTimeout(400); // past the double-tap guard on Next
       await page.getByRole('button', { name: 'Next' }).click();
     }
     const prompt = (await page.locator('.characters-prompt').boundingBox())!;
@@ -2968,11 +2971,61 @@ test.describe('gate 3 fixes', () => {
       await expect(next).toBeVisible();
       const button = (await next.boundingBox())!;
       tops.push(Math.round(button.y));
-      // Next lies at the map's foot.
-      expect(box.y + box.height - (button.y + button.height)).toBeLessThan(16);
+      // Next lies at the map's foot, over the map itself.
+      const below = box.y + box.height - (button.y + button.height);
+      expect(below).toBeGreaterThanOrEqual(0);
+      expect(below).toBeLessThan(16);
+      await page.waitForTimeout(400); // past the double-tap guard on Next
       await next.click();
     }
     expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(1);
+  });
+
+  test('Characters: the answer lies over the map, clear of Next: at the top for a place in the south', async ({ page }) => {
+    const map = page.locator('.world-map').first();
+    const box = async (where: Locator) => (await where.boundingBox())!;
+    const height = () => page.evaluate(() => document.documentElement.scrollHeight);
+    for (const [unitId, name, south] of [['CN-HN', '湖南省', true], ['CN-HL', '黑龙江省', false]] as const) {
+      const items = [unitId, 'CN-SD'].map((id) => ({ unitId: id, misses: [], found: false }));
+      await openSaved(page, '/#/characters/resume', 'geofusion-characters-round', { runId: `e2e-${unitId}`, v: 1, level: 'easy', items, index: 0 });
+      await expect(page.locator('.characters-name')).toHaveText(name);
+      const asked = { map: await box(map), height: await height() };
+      for (let t = 0; t < 2; t += 1) {
+        await page.waitForTimeout(400); // past the double-click guard
+        await page.mouse.click(asked.map.x + 6, asked.map.y + asked.map.height / 2);
+      }
+      const next = await box(page.locator('.answer-dock:not(.top) .button.primary'));
+      const card = await box(page.locator('.characters-step'));
+      const now = await box(map);
+      if (south) expect(card.y + card.height).toBeLessThan(now.y + now.height / 2);
+      else expect(card.y + card.height).toBeLessThanOrEqual(next.y);
+      expect(card.y).toBeGreaterThanOrEqual(now.y - 1);
+      expect(next.y + next.height).toBeLessThanOrEqual(now.y + now.height);
+      // Nothing moved, and the page is no longer than it was.
+      expect(Math.abs(now.y - asked.map.y)).toBeLessThanOrEqual(1);
+      expect(await height()).toBeLessThanOrEqual(asked.height);
+    }
+  });
+
+  test('Characters: the tap that answers low on the map doesn’t press the Next that comes up under it', async ({ page }) => {
+    const items = ['CN-HL', 'CN-SD'].map((id) => ({ unitId: id, misses: [], found: false }));
+    await openSaved(page, '/#/characters/resume', 'geofusion-characters-round', { runId: 'e2e-low', v: 1, level: 'easy', items, index: 0 });
+    await expect(page.locator('.characters-name')).toHaveText('黑龙江省');
+    const map = (await page.locator('.world-map').first().boundingBox())!;
+    // Twice in the sea at the map's foot, where Next will be.
+    for (let t = 0; t < 2; t += 1) {
+      await page.waitForTimeout(400); // past the double-click guard
+      await page.touchscreen.tap(map.x + map.width / 2, map.y + map.height - 30);
+    }
+    const next = page.getByRole('button', { name: /^Next question/ });
+    await expect(next).toBeVisible();
+    await page.waitForTimeout(400);
+    await expect(page.locator('.characters-name')).toHaveText('黑龙江省');
+    await expect(page.locator('.characters-step')).toContainText('This is Heilongjiang.');
+    // Pressed itself, it goes on.
+    const button = (await next.boundingBox())!;
+    await page.touchscreen.tap(button.x + button.width / 2, button.y + button.height / 2);
+    await expect(page.locator('.characters-name')).toHaveText('山东省');
   });
 
   test('R1-5: at 375×667 Name It and Silhouette fit without scrolling; the Characters map stays put after a miss', async ({ page }, info) => {

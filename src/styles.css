@@ -3357,10 +3357,34 @@ html[data-in-round] .outdated-note {
   inset: -0.85rem -0.5rem;
 }
 
-/* Characters, once answered: the zoom strip steps out of the frame (the map itself stays put), so the
-   answer card lies wholly over the map, inset as Name It's does. */
+/* Characters, once answered: the zoom strip steps out of the frame (the map itself stays put), and the answer lies over
+   the map, so nothing moves or scrolls. Next is at the map's foot (China is drawn above it: NEXT_ROOM in Characters.tsx);
+   the score card is just above it, or at the top of the map for a place in the south. */
+.characters-stage {
+  position: relative;
+  width: 100%;
+  max-width: calc(min(46vh, 480px) * 2.2);
+  margin-inline: auto;
+}
 .characters-stage:has(> .answer-dock) .map-footer {
   display: none;
+}
+.characters-stage > .answer-dock {
+  position: absolute;
+  inset: auto 0.5rem 0.5rem;
+  z-index: 2;
+  padding: 0;
+  background: none;
+}
+.characters-stage > .answer-dock.top {
+  inset: 0.5rem 0.5rem auto;
+}
+.characters-stage > .answer-dock .feedback {
+  padding: 0.5rem 0.75rem;
+  margin: 0;
+}
+.characters-stage > .answer-dock .feedback p {
+  margin: 0;
 }
 
 /* Single-kind games: the same space under the question heading (Silhouette, Size Off, Characters). */
