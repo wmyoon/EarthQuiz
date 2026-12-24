@@ -81,6 +81,14 @@ test('the outlines stand side by side over their names, and nothing moves or scr
   }
 });
 
+test('Safari on iOS 18, which starts a button’s parts at its top, draws the outlines as large', async ({ page }) => {
+  await open(page, 'world', 'CAF', 'BIH', 'area');
+  const outlines = await boxes(page, '.pair-outline');
+  // Its built-in rule, which the browsers these tests run in no longer have; as weak as a built-in one.
+  await page.addStyleTag({ content: ':where(button) { align-items: flex-start; }' });
+  expect(await boxes(page, '.pair-outline')).toEqual(outlines);
+});
+
 test('the answer: the larger place in the maps’ claret, both to one scale, its people in a full row; ticked, and a wrong pick crossed', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const shape = (side: number) => page.locator('.pair-option').nth(side).locator('.pair-shape').first();

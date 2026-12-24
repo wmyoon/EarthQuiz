@@ -2706,6 +2706,7 @@ html[data-in-round] .outdated-note {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) var(--pair-label) calc(var(--spot-window) + var(--pair-foot));
+  align-items: stretch; /* Safari on iOS 18 starts a button's parts at its top, which leaves the outline's box no height */
   padding: 0;
   color: var(--color-on-ocean);
   background: none;
