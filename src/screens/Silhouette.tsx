@@ -39,7 +39,7 @@ import { hasShape, prefetchOutlines, shapeOf, useOutlines, usePlaces } from '../
 import { areaFigure, areaUnit, distanceText, roughDistanceText } from '../lib/measure';
 import { shortChineseName, shortEnglishName } from '../lib/strings';
 import { loadCards, recordScoredRound, recordBest } from '../store/progress';
-import { recordRound } from '../beta/records';
+import { medalsWon, recordRound } from '../beta/records';
 import { useRoundRecord } from '../beta/roundRecord';
 import { GeoScope, GeoUnitRecord, QuestionResult } from '../types';
 import { LevelProgress } from '../ui/LevelProgress';
@@ -428,7 +428,11 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
     // The best in marks, afresh beside the old one in points, which is never converted.
     const result = recordBest(marksBestKey(`silhouette:${scope}`), marks);
     setBest({ best: result.isNew ? marks : result.previous, isNew: result.isNew && result.previous !== null });
-    recordRound({ roundId: finished.runId, mode: 'silhouette', scope, score: points, max: results.length * ROUND_MAX, questions: results.length });
+    recordRound({
+      roundId: finished.runId, mode: 'silhouette', scope, score: points, max: results.length * ROUND_MAX, questions: results.length,
+      medals: medalsWon(results.map((r) => r.finalScore)),
+      skips: finished.items.filter((it) => !it.guesses.includes(it.unitId) && guessCount(it) < MAX_GUESSES).length, // Give up
+    });
   };
 
   /** The round in marks so far, and the most it can reach: ten an outline. */

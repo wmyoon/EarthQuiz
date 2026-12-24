@@ -1,6 +1,8 @@
 // Picks the surface for a location question: the 3D globe where it helps and the device can run it,
 // otherwise the flat map. Either way the round sees the same props and the same scores.
 import { Component, lazy, ReactNode, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { noteLoad, noteProblem } from '../beta/noticed';
+import { noteMapUsed } from '../beta/records';
 import { MapGame, mapChoice, saveMapChoice } from '../store/progress';
 import { chooseSurface, clearGlobeUnfit, markGlobeUnfit, usesCoarsePointer } from './capability';
 import { Map2D } from './Map2D';
@@ -42,6 +44,7 @@ export const LocationSurface = ({ game, ...props }: SurfaceProps & { game: MapGa
   const refocus = useRef(false);
   const fallBack = useCallback((reason: FallbackReason) => {
     if (reason === 'user') saveMapChoice(game, 'flat');
+    else if (reason !== 'reduced-motion') noteProblem(`globe-${reason}`);
     markGlobeUnfit(reason);
     refocus.current = Boolean(wrapRef.current?.querySelector('.globe-surface')?.contains(document.activeElement));
     setChoice({ kind: 'map2d', reason });
@@ -61,9 +64,27 @@ export const LocationSurface = ({ game, ...props }: SurfaceProps & { game: MapGa
     }
   };
 
+  const onGlobe = choice.kind === 'globe';
+  // Beta: which map a game's places are found on, and how long the globe takes to come (nothing unless joined).
+  useEffect(() => {
+    if (!browse) noteMapUsed(onGlobe ? 'globe' : 'flat');
+  }, [browse, onGlobe]);
+  const noGlobe = choice.kind === 'map2d' && scope === 'world' && (choice.reason === 'no-webgl' || choice.reason === 'low-power') ? choice.reason : null;
+  useEffect(() => {
+    if (noGlobe) noteProblem(`globe-${noGlobe}`);
+  }, [noGlobe]);
+  const askedAt = useRef(0);
+  useEffect(() => {
+    askedAt.current = performance.now();
+  }, []);
+  const { onReady } = props;
+  const onGlobeReady = useCallback(() => {
+    noteLoad('globe', performance.now() - askedAt.current);
+    onReady?.();
+  }, [onReady]);
+
   // Map options only where there is something to choose: never the globe against a reduced-motion preference or a
   // missing WebGL, and China has one map. There, as after a slow globe, the note says why the flat map is showing.
-  const onGlobe = choice.kind === 'globe';
   const hasOptions = scope === 'world' && (onGlobe || choice.reason === 'user' || choice.reason === 'slow');
   const note = scope === 'world' && choice.reason && choice.reason !== 'user' ? FALLBACK_MESSAGE[choice.reason] : undefined;
 
@@ -76,7 +97,7 @@ export const LocationSurface = ({ game, ...props }: SurfaceProps & { game: MapGa
       {onGlobe ? (
         <GlobeBoundary onError={() => fallBack('error')}>
           <Suspense fallback={<div className="globe-surface globe-placeholder"><p className="globe-loading">Loading the globe…</p></div>}>
-            <Globe3D {...props} crosshair={crosshair} onFallback={fallBack} />
+            <Globe3D {...props} onReady={onGlobeReady} crosshair={crosshair} onFallback={fallBack} />
           </Suspense>
         </GlobeBoundary>
       ) : (

@@ -11,6 +11,7 @@
 // - Needed: the server has refused this copy as too old (beta/outdated.ts). Update, on the note that says so
 //   (ui/OutdatedNote.tsx), fetches the new version first if it isn't stored yet (`updateNeeded`).
 import { useSyncExternalStore } from 'react';
+import { noteProblem } from '../beta/noticed';
 import { isOffline } from '../ui/Recovery';
 import { parseHash } from './router';
 
@@ -49,6 +50,7 @@ let fetching = false;
 const listeners = new Set<() => void>();
 
 const set = (next: UpdateState): void => {
+  if (next === 'stuck' && state !== 'stuck') noteProblem('update-stuck');
   state = next;
   listeners.forEach((tell) => tell());
 };

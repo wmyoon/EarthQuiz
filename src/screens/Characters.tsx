@@ -21,7 +21,7 @@ import { chinaDockAtTop } from '../lib/geo';
 import { loadRegistry } from '../lib/registry';
 import { shortEnglishName } from '../lib/strings';
 import { awardPracticeXp, loadSettings, recordBest, saveSettings } from '../store/progress';
-import { recordRound } from '../beta/records';
+import { medalsWon, recordRound } from '../beta/records';
 import { useRoundRecord } from '../beta/roundRecord';
 import { GeoRegistryBundle, GeoUnitRecord, Point } from '../types';
 import { LevelChoice } from '../ui/LevelChoice';
@@ -230,7 +230,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
   useInRound(round !== null && !finished);
   useRoundRecord(
     round && !finished && !intro
-      ? { roundId: round.runId, mode: 'characters', scope: 'china', questions: round.items.length, answered: round.items.filter(itemDone).length }
+      ? { roundId: round.runId, mode: 'characters', scope: 'china', questions: round.items.length, answered: round.items.filter(itemDone).length, setup: round.level }
       : null,
   );
   // The map frame grows taller (sea and neighbours above and below China) to use
@@ -268,7 +268,7 @@ export const Characters = ({ autoStart, onNavigate }: Props) => {
     const score = round.items.reduce((sum, it) => sum + itemScore(it), 0);
     const marks = marksOf(round.items.map(itemScore));
     setXp(awardPracticeXp(answersXp(round.items.map(itemScore)), { scope: 'china', mode: 'characters', score, max: round.items.length * ROUND_MAX, marks, outOf: round.items.length * MARK_MAX }));
-    recordRound({ roundId: round.runId, mode: 'characters', scope: 'china', score, max: round.items.length * ROUND_MAX, questions: round.items.length });
+    recordRound({ roundId: round.runId, mode: 'characters', scope: 'china', score, max: round.items.length * ROUND_MAX, questions: round.items.length, setup: round.level, medals: medalsWon(round.items.map(itemScore)) });
     // The best in marks, afresh beside the old one in points, which is never converted.
     const result = recordBest(marksBestKey(BEST_KEY(round.level)), marks);
     setBest({ best: result.isNew ? marks : result.previous, isNew: result.isNew && result.previous !== null });

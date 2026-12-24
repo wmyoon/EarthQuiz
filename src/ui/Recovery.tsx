@@ -2,6 +2,7 @@
 // progress that can't be saved on this device.
 import { Component, ErrorInfo, ReactNode, useEffect, useState } from 'react';
 import { hasNewerStore, hasSaveFailed, onSaveFailure } from '../store/progress';
+import { noteProblem } from '../beta/noticed';
 import { recordError } from '../beta/records';
 
 const RELOAD_KEY = 'geofusion-reloaded-at';
@@ -76,6 +77,7 @@ const anyFileGone = async (error: unknown): Promise<boolean> => {
 const noteReload = (): boolean => {
   try {
     sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
+    noteProblem('reload');
     return true;
   } catch {
     return false;

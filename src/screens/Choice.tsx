@@ -19,7 +19,7 @@ import { areaLimit, inMeasure } from '../lib/measure';
 import { loadRegistry } from '../lib/registry';
 import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
 import { loadBest, loadSettings, recordScoredRound, recordBest, saveSettings } from '../store/progress';
-import { recordRound } from '../beta/records';
+import { medalsWon, recordRound } from '../beta/records';
 import { useRoundRecord } from '../beta/roundRecord';
 import { collectSpotXp, settleSpotPick } from '../store/spotLedger';
 import { GeoRegistryBundle, GeoScope, GeoUnitRecord, QuestionResult } from '../types';
@@ -106,7 +106,6 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
   useInRound(Boolean(round) && !done);
   // For the beta's records of play: a new id each round (a round here isn't kept over a reload).
   const [roundId, setRoundId] = useState('');
-  useRoundRecord(round && !done && !waiting ? { roundId, mode: 'nameit', scope, questions: round.length, answered: picks.length } : null);
 
   useEffect(() => {
     let alive = true;
@@ -128,6 +127,9 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
     scope === 'china' || (registry && region !== ALL_REGIONS && choiceRoundSize(scope, registry.units, region) < 3) ? ALL_REGIONS : region;
   /** The whole World has levels to choose from. One region (from a public page's link) plays every place in it. */
   const levels = scope === 'world' && playRegion === ALL_REGIONS;
+  /** What the round was set to, for the beta's records: its level, or the one region it asks about. */
+  const setup = levels ? level : playRegion === ALL_REGIONS ? undefined : playRegion;
+  useRoundRecord(round && !done && !waiting ? { roundId, mode: 'nameit', scope, questions: round.length, answered: picks.length, setup } : null);
 
   // A round left under way (WM, 13 Dec 2026): kept for this tab, carried on from Play, where its tile says so.
   // A question left unanswered counts as time's up, so leaving can't be used to look a place up; so does one
@@ -308,7 +310,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
     // there were levels, when it was what every round asked.
     const result = recordBest(marksBestKey(`nameit:${scope}:${playRegion}${levels && level === 'easy' ? ':easy' : ''}`), score);
     setBest({ best: result.isNew ? score : result.previous, isNew: result.isNew && result.previous !== null });
-    recordRound({ roundId, mode: 'nameit', scope, score: right, max: results.length, questions: results.length });
+    recordRound({ roundId, mode: 'nameit', scope, score: right, max: results.length, questions: results.length, setup, medals: medalsWon(results.map((r) => r.finalScore)) });
     setBehind(collected.behind);
     setDone(true);
     play('round');

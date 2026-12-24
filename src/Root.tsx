@@ -11,6 +11,7 @@ import { primeSound } from './ui/sound';
 import { ErrorBoundary, leaveFor, SaveNote, untilReloaded } from './ui/Recovery';
 import { OutdatedNote } from './ui/OutdatedNote';
 import { policyOpened } from './beta/policy';
+import { useVisit } from './beta/visitRecord';
 import { betaStatus, LATER_KEY, useBeta, useLeftBeta } from './beta/state';
 import { BETA_ON } from './beta/switch';
 import { boardsOpen } from './beta/text';
@@ -384,6 +385,8 @@ const Root = () => {
       : shown;
   // The browser tab is named after the screen the bars name (app/pageTitle.ts).
   usePageTitle(leftBeta ? null : bars);
+  // Beta: this visit, and the screens in it by name (nothing at all unless joined).
+  useVisit(bars, status);
   // Left the beta: the final screen, and nothing else (no play continues).
   if (leftBeta) return <LeftBeta onClose={() => leaveFor(LEFT_URL)} />;
   return (
