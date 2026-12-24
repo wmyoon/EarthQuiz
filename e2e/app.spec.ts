@@ -2310,6 +2310,9 @@ test.describe('phase 3c: play', () => {
     // From closer, once the answer is in, there is land to the top.
     await page.locator('.drop-pin').click();
     await expect(page.locator('.feedback')).toBeVisible();
+    // Hidden, the card keeps its place. With no graphics chip, as on GitHub, Chromium leaves out as much of the globe's top
+    // as a solid card covers of its foot.
+    await page.addStyleTag({ content: '.answer-dock { visibility: hidden !important; }' });
     await page.waitForTimeout(1_300); // its flight there is over
     await expect(async () => {
       expect((await land()).top, 'land at the top of the frame').toBeLessThan(5);
