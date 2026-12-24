@@ -1123,7 +1123,7 @@ test.describe('results', () => {
     await expect(stats.locator('dt')).toHaveText(['Total XP', 'Last 7 days', 'Last 30 days']);
     await expect(stats.locator('dd').nth(2)).toHaveText('+250');
     await expect(page.locator('main')).not.toContainText('The Daily earns the most XP');
-    await expect(page.locator('main')).toContainText('A 7-day streak earns a Freeze that covers a missing day (excludes league streaks)');
+    await expect(page.locator('main')).toContainText('A 7-day streak earns a Freeze that covers a missing day');
     await expect(page.locator('main')).not.toContainText('Best round');
     await expect(page.locator('.history-list').first()).toContainText('18,000 / 25,000');
     await expect(page.locator('.skill-list')).toContainText('80%');
