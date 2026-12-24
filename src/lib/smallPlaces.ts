@@ -110,6 +110,13 @@ export const scopeMarkers = (units: GeoUnitRecord[]): Array<Marker & { id: strin
   units.flatMap((unit) => markersFor(unit).map((m) => ({ ...m, id: unit.id })));
 
 /**
+ * Andorra, Liechtenstein, Monaco and San Marino: the small places on a larger one's land. A map without borders
+ * (Pinpoint's No borders) leaves their circles out, as they would point out countries on land that is meant to be blank.
+ * All the others are islands: there to be seen, though at most zooms they can't be, so their circles stay.
+ */
+export const ON_A_MAINLAND: ReadonlySet<string> = new Set(['AND', 'LIE', 'MCO', 'SMR']);
+
+/**
  * The small place whose circle a point is in, for a tap on the Learn map that misses all land (WM,
  * 14 Dec 2026: micro islands couldn't be tapped, as their land is under a pixel wide). Where circles
  * overlap, the place whose land is nearest wins (WM, 14 Dec 2026: water off Hong Kong's islands opens

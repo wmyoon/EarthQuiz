@@ -2,11 +2,11 @@
 // Run by scripts/run-tests.ts (moved there from run-tests.ts itself, MNT-1).
 import { evaluateLocationQuestion } from '../../src/engine/questions.ts';
 import { orthographic, orthographicInvert, chinaAlbers, equalEarth, lambertAzimuthal } from '../../src/lib/projection.ts';
-import { closeEnoughToSmallPlace, isSmallPlace, markerRing, markersFor, MIN_MARKER_KM, NEAR_KM, scopeMarkers, smallPlaceAt } from '../../src/lib/smallPlaces.ts';
+import { closeEnoughToSmallPlace, isSmallPlace, markerRing, markersFor, MIN_MARKER_KM, NEAR_KM, ON_A_MAINLAND, scopeMarkers, smallPlaceAt } from '../../src/lib/smallPlaces.ts';
 import { describePosition } from '../../src/surfaces/describe.ts';
 import { distanceToGeometryKm, haversineDistanceKm, geometryToFittedPath, mainPartBounds, outlinePolygons } from '../../src/lib/geo.ts';
 import { shortEnglishName } from '../../src/lib/strings.ts';
-import { TestCase, assertEqual, assert, readData, realWorld, realChina } from './harness.ts';
+import { TestCase, assertEqual, assert, factsFile, readData, realWorld, realChina } from './harness.ts';
 
 export const geoTests: TestCase[] = [
   {
@@ -144,6 +144,14 @@ export const geoTests: TestCase[] = [
       assert(new Set(all.map((m) => m.id)).size >= 35, 'every small place in the World is marked');
       assert(!closeEnoughToSmallPlace(unit('FRA'), 5), 'large places keep their exact border');
       assert(closeEnoughToSmallPlace(mdv, NEAR_KM) && !closeEnoughToSmallPlace(mdv, NEAR_KM + 1), 'the near rule');
+    },
+  },
+  {
+    name: 'The small places on a larger one’s land, whose circles a map without borders leaves out, are the ones the map’s facts give (WM, 24 Dec 2026)',
+    run: () => {
+      const small = new Set(realWorld.units.filter(isSmallPlace).map((unit) => unit.id));
+      const joined = factsFile('world').units.filter(({ id, neighbours }) => small.has(id) && neighbours.some((other) => other.kind === 'land' && !small.has(other.id)));
+      assertEqual(joined.map(({ id }) => id).sort().join(), [...ON_A_MAINLAND].sort().join(), 'the same');
     },
   },
   {
