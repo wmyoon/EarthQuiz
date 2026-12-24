@@ -460,17 +460,20 @@ test.describe('beta', () => {
     ]);
     for (const text of [
       'EarthQuiz never asks who you are.',
+      'Your level, your skills and the passport stamps you earn never leave your device, and EarthQuiz keeps no list of the places you find hard, because it doesn’t need them.',
       'Whatever it does keep, you can delete at once.',
-      'Only your browser keeps your level and XP, your skills, the passport stamps you earn, the places you find hard, and your answers in every game but the Daily.',
+      'Only your browser keeps your level and XP, your skills, the passport stamps you earn and your list of places to review.',
       'EarthQuiz has no copy, so there’s nothing to sell, share or leak.',
       'so export a copy in Settings to be safe.',
       'A score sheet for each game: the name of the game, how it was set up, your score, any hints or skips, and how long it took. Your answers aren’t on it, except the Daily’s if you’re in a league.',
       'EarthQuiz also records each visit: when you open it, for how long, and which screens you use. Never which places you read about.',
       'It’s all kept under a random ID number, and under your player name once you choose one, to run leagues, fix problems and make the games better.',
+      'Each answer also adds to a total for that place, such as how many players found France on the map. The total isn’t kept under your ID number or your player name.',
       'Only people in your leagues can see your player name, your score for each of the Daily’s five answers, and your time when it’s a perfect day or settles a tie. There’s no need to use your real name.',
       'Go to Settings → Leave the beta test. Everything EarthQuiz keeps about you is deleted straight away, and so is your progress on this device.',
       'The web host’s automatic backup clears within 7 days.',
       'If you just stop playing, it’s all deleted after 12 months. An account that hasn’t been used for 30 days, or a duplicate, may be deleted sooner.',
+      'The totals for each place stay: nothing in them says which answers were yours.',
       'Last updated 24 December 2026.',
     ]) {
       await expect(detail).toContainText(text);
@@ -488,6 +491,7 @@ test.describe('beta', () => {
     await expect(detail).toContainText('If something isn’t on this list, EarthQuiz doesn’t keep it.');
     await expect(detail.locator('details').first().getByRole('listitem')).toHaveText(KEPT.map(([what, items]) => `${what}: ${items}`));
     await expect(detail).toContainText('The records of visits, games, Dailies, help pages and errors are deleted after 12 months, even if you keep playing.');
+    await expect(detail).toContainText('Totals: each answer is sent with your device’s secret key, so that nobody can flood the totals. The key isn’t kept with them.');
     await expect(detail).toContainText('the browser and operating system, with their versions');
     await expect(detail).toContainText('or arrive by a league’s invitation or a shared result, how many people join or leave, and any errors new visitors meet. None of this is linked to a player.');
     // Nobody speaks on it (WM, 17 Dec 2026): "EarthQuiz", never "I" or "me".
@@ -2410,6 +2414,7 @@ test.describe('beta', () => {
       'When you finish a Daily, your score goes to your leagues by itself. They see your score for each answer.',
       'EarthQuiz now records each visit: when you open it, for how long, and which screens you use.',
       'A game’s score sheet also says how the game was set up, any hints or skips, and where you stopped if you left.',
+      'Each answer adds to a total for that place, such as how many players found France on the map. The total isn’t kept under your ID number.',
       'It also records how fast EarthQuiz loads, your settings, your language, and more about anything that goes wrong.',
     ]);
     await expect(dialog.locator('.welcome-text')).toContainText(
