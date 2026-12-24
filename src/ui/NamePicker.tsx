@@ -7,7 +7,7 @@
 //
 // Silhouette's window (`roomy`; WM, 24 Dec 2026) leaves the outline most of the screen: the names two across, and
 // Search a word that brings its box.
-import { ReactNode, Ref, RefObject, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ReactNode, Ref, RefObject, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { normalizeGuess } from '../lib/strings';
 import { LetterRow } from './LetterRow';
@@ -77,7 +77,9 @@ const PickerList = ({ options, used, onPick, what, recap, hint, roomy }: ListPro
   const letters = useMemo(() => [...new Set(options.map((option) => letterOf(option.label)))], [options]);
   const [at, setAt] = useState(letters[0]);
   const list = useRef<HTMLUListElement | null>(null);
-  const jumped = useRef(false);
+  /** A timer, while the list is on its way to a letter. */
+  const jumping = useRef(0);
+  useEffect(() => () => window.clearTimeout(jumping.current), []);
   const [mouse] = useState(hasMouse);
   // The roomy window's search box comes when Search is tapped: the names have its room until then. A mouse means a
   // keyboard to type on, so there it is ready, as in the other windows.
@@ -90,21 +92,34 @@ const PickerList = ({ options, used, onPick, what, recap, hint, roomy }: ListPro
     setAt(letters[0]);
   }, [query, letters]);
   const rows = (el: HTMLUListElement): HTMLElement[] => [...el.children] as HTMLElement[];
+  /** The list is still on its way: it has moved, or been sent, within the last moment. */
+  const hold = (): void => {
+    window.clearTimeout(jumping.current);
+    jumping.current = window.setTimeout(() => {
+      jumping.current = 0;
+    }, 150);
+  };
+  /** A hand on the list takes it over at once. */
+  const letGo = (): void => {
+    window.clearTimeout(jumping.current);
+    jumping.current = 0;
+  };
+  // The list scrolls to the letter, so it is seen to go there (WM, 24 Dec 2026). Reduce Motion: it is there at once.
   const jump = (letter: string): void => {
     setAt(letter);
     const el = list.current;
     if (!el) return;
-    const from = el.scrollTop;
-    el.scrollTop = rows(el)[shown.findIndex((option) => letterOf(option.label) === letter)].offsetTop;
-    jumped.current = el.scrollTop !== from;
+    const top = Math.min(rows(el)[shown.findIndex((option) => letterOf(option.label) === letter)].offsetTop, el.scrollHeight - el.clientHeight);
+    if (Math.abs(top - el.scrollTop) < 1) return;
+    hold();
+    el.scrollTo({ top, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   };
-  /** Scrolled by hand, the list marks the letter it's at. A jump has marked its own: the last few can't reach the top. */
+  /** Scrolled by hand, the list marks the letter it's at. A jump has marked its own: the names it passes on the way aren't
+   * where it is going, and the last few can't reach the top. */
   const follow = (): void => {
     const el = list.current;
-    if (jumped.current || query || !el) {
-      jumped.current = false;
-      return;
-    }
+    if (jumping.current) return hold();
+    if (query || !el) return;
     const first = rows(el).findIndex((row) => row.offsetTop + row.offsetHeight > el.scrollTop + 4);
     if (first >= 0) setAt(letterOf(shown[first].label));
   };
@@ -166,6 +181,9 @@ const PickerList = ({ options, used, onPick, what, recap, hint, roomy }: ListPro
         className="name-picker-list"
         aria-label={what === 'cities' ? 'Cities' : 'Places'}
         onScroll={follow}
+        onPointerDown={letGo}
+        onTouchStart={letGo}
+        onWheel={letGo}
       >
         {shown.map((option) => {
           const taken = used?.has(option.label) ?? false;

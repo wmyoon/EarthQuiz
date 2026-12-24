@@ -118,14 +118,30 @@ test.describe('picking an answer on a phone', () => {
     const tap = (letter: string) => letters.tap({ position: { x: ((letter.charCodeAt(0) - 65 + 0.5) / 26) * row.width, y: row.height / 2 } });
     await tap('S');
     await expect(marked).toHaveText('S');
-    expect((await inList(page))[0]).toMatch(/^S/);
+    await expect.poll(async () => (await inList(page))[0]).toMatch(/^S/);
     // The last names can't come up to the top of the list.
     await tap('Z');
     await expect(marked).toHaveText('Z');
-    expect((await inList(page)).at(-1)).toMatch(/^Z/);
-    // The jump's own scroll is told first: a browser tells of scrolls once a frame, and two in one frame are one.
-    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-    await pickWindow(page).getByRole('list').evaluate((list) => list.scrollTo(0, 0));
+    await expect.poll(async () => (await inList(page)).at(-1)).toMatch(/^Z/);
+    // The list scrolls to a letter, and is seen to: it is part of the way there before it is there (WM, 24 Dec 2026).
+    // The letter marked is the one asked for all the way, not those passed.
+    const way = await pickWindow(page).evaluate(async (dialog) => {
+      const list = dialog.querySelector('ul')!;
+      const seen: { top: number; at: string }[] = [];
+      [...dialog.querySelectorAll<HTMLButtonElement>('.letter-row button')].find((el) => el.textContent === 'B')!.click();
+      for (let i = 0; i < 90; i += 1) {
+        await new Promise((done) => requestAnimationFrame(done));
+        seen.push({ top: list.scrollTop, at: dialog.querySelector('.letter-row [aria-current]')!.textContent ?? '' });
+      }
+      return seen;
+    });
+    const tops = way.map((frame) => frame.top);
+    expect(tops.filter((top) => top < tops[0] - 1 && top > tops.at(-1)! + 1).length, 'frames on the way').toBeGreaterThan(2);
+    expect([...new Set(way.map((frame) => frame.at))]).toEqual(['B']);
+    await expect.poll(async () => (await inList(page))[0]).toMatch(/^B/);
+    // A hand on the list has it back: it marks where it has been scrolled to.
+    await pickWindow(page).getByRole('list').hover();
+    await page.mouse.wheel(0, -100_000);
     await expect(marked).toHaveText('A');
   });
 
@@ -187,7 +203,7 @@ test.describe('picking an answer on a phone', () => {
     await expect(letters.locator('.letter-bubble')).toHaveText('C');
     await page.mouse.move(at('M'), row.y + row.height / 2, { steps: 5 });
     await expect(marked).toHaveText(/^M/);
-    expect((await inList(page))[0]).toMatch(/^M/);
+    await expect.poll(async () => (await inList(page))[0]).toMatch(/^M/);
     // A letter with no names gives the one before it; a finger that strays off the row is still followed.
     await page.mouse.move(at('X'), row.y - 60, { steps: 5 });
     await expect(marked).toHaveText(/^V/);
