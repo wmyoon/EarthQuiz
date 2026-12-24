@@ -134,6 +134,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   const roundCount = useRef(0);
   const inputRef = useRef<HTMLButtonElement | null>(null);
   const nextRef = useRef<HTMLButtonElement | null>(null);
+  const guessRef = useRef<HTMLButtonElement | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   /** The outline put in front of the player in place of one left unanswered. */
   const [away, setAway] = useState<string | null>(null);
@@ -646,20 +647,51 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
             </p>
             {/* Phones: six slots from the start, two across, so the guesses left are on show and nothing below the outline
                 ever moves. The table (still read by screen readers) on wider screens. */}
-            <ol className="clue-grid" aria-hidden="true">
+            <ol className="clue-grid">
               {Array.from({ length: MAX_GUESSES }, (_, i) => {
                 const spent = item.lost ?? 0;
                 const f = feedback[i - spent];
                 if (!f) {
+                  // The next box is where the guess goes (WM, 24 Dec 2026): it is the field, and opens the list. A tap
+                  // on a box after it does the same, as they look as if they would.
+                  if (!finishedItem && i === spent + feedback.length) {
+                    return (
+                      <li key={i} className={text ? 'clue-slot next chosen' : 'clue-slot next'}>
+                        <span className="clue-number" aria-hidden="true">
+                          {i + 1}
+                        </span>
+                        <NamePicker
+                          key={item.unitId}
+                          fieldLabel={answerFieldLabel('outline', scope)}
+                          title={`Which ${unitWord(scope)} is it?`}
+                          // Shown by the search when the keyboard is up: the question, so it is named as the round's outline is.
+                          recap={<OutlinePreview geometry={shape?.geometry} counted={shape?.counted} turn={turn} label={`Outline of the mystery ${unitWord(scope)}${turn ? ', rotated' : ''}`} compact />}
+                          options={options}
+                          value={text}
+                          used={used}
+                          buttonRef={inputRef}
+                          roomy
+                          emptyLabel="Tap to guess"
+                          submit={guessRef}
+                          describedBy="silhouette-error"
+                          invalid={Boolean(error)}
+                          onPick={(name) => {
+                            setText(name);
+                            setError('');
+                          }}
+                        />
+                      </li>
+                    );
+                  }
                   return (
-                    <li key={i} className={i < spent ? 'clue-slot lost' : 'clue-slot'}>
+                    <li key={i} aria-hidden="true" className={i < spent ? 'clue-slot lost' : 'clue-slot'} onClick={i < spent || finishedItem ? undefined : () => inputRef.current?.click()}>
                       <span className="clue-number">{i + 1}</span>
                     </li>
                   );
                 }
                 const borders = f.borders || clues.some((c) => c.unit.id === f.unit.id);
                 return (
-                  <li key={i} className={f.correct ? 'clue-slot filled correct' : 'clue-slot filled'}>
+                  <li key={i} aria-hidden="true" className={f.correct ? 'clue-slot filled correct' : 'clue-slot filled'}>
                     <strong className="clue-name">{label(f.unit)}</strong>
                     {f.correct ? (
                       <span className="clue-mark">Correct ✓</span>
@@ -683,7 +715,8 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
               })}
               {/* Only while there is one wrong guess: what the arrows mean, over the slots not yet reached. */}
               {showKey ? (
-                <li key="key" className="clue-key">
+                // It lies over the boxes after the next one, so it opens the list as they do.
+                <li key="key" aria-hidden="true" className="clue-key" onClick={finishedItem ? undefined : () => inputRef.current?.click()}>
                   {arrowsKey}
                 </li>
               ) : null}
@@ -776,23 +809,6 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
               </>
             ) : (
               <form className="guess-form" onSubmit={guess} noValidate>
-                <NamePicker
-                  key={item.unitId}
-                  fieldLabel={answerFieldLabel('outline', scope)}
-                  title={`Which ${unitWord(scope)} is it?`}
-                  // Shown by the search when the keyboard is up: the question, so it is named as the round's outline is.
-                  recap={<OutlinePreview geometry={shape?.geometry} counted={shape?.counted} turn={turn} label={`Outline of the mystery ${unitWord(scope)}${turn ? ', rotated' : ''}`} compact />}
-                  options={options}
-                  value={text}
-                  used={used}
-                  buttonRef={inputRef}
-                  describedBy="silhouette-error"
-                  invalid={Boolean(error)}
-                  onPick={(name) => {
-                    setText(name);
-                    setError('');
-                  }}
-                />
                 <p id="silhouette-error" className="error-text" role="alert">
                   {error}
                 </p>
@@ -802,7 +818,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                     {sure ? 'Give up?' : 'Give up'}
                   </button>
                   {/* Nothing picked: it opens the list, and looks like the step before the main one. */}
-                  <button type="submit" className={text ? 'button primary guess-button' : 'button secondary guess-button'}>
+                  <button type="submit" ref={guessRef} className={text ? 'button primary guess-button' : 'button secondary guess-button'}>
                     <span>{text ? `Guess ${text}` : 'Guess'}</span>
                   </button>
                   <span className="sr-only" role="status">

@@ -4,8 +4,13 @@
 // without the on-screen keyboard, with letters to jump by. The search box raises it, and the window then takes the room
 // left above it, with a small copy of the question (`recap`), as the round is out of sight. Picking a name fills the
 // answer and closes the window; the round's own Guess / Submit button then sends it.
-import { ReactNode, Ref, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+//
+// Silhouette's window (`roomy`; WM, 24 Dec 2026) leaves the outline most of the screen: the names two across, the
+// letters in one row under them to slide a finger along (LetterRow.tsx), and Search a word that brings its box.
+import { ReactNode, Ref, RefObject, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { normalizeGuess } from '../lib/strings';
+import { LetterRow } from './LetterRow';
 import { SheetButton } from './Sheet';
 
 export type PickerOption = {
@@ -34,6 +39,12 @@ type Props = {
   describedBy?: string;
   invalid?: boolean;
   buttonRef?: Ref<HTMLButtonElement>;
+  /** Silhouette: a short window, with the names two across and one row of letters under them. */
+  roomy?: boolean;
+  /** What the field says with nothing picked. */
+  emptyLabel?: string;
+  /** The button a pick leads to, when the field isn't in its form. */
+  submit?: RefObject<HTMLButtonElement | null>;
 };
 
 /** The name itself first, then names that start this way, then a word or another name that does, then anything with the
@@ -58,9 +69,9 @@ const letterOf = (label: string): string => label.normalize('NFD')[0].toUpperCas
 /** A mouse means a real keyboard: the search is ready at once. A touch screen's keyboard waits to be asked for. */
 const hasMouse = (): boolean => window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 
-type ListProps = Pick<Props, 'options' | 'used' | 'onPick' | 'recap' | 'hint'> & { what: 'places' | 'cities' };
+type ListProps = Pick<Props, 'options' | 'used' | 'onPick' | 'recap' | 'hint' | 'roomy'> & { what: 'places' | 'cities' };
 
-const PickerList = ({ options, used, onPick, what, recap, hint }: ListProps) => {
+const PickerList = ({ options, used, onPick, what, recap, hint, roomy }: ListProps) => {
   const [query, setQuery] = useState('');
   const shown = useMemo(() => filterOptions(options, query), [options, query]);
   const letters = useMemo(() => [...new Set(options.map((option) => letterOf(option.label)))], [options]);
@@ -68,6 +79,11 @@ const PickerList = ({ options, used, onPick, what, recap, hint }: ListProps) => 
   const list = useRef<HTMLUListElement | null>(null);
   const jumped = useRef(false);
   const [mouse] = useState(hasMouse);
+  // The roomy window's search box comes when Search is tapped: the names have its room until then. A mouse means a
+  // keyboard to type on, so there it is ready, as in the other windows.
+  const [searching, setSearching] = useState(mouse);
+  const search = useRef<HTMLInputElement | null>(null);
+  const slim = Boolean(roomy) && !searching;
   // A search starts at the top of what it found, wherever the list had been scrolled to.
   useLayoutEffect(() => {
     if (list.current) list.current.scrollTop = 0;
@@ -96,10 +112,28 @@ const PickerList = ({ options, used, onPick, what, recap, hint }: ListProps) => 
     <>
       {recap ? <div className="pick-recap">{recap}</div> : null}
       {hint ? <p className="pick-hint">Hint: {hint}</p> : null}
+      {slim ? (
+        <button
+          type="button"
+          className="pick-search-open"
+          onClick={() => {
+            // Inside the tap, so iOS raises the keyboard.
+            flushSync(() => setSearching(true));
+            search.current?.focus();
+          }}
+        >
+          <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+            <circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.8" />
+            <path d="m13 13 5 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+          </svg>
+          Search
+        </button>
+      ) : (
       <label className="field name-picker-search">
         <span className="sr-only">Search {what}</span>
         <input
           type="search"
+          ref={search}
           data-autofocus={mouse || undefined}
           value={query}
           placeholder={`Search ${options.length} ${what}`}
@@ -118,7 +152,10 @@ const PickerList = ({ options, used, onPick, what, recap, hint }: ListProps) => 
           }}
         />
       </label>
-      {query ? null : (
+      )}
+      {query ? null : roomy ? (
+        <LetterRow letters={letters} at={at} onJump={jump} />
+      ) : (
         <div className="pick-letters" role="group" aria-label="Jump to a letter" style={{ ['--across' as string]: Math.ceil(letters.length / 2) }}>
           {letters.map((letter) => (
             <button key={letter} type="button" aria-current={letter === at ? 'true' : undefined} onClick={() => jump(letter)}>
@@ -157,7 +194,7 @@ const PickerList = ({ options, used, onPick, what, recap, hint }: ListProps) => 
   );
 };
 
-export const NamePicker = ({ fieldLabel, title, what = 'places', recap, hint, options, value, onPick, used, describedBy, invalid, buttonRef }: Props) => {
+export const NamePicker = ({ fieldLabel, title, what = 'places', recap, hint, options, value, onPick, used, describedBy, invalid, buttonRef, roomy, emptyLabel, submit }: Props) => {
   const wrap = useRef<HTMLDivElement | null>(null);
   const labelId = useId();
   const buttonId = useId();
@@ -167,14 +204,14 @@ export const NamePicker = ({ fieldLabel, title, what = 'places', recap, hint, op
       <SheetButton
         title={title}
         className={value ? 'name-picker-field' : 'name-picker-field empty'}
-        dialogClassName="pick-window"
+        dialogClassName={roomy ? 'pick-window roomy' : 'pick-window'}
         buttonRef={buttonRef}
         buttonProps={{ 'aria-describedby': describedBy, 'aria-invalid': invalid || undefined, id: buttonId, 'aria-labelledby': `${labelId} ${buttonId}` }}
         // iOS can leave the page shifted after its keyboard closes (iOS 26): put it back.
         onClosed={() => window.scrollTo(0, 0)}
         label={
           <>
-            <span>{value || `Tap to choose a ${what === 'cities' ? 'city' : 'place'}`}</span>
+            <span>{value || emptyLabel || `Tap to choose a ${what === 'cities' ? 'city' : 'place'}`}</span>
             <span aria-hidden="true" className="name-picker-chevron">
               ▾
             </span>
@@ -186,17 +223,18 @@ export const NamePicker = ({ fieldLabel, title, what = 'places', recap, hint, op
             options={options}
             used={used}
             what={what}
+            roomy={roomy}
             recap={recap}
             hint={hint}
             onPick={(label) => {
               onPick(label);
               close();
               // After a pick, the round's Guess / Submit is next (closing put focus back on the field).
-              const submit = wrap.current?.closest('form')?.querySelector<HTMLButtonElement>('button[type="submit"]');
+              const next = submit?.current ?? wrap.current?.closest('form')?.querySelector<HTMLButtonElement>('button[type="submit"]');
               // Measured first, for Safari: while a stylesheet is loading (another screen's, in the background) it
               // otherwise still counts the page as behind the sheet, and the focus went nowhere: Enter did nothing.
-              submit?.getBoundingClientRect();
-              submit?.focus({ preventScroll: true });
+              next?.getBoundingClientRect();
+              next?.focus({ preventScroll: true });
             }}
           />
         )}
