@@ -2,6 +2,7 @@
 // Days are UTC. A record's time is the device's, but never later than when the server received it.
 import { addDays, DAY_MS, utcDay } from '../../server/time';
 import type { D1Database, D1Value } from '../../server/types';
+import { PRESSES, type NextStep, type Press, type VisitEvent } from '../../src/api/contract';
 
 /** When the live site began counting joins, leaving and unfinished rounds: nothing is known from before. */
 export const COUNTING_SINCE = '2026-12-10';
@@ -56,25 +57,33 @@ export const players = async (r: Reader): Promise<Player[]> =>
 const ownIds = (everyone: Player[]): Set<string> => new Set(everyone.filter((p) => p.is_mine).map((p) => p.id));
 
 type EventRow = { id: number; player_id: string; at: string; kind: 'round' | 'error'; app_version: string; data: string };
-export type EventData = { mode?: string; scope?: string; score?: number; max?: number; questions?: number; seconds?: number; device?: string; message?: string; screen?: string };
+/** From version 3 of the beta text (WM, 23 Dec 2026): how a round was set up and went. Older records have none of it. */
+export type RoundDetail = { setup?: string; map?: string; medals?: number[]; hints?: number; skips?: number; hour?: number; back?: number } & Partial<Record<NextStep, boolean>>;
+/** From the same version: more about an error. */
+export type ErrorDetail = { where?: string; system?: string; asking?: string; offline?: boolean };
+export type EventData = { mode?: string; scope?: string; score?: number; max?: number; questions?: number; seconds?: number; device?: string; message?: string; screen?: string } & RoundDetail & ErrorDetail;
 export type PlayEvent = Omit<EventRow, 'data'> & { data: EventData };
 
-const parsed = <T extends EventRow>(row: T): Omit<T, 'data'> & { data: EventData } => {
-  let data: EventData = {};
+/** What a column holds as JSON; nothing known where it can't be read. */
+const json = <T extends object>(text: string): Partial<T> => {
   try {
-    data = JSON.parse(row.data) as EventData;
+    const value: unknown = JSON.parse(text);
+    return value && typeof value === 'object' && !Array.isArray(value) ? (value as Partial<T>) : {};
   } catch {
-    // unreadable: shown with nothing known
+    return {};
   }
-  return { ...row, data };
 };
+const parsed = <T extends EventRow>(row: T): Omit<T, 'data'> & { data: EventData } => ({ ...row, data: json<EventData>(row.data) });
+
+/** The help pages opened share their table with what was pressed (server/api/events.ts). */
+const isPress = (what: string): what is Press => (PRESSES as readonly string[]).includes(what);
 
 const EVENT = 'SELECT id, player_id, MIN(at, received_at) AS at, kind, app_version, data FROM events';
 const eventsSince = async (r: Reader, day: string): Promise<PlayEvent[]> =>
   (await r.all<EventRow>(`${EVENT} WHERE received_at >= ?`, `${day}T00:00:00.000Z`)).map(parsed).filter((e) => e.at.slice(0, 10) >= day);
 
 type DailyDay = { player_id: string; day: string };
-type Unfinished = { player_id: string; round_id: string; mode: string; scope: string; questions: number; answered: number; started_at: string; updated_at: string; device: string; app_version: string };
+type Unfinished = { player_id: string; round_id: string; mode: string; scope: string; questions: number; answered: number; started_at: string; updated_at: string; device: string; app_version: string; data: string };
 export const isAbandoned = (u: Pick<Unfinished, 'updated_at'>, now: number): boolean => now - Date.parse(u.updated_at) >= ABANDONED_MS;
 
 const said = (day: string): string => new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
@@ -95,9 +104,10 @@ export type Attention = { kind: 'cleanup' | 'name' | 'error' | 'quiet' | 'stoppe
 export const MOST_STOPPED = 5;
 /**
  * What became of the join window (visits, not people). `from` is null until a full day has been counted. `policy`: visits
- * in which someone not in the beta opened the Data policy, whether or not they then joined (WM, 10 Dec 2026).
+ * in which someone not in the beta opened the Data policy, whether or not they then joined (WM, 10 Dec 2026). `invite`
+ * and `shared`: visits by someone not in the beta that began at a league's invitation or a shared result.
  */
-export type SignUps = { from: string | null; shown: number; joined: number; notNow: number; leftUnanswered: number; policy: number };
+export type SignUps = { from: string | null; shown: number; joined: number; notNow: number; leftUnanswered: number; policy: number; invite: number; shared: number };
 export type Overview = { signUps: SignUps; accounts: number; own: number; measures: Measure[]; chart: Array<{ day: string; active: number }>; attention: Attention[] };
 
 /**
@@ -275,7 +285,7 @@ export const overview = async (r: Reader, memory?: OverviewMemory): Promise<Over
   const [shown, joined, notNow] = [sum('shown'), sum('joined'), sum('notnow')];
 
   return {
-    signUps: { from, shown, joined, notNow, leftUnanswered: Math.max(0, shown - joined - notNow), policy: sum('policy') },
+    signUps: { from, shown, joined, notNow, leftUnanswered: Math.max(0, shown - joined - notNow), policy: sum('policy'), invite: sum('invite'), shared: sum('shared') },
     accounts: accounts.length,
     own: own.size,
     measures: [
@@ -300,7 +310,7 @@ export const times = (n: number): string => (n === 1 ? 'once' : n === 2 ? 'twice
 
 // ---- Errors --------------------------------------------------------------------------------------
 
-export type ErrorGroup = { message: string; screen: string; count: number; players: string[]; versions: string[]; devices: string[]; first: string; last: string };
+export type ErrorGroup = { message: string; screen: string; count: number; players: string[]; versions: string[]; devices: string[]; systems: string[]; games: string[]; where: string; offline: number; first: string; last: string };
 
 export const groupErrors = (errors: PlayEvent[]): ErrorGroup[] => {
   const groups = new Map<string, PlayEvent[]>();
@@ -317,18 +327,32 @@ export const groupErrors = (errors: PlayEvent[]): ErrorGroup[] => {
       players: unique(list.map((e) => e.player_id)),
       versions: unique(list.map((e) => e.app_version)),
       devices: unique(list.map((e) => e.data.device)),
+      systems: unique(list.map((e) => e.data.system)),
+      games: unique(list.map((e) => e.data.mode)),
+      // Its place in the code changes with each version: the newest is the one to look at.
+      where: [...list].sort((a, b) => b.at.localeCompare(a.at)).find((e) => e.data.where)?.data.where ?? '',
+      offline: list.filter((e) => e.data.offline).length,
       first: list.map((e) => e.at).sort()[0],
       last: list.map((e) => e.at).sort().at(-1)!,
     }))
     .sort((a, b) => b.players.length - a.players.length || b.count - a.count || b.last.localeCompare(a.last));
 };
 
-export const errorsReport = async (r: Reader, days: number): Promise<{ groups: ErrorGroup[]; names: Map<string, string> }> => {
-  const [everyone, events] = await Promise.all([players(r), eventsSince(r, addDays(r.today, 1 - days))]);
+/** An error met by people not in the beta: how often, and the last day it was. Nothing says who. */
+export type EarlyError = { message: string; count: number; last: string };
+
+export const errorsReport = async (r: Reader, days: number): Promise<{ groups: ErrorGroup[]; names: Map<string, string>; early: EarlyError[] }> => {
+  const from = addDays(r.today, 1 - days);
+  const [everyone, events, early] = await Promise.all([
+    players(r),
+    eventsSince(r, from),
+    r.all<EarlyError>('SELECT message, SUM(count) AS count, MAX(day) AS last FROM early_errors WHERE day >= ? GROUP BY message ORDER BY count DESC, last DESC, message LIMIT 50', from),
+  ]);
   const own = ownIds(everyone);
   return {
     groups: groupErrors(events.filter((e) => e.kind === 'error' && !own.has(e.player_id))),
     names: new Map(everyone.map((p) => [p.id, p.name])),
+    early: early.map((e) => ({ ...e, count: Number(e.count) })),
   };
 };
 
@@ -382,12 +406,17 @@ export const accounts = async (r: Reader, days: number): Promise<AccountRow[]> =
 
 export type DailyQuestionRow = { asked: string; kind: string; answer: string; points: number | null; hint: boolean; seconds: number | null };
 export type Entry =
-  | { type: 'round'; at: string; mode: string; scope: string; score: number; max: number; questions: number; seconds: number; device: string; version: string }
-  | { type: 'unfinished'; at: string; mode: string; scope: string; answered: number; questions: number; abandoned: boolean; device: string; version: string }
+  | { type: 'round'; at: string; mode: string; scope: string; score: number; max: number; questions: number; seconds: number; device: string; version: string; detail: RoundDetail }
+  | { type: 'unfinished'; at: string; mode: string; scope: string; answered: number; questions: number; abandoned: boolean; device: string; version: string; detail: RoundDetail; asking: string; left: string }
   | { type: 'daily'; at: string; day: string; scope: string; score: number; max: number; seconds: number | null; rows: DailyQuestionRow[] }
-  | { type: 'error'; at: string; message: string; screen: string; device: string; version: string }
+  | { type: 'error'; at: string; message: string; screen: string; device: string; version: string; mode: string; detail: ErrorDetail }
   | { type: 'open'; at: string; what: string; screen: string; before: boolean }
+  | { type: 'press'; at: string; what: Press }
+  | { type: 'visit'; at: string; seconds: number; device: string; version: string; detail: VisitDetail }
   | { type: 'account'; at: string; text: string };
+
+/** A visit, as src/beta/visitRecord.ts sends it. */
+export type VisitDetail = Partial<Pick<VisitEvent, 'home' | 'via' | 'offline' | 'language' | 'screens' | 'settings' | 'loads' | 'problems'>>;
 
 /**
  * An account can be deleted (src/actions.ts) once it hasn't been seen for this many days: the same 30 as a league, which
@@ -469,7 +498,7 @@ export const account = async (r: Reader, id: string): Promise<Account | null> =>
   const index = everyone.findIndex((p) => p.id === id);
   if (index < 0) return null;
   const player = everyone[index];
-  const [events, dailies, unfinished, opens, leagues, [reports], canDelete] = await Promise.all([
+  const [events, dailies, unfinished, opens, visits, leagues, [reports], canDelete] = await Promise.all([
     r.all<EventRow>(`${EVENT} WHERE player_id = ?`, id),
     r.all<DailyRow>(
       'SELECT s.scope, s.day, s.score, s.max, s.per_question, s.answers, s.seconds, s.posted_at, q.questions FROM daily_scores s ' +
@@ -478,6 +507,7 @@ export const account = async (r: Reader, id: string): Promise<Account | null> =>
     ),
     r.all<Unfinished>('SELECT * FROM unfinished_rounds WHERE player_id = ?', id),
     r.all<{ at: string; what: string; screen: string; before_joining: number }>('SELECT MIN(at, received_at) AS at, what, screen, before_joining FROM opens WHERE player_id = ?', id),
+    r.all<{ at: string; seconds: number; data: string; device: string; app_version: string }>('SELECT MIN(at, received_at) AS at, seconds, data, device, app_version FROM visits WHERE player_id = ?', id),
     r.all<{ name: string; joined_at: string; owner_id: string | null }>('SELECT l.name, m.joined_at, l.owner_id FROM league_members m JOIN leagues l ON l.id = m.league_id WHERE m.player_id = ?', id),
     r.all<{ n: number }>('SELECT COUNT(*) AS n FROM name_reports WHERE player_id = ?', id),
     deletable(r, player),
@@ -486,12 +516,16 @@ export const account = async (r: Reader, id: string): Promise<Account | null> =>
     ...events.map(parsed).map((e): Entry => {
       const common = { at: e.at, device: e.data.device ?? '', version: e.app_version };
       return e.kind === 'error'
-        ? { type: 'error', ...common, message: e.data.message || '(no message)', screen: e.data.screen ?? '' }
-        : { type: 'round', ...common, mode: e.data.mode ?? '', scope: e.data.scope ?? '', score: e.data.score ?? 0, max: e.data.max ?? 0, questions: e.data.questions ?? 0, seconds: e.data.seconds ?? 0 };
+        ? { type: 'error', ...common, message: e.data.message || '(no message)', screen: e.data.screen ?? '', mode: e.data.mode ?? '', detail: e.data }
+        : { type: 'round', ...common, mode: e.data.mode ?? '', scope: e.data.scope ?? '', score: e.data.score ?? 0, max: e.data.max ?? 0, questions: e.data.questions ?? 0, seconds: e.data.seconds ?? 0, detail: e.data };
     }),
     ...dailies.map(dailyEntry),
-    ...unfinished.map((u): Entry => ({ type: 'unfinished', at: u.started_at, mode: u.mode, scope: u.scope, answered: u.answered, questions: u.questions, abandoned: isAbandoned(u, r.now), device: u.device, version: u.app_version })),
-    ...opens.map((o): Entry => ({ type: 'open', at: o.at, what: o.what, screen: o.screen, before: Boolean(o.before_joining) })),
+    ...unfinished.map((u): Entry => {
+      const detail = json<RoundDetail & { asking?: string; left?: string }>(u.data);
+      return { type: 'unfinished', at: u.started_at, mode: u.mode, scope: u.scope, answered: u.answered, questions: u.questions, abandoned: isAbandoned(u, r.now), device: u.device, version: u.app_version, detail, asking: detail.asking ?? '', left: detail.left ?? '' };
+    }),
+    ...opens.map((o): Entry => (isPress(o.what) ? { type: 'press', at: o.at, what: o.what } : { type: 'open', at: o.at, what: o.what, screen: o.screen, before: Boolean(o.before_joining) })),
+    ...visits.map((v): Entry => ({ type: 'visit', at: v.at, seconds: v.seconds, device: v.device, version: v.app_version, detail: json<VisitDetail>(v.data) })),
     ...leagues.map((l): Entry => ({ type: 'account', at: l.joined_at, text: l.owner_id === id ? `Started the league “${l.name}”` : `Joined the league “${l.name}”` })),
     { type: 'account', at: player.created_at, text: 'Joined the beta' },
   ];

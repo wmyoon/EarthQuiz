@@ -70,8 +70,8 @@ export const handleReports = async (request: Request, site: Site): Promise<Respo
     }
     if (path === '/errors') {
       const days = daysOf(url);
-      const { groups, names } = await errorsReport(reader, days);
-      return send('Errors', '/errors', errorsPage(groups, names, days, today));
+      const { groups, names, early } = await errorsReport(reader, days);
+      return send('Errors', '/errors', errorsPage(groups, names, days, today, early));
     }
     const id = /^\/account\/([0-9a-f]{16})$/.exec(path)?.[1];
     if (id) {

@@ -1,8 +1,10 @@
 // The pages, as HTML. Plain links and forms: they work without the script, which only adds live updates and
 // the chart's read-out.
 import { addDays, mondayOf } from '../../server/time';
-import { GAME_NAMES, type GameMode, type HelpPage } from '../../src/api/contract';
-import type { Account, AccountRow, Attention, Entry, ErrorGroup, Measure, MeasureKey, Overview, SignUps } from './data';
+import { GAME_NAMES, type DeviceClass, type GameMode, type HelpPage, type LoadName, type NextStep, type Press, type ScreenName, type SystemKind, type WayIn } from '../../src/api/contract';
+import type { Problem } from '../../src/beta/noticed';
+import { regionLabel, TIER_LABEL } from '../../src/engine/pinpoint';
+import type { Account, AccountRow, Attention, EarlyError, Entry, ErrorDetail, ErrorGroup, Measure, MeasureKey, Overview, RoundDetail, SignUps } from './data';
 import { daysBack, DELETE_UNSEEN_DAYS, times } from './data';
 import { html, Raw, type Content } from './html';
 
@@ -19,6 +21,52 @@ const label = (map: Record<string, string>, key: string): string => (Object.hasO
 /** A name the app no longer sends, or doesn't send yet, is shown as it came. */
 export const game = (mode: string): string => label(GAME_NAMES, mode);
 const help = (what: string): string => (Object.hasOwn(GAME_NAMES, what) ? `How to play (${game(what)})` : label(OTHER_HELP, what));
+
+// What a round, a visit and an error say from version 3 of the beta text (WM, 23 Dec 2026). Each list is typed by the
+// app's own, so one added there without its words here doesn't compile.
+const DEVICES: Record<DeviceClass, string> = { small: 'small phone', phone: 'phone', tablet: 'tablet', desktop: 'desktop' };
+const deviceWord = (device: string): string => (device ? label(DEVICES, device) : '');
+const SYSTEMS: Record<SystemKind, string> = { ios: 'iPhone or iPad', android: 'Android', mac: 'Mac', windows: 'Windows', other: 'another system' };
+const SCREENS: Record<Exclude<ScreenName, GameMode>, string> = {
+  home: 'Home', games: 'Games', learn: 'Learn', passport: 'Passport', results: 'Results', history: 'Daily History', settings: 'Settings', policy: 'Data policy', boards: 'Leagues', league: 'a league', invitation: 'an invitation',
+};
+const screenWord = (screen: string): string => (Object.hasOwn(GAME_NAMES, screen) ? game(screen) : label(SCREENS, screen));
+const NEXT: Record<NextStep, string> = { again: 'played again', practised: 'practised the misses', shared: 'shared', learn: 'opened Learn' };
+const PRESSED: Record<Press, string> = {
+  league: 'Looked at a league', share: 'Pressed Share on a result', invite: 'Pressed Share or Copy on a league’s invitation', export: 'Exported their progress', import: 'Imported their progress',
+};
+const CAME: Record<WayIn, string> = { invite: 'by a league’s invitation', shared: 'by a shared result', link: 'by a link on another site' };
+const LOADED: Record<LoadName, string> = { app: 'EarthQuiz', map: 'the maps', globe: 'the globe' };
+const PROBLEMS: Record<Exclude<Problem, `api-${string}`>, string> = {
+  map: 'a map wouldn’t load', 'globe-slow': 'the globe was too slow', 'globe-error': 'the globe broke', 'globe-no-webgl': 'the device can’t draw the globe', 'globe-low-power': 'the device is too weak for the globe',
+  save: 'progress couldn’t be saved', 'round-dropped': 'a kept round could no longer be played', 'daily-restarted': 'a Daily had to begin again', reload: 'the page had to load itself again', 'update-stuck': 'an update didn’t take over',
+  upright: 'asked to turn the phone upright', 'errors-more': 'more errors than are sent', 'records-lost': 'some records were lost',
+};
+/** 'api-events-server_error': which request, and what the server said. */
+const problemWord = (what: string): string => {
+  const [, asked, said] = /^api-([a-z-]+)-([a-z_]+)$/.exec(what) ?? [];
+  return asked ? `a request was refused (${asked}: ${said.replace(/_/g, ' ')})` : label(PROBLEMS, what);
+};
+/** 'zh' is Chinese. One with no name is shown as it came. */
+const languageName = (code: string): string => {
+  try {
+    return new Intl.DisplayNames(['en-GB'], { type: 'language' }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+};
+/** Characters' levels, as its start window has them (screens/Characters.tsx, which a Worker can't import). */
+const CHARACTER_LEVELS: Record<string, string> = { easy: 'Full names', advanced: 'Short names' };
+/** How a round was set up, in the words the player chose from: 'medium:europe' is "Most, Europe". One not known here is shown as it came. */
+const setupWords = (mode: string, scope: string, setup: string | undefined): string => {
+  if (!setup) return '';
+  const map = scope === 'china' ? 'china' : 'world';
+  const levels: Record<string, string> = mode === 'characters' ? CHARACTER_LEVELS : mode === 'pinpoint' || mode === 'nameit' ? TIER_LABEL[map] : {};
+  const [first, region] = setup.split(':');
+  // Name It asked about one region has no level: the region is all there is.
+  const level = Object.hasOwn(levels, first) ? levels[first] : mode === 'nameit' ? regionLabel(first, map) : first;
+  return region ? `${level}, ${regionLabel(region, map)}` : level;
+};
 export const place = (scope: string): string => (scope === 'china' ? '中国' : scope === 'world' ? 'World' : scope);
 
 const date = (day: string, year = false): string =>
@@ -199,6 +247,10 @@ ${
   split([{ name: 'Joined', n: s.joined }, { name: 'Not now', n: s.notNow }, { name: 'Left without choosing', n: s.leftUnanswered }], `Of ${plural(s.shown, 'visit')} that saw the join window`, s.shown >= 20)
 }
 <p>The Data policy was opened in <strong>${num(s.policy)}</strong> ${s.policy === 1 ? 'visit' : 'visits'} by someone not in the beta.</p>
+${
+  // Counted only from version 3 of the beta text: until something is, there's nothing to say.
+  s.invite || s.shared ? html`<p><strong>${num(s.invite)}</strong> ${s.invite === 1 ? 'visit' : 'visits'} by someone not in the beta began at a league’s invitation, and <strong>${num(s.shared)}</strong> at a shared result.</p>` : null
+}
 </div>
 <p class="meta">Since ${date(s.from)}. Approximate: these are visits, not people, and yours count too. Someone who visits twice before joining counts twice. The Data policy is counted when it’s opened by someone not in the beta: it can’t tell whether they read it, or went on to join.</p>`;
 };
@@ -264,7 +316,7 @@ const COLUMNS: Column[] = [
   { key: 'streak', name: 'Streak', number: true, highFirst: true, value: (a) => a.streak, show: (a) => num(a.streak) },
   { key: 'joined', name: 'Joined', highFirst: true, value: (a) => a.created_at, show: (a) => date(a.created_at, true) },
   { key: 'leagues', name: 'Leagues', number: true, highFirst: true, value: (a) => a.leagues, show: (a) => num(a.leagues) },
-  { key: 'device', name: 'Device', value: (a) => a.device, show: (a) => a.device || '–' },
+  { key: 'device', name: 'Device', value: (a) => deviceWord(a.device), show: (a) => deviceWord(a.device) || '–' },
   { key: 'version', name: 'App', value: (a) => a.version, show: (a) => a.version || '–' },
 ];
 
@@ -311,7 +363,9 @@ ${rows.length ? html`<div class="scroll" role="region" aria-label="Accounts" tab
 
 export type Filter = { type: string; game: string; scope: string; page: number };
 export const PER_PAGE = 100;
-const TYPES: Array<[string, string]> = [['', 'Everything'], ['round', 'Rounds'], ['unfinished', 'Unfinished rounds'], ['daily', 'Posted Dailies'], ['error', 'Errors'], ['open', 'Help and data policy'], ['account', 'Account']];
+const TYPES: Array<[Entry['type'] | '', string]> = [
+  ['', 'Everything'], ['visit', 'Visits'], ['round', 'Rounds'], ['unfinished', 'Unfinished rounds'], ['daily', 'Posted Dailies'], ['error', 'Errors'], ['open', 'Help and data policy'], ['press', 'Leagues, sharing and export'], ['account', 'Account'],
+];
 
 const matches = (e: Entry, f: Filter): boolean => {
   if (f.type && e.type !== f.type) return false;
@@ -320,19 +374,79 @@ const matches = (e: Entry, f: Filter): boolean => {
   return !f.scope || ('scope' in e && e.scope === f.scope);
 };
 
+/** What's known beside an entry's own line, small beneath it: nothing at all for a record from before it was kept. */
+const beneath = (parts: Array<string | false | undefined>): Raw | null => {
+  const said = parts.filter(Boolean);
+  return said.length ? html`<div class="meta">${said.join(' · ')}</div>` : null;
+};
+const onMap = (map: string | undefined): string => (map === 'globe' ? 'on the globe' : map === 'flat' ? 'on the flat map' : '');
+const takenUp = (back: number | undefined): string => (back ? `taken up again ${times(back)}` : '');
+const hourOf = (hour: number): string => `${String(hour).padStart(2, '0')}:00`;
+
+const roundDetail = (d: RoundDetail): Raw | null => {
+  const medals = d.medals?.map((n, i) => (n ? `${num(n)} ${['gold', 'silver', 'bronze'][i]}` : '')).filter(Boolean).join(', ');
+  const next = (Object.keys(NEXT) as NextStep[]).filter((step) => d[step]).map((step) => NEXT[step]);
+  return beneath([
+    medals === undefined ? '' : medals || 'no medals',
+    d.hints ? plural(d.hints, 'hint') : '',
+    d.skips ? `${num(d.skips)} skipped` : '',
+    onMap(d.map),
+    takenUp(d.back),
+    d.hour === undefined ? '' : `their clock: ${hourOf(d.hour)} to ${hourOf((d.hour + 1) % 24)}`,
+    next.length ? `then ${next.join(', ')}` : '',
+  ]);
+};
+
+/** Where in the code an error was: names of files and numbers of lines, so it's set as the message is. */
+const errorDetail = (d: ErrorDetail, mode: string): Raw | null => {
+  const asking = d.asking ? `at ${label(KINDS, d.asking)}` : '';
+  const said = [mode ? [`in ${game(mode)}`, asking].filter(Boolean).join(', ') : '', d.system ? label(SYSTEMS, d.system) : '', d.offline ? 'no connection' : ''].filter(Boolean).join(' · ');
+  return said || d.where ? html`<div class="meta">${said}${said && d.where ? ' · ' : ''}${d.where ? html`<code>${d.where}</code>` : null}</div>` : null;
+};
+
+const visitView = (e: Extract<Entry, { type: 'visit' }>): Raw => {
+  const d = e.detail;
+  const how = [d.home ? 'from the Home Screen' : '', d.via ? label(CAME, d.via) : '', d.offline ? 'without a connection for some of it' : '', deviceWord(e.device), e.version].filter(Boolean).join(' · ');
+  const problems = Object.entries(d.problems ?? {});
+  const line = (name: string, what: string): Raw | null => (what ? html`<p><strong>${name}:</strong> ${what}</p>` : null);
+  const s = d.settings;
+  return html`<strong>Visit</strong>: ${took(e.seconds) || '0 s'} on screen <span class="meta">${how}</span>${problems.length ? html` <span class="tag warn">${plural(problems.length, 'problem')}</span>` : null}
+<details><summary>Screens, settings and how it ran</summary>
+${line('Screens', (d.screens ?? []).map(([screen, on]) => `${screenWord(screen)} ${took(on) || '0 s'}`).join(', '))}
+${line('Problems', problems.map(([what, n]) => `${problemWord(what)} (${times(n)})`).join(', '))}
+${line('Loading', (Object.entries(d.loads ?? {}) as Array<[string, number]>).map(([what, ms]) => `${label(LOADED, what)} ${(ms / 1000).toFixed(1)} s`).join(', '))}
+${line('Settings', s ? [s.sound ? 'sound on' : 'sound off', s.miles ? 'miles' : 'kilometres', s.flat?.length ? `the flat map in ${s.flat.map(screenWord).join(', ')}` : '', s.skip?.length ? `no start window in ${s.skip.map(screenWord).join(', ')}` : ''].filter(Boolean).join('; ') : '')}
+${line('Language', d.language ? languageName(d.language) : '')}
+</details>`;
+};
+
 const entryView = (e: Entry): Raw => {
-  const on = 'device' in e ? html`<span class="meta">${[e.device, e.version].filter(Boolean).join(' · ')}</span>` : null;
+  const on = 'device' in e ? html`<span class="meta">${[deviceWord(e.device), e.version].filter(Boolean).join(' · ')}</span>` : null;
+  /** The game, how it was set up and its map: "Pinpoint · Most, Europe · World". */
+  const played = (mode: string, scope: string, detail: RoundDetail): Raw => {
+    const setup = setupWords(mode, scope, detail.setup);
+    return html`<strong>${game(mode)}</strong>${setup ? ` · ${setup}` : ''} · ${place(scope)}`;
+  };
   const body = ((): Raw => {
     switch (e.type) {
       case 'round':
-        return html`<strong>${game(e.mode)}</strong> · ${place(e.scope)}: ${num(e.score)}${e.max ? ` of ${num(e.max)}` : ''} <span class="meta">${[e.questions ? plural(e.questions, 'question') : '', took(e.seconds)].filter(Boolean).join(', ')}</span> ${on}`;
+        return html`${played(e.mode, e.scope, e.detail)}: ${num(e.score)}${e.max ? ` of ${num(e.max)}` : ''} <span class="meta">${[e.questions ? plural(e.questions, 'question') : '', took(e.seconds)].filter(Boolean).join(', ')}</span> ${on}${roundDetail(e.detail)}`;
       case 'unfinished':
-        return html`<strong>${game(e.mode)}</strong> · ${place(e.scope)}: <span class="tag">${e.abandoned ? 'Abandoned' : 'In progress'}</span> ${e.questions ? `${e.answered} of ${e.questions} answered` : `${e.answered} answered`} ${on}`;
+        return html`${played(e.mode, e.scope, e.detail)}: <span class="tag">${e.abandoned ? 'Abandoned' : 'In progress'}</span> ${e.questions ? `${e.answered} of ${e.questions} answered` : `${e.answered} answered`} ${on}${beneath([
+          e.asking ? `last question: ${label(KINDS, e.asking)}` : '',
+          e.left === 'saved' ? 'pressed Save and leave' : e.left === 'quit' ? 'pressed Quit round' : '',
+          onMap(e.detail.map),
+          takenUp(e.detail.back),
+        ])}`;
       case 'daily':
         return html`<strong>Posted Daily</strong> · ${place(e.scope)}, ${date(e.day)}: ${num(e.score)} of ${num(e.max)} <span class="meta">${took(e.seconds)}</span>
 <details><summary>The five questions</summary><div class="scroll" role="region" aria-label="The five questions" tabindex="0"><table><thead><tr><th scope="col">Asked</th><th scope="col">Kind</th><th scope="col">Answered</th><th scope="col" class="n">Points</th><th scope="col">Hint</th><th scope="col" class="n">Time</th></tr></thead><tbody>${e.rows.map((q) => html`<tr><th scope="row">${q.asked}</th><td>${label(KINDS, q.kind)}</td><td><bdi>${q.answer}</bdi></td><td class="n">${q.points === null ? '–' : num(q.points)}</td><td>${q.hint ? 'Yes' : 'No'}</td><td class="n">${took(q.seconds) || '–'}</td></tr>`)}</tbody></table></div></details>`;
       case 'error':
-        return html`<strong class="bad">Error</strong>: <code>${e.message}</code> <span class="meta">on ${e.screen || '(unknown)'}</span> ${on}`;
+        return html`<strong class="bad">Error</strong>: <code>${e.message}</code> <span class="meta">on ${e.screen || '(unknown)'}</span> ${on}${errorDetail(e.detail, e.mode)}`;
+      case 'visit':
+        return visitView(e);
+      case 'press':
+        return html`${label(PRESSED, e.what)}`;
       case 'open':
         return html`Opened <strong>${help(e.what)}</strong> <span class="meta">from ${label(POLICY_FROM, e.screen)}${e.before ? ', before joining' : ''}</span>`;
       case 'account':
@@ -446,7 +560,13 @@ ${deletion(a, tried)}`;
 
 // ---- Errors --------------------------------------------------------------------------------------
 
-export const errorsPage = (groups: ErrorGroup[], names: Map<string, string>, days: number, today: string): Raw => {
+/** Errors met by people not in the beta: a message, and how many times. There's nothing about who, so nothing to follow. */
+const earlyErrors = (early: EarlyError[], days: number, today: string): Raw => html`<section aria-labelledby="early"><h2 id="early">Before joining</h2>
+${early.length ? html`<p class="meta">Met by people not in the beta. Only the message is counted, each day, with nothing about who.</p>
+<ul class="errors">${early.map((e) => html`<li><p class="reach">${times(e.count).replace(/^[a-z]/, (c) => c.toUpperCase())} · last seen ${seen(e.last, today).replace(/^[TY]/, (c) => c.toLowerCase())}</p><p><code>${e.message}</code></p></li>`)}</ul>` : html`<p>None in the last ${days} days.</p>`}
+</section>`;
+
+export const errorsPage = (groups: ErrorGroup[], names: Map<string, string>, days: number, today: string, early: EarlyError[]): Raw => {
   const fresh = (g: ErrorGroup): boolean => daysAgo(g.first, today) <= 6;
   return html`<h1>Errors</h1>
 ${period('/errors', days)}
@@ -459,9 +579,12 @@ ${stat('Times in all', num(groups.reduce((n, g) => n + g.count, 0)))}
 <ul class="errors">${groups.slice(0, 100).map((g) => html`<li>
 <p class="reach"><strong>${plural(g.players.length, 'account')}</strong> · ${times(g.count)} · last seen ${seen(g.last, today).replace(/^[TY]/, (c) => c.toLowerCase())}${fresh(g) ? html` <span class="tag warn">New</span>` : null}</p>
 <p><code>${g.message}</code></p>
-<p class="meta">On <code>${g.screen}</code> · ${g.devices.join(', ') || 'device unknown'} · app ${g.versions.join(', ')}</p>
+<p class="meta">On <code>${g.screen}</code> · ${g.devices.map(deviceWord).join(', ') || 'device unknown'}${g.systems.length ? ` · ${g.systems.map((system) => label(SYSTEMS, system)).join(', ')}` : ''} · app ${g.versions.join(', ')}</p>
+${g.games.length || g.offline ? html`<p class="meta">${[g.games.length ? `In ${g.games.map(game).join(', ')}` : '', g.offline ? `${times(g.offline)} with no connection` : ''].filter(Boolean).join(' · ')}</p>` : null}
+${g.where ? html`<p class="meta">In the code: <code>${g.where}</code></p>` : null}
 <p class="meta">First ${date(g.first)} ${clock(g.first)}, last ${date(g.last)} ${clock(g.last)} · seen by ${g.players.slice(0, 5).map((id, i) => html`${i ? ', ' : ''}<a href="/account/${id}">${person(names.get(id) ?? 'someone who left')}</a>`)}${g.players.length > 5 ? ` and ${g.players.length - 5} more` : ''}</p>
-</li>`)}</ul>` : html`<p>No errors in the last ${days} days.</p>`}`;
+</li>`)}</ul>` : html`<p>No errors in the last ${days} days.</p>`}
+${earlyErrors(early, days, today)}`;
 };
 
 export const messagePage = (title: string, text: string): Raw => html`<h1>${title}</h1><p>${text}</p><p><a href="/">Go to Overview</a></p>`;

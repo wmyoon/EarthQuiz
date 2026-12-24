@@ -96,6 +96,7 @@ button{border-color:var(--accent);color:var(--accent);font-weight:700;cursor:poi
 .history,.errors{list-style:none;margin:0;padding:0}
 .history li{display:flex;gap:.75rem;padding:.4rem 0;border-bottom:1px solid var(--line)}
 .history li>div{min-width:0;flex:1;overflow-wrap:anywhere}
+.history details p{margin:.2rem 0;font-size:.875rem}
 time{color:var(--soft);font-variant-numeric:tabular-nums}
 .errors li{padding:.75rem;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
 .errors{display:grid;gap:.75rem}.errors p{margin:.2rem 0}
