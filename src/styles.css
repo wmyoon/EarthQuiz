@@ -2495,6 +2495,11 @@ html[data-in-round] .outdated-note {
 }
 :is(.spot-answer, .pair-answer) > .button {
   border-radius: var(--radius-lg); /* as in every glass window */
+  -webkit-tap-highlight-color: transparent;
+}
+/* Pressed, it darkens by itself: iOS's grey flash outlasts it, and would lie over the next question's names. */
+:is(.spot-answer, .pair-answer) > .button:active {
+  filter: brightness(0.85);
 }
 :is(.spot-said, .pair-said) {
   display: flex;
