@@ -43,7 +43,7 @@ test.describe('a screen file missing after a deploy', () => {
     await expect(page.locator('nav.tab-bar')).toBeVisible();
     expect(loads.value).toBe(1); // one automatic reload, no loop
     // The tab bar still works: Play goes back to Home.
-    await page.locator('nav.tab-bar a', { hasText: 'Play' }).click();
+    await page.locator('nav.tab-bar a', { hasText: 'Games' }).click();
     await expect(page.locator('nav.mode-tiles')).toBeVisible();
     expect(loads.value).toBe(1);
   });
@@ -72,7 +72,7 @@ test('progress that can\'t be saved shows one note, once', async ({ page }) => {
   await expect(note).toHaveCount(0);
   await sound('Off').click();
   await page.locator('nav.tab-bar a', { hasText: 'Learn' }).click();
-  await page.locator('nav.tab-bar a', { hasText: 'Play' }).click();
+  await page.locator('nav.tab-bar a', { hasText: 'Games' }).click();
   await expect(page.locator('nav.mode-tiles')).toBeVisible();
   await expect(note).toHaveCount(0);
 });

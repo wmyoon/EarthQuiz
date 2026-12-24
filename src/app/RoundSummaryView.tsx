@@ -1,11 +1,11 @@
-// The end of a Classic, Daily, Pinpoint or Review round (or a practice pass): the score, best and level,
-// new Passport stamps, each answer, the Daily's share card, and what to play next.
-import { ScoreLegend } from '../ui/ScoreLegend';
+// The end of a Classic, Daily, Pinpoint or Review round (or a practice pass): the marks (and, for a Daily, the name
+// of the result), best and level, new Passport stamps, each answer, the Daily's share card, and what to do next.
 import { ReactNode, RefObject } from 'react';
 import { msUntilNextDaily } from '../engine/daily';
+import { perfectLine, resultName } from '../engine/dailyResult';
 import type { LevelInfo } from '../engine/levels';
 import type { RoundQuestion } from '../engine/picker';
-import { ROUND_MAX, STRONG_SCORE } from '../engine/scoring';
+import { MARK_MAX, marksOf, scoreBand } from '../engine/scoring';
 import { duePlaceCount, REVIEW_SIZE } from '../engine/srs';
 import { shortEnglishName } from '../lib/strings';
 import { loadCards, loadLevel } from '../store/progress';
@@ -17,7 +17,9 @@ import { useMeasure } from '../ui/measure';
 import { AnswerRows, roundRows } from './AnswerRows';
 import { Route } from './router';
 import type { RoundSummary } from './roundReducer';
-import { AppMode, formatScore, hoursMinutes, missCount,  sumScores } from './roundHelpers';
+import { AppMode, hoursMinutes, missCount } from './roundHelpers';
+import { ScoringHelp } from './ScoringHelp';
+import { SummaryHead, SummaryMedals } from './SummaryHead';
 import { BestLine } from '../ui/BestLine';
 
 /** `note`: where it came from, in words. `freeze`: what the round did with streak freezes, if anything. */
@@ -25,23 +27,26 @@ export type XpResult = { gained: number; before: LevelInfo; after: LevelInfo; no
 
 type Props = {
   mode: AppMode;
-  /** "Classic", "Daily #12 · 8 Dec", "Pinpoint · Easy", "Review". */
+  /** "Classic", "Daily #12 · 8 Dec", "Pinpoint · Most", "Review". */
   modeTitle: string;
   scope: GeoScope;
   summary: RoundSummary;
-  /** Classic and Pinpoint: the best (Pinpoint's is for this setup), and whether this round set it. */
+  /** Classic, Pinpoint and the Daily: the best in marks (Pinpoint's is for this setup), and whether this round set it. */
   pinBest: { best: number | null; isNew: boolean };
   /** XP the round earned (null before the first scored round on this screen). */
   xpResult: XpResult | null;
   /** Places this round stamped in the Passport. */
   newStamps: string[];
   roundQuestions: RoundQuestion[];
-  /** A played Daily: its share text, what Copy or Share just did, and those two actions (`shareFirst`: the ones to press). */
-  daily: { shareText: string; status: string; onCopy: () => void; onShare: () => void; shareFirst: boolean; post?: ReactNode } | null;
+  /**
+   * A played Daily: its share text, what Copy or Share just did, and those two actions; `seconds`: how long its answers
+   * took, for a perfect day's line (null if not kept).
+   */
+  daily: { shareText: string; status: string; onCopy: () => void; onShare: () => void; seconds: number | null; post?: ReactNode } | null;
   headingRef: RefObject<HTMLHeadingElement | null>;
   /** New Round, Play again or Review more. */
   onStart: () => void;
-  /** Pinpoint: back to the intro to change difficulty or region. */
+  /** Pinpoint: back to the intro to change what it asks. */
   onChangeSetup: () => void;
   /** A practice pass over the misses. */
   onPractise: () => void;
@@ -69,6 +74,19 @@ export const RoundSummaryView = ({
   const isReview = mode === 'review';
   const canShare = typeof navigator !== 'undefined' && 'share' in navigator;
   const measure = useMeasure();
+  const scores = summary.results.map((item) => item.finalScore);
+  const marks = marksOf(scores);
+  const most = scores.length * MARK_MAX;
+  // A Daily's result has a name for each ten marks; a perfect one has its own line in that place (WM, 23 Dec 2026).
+  const named = isDaily && !summary.isRetry && scores.length > 0 ? (marks === most ? perfectLine(daily?.seconds ?? null) : resultName(marks)) : null;
+  const toPractise = missCount(summary.results);
+  // A short label, so it stays on one line in a two-column row; "unscored" is in its name (and the practice says so).
+  const practise =
+    !summary.placesChanged && toPractise > 0 ? (
+      <button type="button" className="button secondary" onClick={onPractise} aria-label={`Practise ${toPractise} again (unscored)`}>
+        Practise {toPractise} again
+      </button>
+    ) : null;
   return (
     <>
       {/* One pattern in every game: "<Game> complete · <setting> · <World|China>" (visual consistency, 12 Dec 2026). */}
@@ -78,20 +96,12 @@ export const RoundSummaryView = ({
           : (([game, ...rest]) => [`${game} complete`, ...rest].join(' · '))(modeTitle.split(' · '))}{' '}
         · {summary.scope === 'world' ? 'World' : 'China'}
       </p>
-      <h2 ref={headingRef} tabIndex={-1}>
-        <span className="sr-only">{summary.isRetry ? 'Practice complete, score ' : 'Round complete, score '}</span>
-        {/* The score is the headline; what it is out of is set smaller beside it (WM, 21 Dec 2026). */}
-        <span className="summary-score">{formatScore(sumScores(summary.results))}</span>{' '}
-        <span className="summary-max">/ {formatScore(summary.results.length * ROUND_MAX)}</span>{' '}
-        <span className="summary-sub">
-          {summary.results.filter((item) => item.finalScore >= STRONG_SCORE).length} of {summary.results.length} strong answers
-        </span>
-      </h2>
-      {(isPinpoint || mode === 'classic') && !summary.isRetry ? (
-        <BestLine best={pinBest} setup={isPinpoint} />
-      ) : summary.isNewBest ? (
-        <p className="badge">New best round!</p>
-      ) : null}
+      <SummaryHead headingRef={headingRef} done={summary.isRetry ? 'Practice complete' : 'Round complete'} marks={marks} most={most} end={named} endClass="summary-name" />
+      {/* The medals won, and a link that only explains: how an answer is marked (board S3). */}
+      <SummaryMedals medals={scores.map(scoreBand)}>{summary.placesChanged ? null : <ScoringHelp scope={scope} daily={isDaily} />}</SummaryMedals>
+      {/* The Daily has a best of its own (22 Dec 2026; it was once compared with Free Play's). Its result says so only
+          when the day beat it: the best itself is for its record page, and this page has no line to spare. */}
+      {(isPinpoint || mode === 'classic' || (isDaily && pinBest.isNew)) && !summary.isRetry ? <BestLine best={pinBest} setup={isPinpoint} /> : null}
       {!summary.isRetry ? (
         xpResult ? (
           <LevelProgress
@@ -118,16 +128,12 @@ export const RoundSummaryView = ({
           This Daily’s questions can’t be shown: a place in it has changed in an update.
         </p>
       ) : (
-        <>
-          <ScoreLegend />
-
-          <AnswerRows rows={roundRows(summary, measure)} scope={scope} />
-        </>
+        <AnswerRows rows={roundRows(summary, measure)} scope={scope} />
       )}
       {daily && !summary.isRetry ? (
         <section className="share-card" aria-labelledby="share-heading">
           <h3 id="share-heading">Share your result</h3>
-          <pre className="share-text" aria-label="Share text: your score and one coloured square per round, no answers">
+          <pre className="share-text" aria-label="Share text: your score and one coloured disc per answer, no answers">
             {daily.shareText}
           </pre>
           {/* One line: what Copy or Share just did, otherwise when the next Daily opens (Phase 4). */}
@@ -140,22 +146,20 @@ export const RoundSummaryView = ({
       ) : null}
 
       <div className="actions-row">
+        {/* A played Daily ends with two buttons on one line: Practise on the left, the highlighted one on the right. */}
+        {daily && !summary.isRetry ? practise : null}
         {daily && !summary.isRetry ? (
-          // Copy and Share sit below the share card. With the public boards hidden, Share is the one to press
-          // (WM, 11 Dec 2026), or Copy where the browser can't share; otherwise it's Post your score (9 Dec).
-          <>
-            <button type="button" className={`button ${daily.shareFirst && !canShare ? 'primary' : 'secondary'}`} onClick={daily.onCopy}>
+          // One button to pass the result on (the audit's "five buttons"): Share where the browser can, Copy where
+          // it can't. Free Play is a tap away on Games, and no longer a button here.
+          canShare ? (
+            <button type="button" className="button primary share-button" onClick={daily.onShare}>
+              Share
+            </button>
+          ) : (
+            <button type="button" className="button primary" onClick={daily.onCopy}>
               Copy result
             </button>
-            {canShare ? (
-              <button type="button" className={`button ${daily.shareFirst ? 'primary' : 'secondary'} share-button`} onClick={daily.onShare}>
-                Share…
-              </button>
-            ) : null}
-            <button type="button" className="button secondary" onClick={() => onNavigate({ name: 'classic', scope, start: 'new' })}>
-              Play Free Play
-            </button>
-          </>
+          )
         ) : isDaily ? (
           <button type="button" className="button primary" onClick={() => onNavigate({ name: 'classic', scope, start: 'new' })}>
             Play Free Play
@@ -184,17 +188,7 @@ export const RoundSummaryView = ({
             Play again
           </button>
         )}
-        {!summary.placesChanged && summary.results.some((item) => item.finalScore < STRONG_SCORE) ? (
-          // A short label, so it stays on one line in a two-column row; "unscored" is in its name (and the practice says so).
-          <button
-            type="button"
-            className="button secondary"
-            onClick={onPractise}
-            aria-label={`Practise ${missCount(summary.results)} ${missCount(summary.results) === 1 ? 'miss' : 'misses'} (unscored)`}
-          >
-            Practise {missCount(summary.results)} {missCount(summary.results) === 1 ? 'miss' : 'misses'}
-          </button>
-        ) : null}
+        {daily && !summary.isRetry ? null : practise}
       </div>
     </>
   );

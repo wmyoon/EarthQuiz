@@ -2,10 +2,11 @@
 // Run by scripts/run-tests.ts (moved there from run-tests.ts itself, MNT-1).
 import type { QuestionResult } from '../../src/types.ts';
 import { reviewCard } from '../../src/engine/srs.ts';
+import { pinpointPool } from '../../src/engine/pinpoint.ts';
 import { applyRoundToPassport, stampedIds } from '../../src/engine/passport.ts';
 import { parseHash, routeHash } from '../../src/app/router.ts';
-import { landShare, MAX_HALF_SPAN, MIN_LAND_SHARE, spotHalfSpan } from '../../src/lib/spotFrame.ts';
-import { buildChoiceRound, CHOICE_SIZE, settleSpotLedger, SpotLedger, timedPoints } from '../../src/engine/choice.ts';
+import { aboveFoot, landShare, MAX_HALF_SPAN, MIN_LAND_SHARE, spotHalfSpan } from '../../src/lib/spotFrame.ts';
+import { buildChoiceRound, CHOICE_LEVELS, CHOICE_SIZE, choicePool, settleSpotLedger, SpotLedger, timedPoints } from '../../src/engine/choice.ts';
 import { haversineDistanceKm, localScene, outlineSpan } from '../../src/lib/geo.ts';
 import { shortEnglishName } from '../../src/lib/strings.ts';
 import { TestCase, assertEqual, assert, realWorld, realChina } from './harness.ts';
@@ -14,7 +15,9 @@ export const nameItTests: TestCase[] = [
   {
     name: 'Name It (3g): fair fours (every knowledge-free rule at 25 ±2%), no repeats, uniform position; recognition never stamps',
     run: () => {
-      for (const reg of [realWorld, realChina]) {
+      // World at both its levels: Well-known has fewer countries to a four, and Oceania's go with Asia's.
+      for (const [reg, level] of [[realWorld, 'medium'], [realWorld, 'easy'], [realChina, 'medium']] as const) {
+        const at = `${reg.scope}${reg.scope === 'world' ? ` ${level}` : ''}`;
         const byId = new Map(reg.units.map((u) => [u.id, u]));
         const hits: Record<string, number> = {};
         let n = 0;
@@ -22,8 +25,8 @@ export const nameItTests: TestCase[] = [
           hits[key] = (hits[key] ?? 0) + (ok ? 1 : 0);
         };
         for (let r = 0; r < 500; r += 1) {
-          const round = buildChoiceRound(reg.scope, reg.units, 1 + r * 7919);
-          assertEqual(round.length, CHOICE_SIZE[reg.scope], `${reg.scope}: full round`);
+          const round = buildChoiceRound(reg.scope, reg.units, 1 + r * 7919, 'all', level);
+          assertEqual(round.length, CHOICE_SIZE[reg.scope], `${at}: full round`);
           const seen = new Set<string>();
           for (const q of round) {
             assertEqual(q.options.length, 4, 'four options');
@@ -49,7 +52,7 @@ export const nameItTests: TestCase[] = [
         }
         for (const [key, count] of Object.entries(hits)) {
           const rate = count / n;
-          assert(Math.abs(rate - 0.25) < 0.02, `${reg.scope} ${key}: ${(rate * 100).toFixed(1)}% over ${n}`);
+          assert(Math.abs(rate - 0.25) < 0.02, `${at} ${key}: ${(rate * 100).toFixed(1)}% over ${n}`);
         }
       }
       // A region narrows the round (World: every option from that region).
@@ -69,6 +72,26 @@ export const nameItTests: TestCase[] = [
         }
       }
       assertEqual(stampedIds(passport, 'world').size, 0, 'no stamp from picks');
+    },
+  },
+  {
+    name: 'Name It’s two levels are Pinpoint’s first two, and every country the window counts can come up (WM, 23 Dec 2026)',
+    run: () => {
+      for (const level of CHOICE_LEVELS) {
+        const pool = choicePool('world', realWorld.units, level);
+        assertEqual(pool.map((u) => u.id).join(), pinpointPool('world', realWorld.units, level, 'all').map((u) => u.id).join(), `${level}: the same countries`);
+        const asked = new Set<string>();
+        const offered = new Set<string>();
+        for (let r = 0; r < 1500; r += 1) {
+          for (const q of buildChoiceRound('world', realWorld.units, 5 + r * 7919, 'all', level)) {
+            asked.add(q.unitId);
+            q.options.forEach((id) => offered.add(id));
+          }
+        }
+        // Oceania has only three well-known countries, too few for a four of its own; Mauritius is in no region.
+        assertEqual(pool.filter((u) => !asked.has(u.id)).map((u) => u.name).join(), '', `${level}: never asked`);
+        assertEqual([...offered].filter((id) => !pool.some((u) => u.id === id)).join(), '', `${level}: offered, but not one of its countries`);
+      }
     },
   },
   {
@@ -142,14 +165,19 @@ export const nameItTests: TestCase[] = [
       assert(xp < 8, `guessing earned ${xp.toFixed(0)} XP over 2,000 rounds`);
       // A perfect round from a fresh start pays 40 XP; 7 of 10 pays 22.
       assertEqual(settleSpotLedger({ balance: 0, best: 0 }, 10, 0).xp, 40, 'perfect round');
-      // 10 seconds a question (WM, 8 Dec 2026; was 20); a right pick scores for the time left, in steps of 50.
+      // 10 seconds a question (WM, 8 Dec 2026; was 20). A right pick is 10 marks in the first second, a mark less for
+      // each second after it, and never under 1 (WM, 22 Dec 2026).
       assertEqual(timedPoints(0), 5000, 'at once');
       assertEqual(timedPoints(1000), 5000, 'full marks within a second');
-      assertEqual(timedPoints(1234), 4850, '1.2 s');
-      assertEqual(timedPoints(3500), 3600, '3.5 s');
-      assertEqual(timedPoints(5000), 2800, '5 s');
-      assertEqual(timedPoints(10_000), 0, 'at the bell');
-      assertEqual(timedPoints(30_000), 0, 'never below 0');
+      assertEqual(timedPoints(1001), 4500, 'the second second: a 9');
+      assertEqual(timedPoints(1234), 4500, '1.2 s');
+      assertEqual(timedPoints(2000), 4500, 'to the end of it');
+      assertEqual(timedPoints(3500), 3500, '3.5 s: a 7');
+      assertEqual(timedPoints(5000), 3000, '5 s: a 6');
+      assertEqual(timedPoints(9001), 500, 'the tenth second: a 1');
+      assertEqual(timedPoints(10_000), 500, 'at the bell');
+      assertEqual(timedPoints(30_000), 500, 'a right pick never scores under 1 mark');
+      for (let ms = 0; ms <= 12_000; ms += 37) assertEqual(timedPoints(ms) % 500, 0, `a whole mark at ${ms} ms`);
       assertEqual(settleSpotLedger({ balance: 0, best: 0 }, 7, 3).xp, 22, '7 of 10');
       // After a long mash the balance is at most LEDGER_DEPTH under its best: good play earns again.
       assert(ledger.best - ledger.balance <= 50, 'deficit is capped');
@@ -181,6 +209,26 @@ export const nameItTests: TestCase[] = [
       assert(tuvalu.half > 3 * tuvalu.start && tuvalu.half <= MAX_HALF_SPAN, 'Tuvalu widens a lot, within the widest frame');
       const france = frameFor('FRA', 4 / 3);
       assertEqual(france.half, france.start, 'a mainland place keeps its own frame');
+    },
+  },
+  {
+    name: 'Name It’s place stands in the middle of the part of the map in view, at the same size as on a map of just that part (WM, 23 Dec 2026)',
+    run: () => {
+      const chad = realWorld.units.find((u) => u.id === 'TCD')!;
+      const [w, h] = [800, 1140];
+      for (const foot of [0, 300, h / 2]) {
+        const frame = aboveFoot(w, h, foot, 0.4);
+        const drawn = localScene(chad.labelPoint, frame.halfSpan, [chad.geometry], w, frame.height);
+        const [x, y] = drawn.toScreen(chad.labelPoint);
+        assert(Math.abs(x - w / 2) < 0.01 && Math.abs(y + frame.shift - (h - foot) / 2) < 0.01, `in the middle, ${foot} covered: ${x}, ${y + frame.shift}`);
+        // A degree further north is as far from it as on a map no taller than the part in view.
+        const north = { lng: chad.labelPoint.lng, lat: chad.labelPoint.lat + 1 };
+        const alone = localScene(chad.labelPoint, 0.4, [chad.geometry], w, h - foot);
+        const step = (scene: typeof drawn) => scene.toScreen(chad.labelPoint)[1] - scene.toScreen(north)[1];
+        assert(Math.abs(step(drawn) - step(alone)) < 0.01, `the same size, ${foot} covered`);
+        // The map is drawn to its foot, behind the window too.
+        assertEqual(frame.height + frame.shift, h, 'to the foot');
+      }
     },
   },
 ];

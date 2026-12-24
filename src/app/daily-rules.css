@@ -112,13 +112,14 @@
   line-height: 1.45;
   color: var(--color-ink);
 }
-/* The mark alone, as in the key on a summary. */
+.how-score p {
+  margin: 0 0 0.35rem;
+  padding-left: 0; /* in line with the medals under it, not a step's own words */
+}
+/* The medal's colour alone, as in the key on a result. */
 .how-score .score-chip {
   display: inline-block;
-  width: 1.6rem;
   margin-right: 0.15rem;
-  padding: 0;
-  line-height: 1.3;
 }
 .how-great {
   fill: var(--color-band-great);
@@ -136,25 +137,22 @@
 }
 .how-gap {
   fill: none;
-  stroke: #1a1a1a;
+  stroke: var(--color-diagram-ink);
   stroke-width: 2;
   stroke-dasharray: 4 3;
 }
 .how-dot {
-  fill: #1a1a1a;
+  fill: var(--color-diagram-ink);
 }
 .how-pin {
-  fill: #1f4e8c;
-  stroke: #ffffff;
+  fill: var(--color-diagram-pin);
+  stroke: var(--color-on-map);
   stroke-width: 3;
 }
 
-/* The window before the first Daily (ui/GlassDialog). */
+/* A window with the rules in it (ui/GlassDialog). */
 .daily-intro .glass-body > p {
   margin: calc(-1 * var(--space-2)) 0 0;
-}
-.how-once {
-  white-space: nowrap;
 }
 /* The smallest phones: all of it in sight, 中国's sixth picture and its longer heading included. */
 @media (max-height: 600px) {

@@ -72,6 +72,14 @@ export const geometryBounds = (geometry: RegionGeometry): { minLng: number; maxL
   return { minLng, maxLng, minLat, maxLat };
 };
 
+/** The box of a place's largest part: far-off islands don't count, nor a piece across 180°. */
+export const mainPartBounds = (geometry: RegionGeometry): ReturnType<typeof geometryBounds> => {
+  const parts = geometry.type === 'Polygon' ? [geometry.coordinates as number[][][]] : (geometry.coordinates as number[][][][]);
+  const boxes = parts.map((coordinates) => geometryBounds({ type: 'Polygon', coordinates }));
+  const size = (box: (typeof boxes)[number]): number => (box.maxLng - box.minLng) * (box.maxLat - box.minLat);
+  return boxes.reduce((a, b) => (size(b) > size(a) ? b : a));
+};
+
 export const geometriesBounds = (geometries: RegionGeometry[]): { minLng: number; maxLng: number; minLat: number; maxLat: number } => {
   let minLng = Number.POSITIVE_INFINITY;
   let maxLng = Number.NEGATIVE_INFINITY;
@@ -249,6 +257,52 @@ export const outlineSpan = (geometry: RegionGeometry): number => {
   return Math.max(width, height);
 };
 
+type XY = [number, number];
+type Extent = Pick<ReturnType<typeof projectOutline>, 'minX' | 'maxX' | 'minY' | 'maxY' | 'width' | 'height'>;
+
+/** Projected points (y up) as they lie once their picture is turned `turn` degrees clockwise. */
+const turner = (turn: number): ((point: XY) => XY) => {
+  const cos = Math.cos((turn * Math.PI) / 180);
+  const sin = Math.sin((turn * Math.PI) / 180);
+  return ([x, y]) => [x * cos + y * sin, y * cos - x * sin];
+};
+
+/** The extent of an outline's projected rings once turned. */
+const turnedExtent = (rings: XY[][], turned: (point: XY) => XY): Extent => {
+  let [minX, maxX, minY, maxY] = [Infinity, -Infinity, Infinity, -Infinity];
+  for (const ring of rings) {
+    for (const point of ring) {
+      const [x, y] = turned(point);
+      minX = Math.min(minX, x);
+      maxX = Math.max(maxX, x);
+      minY = Math.min(minY, y);
+      maxY = Math.max(maxY, y);
+    }
+  }
+  return { minX, maxX, minY, maxY, width: Math.max(1e-12, maxX - minX), height: Math.max(1e-12, maxY - minY) };
+};
+
+const middleOf = ({ minX, maxX, minY, maxY }: Extent): XY => [(minX + maxX) / 2, (minY + maxY) / 2];
+/** The scale at which an extent fills a frame, less its padding. */
+const fillOf = ({ width, height }: Extent, frameWidth: number, frameHeight: number, padding: number): number =>
+  Math.min((frameWidth - padding * 2) / width, (frameHeight - padding * 2) / height);
+
+/**
+ * How an outline drawn upright to fill a frame (geometryToFittedPath, fittedScene) lies in that frame once turned `turn`
+ * degrees clockwise (Silhouette, Rotated): `size` is the scale that makes it fill the frame again, and `x` and `y` bring
+ * its middle back to the frame's, in the frame's units before that scale. As a transform about the frame's middle:
+ * scale(size) translate(x, y) rotate(turn).
+ */
+export const turnedFit = (geometry: RegionGeometry, turn: number, width: number, height: number, padding = 16): { size: number; x: number; y: number } => {
+  const up = projectOutline(geometry);
+  const turned = turner(turn);
+  const lying = turnedExtent(up.projected, turned);
+  const fill = fillOf(up, width, height, padding);
+  const [fromX, fromY] = turned(middleOf(up));
+  const [toX, toY] = middleOf(lying);
+  return { size: fillOf(lying, width, height, padding) / fill, x: (fromX - toX) * fill, y: (toY - fromY) * fill };
+};
+
 /**
  * SVG path of an outline in a width×height box. By default it is scaled to fill the box; pass `scale`
  * (pixels per projected unit) to draw several outlines at true relative size (Bigger or Smaller). Pass
@@ -297,18 +351,23 @@ export const fittedScene = (
    * Opt-in (Silhouette's steady stage): the shape is drawn where and as large as it is alone, in the middle of the
    * frame, and `zoom` says how far the whole scene must then be scaled about the frame's middle to take the others
    * in. It is never below `steady.floor` (a big neighbour runs off the edge instead), unless a neighbour would then
-   * be out of sight altogether (an island's, across the sea).
+   * be out of sight altogether (an island's, across the sea). `turn`: the scene is shown turned so many degrees
+   * clockwise. The paths are upright all the same, and the zoom is what the scene needs as it then lies, on top of the
+   * shape's own `size` (turnedFit).
    */
-  steady?: { floor: number },
+  steady?: { floor: number; turn?: number },
 ): { target: string; others: string[]; marker?: { cx: number; cy: number; r: number }; zoom?: number } => {
-  const base = projectOutline(target);
+  const upright = projectOutline(target);
+  const turned = steady?.turn ? turner(steady.turn) : null;
+  const base = turned ? { ...upright, ...turnedExtent(upright.projected, turned) } : upright;
   // Neighbours keep all their parts: the near one may be a far-flung part (French Guiana beside
   // Suriname, Martinique beside Dominica), and the frame clips the rest.
   const projectParts = (geometry: RegionGeometry): Array<Array<Array<[number, number]>>> =>
     (geometry.type === 'Polygon' ? [geometry.coordinates as number[][][]] : (geometry.coordinates as number[][][][])).map((polygon) =>
-      polygon.map((ring) => ring.map(([lng, lat]) => base.project(lng, lat) as [number, number])),
+      polygon.map((ring) => ring.map(([lng, lat]) => upright.project(lng, lat) as [number, number])),
     );
-  const parts = others.map(projectParts);
+  const drawn = others.map(projectParts);
+  const parts = turned ? drawn.map((shape) => shape.map((polygon) => polygon.map((ring) => ring.map(turned)))) : drawn;
   const rings = parts.map((shape) => shape.flat());
   let { minX, maxX, minY, maxY } = base;
   for (const shape of rings) {
@@ -344,23 +403,25 @@ export const fittedScene = (
   minY = Math.max(minY, cy - half);
   maxY = Math.min(maxY, cy + half);
   if (steady) {
-    const solo = Math.min((width - padding * 2) / base.width, (height - padding * 2) / base.height);
+    const solo = fillOf(base, width, height, padding);
     // The shape stays in the middle, so the frame reaches as far on each side as the farther one needs.
     const all = Math.min((width - padding * 2) / (2 * Math.max(cx - minX, maxX - cx, 1e-12)), (height - padding * 2) / (2 * Math.max(cy - minY, maxY - cy, 1e-12)));
     // The scale at which each neighbour's nearest part is just inside the frame, with the margin `reach` gives it.
     const seen = Math.min(...reach.filter((r) => r > 0).map((r) => Math.min(width - padding * 2, height - padding * 2) / (2 * r)), Infinity);
     const fit = Math.min(solo, Math.max(all, Math.min(solo * steady.floor, seen)));
+    const [upX, upY] = middleOf(upright);
+    const fill = fillOf(upright, width, height, padding);
     const path = (shape: Array<Array<[number, number]>>): string =>
       shape
         .map(
           (ring) =>
-            ring.map(([x, y], index) => `${index === 0 ? 'M' : 'L'}${(width / 2 + (x - cx) * solo).toFixed(2)} ${(height / 2 - (y - cy) * solo).toFixed(2)}`).join(' ') + ' Z',
+            ring.map(([x, y], index) => `${index === 0 ? 'M' : 'L'}${(width / 2 + (x - upX) * fill).toFixed(2)} ${(height / 2 - (y - upY) * fill).toFixed(2)}`).join(' ') + ' Z',
         )
         .join(' ');
     const landSide = Math.sqrt(base.projected.reduce((sum, ring) => sum + Math.abs(ringArea(ring)), 0)) * fit;
     const marker =
       landSide < MARKER_BELOW ? { cx: width / 2, cy: height / 2, r: Math.max(MARKER_RADIUS, (Math.max(base.width, base.height) * fit * Math.SQRT2) / 2 + 4) } : undefined;
-    return { target: path(base.projected), others: rings.map(path), zoom: fit / solo, ...(marker ? { marker } : {}) };
+    return { target: path(upright.projected), others: drawn.map((shape) => path(shape.flat())), zoom: fit / solo, ...(marker ? { marker } : {}) };
   }
   const dataWidth = Math.max(1e-12, maxX - minX);
   const dataHeight = Math.max(1e-12, maxY - minY);

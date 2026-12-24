@@ -138,6 +138,11 @@ export class LandLayer {
     (this.geometry.getAttribute('color') as BufferAttribute).needsUpdate = true;
   }
 
+  /** The borders, or none: land from coast to coast. */
+  showBorders(show: boolean): void {
+    this.group.children[1].visible = show;
+  }
+
   /** Lifts the layer to this altitude, over `ms` (an answer rising out of the map). Begun earlier, it is already part-way. */
   raise(altitude: number, ms: number, start = performance.now()): void {
     const [mesh, lines] = this.group.children;

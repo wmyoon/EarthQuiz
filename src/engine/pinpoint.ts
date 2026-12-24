@@ -6,30 +6,54 @@ import { mulberry32 } from '../lib/random';
 import { GeoScope, GeoUnitRecord, QuizDimension, UnitProgress } from '../types';
 import { buildRoundQuestions, RepetitionWeight, RoundQuestion } from './picker';
 
-export type Tier = 'easy' | 'medium' | 'hard';
-export const TIERS: Tier[] = ['easy', 'medium', 'hard'];
+export type Tier = 'easy' | 'medium' | 'hard' | 'borderless';
+/** Each map's levels, in their order. The World has one more: the countries joined to another, on a map that shows no borders (WM, 24 Dec 2026). */
+export const TIERS: Record<GeoScope, Tier[]> = { world: ['easy', 'medium', 'hard', 'borderless'], china: ['easy', 'medium', 'hard'] };
+/** The level, or this map's first if it hasn't got it: No borders is the World's alone. */
+export const tierIn = (scope: GeoScope, tier: Tier): Tier => (TIERS[scope].includes(tier) ? tier : TIERS[scope][0]);
 export const PINPOINT_ROUND = 5;
 /** A region needs at least this many places to make a round. */
 export const MIN_POOL = 3;
 
-export const TIER_LABEL: Record<Tier, string> = { easy: 'Easy', medium: 'Normal', hard: 'Hard' };
-
-/** What each tier includes, in the player's words (shown on the setup screen). */
-export const TIER_RULE: Record<GeoScope, Record<Tier, string>> = {
-  world: {
-    easy: 'Well-known countries: at least 3 million people and 30,000 km².',
-    medium: 'Everything except micro-states (under 1,000 km²).',
-    hard: 'Every country, micro-states and small islands included.',
-  },
-  china: {
-    easy: 'Places are named in English (Jilin).',
-    medium: 'Places are named in full in Chinese (吉林省).',
-    hard: 'Places are named in Chinese: in full (吉林省) or by 简称 (吉).',
-  },
+/**
+ * The tiers in the player's words: what is asked, never how hard it is (WM, 23 Dec 2026: none of the games is easy; they
+ * were Easy, Normal and Hard). Rounds already in the list on Results keep the words they were recorded with.
+ */
+export const TIER_LABEL: Record<GeoScope, Record<Tier, string>> = {
+  world: { easy: 'Well-known', medium: 'Most', hard: 'All', borderless: 'No borders' },
+  china: { easy: 'English', medium: 'Chinese', hard: 'Short names', borderless: 'English' }, // (it hasn't got the last: tierIn)
 };
+/** What the tiers choose between. */
+export const TIER_CHOICE: Record<GeoScope, string> = { world: 'Countries', china: 'Names' };
+
+/** What a tier holds, on one line under the switch. `count`: how many places it has, in the region played. */
+export const tierLine = (scope: GeoScope, tier: Tier, count: (tier: Tier) => number): string => {
+  if (scope === 'china') {
+    if (tier === 'medium') return 'In Chinese, in full: 吉林省.';
+    return tier === 'hard' ? 'In Chinese, in full (吉林省) or short (吉).' : 'In English: Jilin.';
+  }
+  const places = count(tier);
+  if (tier === 'easy') return `${places} countries, each over 3 million people.`;
+  if (tier === 'medium') return `${places} countries, each over 1,000 km².`;
+  if (tier === 'borderless') return `${places} countries, their borders hidden.`;
+  return `All ${places} countries${places > count('medium') ? ', small islands included' : ''}.`;
+};
+
+/**
+ * The 53 not joined to another of the 212 by land, a bridge or a tunnel. A map without borders makes them no harder to find,
+ * so No borders asks only the other 159 (WM, 24 Dec 2026). Singapore and Bahrain have a bridge; Cuba and Cyprus border only
+ * bases and a buffer zone. A test holds this list to the map's facts.
+ */
+const NOT_JOINED = new Set(
+  (
+    'ABW ASM ATG AUS BHS BMU BRB COM CPV CUB CUW CYM CYP DMA FJI FRO FSM GRD GRL GUM IMN ISL JAM JPN KIR KNA LCA ' +
+    'LKA MDG MDV MHL MLT MNP MUS NCL NRU NZL PHL PLW PRI PYF SLB STP SYC TCA TON TTO TUV VCT VGB VIR VUT WSM'
+  ).split(' '),
+);
 
 export const inTier = (unit: GeoUnitRecord, scope: GeoScope, tier: Tier): boolean => {
   if (tier === 'hard' || scope === 'china') return true;
+  if (tier === 'borderless') return !NOT_JOINED.has(unit.id);
   const area = unit.areaKm2.value;
   return tier === 'easy' ? unit.population.value >= 3_000_000 && area >= 30_000 : area >= 1_000;
 };
@@ -78,6 +102,19 @@ export const regionLabel = (id: RegionId, scope: GeoScope): string => {
   return scope === 'china' ? `${words} region` : words;
 };
 
+/**
+ * A round of one region, from the Passport or a public page's link, says so in the first line of the window before it: the
+ * region isn't chosen there any more (WM, 23 Dec 2026). China's are places, not provinces: one group is Hong Kong, Macau
+ * and Taiwan.
+ */
+const within = (scope: GeoScope, region: RegionId): string =>
+  region === ALL_REGIONS ? '' : ` ${scope === 'china' && region !== 'hk-macau-taiwan' ? 'in the' : 'in'} ${regionLabel(region, scope)}`;
+export const pinpointLead = (scope: GeoScope, region: RegionId): string =>
+  region === LARGER_ONLY
+    ? 'Find each of the larger provinces on the map.'
+    : `Find each ${scope === 'world' ? 'country' : region === ALL_REGIONS ? 'province' : 'place'}${within(scope, region)} on the map.`;
+export const nameItLead = (scope: GeoScope, region: RegionId): string => `Name the place${within(scope, region)} filled in on the map, against the clock.`;
+
 export type RegionOption = { id: RegionId; label: string; count: number; playable: boolean };
 
 /** Regions for this scope and tier, with how many places each holds; "all" first. */
@@ -118,10 +155,14 @@ export const pinpointPool = (scope: GeoScope, units: GeoUnitRecord[], tier: Tier
       (scope === 'china' && region === LARGER_ONLY ? unit.areaKm2.value >= LARGER_KM2 : inRegion(unit, scope, region)),
   );
 
-/** True if the tier names places in Chinese (China's Normal and Hard). */
+/** The levels with enough places for a round here. In Oceania only Papua New Guinea is joined to another, so it has no No borders. */
+export const tiersFor = (scope: GeoScope, units: GeoUnitRecord[], region: RegionId): Tier[] =>
+  TIERS[scope].filter((tier) => pinpointPool(scope, units, tier, region).length >= MIN_POOL);
+
+/** True if the tier names places in Chinese (China's Chinese and Short names). */
 export const asksInChinese = (scope: GeoScope, tier: Tier): boolean => scope === 'china' && tier !== 'easy';
 
-/** What a China place is asked by: Normal, its full Chinese name; Hard, half the time that, otherwise one of its 简称. */
+/** What a China place is asked by: Chinese, its full Chinese name; Short names, half the time that, otherwise one of its 简称. */
 export const chineseAsk = (unit: GeoUnitRecord, tier: Tier, rng: () => number): string => {
   if (tier === 'medium' && unit.nameLocal) return unit.nameLocal;
   const names = CHINA_ABBREVIATIONS[unit.id]?.names ?? [];
@@ -160,4 +201,4 @@ export const buildPinpointRound = (
   return questions.map((question) => ({ ...question, askedAs: chineseAsk(question.unit, tier, rng) }));
 };
 
-export const isTier = (value: string | undefined): value is Tier => value === 'easy' || value === 'medium' || value === 'hard';
+export const isTier = (value: string | undefined): value is Tier => TIERS.world.includes(value as Tier);

@@ -11,28 +11,49 @@ src/
   styles.css               global styles (rounds, cards, maps, Learn, Passport, Characters…)
   app/router.ts            hash routes (#/classic/world, #/learn/china/CN-GD…): parseHash / routeHash
   app/pageTitle.ts         the name of each screen, for the top bar and the browser tab
+  app/frontDoor.ts         where the site opens: the bare address is Home until a first Daily is finished here
   app/useOutlines.ts       the accurate outlines on a screen: loaded once, with the map's shape if one can't be had
+  app/ScoringHelp.tsx      "How scoring works": the scoring table, or a game's own rule in words, behind a link on a result
+  app/SummaryHead.tsx      the top of every result: the marks, what they are out of, and the medals won
   screens/                 one file per page or mode
-    Home.tsx, home.css     Play: hero globe, Daily card, mode tiles
+    Home.tsx, home.css     Games (#/): the Daily's banner and the list of games
+    Front.tsx              Home (#/home): the Daily's banner and the globe, lit as the Earth is now and turned by hand, with the day's five places once the Daily is played and, under it, the one in front named as its row on the result is, whose answer opens there (app/AnswerRows.tsx); what the logo opens
+    frontPlaces.ts         where a played Daily's five places are, what each was asked and marked, and the view of the globe that shows the most of them (Front.tsx)
+    DailyBanner.tsx        Today's Daily as a page's headline, shared by Games and Home
     UpdateNotice.tsx       Play's "A new version is ready" bar (src/app/appUpdate.ts)
-    HeroGlobe.tsx          Home's globe: static SVG first, then HeroGlobe3D.tsx where the device can run it
+    HeroGlobe.tsx          Home's globe (Front.tsx): static SVG first, then HeroGlobe3D.tsx where the device can run it; reads the hand and says which place is in front (rules: engine/globeTurn.ts)
+    globeHand.ts           the hand on Home's globe: a press read as a tap, a drag or a push (HeroGlobe.tsx)
+    WarmUp.tsx             the warm-up on Home's globe, before today's Daily is begun: its words and Guess, under the globe (rules: engine/warmUp.ts)
+    useWarmUp.ts           the warm-up as it is played: where it stands, its clock, and what it tells the globe
+    GlobePaint.tsx         the places the warm-up is about, drawn over either globe in gold and claret
+    Fireworks.tsx, HandArrow.tsx   a correct answer in the warm-up: fireworks out of the place, and an arrow drawn by hand (its words, as outlines: handWords.ts)
     Choice.tsx             Name It
     Silhouette.tsx         Silhouette
     Flight.tsx             Capital Flight (its reveal's 3D globe is FlightGlobe3D.tsx)
-    Bigger.tsx             Bigger or Smaller
+    Bigger.tsx             Size Off, first called Bigger or Smaller (its pair: components/PairStage.tsx)
     Characters.tsx         Characters (China only)
     Learn.tsx              Learn: a page per place
     StudyTables.tsx        Learn › Tables
     Passport.tsx           Passport: stamps and medals (PaintedGlobe3D.tsx, AlbersPainted.tsx)
-    Results.tsx, results.css   Results: leagues, level, streak, skills, history (ui/JumpBar.tsx goes to each)
+    Results.tsx, results.css   Results: leagues, the Daily (DailyPart.tsx), level, streak, skills, history (ui/JumpBar.tsx goes to each)
+    DailyHistory.tsx, daily-history.css   Daily History, opened from Results: the Daily's figures, and a calendar of past Dailies to play
     Settings.tsx, settings.css   Settings, behind the gear: sound, metric or imperial, name, backup, reset, leaving
     MiniGlobe.tsx          small static globe for reveals
   engine/                  pure game rules, no DOM (covered by `npm test`)
-    scoring.ts             every scoring curve
+    scoring.ts             the scoring table: an exact score out of 5,000, its mark out of 10 and its medal
+    gameScoring.ts         how Name It, Silhouette, Characters and Capital Flight are marked, in words (ScoringHelp.tsx)
     questions.ts           answer checking for each question type
     capitals.ts            the cities a capital is picked from
+    dial.ts                the dial an estimate is answered on: its stops, and the rules a hand is read by
+    estimateScale.ts       the scale on an estimate's answer: each medal's stretch, and where the figure said fell
+    globeTurn.ts           Home's globe turned by hand: the place in front, a tap's meaning, the push and its run-on, with the settings to tune
+    warmUp.ts              the warm-up on Home's globe: what it asks, what Guess answers with and what is shown, with the settings to tune
     picker.ts              which places a round asks about
     daily.ts, share.ts     the Daily puzzle and its share text
+    dailyResult.ts         a Daily's result: its name for each ten marks, and a perfect day's time
+    dailyHistory.ts        the figures on Results' Daily part and on Daily History, from the kept Dailies
+    dailyDraw.ts           the Daily's draw from its set day: a fixed order, and a memory of what was asked
+    dailyRecord.json       the days the Daily has already asked (made by scripts/build-daily-record.ts; never by hand)
     pinpoint.ts, choice.ts, silhouette.ts, flight.ts, bigger.ts, characters.ts   one per mode
     srs.ts                 spaced repetition (FSRS) for Review
     passport.ts            stamps and medals
@@ -52,21 +73,28 @@ src/
     Map2D.tsx              flat map (Equal Earth / Albers, drawn by components/WorldMapPicker.tsx)
     describe.ts            screen-reader text for the pin
     stubs/                 empty modules for three.js entry points the app never uses (see vite.config.ts)
-  components/              WorldMapPicker.tsx (flat map), SpotMap.tsx (Name It map), OutlinePreview.tsx (a place on its own)
+  components/              WorldMapPicker.tsx (flat map), SpotMap.tsx (Name It map), PairStage.tsx (Size Off's pair), OutlinePreview.tsx (a place on its own)
   ui/                      the app frame and shared widgets
     AppShell.tsx           top bar and tab bar
     keyboard.ts            where the on-screen keyboard is, so it never covers a typed field
     press.ts               a button that still counts a touch when the finger slides a little (Name It)
     tokens.css, shell.css  design tokens (light and dark) and the shared layout
+    Dial.tsx               the dial an estimate is answered on (its stops and hand rules: engine/dial.ts)
+    EstimateScale.tsx      the scale on an estimate's answer, drawn (rules: engine/estimateScale.ts)
     NamePicker.tsx         the window a place or a city is picked in, over the round
+    OutdatedNote.tsx       "EarthQuiz needs updating", over every screen but a question, once the server has refused this copy as too old (src/beta/outdated.ts)
     RoundBar.tsx, Sheet.tsx, LevelProgress.tsx, NewStamps.tsx, SpotTimer.tsx,
     SoundToggle.tsx, sound.ts, Segmented.tsx (one of a few choices), MetricIcon.tsx, people.tsx, column.ts, theme.ts
+    FourNames.tsx          four names to pick one from (Name It, Capital Flight)
+    LevelChoice.tsx        what a round asks, chosen in the window before it (Pinpoint, Name It, Characters)
     measure.ts             the player's choice of metric or imperial
   lib/
     registry.ts            loads and normalises the place registries from public/data
     geo.ts                 point-in-polygon, distances, bounds, fitted outlines
     projection.ts          Equal Earth, Albers, Lambert and orthographic projections
+    globeLens.ts           where a place is in the picture of Home's globe, flat or 3D, for what is drawn over it
     days.ts                UTC days (YYYY-MM-DD) for the app and the server
+    sun.ts                 where the sun is overhead at a moment, the night side of a drawn globe, Home's opening view
     measure.ts             km and km² as a player on miles reads and types them; everything is kept and scored in km
     random.ts, strings.ts, smallPlaces.ts, spotFrame.ts
   api/                     shared with the server: contract.ts (the API's types and limits), names.ts, codes.ts

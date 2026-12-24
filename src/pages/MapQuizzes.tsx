@@ -3,9 +3,9 @@
 import type { ReactNode } from 'react';
 import { routeHash } from '../app/router';
 import { SPOT_SECONDS, choiceRoundSize } from '../engine/choice';
-import { ALL_REGIONS, PINPOINT_ROUND, inRegion, inTier, regionOptions } from '../engine/pinpoint';
+import { ALL_REGIONS, PINPOINT_ROUND, TIER_LABEL, inRegion, inTier, regionOptions, tiersFor } from '../engine/pinpoint';
 import { GeoScope, GeoUnitRecord } from '../types';
-import { inWords, nameOf, top, type ScopeData, type SiteData } from './data';
+import { inWords, listed, nameOf, top, type ScopeData, type SiteData } from './data';
 import { RegionMap, WholeMap, type Frame } from './maps';
 import { AlsoAccepted, ChinaSources, PlaceName, PlaceTable, WorldSources } from './PlaceTable';
 import type { PublicPage } from './render';
@@ -61,19 +61,22 @@ const HowItPlays = ({ scope, units, region, levels }: { scope: GeoScope; units: 
     <p>
       <strong>Name It</strong> fills in one place on the map, and you pick its name from four. You have {SPOT_SECONDS} seconds for each, and
       a round is {inWords(choiceRoundSize(scope, units, region))} questions.
+      {scope === 'world' && region === ALL_REGIONS ? ` Choose ${TIER_LABEL.world.easy} or ${TIER_LABEL.world.medium}.` : ''}
     </p>
   </>
 );
 
-/** How many places each of Pinpoint's World levels asks about. */
+/** How many places each of Pinpoint's World levels asks about: "Well-known (28 countries), Most (40), All (46) or No borders (42, …)". */
 const worldLevels = (places: GeoUnitRecord[]): string => {
-  const [easy, normal] = (['easy', 'medium'] as const).map((tier) => places.filter((unit) => inTier(unit, 'world', tier)).length);
-  const onEasy = `Easy asks about ${inWords(easy)} well-known countries`;
-  const onHard = `Hard about all ${places.length}`;
-  if (normal === places.length) return `${onEasy}, and Normal and ${onHard}.`;
-  // Oceania: too few for a whole round.
-  if (easy < PINPOINT_ROUND) return `${onEasy}, so a round is ${inWords(easy)}. Normal asks about ${inWords(normal)}, and ${onHard}, however small.`;
-  return `${onEasy}, Normal about ${inWords(normal)}, and ${onHard}, however small.`;
+  const levels = tiersFor('world', places, ALL_REGIONS).map((tier) => {
+    const count = places.filter((unit) => inTier(unit, 'world', tier)).length;
+    let about = inWords(count);
+    // Oceania: too few well-known ones for a whole round.
+    if (tier === 'easy') about += ` countries${count < PINPOINT_ROUND ? `, so a round is ${about}` : ''}`;
+    if (tier === 'borderless') about += ', their borders hidden until you answer';
+    return `${TIER_LABEL.world[tier]} (${about})`;
+  });
+  return `Choose ${listed(levels, 'or')}.`;
 };
 
 const names = (units: GeoUnitRecord[]): string => units.map(nameOf).join(', ');
@@ -234,8 +237,8 @@ const chinaQuiz = (data: ScopeData): PublicPage => {
           region={ALL_REGIONS}
           levels={
             <>
-              Easy names each place in English (Jilin), Normal in Chinese (<span lang="zh-Hans">吉林省</span>), and Hard in Chinese or by its
-              one-character short name (<span lang="zh-Hans">吉</span>).
+              Choose how each place is named: in English (Jilin), in Chinese (<span lang="zh-Hans">吉林省</span>), or in Chinese by its full
+              name or its one-character short name (<span lang="zh-Hans">吉</span>).
             </>
           }
         />

@@ -18,7 +18,6 @@ import { BetaSheet } from '../ui/BetaSheet';
 import { BoardList } from '../ui/BoardList';
 import { LeagueResult } from '../ui/LeagueResult';
 import { useLoad } from '../ui/useLoad';
-import { PostTime } from './PostTime';
 import { Route } from './router';
 // Its own styles (the name links' spacing, the result line): the Daily page doesn't load them otherwise.
 import '../ui/beta.css';
@@ -107,7 +106,8 @@ export const PostScore = ({ record, onNavigate }: Props) => {
   };
 
   const scopeName = boardScopeName(record.scope);
-  // No start id on this device: the Daily began offline, so an untimed post says so (not "took a while").
+  // No start id on this device: the Daily began offline. Only a post from before the limits went (22 Dec 2026) can
+  // be untimed, and it says which of the two it was.
   const noStart = !(loadDaily(record.scope, record.day)?.startId ?? record.startId);
   const mine = leagues.state === 'ok' ? leagues.data.leagues : [];
   const postLabel = publicDay ? 'Post your score to the Leaderboard' : mine.length === 1 ? 'Post to your league' : 'Post to your leagues';
@@ -115,15 +115,7 @@ export const PostScore = ({ record, onNavigate }: Props) => {
   const postButton = (
     <>
       <button type="button" className={`button ${publicDay ? 'primary' : 'secondary'} post-button`} onClick={start} disabled={busy}>
-        {busy ? (
-          'Posting…'
-        ) : (
-          <>
-            {postLabel}
-            {/* Begun offline: it can't count, however quick. */}
-            {noStart ? null : <PostTime record={record} />}
-          </>
-        )}
+        {busy ? 'Posting…' : postLabel}
       </button>
       {error && !nameSheet ? (
         <p className="form-error" role="alert">

@@ -19,6 +19,7 @@ export type SurfaceReveal = {
   target: GeoUnitRecord;
   /** Where the camera flies and the ring bursts: a point inside the target. */
   targetPoint: Point;
+  /** The answer's own, before a hint's cost: a right answer is one with or without a hint. */
   score: number;
 };
 
@@ -30,6 +31,12 @@ export type SurfaceProps = {
   /** Detailed units: used only for screen-reader naming and the 2D map, never for drawing hints. */
   units: GeoUnitRecord[];
   contextGeometries?: RegionGeometry[];
+  /**
+   * Pinpoint's No borders (WM, 24 Dec 2026): until the answer is in, the map is land and sea and no more. No borders, no
+   * grey for land that isn't asked about (it would show where that ends), and no circle round a small place on a larger
+   * one's land. All of them are back with the answer, to learn from.
+   */
+  borderless?: boolean;
   guess: Point | null;
   /**
    * Places the pin, or moves it. A tap or click on a map never answers: Submit sends it (WM, 15 Dec 2026: no
@@ -41,10 +48,18 @@ export type SurfaceProps = {
   reveal: SurfaceReveal | null;
   /** The surface's own Submit, and Enter on it, once a pin is placed. */
   onSubmitRequest?: () => void;
+  /** In a round: the surface can take a pin (the globe has arrived, or the flat map is drawn). The answer's time runs from then. */
+  onReady?: () => void;
   /** True just after a question appears, when a press is the second half of a double tap on Next. */
   ignoreTap?: () => boolean;
   /** In a round: the Skip button beside it. */
   onSkip?: () => void;
+  /**
+   * In a round: where the surface draws its own buttons (Skip, and Drop pin or Submit): the foot of the question,
+   * the one place every question has its button (board A3 of the Daily audit; WM, 23 Dec 2026). They stay the
+   * surface's own, since Drop pin is the globe's to carry out. Nothing is drawn there once the answer is in.
+   */
+  actionsHost?: HTMLElement | null;
   ariaLabel: string;
   /** Screen-reader text describing where the pin is. */
   pinDescription?: string;

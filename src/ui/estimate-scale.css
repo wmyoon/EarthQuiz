@@ -1,0 +1,131 @@
+/* Where an estimate landed (ui/EstimateScale.tsx): what was said over its arrow, the medals' stretches either side of the
+   answer, and the answer under the middle. --at is where the arrow stands, 0% to 100%. */
+.estimate-scale {
+  padding: 0 2px;
+  margin-top: 2px;
+}
+.estimate-scale p {
+  margin: 0;
+}
+/* Over the arrow, and never past either end of the line: at 0% it starts there, at 100% it ends there. */
+.estimate-said {
+  position: relative;
+  height: 1.3rem;
+  font-size: var(--text-sm);
+  color: var(--color-ink-soft);
+  white-space: nowrap;
+}
+.estimate-said span {
+  position: absolute;
+  left: var(--at);
+  transform: translateX(calc(-1 * var(--at)));
+}
+.estimate-said strong {
+  color: var(--color-ink);
+}
+.estimate-line {
+  position: relative;
+  height: 16px;
+  margin-top: 9px;
+}
+.estimate-line::before {
+  content: '';
+  position: absolute;
+  inset: 7px 0;
+  background: var(--color-line);
+}
+.estimate-line i {
+  position: absolute;
+  display: block;
+  box-sizing: border-box;
+}
+.estimate-line .stretch {
+  top: 0;
+  bottom: 0;
+  border: 1px solid var(--color-line-strong);
+}
+.estimate-line .great {
+  background: var(--color-medal-gold);
+}
+.estimate-line .good {
+  background: var(--color-medal-silver);
+}
+.estimate-line .close {
+  background: var(--color-medal-bronze);
+}
+/* The answer: a line on the gold, dark in either theme. */
+.estimate-line .answer-mark {
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--color-band-great-ink);
+}
+/* What was said: the dial's own pointer, with an edge that shows it on every colour. */
+.estimate-line .said-mark {
+  top: -2px;
+  bottom: -3px;
+  left: var(--at);
+  width: 3px;
+  margin-left: -1.5px;
+  background: var(--color-accent);
+  box-shadow: 0 0 0 1px var(--color-surface);
+}
+.estimate-line .said-mark::before {
+  content: '';
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  border: 6px solid transparent;
+  border-top: 8px solid var(--color-accent);
+  border-bottom: 0;
+  transform: translateX(-50%);
+}
+/* Too far out for a mark: there is no place on the line, so an arrow points off that end. */
+.estimate-line .said-mark.past {
+  width: 0;
+  background: none;
+  box-shadow: none;
+}
+.estimate-line .said-mark.past::before {
+  top: 3px;
+  border: 7px solid transparent;
+  transform: none;
+}
+.estimate-line .said-mark.low::before {
+  left: -2px;
+  border-right: 10px solid var(--color-accent);
+  border-left: 0;
+}
+.estimate-line .said-mark.high::before {
+  right: -2px;
+  left: auto;
+  border-right: 0;
+  border-left: 10px solid var(--color-accent);
+}
+.estimate-ends {
+  position: relative;
+  height: 1rem;
+  font-size: var(--text-xs);
+  color: var(--color-ink-soft);
+}
+.estimate-ends span {
+  position: absolute;
+  top: 2px;
+  transform: translateX(-50%);
+}
+.estimate-answer {
+  padding-top: 0.2rem;
+  font-size: var(--text-sm);
+  line-height: 1.2;
+  text-align: center;
+  color: var(--color-ink-soft);
+}
+.estimate-answer strong {
+  font-family: var(--font-display);
+  font-size: 1.375rem;
+  font-weight: var(--weight-display);
+  font-variant-numeric: lining-nums;
+  color: var(--color-ink);
+}

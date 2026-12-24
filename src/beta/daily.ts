@@ -1,4 +1,4 @@
-// The Daily for beta testers: the start token when question 1 appears, each answer as given (so the
+// The Daily for beta testers: the start token when question 1 can be answered, each answer as given (so the
 // server can re-score it), and Post my score. Players who haven't joined send nothing (see activeBeta).
 import { ANSWER_TEXT_MAX, type DailyAnswer, type DailyPostRequest, type DailyPostResponse, type Scope } from '../api/contract';
 import { api, isApiError } from '../api/client';
@@ -44,9 +44,10 @@ export const rawAnswer = (
 const started = new Set<string>();
 
 /**
- * Starts the Daily's clock on the server, once per scope and day: when question 1 appears, for a joined
- * tester, today's Daily only. A start id already stored (a reload) is reused; a failure is ignored (the
- * post is then untimed).
+ * Tells the server the Daily has begun, once per scope and day: when question 1 can be answered, for a joined
+ * tester, today's Daily only. A start id already stored (a reload) is reused; a failure is ignored (the post
+ * counts without one: there is no time limit, WM, 22 Dec 2026). The server keeps it as a record of a Daily begun,
+ * and to refuse one finished in under ten seconds.
  */
 export const startDaily = (scope: Scope, day: string): void => {
   const beta = activeBeta();
@@ -60,8 +61,8 @@ export const startDaily = (scope: Scope, day: string): void => {
       if (start && typeof start.startId === 'string') rememberDailyStart(scope, day, start.startId);
     })
     .catch(() => {
-      // Offline or refused: no start id. Forgotten, so coming back to question 1 (a resume) asks again; if no
-      // ask succeeds, the post is untimed (audit C-13, 13 Dec 2026).
+      // Offline or refused: no start id. Forgotten, so coming back to question 1 (a resume) asks again (audit C-13,
+      // 13 Dec 2026); if no ask succeeds, the post goes without one.
       started.delete(key);
     });
 };

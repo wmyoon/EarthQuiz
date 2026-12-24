@@ -20,7 +20,7 @@
   left: 1rem;
   right: 1rem;
   display: flex;
-  gap: 6px;
+  gap: clamp(3px, 1.6vw, 6px); /* six buttons fit a 320 px phone */
 }
 .jump-bar button {
   flex: 1 1 auto;
@@ -36,7 +36,7 @@
   align-items: center;
   justify-content: center;
   min-height: 32px;
-  padding: 0 clamp(1px, 1.5vw, 6px);
+  padding: 0 1px; /* the least: each button takes an equal share of the room left in the row */
   border: var(--line-w) solid var(--color-line-strong);
   border-radius: var(--radius-md);
   background: var(--color-surface);
@@ -123,7 +123,7 @@
   padding: var(--space-2);
   background: var(--color-bg);
   border: var(--line-w) solid var(--color-line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   min-width: 0;
 }
 /* In a part of Results: columns split by hairlines, no boxes. */
@@ -153,6 +153,119 @@
   margin: 0;
   font-weight: var(--weight-strong);
   font-variant-numeric: tabular-nums;
+}
+
+/* The Daily's part (screens/DailyPart.tsx; WM, 23 Dec 2026): under a thick rule, as its banner is, with the leagues'
+   size of heading. */
+.results-card.results-daily {
+  gap: var(--space-3);
+  border-top-width: 3px;
+}
+.results-daily h2 {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-display);
+  line-height: 1.2;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--color-ink);
+}
+.daily-figures {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.daily-average {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-ink);
+}
+.daily-average strong {
+  font-family: var(--font-display);
+  font-weight: var(--weight-display);
+  font-size: 5.25rem;
+  line-height: 0.74;
+  letter-spacing: -0.03em;
+  font-variant-numeric: lining-nums;
+}
+.daily-average-of,
+.daily-average-label {
+  display: block;
+  line-height: 1.25;
+}
+.daily-average-of {
+  color: var(--color-ink-soft);
+}
+.daily-average-label {
+  margin-bottom: -0.2rem; /* its letters stand on the figure's foot */
+  font-weight: var(--weight-strong);
+}
+.daily-figures dl {
+  display: flex;
+  gap: var(--space-3);
+  margin: 0;
+}
+.daily-figures dl > div {
+  display: flex;
+  flex-direction: column;
+  padding-left: var(--space-3);
+  border-left: var(--line-w) solid var(--color-line);
+}
+.daily-figures dt {
+  order: 2;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+  line-height: 1.25;
+}
+.daily-figures dd {
+  order: 1;
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: var(--weight-display);
+  font-size: var(--text-xl);
+  line-height: 1.1;
+  font-variant-numeric: lining-nums;
+}
+.medal-bar {
+  display: flex;
+  gap: 2px;
+  height: 28px;
+  margin-top: var(--space-1);
+}
+.medal-bar i {
+  flex-basis: 0;
+  min-width: 4px;
+}
+.medal-bar .great {
+  background: var(--color-medal-gold);
+}
+.medal-bar .good {
+  background: var(--color-medal-silver);
+}
+.medal-bar .close {
+  background: var(--color-medal-bronze);
+}
+.medal-bar .miss {
+  box-shadow: inset 0 0 0 1px var(--color-line-strong);
+}
+.medal-counts {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 var(--space-1);
+  padding: 0;
+  list-style: none;
+  line-height: 1.2;
+  color: var(--color-ink-soft);
+}
+.medal-counts strong {
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+}
+.results-daily .button {
+  width: 100%;
 }
 
 .xp-chart {
@@ -302,7 +415,7 @@ td.cal-today:not(.cal-played) > span:first-child {
 .skill-bar {
   height: 8px;
   background: var(--color-surface-2);
-  border-radius: 4px;
+  border-radius: var(--radius-full);
   overflow: hidden;
 }
 .skill-bar span {
@@ -326,7 +439,7 @@ td.cal-today:not(.cal-played) > span:first-child {
 .mode-counts li {
   padding: 2px var(--space-2);
   border: var(--line-w) solid var(--color-line);
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   font-size: var(--text-sm);
   background: var(--color-bg);
 }

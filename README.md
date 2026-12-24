@@ -20,12 +20,13 @@ The scope switch in the top bar changes every screen at once.
 - **Classic**: one question of each kind: outline, location, capital, population and area (five),
   plus Chinese name for China (six). Resumes after a refresh.
 - **Daily**: one shared puzzle per scope per UTC day, one attempt, with a spoiler-free share card.
-- **Pinpoint**: drop a pin on the named place; Easy/Normal/Hard tiers and region filters (China's Normal and Hard ask in Chinese).
+- **Pinpoint**: drop a pin on the named place; choose Well-known, Most or All countries, or No borders (159 of them, on a map that shows no borders until you answer); 中国 asks in English, in Chinese, or by short names too.
 - **Name It**: a place is highlighted; pick its name from four.
-- **Silhouette**: name the outline in six guesses, with distance and direction clues.
+- **Silhouette**: name the outline in six guesses, with distance and direction clues; outlines are upright, or each is
+  rotated by a random amount.
 - **Capital Flight**: given a capital, pick which of four capitals is furthest from it; five questions, getting harder.
 - **Bigger or Smaller**: pick the bigger of two places; the chain runs until the first miss.
-- **Characters** (China only): read the Chinese name (Easy) or its 简称 (Advanced) and find the place on the map.
+- **Characters** (China only): read the full Chinese name or its one-character 简称 and find the place on the map.
 - **Review**: spaced repetition (FSRS), one card per place and question type; on Home when cards are due.
 
 Around the games: **Learn** (a page per place, and sortable **Tables**), **Passport** (stamps and
@@ -156,28 +157,104 @@ the cities'. `scripts/build-china-outlines.py` and `scripts/add-china-outlines.m
 
 ## Scoring rules
 
-All rules are pure functions in `src/engine/scoring.ts`, covered by `npm test`. Every question is worth up to
-**5,000** points (a five-question round 25,000).
+All rules are pure functions in `src/engine/scoring.ts`, covered by `npm test`. Every answer is marked out of
+**10** (a five-question round out of 50). Behind each mark is an exact score out of 5,000: the mark is that score
+over 500, rounded down. The exact score is kept and sent with a Daily, and settles league rows with the same marks.
 
-- **Location:** 5,000 anywhere inside the border; otherwise `round(5000 × e^(−10·d/D))`, where `d` is the
-  distance to the border in km and `D` the diagonal of the scope's bounding box, computed from the data
-  (World ≈ 15,518 km, China ≈ 6,508 km). "Knew it" (for spaced repetition) needs the pin inside or within 1%
-  of `D`.
-- **Estimates (population, area):** a smooth, monotone curve on the symmetric ratio
-  `max(guess / true, true / guess)`, so half and double score the same: ×1.1 → 5,000, ×1.25 → 3,750,
-  ×1.5 → 2,500, ×2 → 1,500, ×3 → 500, ×4 → 0.
-- **Names (outline, capital):** picked from a list, so right (5,000) or wrong (0). A capital's list
-  (`src/engine/capitals.ts`) has every capital, the second cities that are right too, and famous cities that are no
-  capital. A name typed in a version from before the lists still gets partial credit for a close spelling (outline 3,500
-  / 2,000, capital 4,000 / 2,500).
-- **Hints** cost 750 (15% of 5,000).
+One table gives both. Each line is the furthest out an answer may be for that mark; between two lines the exact score
+runs in a straight line.
+
+| Mark | Population, area: out by up to | Location: outside the border by up to |
+|---|---|---|
+| 10 | 1.1 times | inside it |
+| 9 | 1.15 times | 150 km |
+| 8 | 1.2 times | 300 km |
+| 7 | 1.3 times | 500 km |
+| 6 | 1.4 times | 750 km |
+| 5 | 1.5 times | 1,000 km |
+| 4 | 1.75 times | 1,500 km |
+| 3 | twice | 2,000 km |
+| 2 | 2.5 times | 2,500 km |
+| 1 | 3 times | 3,500 km |
+| 0 | more (the exact score is 0 from 4 times) | further (0 from 5,000 km) |
+
+- **Medals:** gold for 8 to 10, silver for 5 to 7, bronze for 3 and 4. A 1 or a 2 wins no medal; only a 0 is called a
+  miss.
+- **Estimates** go by `max(guess / true, true / guess)`, so half and double score the same.
+- **Location:** on China's map the distances are two fifths of the table's (60 km to 1,400 km; 0 from 2,000 km).
+  "Knew it" (for spaced repetition) needs the pin inside the border or within the 9's line.
+- **Names (outline, capital):** picked from a list, so 10 or 0. A capital's list (`src/engine/capitals.ts`) has every
+  capital, the second cities that are right too, and famous cities that are no capital. A name typed in a version
+  from before the lists still gets part credit for a close spelling (outline 3,500 / 2,000, capital 4,000 / 2,500).
+- **Hints** cost 2 marks (1,000). The Daily has none.
+- **The other games** are totalled in the same marks, and their results, bars and bests show them:
+  - **Silhouette:** 10, 9, 7, 6, 4, 3 by the guess it took (1 for a neighbour found, World only). Five outlines: out
+    of 50.
+  - **Name It:** 10 in the first second and one less each second after, never under 1 for a right pick. Ten questions
+    in World (out of 100), eight in 中国 (out of 80), fewer in a small region.
+  - **Characters:** 10 on the first try, 5 on the second. Ten places: out of 100.
+  - **Capital Flight:** out of 100 on both maps (`LEVEL_MARKS` in `src/engine/flight.ts`). World asks two easy, two
+    medium and one hard question, worth 10, 20 and 40. 中国 asks three medium and two hard, worth 14 and 29: the
+    World's 20 and 40 scaled so that its five also add up to 100. A wrong pick earns up to half the question's marks,
+    by how far away it was. A mark is 50 points of the game's exact score.
+  - **Size Off** has no marks: its score is the chain.
+  - Each result has a link, "How scoring works", to these rules in words (`src/engine/gameScoring.ts`).
+- **Bests** are in marks, under keys of their own (`marks:…`). Nothing from before the marks was converted: an old
+  best in points is left in the store unread, except Capital Flight's, which still says the game has been played. A
+  row in Results' recent rounds keeps the scale it was played in ("30 out of 50", or "15,000 / 25,000" from before).
+  What the beta records of a round stays in exact points.
 - **Skip** scores 0 and shows the answer. In the Daily it is sent as an answer with nothing in it.
 - **XP, Daily:** (600 + score ÷ 40) × the streak multiplier, which grows by 0.25 for every 7 days of streak, up
   to ×2 from day 28.
-- **XP, practice:** per answer, great 4, good 2, close 1, miss 0. Size Off pays 4 a right answer plus a bonus for
+- **XP, practice:** per answer, gold 4, silver 2, bronze 1, no medal 0. Size Off pays 4 a right answer plus a bonus for
   a record chain, Name It 4 for each right pick beyond guessing, and Review 18 a round. After 600 XP of practice in a UTC
   day, a quarter.
 - **Levels:** level 2 costs 125 XP, and each level after costs 850 more than the one before.
+
+## The Daily's questions
+
+One Daily a day for each map, the same on every device, worked out on the device from the date
+(`src/engine/daily.ts`). There are two draws.
+
+- **Until the set day** (`DAILY_ORDER_FROM` in `src/api/contract.ts`, 11 January 2027): each day by itself. Five
+  kinds of question in a shuffled order, and nothing remembered, so a place could come back days later.
+- **From the set day** (`src/engine/dailyDraw.ts`): always Outline, Capital, Population, Area, then the pin. In 中国
+  the pin is last, after four of Outline, Chinese name, Capital, Population and Area in that order, each resting one
+  day in five. The draw remembers what was asked:
+
+  | | World | 中国 |
+  |---|---|---|
+  | The same place again | not within 14 days | not two days running |
+  | The same question (a place and a kind) again | not within 92 days | not within 28 days |
+  | Rationed places | one in any 7 days | none |
+
+  The rationed places are the 40 under 2,500 km² and Greenland, French Polynesia, New Caledonia and Puerto Rico.
+  Well-known countries are still asked more often (`unitWeight` in `picker.ts`). If a map were too small to keep a
+  rule, the rules give way in a set order, the question rule first and the ration last; the unit tests play three
+  years from the set day on the real data and prove that this never happens.
+
+**The list of days asked** (`src/engine/dailyRecord.json`). A draw with a memory depends on every day before it, so
+working it all out from the places' data would let one changed population figure re-draw the whole past. The days
+already asked are therefore listed in a file that ships with the code, and read, never worked out again. Only the
+days after the list's last one are drawn on the device, from the list and the data of the day.
+
+- **When to add to it.** The unit tests fail when a change to the places' data changes what the draw reads (a
+  population, an area across 2,500 km², a capital, a place added or removed), and say what to run:
+  `git fetch origin && npx tsx scripts/build-daily-record.ts`. Commit the file with the change.
+- **What that does.** It takes the live site (`origin/master`) as the measure of what was asked: the days from the
+  live list's last one to a week from today are drawn with the *live* data and added, and the list is marked with
+  this folder's data, which draws every day after. The week is for phones that take a few days to get a new copy.
+- **At a release.** If a change to the data waits on `staging` for more than a week, run the script again on the
+  release branch, so that the list reaches a week past the release. Otherwise the days in between are drawn afresh
+  for the copies that update, which is what every change to the data did before there was a list.
+- **Never edit the list by hand,** and never change a day that is in it. The tests check its form, not its history.
+
+**Changing the rules themselves** changes every later day. Raise `DAILY_DRAW` in `src/api/contract.ts` and give the
+new rules their own set day: a Monday at least a week after the release that carries them, because a copy of the
+app from before that release would work out a different five. From that day the server refuses such a copy
+(`app_outdated`) and it shows "EarthQuiz needs updating." with an Update button. Before changing the code, add to the
+list with the old code, so that it reaches the new set day. **If the release that carries a set day slips, move the
+set day before releasing.** The changelog line of such a release starts with **Breaking:** (`docs/VERSIONING.md`).
 
 ## Deploy (Cloudflare Pages)
 
@@ -281,14 +358,20 @@ JSON only, under `/api/*` (`public/_routes.json` keeps every other path static a
 - **Database:** D1, binding `DB`; schema in `migrations/` (numbered, applied by the deploy workflows).
   Production uses `geofusion`, staging and every PR preview share `geofusion-staging`.
 - **Daily re-scoring:** each deploy builds answer keys for yesterday to 365 days ahead
-  (`scripts/build-answer-keys.ts`, from the exact `dist/data/*.min.json` bytes) into
+  (`scripts/build-answer-keys.ts`, from the exact `dist/data/*.min.json` bytes, by the app's own draw: "The
+  Daily's questions" above) into
   `server/generated/answer-keys.js`, which is bundled into the Function only and git-ignored. The server
   scores with the app's own `src/engine/questions.ts`; the parity tests prove identical scores for a
   year of Dailies. Parsing the full registry per request would take ~37 ms of CPU, over Workers Free's
   10 ms; with the keys a post takes ~1–5 ms. A Daily past the last key day can't be posted until the
   next deploy: the daily clean-up workflow warns two weeks ahead.
-- **Start token** limits (`DAILY_MIN_SECONDS`, `DAILY_MAX_SECONDS`, `QUESTION_MAX_SECONDS`) are server
-  constants in the contract.
+- **Start token:** a Daily finished in under `DAILY_MIN_SECONDS` (a server constant in the contract) is
+  refused. There is no longest time, and a post needs no start (since 22 Dec 2026; before, a Daily over five
+  minutes, with a question over 60 seconds, or with no start was stored as untimed).
+- **A copy of the app too old for the server:** every call carries the number of the Daily's draw rules the
+  copy plays by (`DAILY_DRAW`, in the `X-EarthQuiz-Draw` header). A copy that is behind, or whose tester the
+  server finds on an older beta text than the copy knows of, is refused, and says it needs updating
+  (`src/beta/outdated.ts`, `src/ui/OutdatedNote.tsx`).
 - **Rate limits** use the `rate_counters` table (`server/rateLimit.ts`). The IP address is never stored:
   the counter key is an HMAC of the day and the address with the Pages secret `IP_HASH_SECRET`.
 - **Retention:** `.github/workflows/beta-retention.yml` runs `scripts/retention.sql` daily on both

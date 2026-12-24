@@ -1,7 +1,7 @@
 // The closed beta's pure parts: the device key, the records-of-play queue, the beta state in the v3
 // store (old stores still load; Export/Import carries it), Daily answers, and the beta's routes.
 import { api, ApiError, base64url, makeDeviceKey, SIGNED_OUT_MESSAGE } from '../../src/api/client.ts';
-import { BETA_TERMS_VERSION, PlayEvent, RoundEvent } from '../../src/api/contract.ts';
+import { APP_OUTDATED_MESSAGE, BETA_TERMS_VERSION, DAILY_DRAW, DRAW_HEADER, PlayEvent, RoundEvent } from '../../src/api/contract.ts';
 import {
   BATCH_BYTES, CLOCK_CAP, CLOCK_KEY, CLOCK_TICK_MS, dailyRoundId, deviceClass, enqueue, errorText, nextBatch, noteRoundAway, noteRoundHidden, noteRoundShown, noteRoundStart, QUEUE_CAP, readQueue, recordInRound,
   recordOpen, recordRound, screenOf, tickRoundClock, withoutSent,
@@ -9,6 +9,7 @@ import {
 import { accountCheckDue } from '../../src/beta/accountCheck.ts';
 import { finishSwitch, importOnWelcome, importWithItsName, joinBeta, lessProgressNote, switchToFileAccount } from '../../src/beta/membership.ts';
 import { betaStatus, changesSince, wipeAppStorage } from '../../src/beta/state.ts';
+import { forgetOutdated, isOutdated, isOutdatedRefusal } from '../../src/beta/outdated.ts';
 import { alreadyPosted, dailyPostBody, NOTHING_GIVEN, postableDay, rawAnswer } from '../../src/beta/daily.ts';
 import { leagueTable, ordinal, placeOf, placeText, rowsAround } from '../../src/beta/league.ts';
 import { normaliseCode, OFFLINE_START_NOTE, boardWords, LEAGUE_HELP, leagueInvite, leaguePostSummary, postSummary, UNTIMED_NOTE, weekLeft, weekStart } from '../../src/beta/text.ts';
@@ -636,8 +637,49 @@ export const betaTests = [
       same(record?.answers?.[0].input.point, [2.35, 48.86], 'point kept');
       same(record?.answers?.[0].seconds, 7.3, 'seconds to a tenth');
       same(record?.startId, 'abc', 'start id');
-      same(record?.clockFrom, 1234, 'when it began');
+      check(!('clockFrom' in (record ?? {})), 'when it began, kept for the clock by a copy of the app from before 22 Dec 2026: read by nothing, so not kept');
       same(record?.post, post, 'posted result');
+    },
+  },
+  {
+    name: 'A copy of the app too old for the server says so: for app_outdated always, and for terms_outdated when this copy takes its tester to be up to date; never for the account a device left behind',
+    run: async () => {
+      freshStorage();
+      forgetOutdated();
+      const OTHER = 'B'.repeat(43);
+      const account = (termsVersion: number) => ({ key: KEY, playerId: '1', name: 'Device', nameKind: 'own' as const, termsVersion, acceptedAt: '2026-12-08T00:00:00Z', leftBehind: OTHER });
+      saveBeta(account(BETA_TERMS_VERSION));
+      same(
+        [isOutdatedRefusal('app_outdated', null), isOutdatedRefusal('app_outdated', KEY), isOutdatedRefusal('terms_outdated', KEY), isOutdatedRefusal('terms_outdated', OTHER), isOutdatedRefusal('terms_outdated', null), isOutdatedRefusal('not_joined', KEY)],
+        [true, true, true, false, false, false],
+        'which refusals are about the copy',
+      );
+      const TERMS = 'What the beta records has changed. Please accept the new text first.';
+      const real = globalThis.fetch;
+      const draws: Array<string | null> = [];
+      let refusal: { error: string; message: string } = { error: 'terms_outdated', message: TERMS };
+      globalThis.fetch = (async (_path: unknown, init?: RequestInit) => {
+        draws.push(new Headers(init?.headers).get(DRAW_HEADER));
+        return new Response(JSON.stringify(refusal), { status: 403 });
+      }) as typeof fetch;
+      const ask = async (key: string): Promise<[string, string, boolean]> => {
+        const error = await api.myLeagues(key).then(() => null, (e: unknown) => e);
+        return error instanceof ApiError ? [error.code, error.message, isOutdated()] : ['no error', '', isOutdated()];
+      };
+      try {
+        same(await ask(OTHER), ['terms_outdated', TERMS, false], 'the account left behind: the server\'s own words, and nothing said about this copy');
+        same(await ask(KEY), ['terms_outdated', APP_OUTDATED_MESSAGE, true], 'this copy\'s own tester: it needs updating, in one sentence wherever the failure shows');
+        forgetOutdated();
+        refusal = { error: 'app_outdated', message: 'Any words.' };
+        same(await ask(KEY), ['app_outdated', APP_OUTDATED_MESSAGE, true], 'the draw has moved on');
+        same(draws, [String(DAILY_DRAW), String(DAILY_DRAW), String(DAILY_DRAW)], 'every call says which draw this copy plays by');
+        // By this copy's own count the tester is on an older text: the welcome asks again, and nothing is sent meanwhile.
+        saveBeta(account(BETA_TERMS_VERSION - 1));
+        check(!isOutdatedRefusal('terms_outdated', KEY), 'a tester still to be asked: not the copy\'s doing');
+      } finally {
+        globalThis.fetch = real;
+        forgetOutdated();
+      }
     },
   },
   {
@@ -713,9 +755,10 @@ export const betaTests = [
     },
   },
   {
-    name: 'Beta: a league’s table — everyone in it, best week first, ties sharing a place, an untimed score marked',
+    name: 'Beta: a league’s table — everyone in it, in marks, best week first; level on marks, the closer answers rank higher and say so; level on both share a place; an untimed score marked',
     run: () => {
-      const row = (playerId: string, score: number, untimed = false) => ({ rank: 1, playerId, name: playerId, score, ...(untimed ? { untimed } : {}) });
+      // The server sends each row's marks beside its exact score (here a day's or a week's at 9 marks to 4,500).
+      const row = (playerId: string, score: number, untimed = false, marks = Math.floor(score / 500)) => ({ rank: 1, playerId, name: playerId, score, marks, ...(untimed ? { untimed } : {}) });
       const none = { rows: [], me: null, count: 0 };
       const league = {
         players: ['ann', 'bo', 'cy', 'di', 'ed'].map((playerId) => ({ playerId, name: playerId })),
@@ -723,12 +766,29 @@ export const betaTests = [
         week: { points: { ...none, rows: [row('bo', 30000), row('cy', 30000), row('ann', 9000)] }, streak: { ...none, rows: [row('bo', 3)] } },
       };
       same(leagueTable(league, 'world').map((r) => [r.rank, r.name, r.today, r.untimed, r.week, r.streak]), [
-        [1, 'bo', null, false, 30000, 3],
-        [1, 'cy', null, false, 30000, 0],
-        [3, 'ann', 9000, false, 9000, 0],
-        [null, 'ed', 23000, true, 0, 0],
+        [1, 'bo', null, false, 60, 3],
+        [1, 'cy', null, false, 60, 0],
+        [3, 'ann', 18, false, 18, 0],
+        [null, 'ed', 46, true, 0, 0],
         [null, 'di', null, false, 0, 0],
-      ], 'the table');
+      ], 'the table, in marks');
+      same(leagueTable(league, 'world').some((r) => r.closer), false, 'level on marks and on the exact score: a shared place, and nobody is closer');
+      // 44 marks from 23,497 and 46 marks from 23,000 (SCORING 4.1): marks first, so the 46 is above, and the exact score
+      // only settles rows with the same marks.
+      const close = {
+        ...league,
+        players: ['ann', 'bo', 'cy', 'di'].map((playerId) => ({ playerId, name: playerId })),
+        daily: { world: { ...none, rows: [row('ann', 23497, false, 44), row('bo', 23000, false, 46), row('cy', 22100, false, 44), row('di', 22100, false, 44)] }, china: none },
+      };
+      same(leagueTable(close, 'world', 'today').map((r) => [r.rank, r.name, r.today, r.closer]), [
+        [1, 'bo', 46, false],
+        [2, 'ann', 44, true],
+        [3, 'cy', 44, false],
+        [3, 'di', 44, false],
+      ], 'marks, then the exact score: the 46 above the 44s; of the 44s the closer first, and it says so');
+      // A server from before the marks sends none: the table still shows something sensible.
+      const old = { ...league, week: { ...league.week, points: { ...none, rows: [{ rank: 1, playerId: 'bo', name: 'bo', score: 30000 }] } } };
+      same(leagueTable(old, 'world')[0].week, 60, 'no marks sent: the exact score over 500');
       const today = leagueTable({ ...league, daily: { world: { ...none, rows: [row('ann', 0), row('ed', 23000, true), row('bo', 9000)] }, china: none } }, 'world', 'today');
       same(today.map((r) => [r.rank, r.name]), [[1, 'bo'], [2, 'ann'], [null, 'cy'], [null, 'di'], [null, 'ed']], 'by today’s scores: a 0 has a place, an untimed score none');
       same(placeText(today, 'ann', 'today'), 'You’re 2nd of 2 so far today', 'the place');

@@ -3,7 +3,7 @@
 // arrow and a compass word: "Japan 1,200 km ↗" reads "it is 1,200 km north-east of Japan"; WM, 13 Dec 2026,
 // reversing 8 Dec 2026)
 // and a proximity percentage.
-// Scoring: 5,000 for a first-guess solve, −800 per extra guess (scoreByGuesses in scoring.ts).
+// Scoring: 10 marks for a first-guess solve, then 9, 7, 6, 4 and 3 (scoreByGuesses in scoring.ts).
 //
 // Fairer rules, for the World only (WM, 21 Dec 2026; China's provinces are too few and too close together for
 // them): the clue shows the distance rounded (lib/measure.ts, roughDistanceText) and the engine keeps the exact
@@ -11,8 +11,10 @@
 // an outline left unsolved after all six guesses scores NEAR_MISS_SCORE if one of them bordered it; a round has
 // no two places that border each other, and no "dot" outline for a new player (buildSilhouetteRound).
 import { haversineDistanceKm, outlinePolygons } from '../lib/geo';
+import { mulberry32 } from '../lib/random';
 import { equalsAlias, shortEnglishName } from '../lib/strings';
 import { GeoScope, GeoUnitRecord, Point, RegionGeometry } from '../types';
+import { hashString } from './daily';
 import { buildRoundQuestions, RepetitionWeight } from './picker';
 import { scoreByGuesses } from './scoring';
 
@@ -113,7 +115,7 @@ export const findPlace = (text: string, units: GeoUnitRecord[]): GeoUnitRecord |
   );
 };
 
-/** An outline left unsolved after every guess, one of which bordered it: the bottom of the "close" band. */
+/** An outline left unsolved after every guess, one of which bordered it: 1 mark, and no medal. */
 export const NEAR_MISS_SCORE = 500;
 
 /**
@@ -122,6 +124,28 @@ export const NEAR_MISS_SCORE = 500;
  */
 export const silhouetteScore = (guessesUsed: number, solved: boolean, borderedOne = false): number =>
   !solved && borderedOne && guessesUsed >= MAX_GUESSES ? NEAR_MISS_SCORE : scoreByGuesses(guessesUsed, solved);
+
+// --- Levels (WM, 24 Dec 2026) --------------------------------------------------------------------------
+// How a round's outlines lie: with north at the top, or each turned by a random amount. Only the picture turns, with any
+// neighbours drawn in it: the clues' arrows are directions on a world map at both levels, and so are the rules.
+
+export type OutlineLevel = 'upright' | 'rotated';
+export const OUTLINE_LEVELS: OutlineLevel[] = ['upright', 'rotated'];
+/** What is asked, never how hard it is (WM, 23 Dec 2026). */
+export const OUTLINE_LEVEL_LABEL: Record<OutlineLevel, string> = { upright: 'Upright', rotated: 'Rotated' };
+export const OUTLINE_LEVEL_LINE: Record<OutlineLevel, string> = { upright: 'North is at the top.', rotated: 'Each is rotated by a random amount.' };
+
+/** The least an outline is turned, either way (degrees): any less, and it could pass for one that wasn't. */
+export const LEAST_TURN = 45;
+
+/**
+ * How far a Rotated round turns this place's outline: whole degrees clockwise, from -180 to 180. It follows from the
+ * round and the place, so the outline lies the same after a reload and in another tab, and nothing more is saved.
+ */
+export const outlineTurn = (runId: string, unitId: string): number => {
+  const turn = LEAST_TURN + Math.floor(mulberry32(hashString(`${runId}:${unitId}`))() * (361 - 2 * LEAST_TURN));
+  return turn > 180 ? turn - 360 : turn;
+};
 
 // --- Neighbour clues (Phase 3e′) ----------------------------------------------------------------------
 // A wrong guess that shares a land border with the answer is drawn beside the mystery shape, as an outline

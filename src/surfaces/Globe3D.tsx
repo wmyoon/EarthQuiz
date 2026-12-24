@@ -6,24 +6,25 @@
 // - nothing about the target is drawn until `reveal` is set;
 // - on touch screens the default is a crosshair: rotate the globe under a fixed reticle and press
 //   "Drop pin", so small countries don't depend on finger size.
-import { KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CSSProperties, KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Globe, { GlobeMethods } from 'react-globe.gl';
 import { MeshPhongMaterial } from 'three';
 import { unitAtPoint } from '../engine/questions';
+import { mainPartBounds } from '../lib/geo';
 import { shortEnglishName } from '../lib/strings';
 import { Point } from '../types';
 import { prefersReducedMotion } from './capability';
-import { shareInView, useOverflowTrim } from './fitScreen';
-import { followFinger, MIN_ALTITUDE, slideUp } from './globeCamera';
+import { heightInView, shareInView, useRoom } from './fitScreen';
+import { fillWindow, followFinger, MAX_ALTITUDE, MIN_ALTITUDE, showBoth, slideUp } from './globeCamera';
 import { landParts, sliceLandBuffers } from './landBuild';
 import { LAND_RESOLUTION, loadQuestionLand, sharpenLand, WorldLand } from './landLoader';
 import { LAND_ALTITUDE, LandLayer, RAISED_ALTITUDE, useSceneObject } from './landMesh';
 import { describePosition } from './describe';
-import { DROP_MS, play } from '../ui/sound';
+import { DROP, playDrop } from '../ui/sound';
 import { token } from '../ui/theme';
 import { FallbackReason, showGuessOnReveal, SurfaceProps } from './types';
-import { appWidth } from '../ui/column';
-import { markerRing, scopeMarkers } from '../lib/smallPlaces';
+import { markerRing, ON_A_MAINLAND, scopeMarkers } from '../lib/smallPlaces';
 
 // Colours come from the design tokens (light or dark theme), read once per mount.
 const readColours = () => ({
@@ -33,9 +34,6 @@ const readColours = () => ({
   border: token('--color-land-line', 'rgba(29, 43, 58, 0.85)'),
   target: token('--color-target', '#990f3d'),
   atmosphere: token('--color-atmosphere', '#f6c9a8'),
-  pin: token('--color-pin', '#0f5499'),
-  pinHalo: token('--color-pin-halo', 'rgba(15, 24, 34, 0.9)'),
-  pinHaloLight: token('--color-pin-halo-light', '#fff1e5'),
   arc: token('--color-on-ocean', '#fff1e5'),
   marker: token('--color-small-place', 'rgba(255, 241, 229, 0.75)'),
 });
@@ -60,9 +58,33 @@ const capitalElement = (d: object): HTMLElement => {
   }
   return outer;
 };
+
+/**
+ * The pin on Pinpoint's tile, its tip at 0, 0. It is a page element too, and the same one falls and then stands on the
+ * globe. A dark edge round a light one: one of them always stands out, on land or on the ocean, in either theme (R13-2).
+ */
+const PIN = 'M0 0C-3-8-13-15.5-13-26A13 13 0 1 1 13-26C13-15.5 3-8 0 0Z';
+const PinDrawing = () => (
+  <svg className="pin-drawing" viewBox="-17 -42 34 46">
+    <path className="halo" d={PIN} />
+    <path className="edge" d={PIN} />
+    <path className="body" d={PIN} />
+    <path className="shade" d="M0 0C3-8 13-15.5 13-26A13 13 0 0 0 4-38.4C7-34 7.5-28 6-22C4.5-15 1.5-8 0 0Z" />
+    <circle className="eye" cy="-26" r="5" />
+  </svg>
+);
+const PinShadow = () => (
+  <>
+    <i className="pin-shadow" />
+    <i className="pin-shadow close" />
+  </>
+);
+
+/** How far it stands up from its place once the answer is in (px): .pin-rest in styles.css. */
+const PIN_HEAD = 32;
+
 const RING_RGB = '153, 15, 61';
 
-const MAX_ALTITUDE = 3.2;
 const FLY_MS = 1100; // brief: ≤ 1.2 s
 // Frame-rate watchdog: skip the warm-up (shaders compile and buffers upload in the first frames; when
 // three-globe built a mesh per polygon here it was 5 → 26 → 27 → 46 → 62 fps per half-second on an M1),
@@ -84,12 +106,11 @@ const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.m
 const wrapLng = (lng: number): number => ((((lng + 180) % 360) + 360) % 360) - 180;
 
 /**
- * The pin is drawn in degrees on the globe, so a fixed size would cover a whole country once you zoom
- * in (WM, 7 Dec 2026). Its size follows the camera instead: the same size on screen at every zoom, as
- * at the starting view. Smallest at full zoom, where it is still a few pixels across.
+ * The ring round the answer is drawn in degrees on the globe, so a fixed size would cover a whole country once you zoom
+ * in (WM, 7 Dec 2026). Its size follows the camera instead: the same size on screen at every zoom.
  */
-const PIN_REF_ALTITUDE = 2.2;
-const pinScaleFor = (altitude: number): number => clamp(altitude / PIN_REF_ALTITUDE, 0.04, 1.5);
+const RING_REF_ALTITUDE = 2.2;
+const ringScaleFor = (altitude: number): number => clamp(altitude / RING_REF_ALTITUDE, 0.04, 1.5);
 
 /** Altitude that frames a place of this area (km²) after the fly-to. */
 const altitudeFor = (areaKm2: number): number => clamp(Math.sqrt(Math.max(areaKm2, 1)) / 1800, 0.25, 1.6);
@@ -102,11 +123,12 @@ type Props = SurfaceProps & {
 
 const NO_MARKERS: object[] = [];
 
-const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitRequest, ignoreTap, onSkip, ariaLabel, pinDescription, browse = false, crosshair, onFallback, maxHeight, onPinMethod, capitals }: Props) => {
+const Globe3D = ({ units, contextGeometries, borderless = false, guess, onGuess, reveal, onSubmitRequest, onReady, ignoreTap, onSkip, actionsHost, ariaLabel, pinDescription, browse = false, crosshair, onFallback, maxHeight, onPinMethod, capitals }: Props) => {
   const globeRef = useRef<GlobeMethods | undefined>(undefined);
-  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const frameRef = useRef<HTMLDivElement | null>(null);
   const [world, setWorld] = useState<WorldLand | null>(null);
-  const [width, setWidth] = useState(0);
+  // The frame's own size: the globe is drawn over all of it.
+  const [{ width, tall }, setSize] = useState({ width: 0, tall: 0 });
   // The page says how to place a pin when Submit comes first: with the crosshair, a tap on the globe does
   // nothing and Drop pin is the way (WM, 7 Dec 2026). Back to 'tap' if the flat map takes over.
   useEffect(() => {
@@ -117,10 +139,17 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
   const [reticleText, setReticleText] = useState('');
   // Set once the globe has rendered, so a reveal that arrived earlier (Learn opened on a place) still plays.
   const [ready, setReady] = useState(false);
-  const [pinScale, setPinScale] = useState(() => pinScaleFor(lastView.altitude));
+  const [ringScale, setRingScale] = useState(() => ringScaleFor(lastView.altitude));
+  // Pinpoint's No borders: nothing on the land until the answer is in.
+  const blank = borderless && !reveal;
   // Circles around the small places (all of them, every question), so the Maldives can be found.
-  const markers = useMemo(() => scopeMarkers(units).map((m) => ({ id: m.id, ring: markerRing(m) })), [units]);
+  const circles = useMemo(() => scopeMarkers(units).map((m) => ({ id: m.id, ring: markerRing(m) })), [units]);
+  const markers = useMemo(() => (blank ? circles.filter((m) => !ON_A_MAINLAND.has(m.id)) : circles), [circles, blank]);
   // Learn's capitals (WM, 21 Dec 2026): a dot each, the chosen place's larger and named.
+  // The globe has arrived: a pin can go down (again for each question it stays up for, as `onReady` changes with it).
+  useEffect(() => {
+    if (ready) onReady?.();
+  }, [ready, onReady]);
   const capitalDots = useMemo(() => (ready ? (capitals ?? []).map((c) => ({ ...c.point, id: c.id, name: c.name })) : []), [capitals, ready]);
   const flyingRef = useRef(false);
   const movedSinceDropRef = useRef(true);
@@ -131,6 +160,16 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
   // the globe before then calls it off, leaving no mark (WM, 16 Dec 2026).
   const [dropping, setDropping] = useState(false);
   const landedRef = useRef(false);
+  const fallRef = useRef<HTMLSpanElement | null>(null);
+  // The answer is in, and the pin that fell still shows: the globe has to draw its own first.
+  const [handingOver, setHandingOver] = useState(false);
+  const showPin = Boolean(guess) && showGuessOnReveal(reveal, browse);
+  // Where the globe puts its own pin (htmlElement, below).
+  const pinHost = useMemo(() => {
+    const el = document.createElement('div');
+    el.className = 'globe-pin';
+    return el;
+  }, []);
   const reducedMotion = useMemo(prefersReducedMotion, []);
   const COLOURS = useMemo(readColours, []);
   const watchdogAlive = useRef(true);
@@ -160,28 +199,29 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
     };
   }, [ready]);
 
-  // Responsive square-ish canvas; the height is fixed per width so results never shift the layout.
   useEffect(() => {
-    const el = wrapRef.current;
-    if (!el) return undefined;
-    const observer = new ResizeObserver(([entry]) => setWidth(Math.round(entry.contentRect.width)));
-    observer.observe(el);
+    const frame = frameRef.current;
+    if (!frame) return undefined;
+    const observer = new ResizeObserver(() => {
+      const box = frame.getBoundingClientRect();
+      // Never a hair short of the frame, which cuts off what is over.
+      const size = { width: Math.round(box.width), tall: Math.ceil(box.height) };
+      setSize((was) => (was.width === size.width && was.tall === size.tall ? was : size));
+    });
+    observer.observe(frame);
     return () => observer.disconnect();
   }, []);
-  // As tall as the screen allows with the question above it and the Drop pin row under it still in view (Phase 3d):
-  // they take 214 px, so the whole question fits a 375×548 phone without scrolling (WM, 8 Dec 2026; it was 315 px
-  // until the controls under that row went into Map options, 16 Dec 2026).
+  // In a round the frame is as tall as the screen has left between the question above it and the button at the foot
+  // (fitScreen.ts), so the whole question fits a 375×548 phone without scrolling (WM, 8 Dec 2026). It asks for no more
+  // than its width, and on a tall phone it takes the rest (styles.css). Until that is measured, the screen less 214 px.
   const [screenH, setScreenH] = useState(() => window.visualViewport?.height ?? window.innerHeight);
   useEffect(() => {
     const onResize = (): void => setScreenH(window.visualViewport?.height ?? window.innerHeight);
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
-  // Less any overflow a two-line question causes (fitScreen.ts); held still once the answer shows.
-  const trim = useOverflowTrim(!maxHeight && !browse && !reveal && appWidth() <= 600);
-  const height = Math.round(
-    maxHeight ? clamp(Math.min(width, maxHeight), 140, 560) : clamp(Math.min(width, screenH - 214 - trim), Math.max(180, 220 - trim), 560),
-  );
+  const room = useRoom('.globe-canvas', !maxHeight && !browse && !reveal);
+  const height = Math.round(maxHeight ? clamp(Math.min(width, maxHeight), 140, 560) : clamp(Math.min(width, room ?? screenH - 214), 180, 560));
 
   // All the land as one mesh (its buffers are shared with the other globes); the answer, once revealed, is
   // a second small mesh lifted out of the map in the answer colour. It is cut from the land on screen, so the two
@@ -190,8 +230,9 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
   useEffect(() => () => land?.dispose(), [land]);
   const targetId = reveal?.target.id;
   useEffect(() => {
-    land?.recolour((id, context) => (id === targetId ? COLOURS.target : context ? COLOURS.context : COLOURS.land));
-  }, [land, targetId, COLOURS]);
+    land?.recolour((id, context) => (id === targetId ? COLOURS.target : context && !blank ? COLOURS.context : COLOURS.land));
+    land?.showBorders(!blank);
+  }, [land, targetId, blank, COLOURS]);
   const raised = useMemo(() => {
     if (!world || !targetId) return null;
     const geometry = world.shapes.units.get(targetId);
@@ -216,13 +257,18 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
   // Freed when replaced or on leaving (audit C-11, 13 Dec 2026).
   useEffect(() => () => globeMaterial.dispose(), [globeMaterial]);
 
+  // Where a question starts: the player's own view. With no borders, close in there is only land, and nothing to steer
+  // by: then no closer than the whole globe.
+  const startView = useCallback(() => ({ ...lastView, altitude: Math.max(lastView.altitude, borderless ? START_ALTITUDE : 0) }), [borderless]);
+
   // Restore the player's last view once the globe exists. Until then, view changes are the library's own
   // starting camera (altitude 2.5), not the player's, so they mustn't overwrite the saved view.
   const readyRef = useRef(false);
   const onGlobeReady = useCallback(() => {
     const globe = globeRef.current;
     if (!globe) return;
-    globe.pointOfView(lastView, 0);
+    fillWindow(globe);
+    globe.pointOfView(startView(), 0);
     readyRef.current = true;
     setReady(true);
     const controls = globe.controls();
@@ -272,7 +318,19 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
       if (median < FPS_FLOOR) onFallback('slow');
     };
     requestAnimationFrame(tick);
-  }, [onFallback, reducedMotion]);
+  }, [onFallback, reducedMotion, startView]);
+
+  // Its frame has another size: a longer question, or the phone turned. The library has drawn that size with the view of the
+  // last one; drawn again here, before it shows, the globe never jumps.
+  useEffect(() => {
+    const globe = ready ? globeRef.current : undefined;
+    if (!globe) return undefined;
+    const observer = new ResizeObserver(() => {
+      if (fillWindow(globe)) globe.renderer().render(globe.scene(), globe.camera());
+    });
+    observer.observe(globe.renderer().domElement);
+    return () => observer.disconnect();
+  }, [ready]);
 
   // With the crosshair, a pinch keeps the place under it. The library zooms towards the fingers, and Safari reports
   // them one at a time, so even a pinch on the crosshair slid the map sideways (WM, 16 Dec 2026).
@@ -306,9 +364,9 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
   const onZoom = useCallback(
     (pov: { lat: number; lng: number; altitude: number }) => {
       if (readyRef.current && !flyingRef.current && !reveal) lastView = { lat: pov.lat, lng: wrapLng(pov.lng), altitude: pov.altitude };
-      // Resize the pin only on a real change of zoom (each resize rebuilds three small meshes).
-      const scale = pinScaleFor(pov.altitude);
-      setPinScale((current) => (Math.abs(scale / current - 1) > 0.06 ? scale : current));
+      // Only on a real change of zoom: each one renders the globe's props again.
+      const scale = ringScaleFor(pov.altitude);
+      setRingScale((current) => (Math.abs(scale / current - 1) > 0.06 ? scale : current));
       // With clicks, turning the globe leaves the pin where it was put, so Enter still sends it.
       if (touchingRef.current && crosshair) {
         movedSinceDropRef.current = true;
@@ -353,12 +411,25 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
   const landRef = useRef<() => void>(() => undefined);
   landRef.current = () => {
     landedRef.current = true;
+    setHandingOver(true);
     pick(centre());
   };
   useEffect(() => {
     if (!dropping) return undefined;
-    const stopSound = play('drop');
-    const timer = window.setTimeout(() => landRef.current(), DROP_MS);
+    let off = false;
+    let timer: number | undefined;
+    let stopSound = (): void => undefined;
+    // The tap, and then the answer, are timed by the fall itself, from when the browser started it: on its own clock it
+    // would run ahead of a fall that starts late. Without one (reduced motion) the pin is down from the start.
+    const fall = fallRef.current?.getAnimations().find((a) => (a as CSSAnimation).animationName === 'pin-falls');
+    const begin = (): void => {
+      if (off) return;
+      const from = Number(fall?.startTime ?? performance.now());
+      stopSound = playDrop(fall ? from + DROP.fall : from);
+      timer = window.setTimeout(() => landRef.current(), from + DROP.fall + DROP.settle - performance.now());
+    };
+    if (fall) void fall.ready.then(begin, () => undefined);
+    else begin();
     // Any other button (Hint, Back, Skip) is a change of mind too.
     const onClick = (event: Event): void => {
       const control = (event.target as Element | null)?.closest?.('button, a, summary');
@@ -366,11 +437,27 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
     };
     document.addEventListener('click', onClick, true);
     return () => {
+      off = true;
       window.clearTimeout(timer);
       document.removeEventListener('click', onClick, true);
       stopSound();
     };
   }, [dropping]);
+  // The globe takes a frame or two to draw its own pin where the other fell, and then sets off for the answer: the one
+  // that fell goes as soon as the globe's is there, so the pin neither blinks nor shows twice (two seconds, should it
+  // never come). After a right answer the globe draws none, and the one that fell fades (.gone).
+  useEffect(() => {
+    if (!handingOver) return undefined;
+    const coming = Boolean(reveal) && showPin;
+    const until = performance.now() + (coming ? 2_000 : 400);
+    let frame = 0;
+    const look = (): void => {
+      if ((coming && pinHost.isConnected) || performance.now() > until) setHandingOver(false);
+      else frame = requestAnimationFrame(look);
+    };
+    frame = requestAnimationFrame(look);
+    return () => cancelAnimationFrame(frame);
+  }, [handingOver, reveal, showPin, pinHost]);
   // The pin has landed and the round has it: that is the answer.
   useEffect(() => {
     if (!guess || !landedRef.current) return;
@@ -422,41 +509,47 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
     // Next and the feedback card lie over the map's foot: the globe slides up to the middle of what is still in view,
     // so neither the answer nor the pin is left under the card. Where that is little (an iPhone SE), it is seen from
     // further back, so that both still fit.
-    const inView = browse ? 1 : shareInView(wrapRef.current?.firstElementChild);
+    const frame = frameRef.current;
+    const inView = browse ? 1 : shareInView(frame);
     const back = Math.max(1, 0.6 / inView);
-    const lift = (1 - inView) / 2;
-    const target = { ...reveal.targetPoint, altitude: altitudeFor(reveal.target.areaKm2.value) * back };
-    // Frame both the guess and the answer when they are far apart, but not when they are half a world
-    // apart: the midpoint would leave both on the globe's rim, so the answer itself is centred instead.
-    const farSide = guess ? Math.hypot(guess.lat - reveal.targetPoint.lat, wrapLng(guess.lng - reveal.targetPoint.lng)) > 80 : false;
-    if (guess && farSide) {
-      target.altitude = Math.max(target.altitude, 1.6);
-    } else if (guess) {
-      const dLat = Math.abs(guess.lat - target.lat);
-      const dLng = Math.abs(wrapLng(guess.lng - target.lng));
-      target.altitude = clamp(Math.max(target.altitude, Math.hypot(dLat * back, dLng) / 28), 0.3, inView < 1 ? MAX_ALTITUDE : 2.4);
-      target.lat = (guess.lat + target.lat) / 2;
-      target.lng = wrapLng(target.lng + wrapLng(guess.lng - target.lng) / 2);
+    let view = { ...reveal.targetPoint, altitude: altitudeFor(reveal.target.areaKm2.value) * back, lift: (1 - inView) / 2 };
+    if (guess) {
+      const [dLat, dLng] = [guess.lat - view.lat, wrapLng(guess.lng - view.lng)];
+      const both = {
+        ...view,
+        lat: view.lat + dLat / 2,
+        lng: wrapLng(view.lng + dLng / 2),
+        altitude: clamp(Math.max(view.altitude, Math.hypot(dLat * back, dLng) / 28), 0.3, inView < 1 ? MAX_ALTITUDE : 2.4),
+      };
+      // The pin stands up from its place: on a small phone its head could be cut off, or the answer lost under the card.
+      const { minLat: south, maxLat: north } = mainPartBounds(reveal.target.geometry);
+      const place = { ...reveal.targetPoint, south, north };
+      const shown = showPin && frame ? showBoth(guess, place, both, { ...heightInView(frame), head: PIN_HEAD }) : both;
+      // Frame both the guess and the answer when they are far apart, but not when they are half a world apart: the
+      // midpoint would leave both on the globe's rim, so the answer itself is centred instead. So it is if they don't fit.
+      const farSide = Math.hypot(dLat, dLng) > 80;
+      view = shown && !farSide ? shown : { ...view, altitude: Math.max(view.altitude, 1.6) };
     }
-    flightTarget.current = { ...target, lift };
+    flightTarget.current = view;
     const duration = reducedMotion ? 0 : FLY_MS;
     flyingRef.current = duration > 0;
+    const { lift, ...target } = view;
     globe.pointOfView(target, duration);
     slide(lift, duration);
     flightTimer.current = window.setTimeout(() => {
       flyingRef.current = false;
     }, duration);
     return () => window.clearTimeout(flightTimer.current);
-  }, [reveal, guess, reducedMotion, ready, browse, slide]);
+  }, [reveal, guess, showPin, reducedMotion, ready, browse, slide]);
 
   // Next question: the player's zoom again, over the last right answer (see the reveal above).
   useEffect(() => {
     if (!reveal) flyingRef.current = false; // Next was pressed before the fly-to ended
     if (!reveal && globeRef.current) {
-      globeRef.current.pointOfView(lastView, reducedMotion ? 0 : 600);
+      globeRef.current.pointOfView(startView(), reducedMotion ? 0 : 600);
       slide(0, reducedMotion ? 0 : 600);
     }
-  }, [reveal, reducedMotion, slide]);
+  }, [reveal, reducedMotion, slide, startView]);
 
   // --- Keyboard: arrows rotate, +/− zoom, Enter drops a pin at the reticle (or sends a clicked one) --
   // Each key steps from the previous key's target, not from the camera mid-animation; otherwise fast
@@ -516,12 +609,15 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
   };
 
   const showReticle = (crosshair || keyboardActive) && (!reveal || browse);
+  const elements = useMemo(() => (guess && showPin ? [...capitalDots, { ...guess, pin: true }] : capitalDots), [capitalDots, guess, showPin]);
+  const element = useCallback((d: object): HTMLElement => ('pin' in d ? pinHost : capitalElement(d)), [pinHost]);
 
   return (
-    <div className="globe-surface" ref={wrapRef}>
+    <div className="globe-surface">
       <div
         className="globe-canvas"
-        style={{ height }}
+        ref={frameRef}
+        style={{ height, '--fall': `${DROP.fall}ms` } as CSSProperties}
         role="application"
         aria-roledescription="globe"
         aria-label={`${ariaLabel} Arrow keys turn the globe, plus and minus zoom, ${browse ? 'Enter chooses the place at the centre.' : 'Enter drops a pin at the centre and Enter again submits.'}`}
@@ -538,7 +634,7 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
           <Globe
             ref={globeRef}
             width={width}
-            height={height}
+            height={tall}
             backgroundColor="rgba(0,0,0,0)"
             globeMaterial={globeMaterial}
             showAtmosphere
@@ -547,31 +643,10 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
             onGlobeReady={onGlobeReady}
             onGlobeClick={(coords) => onSurfaceClick(coords)}
             onZoom={onZoom}
-            // The pin over two wider, shorter halos, dark then light: one always stands out, on land or on
-            // the ocean, in either theme (R13-2, R14-1).
-            pointsData={guess && showGuessOnReveal(reveal, browse) ? [{ ...guess, halo: 'light' }, { ...guess, halo: 'dark' }, guess] : []}
-            pointLat="lat"
-            pointLng="lng"
-            pointColor={(d) => {
-              const halo = (d as { halo?: string }).halo;
-              return halo === 'light' ? COLOURS.pinHaloLight : halo === 'dark' ? COLOURS.pinHalo : COLOURS.pin;
-            }}
-            pointAltitude={(d) => {
-              const halo = (d as { halo?: string }).halo;
-              // It stands on the land (on the raised answer, once shown), not on the sea under it: scaled down for a
-              // close zoom, the whole pin was lower than the land and hidden by it (WM, 16 Dec 2026).
-              return (reveal ? RAISED_ALTITUDE : LAND_ALTITUDE) + (halo === 'light' ? 0.03 : halo === 'dark' ? 0.034 : 0.04) * pinScale;
-            }}
-            pointRadius={(d) => {
-              const halo = (d as { halo?: string }).halo;
-              // Wide enough that perspective never uncovers the pin's rim (R15-3); scaled to the zoom.
-              return (halo === 'light' ? 1.45 : halo === 'dark' ? 1.1 : 0.6) * pinScale;
-            }}
             // No draw-in (WM, 9 Dec 2026): three-globe grows each new circle over pathTransitionDuration
             // (1 s by default), and on opening the circles drew themselves in, distracting in Learn. The
             // durations come first and the circles only once the globe is ready, so they're never tweened.
             pathTransitionDuration={0}
-            pointsTransitionDuration={0}
             pathsData={ready ? markers : NO_MARKERS}
             pathPoints={(d) => (d as { ring: Point[] }).ring}
             pathPointLat="lat"
@@ -580,7 +655,6 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
             // The answer's own circle turns the answer colour on reveal: a tiny place can't show as a filled shape.
             pathColor={(d: object) => (reveal && (d as { id: string }).id === reveal.target.id ? COLOURS.target : COLOURS.marker)}
             pathStroke={(d: object) => (reveal && (d as { id: string }).id === reveal.target.id ? 3 : null)}
-            onPointClick={(_d, _e, coords) => onSurfaceClick(coords)}
             arcsData={reveal && guess && showGuessOnReveal(reveal, browse) ? [{ start: guess, end: reveal.targetPoint }] : []}
             arcStartLat={(d) => (d as { start: Point }).start.lat}
             arcStartLng={(d) => (d as { start: Point }).start.lng}
@@ -591,20 +665,20 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
             arcDashLength={reducedMotion ? 1 : 0.5}
             arcDashGap={reducedMotion ? 0 : 0.15}
             arcDashAnimateTime={reducedMotion ? 0 : 1400}
-            htmlElementsData={capitalDots}
+            htmlElementsData={elements}
             htmlLat="lat"
             htmlLng="lng"
             // Each dot at the height of the land under it: the chosen capital on its raised place, the others on the land.
             // All at the raised height, a dot over ordinary land slid off its city as the globe turned, more the closer
             // the zoom (WM, 21 Dec 2026).
             htmlAltitude={(d: object) => ((d as { name?: string }).name ? RAISED_ALTITUDE : LAND_ALTITUDE)}
-            htmlElement={capitalElement}
+            htmlElement={element}
             htmlTransitionDuration={0}
             ringsData={reveal && !reducedMotion ? [reveal.targetPoint] : []}
             ringLat="lat"
             ringLng="lng"
             ringColor={() => (t: number) => `rgba(${RING_RGB}, ${1 - t})`}
-            ringMaxRadius={Math.max(0.4, 4 * pinScale)}
+            ringMaxRadius={Math.max(0.4, 4 * ringScale)}
             ringPropagationSpeed={3}
             ringRepeatPeriod={900}
           />
@@ -612,44 +686,62 @@ const Globe3D = ({ units, contextGeometries, guess, onGuess, reveal, onSubmitReq
           <p className="globe-loading">Loading the globe…</p>
         )}
         {showReticle ? <span className={dropping ? 'globe-reticle dropped' : 'globe-reticle'} aria-hidden="true" /> : null}
-      </div>
-
-      <div className="globe-controls">
-        {onSkip ? (
-          <button type="button" className="button secondary skip" style={reveal ? { visibility: 'hidden' } : undefined} onClick={onSkip}>
-            Skip
-          </button>
+        {dropping || handingOver ? (
+          <span className={reveal && !showPin ? 'pin-fall gone' : 'pin-fall'} aria-hidden="true">
+            <PinShadow />
+            <span className="pin-path" ref={fallRef}>
+              <PinDrawing />
+            </span>
+          </span>
         ) : null}
-        {crosshair ? (
-          // Drop pin is the answer once the pin lands: there is no Submit (WM, 16 Dec 2026; see `dropping`).
-          <button
-            type="button"
-            // Claret from the start in a question (WM, 13 Dec 2026): a pin question has a main button like any other.
-            className={`button ${browse ? 'secondary' : 'primary'} drop-pin`}
-            // Kept in place (hidden) once the answer is in, so the row below the globe doesn't close up.
-            style={reveal && !browse ? { visibility: 'hidden' } : undefined}
-            onClick={dropAtCentre}
-          >
-            {browse ? (
-              <>
-                {/* The same short label as Drop pin on phones (the long one ran over the links beside it);
-                    the full words stay for screen readers. */}
-                Choose<span className="phone-sr-only"> the place</span>
-              </>
-            ) : (
-              <>
-                {/* Short on phones (it wrapped to three lines); the full name stays for screen readers. */}
-                Drop pin<span className="phone-sr-only"> at the centre</span>
-              </>
-            )}
-          </button>
-        ) : browse ? null : (
-          // With a mouse: a click places the pin, another moves it, and this sends it.
-          <button type="button" className="button primary drop-pin" style={reveal ? { visibility: 'hidden' } : undefined} onClick={onSubmitRequest}>
-            Submit
-          </button>
+        {createPortal(
+          <span className={reveal ? 'pin-rest answered' : 'pin-rest'} aria-hidden="true">
+            <PinShadow />
+            <PinDrawing />
+          </span>,
+          pinHost,
         )}
       </div>
+
+      {/* Learn has Choose under its globe. In a round the buttons go to the foot of the question (actionsHost), and
+          go once the answer is in: Next question takes their place there. */}
+      {browse ? (
+        crosshair ? (
+          <div className="globe-controls">
+            <button type="button" className="button secondary drop-pin" onClick={dropAtCentre}>
+              {/* The same short label as Drop pin on phones (the long one ran over the links beside it);
+                  the full words stay for screen readers. */}
+              Choose<span className="phone-sr-only"> the place</span>
+            </button>
+          </div>
+        ) : (
+          <div className="globe-controls" />
+        )
+      ) : reveal || !actionsHost ? null : (
+        createPortal(
+          <>
+            {onSkip ? (
+              <button type="button" className="button secondary skip" onClick={onSkip}>
+                Skip
+              </button>
+            ) : null}
+            {crosshair ? (
+              // Drop pin is the answer once the pin lands: there is no Submit (WM, 16 Dec 2026; see `dropping`).
+              // Claret from the start (WM, 13 Dec 2026): a pin question has a main button like any other.
+              <button type="button" className="button primary drop-pin" onClick={dropAtCentre}>
+                {/* Short on phones (it wrapped to three lines); the full name stays for screen readers. */}
+                Drop pin<span className="phone-sr-only"> at the centre</span>
+              </button>
+            ) : (
+              // With a mouse: a click places the pin, another moves it, and this sends it.
+              <button type="button" className="button primary drop-pin" onClick={onSubmitRequest}>
+                Submit
+              </button>
+            )}
+          </>,
+          actionsHost,
+        )
+      )}
       <p id="globe-pin-status" className="sr-only" aria-live="polite">
         {[dropping ? 'Dropping the pin. Move the globe to call it off.' : reticleText, pinDescription].filter(Boolean).join(' ')}
       </p>

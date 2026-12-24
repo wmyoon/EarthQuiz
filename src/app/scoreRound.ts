@@ -5,7 +5,7 @@ import type { RoundQuestion } from '../engine/picker';
 import { utcDay } from '../engine/daily';
 import { answersXp, answersXpNote, dailyXpNote, reviewXp, reviewXpNote } from '../engine/levels';
 import { freezeNote } from '../engine/results';
-import { ROUND_MAX } from '../engine/scoring';
+import { MARK_MAX, marksOf, ROUND_MAX } from '../engine/scoring';
 import {
   applyRoundToProgress,
   awardDailyXp,
@@ -36,7 +36,7 @@ export type RoundSetup = {
   /** The Daily's UTC day and number. */
   dailyDay: string;
   dailyNo: number;
-  /** Pinpoint's difficulty, region, and the key its best score is kept under. */
+  /** Pinpoint's difficulty and region, and the key this round's best is kept under (in marks). */
   pinTier: Tier;
   pinRegion: string;
   bestKey: string;
@@ -50,7 +50,7 @@ export type ScoredRound = {
   stamps: string[];
   /** Review and the Daily: the day streak now. */
   streak: number | null;
-  /** Pinpoint: the best with this setup, and whether this round set it. */
+  /** Classic, Pinpoint and the Daily: the best in marks (Pinpoint's with this setup), and whether this round set it. */
   pinBest: { best: number | null; isNew: boolean } | null;
   /** The Daily: its record, as saved. */
   dailyRecord: DailyRecord | null;
@@ -97,11 +97,12 @@ const scoreInStore = (
   const note = isDaily
     ? `Daily #${dailyNo}`
     : isPinpoint
-      ? [TIER_LABEL[pinTier], pinRegion === 'all' ? '' : regionLabel(pinRegion as RegionId, scope)].filter(Boolean).join(' · ')
+      ? [TIER_LABEL[scope][pinTier], pinRegion === 'all' ? '' : regionLabel(pinRegion as RegionId, scope)].filter(Boolean).join(' · ')
       : undefined;
-  const log = { scope, mode, score: roundTotal, max: questions.length * ROUND_MAX, ...(note ? { note } : {}) };
-  // Practice XP now; the Daily's waits for its streak, below (scoring review 5.6).
   const scores = results.map((result) => result.finalScore);
+  // The row in the list of rounds: its points as before, and the marks the result showed.
+  const log = { scope, mode, score: roundTotal, max: questions.length * ROUND_MAX, marks: marksOf(scores), outOf: questions.length * MARK_MAX, ...(note ? { note } : {}) };
+  // Practice XP now; the Daily's waits for its streak, below (scoring review 5.6).
   let xp = isDaily ? null : awardPracticeXp(mode === 'review' ? reviewXp(roundTotal) : answersXp(scores), log);
   let xpNote = xp ? (mode === 'review' ? reviewXpNote(roundTotal, xp.gained) : answersXpNote(scores, xp.gained)) : '';
   // Beta: one record of play per finished round (nothing unless the tester has joined).
@@ -112,9 +113,11 @@ const scoreInStore = (
   let streak: number | null = null;
   if (mode === 'review') streak = recordReviewSession(utcDay(), startedDay ?? undefined);
   let pinBest: ScoredRound['pinBest'] = null;
-  if (isPinpoint || mode === 'classic') {
-    const { previous, isNew } = recordBest(bestKey, roundTotal);
-    pinBest = { best: isNew ? roundTotal : previous, isNew: isNew && previous !== null };
+  if (isPinpoint || isDaily || mode === 'classic') {
+    // In marks, the scale the result is shown in. A first round sets the best quietly.
+    const marks = marksOf(scores);
+    const { previous, isNew } = recordBest(bestKey, marks);
+    pinBest = { best: isNew ? marks : previous, isNew: isNew && previous !== null };
   }
   let dailyRecord: DailyRecord | null = null;
   if (isDaily) {
@@ -133,14 +136,15 @@ const scoreInStore = (
       results,
       ...(answers.length === questions.length ? { answers } : {}),
       ...(attempt?.startId ? { startId: attempt.startId } : {}),
-      ...(attempt?.clockFrom !== undefined ? { clockFrom: attempt.clockFrom } : {}),
       // Beta: the data this Daily was played with (COR-5); a resume after a data deploy is caught by its unit ids.
       ...(loadedDataVersion(scope) ? { dataVersion: loadedDataVersion(scope)! } : {}),
     }, undefined, attempt?.startedDay);
     dailyRecord = saved.record;
     streak = saved.streak;
-    xp = awardDailyXp(roundTotal, saved.streak, log);
-    xpNote = dailyXpNote(roundTotal, saved.streak);
+    // A past Daily, played after its day, is practice: it pays what Free Play does, with nothing for a streak it
+    // doesn't count for (WM, 22 Dec 2026).
+    xp = saved.counted ? awardDailyXp(roundTotal, saved.streak, log) : awardPracticeXp(answersXp(scores), log);
+    xpNote = saved.counted ? dailyXpNote(roundTotal, saved.streak) : answersXpNote(scores, xp.gained);
     saveDailyProgress(scope, dailyDay, null);
   }
   const freeze = freezeNote(streakBase, daysBefore, loadResultsData().streakDays);

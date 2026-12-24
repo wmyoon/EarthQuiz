@@ -6,7 +6,7 @@ import { TestCase, assertEqual, assert, realChina } from './harness.ts';
 
 export const charactersTests: TestCase[] = [
   {
-    name: 'Characters: ten map questions, by name (Easy) or 简称 (Advanced); 5,000 / 2,500 / 0',
+    name: 'Characters: ten map questions, by full name or 简称; 5,000 / 2,500 / 0',
     run: () => {
       const ids = new Set(realChina.units.map((u) => u.id));
       for (const [id, a] of Object.entries(CHINA_ABBREVIATIONS)) {
@@ -24,15 +24,15 @@ export const charactersTests: TestCase[] = [
           assertEqual(new Set(round.map((q) => q.unitId)).size, 10, 'distinct places');
           assert(!round.some((q) => q.unitId === 'CN-MO'), 'no Macau');
           for (const q of round) {
-            if (level === 'easy') assert(q.char === undefined, 'Easy never asks a 简称');
+            if (level === 'easy') assert(q.char === undefined, 'Full names never asks a 简称');
             else {
-              assert(CHINA_ABBREVIATIONS[q.unitId].names.some((n) => n.char === q.char), 'Advanced asks the place’s own 简称');
+              assert(CHINA_ABBREVIATIONS[q.unitId].names.some((n) => n.char === q.char), 'Short names asks the place’s own 简称');
               asked.add(q.char!);
             }
           }
         }
       }
-      assertEqual(asked.size, chars.length - 1, 'Advanced asks every 简称 but Macau’s, variants included');
+      assertEqual(asked.size, chars.length - 1, 'Short names asks every 简称 but Macau’s, variants included');
       assertEqual(characterScore(1, true), 5000, 'first try');
       assertEqual(characterScore(2, true), 2500, 'second try');
       assertEqual(characterScore(2, false), 0, 'missed');

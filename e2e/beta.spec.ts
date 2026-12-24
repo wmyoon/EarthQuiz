@@ -10,6 +10,7 @@ import type { Page, Request, Route } from '@playwright/test';
 import { KEPT } from '../src/beta/kept';
 import { shiftDay } from '../src/lib/days';
 import { expect, mutedTest as test } from './fixtures';
+import { turnDial } from './dial';
 import { beginAnswer } from './begin';
 import { raiseKeyboard } from './keyboard';
 import { expectMainOnRight } from './layout';
@@ -22,6 +23,8 @@ const KEY = 'k'.repeat(43);
 const UNNAMED = { key: KEY, playerId: '42', name: '', nameKind: 'madeup', termsVersion: 2, acceptedAt: '2026-12-08T09:00:00.000Z' };
 /** The account in a backup from before. */
 const OLD_KEY = 'o'.repeat(43);
+/** One place due for review, as a progress file has it: once it is in, the Games page has a Review row. */
+const DUE = { 'world:FRA:capital': { due: '2026-01-01T00:00:00.000Z', stability: 1, difficulty: 5, scheduled_days: 1, reps: 1, lapses: 1, learning_steps: 0, state: 2 } };
 const TODAY = new Date().toISOString().slice(0, 10);
 
 const isPhone = (info: { project: { name: string } }): boolean => info.project.name.startsWith('phone');
@@ -78,6 +81,11 @@ type MockOptions = {
   oldAccount?: { name: string } | 'gone' | 'offline';
   /** The leagues the backup's account (OLD_KEY) is in, when they aren't the tester's own. It can't join TOOMNY: it's in as many as it may be. */
   oldLeagues?: Array<{ code: string; name: string; members: number }>;
+  /**
+   * Read on each request: while true, what the beta records has changed since this copy of the app was made, so the
+   * server refuses whatever needs the current text (server/api/context.ts playerOf). Leagues can still be read.
+   */
+  outdated?: boolean;
 };
 
 const FRIDAY = { code: 'FRND42', name: 'Friday quiz', members: 4 };
@@ -108,12 +116,13 @@ const mockApi = async (page: Page, options: MockOptions = {}): Promise<Mock> => 
     name,
     members,
     players: [{ playerId: '42', name: 'Amber Heron 27' }, { playerId: '7', name: 'Bold Otter 31' }, { playerId: '8', name: 'Quiet Lynx 58' }, { playerId: '9', name: 'Sunny Koala 14' }].slice(0, members),
+    // Each row with its marks, as the server sends them: a mark or two under the score over 500, as answers' marks added up are.
     daily: {
-      world: { rows: [{ rank: 1, playerId: '42', name: 'Amber Heron 27', score: 21000 }, { rank: 2, playerId: '7', name: 'Bold Otter 31', score: 18000 }, { rank: 3, playerId: '8', name: 'Quiet Lynx 58', score: 23000, untimed: true }], me: { rank: 1, playerId: '42', name: 'Amber Heron 27', score: 21000 }, count: 3 },
+      world: { rows: [{ rank: 1, playerId: '42', name: 'Amber Heron 27', score: 21000, marks: 41 }, { rank: 2, playerId: '7', name: 'Bold Otter 31', score: 18000, marks: 35 }, { rank: 3, playerId: '8', name: 'Quiet Lynx 58', score: 23000, marks: 45, untimed: true }], me: { rank: 1, playerId: '42', name: 'Amber Heron 27', score: 21000, marks: 41 }, count: 3 },
       china: { rows: [], me: null, count: 0 },
     },
     week: {
-      points: { rows: [{ rank: 1, playerId: '7', name: 'Bold Otter 31', score: 64300 }, { rank: 2, playerId: '42', name: 'Amber Heron 27', score: 41200 }], me: null, count: 2 },
+      points: { rows: [{ rank: 1, playerId: '7', name: 'Bold Otter 31', score: 64300, marks: 126 }, { rank: 2, playerId: '42', name: 'Amber Heron 27', score: 41200, marks: 81 }], me: null, count: 2 },
       streak: { rows: [{ rank: 1, playerId: '42', name: 'Amber Heron 27', score: 4 }], me: null, count: 1 },
     },
   });
@@ -135,6 +144,8 @@ const mockApi = async (page: Page, options: MockOptions = {}): Promise<Mock> => 
       return json(route, 200, { counted: true });
     }
     calls.push({ method, path, auth: request.headers().authorization ?? null, body });
+    const needsCurrentText = (method === 'POST' && /^\/api\/(events|daily\/.+|league|league\/join|report-name)$/.test(path)) || (method === 'PATCH' && path === '/api/player');
+    if (options.outdated && needsCurrentText) return json(route, 403, { error: 'terms_outdated', message: 'What the beta records has changed. Please accept the new text first.' });
     if (method === 'POST' && path === '/api/beta/join') {
       if (options.join === 'offline') return route.abort('failed');
       if (options.join === 'cloudflare-503') return route.fulfill({ status: 503, contentType: 'text/html', body: '<!doctype html><title>Error 1102</title>' });
@@ -302,7 +313,7 @@ const answerByKeyboard = async (page: Page): Promise<void> => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await page.keyboard.press('Enter');
   } else {
-    await page.keyboard.type('2m');
+    await turnDial(page); // an estimate: the dial, one stop up from where it stands
     await page.keyboard.press('Enter');
   }
   await expect(page.locator('.feedback')).toBeVisible();
@@ -325,7 +336,7 @@ const playRound = async (page: Page, questions = 5): Promise<void> => {
 test.describe('beta', () => {
   test('first launch on Home: Home loads behind a see-through welcome that fits 375×548, passes axe, and links to the detail page', async ({ page }) => {
     const api = await mockApi(page);
-    await page.goto('/');
+    await page.goto('/#/');
     const dialog = prompt(page);
     await expect(dialog).toBeVisible();
     await expect(dialog).toBeFocused();
@@ -449,6 +460,45 @@ test.describe('beta', () => {
     expect(api.count('POST', '/api/count/policy')).toBe(1);
   });
 
+  test('first launch at the bare address: the welcome is over Home, the screen with the globe, and joining leaves the new player there (WM, 22 Dec 2026)', async ({ page }) => {
+    await mockApi(page);
+    await page.goto('/');
+    const dialog = prompt(page);
+    await expect(dialog).toBeVisible();
+    await expect(page).toHaveURL(/#\/home$/);
+    // Behind the window: Home, drawn and out of reach, with no tab lit. The games are not what a new player meets.
+    await expect(page.locator('.beta-behind .front-stage .hero-globe-box')).toBeVisible();
+    expect(await page.locator('.beta-behind').evaluate((el) => (el as HTMLElement).inert)).toBe(true);
+    await expect(page.locator('nav.mode-tiles')).toHaveCount(0);
+    await expect(page.getByRole('navigation', { name: 'Main', includeHidden: true }).locator('[aria-current]')).toHaveCount(0);
+    expect(await axeViolations(page)).toEqual([]);
+    await page.emulateMedia({ colorScheme: 'dark' });
+    expect(await axeViolations(page), 'dark').toEqual([]);
+    await page.emulateMedia({ colorScheme: 'light' });
+
+    await joinFromPrompt(page);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page).toHaveURL(/#\/home$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Home: World' })).toBeFocused();
+    await expect(page.locator('.daily-card .daily-says')).toHaveText('Five questions. One go.');
+    // The one thing to do there is the Daily: its first question opens at once, the rule in a line over it (WM,
+    // 23 Dec 2026; a window said how to play first). A moment first: the second tap of a double tap on Join the beta is
+    // ignored for a third of a second, so it can't start the Daily by mistake.
+    await page.waitForTimeout(500);
+    await page.getByRole('button', { name: /^Play today’s challenge/ }).click();
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('.first-rule')).toHaveText('The same five questions for everyone, every day. You get one go.');
+  });
+
+  test('first launch at the bare address, Not now: the tab goes to About, as from any other page', async ({ page }) => {
+    await mockApi(page);
+    await page.goto('/');
+    await expect(page).toHaveURL(/#\/home$/);
+    await prompt(page).getByRole('button', { name: 'Not now' }).click();
+    await expectAbout(page);
+  });
+
   test('the data policy’s Back, and the arrow at the top: to wherever it was opened from, or Home', async ({ page }) => {
     await seedJoined(page);
     await mockApi(page);
@@ -563,7 +613,7 @@ test.describe('beta', () => {
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
     await expect.poll(() => api.stored.filter((e) => e.kind === 'start').length).toBe(2);
     await playRound(page, 4);
-    await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Round complete: \d+ out of 50$/ })).toBeVisible();
     await page.clock.fastForward(2000); // records go a moment later, a few at a time
     await expect.poll(() => api.stored.filter((e) => e.kind === 'round').length).toBe(1);
     const seconds = api.stored.find((e) => e.kind === 'round')!.seconds as number;
@@ -575,7 +625,7 @@ test.describe('beta', () => {
 
   test('Not now: the tab goes to About, only the visit totals are sent and nothing is stored, and Play there asks again', async ({ page }) => {
     const api = await mockApi(page);
-    await page.goto('/');
+    await page.goto('/#/');
     await prompt(page).getByRole('button', { name: 'Not now' }).click();
     await expectAbout(page);
     await expect.poll(() => api.visits).toEqual(['shown', 'notnow']); // two daily totals, nothing about them
@@ -609,9 +659,9 @@ test.describe('beta', () => {
       expect(await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3') ?? '{}').beta ?? null)).toBeNull();
       await joinFromPrompt(page);
       await expect(prompt(page)).toHaveCount(0);
-      // A Daily link shows Home with a window over it, not a screen of its own: for someone new, how to play
-      // (WM, 11 Dec 2026), in place of the window asking to play it (10 Dec 2026).
-      if (hash.startsWith('#/daily')) await expect(page.getByRole('dialog', { name: 'How to play' })).toBeVisible();
+      // A Daily link shows Home with a window over it, not a screen of its own: the one asking to play it (WM,
+      // 10 Dec 2026), for someone new too (23 Dec 2026: the rule is said on question 1, not in a window first).
+      if (hash.startsWith('#/daily')) await expect(page.getByRole('dialog', { name: 'Today’s Daily' })).toContainText('You get one go.');
       else if (hash.startsWith('#/league')) await expect(page.getByRole('table', { name: 'Friday quiz: scores' })).toBeVisible();
       else await expect(page.getByRole('button', { name: 'Join a league' })).toBeVisible();
       // The Leagues page has gone (WM, 11 Dec 2026): its old address opens Results, whose card lists them.
@@ -652,7 +702,7 @@ test.describe('beta', () => {
 
   test('a double tap on Join the beta: the second tap does nothing to the screen they arrive at (WM, 15 Dec 2026)', async ({ page }) => {
     await mockApi(page);
-    await page.goto('/');
+    await page.goto('/#/');
     await expect(prompt(page)).toBeVisible();
     // The worst moment for the second tap: as soon as the window has gone, on a game's tile.
     await page.evaluate(() => {
@@ -679,7 +729,7 @@ test.describe('beta', () => {
 
   test('Not now while the app is still loading: a file cut off by leaving doesn’t reload the app instead', async ({ page }) => {
     const api = await mockApi(page);
-    await page.goto('/');
+    await page.goto('/#/');
     await expect(prompt(page)).toBeVisible();
     // Leaving cancels files still on their way: to the app that looks like one it couldn't load.
     await prompt(page)
@@ -754,7 +804,7 @@ test.describe('beta', () => {
   test('Join: a device key and no name; a finished round is sent as a record of play', async ({ page }) => {
     test.setTimeout(150_000);
     const api = await mockApi(page);
-    await page.goto('/');
+    await page.goto('/#/');
     await expect(prompt(page)).toBeVisible();
     expect(api.calls).toEqual([]); // nothing is sent until they join
     // One button, and they're in: no name is asked for (WM, 20 Dec 2026). That waits until a league is started or joined.
@@ -777,7 +827,7 @@ test.describe('beta', () => {
     await page.goto('/#/classic/world/play');
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
     await playRound(page);
-    await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Round complete: \d+ out of 50$/ })).toBeVisible();
     await expect.poll(() => api.stored.filter((e) => e.kind === 'round').length).toBe(1);
     // Its start, its progress and its end, all under one id.
     expect(api.stored[0].kind).toBe('start');
@@ -802,7 +852,7 @@ test.describe('beta', () => {
     await page.goto('/#/classic/world/play');
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
     await playRound(page);
-    await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Round complete: \d+ out of 50$/ })).toBeVisible();
     await expect.poll(() => api.count('POST', '/api/events')).toBeGreaterThan(0); // tried, failed
     const queued = await page.evaluate(() => (JSON.parse(localStorage.getItem('geofusion-beta-events') ?? '[]') as Array<{ kind: string }>).map((e) => e.kind));
     expect(queued.sort()).toEqual(['progress', 'round', 'start']);
@@ -848,7 +898,7 @@ test.describe('beta', () => {
     await expect(page.locator('.feedback')).toBeVisible(); // question 2, answered, as it was
     await next(page);
     await playRound(page, 3);
-    await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Round complete: \d+ out of 50\. (Traveller|Explorer|Pathfinder|Navigator|Cartographer|Perfect in \d+:\d\d)$/ })).toBeVisible();
     expect(api.count('POST', /\/start$/)).toBe(1);
     // A records-of-play event for the Daily too.
     await expect.poll(() => api.count('POST', '/api/events')).toBeGreaterThan(0);
@@ -859,13 +909,17 @@ test.describe('beta', () => {
     expect(api.count('POST', `/api/daily/world/${TODAY}`)).toBe(0);
     const postButton = page.getByRole('button', { name: 'Post to your league' });
     await expect(postButton).toBeVisible();
-    // The five minutes run until the score is posted, so the button carries the time left (WM, 15 Dec 2026).
-    await expect(postButton.locator('.post-time')).toHaveText(/^ · \d:\d\d$/);
+    // Nothing counts down on it (WM, 22 Dec 2026: no time limit; it carried the time left from 15 Dec).
+    await expect(postButton).toHaveText('Post to your league');
     // Sharing is the one highlighted (Copy where the browser can't share); posting is plain (WM, 11 Dec 2026).
     await expect(postButton).toHaveClass(/\bsecondary\b/);
     const canShare = await page.evaluate(() => 'share' in navigator);
-    await expect(page.getByRole('button', { name: canShare ? 'Share…' : 'Copy result' })).toHaveClass(/\bprimary\b/);
-    if (canShare) await expectMainOnRight(page.getByRole('button', { name: 'Share…' }), page.getByRole('button', { name: 'Copy result' }));
+    // One button for it, never the two, and it is on the right of Practise (the keyboard's answers leave some to practise).
+    const pass = page.getByRole('button', { name: canShare ? 'Share' : 'Copy result', exact: true });
+    await expect(pass).toHaveClass(/\bprimary\b/);
+    await expect(page.getByRole('button', { name: canShare ? 'Copy result' : 'Share', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Play Free Play' })).toHaveCount(0);
+    await expectMainOnRight(pass, page.getByRole('button', { name: /^Practise \d again \(unscored\)$/ }));
     await expect(page.locator('.round-summary .button.primary:visible')).toHaveCount(1);
     // Where the XP came from, shown with the league part in place too (WM, 15 Dec 2026).
     await expect(page.locator('.level-note')).toBeVisible();
@@ -905,7 +959,7 @@ test.describe('beta', () => {
     const byDimension = Object.fromEntries(post.answers.map((a) => [a.dimension, a.input]));
     if (byDimension.location) expect(byDimension.location.point).toHaveLength(2);
     if (byDimension.capital) expect(byDimension.capital.text).toBe('Abidjan'); // the first city with an A
-    if (byDimension.population) expect(byDimension.population).toEqual({ text: '2m', number: 2_000_000 });
+    if (byDimension.population) expect(byDimension.population).toEqual({ text: '1600000', number: 1_600_000 }); // the dial, one stop up from 1.5 million
 
     // Posted: the league's table at once, with a way there; no public board.
     const posted = page.getByRole('dialog', { name: 'Score posted' });
@@ -928,98 +982,149 @@ test.describe('beta', () => {
     expect(api.calls.filter((c) => c.path.startsWith('/api/board'))).toEqual([]);
   });
 
-  test('the Daily’s clock: on screen from question 1, kept over a reload, a question’s last seconds, and over time', async ({ page }, info) => {
+  // WM, 22 Dec 2026 (the Daily plan, package 4): no clock and no limits. Until then a Daily of over five minutes, or with
+  // over 60 seconds on one question, didn't count in a league, and a clock beside the question showed the time left.
+  test('the Daily has no clock, no limit and no hint: twenty minutes on a question changes nothing, and each answer’s own time is still kept and posted', async ({ page }) => {
     test.setTimeout(180_000);
     await page.clock.install({ time: new Date(`${TODAY}T12:00:00Z`) });
     await seedJoined(page);
-    await mockApi(page, { leagues: [FRIDAY] });
+    const api = await mockApi(page, { leagues: [FRIDAY] });
     await page.goto(`/#/daily/china/${TODAY}/play`); // its maps are flat: no globe to wait for
-    const clock = page.getByRole('timer');
-    const left = async (): Promise<number> => {
-      const [, m, s] = (await clock.innerText()).match(/^(\d):(\d\d)$/)!;
-      return Number(m) * 60 + Number(s);
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    const nothingCountsDown = async (when: string): Promise<void> => {
+      await expect(page.getByRole('timer'), when).toHaveCount(0);
+      // No "4:59" or "Question 0:14". (The result's "00:00 UTC" is when the next Daily comes.)
+      await expect(page.locator('main'), when).not.toContainText(/over time|(?<!\d)\d:\d\d/i);
     };
-    await expect(clock).toHaveText(/^(5:00|4:5\d)$/);
+    await nothingCountsDown('question 1');
+    // No Hint either, so the question has the whole line.
+    await expect(page.getByRole('button', { name: /hint/i })).toHaveCount(0);
+    const line = await page.locator('.prompt-row').evaluate((row) => ({ row: row.getBoundingClientRect().width, question: row.querySelector('.prompt')!.getBoundingClientRect().width, parts: row.children.length }));
+    expect(line.parts, 'the question alone').toBe(1);
+    expect(line.row - line.question, 'the whole line').toBeLessThan(1);
     expect(await axeViolations(page)).toEqual([]);
 
-    // It runs on while the page is away, and never starts again.
-    await page.clock.fastForward(20_000);
-    await expect.poll(left).toBeLessThanOrEqual(280);
-    const before = await left();
+    // Twenty minutes on question 1, with a reload half-way: four times what a whole Daily was allowed.
+    await page.clock.fastForward(600_000);
     await page.reload();
-    await expect(clock).toBeVisible();
-    expect(await left()).toBeLessThanOrEqual(before);
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await page.clock.fastForward(600_000);
+    await nothingCountsDown('twenty minutes later');
+    await answerByKeyboard(page);
+    await nothingCountsDown('answered');
+    await next(page);
+    await playRound(page, 4);
+    await expect(page.getByRole('heading', { name: /^Round complete: \d+ out of 50\. (Traveller|Explorer|Pathfinder|Navigator|Cartographer|Perfect in \d+:\d\d)$/ })).toBeVisible();
+    await nothingCountsDown('the result');
 
-    // A question's last seconds take its place; the longest heading there is still fits beside it.
-    await page.clock.fastForward(28_000);
-    await expect(clock).toHaveText(/^Question 0:\d\d$/);
-    await expect(clock).toHaveAccessibleName(/^\d+ seconds? left on this question$/);
-    const size = page.viewportSize()!;
-    for (const width of info.project.name === 'desktop' ? [size.width] : [size.width, 375]) {
-      await page.setViewportSize({ width, height: size.height });
-      const row = await page.locator('.quiz-head').evaluate((head) => {
-        const h2 = head.querySelector('h2')!;
-        const was = h2.textContent;
-        h2.textContent = 'Chinese name';
-        const out = { over: head.scrollWidth - head.clientWidth, lines: h2.getBoundingClientRect().height / parseFloat(getComputedStyle(h2).fontSize) };
-        h2.textContent = was;
-        return out;
-      });
-      expect(row.over, `${width} px`).toBeLessThanOrEqual(0);
-      expect(row.lines, `${width} px: the heading on one line`).toBeLessThan(2);
+    const postButton = page.getByRole('button', { name: 'Post to your league', exact: true });
+    await expect(postButton).toHaveText('Post to your league');
+    await postButton.click();
+    await expect.poll(() => api.count('POST', `/api/daily/china/${TODAY}`)).toBe(1);
+    const [post] = api.bodies('POST', `/api/daily/china/${TODAY}`) as Array<{ startId: string; answers: Array<{ hintUsed: boolean; seconds: number }> }>;
+    expect(post.startId).toBe('S1'); // the start is still told to the server, as a record of a Daily begun
+    // The time of each answer, from when its question could be answered: release 3's stopwatch adds them up.
+    expect(post.answers).toHaveLength(5);
+    expect(post.answers[0].seconds, 'question 1: its twenty minutes, over the reload').toBeGreaterThanOrEqual(1200);
+    expect(post.answers[0].seconds).toBeLessThan(1500);
+    for (const answer of post.answers.slice(1)) {
+      expect(answer.seconds).toBeGreaterThan(0);
+      expect(answer.seconds).toBeLessThan(90);
     }
-    await page.setViewportSize(size);
-
-    // Answered in time: back to the Daily's own time, which runs on.
-    await answerByKeyboard(page);
-    await expect(clock).toHaveText(/^4:0\d$/);
-    await next(page);
-    await expect(clock).toHaveText(/^[34]:\d\d$/);
-
-    // Over 60 seconds on a question: it says so, for good, and the Daily can still be played.
-    await page.clock.fastForward(61_000);
-    await expect(clock).toHaveText('Over time');
-    await expect(clock).toHaveAccessibleName('Over time: this Daily won’t count in your leagues');
-    await answerByKeyboard(page);
-    await next(page);
-    await expect(clock).toHaveText('Over time');
+    expect(post.answers.map((a) => a.hintUsed)).toEqual([false, false, false, false, false]);
+    await expect(page.getByRole('dialog', { name: 'Score posted' })).toBeVisible();
   });
 
-  test('the Post button: the time left, then over time; none on a Daily begun offline', async ({ page }) => {
+  test('the Post button carries no time, and a Daily begun with no connection is posted like any other', async ({ page }) => {
     await page.clock.install({ time: new Date(`${TODAY}T12:00:00Z`) });
-    await seedJoined(page, finishedDaily(TODAY, { clockFrom: Date.parse(`${TODAY}T11:55:30Z`) }));
-    await mockApi(page, { leagues: [FRIDAY] });
+    // Finished six hours ago, by a copy of the app that still kept the Daily's start for its clock.
+    await seedJoined(page, finishedDaily(TODAY, { clockFrom: Date.parse(`${TODAY}T06:00:00Z`) }));
+    const api = await mockApi(page, { leagues: [FRIDAY] });
     await page.setViewportSize({ width: 375, height: 548 });
     await page.goto(`/#/daily/world/${TODAY}`);
-    const button = page.getByRole('button', { name: /^Post to your league/ });
-    await expect(button).toHaveText(/^Post to your league · 0:[0-3]\d, less than a minute left$/);
-    await expect(button).toHaveAccessibleName(/^Post to your league ?, less than a minute left$/);
+    const button = page.getByRole('button', { name: 'Post to your league', exact: true });
+    await expect(button).toHaveText('Post to your league');
     expect((await button.boundingBox())!.height, 'on one line').toBeLessThan(60);
     expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight), 'no scrolling').toBeLessThanOrEqual(0);
     expect(await axeViolations(page)).toEqual([]);
     await page.clock.fastForward(31_000);
     await shoot(page, 'daily-post-time');
-    await expect(button.locator('.post-time')).toHaveText(' · over time');
-    await expect(button).toBeEnabled(); // it can still be posted, untimed
+    await expect(button).toHaveText('Post to your league');
 
+    // No start id: the phone had no connection when question 1 appeared. It used to be posted "untimed".
     await page.evaluate(() => {
       const store = JSON.parse(localStorage.getItem('geofusion-v3')!);
       for (const daily of Object.values(store.dailies) as Array<{ startId?: string }>) delete daily.startId;
       localStorage.setItem('geofusion-v3', JSON.stringify(store));
     });
     await page.reload();
-    await expect(page.getByRole('button', { name: 'Post to your league', exact: true })).toBeVisible();
+    await expect(button).toHaveText('Post to your league');
+    await button.click();
+    await expect.poll(() => api.count('POST', `/api/daily/world/${TODAY}`)).toBe(1);
+    expect((api.bodies('POST', `/api/daily/world/${TODAY}`) as Array<{ startId: string | null }>)[0].startId).toBeNull();
+    await page.getByRole('dialog', { name: 'Score posted' }).getByRole('button', { name: 'Close' }).click();
+    await expect(page.locator('.post-result')).toHaveText(/^Posted to Friday quiz\.\s*See the scores$/);
   });
 
-  test('no clock where time decides nothing: an old Daily, or Classic', async ({ page }) => {
+  test('no clock anywhere, and Hint only outside the Daily: today’s Daily, an old one, and Free Play', async ({ page }) => {
     await seedJoined(page);
     await mockApi(page, { leagues: [FRIDAY] });
-    for (const path of ['/#/daily/china/2026-12-02/play', '/#/classic/china/play']) {
+    for (const [path, hint] of [[`/#/daily/china/${TODAY}/play`, 0], ['/#/daily/china/2026-12-02/play', 0], ['/#/classic/china/play', 1]] as const) {
       await page.goto(path);
+      // A past Daily's link says first that it doesn't count, however it ends (23 Dec 2026).
+      if (path.includes('2026-12-02')) await page.getByRole('button', { name: 'Play this past Daily' }).click();
       await expect(questionHeading(page)).toHaveText(DIMENSIONS);
       await page.waitForTimeout(600);
       await expect(page.getByRole('timer'), path).toHaveCount(0);
+      await expect(page.locator('.hint-button'), path).toHaveCount(hint);
     }
+  });
+
+  // A phone still on an older copy when what the beta records changes (the Daily plan, package 4): the server refuses
+  // it, and until 22 Dec 2026 the phone said nothing until a post failed, in words about a text it couldn't show.
+  test('a copy of EarthQuiz too old for the server says so, with Update, on every screen but a question', async ({ page }) => {
+    test.setTimeout(120_000);
+    const options: MockOptions = { leagues: [FRIDAY], outdated: true };
+    await seedJoined(page, finishedDaily(TODAY));
+    const api = await mockApi(page, options);
+    await page.goto(`/#/daily/world/${TODAY}`);
+    const note = page.locator('.outdated-note');
+    const SAYS = 'EarthQuiz needs updating.';
+    // A post fails in the same sentence: not in the server's, which asks for a step this copy can't offer.
+    await page.getByRole('button', { name: 'Post to your league', exact: true }).click();
+    await expect(page.locator('.post-score .form-error')).toHaveText(SAYS);
+    await expect(page.locator('body')).not.toContainText('accept the new text');
+    await expect(note).toHaveText(new RegExp(`^${SAYS.replace('.', '\\.')}\\s*Update$`));
+    await expect(note.getByRole('button', { name: 'Update' })).toBeEnabled();
+    expect(api.count('POST', `/api/daily/world/${TODAY}`)).toBe(1);
+    expect(await axeViolations(page)).toEqual([]);
+    await shoot(page, 'outdated-note');
+
+    // It stays as the player moves about, over Play's own "A new version is ready"; leagues can still be read.
+    await page.goto('/#/');
+    await expect(note).toBeVisible();
+    await expect(page.locator('.update-notice')).toHaveCount(0);
+    await page.goto('/#/boards/world');
+    await expect(note).toBeVisible();
+    await expect(page.getByRole('link', { name: /Friday quiz/ })).toBeVisible();
+    const fits = await note.evaluate((el) => ({ over: document.documentElement.scrollWidth - innerWidth, button: el.querySelector('button')!.getBoundingClientRect().height }));
+    expect(fits.over, 'no wider than the screen').toBeLessThanOrEqual(0);
+    expect(fits.button, 'a button a thumb can press').toBeGreaterThanOrEqual(44);
+
+    // Never over a question, which has no room for it.
+    await page.goto('/#/classic/china/play');
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await expect(note).toBeHidden();
+
+    // Update: with no copy stored on the device (as in these tests), the page is fetched again.
+    await page.goto('/#/results/world');
+    await expect(note).toBeVisible();
+    options.outdated = false; // the copy the server sends now is current
+    const loaded = page.waitForEvent('load');
+    await note.getByRole('button', { name: 'Update' }).click();
+    await loaded;
+    await expect(page.locator('main h1, main h2').first()).toBeVisible();
+    await expect(note).toHaveCount(0);
   });
 
   test('the Daily’s skipped questions stay skipped over a reload, and are posted as no answer, whatever was begun', async ({ page }) => {
@@ -1032,7 +1137,6 @@ test.describe('beta', () => {
       await skip.waitFor({ timeout: 60_000 }); // a map question's comes with the globe
       await page.waitForTimeout(500);
       await beginAnswer(page);
-      if (i === 0) await page.locator('.hint-button').click();
       await skip.click();
       await expect(page.locator('.feedback')).toContainText('Skipped.');
       if (i === 0) {
@@ -1044,7 +1148,7 @@ test.describe('beta', () => {
     await page.getByRole('button', { name: 'Post to your league' }).click();
     await expect.poll(() => api.count('POST', `/api/daily/world/${TODAY}`)).toBe(1);
     const [post] = api.bodies('POST', `/api/daily/world/${TODAY}`) as Array<{ answers: Array<{ input: object; hintUsed: boolean }> }>;
-    expect(post.answers.map((a) => [a.input, a.hintUsed])).toEqual([[{}, true], [{}, false], [{}, false], [{}, false], [{}, false]]);
+    expect(post.answers.map((a) => [a.input, a.hintUsed])).toEqual([[{}, false], [{}, false], [{}, false], [{}, false], [{}, false]]);
   });
 
   /** A Daily already finished on this device: today's (which can be posted), or an old one. */
@@ -1064,6 +1168,8 @@ test.describe('beta', () => {
   });
   const POSTED = { score: 15000, max: 25000, perQuestion: [3000, 3000, 3000, 3000, 3000], untimed: false, rank: 3, of: 40, beatPercent: 93 };
 
+  // Posted before 22 Dec 2026, when a Daily over five minutes or begun with no connection didn't count: its result,
+  // kept on the device, still says so. No Daily posted since is untimed.
   for (const [why, startId, note] of [
     ['took too long', 'S1', 'Posted to Friday quiz, but untimed (it took too long), so it doesn’t count towards weekly points.'],
     ['started offline', undefined, 'Posted to Friday quiz, but untimed (no connection when you started), so it doesn’t count towards weekly points.'],
@@ -1112,6 +1218,13 @@ test.describe('beta', () => {
       await expect(sheet.getByRole('button', { name: 'Go to the league' })).toBeInViewport({ ratio: 1 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     }
+    // The switch wears the site's own look, not a plain browser button's (its styles were once lost with Play's region
+    // buttons): no box round the target, and the chosen league filled in ink.
+    const looks = await sheet.getByRole('group', { name: 'Your leagues' }).getByRole('button').evaluateAll((buttons) =>
+      buttons.map((el) => ({ border: getComputedStyle(el).borderTopWidth, tall: el.getBoundingClientRect().height >= 40, face: getComputedStyle(el.firstElementChild!).backgroundColor })),
+    );
+    expect(looks.map(({ border, tall }) => [border, tall])).toEqual([['0px', true], ['0px', true]]);
+    expect(looks[0].face).not.toBe(looks[1].face);
     await sheet.getByRole('button', { name: 'Office' }).click();
     await expect(sheet.getByRole('heading', { name: 'Office' })).toBeVisible();
     await expect(sheet.locator('tbody tr')).toHaveCount(2);
@@ -1124,85 +1237,87 @@ test.describe('beta', () => {
     await expect(page).toHaveURL(/#\/league\/world\/[A-Z0-9]{6}$/);
   });
 
-  test('a first Daily starts with how to play, before its clock; not the next time, and the ? brings it back', async ({ page }) => {
+  test('a first Daily opens on question 1, the rule in a line over it; not on question 2 or the next Daily, and the ? has the rules', async ({ page }) => {
     await seedJoined(page, { settings: {} });
     const api = await mockApi(page, { leagues: [FRIDAY], newcomer: true });
     await page.goto('/#/');
-    const tile = page.getByRole('button', { name: /^Play today’s challenge/ });
-    await tile.click();
-    const heading = page.getByRole('heading', { name: 'How to play' });
-    await expect(heading).toBeVisible();
-    // A window over Home, with one button.
-    const intro = page.getByRole('dialog', { name: 'How to play' });
-    await expect(intro.getByRole('button')).toHaveText(['Play']);
-    await expect(page.locator('main.home, .feature-tile').first()).toBeVisible();
-    await expect(page.locator('.how-kinds li')).toHaveText(['Outline', 'Location', 'Capital', 'Population', 'Area']);
+    await page.getByRole('button', { name: /^Play today’s challenge/ }).click();
+    // No window before it (WM, 23 Dec 2026): the question at once, and its clock with it.
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect.poll(() => api.count('POST', /\/start$/)).toBe(1);
+    const rule = page.locator('.first-rule');
+    await expect(rule).toHaveText('The same five questions for everyone, every day. You get one go.');
+    // Never a word about scoring, as in every how to play.
+    await expect(rule).not.toContainText(/5,000|points|score|\bmarks?\b|medal/i);
+    const [line, question] = [(await rule.boundingBox())!, (await page.locator('.prompt').boundingBox())!];
+    expect(line.y + line.height, 'over the question').toBeLessThanOrEqual(question.y);
     expect(await axeViolations(page)).toEqual([]);
-    await shoot(page, 'daily-how-to-play');
+    await shoot(page, 'daily-first-question');
     const size = page.viewportSize()!;
     for (const [width, height] of [[390, 664], [375, 548]]) {
       await page.setViewportSize({ width, height });
-      // All of it on one screen, nothing under the button or scrolled out of sight.
-      expect(await page.locator('.glass-body').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
-      // The marks a round uses (gold, silver, bronze, claret), not the share text's squares (WM, 15 Dec 2026).
-      await expect(page.locator('.how-score .score-chip')).toHaveText(['●', '◐', '○', '✕']);
-      const [last, buttons] = await Promise.all([page.locator('.how-steps').boundingBox(), page.locator('.glass-foot').boundingBox()]);
+      // On one screen with the question and its button, and "You get one go." in one piece.
+      expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), `${width} × ${height}`).toBeLessThanOrEqual(0);
+      expect(await rule.locator('strong').evaluate((el) => el.getClientRects().length), `${width} × ${height}: one piece`).toBe(1);
+    }
+    await page.setViewportSize(size);
+    // The rules are behind the ?, all of them on one screen.
+    await page.getByRole('button', { name: 'How to play' }).click();
+    const sheet = page.getByRole('dialog', { name: 'How to play' });
+    await expect(sheet.locator('.how-kinds li')).toHaveText(['Outline', 'Location', 'Capital', 'Population', 'Area']);
+    await expect(sheet.getByRole('button')).toHaveText(['Back to the game']);
+    expect(await axeViolations(page)).toEqual([]);
+    await shoot(page, 'daily-question-help');
+    for (const [width, height] of [[390, 664], [375, 548]]) {
+      await page.setViewportSize({ width, height });
+      // Nothing under the button or scrolled out of sight.
+      expect(await sheet.locator('.glass-body').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
+      // The medals a round gives (gold, silver, bronze, none), each a disc in its colour with the marks that win it, not
+      // the share text's discs (WM, 15 Dec 2026).
+      await expect(sheet.locator('.how-score p')).toHaveText('Each answer scores up to 10. A Daily is out of 50.');
+      await expect(sheet.locator('.how-score li')).toHaveText(['Gold 8 to 10', 'Silver 5 to 7', 'Bronze 3 and 4', 'No medal 0 to 2']);
+      await expect(sheet.locator('.how-score li .score-chip')).toHaveClass([/\bgreat\b/, /\bgood\b/, /\bclose\b/, /\bmiss\b/]);
+      const [last, buttons] = await Promise.all([sheet.locator('.how-steps').boundingBox(), sheet.locator('.glass-foot').boundingBox()]);
       expect(last!.y + last!.height).toBeLessThanOrEqual(buttons!.y + 1);
       expect(buttons!.y + buttons!.height).toBeLessThanOrEqual(height + 1);
     }
     await page.setViewportSize(size);
-    // Anything but Play puts it away: a click in the window or outside it, or Escape. It comes up again next time.
-    const away = [() => page.mouse.click(4, 4), () => intro.getByText('You get one go.').click(), () => intro.locator('.how-kinds').click(), () => page.keyboard.press('Escape')];
-    for (const dismiss of away) {
-      await dismiss();
-      await expect(heading).toHaveCount(0);
-      await expect(page).toHaveURL(/#\/$/);
-      await tile.click();
-      await expect(heading).toBeVisible();
-    }
-    // From a league's page, it's that page behind, and the one gone back to. From an address, it's Home.
-    await page.goto('/#/boards/world');
-    await page.getByRole('link', { name: /^Friday quiz/ }).or(page.getByRole('button', { name: /^Friday quiz/ })).click();
-    await page.getByRole('button', { name: 'Play today’s Daily' }).click();
-    await expect(heading).toBeVisible();
-    await expect(page.locator('.league-card')).toBeVisible();
-    await page.mouse.click(4, 4);
-    await expect(heading).toHaveCount(0);
-    await expect(page).toHaveURL(/#\/league\/world\/FRND42$/);
-    await page.goto('/#/daily/world/' + TODAY + '/play');
-    await page.reload(); // a fresh visit: nowhere they came from
-    await expect(heading).toBeVisible();
-    await page.mouse.click(4, 4);
-    await expect(page).toHaveURL(/#\/$/);
-    await tile.click();
-    expect(api.count('POST', /\/start$/)).toBe(0);
-    await page.getByRole('button', { name: 'Play', exact: true }).click();
-    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
-    await expect.poll(() => api.count('POST', /\/start$/)).toBe(1);
-    // In the round: behind the ?.
-    await shoot(page, 'daily-question-help');
-    await page.getByRole('button', { name: 'How to play' }).click();
-    const sheet = page.getByRole('dialog', { name: 'How to play' });
-    await expect(sheet.locator('.how-kinds li')).toHaveCount(5);
-    expect(await axeViolations(page)).toEqual([]);
     await sheet.getByRole('button', { name: 'Back to the game' }).click();
-    // Another Daily: straight in.
+    await expect(sheet).toHaveCount(0);
+
+    // The line stays as long as question 1 does: over a reload, and beside its answer.
+    await page.reload();
+    await expect(rule).toBeVisible();
+    await answerByKeyboard(page);
+    await expect(rule).toBeVisible();
+    await next(page);
+    await expect(page.locator('.progress-pill')).toHaveAttribute('aria-label', 'Question 2 of 5');
+    await expect(rule).toHaveCount(0);
+    // Said once: another Daily starts without it.
     await page.goto('/#/daily/china/' + TODAY + '/play');
-    await expect(page.locator('.quiz-card')).toBeVisible();
-    await expect(heading).toHaveCount(0);
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await expect(page.locator('.progress-pill')).toHaveAttribute('aria-label', 'Question 1 of 5');
+    await expect(rule).toHaveCount(0);
   });
 
-  test('how to play before a first 中国 Daily fits the smallest phone too, in the dark', async ({ page }) => {
+  test('a first 中国 Daily on the smallest phone, in the dark: the rule, the question and its button on one screen, and the rules behind the ?', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await seedJoined(page, { settings: {} });
     await mockApi(page);
     await page.setViewportSize({ width: 375, height: 548 });
     await page.goto(`/#/daily/china/${TODAY}/play`);
-    await expect(page.getByRole('dialog', { name: 'How to play' }).locator('.how-kinds li')).toHaveCount(6);
-    expect(await page.locator('.glass-body').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await expect(page.locator('.first-rule')).toHaveText('The same five questions for everyone, every day. You get one go.');
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
+    const button = (await page.locator('.answer-dock .button.primary').boundingBox())!;
+    expect(button.y + button.height).toBeLessThanOrEqual(548);
     expect(await axeViolations(page)).toEqual([]);
-    await page.mouse.click(4, 4);
-    await expect(page).toHaveURL(/#\/china$/);
+    await page.getByRole('button', { name: 'How to play' }).click();
+    const sheet = page.getByRole('dialog', { name: 'How to play' });
+    await expect(sheet.locator('.how-kinds li')).toHaveCount(6);
+    expect(await sheet.locator('.glass-body').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
+    expect(await axeViolations(page)).toEqual([]);
   });
 
   test('the Daily with no league: nothing about leagues (WM, 11 Dec 2026); one started from Results, today’s score can be posted', async ({ page }) => {
@@ -1266,7 +1381,7 @@ test.describe('beta', () => {
       await page.context().unrouteAll({ behavior: 'ignoreErrors' });
       options.leagues = [...leagues];
       await mockApi(page, options);
-      await page.goto('/');
+      await page.goto('/#/');
       await page.evaluate(([day, value]) => {
         const store = JSON.parse(localStorage.getItem('geofusion-v3')!);
         store.dailies[`world:${day}`].post = value;
@@ -1423,7 +1538,7 @@ test.describe('beta', () => {
     // Everyone in it, best week first, whether they've played or not.
     const scores = page.getByRole('table', { name: 'Friday quiz: scores' });
     await expect(scores.locator('tbody th')).toHaveText(['Bold Otter 31', /^Amber Heron 27 You/, /^Quiet Lynx 58 Untimed/, 'Sunny Koala 14']);
-    await expect(scores.locator('tbody tr').nth(0).locator('td')).toHaveText(['1', '18,000', '64,300']);
+    await expect(scores.locator('tbody tr').nth(0).locator('td')).toHaveText(['1', '35', '126']); // the marks sent, not the scores over 500 (36 and 128)
     await expect(scores.locator('tbody tr').nth(2)).toContainText('Untimed, not counted');
     await expect(scores.locator('tbody tr').nth(3).locator('td')).toHaveText(['no place yet', /none yet/, /none yet/]);
     await expect(scores.getByRole('columnheader')).toHaveText(['Place', 'Player', 'World today', 'This week']);
@@ -1572,10 +1687,10 @@ test.describe('beta', () => {
     await expectMainOnRight(play, league);
     expect(await axeViolations(page)).toEqual([]);
     await shoot(page, 'invite-new-3', () => page.waitForTimeout(2500)); // the confetti has landed
-    // How to play (their first), then the Daily; Back comes to the league, not to the welcome again.
+    // Their first Daily, at its first question; Back comes to the league, not to the welcome again.
     await play.click();
-    await page.getByRole('button', { name: 'Play', exact: true }).click();
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await expect(page.locator('.first-rule')).toBeVisible();
     await page.goBack();
     await expect(page).toHaveURL(/#\/league\/world\/FRND42$/);
   });
@@ -1684,7 +1799,7 @@ test.describe('beta', () => {
   test('the way to the leagues is the card at the top of Results: not Home (WM, 11 Dec 2026)', async ({ page }) => {
     await seedJoined(page);
     await mockApi(page, { leagues: [FRIDAY, OFFICE] });
-    await page.goto('/');
+    await page.goto('/#/');
     await expect(page.locator('.hero, main').first()).toBeVisible();
     await expect(page.getByRole('link', { name: /Leagues/ })).toHaveCount(0);
     await page.locator('.tab-bar').getByRole('link', { name: 'Results' }).click();
@@ -1698,12 +1813,10 @@ test.describe('beta', () => {
     await expect(page).toHaveURL(/#\/league\/world\/FRND42$/);
   });
 
-  test('the level bar on Play opens Results at Level, below the leagues’ card (WM, 11 Dec 2026)', async ({ page }) => {
+  test('Results opened at Level has it in view, below the leagues’ card, however slowly that loads (WM, 11 Dec 2026)', async ({ page }) => {
     await seedJoined(page);
     await mockApi(page, { leagues: [FRIDAY, OFFICE] });
-    await page.goto('/');
-    await page.locator('.level-cell').click();
-    await expect(page).toHaveURL(/#\/results\/world\/level$/);
+    await page.goto('/#/results/world/level');
     await expect(page.locator('.leagues-box .league-list')).toBeVisible();
     const level = page.getByRole('heading', { name: 'Level', level: 2 });
     await expect(level).toBeFocused();
@@ -1721,7 +1834,9 @@ test.describe('beta', () => {
       await new Promise((done) => setTimeout(done, 800));
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ leagues: [FRIDAY, OFFICE] }) });
     });
-    await page.goto('/#/results/world/level');
+    await page.reload(); // going to the address it is already at would load nothing
+    await expect(level).toBeFocused();
+    await expect(page.locator('.leagues-box .league-list')).toHaveCount(0);
     await expect(page.locator('.leagues-box .league-list')).toBeVisible();
     await page.waitForTimeout(300);
     const after = await under();
@@ -1758,24 +1873,23 @@ test.describe('beta', () => {
     await shoot(page, 'awards-ten-leagues');
   });
 
-  test('a first-timer’s link to today’s Daily opens how to play, not the window asking to play', async ({ page }) => {
+  test('a first-timer’s link to today’s Daily asks to play it, like anyone’s; then question 1, with the rule over it', async ({ page }) => {
     await seedJoined(page, { settings: {} });
     const api = await mockApi(page);
     await page.goto(`/#/daily/world/${TODAY}`);
-    const how = page.getByRole('dialog', { name: 'How to play' });
-    await expect(how).toBeVisible();
-    await expect(page.getByRole('dialog', { name: /Today’s Daily/ })).toHaveCount(0);
-    await page.mouse.click(4, 4);
-    await expect(how).toHaveCount(0);
+    const asks = page.getByRole('dialog', { name: 'Today’s Daily' });
+    await expect(asks).toContainText('Five questions, the same for everyone today. You get one go.');
+    await expect(page.getByRole('dialog')).toHaveCount(1);
+    await asks.getByRole('button', { name: 'Not now' }).click();
     await expect(page).toHaveURL(/#\/$/);
     await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(api.count('POST', /\/start$/)).toBe(0);
     await page.goto(`/#/daily/world/${TODAY}`);
-    await how.getByRole('button', { name: 'Play' }).click();
+    await asks.getByRole('button', { name: 'Play now' }).click();
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('.first-rule')).toHaveText('The same five questions for everyone, every day. You get one go.');
     await expect.poll(() => api.count('POST', /\/start$/)).toBe(1);
-    // Read once: the next link asks as before.
-    await page.goto(`/#/daily/china/${TODAY}`);
-    await expect(page.getByRole('dialog', { name: /Today’s Daily/ })).toBeVisible();
   });
 
   test('Settings: the tester’s name and changing it; the server’s rules are shown on error', async ({ page }) => {
@@ -1807,7 +1921,7 @@ test.describe('beta', () => {
   test('the "beta" mark beside EarthQuiz: on Play only, and it opens Settings, as the old link to it does', async ({ page }) => {
     await seedJoined(page);
     await mockApi(page);
-    await page.goto('/');
+    await page.goto('/#/');
     const mark = page.locator('.site-bar').getByRole('link', { name: 'The beta test' });
     await expect(mark).toHaveText('beta');
     await shoot(page, 'home-beta-mark');
@@ -1886,7 +2000,7 @@ test.describe('beta', () => {
     await page.waitForURL(WIKIPEDIA);
     expect(visits).toHaveLength(1);
     // A later visit is like any first visit: the prompt, nothing joined.
-    await page.goto('/');
+    await page.goto('/#/');
     await expect(prompt(page)).toBeVisible();
     await expect(page.getByText('You’ve left the beta')).toHaveCount(0);
     // A shared link opened later asks first, as for anyone: no calls.
@@ -1900,9 +2014,9 @@ test.describe('beta', () => {
     expect(api.count('POST', '/api/beta/join')).toBe(0);
     // Join works as usual.
     await joinFromPrompt(page);
-    // Then the link's own window (WM, 10 Dec 2026), for someone new how to play (11 Dec 2026): the only one left.
+    // Then the link's own window (WM, 10 Dec 2026): the only one left.
     await expect(page.getByRole('dialog')).toHaveCount(1);
-    await expect(page.getByRole('dialog', { name: 'How to play' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Today’s Daily' })).toBeVisible();
     expect(api.count('POST', '/api/beta/join')).toBe(1);
   });
 
@@ -1925,7 +2039,7 @@ test.describe('beta', () => {
     test.setTimeout(120_000);
     await seedJoined(page, {}, 1);
     const api = await mockApi(page);
-    await page.goto('/');
+    await page.goto('/#/');
     const dialog = page.getByRole('dialog', { name: 'EarthQuiz beta update' });
     await expect(dialog).toBeVisible();
     await expect(dialog.locator('.welcome-text')).toContainText('What’s new');
@@ -1962,7 +2076,7 @@ test.describe('beta', () => {
     test(`joining ${label}: says so, lets nobody in, and works later with the same key`, async ({ page }) => {
       const options: Parameters<typeof mockApi>[1] = { join: failure };
       const api = await mockApi(page, options);
-      await page.goto('/');
+      await page.goto('/#/');
       await joinFromPrompt(page);
       const step = prompt(page);
       await expect(step.getByRole('alert')).toHaveText(message);
@@ -1988,7 +2102,7 @@ test.describe('beta', () => {
     page.on('requestfailed', (request) => {
       if (new URL(request.url()).pathname === '/api/beta/join') options.join = 'ok';
     });
-    await page.goto('/');
+    await page.goto('/#/');
     await joinFromPrompt(page);
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta?.playerId)).toBe('42');
@@ -2024,7 +2138,7 @@ test.describe('beta', () => {
     await page.context().route('**/api/**', (route) =>
       route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'not_joined', message: 'Not in the beta.' }) }),
     );
-    await page.goto('/');
+    await page.goto('/#/');
     await expect(prompt(page)).toBeVisible();
     await expect(page.locator('.beta-behind')).toHaveAttribute('inert', '');
   });
@@ -2035,7 +2149,7 @@ test.describe('beta', () => {
     await page.context().route('**/api/beta/me', (route) =>
       route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'not_joined', message: 'Not in the beta.' }) }),
     );
-    await page.goto('/');
+    await page.goto('/#/');
     await expect(prompt(page)).toBeVisible();
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!));
     expect([saved.beta ?? null, saved.xp]).toEqual([null, 777]);
@@ -2052,7 +2166,7 @@ test.describe('beta', () => {
       return offline ? route.abort('internetdisconnected') : route.fallback();
     });
     const key = () => page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta?.key);
-    await page.goto('/');
+    await page.goto('/#/');
     await expect.poll(() => tried).toBeGreaterThan(0);
     await expect(page.locator('.beta-behind')).not.toHaveAttribute('inert', '');
     expect(await key()).toBe(KEY);
@@ -2073,25 +2187,8 @@ test.describe('beta', () => {
     expect(await key()).toBe(KEY);
   });
 
-  test('a map that failed to download once is fetched again, not kept failed (audit C-08, 13 Dec 2026) @fallback', async ({ page }) => {
-    // The drawn (no-WebGL) globe on Home shows whether its shapes arrived.
-    test.skip(test.info().project.name !== 'no-webgl', 'the SVG globe is the no-WebGL one');
-    await seedJoined(page);
-    await mockApi(page);
-    let asked = 0;
-    await page.route('**/data/world-globe.json', async (route) => {
-      asked += 1;
-      if (asked === 1) await route.fulfill({ status: 503, body: '' });
-      else await route.continue();
-    });
-    await page.goto('/');
-    await expect.poll(() => asked).toBeGreaterThanOrEqual(1);
-    const land = page.locator('.hero-globe-svg .hero-land:not(.hero-lit)');
-    // Away and back: Home's globe asks again, and is drawn.
-    await page.locator('.tab-bar').getByRole('link', { name: 'Learn' }).click();
-    await page.locator('.tab-bar').getByRole('link', { name: 'Play' }).click();
-    await expect(land).toHaveAttribute('d', /^M/);
-  });
+  // A map that failed to download once is fetched again (audit C-08): checked in scripts/tests/globe-land.test.ts since
+  // Home's globe, which this watched, left the page (22 Dec 2026).
 
   test('export and import: in Settings', async ({ page }) => {
     await seedJoined(page);
@@ -2212,12 +2309,12 @@ test.describe('beta', () => {
   test('import on the welcome: the file’s account moves to this device, and nobody signs up twice (WM, 18 Dec 2026)', async ({ page }) => {
     const server: MockOptions = { oldAccount: 'offline' };
     const api = await mockApi(page, server);
-    await page.goto('/');
+    await page.goto('/#/');
     const step = prompt(page); // on the welcome itself: joining has no name step (WM, 20 Dec 2026)
     await expect(step).toContainText('Played EarthQuiz before? Import your progress to keep your name, scores and leagues.');
     await expect(step).not.toContainText('Importing replaces'); // nothing on this device to replace
     expect(await axeViolations(page)).toEqual([]);
-    const file = (xp: number) => JSON.stringify({ app: 'earthquiz', version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, xp, xpCurve: 2, settings: { dailyHelp: 'seen' }, beta: { key: OLD_KEY, playerId: '9', name: 'Older Name', nameKind: 'madeup', termsVersion: 2, acceptedAt: '2026-12-01T00:00:00Z' } });
+    const file = (xp: number) => JSON.stringify({ app: 'earthquiz', version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, xp, xpCurve: 2, srs: DUE, settings: { dailyHelp: 'seen' }, beta: { key: OLD_KEY, playerId: '9', name: 'Older Name', nameKind: 'madeup', termsVersion: 2, acceptedAt: '2026-12-01T00:00:00Z' } });
     const choose = (text: string) => step.locator('input[type="file"]').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(text) });
     const now = () => page.evaluate(() => { const { beta, xp } = JSON.parse(localStorage.getItem('geofusion-v3') ?? '{}'); return [beta?.key ?? null, beta?.name ?? null, xp ?? 0]; });
     // Not one of ours, then no connection: each says so, and nothing is kept.
@@ -2232,21 +2329,23 @@ test.describe('beta', () => {
     await expect(step.getByRole('status')).toHaveText('EarthQuiz can’t find the beta account in this file. Join the beta again; your progress will be imported.');
     expect(await now()).toEqual([null, null, 0]);
     expect(await axeViolations(page)).toEqual([]);
+    await expect(page.locator('nav.mode-tiles .mode-review')).toHaveCount(0);
     // The server has it: the welcome closes, they are who they were (by its name now), and no account was made.
     server.oldAccount = { name: 'Old Name 10' };
     await choose(file(3333));
     await expect(page.getByRole('dialog')).toHaveCount(0);
     expect(await now()).toEqual([OLD_KEY, 'Old Name 10', 3333]);
     expect(api.count('POST', '/api/beta/join')).toBe(0);
-    // Home, drawn behind the welcome before the file came in, shows its progress.
-    await expect(page.getByRole('region', { name: 'Your progress' })).toContainText('3,333 XP');
+    // The Games page, drawn behind the welcome before the file came in, shows its progress: a place to review.
+    await expect(page.getByRole('button', { name: /^Review\s*1 place due/ })).toBeVisible();
   });
 
   test('import on the welcome, account gone: joining brings the file’s progress in under the new account', async ({ page }) => {
     const api = await mockApi(page, { oldAccount: 'gone' });
-    await page.goto('/');
+    await page.goto('/#/');
     const step = prompt(page);
-    const text = JSON.stringify({ app: 'earthquiz', version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, xp: 4444, xpCurve: 2, settings: { dailyHelp: 'seen' }, beta: { key: OLD_KEY, playerId: '9', name: 'Old Name 10', nameKind: 'madeup', termsVersion: 2, acceptedAt: '2026-12-01T00:00:00Z' } });
+    const text = JSON.stringify({ app: 'earthquiz', version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, xp: 4444, xpCurve: 2, srs: DUE, settings: { dailyHelp: 'seen' }, beta: { key: OLD_KEY, playerId: '9', name: 'Old Name 10', nameKind: 'madeup', termsVersion: 2, acceptedAt: '2026-12-01T00:00:00Z' } });
+    await expect(page.locator('nav.mode-tiles .mode-review')).toHaveCount(0);
     await step.locator('input[type="file"]').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(text) });
     await expect(step.getByRole('status')).toContainText('Join the beta again');
     await step.getByRole('button', { name: 'Join the beta' }).click();
@@ -2255,7 +2354,7 @@ test.describe('beta', () => {
     expect(api.bodies('POST', '/api/beta/join')).toEqual([{ name: 'Old Name 10', nameKind: 'own', termsVersion: 2 }]);
     expect(await page.evaluate(() => { const { beta, xp } = JSON.parse(localStorage.getItem('geofusion-v3')!); return [beta.key.length, beta.playerId, beta.name, xp]; })).toEqual([43, '42', 'Old Name 10', 4444]);
     expect(await page.evaluate((old) => JSON.parse(localStorage.getItem('geofusion-v3')!).beta.key !== old, OLD_KEY)).toBe(true);
-    await expect(page.getByRole('region', { name: 'Your progress' })).toContainText('4,444 XP');
+    await expect(page.getByRole('button', { name: /^Review\s*1 place due/ })).toBeVisible();
   });
 
   test('a backup whose account has gone: its name can still be used, and nobody is asked to sign up again (WM, 17 Dec 2026)', async ({ page }) => {

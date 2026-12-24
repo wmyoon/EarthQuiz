@@ -48,6 +48,17 @@ button, input, select {
   font: inherit;
   border-radius: 0;
 }
+/* One corner for every button, field and stepper: the 6 px that cards, switches and search boxes have (WM chose it from
+   three, 24 Dec 2026). It was square on pages and 10 px in windows. Tiles, tabs and the rows of a list are not buttons
+   to look at and keep their own shape; the halves of one control are square where they meet. */
+.button,
+.map-zoom,
+.name-picker-field,
+input[type='text'],
+select,
+textarea {
+  border-radius: var(--radius-md);
+}
 
 /* Whenever the page is zoomed in at all, Safari holds a tap back for a third of a second in case a second one follows (a
    double tap zooms). Not on a button (WM, 15 Dec 2026); pinching still zooms. */
@@ -126,7 +137,7 @@ button {
 }
 
 /* BUTTONS */
-.mode-button, .option-button {
+.option-button {
   border: none;
   border-right: var(--line-w) solid var(--color-line);
   background: var(--surface);
@@ -140,19 +151,15 @@ button {
   transition: background 150ms ease, color 150ms ease;
 }
 
-.mode-button:last-child {
-  border-right: none;
-}
-
 /* For a real pointer only, on every answer and list option (as .button below): iOS keeps :hover on the spot last
    tapped, so whichever option appeared where Next had been looked chosen (WM, 15 Dec 2026). */
 @media (hover: hover) {
-  .mode-button:hover, .option-button:hover {
+  .option-button:hover {
     background: var(--surface-soft);
   }
 }
 
-.mode-button.active, .option-button.selected {
+.option-button.selected {
   background: var(--ink);
   color: var(--surface);
 }
@@ -239,14 +246,6 @@ button {
 }
 
 /* QUIZ UI */
-.quiz-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-  border-bottom: var(--line-w) solid var(--color-line);
-  padding-bottom: 0.5rem;
-}
 
 .progress-pill {
   border: var(--line-w) solid var(--color-line);
@@ -276,7 +275,7 @@ button {
   font-size: 1.1rem;
   font-weight: 600;
 }
-/* Pinpoint, China, Normal and Hard: the name asked, in characters large enough to read. */
+/* Pinpoint, China, Chinese and Short names: the name asked, in characters large enough to read. */
 .prompt-chinese {
   display: inline-block;
   font-size: 1.6em;
@@ -295,12 +294,25 @@ button {
   min-width: 0;
   margin: 0;
 }
+/* A first Daily, question 1: the rule in a line over the question (board A2). */
+.first-rule {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border: var(--line-w) solid var(--color-line);
+  background: var(--color-surface-2);
+  font-size: var(--text-sm);
+  line-height: 1.3;
+}
+/* "You get one go." stays in one piece. */
+.first-rule strong {
+  white-space: nowrap;
+}
 .hint-button {
   flex: none;
   min-height: 32px;
   padding: 0.2rem 0.6rem;
   border: var(--line-w, 1px) solid var(--color-line);
-  border-radius: 0;
+  border-radius: var(--radius-md);
   letter-spacing: 0.05em;
   background: var(--color-surface-2);
   color: var(--color-ink);
@@ -327,19 +339,15 @@ button {
   outline-offset: 2px;
 }
 /* Drop pin, and a mouse's Submit: one width. */
-.globe-controls .drop-pin {
+.globe-controls .drop-pin,
+.actions-row .drop-pin {
   min-width: 7rem;
   white-space: nowrap;
 }
-/* Nothing in the dock until a map question is answered: no strip or shadow over the page, and out of
-   the flow, so it adds no gap under the map (it stays in the page for its live region). */
-.answer-dock.empty {
-  padding: 0;
-  box-shadow: none;
-  border-top: 0;
-}
-.in-round .answer-dock.empty {
-  position: absolute;
+/* A map question's own Skip, and Drop pin or Submit, drawn by the map at the foot (surfaces/types.ts: actionsHost):
+   they lie in the row as any question's Skip and Submit do. */
+.map-actions {
+  display: contents;
 }
 
 /* INPUTS */
@@ -395,7 +403,7 @@ input[type='text']:focus, select:focus {
 
 .local-name-card {
   border: var(--line-w) solid var(--color-line);
-  /* Theme tokens: a hard-coded #f0f0f0 left dark mode's light text unreadable (Gate 2, R11-1). */
+  /* Theme tokens: a hard-coded light grey left dark mode's light text unreadable (Gate 2, R11-1). */
   background: var(--color-surface-2);
   color: var(--color-ink);
   padding: 1rem;
@@ -478,23 +486,117 @@ input[type='text']:focus, select:focus {
   border: var(--line-w) solid var(--color-line);
 }
 
-/* "545 of 5,000" on the answer just given: one width too, for "● 5,000 of 5,000". */
-.score-chip.with-max {
-  width: 8.5rem;
-  text-transform: none;
+/* An answer's mark, in a disc of its medal's colour (WM, 22 Dec 2026; boards S1 and S2): the one score chip of every
+   game. One size wherever it stands beside words, so the headline next to it always starts at the same place. */
+.score-chip.mark-disc {
+  display: inline-grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border-radius: 50%;
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+  font-weight: var(--weight-display);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  letter-spacing: 0;
+  text-transform: none; /* its words for a screen reader are read as written */
 }
-.score-max {
-  font-size: 0.75rem;
-  font-weight: 600;
+/* A medal's colour alone, in a key or a count: the size of the words it stands in. */
+.score-chip.mark-disc-key {
+  width: 0.85em;
+  height: 0.85em;
+  vertical-align: -0.08em;
+  border-width: 1px;
+  box-shadow: none;
+}
+/* Under what happened: the mark in words, with its medal ("4 out of 10 · bronze"). */
+.feedback-mark {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: var(--color-ink-soft);
 }
 
-/* Four score bands; each chip also carries its glyph (●◐○✕), so colour is never the only signal. A miss is hollow, in
-   ink with a heavier line (WM, 21 Dec 2026): claret is the colour of the main button, so it no longer also says "wrong"
-   on a score. */
+/* The medals' colours: gold, silver and bronze. The mark in the disc is a figure, so colour is never the only signal.
+   No medal is hollow, in ink with a heavier line (WM, 21 Dec 2026): claret is the colour of the main button, so it
+   doesn't also say "wrong" on a score. (The class names are the bands' old words; see scoring.ts.) */
 .score-chip.great { color: var(--color-band-great-ink); background: var(--color-band-great); }
 .score-chip.good { color: var(--color-band-good-ink); background: var(--color-band-good); }
 .score-chip.close { color: var(--color-band-close-ink); background: var(--color-band-close); }
 .score-chip.miss { color: var(--color-ink); background: var(--color-surface); border-color: var(--color-ink); box-shadow: inset 0 0 0 1px var(--color-ink); }
+/* The key to the medals: each colour with its marks, kept whole when the line breaks. */
+.score-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.75em;
+}
+.score-legend-key {
+  white-space: nowrap;
+}
+/* The link at the end of a result's key: it only explains (how an answer is marked). */
+.score-legend .scoring-link {
+  margin-left: auto;
+  padding: 0;
+  font-size: inherit;
+}
+/* The window it opens: the one table (board S5). */
+.scoring-help {
+  display: grid;
+  gap: 0.6rem;
+}
+.scoring-help > * {
+  margin: 0;
+}
+.scoring-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+.scoring-table th,
+.scoring-table td {
+  padding: 0.1rem 0.5rem 0.1rem 0;
+  border-bottom: var(--line-w) solid var(--color-line);
+  text-align: left;
+  vertical-align: middle;
+  font-weight: 400;
+}
+.scoring-table thead th {
+  padding-bottom: 0.3rem;
+  border-bottom-color: var(--color-ink);
+  font-size: 0.8rem;
+  font-weight: var(--weight-strong);
+  line-height: 1.2;
+  vertical-align: bottom;
+}
+.scoring-table .score-chip.mark-disc {
+  width: 1.3rem;
+  height: 1.3rem;
+  font-size: 0.75rem;
+}
+/* The smallest iPhone: closer set, so the whole table and the medals' key under it are in the window without
+   scrolling it. */
+@media (max-height: 600px) {
+  .scoring-help {
+    gap: 0.3rem;
+  }
+  .scoring-table th,
+  .scoring-table td {
+    padding-block: 0;
+  }
+  .scoring-table {
+    font-size: 0.85rem;
+    line-height: 1.3;
+  }
+  .scoring-table .score-chip.mark-disc {
+    width: 1.05rem;
+    height: 1.05rem;
+    font-size: 0.65rem;
+  }
+}
 /* Right, where there are no points to band (Size Off's chain). */
 .score-chip.right { color: var(--color-bg); background: var(--color-correct); }
 .feedback.right { border-left: 6px solid var(--color-correct); }
@@ -506,7 +608,7 @@ input[type='text']:focus, select:focus {
   padding: 1rem;
   display: grid;
   place-items: center;
-  /* Theme tokens: hard-coded #fafafa made dark mode's cream outlines all but invisible (Gate 2, R12-1). */
+  /* Theme tokens: a hard-coded near-white made dark mode's cream outlines all but invisible (Gate 2, R12-1). */
   background: var(--color-surface-2);
 }
 
@@ -594,6 +696,13 @@ input[type='text']:focus, select:focus {
   stroke: var(--color-land-line);
   stroke-width: 0.6;
   vector-effect: non-scaling-stroke;
+}
+
+/* Pinpoint's No borders, until the answer is in (WM, 24 Dec 2026): one land from coast to coast, each shape's edge in the
+   land's own colour so that no seam shows. */
+.world-map.borderless :is(.country-shape, .context-shape) {
+  fill: var(--color-land);
+  stroke: var(--color-land);
 }
 
 .country-shape.highlight {
@@ -691,7 +800,7 @@ input[type='text']:focus, select:focus {
 /* Filled, with a white rim and a white point at its middle, where it marks (WM, 16 Dec 2026; it was a thin ring). */
 .guess-marker circle:first-child {
   fill: var(--color-pin-map);
-  stroke: #fff;
+  stroke: var(--color-on-map);
 }
 
 /* A dark halo, so the pin keeps 3:1 against light land in dark mode too (Gate 2, R13-2). */
@@ -706,7 +815,7 @@ input[type='text']:focus, select:focus {
 }
 
 .guess-marker circle:last-child {
-  fill: #fff;
+  fill: var(--color-on-map);
 }
 
 .target-marker circle:last-child {
@@ -896,30 +1005,35 @@ input[type='text']:focus, select:focus {
   gap: 0.8rem;
 }
 
-.parsed-preview {
-  font-size: 0.85rem;
-  color: var(--ink-soft);
-  font-variant-numeric: tabular-nums;
-}
-
 .progress-pill {
   list-style: none;
   margin: 0;
   align-items: center;
 }
 
+/* A disc for each question, large enough to hold its mark once it is answered ("10"); the row is kept narrow, so
+   the game's name beside it in the round's bar is never cut short ("Free Play" at 375 px). */
+.progress-pill {
+  gap: 2px;
+  padding: 2px 3px;
+}
 .progress-pill .dot {
   overflow: hidden;
+  width: 18px;
+  height: 18px;
   padding: 0;
+  border-radius: 50%;
 }
 
 .progress-pill .dot span {
-  /* The band glyph sized to its box and centred, so ○ and ◐ show whole, as in the chip and the key. */
   display: grid;
   place-items: center;
   width: 100%;
   height: 100%;
-  font-size: 9px;
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  font-weight: var(--weight-display);
+  letter-spacing: -0.03em;
   line-height: 1;
 }
 
@@ -927,7 +1041,6 @@ input[type='text']:focus, select:focus {
 .dot.done.good { background: var(--color-band-good); color: var(--color-band-good-ink); }
 .dot.done.close { background: var(--color-band-close); color: var(--color-band-close-ink); }
 .dot.done.miss { background: var(--color-surface); color: var(--color-ink); }
-.progress-pill .dot.done.miss span { font-size: 11px; font-weight: 800; }
 .dot.current { outline: 2px solid var(--accent); outline-offset: 1px; background: var(--surface); }
 
 .feedback.great { border-left: 6px solid var(--color-band-great); }
@@ -1036,7 +1149,7 @@ input[type='text']:focus, select:focus {
 
 .legend-dot:first-child { margin-left: 0; }
 /* Like the pin, white in the middle: the answer's dot beside it is a red too. */
-.legend-dot.guess { background: radial-gradient(circle, #fff 1.5px, var(--color-pin-map) 2px); }
+.legend-dot.guess { background: radial-gradient(circle, var(--color-on-map) 1.5px, var(--color-pin-map) 2px); }
 .legend-dot.target { background: var(--color-target); }
 
 .option-button {
@@ -1105,7 +1218,7 @@ input[type='text']:focus, select:focus {
   min-height: var(--tap-min);
   padding: 0 var(--space-3);
   border: var(--line-w) solid var(--color-line);
-  border-radius: 0; /* one button shape: square, like .button (visual consistency review, 12 Dec 2026) */
+  border-radius: var(--radius-md); /* one button shape, like .button */
   background: var(--color-surface-2);
   color: var(--color-ink);
   font: inherit;
@@ -1133,14 +1246,6 @@ input[type='text']:focus, select:focus {
 .button.danger {
   background: var(--color-fill);
   color: var(--color-fill-ink);
-}
-
-.summary-sub {
-  display: block;
-  font-size: 0.9rem;
-  letter-spacing: 0;
-  color: var(--ink-soft);
-  margin-top: 0.3rem;
 }
 
 .badge {
@@ -1219,17 +1324,12 @@ input[type='text']:focus, select:focus {
   .app-shell { padding: 1rem; gap: 1rem; }
   .hero h1 { font-size: clamp(1.8rem, 8vw, 2.2rem); }
   .option-grid { grid-template-columns: minmax(0, 1fr); }
-  .mode-button { border-right: none; border-bottom: var(--line-w) solid var(--color-line); }
-  .mode-button:last-child { border-bottom: none; }
   .stats-table { min-width: 0; }
   .stats-table th, .stats-table td { padding: 0.5rem 0.4rem; }
   .map-unit-label { font-size: 9px; }
 }
 
 @container app (max-width: 520px) {
-  .mode-button { border-bottom: none; border-right: var(--line-w) solid var(--color-line); padding: 0.5rem; font-size: 0.8rem; }
-  .mode-button:last-child { border-right: none; }
-  .quiz-head { flex-direction: column; align-items: flex-start; }
   .actions-row { flex-direction: column; align-items: stretch; }
   /* Title and score wrap instead of pushing the page sideways (Gate 1, F7). */
   .in-round .hero { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem; }
@@ -1324,6 +1424,15 @@ input[type='text']:focus, select:focus {
   border: var(--line-w) solid var(--color-line);
   overflow: hidden;
   touch-action: none;
+  /* A finger that aims slowly is no long press: an iPhone selected the text round the globe and offered to copy it. */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+/* The globe is drawn over the whole frame, its border too: pulled out over that, so its middle, where a pin is scored, is
+   the crosshair's. It was a pixel off. */
+.globe-canvas > div:first-child {
+  margin: calc(var(--line-w) * -1);
 }
 .globe-canvas:focus-visible {
   outline: 3px solid var(--color-focus);
@@ -1349,16 +1458,16 @@ input[type='text']:focus, select:focus {
   width: 28px;
   height: 28px;
   margin: -14px 0 0 -14px;
-  border: 2px solid #fff;
+  border: 2px solid var(--color-on-map);
   border-radius: 50%;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 0 0 1px var(--color-on-map-edge);
   pointer-events: none;
 }
 .globe-reticle::before,
 .globe-reticle::after {
   content: '';
   position: absolute;
-  background: #fff;
+  background: var(--color-on-map);
 }
 .globe-reticle::before {
   left: 50%;
@@ -1374,28 +1483,112 @@ input[type='text']:focus, select:focus {
   height: 2px;
   margin-top: -1px;
 }
-/* The pin is on its way down, here: the cross makes way, and a dot lands and shrinks to the pin's own size. Then it
-   is the answer; moving the globe first calls it off (WM, 16 Dec 2026). With reduced motion the dot is the pin's
-   size from the start. The time is DROP_MS in sound.ts. */
-.globe-reticle.dropped::after {
-  display: none;
+/* A pin going down onto the crosshair (Globe3D.tsx), as a dropped thing falls: slowly at first, then faster and faster
+   (the curve is exactly that of free fall), until it stops dead at the centre as its tap sounds, and quivers. Its shadow
+   closes in on the spot meanwhile, and the crosshair bursts as it lands. Then it is the answer; moving the globe first
+   calls it off (WM, 16 and 24 Dec 2026). --fall is DROP.fall in sound.ts. */
+.pin-fall {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 0;
+  height: 50%;
+  pointer-events: none;
 }
-.globe-reticle.dropped::before {
-  inset: 50% auto auto 50%;
-  width: 20px;
-  height: 20px;
-  margin: -10px 0 0 -10px;
-  box-sizing: border-box;
-  border: 3px solid var(--color-pin-halo-light);
-  border-radius: 50%;
-  background: var(--color-pin);
-  transform: scale(0.42);
-  animation: pin-lands 800ms ease-in-out;
+.pin-path {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 100%;
+  animation: pin-falls var(--fall) cubic-bezier(0.3333, 0, 0.6667, 0.3333), pin-shows 60ms linear;
+}
+/* From the top of the frame, all of it in view, and a little nearer the eye (1.17 times its size). */
+@keyframes pin-falls {
+  from { transform: perspective(900px) translate3d(0, calc((54px - 100%) * 0.8556), 130px); }
+  to { transform: perspective(900px) translate3d(0, 0, 0); }
+}
+@keyframes pin-shows {
+  from { opacity: 0; }
+}
+/* Its tip is at the foot of the box around it. */
+.pin-drawing {
+  position: absolute;
+  left: -17px;
+  bottom: -4px;
+  width: 34px;
+  height: 46px;
+  transform-origin: 17px 42px;
+  overflow: visible;
+}
+.pin-drawing .halo { fill: none; stroke: var(--color-pin-halo); stroke-width: 5; stroke-linejoin: round; }
+.pin-drawing .edge { fill: none; stroke: var(--color-pin-halo-light); stroke-width: 3; stroke-linejoin: round; }
+.pin-drawing .body { fill: var(--color-pin); }
+.pin-drawing .shade { fill: var(--color-pin-halo); opacity: 0.28; }
+.pin-drawing .eye { fill: var(--color-pin-halo-light); }
+.pin-path .pin-drawing {
+  animation: pin-lands 320ms var(--fall) ease-in-out;
 }
 @keyframes pin-lands {
-  0% { transform: scale(1.5); }
-  25% { transform: scale(1); }
-  90%, 100% { transform: scale(0.42); }
+  0% { transform: scaleY(0.88); }
+  14% { transform: scaleY(1.04) rotate(4deg); }
+  32% { transform: rotate(-3deg); }
+  50% { transform: rotate(2deg); }
+  68% { transform: rotate(-1.1deg); }
+  84% { transform: rotate(0.4deg); }
+  100% { transform: none; }
+}
+.pin-shadow {
+  position: absolute;
+  left: -26px;
+  top: calc(100% - 13px);
+  width: 52px;
+  height: 26px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--color-pin-halo), transparent);
+  opacity: 0.6;
+  transform: scale(0.62);
+}
+.pin-shadow.close {
+  opacity: 0.8;
+  transform: scale(0.3);
+}
+.pin-fall .pin-shadow {
+  animation: pin-shadow var(--fall) cubic-bezier(0.3333, 0, 0.6667, 0.3333);
+}
+.pin-fall .pin-shadow.close {
+  animation-name: pin-shadow-close;
+}
+@keyframes pin-shadow {
+  from { opacity: 0.08; transform: scale(2); }
+}
+@keyframes pin-shadow-close {
+  from { opacity: 0; transform: scale(1); }
+  50% { opacity: 0; }
+}
+.globe-reticle.dropped {
+  animation: reticle-struck 340ms var(--fall) cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+}
+@keyframes reticle-struck {
+  to { transform: scale(2.1); opacity: 0; }
+}
+/* A right answer lights up where the pin is, and needs no pin (WM, 7 Dec 2026). */
+.pin-fall.gone {
+  opacity: 0;
+  transition: opacity 180ms linear;
+}
+/* The pin on the globe, its tip on the place. Smaller once the answer is in, so it hides less of the map. */
+.globe-pin {
+  pointer-events: none;
+}
+.pin-rest {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.pin-rest.answered {
+  animation: pin-rests 1100ms ease-in-out both;
+}
+@keyframes pin-rests {
+  to { transform: scale(0.7); }
 }
 .globe-controls {
   display: flex;
@@ -1453,15 +1646,6 @@ input[type='text']:focus, select:focus {
   font-weight: var(--weight-strong);
   margin-bottom: var(--space-1);
 }
-.setup-options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-.setup-options .mode-button {
-  min-height: var(--tap-min);
-  min-width: 96px;
-}
 .setup-help {
   font-size: var(--text-sm);
   color: var(--color-ink-soft);
@@ -1475,7 +1659,7 @@ input[type='text']:focus, select:focus {
   color: var(--color-ink);
   background: var(--color-surface);
   border: var(--line-w) solid var(--color-line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
 }
 
 /* --- Level progress -------------------------------------------------------------------------------- */
@@ -1501,7 +1685,7 @@ input[type='text']:focus, select:focus {
   height: 10px;
   background: var(--color-surface-2);
   border: var(--line-w) solid var(--color-line);
-  border-radius: 6px;
+  border-radius: var(--radius-full);
   overflow: hidden;
 }
 .level-bar span {
@@ -1514,9 +1698,6 @@ input[type='text']:focus, select:focus {
   margin: 0;
   font-size: var(--text-sm);
   color: var(--color-ink-soft);
-}
-.level-progress.compact .level-line strong {
-  font-size: var(--text-md);
 }
 
 /* --- Learn ----------------------------------------------------------------------------------------- */
@@ -1600,7 +1781,7 @@ input[type='text']:focus, select:focus {
   max-height: 520px;
   overflow-y: auto;
   border: var(--line-w) solid var(--color-line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
 }
 .place-option {
   width: 100%;
@@ -1689,7 +1870,7 @@ details > summary {
   padding: 0 var(--space-1);
   background: linear-gradient(90deg, var(--color-surface-2) var(--p), transparent var(--p));
   border: var(--line-w) solid var(--color-line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
 }
 .reveal-row {
   display: flex;
@@ -1732,137 +1913,6 @@ details > summary {
   gap: var(--space-2);
 }
 
-/* --- Bigger or Smaller ----------------------------------------------------------------------------- */
-.pair {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3);
-}
-.pair-option {
-  display: grid;
-  justify-items: center;
-  gap: var(--space-2);
-  min-height: var(--tap-min);
-  padding: var(--space-3);
-  font: inherit;
-  color: var(--color-ink);
-  background: var(--color-surface);
-  border: var(--line-w) solid var(--color-line);
-  border-radius: 0;
-  cursor: pointer;
-}
-@media (hover: hover) {
-  .pair-option:hover:not([aria-disabled='true']) {
-    border-color: var(--color-accent);
-  }
-}
-.pair-option:focus-visible {
-  outline: 3px solid var(--color-focus);
-  outline-offset: 2px;
-}
-.pair-option.right {
-  border-color: var(--color-correct);
-  box-shadow: inset 0 0 0 1px var(--color-correct);
-}
-.pair-option.picked.wrong {
-  border-color: var(--color-band-miss);
-  box-shadow: inset 0 0 0 1px var(--color-band-miss);
-}
-.pair-outline {
-  width: 100%;
-  max-width: 220px;
-  height: auto;
-}
-.pair-outline > path {
-  fill: var(--color-ink);
-}
-/* Population: the shape is filled with people (its fill comes from the pattern), edged so it reads. */
-.pair-outline.population > path {
-  stroke: var(--color-ink);
-  stroke-width: 1.5;
-  stroke-linejoin: round;
-}
-/* The reveal scales the smaller shape down; its edge keeps its width while it does. */
-.pair-outline > .pair-shape {
-  vector-effect: non-scaling-stroke;
-}
-.pair-outline > .outline-loading {
-  font-size: 20px; /* its picture is drawn smaller */
-}
-/* An island that is partly grey on the maps (Cyprus): the whole of it, grey and edged, under the part that isn't. */
-.pair-outline > .partly {
-  fill: var(--color-context-land);
-  stroke: var(--color-ink);
-  stroke-width: 1.5;
-  stroke-linejoin: round;
-}
-/* After the answer the population shape is a pale ground under the row of people. */
-.pair-outline.population.to-scale > path {
-  fill: color-mix(in srgb, var(--color-ink) 14%, transparent);
-}
-.pair-outline .people-row path {
-  stroke: var(--color-surface);
-  stroke-width: 1;
-  paint-order: stroke;
-}
-
-/* The pair number stays beside the question; the question wraps within its own column. */
-.pair-head {
-  display: flex;
-  align-items: center;
-  column-gap: var(--space-3);
-}
-.pair-head .eyebrow {
-  flex: none;
-}
-.pair-head h2 {
-  flex: 1 1 0;
-  min-width: 0;
-}
-.pair-head .eyebrow,
-.pair-head h2 {
-  margin: 0;
-}
-.pair-text {
-  display: grid;
-  /* As wide as its place and no wider: a long figure (the USA's population) would stretch the name's box too. */
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-1);
-  justify-items: center;
-  text-align: center;
-}
-.pair-name {
-  font-weight: var(--weight-strong);
-  font-size: var(--text-lg);
-}
-/* The figure on one line and its unit on the next, before choosing ("?") and after: the same two lines,
-   so a long figure never wraps and moves the name (WM, 7 Dec 2026). */
-.pair-value,
-.pair-value-unknown {
-  display: grid;
-  justify-items: inherit;
-  font-size: var(--text-sm);
-  white-space: nowrap;
-}
-.pair-unit {
-  line-height: 1.4;
-  height: 1.4em;
-}
-.pair-tick {
-  line-height: 1;
-  color: var(--color-correct); /* teal ✓, ink ✕: the colours of the card's outline and the chip */
-}
-.pair-tick.wrong {
-  color: var(--color-band-miss);
-}
-.pair-figure {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35em;
-}
-.pair-value-unknown {
-  color: var(--color-ink-soft);
-}
 /* What is being compared, as a picture (WM, 7 Dec 2026): people or a measured field. */
 .metric-icon {
   flex: none;
@@ -1881,53 +1931,6 @@ details > summary {
   stroke: currentColor;
   stroke-width: 1.6;
   stroke-linecap: round;
-}
-.pair-question {
-  display: flex;
-  align-items: center;
-  gap: 0.4em;
-}
-.pair-question .metric-icon {
-  flex: none;
-  width: 1.1em;
-  height: 1.1em;
-  color: var(--color-accent);
-}
-/* The result's place, kept before choosing: the same box, with the text held to two lines' height and
-   room for Next, so the cards above never resize or move when the result appears. */
-/* Next above a feedback card, the same answer dock as every other game. */
-.pair-step {
-  display: grid;
-  gap: 0.5rem;
-}
-.pair-step p {
-  margin: 0;
-  line-height: 1.5;
-}
-/* Before choosing: a plain caption, flush with the content edge, in the reserved space. */
-.quiz-card.bigger .pair-step {
-  /* The result's row keeps two lines' room (the waiting caption's height) whether or not it is filled,
-     so the cards above never move; the real feedback card hugs its text at the top of that row. */
-  --pair-pad: 1rem;
-  grid-template-rows: auto minmax(calc(3rem + 2 * var(--pair-pad) + 2 * var(--line-w)), auto);
-  align-content: start;
-}
-.quiz-card.bigger .pair-step > .feedback {
-  align-self: start;
-  padding-block: var(--pair-pad);
-}
-.quiz-card.bigger .pair-step.pair-step-waiting .pair-step-hint p {
-  min-height: 3rem;
-}
-.quiz-card.bigger .pair-step.pair-step-waiting .pair-step-hint.feedback {
-  border-color: transparent;
-  padding-inline: 0;
-  font-size: var(--text-sm);
-  background: transparent;
-  color: var(--color-ink-soft);
-}
-.pair-step-ghost {
-  visibility: hidden;
 }
 
 /* --- Painted maps (Passport) ----------------------------------------------------------------------- */
@@ -1949,7 +1952,7 @@ details > summary {
   display: inline-block;
   width: 14px;
   height: 14px;
-  border-radius: 3px;
+  border-radius: 0;
   vertical-align: middle;
   border: 1px solid var(--color-line);
 }
@@ -2014,7 +2017,7 @@ details > summary {
 .medal.medal-compact::before { width: 0.7rem; height: 0.7rem; flex: none; }
 .medal-key .medal.medal-compact { font-weight: inherit; color: inherit; }
 /* A share of a region's places stamped, in the stamp colour (the summary's swatch is its key). */
-.stamp-bar { display: flex; height: 6px; min-width: 2rem; border-radius: 3px; background: var(--color-line); overflow: hidden; }
+.stamp-bar { display: flex; height: 6px; min-width: 2rem; border-radius: var(--radius-full); background: var(--color-line); overflow: hidden; }
 .stamp-bar > span { flex: none; min-width: 3px; height: 100%; background: var(--color-stamp); }
 .stamp-bar > .stamp-bar-started { background: var(--color-started); }
 .region-detail { display: grid; gap: 0.6rem; }
@@ -2032,6 +2035,28 @@ details > summary {
   color: var(--color-ink);
   padding: 0.6rem 0.9rem;
   margin: 0.75rem 0;
+}
+
+/* This copy of the app is too old for the server (ui/OutdatedNote): the sentence, and Update on the right, in line
+   with the page under it. */
+.outdated-note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-3) var(--space-4) 0;
+  font-size: var(--text-sm);
+  line-height: 1.35;
+}
+.outdated-note > span {
+  flex: 1;
+  min-width: 0;
+}
+.outdated-note .mini-button {
+  flex: none;
+}
+/* Never over a question, which has no room for it. */
+html[data-in-round] .outdated-note {
+  display: none;
 }
 
 /* --- Round frame (Phase 3d, WM #1/#3) -------------------------------------------------------------
@@ -2076,22 +2101,10 @@ details > summary {
 .round-score {
   font-family: var(--font-display);
 }
-.quiz-head {
-  align-items: center;
+/* The marks keep their size; the title gives way. */
+.round-bar .progress-pill {
+  flex: none;
 }
-.quiz-head h2 {
-  margin: 0;
-}
-.feedback-more summary {
-  cursor: pointer;
-  color: var(--color-link);
-  font-size: var(--text-sm);
-  min-height: 32px;
-}
-.feedback-more[open] summary {
-  margin-bottom: 0.4rem;
-}
-
 @container app (max-width: 760px) {
   /* The progress panel isn't needed to play: it waits until the round is over. */
   .in-round .side-card {
@@ -2121,14 +2134,6 @@ details > summary {
     box-shadow: none;
     background: transparent;
     gap: 0.6rem;
-  }
-  .in-round .quiz-head {
-    flex-direction: row;
-    align-items: center;
-    padding-bottom: 0.25rem;
-  }
-  .in-round .quiz-head h2 {
-    font-size: var(--text-lg);
   }
   /* Skip and Submit side by side, a third and two thirds (WM, 15 Dec 2026); Next full width. */
   .in-round .answer-dock .actions-row {
@@ -2167,54 +2172,130 @@ details > summary {
   .answer-dock .feedback-answers {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  /* A map question: the map keeps its place when the answer comes, and the feedback lies over its foot, above the
+     button (the map shows the answer in what is left of it: surfaces/fitScreen.ts). It adds nothing to the page's
+     height, so a map answer fits the screen like any other (it was 170 px taller than a 390 × 664 phone). The same
+     over the four options of a Chinese name: the card says which was right. */
+  .in-round .quiz-card:is(.pinned, .chosen) .feedback-slot {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 100%;
+  }
+  /* Likewise what is missing ("Tap the map to drop your pin first."): a map never changes its size for a line of text. */
+  .in-round .quiz-card:is(.pinned, .chosen) .answer-dock > .error-text {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 100%;
+    margin: 0;
+    padding: 0.4rem 0.6rem;
+    border: var(--line-w) solid var(--color-line);
+    background: var(--color-surface);
+  }
+  .answer-dock > .error-text {
+    margin: 0;
+  }
 }
 
-/* A typed answer (Population, Area; WM, 15 Dec 2026): the box is in the answer dock with Submit
-   under it, and its unit buttons beside it, so the on-screen keyboard never covers what is being
-   typed. The place's outline takes the room between the question and the dock. */
+/* An estimate (Population, Area): its dial is in the answer dock with Submit under it (ui/Dial.tsx; a typed box with
+   unit buttons until the Daily plan's package 7). The place's outline takes the room between the question and the dock. */
 .answer-entry {
   display: grid;
   gap: 0.35rem;
 }
-.answer-entry-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-.answer-entry-row .field {
-  flex: 1 1 6.5rem;
-  min-width: 0;
-}
-/* As tall as the box beside them; three across even on the narrowest phone. */
-.unit-buttons > button {
-  min-height: 48px;
-  padding: 0 0.55rem;
-}
-.answer-entry .error-text,
-.answer-entry .parsed-preview {
+.answer-entry .error-text {
   margin: 0;
-  min-height: 1.3em;
   line-height: 1.3;
 }
 @container app (max-width: 520px) {
-  .in-round .quiz-card:is(.typed, .picked) {
+  /* Every kind of question fills the screen and ends in the dock, so its button is in one place whatever is asked:
+     Submit, the map's Drop pin, Next question (board A3; WM, 23 Dec 2026). */
+  .in-round .quiz-card:is(.dialled, .picked, .pinned, .chosen) {
     display: flex;
     flex-direction: column;
     min-height: calc(100svh - 72px);
   }
-  .in-round .quiz-card:is(.typed, .picked) .answer-dock {
+  .in-round .quiz-card:is(.dialled, .picked, .pinned, .chosen) .answer-dock {
     margin-top: auto;
+  }
+  /* A Chinese name to match: the name takes the room the four options leave. */
+  .in-round .quiz-card.chosen > .local-name-card {
+    flex: 1 1 0;
+    min-height: 3.75rem;
+    display: grid;
+    place-items: center;
+    padding-block: 0.25rem;
+  }
+  .in-round .quiz-card.chosen .local-name-text {
+    min-height: 0;
+    margin: 0;
+  }
+  /* The smallest phones (375 × 548): the options draw closer, so all four and the name are in sight above the button. */
+  @media (max-height: 600px) {
+    .in-round .quiz-card.chosen .dimension-picker {
+      padding: 0.5rem;
+      gap: 0.25rem;
+    }
+    .in-round .quiz-card.chosen .option-grid {
+      gap: 0.35rem;
+    }
+    /* A first Daily that opens on a Chinese name: the rule's line is one more thing to fit, once in a player's life.
+       The options' heading is kept for a screen reader only, the options are as low as a finger allows (44 px), and
+       the name is smaller. */
+    .in-round .quiz-card.chosen:has(> .first-rule) > .first-rule {
+      padding-block: 0.3rem;
+    }
+    .in-round .quiz-card.chosen:has(> .first-rule) > .local-name-card {
+      min-height: 2.25rem;
+      padding-block: 0;
+    }
+    .in-round .quiz-card.chosen:has(> .first-rule) .local-name-text {
+      font-size: 2.1rem;
+    }
+    .in-round .quiz-card.chosen:has(> .first-rule) .dimension-picker {
+      padding-block: 0.35rem;
+    }
+    .in-round .quiz-card.chosen:has(> .first-rule) .dimension-picker legend {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .in-round .quiz-card.chosen:has(> .first-rule) .option-button {
+      min-height: 44px;
+      padding-block: 0.25rem;
+    }
+  }
+  /* The map takes the room between the question and the button (its height is measured: surfaces/fitScreen.ts). A
+     globe's frame takes all of it, and the globe is drawn over the whole frame, in the middle (board A4; Globe3D). */
+  .in-round .quiz-card.pinned > .location-surface,
+  .in-round .quiz-card.pinned .globe-surface {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+  }
+  .in-round .quiz-card.pinned .globe-canvas {
+    flex: 1 1 auto;
+    display: grid;
+    align-content: center;
+  }
+  .in-round .quiz-card.pinned .map-slack {
+    flex: 1 1 0;
+    min-height: 0;
   }
   /* The outline takes whatever height the question and the dock leave, down to none. The same for an answer picked from a
      list (Outline, Capital): its field is above the dock. */
-  .in-round .quiz-card:is(.typed, .picked) > .outline-preview {
+  .in-round .quiz-card:is(.dialled, .picked) > .outline-preview {
     flex: 1 1 0;
     min-height: 0;
     padding: 0;
     position: relative;
     overflow: hidden;
   }
-  .in-round .quiz-card:is(.typed, .picked) > .outline-preview svg {
+  .in-round .quiz-card:is(.dialled, .picked) > .outline-preview svg {
     position: absolute;
     inset: 0.5rem;
     margin: auto;
@@ -2232,100 +2313,6 @@ details > summary {
   .in-round .quiz-card.picked > .outline-preview svg {
     max-width: 320px;
     max-height: 280px;
-  }
-  /* While the on-screen keyboard is up, the screen is what's left above it: the round bar, the question,
-     and the dock ending at the keyboard's top edge. The frame follows the part of the page on show
-     (--vv-top, --vv-height from ui/keyboard.ts), because iOS slides the page to keep the box in view. */
-  html[data-keyboard] main.in-round:has(.quiz-card.typed) {
-    position: fixed;
-    top: var(--vv-top, 0px);
-    left: 50%;
-    width: 100%;
-    max-width: 480px;
-    transform: translateX(-50%);
-    box-sizing: border-box;
-    height: var(--vv-height, 100dvh);
-    padding-bottom: 0;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    background: var(--color-bg);
-  }
-  html[data-keyboard] main.in-round:has(.quiz-card.typed) > .layout-grid {
-    flex: 1 1 0;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: stretch; /* the grid's 'start' would shrink the card to its text */
-  }
-  /* Anything taller than the room above the dock (an open hint, a very long name) scrolls behind it: the
-     box and Submit are never pushed under the keyboard. */
-  html[data-keyboard] .in-round .quiz-card.typed {
-    flex: 1 1 0;
-    min-height: 0;
-    padding-bottom: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
-  html[data-keyboard] .in-round .quiz-card.typed > :not(.outline-preview) {
-    flex: none;
-  }
-  html[data-keyboard] .in-round .quiz-card.typed .answer-dock {
-    flex: none;
-    bottom: 0;
-    padding-bottom: 0.5rem;
-  }
-  /* Little room above the keyboard (under 330 px: a small iPhone with a suggestions bar or a taller
-     keyboard; tested down to 212): the section name is hidden visually (still read), the outline goes, and Skip and Submit
-     move up beside the number's total, so all of them stay above the keyboard. */
-  html[data-keyboard='short'] .in-round .quiz-card.typed > .quiz-head {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-  }
-  html[data-keyboard='short'] .in-round .quiz-card.typed > .outline-preview {
-    display: none;
-  }
-  /* …and an open hint is one line under the question; its used button goes, so the question gets its width. */
-  html[data-keyboard='short'] .in-round .quiz-card.typed {
-    padding-top: 0;
-    gap: 0.35rem;
-  }
-  html[data-keyboard='short'] .in-round .quiz-card.typed > .answer-form > .hint {
-    margin: 0;
-    padding: 0.25rem 0.5rem;
-    font-size: 0.85rem;
-  }
-  html[data-keyboard='short'] .in-round .quiz-card.typed .prompt {
-    line-height: 1.25;
-  }
-  html[data-keyboard='short'] .in-round .quiz-card.typed > .away-note {
-    display: none;
-  }
-  html[data-keyboard='short'] .in-round .quiz-card.typed .hint-button:disabled {
-    display: none;
-  }
-  html[data-keyboard='short'] .in-round .quiz-card.typed .answer-dock:has(> .answer-entry) {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: 'field units' 'total submit';
-    align-items: center;
-  }
-  html[data-keyboard='short'] .in-round .quiz-card.typed :is(.answer-entry, .answer-entry-row) {
-    display: contents;
-  }
-  html[data-keyboard='short'] .in-round .quiz-card.typed .answer-entry .field { grid-area: field; }
-  html[data-keyboard='short'] .in-round .quiz-card.typed .unit-buttons { grid-area: units; }
-  html[data-keyboard='short'] .in-round .quiz-card.typed .answer-entry :is(.parsed-preview, .error-text) { grid-area: total; }
-  html[data-keyboard='short'] .in-round .quiz-card.typed .answer-dock > .actions-row { grid-area: submit; }
-  /* Both kept narrow, for the total beside them. */
-  html[data-keyboard='short'] .in-round .quiz-card.typed .answer-dock > .actions-row .button.primary {
-    min-width: 6.25rem;
-  }
-  html[data-keyboard='short'] .in-round .quiz-card.typed .answer-dock > .actions-row .skip {
-    padding-inline: 0.75rem;
   }
 }
 @container app (max-width: 520px) {
@@ -2350,7 +2337,17 @@ details > summary {
 
 /* --- Phase 3e: Silhouette, Bigger, Characters in the round frame ---------------------------------- */
 .clue-grid {
-  display: none;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* Wider than a phone the guesses are a table, and of the boxes only the field is on show, as a field. */
+@container app (min-width: 520.01px) {
+  .clue-slot:not(.next),
+  .clue-key,
+  .clue-slot.next > .clue-number {
+    display: none;
+  }
 }
 @container app (max-width: 520px) {
   /* Silhouette's guesses on a phone: six slots, two across, there from the start, so the outline above them and the
@@ -2361,10 +2358,69 @@ details > summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-auto-rows: 26px;
     gap: 4px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
     position: relative;
+  }
+  /* While guessing the boxes are the height of a finger: the next one is the field, and those after it open the list
+     too (WM, 24 Dec 2026). They have the room the field under them had, and give it back to the answer's card, so
+     the outline above is one size throughout. 3 x 44 + 2 x 5 + 64 under them = 3 x 26 + 2 x 4 + 120. */
+  .quiz-card.silhouette:has(.guess-form) .clue-grid {
+    grid-auto-rows: 44px;
+    gap: 5px;
+  }
+  .quiz-card.silhouette:has(.guess-form) .clue-key {
+    inset-block-start: 49px;
+  }
+  .in-round .quiz-card.silhouette > .answer-dock:has(.guess-form) {
+    min-height: calc(64px + 0.5rem + max(0.5rem, env(safe-area-inset-bottom)));
+  }
+  .quiz-card.silhouette:has(.guess-form) .clue-slot:not(.filled):not(.lost):not(.next) {
+    cursor: pointer;
+  }
+  .clue-slot.next {
+    padding: 0;
+    border: 1.5px solid var(--color-ink);
+    background: var(--color-surface);
+  }
+  .clue-slot.next > .clue-number {
+    position: absolute;
+    left: 0.4rem;
+    pointer-events: none;
+  }
+  .clue-slot.next .name-picker {
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 100%;
+  }
+  .clue-slot.next .name-picker > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .clue-slot.next .name-picker-field {
+    min-height: 0;
+    height: 100%;
+    padding: 0 0.5rem 0 1.25rem;
+    border: 0;
+    background: transparent;
+    color: var(--color-link);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+  }
+  .clue-slot.next.chosen .name-picker-field {
+    color: var(--color-ink);
+  }
+  .clue-slot.next .name-picker .name-picker-field span {
+    font-size: inherit;
+    font-weight: inherit;
+  }
+  .clue-slot.next .name-picker-field > span:first-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .clue-slot {
     position: relative;
@@ -2527,57 +2583,113 @@ details > summary {
   stroke: var(--color-accent);
 }
 
-/* Name It (Phase 3g) */
-.spot-map {
-  margin: 0;
-  border: var(--line-w) solid var(--color-line);
-  overflow: hidden;
-  border-radius: 0; /* square, like every in-round panel */
+/* Name It (Phase 3g). The map takes all that is left of the screen, to its edges on both sides and at the foot, with the four
+   names in a see-through window over it; after the pick the same window holds the answer and Next, at the same size, so
+   nothing moves and the place is never covered (WM, 23 Dec 2026). The app is a phone's width on every screen.
+   Size Off's screen is made the same way (WM, 24 Dec 2026): a rule for :is(.spot-…, .pair-…) is both games'. */
+.quiz-card:is(.spot, .bigger) {
+  --spot-window: 8.625rem; /* two rows of names, or the answer over Next */
 }
-.spot-map {
-  height: min(46vh, 480px);
-  /* Never wider than 2.2:1, so a whole-country map stays large and nothing is cropped (Gate 3, R3-2). */
-  width: 100%;
-  max-width: calc(min(46vh, 480px) * 2.2);
-  margin-inline: auto;
+.in-round.app-shell:has(:is(.spot-stage, .pair-stage)) {
+  padding-bottom: 0;
+}
+.in-round .quiz-card:is(.spot, .bigger):has(> :is(.spot-stage, .pair-stage)) {
+  gap: 0; /* the clock is the map's top edge */
+  padding-bottom: 0;
+  min-height: calc(100svh - 60px); /* the round bar above it, with the shell's padding and gap */
+}
+:is(.spot-stage, .pair-stage) {
+  position: relative;
+  flex: 1 1 0;
+  margin-inline: -0.75rem; /* the shell's padding and the card's */
 }
 .spot-stage {
-  position: relative;
-  width: 100%;
-  max-width: calc(min(46vh, 480px) * 2.2);
-  margin-inline: auto;
+  min-height: calc(180px + var(--spot-window) + 1rem);
+  display: flex;
+  flex-direction: column;
 }
-/* The feedback lies over the map, so nothing below moves when it appears, at any width (Gate 3, R3-6, R4-6). In
-   China, Next stays at the foot (China is drawn above it: CHINA_FOOT_ROOM in Choice.tsx) and the score card moves
-   to the top for a place in the south. */
-.spot-stage > .answer-dock {
+.spot-map {
+  flex: 1 1 0;
+  min-height: 0;
+  margin: 0;
+  overflow: hidden;
+}
+/* The glass of the window that lists places in the Daily (.pick-window). */
+:is(.spot-window, .pair-window) {
   position: absolute;
-  inset: auto 0.5rem 0.5rem;
-  display: grid;
-  gap: 0.5rem;
-  padding: 0;
+  z-index: 3;
+  inset: auto 0.5rem max(0.5rem, env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  height: var(--spot-window);
+  overflow: hidden;
+  border: var(--line-w) solid var(--color-line-strong);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--color-surface) 90%, transparent);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  box-shadow: var(--shadow-float);
+}
+.spot-window > .choice-options {
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
   background: none;
-  box-shadow: none;
-  border-top: 0;
-  z-index: 2;
 }
-.spot-stage > .answer-dock.top {
-  inset: 0.5rem 0.5rem auto;
+:is(.spot-answer, .pair-answer) {
+  box-sizing: border-box;
+  height: 100%;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem 0.75rem;
 }
-.spot-stage > .answer-dock .feedback {
-  padding: 0.5rem 0.75rem;
+:is(.spot-answer, .pair-answer) > .button {
+  border-radius: var(--radius-md); /* as every button */
+  -webkit-tap-highlight-color: transparent;
+}
+/* Pressed, it darkens by itself: iOS's grey flash outlasts it, and would lie over the next question's names. */
+:is(.spot-answer, .pair-answer) > .button:active {
+  filter: brightness(0.85);
+}
+:is(.spot-said, .pair-said) {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+:is(.spot-said, .pair-said) p {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 0.1rem;
   margin: 0;
+  line-height: 1.15;
+  font-size: var(--text-sm);
+  color: var(--color-ink);
 }
-.spot-stage > .answer-dock .feedback p {
-  margin: 0;
+:is(.spot-said, .pair-said) strong {
+  font-family: var(--font-display);
+  font-size: 1.3125rem;
+  font-weight: var(--weight-display);
 }
-.choice-option .long-name {
-  font-size: 0.8em;
+.spot-tick {
+  flex: none;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-strong);
+  color: var(--color-correct);
 }
-/* A Chinese name wraps as one unit, never between its characters (Gate 3, R6-2). */
-.choice-option .cjk {
+/* A Chinese name is a line of its own under the English one, never broken between its characters (Gate 3, R6-2). */
+:is(.choice-option, .pair-name) .cjk {
+  display: block;
   white-space: nowrap;
 }
+:is(.choice-option, .spot-said, .pair-name) .cjk {
+  font-family: var(--font-cjk);
+  font-size: 0.85em;
+  font-weight: 500;
+}
+/* Capital Flight's list, once answered: a slot for the tick or the cross. */
 .choice-mark {
   flex: none;
   width: 1.2em;
@@ -2612,21 +2724,24 @@ details > summary {
   stroke: var(--color-target);
   stroke-width: 3;
 }
-.spot-question {
+/* The question with the seconds left beside it, and the countdown under both: one height, running or stopped, so nothing
+   moves (WM, 7 Dec 2026). Size Off's has the chain's length there, and the chain under both. */
+:is(.spot-head, .pair-head) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.4rem 0.75rem;
+}
+:is(.spot-head, .pair-head) > h2 {
   margin: 0;
 }
-/* The Name It countdown: one fixed-height row, running or stopped, so nothing moves (WM, 7 Dec 2026). */
 .spot-timer {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  height: 1.25rem;
-  flex: none;
+  display: contents;
 }
 .spot-timer-track {
-  flex: 1;
-  height: 8px;
-  border-radius: 4px;
+  grid-area: 2 / 1 / auto / -1;
+  height: 6px;
+  margin-inline: -0.75rem; /* as wide as the map under it */
   background: var(--color-line);
   overflow: hidden;
 }
@@ -2636,48 +2751,78 @@ details > summary {
   width: 100%;
   transform-origin: left center;
   will-change: transform;
+  background: var(--color-clock-plenty);
+  transition: background-color 300ms;
+}
+.spot-timer-fill[data-left='low'] {
+  background: var(--color-clock-low);
+}
+.spot-timer-fill[data-left='last'] {
+  background: var(--color-clock-last);
 }
 .spot-timer-seconds {
-  flex: none;
-  width: 2.6rem;
-  text-align: right;
-  font-size: var(--text-sm, 0.875rem);
-  font-weight: 600;
+  grid-area: 1 / 2;
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-display);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
+/* Four names to pick from (ui/FourNames.tsx): one panel in four parts, each name in the middle of its own. */
 .choice-options {
+  box-sizing: border-box;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.5rem;
-}
-/* One row of four on wide screens, so the names sit right under the map. */
-@container app (min-width: 700px) {
-  .choice-options {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
+  grid-auto-rows: minmax(0, 1fr);
+  min-height: 8.625rem; /* room for two lines in every part, so nothing changes size from question to question */
+  overflow: hidden;
+  border: var(--line-w) solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
 }
 .choice-option {
+  position: relative; /* for its key */
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  /* Room for a two-line name on every question, so the map above keeps one size from question to
-     question (WM, 7 Dec 2026: nothing should move while playing). */
-  line-height: 1.25;
-  min-height: max(var(--tap-min), calc(2.7em + 1rem + 2 * var(--line-w)));
-  padding: 0.5rem 0.75rem;
-  text-align: left;
-  font: inherit;
-  font-weight: var(--weight-strong);
+  justify-content: center;
+  min-width: 0;
+  min-height: var(--tap-min);
+  padding: 0.25rem 1.9rem; /* clear of the key at its side */
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: var(--weight-display);
+  line-height: 1.12;
   color: var(--color-ink);
-  background: var(--color-surface);
-  border: var(--line-w) solid var(--color-line);
+  background: none;
+  border: 0 solid var(--color-line);
   border-radius: 0;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent; /* the shading below instead of iOS's grey flash */
 }
+/* The lines between them. */
+.choice-option:nth-child(even) {
+  border-left-width: var(--line-w);
+}
+.choice-option:nth-child(n + 3) {
+  border-top-width: var(--line-w);
+}
+/* The narrowest phones (320): the longest names keep to two lines, and the question to one beside the seconds. */
+@container app (max-width: 340px) {
+  .choice-option,
+  :is(.spot-said, .pair-said) strong {
+    font-size: 1.0625rem;
+  }
+  :is(.spot-head, .pair-head) > h2 {
+    font-size: 1.2rem;
+  }
+}
+.choice-option:focus-visible {
+  outline-offset: -4px; /* the panel's edge would cut it */
+}
 @media (hover: hover) {
   .choice-option:hover:not([aria-disabled='true']) {
-    border-color: var(--color-ink);
+    background: var(--color-surface-2);
   }
 }
 /* While the finger is down, so a press shows at once (WM, 15 Dec 2026). It ends as the finger lifts, unlike iOS's :hover. */
@@ -2688,21 +2833,293 @@ details > summary {
    press (see ui/press.ts) or a pinch. On a shorter screen, or with very large text, dragging them still scrolls. */
 @media (min-height: 500px) {
   .choice-option,
-  .quiz-card.spot .answer-dock .button {
+  .pair-option,
+  :is(.spot-answer, .pair-answer) > .button {
     touch-action: pinch-zoom;
   }
 }
-.choice-option.right {
-  /* State shows as a thicker edge drawn inside (inset shadow), so the button's size never changes and
-     names never rewrap (Gate 3, R5-2). */
-  border-color: var(--color-correct);
-  box-shadow: inset 0 0 0 1px var(--color-correct);
+
+/* Size Off (WM, 24 Dec 2026; components/PairStage.tsx). The pair is on the maps' sea, its names in Name It's window over the
+   foot. Each half of the screen is one button in three parts: its outline; the room for the name and figure that come under
+   it with the answer; and its half of the window, where the name is until then. */
+.pair-stage {
+  --pair-label: 4.75rem; /* a name on two lines, and its figure */
+  --pair-foot: max(0.5rem, env(safe-area-inset-bottom)); /* under the window */
+  isolation: isolate; /* the confetti falls in front of it all */
+  min-height: calc(var(--spot-window) + var(--pair-label) + 9rem);
+  background: var(--color-ocean);
+  forced-color-adjust: none; /* the land would be lost on a sea of the system's colour */
 }
-.choice-option.wrong {
-  /* The miss colour itself (ink); its "-ink" twin is the text on it, which
-     vanished against the card (Gate 3, R5-3). */
-  border-color: var(--color-band-miss);
-  box-shadow: inset 0 0 0 1px var(--color-band-miss);
+.pair {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.pair-option {
+  position: relative; /* for the line between the two */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) var(--pair-label) calc(var(--spot-window) + var(--pair-foot));
+  align-items: stretch; /* Safari on iOS 18 starts a button's parts at its top, which leaves the outline's box no height */
+  padding: 0;
+  color: var(--color-on-ocean);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent; /* the shading below instead of iOS's grey flash */
+}
+.pair-option[aria-disabled='true'] {
+  cursor: default;
+}
+.pair-option + .pair-option::before {
+  content: '';
+  position: absolute;
+  inset: 0.75rem auto calc(var(--spot-window) + var(--pair-foot) + 0.75rem) 0;
+  width: 1px;
+  background: color-mix(in srgb, var(--color-on-ocean) 22%, transparent);
+}
+.pair-box {
+  position: relative;
+  display: block;
+  min-width: 0;
+  min-height: 0;
+}
+.pair-option > .pair-box {
+  margin: 0.6rem 0.35rem 0.3rem;
+}
+.pair-outline {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/* Land in the maps' colours, with an edge of the same, or strings of small islands (the Bahamas, Fiji) are lost on the sea.
+   The edge keeps its width while the reveal shrinks the shape (--zoom). Not by vector-effect: Safari then leaves specks of the
+   larger shape behind on the sea. */
+.pair-shape {
+  --land: var(--color-land);
+  fill: var(--land);
+  stroke: var(--land);
+  stroke-width: calc(var(--edge, 1px) / var(--zoom, 1));
+  stroke-linejoin: round;
+}
+.pair-outline.right > .pair-shape {
+  --land: var(--color-target);
+  stroke: var(--color-target-edge);
+  --edge: 2px;
+  paint-order: stroke; /* the edge goes behind the land: over it, it hides small islands' colour */
+}
+/* In the dark that edge is the sea's own colour, which parts neighbours on a map. Here it would eat into small islands
+   (the Maldives), so the land keeps its own. */
+@media (prefers-color-scheme: dark) {
+  .pair-outline.right > .pair-shape {
+    stroke: var(--land);
+    --edge: 1px;
+  }
+}
+/* The other place's people are the comparison: its land steps back behind them. */
+.pair-outline.population.other > .pair-shape {
+  --land: color-mix(in srgb, var(--color-land) 58%, var(--color-ocean));
+}
+/* An island that is partly grey on the maps (Cyprus): the whole of it, grey, under the part that isn't. */
+.pair-outline > .pair-shape.partly {
+  --land: var(--color-context-land);
+}
+.pair-outline pattern {
+  fill: var(--color-ocean);
+}
+.people-row {
+  fill: var(--color-on-ocean);
+  stroke: var(--color-ocean);
+  stroke-width: 1.4;
+  paint-order: stroke;
+}
+.pair-outline > .outline-loading {
+  fill: var(--color-on-ocean);
+}
+.pair-name {
+  font-family: var(--font-display);
+  font-weight: var(--weight-display);
+  line-height: 1.12;
+}
+.pair-text {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  justify-items: center;
+  gap: 0.1rem;
+  padding: 0 0.25rem;
+  font-size: 1.25rem;
+  text-align: center;
+}
+.pair-value {
+  font-size: var(--text-sm);
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.pair-value b {
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+}
+.pair-tick {
+  display: inline-grid;
+  place-items: center;
+  width: 1.25em;
+  height: 1.25em;
+  margin-left: 0.15em;
+  border-radius: 50%;
+  font-size: 0.85em;
+  font-weight: var(--weight-strong);
+  line-height: 1;
+  color: var(--color-bg);
+  background: var(--color-correct);
+}
+.pair-tick.wrong {
+  color: inherit;
+  background: none;
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+/* Just inside the window's edge. */
+.pair-pick {
+  grid-row: 3;
+  box-sizing: border-box;
+  height: calc(var(--spot-window) - 2 * var(--line-w));
+  margin: var(--line-w) 0 0 calc(0.5rem + var(--line-w));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.3rem;
+  border-radius: var(--radius-md) 0 0 var(--radius-md);
+  font-size: 1.5rem;
+  text-align: center;
+  color: var(--color-ink);
+}
+.pair-option + .pair-option > .pair-pick {
+  margin: var(--line-w) calc(0.5rem + var(--line-w)) 0 0;
+  border-left: var(--line-w) solid var(--color-line);
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+}
+.pair-pick > .metric-icon {
+  width: 1.75rem;
+  height: 1.75rem;
+  color: var(--color-accent);
+}
+@media (hover: hover) {
+  .pair-option:hover > .pair-pick {
+    background: var(--color-surface-2);
+  }
+}
+/* While the finger is down, so a press shows at once, as on a name in Name It. */
+.pair-option:active > .pair-pick {
+  background: var(--color-surface-2);
+}
+/* The ring is round the name; once that has gone, round the outline, in a colour that shows on the sea. */
+.pair-option:focus-visible {
+  outline: 0;
+}
+.pair-option:focus-visible > .pair-pick {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -4px;
+}
+.pair-option[aria-disabled='true']:focus-visible > .pair-box {
+  outline: 2px solid var(--color-on-ocean);
+}
+/* Under the names until there is an answer to hold. */
+.pair-window:empty {
+  z-index: 1;
+}
+/* "The Central African Republic is 12× the size of Bosnia and Herzegovina": two even lines. */
+.pair-said p > span,
+.last-pair > figcaption {
+  text-wrap: balance;
+}
+/* A new best: gold, with a sheen across it once. */
+.pair-window.record {
+  background: var(--color-medal-gold) linear-gradient(105deg, transparent 35%, var(--color-sheen) 50%, transparent 65%) no-repeat;
+  background-size: 250% 100%;
+  background-position: 120% 0;
+  animation: banner-sheen 900ms ease-out 150ms backwards;
+}
+.pair-window.record .pair-said :is(p, strong) {
+  color: var(--color-band-great-ink);
+}
+@keyframes banner-sheen {
+  from { background-position: -60% 0; }
+}
+/* Why a new pair is here: in the room the answer will take, over the line between the two. */
+.pair-stage > .away-note {
+  position: absolute;
+  inset: auto 0 calc(var(--spot-window) + var(--pair-foot) + 1rem);
+  z-index: 2;
+  width: fit-content;
+  margin-inline: auto;
+  padding-inline: 0.5rem;
+  color: var(--color-on-ocean);
+  background: var(--color-ocean);
+  pointer-events: none;
+}
+/* On the results: the pair that ended the chain, where the chain itself leaves it room. */
+.round-summary .quiz-card > .last-pair {
+  container-type: size;
+  flex: 1 1 0;
+  min-height: 0;
+  max-height: 16rem;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 0.35rem;
+}
+.last-pair > figcaption {
+  font-size: var(--text-md);
+  font-weight: var(--weight-strong);
+}
+.last-pair-sea {
+  grid-row: 2;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  color: var(--color-on-ocean);
+  background: var(--color-ocean);
+  forced-color-adjust: none;
+}
+.last-pair-side {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  padding: 0.4rem 0.25rem;
+}
+.last-pair .pair-text {
+  gap: 0;
+  font-size: 1.0625rem;
+}
+/* A small iPhone (375×548) has room for the pair without the sentence, which the figures say too. With less, there is neither. */
+@container (max-height: 150px) {
+  .last-pair > figcaption {
+    display: none;
+  }
+}
+@container (max-height: 130px) {
+  .last-pair > .last-pair-sea {
+    display: none;
+  }
+}
+/* The narrowest phones (320). */
+@container app (max-width: 340px) {
+  .pair-pick {
+    font-size: 1.1875rem;
+  }
+  .pair-text {
+    font-size: 1.0625rem;
+  }
+  .pair-value,
+  .pair-said p {
+    font-size: 0.75rem;
+  }
+  .pair-said {
+    gap: 0.5rem;
+  }
 }
 /* Capital Flight (21 Dec 2026): the reveal's arcs from the given capital, in the colours of the list below the globe: the
    furthest in the correct colour, every other one soft (a wrong pick too: WM, 21 Dec 2026). Drawn as Pinpoint's arc after a wrong
@@ -2744,7 +3161,7 @@ details > summary {
   bottom: 0.35rem;
   margin: 0;
   padding: 0.1rem 0.4rem;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   font-size: var(--text-xs);
   color: var(--color-ink-soft);
   background: color-mix(in srgb, var(--color-bg) 85%, transparent);
@@ -2864,9 +3281,15 @@ details > summary {
   min-width: 1.5em;
   height: 1.5em;
   border: var(--line-w) solid var(--color-line);
-  border-radius: 4px;
+  border-radius: 0;
+  font-family: var(--font-body);
   font-size: var(--text-xs);
   color: var(--color-ink-soft);
+}
+/* At the side, so the name stays in the middle. */
+.choice-option > .choice-key {
+  position: absolute;
+  left: 0.4rem;
 }
 @container app (max-width: 520px) {
   /* Text kept for screen readers but not shown on phones (a shorter visible label). */
@@ -2887,6 +3310,7 @@ details > summary {
 @container app (max-width: 520px) {
   .in-round .quiz-card.silhouette,
   .in-round .quiz-card.characters,
+  .in-round .quiz-card.bigger,
   .in-round .quiz-card.spot {
     display: flex;
     flex-direction: column;
@@ -2900,62 +3324,6 @@ details > summary {
   .in-round .quiz-card.characters .characters-prompt {
     margin-bottom: 0;
     padding-block: 0; /* the same gap under the question as the other single-kind games */
-  }
-  /* Name It: the map takes whatever height is left; the four names sit under it at the bottom. */
-  .in-round .quiz-card.spot .spot-stage {
-    flex: 1 1 0;
-    min-height: 180px;
-    position: relative;
-    display: flex;
-    flex-direction: column;
-  }
-  .in-round .quiz-card.spot .spot-map {
-    flex: 1 1 0;
-    min-height: 0;
-    height: auto;
-    max-width: none;
-    width: 100%;
-  }
-
-  /* Bigger or Smaller: the two cards stack and share the height, so the outlines are large. */
-  .in-round .quiz-card.bigger {
-    display: flex;
-    flex-direction: column;
-    min-height: calc(100svh - 72px);
-  }
-  .in-round .quiz-card.bigger .pair {
-    flex: 1 1 0;
-    min-height: 0;
-    grid-template-columns: minmax(0, 1fr);
-    grid-auto-rows: minmax(0, 1fr);
-  }
-  /* Each card is a row: the outline on the left, as tall as the card, and the name and figure on the
-     right (WM, 7 Dec 2026), so the outline gets the height rather than sharing it with the text. */
-  .in-round .quiz-card.bigger .pair-option {
-    grid-template-columns: auto minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr);
-    align-items: center;
-    justify-items: stretch;
-    column-gap: var(--space-3);
-    min-height: 0;
-    padding: var(--space-2);
-  }
-  .in-round .quiz-card.bigger .pair-outline {
-    height: 100%;
-    width: auto;
-    aspect-ratio: 1 / 1;
-    max-width: 62vw;
-    min-height: 0;
-  }
-  .in-round .quiz-card.bigger .pair-text {
-    justify-items: start;
-    text-align: left;
-  }
-  .in-round .quiz-card.bigger .pair-step {
-    --pair-pad: 0.6rem;
-  }
-  .in-round .quiz-card.bigger .pair-step .feedback {
-    padding-inline: 0.75rem;
   }
   /* The Characters map stays right under the prompt: centring it would move it when feedback appears. */
   .in-round .quiz-card.characters .world-map-wrap {
@@ -3130,10 +3498,17 @@ details > summary {
 }
 /* The steady outline (Silhouette): neighbours come in by the scene pulling back about its middle, eased. Reduce
    Motion turns every transition and animation off (above), so then it simply changes. */
-.outline-preview.steady svg > path {
-  transform: scale(var(--zoom, 1));
+.outline-preview:is(.steady, .turned) svg > path {
+  --pull: var(--zoom, 1);
+  transform: scale(calc(var(--size, 1) * var(--pull))) translate(var(--shift, 0px, 0px)) rotate(var(--turn, 0deg));
   transform-origin: var(--middle);
+}
+.outline-preview.steady svg > path {
   transition: transform 250ms var(--ease-out);
+}
+/* Rotated, once answered: it turns upright, slowly enough to be followed. */
+.outline-preview.steady.righted svg > path {
+  transition: transform 700ms ease-in-out;
 }
 .outline-preview.steady .outline-around {
   animation: outline-around-in 250ms var(--ease-out) backwards;
@@ -3158,7 +3533,7 @@ details > summary {
 }
 
 /* Name It's XP catch-up line: the same quiet note as the level bar's (visual consistency, 12 Dec 2026). */
-/* …and every other quiet note on a summary ("Your best with this setup: n" in Pinpoint and Characters). */
+/* …and every other quiet note on a summary ("Your best with this setup: n" in Pinpoint, Name It and Characters). */
 .round-summary .meta,
 .round-summary .xp-catch-up {
   margin: 0;
@@ -3166,67 +3541,28 @@ details > summary {
   color: var(--color-ink-soft);
 }
 
-/* The running score in every round bar is marked as points, so "1/5  0 pts" never reads as two counts. */
+/* The running score in every round bar says what it counts, so "1/5  0 marks" never reads as two counts. (Marks
+   since the games went over to them; it was "pts".) */
 .round-score.chain::after {
   content: ' chain';
   font-size: 0.75em;
   font-weight: 400;
   color: var(--color-ink-soft);
 }
-.round-score.points::after {
-  content: ' pts';
+.round-score.marks::after {
+  content: ' marks';
   font-size: 0.75em;
   font-weight: 400;
   color: var(--color-ink-soft);
 }
-.round-score.points[data-one]::after {
-  content: ' pt';
-}
-
-/* The Daily's clock, left of the progress squares. Claret for a question's last seconds. */
-.daily-clock {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  margin-left: auto;
-  padding: 0.15rem 0.4rem;
-  border: var(--line-w) solid var(--color-line);
-  background: var(--surface);
-  font-size: var(--text-sm);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.daily-clock svg {
-  width: 0.9em;
-  height: 0.9em;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.5;
-}
-.daily-clock.question {
-  border-color: var(--color-accent);
-  color: var(--color-accent);
-  font-weight: var(--weight-strong);
-}
-.daily-clock.over {
-  color: var(--color-ink-soft);
-}
-/* Beside a word the picture gives way, so "Chinese name" keeps to one line at 375 px. */
-.daily-clock.question svg,
-.daily-clock.over svg {
-  display: none;
-}
-.post-time {
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.quiz-head:has(.daily-clock) {
-  gap: 0.5rem;
+.round-score.marks[data-one]::after {
+  content: ' mark';
 }
 
 /* Number-key chips only help with a keyboard: not shown on touch screens. */
 @media (hover: none) and (pointer: coarse) {
   .choice-key { display: none; }
+  .choice-option { padding-inline: 0.5rem; }
 }
 
 /* Silhouette's reveal: the fact beside the globe reads as part of the answer, in ink. */
@@ -3246,22 +3582,36 @@ details > summary {
   inset: -0.85rem -0.5rem;
 }
 
-/* Characters, once answered: the zoom strip steps out of the frame (the map itself stays put), so the
-   answer card lies wholly over the map, inset as Name It's does. */
+/* Characters, once answered: the zoom strip steps out of the frame (the map itself stays put), and the answer lies over
+   the map, so nothing moves or scrolls. Next is at the map's foot (China is drawn above it: NEXT_ROOM in Characters.tsx);
+   the score card is just above it, or at the top of the map for a place in the south. */
+.characters-stage {
+  position: relative;
+  width: 100%;
+  max-width: calc(min(46vh, 480px) * 2.2);
+  margin-inline: auto;
+}
 .characters-stage:has(> .answer-dock) .map-footer {
   display: none;
 }
+.characters-stage > .answer-dock {
+  position: absolute;
+  inset: auto 0.5rem 0.5rem;
+  z-index: 2;
+  padding: 0;
+  background: none;
+}
+.characters-stage > .answer-dock.top {
+  inset: 0.5rem 0.5rem auto;
+}
+.characters-stage > .answer-dock .feedback {
+  padding: 0.5rem 0.75rem;
+  margin: 0;
+}
+.characters-stage > .answer-dock .feedback p {
+  margin: 0;
+}
 
-/* Single-kind games: the same space under the question heading (Silhouette, Size Off, Characters). */
-.in-round .quiz-card > .pair-head {
-  margin-bottom: 0.5rem;
-}
-/* Size Off on a phone: the metric icon is on each card, so the heading drops it and keeps to one line. */
-@container app (max-width: 520px) {
-  .pair-question .metric-icon {
-    display: none;
-  }
-}
 .reveal-row .reveal-fact strong { font-weight: var(--weight-strong); }
 /* Every round bar carries a ? (first the Daily's; all of them since 13 Dec 2026), so on a phone it names just
    the game (its start screen and summary name the scope): the title then fits whole however the score grows. */
@@ -3271,17 +3621,31 @@ details > summary {
     display: none;
   }
 }
-/* The score holds a slot wide enough for "25,000 pts", so "1/5" beside it stays put as the score grows. */
-.round-score.points,
+/* On the narrower iPhones (375) the bar's parts stand a little closer: "Characters" was cut short beside "10/10  100 marks". */
+@container app (max-width: 380px) {
+  .round-bar {
+    column-gap: 0.5rem;
+  }
+}
+/* The score holds a slot wide enough for "100 marks", so "1/5" beside it stays put as the score grows. */
+.round-score.marks,
 .round-score.chain {
   display: inline-block;
   min-width: 4.4em;
-  text-align: left; /* reads "1/5  2 pts", with the room for more digits after it */
+  text-align: left; /* reads "1/5  2 marks", with the room for more digits after it */
 }
 
-/* --- Size Off: the chain row, the result's banner and a new best (WM, 20 and 21 Dec 2026) --------------------- */
-/* The chain while it is built (ui/ChainBar.tsx): its length, large; solid links made; outlined ones still to the best. */
+/* --- Size Off: the chain row, level 2 and a new best (WM, 20 and 21 Dec 2026) --------------------------------- */
+/* The chain while it is built (ui/ChainBar.tsx): its length, large, on the question's line; under both, solid links made,
+   outlined ones still to the best. */
+.pair-head {
+  row-gap: 0;
+}
 .chain-bar {
+  display: contents;
+}
+.chain-bar-row {
+  grid-area: 2 / 1 / auto / -1;
   display: flex;
   align-items: center;
   gap: 0.4rem;
@@ -3298,6 +3662,7 @@ details > summary {
   min-width: 1.1em;
   font: 700 1.75rem/1 var(--font-display);
   font-variant-numeric: tabular-nums;
+  text-align: right;
   color: var(--color-ink);
   animation: chain-bar-snap 280ms cubic-bezier(0.3, 1.8, 0.5, 1) backwards;
 }
@@ -3330,55 +3695,8 @@ details > summary {
 @keyframes chain-bar-snap {
   from { opacity: 0; transform: scale(1.7); }
 }
-.in-round .quiz-card.bigger > .chain-bar {
-  margin-bottom: 0.25rem;
-}
-/* The question's line and the banner that takes its place are one height, so the cards never move. */
-.quiz-card.bigger .pair-head {
-  min-height: 3.4rem;
-}
-.pair-banner {
-  display: grid;
-  align-content: center;
-  padding: 0.3rem 0.75rem;
-  color: var(--color-bg);
-  background: var(--color-correct);
-  line-height: 1.25;
-}
-.pair-banner.miss {
-  color: var(--color-ink);
-  background: var(--color-surface);
-  box-shadow: inset 0 0 0 2px var(--color-ink);
-}
-/* A new best: gold, with a sheen across it once. */
-.pair-banner.record {
-  color: var(--color-band-great-ink);
-  background: var(--color-medal-gold) linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.65) 50%, transparent 65%) no-repeat;
-  background-size: 250% 100%;
-  background-position: 120% 0;
-  animation: banner-sheen 900ms ease-out 150ms backwards;
-}
-@keyframes banner-sheen {
-  from { background-position: -60% 0; }
-}
-.pair-banner strong {
-  font-family: var(--font-display);
-  font-size: var(--text-lg);
-}
-.pair-banner span {
-  font-size: var(--text-sm);
-}
-.pair-banner strong,
-.pair-banner span {
-  color: inherit;
-}
-/* What the answer reached, under Next, in the room kept there. */
-.quiz-card.bigger .pair-step > .pair-note {
-  font-size: var(--text-sm);
-  color: var(--color-ink-soft);
-}
 /* Level 2 (China; WM, 21 Dec 2026): a claret band crosses the screen once, as its first pair is dealt, and a tag
-   stays by the pair number. With reduced motion the band stands still for the same time. */
+   stays by the chain. With reduced motion the band stands still for the same time. */
 .level-band {
   position: fixed;
   z-index: 10;
@@ -3413,10 +3731,11 @@ details > summary {
   to { transform: translateX(calc(-100% - 10px)); }
 }
 .level-tag {
-  display: block;
-  width: max-content;
-  margin-bottom: 0.1rem;
+  flex: none;
   padding: 0 0.4rem;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+  line-height: 1.5;
   color: var(--color-fill-ink);
   background: var(--color-fill);
 }

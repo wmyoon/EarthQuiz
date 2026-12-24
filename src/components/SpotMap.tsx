@@ -8,7 +8,7 @@ import { localScene, outlineSpan } from '../lib/geo';
 import { lambertAzimuthal } from '../lib/projection';
 import { areaText } from '../lib/measure';
 import { formatLatLng } from '../surfaces/describe';
-import { spotHalfSpan } from '../lib/spotFrame';
+import { aboveFoot, spotHalfSpan } from '../lib/spotFrame';
 import { GeoScope, GeoUnitRecord, RegionGeometry } from '../types';
 import { useMeasure } from '../ui/measure';
 
@@ -43,14 +43,14 @@ export const SpotMap = ({
   target,
   units,
   context = [],
-  footRoom = 0,
+  covered = 0,
 }: {
   scope: GeoScope;
   target: GeoUnitRecord;
   units: GeoUnitRecord[];
   context?: RegionGeometry[];
-  /** China only: CSS px kept clear at the map's foot (for the answer card), with China drawn in the space above. */
-  footRoom?: number;
+  /** How much of the map a window over its foot covers (CSS px): the place, or China, is drawn in the middle of the rest. */
+  covered?: number;
 }) => {
   const boxRef = useRef<HTMLElement | null>(null);
   const [H, setH] = useState(H_DEFAULT);
@@ -96,14 +96,15 @@ export const SpotMap = ({
   const scene = useMemo(() => {
     const others = units.filter((u) => u.id !== target.id);
     const shapes = [target.geometry, ...context, ...others.map((u) => u.geometry)];
+    const foot = Math.min(H / 2, covered * unit);
+    /** The height of the part in view. */
+    const room = H - foot;
     let paths: string[];
     let toScreen: (point: { lng: number; lat: number }) => [number, number];
-    let shift: [number, number] = [0, 0];
+    let shift: [number, number];
     if (scope === 'china' && chinaBox) {
-      // China as large as the frame allows, a slim margin round it, in the space above the foot room (the
-      // answer card may lie over its far south: WM, 21 Dec 2026), and drawn from the top.
+      // China as large as the part in view allows, a slim margin round it.
       const margin = CHINA_MARGIN * unit;
-      const room = Math.max(H / 2, H - footRoom * unit);
       const scale = Math.min((W - 2 * margin) / (chinaBox.maxX - chinaBox.minX), (room - 2 * margin) / (chinaBox.maxY - chinaBox.minY));
       // Drawn on a frame three times the size, then moved into place, so land at every edge is still drawn.
       const FW = 3 * W;
@@ -118,10 +119,12 @@ export const SpotMap = ({
       const halfSpan = spotHalfSpan(
         target.labelPoint,
         Math.min(0.9, Math.max(0.12, outlineSpan(target.outlineGeometry ?? target.geometry) * 1.5)),
-        W / H,
+        W / room,
         [...context, ...others.map((u) => u.geometry)],
       );
-      ({ paths, toScreen } = localScene(target.labelPoint, halfSpan, shapes, W, H));
+      const frame = aboveFoot(W, H, foot, halfSpan);
+      ({ paths, toScreen } = localScene(target.labelPoint, frame.halfSpan, shapes, W, frame.height));
+      shift = [0, frame.shift];
     }
     const [targetPath, ...rest] = paths;
     const contextPaths = rest.slice(0, context.length).join('');
@@ -133,7 +136,7 @@ export const SpotMap = ({
     const small =
       !xs.length || Math.max(...xs) - Math.min(...xs) < 14 || Math.max(...ys) - Math.min(...ys) < 14 || pathArea(targetPath) < SPECK_AREA;
     return { targetPath, contextPaths, land, ring: small ? toScreen(target.labelPoint) : null, shift };
-  }, [scope, target, units, context, H, footRoom, unit, chinaBox]);
+  }, [scope, target, units, context, H, covered, unit, chinaBox]);
 
   const measure = useMeasure();
   // No region name: some are place names ("Hong Kong, Macau and Taiwan", "Australia and New Zealand"),

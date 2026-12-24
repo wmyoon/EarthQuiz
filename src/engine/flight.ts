@@ -20,7 +20,8 @@
 //   nearer of the two could be ruled out at a glance (WM, 21 Dec 2026). Such questions are too rare to find by random
 //   tries, so a hard question is picked from the full list of a given capital's (hardQuestions), which takes
 //   milliseconds; a stored list wasn't worth its size (WM, 21 Dec 2026).
-// - Scoring: a right answer earns LEVEL_POINTS by level; a wrong one up to half of that, by how far it was.
+// - Scoring: a game is out of 100 marks. A right answer earns its level's marks (LEVEL_MARKS); a wrong one up to half
+//   of them, by how far it was.
 // - In one game no capital is the given city twice, and no capital is the answer twice.
 import { haversineDistanceKm } from '../lib/geo';
 import { mulberry32 } from '../lib/random';
@@ -36,12 +37,30 @@ export const GAME_LEVELS: Record<GeoScope, readonly FlightLevel[]> = {
   china: ['medium', 'medium', 'medium', 'hard', 'hard'],
 };
 
-/** A right answer's points, doubling with each level. A perfect game is 5,000 in World and 7,000 in China. */
-export const LEVEL_POINTS: Record<FlightLevel, number> = { easy: 500, medium: 1000, hard: 2000 };
+/** The most marks in a game, in World and in China alike (WM, 22 and 23 Dec 2026). */
+export const FLIGHT_MARKS = 100;
+
+/**
+ * A right answer's marks. World: 10, 20 and 40, doubling with each level, so its two easy, two medium and one hard
+ * question add up to 100. China asks three medium and two hard, which at those marks would be 140: WM's word of
+ * 23 Dec 2026 is that its game is scaled to 100 as well. A 20 and a 40 scaled by 100/140 and rounded are 14 and 29, and
+ * three 14s and two 29s are exactly 100. (China asks no easy question; its 7, half a medium, is for a game saved
+ * before its levels changed.)
+ */
+export const LEVEL_MARKS: Record<GeoScope, Record<FlightLevel, number>> = {
+  world: { easy: 10, medium: 20, hard: 40 },
+  china: { easy: 7, medium: 14, hard: 29 },
+};
+
+/** The points that make one mark in this game. Its exact score, as recorded, stays in points: 5,000 for a perfect game. */
+export const FLIGHT_MARK_POINTS = 50;
+
+/** A right answer's points at a level. */
+export const levelPoints = (scope: GeoScope, level: FlightLevel): number => LEVEL_MARKS[scope][level] * FLIGHT_MARK_POINTS;
 
 /** A perfect score for these questions: by the game itself, so one saved before its levels changed keeps its own. */
-export const flightMax = (questions: ReadonlyArray<Pick<FlightQuestion, 'level'>>): number =>
-  questions.reduce((sum, q) => sum + LEVEL_POINTS[q.level], 0);
+export const flightMax = (scope: GeoScope, questions: ReadonlyArray<Pick<FlightQuestion, 'level'>>): number =>
+  questions.reduce((sum, q) => sum + levelPoints(scope, q.level), 0);
 
 /** The answer is at least this many times as far as the runner-up... */
 export const CLEAR_RATIO = 1.2;
@@ -353,10 +372,12 @@ export const replaceFlightQuestion = (
 
 /**
  * Points for picking `choiceId`. Right: the level's points. Wrong: up to half of them, by where the pick's distance lies
- * between the nearest choice (nothing) and the answer, rounded to 10.
+ * between the nearest choice (nothing) and the answer, rounded to 50, so every answer is a whole number of marks
+ * (the game's points over 50: WM, 22 Dec 2026). Half of China's 29 is 14.5, and a wrong pick is always nearer than
+ * the answer, so it scores 14 at most.
  */
-export const scoreFlight = (question: FlightQuestion, choiceId: string): number => {
-  const full = LEVEL_POINTS[question.level];
+export const scoreFlight = (scope: GeoScope, question: FlightQuestion, choiceId: string): number => {
+  const full = levelPoints(scope, question.level);
   if (choiceId === question.answerId) return full;
   const picked = question.choices.find((c) => c.id === choiceId);
   if (!picked) return 0;
@@ -364,15 +385,15 @@ export const scoreFlight = (question: FlightQuestion, choiceId: string): number 
   const nearest = Math.min(...kms);
   const furthest = Math.max(...kms);
   if (furthest <= nearest) return 0;
-  return Math.round((full * 0.5 * (picked.km - nearest)) / (furthest - nearest) / 10) * 10;
+  return Math.round((full * 0.5 * (picked.km - nearest)) / (furthest - nearest) / FLIGHT_MARK_POINTS) * FLIGHT_MARK_POINTS;
 };
 
 /**
- * A question's points on the other games' scale (ROUND_MAX for a right answer), for XP and the score bands: a right
- * answer is great at any level, and part credit is good or close.
+ * A question's points on the other games' scale (ROUND_MAX for a right answer), for XP and the medals: a right
+ * answer is gold at any level; a wrong pick's part credit is silver only at exactly half, and bronze from three tenths.
  */
-export const flightAnswerScore = (question: FlightQuestion, points: number): number =>
-  Math.round((points / LEVEL_POINTS[question.level]) * ROUND_MAX);
+export const flightAnswerScore = (scope: GeoScope, question: FlightQuestion, points: number): number =>
+  Math.round((points / levelPoints(scope, question.level)) * ROUND_MAX);
 
 /** True if `choiceId` is the furthest capital. */
 export const isFlightAnswer = (question: FlightQuestion, choiceId: string): boolean => choiceId === question.answerId;

@@ -1,6 +1,7 @@
 // Phase 3 PR screenshots at 1280 px (desktop) and 390 px (phone). Not a check: runs only with SHOTS=1.
 //   SHOTS=1 npx playwright test e2e/shots.spec.ts --project=desktop --project=phone
 import { expect, Page, test } from './fixtures';
+import { searchBox } from './pickerSearch';
 
 const DIR = 'docs/screenshots/phase3';
 
@@ -23,11 +24,9 @@ test('phase 3 screens', async ({ page }, info) => {
   await expect(page.getByRole('cell', { name: 'Kabul' })).toBeVisible();
   await shot(page, p, '3b-learn-tables');
 
-  await page.goto('/');
+  await page.goto('/#/');
   await expect(page.getByRole('navigation', { name: 'Games' })).toBeVisible();
   await shot(page, p, '3c-play-world');
-  await page.getByRole('group', { name: 'Region' }).getByRole('button', { name: 'Europe', exact: true }).click();
-  await shot(page, p, '3c-play-europe');
   await page.goto('/#/china');
   await expect(page.getByRole('navigation', { name: 'Games' })).toBeVisible();
   await shot(page, p, '3c-play-china');
@@ -43,7 +42,7 @@ test('phase 3 screens', async ({ page }, info) => {
     if (!(await page.locator('.guess-form').count())) break;
     await page.waitForTimeout(400);
     await field.click();
-    await page.getByRole('searchbox', { name: 'Search places' }).fill(guess);
+    await (await searchBox(page)).fill(guess);
     await page.getByRole('dialog').locator('.name-picker-option').filter({ hasText: new RegExp(`^${guess}`) }).first().click();
     await page.keyboard.press('Enter');
   }

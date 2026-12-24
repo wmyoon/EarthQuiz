@@ -13,10 +13,37 @@ export type Scope = 'world' | 'china';
 /** Bump when what the beta records changes; testers on an older version are asked again. */
 export const BETA_TERMS_VERSION = 2;
 
-/** Start-token limits (WM, 8 Dec 2026; 9 Dec 2026: the Daily 10 → 5 minutes, a question 90 → 60 s). Server constants. */
+/**
+ * A Daily finished in less than this is refused. There is no longest time (WM, 22 Dec 2026: no limit; until then
+ * five minutes for the Daily and 60 seconds a question decided whether a post counted in a league).
+ */
 export const DAILY_MIN_SECONDS = 10;
-export const DAILY_MAX_SECONDS = 300;
-export const QUESTION_MAX_SECONDS = 60;
+/**
+ * The number of the rules by which a day's five questions are chosen, sent with every call (`DRAW_HEADER`). It goes up
+ * when those rules change. The server may then answer a phone that sends a lower one with `app_outdated`, and the
+ * phone says it needs updating (beta/outdated.ts).
+ *
+ * 2: the same order every day, and a memory (engine/dailyDraw.ts), from `DAILY_ORDER_FROM`. A copy that knows those
+ * rules sends 2 from the day it is installed, but until that day the first rules still give the Daily, so the server
+ * asks for 2 only from then (`drawNeededOn`): nobody is behind before it.
+ */
+export const DAILY_DRAW = 2;
+/**
+ * The set day (UTC): the first Daily drawn by the second rules. A Monday, and at least a week after the release that
+ * first carries them is live, so that phones have the new copy before it matters: an older copy works out a
+ * different five from this day on. If that release slips, move this day before releasing (README, "The Daily's
+ * questions").
+ */
+export const DAILY_ORDER_FROM = '2027-01-11';
+/** The rules a copy must play by for the server to take its Daily on `day` (YYYY-MM-DD, UTC). */
+export const drawNeededOn = (day: string): number => (day >= DAILY_ORDER_FROM ? 2 : 1);
+export const DRAW_HEADER = 'X-EarthQuiz-Draw';
+/**
+ * What a copy of the app that is too old for the server says, beside an Update button (ui/OutdatedNote), and what
+ * the server answers with `app_outdated`, for a copy that doesn't know that code and shows the words as they come.
+ * WM's words (23 Dec 2026).
+ */
+export const APP_OUTDATED_MESSAGE = 'EarthQuiz needs updating.';
 /** The longest typed answer kept and accepted, on the device and the server alike (audit C-04, 13 Dec 2026). */
 export const ANSWER_TEXT_MAX = 200;
 
@@ -38,6 +65,7 @@ export type ApiErrorCode =
   | 'unauthorised' // no or unknown device key
   | 'not_joined' // key unknown: the app should treat the player as not in the beta
   | 'terms_outdated' // accepted terms version is older than BETA_TERMS_VERSION
+  | 'app_outdated' // this copy of the app is older than the server can work with: it should update
   | 'wrong_day' // not today's Daily (UTC, 1 hour grace)
   | 'stale_data' // registry version differs from the deployed one: reload
   | 'already_posted'
@@ -217,7 +245,7 @@ export type DailyPostResponse = {
   score: number; // the server's score, never the client's total
   max: number;
   perQuestion: number[];
-  untimed: boolean; // kept for the player, left off public boards
+  untimed: boolean; // never true for a Daily posted since the limits went (22 Dec 2026); older posts keep theirs
   rank: number | null; // null when untimed
   of: number; // timed scores on today's board
   beatPercent: number | null; // "you beat N% today"; null when untimed or first
@@ -225,7 +253,12 @@ export type DailyPostResponse = {
 
 // ---- Boards ------------------------------------------------------------------------------------
 
-export type BoardRow = { rank: number; playerId: string; name: string; score: number; untimed?: boolean };
+/**
+ * `score`: the exact score (a day's, or a week's days added). `marks`: the same in marks, each answer's added
+ * (22 Dec 2026), which is what a league shows and goes by; a copy of the app from before then ignores it. Not on a
+ * streak board, whose score is a count of days.
+ */
+export type BoardRow = { rank: number; playerId: string; name: string; score: number; marks?: number; untimed?: boolean };
 export type Board = { rows: BoardRow[]; me: BoardRow | null; count: number };
 
 /** Both public boards are 404 not_found for days and weeks before PUBLIC_BOARDS_FROM. */

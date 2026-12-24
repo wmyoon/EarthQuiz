@@ -6,9 +6,6 @@ import type { GeoScope, Point, QuestionResult } from '../types';
 
 export type QuizPhase = 'intro' | 'quiz' | 'summary';
 
-/** The unit buttons beside a number answer (thousand, million, billion), as the letters a typed number can end in. */
-export type NumberUnit = 'k' | 'm' | 'b';
-
 export type RoundSummary = {
   scope: GeoScope;
   questions: RoundQuestion[];
@@ -37,8 +34,6 @@ export type RoundState = {
   summary: RoundSummary | null;
   // The question on screen.
   textGuess: string;
-  /** A number answer's unit button (thousand, million, billion), when one is pressed: see guessText. */
-  unitGuess: NumberUnit | '';
   choiceGuessId: string | null;
   locationGuess: Point | null;
   hintUsed: boolean;
@@ -52,8 +47,6 @@ export type RoundAction =
   /** A saved round, exactly as it was left: an answered question stays answered, a used hint stays used. */
   | { type: 'resume'; questions: RoundQuestion[]; retry: boolean; index: number; results: QuestionResult[]; hintUsed: boolean; submitted: QuestionResult | null; dropped?: string[] }
   | { type: 'text'; value: string }
-  /** A tap on a unit button: pressed again, it lets go. */
-  | { type: 'unit'; value: NumberUnit }
   | { type: 'choose'; id: string }
   | { type: 'pin'; point: Point }
   | { type: 'hint' }
@@ -80,7 +73,6 @@ export type RoundAction =
 
 const freshQuestion = {
   textGuess: '',
-  unitGuess: '',
   choiceGuessId: null,
   locationGuess: null,
   hintUsed: false,
@@ -99,17 +91,6 @@ export const initialRoundState: RoundState = {
   summary: null,
   ...freshQuestion,
 };
-
-/** True when what's typed ends in something other than a digit: a unit of its own ("45m", "3 million"). */
-const endsInUnit = (text: string): boolean => /[^\d.,]$/.test(text.trim());
-const withoutTypedUnit = (text: string): string => text.replace(/[^\d.,]+$/, '');
-
-/**
- * The answer as it is scored and sent: what's typed, with the pressed unit button's letter after it
- * ("2.8" and million: "2.8m"). A unit button with nothing typed is no answer yet.
- */
-export const guessText = (state: Pick<RoundState, 'textGuess' | 'unitGuess'>): string =>
-  state.unitGuess && state.textGuess.trim() ? `${state.textGuess.trim()}${state.unitGuess}` : state.textGuess;
 
 export const roundReducer = (state: RoundState, action: RoundAction): RoundState => {
   switch (action.type) {
@@ -142,16 +123,7 @@ export const roundReducer = (state: RoundState, action: RoundAction): RoundState
         submitted: action.submitted,
       };
     case 'text':
-      // A unit typed in the box ("45m", "1.2 million") is the unit: the pressed button lets go.
-      return { ...state, textGuess: action.value, unitGuess: endsInUnit(action.value) ? '' : state.unitGuess, inputError: '' };
-    case 'unit':
-      return {
-        ...state,
-        // The button takes over from a unit typed in the box, so "45m" then "thousand" is 45 thousand.
-        textGuess: withoutTypedUnit(state.textGuess),
-        unitGuess: state.unitGuess === action.value ? '' : action.value,
-        inputError: '',
-      };
+      return { ...state, textGuess: action.value, inputError: '' };
     case 'choose':
       return { ...state, choiceGuessId: action.id, inputError: '' };
     case 'pin':
@@ -177,7 +149,6 @@ export const roundReducer = (state: RoundState, action: RoundAction): RoundState
         index: action.index,
         results: action.results,
         textGuess: '',
-        unitGuess: '',
         choiceGuessId: null,
         locationGuess: null,
         inputError: '',

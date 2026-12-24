@@ -3,6 +3,7 @@
 // leaving have theirs in beta.spec.ts; sound, in app.spec.ts.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, Page, test } from './fixtures';
+import { dialTo } from './dial';
 
 const TODAY = new Date().toISOString().slice(0, 10);
 
@@ -38,7 +39,7 @@ const expectNoAxeViolations = async (page: Page, what: string): Promise<void> =>
 test('the gear on every tab opens Settings, and its title goes back to where it was opened', async ({ page }) => {
   const gear = page.locator('.site-bar').getByRole('link', { name: 'Settings' });
   for (const [hash, from, scope] of [
-    ['#/', 'Play', 'world'],
+    ['#/', 'Games', 'world'],
     ['#/learn/china', 'Learn', 'china'],
     ['#/results/world', 'Results', 'world'],
     ['#/passport/china', 'Passport', 'china'],
@@ -82,7 +83,7 @@ test('each choice holds after a reload, and How to play comes back for the games
   await expect(option(page, 'Measurements', 'Imperial')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByText('No games skip them.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Show again' })).toHaveCount(0);
-  await tab(page, 'Play').click();
+  await tab(page, 'Games').click();
   await page.getByRole('button', { name: /^Free Play/ }).click();
   await expect(page.getByRole('dialog', { name: 'Practise the Daily' })).toBeVisible();
 });
@@ -102,8 +103,8 @@ test('Imperial: Learn, its tables and the games are in miles, and an area typed 
   await expect(page.getByRole('columnheader', { name: /Area sq\smi/ })).toBeVisible();
   await expect(page.getByRole('row', { name: /Monaco/ }).getByRole('cell', { name: '0.8', exact: true })).toBeVisible();
 
-  await page.goto('/#/pinpoint/world/easy/all');
-  await expect(page.getByRole('dialog')).toContainText(/at least 3 million people and 11,600\ssq\smi/);
+  await page.goto('/#/pinpoint/world/medium/all');
+  await expect(page.getByRole('dialog').locator('.setup-help')).toHaveText(/^175 countries, each over 386\ssq\smi\.$/);
 
   // The Daily's Area question. Today's, and as a tester, so the answer is kept as it will be posted.
   await page.goto(`/#/daily/world/${TODAY}/play`);
@@ -118,16 +119,16 @@ test('Imperial: Learn, its tables and the games are in miles, and an area typed 
     await expect(page.locator('.progress-pill')).toHaveAttribute('aria-label', `Question ${at + 2} of 5`);
   }
   await expect(page.locator('.prompt')).toHaveText(/^Estimate .+’?'s area in sq\smi \(\d{4}\)\.$/);
-  await page.locator('.hint-button').click();
-  await expect(page.locator('.hint[role="status"]')).toHaveText(/^Hint: Order of magnitude: \S+ to \S+ sq\smi\.$/);
-  await page.getByRole('textbox', { name: /^Area in sq\smi$/ }).fill('250');
-  await expect(page.locator('#parsed-preview')).toHaveText(/^= 250\ssq\smi$/);
+  // (The Daily offers no hint since 22 Dec 2026; a hint's own miles are checked in scripts/tests/measure.test.ts.)
+  // The dial reads square miles, from a tenth of one (Monaco is 0.8).
+  await expect(page.getByRole('slider', { name: /^Area in sq\smi$/ })).toBeVisible();
+  await dialTo(page, 250);
+  await expect(page.locator('.dial-readout')).toHaveText(/^250\s*sq\smi/);
   await page.waitForTimeout(500);
   await page.keyboard.press('Enter');
   const feedback = page.locator('.feedback');
   await expect(feedback).toContainText(/You said\s*250\ssq\smi/);
   await expect(feedback).toContainText(/Answer\s*[\d,.]+\ssq\smi/);
-  await feedback.getByText('About this answer').click();
   await inMiles('the answer');
   const sent = await page.evaluate(
     ([day, index]) => JSON.parse(localStorage.getItem('geofusion-v3')!).dailyProgress[`world:${day}`].answers[index].input as unknown,
@@ -309,7 +310,7 @@ test('Results: the top bar stays in view however far the page is scrolled, with 
     const [above, under] = [(await top.locator('.scope-switch').boundingBox())!, (await bar.boundingBox())!];
     expect(under.y - (above.y + above.height), `at ${y}: one above the other`).toBeGreaterThanOrEqual(0);
     // Nothing lies over either: a tap would land (checked, not tapped).
-    for (const name of ['Settings', 'EarthQuiz, Play']) await top.getByRole('link', { name }).click({ trial: true });
+    for (const name of ['Settings', 'EarthQuiz, Home']) await top.getByRole('link', { name }).click({ trial: true });
     await top.getByRole('button', { name: /China/ }).click({ trial: true });
     await bar.getByRole('button', { name: 'Skills' }).click({ trial: true });
   }
@@ -370,7 +371,7 @@ test('Results: World / 中国 switched from any part opens the other map at the 
   await tab(page, 'Results').click();
   await atTop('the Results tab');
   await bar.getByRole('button', { name: 'Skills' }).click();
-  await tab(page, 'Play').click();
+  await tab(page, 'Games').click();
   await map.getByRole('button', { name: 'China' }).click();
   await tab(page, 'Results').click();
   await atTop('by way of Play');

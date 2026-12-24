@@ -3,19 +3,18 @@ import { closeEnoughToSmallPlace, NEAR_KM } from '../lib/smallPlaces';
 import { distanceToGeometryKm, haversineDistanceKm, isPointInsideGeometry } from '../lib/geo';
 import {
   applyHint,
-  CHINA_DIAGONAL_KM,
+  BRONZE_MARK,
   ESTIMATE_SCORING_TEXT,
+  estimateRatio,
   HINT_COST,
   knewItLocation,
-  KNEW_IT_FRACTION,
+  MARK_MAX,
+  pinEdgesKm,
   ROUND_MAX,
-  scopeDiagonalKm,
-  scoreBand,
-  scoreDistance,
   scoreEstimate,
   scoreName,
+  scorePin,
   STRONG_SCORE,
-  WORLD_DIAGONAL_KM,
 } from './scoring';
 import { areaHint, type Measure } from '../lib/measure';
 import { equalsAlias, formatCompact, formatNumber, parseHumanNumber, shortEnglishName, similarityScore } from '../lib/strings';
@@ -130,23 +129,20 @@ export const questionHint = (dimension: QuizDimension, unit: GeoUnitRecord, meas
 
 export const HINT_PENALTY_POINTS = HINT_COST;
 
-/** Feedback wording follows the score bands: great → strong, good/close → medium, miss → weak. */
-const bandFeedback = (score: number, strong: string, medium: string, weak: string): string => {
-  const band = scoreBand(score);
-  return band === 'great' ? strong : band === 'miss' ? weak : medium;
+/**
+ * How far out an estimate was, in the rule's own words: "1.52 times too big." Rounded up to a hundredth, so the
+ * figure shown is never inside a line the answer was outside (1.1004 times out is a 9, and reads "1.11 times").
+ */
+export const timesOut = (guess: number, actual: number): string => {
+  const ratio = estimateRatio(guess, actual);
+  if (!(ratio > 1.005)) return 'Spot on.';
+  const shown = ratio < 10 ? Math.ceil(ratio * 100 - 1e-9) / 100 : ratio < 100 ? Math.ceil(ratio * 10 - 1e-9) / 10 : Math.ceil(ratio - 1e-9);
+  return `${ratio < 100 ? shown : formatNumber(shown)} times too ${guess > actual ? 'big' : 'small'}.`;
 };
 
-const ratioDetail = (guess: number, actual: number): string => {
-  const ratio = guess / actual;
-  const pct = Math.abs(ratio - 1) * 100;
-  if (pct < 0.5) {
-    return 'Spot on.';
-  }
-
-  const direction = ratio > 1 ? 'too high' : 'too low';
-  const times = ratio >= 1.95 || ratio <= 0.51 ? ` (${ratio >= 1 ? ratio.toFixed(1) : (1 / ratio).toFixed(1)}× ${ratio >= 1 ? 'over' : 'under'})` : '';
-  return `${pct.toFixed(0)}% ${direction}${times}. ${ESTIMATE_SCORING_TEXT}`;
-};
+/** The rule under a pin, in the table's terms: the furthest outside the border that still wins a medal. */
+export const pinScoringText = (scope: GeoScope): string =>
+  `Full marks inside the border. A medal up to ${formatNumber(pinEdgesKm(scope)[MARK_MAX - BRONZE_MARK])} km outside it.`;
 
 /** The right answer, as the feedback and the summary show it. */
 const rightAnswer = (dimension: QuizDimension, unit: GeoUnitRecord): string => {
@@ -241,7 +237,7 @@ export const evaluateOutlineTextQuestion = (
       : confusedWith
         ? `That’s ${shortEnglishName(confusedWith.name)}. This is ${shortEnglishName(unit.name)}.`
         : rawScore > 0
-          ? 'Close: check the spelling.'
+          ? 'Check the spelling.'
           : 'Not a match this time.',
     isExact,
   );
@@ -276,7 +272,7 @@ export const evaluateTextQuestion = (
       trimmedGuess,
       // Where two cities are right, the one picked.
       (isExact && cityNamed(trimmedGuess, capitalsOf(unit))) || rightAnswer('capital', unit),
-      isExact ? 'Correct!' : (cityElsewhere(trimmedGuess, unit, confusedWith ?? famousIn) ?? (rawScore > 0 ? 'Close: check the spelling.' : 'Not the capital.')),
+      isExact ? 'Correct!' : (cityElsewhere(trimmedGuess, unit, confusedWith ?? famousIn) ?? (rawScore > 0 ? 'Check the spelling.' : 'Not the capital.')),
       isExact,
     );
   }
@@ -296,9 +292,9 @@ export const evaluateTextQuestion = (
       hintUsed,
       formatNumber(parsed),
       rightAnswer('population', unit),
-      bandFeedback(rawScore, 'Strong population estimate.', 'Not bad, but some way off.', 'Population estimate was well off.'),
+      timesOut(parsed, actual),
       rawScore >= STRONG_SCORE,
-      ratioDetail(parsed, actual),
+      ESTIMATE_SCORING_TEXT,
     );
   }
 
@@ -312,9 +308,9 @@ export const evaluateTextQuestion = (
     // To a hundredth when it's small, so one typed in square miles reads back as it was typed (lib/measure.ts).
     `${parsed < 100 ? Number(parsed.toFixed(2)) : formatNumber(parsed)} km²`,
     rightAnswer('area', unit),
-    bandFeedback(rawScore, 'Strong area estimate.', 'Not bad, but some way off.', 'Area estimate was well off.'),
+    timesOut(parsed, actual),
     rawScore >= STRONG_SCORE,
-    ratioDetail(parsed, actual),
+    ESTIMATE_SCORING_TEXT,
   );
 };
 
@@ -323,7 +319,7 @@ export const evaluateTextQuestion = (
  * box it is in (audit P-06, 13 Dec 2026). A box wider than half the globe (a shape across ±180°) isn't used to
  * rule out longitudes.
  */
-export const unitAtPoint = (point: Point, units: GeoUnitRecord[]): GeoUnitRecord | null =>
+export const unitAtPoint = <T extends { geometry: RegionGeometry }>(point: Point, units: readonly T[]): T | null =>
   units.find((candidate) => {
     const [w, s, e, n] = bboxOf(candidate.geometry);
     if (point.lat < s || point.lat > n) return false;
@@ -402,14 +398,6 @@ export const unitNearPoint = (point: Point, units: GeoUnitRecord[], toleranceKm 
   return best;
 };
 
-/** D for distance decay: from the registry when we have it, else the shipped data's value for the scope. */
-const locationDiagonalKm = (context?: { scope: GeoScope; units: GeoUnitRecord[] }): number =>
-  context && context.units.length > 20
-    ? scopeDiagonalKm(context.units)
-    : context?.scope === 'china'
-      ? CHINA_DIAGONAL_KM
-      : WORLD_DIAGONAL_KM;
-
 export const evaluateLocationQuestion = (
   unit: GeoUnitRecord,
   guess: Point | null,
@@ -418,8 +406,6 @@ export const evaluateLocationQuestion = (
     scope: GeoScope;
     units: GeoUnitRecord[];
     contextLand?: Array<{ name: string; geometry: GeoUnitRecord['geometry'] }>;
-    /** The scope's D, precomputed from the same registry (the server's Daily answer keys carry no shapes). */
-    diagonalKm?: number;
   },
 ): QuestionResult | null => {
   if (!guess) {
@@ -434,9 +420,10 @@ export const evaluateLocationQuestion = (
   const distanceToCentroidKm = haversineDistanceKm(guess, unit.centroid);
   const scoredDistanceKm = Number.isFinite(distanceToBoundaryKm) ? distanceToBoundaryKm : distanceToCentroidKm;
 
-  const diagonalKm = context?.diagonalKm ?? locationDiagonalKm(context);
-  const rawScore = scoreDistance(scoredDistanceKm, insideBoundary, diagonalKm);
-  const knewIt = knewItLocation(scoredDistanceKm, insideBoundary, diagonalKm);
+  // The table's distances are the World's unless the question is on the map of China.
+  const scope: GeoScope = context?.scope ?? 'world';
+  const rawScore = scorePin(scoredDistanceKm, insideBoundary, scope);
+  const knewIt = knewItLocation(scoredDistanceKm, insideBoundary, scope);
 
   const tapped = insideBoundary ? unit : context ? unitAtPoint(guess, context.units) : null;
   // Context land (disputed or non-quizzable territory) is never named: "Turkish Republic of Northern
@@ -463,11 +450,9 @@ export const evaluateLocationQuestion = (
       ? `Bullseye: right by its islands (within ${NEAR_KM} km counts for small places).`
       : insideBoundary
       ? 'Bullseye: your pin is inside the boundary.'
-      : bandFeedback(rawScore, 'Close: good map placement.', 'Right region, but some distance off.', 'Placement was far from the target.'),
+      : `${formatNumber(Math.max(1, Math.round(scoredDistanceKm)))} km outside the border.`,
     knewIt,
-    insideBoundary
-      ? undefined
-      : `Full marks inside the border; then points halve roughly every ${formatNumber(Math.round((diagonalKm * Math.LN2) / 10))} km. Within ${formatNumber(Math.round(KNEW_IT_FRACTION * diagonalKm))} km counts as knowing it.`,
+    insideBoundary ? undefined : pinScoringText(scope),
   );
 };
 

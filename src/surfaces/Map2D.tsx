@@ -1,12 +1,13 @@
 // The flat map as a surface: Equal Earth for the World, Albers for China (WorldMapPicker does the work).
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { WorldMapPicker } from '../components/WorldMapPicker';
 import { appWidth } from '../ui/column';
-import { useOverflowTrim } from './fitScreen';
+import { useRoom } from './fitScreen';
 import { showGuessOnReveal, SurfaceProps } from './types';
 
-/** Room the round keeps around the drawing: the question above it, the help and Submit below, and any note saying
- *  why it's the flat map. Measured, so the map gets all the rest (WM, 15 Dec 2026). */
+/** Until the room is measured (fitScreen.ts): what the round keeps around the drawing, the question above it, the help
+ *  and Submit below, and any note saying why it's the flat map. */
 const RESERVE = 272;
 const NOTE = 50;
 /** The page's side padding and the map's frame. The drawing is never taller than it is wide. */
@@ -34,11 +35,14 @@ export const Map2D = ({
   scope,
   units,
   contextGeometries,
+  borderless = false,
   guess,
   onGuess,
   reveal,
   onSubmitRequest,
+  onReady,
   onSkip,
+  actionsHost,
   ariaLabel,
   pinDescription,
   helpText,
@@ -48,18 +52,22 @@ export const Map2D = ({
   hasNote = false,
 }: SurfaceProps & { hasNote?: boolean }) => {
   const screenH = useScreenHeight();
-  // Less any overflow a two-line question causes (fitScreen.ts); held still once the answer shows.
-  const phoneFill = !browse && !maxHeight && appWidth() <= 600;
-  const trim = useOverflowTrim(phoneFill && !reveal);
-  // On a phone the flat map takes the height the screen has to spare, like the globe (WM, 7 Dec 2026).
+  // The flat map is drawn with the page: a pin can go down at once.
+  useEffect(() => onReady?.(), [onReady]);
+  // In a round the flat map takes the height the screen has to spare, like the globe (WM, 7 Dec 2026): what is left
+  // between the question and the button at the foot, measured (fitScreen.ts), so the map gets all the rest (WM,
+  // 15 Dec 2026) and a second line of question takes it from the map, not the page. Held still once the answer shows.
   // Learn hands over the height it has free (maxHeight): the map fills all of it (WM, 9 Dec 2026).
-  const fillHeight = browse && maxHeight ? maxHeight : phoneFill ? Math.min(560, appWidth() - SIDES, screenH - RESERVE - (hasNote ? NOTE : 0)) - trim : undefined;
+  const phoneFill = !browse && !maxHeight;
+  const room = useRoom('.world-map', phoneFill && !reveal);
+  const fillHeight = browse && maxHeight ? maxHeight : phoneFill ? Math.min(560, appWidth() - SIDES, room ?? screenH - RESERVE - (hasNote ? NOTE : 0)) : undefined;
   return (
   <>
   <WorldMapPicker
     units={units}
     projection={scope}
     contextGeometries={contextGeometries}
+    borderless={borderless && !reveal}
     selectedPoint={showGuessOnReveal(reveal, browse) ? guess : null}
     onSelect={onGuess}
     // The target is handed over only at reveal, so nothing in the page can give it away earlier.
@@ -73,21 +81,24 @@ export const Map2D = ({
     maxHeight={maxHeight}
     fillHeight={fillHeight}
     capitals={capitals}
-    coveredBy={browse ? undefined : '.answer-dock'}
+    coveredBy={browse ? undefined : '.feedback-slot'}
   />
-  {browse ? null : (
-    // Where the globe has Drop pin. Kept in place (hidden) once the answer is in, so nothing moves.
-    <div className="globe-controls">
-      {onSkip ? (
-        <button type="button" className="button secondary skip" style={reveal ? { visibility: 'hidden' } : undefined} onClick={onSkip}>
-          Skip
-        </button>
-      ) : null}
-      <button type="button" className="button primary drop-pin" style={reveal ? { visibility: 'hidden' } : undefined} onClick={onSubmitRequest}>
-        Submit
-      </button>
-    </div>
-  )}
+  {/* Skip and Submit, at the foot of the question where the globe has Drop pin (actionsHost). */}
+  {browse || reveal || !actionsHost
+    ? null
+    : createPortal(
+        <>
+          {onSkip ? (
+            <button type="button" className="button secondary skip" onClick={onSkip}>
+              Skip
+            </button>
+          ) : null}
+          <button type="button" className="button primary drop-pin" onClick={onSubmitRequest}>
+            Submit
+          </button>
+        </>,
+        actionsHost,
+      )}
   </>
   );
 };

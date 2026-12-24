@@ -1,6 +1,6 @@
 // Characters (China only): ten places to find on the map (WM, 11 Dec 2026: back to ten from five). Two levels:
-//   Easy      each question gives the place's Chinese name (吉林省)
-//   Advanced  each gives a one-character short name alone (简称: "吉"), variants included (川 or 蜀)
+//   easy      (Full names) each question gives the place's Chinese name (吉林省)
+//   advanced  (Short names) each gives a one-character short name alone (简称: "吉"), variants included (川 or 蜀)
 //
 // Why no multiple choice (Gate 2, R5-2): any set of four choices leaked the answer to a player who knew
 // nothing about the places. Asked on the map, there is nothing to eliminate: you have to know which
@@ -25,7 +25,7 @@ export type CharacterLevel = 'easy' | 'advanced';
 
 export type CharacterQuestion = {
   unitId: string;
-  /** Advanced: the one 简称 shown. Easy: absent, and the Chinese name is shown. */
+  /** Short names: the one 简称 shown. Full names: absent, and the Chinese name is shown. */
   char?: string;
 };
 

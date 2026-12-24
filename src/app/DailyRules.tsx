@@ -1,8 +1,10 @@
 // How to play the Daily (WM, 11 Dec 2026: a new player was dropped into a format they didn't know). In the manner
-// of NYT Games' How To Play: three short steps, drawn rather than explained. In the window before someone's first
-// Daily (DailyIntro), and behind the ? in the Daily's header ever after.
-import { DAILY_MAX_SECONDS, QUESTION_MAX_SECONDS } from '../api/contract';
-import { BAND_GLYPH, BAND_LABEL, type ScoreBand } from '../engine/scoring';
+// of NYT Games' How To Play: short steps, drawn rather than explained. Behind the ? in the Daily's header. (Its third
+// step, the time limit, went with the limit: WM, 22 Dec 2026.)
+import { DAILY_MARKS } from '../engine/dailyResult';
+import { MARK_MAX, type ScoreBand } from '../engine/scoring';
+import { MedalDisc } from '../ui/ScoreChip';
+import { MEDAL_MARKS } from '../ui/ScoreLegend';
 import type { GeoScope } from '../types';
 import { MetricIcon } from '../ui/MetricIcon';
 import './daily-rules.css';
@@ -25,14 +27,13 @@ const KINDS = [
   ['Area', 'area'],
 ] as const;
 
-const BANDS: Array<[ScoreBand, string]> = [
-  ['great', '4,000 to 5,000'],
-  ['good', '2,000 or more'],
-  ['close', '500 or more'],
-  ['miss', 'under 500'],
+/** The medals and the marks that win each (gold from 8, silver from 5, bronze from 3: WM, 22 Dec 2026). */
+const MEDALS: Array<[ScoreBand, string]> = [
+  ['great', 'Gold'],
+  ['good', 'Silver'],
+  ['close', 'Bronze'],
+  ['miss', 'No medal'],
 ];
-
-const MINUTES = ['no', 'one', 'two', 'three', 'four', 'five', 'six'][DAILY_MAX_SECONDS / 60] ?? String(DAILY_MAX_SECONDS / 60);
 
 /** The kinds of question, each as a picture under its name (the Daily's first step, and Classic's). */
 export const Kinds = ({ scope }: { scope: GeoScope }) => (
@@ -83,23 +84,19 @@ export const DailyRules = ({ scope }: { scope: GeoScope }) => (
           <circle className="how-dot" cx="50" cy="50" r="3" />
           <path className="how-pin" transform="translate(56 10) scale(0.5 0.6)" d={PIN} />
         </svg>
-        <ul>
-          {BANDS.map(([band, points]) => (
-            <li key={band}>
-              <span className={`score-chip ${band}`} aria-hidden="true">
-                {BAND_GLYPH[band]}
-              </span>{' '}
-              <strong>{BAND_LABEL[band]}</strong> {points}
-            </li>
-          ))}
-        </ul>
+        <div>
+          <p>
+            Each answer scores up to {MARK_MAX}. A Daily is out of {DAILY_MARKS}.
+          </p>
+          <ul>
+            {MEDALS.map(([medal, word]) => (
+              <li key={medal}>
+                <MedalDisc medal={medal} /> <strong>{word}</strong> {MEDAL_MARKS[medal]}
+              </li>
+            ))}
+          </ul>
+        </div>
       </div>
-    </li>
-    <li>
-      <h2>Finish in {MINUTES} minutes</h2>
-      <p>
-        Any longer, or over {QUESTION_MAX_SECONDS} seconds on one question, and it won’t count in your leagues. A clock shows the time left.
-      </p>
     </li>
   </ol>
 );

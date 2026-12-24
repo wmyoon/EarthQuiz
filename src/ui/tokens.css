@@ -55,6 +55,11 @@
   --color-band-close-ink: #1a0e05;
   /* A right answer (correct guess rows, right options): teal, not gold, so it reads on paper. */
   --color-correct: var(--teal);
+  /* Name It's clock, running down: time to spare, then half gone, then the last quarter (WM, 23 Dec 2026). The seconds
+     are written beside it, so colour is never the only signal. */
+  --color-clock-plenty: var(--color-correct);
+  --color-clock-low: var(--amber);
+  --color-clock-last: var(--color-fill);
   /* A miss, and a wrong pick: ink, in both themes (WM, 21 Dec 2026). Claret is the main button's colour. */
   --color-band-miss: var(--color-ink);
   --color-band-miss-ink: var(--color-bg);
@@ -63,6 +68,23 @@
   --color-land: var(--wheat);
   --color-land-line: rgba(29, 43, 58, 0.85);
   --color-context-land: var(--slate-ctx);
+  /* Home's globe, in both themes: the night side, laid over land and sea alike, and the globe's shadow on the page. */
+  --color-night: #070c14;
+  /* How much of that colour is laid over the half turned from the sun: the drawn globe and the moving one read it.
+     0.65 is WM's word of 23 Dec 2026, when the warm-up came to the globe (0.85 since that morning, which hid the
+     land a place has to be found on; 0.42 before that, which left the night's land a light grey). */
+  --night-opacity: 0.65;
+  /* The warm-up on it (screens/GlobePaint.tsx), over day and night alike: the place that is chosen, in both themes, and
+     the place asked for, in the main button's claret, with the land's own colour round it so it shows by night. */
+  --color-globe-chosen: #e9b200;
+  --color-globe-found: var(--color-fill);
+  --color-globe-found-edge: var(--color-land);
+  /* Its fireworks, in both themes: a chosen place's gold, a claret, an orange and a teal. */
+  --spark-1: #e9b200;
+  --spark-2: #d6336c;
+  --spark-3: #ea6a1f;
+  --spark-4: #0f97a1;
+  --color-globe-shadow: rgba(29, 26, 24, 0.2);
   --color-graticule: rgba(255, 241, 229, 0.1);
   --color-target: var(--claret);
   --color-pin: var(--oxford);
@@ -112,12 +134,26 @@
   --space-5: 1.5rem;
   --space-6: 2rem;
   --space-7: 3rem;
-  --radius-sm: 3px;
+  /* The kit's corners: square (0), 6 px and 10 px, and no others. A full round is for discs, dots and the ends of
+     bars and badges. scripts/tests/ui.test.ts fails a stylesheet that uses anything else. */
   --radius-md: 6px;
   --radius-lg: 10px;
+  --radius-full: 999px;
   --line-w: 1px;
   --shadow-card: none;
   --shadow-raised: 0 1px 2px rgba(51, 48, 46, 0.12);
+  /* Things that float over the page: a sheet from the bottom, a note or a window above it. */
+  --shadow-sheet: 0 -8px 24px rgba(0, 0, 0, 0.2);
+  --shadow-float: 0 12px 40px rgba(0, 0, 0, 0.25);
+  --shadow-float-strong: 0 12px 40px rgba(0, 0, 0, 0.35);
+  --color-backdrop: rgba(0, 0, 0, 0.45);
+  /* On a map or the globe, whatever the theme: a marker's white rim and point, the crosshair and its dark edge. */
+  --color-on-map: #ffffff;
+  --color-on-map-edge: rgba(0, 0, 0, 0.6);
+  /* The how-to-play drawing is printed on white in both themes, so its ink and pin are fixed. */
+  --color-diagram-ink: #1a1a1a;
+  --color-diagram-pin: #1f4e8c;
+  --color-sheen: rgba(255, 255, 255, 0.65);
   --tap-min: 44px;
 
   /* Motion. Durations collapse to 0 under prefers-reduced-motion (below). */
@@ -197,6 +233,5 @@
   --weak-bg: var(--color-band-miss);
   --medium: var(--color-band-good);
   --shadow: var(--shadow-card);
-  --radius-xl: var(--radius-lg);
   --ease: var(--motion-base) var(--ease-out);
 }

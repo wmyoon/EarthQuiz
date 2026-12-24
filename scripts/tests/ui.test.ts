@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { loadSettings, saveMapChoice, saveSettings } from '../../src/store/progress.ts';
 import { filterOptions } from '../../src/ui/NamePicker.tsx';
 import { postmarkDate, postmarkLines } from '../../src/ui/Postmark.tsx';
-import { CUES } from '../../src/ui/sound.ts';
+import { CUES, DROP, playDrop, setSoundOn } from '../../src/ui/sound.ts';
 import { chooseSurface } from '../../src/surfaces/capability.ts';
 import { reloadOnce, untilReloaded } from '../../src/ui/Recovery.tsx';
 import { TestCase, assertEqual, assert, memoryStorage } from './harness.ts';
@@ -166,6 +166,30 @@ export const uiTests: TestCase[] = [
     },
   },
   {
+    // The kit (WM, 22 Dec 2026): one set of colours and three corners on every screen. Nothing held a stylesheet to
+    // it before; a loose colour was how dark mode lost its text twice (Gate 2, R11-1 and R12-1).
+    name: 'The kit: no stylesheet holds a colour or a corner that is not a token; corners are square, 6 px, 10 px or a full round',
+    run: () => {
+      const dir = new URL('../../src/', import.meta.url);
+      const files = fs.readdirSync(dir, { recursive: true }).map(String).filter((f) => f.endsWith('.css') && !/ \d\.css$/.test(f));
+      const tokens = fs.readFileSync(new URL('ui/tokens.css', dir), 'utf8');
+      const radii = [...tokens.matchAll(/--radius-([a-z]+):\s*([^;]+);/g)].map((m) => `${m[1]}=${m[2].trim()}`).sort();
+      assertEqual(radii.join(' '), 'full=999px lg=10px md=6px', 'the corner tokens');
+      const CORNER = /^(0|50%|var\(--radius-(md|lg|full)\))$/;
+      const COLOUR = /#[0-9a-fA-F]{3,8}\b|\b(rgba?|hsla?|oklch|oklab|lab|lch)\(|:\s*(white|black)\s*[;}]/;
+      const faults: string[] = [];
+      for (const file of files.filter((f) => !f.endsWith('tokens.css'))) {
+        const css = fs.readFileSync(new URL(file, dir), 'utf8').replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '));
+        css.split('\n').forEach((line, i) => {
+          if (COLOUR.test(line)) faults.push(`${file}:${i + 1} a colour that is not a token: ${line.trim()}`);
+          const corner = /border(?:-[a-z]+)*-radius:\s*([^;}]+)/.exec(line);
+          if (corner && !corner[1].trim().split(/\s+/).every((part) => CORNER.test(part))) faults.push(`${file}:${i + 1} a corner outside the kit: ${line.trim()}`);
+        });
+      }
+      assertEqual(faults.join('\n'), '', 'every colour and corner is a token');
+    },
+  },
+  {
     name: 'Every stylesheet has balanced braces (a lost } silently drops the rules after it)',
     run: () => {
       const dir = new URL('../../src/', import.meta.url);
@@ -218,16 +242,149 @@ export const uiTests: TestCase[] = [
       for (const [cue, notes] of Object.entries(CUES)) {
         assert(notes.length > 0, `${cue} has notes`);
         const end = Math.max(...notes.map((n) => n.at + n.length));
-        if (cue === 'drop') {
-          // The pin's drop starts and ends with its animation (WM, 16 Dec 2026).
-          const ms = /animation: pin-lands (\d+)ms/.exec(fs.readFileSync('src/styles.css', 'utf8'))?.[1];
-          assertEqual(Math.min(...notes.map((n) => n.at)), 0, 'the drop starts with its animation');
-          assertEqual(Math.round(end * 1000), Number(ms), 'the drop ends with its animation');
-        } else assert(end <= 0.65, `${cue} lasts ${end}s`);
+        assert(end <= 0.65, `${cue} lasts ${end}s`);
         for (const n of notes) assert(n.freq >= 60 && n.freq <= 2000 && (n.level ?? 1) <= 1, `${cue} note in range`);
       }
       // One sound per score band, so the sound says what the coloured chip says.
       for (const band of ['great', 'good', 'close', 'miss'] as const) assert(CUES[band].length > 0, `${band} has a sound`);
+    },
+  },
+  {
+    // WM, 24 Dec 2026: the pin's drop should look real and be in time with its sound, and 0.35 s is how long it falls.
+    name: 'Pin drop: its tap is heard as it lands, however late the sound comes out or wakes, and its whistle comes down with it',
+    run: async () => {
+      memoryStorage();
+      const FALL = 0.35;
+      assertEqual(DROP.fall, FALL * 1000, 'the time WM chose');
+      // The picture takes its time from the same place, and falls as things do: as far as the square of the time.
+      const css = fs.readFileSync('src/styles.css', 'utf8');
+      const curve = /animation: pin-falls var\(--fall\) cubic-bezier\(([^)]+)\)/.exec(css)?.[1].split(',').map(Number);
+      assert(curve?.length === 4, 'the fall lasts --fall');
+      for (const s of [0.25, 0.5, 0.75]) {
+        const [x, y] = [0, 1].map((i) => 3 * (1 - s) ** 2 * s * curve[i] + 3 * (1 - s) * s ** 2 * curve[i + 2] + s ** 3);
+        assert(Math.abs(y - x ** 2) < 0.001, `${x} of the time, ${y} of the way`);
+      }
+      for (const after of ['pin-lands', 'reticle-struck']) assert(new RegExp(`animation: ${after} \\d+ms var\\(--fall\\)`).test(css), `${after} starts as the pin lands`);
+
+      // An audio clock that reads 2 s when the page's reads 5 s, and notes what it is asked to play.
+      let now = 5_000;
+      const audio = { state: 'running', latency: 0, stamp: { contextTime: 0, performanceTime: 0 }, wakes: async (): Promise<void> => undefined };
+      type Steps = [value: number, at: number][];
+      type Tone = { type: string; from: number; to: number; pitch: Steps; level: Steps };
+      let tones: Tone[] = [];
+      let cutShort = 0;
+      const param = (steps: Steps) => {
+        const set = (value: number, at: number): void => void steps.push([value, at]);
+        return { value: 0, setValueAtTime: set, exponentialRampToValueAtTime: set, linearRampToValueAtTime: set, setTargetAtTime: () => (cutShort += 1) };
+      };
+      class FakeAudio {
+        destination = {};
+        get state() {
+          return audio.state;
+        }
+        get currentTime() {
+          return 2 + (now - 5_000) / 1000;
+        }
+        get outputLatency() {
+          return audio.latency;
+        }
+        getOutputTimestamp = () => audio.stamp;
+        resume = () => audio.wakes();
+        suspend = async () => void (audio.state = 'suspended');
+        createGain = () => {
+          const level: Steps = [];
+          return { context: this, level, gain: param(level), connect: (to: unknown) => to };
+        };
+        createOscillator = () => {
+          const tone: Tone = { type: '', from: 0, to: 0, pitch: [], level: [] };
+          tones.push(tone);
+          return {
+            set type(type: string) {
+              tone.type = type;
+            },
+            frequency: param(tone.pitch),
+            connect: (env: { level: Steps }) => ((tone.level = env.level), env),
+            start: (at: number) => (tone.from = at),
+            stop: (at: number) => (tone.to = at),
+          };
+        };
+      }
+      const stubs: Record<string, unknown> = {
+        window: { AudioContext: FakeAudio, addEventListener: () => undefined, removeEventListener: () => undefined },
+        document: { hidden: false },
+        performance: { now: () => now },
+      };
+      const before = Object.keys(stubs).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const);
+      for (const [key, value] of Object.entries(stubs)) Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
+      /** A pin that began to fall 17 ms ago, a frame: it lands 0.333 s from now, at 2.333 s on the audio clock. */
+      const drop = (): (() => void) => {
+        [now, tones, cutShort] = [5_000, [], 0];
+        return playDrop(5_333);
+      };
+      const near = (actual: number, expected: number, what: string): void => assert(Math.abs(actual - expected) < 0.0005, `${what}: ${actual.toFixed(4)}, not ${expected.toFixed(4)}`);
+      const [whistle, tap] = [() => tones.find((t) => t.type === 'sine'), () => tones.find((t) => t.type === 'triangle')];
+      try {
+        drop();
+        assertEqual(tones.length, 2, 'a whistle and a tap');
+        near(tap()!.from, 2.333, 'the tap comes as the pin lands');
+        near(tap()!.level.find(([level]) => level === 0.8)![1], 2.336, 'at its loudest 3 ms later');
+        near(whistle()!.from, 2, 'the whistle begins at once');
+        near(whistle()!.level.at(-1)![1], 2.333, 'and is gone as the tap begins');
+        for (const [hz, at] of whistle()!.pitch) near(hz / 294, (880 / 294) ** (1 - ((at - 1.983) / FALL) ** 2), 'its pitch is as high as the pin is');
+        // The sound comes out late (wireless headphones): it is set that much earlier, whichever way the browser says so.
+        audio.latency = 0.15;
+        drop();
+        near(tap()!.from, 2.183, 'heard as the pin lands, 0.15 s later');
+        audio.stamp = { contextTime: 1.96, performanceTime: 5_000 };
+        drop();
+        near(tap()!.from, 2.183, 'the longer of two delays');
+        audio.latency = 0;
+        drop();
+        near(tap()!.from, 2.293, 'a delay of 0.04 s, by the timestamp');
+        // What can't be a delay is left aside: Safari's timestamp from before the page was left, or one of a second and a half.
+        for (const stamp of [{ contextTime: 1.5, performanceTime: 1_000 }, { contextTime: 0.5, performanceTime: 5_000 }]) {
+          audio.stamp = stamp;
+          drop();
+          near(tap()!.from, 2.333, 'on time by the clock alone');
+        }
+        audio.stamp = { contextTime: 0, performanceTime: 0 };
+        // Back from another app the sound has to wake: it joins the fall where it has got to, and the tap is on time.
+        const wakeIn = (ms: number) => () => {
+          audio.state = 'suspended';
+          audio.wakes = async () => {
+            await null; // never at once
+            now = 5_000 + ms;
+            audio.state = 'running';
+          };
+          const stop = drop();
+          assertEqual(tones.length, 0, 'nothing until it has woken');
+          return stop;
+        };
+        wakeIn(120)();
+        await new Promise((r) => setImmediate(r));
+        near(tap()!.from, 2.333, 'still as the pin lands');
+        near(whistle()!.from, 2.12, 'the rest of the whistle');
+        assert(whistle()!.pitch[0][0] < 800, 'from as low as the pin is by then');
+        wakeIn(420)();
+        await new Promise((r) => setImmediate(r));
+        assertEqual(tones.length, 0, 'too late for the landing: no tap out of place');
+        // Moving the globe calls the drop off, and its sound with it.
+        wakeIn(120)()();
+        await new Promise((r) => setImmediate(r));
+        assertEqual(tones.length, 0, 'called off before the sound woke');
+        audio.state = 'running';
+        drop()();
+        assertEqual(cutShort, 1, 'called off while it plays');
+        setSoundOn(false);
+        drop();
+        assertEqual(tones.length, 0, 'sound off');
+        setSoundOn(true);
+      } finally {
+        for (const [key, was] of before) {
+          if (was) Object.defineProperty(globalThis, key, was);
+          else Reflect.deleteProperty(globalThis, key);
+        }
+      }
     },
   },
 ];

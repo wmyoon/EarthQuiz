@@ -19,7 +19,7 @@ const tile = (page: Page, name: string) => page.locator('main').getByRole('butto
 
 test.describe('offline', () => {
   test('after one visit, EarthQuiz reloads and opens every screen with no connection', async ({ page, context }) => {
-    await page.goto('/');
+    await page.goto('/#/');
     await expect(tile(page, 'Free Play')).toBeVisible();
     await waitForOfflineCopy(page);
 
@@ -71,13 +71,14 @@ test.describe('offline', () => {
       await page.getByRole('button', { name: 'Give up?', exact: true }).click();
       await page.getByRole('button', { name: left > 1 ? 'Next outline →' : 'See results' }).click();
     }
+    await page.waitForTimeout(400); // in See results' place: a second tap there at once is dropped (double-tap.spec.ts)
     await page.getByRole('button', { name: 'Play again' }).click();
     await expect(shape).toHaveAttribute('d', /^M/);
     expect(await page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(false);
   });
 
   test('the copy has every file a player can open, and not the full-resolution registries', async ({ page, request }) => {
-    await page.goto('/');
+    await page.goto('/#/');
     await waitForOfflineCopy(page);
     const sw = await (await request.get('/sw.js')).text();
     const urls = [...sw.matchAll(/url:"([^"]+)"/g)].map((match) => match[1]);
@@ -98,7 +99,7 @@ test.describe('offline', () => {
   });
 
   test('the worker leaves the beta API alone: offline, it fails as before and is never cached', async ({ page, context }) => {
-    await page.goto('/');
+    await page.goto('/#/');
     await waitForOfflineCopy(page);
     await page.reload(); // now controlled by the worker
     const names = await page.evaluate(async () => (await caches.keys()).join(','));
@@ -121,7 +122,7 @@ test.describe('offline', () => {
   });
 
   test('the worker leaves the files written for crawlers alone: their addresses open as themselves, not as the app', async ({ page, context }) => {
-    await page.goto('/');
+    await page.goto('/#/');
     await waitForOfflineCopy(page);
     // In a tab of their own, which the worker answers too: leaving the app while its files are still loading can
     // make it reload in Safari instead (src/ui/Recovery.tsx), and that isn't what this checks.
@@ -138,7 +139,7 @@ test.describe('offline', () => {
   });
 
   test('the worker leaves the public pages alone: their addresses open as themselves, not as the app', async ({ page, context }) => {
-    await page.goto('/');
+    await page.goto('/#/');
     await waitForOfflineCopy(page);
     const tab = await context.newPage(); // a tab of its own, as above
     for (const [path, heading] of [
@@ -152,9 +153,10 @@ test.describe('offline', () => {
       await tab.goto(path);
       await expect(tab.getByRole('heading', { level: 1 }), path).toHaveText(heading);
     }
-    // And back to the app, which the worker does answer.
+    // And back to the app, which the worker does answer. The link is to the bare address: with no Daily finished
+    // on this phone, that opens on Home (src/app/frontDoor.ts).
     await tab.getByRole('link', { name: 'Play EarthQuiz' }).click();
-    await expect(tab.getByRole('heading', { name: /^Play/ })).toBeVisible();
+    await expect(tab.getByRole('heading', { name: /^Home/ })).toBeVisible();
     expect(await tab.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
   });
 });

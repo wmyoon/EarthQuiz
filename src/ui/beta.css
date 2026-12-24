@@ -28,7 +28,7 @@
   background: color-mix(in srgb, var(--color-surface) 80%, transparent);
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
-  box-shadow: 0 12px 40px rgb(0 0 0 / 0.25);
+  box-shadow: var(--shadow-float);
   color: var(--color-ink);
 }
 /* The on-screen keyboard is up (ui/keyboard.ts): the window moves into the space above it. Its text scrolls
@@ -126,7 +126,6 @@ html[data-keyboard] .join-card .welcome-actions {
 .welcome-buttons .button {
   flex: 1;
   padding-inline: var(--space-2);
-  border-radius: var(--radius-lg);
 }
 .welcome-buttons .button.secondary {
   border-color: var(--color-line-strong);
@@ -308,7 +307,7 @@ html[data-keyboard] .beta-sheet .beta-form > .actions-row .button {
 .welcome-import-link:focus-within {
   outline: 2px solid currentColor;
   outline-offset: 2px;
-  border-radius: 2px;
+  border-radius: 0;
 }
 
 /* Post my score, inside the Daily's share card. */
@@ -792,11 +791,6 @@ html[data-keyboard] .beta-sheet .beta-form > .actions-row .button {
   max-width: 22rem;
   text-wrap: balance;
 }
-/* The window's boxes and buttons all have its rounded corners. */
-.join-card .button,
-.join-card .name-fields input {
-  border-radius: var(--radius-lg);
-}
 /* Just joined: congratulations over a burst of confetti, the scores, and what to do next at the screen's foot. */
 .boards .league-joined p {
   color: var(--color-ink);
@@ -821,7 +815,7 @@ html[data-keyboard] .beta-sheet .beta-form > .actions-row .button {
   top: -12px;
   width: 7px;
   height: 11px;
-  border-radius: 1px;
+  border-radius: 0;
   opacity: 0;
   animation: confetti 1.9s cubic-bezier(0.2, 0.5, 0.6, 1) 1 both;
 }
@@ -872,6 +866,65 @@ html[data-keyboard] .beta-sheet .beta-form > .actions-row .button {
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
 }
+/* A button for each league, where there are several: one row, which scrolls sideways if it must. The chosen one is filled
+   in ink with a tick (not colour alone). The face is small; each button is a 40 px tall target round it. */
+.league-chips {
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+  /* Each button's side padding holds the focus ring; the faces line up with the card's edges. */
+  margin-inline: -3px;
+}
+.league-chips::-webkit-scrollbar {
+  display: none;
+}
+.league-chip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 3px;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+.league-chip-face {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 0 var(--space-2);
+  box-sizing: border-box;
+  border: var(--line-w) solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+  line-height: 1;
+  white-space: nowrap;
+}
+.league-chip:hover .league-chip-face {
+  border-color: var(--color-ink);
+}
+.league-chip[aria-pressed='true'] .league-chip-face {
+  background: var(--color-ink);
+  border-color: var(--color-ink);
+  color: var(--color-bg);
+}
+.league-chip[aria-pressed='true'] .league-chip-face::before {
+  /* Decorative: the empty alt text keeps the tick out of the button's name (aria-pressed says it). */
+  content: '✓ ';
+  content: '✓ ' / '';
+  white-space: pre;
+}
+.league-chip:focus-visible {
+  outline: none;
+}
+.league-chip:focus-visible .league-chip-face {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
 .league-place {
   text-align: center;
 }
@@ -916,7 +969,8 @@ dialog.glass-dialog::backdrop {
   line-height: 1.35;
   color: var(--color-ink);
 }
-.glass-body:focus {
+.glass-body:focus,
+.glass-body > h2:focus {
   outline: none;
 }
 .glass-body:focus-visible {
@@ -940,7 +994,6 @@ dialog.glass-dialog::backdrop {
 }
 .glass-foot .button {
   width: 100%;
-  border-radius: var(--radius-lg);
 }
 /* How leagues work, in it. */
 .glass-dialog .league-line {

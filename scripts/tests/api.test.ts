@@ -5,7 +5,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { BETA_TERMS_VERSION, HELP_PAGES, isPublicDay, PUBLIC_BOARDS_FROM, RETENTION_DAYS, VISIT_COUNT_MAX, type DailyAnswer, type Scope } from '../../src/api/contract.ts';
+import { APP_OUTDATED_MESSAGE, BETA_TERMS_VERSION, DAILY_DRAW, DAILY_ORDER_FROM, DRAW_HEADER, HELP_PAGES, isPublicDay, PUBLIC_BOARDS_FROM, RETENTION_DAYS, VISIT_COUNT_MAX, type DailyAnswer, type Scope } from '../../src/api/contract.ts';
 import { isMadeUpName, madeUpName } from '../../src/api/names.ts';
 import { KEPT } from '../../src/beta/kept.ts';
 import type { AnswerKeys } from '../../server/answerKeys.ts';
@@ -33,8 +33,11 @@ const keys = (): AnswerKeys => (keysCache ??= buildAnswerKeys({ world: bytes('wo
 type Reply = { status: number; body: Record<string, unknown>; headers: Headers };
 type CallOptions = { key?: string | null; body?: unknown; raw?: string; ip?: string; headers?: Record<string, string> };
 
-/** One API, one in-memory database, and a clock the test moves. The public boards are open unless a test says not. */
-const harness = (withDb = true, publicBoardsFrom: string | null | undefined = '2026-11-30') => {
+/**
+ * One API, one in-memory database, and a clock the test moves. The public boards are open unless a test says not.
+ * `draw`: the rules of the Daily's draw the server plays by, where a test wants them ahead of the app's.
+ */
+const harness = (withDb = true, publicBoardsFrom: string | null | undefined = '2026-11-30', draw?: number) => {
   const db = NodeD1.migrated();
   let now = NOON;
   const env: Env = withDb ? { DB: db, IP_HASH_SECRET: 'test-secret' } : {};
@@ -48,7 +51,7 @@ const harness = (withDb = true, publicBoardsFrom: string | null | undefined = '2
       headers,
       body: options.raw ?? (options.body !== undefined ? JSON.stringify(options.body) : undefined),
     });
-    const response = await handleApi(request, env, { keys: keys(), now: () => now, publicBoardsFrom });
+    const response = await handleApi(request, env, { keys: keys(), now: () => now, publicBoardsFrom, draw });
     const text = await response.text();
     return { status: response.status, body: text ? JSON.parse(text) : {}, headers: response.headers };
   };
@@ -61,6 +64,8 @@ const harness = (withDb = true, publicBoardsFrom: string | null | undefined = '2
   };
   const count = (sql: string, ...values: Array<string | number>): number =>
     Number((db.sqlite.prepare(sql).get(...values) as { n: number }).n);
+  /** A post from before 22 Dec 2026, when one that took too long or had no start was stored as untimed. */
+  const untimedBefore = (playerId: string): void => void db.sqlite.prepare('UPDATE daily_scores SET untimed = 1 WHERE player_id = ?').run(playerId);
   return {
     db,
     env,
@@ -68,6 +73,7 @@ const harness = (withDb = true, publicBoardsFrom: string | null | undefined = '2
     join,
     newKey,
     count,
+    untimedBefore,
     get now() {
       return now;
     },
@@ -235,6 +241,42 @@ export const apiTests = [
       h.now += 86_400_000;
       equal((await h.call('PATCH', 'player', { key: p.key, body: { name: 'Zed', nameKind: 'own' } })).body.name, 'Zed', 'next day');
       equal((await h.call('PATCH', 'player', { key: p.key, body: { name: 'Zoe', nameKind: 'own' } })).status, 429, 'and only one is free, ever');
+    },
+  },
+  {
+    name: 'Beta API: a copy of the app that plays by an older draw is told to update (app_outdated), from the set day and not a day before',
+    run: async () => {
+      type Harness = ReturnType<typeof harness>;
+      /** Something only a current copy may do: here, sending its records of play (none). */
+      const send = (h: Harness, key: string, sent?: string) => h.call('POST', 'events', { key, body: { events: [] }, headers: sent === undefined ? {} : { [DRAW_HEADER]: sent } });
+      // Before the set day the first draw still gives the Daily, so no copy is behind, whatever it sends.
+      const today = harness();
+      const p = await today.join();
+      for (const sent of [undefined, '1', '0', 'x', '1.5', '7']) equal((await send(today, p.key, sent)).status, 200, `the first draw, with ${sent ?? 'no number'} sent`);
+      // The set day comes (the server reads its own clock): the last second before it, and the first of it.
+      const setDay = Date.parse(`${DAILY_ORDER_FROM}T00:00:00Z`);
+      today.now = setDay - 1000;
+      equal([(await send(today, p.key, '1')).status, (await send(today, p.key)).status], [200, 200], 'the evening before the set day');
+      today.now = setDay;
+      equal([(await send(today, p.key, '1')).body.error, (await send(today, p.key)).body.error], ['app_outdated', 'app_outdated'], 'the set day: a copy with the first draw, and one from before the number');
+      equal((await send(today, p.key, String(DAILY_DRAW))).status, 200, 'the set day: a copy with the second draw');
+      // The day the draw's rules change: the server's number is the second.
+      const later = harness(true, '2026-11-30', 2);
+      const q = await later.join();
+      const unnumbered = await send(later, q.key);
+      equal([unnumbered.status, unnumbered.body.error, unnumbered.body.message], [403, 'app_outdated', APP_OUTDATED_MESSAGE], 'a copy from before the number was sent: the words it can show as they come');
+      const behind = { key: q.key, headers: { [DRAW_HEADER]: '1' } };
+      equal((await send(later, q.key, '1')).body.error, 'app_outdated', 'a copy that sends the first');
+      equal((await later.call('POST', `daily/world/${DAY}/start`, behind)).body.error, 'app_outdated', 'starting the Daily');
+      equal((await later.call('POST', `daily/world/${DAY}`, { ...behind, body: { startId: null, dataVersion: dataVersion('world'), answers: rightAnswers('world') } })).body.error, 'app_outdated', 'and posting it');
+      equal((await later.call('POST', 'league', { ...behind, body: { name: 'Map Club' } })).body.error, 'app_outdated', 'starting a league');
+      equal(later.count('SELECT COUNT(*) AS n FROM daily_starts') + later.count('SELECT COUNT(*) AS n FROM daily_scores') + later.count('SELECT COUNT(*) AS n FROM leagues'), 0, 'nothing stored');
+      equal([(await later.call('GET', 'beta/me', behind)).status, (await later.call('GET', 'leagues/me', behind)).status], [200, 200], 'what a tester can always do still works: their account and their leagues');
+      equal((await send(later, q.key, '2')).status, 200, 'a copy that plays by the new rules');
+      // Behind on the beta's text as well: told of the one it can put right by itself.
+      later.db.exec('UPDATE players SET terms_version = 0');
+      equal((await send(later, q.key, '1')).body.error, 'app_outdated', 'behind on both: told to update');
+      equal((await send(later, q.key, '2')).body.error, 'terms_outdated', 'updated: asked about the new text');
     },
   },
   {
@@ -453,7 +495,7 @@ export const apiTests = [
     },
   },
   {
-    name: 'Beta API: Daily too fast is rejected; slow, no start or a question over 60 s is untimed and off the public board',
+    name: 'Beta API: no time limit (22 Dec 2026): a Daily too fast is still refused; a slow one, one with a long question and one with no start all count, with every answer\'s time kept; a post stored as untimed before stays off the board',
     run: async () => {
       const h = harness();
       const fast = await h.join();
@@ -464,33 +506,37 @@ export const apiTests = [
       equal(noStartFast.status, 400, 'under 10 s (device times), no start');
       equal(h.count('SELECT COUNT(*) AS n FROM daily_scores'), 0, 'nothing stored');
 
-      const timed = await h.join();
-      equal((await play(h, timed.key, 'world', answersScoring('world', 4), 120)).body.untimed, false, 'timed');
+      const quick = await h.join();
+      equal((await play(h, quick.key, 'world', answersScoring('world', 4), 120)).body.untimed, false, 'two minutes');
+      // Three hours from question 1 to the post: 36 times the old limit.
       const slow = await h.join();
-      const slowPost = await play(h, slow.key, 'world', rightAnswers('world'), 301);
-      equal([slowPost.body.untimed, slowPost.body.rank, slowPost.body.beatPercent, slowPost.body.of], [true, null, null, 1], 'over 5 minutes: untimed');
-      const justInTime = await h.join();
-      equal((await play(h, justInTime.key, 'china', answersScoring('china', 3), 300)).body.untimed, false, 'exactly 5 minutes: timed (China board)');
+      const slowPost = await play(h, slow.key, 'world', rightAnswers('world'), 3 * 3600);
+      equal([slowPost.status, slowPost.body.untimed, slowPost.body.rank, slowPost.body.of], [200, false, 1, 2], 'three hours: it counts, and takes its place');
+      // Twenty minutes on one question: the old limit was 60 seconds.
       const longQuestion = await h.join();
       const answers = rightAnswers('world');
-      answers[2] = { ...answers[2], seconds: 61 };
-      equal((await play(h, longQuestion.key, 'world', answers, 200)).body.untimed, true, 'a question over 60 s: untimed');
+      answers[2] = { ...answers[2], seconds: 1200 };
+      equal((await play(h, longQuestion.key, 'world', answers, 1300)).body.untimed, false, 'a question of twenty minutes');
+      const stored = h.db.sqlite.prepare('SELECT answers, seconds FROM daily_scores WHERE player_id = ?').get(longQuestion.id) as { answers: string; seconds: number };
+      equal([(JSON.parse(stored.answers) as DailyAnswer[]).map((a) => a.seconds), stored.seconds], [[20, 20, 1200, 20, 20], 1300], 'each answer\'s own time is stored as sent, and the server\'s time from start to post');
+      // No start: the phone had no connection at question 1. It used to be second-class.
       const noStart = await h.join();
-      equal(
-        (await h.call('POST', `daily/world/${DAY}`, { key: noStart.key, body: { startId: null, dataVersion: dataVersion('world'), answers: rightAnswers('world') } })).body.untimed,
-        true,
-        'no start id: untimed',
-      );
+      const unstarted = await h.call('POST', `daily/world/${DAY}`, { key: noStart.key, body: { startId: null, dataVersion: dataVersion('world'), answers: rightAnswers('world') } });
+      equal([unstarted.status, unstarted.body.untimed, unstarted.body.rank !== null], [200, false, true], 'no start id: it counts');
       const wrongStart = await h.join();
       equal(
         (await h.call('POST', `daily/world/${DAY}`, { key: wrongStart.key, body: { startId: 'abc', dataVersion: dataVersion('world'), answers: rightAnswers('world') } })).body.untimed,
-        true,
-        'unknown start id: untimed',
+        false,
+        'unknown start id: it counts',
       );
+      equal(h.count('SELECT COUNT(*) AS n FROM daily_scores WHERE untimed = 0'), 5, 'all five stored, none of them untimed');
+      equal(h.count('SELECT COUNT(*) AS n FROM daily_starts'), 4, 'and every start is still kept (the fast one\'s too)');
+
+      // A post from before the limits went keeps its flag: off the public board's places, and flagged for its player.
+      h.untimedBefore(slow.id);
       const board = await h.call('GET', `board/daily/world/${DAY}`, { key: slow.key });
-      equal([board.body.count, (board.body.rows as unknown[]).length], [1, 1], 'public board: the timed post only');
+      equal([board.body.count, (board.body.rows as unknown[]).length], [4, 4], 'public board: the other four');
       equal((board.body.me as Record<string, unknown>).untimed, true, 'own untimed row, flagged');
-      equal((board.body.me as Record<string, unknown>).rank, 1, 'its rank among timed scores');
     },
   },
   {
@@ -672,24 +718,40 @@ export const apiTests = [
       const a = await h.join();
       const b = await h.join();
       let pointsA = 0;
+      let marksA = 0;
+      // A day's marks: each answer's exact score over 500, rounded down, then added (never the day's total over 500).
+      const marksOfDay = (perQuestion: number[]): number => perQuestion.reduce((sum, score) => sum + Math.floor(score / 500), 0);
       const start = Date.parse('2026-12-07T10:00:00Z'); // Monday
       for (let d = 0; d < 3; d += 1) {
         const day = new Date(start + d * 86_400_000).toISOString().slice(0, 10);
         h.now = start + d * 86_400_000;
-        pointsA += (await play(h, a.key, 'world', answersScoring('world', 1, day), 60, day)).body.score as number;
-        pointsA += (await play(h, a.key, 'china', answersScoring('china', 2, day), 60, day)).body.score as number;
+        for (const [scope, right] of [['world', 1], ['china', 2]] as const) {
+          const posted = (await play(h, a.key, scope, answersScoring(scope, right, day), 60, day)).body as { score: number; perQuestion: number[] };
+          pointsA += posted.score;
+          marksA += marksOfDay(posted.perQuestion);
+        }
         if (d !== 1) await play(h, b.key, 'world', rightAnswers('world', day), 60, day);
       }
-      // An untimed post counts for the streak, not for points.
+      // A post stored as untimed (before 22 Dec 2026) counts for the streak, not for points.
       h.now = Date.parse('2026-12-10T10:00:00Z');
       await h.call('POST', 'daily/world/2026-12-10', { key: a.key, body: { startId: null, dataVersion: dataVersion('world'), answers: rightAnswers('world', '2026-12-10') } });
+      h.db.sqlite.prepare("UPDATE daily_scores SET untimed = 1 WHERE player_id = ? AND day = '2026-12-10'").run(a.id);
       const points = await h.call('GET', 'board/week/points', { key: a.key });
-      const rowA = (points.body.rows as Array<{ playerId: string; score: number }>).find((r) => r.playerId === a.id)!;
+      const rowA = (points.body.rows as Array<{ playerId: string; score: number; marks?: number }>).find((r) => r.playerId === a.id)!;
       equal(rowA.score, pointsA, 'points: the week\'s timed scores, both scopes');
+      // What a league shows and goes by (22 Dec 2026): the days' marks added, sent beside the exact score.
+      equal(rowA.marks, marksA, 'marks: each counted day\'s, added');
+      const rowB = (points.body.rows as Array<{ playerId: string; marks?: number }>).find((r) => r.playerId === b.id)!;
+      equal(rowB.marks, 100, 'two perfect days: 50 marks each');
+      equal((points.body.me as { marks?: number }).marks, marksA, 'and on the player\'s own row');
+      const dayBoard = await h.call('GET', 'board/daily/world/2026-12-09', { key: a.key });
+      equal((dayBoard.body.rows as Array<{ playerId: string; marks?: number }>).find((r) => r.playerId === b.id)!.marks, 50, 'a day\'s row carries its marks');
+      equal(typeof (dayBoard.body.me as { marks?: number }).marks, 'number', 'the player\'s own day too');
       equal(points.body.count, 2, 'two players');
       const streak = await h.call('GET', 'board/week/streak', { key: a.key });
       equal((streak.body.me as { score: number }).score, 4, 'A: 4 days in a row');
       equal((streak.body.rows as Array<{ playerId: string; score: number }>).map((r) => [r.playerId, r.score]), [[a.id, 4], [b.id, 1]], 'B broke the streak on Tuesday');
+      check((streak.body.rows as Array<{ marks?: number }>).every((r) => r.marks === undefined), 'a streak row counts days: it has no marks');
       h.now = Date.parse('2026-12-12T10:00:00Z');
       equal((await h.call('GET', 'board/week/streak')).body.count, 0, 'no post yesterday or today: no live streak');
       equal((await h.call('GET', 'board/week/points?week=2026-11-30')).body.count, 0, 'last week');
@@ -767,6 +829,7 @@ export const apiTests = [
       equal((await h.call('POST', 'league/join', { key: friend.key, body: { code } })).body.members, 2, 'joining twice changes nothing');
       await play(h, owner.key, 'world', rightAnswers('world'));
       await h.call('POST', `daily/world/${DAY}`, { key: friend.key, body: { startId: null, dataVersion: dataVersion('world'), answers: answersScoring('world', 2) } });
+      h.untimedBefore(friend.id); // as a post from before 22 Dec 2026 was stored, when one with no start didn't count
       const outsider = await h.join();
       await play(h, outsider.key, 'world', rightAnswers('world'));
       const league = await h.call('GET', `league/${code}`, { key: friend.key });

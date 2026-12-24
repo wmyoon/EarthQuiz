@@ -2,21 +2,19 @@
 import { ComponentProps, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type AppType from './App';
 import { navigate, Route, routeHash, useRoute } from './app/router';
-import { dailyLinkTarget } from './app/dailyLink';
+import { dailyLinkTarget, mayStartDaily } from './app/dailyLink';
 import { usePageTitle } from './app/pageTitle';
-import { utcDay } from './engine/daily';
 import { SiteBar, TabBar } from './ui/AppShell';
 import { useKeyboard } from './ui/keyboard';
 import { Home } from './screens/Home';
-import { heroShapes } from './screens/HeroGlobe';
 import { primeSound } from './ui/sound';
 import { ErrorBoundary, leaveFor, SaveNote, untilReloaded } from './ui/Recovery';
+import { OutdatedNote } from './ui/OutdatedNote';
 import { policyOpened } from './beta/policy';
 import { betaStatus, LATER_KEY, useBeta, useLeftBeta } from './beta/state';
 import { BETA_ON } from './beta/switch';
 import { boardsOpen } from './beta/text';
 import { LeftBeta } from './screens/LeftBeta';
-import { loadDaily, loadDailyProgress, loadSettings, saveSettings } from './store/progress';
 
 // Wake audio on the first tap or key press, so the first answer's sound isn't lost (see ui/sound.ts).
 primeSound();
@@ -46,6 +44,8 @@ const App = (props: ComponentProps<typeof AppType>) => {
     </Suspense>
   );
 };
+// Home, the screen with the globe: its own file, so the page everyone opens on (Games) stays light.
+const Front = lazy(() => import('./screens/Front').then(untilReloaded).then((m) => ({ default: m.Front })));
 const Learn = lazy(() => import('./screens/Learn').then(untilReloaded).then((m) => ({ default: m.Learn })));
 const Passport = lazy(() => import('./screens/Passport').then(untilReloaded).then((m) => ({ default: m.Passport })));
 const Characters = lazy(() => import('./screens/Characters').then(untilReloaded).then((m) => ({ default: m.Characters })));
@@ -53,6 +53,7 @@ const Bigger = lazy(() => import('./screens/Bigger').then(untilReloaded).then((m
 const Silhouette = lazy(() => import('./screens/Silhouette').then(untilReloaded).then((m) => ({ default: m.Silhouette })));
 const Flight = lazy(() => import('./screens/Flight').then(untilReloaded).then((m) => ({ default: m.Flight })));
 const Results = lazy(() => import('./screens/Results').then(untilReloaded).then((m) => ({ default: m.Results })));
+const DailyHistory = lazy(() => import('./screens/DailyHistory').then(untilReloaded).then((m) => ({ default: m.DailyHistory })));
 const Settings = lazy(() => import('./screens/Settings').then(untilReloaded).then((m) => ({ default: m.Settings })));
 const Choice = lazy(() => import('./screens/Choice').then(untilReloaded).then((m) => ({ default: m.Choice })));
 // The beta's join prompt: only on a first launch (or a changed text), so it isn't in the first-paint bundle.
@@ -70,8 +71,9 @@ const ScreenLoading = () => (
 );
 
 /**
- * On Home, fetch the round screens once the globe has drawn and the page is idle, so a tap on Play
- * doesn't wait for them. Runs once; a failure here is ignored (the tap loads it again, with recovery).
+ * On Games, fetch the round screens once the page has drawn and is idle, so a tap on a game doesn't wait for
+ * them. Runs once; a failure here is ignored (the tap loads it again, with recovery). It waited for Home's globe
+ * until the globe left the page (22 Dec 2026): the page no longer downloads the globe's shapes at all.
  */
 let appPrefetched = false;
 const prefetchApp = (): void => {
@@ -79,35 +81,15 @@ const prefetchApp = (): void => {
   appPrefetched = true;
   const idle = (run: () => void) =>
     'requestIdleCallback' in window ? window.requestIdleCallback(run, { timeout: 4000 }) : globalThis.setTimeout(run, 1500);
-  // After the globe's outline arrives and two frames have painted it.
-  void heroShapes()
-    .catch(() => undefined)
-    .then(() => requestAnimationFrame(() => requestAnimationFrame(() => idle(() => void loadApp().catch(() => undefined)))));
+  // After two frames have painted the page.
+  requestAnimationFrame(() => requestAnimationFrame(() => idle(() => void loadApp().catch(() => undefined))));
 };
-
-const DailyIntro = lazy(() => import('./app/DailyIntro').then((m) => ({ default: m.DailyIntro })));
-
-/**
- * How to play comes up before someone's first Daily, however they came to it (WM, 11 Dec 2026), and never
- * over one under way. A link to today's (shared, say) shows it in place of the window that asks "Play now?";
- * a link to a past one still asks, as that window says it won't count.
- */
-const needsHowTo = (route: Route): route is Route & { name: 'daily' } =>
-  route.name === 'daily' &&
-  (route.start === 'new' || (!route.start && route.day === utcDay())) &&
-  !loadSettings().dailyHelp &&
-  !loadDaily(route.scope, route.day) &&
-  !loadDailyProgress(route.scope, route.day);
-
-/** The screen to leave behind that window: the one they were on, if a Daily can be started from it. */
-const behindHowTo = (route: Route): Route | null =>
-  route.name === 'home' ? { name: 'home', scope: route.scope } : route.name === 'boards' || route.name === 'league' ? route : null;
 
 /** The address to show in place of `current` for this route, or null to leave it. */
 const shownAddress = (asked: Route, route: Route, current: string): string | null => {
   // An old link to the Leagues page, now Results: only while the address is still that link's, so a redraw
   // never puts it back over a newer one.
-  if (route !== asked) return current.startsWith('#/boards') ? routeHash(route) : null;
+  if (route !== asked && route.name !== 'daily') return current.startsWith('#/boards') ? routeHash(route) : null;
   // A replaced date (typo, future, impossible) shows as the day actually being played.
   if (route.name === 'daily') {
     const suffix = route.start === 'new' ? '/play' : route.start === 'resume' ? '/resume' : '';
@@ -177,6 +159,13 @@ const Screen = ({ route, first }: { route: Route; first: boolean }) => {
     return (
       <Suspense fallback={<ScreenLoading />}>
         <Results key={`results:${route.scope}:${route.focus ?? ''}`} scope={route.scope} focus={route.focus} onNavigate={navigate} />
+      </Suspense>
+    );
+  }
+  if (route.name === 'dailyHistory') {
+    return (
+      <Suspense fallback={<ScreenLoading />}>
+        <DailyHistory key={`daily-history:${route.scope}`} scope={route.scope} onNavigate={navigate} />
       </Suspense>
     );
   }
@@ -262,6 +251,13 @@ const Screen = ({ route, first }: { route: Route; first: boolean }) => {
     );
   }
   prefetchApp(); // once per page; safe to call from render
+  if (route.name === 'front') {
+    return (
+      <Suspense fallback={<ScreenLoading />}>
+        <Front key={`front:${route.scope}`} scope={route.scope} onNavigate={navigate} focusOnMount={!first} />
+      </Suspense>
+    );
+  }
   return <Home key={route.scope} scope={route.scope} retired={route.retired} onNavigate={navigate} focusOnMount={!first} />;
 };
 
@@ -291,7 +287,7 @@ const ignoreStrayTaps = (): void => {
     event.preventDefault();
     event.stopPropagation();
   };
-  // Both: the globe on Home answers a press, everything else a click.
+  // Both: a globe or a map answers a press, everything else a click.
   const kinds = ['pointerdown', 'click'];
   for (const kind of kinds) window.addEventListener(kind, ignore, true);
   window.setTimeout(() => {
@@ -304,7 +300,13 @@ const Root = () => {
   const asked = useRoute();
   // No Leagues page while the public boards are hidden (WM, 11 Dec 2026): Results' card lists the leagues, so an
   // old link to the page opens Results, under its own address.
-  const route = useMemo<Route>(() => (asked.name === 'boards' && !boardsOpen() ? { name: 'results', scope: asked.scope } : asked), [asked]);
+  // An address that would start a past Daily at once opens its window first (app/dailyLink.ts): decided as it opens, so
+  // a Daily being played as its day ends isn't touched.
+  const route = useMemo<Route>(() => {
+    if (asked.name === 'boards' && !boardsOpen()) return { name: 'results', scope: asked.scope };
+    if (asked.name === 'daily' && asked.start && !mayStartDaily(asked.scope, asked.day)) return { name: 'daily', scope: asked.scope, day: asked.day };
+    return asked;
+  }, [asked]);
   // The address bar shows the screen's own address, set after rendering rather than during it (audit C-10,
   // 13 Dec 2026).
   useLayoutEffect(() => {
@@ -359,7 +361,7 @@ const Root = () => {
   }, [showWelcome]);
   // Signing up for the first time (WM, 15 Dec 2026: nothing confusing on first entry). A link that starts a game at
   // once loses that part of its address while they're asked, so they arrive at the game's how to play; a Daily's
-  // /play already shows its own (needsHowTo). Testers asked again about a changed text keep their link as it was.
+  // /play opens on question 1, with the rule in a line over it. Testers asked again about a changed text keep their link as it was.
   useEffect(() => {
     if (!showWelcome || status !== 'unasked' || !('start' in route) || !route.start) return;
     if (route.name === 'daily' && route.start === 'new') return;
@@ -370,30 +372,11 @@ const Root = () => {
     if (status === 'joined' && signingUp.current) ignoreStrayTaps();
     signingUp.current = status === 'unasked';
   }, [status]);
-  const [howToRead, setHowToRead] = useState(false);
-  // Play from a link: the window stays until the address says /play, or the link's own window would show meanwhile.
-  const [starting, setStarting] = useState<string | null>(null);
-  const waiting = route.name === 'daily' && route.start !== 'new' && starting === routeHash({ ...route, start: 'new' });
-  useEffect(() => {
-    if (route.name === 'daily' && route.start === 'new') setStarting(null);
-  }, [route]);
-  const howTo = !showWelcome && route.name === 'daily' && (waiting || (!howToRead && needsHowTo(route))) ? route : null;
-  // A ref, so that noting it never redraws: a screen's redraw can put its own address back over a new one.
-  const cameFrom = useRef<Route | null>(null);
-  useEffect(() => {
-    if (!howTo) cameFrom.current = behindHowTo(route);
-  }, [howTo, route]);
   const leftBeta = useLeftBeta();
   // A backup brought in on the welcome (WM, 18 Dec 2026): the screen behind it, drawn before, starts again with the progress.
   const [imports, setImports] = useState(0);
   // While the prompt is open, Home is drawn behind it (inert): no game screen runs until it's answered.
-  // Likewise how to play, before a first Daily: the screen they came from stays behind it, or Home.
-  const shown: Route =
-    showWelcome && route.name !== 'home'
-      ? { name: 'home', scope: 'scope' in route ? route.scope : 'world' }
-      : howTo
-        ? (cameFrom.current ?? { name: 'home', scope: howTo.scope })
-        : route;
+  const shown: Route = showWelcome && route.name !== 'home' && route.name !== 'front' ? { name: 'home', scope: 'scope' in route ? route.scope : 'world' } : route;
   // A Daily link shows Home with a dialog (WM, 10 Dec 2026): the bars say Play, as on Home.
   const bars: Route =
     shown.name === 'daily' && !shown.start && ['dialog', 'home'].includes(dailyLinkTarget(shown.scope, shown.day))
@@ -409,6 +392,7 @@ const Root = () => {
         <SiteBar route={bars} onNavigate={navigate} />
         <div className="app-frame">
           <SaveNote />
+          <OutdatedNote />
           {/* A screen that fails (e.g. its file was removed by a deploy) never blanks the page; the bars stay. */}
           <ErrorBoundary resetKey={JSON.stringify(shown)}>
             <Screen key={imports} route={shown} first={firstRender.current} />
@@ -416,22 +400,6 @@ const Root = () => {
         </div>
         <TabBar route={bars} />
       </div>
-      {howTo ? (
-        <Suspense fallback={null}>
-          <DailyIntro
-            scope={howTo.scope}
-            onPlay={() => {
-              saveSettings({ dailyHelp: 'seen' });
-              setHowToRead(true);
-              if (howTo.start === 'new') return;
-              const play = routeHash({ ...howTo, start: 'new' });
-              setStarting(play);
-              window.location.replace(play);
-            }}
-            onLeave={() => (cameFrom.current ? window.history.back() : window.location.replace(routeHash({ name: 'home', scope: howTo.scope })))}
-          />
-        </Suspense>
-      ) : null}
       {showWelcome ? (
         <Suspense fallback={null}>
           <Welcome

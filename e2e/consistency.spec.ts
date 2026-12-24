@@ -2,6 +2,8 @@
 // review. Not a check: runs only with SHOTS=1.
 //   SHOTS=1 SHOT_DIR=docs/screenshots/consistency npx playwright test e2e/consistency.spec.ts --project=phone-webkit
 import { expect, Page, test } from './fixtures';
+import { turnDial } from './dial';
+import { searchBox } from './pickerSearch';
 
 const DIR = process.env.SHOT_DIR ?? 'docs/screenshots/consistency';
 
@@ -47,7 +49,7 @@ const answer = async (page: Page): Promise<void> => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await page.keyboard.press('Enter');
   } else {
-    await page.keyboard.type('2m');
+    await turnDial(page); // an estimate: the dial, one stop up from where it stands
     await page.keyboard.press('Enter');
   }
   await expect(page.locator('.feedback')).toBeVisible();
@@ -71,7 +73,7 @@ const playFive = async (page: Page, game: string): Promise<void> => {
 test.describe.configure({ mode: 'serial' });
 
 test('home', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/#/');
   await expect(page.getByRole('navigation', { name: 'Games' })).toBeVisible();
   await shot(page, '0-home', 'world');
   await page.goto('/#/china');
@@ -87,7 +89,7 @@ test('classic', async ({ page }) => {
   await page.getByRole('dialog').getByRole('button', { name: 'Play', exact: true }).click();
   await expect(heading(page)).toBeVisible();
   await playFive(page, '1-classic');
-  await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /out of 50/ })).toBeVisible();
   await shot(page, '1-classic', '4-summary');
 });
 
@@ -99,7 +101,7 @@ test('daily', async ({ page }) => {
   await page.goto('/#/daily/world/play');
   await expect(heading(page)).toBeVisible();
   await playFive(page, '2-daily');
-  await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /out of 50/ })).toBeVisible();
   await shot(page, '2-daily', '4-summary');
 });
 
@@ -111,7 +113,7 @@ test('pinpoint', async ({ page }) => {
   await shot(page, '3-pinpoint', '1-intro');
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await playFive(page, '3-pinpoint');
-  await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /out of 50/ })).toBeVisible();
   await shot(page, '3-pinpoint', '4-summary');
 });
 
@@ -126,12 +128,12 @@ test('name it', async ({ page }) => {
     if (i === 0) await shot(page, '4-nameit', '2-question');
     await page.waitForTimeout(400);
     await page.keyboard.press(String((i % 4) + 1));
-    await expect(page.locator('.choice-option.right')).toHaveCount(1);
+    await expect(page.locator('.spot-answer')).toBeVisible();
     if (i === 0) await shot(page, '4-nameit', '3-answer');
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(400); // past the double-tap guard on Next
     await page.keyboard.press('Enter');
   }
-  await expect(page.getByRole('heading', { name: /\/ 50,000/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /out of 100\. \d+ of 10 right$/ })).toBeVisible();
   await shot(page, '4-nameit', '4-summary');
 });
 
@@ -148,19 +150,19 @@ test('size off', async ({ page }) => {
     await page.keyboard.press('1');
     await expect(page.locator('.pair-value')).toHaveCount(2);
     if (i === 0) await shot(page, '5-sizeoff', '3-answer');
-    const over = (await page.locator('.pair-banner.miss').count()) > 0;
-    await page.waitForTimeout(100);
+    const over = (await page.locator('.pair-window.miss').count()) > 0;
+    await page.waitForTimeout(400); // past the double-tap guard on Next
     await page.keyboard.press('Enter');
     if (over) break;
   }
-  await expect(page.getByRole('heading', { name: /Chain of \d+/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Round complete: \d+ in a row/ })).toBeVisible();
   await shot(page, '5-sizeoff', '4-summary');
 });
 
 const pickPlace = async (page: Page, name: string): Promise<void> => {
   await page.locator('.name-picker-field').first().click();
   const sheet = page.getByRole('dialog');
-  await sheet.getByRole('searchbox', { name: 'Search places' }).fill(name);
+  await (await searchBox(page)).fill(name);
   await sheet.locator('.name-picker-option').filter({ hasText: new RegExp(`^${name}`) }).first().click();
   await expect(sheet).toHaveCount(0);
   await page.keyboard.press('Enter');
@@ -191,7 +193,7 @@ test('silhouette', async ({ page }) => {
     const nextOutline = page.getByRole('button', { name: 'Next outline →' });
     if (await nextOutline.count()) await nextOutline.click();
   }
-  await expect(page.getByRole('heading', { name: /\/ 25,000/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /out of 50\. \d of 5 solved$/ })).toBeVisible();
   await shot(page, '6-silhouette', '4-summary');
 });
 
@@ -212,6 +214,7 @@ test('characters', async ({ page }) => {
     }
     await expect(page.locator('.characters-feedback')).toContainText('This is');
     if (q === 0) await shot(page, '7-characters', '3-answer');
+    await page.waitForTimeout(400); // past the double-tap guard on Next
     await page.getByRole('button', { name: q < 9 ? 'Next' : 'See results' }).click();
   }
   await expect(page.getByText('Characters complete')).toBeVisible();

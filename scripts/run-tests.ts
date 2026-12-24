@@ -13,6 +13,8 @@ import { dataTests } from './tests/data.test.ts';
 import { globeLandTests } from './tests/globe-land.test.ts';
 import { globeCameraTests } from './tests/globe-camera.test.ts';
 import { dailyTests } from './tests/daily.test.ts';
+import { dailyDrawTests } from './tests/daily-draw.test.ts';
+import { dailyHistoryTests } from './tests/daily-history.test.ts';
 import { storeTests } from './tests/store.test.ts';
 import { levelsTests } from './tests/levels.test.ts';
 import { srsTests } from './tests/srs.test.ts';
@@ -27,6 +29,12 @@ import { passportTests } from './tests/passport.test.ts';
 import { nameItTests } from './tests/name-it.test.ts';
 import { resultsTests } from './tests/results.test.ts';
 import { routesTests } from './tests/routes.test.ts';
+import { sunTests } from './tests/sun.test.ts';
+import { dialTests } from './tests/dial.test.ts';
+import { estimateScaleTests } from './tests/estimate-scale.test.ts';
+import { frontPlacesTests } from './tests/front-places.test.ts';
+import { globeTurnTests } from './tests/globe-turn.test.ts';
+import { warmUpTests } from './tests/warm-up.test.ts';
 import { studyTests } from './tests/study.test.ts';
 import { headersTests } from './tests/headers.test.ts';
 import { manifestTests } from './tests/manifest.test.ts';
@@ -56,6 +64,8 @@ const suites: Record<string, TestCase[]> = {
   'globe-land': globeLandTests,
   'globe-camera': globeCameraTests,
   'daily': dailyTests,
+  'daily-draw': dailyDrawTests,
+  'daily-history': dailyHistoryTests,
   'store': storeTests,
   'levels': levelsTests,
   'srs': srsTests,
@@ -70,6 +80,12 @@ const suites: Record<string, TestCase[]> = {
   'name-it': nameItTests,
   'results': resultsTests,
   'routes': routesTests,
+  'sun': sunTests,
+  'dial': dialTests,
+  'estimate-scale': estimateScaleTests,
+  'front-places': frontPlacesTests,
+  'globe-turn': globeTurnTests,
+  'warm-up': warmUpTests,
   'study': studyTests,
   'ui': uiTests,
   'headers': headersTests,

@@ -2,6 +2,7 @@
 // Save and leave, or after the page was hidden for three seconds or more. So leaving can't be used to look it up.
 // Answered ones stay, and the Daily is left alone. What replaces it is in scripts/tests/redeal.test.ts.
 import { expect, Page, test } from './fixtures';
+import { searchBox } from './pickerSearch';
 
 const NEW_QUESTION = 'You were away, so here’s a new question.';
 
@@ -86,7 +87,7 @@ for (const [game, path, size, before] of [
 }
 
 test('Daily: the question waits, however long the player is away', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/#/');
   await page.getByRole('button', { name: /^Play today’s challenge/ }).click();
   await expect(page.locator('.quiz-card h2').first()).toBeVisible();
   await expect.poll(async () => (await round(page))?.questions.length).toBe(5);
@@ -109,7 +110,7 @@ test('Silhouette: an outline left unsolved is replaced, and the guesses used on 
   const [name, id] = first.items[0].unitId === 'JPN' ? ['Brazil', 'BRA'] : ['Japan', 'JPN'];
   await page.waitForTimeout(500); // past the double-tap guard
   await page.locator('.name-picker-field').first().click();
-  await page.getByRole('dialog').getByRole('searchbox').fill(name);
+  await (await searchBox(page)).fill(name);
   await page.getByRole('dialog').locator('.name-picker-option').filter({ hasText: name }).first().click();
   await page.keyboard.press('Enter');
   await expect(page.locator('.guess-table tbody tr')).toHaveCount(1);
@@ -178,15 +179,16 @@ test('Name It: a question left while its clock ran counts as out of time', async
   const running = page.locator('.choice-option:not(.waiting)');
   await expect(running).toHaveCount(4, { timeout: 15_000 }); // after "Ready"
   await hide(page, 3500);
-  const feedback = page.locator('.feedback');
-  await expect(feedback).toContainText('You were away: time’s up. It was');
-  await expect(feedback.locator('.score-chip')).toHaveText('✕ 0 of 5,000');
+  const feedback = page.locator('.spot-said');
+  await expect(feedback).toContainText('You were away: time’s up.');
+  await expect(feedback.locator('.score-chip.miss')).toHaveText('00 out of 10, miss.'); // the 0 in its disc, then the same in words for a screen reader
 
   // The next one the same way, after a reload.
+  await page.waitForTimeout(400); // past the double-tap guard on Next
   await page.getByRole('button', { name: 'Next question →' }).click();
   await expect(running).toHaveCount(4);
   await expect.poll(async () => (await stored<{ index: number }>(page, key))?.index).toBe(1);
   await page.reload();
-  await expect(feedback).toContainText('You were away: time’s up. It was');
+  await expect(feedback).toContainText('You were away: time’s up.');
   expect((await stored<{ picks: string[] }>(page, key)).picks).toEqual(['(time)', '(time)']);
 });

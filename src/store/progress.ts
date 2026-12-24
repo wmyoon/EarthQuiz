@@ -84,10 +84,14 @@ export type Settings = {
    * ticking it in one never hides another's. Never the Daily: a mis-tap there would spend the day's one go.
    */
   skipStart?: Partial<Record<StartGame, boolean>>;
-  /** Pinpoint's last difficulty in each scope, so Play starts where the player left off. */
-  pinTier?: Partial<Record<GeoScope, 'easy' | 'medium' | 'hard'>>;
+  /** Pinpoint's last level in each scope, so Play starts where the player left off. (China hasn't got the last one.) */
+  pinTier?: Partial<Record<GeoScope, 'easy' | 'medium' | 'hard' | 'borderless'>>;
+  /** Name It's last level (World). None saved: see `lastLevel` in screens/Choice.tsx. */
+  nameLevel?: 'easy' | 'medium';
   /** Characters' last level. */
   charLevel?: 'easy' | 'advanced';
+  /** Silhouette's last level, for the World and China alike. */
+  outlineLevel?: 'upright' | 'rotated';
   /** Learn's Map / Tables switch and its choice of table as last left, so the Learn tab reopens there. */
   learnView?: 'map' | 'tables';
   learnTable?: 'capitals' | 'ranks';
@@ -113,10 +117,8 @@ export type DailyRecord = {
   results?: QuestionResult[];
   /** Beta: each answer as given, for Post my score (the server re-scores them). */
   answers?: DailyAnswer[];
-  /** Beta: the server's start id for this Daily (null or absent: none, so a post is untimed). */
+  /** Beta: the server's start id for this Daily (null or absent: none; the post counts all the same). */
   startId?: string;
-  /** Beta: when question 1 appeared (ms since 1970): the five minutes run until the score is posted. */
-  clockFrom?: number;
   /** Beta: what the server answered to Post my score. */
   post?: DailyPostResponse;
   /** Beta: the registry's data version this Daily was played with, sent with Post my score (COR-5). */
@@ -186,13 +188,19 @@ export type ProgressStore = {
 export const PLAY_MODES = ['classic', 'daily', 'pinpoint', 'review', 'silhouette', 'bigger', 'characters', 'choice', 'flight'] as const;
 export type PlayMode = (typeof PLAY_MODES)[number];
 
-/** One finished round. `score` is the round's points; `max` when the round has one; `note` a short extra ("7 in a row"). */
+/**
+ * One finished round. `score` is the round's points; `max` when the round has one; `note` a short extra ("7 in a row").
+ * `marks` and `outOf`: the round in marks, on every round finished since the games went over to them. A row without
+ * them was played in points and is shown in points: nothing old is converted (WM, 22 Dec 2026).
+ */
 export type HistoryEntry = {
   at: string;
   scope: GeoScope;
   mode: PlayMode;
   score: number;
   max?: number;
+  marks?: number;
+  outOf?: number;
   xp: number;
   note?: string;
 };
@@ -217,6 +225,10 @@ export const sanitizeHistory = (input: unknown): HistoryEntry[] | undefined => {
       xp: Math.max(0, Math.floor(Number(raw.xp) || 0)),
     };
     if (Number(raw.max) > 0) entry.max = Number(raw.max);
+    if (Number(raw.outOf) > 0) {
+      entry.outOf = Math.floor(Number(raw.outOf));
+      entry.marks = Math.min(entry.outOf, Math.max(0, Math.floor(Number(raw.marks) || 0)));
+    }
     if (typeof raw.note === 'string' && raw.note) entry.note = raw.note.slice(0, 60);
     out.push(entry);
   }
@@ -299,12 +311,11 @@ const sanitizePost = (input: unknown): DailyPostResponse | undefined => {
 };
 
 /** The beta's fields of a Daily record (answers as given, start id, the server's answer to a post). */
-const dailyExtras = (value: Partial<DailyRecord>): Pick<DailyRecord, 'answers' | 'startId' | 'clockFrom' | 'post' | 'dataVersion'> => {
-  const out: Pick<DailyRecord, 'answers' | 'startId' | 'clockFrom' | 'post' | 'dataVersion'> = {};
+const dailyExtras = (value: Partial<DailyRecord>): Pick<DailyRecord, 'answers' | 'startId' | 'post' | 'dataVersion'> => {
+  const out: Pick<DailyRecord, 'answers' | 'startId' | 'post' | 'dataVersion'> = {};
   if (typeof value.dataVersion === 'string' && /^[0-9a-f]{1,64}$/.test(value.dataVersion)) out.dataVersion = value.dataVersion;
   if (Array.isArray(value.answers)) out.answers = value.answers.map(sanitizeDailyAnswer).filter((a): a is DailyAnswer => a !== null);
   if (typeof value.startId === 'string' && value.startId) out.startId = value.startId.slice(0, 100);
-  if (typeof value.clockFrom === 'number' && Number.isFinite(value.clockFrom)) out.clockFrom = value.clockFrom;
   const post = sanitizePost(value.post);
   if (post) out.post = post;
   return out;
@@ -373,10 +384,12 @@ const sanitizeSettings = (input: unknown): Settings => {
   const pinTier: Settings['pinTier'] = {};
   for (const scope of ['world', 'china'] as const) {
     const value = raw.pinTier?.[scope];
-    if (value === 'easy' || value === 'medium' || value === 'hard') pinTier[scope] = value;
+    if (value === 'easy' || value === 'medium' || value === 'hard' || value === 'borderless') pinTier[scope] = value;
   }
   if (Object.keys(pinTier).length) out.pinTier = pinTier;
+  if (raw.nameLevel === 'easy' || raw.nameLevel === 'medium') out.nameLevel = raw.nameLevel;
   if (raw.charLevel === 'easy' || raw.charLevel === 'advanced') out.charLevel = raw.charLevel;
+  if (raw.outlineLevel === 'upright' || raw.outlineLevel === 'rotated') out.outlineLevel = raw.outlineLevel;
   if (raw.learnView === 'map' || raw.learnView === 'tables') out.learnView = raw.learnView;
   if (raw.learnTable === 'capitals' || raw.learnTable === 'ranks') out.learnTable = raw.learnTable;
   if (typeof raw.learnCapitals === 'boolean') out.learnCapitals = raw.learnCapitals;
@@ -971,19 +984,19 @@ export const recordDaily = (
   record: DailyRecord,
   today = utcToday(),
   startedDay?: string,
-): { record: DailyRecord; streak: number } => {
+): { record: DailyRecord; streak: number; counted: boolean } => {
   const store = loadStore();
   const key = `${record.scope}:${record.day}`;
   const existing = store.dailies?.[key];
-  if (existing) return { record: existing, streak: loadDayStreak(today) };
-  store.dailies = { ...store.dailies, [key]: record };
   const countsForStreak = record.day === today || (startedDay === record.day && record.day === shiftDay(today, -1));
+  if (existing) return { record: existing, streak: loadDayStreak(today), counted: countsForStreak };
+  store.dailies = { ...store.dailies, [key]: record };
   if (countsForStreak) {
     store.streakDays = [...new Set([...(store.streakDays ?? []), record.day])].sort();
     store.streak = replayStreak(store.streakBase, store.streakDays);
   }
   writeStore(store);
-  return { record, streak: currentDayStreak(store.streak, today) };
+  return { record, streak: currentDayStreak(store.streak, today), counted: countsForStreak };
 };
 
 // --- The closed beta ---------------------------------------------------------------------------------

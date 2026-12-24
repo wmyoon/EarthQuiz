@@ -113,7 +113,6 @@ const InFigures = ({ data, unit }: { data: ScopeData; unit: GeoUnitRecord }) => 
     </a>
   );
   const compared = sizeComparison(fact, factsFile)?.text.split(' km², ')[1].replace(/\.$/, '');
-  const tier = TIERS.find((option) => inTier(unit, data.scope, option))!;
   const lines: Array<[label: string, words: ReactNode]> = [];
 
   if (china) {
@@ -146,9 +145,9 @@ const InFigures = ({ data, unit }: { data: ScopeData; unit: GeoUnitRecord }) => 
   if (fact.enclaveOf) lines.push(['Landlocked', `${capitalised(inText(units.find((other) => other.id === fact.enclaveOf)!))} surrounds it`]);
   else if (fact.landlocked) lines.push(['Landlocked', 'no coast on the open sea']);
   if (!china) {
-    const levels = TIERS.slice(TIERS.indexOf(tier)).map((option) => TIER_LABEL[option]);
-    const onlyWorld = regionsOf(unit, 'world').includes(OPEN_OCEAN) ? ', when you play the whole world' : '';
-    lines.push(['In Pinpoint', `${levels.length === TIERS.length ? 'asked at every level' : `asked on ${listed(levels)}${levels.length === 1 ? ' only' : ''}`}${onlyWorld}`]);
+    const levels = TIERS.world.filter((option) => inTier(unit, 'world', option)).map((option) => TIER_LABEL.world[option]);
+    const onlyWorld = regionsOf(unit, 'world').includes(OPEN_OCEAN) ? ' and play the whole world' : '';
+    lines.push(['In Pinpoint', levels.length === TIERS.world.length ? 'asked at every level' : `asked when you choose ${listed(levels, 'or')}${onlyWorld}`]);
   }
   return (
     <>
@@ -170,7 +169,7 @@ const placePage = (data: ScopeData, unit: GeoUnitRecord, within: NonNullable<Pub
   const [the, name] = [inText(unit), nameOf(unit)];
   const [is, its] = isPlural(unit) ? ['are', 'their'] : ['is', 'its'];
   const region = china ? ALL_REGIONS : regionsOf(unit, 'world').find((id) => id !== OPEN_OCEAN) ?? ALL_REGIONS;
-  const tier = TIERS.find((option) => inTier(unit, data.scope, option))!;
+  const tier = TIERS[data.scope].find((option) => inTier(unit, data.scope, option))!;
   const local = unit.nameLocal ?? '';
   const own = unit.capitalPrimary === name; // a city, or a country with its capital's name
   const capitalLocal = fact.capitalAliases.find((alias) => HAN.test(alias));

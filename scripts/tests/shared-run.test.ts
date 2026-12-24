@@ -23,7 +23,7 @@ export const sharedRunTests: TestCase[] = [
       assert(same.submitted !== null, 'a submitted answer is never cleared');
       // N6: a hint seen in one tab costs even if the other tab scored without it.
       const hinted = mergeForward({ ...a, index: 0, results: [], submitted: null, hintUsed: true }, { ...a, index: 0, results: [], submitted: res(5000), hintUsed: false });
-      assertEqual(hinted.submitted!.finalScore, 4250, 'shared hint costs 750');
+      assertEqual(hinted.submitted!.finalScore, 4000, 'shared hint costs 2 marks');
       assert(hinted.submitted!.hintUsed && hinted.hintUsed, 'hint recorded');
       // C-13: the answer as posted carries the hint too, so the server scores it the same.
       const given = { dimension: 'capital' as const, input: { text: 'Paris' }, hintUsed: false, seconds: 4 };

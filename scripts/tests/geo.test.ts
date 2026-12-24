@@ -1,15 +1,26 @@
 // Map geometry (src/lib/projection.ts, src/lib/geo.ts, src/surfaces/describe.ts, src/lib/smallPlaces.ts): projections, outlines, pin descriptions.
 // Run by scripts/run-tests.ts (moved there from run-tests.ts itself, MNT-1).
 import { evaluateLocationQuestion } from '../../src/engine/questions.ts';
-import { scopeDiagonalKm } from '../../src/engine/scoring.ts';
 import { orthographic, orthographicInvert, chinaAlbers, equalEarth, lambertAzimuthal } from '../../src/lib/projection.ts';
-import { closeEnoughToSmallPlace, isSmallPlace, markerRing, markersFor, MIN_MARKER_KM, NEAR_KM, scopeMarkers, smallPlaceAt } from '../../src/lib/smallPlaces.ts';
+import { closeEnoughToSmallPlace, isSmallPlace, markerRing, markersFor, MIN_MARKER_KM, NEAR_KM, ON_A_MAINLAND, scopeMarkers, smallPlaceAt } from '../../src/lib/smallPlaces.ts';
 import { describePosition } from '../../src/surfaces/describe.ts';
-import { distanceToGeometryKm, haversineDistanceKm, geometryToFittedPath, outlinePolygons } from '../../src/lib/geo.ts';
+import { distanceToGeometryKm, haversineDistanceKm, geometryToFittedPath, mainPartBounds, outlinePolygons } from '../../src/lib/geo.ts';
 import { shortEnglishName } from '../../src/lib/strings.ts';
-import { TestCase, assertEqual, assert, readData, realWorld, realChina } from './harness.ts';
+import { TestCase, assertEqual, assert, factsFile, readData, realWorld, realChina } from './harness.ts';
 
 export const geoTests: TestCase[] = [
+  {
+    name: 'How far north and south a place reaches is its largest part’s, without far-off land',
+    run: () => {
+      const reach = (id: string): number[] => {
+        const { minLat, maxLat } = mainPartBounds(realWorld.units.find((unit) => unit.id === id)!.geometry);
+        return [Math.round(minLat), Math.round(maxLat)];
+      };
+      assertEqual(reach('COD').join(' to '), '-13 to 5', 'DR Congo');
+      assertEqual(reach('FRA').join(' to '), '42 to 51', 'France, without French Guiana');
+      assertEqual(reach('USA').join(' to '), '25 to 49', 'the USA, without Alaska and Hawaii');
+    },
+  },
   {
     name: 'Projections round-trip and preserve area (Equal Earth, Albers)',
     run: () => {
@@ -65,13 +76,6 @@ export const geoTests: TestCase[] = [
       assert(mys.some(([lng]) => lng > 109), 'Borneo (east of 109°E) is in the outline');
       assert(parts('FRA').every(([lng]) => lng > -20), 'France still drops French Guiana');
       assertEqual(parts('SYC').length < world.countries.find((c: { iso3: string }) => c.iso3 === 'SYC').geometry.coordinates.length, true, 'remote atolls stay out');
-    },
-  },
-  {
-    name: 'Scope diagonal D comes from the data: ~15,518 km World, ~6,508 km China',
-    run: () => {
-      assert(Math.abs(scopeDiagonalKm(realWorld.units) - 15518) < 5, `world ${scopeDiagonalKm(realWorld.units)}`);
-      assert(Math.abs(scopeDiagonalKm(realChina.units) - 6508) < 5, `china ${scopeDiagonalKm(realChina.units)}`);
     },
   },
   {
@@ -140,6 +144,14 @@ export const geoTests: TestCase[] = [
       assert(new Set(all.map((m) => m.id)).size >= 35, 'every small place in the World is marked');
       assert(!closeEnoughToSmallPlace(unit('FRA'), 5), 'large places keep their exact border');
       assert(closeEnoughToSmallPlace(mdv, NEAR_KM) && !closeEnoughToSmallPlace(mdv, NEAR_KM + 1), 'the near rule');
+    },
+  },
+  {
+    name: 'The small places on a larger one’s land, whose circles a map without borders leaves out, are the ones the map’s facts give (WM, 24 Dec 2026)',
+    run: () => {
+      const small = new Set(realWorld.units.filter(isSmallPlace).map((unit) => unit.id));
+      const joined = factsFile('world').units.filter(({ id, neighbours }) => small.has(id) && neighbours.some((other) => other.kind === 'land' && !small.has(other.id)));
+      assertEqual(joined.map(({ id }) => id).sort().join(), [...ON_A_MAINLAND].sort().join(), 'the same');
     },
   },
   {
