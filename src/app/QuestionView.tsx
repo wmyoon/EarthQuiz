@@ -61,6 +61,7 @@ type Props = {
   pickerOptions: PickerOption[];
   cityOptions: PickerOption[];
   contextGeometries: SurfaceProps['contextGeometries'];
+  borderless: SurfaceProps['borderless'];
   locationReveal: SurfaceReveal | null;
   pinDescription: string | undefined;
   refs: QuestionRefs;
@@ -88,6 +89,7 @@ export const QuestionView = ({
   pickerOptions,
   cityOptions,
   contextGeometries,
+  borderless,
   locationReveal,
   pinDescription,
   refs,
@@ -204,6 +206,7 @@ export const QuestionView = ({
           scope={scope}
           units={units}
           contextGeometries={contextGeometries}
+          borderless={borderless}
           guess={locationGuess}
           onGuess={onPin}
           reveal={locationReveal}

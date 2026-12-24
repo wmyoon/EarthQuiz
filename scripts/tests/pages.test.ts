@@ -188,6 +188,7 @@ export const pagesTests: TestCase[] = [
         const easy = regionOptions('world', WORLD, 'easy').find((region) => region.id === id);
         assert(easy?.playable, `${label}: Well-known can be played`);
         says(`Choose Well-known (${inWords(easy.count)} countries${easy.count < 5 ? `, so a round is ${inWords(easy.count)}` : ''}), Most (`);
+        says(` or No borders (all ${inWords(WORLD.filter((unit) => inRegion(unit, 'world', id)).length)}, with no borders shown).`);
         says(`a round is ${inWords(choiceRoundSize('world', WORLD, id))} questions.`);
         for (const game of [`/#/choice/world/${id}`, `/#/pinpoint/world/easy/${id}`]) assert(html.includes(`href="${game}"`), `${label}: a button to ${game}`);
       }

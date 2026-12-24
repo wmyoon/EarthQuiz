@@ -6,8 +6,11 @@ import { mulberry32 } from '../lib/random';
 import { GeoScope, GeoUnitRecord, QuizDimension, UnitProgress } from '../types';
 import { buildRoundQuestions, RepetitionWeight, RoundQuestion } from './picker';
 
-export type Tier = 'easy' | 'medium' | 'hard';
-export const TIERS: Tier[] = ['easy', 'medium', 'hard'];
+export type Tier = 'easy' | 'medium' | 'hard' | 'borderless';
+/** Each map's levels, in their order. The World has one more: every country, on a map that shows no borders (WM, 24 Dec 2026). */
+export const TIERS: Record<GeoScope, Tier[]> = { world: ['easy', 'medium', 'hard', 'borderless'], china: ['easy', 'medium', 'hard'] };
+/** The level, or this map's first if it hasn't got it: No borders is the World's alone. */
+export const tierIn = (scope: GeoScope, tier: Tier): Tier => (TIERS[scope].includes(tier) ? tier : TIERS[scope][0]);
 export const PINPOINT_ROUND = 5;
 /** A region needs at least this many places to make a round. */
 export const MIN_POOL = 3;
@@ -17,8 +20,8 @@ export const MIN_POOL = 3;
  * were Easy, Normal and Hard). Rounds already in the list on Results keep the words they were recorded with.
  */
 export const TIER_LABEL: Record<GeoScope, Record<Tier, string>> = {
-  world: { easy: 'Well-known', medium: 'Most', hard: 'All' },
-  china: { easy: 'English', medium: 'Chinese', hard: 'Short names' },
+  world: { easy: 'Well-known', medium: 'Most', hard: 'All', borderless: 'No borders' },
+  china: { easy: 'English', medium: 'Chinese', hard: 'Short names', borderless: 'English' }, // (it hasn't got the last: tierIn)
 };
 /** What the tiers choose between. */
 export const TIER_CHOICE: Record<GeoScope, string> = { world: 'Countries', china: 'Names' };
@@ -26,16 +29,18 @@ export const TIER_CHOICE: Record<GeoScope, string> = { world: 'Countries', china
 /** What a tier holds, on one line under the switch. `count`: how many places it has, in the region played. */
 export const tierLine = (scope: GeoScope, tier: Tier, count: (tier: Tier) => number): string => {
   if (scope === 'china') {
-    return { easy: 'In English: Jilin.', medium: 'In Chinese, in full: 吉林省.', hard: 'In Chinese, in full (吉林省) or short (吉).' }[tier];
+    if (tier === 'medium') return 'In Chinese, in full: 吉林省.';
+    return tier === 'hard' ? 'In Chinese, in full (吉林省) or short (吉).' : 'In English: Jilin.';
   }
   const places = count(tier);
   if (tier === 'easy') return `${places} countries, each over 3 million people.`;
   if (tier === 'medium') return `${places} countries, each over 1,000 km².`;
+  if (tier === 'borderless') return `All ${places} countries, with no borders shown.`;
   return `All ${places} countries${places > count('medium') ? ', small islands included' : ''}.`;
 };
 
 export const inTier = (unit: GeoUnitRecord, scope: GeoScope, tier: Tier): boolean => {
-  if (tier === 'hard' || scope === 'china') return true;
+  if (tier === 'hard' || tier === 'borderless' || scope === 'china') return true;
   const area = unit.areaKm2.value;
   return tier === 'easy' ? unit.population.value >= 3_000_000 && area >= 30_000 : area >= 1_000;
 };
@@ -179,4 +184,4 @@ export const buildPinpointRound = (
   return questions.map((question) => ({ ...question, askedAs: chineseAsk(question.unit, tier, rng) }));
 };
 
-export const isTier = (value: string | undefined): value is Tier => value === 'easy' || value === 'medium' || value === 'hard';
+export const isTier = (value: string | undefined): value is Tier => TIERS.world.includes(value as Tier);

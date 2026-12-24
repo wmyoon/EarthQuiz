@@ -31,7 +31,7 @@ export const PinpointSetup = ({ scope, units, tier, region, onNavigate }: Props)
     <LevelChoice
       label={TIER_CHOICE[scope]}
       value={tier}
-      options={TIERS.map((option) => [option, TIER_LABEL[scope][option]])}
+      options={TIERS[scope].map((option) => [option, TIER_LABEL[scope][option]])}
       says={inMeasure(tierLine(scope, tier, (option) => pinpointPool(scope, units, option, region).length), measure, areaLimit)}
       onChange={(next) => {
         if (next === tier) return;

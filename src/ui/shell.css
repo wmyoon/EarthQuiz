@@ -2213,6 +2213,13 @@ html:has(dialog.game-intro-dialog[open]) {
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
 }
+/* Pinpoint's four on the narrowest phones: less room beside each name, or the last is cut while the phone's own, wider
+   font stands in for ours. */
+@media (max-width: 350px) {
+  .intro-setup .seg > button {
+    padding: 0 var(--space-1);
+  }
+}
 .intro-setup .setup-help {
   margin: 0;
   font-size: var(--text-sm);

@@ -84,8 +84,8 @@ export type Settings = {
    * ticking it in one never hides another's. Never the Daily: a mis-tap there would spend the day's one go.
    */
   skipStart?: Partial<Record<StartGame, boolean>>;
-  /** Pinpoint's last difficulty in each scope, so Play starts where the player left off. */
-  pinTier?: Partial<Record<GeoScope, 'easy' | 'medium' | 'hard'>>;
+  /** Pinpoint's last level in each scope, so Play starts where the player left off. (China hasn't got the last one.) */
+  pinTier?: Partial<Record<GeoScope, 'easy' | 'medium' | 'hard' | 'borderless'>>;
   /** Name It's last level (World). None saved: see `lastLevel` in screens/Choice.tsx. */
   nameLevel?: 'easy' | 'medium';
   /** Characters' last level. */
@@ -384,7 +384,7 @@ const sanitizeSettings = (input: unknown): Settings => {
   const pinTier: Settings['pinTier'] = {};
   for (const scope of ['world', 'china'] as const) {
     const value = raw.pinTier?.[scope];
-    if (value === 'easy' || value === 'medium' || value === 'hard') pinTier[scope] = value;
+    if (value === 'easy' || value === 'medium' || value === 'hard' || value === 'borderless') pinTier[scope] = value;
   }
   if (Object.keys(pinTier).length) out.pinTier = pinTier;
   if (raw.nameLevel === 'easy' || raw.nameLevel === 'medium') out.nameLevel = raw.nameLevel;

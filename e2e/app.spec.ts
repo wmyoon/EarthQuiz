@@ -131,8 +131,8 @@ const pinch = async (page: Page, from: Fingers, to: Fingers): Promise<void> => {
 };
 
 /** A Pinpoint round on the globe whose first question asks for this place. */
-const pinpointOn = async (page: Page, unitId: string, name: string): Promise<void> => {
-  await page.goto('/#/pinpoint/world/easy/all/play');
+const pinpointOn = async (page: Page, unitId: string, name: string, level = 'easy'): Promise<void> => {
+  await page.goto(`/#/pinpoint/world/${level}/all/play`);
   await expect(page.locator('.globe-canvas canvas')).toBeVisible({ timeout: 60_000 });
   await page.evaluate((id) => {
     const key = Object.keys(localStorage).find((k) => k.startsWith('geofusion-run:'))!;
@@ -145,7 +145,7 @@ const pinpointOn = async (page: Page, unitId: string, name: string): Promise<voi
     sessionStorage.setItem('geo-fusion-round-in-progress', JSON.stringify(mine));
   }, unitId);
   await page.goto('about:blank');
-  await page.goto('/#/pinpoint/world/easy/all/resume');
+  await page.goto(`/#/pinpoint/world/${level}/all/resume`);
   await expect(page.locator('.prompt')).toContainText(name);
   await expect(page.locator('.globe-canvas canvas')).toBeVisible({ timeout: 60_000 });
 };
@@ -511,6 +511,41 @@ test.describe('pinpoint', () => {
     await page.waitForTimeout(500);
     await page.getByRole('button', { name: 'Play again' }).click();
     await expect(questionHeading(page)).toHaveText('Location');
+  });
+
+  test('No borders: the flat map is land and sea until each answer is in; its round ends like any other, and China opens at a level of its own (WM, 24 Dec 2026)', async ({ page }) => {
+    await page.addInitScript(() => {
+      if (localStorage.length === 0)
+        localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, settings: { muted: true, surfaces: { pinpoint: 'flat' } } }));
+    });
+    await page.goto('/#/pinpoint/world/easy/all');
+    await page.getByRole('button', { name: 'No borders', exact: true }).click();
+    await expect(page.locator('.setup-help')).toHaveText('All 212 countries, with no borders shown.');
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    /** How many colours the countries and the grey land are filled and edged with, and how many small places are circled. */
+    const drawn = () =>
+      page.evaluate(() => {
+        const colours = [...document.querySelectorAll('.country-shape, .context-shape')].flatMap((shape) => [getComputedStyle(shape).fill, getComputedStyle(shape).stroke]);
+        return [new Set(colours).size, new Set([...document.querySelectorAll('.small-place-ring')].map((ring) => ring.getAttribute('d'))).size];
+      });
+    await expect.poll(drawn, 'one land, and the circles of islands only').toEqual([1, 36]);
+    expect(await answerByKeyboard(page)).toBe('Location');
+    // Land, its lines, the grey and the answer; Andorra, Liechtenstein, Monaco and San Marino have their circles back.
+    await expect.poll(drawn, 'all of it, with the answer').toEqual([4, 40]);
+    await next(page);
+    await expect.poll(drawn, 'and gone again for the next question').toEqual([1, 36]);
+    for (let i = 1; i < 5; i += 1) {
+      await answerByKeyboard(page);
+      await next(page);
+    }
+    await expect(page.locator('.quiz-card .eyebrow').first()).toContainText('Pinpoint complete · No borders');
+    await page.getByRole('group', { name: 'World or China' }).getByRole('button', { name: /China/ }).click();
+    await expect(page).toHaveURL(/#\/pinpoint\/china\/easy\/all$/);
+    await page.goto('/#/pinpoint/china/borderless/all');
+    await expect(page.getByRole('button', { name: 'English', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await page.goto('/#/');
+    await page.getByRole('button', { name: /^Pinpoint/ }).click();
+    await expect(page.getByRole('button', { name: 'No borders', exact: true }), 'remembered for the World').toHaveAttribute('aria-pressed', 'true');
   });
 
   test('a link’s small region gives a shorter round (China Northeast: three provinces); China asks in Chinese, by short names, or in English; an old Larger only link plays', async ({ page }) => {
@@ -2317,6 +2352,82 @@ test.describe('phase 3c: play', () => {
     await expect(async () => {
       expect((await land()).top, 'land at the top of the frame').toBeLessThan(5);
     }).toPass({ timeout: 60_000 }); // a picture of the globe can take ten seconds on a busy machine
+  });
+
+  test('globe: with No borders the land is blank until the answer is in, and again for the next question, which starts from the whole globe (WM, 24 Dec 2026)', async ({ page }) => {
+    test.setTimeout(180_000); // the 3D globe renders in software here: slow under parallel load
+    await pinpointOn(page, 'MAR', 'Morocco', 'borderless');
+    /**
+     * In a part of the picture that is all land, measured from its middle: the pixels in any other colour. In the whole of
+     * it: those in Western Sahara's grey, and the share that is land.
+     */
+    const seen = async (left: number, right: number, top: number, bottom: number): Promise<{ lines: number; grey: number; land: number }> => {
+      const png = (await page.locator('.globe-canvas').screenshot({ scale: 'css' })).toString('base64');
+      return page.evaluate(
+        async ({ png, left, right, top, bottom }) => {
+          const image = new Image();
+          image.src = `data:image/png;base64,${png}`;
+          await image.decode();
+          const canvas = document.createElement('canvas');
+          [canvas.width, canvas.height] = [image.width, image.height];
+          const ctx = canvas.getContext('2d')!;
+          const rgb = (name: string): number[] => {
+            ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+            ctx.fillRect(0, 0, 1, 1);
+            return [...ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+          };
+          const [land, context] = [rgb('--color-land'), rgb('--color-context-land')];
+          ctx.drawImage(image, 0, 0);
+          const { data: px } = ctx.getImageData(0, 0, image.width, image.height);
+          const off = (i: number, colour: number[]): number => Math.max(...colour.map((part, k) => Math.abs(px[i + k] - part)));
+          let [lines, grey, dry] = [0, 0, 0];
+          for (let i = 0; i < px.length; i += 4) {
+            const [x, y] = [(i / 4) % image.width - image.width / 2, Math.floor(i / 4 / image.width) - image.height / 2];
+            if (x >= left && x < right && y >= top && y < bottom && off(i, land) > 12) lines += 1;
+            if (off(i, context) < 4) grey += 1;
+            if (off(i, land) < 4) dry += 1;
+          }
+          return { lines, grey, land: (dry * 4) / px.length };
+        },
+        { png, left, right, top, bottom },
+      );
+    };
+    // Right of the crosshair: Niger, Chad, Libya and Sudan.
+    const blank = await seen(28, 75, -30, 45);
+    expect(blank.lines, 'no line on the land').toBe(0);
+    expect(blank.grey, 'nor any grey').toBeLessThan(30);
+    /** Right in on what is under the crosshair: land fills most of the picture, not a fifth of it. */
+    const closeIn = async (): Promise<void> => {
+      await page.locator('.globe-canvas').focus();
+      for (let i = 0; i < 6; i += 1) await page.keyboard.press('+');
+      await expect.poll(async () => (await seen(0, 0, 0, 0)).land, { timeout: 60_000 }).toBeGreaterThan(0.5);
+    };
+    await closeIn();
+    await page.locator('.drop-pin').click();
+    await expect(page.locator('.feedback')).toBeVisible();
+    // Its picture is whole only with the card hidden (see the test above).
+    const hidden = await page.addStyleTag({ content: '.answer-dock { visibility: hidden !important; }' });
+    await page.waitForTimeout(1_300); // its flight there is over
+    await expect(async () => {
+      const answered = await seen(-120, 10, -60, 60); // Mauritania, Mali, Burkina Faso and Niger
+      expect(answered.lines, 'borders').toBeGreaterThan(100);
+      expect(answered.grey, 'and grey').toBeGreaterThan(100);
+    }).toPass({ timeout: 60_000 }); // a picture of the globe can take ten seconds on a busy machine
+    await hidden.evaluate((style) => (style as HTMLElement).remove());
+    await page.getByRole('button', { name: 'Next question →' }).click();
+    await expect(page.locator('.globe-reticle')).toBeVisible();
+    await expect(async () => {
+      const again = await seen(20, 90, 30, 80); // Algeria, Mali and Niger
+      expect(again.land, 'the whole globe, to steer by').toBeLessThan(0.3);
+      expect(again.lines, 'no line on the land').toBe(0);
+      expect(again.grey, 'nor any grey').toBeLessThan(30);
+    }).toPass({ timeout: 60_000 });
+    // So does the first, however close in the last round was left.
+    await closeIn();
+    await page.goto('/#/');
+    await page.goto('/#/pinpoint/world/borderless/all/play');
+    await expect(page.locator('.globe-canvas canvas')).toBeVisible();
+    await expect.poll(async () => (await seen(0, 0, 0, 0)).land, { timeout: 60_000 }).toBeLessThan(0.3);
   });
 
   test('a pin falls onto the crosshair from the top of the map, faster and faster, and its tap is set for its landing (WM, 24 Dec 2026)', async ({ page }) => {

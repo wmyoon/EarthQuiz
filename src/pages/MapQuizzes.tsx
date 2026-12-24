@@ -66,12 +66,12 @@ const HowItPlays = ({ scope, units, region, levels }: { scope: GeoScope; units: 
   </>
 );
 
-/** How many places each of Pinpoint's World levels asks about: "Well-known (39 countries), Most (51) or All (52)". */
+/** How many places each of Pinpoint's World levels asks about: "Well-known (39 countries), Most (51), All (52) or No borders (all 52, …)". */
 const worldLevels = (places: GeoUnitRecord[]): string => {
   const [wellKnown, most] = (['easy', 'medium'] as const).map((tier) => places.filter((unit) => inTier(unit, 'world', tier)).length);
   // Oceania: too few for a whole round.
   const short = wellKnown < PINPOINT_ROUND ? `, so a round is ${inWords(wellKnown)}` : '';
-  return `Choose ${TIER_LABEL.world.easy} (${inWords(wellKnown)} countries${short}), ${TIER_LABEL.world.medium} (${inWords(most)}) or ${TIER_LABEL.world.hard} (${inWords(places.length)}).`;
+  return `Choose ${TIER_LABEL.world.easy} (${inWords(wellKnown)} countries${short}), ${TIER_LABEL.world.medium} (${inWords(most)}), ${TIER_LABEL.world.hard} (${inWords(places.length)}) or ${TIER_LABEL.world.borderless} (all ${inWords(places.length)}, with no borders shown).`;
 };
 
 const names = (units: GeoUnitRecord[]): string => units.map(nameOf).join(', ');

@@ -1,8 +1,9 @@
 // Pinpoint (src/engine/pinpoint.ts): tiers, rounds, regions.
 // Run by scripts/run-tests.ts (moved there from run-tests.ts itself, MNT-1).
 import { CHINA_ABBREVIATIONS } from '../../src/data/china-abbreviations.ts';
-import { inRegion, pinpointPool, regionOptions, regionsOf, buildPinpointRound, chineseAsk, inTier, pinpointBestKey, TIER_LABEL, tierLine, pinpointLead, nameItLead } from '../../src/engine/pinpoint.ts';
+import { inRegion, pinpointPool, regionOptions, regionsOf, buildPinpointRound, chineseAsk, inTier, pinpointBestKey, Tier, TIER_LABEL, tierIn, tierLine, TIERS, pinpointLead, nameItLead } from '../../src/engine/pinpoint.ts';
 import { mulberry32 } from '../../src/lib/random.ts';
+import { parseHash, routeHash } from '../../src/app/router.ts';
 import { TestCase, assertEqual, assert, realWorld, realChina } from './harness.ts';
 
 export const pinpointTests: TestCase[] = [
@@ -72,12 +73,14 @@ export const pinpointTests: TestCase[] = [
   {
     name: 'Pinpoint’s choice says what is asked, never how hard it is; its line counts what is really asked (WM, 23 Dec 2026)',
     run: () => {
-      assertEqual(Object.values(TIER_LABEL.world).join(), 'Well-known,Most,All', 'World');
-      assertEqual(Object.values(TIER_LABEL.china).join(), 'English,Chinese,Short names', 'China');
-      const says = (tier: 'easy' | 'medium' | 'hard', region: string) => tierLine('world', tier, (option) => pinpointPool('world', realWorld.units, option, region).length);
+      const levels = (scope: 'world' | 'china') => TIERS[scope].map((tier) => TIER_LABEL[scope][tier]).join();
+      assertEqual(levels('world'), 'Well-known,Most,All,No borders', 'World');
+      assertEqual(levels('china'), 'English,Chinese,Short names', 'China');
+      const says = (tier: Tier, region: string) => tierLine('world', tier, (option) => pinpointPool('world', realWorld.units, option, region).length);
       assertEqual(says('easy', 'all'), '125 countries, each over 3 million people.', 'Well-known');
       assertEqual(says('medium', 'all'), '175 countries, each over 1,000 km².', 'Most');
       assertEqual(says('hard', 'all'), 'All 212 countries, small islands included.', 'All');
+      assertEqual(says('borderless', 'all'), 'All 212 countries, with no borders shown.', 'No borders');
       // One region, from the Passport or a public page's link: its own counts.
       assertEqual(says('easy', 'oceania'), '3 countries, each over 3 million people.', 'Oceania');
       assertEqual(says('hard', 'south-america'), 'All 12 countries.', 'no small ones to include');
@@ -86,7 +89,19 @@ export const pinpointTests: TestCase[] = [
         assert(pinpointPool('world', realWorld.units, 'easy', region).every((u) => u.population.value > 3_000_000), `${region}: over 3 million people`);
         assert(pinpointPool('world', realWorld.units, 'medium', region).every((u) => u.areaKm2.value > 1000), `${region}: over 1,000 km²`);
       }
-      assertEqual((['easy', 'medium', 'hard'] as const).map((tier) => tierLine('china', tier, () => 34)).join(' | '), 'In English: Jilin. | In Chinese, in full: 吉林省. | In Chinese, in full (吉林省) or short (吉).', 'China');
+      assertEqual(TIERS.china.map((tier) => tierLine('china', tier, () => 34)).join(' | '), 'In English: Jilin. | In Chinese, in full: 吉林省. | In Chinese, in full (吉林省) or short (吉).', 'China');
+    },
+  },
+  {
+    name: 'No borders is the World’s alone: it asks every country and keeps a best of its own, and China’s links and rounds use a level China has (WM, 24 Dec 2026)',
+    run: () => {
+      const ids = (tier: Tier, region: string) => pinpointPool('world', realWorld.units, tier, region).map((unit) => unit.id).join();
+      for (const region of ['all', 'africa']) assertEqual(ids('borderless', region), ids('hard', region), `the same places as All: ${region}`);
+      assertEqual(pinpointBestKey('world', 'borderless', 'all'), 'pinpoint:world:borderless:all', 'its own best');
+      const link = '#/pinpoint/world/borderless/all';
+      assertEqual(routeHash(parseHash(link)), link, 'its link');
+      assertEqual((['easy', 'hard', 'borderless'] as const).map((tier) => tierIn('world', tier)).join(), 'easy,hard,borderless', 'the World has them all');
+      assertEqual((['easy', 'hard', 'borderless'] as const).map((tier) => tierIn('china', tier)).join(), 'easy,hard,easy', 'China hasn’t: its first instead');
     },
   },
   {
