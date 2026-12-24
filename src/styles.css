@@ -2758,7 +2758,16 @@ html[data-in-round] .outdated-note {
 .pair-outline.right > .pair-shape {
   --land: var(--color-target);
   stroke: var(--color-target-edge);
-  stroke-width: 1.5;
+  stroke-width: 2;
+  paint-order: stroke; /* the edge goes behind the land: over it, it hides small islands' colour */
+}
+/* In the dark that edge is the sea's own colour, which parts neighbours on a map. Here it would eat into small islands
+   (the Maldives), so the land keeps its own. */
+@media (prefers-color-scheme: dark) {
+  .pair-outline.right > .pair-shape {
+    stroke: var(--land);
+    stroke-width: 1;
+  }
 }
 /* The other place's people are the comparison: its land steps back behind them. */
 .pair-outline.population.other > .pair-shape {

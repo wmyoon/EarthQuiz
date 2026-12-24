@@ -115,6 +115,11 @@ test('the answer: the larger place in the maps’ claret, both to one scale, its
   const fill = (side: number): Promise<string> => shape(side).evaluate((path) => getComputedStyle(path).fill);
   expect(await fill(1)).toBe(await token('--color-target'));
   expect(await fill(0)).not.toBe(await token('--color-target'));
+  // A small island is all edge: in neither theme may that be the sea's own colour, as the maps' edge is in the dark.
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    for (const side of [0, 1]) expect(await shape(side).evaluate((path) => getComputedStyle(path).stroke), `in the ${colorScheme}`).not.toBe(await token('--color-ocean'));
+  }
   // The rows of people, by the width that shows: the larger population's is the whole width, the other's its share.
   const rows = await page.locator('.pair-outline clipPath rect').evaluateAll((all) => all.map((rect) => Number(rect.getAttribute('width'))));
   const [box] = await boxes(page, '.pair-outline');
