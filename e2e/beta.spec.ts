@@ -606,7 +606,10 @@ test.describe('beta', () => {
     expect(api.stored.some((e) => e.kind === 'round')).toBe(false);
     // The second says it was taken up again, and each what kind of question was on screen. Never the answers.
     expect(api.stored.filter((e) => e.kind === 'start').map((e) => e.back ?? 0)).toEqual([0, 1]);
+    // (Free Play asks its five kinds in an order of its own each round: when the second is a place to find, its progress
+    // also says on which map, the globe or the flat one. That isn't an answer either.)
     const fields = new Set(api.play().flatMap((e) => Object.keys(e)));
+    fields.delete('map');
     expect([...fields].sort()).toEqual(['answered', 'appVersion', 'asking', 'at', 'back', 'device', 'kind', 'mode', 'questions', 'roundId', 'scope']);
     // Leave says which button it was, and taking the round up again from Games is one more start of the same round.
     await page.getByRole('button', { name: 'Leave this round' }).click();
