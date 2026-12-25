@@ -2387,10 +2387,12 @@ test.describe('beta', () => {
     { width: 375, height: 548, ios: 17, covered: 227 },
   ] as const;
 
-  /** With the keyboard up, each is wholly on show above it, and a tap on its middle reaches it. */
-  const aboveKeyboard = async (page: Page, what: string, items: Record<string, ReturnType<Page['locator']>>): Promise<void> => {
+  /** With the keyboard up, each is wholly on show above it, and a tap on its middle reaches it. The keyboard is up for the
+      box, which has the focus: after a press of Send, the player has tapped the box again. */
+  const aboveKeyboard = async (page: Page, what: string, items: Record<string, ReturnType<Page['locator']>> & { box: ReturnType<Page['locator']> }): Promise<void> => {
     for (const phone of KEYBOARDS) {
       await page.setViewportSize({ width: phone.width, height: phone.height });
+      await items.box.focus();
       await raiseKeyboard(page, phone.covered, phone.ios);
       for (const [name, item] of Object.entries(items)) {
         const at = `${what}, ${phone.width}×${phone.height}: ${name}`;

@@ -3212,6 +3212,10 @@ test.describe('the page pulled down by mistake (WM, 15 Dec 2026)', () => {
       await expect(page.locator('.round-title')).toContainText(title);
       await held(title).toBe('none');
     }
+    // Over the keyboard, which is only up for something typed: Silhouette's search for a name.
+    await page.goto('/#/silhouette/world/play');
+    await page.locator('.name-picker-field').click();
+    await (await searchBox(page)).click();
     await raiseKeyboard(page, 336, 18);
     await held('keyboard up').toBe('auto');
     await lowerKeyboard(page);
