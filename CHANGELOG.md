@@ -3,6 +3,35 @@
 Every release of EarthQuiz to earthquiz.org, newest first. How releases are numbered and recorded:
 [docs/VERSIONING.md](docs/VERSIONING.md).
 
+## 0.7.4 (25 December 2026)
+
+A Daily's score goes to your leagues by itself, a league shows medals and the best six days of the week, and testers
+can send feedback and report a mistake in a question. **The beta terms are now version 3:** every tester is asked to
+agree again before anything new is recorded. The database gains migrations 0005 to 0007 (visits and games, answer
+totals, feedback); `daily_scores.untimed` and `streak` are no longer read and are still to be dropped. Saved progress
+and the data are as in 0.7.0. There are no releases numbered 0.7.1 to 0.7.3.
+
+### Added
+
+- Testers can send feedback from Settings, and report a mistake in a question from its answer's window
+  ([#97](https://github.com/wmyoon/EarthQuiz/pull/97)).
+- Once testers agree, EarthQuiz also records visits, how each game was set up and went, and more about errors
+  ([#81](https://github.com/wmyoon/EarthQuiz/pull/81)).
+- Once testers agree, each answer adds to a total for its place, kept under no ID or name
+  ([#93](https://github.com/wmyoon/EarthQuiz/pull/93)).
+- Reports: a Questions page shows how each game's questions are answered
+  ([#94](https://github.com/wmyoon/EarthQuiz/pull/94)), and a Feedback page shows what testers wrote and the mistakes
+  they reported ([#98](https://github.com/wmyoon/EarthQuiz/pull/98)).
+
+### Changed
+
+- **Breaking:** your Daily score goes to your leagues by itself as you finish, and the Post button has gone. A league
+  shows everyone's medals today and their best six days of the week; streaks have gone from leagues. A copy older than
+  this release can't open a league and says it needs updating ([#79](https://github.com/wmyoon/EarthQuiz/pull/79)).
+- The data policy and the welcome say what version 3 records; the policy is dated 25 December 2026
+  ([#79](https://github.com/wmyoon/EarthQuiz/pull/79)), ([#81](https://github.com/wmyoon/EarthQuiz/pull/81)),
+  ([#93](https://github.com/wmyoon/EarthQuiz/pull/93)), ([#97](https://github.com/wmyoon/EarthQuiz/pull/97)).
+
 ## 0.7.0 (24 December 2026)
 
 A new Home page with a globe, a Games tab, and a Daily with no clock: every answer is now marked out of 10, with
