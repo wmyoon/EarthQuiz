@@ -136,7 +136,9 @@ for (const phone of PHONES) {
       const field = sheet.getByRole('textbox', { name: 'Player name' });
       await field.fill('Mei');
       await raiseKeyboard(page, phone.covered, phone.ios);
-      await sheet.getByRole('button', { name: 'Save' }).click();
+      // Sent with the keyboard's own key, which leaves it up. A tap on Save takes the focus from the field, and the
+      // keyboard goes with it (the iPhone 16 Simulator, iOS 18.6, 25 Dec 2026).
+      await field.press('Enter');
       await expect(sheet.getByRole('alert')).toBeVisible();
       await inView(phone, 0, 'a message', { field, Save: sheet.getByRole('button', { name: 'Save' }) });
       await tappable(field);

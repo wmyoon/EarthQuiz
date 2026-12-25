@@ -2156,9 +2156,11 @@ html[data-in-round] .outdated-note {
   #answer-error {
     scroll-margin-bottom: 6rem;
   }
+  /* At the foot of the screen, whatever the keyboard does: nothing is typed in it since the dial and the list of
+     names, and a keyboard's measure left from an earlier screen stood it over the middle of the globe (WM, 25 Dec 2026). */
   .answer-dock {
     position: sticky;
-    bottom: var(--kb-inset, 0px);
+    bottom: 0;
     z-index: 3;
     display: grid;
     gap: 0.5rem;
