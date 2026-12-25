@@ -143,6 +143,33 @@ export const sampleDb = (now: number): NodeD1 => {
   };
   idle(8, 'Old <u>Kestrel</u>', 60, 45);
   idle(9, NAMES[1], 8, 7);
+  // What testers sent in their own words (migration 0007). In more than one script, on more than one line, and with
+  // something a browser would run if it were let: all of it is only ever text. The first account is WM's own.
+  const sentAt = (ago: number, clock: string): string => `${addDays(today, -ago)}T${clock}:00.000Z`;
+  const wrote = (i: number, ago: number, clock: string, text: string): void =>
+    run('INSERT INTO feedback (player_id, at, text, device, app_version) VALUES (?,?,?,?,?)', sampleId(i), sentAt(ago, clock), text, deviceOf(i), 'abc1234');
+  wrote(1, 0, '00:40', 'The dial is much easier than typing a number.\n\nCould the answer stay on screen a little longer before the next question?');
+  wrote(3, 1, '19:05', '<script>alert("feedback")</script> Pinpoint is my favourite. The <b>No borders</b> level is hard in a good way.');
+  wrote(7, 2, '08:15', '中国地图很好玩。希望有更多城市的题目。');
+  wrote(0, 3, '10:00', 'Trying the box on my own phone.');
+  wrote(2, 4, '21:30', 'اللعبة ممتعة جداً، شكراً لكم');
+  wrote(1, 9, '07:20', `I play the Daily on the train every morning. ${'Some days the globe takes a while to appear, and I answer the first question on the flat map instead. '.repeat(4)}It would help to see yesterday’s answers again.`);
+  wrote(5, 10, '12:00', 'The sound after a result is too loud.');
+  ['Name It is the one I come back to.', 'More of 中国, please.', 'I can’t find where to change my name.', 'Size Off is over too quickly.', 'Could Silhouette show the answer on the globe afterwards?', 'Good on a small phone.', 'The league table is hard to read in the sun.'].forEach((text, n) =>
+    wrote([1, 2, 3, 5][n % 4], 11 + n, '18:00', text),
+  );
+  const reported = (i: number, ago: number, clock: string, mode: GameMode, scope: string, place: string, asking: string, note = ''): void =>
+    run('INSERT INTO question_reports VALUES (?,?,?,?,?,?,?,?,?)', sampleId(i), mode, scope, place, asking, note, sentAt(ago, clock), deviceOf(i), 'abc1234');
+  // One question three of them reported, one of those with nothing to say about it.
+  reported(5, 0, '00:55', 'flight', 'world', 'PRY', 'capital', 'Asunción has an accent. <i>Please</i> fix.');
+  reported(1, 1, '09:30', 'flight', 'world', 'PRY', 'capital', 'The game says Asuncion. It should be Asunción.');
+  reported(2, 3, '16:45', 'flight', 'world', 'PRY', 'capital');
+  reported(3, 2, '11:10', 'daily', 'world', 'JPN', 'population', 'Japan’s population is lower now: about 123 million.');
+  reported(7, 1, '13:00', 'characters', 'china', 'CN-GS', 'chineseName', '短名称应该是“甘”还是“陇”？');
+  reported(0, 2, '10:05', 'pinpoint', 'world', 'LAO', 'location', 'My own test.');
+  reported(7, 4, '13:20', 'daily', 'china', 'CN-YN', 'location', 'The pin for Yunnan lands in Sichuan.');
+  reported(2, 10, '20:00', 'silhouette', 'world', 'ISL', 'outline');
+  reported(4, 12, '06:30', 'classic', 'world', 'KEN', 'area');
   sampleTotals(db);
   return db;
 };

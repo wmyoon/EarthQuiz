@@ -18,7 +18,7 @@ main>p,section>p{max-width:56rem}
 header{display:flex;flex-wrap:wrap;align-items:center;gap:0 1.5rem;padding-top:.5rem;border-bottom:1px solid var(--line)}
 .site,h1,h2,h3{font-family:Georgia,'Times New Roman',serif}
 .site{margin:0;font-weight:700}
-nav{display:flex;gap:1.25rem}
+nav{display:flex;flex-wrap:wrap;gap:0 1.25rem}
 nav a,.steps a,.choices a,.choices strong{display:inline-flex;align-items:center;min-height:44px;gap:.3em}
 nav a{text-decoration:none}
 nav a[aria-current]{color:var(--ink);font-weight:700;box-shadow:inset 0 -3px var(--accent)}
@@ -102,6 +102,7 @@ button{border-color:var(--accent);color:var(--accent);font-weight:700;cursor:poi
 time{color:var(--soft);font-variant-numeric:tabular-nums}
 .errors li{padding:.75rem;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
 .errors{display:grid;gap:.75rem}.errors p{margin:.2rem 0}
+.said,.errors .said{margin:.4rem 0;padding-inline-start:.75rem;border-inline-start:3px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}.errors .from{margin-bottom:.6rem}.errors form{margin-top:.5rem}
 .line{display:block;width:7.5rem}.line polyline{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round}.line circle{fill:var(--accent);stroke:var(--surface);stroke-width:2}
 `;
 
