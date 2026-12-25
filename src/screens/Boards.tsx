@@ -1,18 +1,19 @@
 // Boards (docs/LEADERBOARD-PLAN.md, "The leaderboard: what the tester sees"): today's Daily (World and
-// 中国, by the top bar's switch), this week's Daily points and streak, and friend leagues; leagues only
+// 中国, by the top bar's switch), this week's Daily points, and friend leagues; leagues only
 // while the public boards are hidden (WM, 11 Dec 2026: PUBLIC_BOARDS_FROM, api/contract.ts). Beta testers
 // only: anyone else sees a line about joining, and nothing is fetched.
 import { FormEvent, ReactNode, useEffect, useRef, useState } from 'react';
-import type { Board, League, LeagueInvitation, LeagueSummary, WeekBoardKind } from '../api/contract';
+import type { Board, League, LeagueInvitation, LeagueSummary } from '../api/contract';
 import { api, errorMessage, isApiError } from '../api/client';
 import { Route, routeHash } from '../app/router';
-import { utcDay } from '../engine/daily';
+import { dailyNumber, utcDay } from '../engine/daily';
 import { activeBeta, useBeta } from '../beta/state';
-import { canPost } from '../beta/daily';
 import { chooseName } from '../beta/membership';
-import { boardScopeName, boardsOpen, boardWords, LEAGUE_HELP, leaguesHome, leagueInvite, normaliseCode, playerCount, todayHeading, weekLeft, weekStart } from '../beta/text';
+import { boardScopeName, boardsOpen, boardWords, LEAGUE_HELP, LEAGUE_SENDS, leaguesHome, leagueInvite, normaliseCode, playerCount, tableNote, weekLeft, weekStart } from '../beta/text';
 import { acceptInvite, inviteAccepted } from '../beta/invite';
-import { leagueTable, placeOf } from '../beta/league';
+import { leagueTable, playedIn, type TableBy } from '../beta/league';
+import { recordPress } from '../beta/records';
+import { loadMyLeagues, noteInLeague, sendDailies } from '../beta/send';
 import { loadDaily, loadDailyProgress } from '../store/progress';
 import { GeoScope } from '../types';
 import { NameFields, useNamePick, type NamePickState } from '../ui/NameChoice';
@@ -24,6 +25,7 @@ import { useFocused } from '../ui/AppShell';
 import { Confetti } from '../ui/Confetti';
 import { LeagueHelp, LeagueRules } from '../ui/LeagueHelp';
 import { LeagueCard } from '../ui/LeagueCard';
+import { LeagueTable } from '../ui/LeagueTable';
 import { play } from '../ui/sound';
 import { Trophy } from '../ui/Trophy';
 import { Load, useLoad } from '../ui/useLoad';
@@ -57,22 +59,6 @@ const NotJoined = ({ scope, onNavigate }: { scope: GeoScope; onNavigate: (route:
   </section>
 );
 
-const WEEK_LABEL: Record<WeekBoardKind, string> = { points: 'Points', streak: 'Streak' };
-const WEEK_HELP: Record<WeekBoardKind, string> = {
-  points: 'Scores from both Dailies added up, Monday to Sunday (UTC).',
-  streak: 'Days in a row with a posted Daily.',
-};
-
-/** This week's scores: the same card on the public boards and in a league. */
-const WeekCard = ({ kind, onKind, children }: { kind: WeekBoardKind; onKind: (kind: WeekBoardKind) => void; children: ReactNode }) => (
-  <section className="results-card" aria-labelledby="board-week">
-    <h2 id="board-week">This week</h2>
-    <Segmented className="board-seg" label="Which weekly scores" value={kind} options={[['points', WEEK_LABEL.points], ['streak', WEEK_LABEL.streak]]} onChange={onKind} />
-    <p className="meta">{WEEK_HELP[kind]}</p>
-    {children}
-  </section>
-);
-
 const DailyBoard = ({ scope, keyValue }: { scope: GeoScope; keyValue: string }) => {
   const day = utcDay();
   const [load, retry] = useLoad<Board>(`daily:${scope}:${day}`, () => api.dailyBoard(scope, day, keyValue));
@@ -87,15 +73,16 @@ const DailyBoard = ({ scope, keyValue }: { scope: GeoScope; keyValue: string }) 
 };
 
 const WeekBoard = ({ keyValue }: { keyValue: string }) => {
-  const [kind, setKind] = useState<WeekBoardKind>('points');
   const week = weekStart(utcDay());
-  const [load, retry] = useLoad<Board>(`week:${kind}:${week}`, () => api.weekBoard(kind, week, keyValue));
+  const [load, retry] = useLoad<Board>(`week:${week}`, () => api.weekBoard(week, keyValue));
   return (
-    <WeekCard kind={kind} onKind={setKind}>
+    <section className="results-card" aria-labelledby="board-week">
+      <h2 id="board-week">This week</h2>
+      <p className="meta">Scores from both Dailies added up, Monday to Sunday (UTC).</p>
       <Loaded load={load} retry={retry}>
-        {(board) => <BoardList board={board} unit={kind === 'streak' ? 'days' : 'points'} label={`This week, ${WEEK_LABEL[kind]}`} empty="Nothing posted this week yet." />}
+        {(board) => <BoardList board={board} label="This week" empty="Nothing posted this week yet." />}
       </Loaded>
-    </WeekCard>
+    </section>
   );
 };
 
@@ -111,9 +98,14 @@ const Invite = ({ league }: { league: LeagueSummary }) => {
       .then(() => setStatus(done))
       .catch(() => setStatus(failed));
   };
+  const invite: typeof copy = (...what) => {
+    recordPress('invite');
+    copy(...what);
+  };
   // The device's own share panel, with the message filled in; where there isn't one (Firefox on a computer,
   // some apps' browsers), a sheet with the message to copy or email (WM, 11 Dec 2026: always a Share button).
   const share = async (): Promise<void> => {
+    recordPress('invite');
     setStatus('');
     if (!('share' in navigator)) {
       setOpen(true);
@@ -136,7 +128,7 @@ const Invite = ({ league }: { league: LeagueSummary }) => {
       <p>{league.members === 1 ? 'Just you so far. Send friends a link, or give them this code:' : 'Send them a link, or give them this code:'}</p>
       <div className="league-code">
         <strong className="code">{league.code}</strong>
-        <button type="button" className="button secondary" onClick={() => copy(league.code, 'Code copied.', 'Couldn’t copy: select the code and copy it.')}>
+        <button type="button" className="button secondary" onClick={() => invite(league.code, 'Code copied.', 'Couldn’t copy: select the code and copy it.')}>
           Copy code
         </button>
       </div>
@@ -144,7 +136,7 @@ const Invite = ({ league }: { league: LeagueSummary }) => {
         <button type="button" className="button primary" onClick={() => void share()}>
           Share…
         </button>
-        <button type="button" className="button secondary" onClick={() => copy(url, 'Link copied.', `Couldn’t copy. The link is ${url}`)}>
+        <button type="button" className="button secondary" onClick={() => invite(url, 'Link copied.', `Couldn’t copy. The link is ${url}`)}>
           Copy link
         </button>
       </div>
@@ -241,6 +233,7 @@ const LeagueForm = ({
           <p>{help}</p>
           {children}
           <FirstName pick={first.pick} />
+          <p className="meta">{LEAGUE_SENDS}</p>
           {error ? (
             <p className="form-error" role="alert">
               {error}
@@ -260,7 +253,10 @@ const LeagueForm = ({
 const StartOrJoin = ({ scope, keyValue, quiet, onNavigate }: { scope: GeoScope; keyValue: string; quiet: boolean; onNavigate: (route: Route) => void }) => {
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
-  const enter = (league: League): void => onNavigate({ name: 'league', scope, code: league.code, welcome: true });
+  const enter = (league: League): void => {
+    noteInLeague();
+    onNavigate({ name: 'league', scope, code: league.code, welcome: true });
+  };
   return (
     <div className={quiet ? 'actions-row league-actions quiet' : 'actions-row league-actions'}>
       <LeagueForm
@@ -358,7 +354,7 @@ const LeaguesBox = ({
 /** The top of Results, for a joined tester; anyone else sees nothing. */
 export const LeaguesSection = ({ scope, onNavigate }: { scope: GeoScope; onNavigate: (route: Route) => void }) => {
   const active = activeBeta(useBeta());
-  const [load, retry] = useLoad<{ leagues: LeagueSummary[] }>(active ? 'leagues' : null, () => api.myLeagues(active!.key));
+  const [load, retry] = useLoad<{ leagues: LeagueSummary[] }>(active ? 'leagues' : null, loadMyLeagues);
   if (!active) return null;
   return (
     <LeaguesBox
@@ -373,7 +369,7 @@ export const LeaguesSection = ({ scope, onNavigate }: { scope: GeoScope; onNavig
 };
 
 const Leagues = ({ scope, keyValue, onNavigate }: { scope: GeoScope; keyValue: string; onNavigate: (route: Route) => void }) => {
-  const [load, retry] = useLoad<{ leagues: LeagueSummary[] }>('leagues', () => api.myLeagues(keyValue));
+  const [load, retry] = useLoad<{ leagues: LeagueSummary[] }>('leagues', loadMyLeagues);
   const startOrJoin = (quiet = false) => <StartOrJoin scope={scope} keyValue={keyValue} quiet={quiet} onNavigate={onNavigate} />;
   return (
     <Loaded load={load} retry={retry}>
@@ -452,13 +448,10 @@ export const Boards = ({ scope, onNavigate }: { scope: GeoScope; onNavigate: (ro
   );
 };
 
-/** What a member can do about today: play the Daily (straight into it) or post its score. Null once posted. */
-const yourTurn = (scope: GeoScope, league: League, onNavigate: (route: Route) => void): { label: string; go: () => void } | null => {
+/** What a member can do about today: play the Daily (straight into it). Null once it's played: it goes to the league by itself. */
+const yourTurn = (scope: GeoScope, league: League, you: string, onNavigate: (route: Route) => void): { label: string; go: () => void } | null => {
   const day = utcDay();
-  const record = loadDaily(scope, day);
-  if (league.daily[scope].me) return null;
-  if (record && !canPost(record)) return null; // played where its answers weren't kept: nothing to post
-  if (record) return { label: 'Post your score', go: () => onNavigate({ name: 'daily', scope, day }) };
+  if (loadDaily(scope, day) || league.today[scope].some((score) => score.playerId === you)) return null;
   const started = Boolean(loadDailyProgress(scope, day));
   return { label: started ? 'Finish today’s Daily' : 'Play today’s Daily', go: () => onNavigate({ name: 'daily', scope, day, start: started ? 'resume' : 'new' }) };
 };
@@ -498,6 +491,7 @@ export const LeagueInvite = ({ scope, code, onNavigate }: { scope: GeoScope; cod
     try {
       await first.save();
       const league = await api.joinLeague(key, code);
+      noteInLeague();
       window.location.replace(routeHash({ name: 'league', scope, code: league.code, welcome: true }));
     } catch (e) {
       setError(errorMessage(e));
@@ -562,7 +556,9 @@ export const LeagueInvite = ({ scope, code, onNavigate }: { scope: GeoScope; cod
                     Not now
                   </button>
                 </div>
-                <p className="meta">{LEAGUE_HELP.seen}</p>
+                <p className="meta">
+                  {LEAGUE_SENDS} {LEAGUE_HELP.seen}
+                </p>
                 <BetaSheet open={naming} title={NAME_STEP_TITLE} onClose={() => setNaming(false)}>
                   <form
                     className="beta-form"
@@ -572,6 +568,7 @@ export const LeagueInvite = ({ scope, code, onNavigate }: { scope: GeoScope; cod
                     }}
                   >
                     <FirstName pick={first.pick} />
+                    <p className="meta">{LEAGUE_SENDS}</p>
                     {error ? (
                       <p className="form-error" role="alert">
                         {error}
@@ -594,7 +591,9 @@ export const LeagueInvite = ({ scope, code, onNavigate }: { scope: GeoScope; cod
 /** Just joined, or just started: congratulations, everyone's scores, and one thing to do next (WM, 11 Dec 2026). */
 const LeagueWelcome = ({ league, scope, you, name, onNavigate }: { league: League; scope: GeoScope; you: string; name: string; onNavigate: (route: Route) => void }) => {
   const started = league.members === 1;
-  const turn = yourTurn(scope, league, onNavigate);
+  const turn = yourTurn(scope, league, you, onNavigate);
+  // Early in the day, before anyone has played: the week, so the first thing they see isn't an empty table.
+  const by = league.today[scope].length || !league.week[scope].length ? 'today' : 'week';
   const page = routeHash({ name: 'league', scope, code: league.code });
   useEffect(() => {
     play('round');
@@ -623,7 +622,7 @@ const LeagueWelcome = ({ league, scope, you, name, onNavigate }: { league: Leagu
       {started ? (
         <Invite league={league} />
       ) : (
-        <LeagueCard name={league.name} today={todayHeading(scope)} rows={leagueTable(league, scope)} me={you} />
+        <LeagueCard name={league.name} note={tableNote(scope, by)} rows={leagueTable(league, scope, by)} by={by} me={you} />
       )}
       <div className="league-next">
         <button type="button" className={`button ${turn || started ? 'secondary' : 'primary'}`} onClick={() => window.location.replace(page)}>
@@ -646,13 +645,49 @@ const LeagueWelcome = ({ league, scope, you, name, onNavigate }: { league: Leagu
   );
 };
 
+/** A league's two tables for World or 中国, by the top bar's switch: today's Daily, and the week (board S4 of the Daily audit). */
+const LeagueScores = ({ league, scope, me }: { league: League; scope: GeoScope; me?: string }) => {
+  const [by, setBy] = useState<TableBy>('today');
+  const rows = leagueTable(league, scope, by);
+  const played = playedIn(rows);
+  return (
+    <section className="league-scores" aria-labelledby="league-scores">
+      <h2 id="league-scores" className="league-title">
+        {league.name}
+      </h2>
+      <Segmented
+        className="board-seg"
+        label="Which scores"
+        value={by}
+        options={[
+          ['today', 'Today'],
+          ['week', 'This week'],
+        ]}
+        onChange={setBy}
+      />
+      <p className="eyebrow">
+        {by === 'today'
+          ? `Daily #${dailyNumber(league.day)} · ${boardScopeName(scope)} · ${played ? `${played} played` : 'nobody yet'}`
+          : `${boardScopeName(scope)} · ${weekLeft(league.day)}`}
+      </p>
+      <LeagueTable rows={rows} by={by} me={me} label={`${league.name}: ${tableNote(scope, by)}`} />
+      <div className="league-rules">
+        <p>{LEAGUE_HELP.closer}</p>
+        {by === 'today' ? <p>{LEAGUE_HELP.time}</p> : null}
+        <p>{LEAGUE_HELP.six}</p>
+      </div>
+    </section>
+  );
+};
+
 type LeagueProps = { scope: GeoScope; code: string; welcome?: boolean; onNavigate: (route: Route) => void };
 
 /** One friend league: everyone's scores, what to do about today, an invitation to send, and Leave. */
 export const LeagueScreen = ({ scope, code, welcome, onNavigate }: LeagueProps) => {
   const beta = useBeta();
   const active = activeBeta(beta);
-  const [load, retry] = useLoad<League>(active ? `league:${code}` : null, () => api.league(active!.key, code));
+  // A Daily still to be sent goes first (one played before joining, say), so the tables have it.
+  const [load, retry] = useLoad<League>(active ? `league:${code}` : null, () => sendDailies().then(() => api.league(active!.key, code)));
   const [confirm, setConfirm] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [leaveError, setLeaveError] = useState('');
@@ -677,18 +712,17 @@ export const LeagueScreen = ({ scope, code, welcome, onNavigate }: LeagueProps) 
   };
 
   const scores = (league: League) => {
-    const turn = yourTurn(scope, league, onNavigate);
-    const rows = leagueTable(league, scope);
-    const place = league.members > 1 && active ? placeOf(rows, active.playerId) : null;
+    const turn = active && yourTurn(scope, league, active.playerId, onNavigate);
     return (
-      <LeagueCard name={league.name} note={`${place ?? playerCount(league.members)} · ${weekLeft(utcDay())}`} today={todayHeading(scope)} rows={rows} me={active?.playerId}>
+      <>
+        <LeagueScores league={league} scope={scope} me={active?.playerId} />
         {turn ? (
           // Alone in it, inviting friends comes first.
           <button type="button" className={`button ${league.members > 1 ? 'primary' : 'secondary'}`} onClick={turn.go}>
             {turn.label}
           </button>
         ) : null}
-      </LeagueCard>
+      </>
     );
   };
 

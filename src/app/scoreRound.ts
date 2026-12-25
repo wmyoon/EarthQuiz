@@ -24,7 +24,7 @@ import {
 } from '../store/progress';
 import type { SavedRound } from '../store/round';
 import { publishRun, readSharedRun } from '../store/sharedRun';
-import { dailyRoundId, recordRound } from '../beta/records';
+import { dailyRoundId, medalsWon, recordRound } from '../beta/records';
 import { loadedDataVersion } from '../lib/registry';
 import type { GeoScope, ProgressState, QuestionResult } from '../types';
 import { AppMode, unitProgressKey } from './roundHelpers';
@@ -55,6 +55,9 @@ export type ScoredRound = {
   /** The Daily: its record, as saved. */
   dailyRecord: DailyRecord | null;
 };
+
+/** Pinpoint's level, and its region where there is one, as the beta's records have it. */
+export const pinpointSetup = (tier: Tier, region: string): string => (region === 'all' ? tier : `${tier}:${region}`);
 
 /**
  * `runId`: the shared run of a Classic, Pinpoint or Review round, marked scored so no other tab with it
@@ -106,7 +109,19 @@ const scoreInStore = (
   let xp = isDaily ? null : awardPracticeXp(mode === 'review' ? reviewXp(roundTotal) : answersXp(scores), log);
   let xpNote = xp ? (mode === 'review' ? reviewXpNote(roundTotal, xp.gained) : answersXpNote(scores, xp.gained)) : '';
   // Beta: one record of play per finished round (nothing unless the tester has joined).
-  recordRound({ roundId: isDaily ? dailyRoundId(scope, dailyDay) : runId ?? undefined, mode, scope, score: roundTotal, max: questions.length * ROUND_MAX, questions: questions.length });
+  recordRound({
+    roundId: isDaily ? dailyRoundId(scope, dailyDay) : runId ?? undefined,
+    mode,
+    scope,
+    score: roundTotal,
+    max: questions.length * ROUND_MAX,
+    questions: questions.length,
+    ...(isPinpoint ? { setup: pinpointSetup(pinTier, pinRegion) } : {}),
+    medals: medalsWon(scores),
+    hints: results.filter((result) => result.hintUsed).length,
+    skips: results.filter((result) => !result.guessLabel).length, // engine/questions.ts skippedResult: nothing given
+    onMap: questions.some((question) => question.dimension === 'location'),
+  });
   // Every scored round reschedules its cards (spaced repetition).
   const stamps = recordCards(scope, questions, results);
   const { streakBase, streakDays: daysBefore } = loadResultsData();
@@ -121,7 +136,7 @@ const scoreInStore = (
   }
   let dailyRecord: DailyRecord | null = null;
   if (isDaily) {
-    // Beta: the answers as given and the start id travel with the attempt; kept with the record for Post my score.
+    // Beta: the answers as given and the start id travel with the attempt; kept with the record for their leagues.
     const attempt = loadDailyProgress(scope, dailyDay);
     const answers = (attempt?.answers ?? []).filter((answer): answer is NonNullable<typeof answer> => Boolean(answer));
     const saved = recordDaily({

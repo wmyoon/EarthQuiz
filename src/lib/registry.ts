@@ -1,6 +1,7 @@
 import { sampleChinaRegistry } from '../data/sample-china-registry';
 import { sampleWorldRegistry } from '../data/sample-world-registry';
 import { WORLD_ALIASES } from '../data/world-aliases';
+import { noteLoad, noteProblem } from '../beta/noticed';
 import { interiorPoint } from './geo';
 import { decodeRegistryShapes } from './registryArcs';
 import { FactsFile } from '../data/facts';
@@ -243,10 +244,18 @@ const registryCache = new Map<GeoScope, Promise<GeoRegistryBundle>>();
 export const loadRegistry = (scope: GeoScope): Promise<GeoRegistryBundle> => {
   const cached = registryCache.get(scope);
   if (cached) return cached;
-  const pending = fetchRegistry(scope).catch((error: unknown) => {
-    registryCache.delete(scope);
-    throw error;
-  });
+  const asked = performance.now();
+  const pending = fetchRegistry(scope).then(
+    (bundle) => {
+      noteLoad('map', performance.now() - asked);
+      return bundle;
+    },
+    (error: unknown) => {
+      registryCache.delete(scope);
+      noteProblem('map');
+      throw error;
+    },
+  );
   registryCache.set(scope, pending);
   return pending;
 };

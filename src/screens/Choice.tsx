@@ -19,7 +19,8 @@ import { areaLimit, inMeasure } from '../lib/measure';
 import { loadRegistry } from '../lib/registry';
 import { formatNumber, shortChineseName, shortEnglishName } from '../lib/strings';
 import { loadBest, loadSettings, recordScoredRound, recordBest, saveSettings } from '../store/progress';
-import { recordRound } from '../beta/records';
+import { answerCount, holdAnswer } from '../beta/answers';
+import { medalsWon, recordRound } from '../beta/records';
 import { useRoundRecord } from '../beta/roundRecord';
 import { collectSpotXp, settleSpotPick } from '../store/spotLedger';
 import { GeoRegistryBundle, GeoScope, GeoUnitRecord, QuestionResult } from '../types';
@@ -106,7 +107,6 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
   useInRound(Boolean(round) && !done);
   // For the beta's records of play: a new id each round (a round here isn't kept over a reload).
   const [roundId, setRoundId] = useState('');
-  useRoundRecord(round && !done && !waiting ? { roundId, mode: 'nameit', scope, questions: round.length, answered: picks.length } : null);
 
   useEffect(() => {
     let alive = true;
@@ -128,6 +128,9 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
     scope === 'china' || (registry && region !== ALL_REGIONS && choiceRoundSize(scope, registry.units, region) < 3) ? ALL_REGIONS : region;
   /** The whole World has levels to choose from. One region (from a public page's link) plays every place in it. */
   const levels = scope === 'world' && playRegion === ALL_REGIONS;
+  /** What the round was set to, for the beta's records: its level, or the one region it asks about. */
+  const setup = levels ? level : playRegion === ALL_REGIONS ? undefined : playRegion;
+  useRoundRecord(round && !done && !waiting ? { roundId, mode: 'nameit', scope, questions: round.length, answered: picks.length, setup } : null);
 
   // A round left under way (WM, 13 Dec 2026): kept for this tab, carried on from Play, where its tile says so.
   // A question left unanswered counts as time's up, so leaving can't be used to look a place up; so does one
@@ -137,6 +140,14 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
     if (!round || waiting) return; // not kept until Play is pressed
     writeSavedChoice(done ? null : { scope, region: playRegion, ...(levels ? { level } : {}), roundId, round, index, picks, times });
   }, [round, waiting, done, index, picks, times, scope, playRegion, levels, level, roundId]);
+  /**
+   * Beta: what a pick adds to the totals for its place: right or not, how long it took, and the wrong place picked
+   * (beta/answers.ts). Out of time counts as a skip. Kept under no player.
+   */
+  const countPick = (ofRound: string, at: number, unitId: string | undefined, id: string, ms: number, asked: ChoiceLevel | undefined): void => {
+    if (!unitId) return;
+    holdAnswer(ofRound, at, answerCount(unitId, 'location', id === unitId ? timedPoints(ms) : 0, { ms, level: asked, skip: id === TIMED_OUT, picked: [id === TIMED_OUT ? null : id] }));
+  };
   const resume = (from: SavedChoice): void => {
     const nextPicks = [...from.picks];
     const nextTimes = [...from.times];
@@ -144,6 +155,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
       nextPicks[from.index] = TIMED_OUT;
       nextTimes[from.index] = SPOT_SECONDS * 1000;
       settleSpotPick(scope, false);
+      countPick(from.roundId, from.index, from.round[from.index]?.unitId, TIMED_OUT, SPOT_SECONDS * 1000, levels ? (from.level === 'easy' ? 'easy' : 'medium') : undefined);
     }
     rounds.current += 1;
     setAway(from.picks[from.index] ? null : `${rounds.current}-${from.index}`);
@@ -249,6 +261,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
     if (!round || !once(answeredAt)) return;
     changedAt.current = performance.now();
     settleSpotPick(scope, id === round[index]?.unitId);
+    countPick(roundId, index, round[index]?.unitId, id, ms, levels ? level : undefined);
     play(id === round[index]?.unitId ? 'great' : 'miss');
     setPicks((list) => {
       const next = [...list];
@@ -308,7 +321,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
     // there were levels, when it was what every round asked.
     const result = recordBest(marksBestKey(`nameit:${scope}:${playRegion}${levels && level === 'easy' ? ':easy' : ''}`), score);
     setBest({ best: result.isNew ? score : result.previous, isNew: result.isNew && result.previous !== null });
-    recordRound({ roundId, mode: 'nameit', scope, score: right, max: results.length, questions: results.length });
+    recordRound({ roundId, mode: 'nameit', scope, score: right, max: results.length, questions: results.length, setup, medals: medalsWon(results.map((r) => r.finalScore)) });
     setBehind(collected.behind);
     setDone(true);
     play('round');
@@ -422,6 +435,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
             ) : null}
             <AnswerRows
               scope={scope}
+              game="nameit"
               rows={round.map((q, i) => {
                 const answer = byId.get(q.unitId);
                 const guess = byId.get(picks[i] ?? '');
@@ -436,6 +450,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
                   headline: right ? `Right in ${took}.` : guess ? 'Wrong.' : 'Time ran out.',
                   facts: [...(!right && guess ? [['You said', name(guess)] as [string, string]] : []), ['Answer', place]],
                   place: answer ? { id: answer.id, name: place } : undefined,
+                  asking: 'location' as const,
                 };
               })}
             />

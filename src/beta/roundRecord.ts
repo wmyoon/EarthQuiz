@@ -7,6 +7,6 @@ import { RoundInProgress, recordInRound } from './records';
 export const useRoundRecord = (round: RoundInProgress | null): void => {
   useEffect(() => {
     if (round) recordInRound(round);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new object each render: only these two move
-  }, [round?.roundId, round?.answered]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new object each render: only these three move
+  }, [round?.roundId, round?.answered, round?.asking]);
 };

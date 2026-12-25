@@ -2,7 +2,7 @@
 // longer on joining the beta): one box, already
 // filled in with a made-up name to keep, swap with a button or type over (WM, 11 Dec 2026: no text links).
 // The server's rules apply; its errors are shown by the form that uses this. Shared by the join prompt, the
-// name step after a link join, Change name and Post my score.
+// name step after a link join, Change name and posting to the public boards.
 import { useState } from "react";
 import type { NameKind } from "../api/contract";
 import {

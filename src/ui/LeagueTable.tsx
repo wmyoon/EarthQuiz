@@ -1,97 +1,126 @@
-// A league's scores: one row for everyone in it (WM, 11 Dec 2026). One bold column, the one the places go by;
-// everything else steps back. Today's and the week's marks side by side, or today's alone; a row placed above
-// another with the same marks, by its exact score, says "closer" (22 Dec 2026).
-import type { LeagueRow } from '../beta/league';
-import { formatNumber } from '../lib/strings';
+// A league's scores: one row for everyone in it (WM, 11 Dec 2026). Today's (board S4 of the Daily audit; WM, 23 Dec
+// 2026): a medal for each answer, the points, and what settled a tie: "closer", or the time. The week's: each day's
+// points, the day that doesn't count struck through, and the total. On a narrow phone, and in a window, what settled a
+// tie goes under the name.
+import type { DayRow, LeagueRow, TableBy, WeekRow } from '../beta/league';
+import { stopwatch } from '../engine/dailyResult';
+import { MARK_POINTS, MEDAL_WORD, scoreBand } from '../engine/scoring';
 import { Icon } from './Icon';
+import { MedalDisc } from './ScoreChip';
 import './beta.css';
 
 type Props = {
   rows: LeagueRow[];
+  by: TableBy;
   me?: string;
   label: string;
-  /** The day's column: "World today". */
-  today: string;
-  by?: 'week' | 'today';
 };
 
-const Score = ({ value, main }: { value: number | null; main: boolean }) => (
-  <td className={main && value !== null ? 'league-main' : undefined}>
-    {value === null ? (
+const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+const None = () => (
+  <>
+    <span aria-hidden="true">–</span>
+    <span className="sr-only">none yet</span>
+  </>
+);
+
+/** What settled the row's place, or a perfect day's time; null when there's nothing to say. */
+const note = (row: LeagueRow) =>
+  row.by === 'today' && row.seconds !== null ? (
+    <span className="league-time">
+      <Icon name="stopwatch" />
+      <span className="sr-only">time </span>
+      {stopwatch(row.seconds)}
+    </span>
+  ) : row.closer ? (
+    'closer'
+  ) : null;
+
+const Medals = ({ row }: { row: DayRow }) => (
+  <td className="league-medals">
+    {row.answers ? (
       <>
-        <span aria-hidden="true">–</span>
-        <span className="sr-only">none yet</span>
+        {row.answers.map((mark, at) => (
+          <MedalDisc key={at} medal={scoreBand(mark * MARK_POINTS)} />
+        ))}
+        <span className="sr-only">{row.answers.map((mark) => MEDAL_WORD[scoreBand(mark * MARK_POINTS)]).join(', ')}</span>
       </>
     ) : (
-      formatNumber(value)
+      <None />
     )}
   </td>
 );
 
-export const LeagueTable = ({ rows, me, label, today, by = 'week' }: Props) => {
-  const week = by === 'week';
-  return (
-    <table className="league-table">
-      <caption className="sr-only">{label}</caption>
-      <thead>
-        <tr>
-          <th scope="col">
-            <span className="sr-only">Place</span>
-          </th>
-          <th scope="col">
-            <span className="sr-only">Player</span>
-          </th>
-          <th scope="col" className={week ? undefined : 'league-main'}>
-            {today}
-          </th>
-          {week ? (
-            <th scope="col" className="league-main">
-              This week
+const Week = ({ row }: { row: WeekRow }) => (
+  <>
+    {DAYS.map((day, at) => {
+      const marks = row.days[at] ?? null;
+      return (
+        <td key={day} className="league-day">
+          {marks === null ? (
+            <span className="sr-only">none</span>
+          ) : row.dropped === at ? (
+            <>
+              <s>{marks}</s>
+              <span className="sr-only">, not counted</span>
+            </>
+          ) : (
+            marks
+          )}
+        </td>
+      );
+    })}
+  </>
+);
+
+export const LeagueTable = ({ rows, by, me, label }: Props) => (
+  <table className={`league-table ${by === 'today' ? 'league-today' : 'league-week'}`}>
+    <caption className="sr-only">{label}</caption>
+    <thead>
+      <tr>
+        <th scope="col">
+          <span aria-hidden="true">#</span>
+          <span className="sr-only">Place</span>
+        </th>
+        <th scope="col">Player</th>
+        {by === 'today' ? (
+          <th scope="col">Medals</th>
+        ) : (
+          DAYS.map((day) => (
+            <th key={day} scope="col" className="league-day">
+              <span aria-hidden="true">{day[0]}</span>
+              <span className="sr-only">{day}</span>
             </th>
-          ) : null}
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row) => {
-          const mine = row.playerId === me;
-          const streak = !row.untimed && row.streak > 1;
-          return (
-            <tr key={row.playerId} className={mine ? 'league-me' : undefined}>
-              <td>
-                {row.rank === null ? (
-                  <span className="sr-only">no place yet</span>
-                ) : (
-                  <span className={row.rank <= 3 ? `league-rank medal-${row.rank}` : 'league-rank'}>{row.rank}</span>
-                )}
-              </td>
-              <th scope="row">
-                {row.name}
-                {mine || row.untimed || streak || row.closer ? (
-                  <span className="league-sub">
-                    {mine ? <span> You</span> : null}
-                    {mine && (row.untimed || streak || row.closer) ? <span aria-hidden="true"> · </span> : null}
-                    {row.closer ? <span> closer</span> : null}
-                    {row.closer && (row.untimed || streak) ? <span aria-hidden="true"> · </span> : null}
-                    {row.untimed ? <span> Untimed, not counted</span> : null}
-                    {streak ? (
-                      <span>
-                        <span aria-hidden="true">
-                          <Icon name="flame" />
-                          {'\u2009'}
-                          {row.streak} days
-                        </span>
-                        <span className="sr-only">, {row.streak} days in a row</span>
-                      </span>
-                    ) : null}
-                  </span>
-                ) : null}
-              </th>
-              <Score value={row.today} main={!week && !row.untimed} />
-              {week ? <Score value={row.week || null} main /> : null}
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
-  );
-};
+          ))
+        )}
+        <th scope="col" className="league-points">
+          Points
+        </th>
+        {by === 'today' ? (
+          <th scope="col" className="league-note">
+            <span className="sr-only">What settled it</span>
+          </th>
+        ) : null}
+      </tr>
+    </thead>
+    <tbody>
+      {rows.map((row) => {
+        const mine = row.playerId === me;
+        const said = note(row);
+        return (
+          <tr key={row.playerId} className={mine ? 'league-me' : undefined}>
+            <td>{row.rank ?? <span className="sr-only">no place yet</span>}</td>
+            <th scope="row">
+              {mine ? 'You' : row.name}
+              {said ? <span className="league-sub">{said}</span> : null}
+            </th>
+            {row.by === 'today' ? <Medals row={row} /> : <Week row={row} />}
+            <td className="league-points">{row.marks ?? <None />}</td>
+            {row.by === 'today' ? <td className="league-note">{said}</td> : null}
+          </tr>
+        );
+      })}
+    </tbody>
+  </table>
+);

@@ -1,6 +1,6 @@
 // This copy of EarthQuiz is too old for the server, and says so (ui/OutdatedNote). Until it is updated the server
 // takes nothing new from it: no Daily begun or posted, no league started or joined, no name changed, no records of
-// play. (Leagues can still be read and left, and the beta left.) Before this (22 Dec 2026) such a copy said nothing
+// play, nor does it show it a league's scores. (Its leagues are still listed and can be left, and so can the beta.) Before this (22 Dec 2026) such a copy said nothing
 // until a post failed, and then in words about a text it had no way to show.
 //
 // The server says so in two ways:

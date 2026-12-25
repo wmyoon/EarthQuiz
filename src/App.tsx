@@ -4,6 +4,7 @@ import { PinMethod } from './surfaces/types';
 import { describePosition } from './surfaces/describe';
 import { mulberry32 } from './lib/random';
 import {
+  answerDetail,
   evaluateChineseNameChoiceQuestion,
   evaluateLocationQuestion,
   evaluateOutlineTextQuestion,
@@ -17,7 +18,7 @@ import { dailySeconds } from './engine/dailyResult';
 import { marksBestKey } from './engine/scoring';
 import { dailyLabel, shareText } from './engine/share';
 import { buildPinpointRound, pinpointBestKey, Tier, TIER_LABEL, tierIn, playableRegion } from './engine/pinpoint';
-import { buildReviewQuestions, unitSrsWeight } from './engine/srs';
+import { buildReviewQuestions, cardKey, unitSrsWeight } from './engine/srs';
 import {
   DailyRecord,
   hasNewerStore,
@@ -73,17 +74,22 @@ import { RoundSummaryView, XpResult } from './app/RoundSummaryView';
 import { ProgressPanel } from './app/ProgressPanel';
 import { RoundHeader } from './app/RoundHeader';
 import { LoadingScreen } from './app/LoadingScreen';
-import { scoreRound } from './app/scoreRound';
+import { pinpointSetup, scoreRound } from './app/scoreRound';
 import { afterScoring, planFinish, practiceMisses, summaryFromDailyRecord } from './app/roundEnd';
 import { useRegistries } from './app/useRegistries';
 import { useDailyClock } from './app/useDaily';
 import { useOnSharedChange } from './app/useSharedRoundSync';
 import type { SurfaceProps } from './surfaces/types';
+import { isPublicDay } from './api/contract';
+import { answerCount, holdAnswer, reviewCount } from './beta/answers';
 import { NOTHING_GIVEN, rawAnswer, startDaily, type GivenAnswer } from './beta/daily';
-import { dailyRoundId } from './beta/records';
+import { sendDailies } from './beta/send';
+import { dailyRoundId, recordNext, recordShare } from './beta/records';
 import { useRoundRecord } from './beta/roundRecord';
+import { noteProblem } from './beta/noticed';
 import { activeBeta } from './beta/state';
 import { DailyRules } from './app/DailyRules';
+import { LeagueLine } from './app/LeagueLine';
 import { PostScore } from './app/PostScore';
 import { LEAVE_NOTE } from './ui/LeaveRound';
 import { GameIntro, HelpButton, skipsStart } from './ui/StartScreen';
@@ -225,7 +231,11 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const recordId = isDaily ? dailyRoundId(scope, dailyDay) : meta.current.runId;
   useRoundRecord(
     inRound && !intro && !isRetryRound && recordId
-      ? { roundId: recordId, mode, scope, questions: roundQuestions.length, answered: questionIndex + (submittedResult ? 1 : 0) }
+      ? {
+          roundId: recordId, mode, scope, questions: roundQuestions.length, answered: questionIndex + (submittedResult ? 1 : 0),
+          asking: roundQuestions[questionIndex]?.dimension,
+          ...(isPinpoint ? { setup: pinpointSetup(pinTier, pinRegion) } : {}),
+        }
       : null,
   );
 
@@ -331,6 +341,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     // Practice pass: reshuffled order and options; it isn't recorded in stats (the answers were just shown).
     const misses = practiceMisses(summary, mulberry32(seed + roundCount * 104729 + 3));
     if (misses.length > 0) {
+      recordNext('practised');
       beginRound(misses, true);
     }
   };
@@ -500,13 +511,30 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   useOnSharedChange(() => void adoptSharedDaily());
 
   /** The question on screen has its answer, or was skipped: just after it, a second tap doesn't press Next. */
-  const noteAnswer = (given: GivenAnswer, hint: boolean): void => {
+  const noteAnswer = (given: GivenAnswer, hint: boolean, result: QuestionResult): void => {
     submittedAtRef.current = performance.now();
-    // Beta: the Daily's answer as given, for Post my score (testers only; the first answer stands).
-    if (currentDimension && isDaily && !isRetryRound && activeBeta() && !meta.current.dailyAnswers[questionIndex]) {
-      const shownAt = meta.current.shownAt?.index === questionIndex ? meta.current.shownAt.at : Date.now();
+    if (!currentDimension || !activeUnit || isRetryRound || !activeBeta()) return;
+    // When it could first be answered; none if it was skipped before that, and then its answer isn't timed.
+    const timedFrom = meta.current.shownAt?.index === questionIndex ? meta.current.shownAt.at : null;
+    const shownAt = timedFrom ?? Date.now();
+    // Beta: the Daily's answer as given, for the player's leagues (testers only; the first answer stands).
+    if (isDaily && !meta.current.dailyAnswers[questionIndex]) {
       meta.current = withDailyAnswer(meta.current, questionIndex, rawAnswer(currentDimension, given, hint, (Date.now() - shownAt) / 1000));
     }
+    // Beta: what the answer adds to the totals for its place, held until the round is recorded (beta/answers.ts).
+    // The totals are kept under no player: how close, how long, and which other place a wrong answer was about.
+    if (!recordId) return;
+    const skipped = given === NOTHING_GIVEN;
+    const detail = skipped ? {} : answerDetail(currentDimension, activeUnit, given, activeRegistry?.units ?? []);
+    const counted = answerCount(activeUnit.id, currentDimension, result.rawScore, {
+      ms: timedFrom === null ? undefined : Date.now() - timedFrom,
+      hint: result.hintUsed,
+      skip: skipped,
+      way: detail.way,
+      picked: [detail.picked],
+      ...(isPinpoint ? { level: pinTier } : {}),
+    });
+    holdAnswer(recordId, questionIndex, isReview ? reviewCount(counted, result, loadCards()[cardKey(selectedScope, activeUnit.id, currentDimension)]?.last_review) : counted);
   };
 
   const submitAnswer = (event?: FormEvent): void => {
@@ -551,7 +579,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       return;
     }
 
-    noteAnswer({ text: typed, number: parsedRaw, point: locationGuess, pickedId: choiceGuessId }, hint);
+    noteAnswer({ text: typed, number: parsedRaw, point: locationGuess, pickedId: choiceGuessId }, hint, next);
     dispatch({ type: 'answer', result: next });
     playScore(next.finalScore);
   };
@@ -562,8 +590,9 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     // Skip can sit where Next was: the second tap of a double tap must not lose the next question.
     if (!activeUnit || !currentDimension || submittedResult || isGhostTap()) return;
     const hint = hintCounts(hintUsed, questionIndex, sharedRound());
-    noteAnswer(NOTHING_GIVEN, hint);
-    dispatch({ type: 'skip', result: skippedResult(currentDimension, activeUnit, hint) });
+    const skipped = skippedResult(currentDimension, activeUnit, hint);
+    noteAnswer(NOTHING_GIVEN, hint, skipped);
+    dispatch({ type: 'skip', result: skipped });
   };
 
   const proceededFrom = useRef<{ questions: RoundQuestion[] | null; index: number }>({ questions: null, index: -1 });
@@ -634,6 +663,11 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       summaryHeadingRef.current?.focus({ preventScroll: true });
     });
   };
+
+  // Beta: a league member's Daily goes to their leagues as the last answer is given (beta/send.ts).
+  useEffect(() => {
+    if (dailyRecord) void sendDailies();
+  }, [dailyRecord]);
 
   // Beta: the server is told the Daily has begun when question 1 can be answered (joined testers only, once).
   useEffect(() => {
@@ -720,6 +754,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     if (plan.kind === 'unplayable') {
       // A place in it changed in a data update (U2): say so, and start the Daily again or drop the round.
       const next = afterUnplayable(round);
+      noteProblem(next.kind === 'restartDaily' ? 'daily-restarted' : 'round-dropped');
       writeSavedRound(null);
       if (next.kind === 'restartDaily') {
         saveDailyProgress(selectedScope, dailyDay, null);
@@ -855,6 +890,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       : '';
 
   const copyShare = async (): Promise<void> => {
+    recordShare();
     try {
       await navigator.clipboard.writeText(dailyShareText());
       setShareStatus('Copied. Paste it anywhere: it gives nothing away.');
@@ -864,6 +900,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   };
 
   const nativeShare = async (): Promise<void> => {
+    recordShare();
     try {
       await navigator.share({ text: dailyShareText() });
       setShareStatus('');
@@ -1034,7 +1071,11 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
                       onCopy: () => void copyShare(),
                       onShare: () => void nativeShare(),
                       seconds: dailySeconds(dailyRecord),
-                      post: <PostScore key={`${dailyRecord.scope}:${dailyRecord.day}`} record={dailyRecord} onNavigate={onNavigate} />,
+                      post: isPublicDay(dailyRecord.day) ? (
+                        <PostScore key={`${dailyRecord.scope}:${dailyRecord.day}`} record={dailyRecord} onNavigate={onNavigate} />
+                      ) : (
+                        <LeagueLine key={`${dailyRecord.scope}:${dailyRecord.day}`} record={dailyRecord} onNavigate={onNavigate} />
+                      ),
                     }
                   : null
               }

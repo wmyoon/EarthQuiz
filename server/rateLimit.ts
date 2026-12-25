@@ -34,10 +34,16 @@ export const LIMITS = {
   // Events stored, counted one by one (SEC-1, 14 Dec 2026): a round sends its start, at most one progress per
   // answer and its end, so a very busy day is about 1,000. Without it one key could store 115,000 rows a day.
   eventRows: [{ who: 'key', max: 5000, per: 'day' }],
+  // Answers added to the totals, counted one by one (api/totals.ts). A day of nothing but play is some hundreds; past
+  // this, a device's answers are quietly not counted, so that no one device can swamp a total.
+  answers: [{ who: 'key', max: 2000, per: 'day' }],
   leagueCreate: [{ who: 'key', max: 5, per: 'day' }],
   leagueJoin: [{ who: 'key', max: 20, per: 'day' }],
   leagueInvite: [{ who: 'ip', max: 60, per: 'hour' }],
   report: [{ who: 'key', max: 20, per: 'day' }],
+  // What a tester writes (api/feedback.ts): a long day of either is a handful.
+  feedback: [{ who: 'key', max: 10, per: 'day' }],
+  questionReport: [{ who: 'key', max: 40, per: 'day' }],
   // A public board asked with a key isn't cached (it holds "me"), so it is counted: generous for an app
   // reopened all day, not for a script (audit P-01, 13 Dec 2026). Without a key the 30 s cache answers.
   boardKeyed: [{ who: 'ip', max: 600, per: 'hour' }],

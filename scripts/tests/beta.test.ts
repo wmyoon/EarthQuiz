@@ -1,19 +1,27 @@
 // The closed beta's pure parts: the device key, the records-of-play queue, the beta state in the v3
 // store (old stores still load; Export/Import carries it), Daily answers, and the beta's routes.
 import { api, ApiError, base64url, makeDeviceKey, SIGNED_OUT_MESSAGE } from '../../src/api/client.ts';
-import { APP_OUTDATED_MESSAGE, BETA_TERMS_VERSION, DAILY_DRAW, DRAW_HEADER, PlayEvent, RoundEvent } from '../../src/api/contract.ts';
 import {
-  BATCH_BYTES, CLOCK_CAP, CLOCK_KEY, CLOCK_TICK_MS, dailyRoundId, deviceClass, enqueue, errorText, nextBatch, noteRoundAway, noteRoundHidden, noteRoundShown, noteRoundStart, QUEUE_CAP, readQueue, recordInRound,
-  recordOpen, recordRound, screenOf, tickRoundClock, withoutSent,
+  AnswerCount, ANSWERS_MAX, APP_OUTDATED_MESSAGE, bandOf, BETA_TERMS_VERSION, DAILY_DRAW, DAY_EDGES, DRAW_HEADER, ErrorEvent, PICKS_MAX, PlayEvent, RoundEvent, ScreenName, SCREENS, StartEvent, TIME_EDGES,
+  VISIT_PROBLEMS_MAX, VISIT_SCREENS_MAX, VisitEvent,
+} from '../../src/api/contract.ts';
+import {
+  BATCH_BYTES, CLOCK_CAP, CLOCK_KEY, CLOCK_TICK_MS, dailyRoundId, deviceClass, enqueue, errorText, errorWhere, flushEvents, medalsWon, nextBatch, noteMapUsed, noteRoundAway, noteRoundHidden, noteRoundShown,
+  noteRoundStart, noteScreenAfterRound, QUEUE_CAP, readQueue, recordError, recordInRound, recordLeaving, recordNext, recordOpen, recordPress, recordRound, recordShare, ROUND_BYTES, screenOf, systemKind,
+  tickRoundClock, WHERE_MAX, withoutSent,
 } from '../../src/beta/records.ts';
+import { answerCount, ANSWER_ROUNDS_CAP, ANSWERS_KEY, dropAnswers, holdAnswer, reviewCount, takeAnswers, tookBand } from '../../src/beta/answers.ts';
+import { noteLoad, noteProblem } from '../../src/beta/noticed.ts';
+import { forgetVisitForTests, languageOf, NEW_VISIT_MS, screenName, tickVisit, VISIT_KEY, visitHidden, visitScreen, visitShown, wayIn } from '../../src/beta/visitRecord.ts';
 import { accountCheckDue } from '../../src/beta/accountCheck.ts';
-import { finishSwitch, importOnWelcome, importWithItsName, joinBeta, lessProgressNote, switchToFileAccount } from '../../src/beta/membership.ts';
+import { acceptTerms, checkMembership, finishSwitch, importOnWelcome, importWithItsName, joinBeta, lessProgressNote, switchToFileAccount } from '../../src/beta/membership.ts';
 import { betaStatus, changesSince, wipeAppStorage } from '../../src/beta/state.ts';
 import { forgetOutdated, isOutdated, isOutdatedRefusal } from '../../src/beta/outdated.ts';
 import { alreadyPosted, dailyPostBody, NOTHING_GIVEN, postableDay, rawAnswer } from '../../src/beta/daily.ts';
-import { leagueTable, ordinal, placeOf, placeText, rowsAround } from '../../src/beta/league.ts';
-import { normaliseCode, OFFLINE_START_NOTE, boardWords, LEAGUE_HELP, leagueInvite, leaguePostSummary, postSummary, UNTIMED_NOTE, weekLeft, weekStart } from '../../src/beta/text.ts';
-import { exportProgress, importProgress, loadBeta, loadStore, parseProgressFile, saveBeta, sanitizeBeta, STORE_KEY } from '../../src/store/progress.ts';
+import { biggestFirst, leagueTable, ordinal, placeLine, playedIn, rowsAround } from '../../src/beta/league.ts';
+import { droppedDay, weekOf } from '../../src/engine/leagueWeek.ts';
+import { normaliseCode, boardWords, LEAGUE_HELP, LEAGUE_SENDS, leagueInvite, postSummary, SENDING_TEXT, weekLeft, weekStart } from '../../src/beta/text.ts';
+import { exportProgress, importProgress, loadBeta, loadStore, parseProgressFile, saveBeta, sanitizeBeta, saveSettings, STORE_KEY } from '../../src/store/progress.ts';
 import { mergeForward, SavedRound } from '../../src/store/round.ts';
 import { parseHash, routeHash } from '../../src/app/router.ts';
 
@@ -41,6 +49,31 @@ const freshStorage = (): void => {
 };
 
 const KEY = 'A'.repeat(43);
+/** A tester who has joined on the text of now, with nothing else on the device and nothing yet in this tab. */
+const joined = (): void => {
+  freshStorage();
+  (globalThis as unknown as { sessionStorage: Storage }).sessionStorage = memory();
+  saveBeta({ key: KEY, playerId: '42', name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION, acceptedAt: '2026-12-10T00:00:00Z' });
+  forgetVisitForTests();
+};
+/** What the app asks the server while `run` does its work, and how each is answered (by default, as if all were well). */
+const asking = async (run: () => unknown, answer: (body: { events?: PlayEvent[] }) => Response = () => Response.json({ stored: 0 })) => {
+  const real = globalThis.fetch;
+  const asked: Array<{ path: string; body: Record<string, unknown>; key: string | null; keepalive: boolean }> = [];
+  globalThis.fetch = (async (path: unknown, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+    asked.push({ path: `${init?.method} ${String(path)}`, body, key: new Headers(init?.headers).get('Authorization'), keepalive: init?.keepalive === true });
+    return answer(body);
+  }) as typeof fetch;
+  try {
+    await run();
+    await new Promise((resolve) => setTimeout(resolve, 0)); // answers nobody waits for
+  } finally {
+    globalThis.fetch = real;
+  }
+  return asked;
+};
+const S = 1000;
 const round = (n: number): RoundEvent => ({
   kind: 'round', at: `2026-12-08T10:00:${String(n).padStart(2, '0')}.000Z`, mode: 'classic', scope: 'world', score: n, max: 25000, questions: 5, seconds: 60, device: 'phone', appVersion: 'test',
 });
@@ -112,6 +145,7 @@ export const betaTests = [
       const kinds = readQueue();
       same(kinds.map((e) => e.kind), ['start', 'progress', 'round'], 'finished: nothing more for it');
       check(kinds.every((e) => 'roundId' in e && e.roundId === 'r-1'), 'one id throughout');
+      noteScreenAfterRound('games'); // the page changes in between: it isn't what came straight after
       at(3, 'r-2'); // a round taken up again after a reload
       same(readQueue().slice(3).map((e) => e.kind), ['start', 'progress'], 'resumed: its start and where it had got to');
       same(dailyRoundId('china', '2026-12-10'), 'daily-china-2026-12-10', 'a Daily is one round');
@@ -122,7 +156,6 @@ export const betaTests = [
     run: () => {
       freshStorage();
       saveBeta({ key: KEY, playerId: '42', name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION, acceptedAt: '2026-12-10T00:00:00Z' });
-      const S = 1000;
       const T0 = Date.parse('2026-12-22T10:00:00Z');
       /** The round showing from `from` to `to`: the clock ticks every 15 seconds. */
       const play = (from: number, to: number): void => {
@@ -234,6 +267,476 @@ export const betaTests = [
     },
   },
   {
+    name: 'Beta: a finished round says how it was set up and how it went, and a game only what it has',
+    run: () => {
+      joined();
+      const T0 = Date.parse('2026-12-23T21:40:00Z');
+      same(medalsWon([5000, 4000, 3999, 2500, 1500, 1499, 0]), [2, 2, 1], 'gold from 8, silver from 5, bronze from 3; a 2 and a 0 win none');
+      noteMapUsed('flat');
+      recordRound({ roundId: 'h-1', mode: 'pinpoint', scope: 'world', score: 41, max: 50, questions: 5, setup: 'medium:europe', medals: [3, 1, 0], hints: 1, skips: 0, onMap: true }, T0);
+      recordRound({ roundId: 'h-2', mode: 'bigger', scope: 'china', score: 7, max: 8, questions: 8 }, T0 + S);
+      const [full, plain] = readQueue().filter((e) => e.kind === 'round') as RoundEvent[];
+      same([full.setup, full.map, full.medals, full.hints, full.skips], ['medium:europe', 'flat', [3, 1, 0], 1, 0], 'its level and region, the map, medals, hints and skips');
+      same(full.hour, new Date(T0).getHours(), 'the hour on the player’s own clock');
+      check(!('onMap' in full) && !('back' in full), 'nothing that isn’t so');
+      same(Object.keys(plain).sort(), ['appVersion', 'at', 'device', 'hour', 'kind', 'max', 'mode', 'questions', 'roundId', 'scope', 'score', 'seconds'], 'Size Off: no level, medals, hints, or places to find');
+    },
+  },
+  {
+    // Counted, not kept (WM, 23 Dec 2026): src/beta/answers.ts, server/api/totals.ts.
+    name: 'Totals: an answer is held on the device until its round is recorded, then goes with it once; nothing is held for a player who has not joined',
+    run: () => {
+      const answer = (place: string, marks = 10): AnswerCount => ({ place, asking: 'capital', marks });
+      const held = (): unknown => JSON.parse(localStorage.getItem(ANSWERS_KEY) ?? '[]');
+      // Not joined, or joined on an older text: nothing.
+      freshStorage();
+      holdAnswer('r-1', 0, answer('FRA'));
+      saveBeta({ key: KEY, playerId: '42', name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION - 1, acceptedAt: '2026-12-10T00:00:00Z' });
+      holdAnswer('r-1', 0, answer('FRA'));
+      same(localStorage.getItem(ANSWERS_KEY), null, 'nothing held');
+      same(takeAnswers('r-1'), [], 'and nothing to take');
+
+      joined();
+      holdAnswer(null, 0, answer('FRA'));
+      holdAnswer(undefined, 0, answer('FRA'));
+      same(localStorage.getItem(ANSWERS_KEY), null, 'a round with no id: nothing');
+      // By the number of the question, whatever order they come in; the latest for a question stands.
+      holdAnswer('r-1', 2, answer('ESP'));
+      holdAnswer('r-1', 0, answer('FRA', 3));
+      holdAnswer('r-2', 0, answer('DEU'));
+      holdAnswer('r-1', 0, answer('FRA', 7));
+      holdAnswer('r-1', 10, answer('ITA'));
+      same(held(), [['r-2', { 0: answer('DEU') }], ['r-1', { 0: answer('FRA', 7), 2: answer('ESP'), 10: answer('ITA') }]], 'two rounds, the one touched last at the end');
+      same(takeAnswers('r-1'), [answer('FRA', 7), answer('ESP'), answer('ITA')], 'in the order asked');
+      same(takeAnswers('r-1'), [], 'taken once');
+      same(held(), [['r-2', { 0: answer('DEU') }]], 'the other round’s are still held');
+      dropAnswers('r-2');
+      dropAnswers('nothing-of-that-name');
+      same(localStorage.getItem(ANSWERS_KEY), null, 'a round thrown away: its answers go, and the key with the last of them');
+
+      // Twenty rounds at most: a round never finished gives way to newer ones. A long chain goes as its last forty.
+      for (let i = 0; i < ANSWER_ROUNDS_CAP + 3; i += 1) holdAnswer(`many-${i}`, 0, answer('FRA'));
+      same((held() as unknown[]).length, ANSWER_ROUNDS_CAP, 'twenty rounds');
+      same([takeAnswers('many-2'), takeAnswers('many-3')], [[], [answer('FRA')]], 'the oldest went first');
+      for (let i = 0; i < ANSWERS_MAX + 5; i += 1) holdAnswer('chain', i, answer('FRA', i % 11));
+      same(Object.keys((held() as Array<[string, object]>).at(-1)![1]).length, ANSWERS_MAX, 'and no more than that is held');
+      const chain = takeAnswers('chain');
+      same([chain.length, chain[0].marks, chain.at(-1)?.marks], [ANSWERS_MAX, 5, (ANSWERS_MAX + 4) % 11], 'the last forty of a long chain');
+      // Storage that holds something else there, or nothing that can be read: as if nothing were held.
+      localStorage.setItem(ANSWERS_KEY, '{"not":"a list"}');
+      same(takeAnswers('chain'), [], 'not a list');
+      localStorage.setItem(ANSWERS_KEY, 'not JSON');
+      holdAnswer('after', 1, answer('FRA'));
+      same(takeAnswers('after'), [answer('FRA')], 'and holding goes on');
+      // Marks the server would refuse: not held, or the round's whole record would be refused with them.
+      for (const marks of [NaN, 2.5, Infinity]) holdAnswer('odd', 0, answer('FRA', marks));
+      same(localStorage.getItem(ANSWERS_KEY), null, 'marks that aren’t a whole number');
+    },
+  },
+  {
+    // The account can be deleted elsewhere (another device with the same file, or an unused account). The device learns
+    // of it in three places, and in each the answers it held go with the key: nothing is held for someone not joined.
+    name: 'Totals: when the server no longer knows this device, the answers it held go with its key',
+    run: async () => {
+      const gone = (): Response => Response.json({ error: 'not_joined', message: 'Not in the beta.' }, { status: 401 });
+      const holding = (): void => {
+        joined();
+        holdAnswer('r-1', 0, { place: 'FRA', asking: 'capital', marks: 10 });
+        check(localStorage.getItem(ANSWERS_KEY) !== null, 'an answer is held');
+      };
+      const left = (): unknown => [loadBeta(), localStorage.getItem(ANSWERS_KEY)];
+      // As records of play are sent.
+      holding();
+      recordPress('invite');
+      await asking(flushEvents, gone);
+      same(left(), [undefined, null], 'sending records');
+      // As the new text is agreed to.
+      holding();
+      await asking(acceptTerms, gone);
+      same(left(), [undefined, null], 'agreeing to the text');
+      // As EarthQuiz opens and checks its account.
+      holding();
+      await asking(checkMembership, gone);
+      same(left(), [undefined, null], 'checking the account');
+      // An account that is still there, or a server that can't be reached: the answers stay.
+      holding();
+      await asking(checkMembership, () => Response.json({ playerId: '42', name: 'Amber Heron 27', nameKind: 'madeup' }));
+      await asking(checkMembership, () => {
+        throw new TypeError('no connection');
+      });
+      check(loadBeta()?.key === KEY && localStorage.getItem(ANSWERS_KEY) !== null, 'still joined: still held');
+    },
+  },
+  {
+    name: 'Totals: what an answer adds: its place, kind and marks, a band of time, and the wrong places only where marks were lost',
+    run: () => {
+      same(answerCount('FRA', 'location', 5000), { place: 'FRA', asking: 'location', marks: 10 }, 'the least an answer says');
+      same(answerCount('FRA', 'location', 4999).marks, 9, 'marks as the game gives them: the score over 500, rounded down');
+      same(
+        answerCount('TCD', 'location', 1600, { ms: 12_400, level: 'borderless', hint: true, picked: ['NER', null, 'NER', 'TCD', undefined, 'SDN'] }),
+        { place: 'TCD', asking: 'location', marks: 3, took: 3, level: 'borderless', hint: true, picked: ['NER', 'SDN'] },
+        'everything: each wrong place once, never the place itself or a miss of every place',
+      );
+      same(answerCount('FRA', 'outline', 5000, { picked: ['ESP', 'FRA'], hint: false, skip: false, level: '' }), { place: 'FRA', asking: 'outline', marks: 10 }, 'full marks: no wrong picks, and nothing that isn’t so');
+      same(answerCount('FRA', 'outline', 0, { picked: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].map((x) => `${x}${x}${x}`) }).picked?.length, PICKS_MAX, 'six wrong places at most');
+      same(answerCount('DEU', 'population', 2000, { way: 'over' }), { place: 'DEU', asking: 'population', marks: 4, way: 'over' }, 'an estimate: which way it was out');
+      same(answerCount('DEU', 'population', 0, { skip: true, way: 'under', ms: 800 }), { place: 'DEU', asking: 'population', marks: 0, took: 0, skip: true }, 'a skip is only a skip');
+      // Time is a band, never the seconds: under 3, 3 to 5, 5 to 10, 10 to 20, 20 to 30, 30 to 60, a minute or more.
+      same([0, 2_999, 3_000, 4_999, 5_000, 9_999, 10_000, 19_999, 20_000, 30_000, 59_999, 60_000, 3_600_000, -50].map(tookBand), [0, 0, 1, 1, 2, 2, 3, 3, 4, 5, 5, 6, 6, 0], 'bands of seconds');
+      same(TIME_EDGES.length, 6, 'seven bands');
+      // Review: the days since the place was last asked, as a band, and whether it was remembered (any rating but "again").
+      const now = Date.parse('2026-12-24T12:00:00Z');
+      const ago = (days: number): string => new Date(now - days * 86_400_000).toISOString();
+      const base = answerCount('FRA', 'capital', 5000);
+      const reviewed = (score: number, last: string | undefined, hintUsed = false, isCorrect = true) => reviewCount(base, { rawScore: score, hintUsed, isCorrect }, last, now);
+      same(reviewed(5000, ago(5)), { ...base, after: 3, remembered: true }, 'five days on, remembered');
+      same([0.5, 1, 1.9, 2, 3.9, 4, 7.9, 8, 14.9, 15, 30.9, 31, 90.9, 91, 400].map((days) => reviewed(5000, ago(days)).after), [0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7], 'bands of days');
+      same(DAY_EDGES.length, 7, 'eight bands');
+      same([reviewed(1999, ago(5)).remembered, reviewed(2000, ago(5)).remembered, reviewed(5000, ago(5), true, false).remembered], [false, true, true], 'forgotten is a rating of "again": under 2,000');
+      same([reviewed(5000, undefined), reviewed(5000, 'not a date')], [base, base], 'never asked before: only the answer');
+      same(reviewed(5000, ago(-3)).after, 0, 'a clock that went back: the same day');
+      same(bandOf(10, [3, 5, 10]), 3, 'a band starts at its edge');
+    },
+  },
+  {
+    name: 'Totals: a finished round’s record carries its answers once, fits one request, and a round thrown away sends none',
+    run: async () => {
+      joined();
+      const T0 = Date.parse('2026-12-24T10:00:00Z');
+      const rounds = (): RoundEvent[] => readQueue().filter((e): e is RoundEvent => e.kind === 'round');
+      const answer = (place: string, more: Partial<AnswerCount> = {}): AnswerCount => ({ place, asking: 'location', marks: 4, took: 3, level: 'medium', ...more });
+      holdAnswer('a-1', 0, answer('FRA'));
+      holdAnswer('a-1', 1, answer('TCD', { picked: ['NER'] }));
+      holdAnswer('a-2', 0, answer('DEU'));
+      recordRound({ roundId: 'a-1', mode: 'pinpoint', scope: 'world', score: 8, max: 20, questions: 2, setup: 'medium' }, T0);
+      same(rounds()[0].answers, [answer('FRA'), answer('TCD', { picked: ['NER'] })], 'the round’s own answers');
+      recordRound({ roundId: 'a-1', mode: 'pinpoint', scope: 'world', score: 8, max: 20, questions: 2, setup: 'medium' }, T0 + S);
+      check(!('answers' in rounds()[1]), 'recorded again (another tab): no answers a second time');
+      recordRound({ mode: 'classic', scope: 'world', score: 1, max: 50, questions: 5 }, T0 + 2 * S);
+      recordRound({ roundId: 'a-3', mode: 'classic', scope: 'world', score: 1, max: 50, questions: 5 }, T0 + 3 * S);
+      same(rounds().slice(2).map((r) => 'answers' in r), [false, false], 'no id, or none held: a record without the field');
+      // Start, progress and what came next never carry them.
+      check(readQueue().filter((e) => e.kind !== 'round').every((e) => !('answers' in e)), 'only a finished round has answers');
+
+      // A round with every answer as long as one can be still fits a request: the first ones give way.
+      const long = (i: number): AnswerCount => ({ place: `CN-X${i % 10}`, asking: 'chineseName', marks: 10, took: 6, level: 'advanced', hint: true, way: 'under', picked: ['CN-AA', 'CN-BB', 'CN-CC', 'CN-DD', 'CN-EE', 'CN-FF'], after: 7, remembered: false });
+      for (let i = 0; i < ANSWERS_MAX; i += 1) holdAnswer('a-4', i, long(i));
+      recordRound({ roundId: 'a-4', mode: 'characters', scope: 'china', score: 99999, max: 99999, questions: ANSWERS_MAX, setup: 'advanced', medals: [40, 40, 40], hints: 40, skips: 40, onMap: true }, T0 + 4 * S);
+      const big = rounds().at(-1)!;
+      const size = new TextEncoder().encode(JSON.stringify(big)).length;
+      check(size <= ROUND_BYTES && size > ROUND_BYTES - 200, `as many as fit: ${size} bytes`);
+      check(new TextEncoder().encode(JSON.stringify({ events: [big] })).length < 4096, 'under the server’s 4 KB');
+      same([big.answers!.length < ANSWERS_MAX, big.answers!.at(-1)], [true, long(ANSWERS_MAX - 1)], 'the last answers are the ones kept');
+      same(nextBatch([big, big]).length, 1, 'and it goes in a request of its own');
+
+      // Quit: the round is thrown away, and so are its answers. Saved for later: they wait for it.
+      const leave = (roundId: string, how: 'quit' | 'saved'): void => {
+        noteRoundStart(T0 + 10 * S);
+        recordInRound({ roundId, mode: 'classic', scope: 'world', questions: 5, answered: 1 }, T0 + 10 * S);
+        holdAnswer(roundId, 0, answer('ESP'));
+        recordLeaving(how, T0 + 11 * S);
+        noteRoundAway(T0 + 11 * S);
+      };
+      leave('a-5', 'saved');
+      leave('a-6', 'quit');
+      same([takeAnswers('a-6'), takeAnswers('a-5'), takeAnswers('a-2')], [[], [answer('ESP')], [answer('DEU')]], 'only the round that was quit lost its answers');
+    },
+  },
+  {
+    name: 'Beta: a round under way says the kind of question on screen, the map a place is looked for on, how it was left, and that it was taken up again',
+    run: () => {
+      joined();
+      const T0 = Date.parse('2026-12-23T10:00:00Z');
+      const at = (answered: number, kind: string, now: number): void => recordInRound({ roundId: 'k-1', mode: 'classic', scope: 'world', questions: 5, answered, asking: kind }, now);
+      const starts = (): StartEvent[] => readQueue().filter((e): e is StartEvent => e.kind === 'start');
+      const progress = (): Record<string, unknown> => {
+        const waiting = readQueue().filter((e) => e.kind === 'progress');
+        check(waiting.length === 1, `one count waiting, the newest (${waiting.length})`);
+        const { kind: _kind, at: _at, roundId: _id, ...rest } = waiting[0] as unknown as Record<string, unknown>;
+        return rest;
+      };
+      noteMapUsed('globe');
+      noteRoundStart(T0);
+      at(0, 'outline', T0);
+      same([starts().length, starts()[0].asking, 'back' in starts()[0]], [1, 'outline', false], 'it begins at an outline');
+      at(1, 'location', T0 + 10 * S);
+      same(progress(), { answered: 1, asking: 'location', map: 'globe' }, 'a place to find: on the globe');
+      at(2, 'capital', T0 + 20 * S);
+      same(progress(), { answered: 2, asking: 'capital' }, 'a capital isn’t looked for on a map');
+      recordLeaving('saved', T0 + 25 * S);
+      same(progress(), { answered: 2, asking: 'capital', left: 'saved' }, 'Save and leave');
+      noteRoundAway(T0 + 25 * S);
+      recordLeaving('quit', T0 + 30 * S);
+      same(progress().left, 'saved', 'nothing is left when no round is on screen');
+
+      // Taken up again, with no reload in between: it says so, and it's no longer a round that was left.
+      noteRoundStart(T0 + 100 * S);
+      at(2, 'capital', T0 + 100 * S);
+      same([starts().length, starts()[1].asking, starts()[1].back], [2, 'capital', 1], 'taken up again at the capital');
+      same(readQueue().at(-1)!.kind, 'start', 'after the leaving, so the leaving no longer stands');
+      at(3, 'location', T0 + 110 * S);
+      same(progress(), { answered: 3, asking: 'location', map: 'globe' }, 'and nothing is left over from it');
+      noteRoundHidden(T0 + 115 * S);
+      noteRoundShown(T0 + 200 * S);
+      at(4, 'area', T0 + 205 * S);
+      same(starts().length, 2, 'the page out of sight for a moment isn’t leaving');
+      recordRound({ roundId: 'k-1', mode: 'classic', scope: 'world', score: 30, max: 50, questions: 5 }, T0 + 210 * S);
+      same((readQueue().at(-1) as RoundEvent).back, 1, 'its record says it was taken up again once');
+
+      // Quit: thrown away, and the next one is its own.
+      noteRoundStart(T0 + 300 * S);
+      recordInRound({ roundId: 'k-2', mode: 'flight', scope: 'world', questions: 5, answered: 0 }, T0 + 300 * S);
+      recordLeaving('quit', T0 + 305 * S);
+      const last = readQueue().at(-1)!;
+      check(last.kind === 'progress' && last.roundId === 'k-2' && last.left === 'quit' && last.answered === 0 && !('asking' in last), 'Quit round, before any answer');
+    },
+  },
+  {
+    name: 'Beta: what came next is what was done straight after a round: played again, practised, shared or opened Learn, each once',
+    run: () => {
+      joined();
+      const next = (): string[] => readQueue().flatMap((e) => (e.kind === 'next' ? [`${e.roundId} ${e.what}`] : []));
+      const finish = (roundId: string): void => recordRound({ roundId, mode: 'silhouette', scope: 'world', score: 30, max: 50, questions: 5 });
+      const begin = (roundId: string, scope: 'world' | 'china' = 'world'): void => {
+        noteRoundStart();
+        recordInRound({ roundId, mode: 'silhouette', scope, questions: 5, answered: 0 });
+      };
+      noteScreenAfterRound('games');
+      recordNext('practised');
+      same(next(), [], 'no round has just ended');
+      finish('n-1');
+      recordNext('practised');
+      recordShare();
+      recordShare();
+      begin('n-2');
+      same(next(), ['n-1 practised', 'n-1 shared', 'n-1 again'], 'each once, with the round it came after');
+      same(readQueue().filter((e) => e.kind === 'press').length, 2, 'Share is also counted each time it’s pressed');
+      finish('n-2');
+      noteScreenAfterRound('silhouette');
+      noteScreenAfterRound('learn');
+      begin('n-3');
+      same(next().slice(3), ['n-2 learn'], 'Learn; another round after reading isn’t straight after');
+      finish('n-3');
+      noteScreenAfterRound('games');
+      recordNext('shared');
+      begin('n-4');
+      same(next().length, 4, 'back on Games, whatever comes isn’t what came next');
+      finish('n-4');
+      begin('n-5', 'china');
+      same(next().length, 4, 'nor is the other map');
+      // A round with no id of its own (practising the misses) has no record for it to go on.
+      recordRound({ mode: 'silhouette', scope: 'world', score: 1, max: 50, questions: 5 });
+      recordNext('shared');
+      same(next().length, 4, 'nothing to say it about');
+    },
+  },
+  {
+    name: 'Beta: buttons pressed are recorded for joined testers only: which one and when, and nothing else',
+    run: () => {
+      freshStorage();
+      recordPress('export');
+      same(readQueue().length, 0, 'not joined: nothing');
+      joined();
+      recordPress('invite', Date.parse('2026-12-23T10:00:00Z'));
+      const [press] = readQueue();
+      same(Object.keys(press).sort(), ['appVersion', 'at', 'device', 'kind', 'what'], 'what and when');
+      check(press.kind === 'press' && press.what === 'invite' && press.at === '2026-12-23T10:00:00.000Z', 'Invite');
+    },
+  },
+  {
+    name: 'Beta: records the server can’t take are dropped one by one, and never hold up or take away the rest',
+    run: async () => {
+      joined();
+      visitScreen('games');
+      for (let i = 0; i < 25; i += 1) recordRound({ roundId: `f-${i}`, mode: i === 7 || i === 21 ? 'review' : 'classic', scope: 'world', score: i, max: 50, questions: 5 });
+      const stored: string[] = [];
+      const answer = ({ events = [] }: { events?: PlayEvent[] }): Response => {
+        // A server that knows no Review: the whole request is refused, as it checks everything before it stores anything.
+        if (events.some((e) => e.kind === 'round' && e.mode === 'review')) return Response.json({ error: 'bad_request', message: 'mode is not valid.' }, { status: 400 });
+        stored.push(...events.map((e) => ('roundId' in e ? String(e.roundId) : e.kind)));
+        return Response.json({ stored: events.length });
+      };
+      await asking(flushEvents, answer);
+      const rounds = Array.from({ length: 25 }, (_, i) => `f-${i}`).filter((id) => id !== 'f-7' && id !== 'f-21');
+      same(stored, ['visit', ...rounds], 'all the others, in order and once');
+      same(readQueue(), [], 'nothing left to try for ever');
+      // It says so on the visit, which goes with the next sending rather than starting one of its own.
+      visitScreen('settings');
+      const visit = readQueue().at(-1) as VisitEvent;
+      same(visit.problems, { 'api-events-bad_request': 4, 'records-lost': 2 }, 'a problem it dealt with by itself');
+      // No connection: everything waits.
+      const down = await asking(flushEvents, () => {
+        throw new TypeError('no connection');
+      });
+      same([down.length, readQueue().length], [1, 1], 'one try, and it stays');
+    },
+  },
+  {
+    name: 'Beta: a visit is recorded for joined testers only: when it began, the time on screen, the screens by name; a reload carries it on, half an hour away begins another',
+    run: async () => {
+      const T0 = Date.parse('2026-12-23T10:00:00Z');
+      const visits = (): VisitEvent[] => readQueue().filter((e): e is VisitEvent => e.kind === 'visit');
+      const kept = (): string | null => sessionStorage.getItem(VISIT_KEY);
+      /** On screen from `from` to `to`: the clock ticks every 15 seconds. */
+      const stay = (from: number, to: number): void => {
+        for (let t = from + CLOCK_TICK_MS; t < to; t += CLOCK_TICK_MS) tickVisit(t);
+      };
+      joined();
+      saveBeta(undefined);
+      visitScreen('home', T0);
+      stay(T0, T0 + 60 * S);
+      same([visits(), kept()], [[], null], 'not joined: nothing is kept or sent');
+      saveBeta({ key: KEY, playerId: '42', name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION - 1, acceptedAt: '2026-12-10T00:00:00Z' });
+      visitScreen('games', T0);
+      same([visits(), kept()], [[], null], 'nor before the changed text is accepted');
+
+      // A visit: Games, the Daily, and a minute in another app.
+      joined();
+      visitScreen('games', T0);
+      const [first] = visits();
+      same([first.at, first.seconds, first.screens], ['2026-12-23T10:00:00.000Z', 0, [['games', 0]]], 'it begins');
+      stay(T0, T0 + 20 * S);
+      visitScreen('daily', T0 + 20 * S);
+      visitScreen('daily', T0 + 25 * S); // today's, then another day's: a screen's name is all that's known
+      stay(T0 + 25 * S, T0 + 80 * S);
+      let asked = await asking(() => visitHidden(T0 + 80 * S));
+      same([visits().length, asked.length, asked[0].path, asked[0].keepalive, asked[0].key], [0, 1, 'POST /api/events', true, `Device ${KEY}`], 'sent as the page goes out of sight, and it won’t be sent again');
+      const sent = (asked[0].body.events as VisitEvent[])[0];
+      same([sent.visitId, sent.seconds, sent.screens], [first.visitId, 80, [['games', 20], ['daily', 60]]], 'the same visit, with its time and where it was spent');
+      same((await asking(() => visitHidden(T0 + 81 * S))).length, 0, 'closing the page after that sends nothing more');
+      tickVisit(T0 + 600 * S);
+      visitShown(T0 + 700 * S);
+      tickVisit(T0 + 710 * S);
+      visitScreen('results', T0 + 715 * S);
+      same([visits().length, visits()[0].visitId, visits()[0].seconds, visits()[0].screens.length], [1, first.visitId, 95, 3], 'back within half an hour: the same visit, and no time counted while it was away');
+
+      // A reload: the tab still has it. (No connection as it closed: it stays queued, and goes with the next.)
+      asked = await asking(() => visitHidden(T0 + 720 * S), () => {
+        throw new TypeError('no connection');
+      });
+      same([asked.length, visits().length], [1, 1], 'not sent: it waits');
+      forgetVisitForTests();
+      visitScreen('results', T0 + 730 * S);
+      tickVisit(T0 + 740 * S);
+      visitScreen('learn', T0 + 740 * S);
+      same([visits().length, visits()[0].visitId, visits()[0].seconds], [1, first.visitId, 110], 'a reload carries the visit on');
+      same(visits()[0].screens, [['games', 20], ['daily', 75], ['results', 15], ['learn', 0]], 'on the screen it was on');
+
+      // A computer asleep with EarthQuiz on screen: at most two ticks of the gap count.
+      tickVisit(T0 + 9000 * S);
+      visitScreen('games', T0 + 9000 * S);
+      same(visits()[0].seconds, 140, 'half a minute at most');
+
+      // Half an hour out of sight, or a page opened that much later: another visit.
+      await asking(() => visitHidden(T0 + 9000 * S));
+      visitShown(T0 + 9000 * S + NEW_VISIT_MS);
+      const second = visits().at(-1)!;
+      check(second.visitId !== first.visitId, 'another visit');
+      same([second.at, second.seconds, second.screens], [new Date(T0 + 9000 * S + NEW_VISIT_MS).toISOString(), 0, [['games', 0]]], 'from the screen it came back to');
+      forgetVisitForTests();
+      visitScreen('home', T0 + 9000 * S + 2 * NEW_VISIT_MS);
+      const ids = visits().map((v) => v.visitId);
+      same([ids.length, new Set(ids).size, ids[0]], [2, 2, second.visitId], 'and so is a page opened after that');
+
+      // Leaving the beta takes it away with the rest.
+      check(kept() !== null, 'kept in this tab');
+      wipeAppStorage([localStorage, sessionStorage]);
+      same([kept(), readQueue()], [null, []], 'nothing left');
+      const inTab = globalThis as unknown as { sessionStorage?: Storage };
+      delete inTab.sessionStorage;
+      joined();
+      delete inTab.sessionStorage;
+      visitScreen('games', T0);
+      same(visits().length, 1, 'a browser with no storage for the tab: the visit is recorded all the same');
+    },
+  },
+  {
+    name: 'Beta: a visit says the settings, how long things took and the problems met; a very long one keeps how it began and ended',
+    run: () => {
+      joined();
+      const visit = (): VisitEvent => readQueue().filter((e): e is VisitEvent => e.kind === 'visit').at(-1)!;
+      const T0 = Date.parse('2026-12-23T10:00:00Z');
+      saveSettings({ sound: 'off', measure: 'metric' });
+      visitScreen('games', T0);
+      same(visit().settings, { sound: false, miles: false, flat: [], skip: [] }, 'as they are');
+      check(!('home' in visit()) && !('via' in visit()) && !('offline' in visit()) && !('loads' in visit()) && !('problems' in visit()), 'nothing that isn’t so');
+      saveSettings({ sound: 'on', measure: 'imperial', surfaces: { daily: 'flat', learn: 'auto' }, skipStart: { choice: true, flight: false } });
+      noteLoad('map', 412.6);
+      same([visit().settings, visit().loads], [{ sound: true, miles: true, flat: ['daily'], skip: ['nameit'] }, { map: 413 }], 'the newest, with what has just loaded');
+      noteLoad('map', 5);
+      noteLoad('globe', 9_999_999);
+      same(visit().loads, { map: 413, globe: 3_600_000 }, 'the first of each, and an hour at most');
+
+      const waiting = JSON.stringify(readQueue());
+      noteProblem('globe-slow');
+      noteProblem('api-events-rate_limited');
+      noteProblem('api-events-rate_limited');
+      same(JSON.stringify(readQueue()), waiting, 'a problem never starts a sending: one with sending would try again for ever');
+      visitScreen('daily', T0 + S);
+      same(visit().problems, { 'globe-slow': 1, 'api-events-rate_limited': 2 }, 'it goes with the next');
+      for (let i = 0; i < VISIT_PROBLEMS_MAX; i += 1) noteProblem(`api-x${'y'.repeat(i)}-server_error`);
+      noteProblem('globe-slow');
+      visitScreen('results', T0 + 2 * S);
+      same([Object.keys(visit().problems!).length, visit().problems!['globe-slow']], [VISIT_PROBLEMS_MAX, 2], 'so many kinds, and those known still count');
+
+      const names: ScreenName[] = ['learn', 'passport'];
+      for (let i = 0; i < 100; i += 1) visitScreen(names[i % 2], T0 + (3 + i) * S);
+      visitScreen('settings', T0 + 103 * S);
+      const { screens, seconds } = visit();
+      same([screens.length, screens.slice(0, 4).map(([name]) => name), screens.at(-1)], [VISIT_SCREENS_MAX, ['games', 'daily', 'results', 'learn'], ['settings', 0]], 'the ones in the middle go');
+      same(seconds, 103, 'and none of the time');
+      check(new TextEncoder().encode(JSON.stringify({ events: [visit()] })).length < BATCH_BYTES, 'it still fits one request');
+    },
+  },
+  {
+    name: 'Beta: looking at a league is recorded once for each time it’s opened',
+    run: () => {
+      joined();
+      const looked = (): number => readQueue().filter((e) => e.kind === 'press' && e.what === 'league').length;
+      visitScreen('boards');
+      visitScreen('league');
+      visitScreen('league');
+      same(looked(), 1, 'its table refreshed, or another one of theirs: still one look');
+      visitScreen('games');
+      visitScreen('league');
+      same(looked(), 2, 'opened again');
+    },
+  },
+  {
+    name: 'Beta: how EarthQuiz was opened: an invitation, a shared result or another site, and never which; the language, never the country',
+    run: () => {
+      const OWN = 'https://earthquiz.org';
+      const from = (hash: string, { referrer = '', fresh = true, played = false } = {}): unknown => wayIn(hash, referrer, OWN, fresh, () => played);
+      same(from('#/join/K7QX2M'), 'invite', 'a league’s invitation');
+      same(from('#/daily/world/2026-12-23'), 'shared', 'a shared Daily');
+      same(from('#/daily/china/2026-12-23', { referrer: 'https://example.com/' }), 'shared', 'wherever it was shared');
+      same(from('#/daily/world/2026-12-23', { played: true }), null, 'their own result, opened again');
+      same(from('#/daily/world/2026-12-23/play'), null, 'not an address that is shared');
+      same(from('', { referrer: 'https://example.com/page?q=earthquiz' }), 'link', 'a link on another site, and not which');
+      same(from('#/learn/world/FRA', { referrer: 'https://example.com/' }), 'link', 'to any page of it');
+      same(from('', { referrer: `${OWN}/countries/france/` }), null, 'its own pages');
+      same(from('', { referrer: 'https://earthquiz.cloudflareaccess.com/' }), null, 'the sign-in in front of staging');
+      same(from(''), null, 'typed, a bookmark or the Home Screen');
+      same(from('', { referrer: 'about:nonsense' }) === null || from('', { referrer: 'about:nonsense' }) === 'link', true, 'whatever a browser says');
+      same(from('', { referrer: 'not an address' }), null, 'or gets wrong');
+      same([from('#/join/K7QX2M', { fresh: false }), from('', { referrer: 'https://example.com/', fresh: false })], [null, null], 'a reload, or Back, isn’t being opened');
+
+      same(['en-GB', 'zh-Hans-CN', 'fr', 'EN-us', 'fil-PH', '', undefined, 'x', 'english'].map(languageOf), ['en', 'zh', 'fr', 'en', 'fil', undefined, undefined, undefined, undefined], 'the language alone');
+    },
+  },
+  {
+    name: 'Beta: a screen is known by its name: not the place, the day or the league it shows',
+    run: () => {
+      const named = (hash: string): string => screenName(parseHash(hash));
+      same(
+        ['#/home/world', '#/', '#/daily/world/2026-12-23', '#/daily-history', '#/choice/world/europe', '#/learn/world/FRA', '#/beta', '#/boards', '#/league/world/K7QX2M', '#/join/K7QX2M', '#/results/china'].map(named),
+        ['home', 'games', 'daily', 'history', 'nameit', 'learn', 'policy', 'boards', 'league', 'invitation', 'results'],
+        'names only',
+      );
+      check(['#/classic', '#/pinpoint', '#/review', '#/silhouette', '#/bigger', '#/flight', '#/characters', '#/passport', '#/settings'].every((hash) => (SCREENS as readonly string[]).includes(named(hash))), 'every one the server knows');
+    },
+  },
+  {
     name: 'Beta: help pages opened are recorded for joined testers only',
     run: () => {
       freshStorage();
@@ -275,8 +778,75 @@ export const betaTests = [
     },
   },
   {
-    name: 'Beta: device class from the screen size (phone under 600 px on the short side, tablet if touch, else computer)',
+    name: 'Beta: where an error was is EarthQuiz’s own files and lines, the nearest first, from any browser’s trace; the kind of system, never its version',
     run: () => {
+      const OWN = 'https://earthquiz.org';
+      const at = (stack: string): string | undefined => errorWhere(Object.assign(new Error('x'), { stack }), OWN);
+      const chrome = `TypeError: Cannot read properties of undefined (reading 'FRA')\n    at Choice (${OWN}/assets/Choice-Bx71a.js:4:88)\n    at ${OWN}/assets/index-D3kq9.js:12:3456\n    at Array.map (<anonymous>)\n    at chrome-extension://abcdef/content.js:1:2`;
+      same(at(chrome), 'Choice-Bx71a.js:4:88 < index-D3kq9.js:12:3456', 'Chrome');
+      same(at(`choice@${OWN}/assets/Choice-Bx71a.js:4:88\n@${OWN}/assets/index-D3kq9.js:12:3456\n[native code]`), 'Choice-Bx71a.js:4:88 < index-D3kq9.js:12:3456', 'Safari and Firefox');
+      same(at(`x@${OWN}/src/App.tsx?t=1766:12:3`), 'App.tsx:12:3', 'a file with a question mark after it');
+      same(at(['a:1:1', 'a:1:1', 'b:2:2', 'c:3:3', 'd:4:4'].map((step) => `at ${OWN}/assets/${step.replace(':', '.js:')}`).join('\n')), 'a.js:1:1 < b.js:2:2 < c.js:3:3', 'three steps, each once');
+      check(at(Array.from({ length: 3 }, (_, i) => `at ${OWN}/assets/${'n'.repeat(90)}${i}.js:1:1`).join('\n'))!.length <= WHERE_MAX, 'never longer than the server takes');
+      same([at('at https://example.com/ads.js:1:2'), at(`at ${OWN}.example.com/x.js:1:2`), at(''), errorWhere('a message', OWN), errorWhere(undefined, OWN)], [undefined, undefined, undefined, undefined, undefined], 'nobody else’s code, and nothing where nothing is known');
+
+      const safari = 'AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Safari/604.1';
+      same(
+        [
+          systemKind(`Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) ${safari}`, 5),
+          systemKind(`Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) ${safari}`, 5),
+          systemKind(`Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) ${safari}`, 0),
+          systemKind('Mozilla/5.0 (Linux; Android 16; K) AppleWebKit/537.36 Chrome/143.0.0.0 Mobile Safari/537.36', 5),
+          systemKind('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/143.0.0.0 Safari/537.36', 10),
+          systemKind('Mozilla/5.0 (X11; Linux x86_64) Gecko/20100101 Firefox/146.0', 0),
+        ],
+        ['ios', 'ios', 'mac', 'android', 'windows', 'other'],
+        'an iPad says it’s a Mac, but only it has a touch screen',
+      );
+    },
+  },
+  {
+    name: 'Beta: an error before joining is counted by its message, three a page at most; a tester’s is recorded with where, on what and in which game',
+    run: async () => {
+      const page = globalThis as unknown as { window: { location?: unknown } };
+      const real = page.window.location;
+      Object.defineProperty(page.window, 'location', { value: { hash: '#/daily/world/2026-12-23', origin: 'https://earthquiz.org' }, configurable: true, writable: true });
+      try {
+        // On an older text: nothing at all is sent until they accept the new one.
+        joined();
+        saveBeta({ ...loadBeta(), termsVersion: BETA_TERMS_VERSION - 1 });
+        same(await asking(() => recordError(new Error('older text'))), [], 'a tester who hasn’t accepted the changed text');
+        // Not in the beta.
+        saveBeta(undefined);
+        const asked = await asking(() => ['one', 'two', 'two', 'three', 'four'].forEach((what) => recordError(new TypeError(what))));
+        same(asked.map((a) => [a.path, a.body, a.key]), ['one', 'two', 'three'].map((what) => ['POST /api/early-error', { message: `TypeError: ${what}` }, null]), 'the message alone, with no key, each once and three at most');
+        same(readQueue(), [], 'and nothing is kept');
+        // A tester, in the Daily.
+        joined();
+        noteRoundStart();
+        recordInRound({ roundId: 'e-1', mode: 'daily', scope: 'world', questions: 5, answered: 1, asking: 'location' });
+        const fault = Object.assign(new Error('in a round'), { stack: 'at https://earthquiz.org/assets/App-x1.js:1:2' });
+        const errors = (): ErrorEvent[] => readQueue().filter((e): e is ErrorEvent => e.kind === 'error');
+        same(await asking(() => recordError(fault)), [], 'kept to be sent with the rest, and never counted as someone who hasn’t joined');
+        const [error] = errors();
+        same([error.message, error.screen, error.where, error.mode, error.asking, 'offline' in error], ['Error: in a round', '#/daily/world', 'App-x1.js:1:2', 'daily', 'location', false], 'where, and in which game');
+        check(['ios', 'android', 'mac', 'windows', 'other'].includes(String(error.system)), `a kind of system (${error.system})`);
+        noteRoundAway();
+        recordError(new Error('after the round'));
+        check(!('mode' in errors()[1]) && !('asking' in errors()[1]) && !('where' in errors()[1]) === (errors()[1].where === undefined), 'no round on screen: no game');
+      } finally {
+        Object.defineProperty(page.window, 'location', { value: real, configurable: true, writable: true });
+      }
+    },
+  },
+  {
+    name: 'Beta: device class from the screen size (phone under 600 px on the short side, small one like an iPhone SE, tablet if touch, else computer)',
+    run: () => {
+      same(deviceClass(375, 667, true), 'small', 'iPhone SE');
+      same(deviceClass(667, 375, true), 'small', 'on its side');
+      same(deviceClass(320, 720, true), 'small', 'a narrow one');
+      same(deviceClass(375, 812, true), 'phone', 'iPhone 13 mini: the width of an SE, but taller');
+      same(deviceClass(360, 780, true), 'phone', 'most Android phones');
       same(deviceClass(390, 844, true), 'phone', 'iPhone');
       same(deviceClass(820, 1180, true), 'tablet', 'iPad');
       same(deviceClass(1440, 900, false), 'desktop', 'laptop');
@@ -490,10 +1060,10 @@ export const betaTests = [
     name: 'Settings: a file for another account the server has moves the device to it, with the leagues of both, and deletes the one left behind (WM, 18 Dec 2026)',
     run: async () => {
       const OTHER = 'B'.repeat(43);
-      const account = (key: string, playerId: string, name: string) => ({ key, playerId, name, nameKind: 'own' as const, termsVersion: 2, acceptedAt: '2026-12-08T00:00:00Z' });
+      const account = (key: string, playerId: string, name: string) => ({ key, playerId, name, nameKind: 'own' as const, termsVersion: BETA_TERMS_VERSION, acceptedAt: '2026-12-08T00:00:00Z' });
       const file = account(OTHER, '2', 'File');
       const text = JSON.stringify({ app: 'earthquiz', version: 3, savedAt: '2026-12-01T00:00:00Z', scopes: { world: {}, china: {} }, xp: 500, xpCurve: 2, beta: file });
-      const me = { playerId: '2', name: 'File Now', nameKind: 'own' as const, termsVersion: 2 };
+      const me = { playerId: '2', name: 'File Now', nameKind: 'own' as const, termsVersion: BETA_TERMS_VERSION };
       const answer = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
       const league = (code: string) => ({ code, name: `League ${code}`, members: 3 });
       const real = globalThis.fetch;
@@ -511,7 +1081,7 @@ export const betaTests = [
           asked.push(`${method} ${String(path)}${code ? ` ${code}` : ''} as the ${who}`);
           if (String(path) === '/api/leagues/me') return server.leagues?.(who) ?? answer(200, { leagues: server[who].map(league) });
           if (String(path) === '/api/league/join') return server.join?.(code!, deleted) ?? answer(200, { ...league(code!), players: [], daily: {}, week: {} });
-          if (String(path) === '/api/beta/me') return answer(200, { playerId: '1', name: 'Device', nameKind: 'own', termsVersion: 2 });
+          if (String(path) === '/api/beta/me') return answer(200, { playerId: '1', name: 'Device', nameKind: 'own', termsVersion: BETA_TERMS_VERSION });
           if (method === 'PATCH') return server.rename?.() ?? answer(200, { ...me, name: (JSON.parse(String(init?.body)) as { name: string }).name });
           if (method === 'DELETE') {
             const response = server.leave?.() ?? answer(200, { deleted: true });
@@ -624,7 +1194,7 @@ export const betaTests = [
         { dimension: 'population', input: { number: 67000000 }, hintUsed: true, seconds: 12 },
         { dimension: 'bogus', input: {}, hintUsed: false, seconds: 1 },
       ];
-      const post = { score: 18000, max: 25000, perQuestion: [5000, 4000, 3000, 3000, 3000], untimed: false, rank: 12, of: 40, beatPercent: 64 };
+      const post = { score: 18000, max: 25000, perQuestion: [5000, 4000, 3000, 3000, 3000], rank: 12, of: 40, beatPercent: 64 };
       localStorage.setItem(
         STORE_KEY,
         JSON.stringify({
@@ -729,18 +1299,14 @@ export const betaTests = [
   {
     name: 'Beta: post wording, the week’s Monday (UTC), league codes and which days can be posted',
     run: () => {
-      same(postSummary({ score: 1, max: 1, perQuestion: [], untimed: false, rank: 12, of: 40, beatPercent: 64 }, 'world'), 'You beat 64% of players today (World #12)', 'beat');
-      same(postSummary({ score: 1, max: 1, perQuestion: [], untimed: false, rank: 1, of: 1, beatPercent: null }, 'china'), 'You’re the first on today’s board (中国 #1)', 'first');
-      same(postSummary({ score: 1, max: 1, perQuestion: [], untimed: true, rank: null, of: 1, beatPercent: null }, 'world'), UNTIMED_NOTE, 'untimed');
-      same(postSummary({ score: 1, max: 1, perQuestion: [], untimed: true, rank: null, of: 1, beatPercent: null }, 'world', true), OFFLINE_START_NOTE, 'untimed, started offline');
-      same(postSummary({ score: 1, max: 1, perQuestion: [], untimed: false, rank: 3, of: 9, beatPercent: 75 }, 'world', true), 'You beat 75% of players today (World #3)', 'timed despite no local start id');
+      same(postSummary({ score: 1, max: 1, perQuestion: [], rank: 12, of: 40, beatPercent: 64 }, 'world'), 'You beat 64% of players today (World #12)', 'beat');
+      same(postSummary({ score: 1, max: 1, perQuestion: [], rank: 1, of: 1, beatPercent: null }, 'china'), 'You’re the first on today’s board (中国 #1)', 'first');
       const club = { code: 'K7QX2M', name: 'Map Club', members: 2 };
-      const score = { score: 1, max: 1, perQuestion: [], untimed: false, rank: 1, of: 1, beatPercent: null };
-      same(leaguePostSummary(score, [club]), 'Posted to Map Club.', 'one league, by name');
-      same(leaguePostSummary(score, [club, { ...club, name: 'Office' }]), 'Posted to your leagues.', 'several');
-      same(leaguePostSummary({ ...score, untimed: true }, [club]), 'Posted to Map Club, but untimed (it took too long), so it doesn’t count towards weekly points.', 'untimed');
-      same(leaguePostSummary({ ...score, untimed: true }, [club], true), 'Posted to Map Club, but untimed (no connection when you started), so it doesn’t count towards weekly points.', 'untimed, started offline');
+      same(SENDING_TEXT.sent([club]), 'Sent to Map Club.', 'one league, by name');
+      same(SENDING_TEXT.sent([club, { ...club, name: 'Office' }]), 'Sent to your leagues.', 'several');
+      same(biggestFirst([club, { ...club, name: 'Office', members: 9 }]).map((l) => l.name), ['Office', 'Map Club'], 'the one with the most players first');
       check(!/\bboards?\b|leaderboard/i.test([...Object.values(boardWords(false)), JSON.stringify(LEAGUE_HELP)].join(' ')), 'public boards hidden: never mentioned');
+      check(!/\bpost/i.test([...Object.values(boardWords(false)), JSON.stringify(LEAGUE_HELP), LEAGUE_SENDS, JSON.stringify(SENDING_TEXT)].join(' ')), 'nothing about posting: a score goes by itself');
       same(leagueInvite(club, 'https://earthquiz.org/#/join/K7QX2M'), 'Join my EarthQuiz league “Map Club” (code K7QX2M):\nhttps://earthquiz.org/#/join/K7QX2M', 'an invitation');
       same([boardWords(true).title, boardWords(false).title], ['Leaderboards', 'Leagues'], 'the page’s name');
       same(weekStart('2026-12-08'), '2026-12-07', 'Tuesday → Monday');
@@ -755,54 +1321,72 @@ export const betaTests = [
     },
   },
   {
-    name: 'Beta: a league’s table — everyone in it, in marks, best week first; level on marks, the closer answers rank higher and say so; level on both share a place; an untimed score marked',
+    name: 'Beta: a league’s table for today — everyone in it, by marks, then the closer answers (it says so), then the quicker time (it shows); still level share a place',
     run: () => {
-      // The server sends each row's marks beside its exact score (here a day's or a week's at 9 marks to 4,500).
-      const row = (playerId: string, score: number, untimed = false, marks = Math.floor(score / 500)) => ({ rank: 1, playerId, name: playerId, score, marks, ...(untimed ? { untimed } : {}) });
-      const none = { rows: [], me: null, count: 0 };
-      const league = {
-        players: ['ann', 'bo', 'cy', 'di', 'ed'].map((playerId) => ({ playerId, name: playerId })),
-        daily: { world: { ...none, rows: [row('ann', 9000), row('ed', 23000, true)] }, china: none },
-        week: { points: { ...none, rows: [row('bo', 30000), row('cy', 30000), row('ann', 9000)] }, streak: { ...none, rows: [row('bo', 3)] } },
-      };
-      same(leagueTable(league, 'world').map((r) => [r.rank, r.name, r.today, r.untimed, r.week, r.streak]), [
-        [1, 'bo', null, false, 60, 3],
-        [1, 'cy', null, false, 60, 0],
-        [3, 'ann', 18, false, 18, 0],
-        [null, 'ed', 46, true, 0, 0],
-        [null, 'di', null, false, 0, 0],
-      ], 'the table, in marks');
-      same(leagueTable(league, 'world').some((r) => r.closer), false, 'level on marks and on the exact score: a shared place, and nobody is closer');
-      // 44 marks from 23,497 and 46 marks from 23,000 (SCORING 4.1): marks first, so the 46 is above, and the exact score
-      // only settles rows with the same marks.
-      const close = {
-        ...league,
-        players: ['ann', 'bo', 'cy', 'di'].map((playerId) => ({ playerId, name: playerId })),
-        daily: { world: { ...none, rows: [row('ann', 23497, false, 44), row('bo', 23000, false, 46), row('cy', 22100, false, 44), row('di', 22100, false, 44)] }, china: none },
-      };
-      same(leagueTable(close, 'world', 'today').map((r) => [r.rank, r.name, r.today, r.closer]), [
+      const players = ['ann', 'bo', 'cy', 'di', 'ed', 'fay'].map((playerId) => ({ playerId, name: playerId }));
+      const score = (playerId: string, marks: number, exact: number, seconds?: number) => ({ playerId, marks, exact, answers: [marks, 0, 0, 0, 0], ...(seconds === undefined ? {} : { seconds }) });
+      // 46 marks from an exact 23,000, and 44 from 23,497 (SCORING 4.1): marks first, so the 46 is above.
+      const world = [score('cy', 44, 22_100), score('ann', 44, 23_497), score('bo', 46, 23_000), score('ed', 0, 300)];
+      const table = leagueTable({ players, today: { world, china: [] }, week: { world: [], china: [] } }, 'world', 'today');
+      same(table.map((r) => [r.rank, r.name, r.marks, r.closer]), [
         [1, 'bo', 46, false],
         [2, 'ann', 44, true],
         [3, 'cy', 44, false],
-        [3, 'di', 44, false],
-      ], 'marks, then the exact score: the 46 above the 44s; of the 44s the closer first, and it says so');
-      // A server from before the marks sends none: the table still shows something sensible.
-      const old = { ...league, week: { ...league.week, points: { ...none, rows: [{ rank: 1, playerId: 'bo', name: 'bo', score: 30000 }] } } };
-      same(leagueTable(old, 'world')[0].week, 60, 'no marks sent: the exact score over 500');
-      const today = leagueTable({ ...league, daily: { world: { ...none, rows: [row('ann', 0), row('ed', 23000, true), row('bo', 9000)] }, china: none } }, 'world', 'today');
-      same(today.map((r) => [r.rank, r.name]), [[1, 'bo'], [2, 'ann'], [null, 'cy'], [null, 'di'], [null, 'ed']], 'by today’s scores: a 0 has a place, an untimed score none');
-      same(placeText(today, 'ann', 'today'), 'You’re 2nd of 2 so far today', 'the place');
-      same(placeText(today, 'ed', 'today'), null, 'untimed: no place');
-      same(placeText(leagueTable(league, 'world'), 'cy', 'this week'), 'You’re joint 1st of 3 so far this week', 'a tie');
-      same([placeOf(leagueTable(league, 'world'), 'cy'), placeOf(today, 'ed')], ['You’re joint 1st', null], 'the place alone');
-      const many = today.concat(today.map((r) => ({ ...r, playerId: `${r.playerId}2` })));
-      same(['bo', 'di', 'ed2'].map((me) => rowsAround(many, me, 5).map((r) => r.playerId)), [['bo', 'ann', 'cy', 'di', 'ed'], ['ann', 'cy', 'di', 'ed', 'bo2'], ['bo2', 'ann2', 'cy2', 'di2', 'ed2']], 'five rows, yours among them');
-      same(placeText(today.slice(0, 1), 'bo', 'today'), 'You’re the first to post today', 'alone');
+        [4, 'ed', 0, false],
+        [null, 'di', null, false],
+        [null, 'fay', null, false],
+      ], 'marks, then the exact score; a 0 has a place; those who haven’t played are last, by name');
+      same(playedIn(table), 4, 'played');
+      same(table.map((r) => (r.by === 'today' ? r.answers : 'week'))[0], [46, 0, 0, 0, 0], 'each answer’s marks');
+      // Two perfect days, and two more level on everything.
+      const timed = [score('ann', 50, 25_000, 72), score('bo', 50, 25_000, 41), score('cy', 30, 15_000, 90), score('di', 30, 15_000, 90), score('ed', 30, 15_000, 95)];
+      const settled = leagueTable({ players, today: { world: [], china: timed }, week: { world: [], china: [] } }, 'china', 'today');
+      same(settled.map((r) => [r.rank, r.name, r.by === 'today' ? r.seconds : null, r.closer]), [
+        [1, 'bo', 41, false],
+        [2, 'ann', 72, false],
+        [3, 'cy', 90, false],
+        [3, 'di', 90, false],
+        [5, 'ed', 95, false],
+        [null, 'fay', null, false],
+      ], 'the quicker first; the same second shares a place');
+      same(leagueTable({ players, today: { world, china: [] }, week: { world: [], china: [] } }, 'china', 'today').every((r) => r.marks === null), true, 'World’s scores are not 中国’s');
+
+      same(placeLine(table, 'bo'), '1st of 4 today.', 'the place');
+      same(placeLine(table, 'ann'), '2nd of 4 today. Level with cy on 44, and closer.', 'what settled it (board S3)');
+      same(placeLine(table, 'cy'), '3rd of 4 today.', 'the one below doesn’t say');
+      same(placeLine(settled, 'bo'), '1st of 5 today. Level with ann on 50, and quicker.', 'by the time');
+      same(placeLine(settled, 'cy'), 'Joint 3rd of 5 today.', 'a shared place');
+      same([placeLine(table, 'di'), placeLine(table, 'nobody')], [null, null], 'no score, no place');
+      same(placeLine(leagueTable({ players, today: { world: [score('ann', 9, 4_600)], china: [] }, week: { world: [], china: [] } }, 'world', 'today'), 'ann'), 'First to finish today.', 'alone');
+      const many = table.concat(table.map((r) => ({ ...r, playerId: `${r.playerId}2` })));
+      same(['bo', 'di', 'fay2'].map((me) => rowsAround(many, me, 5).map((r) => r.playerId)), [['bo', 'ann', 'cy', 'ed', 'di'], ['cy', 'ed', 'di', 'fay', 'bo2'], ['ann2', 'cy2', 'ed2', 'di2', 'fay2']], 'five rows, yours among them');
       same(['2026-12-07', '2026-12-11', '2026-12-13'].map(weekLeft), ['7 days left this week', '3 days left this week', 'last day this week'], 'the week: Monday, Friday, Sunday');
       same([1, 2, 3, 4, 11, 12, 13, 21, 102, 111].map(ordinal), ['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '102nd', '111th'], 'ordinals');
-      same(leagueTable(league, 'china').every((r) => r.today === null), true, 'today, by World or 中国');
       same(parseHash('#/league/world/K7QX2M/welcome'), { name: 'league', scope: 'world', code: 'K7QX2M', welcome: true }, 'just joined');
       same(routeHash({ name: 'league', scope: 'world', code: 'K7QX2M', welcome: true }), '#/league/world/K7QX2M/welcome', 'its address');
+    },
+  },
+  {
+    name: 'Beta: a league’s week — the best six days of seven: the lowest falls away only once all seven are played; level weeks go to the closer answers, never the time',
+    run: () => {
+      const day = (marks: number, exact = marks * 500) => ({ marks, exact });
+      same(weekOf([day(40), null, day(10), null, null, null, null]), { marks: 50, exact: 25_000, dropped: null }, 'two days: both count');
+      same(weekOf([day(40), day(41), day(42), day(3), day(44), day(45), null]), { marks: 215, exact: 107_500, dropped: null }, 'six days: all count');
+      same(weekOf([day(40), day(41), day(42), day(3), day(44), day(45), day(46)]), { marks: 258, exact: 129_000, dropped: 3 }, 'seven: the lowest goes');
+      same(droppedDay([day(9, 4_700), day(9, 4_600), day(9, 4_900), day(20), day(20), day(20), day(20)]), 1, 'level on marks: the less exact of them');
+      same(droppedDay([day(9), day(9), day(20), day(20), day(20), day(20), day(20)]), 1, 'level on both: the later');
+      same(weekOf([null, null, null, null, null, null, null]), { marks: 0, exact: 0, dropped: null }, 'nothing played');
+      // A seventh day never lowers a week.
+      for (let seventh = 0; seventh <= 50; seventh += 5) {
+        const six = [day(40), day(41), day(42), day(30), day(44), day(45)];
+        check(weekOf([...six, day(seventh)]).marks >= weekOf([...six, null]).marks, `a seventh day of ${seventh}`);
+      }
+
+      const players = ['ann', 'bo', 'cy'].map((playerId) => ({ playerId, name: playerId }));
+      const week = (playerId: string, marks: number, exact: number) => ({ playerId, marks, exact, days: [marks, null, null, null, null, null, null], dropped: null });
+      const table = leagueTable({ players, today: { world: [], china: [] }, week: { world: [week('ann', 80, 41_000), week('bo', 80, 41_900)], china: [] } }, 'world', 'week');
+      same(table.map((r) => [r.rank, r.name, r.marks, r.closer, r.by === 'week' ? r.days[0] : 'today']), [[1, 'bo', 80, true, 80], [2, 'ann', 80, false, 80], [null, 'cy', null, false, undefined]], 'the closer week first');
+      same(placeLine(table, 'bo'), '1st of 2 this week. Level with ann on 80, and closer.', 'and the line about it');
     },
   },
   {

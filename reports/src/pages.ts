@@ -1,10 +1,16 @@
 // The pages, as HTML. Plain links and forms: they work without the script, which only adds live updates and
 // the chart's read-out.
 import { addDays, mondayOf } from '../../server/time';
-import { GAME_NAMES, type GameMode, type HelpPage } from '../../src/api/contract';
-import type { Account, AccountRow, Attention, Entry, ErrorGroup, Measure, MeasureKey, Overview, SignUps } from './data';
-import { daysBack, DELETE_UNSEEN_DAYS, times } from './data';
+import { DAY_EDGES, GAME_NAMES, TIME_EDGES, type DeviceClass, type GameMode, type HelpPage, type LoadName, type NextStep, type Press, type ScreenName, type SystemKind, type WayIn } from '../../src/api/contract';
+import type { Problem } from '../../src/beta/noticed';
+import { LEVEL_MARKS } from '../../src/engine/flight';
+import { regionLabel, TIER_LABEL } from '../../src/engine/pinpoint';
+import { MARK_MAX } from '../../src/engine/scoring';
+import { OUTLINE_LEVEL_LABEL } from '../../src/engine/silhouette';
+import type { Account, AccountRow, Attention, EarlyError, Entry, ErrorDetail, ErrorGroup, Feedback, Measure, MeasureKey, Overview, PlaceTally, Questions, Reported, Reporter, RoundDetail, Said, SignUps, Tally } from './data';
+import { daysBack, DELETE_UNSEEN_DAYS, FEWEST_LISTED, middleBand, times, TOTALS_KEPT_MS } from './data';
 import { html, Raw, type Content } from './html';
+import { placeFact, placeName } from './places';
 
 // The games are the app's own list (GAME_NAMES): this site had one of its own, which called Name It `choice` when its
 // rounds say `nameit`, and never heard of Capital Flight. A game's "?" is its How to play; the other help pages
@@ -19,6 +25,52 @@ const label = (map: Record<string, string>, key: string): string => (Object.hasO
 /** A name the app no longer sends, or doesn't send yet, is shown as it came. */
 export const game = (mode: string): string => label(GAME_NAMES, mode);
 const help = (what: string): string => (Object.hasOwn(GAME_NAMES, what) ? `How to play (${game(what)})` : label(OTHER_HELP, what));
+
+// What a round, a visit and an error say from version 3 of the beta text (WM, 23 Dec 2026). Each list is typed by the
+// app's own, so one added there without its words here doesn't compile.
+const DEVICES: Record<DeviceClass, string> = { small: 'small phone', phone: 'phone', tablet: 'tablet', desktop: 'desktop' };
+const deviceWord = (device: string): string => (device ? label(DEVICES, device) : '');
+const SYSTEMS: Record<SystemKind, string> = { ios: 'iPhone or iPad', android: 'Android', mac: 'Mac', windows: 'Windows', other: 'another system' };
+const SCREENS: Record<Exclude<ScreenName, GameMode>, string> = {
+  home: 'Home', games: 'Games', learn: 'Learn', passport: 'Passport', results: 'Results', history: 'Daily History', settings: 'Settings', policy: 'Data policy', boards: 'Leagues', league: 'a league', invitation: 'an invitation',
+};
+const screenWord = (screen: string): string => (Object.hasOwn(GAME_NAMES, screen) ? game(screen) : label(SCREENS, screen));
+const NEXT: Record<NextStep, string> = { again: 'played again', practised: 'practised the misses', shared: 'shared', learn: 'opened Learn' };
+const PRESSED: Record<Press, string> = {
+  league: 'Looked at a league', share: 'Pressed Share on a result', invite: 'Pressed Share or Copy on a league’s invitation', export: 'Exported their progress', import: 'Imported their progress',
+};
+const CAME: Record<WayIn, string> = { invite: 'by a league’s invitation', shared: 'by a shared result', link: 'by a link on another site' };
+const LOADED: Record<LoadName, string> = { app: 'EarthQuiz', map: 'the maps', globe: 'the globe' };
+const PROBLEMS: Record<Exclude<Problem, `api-${string}`>, string> = {
+  map: 'a map wouldn’t load', 'globe-slow': 'the globe was too slow', 'globe-error': 'the globe broke', 'globe-no-webgl': 'the device can’t draw the globe', 'globe-low-power': 'the device is too weak for the globe',
+  save: 'progress couldn’t be saved', 'round-dropped': 'a kept round could no longer be played', 'daily-restarted': 'a Daily had to begin again', reload: 'the page had to load itself again', 'update-stuck': 'an update didn’t take over',
+  upright: 'asked to turn the phone upright', 'errors-more': 'more errors than are sent', 'records-lost': 'some records were lost',
+};
+/** 'api-events-server_error': which request, and what the server said. */
+const problemWord = (what: string): string => {
+  const [, asked, said] = /^api-([a-z-]+)-([a-z_]+)$/.exec(what) ?? [];
+  return asked ? `a request was refused (${asked}: ${said.replace(/_/g, ' ')})` : label(PROBLEMS, what);
+};
+/** 'zh' is Chinese. One with no name is shown as it came. */
+const languageName = (code: string): string => {
+  try {
+    return new Intl.DisplayNames(['en-GB'], { type: 'language' }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+};
+/** Characters' levels, as its start window has them (screens/Characters.tsx, which a Worker can't import). */
+const CHARACTER_LEVELS: Record<string, string> = { easy: 'Full names', advanced: 'Short names' };
+/** How a round was set up, in the words the player chose from: 'medium:europe' is "Most, Europe". One not known here is shown as it came. */
+const setupWords = (mode: string, scope: string, setup: string | undefined): string => {
+  if (!setup) return '';
+  const map = scope === 'china' ? 'china' : 'world';
+  const levels: Record<string, string> = mode === 'characters' ? CHARACTER_LEVELS : mode === 'silhouette' ? OUTLINE_LEVEL_LABEL : mode === 'pinpoint' || mode === 'nameit' ? TIER_LABEL[map] : {};
+  const [first, region] = setup.split(':');
+  // Name It asked about one region has no level: the region is all there is.
+  const level = Object.hasOwn(levels, first) ? levels[first] : mode === 'nameit' ? regionLabel(first, map) : first;
+  return region ? `${level}, ${regionLabel(region, map)}` : level;
+};
 export const place = (scope: string): string => (scope === 'china' ? '中国' : scope === 'world' ? 'World' : scope);
 
 const date = (day: string, year = false): string =>
@@ -87,7 +139,7 @@ const split = (parts: Part[], whole: string, share: boolean): Raw => {
 // ---- The frame -----------------------------------------------------------------------------------
 
 export type Frame = { staging: boolean; rows: number; now: number };
-const NAV: Array<[string, string]> = [['/', 'Overview'], ['/accounts', 'Accounts'], ['/errors', 'Errors']];
+const NAV: Array<[string, string]> = [['/', 'Overview'], ['/accounts', 'Accounts'], ['/questions', 'Questions'], ['/feedback', 'Feedback'], ['/errors', 'Errors']];
 
 export const page = (title: string, current: string, body: Raw, frame: Frame): string =>
   html`<!doctype html>
@@ -123,7 +175,7 @@ const period = (path: string, days: number, extra = ''): Raw =>
 // Needs attention, then the last 7 days: one figure leads (active accounts, with its 28 days beside it), four more each
 // head a card, and what supports each sits under it in small rows. Before, all fifteen were tiles of one size.
 
-const KINDS_OF_ATTENTION: Record<Attention['kind'], string> = { cleanup: 'Clean-up', name: 'Name reported', error: 'Error', quiet: 'No play', stopped: 'Stopped playing' };
+const KINDS_OF_ATTENTION: Record<Attention['kind'], string> = { cleanup: 'Clean-up', name: 'Name reported', mistake: 'Mistake reported', feedback: 'Feedback', error: 'Error', quiet: 'No play', stopped: 'Stopped playing' };
 
 const pick = (o: Overview, key: MeasureKey): Measure => o.measures.find((m) => m.key === key)!;
 /** A figure, or a dash where it isn't counted yet. */
@@ -199,6 +251,10 @@ ${
   split([{ name: 'Joined', n: s.joined }, { name: 'Not now', n: s.notNow }, { name: 'Left without choosing', n: s.leftUnanswered }], `Of ${plural(s.shown, 'visit')} that saw the join window`, s.shown >= 20)
 }
 <p>The Data policy was opened in <strong>${num(s.policy)}</strong> ${s.policy === 1 ? 'visit' : 'visits'} by someone not in the beta.</p>
+${
+  // Counted only from version 3 of the beta text: until something is, there's nothing to say.
+  s.invite || s.shared ? html`<p><strong>${num(s.invite)}</strong> ${s.invite === 1 ? 'visit' : 'visits'} by someone not in the beta began at a league’s invitation, and <strong>${num(s.shared)}</strong> at a shared result.</p>` : null
+}
 </div>
 <p class="meta">Since ${date(s.from)}. Approximate: these are visits, not people, and yours count too. Someone who visits twice before joining counts twice. The Data policy is counted when it’s opened by someone not in the beta: it can’t tell whether they read it, or went on to join.</p>`;
 };
@@ -264,7 +320,7 @@ const COLUMNS: Column[] = [
   { key: 'streak', name: 'Streak', number: true, highFirst: true, value: (a) => a.streak, show: (a) => num(a.streak) },
   { key: 'joined', name: 'Joined', highFirst: true, value: (a) => a.created_at, show: (a) => date(a.created_at, true) },
   { key: 'leagues', name: 'Leagues', number: true, highFirst: true, value: (a) => a.leagues, show: (a) => num(a.leagues) },
-  { key: 'device', name: 'Device', value: (a) => a.device, show: (a) => a.device || '–' },
+  { key: 'device', name: 'Device', value: (a) => deviceWord(a.device), show: (a) => deviceWord(a.device) || '–' },
   { key: 'version', name: 'App', value: (a) => a.version, show: (a) => a.version || '–' },
 ];
 
@@ -311,7 +367,9 @@ ${rows.length ? html`<div class="scroll" role="region" aria-label="Accounts" tab
 
 export type Filter = { type: string; game: string; scope: string; page: number };
 export const PER_PAGE = 100;
-const TYPES: Array<[string, string]> = [['', 'Everything'], ['round', 'Rounds'], ['unfinished', 'Unfinished rounds'], ['daily', 'Posted Dailies'], ['error', 'Errors'], ['open', 'Help and data policy'], ['account', 'Account']];
+const TYPES: Array<[Entry['type'] | '', string]> = [
+  ['', 'Everything'], ['visit', 'Visits'], ['round', 'Rounds'], ['unfinished', 'Unfinished rounds'], ['daily', 'Posted Dailies'], ['error', 'Errors'], ['feedback', 'Feedback'], ['mistake', 'Reported mistakes'], ['open', 'Help and data policy'], ['press', 'Leagues, sharing and export'], ['account', 'Account'],
+];
 
 const matches = (e: Entry, f: Filter): boolean => {
   if (f.type && e.type !== f.type) return false;
@@ -320,19 +378,92 @@ const matches = (e: Entry, f: Filter): boolean => {
   return !f.scope || ('scope' in e && e.scope === f.scope);
 };
 
+/**
+ * What a tester typed, set apart from this site's own words by a rule down its side, with its line breaks kept. It may
+ * be in any script, so the browser decides which way it runs.
+ */
+// A run of empty lines is shown as one: a thousand characters can be nearly all line breaks.
+const words = (text: string): Raw => html`<p class="said" dir="auto">${text.replace(/\n(?:[^\S\n]*\n){2,}/g, '\n\n')}</p>`;
+/** A question, by what it asks about: "Paraguay, Capital". */
+const asked = (q: { place: string; asking: string }): Raw => html`<strong>${placeName(q.place)}</strong>, ${label(KINDS, q.asking)}`;
+
+/** What's known beside an entry's own line, small beneath it: nothing at all for a record from before it was kept. */
+const beneath = (parts: Array<string | false | undefined>): Raw | null => {
+  const said = parts.filter(Boolean);
+  return said.length ? html`<div class="meta">${said.join(' · ')}</div>` : null;
+};
+const onMap = (map: string | undefined): string => (map === 'globe' ? 'on the globe' : map === 'flat' ? 'on the flat map' : '');
+const takenUp = (back: number | undefined): string => (back ? `taken up again ${times(back)}` : '');
+const hourOf = (hour: number): string => `${String(hour).padStart(2, '0')}:00`;
+
+const roundDetail = (d: RoundDetail): Raw | null => {
+  const medals = d.medals?.map((n, i) => (n ? `${num(n)} ${['gold', 'silver', 'bronze'][i]}` : '')).filter(Boolean).join(', ');
+  const next = (Object.keys(NEXT) as NextStep[]).filter((step) => d[step]).map((step) => NEXT[step]);
+  return beneath([
+    medals === undefined ? '' : medals || 'no medals',
+    d.hints ? plural(d.hints, 'hint') : '',
+    d.skips ? `${num(d.skips)} skipped` : '',
+    onMap(d.map),
+    takenUp(d.back),
+    d.hour === undefined ? '' : `their clock: ${hourOf(d.hour)} to ${hourOf((d.hour + 1) % 24)}`,
+    next.length ? `then ${next.join(', ')}` : '',
+  ]);
+};
+
+/** Where in the code an error was: names of files and numbers of lines, so it's set as the message is. */
+const errorDetail = (d: ErrorDetail, mode: string): Raw | null => {
+  const asking = d.asking ? `at ${label(KINDS, d.asking)}` : '';
+  const said = [mode ? [`in ${game(mode)}`, asking].filter(Boolean).join(', ') : '', d.system ? label(SYSTEMS, d.system) : '', d.offline ? 'no connection' : ''].filter(Boolean).join(' · ');
+  return said || d.where ? html`<div class="meta">${said}${said && d.where ? ' · ' : ''}${d.where ? html`<code>${d.where}</code>` : null}</div>` : null;
+};
+
+const visitView = (e: Extract<Entry, { type: 'visit' }>): Raw => {
+  const d = e.detail;
+  const how = [d.home ? 'from the Home Screen' : '', d.via ? label(CAME, d.via) : '', d.offline ? 'without a connection for some of it' : '', deviceWord(e.device), e.version].filter(Boolean).join(' · ');
+  const problems = Object.entries(d.problems ?? {});
+  const line = (name: string, what: string): Raw | null => (what ? html`<p><strong>${name}:</strong> ${what}</p>` : null);
+  const s = d.settings;
+  return html`<strong>Visit</strong>: ${took(e.seconds) || '0 s'} on screen <span class="meta">${how}</span>${problems.length ? html` <span class="tag warn">${plural(problems.length, 'problem')}</span>` : null}
+<details><summary>Screens, settings and how it ran</summary>
+${line('Screens', (d.screens ?? []).map(([screen, on]) => `${screenWord(screen)} ${took(on) || '0 s'}`).join(', '))}
+${line('Problems', problems.map(([what, n]) => `${problemWord(what)} (${times(n)})`).join(', '))}
+${line('Loading', (Object.entries(d.loads ?? {}) as Array<[string, number]>).map(([what, ms]) => `${label(LOADED, what)} ${(ms / 1000).toFixed(1)} s`).join(', '))}
+${line('Settings', s ? [s.sound ? 'sound on' : 'sound off', s.miles ? 'miles' : 'kilometres', s.flat?.length ? `the flat map in ${s.flat.map(screenWord).join(', ')}` : '', s.skip?.length ? `no start window in ${s.skip.map(screenWord).join(', ')}` : ''].filter(Boolean).join('; ') : '')}
+${line('Language', d.language ? languageName(d.language) : '')}
+</details>`;
+};
+
 const entryView = (e: Entry): Raw => {
-  const on = 'device' in e ? html`<span class="meta">${[e.device, e.version].filter(Boolean).join(' · ')}</span>` : null;
+  const on = 'device' in e ? html`<span class="meta">${[deviceWord(e.device), e.version].filter(Boolean).join(' · ')}</span>` : null;
+  /** The game, how it was set up and its map: "Pinpoint · Most, Europe · World". */
+  const played = (mode: string, scope: string, detail: RoundDetail): Raw => {
+    const setup = setupWords(mode, scope, detail.setup);
+    return html`<strong>${game(mode)}</strong>${setup ? ` · ${setup}` : ''} · ${place(scope)}`;
+  };
   const body = ((): Raw => {
     switch (e.type) {
       case 'round':
-        return html`<strong>${game(e.mode)}</strong> · ${place(e.scope)}: ${num(e.score)}${e.max ? ` of ${num(e.max)}` : ''} <span class="meta">${[e.questions ? plural(e.questions, 'question') : '', took(e.seconds)].filter(Boolean).join(', ')}</span> ${on}`;
+        return html`${played(e.mode, e.scope, e.detail)}: ${num(e.score)}${e.max ? ` of ${num(e.max)}` : ''} <span class="meta">${[e.questions ? plural(e.questions, 'question') : '', took(e.seconds)].filter(Boolean).join(', ')}</span> ${on}${roundDetail(e.detail)}`;
       case 'unfinished':
-        return html`<strong>${game(e.mode)}</strong> · ${place(e.scope)}: <span class="tag">${e.abandoned ? 'Abandoned' : 'In progress'}</span> ${e.questions ? `${e.answered} of ${e.questions} answered` : `${e.answered} answered`} ${on}`;
+        return html`${played(e.mode, e.scope, e.detail)}: <span class="tag">${e.abandoned ? 'Abandoned' : 'In progress'}</span> ${e.questions ? `${e.answered} of ${e.questions} answered` : `${e.answered} answered`} ${on}${beneath([
+          e.asking ? `last question: ${label(KINDS, e.asking)}` : '',
+          e.left === 'saved' ? 'pressed Save and leave' : e.left === 'quit' ? 'pressed Quit round' : '',
+          onMap(e.detail.map),
+          takenUp(e.detail.back),
+        ])}`;
       case 'daily':
-        return html`<strong>Posted Daily</strong> · ${place(e.scope)}, ${date(e.day)}: ${num(e.score)} of ${num(e.max)} <span class="meta">${[took(e.seconds), e.untimed ? 'untimed, so off the board' : ''].filter(Boolean).join(', ')}</span>
+        return html`<strong>Posted Daily</strong> · ${place(e.scope)}, ${date(e.day)}: ${num(e.score)} of ${num(e.max)} <span class="meta">${took(e.seconds)}</span>
 <details><summary>The five questions</summary><div class="scroll" role="region" aria-label="The five questions" tabindex="0"><table><thead><tr><th scope="col">Asked</th><th scope="col">Kind</th><th scope="col">Answered</th><th scope="col" class="n">Points</th><th scope="col">Hint</th><th scope="col" class="n">Time</th></tr></thead><tbody>${e.rows.map((q) => html`<tr><th scope="row">${q.asked}</th><td>${label(KINDS, q.kind)}</td><td><bdi>${q.answer}</bdi></td><td class="n">${q.points === null ? '–' : num(q.points)}</td><td>${q.hint ? 'Yes' : 'No'}</td><td class="n">${took(q.seconds) || '–'}</td></tr>`)}</tbody></table></div></details>`;
       case 'error':
-        return html`<strong class="bad">Error</strong>: <code>${e.message}</code> <span class="meta">on ${e.screen || '(unknown)'}</span> ${on}`;
+        return html`<strong class="bad">Error</strong>: <code>${e.message}</code> <span class="meta">on ${e.screen || '(unknown)'}</span> ${on}${errorDetail(e.detail, e.mode)}`;
+      case 'visit':
+        return visitView(e);
+      case 'feedback':
+        return html`<strong>Feedback</strong> ${on}${words(e.text)}`;
+      case 'mistake':
+        return html`Reported a mistake: ${asked(e)} · ${game(e.mode)}, ${place(e.scope)} ${on}${e.note ? words(e.note) : null}`;
+      case 'press':
+        return html`${label(PRESSED, e.what)}`;
       case 'open':
         return html`Opened <strong>${help(e.what)}</strong> <span class="meta">from ${label(POLICY_FROM, e.screen)}${e.before ? ', before joining' : ''}</span>`;
       case 'account':
@@ -446,7 +577,13 @@ ${deletion(a, tried)}`;
 
 // ---- Errors --------------------------------------------------------------------------------------
 
-export const errorsPage = (groups: ErrorGroup[], names: Map<string, string>, days: number, today: string): Raw => {
+/** Errors met by people not in the beta: a message, and how many times. There's nothing about who, so nothing to follow. */
+const earlyErrors = (early: EarlyError[], days: number, today: string): Raw => html`<section aria-labelledby="early"><h2 id="early">Before joining</h2>
+${early.length ? html`<p class="meta">Met by people not in the beta. Only the message is counted, each day, with nothing about who.</p>
+<ul class="errors">${early.map((e) => html`<li><p class="reach">${times(e.count).replace(/^[a-z]/, (c) => c.toUpperCase())} · last seen ${seen(e.last, today).replace(/^[TY]/, (c) => c.toLowerCase())}</p><p><code>${e.message}</code></p></li>`)}</ul>` : html`<p>None in the last ${days} days.</p>`}
+</section>`;
+
+export const errorsPage = (groups: ErrorGroup[], names: Map<string, string>, days: number, today: string, early: EarlyError[]): Raw => {
   const fresh = (g: ErrorGroup): boolean => daysAgo(g.first, today) <= 6;
   return html`<h1>Errors</h1>
 ${period('/errors', days)}
@@ -459,9 +596,273 @@ ${stat('Times in all', num(groups.reduce((n, g) => n + g.count, 0)))}
 <ul class="errors">${groups.slice(0, 100).map((g) => html`<li>
 <p class="reach"><strong>${plural(g.players.length, 'account')}</strong> · ${times(g.count)} · last seen ${seen(g.last, today).replace(/^[TY]/, (c) => c.toLowerCase())}${fresh(g) ? html` <span class="tag warn">New</span>` : null}</p>
 <p><code>${g.message}</code></p>
-<p class="meta">On <code>${g.screen}</code> · ${g.devices.join(', ') || 'device unknown'} · app ${g.versions.join(', ')}</p>
+<p class="meta">On <code>${g.screen}</code> · ${g.devices.map(deviceWord).join(', ') || 'device unknown'}${g.systems.length ? ` · ${g.systems.map((system) => label(SYSTEMS, system)).join(', ')}` : ''} · app ${g.versions.join(', ')}</p>
+${g.games.length || g.offline ? html`<p class="meta">${[g.games.length ? `In ${g.games.map(game).join(', ')}` : '', g.offline ? `${times(g.offline)} with no connection` : ''].filter(Boolean).join(' · ')}</p>` : null}
+${g.where ? html`<p class="meta">In the code: <code>${g.where}</code></p>` : null}
 <p class="meta">First ${date(g.first)} ${clock(g.first)}, last ${date(g.last)} ${clock(g.last)} · seen by ${g.players.slice(0, 5).map((id, i) => html`${i ? ', ' : ''}<a href="/account/${id}">${person(names.get(id) ?? 'someone who left')}</a>`)}${g.players.length > 5 ? ` and ${g.players.length - 5} more` : ''}</p>
-</li>`)}</ul>` : html`<p>No errors in the last ${days} days.</p>`}`;
+</li>`)}</ul>` : html`<p>No errors in the last ${days} days.</p>`}
+${earlyErrors(early, days, today)}`;
+};
+
+// ---- Feedback ------------------------------------------------------------------------------------
+//
+// What testers sent in their own words (src/data.ts, feedback): what they wrote in Settings, then the questions they
+// reported a mistake in. The newest come first, and a few of each are listed until all are asked for: the page is for
+// reading what has come in. A question that has been dealt with can have its reports deleted (src/actions.ts): the one
+// thing here that changes the database.
+
+/** How many of each are listed before "Show all" is pressed. */
+export const FEEDBACK_LISTED = 10;
+export const MISTAKES_LISTED = 25;
+
+/** Sent in the last 7 days, today among them: marked New, and counted at the top. */
+const lately = (at: string, today: string): boolean => daysAgo(at, today) <= 6;
+const when = (at: string): string => `${date(at, true)}, ${clock(at)}`;
+const sentOn = (who: { device: string; version: string }): string => [deviceWord(who.device), who.version ? `app ${who.version}` : ''].filter(Boolean).join(' · ');
+const by = (who: { player: string; name: string }): Raw => html`<a href="/account/${who.player}">${person(who.name)}</a>`;
+
+const saidItem = (f: Said, today: string): Raw => html`<li>
+<p class="reach">${by(f)} <span class="meta">${when(f.at)}</span>${lately(f.at, today) ? html` <span class="tag warn">New</span>` : null}</p>
+${words(f.text)}
+<p class="meta">${sentOn(f)}</p>
+</li>`;
+
+/** `kept`: which lists show all of theirs, for the way back after Dealt with. */
+const reportedItem = (q: Reported, today: string, kept: Raw[]): Raw => {
+  const fact = placeFact(q.place, q.asking);
+  const noted = q.reporters.filter((who) => who.note);
+  const silent = q.reporters.filter((who) => !who.note);
+  const line = (who: Reporter): Raw => html`${by(who)} <span class="meta">${when(who.at)}${sentOn(who) ? ` · ${sentOn(who)}` : ''}</span>`;
+  return html`<li>
+<p class="reach">${asked(q)}${lately(q.last, today) ? html` <span class="tag warn">New</span>` : null}</p>
+<p><a href="/questions?${new URLSearchParams({ game: q.mode, scope: q.scope, kind: q.asking }).toString()}">${game(q.mode)}, ${place(q.scope)}</a> · <strong>${plural(q.reporters.length, 'account')}</strong> · last reported ${seen(q.last, today).replace(/^[TY]/, (c) => c.toLowerCase())}</p>
+${fact ? html`<p class="meta">In the data: <bdi>${fact}</bdi></p>` : null}
+${noted.map((who) => html`${words(who.note)}<p class="meta from">${line(who)}</p>`)}
+${silent.length ? html`<p class="meta">With no note: ${silent.map((who, i) => html`${i ? '; ' : ''}${line(who)}`)}</p>` : null}
+<details><summary>Dealt with…</summary>
+<p>This deletes every report of this question, and what was said with them. A report sent after this page was opened is kept. <strong>It can’t be undone.</strong></p>
+<form method="post" action="/feedback/dealt"><input type="hidden" name="mode" value="${q.mode}"><input type="hidden" name="scope" value="${q.scope}"><input type="hidden" name="place" value="${q.place}"><input type="hidden" name="asking" value="${q.asking}"><input type="hidden" name="until" value="${q.last}">${kept}<button class="danger">Delete the reports</button></form></details>
+</li>`;
+};
+
+/** The two lists, by the name each has in the address: `/feedback?all=written&all=mistakes` asks for all of both. */
+type FeedbackList = 'written' | 'mistakes';
+
+export const feedbackPage = (f: Feedback, today: string, all: ReadonlySet<string>, done = ''): Raw => {
+  const count = f.said.length;
+  const recent = f.said.filter((piece) => lately(piece.at, today)).length;
+  const recentlyReported = f.reported.filter((q) => lately(q.last, today)).length;
+  const shared = f.reported.filter((q) => q.reporters.length > 1).length;
+  const week = (n: number): string => (n ? `${num(n)} in the last 7 days` : 'none in the last 7 days');
+  const kept = (['written', 'mistakes'] as const).filter((list) => all.has(list)).map((list) => html`<input type="hidden" name="all" value="${list}">`);
+  /** The button under a list longer than what's shown: all of that list, or back to its newest. The other list stays as it is. */
+  const more = (listed: number, total: number, id: FeedbackList, things: string): Raw | null =>
+    total > listed
+      ? html`<form action="/feedback#${id}">${(['written', 'mistakes'] as const).filter((list) => all.has(list) !== (list === id)).map((list) => html`<input type="hidden" name="all" value="${list}">`)}<button>${all.has(id) ? `Show only the newest ${listed}` : `Show all ${num(total)} ${things}`}</button></form>`
+      : null;
+  return html`<h1>Feedback</h1>
+<dl class="stats">
+${stat('Feedback', num(count), week(recent))}
+${stat('Questions reported', num(f.reported.length), [week(recentlyReported), shared ? `${num(shared)} by more than one account` : ''].filter(Boolean).join(', '))}
+${stat('Accounts that wrote or reported', num(f.senders), `of ${num(f.accounts)} in the beta`)}
+</dl>
+<p class="meta">What testers wrote in Settings, and the questions they reported a mistake in. Each is deleted 12 months after it was sent, or with its account. ${f.own ? `Your own ${f.own === 1 ? 'account is' : `${f.own} accounts are`} left out.` : 'Your own accounts are counted until you mark them: open one in Accounts and choose This is mine.'}</p>
+<section aria-labelledby="written"><h2 id="written">What testers wrote</h2>
+${count ? html`<p class="meta">The newest first.</p>
+<ul class="errors">${(all.has('written') ? f.said : f.said.slice(0, FEEDBACK_LISTED)).map((piece) => saidItem(piece, today))}</ul>
+${more(FEEDBACK_LISTED, count, 'written', 'pieces of feedback')}` : html`<p>Nobody has written any yet.</p>`}
+</section>
+<section aria-labelledby="mistakes"><h2 id="mistakes">Reported mistakes</h2>
+${done === 'dealt' ? html`<p class="note" role="status">The reports of that question have been deleted.</p>` : done === 'nothing' ? html`<p class="note" role="status">Nothing was deleted: those reports had already gone.</p>` : null}
+${f.reported.length ? html`<p class="meta">Each question once, with everyone who reported it: the one reported most lately comes first. A question’s game leads to how it is answered, in Questions.</p>
+<ul class="errors">${(all.has('mistakes') ? f.reported : f.reported.slice(0, MISTAKES_LISTED)).map((q) => reportedItem(q, today, kept))}</ul>
+${more(MISTAKES_LISTED, f.reported.length, 'mistakes', 'reported questions')}` : html`<p>No mistake has been reported yet.</p>`}
+</section>`;
+};
+
+// ---- Questions -----------------------------------------------------------------------------------
+//
+// What the answers add up to, for one game on one map (src/data.ts, questions). The totals have no dates, so nothing
+// here is "the last 7 days": every figure is everything counted so far.
+
+/** A level in the words its game uses. Capital Flight's have no names: a question is worth so many marks. */
+const levelWord = (mode: string, scope: string, level: string): string => {
+  const map = scope === 'china' ? 'china' : 'world';
+  if (mode === 'flight') return Object.hasOwn(LEVEL_MARKS[map], level) ? `Worth ${LEVEL_MARKS[map][level as keyof (typeof LEVEL_MARKS)[typeof map]]}` : level;
+  return label(mode === 'characters' ? CHARACTER_LEVELS : mode === 'silhouette' ? OUTLINE_LEVEL_LABEL : mode === 'pinpoint' || mode === 'nameit' ? TIER_LABEL[map] : {}, level);
+};
+
+const LAST_EDGE = TIME_EDGES[TIME_EDGES.length - 1];
+/** A band of seconds, in words and as short as a chart's axis needs. */
+const bandWords = (band: number): string => (band <= 0 ? `Under ${TIME_EDGES[0]} s` : band >= TIME_EDGES.length ? `${LAST_EDGE} s or more` : `${TIME_EDGES[band - 1]} to ${TIME_EDGES[band]} s`);
+const bandShort = (band: number): string => (band <= 0 ? `<${TIME_EDGES[0]}` : band >= TIME_EDGES.length ? `${LAST_EDGE}+` : `${TIME_EDGES[band - 1]}–${TIME_EDGES[band]}`);
+/** Half of the timed answers took no longer than this. */
+const halfIn = (t: Tally): string => {
+  const band = middleBand(t);
+  return band < 0 ? '–' : band >= TIME_EDGES.length ? `${LAST_EDGE} s or more` : `Under ${TIME_EDGES[band]} s`;
+};
+/** Review: how long since the place was last asked. */
+const sinceWords = (band: number): string => {
+  if (band <= 0) return 'The same day';
+  if (band >= DAY_EDGES.length) return `${DAY_EDGES[DAY_EDGES.length - 1]} days or more`;
+  const [from, to] = [DAY_EDGES[band - 1], DAY_EDGES[band] - 1];
+  return from === to ? plural(from, 'day') : `${from} to ${to} days`;
+};
+
+const average = (t: Tally): number => (t.answers ? t.marks / t.answers : 0);
+const answersWord = (n: number): string => plural(n, 'answer');
+/** A bar the eye can run down, and the figure: `n` of `of`. */
+const meter = (n: number, of: number): Raw => {
+  const width = 56;
+  const filled = n > 0 && of > 0 ? Math.max(8, Math.min(1, n / of) * width) : 0;
+  return html`<svg class="meter" width="${width}" height="8" aria-hidden="true"><rect class="track" width="${width}" height="8" rx="4" />${filled ? html`<rect class="fill" width="${filled.toFixed(1)}" height="8" rx="4" />` : null}</svg>`;
+};
+
+/** What every table here says of a set of answers. `highFirst`: as in Accounts. */
+type Figure = { key: string; name: string; number?: boolean; highFirst?: boolean; value: (t: Tally) => number; show: (t: Tally) => Content };
+const FIGURES: Figure[] = [
+  { key: 'answers', name: 'Answers', number: true, highFirst: true, value: (t) => t.answers, show: (t) => num(t.answers) },
+  { key: 'marks', name: 'Average marks', value: average, show: (t) => html`${meter(average(t), MARK_MAX)}${average(t).toFixed(1)}` },
+  { key: 'full', name: 'Full marks', number: true, highFirst: true, value: (t) => t.full, show: (t) => num(t.full) },
+  { key: 'none', name: 'No marks', number: true, highFirst: true, value: (t) => t.none, show: (t) => num(t.none) },
+  { key: 'skipped', name: 'Skipped', number: true, highFirst: true, value: (t) => t.skipped, show: (t) => num(t.skipped) },
+  { key: 'hints', name: 'With a hint', number: true, highFirst: true, value: (t) => t.hints, show: (t) => num(t.hints) },
+  { key: 'time', name: 'Half answered in', highFirst: true, value: middleBand, show: halfIn },
+];
+const figureCells = (t: Tally): Raw => html`${FIGURES.map((f) => html`<td${f.number ? new Raw(' class="n"') : null}>${f.show(t)}</td>`)}`;
+const figureHeads = (): Raw => html`${FIGURES.map((f) => html`<th scope="col"${f.number ? new Raw(' class="n"') : null}>${f.name}</th>`)}`;
+
+/**
+ * A few steps side by side, each a column with its name beneath: marks from 0 to 10, or bands of seconds. Laid out in
+ * percentages of its width like the charts of days, and read out the same way: the step pointed at, in words below.
+ */
+const steps = (title: string, values: number[], names: string[], words: (i: number) => string, rest: string): Raw => {
+  const step = 100 / values.length;
+  const gap = Math.min(3, step / 4);
+  const top = Math.max(1, ...values);
+  const [head, floor, height] = [20, 86, 106];
+  return html`<figure class="chart" data-chart>
+<h3>${title}</h3>
+<svg width="100%" height="${height}" role="img" aria-label="${title}: ${values.map((n, i) => `${words(i)}, ${num(n)}`).join('; ')}.">
+${values.map((n, i) => html`<g data-tip="${words(i)}: ${answersWord(n)}"><rect class="hit" x="${(i * step).toFixed(2)}%" y="0" width="${step.toFixed(2)}%" height="${floor}" />${n ? html`<rect class="bar" x="${(i * step + gap / 2).toFixed(2)}%" y="${(floor - Math.max(3, (n / top) * (floor - head))).toFixed(1)}" width="${(step - gap).toFixed(2)}%" height="${(Math.max(3, (n / top) * (floor - head)) + 4).toFixed(1)}" rx="3" />` : null}</g>`)}
+<rect class="cover" x="0" y="${floor}" width="100%" height="${height - floor}" />
+<line x1="0" x2="100%" y1="${floor}" y2="${floor}" class="base" />
+<text x="0" y="11" class="axis">${num(top)}</text>
+${names.map((name, i) => html`<text x="${((i + 0.5) * step).toFixed(2)}%" y="${height - 4}" class="axis" text-anchor="middle">${name}</text>`)}
+</svg>
+<figcaption class="meta" data-readout data-rest="${rest}">${rest}</figcaption>
+</figure>`;
+};
+const marksChart = (title: string, t: Tally): Raw =>
+  steps(title, t.byMarks, t.byMarks.map((_, mark) => String(mark)), (mark) => plural(mark, 'mark'), `${answersWord(t.answers)}, by marks from 0 to ${MARK_MAX}.`);
+const timeChart = (t: Tally): Raw =>
+  steps('Seconds to answer', t.took, t.took.map((_, band) => bandShort(band)), bandWords, `${answersWord(t.timed)} timed${t.answers > t.timed ? `, ${num(t.answers - t.timed)} not` : ''}.`);
+
+export type QuestionsView = { sort: string; all: boolean };
+/** The places listed before "Show all" is pressed. */
+export const PLACES_LISTED = 25;
+
+type PlaceColumn = { key: string; name: string; number?: boolean; highFirst?: boolean; value: (line: PlaceTally) => string | number; show: (line: PlaceTally) => Content };
+
+export const questionsPage = (q: Questions, view: QuestionsView, now: number): Raw => {
+  const option = (value: string, name: string, chosen: string): Raw => html`<option value="${value}"${value === chosen ? new Raw(' selected') : null}>${name}</option>`;
+  const kindWord = (asking: string): string => label(KINDS, asking);
+  const level = (name: string): string => levelWord(q.game, q.scope, name);
+  const t = q.all;
+  const which = `${game(q.game)}, ${place(q.scope)}${q.level ? `, ${level(q.level)}` : ''}${q.kind ? `, ${kindWord(q.kind)}` : ''}`;
+  const form = html`<form class="filters" action="/questions">
+<label>Game <select name="game">${Object.entries(GAME_NAMES).map(([v, n]) => option(v, n, q.game))}</select></label>
+<label>Map <select name="scope">${option('world', 'World', q.scope)}${option('china', '中国', q.scope)}</select></label>
+${q.levels.length > 1 ? html`<label>Level <select name="level">${option('', 'Every level', q.level)}${q.levels.map((name) => option(name, level(name), q.level))}</select></label>` : null}
+${q.asked.length > 1 ? html`<label>Kind of question <select name="kind">${option('', 'Every kind', q.kind)}${q.asked.map((asking) => option(asking, kindWord(asking), q.kind))}</select></label>` : null}
+<button>Show</button></form>`;
+  if (!t.answers) return html`<h1>Questions</h1>
+${form}
+<p>No answers have been counted for ${game(q.game)}, ${place(q.scope)} yet.</p>
+<p class="meta">An answer is counted when its round is finished, from version 3 of the beta text on.</p>`;
+
+  const some = t.answers - t.full - t.none;
+  const shownKinds = !q.kind && q.kinds.length > 1;
+  const shownLevels = !q.level && q.byLevel.length > 1;
+  const estimates = q.kinds.filter((k) => (!q.kind || k.asking === q.kind) && k.over + k.under > 0);
+
+  // The places: hardest first, until a heading is tapped.
+  const columns: PlaceColumn[] = [
+    { key: 'place', name: 'Place', value: (line) => placeName(line.place).toLowerCase(), show: (line) => placeName(line.place) },
+    ...(shownKinds ? [{ key: 'kind', name: 'Kind', value: (line: PlaceTally) => kindWord(line.asking), show: (line: PlaceTally) => kindWord(line.asking) }] : []),
+    ...FIGURES.map((f) => ({ ...f, value: (line: PlaceTally) => f.value(line), show: (line: PlaceTally) => f.show(line) })),
+    { key: 'instead', name: 'Given instead', highFirst: true, value: (line) => line.picked[0]?.count ?? 0, show: (line) => (line.picked[0] ? html`${placeName(line.picked[0].picked)} <span class="meta">${num(line.picked[0].count)}</span>` : '–') },
+  ];
+  const descending = view.sort.startsWith('-');
+  const column = columns.find((c) => c.key === view.sort.replace(/^-/, '')) ?? columns.find((c) => c.key === 'marks')!;
+  const compare = (a: PlaceTally, b: PlaceTally): number => {
+    const [x, y] = [column.value(a), column.value(b)];
+    return typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y));
+  };
+  const sorted = [...q.lines].sort((a, b) => (descending ? -1 : 1) * compare(a, b) || b.answers - a.answers || placeName(a.place).localeCompare(placeName(b.place)) || a.asking.localeCompare(b.asking));
+  const listed = view.all ? sorted : sorted.slice(0, PLACES_LISTED);
+  const params = (more: Record<string, string> = {}, all = view.all): URLSearchParams =>
+    new URLSearchParams({ game: q.game, scope: q.scope, ...(q.level ? { level: q.level } : {}), ...(q.kind ? { kind: q.kind } : {}), sort: view.sort, ...(all ? { all: '1' } : {}), ...more });
+  const address = (more: Record<string, string>): string => params(more).toString();
+  const link = (c: PlaceColumn): string => `/questions?${address({ sort: c === column ? (descending ? c.key : `-${c.key}`) : c.highFirst ? `-${c.key}` : c.key })}#places`;
+  const hidden = (all: boolean): Raw => html`${[...params({}, all)].map(([name, value]) => html`<input type="hidden" name="${name}" value="${value}">`)}`;
+
+  return html`<h1>Questions</h1>
+${form}
+<div class="panel">
+<p class="says"><strong>${num(t.full)}</strong> of ${answersWord(t.answers)} had full marks</p>
+${split([{ name: 'Full marks', n: t.full }, { name: 'Some marks', n: some }, { name: 'No marks', n: t.none }], `Of ${answersWord(t.answers)}, by their marks`, false)}
+</div>
+<dl class="stats">
+${stat('Average marks', average(t).toFixed(1), `out of ${MARK_MAX}`)}
+${stat('Skipped', num(t.skipped), 'or given up, or out of time')}
+${stat('With a hint', num(t.hints))}
+${stat('Half answered in', halfIn(t), t.timed ? `of ${num(t.timed)} timed` : 'none was timed')}
+</dl>
+<p class="meta">${which}: every answer of a finished round. ${plural(q.places, 'place')} ${q.places === 1 ? 'has' : 'have'} been asked. The totals carry no dates, so nothing here is by day.${q.readAt !== now ? ` Read at ${clock(new Date(q.readAt).toISOString())}, and kept for ${TOTALS_KEPT_MS / 60_000} minutes.` : ''}</p>
+<div class="charts">
+${marksChart('Marks', t)}
+${t.timed ? timeChart(t) : null}
+</div>
+${shownKinds ? html`<section aria-labelledby="kinds"><h2 id="kinds">Kinds of question</h2>
+<div class="scroll" role="region" aria-label="Kinds of question" tabindex="0"><table>
+<thead><tr><th scope="col">Kind</th>${figureHeads()}</tr></thead>
+<tbody>${q.kinds.map((k) => html`<tr><th scope="row"><a href="/questions?${address({ kind: k.asking })}">${kindWord(k.asking)}</a></th>${figureCells(k)}</tr>`)}</tbody>
+</table></div>
+<div class="charts">${q.kinds.map((k) => marksChart(kindWord(k.asking), k))}</div>
+</section>` : null}
+${shownLevels ? html`<section aria-labelledby="levels"><h2 id="levels">Levels</h2>
+<div class="scroll" role="region" aria-label="Levels" tabindex="0"><table>
+<thead><tr><th scope="col">Level</th>${figureHeads()}</tr></thead>
+<tbody>${q.byLevel.map((l) => html`<tr><th scope="row"><a href="/questions?${address({ level: l.level })}">${level(l.level)}</a></th>${figureCells(l)}</tr>`)}</tbody>
+</table></div>
+</section>` : null}
+<section aria-labelledby="places"><h2 id="places">Places</h2>
+<p class="meta">A place is listed from ${FEWEST_LISTED} answers${shownKinds ? ' of one kind' : ''}: fewer could all be one player’s.${q.few ? ` ${num(q.few)} more ${q.few === 1 ? 'has' : 'have'} fewer.` : ''}${column.key === 'marks' && !descending ? ' The lowest average marks come first.' : ''} Given instead: the wrong place given most often${q.level ? ', over every level' : ''}.</p>
+${sorted.length ? html`<div class="scroll" role="region" aria-label="Places" tabindex="0"><table class="places">
+<thead><tr>${columns.map((c) => html`<th scope="col"${c.number ? new Raw(' class="n"') : null}${c === column ? new Raw(` aria-sort="${descending ? 'descending' : 'ascending'}"`) : null}><a href="${link(c)}">${c.name}${c === column ? html`<span aria-hidden="true"> ${descending ? '↓' : '↑'}</span>` : null}</a></th>`)}</tr></thead>
+<tbody>${listed.map((line) => html`<tr>${columns.map((c, i) => (i === 0 ? html`<th scope="row">${c.show(line)}</th>` : html`<td${c.number ? new Raw(' class="n"') : null}>${c.show(line)}</td>`))}</tr>`)}</tbody>
+</table></div>
+${sorted.length > PLACES_LISTED ? html`<form action="/questions#places">${hidden(!view.all)}<button>${view.all ? `Show the first ${PLACES_LISTED}` : `Show all ${num(sorted.length)}`}</button></form>` : null}` : html`<p>No place has ${FEWEST_LISTED} answers yet.</p>`}
+</section>
+${q.mixed.length ? html`<section aria-labelledby="mixed"><h2 id="mixed">Given instead</h2>
+<p class="meta">The wrong places named, pointed at or picked most often, from ${FEWEST_LISTED} times.${q.level ? ' Counted over every level.' : ''}</p>
+<div class="scroll" role="region" aria-label="Given instead" tabindex="0"><table>
+<thead><tr><th scope="col">Asked for</th>${shownKinds ? html`<th scope="col">Kind</th>` : null}<th scope="col">Given instead</th><th scope="col" class="n">Times</th></tr></thead>
+<tbody>${q.mixed.slice(0, 15).map((m) => html`<tr><th scope="row">${placeName(m.place)}</th>${shownKinds ? html`<td>${kindWord(m.asking)}</td>` : null}<td>${placeName(m.picked)}</td><td class="n">${num(m.count)}</td></tr>`)}</tbody>
+</table></div>
+</section>` : null}
+${estimates.length ? html`<section aria-labelledby="estimates"><h2 id="estimates">Estimates</h2>
+<p class="meta">Of the estimates that missed the figure.</p>
+<div class="charts">${estimates.map((k) => html`<div class="chart"><h3>${kindWord(k.asking)}</h3>${split([{ name: 'Too low', n: k.under }, { name: 'Too high', n: k.over }], `${kindWord(k.asking)}: of ${plural(k.under + k.over, 'estimate')} that missed the figure`, false)}</div>`)}</div>
+</section>` : null}
+${q.review.length ? html`<section aria-labelledby="review"><h2 id="review">Remembered</h2>
+<p class="meta">By how long since the place was last asked.</p>
+<div class="scroll" role="region" aria-label="Remembered" tabindex="0"><table>
+<thead><tr><th scope="col">Since last asked</th><th scope="col" class="n">Answers</th><th scope="col">Remembered</th><th scope="col" class="n">Forgotten</th></tr></thead>
+<tbody>${q.review.map((line) => html`<tr><th scope="row">${sinceWords(line.days)}</th><td class="n">${num(line.remembered + line.forgotten)}</td><td>${meter(line.remembered, line.remembered + line.forgotten)}${num(line.remembered)}</td><td class="n">${num(line.forgotten)}</td></tr>`)}</tbody>
+</table></div>
+</section>` : null}`;
 };
 
 export const messagePage = (title: string, text: string): Raw => html`<h1>${title}</h1><p>${text}</p><p><a href="/">Go to Overview</a></p>`;

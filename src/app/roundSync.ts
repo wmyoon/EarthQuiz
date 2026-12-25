@@ -36,7 +36,7 @@ export const metaForBegin = (meta: RoundMeta, retry: boolean, newId: () => strin
   shownAt: null,
 });
 
-/** The first answer given to a question is the one kept for Post my score. */
+/** The first answer given to a question is the one kept, and sent to the player's leagues. */
 export const withDailyAnswer = (meta: RoundMeta, index: number, answer: DailyAnswer): RoundMeta => {
   const dailyAnswers = [...meta.dailyAnswers];
   dailyAnswers[index] = answer;

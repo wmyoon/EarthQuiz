@@ -1,25 +1,32 @@
 // Records of play for the closed beta (docs/LEADERBOARD-PLAN.md, "Records of play"): rounds started, how
-// far they've got and finished, help pages opened, and errors, sent in small batches to EarthQuiz's own /api/events. Only for a
-// tester who has joined on the current text; for anyone else every function here returns at once and
-// nothing is stored or sent. Never blocks the UI: sending happens later, and failures stay queued.
-import type { DeviceClass, ErrorEvent, HelpPage, PlayEvent, RoundEvent, Scope } from '../api/contract';
+// far they've got and finished, help pages opened, buttons pressed, visits (visitRecord.ts) and errors, sent in small
+// batches to EarthQuiz's own /api/events. Only for a tester who has joined on the current text; for anyone else every
+// function here returns at once and nothing is stored or sent (an error's message is counted: `recordError`). Never
+// blocks the UI: sending happens later, and failures stay queued.
+import type { DeviceClass, ErrorEvent, GameMode, HelpPage, MapUsed, NextStep, PlayEvent, Press, ProgressEvent, RoundEvent, Scope, ScreenName, SystemKind } from '../api/contract';
 import { api, isApiError } from '../api/client';
-import { saveBeta, savingIsStopped } from '../store/progress';
-import { activeBeta } from './state';
+import { scoreBand } from '../engine/scoring';
+import { loadBeta, saveBeta, savingIsStopped } from '../store/progress';
+import { dropAnswers, forgetAnswers, takeAnswers } from './answers';
+import { noteProblem } from './noticed';
+import { activeBeta, betaStatus } from './state';
 
 declare const __APP_VERSION__: string | undefined;
 
 /** The build: package version and commit, fixed at build time (vite.config.ts). */
 export const APP_VERSION: string = typeof __APP_VERSION__ === 'string' && __APP_VERSION__ ? __APP_VERSION__ : 'dev';
 
-/** Phone, tablet or computer, from the screen's size only (its shorter side) and whether it is touch-first. */
+/**
+ * Small phone, phone, tablet or computer, from the screen's size only and whether it is touch-first. A small phone is
+ * one like an iPhone SE, where a round has the least room.
+ */
 export const deviceClass = (
   width = typeof screen === 'undefined' ? 1280 : screen.width,
   height = typeof screen === 'undefined' ? 800 : screen.height,
   coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches,
 ): DeviceClass => {
   const short = Math.min(width, height);
-  if (short < 600) return 'phone';
+  if (short < 600) return short < 360 || Math.max(width, height) < 700 ? 'small' : 'phone';
   return coarse && short < 1100 ? 'tablet' : 'desktop';
 };
 
@@ -30,13 +37,13 @@ export const QUEUE_CAP = 100;
 export const BATCH_SIZE = 20;
 /** The server takes requests of up to 4 KB (server/http.ts MAX_BODY_BYTES); this leaves some room. */
 export const BATCH_BYTES = 3800;
-const KINDS: ReadonlyArray<PlayEvent['kind']> = ['round', 'error', 'start', 'progress', 'open'];
+const KINDS: ReadonlyArray<PlayEvent['kind']> = ['round', 'error', 'start', 'progress', 'open', 'next', 'visit', 'press'];
 
 /** The events to send next: the oldest, as many as the server takes in one request (always at least one). Pure. */
-export const nextBatch = (queue: PlayEvent[]): PlayEvent[] => {
+export const nextBatch = (queue: PlayEvent[], size = BATCH_SIZE): PlayEvent[] => {
   const batch: PlayEvent[] = [];
   let bytes = JSON.stringify({ events: [] }).length;
-  for (const event of queue.slice(0, BATCH_SIZE)) {
+  for (const event of queue.slice(0, size)) {
     bytes += new TextEncoder().encode(JSON.stringify(event)).length + 1;
     if (batch.length && bytes > BATCH_BYTES) break;
     batch.push(event);
@@ -91,20 +98,27 @@ export const flushEvents = (): Promise<void> => {
   const beta = activeBeta();
   if (!beta) return Promise.resolve();
   flushing = (async () => {
-    for (let guard = 0; guard < QUEUE_CAP; guard += 1) {
-      const batch = nextBatch(readQueue());
+    let size = BATCH_SIZE;
+    for (let guard = 0; guard < 2 * QUEUE_CAP; guard += 1) {
+      const batch = nextBatch(readQueue(), size);
       if (!batch.length) return;
       try {
         await api.events(beta.key, { events: batch });
       } catch (error) {
         if (isApiError(error) && error.code === 'bad_request') {
-          // The server can't take these (a bug on one side): drop them rather than retry for ever.
-          writeQueue(withoutSent(readQueue(), batch));
+          // The server can't take one of these (a bug on one side). Sent one at a time, only that one is dropped, rather
+          // than tried for ever.
+          if (batch.length === 1) {
+            writeQueue(withoutSent(readQueue(), batch));
+            noteProblem('records-lost');
+          }
+          size = batch.length === 1 ? BATCH_SIZE : 1;
           continue;
         }
         if (isApiError(error) && (error.code === 'not_joined' || error.code === 'unauthorised')) {
           // The server doesn't know this key (deleted elsewhere): not in the beta any more, nothing more is sent.
           writeQueue([]);
+          forgetAnswers();
           saveBeta(undefined); // so the welcome comes back: no playing without joining
           return;
         }
@@ -135,8 +149,32 @@ const scheduleFlush = (ms = SOON_MS): void => {
 };
 
 const record = (event: PlayEvent): void => {
-  writeQueue(enqueue(readQueue(), event));
+  const queue = readQueue();
+  if (queue.length >= QUEUE_CAP) noteProblem('records-lost');
+  writeQueue(enqueue(queue, event));
   scheduleFlush();
+};
+
+/** Progress waits this long, so a quick player's answers go in one request. */
+const PROGRESS_MS = 10_000;
+
+/** Queues the newest account of something in place of the one still waiting to go (`old` says which that is). */
+export const recordNewest = (event: PlayEvent, old: (waiting: PlayEvent) => boolean, ms = PROGRESS_MS): void => {
+  writeQueue(enqueue(readQueue().filter((waiting) => !old(waiting)), event));
+  scheduleFlush(ms);
+};
+
+/**
+ * Sends one queued event as the page goes out of sight, when what's sent the usual way may never go. The answer may not
+ * come back either: it then stays queued and is sent again, so this is only for an event that can arrive twice (a visit).
+ */
+export const sendAsLeaving = (event: PlayEvent): void => {
+  const beta = activeBeta();
+  if (!beta) return;
+  api.events(beta.key, { events: [event] }, true).then(
+    () => writeQueue(withoutSent(readQueue(), [event])),
+    () => undefined,
+  );
 };
 
 // ---- How long a round took: the time it was on screen ---------------------------------------------
@@ -156,25 +194,27 @@ const MAX_SECONDS = 86_400;
 
 /**
  * This page's time with the round on screen. `since`: when its time last began to run, or null while it doesn't (the page
- * is hidden, or the round is off screen: `on` false). `carried`: what the round had before this page took it up.
+ * is hidden, or the round is off screen: `on` false). `carried`: what the round had before this page took it up. `back`:
+ * how many times it has been taken up again, this one included.
  */
-type Watch = { ms: number; since: number | null; on: boolean; roundId: string | null; carried: number };
+type Watch = { ms: number; since: number | null; on: boolean; roundId: string | null; carried: number; back: number };
 let watch: Watch | null = null;
 let ticker: ReturnType<typeof setInterval> | null = null;
 
 const showing = (): boolean => typeof document === 'undefined' || document.visibilityState !== 'hidden';
 
-/** Each round's time so far, as [round id, milliseconds], the one touched longest ago first. */
-const readClock = (): Array<[string, number]> => {
+/** Each round's time so far, and how many times it has been taken up again, the one touched longest ago first. */
+type Kept = [roundId: string, ms: number, back?: number];
+const readClock = (): Kept[] => {
   try {
     const parsed = JSON.parse(localStorage.getItem(CLOCK_KEY) ?? '[]') as unknown;
-    return Array.isArray(parsed) ? parsed.filter((e): e is [string, number] => Array.isArray(e) && typeof e[0] === 'string' && typeof e[1] === 'number' && e[1] >= 0) : [];
+    return Array.isArray(parsed) ? parsed.filter((e): e is Kept => Array.isArray(e) && typeof e[0] === 'string' && typeof e[1] === 'number' && e[1] >= 0) : [];
   } catch {
     return [];
   }
 };
 
-const writeClock = (times: Array<[string, number]>): void => {
+const writeClock = (times: Kept[]): void => {
   if (savingIsStopped()) return; // left the beta: nothing is kept
   try {
     if (times.length) localStorage.setItem(CLOCK_KEY, JSON.stringify(times.slice(-CLOCK_CAP)));
@@ -185,6 +225,7 @@ const writeClock = (times: Array<[string, number]>): void => {
 };
 
 const keptTime = (roundId: string): number => readClock().find(([id]) => id === roundId)?.[1] ?? 0;
+const keptBack = (roundId: string): number => Number(readClock().find(([id]) => id === roundId)?.[2]) || 0;
 
 const dropTime = (roundId: string): void => {
   const times = readClock();
@@ -204,8 +245,8 @@ const addUp = (now: number): void => {
 /** The round's time so far goes on the device, for after a reload. Only once it's known which round it is. */
 const keepTime = (): void => {
   if (!watch?.roundId || !activeBeta()) return;
-  const { roundId } = watch;
-  writeClock([...readClock().filter(([id]) => id !== roundId), [roundId, Math.round(watch.carried + watch.ms)]]);
+  const { roundId, back } = watch;
+  writeClock([...readClock().filter(([id]) => id !== roundId), [roundId, Math.round(watch.carried + watch.ms), ...(back ? ([back] as const) : ([] as const))]]);
 };
 
 /** The tick runs only while a round's time does. */
@@ -220,7 +261,7 @@ const tend = (): void => {
   }
 };
 
-const startWatch = (now: number): Watch => ({ ms: 0, since: showing() ? now : null, on: true, roundId: null, carried: 0 });
+const startWatch = (now: number): Watch => ({ ms: 0, since: showing() ? now : null, on: true, roundId: null, carried: 0, back: 0 });
 
 /**
  * A round has come on screen (ui/AppShell useInRound), or Play was pressed on the window before it (ui/StartScreen):
@@ -280,72 +321,158 @@ const endRoundTime = (roundId: string | undefined, now: number): number => {
 
 // ---- Rounds -------------------------------------------------------------------------------------
 
-export type RoundRecord = Pick<RoundEvent, 'mode' | 'scope' | 'score' | 'max' | 'questions' | 'roundId'>;
+/** `onMap`: some of its places were to be found on the map or globe, so which of the two is recorded. */
+export type RoundRecord = Pick<RoundEvent, 'mode' | 'scope' | 'score' | 'max' | 'questions' | 'roundId' | 'setup' | 'medals' | 'hints' | 'skips'> & { onMap?: boolean };
 
-/** A round on screen (beta/roundRecord.ts): which it is, and how many questions have been answered. */
-export type RoundInProgress = Pick<RoundEvent, 'mode' | 'scope' | 'questions'> & { roundId: string; answered: number };
+/**
+ * A round on screen (beta/roundRecord.ts): which it is, how many questions have been answered and, in a game that asks
+ * more than one kind of question, the kind on screen.
+ */
+export type RoundInProgress = Pick<RoundEvent, 'mode' | 'scope' | 'questions' | 'setup'> & { roundId: string; answered: number; asking?: string };
 
 /** A Daily has one attempt, so its round is the Daily itself. */
 export const dailyRoundId = (scope: Scope, day: string): string => `daily-${scope}-${day}`;
 
-/** How far each round seen in this page load had got when last recorded; Infinity once it's over. */
-const recorded = new Map<string, number>();
-/** Progress waits this long, so a quick player's answers go in one request. */
-const PROGRESS_MS = 10_000;
+/** How many of a round's answers won gold, silver and bronze, from their exact scores. */
+export const medalsWon = (scores: readonly number[]): [number, number, number] => {
+  const bands = scores.map(scoreBand);
+  return [bands.filter((b) => b === 'great').length, bands.filter((b) => b === 'good').length, bands.filter((b) => b === 'close').length];
+};
+
+/** How far each round seen in this page load had got when last recorded. */
+const recorded = new Map<string, Pick<RoundInProgress, 'answered' | 'asking'>>();
+/** The rounds that are over, and recorded. */
+const over = new Set<string>();
+/** The round on screen, as last recorded. */
+let current: RoundInProgress | null = null;
+/** The last finished round, until the player goes on to something else, and what has been recorded as done after it. */
+let finished: { round: Pick<RoundEvent, 'mode' | 'scope'>; roundId: string; next: Set<NextStep> } | null = null;
+
+/** Which map is showing in a game (surfaces/LocationSurface.tsx): the globe, or the flat map it fell back to. */
+let mapUsed: MapUsed | null = null;
+export const noteMapUsed = (map: MapUsed): void => {
+  mapUsed = map;
+};
+
+/** Only the newest matters: it takes the place of one still waiting to go. */
+const recordProgress = ({ roundId, answered, asking }: RoundInProgress, at: string, left?: ProgressEvent['left']): void =>
+  recordNewest(
+    { kind: 'progress', at, roundId, answered, ...(asking ? { asking } : {}), ...(asking === 'location' && mapUsed ? { map: mapUsed } : {}), ...(left ? { left } : {}) },
+    (e) => e.kind === 'progress' && e.roundId === roundId,
+  );
 
 /**
- * A round has begun, or got further: its start once per page load, then the number of questions answered
- * (never the answers). A round that is started and never finished is an abandoned one.
+ * A round has begun, or got further: a start each time it comes on screen, new or taken up again (the server keeps the
+ * first), then the number of questions answered (never the answers). A round that is started and never finished is an
+ * abandoned one.
  */
-export const recordInRound = ({ roundId, mode, scope, questions, answered }: RoundInProgress, now = Date.now()): void => {
+export const recordInRound = (round: RoundInProgress, now = Date.now()): void => {
   if (!activeBeta()) return;
+  const { roundId, mode, scope, questions, answered, asking, setup } = round;
   const at = new Date(now).toISOString();
+  if (over.has(roundId)) return;
   const before = recorded.get(roundId);
-  if (before === Infinity) return; // over, and recorded
   // The clock learns which round it is timing, and what that round had before a reload or an earlier visit. (A round
   // that began with nothing to say so, or in the place of another, starts its clock here; the other's time is kept.)
   if (!watch?.on || (watch.roundId !== null && watch.roundId !== roundId)) {
     noteRoundAway(now);
     watch = startWatch(now);
   }
-  if (watch.roundId === null) {
+  const comesOnScreen = watch.roundId === null;
+  if (comesOnScreen) {
     watch.roundId = roundId;
     watch.carried = keptTime(roundId);
+    watch.back = keptBack(roundId) + (watch.carried > 0 ? 1 : 0);
   }
   addUp(now);
+  current = round;
   if (before === undefined) {
-    recorded.set(roundId, 0);
-    record({ kind: 'start', at, roundId, mode, scope, questions, device: deviceClass(), appVersion: APP_VERSION });
+    if (finished && finished.round.mode === mode && finished.round.scope === scope) recordNext('again', now);
+    recorded.set(roundId, { answered: 0, asking });
   }
-  if (answered > (before ?? 0)) {
-    recorded.set(roundId, answered);
-    // Only the newest count matters: it takes the place of one still waiting to go.
-    writeQueue(enqueue(readQueue().filter((e) => !(e.kind === 'progress' && e.roundId === roundId)), { kind: 'progress', at, roundId, answered }));
-    scheduleFlush(PROGRESS_MS);
+  if (comesOnScreen) {
+    record({
+      kind: 'start', at, roundId, mode, scope, questions,
+      ...(setup ? { setup } : {}),
+      ...(asking ? { asking } : {}),
+      ...(watch.back ? { back: watch.back } : {}),
+      device: deviceClass(), appVersion: APP_VERSION,
+    });
+  }
+  const last = recorded.get(roundId)!;
+  if (answered > last.answered || asking !== last.asking) {
+    recorded.set(roundId, { answered: Math.max(answered, last.answered), asking });
+    recordProgress(round, at);
   }
   // At its start and at each answer, so that a page that closes with no warning loses a question's time at most.
   keepTime();
   tend();
 };
 
+/** Leave was pressed in the round on screen (ui/LeaveRound.tsx): kept for later, or thrown away. */
+export const recordLeaving = (left: NonNullable<ProgressEvent['left']>, now = Date.now()): void => {
+  if (!activeBeta() || !current || !watch?.on || watch.roundId !== current.roundId) return;
+  // Thrown away: its answers will never be counted, so they aren't held here either.
+  if (left === 'quit') dropAnswers(current.roundId);
+  recordProgress(current, new Date(now).toISOString(), left);
+};
+
+/** A round's record with its answers is kept under this size, so that it always fits one request (server/http.ts). */
+export const ROUND_BYTES = 3400;
+
+/** The round's record with as many of its answers as fit: the last ones, of a very long chain. */
+const withAnswers = (event: RoundEvent, answers: NonNullable<RoundEvent['answers']>): RoundEvent => {
+  let fit = answers;
+  const size = (list: typeof answers): number => new TextEncoder().encode(JSON.stringify({ ...event, answers: list })).length;
+  while (fit.length && size(fit) > ROUND_BYTES) fit = fit.slice(1);
+  return fit.length ? { ...event, answers: fit } : event;
+};
+
 /** One finished round, from any mode. Nothing happens unless the tester has joined (current text). */
 export const recordRound = (round: RoundRecord, now = Date.now()): void => {
   if (!activeBeta()) return;
-  if (round.roundId) recorded.set(round.roundId, Infinity);
-  const seconds = Math.min(MAX_SECONDS, Math.round(endRoundTime(round.roundId, now) / 1000));
-  record({
+  const { roundId, setup, medals, hints, skips } = round;
+  if (roundId) over.add(roundId);
+  const back = watch && roundId && watch.roundId === roundId ? watch.back : 0;
+  const seconds = Math.min(MAX_SECONDS, Math.round(endRoundTime(roundId, now) / 1000));
+  current = null;
+  finished = roundId ? { round, roundId, next: new Set() } : null;
+  const event: RoundEvent = {
     kind: 'round',
     at: new Date(now).toISOString(),
-    ...(round.roundId ? { roundId: round.roundId } : {}),
+    ...(roundId ? { roundId } : {}),
     mode: round.mode,
     scope: round.scope as Scope,
     score: Math.round(round.score),
     max: Math.round(round.max),
     questions: round.questions,
     seconds,
+    ...(setup ? { setup } : {}),
+    ...(round.onMap && mapUsed ? { map: mapUsed } : {}),
+    ...(medals ? { medals } : {}),
+    ...(hints === undefined ? {} : { hints }),
+    ...(skips === undefined ? {} : { skips }),
+    hour: new Date(now).getHours(),
+    ...(back ? { back } : {}),
     device: deviceClass(),
     appVersion: APP_VERSION,
-  });
+  };
+  // Its answers, for the totals: counted for each place, and kept under no player (beta/answers.ts).
+  record(withAnswers(event, takeAnswers(roundId)));
+};
+
+/** What the player did after the round that has just ended, once each. Nothing if they have gone on to something else. */
+export const recordNext = (what: NextStep, now = Date.now()): void => {
+  if (!activeBeta() || !finished || finished.next.has(what)) return;
+  finished.next.add(what);
+  record({ kind: 'next', at: new Date(now).toISOString(), roundId: finished.roundId, what });
+};
+
+/** The screen has changed (beta/visitRecord.ts): what is done from here on isn't what came straight after the round. */
+export const noteScreenAfterRound = (screen: ScreenName, now = Date.now()): void => {
+  if (!finished || finished.round.mode === screen) return;
+  if (screen === 'learn') recordNext('learn', now);
+  finished = null;
 };
 
 // ---- Errors -------------------------------------------------------------------------------------
@@ -364,16 +491,70 @@ export const errorText = (error: unknown): string => {
 /** The route without anything after the screen and scope (no place codes or days). */
 export const screenOf = (hash: string): string => `#/${hash.replace(/^#\/?/, '').split('/').filter(Boolean).slice(0, 2).join('/')}`;
 
+/** So many steps of the way to an error are enough to find it by. */
+const WHERE_STEPS = 3;
+export const WHERE_MAX = 200;
+
+/**
+ * Where in EarthQuiz's own code an error was: file names and line numbers from its trace, the nearest first, and nothing
+ * else of it. Lines from anywhere else (a browser's extension, say) are left out.
+ */
+export const errorWhere = (error: unknown, origin = window.location.origin): string | undefined => {
+  const stack = error instanceof Error && typeof error.stack === 'string' ? error.stack : '';
+  const own = stack
+    .split('\n')
+    .flatMap((line) => {
+      const at = line.indexOf(`${origin}/`);
+      const found = at < 0 ? null : /^\/(?:[\w.@-]+\/)*([\w.-]+\.(?:js|mjs|ts|tsx))(?:\?[^\s:)]*)?(:\d+(?::\d+)?)/.exec(line.slice(at + origin.length));
+      return found ? [found[1] + found[2]] : [];
+    });
+  let where = '';
+  for (const step of [...new Set(own)].slice(0, WHERE_STEPS)) {
+    const longer = where ? `${where} < ${step}` : step;
+    if (longer.length > WHERE_MAX) break;
+    where = longer;
+  }
+  return where || undefined;
+};
+
+/** The kind of system and nothing more. An iPad says it's a Mac: only it has a touch screen. */
+export const systemKind = (agent = navigator.userAgent, touches = navigator.maxTouchPoints): SystemKind =>
+  /iPhone|iPad|iPod/.test(agent) || (/Macintosh/.test(agent) && touches > 1)
+    ? 'ios'
+    : /Android/.test(agent)
+      ? 'android'
+      : /Macintosh/.test(agent)
+        ? 'mac'
+        : /Windows/.test(agent)
+          ? 'windows'
+          : 'other';
+
+/** Someone not in the beta: an error's message is one more in the day's total for it, with nothing about them. */
+const EARLY_ERRORS_PER_LOAD = 3;
+
 export const recordError = (error: unknown): void => {
-  if (!activeBeta() || reported.size >= ERRORS_PER_LOAD) return;
   const message = errorText(error);
   if (reported.has(message)) return;
+  if (!activeBeta()) {
+    // Not for a tester who hasn't accepted a changed text: nothing is sent until they do.
+    if (betaStatus(loadBeta()) !== 'unasked' || savingIsStopped() || reported.size >= EARLY_ERRORS_PER_LOAD || !message) return;
+    reported.add(message);
+    api.earlyError(message).catch(() => undefined);
+    return;
+  }
+  if (reported.size >= ERRORS_PER_LOAD) return noteProblem('errors-more');
   reported.add(message);
+  const where = errorWhere(error);
+  const inRound: { mode?: GameMode; asking?: string } = watch?.on && current && watch.roundId === current.roundId ? { mode: current.mode, ...(current.asking ? { asking: current.asking } : {}) } : {};
   const event: ErrorEvent = {
     kind: 'error',
     at: new Date().toISOString(),
     message,
     screen: screenOf(window.location.hash),
+    ...(where ? { where } : {}),
+    system: systemKind(),
+    ...inRound,
+    ...(navigator.onLine === false ? { offline: true as const } : {}),
     device: deviceClass(),
     appVersion: APP_VERSION,
   };
@@ -394,6 +575,18 @@ export const recordOpen = (what: HelpPage, screen = screenOf(window.location.has
     device: deviceClass(),
     appVersion: APP_VERSION,
   });
+};
+
+/** Something was looked at or pressed (joined testers only): what, and when. Never to whom, or what was in it. */
+export const recordPress = (what: Press, now = Date.now()): void => {
+  if (!activeBeta()) return;
+  record({ kind: 'press', at: new Date(now).toISOString(), what, device: deviceClass(), appVersion: APP_VERSION });
+};
+
+/** The result was shared, or copied to share. */
+export const recordShare = (): void => {
+  recordPress('share');
+  recordNext('shared');
 };
 
 let installed = false;

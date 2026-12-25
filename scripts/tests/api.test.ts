@@ -5,17 +5,28 @@ import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { APP_OUTDATED_MESSAGE, BETA_TERMS_VERSION, DAILY_DRAW, DAILY_ORDER_FROM, DRAW_HEADER, HELP_PAGES, isPublicDay, PUBLIC_BOARDS_FROM, RETENTION_DAYS, VISIT_COUNT_MAX, type DailyAnswer, type Scope } from '../../src/api/contract.ts';
+import {
+  ANSWER_RULES, ANSWERS_MAX, APP_OUTDATED_MESSAGE, BETA_TERMS_VERSION, DAILY_DRAW, DAILY_ORDER_FROM, DAY_EDGES, DRAW_HEADER, EARLY_ERRORS_MAX, FEEDBACK_MAX, HELP_PAGES, isPublicDay, NEXT_STEPS, PICKS_MAX,
+  PRESSES, PUBLIC_BOARDS_FROM, QUESTION_NOTE_MAX, RETENTION_DAYS, SCREENS, TIME_EDGES, VISIT_COUNT_MAX, VISIT_PROBLEMS_MAX, VISIT_SCREENS_MAX,
+  type AnswerCount, type DailyAnswer, type ErrorEvent, type League, type ProgressEvent, type RoundEvent, type Scope, type StartEvent, type VisitEvent,
+} from '../../src/api/contract.ts';
 import { isMadeUpName, madeUpName } from '../../src/api/names.ts';
 import { KEPT } from '../../src/beta/kept.ts';
+import type { CharacterLevel } from '../../src/engine/characters.ts';
+import { CHOICE_LEVELS } from '../../src/engine/choice.ts';
+import type { FlightLevel } from '../../src/engine/flight.ts';
+import { regionOptions, TIERS } from '../../src/engine/pinpoint.ts';
+import { OUTLINE_LEVELS } from '../../src/engine/silhouette.ts';
+import type { QuizDimension } from '../../src/types.ts';
 import type { AnswerKeys } from '../../server/answerKeys.ts';
 import { scoreDaily } from '../../server/answerKeys.ts';
 import { checkPlayerName, shownName, standInName } from '../../server/names.ts';
-import { ipCounterId } from '../../server/rateLimit.ts';
+import { ipCounterId, LIMITS } from '../../server/rateLimit.ts';
 import { handleApi, normaliseCode } from '../../server/routes.ts';
 import type { Env } from '../../server/types.ts';
 import { buildAnswerKeys, REGISTRY_FILES } from '../answer-keys.ts';
 import { NodeD1 } from './d1-shim.ts';
+import { realChina, realWorld } from './harness.ts';
 
 const check = (condition: boolean, message: string): void => {
   if (!condition) throw new Error(message);
@@ -64,8 +75,6 @@ const harness = (withDb = true, publicBoardsFrom: string | null | undefined = '2
   };
   const count = (sql: string, ...values: Array<string | number>): number =>
     Number((db.sqlite.prepare(sql).get(...values) as { n: number }).n);
-  /** A post from before 22 Dec 2026, when one that took too long or had no start was stored as untimed. */
-  const untimedBefore = (playerId: string): void => void db.sqlite.prepare('UPDATE daily_scores SET untimed = 1 WHERE player_id = ?').run(playerId);
   return {
     db,
     env,
@@ -73,7 +82,6 @@ const harness = (withDb = true, publicBoardsFrom: string | null | undefined = '2
     join,
     newKey,
     count,
-    untimedBefore,
     get now() {
       return now;
     },
@@ -113,6 +121,9 @@ const answersScoring = (scope: Scope, misses: number, day = DAY): DailyAnswer[] 
 
 const dataVersion = (scope: Scope) => keys().scopes[scope].dataVersion;
 
+/** A day's marks: each answer's exact score over 500, rounded down, then added (never the day's total over 500). */
+const marksOfDay = (perQuestion: number[]): number => perQuestion.reduce((sum, score) => sum + Math.floor(score / 500), 0);
+
 type H = ReturnType<typeof harness>;
 /** Start, wait `seconds`, post. */
 const play = async (h: H, key: string, scope: Scope, answers: DailyAnswer[], seconds = 60, day = DAY): Promise<Reply> => {
@@ -120,6 +131,30 @@ const play = async (h: H, key: string, scope: Scope, answers: DailyAnswer[], sec
   check(started.status === 200, `start ${started.status} ${JSON.stringify(started.body)}`);
   h.now += seconds * 1000;
   return h.call('POST', `daily/${scope}/${day}`, { key, body: { startId: started.body.startId, dataVersion: dataVersion(scope), answers } });
+};
+
+/**
+ * One record of each kind with everything it can hold: `Required`, so a field added to the contract fails the typecheck
+ * until it's here, and then the full list's test (below) until the data policy names it.
+ */
+const fullRecords = (at: string) => {
+  const about = { at, device: 'phone', appVersion: '1' } as const;
+  // An answer with everything one can hold. It is counted (api/totals.ts) and never stored with the round.
+  const answer: Required<AnswerCount> = { place: 'FRA', asking: 'location', marks: 4, took: 2, level: 'borderless', hint: true, skip: true, way: 'over', picked: ['ESP'], after: 3, remembered: false };
+  const round: Required<RoundEvent> = {
+    ...about, kind: 'round', roundId: 'r1', mode: 'daily', scope: 'world', score: 18000, max: 25000, questions: 5, seconds: 95,
+    setup: 'medium:north-america', map: 'globe', medals: [2, 1, 0], hints: 1, skips: 1, hour: 21, back: 1, answers: [answer],
+  };
+  const start: Required<StartEvent> = { ...about, kind: 'start', roundId: 'r2', mode: 'pinpoint', scope: 'china', questions: 10, setup: 'easy', asking: 'outline', back: 1 };
+  const progress: Required<ProgressEvent> = { kind: 'progress', at, roundId: 'r2', answered: 3, asking: 'location', map: 'flat', left: 'saved' };
+  const error: Required<ErrorEvent> = {
+    ...about, kind: 'error', message: 'TypeError: x is undefined', screen: '#/daily/world', where: 'App-x1.js:1:2 < index-y2.js:3:4', system: 'ios', mode: 'daily', asking: 'chineseName', offline: true,
+  };
+  const visit: Required<VisitEvent> = {
+    ...about, kind: 'visit', visitId: 'v1', seconds: 300, home: true, via: 'invite', offline: true, language: 'en', screens: [['home', 12], ['daily', 288]],
+    settings: { sound: true, miles: false, flat: ['daily'], skip: ['nameit'] }, loads: { app: 900, map: 400, globe: 1200 }, problems: { 'globe-slow': 1, 'api-events-rate_limited': 2 },
+  };
+  return { round, start, progress, error, visit, next: NEXT_STEPS.map((what) => ({ kind: 'next' as const, at, roundId: 'r1', what })) };
 };
 
 export const apiTests = [
@@ -394,6 +429,176 @@ export const apiTests = [
     },
   },
   {
+    name: 'Beta API: how a game was set up and went, and what came next, all on its one record',
+    run: async () => {
+      const h = harness();
+      const p = await h.join();
+      const at = new Date(h.now).toISOString();
+      const send = async (key: string, ...events: unknown[]) => (await h.call('POST', 'events', { key, body: { events } })).status;
+      const about = { at, mode: 'pinpoint', scope: 'world', questions: 10, device: 'small', appVersion: '1' };
+      const unfinished = () => JSON.parse(String(h.db.sqlite.prepare("SELECT data FROM unfinished_rounds WHERE round_id = 'r1'").get()!.data));
+      const played = () => JSON.parse(String(h.db.sqlite.prepare("SELECT data FROM events WHERE round_id = 'r1'").get()!.data));
+
+      // Under way: its setup, the kind of question it stands at and the map; then Save and leave.
+      await send(p.key, { ...about, kind: 'start', roundId: 'r1', setup: 'medium:europe', asking: 'outline' }, { kind: 'progress', at, roundId: 'r1', answered: 2, asking: 'location', map: 'flat' });
+      equal(unfinished(), { setup: 'medium:europe', asking: 'location', map: 'flat' }, 'as it goes: the newest question, and what was known before');
+      await send(p.key, { kind: 'progress', at, roundId: 'r1', answered: 2, asking: 'location', map: 'flat', left: 'saved' });
+      equal(unfinished().left, 'saved', 'left');
+      await send(p.key, { ...about, kind: 'start', roundId: 'r1', setup: 'medium:europe', asking: 'location', back: 1 });
+      equal(unfinished(), { setup: 'medium:europe', asking: 'location', map: 'flat', back: 1 }, 'taken up again: not left any more');
+
+      // Finished, with how it went. What was done next goes on the same record, and only on this player's own.
+      const finished = { setup: 'medium:europe', map: 'flat', medals: [4, 1, 0], hints: 2, skips: 0, hour: 23, back: 1 };
+      const other = await h.join();
+      equal(await send(p.key, { ...about, kind: 'round', roundId: 'r1', score: 40, max: 50, seconds: 80, ...finished }), 200, 'finished');
+      equal(played(), { mode: 'pinpoint', scope: 'world', score: 40, max: 50, questions: 10, seconds: 80, ...finished, device: 'small' }, 'all of it stored');
+      const next = (what: string, roundId = 'r1') => ({ kind: 'next', at, roundId, what });
+      await send(other.key, next('learn'));
+      await send(p.key, next('shared'), next('again'), next('shared'), next('practised', 'never-played'));
+      equal([played().shared, played().again, played().learn, played().practised], [true, true, undefined, undefined], 'shared, then played again');
+      equal(h.count('SELECT COUNT(*) AS n FROM events'), 1, 'one record');
+
+      // Every level and region the app can play, each in Pinpoint's words (level:region) and Name It's (the region alone).
+      const setups = [realWorld, realChina].flatMap(({ scope, units }) =>
+        (['easy', 'medium', 'hard'] as const).flatMap((tier) => regionOptions(scope, units, tier).flatMap(({ id }) => (id === 'all' ? [tier] : [id, `${tier}:${id}`]))),
+      );
+      check(setups.includes('hard:north-america') && setups.includes('hk-macau-taiwan'), 'regions of more than one word');
+      const words = [...new Set([...setups, 'advanced'])];
+      for (let i = 0; i < words.length; i += 20) {
+        const batch = words.slice(i, i + 20).map((setup, n) => ({ ...about, kind: 'start', roundId: `s-${i + n}`, setup }));
+        equal(await send(p.key, ...batch), 200, batch.map((e) => e.setup).join(' '));
+      }
+
+      const round = { ...about, kind: 'round', roundId: 'r2', score: 1, max: 2, seconds: 3 };
+      for (const bad of [
+        { setup: 'medium:FRA' }, { setup: 'medium:' }, { setup: '-' }, { setup: 'easy:-' }, { setup: 'a:b:c' }, { setup: 'north america' }, { setup: '' }, { setup: 7 },
+        { map: 'mars' }, { medals: [1, 2] }, { medals: [1, 2, 3, 4] }, { medals: [1, 2, 'x'] }, { medals: 3 }, { hints: -1 }, { hints: 1.5 }, { hour: 24 }, { back: -1 }, { timeZone: 'Europe/London' },
+      ]) equal(await send(p.key, { ...round, ...bad }), 400, JSON.stringify(bad));
+      for (const bad of [
+        { ...about, kind: 'start', roundId: 'r2', asking: 'a capital' }, { ...about, kind: 'start', roundId: 'r2', left: 'saved' },
+        { kind: 'progress', at, roundId: 'r2', answered: 1, left: 'closed' }, { kind: 'progress', at, roundId: 'r2', answered: 1, setup: 'easy' },
+        next('danced'), next('constructor'), { ...next('again'), roundId: undefined }, { ...next('shared'), to: 'Sam' },
+      ]) equal(await send(p.key, bad), 400, JSON.stringify(bad));
+      equal(h.count('SELECT COUNT(*) AS n FROM events'), 1, 'nothing else stored');
+    },
+  },
+  {
+    name: 'Beta API: a visit is one row, and the newest account of it stands; screens by name, never a place, an address or a country',
+    run: async () => {
+      const h = harness();
+      const p = await h.join();
+      const send = async (key: string, ...events: unknown[]) => (await h.call('POST', 'events', { key, body: { events } })).status;
+      const settings = { sound: true, miles: false, flat: [], skip: [] };
+      const visit = (seconds: number, extra: object = {}) => ({
+        kind: 'visit', at: '2026-12-08T11:00:00.000Z', visitId: 'v1', seconds, screens: [['games', seconds]], settings, device: 'phone', appVersion: '1', ...extra,
+      });
+      const rows = () => h.db.sqlite.prepare('SELECT player_id, visit_id, at, received_at, seconds, data, device, app_version FROM visits ORDER BY id').all().map((r) => ({ ...r }));
+      const first = h.now;
+      equal(await send(p.key, visit(10)), 200, 'as it begins');
+      h.now += 60_000;
+      const more = {
+        screens: [['games', 10], ['daily', 50]], home: true, via: 'shared', offline: true, language: 'zh', loads: { app: 850, map: 0, globe: 1200 }, problems: { 'globe-slow': 1, 'api-events-rate_limited': 2 },
+        settings: { sound: false, miles: true, flat: ['daily', 'classic'], skip: ['nameit'] },
+      };
+      equal(await send(p.key, visit(60, more)), 200, 'as it goes on');
+      h.now += 60_000;
+      equal(await send(p.key, visit(30)), 200, 'an older account, arriving late');
+      const [stored] = rows();
+      equal([rows().length, stored.seconds, stored.at, stored.received_at], [1, 60, '2026-12-08T11:00:00.000Z', new Date(first + 60_000).toISOString()], 'one row: the newest, and when it came');
+      equal(JSON.parse(String(stored.data)), { home: true, via: 'shared', offline: true, language: 'zh', screens: more.screens, settings: more.settings, loads: more.loads, problems: more.problems }, 'all of it');
+      equal(await send(p.key, visit(60, { appVersion: '2' })), 200, 'the same time again: a problem or a load may be new');
+      equal([rows().length, rows()[0].app_version], [1, '2'], 'still one');
+      const other = await h.join();
+      await send(other.key, visit(5), visit(7, { visitId: 'v2' }));
+      equal(rows().map((r) => [r.player_id, r.visit_id, r.seconds]), [[p.id, 'v1', 60], [other.id, 'v1', 5], [other.id, 'v2', 7]], 'another player’s, with the same id, is their own');
+
+      equal(await send(p.key, visit(1, { visitId: 'v3', screens: SCREENS.map((name) => [name, 1]) })), 200, 'every screen');
+      equal(await send(p.key, visit(1, { visitId: 'v3', screens: Array(VISIT_SCREENS_MAX).fill(['learn', 1]) })), 200, 'as many as are kept');
+      const many = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`api-${'x'.repeat(i + 1)}`, 1]));
+      equal(await send(p.key, visit(1, { visitId: 'v3', problems: many(VISIT_PROBLEMS_MAX) })), 200, 'and problems');
+      const before = JSON.stringify(rows());
+      for (const bad of [
+        { screens: [['learn/world/FRA', 5]] }, { screens: [['#/daily/world/2026-12-08', 5]] }, { screens: [['games']] }, { screens: [['games', 1, 2]] }, { screens: [['games', -1]] }, { screens: 'games' },
+        { screens: Array(VISIT_SCREENS_MAX + 1).fill(['learn', 1]) }, { screens: undefined }, { seconds: 86_401 }, { seconds: 1.5 },
+        { language: 'en-GB' }, { language: 'English' }, { country: 'GB' }, { via: 'https://example.com/' }, { via: 'search' }, { referrer: 'https://example.com/' }, { home: false }, { offline: 'yes' },
+        { settings: undefined }, { settings: { ...settings, theme: 'dark' } }, { settings: { ...settings, sound: 'on' } }, { settings: { ...settings, flat: ['FRA'] } }, { settings: { ...settings, skip: Array(21).fill('daily') } },
+        { loads: { daily: 5 } }, { loads: { app: -1 } }, { loads: { app: 'fast' } }, { problems: many(VISIT_PROBLEMS_MAX + 1) }, { problems: { 'Paris 48.85': 1 } }, { problems: { map: 0 } }, { problems: ['map'] },
+        { visitId: undefined }, { visitId: 'a b' }, { device: 'watch' }, { at: 'today' },
+      ]) equal(await send(p.key, visit(100, bad)), 400, JSON.stringify(bad).slice(0, 80));
+      equal(JSON.stringify(rows()), before, 'nothing of them stored');
+    },
+  },
+  {
+    name: 'Beta API: a league looked at, Share, Invite, export and import: which and when, and never what for or to whom',
+    run: async () => {
+      const h = harness();
+      const p = await h.join();
+      const press = (what: string, extra: object = {}) => ({ kind: 'press', at: new Date(h.now).toISOString(), what, device: 'tablet', appVersion: '1', ...extra });
+      const send = async (...events: unknown[]) => (await h.call('POST', 'events', { key: p.key, body: { events } })).status;
+      equal(await send(...PRESSES.map((what) => press(what))), 200, 'each');
+      equal(
+        h.db.sqlite.prepare('SELECT what, screen, before_joining, device FROM opens ORDER BY id').all().map((r) => ({ ...r })),
+        PRESSES.map((what) => ({ what, screen: '', before_joining: 0, device: 'tablet' })),
+        'what, and nothing about it',
+      );
+      check(PRESSES.every((what) => !(HELP_PAGES as readonly string[]).includes(what)), 'no press shares its word with a help page');
+      for (const bad of [press('rude'), press('policy'), press('league', { league: 'K7QX2M' }), press('share', { to: 'WhatsApp' }), press('export', { file: '{}' }), press('invite', { screen: '#/boards' })]) {
+        equal(await send(bad), 400, JSON.stringify(bad));
+      }
+      equal(await send({ ...press('share'), kind: 'open', screen: '#/' }), 400, 'nor can a press be sent as a page opened');
+    },
+  },
+  {
+    name: 'Beta API: where in the code an error was is this app’s own files and lines, and nothing else can get in',
+    run: async () => {
+      const h = harness();
+      const p = await h.join();
+      const send = async (extra: object) =>
+        (await h.call('POST', 'events', { key: p.key, body: { events: [{ kind: 'error', at: new Date(h.now).toISOString(), message: 'x', screen: '#/', device: 'phone', appVersion: '1', ...extra }] } })).status;
+      const known = { where: 'App-Bx_7-1a.js:12:3456 < index-D3kq9.js:4', system: 'android', mode: 'nameit', asking: 'location', offline: true };
+      equal(await send(known), 200, 'stored');
+      equal(JSON.parse(String(h.db.sqlite.prepare('SELECT data FROM events').get()!.data)), { message: 'x', screen: '#/', ...known, device: 'phone' }, 'all of it');
+      for (const bad of [
+        { where: 'https://earthquiz.org/assets/App-x1.js:1:2' }, { where: '/assets/App-x1.js:1:2' }, { where: 'App-x1.js' }, { where: 'App-x1.js:1:2 Paris' }, { where: 'notes.txt:1:2' }, { where: `${'a'.repeat(200)}.js:1` },
+        { system: 'iPhone 15' }, { mode: 'Name It' }, { asking: 'capital of France' }, { offline: false }, { browser: 'Safari' }, { stack: 'at x' },
+      ]) equal(await send(bad), 400, JSON.stringify(bad).slice(0, 80));
+      equal(h.count('SELECT COUNT(*) AS n FROM events'), 1, 'nothing else stored');
+    },
+  },
+  {
+    name: 'Beta API: an error before joining is one more in its message’s total for the day: no key, no address, and only so many',
+    run: async () => {
+      const h = harness();
+      const met = (body: unknown, ip?: string) => h.call('POST', 'early-error', { body, ip });
+      const rows = () => h.db.sqlite.prepare('SELECT day, message, count FROM early_errors ORDER BY day, message').all().map((r) => ({ ...r }));
+      equal((await met({ message: 'TypeError: x is undefined' })).body, { counted: true }, 'counted, with no key');
+      equal((await met({ message: 'TypeError: x is undefined' })).body, { counted: true }, 'again');
+      equal((await met({ message: 'Failed to fetch' })).body, { counted: true }, 'another');
+      equal(rows(), [{ day: DAY, message: 'Failed to fetch', count: 1 }, { day: DAY, message: 'TypeError: x is undefined', count: 2 }], 'a day, the message and a number');
+      equal(h.count('SELECT COUNT(*) AS n FROM rate_counters'), 0, 'no address kept, not even scrambled');
+      for (const bad of [{}, { message: '' }, { message: 'x'.repeat(301) }, { message: 7 }, { message: 'x', screen: '#/' }, { message: 'x', device: 'phone' }]) equal((await met(bad)).status, 400, JSON.stringify(bad).slice(0, 60));
+      equal((await h.call('GET', 'early-error')).status, 405, 'POST only');
+
+      // What one day can hold is capped: so many messages, so many times each.
+      for (let i = rows().length; i < EARLY_ERRORS_MAX.messages; i += 1) equal((await met({ message: `Error ${i}` }, '203.0.113.9')).body, { counted: true }, `message ${i + 1}`);
+      equal((await met({ message: 'One too many' })).body, { counted: false }, 'the day has its messages');
+      equal((await met({ message: 'Failed to fetch' })).body, { counted: true }, 'one it knows still counts');
+      h.db.sqlite.prepare("UPDATE early_errors SET count = ? WHERE message = 'Failed to fetch'").run(EARLY_ERRORS_MAX.times);
+      equal((await met({ message: 'Failed to fetch' })).body, { counted: false }, 'and only so many times');
+      equal([rows().length, h.count("SELECT count AS n FROM early_errors WHERE message = 'Failed to fetch'")], [EARLY_ERRORS_MAX.messages, EARLY_ERRORS_MAX.times], 'full');
+      h.now += 86_400_000;
+      equal((await met({ message: 'One too many' })).body, { counted: true }, 'a new day');
+      const error = console.error;
+      console.error = () => undefined;
+      try {
+        h.db.exec('DROP TABLE early_errors;');
+        equal(await met({ message: 'x' }).then((r) => [r.status, r.body]), [200, { counted: false }], 'a count that fails is never an error');
+      } finally {
+        console.error = error;
+      }
+    },
+  },
+  {
     name: 'Beta API: daily totals: joined, left, and the data policy read without joining (a number only, capped)',
     run: async () => {
       const h = harness();
@@ -416,9 +621,10 @@ export const apiTests = [
       h.now += 86_400_000;
       equal((await h.call('POST', 'count/policy')).body, { counted: true }, 'a new day');
       equal((await h.call('GET', 'count/policy')).status, 405, 'POST only');
-      for (const what of ['shown', 'shown', 'notnow']) equal((await h.call('POST', `count/${what}`)).body, { counted: true }, what);
+      for (const what of ['shown', 'shown', 'notnow', 'invite', 'shared', 'shared']) equal((await h.call('POST', `count/${what}`)).body, { counted: true }, what);
       const all = Object.fromEntries(h.db.sqlite.prepare('SELECT what, SUM(count) AS n FROM daily_counts GROUP BY what').all().map((r) => [r.what, r.n]));
       equal([all.shown, all.notnow], [2, 1], 'the join window, and Not now');
+      equal([all.invite, all.shared], [1, 2], 'a league’s invitation, and a shared result');
       for (const what of ['joined', 'left', 'constructor', 'other']) equal((await h.call('POST', `count/${what}`)).status, 404, `${what} can't be counted from outside`);
       equal(Number(all.joined), 2, 'joined is unchanged');
       const error = console.error;
@@ -442,6 +648,15 @@ export const apiTests = [
       const before = db.sqlite.prepare('SELECT * FROM daily_counts').all();
       db.exec(sql('0003_visits.sql'));
       equal(db.sqlite.prepare('SELECT * FROM daily_counts').all(), before, 'the same rows');
+      // Again for the two of version 3 (0005), which also gives a round under way its details: nothing known of an older one.
+      db.exec(sql('0004_own_accounts.sql'));
+      db.exec("INSERT INTO daily_counts VALUES ('2026-12-12', 'shown', 9), ('2026-12-12', 'notnow', 4)");
+      db.exec("INSERT INTO unfinished_rounds VALUES ('p1', 'r1', 'classic', 'world', 5, 2, '2026-12-12T10:00:00Z', '2026-12-12T10:01:00Z', 'phone', '1')");
+      const later = db.sqlite.prepare('SELECT * FROM daily_counts').all();
+      const round = db.sqlite.prepare('SELECT * FROM unfinished_rounds').get();
+      db.exec(sql('0005_visits_and_games.sql'));
+      equal([later.length, db.sqlite.prepare('SELECT * FROM daily_counts').all()], [5, later], 'every total again');
+      equal(db.sqlite.prepare('SELECT * FROM unfinished_rounds').get(), { ...round, data: '{}' }, 'and the round under way');
     },
   },
   {
@@ -484,18 +699,18 @@ export const apiTests = [
       const posted = await h.call('POST', `daily/world/${DAY}`, { key: p.key, body: { startId: first.body.startId, dataVersion: dataVersion('world'), answers } });
       const expected = scoreDaily(keys().scopes.world, DAY, answers);
       equal(posted.status, 200, `posted ${JSON.stringify(posted.body)}`);
-      equal(posted.body, { score: expected.score, max: 25000, perQuestion: expected.perQuestion, untimed: false, rank: 1, of: 1, beatPercent: null }, 'result');
+      equal(posted.body, { score: expected.score, max: 25000, perQuestion: expected.perQuestion, rank: 1, of: 1, beatPercent: null }, 'result');
       check(expected.score > 20000, `right answers score high (${expected.score})`);
       const second = await h.call('POST', `daily/world/${DAY}`, { key: p.key, body: { startId: first.body.startId, dataVersion: dataVersion('world'), answers: answersScoring('world', 5) } });
       equal([second.status, second.body.error], [409, 'already_posted'], 'second post');
       equal((second.body.result as Record<string, unknown>).score, expected.score, 'the first result stands');
       const row = h.db.sqlite.prepare('SELECT * FROM daily_scores').get() as Record<string, unknown>;
-      equal([row.untimed, row.seconds, row.streak, row.data_version], [0, 90, 1, dataVersion('world')], 'stored row');
+      equal([row.untimed, row.seconds, row.streak, row.data_version], [0, 90, 0, dataVersion('world')], 'stored row: nothing in the two columns nobody reads');
       equal(JSON.parse(row.answers as string), answers, 'answers stored as sent');
     },
   },
   {
-    name: 'Beta API: no time limit (22 Dec 2026): a Daily too fast is still refused; a slow one, one with a long question and one with no start all count, with every answer\'s time kept; a post stored as untimed before stays off the board',
+    name: 'Beta API: no time limit (22 Dec 2026): a Daily too fast is still refused; a slow one, one with a long question and one with no start all count, with every answer\'s time kept',
     run: async () => {
       const h = harness();
       const fast = await h.join();
@@ -507,36 +722,30 @@ export const apiTests = [
       equal(h.count('SELECT COUNT(*) AS n FROM daily_scores'), 0, 'nothing stored');
 
       const quick = await h.join();
-      equal((await play(h, quick.key, 'world', answersScoring('world', 4), 120)).body.untimed, false, 'two minutes');
+      equal((await play(h, quick.key, 'world', answersScoring('world', 4), 120)).status, 200, 'two minutes');
       // Three hours from question 1 to the post: 36 times the old limit.
       const slow = await h.join();
       const slowPost = await play(h, slow.key, 'world', rightAnswers('world'), 3 * 3600);
-      equal([slowPost.status, slowPost.body.untimed, slowPost.body.rank, slowPost.body.of], [200, false, 1, 2], 'three hours: it counts, and takes its place');
+      equal([slowPost.status, slowPost.body.rank, slowPost.body.of], [200, 1, 2], 'three hours: it counts, and takes its place');
       // Twenty minutes on one question: the old limit was 60 seconds.
       const longQuestion = await h.join();
       const answers = rightAnswers('world');
       answers[2] = { ...answers[2], seconds: 1200 };
-      equal((await play(h, longQuestion.key, 'world', answers, 1300)).body.untimed, false, 'a question of twenty minutes');
+      equal((await play(h, longQuestion.key, 'world', answers, 1300)).status, 200, 'a question of twenty minutes');
       const stored = h.db.sqlite.prepare('SELECT answers, seconds FROM daily_scores WHERE player_id = ?').get(longQuestion.id) as { answers: string; seconds: number };
       equal([(JSON.parse(stored.answers) as DailyAnswer[]).map((a) => a.seconds), stored.seconds], [[20, 20, 1200, 20, 20], 1300], 'each answer\'s own time is stored as sent, and the server\'s time from start to post');
       // No start: the phone had no connection at question 1. It used to be second-class.
       const noStart = await h.join();
       const unstarted = await h.call('POST', `daily/world/${DAY}`, { key: noStart.key, body: { startId: null, dataVersion: dataVersion('world'), answers: rightAnswers('world') } });
-      equal([unstarted.status, unstarted.body.untimed, unstarted.body.rank !== null], [200, false, true], 'no start id: it counts');
+      equal([unstarted.status, unstarted.body.rank !== null], [200, true], 'no start id: it counts');
       const wrongStart = await h.join();
       equal(
-        (await h.call('POST', `daily/world/${DAY}`, { key: wrongStart.key, body: { startId: 'abc', dataVersion: dataVersion('world'), answers: rightAnswers('world') } })).body.untimed,
-        false,
+        (await h.call('POST', `daily/world/${DAY}`, { key: wrongStart.key, body: { startId: 'abc', dataVersion: dataVersion('world'), answers: rightAnswers('world') } })).status,
+        200,
         'unknown start id: it counts',
       );
-      equal(h.count('SELECT COUNT(*) AS n FROM daily_scores WHERE untimed = 0'), 5, 'all five stored, none of them untimed');
+      equal(h.count('SELECT COUNT(*) AS n FROM daily_scores'), 5, 'all five stored');
       equal(h.count('SELECT COUNT(*) AS n FROM daily_starts'), 4, 'and every start is still kept (the fast one\'s too)');
-
-      // A post from before the limits went keeps its flag: off the public board's places, and flagged for its player.
-      h.untimedBefore(slow.id);
-      const board = await h.call('GET', `board/daily/world/${DAY}`, { key: slow.key });
-      equal([board.body.count, (board.body.rows as unknown[]).length], [4, 4], 'public board: the other four');
-      equal((board.body.me as Record<string, unknown>).untimed, true, 'own untimed row, flagged');
     },
   },
   {
@@ -555,7 +764,7 @@ export const apiTests = [
       equal(JSON.parse(stored.answers)[2].input, {}, 'kept as skipped');
       const q = await h.join();
       const none = await play(h, q.key, 'china', rightAnswers('china').map((a) => ({ ...a, input: {} })));
-      equal([none.status, none.body.score, none.body.untimed], [200, 0, false], 'all skipped');
+      equal([none.status, none.body.score], [200, 0], 'all skipped');
     },
   },
   {
@@ -694,7 +903,7 @@ export const apiTests = [
     },
   },
   {
-    name: 'Beta API: yesterday posted after today, in the hour after midnight, still makes a streak (audit C-02)',
+    name: 'Beta API: yesterday posted after today, in the hour after midnight, counts in the league\'s week, on its own day (audit C-02)',
     run: async () => {
       const h = harness();
       const a = await h.join();
@@ -705,22 +914,18 @@ export const apiTests = [
       await play(h, a.key, 'world', answersScoring('world', 1, '2026-12-10'), 60, '2026-12-10');
       h.now = Date.parse('2026-12-10T00:20:00Z');
       await play(h, a.key, 'world', answersScoring('world', 1, '2026-12-09'), 60, '2026-12-09');
-      const rows = h.db.sqlite.prepare('SELECT day, streak FROM daily_scores WHERE player_id = ? ORDER BY day').all(a.id) as Array<{ day: string; streak: number }>;
-      equal(rows.map((r) => [r.day, r.streak]), [['2026-12-08', 1], ['2026-12-09', 2], ['2026-12-10', 3]], 'three days in a row');
-      const streak = await h.call('GET', 'board/week/streak', { key: a.key });
-      equal((streak.body.me as { score: number }).score, 3, 'the week board says 3');
+      const league = (await h.call('POST', 'league', { key: a.key, body: { name: 'Map Club' } })).body as League;
+      equal([league.day, league.week.world[0].days.map((marks) => marks !== null)], ['2026-12-10', [false, true, true, true, false, false, false]], 'Tuesday, Wednesday and Thursday');
     },
   },
   {
-    name: 'Beta API: weekly boards: points from timed Dailies (both scopes), streaks counted on the server',
+    name: 'Beta API: the public weekly board: points from both Dailies, with their marks',
     run: async () => {
       const h = harness();
       const a = await h.join();
       const b = await h.join();
       let pointsA = 0;
       let marksA = 0;
-      // A day's marks: each answer's exact score over 500, rounded down, then added (never the day's total over 500).
-      const marksOfDay = (perQuestion: number[]): number => perQuestion.reduce((sum, score) => sum + Math.floor(score / 500), 0);
       const start = Date.parse('2026-12-07T10:00:00Z'); // Monday
       for (let d = 0; d < 3; d += 1) {
         const day = new Date(start + d * 86_400_000).toISOString().slice(0, 10);
@@ -732,31 +937,81 @@ export const apiTests = [
         }
         if (d !== 1) await play(h, b.key, 'world', rightAnswers('world', day), 60, day);
       }
-      // A post stored as untimed (before 22 Dec 2026) counts for the streak, not for points.
-      h.now = Date.parse('2026-12-10T10:00:00Z');
-      await h.call('POST', 'daily/world/2026-12-10', { key: a.key, body: { startId: null, dataVersion: dataVersion('world'), answers: rightAnswers('world', '2026-12-10') } });
-      h.db.sqlite.prepare("UPDATE daily_scores SET untimed = 1 WHERE player_id = ? AND day = '2026-12-10'").run(a.id);
       const points = await h.call('GET', 'board/week/points', { key: a.key });
-      const rowA = (points.body.rows as Array<{ playerId: string; score: number; marks?: number }>).find((r) => r.playerId === a.id)!;
-      equal(rowA.score, pointsA, 'points: the week\'s timed scores, both scopes');
-      // What a league shows and goes by (22 Dec 2026): the days' marks added, sent beside the exact score.
-      equal(rowA.marks, marksA, 'marks: each counted day\'s, added');
-      const rowB = (points.body.rows as Array<{ playerId: string; marks?: number }>).find((r) => r.playerId === b.id)!;
-      equal(rowB.marks, 100, 'two perfect days: 50 marks each');
-      equal((points.body.me as { marks?: number }).marks, marksA, 'and on the player\'s own row');
+      const row = (id: string) => (points.body.rows as Array<{ playerId: string; score: number; marks: number }>).find((r) => r.playerId === id)!;
+      equal([row(a.id).score, row(a.id).marks, row(b.id).marks], [pointsA, marksA, 100], 'the week\'s scores, both scopes; two perfect days are 50 marks each');
+      equal([points.body.count, (points.body.me as { marks?: number }).marks], [2, marksA], 'two players, and the player\'s own row');
       const dayBoard = await h.call('GET', 'board/daily/world/2026-12-09', { key: a.key });
       equal((dayBoard.body.rows as Array<{ playerId: string; marks?: number }>).find((r) => r.playerId === b.id)!.marks, 50, 'a day\'s row carries its marks');
-      equal(typeof (dayBoard.body.me as { marks?: number }).marks, 'number', 'the player\'s own day too');
-      equal(points.body.count, 2, 'two players');
-      const streak = await h.call('GET', 'board/week/streak', { key: a.key });
-      equal((streak.body.me as { score: number }).score, 4, 'A: 4 days in a row');
-      equal((streak.body.rows as Array<{ playerId: string; score: number }>).map((r) => [r.playerId, r.score]), [[a.id, 4], [b.id, 1]], 'B broke the streak on Tuesday');
-      check((streak.body.rows as Array<{ marks?: number }>).every((r) => r.marks === undefined), 'a streak row counts days: it has no marks');
-      h.now = Date.parse('2026-12-12T10:00:00Z');
-      equal((await h.call('GET', 'board/week/streak')).body.count, 0, 'no post yesterday or today: no live streak');
       equal((await h.call('GET', 'board/week/points?week=2026-11-30')).body.count, 0, 'last week');
       equal((await h.call('GET', 'board/week/points?week=2026-12-08')).body.error, 'bad_request', 'week must be a Monday');
-      equal((await h.call('GET', 'board/week/xp')).body.error, 'bad_request', 'unknown board');
+      equal((await h.call('GET', 'board/week/streak')).body.error, 'bad_request', 'no streak board any more');
+    },
+  },
+  {
+    name: 'Beta API: a league\'s tables: each answer\'s marks and never the answers; a time only on a perfect day or to settle a tie; the week is the best six days, a table for each Daily',
+    run: async () => {
+      const h = harness();
+      const a = await h.join();
+      const b = await h.join();
+      const c = await h.join();
+      const code = (await h.call('POST', 'league', { key: a.key, body: { name: 'Map Club' } })).body.code as string;
+      for (const p of [b, c]) await h.call('POST', 'league/join', { key: p.key, body: { code } });
+      const view = async (key = a.key) => (await h.call('GET', `league/${code}`, { key })).body as League;
+      const start = Date.parse('2026-12-07T10:00:00Z'); // Monday
+      const dayOf = (d: number): string => new Date(start + d * 86_400_000).toISOString().slice(0, 10);
+
+      // Monday: A and B perfect, B the quicker by its answers' own times (its clock from start to post is longer).
+      h.now = start;
+      await play(h, a.key, 'world', rightAnswers('world', dayOf(0), 20.4), 110, dayOf(0));
+      await play(h, b.key, 'world', rightAnswers('world', dayOf(0), 8.3), 900, dayOf(0));
+      const cPost = (await play(h, c.key, 'world', answersScoring('world', 2, dayOf(0)), 60, dayOf(0))).body as { score: number; perQuestion: number[] };
+      const monday = await view();
+      const today = new Map(monday.today.world.map((r) => [r.playerId, r]));
+      equal(today.get(a.id), { playerId: a.id, marks: 50, exact: 25_000, answers: [10, 10, 10, 10, 10], seconds: 102 }, 'a perfect day, with its time');
+      equal(today.get(b.id)!.seconds, 42, 'the five answers\' own times (41.5 s), in whole seconds');
+      equal(today.get(c.id), { playerId: c.id, marks: marksOfDay(cPost.perQuestion), exact: cPost.score, answers: cPost.perQuestion.map((s) => Math.floor(s / 500)) }, 'any other day: marks, and no time');
+      equal([monday.day, monday.today.china], [dayOf(0), []], 'the day, and nobody in 中国 yet');
+      check(!/"input"|"text"|"point"|pickedId|hintUsed/.test(JSON.stringify(monday)), 'never what was answered');
+
+      // Tuesday: B and C level on marks and on the exact score, short of perfect: only they show a time.
+      h.now = start + 86_400_000;
+      await play(h, a.key, 'world', answersScoring('world', 1, dayOf(1)), 60, dayOf(1));
+      for (const p of [b, c]) await play(h, p.key, 'world', answersScoring('world', 3, dayOf(1)), 60, dayOf(1));
+      equal((await view()).today.world.map((r) => [r.playerId, r.seconds ?? null]).sort(), [[a.id, null], [b.id, 100], [c.id, 100]].sort(), 'the time that settles a tie');
+
+      // The rest of the week, 中国 on two days of it. A plays all seven; B misses Sunday.
+      const marks: number[] = [50];
+      for (let d = 2; d < 7; d += 1) {
+        h.now = start + d * 86_400_000;
+        await play(h, a.key, 'world', answersScoring('world', d === 4 ? 5 : 1, dayOf(d)), 60, dayOf(d));
+        if (d < 6) await play(h, b.key, 'world', rightAnswers('world', dayOf(d)), 60, dayOf(d));
+        if (d < 4) await play(h, a.key, 'china', rightAnswers('china', dayOf(d)), 60, dayOf(d));
+      }
+      const sunday = await view();
+      const week = sunday.week.world.find((r) => r.playerId === a.id)!;
+      const stored = h.db.sqlite.prepare("SELECT per_question, score FROM daily_scores WHERE player_id = ? AND scope = 'world' ORDER BY day").all(a.id) as Array<{ per_question: string; score: number }>;
+      const days = stored.map((r) => marksOfDay(JSON.parse(r.per_question) as number[]));
+      equal([week.days, days[0]], [days, marks[0]], 'every day\'s marks, Monday first');
+      equal(week.dropped, 4, 'Friday, the worst of the seven, falls away');
+      equal([week.marks, week.exact], [days.reduce((s, m) => s + m, 0) - days[4], stored.reduce((s, r) => s + r.score, 0) - stored[4].score], 'the other six, added');
+      const b6 = sunday.week.world.find((r) => r.playerId === b.id)!;
+      equal([b6.dropped, b6.days[6]], [null, null], 'six days: all count, and Sunday is empty');
+      equal(sunday.week.china.map((r) => [r.playerId, r.marks, r.days]), [[a.id, 100, [null, null, 50, 50, null, null, null]]], '中国 has its own week');
+
+      // A new week starts empty. Another league's players are never in it.
+      h.now = start + 7 * 86_400_000;
+      equal([(await view()).week.world, (await view()).today.world], [[], []], 'Monday again');
+      const outsider = await h.join();
+      await play(h, outsider.key, 'world', rightAnswers('world', dayOf(7)), 60, dayOf(7));
+      equal((await view()).today.world, [], 'not in the league, not in its table');
+
+      // A player who has only agreed to the older text can't read what a league now shows, and an older copy of
+      // EarthQuiz couldn't draw it: it is asked to update. The league is still listed, and can be left.
+      h.db.sqlite.prepare('UPDATE players SET terms_version = ? WHERE id = ?').run(BETA_TERMS_VERSION - 1, c.id);
+      equal((await h.call('GET', `league/${code}`, { key: c.key })).body.error, 'terms_outdated', 'the older text');
+      equal((await h.call('GET', 'leagues/me', { key: c.key })).status, 200, 'still listed');
+      equal((await h.call('DELETE', `league/${code}/me`, { key: c.key })).body, { left: true }, 'and can be left');
     },
   },
   {
@@ -766,16 +1021,16 @@ export const apiTests = [
       const p = await h.join();
       const code = (await h.call('POST', 'league', { key: p.key, body: { name: 'Map Club' } })).body.code as string;
       const posted = await play(h, p.key, 'world', rightAnswers('world'));
-      equal([posted.status, posted.body.untimed], [200, false], 'posting');
+      equal(posted.status, 200, 'posting');
       for (const key of [undefined, p.key]) {
-        for (const route of [`board/daily/world/${DAY}`, `board/daily/china/${DAY}`, 'board/week/points', 'board/week/streak', 'board/week/points?week=2026-12-07']) {
+        for (const route of [`board/daily/world/${DAY}`, `board/daily/china/${DAY}`, 'board/week/points', 'board/week/points?week=2026-12-07']) {
           const reply = await h.call('GET', route, { key });
           equal([reply.status, reply.body.error], [404, 'not_found'], `${route} ${key ? 'with' : 'without'} a key`);
           check(!JSON.stringify(reply.body).includes(p.id), `${route}: nobody named`);
         }
       }
-      const league = (await h.call('GET', `league/${code}`, { key: p.key })).body as { daily: { world: { count: number } }; week: { points: { count: number }; streak: { count: number } } };
-      equal([league.daily.world.count, league.week.points.count, league.week.streak.count], [1, 1, 1], 'the league’s own boards');
+      const league = (await h.call('GET', `league/${code}`, { key: p.key })).body as League;
+      equal([league.today.world.length, league.week.world.length, league.today.china.length], [1, 1, 0], 'the league’s own tables');
     },
   },
   {
@@ -804,7 +1059,7 @@ export const apiTests = [
     },
   },
   {
-    name: 'Beta API: leagues: create, join by code, boards with untimed flagged, full at 50, at most 10, leave',
+    name: 'Beta API: leagues: create, join by code, its tables for members only, full at 50, at most 10, leave',
     run: async () => {
       const h = harness();
       const owner = await h.join();
@@ -829,16 +1084,12 @@ export const apiTests = [
       equal((await h.call('POST', 'league/join', { key: friend.key, body: { code } })).body.members, 2, 'joining twice changes nothing');
       await play(h, owner.key, 'world', rightAnswers('world'));
       await h.call('POST', `daily/world/${DAY}`, { key: friend.key, body: { startId: null, dataVersion: dataVersion('world'), answers: answersScoring('world', 2) } });
-      h.untimedBefore(friend.id); // as a post from before 22 Dec 2026 was stored, when one with no start didn't count
       const outsider = await h.join();
       await play(h, outsider.key, 'world', rightAnswers('world'));
       const league = await h.call('GET', `league/${code}`, { key: friend.key });
-      const world = (league.body.daily as Record<string, { rows: Array<{ playerId: string; untimed?: boolean }>; count: number }>).world;
-      equal(world.rows.map((r) => [r.playerId, Boolean(r.untimed)]), [[owner.id, false], [friend.id, true]], 'members only, untimed flagged');
-      equal(world.count, 2, 'count');
+      equal((league.body as League).today.world.map((r) => r.playerId).sort(), [owner.id, friend.id].sort(), 'members only');
       const everyone = (league.body.players as Array<{ playerId: string; name: string }>).map((p) => p.playerId);
       equal(everyone, [owner.id, friend.id], 'everyone in it, in the order they joined');
-      equal(Object.keys(league.body.week as object), ['points', 'streak'], 'week boards');
       equal((await h.call('GET', `league/${code}`, { key: outsider.key })).body.error, 'not_found', 'members only');
       equal((await h.call('GET', 'league/ZZZZZZ', { key: owner.key })).body.error, 'not_found', 'unknown code');
       equal((await h.call('POST', 'league/join', { key: owner.key, body: { code: 'nope' } })).body.error, 'not_found', 'bad code');
@@ -922,6 +1173,125 @@ export const apiTests = [
     },
   },
   {
+    // WM, 24 Dec 2026: a box in Settings (migrations/0007, server/api/feedback.ts).
+    name: 'Beta API: feedback is kept as typed under the tester who sent it, and only from one who is in the beta on its current text',
+    run: async () => {
+      const h = harness();
+      const [p, other, third] = [await h.join(), await h.join(), await h.join()];
+      const send = (key: string | undefined, body: unknown) => h.call('POST', 'feedback', { key, body });
+      const rows = () => h.db.sqlite.prepare('SELECT player_id, at, text, device, app_version FROM feedback ORDER BY id').all();
+      const typed = '  The dial is quick once you know it.\r\n\r\n\tOn Pinpoint, small islands are hard to hit: 圣马力诺 \u0007too.\rSo is 🇸🇲.  ';
+      equal((await send(p.key, { text: typed, device: 'small', appVersion: '0.7.0' })).body, { sent: true }, 'sent');
+      equal(
+        rows(),
+        [{ player_id: p.id, at: new Date(h.now).toISOString(), text: 'The dial is quick once you know it.\n\n\tOn Pinpoint, small islands are hard to hit: 圣马力诺 too.\nSo is 🇸🇲.', device: 'small', app_version: '0.7.0' }],
+        'as typed, less the space at its ends and what can’t be shown; the time is the server’s',
+      );
+      h.now += 60_000;
+      equal((await send(p.key, { text: 'x'.repeat(FEEDBACK_MAX), device: 'phone', appVersion: '1' })).status, 200, 'as long as the box allows');
+      equal((await send(other.key, { text: 'Second thoughts.', device: 'desktop', appVersion: '1' })).status, 200, 'another tester');
+      equal(rows().map((r) => (r as { player_id: string }).player_id), [p.id, p.id, other.id], 'each under its own tester, the same thing twice is two');
+      // Refused, with nothing stored.
+      const refused: Array<[body: unknown, why: string]> = [
+        [{ text: 'x'.repeat(FEEDBACK_MAX + 1), device: 'phone', appVersion: '1' }, 'too long'],
+        [{ text: ' \n\t ', device: 'phone', appVersion: '1' }, 'nothing but space'],
+        [{ text: '', device: 'phone', appVersion: '1' }, 'empty'],
+        [{ text: '\u200B \u200D\uFEFF\n\u2060', device: 'phone', appVersion: '1' }, 'nothing that shows: zero-width characters'],
+        [{ text: 7, device: 'phone', appVersion: '1' }, 'not text'],
+        [{ device: 'phone', appVersion: '1' }, 'no text'],
+        [{ text: 'Hello', device: 'watch', appVersion: '1' }, 'an unknown device'],
+        [{ text: 'Hello', device: 'phone' }, 'no version'],
+        [{ text: 'Hello', device: 'phone', appVersion: '1', screen: '#/settings' }, 'a field the request doesn’t have'],
+        [{ text: 'Hello', device: 'phone', appVersion: '1', playerId: other.id }, 'someone else’s id'],
+      ];
+      for (const [body, why] of refused) equal([(await send(third.key, body)).status, rows().length], [400, 3], why);
+      equal([(await send(undefined, { text: 'Hello', device: 'phone', appVersion: '1' })).body.error, (await send(h.newKey(), { text: 'Hello', device: 'phone', appVersion: '1' })).body.error], ['unauthorised', 'not_joined'], 'no key, and a key that never joined');
+      h.db.exec(`UPDATE players SET terms_version = 0 WHERE id = '${other.id}'`);
+      equal((await send(other.key, { text: 'Hello', device: 'phone', appVersion: '1' })).body.error, 'terms_outdated', 'not before the new text is accepted');
+      equal(rows().length, 3, 'none of those was kept');
+      // A day's limit for one device (a request that is refused counts too); the next day it's open again.
+      h.now += 86_400_000;
+      const [{ max }] = LIMITS.feedback;
+      for (let i = 0; i < max; i += 1) equal((await send(p.key, { text: `Note ${i}`, device: 'phone', appVersion: '1' })).status, 200, `number ${i + 1} of the day`);
+      const over = await send(p.key, { text: 'One too many', device: 'phone', appVersion: '1' });
+      equal([over.status, over.body.error], [429, 'rate_limited'], 'over the day’s limit');
+      equal(h.count('SELECT COUNT(*) AS n FROM feedback WHERE player_id = ?', p.id), 2 + max, 'and not kept');
+      h.now += 2 * 3_600_000; // the harness starts at noon: two hours on is the same day
+      equal((await send(p.key, { text: 'Two hours later', device: 'phone', appVersion: '1' })).status, 429, 'nor later that day');
+      h.now += 86_400_000;
+      equal((await send(p.key, { text: 'A new day', device: 'phone', appVersion: '1' })).status, 200, 'the next day');
+      equal(h.count('SELECT COUNT(*) AS n FROM players WHERE id = ? AND last_seen_day = ?', p.id, new Date(h.now).toISOString().slice(0, 10)), 1, 'sending it counts as using EarthQuiz that day');
+    },
+  },
+  {
+    name: 'Beta API: a mistake reported in a question is kept once for each tester and question, with their note',
+    run: async () => {
+      const h = harness();
+      const [p, other] = [await h.join(), await h.join()];
+      const QUESTION = { mode: 'daily', scope: 'world', place: 'FRA', asking: 'population' };
+      const send = (key: string | undefined, body: unknown) => h.call('POST', 'report-question', { key, body: { device: 'phone', appVersion: '1', ...(body as object) } });
+      const rows = () => h.db.sqlite.prepare('SELECT player_id, mode, scope, place, asking, note, at FROM question_reports ORDER BY at, place, player_id').all() as Array<Record<string, string>>;
+      const sentFrom = () => h.db.sqlite.prepare('SELECT device, app_version FROM question_reports ORDER BY at, place, player_id').all();
+      const first = new Date(h.now).toISOString();
+      equal((await send(p.key, { ...QUESTION, note: '  This is the 2020 figure.\r\nThe UN’s for 2024 is higher. ' })).body, { sent: true }, 'sent');
+      equal(rows(), [{ player_id: p.id, ...QUESTION, note: 'This is the 2020 figure.\nThe UN’s for 2024 is higher.', at: first }], 'the game, the map, the place, the kind of question and the note');
+      equal(sentFrom(), [{ device: 'phone', app_version: '1' }], 'with the device word and the version it was sent from');
+      // The same question again from the same tester: still one row. A report without a note changes nothing in it: not
+      // the note, and not its time, by which it is deleted after 12 months.
+      h.now += 60_000;
+      equal((await send(p.key, { ...QUESTION, device: 'desktop', appVersion: '0.7.1' })).status, 200, 'again, with no note');
+      equal(rows(), [{ player_id: p.id, ...QUESTION, note: 'This is the 2020 figure.\nThe UN’s for 2024 is higher.', at: first }], 'one row, as it was: the note and its time');
+      equal(sentFrom(), [{ device: 'phone', app_version: '1' }], 'and where it was sent from');
+      for (const [nothing, why] of [['   ', 'nothing but space'], ['\u200B\u200D \uFEFF', 'nothing that shows']]) {
+        equal((await send(p.key, { ...QUESTION, note: nothing })).status, 200, `a note of ${why} is no note`);
+        equal(rows().map((r) => [r.note, r.at]), [['This is the 2020 figure.\nThe UN’s for 2024 is higher.', first]], `${why}: the row is as it was`);
+      }
+      // With a note, the row is the later report's: its note, its time, where it was sent from.
+      h.now += 60_000;
+      const later = new Date(h.now).toISOString();
+      equal((await send(p.key, { ...QUESTION, note: 'It’s 68 million.', device: 'small', appVersion: '0.7.2' })).status, 200, 'again, with another note');
+      equal(rows(), [{ player_id: p.id, ...QUESTION, note: 'It’s 68 million.', at: later }], 'the later note and its time');
+      equal(sentFrom(), [{ device: 'small', app_version: '0.7.2' }], 'and where that one was sent from');
+      // Another tester, another kind of question, another game, another map: a row each.
+      equal((await send(other.key, QUESTION)).status, 200, 'another tester');
+      equal((await send(p.key, { ...QUESTION, asking: 'capital' })).status, 200, 'another kind of question');
+      equal((await send(p.key, { ...QUESTION, mode: 'classic' })).status, 200, 'another game');
+      equal((await send(p.key, { mode: 'characters', scope: 'china', place: 'CN-GD', asking: 'chineseName', note: 'x'.repeat(QUESTION_NOTE_MAX) })).status, 200, 'a place of China, with the longest note');
+      equal(rows().length, 5, 'five in all');
+      equal(h.count("SELECT COUNT(DISTINCT player_id) AS n FROM question_reports WHERE mode = 'daily' AND place = 'FRA' AND asking = 'population'"), 2, 'two testers reported the one question');
+      const refused: Array<[body: object, why: string]> = [
+        [{ ...QUESTION, place: 'XXX' }, 'not a place of the quiz'],
+        [{ ...QUESTION, place: 'fra' }, 'a place in small letters'],
+        [{ ...QUESTION, mode: 'chess' }, 'not a game'],
+        [{ ...QUESTION, scope: 'mars' }, 'not a map'],
+        [{ ...QUESTION, asking: 'flag' }, 'not a kind of question'],
+        [{ ...QUESTION, scope: 'china' }, 'a country, on the map of China'],
+        [{ ...QUESTION, place: 'CN-GD' }, 'a province, on the map of the world'],
+        [{ ...QUESTION, asking: 'chineseName' }, 'a Chinese name, on the map of the world'],
+        [{ ...QUESTION, mode: 'characters', asking: 'location' }, 'Characters, on the map of the world'],
+        [{ ...QUESTION, mode: 'bigger' }, 'Size Off, which lists no answers'],
+        [{ ...QUESTION, note: 'x'.repeat(QUESTION_NOTE_MAX + 1) }, 'a note too long'],
+        [{ ...QUESTION, note: 3 }, 'a note that isn’t text'],
+        [{ ...QUESTION, answer: '68 million' }, 'a field the request doesn’t have'],
+        [{ ...QUESTION, device: 'watch' }, 'an unknown device'],
+        [{ mode: 'daily', scope: 'world', asking: 'population' }, 'no place'],
+      ];
+      for (const [body, why] of refused) equal([(await send(p.key, body)).status, rows().length], [400, 5], why);
+      equal([(await send(undefined, QUESTION)).body.error, (await send(h.newKey(), QUESTION)).body.error], ['unauthorised', 'not_joined'], 'no key, and a key that never joined');
+      h.db.exec(`UPDATE players SET terms_version = 0 WHERE id = '${other.id}'`);
+      equal((await send(other.key, { ...QUESTION, asking: 'area' })).body.error, 'terms_outdated', 'not before the new text is accepted');
+      // A day's limit for one device: over it nothing is kept or changed.
+      h.now += 86_400_000;
+      const places = ['DEU', 'ESP', 'ITA', 'PRT', 'NLD', 'BEL', 'CHE', 'AUT', 'POL', 'SWE'];
+      const [{ max }] = LIMITS.questionReport;
+      for (let i = 0; i < max; i += 1) equal((await send(p.key, { ...QUESTION, place: places[i % places.length], asking: ['capital', 'population', 'area', 'location'][Math.floor(i / places.length) % 4] })).status, 200, `number ${i + 1} of the day`);
+      const over = await send(p.key, { ...QUESTION, note: 'Changed my mind.' });
+      equal([over.status, over.body.error], [429, 'rate_limited'], 'over the day’s limit');
+      equal(h.db.sqlite.prepare("SELECT note FROM question_reports WHERE player_id = ? AND mode = 'daily' AND place = 'FRA' AND asking = 'population'").get(p.id), { note: 'It’s 68 million.' }, 'and the note there was stands');
+      equal(h.count('SELECT COUNT(*) AS n FROM players WHERE id = ? AND last_seen_day = ?', p.id, new Date(h.now).toISOString().slice(0, 10)), 1, 'reporting one counts as using EarthQuiz that day');
+    },
+  },
+  {
     name: 'Beta API: leaving the beta deletes every row for the player in one go',
     run: async () => {
       const h = harness();
@@ -932,6 +1302,7 @@ export const apiTests = [
         await h.call('POST', 'events', { key, body: { events: [
           { kind: 'start', at: new Date(h.now).toISOString(), roundId: 'r1', mode: 'classic', scope: 'world', questions: 5, device: 'phone', appVersion: '1' },
           { kind: 'open', at: new Date(h.now).toISOString(), what: 'classic', screen: '#/', device: 'phone', appVersion: '1' },
+          fullRecords(new Date(h.now).toISOString()).visit,
         ] } });
       }
       await play(h, p.key, 'world', rightAnswers('world'));
@@ -941,10 +1312,14 @@ export const apiTests = [
       const own = (await h.call('POST', 'league', { key: p.key, body: { name: 'Mine' } })).body.code as string;
       await h.call('POST', 'report-name', { key: p.key, body: { playerId: other.id } });
       await h.call('POST', 'report-name', { key: other.key, body: { playerId: p.id } });
+      for (const key of [p.key, other.key]) {
+        equal((await h.call('POST', 'feedback', { key, body: { text: 'More islands, please.', device: 'phone', appVersion: '1' } })).body, { sent: true }, 'feedback');
+        equal((await h.call('POST', 'report-question', { key, body: { mode: 'classic', scope: 'world', place: 'FRA', asking: 'capital', device: 'phone', appVersion: '1' } })).body, { sent: true }, 'a mistake reported');
+      }
       await play(h, other.key, 'world', rightAnswers('world'));
       const left = await h.call('DELETE', 'player', { key: p.key });
       equal([left.status, left.body], [200, { deleted: true }], 'deleted');
-      for (const [table, column] of [['players', 'id'], ['events', 'player_id'], ['unfinished_rounds', 'player_id'], ['opens', 'player_id'], ['daily_starts', 'player_id'], ['daily_scores', 'player_id'], ['league_members', 'player_id'], ['name_reports', 'player_id'], ['name_reports', 'reporter_id'], ['leagues', 'owner_id']]) {
+      for (const [table, column] of [['players', 'id'], ['events', 'player_id'], ['unfinished_rounds', 'player_id'], ['opens', 'player_id'], ['visits', 'player_id'], ['daily_starts', 'player_id'], ['daily_scores', 'player_id'], ['league_members', 'player_id'], ['name_reports', 'player_id'], ['name_reports', 'reporter_id'], ['leagues', 'owner_id']]) {
         equal(h.count(`SELECT COUNT(*) AS n FROM ${table} WHERE ${column} = ?`, p.id), 0, `${table}.${column}`);
       }
       const keyHash = createHash('sha256').update(p.key).digest('hex');
@@ -952,7 +1327,7 @@ export const apiTests = [
       equal(h.count('SELECT COUNT(*) AS n FROM leagues WHERE code = ?', own), 0, 'a league with no one left is deleted');
       equal(h.count('SELECT COUNT(*) AS n FROM leagues WHERE code = ?', shared), 1, "a league with others stays (without an owner)");
       equal(h.count('SELECT COUNT(*) AS n FROM daily_scores'), 1, "the other player's score stays");
-      equal([h.count('SELECT COUNT(*) AS n FROM unfinished_rounds'), h.count('SELECT COUNT(*) AS n FROM opens')], [1, 1], "the other player's stay");
+      equal(['unfinished_rounds', 'opens', 'visits', 'feedback', 'question_reports'].map((table) => h.count(`SELECT COUNT(*) AS n FROM ${table}`)), [1, 1, 1, 1, 1], "the other player's stay");
       // Every table that holds a player's id is cleared: one added later without it fails here.
       const tables = h.db.sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as Array<{ name: string }>;
       for (const { name } of tables) {
@@ -969,42 +1344,100 @@ export const apiTests = [
     run: async () => {
       const h = harness();
       const p = await h.join();
-      const about = { at: new Date(h.now).toISOString(), device: 'phone', appVersion: '1' };
-      const round = { ...about, kind: 'round', roundId: 'r1', mode: 'classic', scope: 'world', score: 18000, max: 25000, questions: 5, seconds: 95 };
-      const error = { ...about, kind: 'error', message: 'TypeError: x is undefined', screen: '#/learn' };
-      equal((await h.call('POST', 'events', { key: p.key, body: { events: [round, error] } })).body, { stored: 2 }, 'a game and an error');
+      const { round, start, progress, error, visit, next } = fullRecords(new Date(h.now).toISOString());
+      const records = [round, start, progress, error, visit, ...next];
+      equal((await h.call('POST', 'events', { key: p.key, body: { events: records } })).body, { stored: records.length }, 'everything a record can hold');
       equal((await play(h, p.key, 'world', rightAnswers('world'))).status, 200, 'a posted Daily');
       const rows = (sql: string) => h.db.sqlite.prepare(sql).all() as Array<Record<string, string>>;
       const stored = new Set(rows("SELECT t.name || '.' || c.name AS field FROM sqlite_master t JOIN pragma_table_info(t.name) c WHERE t.type = 'table'").map((r) => r.field));
-      rows('SELECT data FROM events').forEach((r) => Object.keys(JSON.parse(r.data)).forEach((field) => stored.add(`events.data.${field}`)));
+      for (const table of ['events', 'unfinished_rounds', 'visits']) {
+        rows(`SELECT data FROM ${table}`).forEach((r) => Object.keys(JSON.parse(r.data)).forEach((field) => stored.add(`${table}.data.${field}`)));
+      }
+      rows('SELECT data FROM visits').forEach((r) => Object.keys(JSON.parse(r.data).settings).forEach((field) => stored.add(`visits.data.settings.${field}`)));
       rows('SELECT answers FROM daily_scores').forEach((r) =>
         (JSON.parse(r.answers) as object[]).forEach((answer) => Object.keys(answer).forEach((field) => stored.add(`daily_scores.answers.${field}`))),
       );
 
       /** The list's words, then the fields they stand for. */
       const listed: Array<[words: string, fields: string]> = [
-        ['its name, World or China, how many questions it had', 'events.kind events.data events.data.mode events.data.scope events.data.questions unfinished_rounds.mode unfinished_rounds.scope unfinished_rounds.questions'],
-        ['your score, the most you could get, how long it took and when it ended', 'events.data.score events.data.max events.data.seconds events.at'],
-        ['when you started, how many questions you answered and when you last answered one', 'unfinished_rounds.started_at unfinished_rounds.answered unfinished_rounds.updated_at'],
+        ['when you opened EarthQuiz and for how long', 'visits.at visits.seconds visits.data'],
+        ['whether from the Home Screen or a browser, whether by a league’s invitation, a shared result or another link', 'visits.data.home visits.data.via'],
+        ['which screens you opened and for how long, and whether you were online', 'visits.data.screens visits.data.offline'],
+        [
+          'its name, World or China, its level and any other choice you made, the globe or the flat map, how many questions it had',
+          'events.kind events.data events.data.mode events.data.scope events.data.setup events.data.map events.data.questions ' +
+            'unfinished_rounds.mode unfinished_rounds.scope unfinished_rounds.data unfinished_rounds.data.setup unfinished_rounds.data.map unfinished_rounds.questions',
+        ],
+        [
+          'your score and the most you could get, how many answers won each medal, hints and skips, how long it took, the hour on your clock, and when it ended',
+          'events.data.score events.data.max events.data.medals events.data.hints events.data.skips events.data.seconds events.data.hour events.at',
+        ],
+        [
+          'when you started, the question you stopped at and its kind, whether you saved the game or quit, and when you last played it',
+          'unfinished_rounds.started_at unfinished_rounds.answered unfinished_rounds.data.asking unfinished_rounds.data.left unfinished_rounds.updated_at',
+        ],
+        [
+          'Whether you came back to it, and what you did next: played again, practised, shared or opened Learn',
+          'unfinished_rounds.data.back events.data.back events.data.again events.data.practised events.data.shared events.data.learn',
+        ],
         ['when you start it', 'daily_starts.scope daily_starts.day daily_starts.started_at'],
         ['its date, your answers', 'daily_scores.scope daily_scores.day daily_scores.answers daily_scores.answers.input'],
         ['the type, score and time of each question, any hint you used', 'daily_scores.answers.dimension daily_scores.per_question daily_scores.answers.seconds daily_scores.answers.hintUsed'],
-        ['your total score and time, whether you kept to the time limit', 'daily_scores.score daily_scores.max daily_scores.seconds daily_scores.untimed'],
-        ['when you posted, and how many days in a row you’ve posted', 'daily_scores.posted_at daily_scores.streak'],
+        ['your total score and time, and when it was sent', 'daily_scores.score daily_scores.max daily_scores.seconds daily_scores.posted_at'],
+        // Two columns nothing writes to any more but a 0. They go, with these words, in the next release's migration.
+        ['For older ones, also whether you kept to the time limit and how many days in a row you’d posted', 'daily_scores.untimed daily_scores.streak'],
         ['player name, whether EarthQuiz made it up, when it last changed', 'players.name players.name_kind players.name_changed_at'],
         ['when you joined, when you agreed to this page and which version of it, and the last day you used EarthQuiz', 'players.created_at players.terms_accepted_at players.terms_version players.last_seen_day'],
-        ['EarthQuiz keeps one word about it: phone, tablet or computer', 'events.data.device unfinished_rounds.device opens.device'],
+        ['EarthQuiz keeps one word about it: small phone, phone, tablet or computer', 'events.data.device unfinished_rounds.device opens.device visits.device feedback.device question_reports.device'],
+        ['the language it asks for, such as English or Chinese', 'visits.data.language'],
+        ['with an error only, the kind of system: iPhone or iPad, Android, Mac, Windows or other', 'events.data.system'],
+        [
+          'sound, kilometres or miles, the map you chose for each game, and the start windows you’ve turned off',
+          'visits.data.settings visits.data.settings.sound visits.data.settings.miles visits.data.settings.flat visits.data.settings.skip',
+        ],
+        ['When you export or import your progress, never the file', 'opens.what opens.at'],
+        ['when you look at a league, and when you press Share or Invite', 'opens.what opens.at'],
         ['which ones, and when you joined each', 'league_members.league_id league_members.joined_at'],
         ['For one you start: its name, its code and when you started it', 'leagues.owner_id leagues.name leagues.code leagues.created_at'],
         ['which help page you open, when, and from which screen', 'opens.what opens.at opens.screen'],
         ['The same for this page, even if you read it just before joining', 'opens.before_joining'],
-        ['the error message, the screen it was on and when', 'events.data.message events.data.screen'],
-        ['the versions of EarthQuiz and its map data', 'events.app_version unfinished_rounds.app_version opens.app_version daily_scores.data_version'],
-        ['when each record arrives', 'events.received_at opens.received_at'],
-        ['ID numbers', 'players.id events.id events.player_id events.round_id unfinished_rounds.player_id unfinished_rounds.round_id daily_starts.player_id daily_starts.start_id daily_scores.player_id leagues.id league_members.player_id opens.id opens.player_id'],
+        [
+          'the error message, where in EarthQuiz’s code it was, the screen, game and kind of question, whether you were online, and when',
+          'events.data.message events.data.where events.data.screen events.data.mode events.data.asking events.data.offline events.at',
+        ],
+        ['how long EarthQuiz, its maps and the globe took to load, and problems it dealt with by itself', 'visits.data.loads visits.data.problems'],
+        ['the message of any error. These are daily totals, with no ID', 'early_errors.day early_errors.message early_errors.count'],
+        // `rules`: the version of the scoring the totals were counted under (ANSWER_RULES).
+        [
+          'the versions of EarthQuiz and its map data',
+          'events.app_version unfinished_rounds.app_version opens.app_version visits.app_version daily_scores.data_version answer_totals.rules pick_totals.rules review_totals.rules ' +
+            'feedback.app_version question_reports.app_version',
+        ],
+        ['when each record arrives', 'events.received_at opens.received_at visits.received_at'],
+        [
+          'ID numbers',
+          'players.id events.id events.player_id events.round_id unfinished_rounds.player_id unfinished_rounds.round_id daily_starts.player_id daily_starts.start_id daily_scores.player_id ' +
+            'leagues.id league_members.player_id opens.id opens.player_id visits.id visits.player_id visits.visit_id feedback.id feedback.player_id question_reports.player_id',
+        ],
         ['a code made from the secret key on your device', 'players.key_hash'],
         ['a mark on EarthQuiz’s own test players', 'players.is_mine'],
         ['a code made from your IP address, and how many requests of each kind come from it and from your device, and when', 'rate_counters.key rate_counters.count rate_counters.window_start'],
+        // The totals for answers: about no player, and with no player, key or day in them (checked in a test of their own).
+        [
+          'for each place, in each game (World or China) and level',
+          'answer_totals.place answer_totals.mode answer_totals.scope answer_totals.level pick_totals.place pick_totals.mode pick_totals.scope review_totals.place review_totals.scope',
+        ],
+        ['how many answers there were to each kind of question, how close they were', 'answer_totals.count answer_totals.asking answer_totals.marks pick_totals.asking review_totals.asking'],
+        ['whether an estimate was too high or too low, how long they took, hints and skips', 'answer_totals.how answer_totals.took answer_totals.hint'],
+        ['which wrong place was picked', 'pick_totals.picked pick_totals.count'],
+        ['How often it was remembered in Review, and after how many days', 'review_totals.remembered review_totals.days review_totals.count'],
+        // What a tester types (server/api/feedback.ts).
+        ['feedback you send', 'feedback.text'],
+        [
+          'A mistake you report in a question: the game, World or China, the place, the kind of question and your note',
+          'question_reports.mode question_reports.scope question_reports.place question_reports.asking question_reports.note',
+        ],
+        ['When you sent each', 'feedback.at question_reports.at'],
         // About no player: the day's totals (under "Counting visits") and what a Daily asked, the same for everyone.
         ['', 'daily_counts.day daily_counts.what daily_counts.count daily_questions.scope daily_questions.day daily_questions.data_version daily_questions.questions'],
         // Reported names: nothing in the app sends a report yet (checked below).
@@ -1018,6 +1451,177 @@ export const apiTests = [
       const src = new URL('../../src/', import.meta.url);
       const reporting = (fs.readdirSync(src, { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f) && fs.readFileSync(new URL(f, src), 'utf8').includes('reportName'));
       equal(reporting, [path.join('api', 'client.ts')], 'a screen that reports a name: the list has to say so');
+    },
+  },
+  {
+    // Counted, not kept (WM, 23 Dec 2026): migrations/0006, server/api/totals.ts.
+    name: 'Totals: each answer of a finished round is counted once for its place, and nothing of it is kept under the player',
+    run: async () => {
+      const h = harness();
+      const [p, other] = [await h.join(), await h.join()];
+      const at = new Date(h.now).toISOString();
+      const roundOf = (roundId: string | undefined, mode: string, answers: unknown, scope: Scope = 'world') => ({
+        kind: 'round', at, ...(roundId ? { roundId } : {}), mode, scope, score: 30, max: 50, questions: 5, seconds: 60, device: 'phone', appVersion: '1', answers,
+      });
+      const send = (key: string, ...events: unknown[]) => h.call('POST', 'events', { key, body: { events } });
+      const ORDER = { answer_totals: 'place, asking, marks', pick_totals: 'place, asking, picked', review_totals: 'place, asking, days, remembered' };
+      const totals = (table: keyof typeof ORDER = 'answer_totals') => h.db.sqlite.prepare(`SELECT * FROM ${table} ORDER BY ${ORDER[table]}`).all() as Array<Record<string, string | number>>;
+      const answers: AnswerCount[] = [
+        { place: 'FRA', asking: 'location', marks: 10, took: 1, level: 'hard' },
+        { place: 'FRA', asking: 'location', marks: 10, took: 1, level: 'hard' }, // the same again: one row, two answers
+        { place: 'TCD', asking: 'location', marks: 3, took: 4, level: 'hard', hint: true, picked: ['NER', 'NER', 'TCD', 'XXX'] },
+        { place: 'DEU', asking: 'population', marks: 6, took: 2, way: 'over' },
+        { place: 'DEU', asking: 'area', marks: 0, skip: true, way: 'under' }, // a skip is a skip, whatever else it says
+        { place: 'XXX', asking: 'capital', marks: 10 }, // not a place of the quiz: not counted
+      ];
+      equal((await send(p.key, roundOf('t-1', 'pinpoint', answers))).body, { stored: 1 }, 'a round with its answers');
+      const key = (row: Record<string, string | number>) => `${row.mode} ${row.scope} ${row.level}|${row.place} ${row.asking} ${row.marks}|${row.took} ${row.hint} ${row.how}|${row.count}`;
+      const counted = [
+        'pinpoint world |DEU area 0|-1 0 skip|1',
+        'pinpoint world |DEU population 6|2 0 over|1',
+        'pinpoint world hard|FRA location 10|1 0 |2',
+        'pinpoint world hard|TCD location 3|4 1 |1',
+      ];
+      equal(totals().map(key), counted, 'a row for each way an answer went');
+      check(totals().every((row) => row.rules === ANSWER_RULES), 'under the scoring rules of now');
+      equal(totals('pick_totals').map((row) => `${row.mode} ${row.scope} ${row.place} ${row.asking} ${row.picked} ${row.count}`), ['pinpoint world TCD location NER 1'], 'a wrong pick once an answer, if it is a place');
+      equal(totals('review_totals'), [], 'nothing for Review from another game');
+
+      // The same round again, as after a lost reply, alone or with others: stored once, counted once.
+      equal((await send(p.key, roundOf('t-1', 'pinpoint', answers))).body, { stored: 1 }, 'sent again');
+      equal((await send(p.key, roundOf('t-1', 'pinpoint', answers), roundOf('t-1', 'pinpoint', answers))).body, { stored: 2 }, 'and twice in one request');
+      equal(totals().map(key), counted, 'the totals are as they were');
+      equal(h.count('SELECT COUNT(*) AS n FROM events'), 1, 'one record of the round');
+      // Without an id a round can't be told from itself sent again, so its answers aren't counted. Nor those of a game
+      // this server doesn't know.
+      await send(p.key, roundOf(undefined, 'pinpoint', answers), roundOf('t-2', 'newgame', answers));
+      equal(totals().map(key), counted, 'no id, or an unknown game: not counted');
+      equal(h.count('SELECT COUNT(*) AS n FROM events'), 3, 'their records are kept all the same');
+
+      // Another player's answers go to the same rows. Review says how long since, and whether it was remembered.
+      await send(
+        other.key,
+        roundOf('t-1', 'pinpoint', [answers[0]]),
+        roundOf('t-3', 'review', [{ place: 'CN-BJ', asking: 'chineseName', marks: 10, after: 3, remembered: true }, { place: 'CN-BJ', asking: 'chineseName', marks: 2, after: 3, remembered: false }, { place: 'CN-SH', asking: 'capital', marks: 10 }], 'china'),
+      );
+      equal(totals().filter((row) => row.place === 'FRA').map(key), ['pinpoint world hard|FRA location 10|1 0 |3'], 'three answers, two players, one row');
+      equal(
+        totals('review_totals').map((row) => `${row.scope} ${row.place} ${row.asking} ${row.days} ${row.remembered} ${row.count}`),
+        ['china CN-BJ chineseName 3 1 1', 'china CN-BJ chineseName 3 0 1'].sort(),
+        'Review: by days since, remembered or not',
+      );
+      equal(totals().filter((row) => row.mode === 'review').length, 3, 'and its answers are counted like any other');
+
+      // Nothing of an answer is with the round or under the player: not in any other table, and no table of totals has
+      // a column that could say who or when.
+      const everything = (name: string) => JSON.stringify(h.db.sqlite.prepare(`SELECT * FROM ${name}`).all());
+      const tables = (h.db.sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as Array<{ name: string }>).map((t) => t.name);
+      for (const name of tables.filter((t) => !t.endsWith('_totals'))) check(!/TCD|NER|"answers"/.test(everything(name)), `${name} holds nothing of the answers`);
+      for (const name of tables.filter((t) => t.endsWith('_totals'))) {
+        const columns = (h.db.sqlite.prepare(`SELECT name FROM pragma_table_info('${name}')`).all() as Array<{ name: string }>).map((c) => c.name);
+        check(!columns.some((c) => /player|key|id$|^at$|day$|time|received|version/.test(c)), `${name} has no column for a player or a time (${columns})`);
+        check(![p.id, other.id].some((id) => everything(name).includes(id)), `${name} holds no player`);
+      }
+      equal(tables.filter((t) => t.endsWith('_totals')).sort(), ['answer_totals', 'pick_totals', 'review_totals'], 'the three tables of totals');
+
+      // Leaving the beta deletes the player, and the totals stay as they are: nothing in them is theirs to take out.
+      const before = [totals(), totals('pick_totals'), totals('review_totals')];
+      equal((await h.call('DELETE', 'player', { key: p.key })).body, { deleted: true }, 'left');
+      equal([totals(), totals('pick_totals'), totals('review_totals')], before, 'the totals after leaving');
+      equal(h.count('SELECT COUNT(*) AS n FROM rate_counters WHERE key LIKE ?', `%${createHash('sha256').update(p.key).digest('hex')}%`), 0, 'no counter of theirs is left');
+    },
+  },
+  {
+    // A round's record is refused whole if one of its answers isn't as the server expects, so everything the app can
+    // send has to pass: every place of both maps, every kind of question, every level of every game.
+    name: 'Totals: every place of the quiz can be counted, for every kind of question and at every level a game has',
+    run: async () => {
+      const h = harness();
+      const p = await h.join();
+      const at = new Date(h.now).toISOString();
+      const send = (roundId: string, scope: Scope, answers: AnswerCount[]) =>
+        h.call('POST', 'events', { key: p.key, body: { events: [{ kind: 'round', at, roundId, mode: 'classic', scope, score: 1, max: 50, questions: 5, seconds: 60, device: 'phone', appVersion: '1', answers }] } });
+      let places = 0;
+      for (const scope of ['world', 'china'] as const) {
+        const ids = (JSON.parse(keys().scopes[scope].units) as Array<[string]>).map((unit) => unit[0]);
+        check(ids.length > 30, `${scope}: ${ids.length} places`);
+        places += ids.length;
+        for (let i = 0; i < ids.length; i += ANSWERS_MAX) {
+          const reply = await send(`${scope}-${i}`, scope, ids.slice(i, i + ANSWERS_MAX).map((place) => ({ place, asking: 'location', marks: 10 })));
+          equal(reply.body, { stored: 1 }, `${scope}, from ${ids[i]}`);
+        }
+      }
+      equal([h.count('SELECT COUNT(DISTINCT place) AS n FROM answer_totals'), h.count('SELECT SUM(count) AS n FROM answer_totals')], [places, places], 'each place counted once');
+      const kinds: QuizDimension[] = ['outline', 'location', 'capital', 'population', 'area', 'chineseName'];
+      const characters: CharacterLevel[] = ['easy', 'advanced'];
+      const flight: FlightLevel[] = ['easy', 'medium', 'hard'];
+      const levels = [...new Set([...TIERS.world, ...TIERS.china, ...CHOICE_LEVELS, ...OUTLINE_LEVELS, ...characters, ...flight])];
+      check(levels.length >= 7, `the levels: ${levels}`);
+      equal((await send('kinds', 'china', kinds.map((asking) => ({ place: 'CN-BJ', asking, marks: 5, level: 'kinds' })))).body, { stored: 1 }, 'every kind of question');
+      equal((await send('levels', 'world', levels.map((level) => ({ place: 'FRA', asking: 'outline', marks: 5, level })))).body, { stored: 1 }, 'every level');
+      equal(h.count("SELECT COUNT(*) AS n FROM answer_totals WHERE level = 'kinds'"), kinds.length, 'a row for each kind');
+      equal(h.count("SELECT COUNT(*) AS n FROM answer_totals WHERE place = 'FRA' AND asking = 'outline'"), levels.length, 'a row for each level');
+    },
+  },
+  {
+    name: 'Totals: answers that aren’t as the app sends them are refused with their round; one device adds at most 2,000 a day',
+    run: async () => {
+      const h = harness();
+      const p = await h.join();
+      const at = new Date(h.now).toISOString();
+      const roundOf = (roundId: string, answers: unknown) => ({ kind: 'round', at, roundId, mode: 'classic', scope: 'world', score: 30, max: 50, questions: 5, seconds: 60, device: 'phone', appVersion: '1', answers });
+      const send = (...events: unknown[]) => h.call('POST', 'events', { key: p.key, body: { events } });
+      const good: AnswerCount = { place: 'FRA', asking: 'capital', marks: 10, took: 0 };
+      const bad: Array<[what: string, answers: unknown]> = [
+        ['not a list', { place: 'FRA' }],
+        ['too many', Array(ANSWERS_MAX + 1).fill(good)],
+        ['a field nobody counts', [{ ...good, text: 'Paris' }]],
+        ['a place that isn’t an id', [{ ...good, place: 'france' }]],
+        ['a kind of question nobody asks', [{ ...good, asking: 'flag' }]],
+        ['more marks than there are', [{ ...good, marks: 11 }]],
+        ['a time, not its band', [{ ...good, took: TIME_EDGES.length + 1 }]],
+        ['seconds with a fraction', [{ ...good, took: 1.5 }]],
+        ['a level that isn’t a word', [{ ...good, level: 'Hard 1' }]],
+        ['hint: false', [{ ...good, hint: false }]],
+        ['a way that isn’t over or under', [{ ...good, way: 'near' }]],
+        ['too many picks', [{ ...good, picked: Array(PICKS_MAX + 1).fill('ESP') }]],
+        ['a pick that isn’t an id', [{ ...good, picked: ['Spain'] }]],
+        ['days past the last band', [{ ...good, after: DAY_EDGES.length + 1 }]],
+        ['remembered: 1', [{ ...good, remembered: 1 }]],
+      ];
+      for (const [what, answers] of bad) equal((await send(roundOf('b-1', answers))).body.error, 'bad_request', what);
+      equal([h.count('SELECT COUNT(*) AS n FROM events'), h.count('SELECT COUNT(*) AS n FROM answer_totals')], [0, 0], 'nothing stored, nothing counted');
+      equal((await send(roundOf('b-1', []))).body, { stored: 1 }, 'a round with no answers is a round');
+
+      // The cap: 2,000 answers a day from one device. Past it a round is still recorded, and its answers aren't counted.
+      const cap = LIMITS.answers[0].max;
+      equal(cap, 2000, 'the cap');
+      const sum = () => h.count('SELECT COALESCE(SUM(count), 0) AS n FROM answer_totals');
+      const full = Array(ANSWERS_MAX).fill(good);
+      for (let i = 0; i < cap / ANSWERS_MAX; i += 1) equal((await send(roundOf(`c-${i}`, full))).status, 200, `round ${i + 1}`);
+      equal(sum(), cap, 'all of them counted, in one row');
+      equal(h.count('SELECT COUNT(*) AS n FROM answer_totals'), 1, 'one row');
+      equal((await send(roundOf('c-over', [good]))).body, { stored: 1 }, 'one more round is recorded');
+      equal(sum(), cap, 'and its answer isn’t counted');
+      equal(h.count("SELECT COUNT(*) AS n FROM events WHERE round_id = 'c-over'"), 1, 'the round is there');
+      // Sent again later, it is still the round that was stored: its answers stay uncounted, never counted twice.
+      h.now += 86_400_000;
+      await send(roundOf('c-over', [good]), roundOf('c-next', [good, good]));
+      equal(sum(), cap + 2, 'the next day counts again, each round once');
+
+      // A database without the tables of totals, as a pull request's preview has until it is merged: counting fails,
+      // says so in the server's log, and the round is recorded all the same.
+      for (const table of ['answer_totals', 'pick_totals', 'review_totals']) h.db.sqlite.exec(`DROP TABLE ${table}`);
+      const logged: string[] = [];
+      const realError = console.error;
+      console.error = (...words: unknown[]) => void logged.push(words.join(' '));
+      try {
+        equal((await send(roundOf('c-preview', [{ ...good, picked: ['ESP'], marks: 0 }]))).body, { stored: 1 }, 'recorded without its totals');
+      } finally {
+        console.error = realError;
+      }
+      equal(h.count("SELECT COUNT(*) AS n FROM events WHERE round_id = 'c-preview'"), 1, 'the round is there');
+      check(logged.length === 1 && /^Not counted: .*no such table/.test(logged[0]), `one line in the log (${logged})`);
     },
   },
   {
@@ -1117,7 +1721,7 @@ export const apiTests = [
       insertScore.run('active', daysAgo(3).slice(0, 10));
       db.prepare("INSERT INTO daily_starts VALUES ('active', 'world', ?, 's1', 0)").run(daysAgo(5).slice(0, 10));
       db.prepare("INSERT INTO daily_starts VALUES ('active', 'china', ?, 's2', 0)").run(daysAgo(0).slice(0, 10));
-      const insertUnfinished = db.prepare("INSERT INTO unfinished_rounds VALUES (?, ?, 'classic', 'world', 5, 1, ?, ?, 'phone', '1')");
+      const insertUnfinished = db.prepare("INSERT INTO unfinished_rounds VALUES (?, ?, 'classic', 'world', 5, 1, ?, ?, 'phone', '1', '{}')");
       insertUnfinished.run('active', 'old', daysAgo(370), daysAgo(370));
       insertUnfinished.run('active', 'new', daysAgo(9), daysAgo(9));
       insertUnfinished.run('idle', 'new', daysAgo(9), daysAgo(9));
@@ -1125,10 +1729,25 @@ export const apiTests = [
       insertOpen.run('active', daysAgo(370), daysAgo(370));
       insertOpen.run('active', daysAgo(9), daysAgo(9));
       insertOpen.run('idle', daysAgo(9), daysAgo(9));
+      const insertVisit = db.prepare("INSERT INTO visits (player_id, visit_id, at, received_at, seconds, data, device, app_version) VALUES (?, ?, ?, ?, 60, '{}', 'phone', '1')");
+      insertVisit.run('active', 'old', daysAgo(370), daysAgo(370));
+      insertVisit.run('active', 'new', daysAgo(9), daysAgo(9));
+      insertVisit.run('idle', 'new', daysAgo(9), daysAgo(9));
+      const insertFeedback = db.prepare("INSERT INTO feedback (player_id, at, text, device, app_version) VALUES (?, ?, 'x', 'phone', '1')");
+      const insertMistake = db.prepare("INSERT INTO question_reports VALUES (?, 'classic', 'world', ?, 'capital', '', ?, 'phone', '1')");
+      for (const [who, n, place] of [['active', 370, 'FRA'], ['active', 9, 'DEU'], ['idle', 9, 'FRA']] as const) {
+        insertFeedback.run(who, daysAgo(n));
+        insertMistake.run(who, place, daysAgo(n));
+      }
       for (const n of [370, 9]) {
+        db.prepare("INSERT INTO early_errors VALUES (?, 'Failed to fetch', 1)").run(daysAgo(n).slice(0, 10));
         db.prepare("INSERT INTO daily_questions VALUES ('world', ?, 'v', '[]')").run(daysAgo(n).slice(0, 10));
         db.prepare("INSERT INTO daily_counts VALUES (?, 'joined', 1)").run(daysAgo(n).slice(0, 10));
       }
+      // The totals for answers have no day in them and belong to no player: the clean-up never touches them.
+      db.prepare("INSERT INTO answer_totals VALUES (1, 'classic', 'world', '', 'FRA', 'capital', 10, 0, 0, '', 7)").run();
+      db.prepare("INSERT INTO pick_totals VALUES (1, 'classic', 'world', 'FRA', 'capital', 'ESP', 2)").run();
+      db.prepare("INSERT INTO review_totals VALUES (1, 'world', 'FRA', 'capital', 3, 1, 4)").run();
       db.prepare("INSERT INTO rate_counters VALUES ('a', ?, 1)").run(daysAgo(3).slice(0, 13));
       db.prepare("INSERT INTO rate_counters VALUES ('b', ?, 1)").run(daysAgo(0).slice(0, 13));
       db.prepare("INSERT INTO leagues (code, name, owner_id, created_at) VALUES ('AAAAAA', 'L', 'idle', 'x')").run();
@@ -1143,7 +1762,9 @@ export const apiTests = [
       equal(n('SELECT COUNT(*) AS n FROM daily_starts'), 1, 'old start token deleted');
       equal(n('SELECT COUNT(*) AS n FROM rate_counters'), 1, 'old counter deleted');
       equal(n('SELECT COUNT(*) AS n FROM leagues'), 0, 'empty league deleted');
-      for (const table of ['unfinished_rounds', 'opens', 'daily_questions', 'daily_counts']) equal(n(`SELECT COUNT(*) AS n FROM ${table}`), 1, `${table}: only the recent one, of a player still here`);
+      for (const table of ['unfinished_rounds', 'opens', 'visits', 'daily_questions', 'daily_counts', 'early_errors', 'feedback', 'question_reports']) equal(n(`SELECT COUNT(*) AS n FROM ${table}`), 1, `${table}: only the recent one, of a player still here`);
+      equal(['answer_totals', 'pick_totals', 'review_totals'].map((table) => n(`SELECT SUM(count) AS n FROM ${table}`)), [7, 2, 4], 'the totals for answers are left as they are');
+      check(!/_totals/.test(sql.replace(/^--.*$/gm, '')), 'no statement of the clean-up names a table of totals');
     },
   },
   {

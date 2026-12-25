@@ -4,6 +4,7 @@
 import { useState } from 'react';
 import { screenTitle } from '../app/pageTitle';
 import { Route, routeHash } from '../app/router';
+import { recordLeaving } from '../beta/records';
 import type { GeoScope } from '../types';
 import { closeGlass, GlassDialog } from './GlassDialog';
 
@@ -51,13 +52,21 @@ export const LeaveLink = ({ scope, leave, back }: { scope: GeoScope; leave?: Lea
                 type="button"
                 className="button secondary"
                 onClick={() => {
+                  recordLeaving('saved');
                   window.location.hash = home;
                 }}
               >
                 Save and leave
               </button>
               {leave.onQuit ? (
-                <button type="button" className="button secondary" onClick={leave.onQuit}>
+                <button
+                  type="button"
+                  className="button secondary"
+                  onClick={() => {
+                    recordLeaving('quit');
+                    leave.onQuit?.();
+                  }}
+                >
                   Quit round
                 </button>
               ) : null}

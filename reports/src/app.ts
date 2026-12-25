@@ -1,15 +1,17 @@
 // Every request to the reports site. `allowed` decides who gets in (src/access.ts on the real site). Pages only
-// read; two buttons on an account's page write: one marks it as WM's own, the other deletes it (src/actions.ts).
+// read; three buttons write (src/actions.ts): two on an account's page, of which one marks it as WM's own and the other
+// deletes it, and one on Feedback, which deletes the reports of a question that has been dealt with.
 import type { D1Database } from '../../server/types';
 import { utcDay } from '../../server/time';
-import { deleteAccount, fromThisSite, setMine } from './actions';
+import { dealtWith, deleteAccount, fromThisSite, setMine } from './actions';
 import { CSS, JS } from './assets';
-import { account, accounts, errorsReport, overview, overviewMark, Reader, type OverviewMemory } from './data';
+import { GAME_NAMES } from '../../src/api/contract';
+import { account, accounts, errorsReport, feedback, overview, overviewMark, questions, Reader, type Memory } from './data';
 import type { Raw } from './html';
-import { accountPage, accountsPage, errorsPage, messagePage, overviewLive, overviewPage, page } from './pages';
+import { accountPage, accountsPage, errorsPage, feedbackPage, messagePage, overviewLive, overviewPage, page, questionsPage } from './pages';
 
-/** `memory`: what Overview keeps between refreshes, for as long as the site runs (src/data.ts, OverviewMemory). */
-export type Site = { db?: D1Database; staging: boolean; now: number; allowed: (request: Request) => Promise<boolean>; memory?: OverviewMemory };
+/** `memory`: what Overview and Questions keep between requests, for as long as the site runs (src/data.ts, Memory). */
+export type Site = { db?: D1Database; staging: boolean; now: number; allowed: (request: Request) => Promise<boolean>; memory?: Memory };
 
 const SECURITY: Record<string, string> = {
   'Cache-Control': 'private, no-store',
@@ -43,6 +45,25 @@ export const handleReports = async (request: Request, site: Site): Promise<Respo
       // Back to the account, or to "No such account" if it has just left.
       return new Response(null, { status: 303, headers: { ...SECURITY, Location: `/account/${mark[1]}` } });
     }
+    if (path === '/feedback/dealt' && request.method === 'POST') {
+      if (!fromThisSite(request)) return reply('Not allowed.', 403, 'text/plain');
+      if (!site.db) return reply('The database isn’t connected.', 503, 'text/plain');
+      const form = await request.formData().catch(() => null);
+      const sent = (name: string): string => {
+        const value = form?.get(name);
+        return typeof value === 'string' ? value : '';
+      };
+      const [mode, scope, place, asking, until] = ['mode', 'scope', 'place', 'asking', 'until'].map(sent);
+      // The page's own button sends the question and the time of its latest report, as the database holds them. A
+      // question that isn't there deletes nothing by itself; a time that isn't one could reach past what the page
+      // showed, so nothing is deleted then either.
+      const timed = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(until);
+      const gone = timed ? await dealtWith(site.db, { mode, scope, place, asking }, until) : 0;
+      // Back to the list as it was: whichever of the two lists showed all of it still does.
+      const lists = (form?.getAll('all') ?? []).filter((list) => list === 'written' || list === 'mistakes');
+      const back = new URLSearchParams([['done', gone ? 'dealt' : 'nothing'], ...lists.map((list) => ['all', String(list)])]);
+      return new Response(null, { status: 303, headers: { ...SECURITY, Location: `/feedback?${back.toString()}#mistakes` } });
+    }
     if (request.method !== 'GET') return reply('Not allowed.', 405, 'text/plain', { Allow: 'GET' });
     if (path === '/style.css') return reply(CSS, 200, 'text/css');
     if (path === '/app.js') return reply(JS, 200, 'text/javascript');
@@ -68,10 +89,19 @@ export const handleReports = async (request: Request, site: Site): Promise<Respo
       const search = (url.searchParams.get('q') ?? '').trim().slice(0, 40);
       return send('Accounts', '/accounts', accountsPage(await accounts(reader, days), days, search, url.searchParams.get('sort') || '-seen', url.searchParams.get('mine') === '1', today, url.searchParams.get('done') ?? ''));
     }
+    if (path === '/questions') {
+      const get = (key: string): string => url.searchParams.get(key) ?? '';
+      // The Daily first: it's the one everyone plays. Characters is played on 中国 only.
+      const mode = Object.hasOwn(GAME_NAMES, get('game')) ? get('game') : 'daily';
+      const scope = mode === 'characters' || get('scope') === 'china' ? 'china' : 'world';
+      const report = await questions(reader, mode, scope, get('level'), get('kind'), site.memory);
+      return send('Questions', '/questions', questionsPage(report, { sort: get('sort') || 'marks', all: get('all') === '1' }, site.now));
+    }
+    if (path === '/feedback') return send('Feedback', '/feedback', feedbackPage(await feedback(reader), today, new Set(url.searchParams.getAll('all')), url.searchParams.get('done') ?? ''));
     if (path === '/errors') {
       const days = daysOf(url);
-      const { groups, names } = await errorsReport(reader, days);
-      return send('Errors', '/errors', errorsPage(groups, names, days, today));
+      const { groups, names, early } = await errorsReport(reader, days);
+      return send('Errors', '/errors', errorsPage(groups, names, days, today, early));
     }
     const id = /^\/account\/([0-9a-f]{16})$/.exec(path)?.[1];
     if (id) {

@@ -26,10 +26,11 @@ export const stopwatch = (seconds: number): string => {
 
 /**
  * How long a Daily's answers took, added: each from its question appearing to the answer, so reading the answers
- * between questions costs nothing. Null when the answers weren't all kept with their times.
+ * between questions costs nothing. Added in tenths, so the server's sum for a league is the same to the second
+ * (server/api/leagues.ts). Null when the answers weren't all kept with their times.
  */
 export const dailySeconds = (record: { scores: readonly number[]; answers?: ReadonlyArray<{ seconds: number }> }): number | null =>
-  record.answers && record.answers.length === record.scores.length ? record.answers.reduce((sum, answer) => sum + answer.seconds, 0) : null;
+  record.answers && record.answers.length === record.scores.length ? record.answers.reduce((tenths, answer) => tenths + Math.round(answer.seconds * 10), 0) / 10 : null;
 
 /** A perfect day's line: "Perfect in 1:42", or "Perfect" where its time wasn't kept. */
 export const perfectLine = (seconds: number | null): string => (seconds === null ? 'Perfect' : `Perfect in ${stopwatch(seconds)}`);

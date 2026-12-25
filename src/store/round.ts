@@ -28,7 +28,7 @@ export type SavedRound = {
   runId?: string;
   /** Set in the shared copy when the round has been scored, so no other tab scores it again. */
   finished?: boolean;
-  /** Daily, beta testers only: each answer as given (for Post my score), by question. */
+  /** Daily, beta testers only: each answer as given (for the player's leagues), by question. */
   answers?: Array<DailyAnswer | null>;
   /** Daily, beta testers only: the server's start id. */
   startId?: string;

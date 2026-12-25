@@ -17,8 +17,9 @@ import {
   lessProgressNote,
 } from "../beta/membership";
 import { policyLink } from "../beta/policy";
+import { recordPress } from "../beta/records";
 import { changesSince } from "../beta/state";
-import { boardWords, LEAGUE_HELP, playerCount } from "../beta/text";
+import { boardWords, LEAGUE_HELP, LEAGUE_SENDS, playerCount } from "../beta/text";
 import { joinWindowDeclined, joinWindowShown } from "../beta/visits";
 import { BetaState, loadStore } from "../store/progress";
 import { Icon } from "../ui/Icon";
@@ -83,9 +84,9 @@ const FILE_OFFLINE = "Connect to the internet to import your progress.";
 const PromptText = () => (
   <>
     <p>
-      As a tester, the app records how you play (rounds, scores, help pages, your
-      player name, errors and type of device) to help improve it. Never your
-      email or exact location.
+      EarthQuiz records how you play (visits, games, scores, settings,
+      feedback, your player name, errors and type of device) to help improve
+      it. Never your email or exact location.
     </p>
     <p>
       It’s kept for up to 12 months. Leave any time in Settings and it’s all
@@ -157,7 +158,10 @@ export const Welcome = ({
           if (invited || !named || !isApiError(e) || e.code !== "name_rejected") throw e;
           return joinBeta(undefined, backup);
         });
-        if (backup) onImported();
+        if (backup) {
+          recordPress("import");
+          onImported();
+        }
       }
       onDone();
     } catch (e) {
@@ -189,6 +193,7 @@ export const Welcome = ({
       if (invited) acceptInvite(invite ?? null); // as on joining: the league's page joins it once they're in
       const result = await importOnWelcome(text);
       if (result.state === "moved") {
+        recordPress("import");
         onImported();
         onDone(); // the welcome closes by itself: this device is in the beta again
         return;
@@ -274,6 +279,7 @@ export const Welcome = ({
             <h2 id="join-title">{NAME_STEP_TITLE}</h2>
             <p>{boardWords().name}</p>
             <NameFields pick={pick} />
+            <p className="meta">{LEAGUE_SENDS}</p>
             {importOffer}
             {error ? (
               <p className="form-error" role="alert">
@@ -315,7 +321,8 @@ export const Welcome = ({
         }}
         tabIndex={-1}
       >
-        <div className="welcome-text">
+        {/* A changed text can be longer than a phone shows: focusable, as in GlassDialog, so the keyboard can scroll it (Safari). */}
+        <div className="welcome-text" tabIndex={changed ? 0 : undefined}>
           {invited ? (
             <div className="league-welcome">
               <Trophy />

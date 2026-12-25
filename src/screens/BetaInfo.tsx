@@ -4,7 +4,8 @@
 //
 // Every line is a promise, so it has to match what the app and the server do:
 // - "never leaves your device": nothing in api/contract.ts carries a level, XP, skills, stamps, the places someone finds
-//   hard or an answer, except the answers in a posted Daily. A new field there may make this page untrue.
+//   hard or an answer, except a league member's answers to the Daily. A new field there may make this page untrue.
+// - "never which places you read about": a visit names its screens, and nothing else of their addresses (beta/visitRecord.ts).
 // - "the full list": beta/kept.ts, which a unit test compares with everything the server stores.
 // - "keeps" and "deleted": migrations/, server/rateLimit.ts (the code made from an IP address), scripts/retention.sql
 //   and leaving (server/api/membership.ts). The 7 days are Cloudflare's own backup on the free plan; on the paid one, 30.
@@ -45,8 +46,8 @@ export const BetaInfo = () => {
       <div>
         <p className="policy-lead">EarthQuiz never asks who you are.</p>
         <p>
-          It’s built to work without knowing. Your level, your skills, the passport stamps you earn and the places you find hard never leave your
-          device, because EarthQuiz doesn’t need them. Whatever it does keep, you can delete at once.
+          It’s built to work without knowing. Your level, your skills and the passport stamps you earn never leave your device, and EarthQuiz keeps
+          no list of the places you find hard, because it doesn’t need them. Whatever it does keep, you can delete at once.
         </p>
       </div>
 
@@ -69,8 +70,8 @@ export const BetaInfo = () => {
       <section aria-labelledby="beta-device">
         <h2 id="beta-device">What never leaves your device</h2>
         <p>
-          Only your browser keeps your level and XP, your skills, the passport stamps you earn, the places you find hard, and your answers in every
-          game but the Daily. EarthQuiz has no copy, so there’s nothing to sell, share or leak.
+          Only your browser keeps your level and XP, your skills, the passport stamps you earn and your list of places to review. EarthQuiz has no
+          copy, so there’s nothing to sell, share or leak.
         </p>
         <p>
           It also means that clearing your browser’s data erases them for good, along with your link to your leagues. Some browsers, such as Safari,
@@ -81,10 +82,18 @@ export const BetaInfo = () => {
       <section aria-labelledby="beta-kept">
         <h2 id="beta-kept">What EarthQuiz keeps</h2>
         <p>
-          A score sheet for each game: the name of the game, your score and how long it took. Your answers aren’t on it, unless you post a Daily to{' '}
-          {words.postTo}.
+          A score sheet for each game: the name of the game, how it was set up, your score, any hints or skips, and how long it took. Your answers
+          aren’t on it, except the Daily’s if you’re in a league.
         </p>
-        <p>It’s kept under a random ID number, and under your player name once you choose one, to run {words.run}, fix problems and make the games better.</p>
+        <p>
+          EarthQuiz also records each visit: when you open it, for how long, and which screens you use. Never which places you read about.
+        </p>
+        <p>It’s all kept under a random ID number, and under your player name once you choose one, to run {words.run}, fix problems and make the games better.</p>
+        {/* After the ID number and the player name, which it names (the totals: server/api/totals.ts). */}
+        <p>
+          Each answer also adds to a total for that place, such as how many players found France on the map. The total isn’t kept under your ID
+          number or your player name.
+        </p>
         <details>
           <summary>The full list: everything that’s kept</summary>
           <p>Every single item is here, not just the kinds of data. If something isn’t on this list, EarthQuiz doesn’t keep it.</p>
@@ -95,7 +104,7 @@ export const BetaInfo = () => {
               </li>
             ))}
           </ul>
-          <p>The records of games, Dailies, help pages and errors are deleted after 12&nbsp;months, even if you keep playing.</p>
+          <p>The records of visits, games, Dailies, help pages and errors, and the feedback and mistakes you send, are deleted after 12&nbsp;months, even if you keep playing.</p>
         </details>
       </section>
 
@@ -115,6 +124,8 @@ export const BetaInfo = () => {
           If you just stop playing, it’s all deleted after 12&nbsp;months. An account that hasn’t been used for 30&nbsp;days, or a duplicate, may
           be deleted sooner. A league you started carries on for its other members.
         </p>
+        {/* The totals have no player in them, so there is nothing of one to take out (migrations/0006). */}
+        <p>The totals for each place stay: nothing in them says which answers were yours.</p>
       </section>
 
       <details>
@@ -131,10 +142,14 @@ export const BetaInfo = () => {
           a code made from it, which doesn’t show the address, so that nobody can flood the site. The code is deleted within 3&nbsp;days.
         </p>
         <p>
+          <strong>Totals:</strong> each answer is sent with your device’s secret key, so that nobody can flood the totals. The key isn’t kept with
+          them.
+        </p>
+        <p>
           <strong>Counting visits:</strong> Cloudflare counts visits and times how fast pages load, without cookies. Visits are grouped by page,
           country, the site they came from, type of device (phone, tablet or computer), and the browser and operating system, with their versions.
-          EarthQuiz counts how many new visitors see the welcome, choose Not now or open this page, and how many people join or leave. None of this
-          is linked to a player.
+          EarthQuiz counts how many new visitors see the welcome, choose Not now, open this page, or arrive by a league’s invitation or a shared
+          result, how many people join or leave, and any errors new visitors meet. None of this is linked to a player.
         </p>
       </details>
 

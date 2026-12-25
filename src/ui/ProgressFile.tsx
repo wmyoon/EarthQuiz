@@ -4,6 +4,7 @@ import { ChangeEvent, useState } from 'react';
 import { errorMessage, OFFLINE_MESSAGE } from '../api/client';
 import { checkMembership, findAccount, importWithItsName, lessProgressNote, switchToFileAccount } from '../beta/membership';
 import { policyLink } from '../beta/policy';
+import { recordPress } from '../beta/records';
 import { activeBeta } from '../beta/state';
 import { BETA_ON } from '../beta/switch';
 import { BetaState, exportFileName, exportProgress, importProgress, loadBeta, parseProgressFile } from '../store/progress';
@@ -30,6 +31,7 @@ export const ProgressFile = ({ onImported }: { onImported: () => void }) => {
   const [asking, setAsking] = useState(false); // the server, about the file's account
 
   const download = (): void => {
+    recordPress('export');
     const url = URL.createObjectURL(new Blob([exportProgress()], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
@@ -50,6 +52,7 @@ export const ProgressFile = ({ onImported }: { onImported: () => void }) => {
     setClash(null);
     setConfirm(null);
     setError('');
+    recordPress('import');
     onImported();
     setMessage(`Progress imported.${note}`);
   };

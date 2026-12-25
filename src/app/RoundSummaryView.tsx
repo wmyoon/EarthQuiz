@@ -128,7 +128,7 @@ export const RoundSummaryView = ({
           This Daily’s questions can’t be shown: a place in it has changed in an update.
         </p>
       ) : (
-        <AnswerRows rows={roundRows(summary, measure)} scope={scope} />
+        <AnswerRows rows={roundRows(summary, measure)} scope={scope} game={mode} />
       )}
       {daily && !summary.isRetry ? (
         <section className="share-card" aria-labelledby="share-heading">
@@ -140,7 +140,7 @@ export const RoundSummaryView = ({
           <p className="share-status meta" role="status">
             {daily.status || `Next Daily in ${hoursMinutes(msUntilNextDaily())} (00:00 UTC).`}
           </p>
-          {/* Beta testers only: Post my score, to their leagues (renders nothing for anyone else). */}
+          {/* Someone in a league: that it was sent, and their place (renders nothing for anyone else). */}
           {daily.post}
         </section>
       ) : null}

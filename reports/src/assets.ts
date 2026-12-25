@@ -18,7 +18,7 @@ main>p,section>p{max-width:56rem}
 header{display:flex;flex-wrap:wrap;align-items:center;gap:0 1.5rem;padding-top:.5rem;border-bottom:1px solid var(--line)}
 .site,h1,h2,h3{font-family:Georgia,'Times New Roman',serif}
 .site{margin:0;font-weight:700}
-nav{display:flex;gap:1.25rem}
+nav{display:flex;flex-wrap:wrap;gap:0 1.25rem}
 nav a,.steps a,.choices a,.choices strong{display:inline-flex;align-items:center;min-height:44px;gap:.3em}
 nav a{text-decoration:none}
 nav a[aria-current]{color:var(--ink);font-weight:700;box-shadow:inset 0 -3px var(--accent)}
@@ -44,7 +44,7 @@ code{font-family:ui-monospace,'SF Mono',Menlo,monospace;font-size:.9em;overflow-
 .lead,.card,.panel,.stats div{border:1px solid var(--line);border-radius:6px;background:var(--surface)}
 .lead{display:grid;grid-template-columns:14rem minmax(0,1fr);align-items:start;gap:1rem 1.5rem;padding:.75rem 1rem}
 .lead .chart{padding:0;border:0;background:none}
-.lead h3,.card h3{margin:0;color:var(--soft);font:600 .875rem/1.4 -apple-system,'Segoe UI','Helvetica Neue',Arial,sans-serif}
+.lead h3,.card h3,.chart h3{margin:0;color:var(--soft);font:600 .875rem/1.4 -apple-system,'Segoe UI','Helvetica Neue',Arial,sans-serif}
 .lead p,.card p{margin:0}
 .hero{font-size:3.5rem;font-weight:700;line-height:1.1}
 .figure{display:block;font-size:2rem;font-weight:700;line-height:1.2}
@@ -74,7 +74,8 @@ code{font-family:ui-monospace,'SF Mono',Menlo,monospace;font-size:.9em;overflow-
 .card{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:.75rem;align-items:end}.card h3,.card .figure,.card .moved{grid-column:1}.card .spark{grid-column:2;grid-row:1/3;margin:0}.card .read{grid-column:2;grid-row:3}.card .rows{grid-column:1/3}
 .chart figcaption{min-height:3em}}
 .chart{margin:0;padding:.75rem;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
-.chart svg{display:block}.chart svg.calendar{width:100%;height:auto;max-width:24rem}.chart.small{max-width:26rem}
+.chart svg{display:block}.chart h3+svg{margin-top:.4rem}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(17rem,1fr));gap:.75rem;margin:.75rem 0}.chart svg.calendar{width:100%;height:auto;max-width:24rem}.chart.small{max-width:26rem}
 .bar,.on{fill:var(--accent)}.old{fill:var(--mute)}.off{fill:var(--wheat)}.hit{fill:transparent}g:hover .hit{fill:var(--wheat)}
 .base{stroke:var(--line)}.axis{fill:var(--soft);font-size:.75rem}
 figcaption{margin-top:.5rem;min-height:1.5em}
@@ -83,6 +84,7 @@ summary{cursor:pointer;min-height:44px;display:list-item;align-content:center;co
 table{border-collapse:collapse;width:100%;font-size:.9375rem}
 th,td{padding:.5rem .75rem .5rem 0;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;white-space:nowrap}
 tbody th{font-weight:600}.n{text-align:right;padding-right:1.5rem;font-variant-numeric:tabular-nums}
+.places tbody th,.places td:last-child{min-width:8rem;white-space:normal}
 label{display:inline-flex;flex-direction:column;font-size:.875rem;color:var(--soft)}
 input,select,button{min-height:44px;padding:.25rem .75rem;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);font:inherit;max-width:100%}
 button{border-color:var(--accent);color:var(--accent);font-weight:700;cursor:pointer}
@@ -96,9 +98,11 @@ button{border-color:var(--accent);color:var(--accent);font-weight:700;cursor:poi
 .history,.errors{list-style:none;margin:0;padding:0}
 .history li{display:flex;gap:.75rem;padding:.4rem 0;border-bottom:1px solid var(--line)}
 .history li>div{min-width:0;flex:1;overflow-wrap:anywhere}
+.history details p{margin:.2rem 0;font-size:.875rem}
 time{color:var(--soft);font-variant-numeric:tabular-nums}
 .errors li{padding:.75rem;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
 .errors{display:grid;gap:.75rem}.errors p{margin:.2rem 0}
+.said,.errors .said{margin:.4rem 0;padding-inline-start:.75rem;border-inline-start:3px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}.errors .from{margin-bottom:.6rem}.errors form{margin-top:.5rem}
 .line{display:block;width:7.5rem}.line polyline{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round}.line circle{fill:var(--accent);stroke:var(--surface);stroke-width:2}
 `;
 

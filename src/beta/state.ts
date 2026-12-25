@@ -48,6 +48,15 @@ export const TERMS_CHANGES: Record<number, string[]> = {
     'The app now also records rounds you start but don’t finish, and how far you got.',
     'It records when you open a help page or the data policy.',
   ],
+  // With the leagues' new tables, and more of how EarthQuiz is used and how well it runs (WM, 23 Dec 2026).
+  3: [
+    'When you finish a Daily, your score goes to your leagues by itself. They see your score for each answer.',
+    'EarthQuiz now records each visit: when you open it, for how long, and which screens you use.',
+    'A game’s score sheet also says how the game was set up, any hints or skips, and where you stopped if you left.',
+    'Each answer adds to a total for that place, such as how many players found France on the map. The total isn’t kept under your ID number.',
+    'It also records how fast EarthQuiz loads, your settings, your language, and more about anything that goes wrong.',
+    'You can send feedback, and report a mistake in a question.',
+  ],
 };
 
 export const changesSince = (accepted: number, current = BETA_TERMS_VERSION): string[] =>
@@ -60,7 +69,7 @@ export const changesSince = (accepted: number, current = BETA_TERMS_VERSION): st
 export const LATER_KEY = 'geofusion-beta-later';
 
 /** When the data policy was last changed, shown on its page. (BETA_TERMS_VERSION goes up, and testers are asked again, only when what's recorded changes.) */
-export const TERMS_DATE = '20 December 2026';
+export const TERMS_DATE = '25 December 2026';
 
 // ---- Leaving: everything on this device goes -----------------------------------------------------
 

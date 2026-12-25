@@ -1,62 +1,76 @@
-// A league's scores as one table (WM, 11 Dec 2026): everyone in it, whether they've played or not. It goes by
-// marks, then by the exact score: of two rows with the same marks the closer answers rank higher, and that row
-// says "closer" (22 Dec 2026). Rows level on both share a place.
-import type { BoardRow, League, Scope } from '../api/contract';
-import { MARK_POINTS } from '../engine/scoring';
+// A league's scores as a table (WM, 11 Dec 2026): everyone in it, whether they've played or not. Since 23 Dec 2026
+// there are two for each of World and 中国 (board S4 of the Daily audit): today's Daily, with a medal for each answer,
+// and the week, each player's best six days. Both go by marks, then by the exact score: of two rows with the same marks
+// the closer answers rank higher, and that row says so. Only today's goes on to the time, the quicker first (the week
+// never does: one quick day shouldn't decide it). Rows still level share a place.
+import type { League, LeagueDay, LeagueSummary, LeagueWeek, Scope } from '../api/contract';
 
-export type LeagueRow = {
+type Placed = {
   playerId: string;
   name: string;
-  /** Place by the week (or by today), ties sharing one; null without any. */
+  /** Null without a score. */
   rank: number | null;
-  /** Today's marks, out of 50; null without a post today. */
-  today: number | null;
-  /** Today's score doesn't count towards the week. */
-  untimed: boolean;
-  /** The week's marks: its days', added. */
-  week: number;
+  /** The marks the places go by; null without a score. */
+  marks: number | null;
   /** Placed above a row with the same marks, by the exact score. */
   closer: boolean;
-  /** Days in a row with a posted Daily. */
-  streak: number;
+};
+/** `answers`: each answer's marks. `seconds`: shown on a perfect day, and for rows only the time could settle. */
+export type DayRow = Placed & { by: 'today'; answers: number[] | null; seconds: number | null };
+/** `days`: each day's marks, Monday first, null for one not played. `dropped`: the day that doesn't count. */
+export type WeekRow = Placed & { by: 'week'; days: Array<number | null>; dropped: number | null };
+export type LeagueRow = DayRow | WeekRow;
+export type TableBy = LeagueRow['by'];
+
+type Score = { playerId: string; marks: number; exact: number; seconds?: number };
+type Players = League['players'];
+
+const level = (a: Score, b: Score): boolean => a.marks === b.marks && a.exact === b.exact && a.seconds === b.seconds;
+
+/** Everyone in the league with their score, if any: best first, then those without one, by name. */
+const placed = <S extends Score>(players: Players, scores: S[]): Array<{ player: Players[number]; score: S | null; place: Pick<Placed, 'rank' | 'marks' | 'closer'> }> => {
+  const own = new Map(scores.map((score) => [score.playerId, score]));
+  return players
+    .map((player) => ({ player, score: own.get(player.playerId) ?? null }))
+    .sort((a, b) => {
+      const name = a.player.name.localeCompare(b.player.name);
+      if (!a.score || !b.score) return Number(b.score !== null) - Number(a.score !== null) || name;
+      return b.score.marks - a.score.marks || b.score.exact - a.score.exact || (a.score.seconds ?? Infinity) - (b.score.seconds ?? Infinity) || name;
+    })
+    .map(({ player, score }, _, rows) => ({
+      player,
+      score,
+      place: {
+        rank: score && rows.findIndex((row) => row.score && level(row.score, score)) + 1,
+        marks: score && score.marks,
+        closer: score !== null && rows.some((row) => row.score && row.score.marks === score.marks && row.score.exact < score.exact),
+      },
+    }));
 };
 
-/** A row's marks. A server from before the marks sends none: then the exact score over 500, which can be a mark or two more. */
-const marksOf = (row: BoardRow): number => row.marks ?? Math.floor(row.score / MARK_POINTS);
-
-/** Best week first, then the best today, then by name; or today's scores first, for the one just posted. */
-export const leagueTable = (league: Pick<League, 'players' | 'daily' | 'week'>, scope: Scope, by: 'week' | 'today' = 'week'): LeagueRow[] => {
-  const today = new Map(league.daily[scope].rows.map((row) => [row.playerId, row]));
-  const week = new Map(league.week.points.rows.map((row) => [row.playerId, row]));
-  const streak = new Map(league.week.streak.rows.map((row) => [row.playerId, row.score]));
-  const rows = league.players.map(({ playerId, name }) => {
-    const day = today.get(playerId);
-    const days = week.get(playerId);
-    return {
-      playerId,
-      name,
-      today: day ? marksOf(day) : null,
-      todayExact: day?.score ?? null,
-      untimed: Boolean(day?.untimed),
-      week: days ? marksOf(days) : 0,
-      weekExact: days?.score ?? 0,
-      streak: streak.get(playerId) ?? 0,
-    };
-  });
-  type Row = (typeof rows)[number];
-  /** What the places go by: marks, then the exact score; 0 for no place (an untimed score takes none). */
-  const marks = (row: Row): number => (by === 'week' ? row.week : row.untimed ? 0 : (row.today ?? 0));
-  const exact = (row: Row): number => (by === 'week' ? row.weekExact : row.untimed ? 0 : (row.todayExact ?? 0));
-  const has = (row: Row): boolean => (by === 'week' ? row.weekExact > 0 : row.today !== null && !row.untimed);
-  const other = (row: Row): number => (by === 'week' ? (row.todayExact ?? -1) : row.weekExact);
-  const level = (a: Row, b: Row): boolean => marks(a) === marks(b) && exact(a) === exact(b);
-  rows.sort((a, b) => Number(has(b)) - Number(has(a)) || marks(b) - marks(a) || exact(b) - exact(a) || other(b) - other(a) || a.name.localeCompare(b.name));
-  return rows.map(({ todayExact: _day, weekExact: _week, ...row }, at) => ({
-    ...row,
-    rank: has(rows[at]) ? rows.findIndex((r) => level(r, rows[at])) + 1 : null,
-    closer: has(rows[at]) && rows.some((r) => has(r) && marks(r) === marks(rows[at]) && exact(r) < exact(rows[at])),
+const dayTable = (league: Pick<League, 'players' | 'today'>, scope: Scope): DayRow[] =>
+  placed<LeagueDay>(league.players, league.today[scope]).map(({ player, score, place }) => ({
+    by: 'today',
+    ...player,
+    ...place,
+    answers: score?.answers ?? null,
+    seconds: score?.seconds ?? null,
   }));
-};
+
+const weekTable = (league: Pick<League, 'players' | 'week'>, scope: Scope): WeekRow[] =>
+  placed<LeagueWeek>(league.players, league.week[scope]).map(({ player, score, place }) => ({
+    by: 'week',
+    ...player,
+    ...place,
+    days: score?.days ?? [],
+    dropped: score?.dropped ?? null,
+  }));
+
+export const leagueTable = (league: Pick<League, 'players' | 'today' | 'week'>, scope: Scope, by: TableBy): LeagueRow[] =>
+  by === 'today' ? dayTable(league, scope) : weekTable(league, scope);
+
+/** How many have a score in the table. */
+export const playedIn = (rows: LeagueRow[]): number => rows.filter((row) => row.rank !== null).length;
 
 /** 1st, 2nd, 3rd, 4th, 11th, 21st … */
 export const ordinal = (n: number): string => {
@@ -65,25 +79,32 @@ export const ordinal = (n: number): string => {
   return `${n}${suffix}`;
 };
 
-/** "You’re joint 2nd"; null without a place in the table. */
-export const placeOf = (rows: LeagueRow[], me: string): string | null => {
-  const mine = rows.find((row) => row.playerId === me);
-  if (!mine || mine.rank === null) return null;
-  const joint = rows.filter((row) => row.rank === mine.rank).length > 1 ? 'joint ' : '';
-  return `You’re ${joint}${ordinal(mine.rank)}`;
-};
-
-/** "You’re 2nd of 3 so far today", among those with a place in the table; null without one. */
-export const placeText = (rows: LeagueRow[], me: string, when: string): string | null => {
-  const placed = rows.filter((row) => row.rank !== null);
-  const place = placeOf(rows, me);
-  if (!place) return null;
-  return placed.length === 1 ? `You’re the first to post ${when}` : `${place} of ${placed.length} so far ${when}`;
+/**
+ * The result's line about its league (board S3): "4th of 6 today. Level with Tom on 17, and closer." Null without a
+ * score in the table. Only the row that came out above another with the same marks says what settled it.
+ */
+export const placeLine = (rows: LeagueRow[], me: string): string | null => {
+  const when = rows[0]?.by === 'week' ? 'this week' : 'today';
+  const at = rows.findIndex((row) => row.playerId === me);
+  const mine = rows[at];
+  if (!mine || mine.rank === null || mine.marks === null) return null;
+  const played = playedIn(rows);
+  if (played === 1) return `First to finish ${when}.`;
+  const shared = rows.filter((row) => row.rank === mine.rank).length > 1;
+  const place = `${shared ? 'Joint ' : ''}${ordinal(mine.rank)} of ${played} ${when}.`;
+  const next = shared ? undefined : rows[at + 1];
+  if (!next || next.marks !== mine.marks) return place;
+  // The next row has the same marks: closer answers settled it, or (today only) the quicker time.
+  const settled = mine.by === 'today' && next.by === 'today' && mine.seconds !== null && next.seconds !== null ? 'quicker' : 'closer';
+  return `${place} Level with ${next.name} on ${mine.marks}, and ${settled}.`;
 };
 
 /** At most `most` rows, with the player's own among them. */
-export const rowsAround = (rows: LeagueRow[], me: string, most: number): LeagueRow[] => {
+export const rowsAround = <R extends LeagueRow>(rows: R[], me: string, most: number): R[] => {
   const mine = rows.findIndex((row) => row.playerId === me);
   const start = Math.max(0, Math.min(mine - Math.floor(most / 2), rows.length - most));
   return rows.slice(start, start + most);
 };
+
+/** The league shown first where there are several: the one with the most players. */
+export const biggestFirst = (leagues: LeagueSummary[]): LeagueSummary[] => [...leagues].sort((a, b) => b.members - a.members);
