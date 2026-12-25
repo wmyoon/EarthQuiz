@@ -1,5 +1,5 @@
 // The Daily for beta testers: the start token when question 1 can be answered, each answer as given (so the
-// server can re-score it), and Post my score. Players who haven't joined send nothing (see activeBeta).
+// server can re-score it), and sending it (beta/send.ts says when). Players who haven't joined send nothing (see activeBeta).
 import { ANSWER_TEXT_MAX, type DailyAnswer, type DailyPostRequest, type DailyPostResponse, type Scope } from '../api/contract';
 import { api, isApiError } from '../api/client';
 import { registryDataVersion } from '../lib/registry';
@@ -12,6 +12,9 @@ const utcDayOf = (ms: number): string => new Date(ms).toISOString().slice(0, 10)
 
 /** The server takes today's Daily (UTC), and yesterday's for an hour after midnight. */
 export const postableDay = (day: string, now = Date.now()): boolean => day === utcDayOf(now) || day === utcDayOf(now - HOUR_MS);
+
+/** When a day's Daily closes on the server, in milliseconds: an hour after its last midnight (UTC). */
+export const dayClosed = (day: string): number => Date.parse(`${day}T00:00:00Z`) + 25 * HOUR_MS;
 
 /** What the player put in for a question, in whichever way it is answered. */
 export type GivenAnswer = { text: string; number: number | null; point: Point | null; pickedId: string | null };
@@ -67,7 +70,7 @@ export const startDaily = (scope: Scope, day: string): void => {
     });
 };
 
-/** Whether Post my score can be offered for this finished Daily. */
+/** Whether this finished Daily can be sent. */
 export const canPost = (record: DailyRecord | null): boolean =>
   // Not from a page whose progress was saved by a newer version (COR-1): it can't see whether this Daily was
   // already played, and saves nothing (U3, 14 Dec 2026).
@@ -81,7 +84,7 @@ export const alreadyPosted = (error: unknown): DailyPostResponse | null => {
 };
 
 /**
- * What Post my score sends (COR-5, 14 Dec 2026): the data version the Daily was played with (or, for one
+ * What is sent (COR-5, 14 Dec 2026): the data version the Daily was played with (or, for one
  * recorded before that was kept, the one loaded now) and its places, so the server never scores the answers
  * against different ones. Pure.
  */

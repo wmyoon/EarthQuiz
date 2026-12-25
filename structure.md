@@ -15,6 +15,7 @@ src/
   app/useOutlines.ts       the accurate outlines on a screen: loaded once, with the map's shape if one can't be had
   app/ScoringHelp.tsx      "How scoring works": the scoring table, or a game's own rule in words, behind a link on a result
   app/SummaryHead.tsx      the top of every result: the marks, what they are out of, and the medals won
+  app/LeagueLine.tsx       a Daily's result, for someone in a league: that the score was sent, and their place
   screens/                 one file per page or mode
     Home.tsx, home.css     Games (#/): the Daily's banner and the list of games
     Front.tsx              Home (#/home): the Daily's banner and the globe, lit as the Earth is now and turned by hand, with the day's five places once the Daily is played and, under it, the one in front named as its row on the result is, whose answer opens there (app/AnswerRows.tsx); what the logo opens
@@ -51,6 +52,7 @@ src/
     picker.ts              which places a round asks about
     daily.ts, share.ts     the Daily puzzle and its share text
     dailyResult.ts         a Daily's result: its name for each ten marks, and a perfect day's time
+    leagueWeek.ts          a player's week in a league: the best six days of seven, for the server and the app
     dailyHistory.ts        the figures on Results' Daily part and on Daily History, from the kept Dailies
     dailyDraw.ts           the Daily's draw from its set day: a fixed order, and a memory of what was asked
     dailyRecord.json       the days the Daily has already asked (made by scripts/build-daily-record.ts; never by hand)
@@ -60,6 +62,9 @@ src/
     levels.ts, results.ts  XP, levels and streaks; Results figures
     facts.ts, study.ts     reveal facts; which place "Study" opens
     sprint.ts              parked mode, kept type-checked and tested
+  beta/                    the beta: joining, its text (text.ts, kept.ts), records of play, leagues
+    send.ts                a league member's Daily, sent to their leagues by itself, and what became of it
+    league.ts              a league's tables, today's and the week's, and a player's place in words
   store/                   everything kept on the device
     progress.ts            the geofusion-v3 localStorage record (progress, settings, dailies, XP, streak…)
     round.ts               the round in progress (survives a refresh)

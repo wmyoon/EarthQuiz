@@ -340,18 +340,25 @@ export const errorsReport = async (r: Reader, days: number): Promise<{ groups: E
  */
 export type AccountRow = Player & { own: boolean; rounds: number; dailies: number; streak: number; leagues: number; device: string; version: string; activeDays: number; possibleDays: number };
 
+/** Days in a row with a Daily sent, up to today or yesterday: it stands until a whole day is missed. At most the period's days. */
+const streakOf = (sent: Set<string>, today: string): number => {
+  const last = sent.has(today) ? today : addDays(today, -1);
+  let n = 0;
+  while (sent.has(addDays(last, -n))) n += 1;
+  return n;
+};
+
 export const accounts = async (r: Reader, days: number): Promise<AccountRow[]> => {
   const from = addDays(r.today, 1 - days);
   const [everyone, events, dailies, leagues] = await Promise.all([
     players(r),
     eventsSince(r, from),
-    r.all<DailyDay & { streak: number }>('SELECT player_id, day, streak FROM daily_scores WHERE day >= ? ORDER BY day', from),
+    r.all<DailyDay>('SELECT player_id, day FROM daily_scores WHERE day >= ? ORDER BY day', from),
     r.all<{ player_id: string; n: number }>('SELECT player_id, COUNT(*) AS n FROM league_members GROUP BY player_id'),
   ]);
   return everyone.map((p) => {
     const mine = events.filter((e) => e.player_id === p.id).sort((a, b) => a.at.localeCompare(b.at));
     const posts = dailies.filter((d) => d.player_id === p.id);
-    const latest = posts.at(-1);
     const first = [p.created_at.slice(0, 10), from].sort()[1];
     const activeDays = new Set([...mine.filter((e) => e.kind === 'round').map((e) => e.at.slice(0, 10)), ...posts.map((d) => d.day)]).size;
     return {
@@ -363,8 +370,7 @@ export const accounts = async (r: Reader, days: number): Promise<AccountRow[]> =
       possibleDays: Math.max(1, activeDays, Math.round((Date.parse(r.today) - Date.parse(first)) / DAY_MS) + 1),
       rounds: mine.filter((e) => e.kind === 'round').length,
       dailies: posts.length,
-      // A streak stands until a whole day is missed.
-      streak: latest && latest.day >= addDays(r.today, -1) ? latest.streak : 0,
+      streak: streakOf(new Set(posts.map((d) => d.day)), r.today),
       leagues: Number(leagues.find((l) => l.player_id === p.id)?.n ?? 0),
       device: mine.at(-1)?.data.device ?? '',
       version: mine.at(-1)?.app_version ?? '',
@@ -378,7 +384,7 @@ export type DailyQuestionRow = { asked: string; kind: string; answer: string; po
 export type Entry =
   | { type: 'round'; at: string; mode: string; scope: string; score: number; max: number; questions: number; seconds: number; device: string; version: string }
   | { type: 'unfinished'; at: string; mode: string; scope: string; answered: number; questions: number; abandoned: boolean; device: string; version: string }
-  | { type: 'daily'; at: string; day: string; scope: string; score: number; max: number; seconds: number | null; untimed: boolean; rows: DailyQuestionRow[] }
+  | { type: 'daily'; at: string; day: string; scope: string; score: number; max: number; seconds: number | null; rows: DailyQuestionRow[] }
   | { type: 'error'; at: string; message: string; screen: string; device: string; version: string }
   | { type: 'open'; at: string; what: string; screen: string; before: boolean }
   | { type: 'account'; at: string; text: string };
@@ -434,7 +440,7 @@ const answerText = (answer: Answer | undefined, question: Question | undefined):
   return '(no answer)';
 };
 
-type DailyRow = { scope: string; day: string; score: number; max: number; per_question: string; answers: string; seconds: number | null; posted_at: string; untimed: number; questions: string | null };
+type DailyRow = { scope: string; day: string; score: number; max: number; per_question: string; answers: string; seconds: number | null; posted_at: string; questions: string | null };
 
 const dailyEntry = (d: DailyRow): Entry => {
   const questions = list<Question>(d.questions);
@@ -447,7 +453,6 @@ const dailyEntry = (d: DailyRow): Entry => {
     score: d.score,
     max: d.max,
     seconds: d.seconds,
-    untimed: Boolean(d.untimed),
     rows: list<Answer>(d.answers).map((a, i) => ({
       asked: questions[i]?.name ?? '(not recorded)',
       kind: a.dimension,
@@ -467,7 +472,7 @@ export const account = async (r: Reader, id: string): Promise<Account | null> =>
   const [events, dailies, unfinished, opens, leagues, [reports], canDelete] = await Promise.all([
     r.all<EventRow>(`${EVENT} WHERE player_id = ?`, id),
     r.all<DailyRow>(
-      'SELECT s.scope, s.day, s.score, s.max, s.per_question, s.answers, s.seconds, s.posted_at, s.untimed, q.questions FROM daily_scores s ' +
+      'SELECT s.scope, s.day, s.score, s.max, s.per_question, s.answers, s.seconds, s.posted_at, q.questions FROM daily_scores s ' +
         'LEFT JOIN daily_questions q ON q.scope = s.scope AND q.day = s.day WHERE s.player_id = ?',
       id,
     ),

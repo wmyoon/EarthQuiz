@@ -18,7 +18,7 @@ import {
 } from "../beta/membership";
 import { policyLink } from "../beta/policy";
 import { changesSince } from "../beta/state";
-import { boardWords, LEAGUE_HELP, playerCount } from "../beta/text";
+import { boardWords, LEAGUE_HELP, LEAGUE_SENDS, playerCount } from "../beta/text";
 import { joinWindowDeclined, joinWindowShown } from "../beta/visits";
 import { BetaState, loadStore } from "../store/progress";
 import { Icon } from "../ui/Icon";
@@ -274,6 +274,7 @@ export const Welcome = ({
             <h2 id="join-title">{NAME_STEP_TITLE}</h2>
             <p>{boardWords().name}</p>
             <NameFields pick={pick} />
+            <p className="meta">{LEAGUE_SENDS}</p>
             {importOffer}
             {error ? (
               <p className="form-error" role="alert">

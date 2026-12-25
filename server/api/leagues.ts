@@ -1,8 +1,10 @@
 // The beta API: leagues, made, joined, left and shown.
 // Split out of server/routes.ts by topic, which keeps the routing (audit A-01, 13 Dec 2026).
 import { normaliseCode } from '../../src/api/codes';
-import { LEAGUE_MAX_MEMBERS, LEAGUES_PER_PLAYER, type League, type LeagueInvitation, type LeagueSummary } from '../../src/api/contract';
-import { dailyBoard, weekBoard } from '../boards';
+import { LEAGUE_MAX_MEMBERS, LEAGUES_PER_PLAYER, type League, type LeagueDay, type LeagueInvitation, type LeagueSummary, type LeagueWeek, type Scope } from '../../src/api/contract';
+import { DAILY_MARKS } from '../../src/engine/dailyResult';
+import { DAYS_IN_WEEK, weekOf } from '../../src/engine/leagueWeek';
+import { markOf } from '../../src/engine/scoring';
 import { fail, json, readJson } from '../http';
 import { checkCustomName, LEAGUE_NAME_MAX, shownName } from '../names';
 import { addDays, mondayOf, openDays, utcDay } from '../time';
@@ -58,6 +60,37 @@ const shownMembers = async (ctx: Ctx, leagueId: number, meId: string | null): Pr
     )?.n ?? 0,
   );
 
+type PostRow = { player_id: string; scope: Scope; day: string; score: number; per_question: string; tenths: number | null };
+
+/**
+ * Everyone's Dailies this week, as a league shows them. A time is sent only where it is shown: on a perfect day, and
+ * for players level on both marks and exact score, whose places it settles.
+ */
+const leagueScores = (rows: PostRow[], scope: Scope, monday: string, today: string): { today: LeagueDay[]; week: LeagueWeek[] } => {
+  const posts = rows
+    .filter((row) => row.scope === scope)
+    .map((row) => {
+      const answers = (JSON.parse(row.per_question) as number[]).map(markOf);
+      return { playerId: row.player_id, day: row.day, exact: row.score, answers, marks: answers.reduce((sum, mark) => sum + mark, 0), tenths: row.tenths };
+    });
+  const now = posts.filter((post) => post.day === today);
+  const level = (post: (typeof now)[number]): boolean => now.some((other) => other.playerId !== post.playerId && other.marks === post.marks && other.exact === post.exact);
+  const week = Array.from({ length: DAYS_IN_WEEK }, (_, at) => addDays(monday, at));
+  return {
+    today: now.map(({ playerId, marks, exact, answers, tenths, ...post }) => ({
+      playerId,
+      marks,
+      exact,
+      answers,
+      ...(tenths !== null && (marks >= DAILY_MARKS || level({ playerId, marks, exact, answers, tenths, ...post })) ? { seconds: Math.round(tenths / 10) } : {}),
+    })),
+    week: [...new Set(posts.map((post) => post.playerId))].map((playerId) => {
+      const days = week.map((day) => posts.find((post) => post.playerId === playerId && post.day === day) ?? null);
+      return { playerId, ...weekOf(days), days: days.map((day) => day?.marks ?? null) };
+    }),
+  };
+};
+
 export const leagueView = async (ctx: Ctx, league: LeagueRow, playerId: string): Promise<League> => {
   const today = openDays(ctx.now)[0];
   const monday = mondayOf(today);
@@ -68,13 +101,29 @@ export const leagueView = async (ctx: Ctx, league: LeagueRow, playerId: string):
     )
     .bind(league.id, seenSince(ctx), playerId)
     .all<{ id: string; name: string; name_kind: string; reported: number }>();
-  const [world, china, points, streak] = await Promise.all([
-    dailyBoard(ctx.db, 'world', today, playerId, league.id),
-    dailyBoard(ctx.db, 'china', today, playerId, league.id),
-    weekBoard(ctx.db, 'points', monday, today, playerId, league.id),
-    weekBoard(ctx.db, 'streak', monday, today, playerId, league.id),
-  ]);
-  return { code: league.code, name: league.name, members: players.results.length, players: players.results.map((p) => ({ playerId: p.id, name: shownName(p) })), daily: { world, china }, week: { points, streak } };
+  // One read for both tables and both Dailies: at most 50 players' seven days, by the scores' own key (CROSS JOIN: the
+  // members first). The five answers' own times are added in tenths, as the phone adds them, and only for today.
+  const posts = await ctx.db
+    .prepare(
+      'SELECT s.player_id, s.scope, s.day, s.score, s.per_question, ' +
+        "CASE WHEN s.day = ?3 THEN (SELECT SUM(CAST(ROUND(json_extract(answer.value, '$.seconds') * 10) AS INTEGER)) FROM json_each(s.answers) AS answer) END AS tenths " +
+        "FROM league_members m CROSS JOIN daily_scores s ON s.player_id = m.player_id AND s.scope IN ('world', 'china') AND s.day BETWEEN ?2 AND ?3 WHERE m.league_id = ?1",
+    )
+    .bind(league.id, monday, today)
+    .all<PostRow>();
+  const shown = new Set(players.results.map((p) => p.id));
+  const rows = posts.results.filter((row) => shown.has(row.player_id));
+  const world = leagueScores(rows, 'world', monday, today);
+  const china = leagueScores(rows, 'china', monday, today);
+  return {
+    code: league.code,
+    name: league.name,
+    members: players.results.length,
+    players: players.results.map((p) => ({ playerId: p.id, name: shownName(p) })),
+    day: today,
+    today: { world: world.today, china: china.today },
+    week: { world: world.week, china: china.week },
+  };
 };
 
 export const createLeague = async (ctx: Ctx): Promise<Response> => {
@@ -173,7 +222,9 @@ export const myLeagues = async (ctx: Ctx): Promise<Response> => {
 };
 
 export const leagueRoute = async (ctx: Ctx, rawCode: string): Promise<Response> => {
-  const player = await playerOf(ctx, false);
+  // Only for a player who has agreed to the current text: since version 3 it is what a league sees that changed, and a
+  // copy of the app from before then couldn't draw these tables. It says it needs updating instead.
+  const player = await playerOf(ctx);
   const league = (await findLeague(ctx, codeOf(rawCode))) ?? fail('not_found', 'No league has that code.');
   if (!(await isMember(ctx, league.id, player.id))) fail('not_found', "You're not in that league.");
   return json(await leagueView(ctx, league, player.id));

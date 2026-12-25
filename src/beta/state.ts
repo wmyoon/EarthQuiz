@@ -48,6 +48,8 @@ export const TERMS_CHANGES: Record<number, string[]> = {
     'The app now also records rounds you start but don’t finish, and how far you got.',
     'It records when you open a help page or the data policy.',
   ],
+  // With the leagues' new tables (WM, 23 Dec 2026).
+  3: ['When you finish a Daily, your score goes to your leagues by itself. They see your score for each answer.'],
 };
 
 export const changesSince = (accepted: number, current = BETA_TERMS_VERSION): string[] =>
@@ -60,7 +62,7 @@ export const changesSince = (accepted: number, current = BETA_TERMS_VERSION): st
 export const LATER_KEY = 'geofusion-beta-later';
 
 /** When the data policy was last changed, shown on its page. (BETA_TERMS_VERSION goes up, and testers are asked again, only when what's recorded changes.) */
-export const TERMS_DATE = '20 December 2026';
+export const TERMS_DATE = '23 December 2026';
 
 // ---- Leaving: everything on this device goes -----------------------------------------------------
 

@@ -46,11 +46,11 @@ export const dailyBoardRoute = async (ctx: Ctx, scope: Scope, day: string): Prom
 };
 
 export const weekBoardRoute = async (ctx: Ctx, kind: string): Promise<Response> => {
-  const boardKind = oneOf(kind, ['points', 'streak'] as const, 'The board');
+  oneOf(kind, ['points'] as const, 'The board');
   const today = utcDay(ctx.now);
   const week = new URL(ctx.request.url).searchParams.get('week') ?? mondayOf(today);
   if (!isDay(week) || mondayOf(week) !== week) fail('bad_request', 'week must be a Monday, YYYY-MM-DD.');
   publicOnly(ctx, week);
   const viewer = await boardViewer(ctx);
-  return boardResponse(await weekBoard(ctx.db, boardKind, week, today, viewer), viewer);
+  return boardResponse(await weekBoard(ctx.db, week, today, viewer), viewer);
 };

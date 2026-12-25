@@ -1614,7 +1614,7 @@ html[data-keyboard] .learn-results {
     clip: rect(0 0 0 0);
   }
 }
-/* …and so it does on a taller one when the league part has something in it (Post my score, or where it went). With
+/* …and so it does on a taller one when the league part has something in it. With
    nothing there (a player in no league) the text shows: the result's two buttons on one line leave it the room. */
 @media (max-height: 800px) {
   .round-summary .share-card:has(.post-score > :not(dialog)) .share-text {
@@ -1634,7 +1634,7 @@ html[data-keyboard] .learn-results {
   .app-shell.in-round.round-summary .quiz-card {
     gap: 0.4rem;
   }
-  /* A Daily with Post your score in it (every tester's): the gaps make room. Its "Daily complete" line shows,
+  /* A Daily with its league part in it: the gaps make room. Its "Daily complete" line shows,
      as on every game's summary (WM, 13 Dec 2026). */
   .round-summary .share-card .post-score {
     margin-top: 0;

@@ -10,8 +10,11 @@ import { QuizDimension } from '../types';
 
 export type Scope = 'world' | 'china';
 
-/** Bump when what the beta records changes; testers on an older version are asked again. */
-export const BETA_TERMS_VERSION = 2;
+/**
+ * Bump when what the beta records, or what a league sees, changes; testers on an older version are asked again.
+ * 3 (WM, 23 Dec 2026): a league member's Daily is sent as it is finished, and the league sees each answer's marks.
+ */
+export const BETA_TERMS_VERSION = 3;
 
 /**
  * A Daily finished in less than this is refused. There is no longest time (WM, 22 Dec 2026: no limit; until then
@@ -245,26 +248,20 @@ export type DailyPostResponse = {
   score: number; // the server's score, never the client's total
   max: number;
   perQuestion: number[];
-  untimed: boolean; // never true for a Daily posted since the limits went (22 Dec 2026); older posts keep theirs
-  rank: number | null; // null when untimed
-  of: number; // timed scores on today's board
-  beatPercent: number | null; // "you beat N% today"; null when untimed or first
+  rank: number | null; // null only in an answer kept from before 2027, when a Daily could be untimed
+  of: number; // scores sent for that Daily
+  beatPercent: number | null; // "you beat N% today"; null when first
 };
 
 // ---- Boards ------------------------------------------------------------------------------------
 
-/**
- * `score`: the exact score (a day's, or a week's days added). `marks`: the same in marks, each answer's added
- * (22 Dec 2026), which is what a league shows and goes by; a copy of the app from before then ignores it. Not on a
- * streak board, whose score is a count of days.
- */
-export type BoardRow = { rank: number; playerId: string; name: string; score: number; marks?: number; untimed?: boolean };
+/** A public board's row. `score`: the exact score (a day's, or a week's days added). `marks`: the same in marks, each answer's added. */
+export type BoardRow = { rank: number; playerId: string; name: string; score: number; marks?: number };
 export type Board = { rows: BoardRow[]; me: BoardRow | null; count: number };
 
 /** Both public boards are 404 not_found for days and weeks before PUBLIC_BOARDS_FROM. */
 /** GET /api/board/daily/:scope/:day → Board (top 100; `me` when a key is sent). */
-/** GET /api/board/week/:kind?week=YYYY-MM-DD (the Monday, UTC) → Board. kind: 'points' | 'streak'. */
-export type WeekBoardKind = 'points' | 'streak';
+/** GET /api/board/week/points?week=YYYY-MM-DD (the Monday, UTC) → Board. */
 
 // ---- Leagues -----------------------------------------------------------------------------------
 
@@ -281,9 +278,19 @@ export type LeagueInvitation = LeagueSummary & { joined: boolean };
 /** GET /api/league/:code [key, member only] → League. */
 export type League = LeagueSummary & {
   players: Array<{ playerId: string; name: string }>; // everyone in it seen in the last 30 days (and whoever asks), played or not, in the order they joined; `members` counts the same people
-  daily: Record<Scope, Board>; // today's
-  week: Record<WeekBoardKind, Board>; // this week's
+  /** The day "today" is on the server (UTC). */
+  day: string;
+  today: Record<Scope, LeagueDay[]>;
+  week: Record<Scope, LeagueWeek[]>;
 };
+/**
+ * A member's Daily, today. `answers`: each answer's marks, 0 to 10, in order; never what was answered. `exact`: the
+ * score behind the marks, which settles rows with the same marks. `seconds`: how long the five answers took, sent only
+ * where a league shows it: on a perfect day, and for rows level on both marks and exact score.
+ */
+export type LeagueDay = { playerId: string; marks: number; exact: number; answers: number[]; seconds?: number };
+/** A member's week: the best six days added (engine/leagueWeek.ts). `days`: each day's marks, Monday first. `dropped`: the day that falls away. */
+export type LeagueWeek = { playerId: string; marks: number; exact: number; days: Array<number | null>; dropped: number | null };
 
 /** POST /api/report-name [key] { playerId } → { reported: true }. */
 export type ReportNameRequest = { playerId: string };

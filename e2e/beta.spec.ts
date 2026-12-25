@@ -1,12 +1,13 @@
 // The closed beta (docs/LEADERBOARD-PLAN.md, with WM's changes of 8 Dec 2026): the join prompt over Home,
 // Not now (the tab leaves for About, nothing stored), joining, links (which ask like any first launch),
-// records of play, the Daily's start token and posting to leagues (the public boards are hidden: WM,
-// 11 Dec 2026), leagues, Leave the beta, a
+// records of play, the Daily's start token and its score going to the player's leagues by itself (the public boards are
+// hidden: WM, 11 Dec 2026), leagues, Leave the beta, a
 // changed text, and a beta that isn't open yet. There is no server here: /api/* is answered by a mock
 // (page.route) that follows src/api/contract.ts and counts every request; wikipedia.org is answered locally.
 import { readFile } from 'node:fs/promises';
 import AxeBuilder from '@axe-core/playwright';
 import type { Page, Request, Route } from '@playwright/test';
+import { BETA_TERMS_VERSION, type League } from '../src/api/contract';
 import { KEPT } from '../src/beta/kept';
 import { shiftDay } from '../src/lib/days';
 import { expect, mutedTest as test } from './fixtures';
@@ -20,7 +21,13 @@ const SHOTS = 'docs/screenshots/feature-beta-ui';
 const DIMENSIONS = /^(Outline|Location|Capital|Population|Area|Chinese name)$/;
 const KEY = 'k'.repeat(43);
 /** Joined, with no name yet: none is asked for on joining, only when a league is started or joined (WM, 20 Dec 2026). */
-const UNNAMED = { key: KEY, playerId: '42', name: '', nameKind: 'madeup', termsVersion: 2, acceptedAt: '2026-12-08T09:00:00.000Z' };
+const UNNAMED = { key: KEY, playerId: '42', name: '', nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION, acceptedAt: '2026-12-08T09:00:00.000Z' };
+/** Joined, with a name. */
+const NAMED = { ...UNNAMED, name: 'Amber Heron 27' };
+/** What joining or starting a league agrees to, said where it is done. */
+const AGREES = 'Your Daily score goes to your leagues as soon as you finish.';
+/** The player's place in the leagues below, today. */
+const PLACE = /1st of 3 today\. Level with Bold Otter 31 on 40, and closer\./;
 /** The account in a backup from before. */
 const OLD_KEY = 'o'.repeat(43);
 /** One place due for review, as a progress file has it: once it is in, the Games page has a Review row. */
@@ -73,8 +80,10 @@ type MockOptions = {
   name?: string;
   /** The leagues the tester is in to begin with. */
   leagues?: Array<{ code: string; name: string; members: number }>;
-  /** Just arrived: in the leagues they join, but with nothing posted yet. */
+  /** Just arrived: in the leagues they join, but with no score there yet. */
   newcomer?: boolean;
+  /** Read on each request: while true, a Daily isn't taken: Cloudflare is failing. */
+  postFails?: boolean;
   /** Read on each request: while true, GET /api/leagues/me fails as if offline. */
   leaguesOffline?: boolean;
   /** Read on each request: the account in a backup (OLD_KEY), by its name; 'gone', or no answer. */
@@ -83,7 +92,7 @@ type MockOptions = {
   oldLeagues?: Array<{ code: string; name: string; members: number }>;
   /**
    * Read on each request: while true, what the beta records has changed since this copy of the app was made, so the
-   * server refuses whatever needs the current text (server/api/context.ts playerOf). Leagues can still be read.
+   * server refuses whatever needs the current text (server/api/context.ts playerOf). The list of leagues can still be read.
    */
   outdated?: boolean;
 };
@@ -98,7 +107,7 @@ const mockApi = async (page: Page, options: MockOptions = {}): Promise<Mock> => 
   const stored: Mock['stored'] = [];
   const leagues = [...(options.leagues ?? [])];
   const json = (route: Route, status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
-  const league = (code: string, name: string, members = 3) => {
+  const league = (code: string, name: string, members = 3): League => {
     const full = fullLeague(code, name, members);
     if (!options.newcomer) return full;
     // Under the name they chose, with no scores of their own.
@@ -107,25 +116,39 @@ const mockApi = async (page: Page, options: MockOptions = {}): Promise<Mock> => 
     return {
       ...full,
       players: [...others(full.players), { playerId: '42', name: chosen ?? 'Amber Heron 27' }],
-      daily: { ...full.daily, world: { ...full.daily.world, rows: others(full.daily.world.rows), me: null } },
-      week: { points: { ...full.week.points, rows: others(full.week.points.rows) }, streak: { ...full.week.streak, rows: [] } },
+      today: { ...full.today, world: others(full.today.world) },
+      week: { ...full.week, world: others(full.week.world) },
     };
   };
-  const fullLeague = (code: string, name: string, members: number) => ({
-    code,
-    name,
-    members,
-    players: [{ playerId: '42', name: 'Amber Heron 27' }, { playerId: '7', name: 'Bold Otter 31' }, { playerId: '8', name: 'Quiet Lynx 58' }, { playerId: '9', name: 'Sunny Koala 14' }].slice(0, members),
-    // Each row with its marks, as the server sends them: a mark or two under the score over 500, as answers' marks added up are.
-    daily: {
-      world: { rows: [{ rank: 1, playerId: '42', name: 'Amber Heron 27', score: 21000, marks: 41 }, { rank: 2, playerId: '7', name: 'Bold Otter 31', score: 18000, marks: 35 }, { rank: 3, playerId: '8', name: 'Quiet Lynx 58', score: 23000, marks: 45, untimed: true }], me: { rank: 1, playerId: '42', name: 'Amber Heron 27', score: 21000, marks: 41 }, count: 3 },
-      china: { rows: [], me: null, count: 0 },
-    },
-    week: {
-      points: { rows: [{ rank: 1, playerId: '7', name: 'Bold Otter 31', score: 64300, marks: 126 }, { rank: 2, playerId: '42', name: 'Amber Heron 27', score: 41200, marks: 81 }], me: null, count: 2 },
-      streak: { rows: [{ rank: 1, playerId: '42', name: 'Amber Heron 27', score: 4 }], me: null, count: 1 },
-    },
-  });
+  // As the server sends it (src/api/contract.ts): marks for each answer, and the week's best six days. World's top two
+  // are level on 40 today, the player's answers the closer; Quiet Lynx has played all seven days, and Tuesday falls away.
+  const fullLeague = (code: string, name: string, members: number): League => {
+    const players = [{ playerId: '42', name: 'Amber Heron 27' }, { playerId: '7', name: 'Bold Otter 31' }, { playerId: '8', name: 'Quiet Lynx 58' }, { playerId: '9', name: 'Sunny Koala 14' }].slice(0, members);
+    const inIt = <T extends { playerId: string }>(rows: T[]): T[] => rows.filter((row) => players.some((player) => player.playerId === row.playerId));
+    return {
+      code,
+      name,
+      members,
+      players,
+      day: TODAY,
+      today: {
+        world: inIt([
+          { playerId: '7', marks: 40, exact: 20600, answers: [10, 10, 10, 6, 4] },
+          { playerId: '42', marks: 40, exact: 21000, answers: [8, 8, 8, 8, 8] },
+          { playerId: '8', marks: 20, exact: 11000, answers: [10, 5, 3, 2, 0] },
+        ]),
+        china: [],
+      },
+      week: {
+        world: inIt([
+          { playerId: '8', marks: 214, exact: 109800, days: [36, 20, 38, 41, 35, 32, 32], dropped: 1 },
+          { playerId: '42', marks: 121, exact: 62400, days: [null, 41, 40, 40, null, null, null], dropped: null },
+          { playerId: '7', marks: 126, exact: 64300, days: [44, 42, 40, null, null, null, null], dropped: null },
+        ]),
+        china: [],
+      },
+    };
+  };
   await page.context().route('**/api/**', async (route: Route, request: Request) => {
     const url = new URL(request.url());
     const path = url.pathname;
@@ -144,7 +167,7 @@ const mockApi = async (page: Page, options: MockOptions = {}): Promise<Mock> => 
       return json(route, 200, { counted: true });
     }
     calls.push({ method, path, auth: request.headers().authorization ?? null, body });
-    const needsCurrentText = (method === 'POST' && /^\/api\/(events|daily\/.+|league|league\/join|report-name)$/.test(path)) || (method === 'PATCH' && path === '/api/player');
+    const needsCurrentText = (method === 'POST' && /^\/api\/(events|daily\/.+|league|league\/join|report-name)$/.test(path)) || (method === 'PATCH' && path === '/api/player') || (method === 'GET' && /^\/api\/league\/[A-Z0-9]{6}$/.test(path));
     if (options.outdated && needsCurrentText) return json(route, 403, { error: 'terms_outdated', message: 'What the beta records has changed. Please accept the new text first.' });
     if (method === 'POST' && path === '/api/beta/join') {
       if (options.join === 'offline') return route.abort('failed');
@@ -161,15 +184,15 @@ const mockApi = async (page: Page, options: MockOptions = {}): Promise<Mock> => 
     if (method === 'GET' && path === '/api/beta/me' && request.headers().authorization === `Device ${OLD_KEY}`) {
       if (options.oldAccount === 'offline') return route.abort('internetdisconnected');
       if (!options.oldAccount || options.oldAccount === 'gone') return json(route, 401, { error: 'not_joined', message: 'You’re not in the beta.' });
-      return json(route, 200, { playerId: '9', name: options.oldAccount.name, nameKind: 'madeup', termsVersion: 2 });
+      return json(route, 200, { playerId: '9', name: options.oldAccount.name, nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION });
     }
-    if (method === 'GET' && path === '/api/beta/me') return json(route, 200, { playerId: '42', name: options.name ?? 'Amber Heron 27', nameKind: 'madeup', termsVersion: 2 });
+    if (method === 'GET' && path === '/api/beta/me') return json(route, 200, { playerId: '42', name: options.name ?? 'Amber Heron 27', nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION });
     if (method === 'PATCH' && path === '/api/player') {
       const rename = body as { name: string; nameKind: string };
       if (rename.name.toLowerCase().includes('rude')) return json(route, 400, { error: 'name_rejected', message: 'That name can’t be used. Try another.' });
       if (rename.name.toLowerCase().includes('tomorrow')) return json(route, 429, { error: 'rate_limited', message: 'You can change your name once a day. Try again tomorrow.' });
       options.name = rename.name;
-      return json(route, 200, { playerId: '42', name: rename.name, nameKind: rename.nameKind, termsVersion: 2 });
+      return json(route, 200, { playerId: '42', name: rename.name, nameKind: rename.nameKind, termsVersion: BETA_TERMS_VERSION });
     }
     if (method === 'DELETE' && path === '/api/player') {
       if (options.leave === 'offline') return route.abort('failed');
@@ -183,10 +206,11 @@ const mockApi = async (page: Page, options: MockOptions = {}): Promise<Mock> => 
     }
     if (method === 'POST' && /^\/api\/daily\/(world|china)\/\d{4}-\d{2}-\d{2}\/start$/.test(path)) return json(route, 200, { startId: 'S1', startedAt: new Date().toISOString() });
     if (method === 'POST' && /^\/api\/daily\/(world|china)\/\d{4}-\d{2}-\d{2}$/.test(path)) {
+      if (options.postFails) return route.fulfill({ status: 503, contentType: 'text/html', body: '<!doctype html><title>Error 1102</title>' });
       if (options.post && 'already' in options.post) {
         return json(route, 409, { error: 'already_posted', message: 'You’ve already posted today’s Daily.', result: options.post.already });
       }
-      return json(route, 200, options.post ?? { score: 18450, max: 25000, perQuestion: [5000, 4000, 3450, 3000, 3000], untimed: false, rank: 12, of: 40, beatPercent: 64 });
+      return json(route, 200, options.post ?? { score: 18450, max: 25000, perQuestion: [5000, 4000, 3450, 3000, 3000], rank: 12, of: 40, beatPercent: 64 });
     }
     // The public boards are hidden: the server answers 404, and the app shouldn't ask.
     if (method === 'GET' && path.startsWith('/api/board/')) return json(route, 404, { error: 'not_found', message: 'There’s no public leaderboard at the moment. Your leagues are still here.' });
@@ -263,7 +287,7 @@ const joinFromPrompt = async (page: Page): Promise<void> => {
 };
 
 /** A tester who has already joined (current text), plus anything else in the store. */
-const seedJoined = async (page: Page, extra: Record<string, unknown> = {}, termsVersion = 2): Promise<void> => {
+const seedJoined = async (page: Page, extra: Record<string, unknown> = {}, termsVersion = BETA_TERMS_VERSION): Promise<void> => {
   await page.addInitScript(
     ([key, extraStore, version]) => {
       if (sessionStorage.getItem('seeded')) return;
@@ -286,6 +310,8 @@ const seedJoined = async (page: Page, extra: Record<string, unknown> = {}, terms
 
 // ---- Playing ------------------------------------------------------------------------------------
 
+/** The result's row about its league: its score sent by itself, and the player's place. */
+const leagueRow = (page: Page) => page.locator('.league-sent');
 const questionHeading = (page: Page) => page.locator('.quiz-card h2').first();
 
 const answerByKeyboard = async (page: Page): Promise<void> => {
@@ -413,13 +439,13 @@ test.describe('beta', () => {
       'Only your browser keeps your level and XP, your skills, the passport stamps you earn, the places you find hard, and your answers in every game but the Daily.',
       'EarthQuiz has no copy, so there’s nothing to sell, share or leak.',
       'so export a copy in Settings to be safe.',
-      'A score sheet for each game: the name of the game, your score and how long it took. Your answers aren’t on it, unless you post a Daily to a league.',
+      'A score sheet for each game: the name of the game, your score and how long it took. Your answers aren’t on it, except the Daily’s if you’re in a league.',
       'It’s kept under a random ID number, and under your player name once you choose one, to run leagues, fix problems and make the games better.',
-      'Only people in your leagues can see your player name and the Daily scores you post. There’s no need to use your real name.',
+      'Only people in your leagues can see your player name, your score for each of the Daily’s five answers, and your time when it’s a perfect day or settles a tie. There’s no need to use your real name.',
       'Go to Settings → Leave the beta test. Everything EarthQuiz keeps about you is deleted straight away, and so is your progress on this device.',
       'The web host’s automatic backup clears within 7 days.',
       'If you just stop playing, it’s all deleted after 12 months. An account that hasn’t been used for 30 days, or a duplicate, may be deleted sooner.',
-      'Last updated 20 December 2026.',
+      'Last updated 23 December 2026.',
     ]) {
       await expect(detail).toContainText(text);
     }
@@ -662,7 +688,7 @@ test.describe('beta', () => {
       // A Daily link shows Home with a window over it, not a screen of its own: the one asking to play it (WM,
       // 10 Dec 2026), for someone new too (23 Dec 2026: the rule is said on question 1, not in a window first).
       if (hash.startsWith('#/daily')) await expect(page.getByRole('dialog', { name: 'Today’s Daily' })).toContainText('You get one go.');
-      else if (hash.startsWith('#/league')) await expect(page.getByRole('table', { name: 'Friday quiz: scores' })).toBeVisible();
+      else if (hash.startsWith('#/league')) await expect(page.getByRole('table', { name: 'Friday quiz: World today' })).toBeVisible();
       else await expect(page.getByRole('button', { name: 'Join a league' })).toBeVisible();
       // The Leagues page has gone (WM, 11 Dec 2026): its old address opens Results, whose card lists them.
       expect(page.url()).toContain(hash.startsWith('#/boards') ? '#/results/world' : hash);
@@ -689,7 +715,7 @@ test.describe('beta', () => {
   }
 
   test('a tester’s link that starts a game at once still does, asked again about a newer text or not', async ({ page }) => {
-    await seedJoined(page, {}, 1);
+    await seedJoined(page, {}, BETA_TERMS_VERSION - 1);
     await mockApi(page);
     await page.goto('/#/classic/world/play');
     await page.getByRole('button', { name: 'Stay in the beta' }).click();
@@ -751,7 +777,7 @@ test.describe('beta', () => {
   });
 
   test('someone who joined from a link before links asked: still picks a name first, in Results and the Boards', async ({ page }) => {
-    await seedJoined(page, { beta: { key: KEY, playerId: '42', name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: 2, acceptedAt: '2026-12-08T09:00:00.000Z', joinedVia: 'deeplink', nameUnchosen: true } });
+    await seedJoined(page, { beta: { key: KEY, playerId: '42', name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION, acceptedAt: '2026-12-08T09:00:00.000Z', joinedVia: 'deeplink', nameUnchosen: true } });
     const api = await mockApi(page);
     await page.goto('/#/boards/world');
     const step = nameStep(page);
@@ -772,33 +798,24 @@ test.describe('beta', () => {
     await expect(page.locator('.setting').filter({ hasText: 'Player name' })).toContainText('Mei');
   });
 
-  // The other typed fields are in keyboard.spec.ts; these two windows need a tester who hasn't chosen a name.
-  test('the name step and the name for a first post stay above the iPhone keyboard', async ({ page }, info) => {
+  // The other typed fields are in keyboard.spec.ts; this window needs a tester who hasn't chosen a name.
+  test('the name step stays above the iPhone keyboard', async ({ page }, info) => {
     test.skip(!isPhone(info), 'phone layout');
     await page.setViewportSize({ width: 375, height: 548 }); // an iPhone SE, which keeps 321 px above its keyboard
-    await seedJoined(page, { ...finishedDaily(TODAY), beta: { key: KEY, playerId: '42', name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: 2, acceptedAt: '2026-12-08T09:00:00.000Z', joinedVia: 'deeplink', nameUnchosen: true } });
+    await seedJoined(page, { beta: { key: KEY, playerId: '42', name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION, acceptedAt: '2026-12-08T09:00:00.000Z', joinedVia: 'deeplink', nameUnchosen: true } });
     await mockApi(page, { leagues: [FRIDAY] });
-    const check = async (title: string, button: string): Promise<void> => {
-      const sheet = page.getByRole('dialog', { name: title });
-      const field = sheet.getByRole('textbox', { name: 'Player name' });
-      await field.focus();
-      await raiseKeyboard(page, 227, 17);
-      for (const item of [field, sheet.getByRole('button', { name: button, exact: true })]) {
-        const box = (await item.boundingBox())!;
-        expect(box.y, title).toBeGreaterThanOrEqual(0);
-        expect(box.y + box.height, title).toBeLessThanOrEqual(321.5);
-        // Nothing lies over it.
-        expect(await item.evaluate((el, [x, y]) => el.contains(document.elementFromPoint(x, y)), [box.x + box.width / 2, box.y + box.height / 2] as const)).toBe(true);
-      }
-    };
-    await page.goto(`/#/daily/world/${TODAY}`);
-    await page.getByRole('button', { name: 'Post to your league' }).click();
-    await check('Post to your league', 'Post');
-    const post = page.getByRole('dialog', { name: 'Post to your league' });
-    await expectMainOnRight(post.getByRole('button', { name: 'Post', exact: true }), post.getByRole('button', { name: 'Not now' }));
     await page.goto('/#/results/world');
-    await page.reload();
-    await check('Choose your player name', 'Use this name');
+    const sheet = nameStep(page);
+    const field = sheet.getByRole('textbox', { name: 'Player name' });
+    await field.focus();
+    await raiseKeyboard(page, 227, 17);
+    for (const item of [field, sheet.getByRole('button', { name: 'Use this name', exact: true })]) {
+      const box = (await item.boundingBox())!;
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height).toBeLessThanOrEqual(321.5);
+      // Nothing lies over it.
+      expect(await item.evaluate((el, [x, y]) => el.contains(document.elementFromPoint(x, y)), [box.x + box.width / 2, box.y + box.height / 2] as const)).toBe(true);
+    }
   });
 
   test('Join: a device key and no name; a finished round is sent as a record of play', async ({ page }) => {
@@ -814,9 +831,9 @@ test.describe('beta', () => {
     expect(api.count('POST', '/api/beta/join')).toBe(1);
     const join = api.calls.filter((c) => c.path === '/api/beta/join')[0];
     expect(join.auth).toMatch(/^Device [A-Za-z0-9_-]{43}$/);
-    expect(join.body).toEqual({ termsVersion: 2 });
+    expect(join.body).toEqual({ termsVersion: BETA_TERMS_VERSION });
     const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta);
-    expect(stored).toMatchObject({ playerId: '42', name: '', termsVersion: 2, key: join.auth!.slice('Device '.length) });
+    expect(stored).toMatchObject({ playerId: '42', name: '', termsVersion: BETA_TERMS_VERSION, key: join.auth!.slice('Device '.length) });
     // Settings has no name to show or change yet, and nothing asks for one.
     await page.goto('/#/settings/world');
     await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
@@ -864,17 +881,17 @@ test.describe('beta', () => {
     await expect.poll(() => page.evaluate(() => localStorage.getItem('geofusion-beta-events'))).toBeNull();
   });
 
-  test('own name: posting to a league sends no name change (no "not one of the made-up names")', async ({ page }) => {
+  test('own name: a score sent to a league carries no name change (no "not one of the made-up names")', async ({ page }) => {
     // The bug (WM, 10 Dec 2026): posting with an own name could send it as a made-up one, which the server refused.
-    await seedJoined(page, { ...finishedDaily(TODAY), beta: { key: KEY, playerId: '42', name: 'Mei', nameKind: 'own', termsVersion: 2, acceptedAt: '2026-12-08T09:00:00.000Z' } });
+    await seedJoined(page, { ...finishedDaily(TODAY), beta: { key: KEY, playerId: '42', name: 'Mei', nameKind: 'own', termsVersion: BETA_TERMS_VERSION, acceptedAt: '2026-12-08T09:00:00.000Z' } });
     const api = await mockApi(page, { leagues: [FRIDAY] });
     await page.goto(`/#/daily/world/${TODAY}`);
-    await page.getByRole('button', { name: 'Post to your league' }).click();
-    await expect(page.locator('.post-result')).toContainText('Posted to Friday quiz.');
+    await expect(leagueRow(page)).toContainText(PLACE);
+    expect(api.count('POST', `/api/daily/world/${TODAY}`)).toBe(1);
     expect(api.bodies('PATCH', '/api/player')).toEqual([]);
   });
 
-  test('the Daily: the clock starts once at question 1 (kept over a reload), five answers are posted, and the result shows', async ({ page }) => {
+  test('the Daily: its start is recorded once at question 1 (kept over a reload), five answers go to the league by themselves, and the result shows the place', async ({ page }) => {
     test.setTimeout(180_000);
     await seedJoined(page, {
       // A freeze is spent by this Daily, so its line is in the fullest summary, below (WM, 22 Dec 2026).
@@ -905,14 +922,12 @@ test.describe('beta', () => {
     const events = (api.bodies('POST', '/api/events') as Array<{ events: Array<{ mode: string }> }>).flatMap((b) => b.events);
     expect(events.map((e) => e.mode)).toContain('daily');
 
-    // Never automatic.
-    expect(api.count('POST', `/api/daily/world/${TODAY}`)).toBe(0);
-    const postButton = page.getByRole('button', { name: 'Post to your league' });
-    await expect(postButton).toBeVisible();
-    // Nothing counts down on it (WM, 22 Dec 2026: no time limit; it carried the time left from 15 Dec).
-    await expect(postButton).toHaveText('Post to your league');
-    // Sharing is the one highlighted (Copy where the browser can't share); posting is plain (WM, 11 Dec 2026).
-    await expect(postButton).toHaveClass(/\bsecondary\b/);
+    // Sent by itself as the last answer was given, once: no button to press (WM, 22 Dec 2026).
+    const row = leagueRow(page);
+    await expect(row).toHaveText(/^Friday quiz\s*1st of 3 today\. Level with Bold Otter 31 on 40, and closer\.\s*›$/);
+    expect(api.count('POST', `/api/daily/world/${TODAY}`)).toBe(1);
+    await expect(page.getByRole('button', { name: /^Post/ })).toHaveCount(0);
+    // Sharing is the one highlighted (Copy where the browser can't share).
     const canShare = await page.evaluate(() => 'share' in navigator);
     // One button for it, never the two, and it is on the right of Practise (the keyboard's answers leave some to practise).
     const pass = page.getByRole('button', { name: canShare ? 'Share' : 'Copy result', exact: true });
@@ -925,7 +940,7 @@ test.describe('beta', () => {
     await expect(page.locator('.level-note')).toBeVisible();
     await expect(page.locator('.level-note')).toHaveText(/^600 for playing the Daily( \+ \d+ for your score)?$/);
     await expect(page.locator('.freeze-note')).toHaveText('A freeze saved your streak');
-    await shoot(page, 'daily-summary-post');
+    await shoot(page, 'daily-summary-league');
     // The fullest summary there is: every answer still shows as a whole row, with the buttons on screen, at the
     // smallest iPhone's size too (WM, 15 Dec 2026).
     const before = page.viewportSize()!;
@@ -943,8 +958,6 @@ test.describe('beta', () => {
       expect(await page.locator('.quiz-card').evaluate((el) => el.scrollHeight - el.clientHeight), `${at}: nothing to scroll`).toBeLessThanOrEqual(1);
     }
     await page.setViewportSize(before);
-    await postButton.click(); // one tap: the name was chosen on joining
-    await expect.poll(() => api.count('POST', `/api/daily/world/${TODAY}`)).toBe(1);
     const [post] = api.bodies('POST', `/api/daily/world/${TODAY}`) as Array<{ startId: string; dataVersion: string; answers: Array<{ dimension: string; input: Record<string, unknown>; hintUsed: boolean; seconds: number }> }>;
     expect(post.startId).toBe('S1');
     expect(post.dataVersion).toMatch(/^[0-9a-f]{16}$/);
@@ -961,30 +974,25 @@ test.describe('beta', () => {
     if (byDimension.capital) expect(byDimension.capital.text).toBe('Abidjan'); // the first city with an A
     if (byDimension.population) expect(byDimension.population).toEqual({ text: '1600000', number: 1_600_000 }); // the dial, one stop up from 1.5 million
 
-    // Posted: the league's table at once, with a way there; no public board.
-    const posted = page.getByRole('dialog', { name: 'Score posted' });
-    await expect(posted.getByText('You’re 1st of 2 so far today')).toBeVisible();
-    await posted.getByRole('button', { name: 'Close' }).click();
-    const result = page.locator('.post-result');
-    await expect(result).toHaveText(/Posted to Friday quiz\.\s*See the scores/);
+    // The row opens the league's table, with a way there; no public board.
     await expect(page.locator('main')).not.toContainText(/You beat|leaderboard/i);
     expect(await axeViolations(page)).toEqual([]);
-    await shoot(page, 'daily-after-posting');
 
-    // Already posted: the stored result, no second post.
+    // Opened again: the place once more, and no second post.
     await page.reload();
-    await expect(result).toHaveText(/Posted to Friday quiz\.\s*See the scores/);
-    await expect(page.getByRole('button', { name: 'Post to your league' })).toHaveCount(0);
+    await expect(row).toContainText(PLACE);
     expect(api.count('POST', `/api/daily/world/${TODAY}`)).toBe(1);
-    await result.getByRole('button', { name: 'See the scores' }).click();
-    await posted.getByRole('button', { name: 'Go to the league' }).click();
+    await row.click();
+    const scores = page.getByRole('dialog', { name: 'Today’s scores' });
+    await expect(scores.locator('.league-place')).toHaveText(PLACE);
+    await scores.getByRole('button', { name: 'Go to the league' }).click();
     await expect(page).toHaveURL(/#\/league\/world\/FRND42$/);
     expect(api.calls.filter((c) => c.path.startsWith('/api/board'))).toEqual([]);
   });
 
   // WM, 22 Dec 2026 (the Daily plan, package 4): no clock and no limits. Until then a Daily of over five minutes, or with
   // over 60 seconds on one question, didn't count in a league, and a clock beside the question showed the time left.
-  test('the Daily has no clock, no limit and no hint: twenty minutes on a question changes nothing, and each answer’s own time is still kept and posted', async ({ page }) => {
+  test('the Daily has no clock, no limit and no hint: twenty minutes on a question changes nothing, and each answer’s own time is still kept and sent', async ({ page }) => {
     test.setTimeout(180_000);
     await page.clock.install({ time: new Date(`${TODAY}T12:00:00Z`) });
     await seedJoined(page);
@@ -1017,13 +1025,10 @@ test.describe('beta', () => {
     await expect(page.getByRole('heading', { name: /^Round complete: \d+ out of 50\. (Traveller|Explorer|Pathfinder|Navigator|Cartographer|Perfect in \d+:\d\d)$/ })).toBeVisible();
     await nothingCountsDown('the result');
 
-    const postButton = page.getByRole('button', { name: 'Post to your league', exact: true });
-    await expect(postButton).toHaveText('Post to your league');
-    await postButton.click();
     await expect.poll(() => api.count('POST', `/api/daily/china/${TODAY}`)).toBe(1);
     const [post] = api.bodies('POST', `/api/daily/china/${TODAY}`) as Array<{ startId: string; answers: Array<{ hintUsed: boolean; seconds: number }> }>;
     expect(post.startId).toBe('S1'); // the start is still told to the server, as a record of a Daily begun
-    // The time of each answer, from when its question could be answered: release 3's stopwatch adds them up.
+    // The time of each answer, from when its question could be answered: a perfect day's time, and a tie's, is their sum.
     expect(post.answers).toHaveLength(5);
     expect(post.answers[0].seconds, 'question 1: its twenty minutes, over the reload').toBeGreaterThanOrEqual(1200);
     expect(post.answers[0].seconds).toBeLessThan(1500);
@@ -1032,38 +1037,15 @@ test.describe('beta', () => {
       expect(answer.seconds).toBeLessThan(90);
     }
     expect(post.answers.map((a) => a.hintUsed)).toEqual([false, false, false, false, false]);
-    await expect(page.getByRole('dialog', { name: 'Score posted' })).toBeVisible();
   });
 
-  test('the Post button carries no time, and a Daily begun with no connection is posted like any other', async ({ page }) => {
-    await page.clock.install({ time: new Date(`${TODAY}T12:00:00Z`) });
-    // Finished six hours ago, by a copy of the app that still kept the Daily's start for its clock.
-    await seedJoined(page, finishedDaily(TODAY, { clockFrom: Date.parse(`${TODAY}T06:00:00Z`) }));
+  test('a Daily begun with no connection goes to the league like any other', async ({ page }) => {
+    // No start id: the phone had no connection when question 1 appeared. Until 22 Dec 2026 it was posted "untimed".
+    await seedJoined(page, finishedDaily(TODAY, { startId: undefined }));
     const api = await mockApi(page, { leagues: [FRIDAY] });
-    await page.setViewportSize({ width: 375, height: 548 });
     await page.goto(`/#/daily/world/${TODAY}`);
-    const button = page.getByRole('button', { name: 'Post to your league', exact: true });
-    await expect(button).toHaveText('Post to your league');
-    expect((await button.boundingBox())!.height, 'on one line').toBeLessThan(60);
-    expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight), 'no scrolling').toBeLessThanOrEqual(0);
-    expect(await axeViolations(page)).toEqual([]);
-    await page.clock.fastForward(31_000);
-    await shoot(page, 'daily-post-time');
-    await expect(button).toHaveText('Post to your league');
-
-    // No start id: the phone had no connection when question 1 appeared. It used to be posted "untimed".
-    await page.evaluate(() => {
-      const store = JSON.parse(localStorage.getItem('geofusion-v3')!);
-      for (const daily of Object.values(store.dailies) as Array<{ startId?: string }>) delete daily.startId;
-      localStorage.setItem('geofusion-v3', JSON.stringify(store));
-    });
-    await page.reload();
-    await expect(button).toHaveText('Post to your league');
-    await button.click();
-    await expect.poll(() => api.count('POST', `/api/daily/world/${TODAY}`)).toBe(1);
-    expect((api.bodies('POST', `/api/daily/world/${TODAY}`) as Array<{ startId: string | null }>)[0].startId).toBeNull();
-    await page.getByRole('dialog', { name: 'Score posted' }).getByRole('button', { name: 'Close' }).click();
-    await expect(page.locator('.post-result')).toHaveText(/^Posted to Friday quiz\.\s*See the scores$/);
+    await expect(leagueRow(page)).toContainText(PLACE);
+    expect((api.bodies('POST', `/api/daily/world/${TODAY}`) as Array<{ startId: string | null }>).map((post) => post.startId)).toEqual([null]);
   });
 
   test('no clock anywhere, and Hint only outside the Daily: today’s Daily, an old one, and Free Play', async ({ page }) => {
@@ -1090,9 +1072,9 @@ test.describe('beta', () => {
     await page.goto(`/#/daily/world/${TODAY}`);
     const note = page.locator('.outdated-note');
     const SAYS = 'EarthQuiz needs updating.';
-    // A post fails in the same sentence: not in the server's, which asks for a step this copy can't offer.
-    await page.getByRole('button', { name: 'Post to your league', exact: true }).click();
-    await expect(page.locator('.post-score .form-error')).toHaveText(SAYS);
+    // The score isn't taken, and the league's row says so in the same sentence: not in the server's, which asks for a step
+    // this copy can't offer.
+    await expect(leagueRow(page)).toHaveText(new RegExp(`^Friday quiz\\s*${SAYS.replace('.', '\\.')}$`));
     await expect(page.locator('body')).not.toContainText('accept the new text');
     await expect(note).toHaveText(new RegExp(`^${SAYS.replace('.', '\\.')}\\s*Update$`));
     await expect(note.getByRole('button', { name: 'Update' })).toBeEnabled();
@@ -1100,7 +1082,7 @@ test.describe('beta', () => {
     expect(await axeViolations(page)).toEqual([]);
     await shoot(page, 'outdated-note');
 
-    // It stays as the player moves about, over Play's own "A new version is ready"; leagues can still be read.
+    // It stays as the player moves about, over Play's own "A new version is ready"; their leagues are still listed.
     await page.goto('/#/');
     await expect(note).toBeVisible();
     await expect(page.locator('.update-notice')).toHaveCount(0);
@@ -1127,7 +1109,7 @@ test.describe('beta', () => {
     await expect(note).toHaveCount(0);
   });
 
-  test('the Daily’s skipped questions stay skipped over a reload, and are posted as no answer, whatever was begun', async ({ page }) => {
+  test('the Daily’s skipped questions stay skipped over a reload, and are sent as no answer, whatever was begun', async ({ page }) => {
     test.setTimeout(180_000);
     await seedJoined(page);
     const api = await mockApi(page, { leagues: [FRIDAY] });
@@ -1145,13 +1127,12 @@ test.describe('beta', () => {
       }
       await next(page);
     }
-    await page.getByRole('button', { name: 'Post to your league' }).click();
     await expect.poll(() => api.count('POST', `/api/daily/world/${TODAY}`)).toBe(1);
     const [post] = api.bodies('POST', `/api/daily/world/${TODAY}`) as Array<{ answers: Array<{ input: object; hintUsed: boolean }> }>;
     expect(post.answers.map((a) => [a.input, a.hintUsed])).toEqual([[{}, false], [{}, false], [{}, false], [{}, false], [{}, false]]);
   });
 
-  /** A Daily already finished on this device: today's (which can be posted), or an old one. */
+  /** A Daily already finished on this device: today's (which can still be sent), or an old one. */
   const finishedDaily = (day: string, extra: Record<string, unknown> = {}) => ({
     dailies: {
       [`world:${day}`]: {
@@ -1166,53 +1147,44 @@ test.describe('beta', () => {
       },
     },
   });
-  const POSTED = { score: 15000, max: 25000, perQuestion: [3000, 3000, 3000, 3000, 3000], untimed: false, rank: 3, of: 40, beatPercent: 93 };
-
-  // Posted before 22 Dec 2026, when a Daily over five minutes or begun with no connection didn't count: its result,
-  // kept on the device, still says so. No Daily posted since is untimed.
-  for (const [why, startId, note] of [
-    ['took too long', 'S1', 'Posted to Friday quiz, but untimed (it took too long), so it doesn’t count towards weekly points.'],
-    ['started offline', undefined, 'Posted to Friday quiz, but untimed (no connection when you started), so it doesn’t count towards weekly points.'],
-  ] as const) {
-    test(`an untimed Daily says what that means in the league (${why})`, async ({ page }) => {
-      await seedJoined(page, finishedDaily(TODAY, { startId, post: { ...POSTED, untimed: true, rank: null, beatPercent: null } }));
-      const api = await mockApi(page, { leagues: [FRIDAY] });
-      await page.goto(`/#/daily/world/${TODAY}`);
-      await expect(page.locator('.post-result')).toContainText(note);
-      expect(api.count('POST', /\/api\/daily\//)).toBe(0);
-    });
-  }
+  const POSTED = { score: 15000, max: 25000, perQuestion: [3000, 3000, 3000, 3000, 3000], rank: 3, of: 40, beatPercent: 93 };
 
   test('a Daily posted before (409 already_posted): the first result is shown and kept', async ({ page }) => {
     await seedJoined(page, finishedDaily(TODAY));
     const api = await mockApi(page, { leagues: [FRIDAY, OFFICE], post: { already: { ...POSTED, score: 21000 } } });
     await page.goto(`/#/daily/world/${TODAY}`);
-    // In more than one league: they're all named at once.
-    await page.getByRole('button', { name: 'Post to your leagues' }).click();
-    await expect(page.locator('.post-result')).toHaveText(/Posted to your leagues\.\s*See the scores/);
+    // In more than one league: the place in the one with the most players.
+    await expect(leagueRow(page)).toHaveText(new RegExp(`^Friday quiz\\s*${PLACE.source}`));
     expect(api.count('POST', `/api/daily/world/${TODAY}`)).toBe(1);
     expect(await page.evaluate((day) => JSON.parse(localStorage.getItem('geofusion-v3')!).dailies[`world:${day}`].post.score, TODAY)).toBe(21000);
   });
 
-  test('posting opens the biggest league’s table: your row, your place today, and a switch between leagues', async ({ page }) => {
-    await seedJoined(page, finishedDaily(TODAY, { scores: [4200, 4200, 4200, 4200, 4200], results: ['outline', 'capital', 'area', 'population', 'location'].map((dimension) => ({ dimension, rawScore: 4200, finalScore: 4200, hintUsed: false, isCorrect: true, guessLabel: 'Guess', answerLabel: 'Answer', feedback: 'Close' })) }));
-    await mockApi(page, { leagues: [OFFICE, FRIDAY], post: { ...POSTED, score: 21000 } }); // the smaller one joined first
+  test('the result’s row opens the biggest league’s table: your row, your place today, and a switch between leagues', async ({ page, browserName }) => {
+    await seedJoined(page, finishedDaily(TODAY));
+    await mockApi(page, { leagues: [OFFICE, FRIDAY], post: POSTED }); // the smaller one joined first
     await page.goto(`/#/daily/world/${TODAY}`);
-    await page.getByRole('button', { name: 'Post to your leagues' }).click();
-    const sheet = page.getByRole('dialog', { name: 'Score posted' });
+    const row = leagueRow(page);
+    await expect(row).toContainText(PLACE);
+    await shoot(page, 'daily-league-row');
+    await row.click();
+    const sheet = page.getByRole('dialog', { name: 'Today’s scores' });
     await expect(sheet.getByRole('heading', { name: 'Friday quiz' })).toBeVisible();
-    await expect(sheet.getByText('You’re 1st of 2 so far today')).toBeVisible();
-    // Today's scores alone: the week's would contradict the order.
-    await expect(sheet.getByRole('columnheader')).toHaveText(['Place', 'Player', 'World today']);
-    // Today's scores first; the untimed one takes no place.
-    await expect(sheet.locator('tbody tr')).toHaveCount(4);
+    await expect(sheet.locator('.league-place')).toHaveText(PLACE);
+    await expect(sheet.locator('.league-card-note')).toHaveText('World today');
+    // Everyone in it, with a medal for each answer; the tie's reason under the name of the row that came out above.
+    await expect(sheet.locator('tbody th')).toHaveText([/^You\s*closer$/, 'Bold Otter 31', 'Quiet Lynx 58', 'Sunny Koala 14']);
     await expect(sheet.locator('tbody tr').first()).toHaveClass(/league-me/);
-    await expect(sheet.locator('tbody tr').first()).toContainText('Amber Heron 27');
+    // Its tint is on the cells: Safari draws none on a row.
+    const tints = await sheet.locator('tbody tr').evaluateAll((rows) => rows.map((tr) => new Set([...tr.children].map((cell) => getComputedStyle(cell).backgroundColor)).size === 1 && getComputedStyle(tr.children[0]).backgroundColor));
+    expect(tints[0]).toBeTruthy();
+    expect(tints[1]).not.toBe(tints[0]);
+    await expect(sheet.locator('tbody tr').nth(1).locator('.league-medals')).toHaveText('gold, gold, gold, silver, bronze');
+    await expect(sheet.locator('tbody tr').nth(1).locator('.score-chip')).toHaveClass([/\bgreat\b/, /\bgreat\b/, /\bgreat\b/, /\bgood\b/, /\bclose\b/]);
     expect(await axeViolations(page)).toEqual([]);
     await shoot(page, 'league-result');
     for (const [width, height] of [[390, 664], [375, 548]]) {
       await page.setViewportSize({ width, height });
-      await expect(sheet.getByText('You’re 1st of 2 so far today')).toBeInViewport({ ratio: 1 });
+      await expect(sheet.locator('.league-place p')).toBeInViewport({ ratio: 1 });
       await expect(sheet.getByRole('heading', { name: 'Friday quiz' })).toBeInViewport({ ratio: 1 });
       await expect(sheet.locator('.league-me')).toBeInViewport({ ratio: 1 });
       await expect(sheet.getByRole('button', { name: 'Go to the league' })).toBeInViewport({ ratio: 1 });
@@ -1227,12 +1199,13 @@ test.describe('beta', () => {
     expect(looks[0].face).not.toBe(looks[1].face);
     await sheet.getByRole('button', { name: 'Office' }).click();
     await expect(sheet.getByRole('heading', { name: 'Office' })).toBeVisible();
+    await expect(sheet.locator('.league-place')).toHaveText('1st of 2 today. Level with Bold Otter 31 on 40, and closer.');
     await expect(sheet.locator('tbody tr')).toHaveCount(2);
     await expect(sheet.getByRole('button', { name: 'Office' })).toHaveAttribute('aria-pressed', 'true');
     await sheet.getByRole('button', { name: 'Close' }).click();
     await expect(sheet).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'See the scores' })).toBeFocused();
-    await page.getByRole('button', { name: 'See the scores' }).click();
+    if (browserName !== 'webkit') await expect(row).toBeFocused(); // Safari doesn't focus a button on a click
+    await row.click();
     await sheet.getByRole('button', { name: 'Go to the league' }).click();
     await expect(page).toHaveURL(/#\/league\/world\/[A-Z0-9]{6}$/);
   });
@@ -1320,14 +1293,15 @@ test.describe('beta', () => {
     expect(await axeViolations(page)).toEqual([]);
   });
 
-  test('the Daily with no league: nothing about leagues (WM, 11 Dec 2026); one started from Results, today’s score can be posted', async ({ page }) => {
+  test('the Daily with no league: nothing about leagues, and nothing sent (WM, 11 Dec 2026); one started from Results, today’s score goes to it by itself', async ({ page }) => {
     await seedJoined(page, finishedDaily(TODAY));
     const api = await mockApi(page);
     await page.goto(`/#/daily/world/${TODAY}`);
     await expect(page.locator('.share-text')).toBeVisible();
-    await expect.poll(() => api.count('GET', '/api/leagues/me')).toBe(1);
-    await expect(page.locator('.post-note, .post-result')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: /^Post|league/i })).toHaveCount(0);
+    await expect.poll(() => api.count('GET', '/api/leagues/me')).toBeGreaterThan(0); // are they in one by now?
+    await expect(leagueRow(page)).toHaveCount(0);
+    await expect(page.locator('main')).not.toContainText(/league/i);
+    expect(api.count('POST', `/api/daily/world/${TODAY}`)).toBe(0);
     expect(await axeViolations(page)).toEqual([]);
     await shoot(page, 'daily-no-league');
     await page.goto('/#/results/world');
@@ -1335,8 +1309,10 @@ test.describe('beta', () => {
     await page.getByRole('textbox', { name: 'League name' }).fill('Office');
     await page.getByRole('button', { name: 'Start', exact: true }).click();
     await expect(page.getByRole('heading', { level: 2, name: 'Your league is ready!' })).toBeVisible();
+    await expect.poll(() => api.count('POST', `/api/daily/world/${TODAY}`)).toBe(1);
     await page.goto(`/#/daily/world/${TODAY}`);
-    await expect(page.getByRole('button', { name: 'Post to your league', exact: true })).toBeVisible();
+    await expect(leagueRow(page)).toContainText('Office');
+    expect(api.count('POST', `/api/daily/world/${TODAY}`)).toBe(1);
   });
 
   test('a score posted when the boards were public, and an old Daily: nothing about ranks', async ({ page }) => {
@@ -1347,21 +1323,39 @@ test.describe('beta', () => {
     await expect(page.locator('main')).not.toContainText(/You beat|#3/);
     await page.goto('/#/daily/world/2026-12-01');
     await expect(page.locator('.share-text')).toBeVisible();
-    await expect(page.locator('.post-note')).toHaveCount(0); // too old to post: nothing to offer
+    await expect(leagueRow(page)).toHaveCount(0); // too old to send: nothing to say
     await expect(page.locator('main')).not.toContainText(/You beat|#3/);
   });
 
-  test('the Daily when the leagues can’t be loaded: says so, and trying again brings the Post button', async ({ page }) => {
-    await seedJoined(page, finishedDaily(TODAY));
+  test('no connection: a member’s result says the score isn’t sent yet, and it goes when they’re back online', async ({ page }) => {
+    // Known to be in a league from the last time EarthQuiz could ask.
+    await seedJoined(page, { ...finishedDaily(TODAY), beta: { ...NAMED, inLeague: true } });
     const options: MockOptions = { leagues: [FRIDAY], leaguesOffline: true };
-    await mockApi(page, options);
+    const api = await mockApi(page, options);
     await page.goto(`/#/daily/world/${TODAY}`);
-    const note = page.locator('.post-note');
-    await expect(note).toContainText('Couldn’t load your leagues.');
-    await expect(page.getByRole('button', { name: /^Post/ })).toHaveCount(0);
+    const row = leagueRow(page);
+    await expect(row).toHaveText(/^Your leagues\s*Not sent yet: no connection\. EarthQuiz will send it when you’re back online\.$/);
+    await expect(row.getByRole('button')).toHaveCount(0); // nothing for them to do
+    expect(await axeViolations(page)).toEqual([]);
+    await shoot(page, 'daily-league-waiting');
+    // Still to go after a reload, and gone as soon as there is a connection.
+    await page.reload();
+    await expect(row).toContainText('Not sent yet: no connection.');
+    expect(api.count('POST', `/api/daily/world/${TODAY}`)).toBe(0);
     options.leaguesOffline = false;
-    await note.getByRole('button', { name: 'Try again' }).click();
-    await expect(page.getByRole('button', { name: 'Post to your league', exact: true })).toBeVisible();
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect.poll(() => api.count('POST', `/api/daily/world/${TODAY}`)).toBe(1);
+    await expect(row).toContainText(PLACE);
+  });
+
+  test('no connection, and never known to be in a league: the result says nothing about leagues', async ({ page }) => {
+    await seedJoined(page, finishedDaily(TODAY));
+    const api = await mockApi(page, { leagues: [FRIDAY], leaguesOffline: true });
+    await page.goto(`/#/daily/world/${TODAY}`);
+    await expect(page.locator('.share-text')).toBeVisible();
+    await expect.poll(() => api.count('GET', '/api/leagues/me')).toBeGreaterThan(0);
+    await page.waitForTimeout(500);
+    await expect(leagueRow(page)).toHaveCount(0);
   });
 
   test('the Daily’s result fits 375×548 and 390×664 in every case, all its buttons above the tab bar', async ({ page }) => {
@@ -1370,35 +1364,41 @@ test.describe('beta', () => {
     });
     const long = { code: 'L0NG42', name: 'The Thursday Night Map Society', members: 3 }; // 30 characters, the longest
     const options: MockOptions = {};
-    const untimed = { ...POSTED, untimed: true, rank: null, beatPercent: null };
-    await seedJoined(page, finishedDaily(TODAY));
-    for (const [what, leagues, post] of [
-      ['no league', [], undefined],
-      ['in a league', [long], undefined],
-      ['posted', [long], POSTED],
-      ['posted, untimed', [long], untimed],
+    // An earlier Daily, begun in time and finished after it had closed (an hour after midnight UTC).
+    await seedJoined(page, { dailies: { ...finishedDaily(TODAY).dailies, ...finishedDaily(shiftDay(TODAY, -2), { completedAt: `${TODAY}T02:00:00.000Z` }).dailies } });
+    for (const [what, leagues, day, says] of [
+      ['no league', [], TODAY, null],
+      ['sent', [long], TODAY, PLACE],
+      ['not sent yet', [long], TODAY, 'Not sent yet: no connection.'],
+      ['not taken', [long], TODAY, 'Something went wrong on EarthQuiz’s side. Try again later.'],
+      ['too late', [long], shiftDay(TODAY, -2), 'Not sent: this Daily closed at 1 am UTC.'],
     ] as const) {
       await page.context().unrouteAll({ behavior: 'ignoreErrors' });
       options.leagues = [...leagues];
+      options.leaguesOffline = what === 'not sent yet';
+      options.postFails = what === 'not taken';
       await mockApi(page, options);
       await page.goto('/#/');
-      await page.evaluate(([day, value]) => {
+      await page.evaluate(([key, inLeague]) => {
         const store = JSON.parse(localStorage.getItem('geofusion-v3')!);
-        store.dailies[`world:${day}`].post = value;
+        delete store.dailies[key].post;
+        delete store.dailies[key].unsent;
+        store.beta.inLeague = inLeague;
         localStorage.setItem('geofusion-v3', JSON.stringify(store));
-      }, [TODAY, post] as const);
+      }, [`world:${day}`, leagues.length > 0] as const);
       // A fresh load, not a reload: Safari sometimes cuts a reload short after a change of address.
       await page.goto('about:blank');
-      await page.goto(`/#/daily/world/${TODAY}`);
+      await page.goto(`/#/daily/world/${day}`);
+      if (says) await expect(leagueRow(page)).toContainText(says);
       // With no league, nothing about leagues: the result and its Share button alone.
-      await expect((what === 'no league' ? page.locator('.share-text') : page.locator('.post-score').locator('button, a')).first()).toBeVisible();
+      if (!says) await expect(page.locator('.share-text')).toBeVisible();
       for (const [width, height] of [[375, 548], [390, 664]] as const) {
         const at = `${what} at ${width}×${height}`;
         await page.setViewportSize({ width, height });
         await page.waitForTimeout(300);
         const hidden = await page.evaluate(() => {
           const bar = document.querySelector('.tab-bar')!.getBoundingClientRect().top;
-          return [...document.querySelectorAll('.round-summary .quiz-card > .actions-row .button, .post-score button, .post-score a, .post-score p')]
+          return [...document.querySelectorAll('.round-summary .quiz-card > .actions-row .button, .league-sent, .league-sent *')]
             .filter((el) => {
               const r = el.getBoundingClientRect();
               return r.top < 0 || r.left < 0 || r.right > document.documentElement.clientWidth + 1 || r.bottom > bar + 1;
@@ -1438,13 +1438,14 @@ test.describe('beta', () => {
     const how = page.getByRole('dialog', { name: 'How leagues work' });
     await expect(how.locator('.league-steps li')).toHaveCount(3);
     await expect(how.locator('.league-table tbody tr')).toHaveCount(2);
-    await expect(how).toContainText('Only people in your leagues see your name and scores.');
+    await expect(how).toContainText('Only people in your leagues can see your player name, your score for each of the Daily’s five answers, and your time when it’s a perfect day or settles a tie.');
+    await expect(how).toContainText('This week counts your best six days, Monday to Sunday. World and 中国 each have a table.');
     await expect(how.getByRole('button')).toHaveText(['Close']);
-    // No bigger than the welcome (WM, 11 Dec 2026): on an iPhone, under 70% of the screen and nothing to scroll.
+    // No bigger than the welcome (WM, 11 Dec 2026), which is 499 px tall at this size, and nothing to scroll.
     const size = page.viewportSize()!;
     await page.setViewportSize({ width: 390, height: 664 });
     const window = (await how.locator('.join-card').boundingBox())!;
-    expect(window.height).toBeLessThan(664 * 0.7);
+    expect(window.height).toBeLessThan(499);
     expect(await how.locator('.glass-body').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
     await page.setViewportSize(size);
     expect(await axeViolations(page)).toEqual([]);
@@ -1489,6 +1490,8 @@ test.describe('beta', () => {
     await page.emulateMedia({ colorScheme: 'light' });
     await page.getByRole('button', { name: 'Start a league' }).click();
     await page.getByRole('textbox', { name: 'League name' }).fill('Office');
+    // What starting one agrees to, said before it's done (WM, 22 Dec 2026).
+    await expect(page.getByRole('dialog', { name: 'Start a league' })).toContainText(AGREES);
     await shoot(page, 'league-start');
     await page.getByRole('button', { name: 'Start', exact: true }).click();
     // Its welcome: congratulations, and friends to invite. Nothing else on the page.
@@ -1496,6 +1499,7 @@ test.describe('beta', () => {
     await expect(page.getByRole('heading', { level: 2, name: 'Your league is ready!' })).toBeVisible();
     await expect(page.locator('main')).toContainText('You’ve started Office. Now invite your friends.');
     await expect(page.locator('.league-code')).toContainText('K7QX2M');
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta.inLeague)).toBe(true); // for a Daily finished with no connection
     await expect(page.locator('.tab-bar')).toBeHidden();
     await expect(page.locator('.button.primary:visible')).toHaveCount(1);
     expect(await axeViolations(page)).toEqual([]);
@@ -1509,7 +1513,8 @@ test.describe('beta', () => {
     await expect(page).toHaveURL(/#\/league\/china\/K7QX2M$/);
     await expect(page.locator('.tab-bar a[aria-current="page"]')).toHaveText('Results');
     // Nobody has played the 中国 Daily: everyone is listed all the same, with the way to play it.
-    await expect(page.getByRole('table', { name: 'Office: scores' }).locator('tbody tr')).toHaveCount(1);
+    await expect(page.getByRole('table', { name: 'Office: 中国 today' }).locator('tbody tr')).toHaveCount(1);
+    await expect(page.locator('.league-scores .eyebrow')).toHaveText(/^Daily #\d+ · 中国 · nobody yet$/);
     await expect(page.getByRole('button', { name: 'Play today’s Daily' })).toBeVisible();
     // The way back: Results, where the card now lists it.
     // Titled Leagues (WM, 12 Dec 2026); the arrow goes back to Results, as its label says.
@@ -1523,6 +1528,7 @@ test.describe('beta', () => {
     // A wrong code says so; the right one opens the league.
     await page.getByRole('button', { name: 'Join a league' }).click();
     const codeBox = page.getByRole('textbox', { name: 'Code' });
+    await expect(page.getByRole('dialog', { name: 'Join a league' })).toContainText(AGREES);
     await codeBox.fill('nope12');
     await page.getByRole('button', { name: 'Join', exact: true }).click();
     await expect(page.getByRole('alert')).toHaveText('No league has that code.');
@@ -1535,20 +1541,41 @@ test.describe('beta', () => {
     await page.getByRole('button', { name: 'Go to the league' }).click();
     await page.getByRole('group', { name: 'World or China' }).getByRole('button', { name: 'World' }).click();
     await expect(page).toHaveURL(/#\/league\/world\/FRND42$/);
-    // Everyone in it, best week first, whether they've played or not.
-    const scores = page.getByRole('table', { name: 'Friday quiz: scores' });
-    await expect(scores.locator('tbody th')).toHaveText(['Bold Otter 31', /^Amber Heron 27 You/, /^Quiet Lynx 58 Untimed/, 'Sunny Koala 14']);
-    await expect(scores.locator('tbody tr').nth(0).locator('td')).toHaveText(['1', '35', '126']); // the marks sent, not the scores over 500 (36 and 128)
-    await expect(scores.locator('tbody tr').nth(2)).toContainText('Untimed, not counted');
-    await expect(scores.locator('tbody tr').nth(3).locator('td')).toHaveText(['no place yet', /none yet/, /none yet/]);
-    await expect(scores.getByRole('columnheader')).toHaveText(['Place', 'Player', 'World today', 'This week']);
-    await expect(page.getByRole('button', { name: 'Play today’s Daily' })).toHaveCount(0); // posted already
-    // Scores first, then inviting more friends.
-    expect(await page.locator('main h2').allTextContents()).toEqual(['Friday quiz', 'Invite friends']);
-    await expect(page.locator('.league-card-note')).toHaveText(/^You’re 2nd · (last day|\d days left) this week$/);
-    await expect(page.locator('main .text-button')).toHaveCount(0);
+    // Today's Daily first: everyone in it, best first, whether they've played or not (board S4; WM, 23 Dec 2026).
+    const today = page.getByRole('table', { name: 'Friday quiz: World today' });
+    await expect(page.locator('.league-scores .eyebrow')).toHaveText(/^Daily #\d+ · World · 3 played$/);
+    await expect(today.getByRole('columnheader')).toHaveText([/Place$/, 'Player', 'Medals', 'Points', 'What settled it']);
+    await expect(today.locator('tbody th')).toHaveText([/^You/, /^Bold Otter 31/, /^Quiet Lynx 58/, /^Sunny Koala 14/]);
+    await expect(today.locator('tbody tr').nth(0).locator('td')).toHaveText(['1', 'gold, gold, gold, gold, gold', '40', 'closer']);
+    await expect(today.locator('tbody tr').nth(1).locator('td')).toHaveText(['2', 'gold, gold, gold, silver, bronze', '40', '']);
+    await expect(today.locator('tbody tr').nth(2).locator('td')).toHaveText(['3', 'gold, silver, bronze, no medal, no medal', '20', '']);
+    await expect(today.locator('tbody tr').nth(3).locator('td')).toHaveText(['no place yet', /none yet/, /none yet/, '']);
+    const rules = page.locator('.league-rules');
+    await expect(rules).toContainText('Level on points: the closer answers rank higher.');
+    await expect(rules).toContainText('A perfect day shows its time. Of two, the quicker ranks higher.');
     expect(await axeViolations(page)).toEqual([]);
     await shoot(page, 'league');
+    // The week: a column for each day, the best six added up; the seventh is struck through and not in the total.
+    await page.getByRole('group', { name: 'Which scores' }).getByRole('button', { name: 'This week' }).click();
+    const week = page.getByRole('table', { name: 'Friday quiz: World this week' });
+    await expect(page.locator('.league-scores .eyebrow')).toHaveText(/^World · (last day|\d days left) this week$/);
+    await expect(week.locator('tbody th')).toHaveText(['Quiet Lynx 58', 'Bold Otter 31', 'You', 'Sunny Koala 14']);
+    await expect(week.locator('tbody tr').nth(0).locator('td')).toHaveText(['1', '36', '20, not counted', '38', '41', '35', '32', '32', '214']);
+    await expect(week.locator('s')).toHaveText(['20']);
+    await expect(rules).toContainText('This week: each player’s best six days count.');
+    await expect(rules).not.toContainText('A perfect day'); // the time never decides a week
+    for (const [width, height] of [[390, 664], [375, 548], [320, 568]]) {
+      await page.setViewportSize({ width, height });
+      const table = await week.evaluate((el) => ({ over: document.documentElement.scrollWidth - innerWidth, cut: [...el.querySelectorAll('td, thead th')].filter((cell) => cell.scrollWidth > cell.clientWidth + 1 && !cell.querySelector('.sr-only')).length }));
+      expect(table, `${width} × ${height}`).toEqual({ over: 0, cut: 0 });
+    }
+    await page.setViewportSize(size);
+    await expect(page.getByRole('button', { name: 'Play today’s Daily' })).toHaveCount(0); // played already
+    // Scores first, then inviting more friends.
+    expect(await page.locator('main h2').allTextContents()).toEqual(['Friday quiz', 'Invite friends']);
+    await expect(page.locator('main .text-button')).toHaveCount(0);
+    expect(await axeViolations(page)).toEqual([]);
+    await shoot(page, 'league-week');
     await page.getByRole('button', { name: 'Leave this league' }).click();
     await page.getByRole('alertdialog', { name: 'Leave this league?' }).getByRole('button', { name: 'Leave', exact: true }).click();
     await expect(page).toHaveURL(/#\/results\/world$/);
@@ -1556,14 +1583,14 @@ test.describe('beta', () => {
     expect(api.calls.filter((c) => c.path.startsWith('/api/board'))).toEqual([]);
   });
 
-  test('a league: an invitation says where to enter the code; a finished Daily can be posted from there', async ({ page }) => {
+  test('a league: an invitation says where to enter the code; a finished Daily is in it without being asked', async ({ page }) => {
     await page.addInitScript(() => {
       Object.defineProperty(navigator, 'share', { configurable: true, value: async (data: { text: string }) => void ((window as unknown as { shared: string }).shared = data.text) });
     });
     await seedJoined(page, {
       dailies: Object.fromEntries(Object.entries(finishedDaily(TODAY).dailies).map(([, daily]) => [`china:${TODAY}`, { ...daily, scope: 'china', unitIds: ['CN-GD', 'CN-SC', 'CN-YN', 'CN-HN', 'CN-HB'] }])),
     });
-    await mockApi(page, { leagues: [{ code: 'L0NG42', name: 'The Thursday Night Map Society', members: 50 }, FRIDAY] });
+    const api = await mockApi(page, { leagues: [{ code: 'L0NG42', name: 'The Thursday Night Map Society', members: 50 }, FRIDAY] });
     // The longest name there can be: cut short in the list, so it stays inside its card on the smallest phone.
     await page.setViewportSize({ width: 375, height: 548 });
     await page.goto('/#/results/china');
@@ -1579,9 +1606,9 @@ test.describe('beta', () => {
     await page.getByRole('button', { name: 'How leagues work' }).click();
     await expect(page.getByRole('dialog', { name: 'How leagues work' })).toBeVisible();
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Post your score' }).click();
-    await expect(page).toHaveURL(new RegExp(`#/daily/china/${TODAY}$`));
-    await expect(page.getByRole('button', { name: 'Post to your leagues', exact: true })).toBeVisible();
+    // Finished before this visit: sent when EarthQuiz opened, once, and nothing here asks for it.
+    expect(api.count('POST', `/api/daily/china/${TODAY}`)).toBe(1);
+    await expect(page.getByRole('button', { name: /^(Post|Play|Finish)/ })).toHaveCount(0);
   });
 
   test('a league: Share where the browser can’t share shows the message, to copy or email', async ({ page }) => {
@@ -1630,6 +1657,7 @@ test.describe('beta', () => {
     // Both answers in sight on the smallest phone.
     await expect(join).toBeInViewport({ ratio: 1 });
     await expect(notNow).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('main')).toContainText(AGREES);
     expect(api.count('POST', '/api/league/join')).toBe(0); // never by itself
     await join.click();
     await expect(page).toHaveURL(/#\/league\/world\/FRND42\/welcome$/);
@@ -1666,6 +1694,7 @@ test.describe('beta', () => {
     await invitation.getByRole('button', { name: 'Accept' }).click();
     // 2. A name, and no more than that.
     const step = nameStep(page);
+    await expect(step).toContainText(AGREES);
     await expect(step.locator('a, .text-button')).toHaveCount(0);
     expect(await axeViolations(page)).toEqual([]);
     await shoot(page, 'invite-new-2');
@@ -2037,16 +2066,13 @@ test.describe('beta', () => {
 
   test('a newer beta text: asked again (with Leave offered), nothing sent until accepted', async ({ page }) => {
     test.setTimeout(120_000);
-    await seedJoined(page, {}, 1);
-    const api = await mockApi(page);
+    await seedJoined(page, {}, BETA_TERMS_VERSION - 1);
+    const api = await mockApi(page, { leagues: [{ code: 'K7QX2M', name: 'Office', members: 3 }] });
     await page.goto('/#/');
     const dialog = page.getByRole('dialog', { name: 'EarthQuiz beta update' });
     await expect(dialog).toBeVisible();
     await expect(dialog.locator('.welcome-text')).toContainText('What’s new');
-    await expect(dialog.getByRole('listitem')).toHaveText([
-      'The app now also records rounds you start but don’t finish, and how far you got.',
-      'It records when you open a help page or the data policy.',
-    ]);
+    await expect(dialog.getByRole('listitem')).toHaveText(['When you finish a Daily, your score goes to your leagues by itself. They see your score for each answer.']);
     await expect(dialog.locator('.welcome-text')).toContainText('As a tester, the app records how you play');
     await expect(dialog.locator('.welcome-text')).toContainText('It’s kept for up to 12 months.'); // sooner if unused (WM, 19 Dec 2026)
     await expect(page.getByRole('button', { name: 'Leave the beta' })).toBeVisible();
@@ -2064,8 +2090,10 @@ test.describe('beta', () => {
     await expect.poll(() => api.stored.map((e) => [e.kind, e.what, e.screen, e.beforeJoining ?? false])).toEqual([['open', 'policy', 'changed', false]]);
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.locator('nav.mode-tiles')).toBeVisible();
-    expect(api.bodies('POST', '/api/beta/accept')).toEqual([{ termsVersion: 2 }]);
-    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta.termsVersion)).toBe(2);
+    expect(api.bodies('POST', '/api/beta/accept')).toEqual([{ termsVersion: BETA_TERMS_VERSION }]);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta.termsVersion)).toBe(BETA_TERMS_VERSION);
+    // That they're in a league is learnt at once: a Daily they then finish with no connection says it's waiting.
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('geofusion-v3')!).beta.inLeague)).toBe(true);
   });
 
   for (const [label, failure, message, tries] of [
@@ -2260,7 +2288,7 @@ test.describe('beta', () => {
     const api = await mockApi(page, { oldAccount: { name: 'Amber Heron 27' }, leagues: [FRIDAY], oldLeagues: [] });
     await page.goto('/#/settings/world');
     const card = page.locator('main.settings > section').filter({ has: page.getByRole('heading', { name: 'Back up your progress' }) });
-    const file = (xp: number) => JSON.stringify({ app: 'earthquiz', version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, xp, xpCurve: 2, beta: { key: OLD_KEY, playerId: '9', name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: 2, acceptedAt: '2026-12-01T00:00:00Z' } });
+    const file = (xp: number) => JSON.stringify({ app: 'earthquiz', version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, xp, xpCurve: 2, beta: { key: OLD_KEY, playerId: '9', name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION, acceptedAt: '2026-12-01T00:00:00Z' } });
     const choose = (xp: number) => card.locator('input[type="file"]').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(file(xp)) });
     const now = () => page.evaluate(() => { const { beta, xp } = JSON.parse(localStorage.getItem('geofusion-v3')!); return [beta?.key, beta?.name, xp ?? 0]; });
     const ask = card.getByRole('group', { name: 'Import this file?' });
@@ -2289,7 +2317,7 @@ test.describe('beta', () => {
     const api = await mockApi(page, server);
     await page.goto('/#/settings/world');
     const card = page.locator('main.settings > section').filter({ has: page.getByRole('heading', { name: 'Back up your progress' }) });
-    const text = JSON.stringify({ app: 'earthquiz', version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, xp: 777, xpCurve: 2, settings: { dailyHelp: 'seen' }, beta: { key: OLD_KEY, playerId: '9', name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: 2, acceptedAt: '2026-12-01T00:00:00Z' } });
+    const text = JSON.stringify({ app: 'earthquiz', version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, xp: 777, xpCurve: 2, settings: { dailyHelp: 'seen' }, beta: { key: OLD_KEY, playerId: '9', name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION, acceptedAt: '2026-12-01T00:00:00Z' } });
     await card.locator('input[type="file"]').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(text) });
     // The connection goes as the old account is being deleted: the device has moved, and says the rest will follow.
     await expect(card.getByRole('status')).toHaveText('Progress imported. The leagues of this device’s old account will be added the next time EarthQuiz opens with a connection.');
@@ -2314,7 +2342,7 @@ test.describe('beta', () => {
     await expect(step).toContainText('Played EarthQuiz before? Import your progress to keep your name, scores and leagues.');
     await expect(step).not.toContainText('Importing replaces'); // nothing on this device to replace
     expect(await axeViolations(page)).toEqual([]);
-    const file = (xp: number) => JSON.stringify({ app: 'earthquiz', version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, xp, xpCurve: 2, srs: DUE, settings: { dailyHelp: 'seen' }, beta: { key: OLD_KEY, playerId: '9', name: 'Older Name', nameKind: 'madeup', termsVersion: 2, acceptedAt: '2026-12-01T00:00:00Z' } });
+    const file = (xp: number) => JSON.stringify({ app: 'earthquiz', version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, xp, xpCurve: 2, srs: DUE, settings: { dailyHelp: 'seen' }, beta: { key: OLD_KEY, playerId: '9', name: 'Older Name', nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION, acceptedAt: '2026-12-01T00:00:00Z' } });
     const choose = (text: string) => step.locator('input[type="file"]').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(text) });
     const now = () => page.evaluate(() => { const { beta, xp } = JSON.parse(localStorage.getItem('geofusion-v3') ?? '{}'); return [beta?.key ?? null, beta?.name ?? null, xp ?? 0]; });
     // Not one of ours, then no connection: each says so, and nothing is kept.
@@ -2344,14 +2372,14 @@ test.describe('beta', () => {
     const api = await mockApi(page, { oldAccount: 'gone' });
     await page.goto('/#/');
     const step = prompt(page);
-    const text = JSON.stringify({ app: 'earthquiz', version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, xp: 4444, xpCurve: 2, srs: DUE, settings: { dailyHelp: 'seen' }, beta: { key: OLD_KEY, playerId: '9', name: 'Old Name 10', nameKind: 'madeup', termsVersion: 2, acceptedAt: '2026-12-01T00:00:00Z' } });
+    const text = JSON.stringify({ app: 'earthquiz', version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, xp: 4444, xpCurve: 2, srs: DUE, settings: { dailyHelp: 'seen' }, beta: { key: OLD_KEY, playerId: '9', name: 'Old Name 10', nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION, acceptedAt: '2026-12-01T00:00:00Z' } });
     await expect(page.locator('nav.mode-tiles .mode-review')).toHaveCount(0);
     await step.locator('input[type="file"]').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(text) });
     await expect(step.getByRole('status')).toContainText('Join the beta again');
     await step.getByRole('button', { name: 'Join the beta' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     // They keep the file's name without being asked: not one of the made-up names, so it's sent as their own.
-    expect(api.bodies('POST', '/api/beta/join')).toEqual([{ name: 'Old Name 10', nameKind: 'own', termsVersion: 2 }]);
+    expect(api.bodies('POST', '/api/beta/join')).toEqual([{ name: 'Old Name 10', nameKind: 'own', termsVersion: BETA_TERMS_VERSION }]);
     expect(await page.evaluate(() => { const { beta, xp } = JSON.parse(localStorage.getItem('geofusion-v3')!); return [beta.key.length, beta.playerId, beta.name, xp]; })).toEqual([43, '42', 'Old Name 10', 4444]);
     expect(await page.evaluate((old) => JSON.parse(localStorage.getItem('geofusion-v3')!).beta.key !== old, OLD_KEY)).toBe(true);
     await expect(page.getByRole('button', { name: /^Review\s*1 place due/ })).toBeVisible();
@@ -2363,7 +2391,7 @@ test.describe('beta', () => {
     const api = await mockApi(page, server);
     await page.goto('/#/settings/world');
     const card = page.locator('main.settings > section').filter({ has: page.getByRole('heading', { name: 'Back up your progress' }) });
-    const file = (xp: number, name: string) => JSON.stringify({ app: 'geofusion', version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, xp, xpCurve: 2, beta: { key: OLD_KEY, playerId: '9', name, nameKind: 'madeup', termsVersion: 2, acceptedAt: '2026-12-01T00:00:00Z' } });
+    const file = (xp: number, name: string) => JSON.stringify({ app: 'geofusion', version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, xp, xpCurve: 2, beta: { key: OLD_KEY, playerId: '9', name, nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION, acceptedAt: '2026-12-01T00:00:00Z' } });
     const choose = (xp: number, name = 'Old Name 10') => card.locator('input[type="file"]').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(file(xp, name)) });
     const now = () => page.evaluate(() => { const { beta, xp } = JSON.parse(localStorage.getItem('geofusion-v3')!); return [beta?.key, beta?.name, xp ?? 0]; });
     const which = card.getByRole('group', { name: 'Which player name should this device use?' });

@@ -11,8 +11,9 @@ import { finishSwitch, importOnWelcome, importWithItsName, joinBeta, lessProgres
 import { betaStatus, changesSince, wipeAppStorage } from '../../src/beta/state.ts';
 import { forgetOutdated, isOutdated, isOutdatedRefusal } from '../../src/beta/outdated.ts';
 import { alreadyPosted, dailyPostBody, NOTHING_GIVEN, postableDay, rawAnswer } from '../../src/beta/daily.ts';
-import { leagueTable, ordinal, placeOf, placeText, rowsAround } from '../../src/beta/league.ts';
-import { normaliseCode, OFFLINE_START_NOTE, boardWords, LEAGUE_HELP, leagueInvite, leaguePostSummary, postSummary, UNTIMED_NOTE, weekLeft, weekStart } from '../../src/beta/text.ts';
+import { biggestFirst, leagueTable, ordinal, placeLine, playedIn, rowsAround } from '../../src/beta/league.ts';
+import { droppedDay, weekOf } from '../../src/engine/leagueWeek.ts';
+import { normaliseCode, boardWords, LEAGUE_HELP, LEAGUE_SENDS, leagueInvite, postSummary, SENDING_TEXT, weekLeft, weekStart } from '../../src/beta/text.ts';
 import { exportProgress, importProgress, loadBeta, loadStore, parseProgressFile, saveBeta, sanitizeBeta, STORE_KEY } from '../../src/store/progress.ts';
 import { mergeForward, SavedRound } from '../../src/store/round.ts';
 import { parseHash, routeHash } from '../../src/app/router.ts';
@@ -490,10 +491,10 @@ export const betaTests = [
     name: 'Settings: a file for another account the server has moves the device to it, with the leagues of both, and deletes the one left behind (WM, 18 Dec 2026)',
     run: async () => {
       const OTHER = 'B'.repeat(43);
-      const account = (key: string, playerId: string, name: string) => ({ key, playerId, name, nameKind: 'own' as const, termsVersion: 2, acceptedAt: '2026-12-08T00:00:00Z' });
+      const account = (key: string, playerId: string, name: string) => ({ key, playerId, name, nameKind: 'own' as const, termsVersion: BETA_TERMS_VERSION, acceptedAt: '2026-12-08T00:00:00Z' });
       const file = account(OTHER, '2', 'File');
       const text = JSON.stringify({ app: 'earthquiz', version: 3, savedAt: '2026-12-01T00:00:00Z', scopes: { world: {}, china: {} }, xp: 500, xpCurve: 2, beta: file });
-      const me = { playerId: '2', name: 'File Now', nameKind: 'own' as const, termsVersion: 2 };
+      const me = { playerId: '2', name: 'File Now', nameKind: 'own' as const, termsVersion: BETA_TERMS_VERSION };
       const answer = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
       const league = (code: string) => ({ code, name: `League ${code}`, members: 3 });
       const real = globalThis.fetch;
@@ -511,7 +512,7 @@ export const betaTests = [
           asked.push(`${method} ${String(path)}${code ? ` ${code}` : ''} as the ${who}`);
           if (String(path) === '/api/leagues/me') return server.leagues?.(who) ?? answer(200, { leagues: server[who].map(league) });
           if (String(path) === '/api/league/join') return server.join?.(code!, deleted) ?? answer(200, { ...league(code!), players: [], daily: {}, week: {} });
-          if (String(path) === '/api/beta/me') return answer(200, { playerId: '1', name: 'Device', nameKind: 'own', termsVersion: 2 });
+          if (String(path) === '/api/beta/me') return answer(200, { playerId: '1', name: 'Device', nameKind: 'own', termsVersion: BETA_TERMS_VERSION });
           if (method === 'PATCH') return server.rename?.() ?? answer(200, { ...me, name: (JSON.parse(String(init?.body)) as { name: string }).name });
           if (method === 'DELETE') {
             const response = server.leave?.() ?? answer(200, { deleted: true });
@@ -624,7 +625,7 @@ export const betaTests = [
         { dimension: 'population', input: { number: 67000000 }, hintUsed: true, seconds: 12 },
         { dimension: 'bogus', input: {}, hintUsed: false, seconds: 1 },
       ];
-      const post = { score: 18000, max: 25000, perQuestion: [5000, 4000, 3000, 3000, 3000], untimed: false, rank: 12, of: 40, beatPercent: 64 };
+      const post = { score: 18000, max: 25000, perQuestion: [5000, 4000, 3000, 3000, 3000], rank: 12, of: 40, beatPercent: 64 };
       localStorage.setItem(
         STORE_KEY,
         JSON.stringify({
@@ -729,18 +730,14 @@ export const betaTests = [
   {
     name: 'Beta: post wording, the week’s Monday (UTC), league codes and which days can be posted',
     run: () => {
-      same(postSummary({ score: 1, max: 1, perQuestion: [], untimed: false, rank: 12, of: 40, beatPercent: 64 }, 'world'), 'You beat 64% of players today (World #12)', 'beat');
-      same(postSummary({ score: 1, max: 1, perQuestion: [], untimed: false, rank: 1, of: 1, beatPercent: null }, 'china'), 'You’re the first on today’s board (中国 #1)', 'first');
-      same(postSummary({ score: 1, max: 1, perQuestion: [], untimed: true, rank: null, of: 1, beatPercent: null }, 'world'), UNTIMED_NOTE, 'untimed');
-      same(postSummary({ score: 1, max: 1, perQuestion: [], untimed: true, rank: null, of: 1, beatPercent: null }, 'world', true), OFFLINE_START_NOTE, 'untimed, started offline');
-      same(postSummary({ score: 1, max: 1, perQuestion: [], untimed: false, rank: 3, of: 9, beatPercent: 75 }, 'world', true), 'You beat 75% of players today (World #3)', 'timed despite no local start id');
+      same(postSummary({ score: 1, max: 1, perQuestion: [], rank: 12, of: 40, beatPercent: 64 }, 'world'), 'You beat 64% of players today (World #12)', 'beat');
+      same(postSummary({ score: 1, max: 1, perQuestion: [], rank: 1, of: 1, beatPercent: null }, 'china'), 'You’re the first on today’s board (中国 #1)', 'first');
       const club = { code: 'K7QX2M', name: 'Map Club', members: 2 };
-      const score = { score: 1, max: 1, perQuestion: [], untimed: false, rank: 1, of: 1, beatPercent: null };
-      same(leaguePostSummary(score, [club]), 'Posted to Map Club.', 'one league, by name');
-      same(leaguePostSummary(score, [club, { ...club, name: 'Office' }]), 'Posted to your leagues.', 'several');
-      same(leaguePostSummary({ ...score, untimed: true }, [club]), 'Posted to Map Club, but untimed (it took too long), so it doesn’t count towards weekly points.', 'untimed');
-      same(leaguePostSummary({ ...score, untimed: true }, [club], true), 'Posted to Map Club, but untimed (no connection when you started), so it doesn’t count towards weekly points.', 'untimed, started offline');
+      same(SENDING_TEXT.sent([club]), 'Sent to Map Club.', 'one league, by name');
+      same(SENDING_TEXT.sent([club, { ...club, name: 'Office' }]), 'Sent to your leagues.', 'several');
+      same(biggestFirst([club, { ...club, name: 'Office', members: 9 }]).map((l) => l.name), ['Office', 'Map Club'], 'the one with the most players first');
       check(!/\bboards?\b|leaderboard/i.test([...Object.values(boardWords(false)), JSON.stringify(LEAGUE_HELP)].join(' ')), 'public boards hidden: never mentioned');
+      check(!/\bpost/i.test([...Object.values(boardWords(false)), JSON.stringify(LEAGUE_HELP), LEAGUE_SENDS, JSON.stringify(SENDING_TEXT)].join(' ')), 'nothing about posting: a score goes by itself');
       same(leagueInvite(club, 'https://earthquiz.org/#/join/K7QX2M'), 'Join my EarthQuiz league “Map Club” (code K7QX2M):\nhttps://earthquiz.org/#/join/K7QX2M', 'an invitation');
       same([boardWords(true).title, boardWords(false).title], ['Leaderboards', 'Leagues'], 'the page’s name');
       same(weekStart('2026-12-08'), '2026-12-07', 'Tuesday → Monday');
@@ -755,54 +752,72 @@ export const betaTests = [
     },
   },
   {
-    name: 'Beta: a league’s table — everyone in it, in marks, best week first; level on marks, the closer answers rank higher and say so; level on both share a place; an untimed score marked',
+    name: 'Beta: a league’s table for today — everyone in it, by marks, then the closer answers (it says so), then the quicker time (it shows); still level share a place',
     run: () => {
-      // The server sends each row's marks beside its exact score (here a day's or a week's at 9 marks to 4,500).
-      const row = (playerId: string, score: number, untimed = false, marks = Math.floor(score / 500)) => ({ rank: 1, playerId, name: playerId, score, marks, ...(untimed ? { untimed } : {}) });
-      const none = { rows: [], me: null, count: 0 };
-      const league = {
-        players: ['ann', 'bo', 'cy', 'di', 'ed'].map((playerId) => ({ playerId, name: playerId })),
-        daily: { world: { ...none, rows: [row('ann', 9000), row('ed', 23000, true)] }, china: none },
-        week: { points: { ...none, rows: [row('bo', 30000), row('cy', 30000), row('ann', 9000)] }, streak: { ...none, rows: [row('bo', 3)] } },
-      };
-      same(leagueTable(league, 'world').map((r) => [r.rank, r.name, r.today, r.untimed, r.week, r.streak]), [
-        [1, 'bo', null, false, 60, 3],
-        [1, 'cy', null, false, 60, 0],
-        [3, 'ann', 18, false, 18, 0],
-        [null, 'ed', 46, true, 0, 0],
-        [null, 'di', null, false, 0, 0],
-      ], 'the table, in marks');
-      same(leagueTable(league, 'world').some((r) => r.closer), false, 'level on marks and on the exact score: a shared place, and nobody is closer');
-      // 44 marks from 23,497 and 46 marks from 23,000 (SCORING 4.1): marks first, so the 46 is above, and the exact score
-      // only settles rows with the same marks.
-      const close = {
-        ...league,
-        players: ['ann', 'bo', 'cy', 'di'].map((playerId) => ({ playerId, name: playerId })),
-        daily: { world: { ...none, rows: [row('ann', 23497, false, 44), row('bo', 23000, false, 46), row('cy', 22100, false, 44), row('di', 22100, false, 44)] }, china: none },
-      };
-      same(leagueTable(close, 'world', 'today').map((r) => [r.rank, r.name, r.today, r.closer]), [
+      const players = ['ann', 'bo', 'cy', 'di', 'ed', 'fay'].map((playerId) => ({ playerId, name: playerId }));
+      const score = (playerId: string, marks: number, exact: number, seconds?: number) => ({ playerId, marks, exact, answers: [marks, 0, 0, 0, 0], ...(seconds === undefined ? {} : { seconds }) });
+      // 46 marks from an exact 23,000, and 44 from 23,497 (SCORING 4.1): marks first, so the 46 is above.
+      const world = [score('cy', 44, 22_100), score('ann', 44, 23_497), score('bo', 46, 23_000), score('ed', 0, 300)];
+      const table = leagueTable({ players, today: { world, china: [] }, week: { world: [], china: [] } }, 'world', 'today');
+      same(table.map((r) => [r.rank, r.name, r.marks, r.closer]), [
         [1, 'bo', 46, false],
         [2, 'ann', 44, true],
         [3, 'cy', 44, false],
-        [3, 'di', 44, false],
-      ], 'marks, then the exact score: the 46 above the 44s; of the 44s the closer first, and it says so');
-      // A server from before the marks sends none: the table still shows something sensible.
-      const old = { ...league, week: { ...league.week, points: { ...none, rows: [{ rank: 1, playerId: 'bo', name: 'bo', score: 30000 }] } } };
-      same(leagueTable(old, 'world')[0].week, 60, 'no marks sent: the exact score over 500');
-      const today = leagueTable({ ...league, daily: { world: { ...none, rows: [row('ann', 0), row('ed', 23000, true), row('bo', 9000)] }, china: none } }, 'world', 'today');
-      same(today.map((r) => [r.rank, r.name]), [[1, 'bo'], [2, 'ann'], [null, 'cy'], [null, 'di'], [null, 'ed']], 'by today’s scores: a 0 has a place, an untimed score none');
-      same(placeText(today, 'ann', 'today'), 'You’re 2nd of 2 so far today', 'the place');
-      same(placeText(today, 'ed', 'today'), null, 'untimed: no place');
-      same(placeText(leagueTable(league, 'world'), 'cy', 'this week'), 'You’re joint 1st of 3 so far this week', 'a tie');
-      same([placeOf(leagueTable(league, 'world'), 'cy'), placeOf(today, 'ed')], ['You’re joint 1st', null], 'the place alone');
-      const many = today.concat(today.map((r) => ({ ...r, playerId: `${r.playerId}2` })));
-      same(['bo', 'di', 'ed2'].map((me) => rowsAround(many, me, 5).map((r) => r.playerId)), [['bo', 'ann', 'cy', 'di', 'ed'], ['ann', 'cy', 'di', 'ed', 'bo2'], ['bo2', 'ann2', 'cy2', 'di2', 'ed2']], 'five rows, yours among them');
-      same(placeText(today.slice(0, 1), 'bo', 'today'), 'You’re the first to post today', 'alone');
+        [4, 'ed', 0, false],
+        [null, 'di', null, false],
+        [null, 'fay', null, false],
+      ], 'marks, then the exact score; a 0 has a place; those who haven’t played are last, by name');
+      same(playedIn(table), 4, 'played');
+      same(table.map((r) => (r.by === 'today' ? r.answers : 'week'))[0], [46, 0, 0, 0, 0], 'each answer’s marks');
+      // Two perfect days, and two more level on everything.
+      const timed = [score('ann', 50, 25_000, 72), score('bo', 50, 25_000, 41), score('cy', 30, 15_000, 90), score('di', 30, 15_000, 90), score('ed', 30, 15_000, 95)];
+      const settled = leagueTable({ players, today: { world: [], china: timed }, week: { world: [], china: [] } }, 'china', 'today');
+      same(settled.map((r) => [r.rank, r.name, r.by === 'today' ? r.seconds : null, r.closer]), [
+        [1, 'bo', 41, false],
+        [2, 'ann', 72, false],
+        [3, 'cy', 90, false],
+        [3, 'di', 90, false],
+        [5, 'ed', 95, false],
+        [null, 'fay', null, false],
+      ], 'the quicker first; the same second shares a place');
+      same(leagueTable({ players, today: { world, china: [] }, week: { world: [], china: [] } }, 'china', 'today').every((r) => r.marks === null), true, 'World’s scores are not 中国’s');
+
+      same(placeLine(table, 'bo'), '1st of 4 today.', 'the place');
+      same(placeLine(table, 'ann'), '2nd of 4 today. Level with cy on 44, and closer.', 'what settled it (board S3)');
+      same(placeLine(table, 'cy'), '3rd of 4 today.', 'the one below doesn’t say');
+      same(placeLine(settled, 'bo'), '1st of 5 today. Level with ann on 50, and quicker.', 'by the time');
+      same(placeLine(settled, 'cy'), 'Joint 3rd of 5 today.', 'a shared place');
+      same([placeLine(table, 'di'), placeLine(table, 'nobody')], [null, null], 'no score, no place');
+      same(placeLine(leagueTable({ players, today: { world: [score('ann', 9, 4_600)], china: [] }, week: { world: [], china: [] } }, 'world', 'today'), 'ann'), 'First to finish today.', 'alone');
+      const many = table.concat(table.map((r) => ({ ...r, playerId: `${r.playerId}2` })));
+      same(['bo', 'di', 'fay2'].map((me) => rowsAround(many, me, 5).map((r) => r.playerId)), [['bo', 'ann', 'cy', 'ed', 'di'], ['cy', 'ed', 'di', 'fay', 'bo2'], ['ann2', 'cy2', 'ed2', 'di2', 'fay2']], 'five rows, yours among them');
       same(['2026-12-07', '2026-12-11', '2026-12-13'].map(weekLeft), ['7 days left this week', '3 days left this week', 'last day this week'], 'the week: Monday, Friday, Sunday');
       same([1, 2, 3, 4, 11, 12, 13, 21, 102, 111].map(ordinal), ['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '102nd', '111th'], 'ordinals');
-      same(leagueTable(league, 'china').every((r) => r.today === null), true, 'today, by World or 中国');
       same(parseHash('#/league/world/K7QX2M/welcome'), { name: 'league', scope: 'world', code: 'K7QX2M', welcome: true }, 'just joined');
       same(routeHash({ name: 'league', scope: 'world', code: 'K7QX2M', welcome: true }), '#/league/world/K7QX2M/welcome', 'its address');
+    },
+  },
+  {
+    name: 'Beta: a league’s week — the best six days of seven: the lowest falls away only once all seven are played; level weeks go to the closer answers, never the time',
+    run: () => {
+      const day = (marks: number, exact = marks * 500) => ({ marks, exact });
+      same(weekOf([day(40), null, day(10), null, null, null, null]), { marks: 50, exact: 25_000, dropped: null }, 'two days: both count');
+      same(weekOf([day(40), day(41), day(42), day(3), day(44), day(45), null]), { marks: 215, exact: 107_500, dropped: null }, 'six days: all count');
+      same(weekOf([day(40), day(41), day(42), day(3), day(44), day(45), day(46)]), { marks: 258, exact: 129_000, dropped: 3 }, 'seven: the lowest goes');
+      same(droppedDay([day(9, 4_700), day(9, 4_600), day(9, 4_900), day(20), day(20), day(20), day(20)]), 1, 'level on marks: the less exact of them');
+      same(droppedDay([day(9), day(9), day(20), day(20), day(20), day(20), day(20)]), 1, 'level on both: the later');
+      same(weekOf([null, null, null, null, null, null, null]), { marks: 0, exact: 0, dropped: null }, 'nothing played');
+      // A seventh day never lowers a week.
+      for (let seventh = 0; seventh <= 50; seventh += 5) {
+        const six = [day(40), day(41), day(42), day(30), day(44), day(45)];
+        check(weekOf([...six, day(seventh)]).marks >= weekOf([...six, null]).marks, `a seventh day of ${seventh}`);
+      }
+
+      const players = ['ann', 'bo', 'cy'].map((playerId) => ({ playerId, name: playerId }));
+      const week = (playerId: string, marks: number, exact: number) => ({ playerId, marks, exact, days: [marks, null, null, null, null, null, null], dropped: null });
+      const table = leagueTable({ players, today: { world: [], china: [] }, week: { world: [week('ann', 80, 41_000), week('bo', 80, 41_900)], china: [] } }, 'world', 'week');
+      same(table.map((r) => [r.rank, r.name, r.marks, r.closer, r.by === 'week' ? r.days[0] : 'today']), [[1, 'bo', 80, true, 80], [2, 'ann', 80, false, 80], [null, 'cy', null, false, undefined]], 'the closer week first');
+      same(placeLine(table, 'bo'), '1st of 2 this week. Level with ann on 80, and closer.', 'and the line about it');
     },
   },
   {

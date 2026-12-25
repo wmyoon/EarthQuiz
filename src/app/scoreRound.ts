@@ -121,7 +121,7 @@ const scoreInStore = (
   }
   let dailyRecord: DailyRecord | null = null;
   if (isDaily) {
-    // Beta: the answers as given and the start id travel with the attempt; kept with the record for Post my score.
+    // Beta: the answers as given and the start id travel with the attempt; kept with the record for their leagues.
     const attempt = loadDailyProgress(scope, dailyDay);
     const answers = (attempt?.answers ?? []).filter((answer): answer is NonNullable<typeof answer> => Boolean(answer));
     const saved = recordDaily({

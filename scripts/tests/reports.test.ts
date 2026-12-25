@@ -305,7 +305,13 @@ export const reportsTests = [
     run: async () => {
       const { reader } = small();
       const rows = await accounts(reader, 28);
-      equal(rows.map((a) => [a.name, a.own, a.rounds, a.dailies, a.streak, a.device]), [['Ann', false, 3, 0, 0, 'phone'], ['Bob', false, 3, 1, 3, 'phone'], ['Mine', true, 2, 0, 0, 'phone']], 'accounts');
+      equal(rows.map((a) => [a.name, a.own, a.rounds, a.dailies, a.streak, a.device]), [['Ann', false, 3, 0, 0, 'phone'], ['Bob', false, 3, 1, 1, 'phone'], ['Mine', true, 2, 0, 0, 'phone']], 'accounts');
+      // Days in a row, from the days themselves (the stored count isn't read any more): yesterday back to a missed day.
+      const more = small();
+      for (const day of ['2027-01-18', '2027-01-17', '2027-01-15']) {
+        more.db.sqlite.prepare("INSERT INTO daily_scores VALUES (?, 'china', ?, 4000, 5000, '[]', '[]', 'v', 60, ?, 0, 0)").run('b'.repeat(16), day, `${day}T10:00:00.000Z`);
+      }
+      equal((await accounts(more.reader, 28)).find((a) => a.name === 'Bob')!.streak, 3, 'three days in a row');
       const ann = (await account(reader, 'a'.repeat(16)))!;
       equal(ann.entries.map((e) => e.type), ['error', 'round', 'round', 'unfinished', 'unfinished', 'round', 'account'], 'newest first');
       equal(ann.entries.flatMap((e) => (e.type === 'unfinished' ? [e.abandoned] : [])), [false, true], 'in progress, abandoned');
