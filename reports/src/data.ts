@@ -175,25 +175,30 @@ const keptAnd = async <T>(kept: Kept<T> | undefined, start: string, settled: str
   return { rows, keep: { until: settled, rows: [...(kept?.rows ?? []), ...fresh.filter((row) => when(row) < settled)] } };
 };
 
+/** Where the last 7 days begin, today among them, for what is found by the time it was sent. */
+const weekStartOf = (today: string): string => `${addDays(today, -6)}T00:00:00.000Z`;
+
 /** Cheap to read: changes whenever Overview would. */
 export const overviewMark = async (r: Reader): Promise<string> => {
   const read = (sent: boolean): Promise<Array<Record<string, unknown>>> =>
     r.all<Record<string, unknown>>(
       'SELECT (SELECT MAX(id) FROM events) AS e, (SELECT MAX(updated_at) FROM unfinished_rounds) AS u, ' +
         '(SELECT COUNT(*) FROM daily_scores WHERE day >= ?1) AS d, (SELECT SUM(count) FROM daily_counts WHERE day >= ?1) AS c, ' +
-        // What a tester wrote or reported: the newest of each, which its index gives without reading the rest. (Two
-        // reports sent in the same instant, the later stamped no later, would leave it as it was until the next thing.)
-        (sent ? '(SELECT MAX(id) FROM feedback) AS f, (SELECT MAX(at) FROM question_reports) AS q, ' : '') +
+        // What a tester wrote or reported: the newest of each, which its index gives without reading the rest. And
+        // how many reports the last 7 days have, a few rows found by their time: a question dealt with on Feedback
+        // loses its reports, which the newest alone wouldn't show.
+        (sent ? '(SELECT MAX(id) FROM feedback) AS f, (SELECT MAX(at) FROM question_reports) AS q, (SELECT COUNT(*) FROM question_reports WHERE at >= ?2) AS k, ' : '') +
         // One pass over the accounts, not three: this is asked every 30 seconds.
         'p, m, n FROM (SELECT SUM(reported) AS p, SUM(is_mine) AS m, COUNT(*) AS n FROM players)',
       addDays(r.today, -1),
+      ...(sent ? [weekStartOf(r.today)] : []),
     );
   const [row] = await read(true).catch((error: unknown) => {
     if (notThereYet(error)) return read(false);
     throw error;
   });
   // Rounds become abandoned, and days pass, with nothing new recorded: so it changes each hour too.
-  return [new Date(r.now).toISOString().slice(0, 13), row.e, row.u, row.d, row.c, row.f, row.q, row.p, row.m, row.n].join('|').replace(/[^\w|:.-]/g, '');
+  return [new Date(r.now).toISOString().slice(0, 13), row.e, row.u, row.d, row.c, row.f, row.q, row.k, row.p, row.m, row.n].join('|').replace(/[^\w|:.-]/g, '');
 };
 
 /** `memory`: what an earlier refresh read, if the site has kept it; it's brought up to date. Without one, everything is read. */
@@ -202,7 +207,7 @@ export const overview = async (r: Reader, memory?: OverviewMemory): Promise<Over
   const start = addDays(today, -27);
   const yesterday = addDays(today, -1);
   const kept = memory?.day === today ? memory : {};
-  const weekStart = `${addDays(today, -6)}T00:00:00.000Z`;
+  const weekStart = weekStartOf(today);
   const [everyone, arrived, posts, unfinished, tallies, [first], [counters], written, mistakes] = await Promise.all([
     players(r),
     keptAnd(kept.events, `${start}T00:00:00.000Z`, new Date(now - SETTLED_MS).toISOString(), (e) => e.received_at, async (from) =>

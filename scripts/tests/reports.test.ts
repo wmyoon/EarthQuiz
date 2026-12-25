@@ -1223,6 +1223,119 @@ export const reportsTests = [
     },
   },
   {
+    name: 'Reports: Dealt with deletes the reports of one question and nothing else, and leaves one sent since the page was drawn; only a press from this site counts',
+    run: async () => {
+      const { db, reported, sent } = withFeedback();
+      sent();
+      const s = site(db);
+      const rows = (): string[] => db.sqlite.prepare('SELECT player_id, mode, scope, place, asking FROM question_reports ORDER BY mode, scope, place, asking, player_id').all().map((row) => `${String(row.player_id)[0]} ${row.mode} ${row.scope} ${row.place} ${row.asking}`);
+      const without = (list: string[], ...gone: string[]): string[] => list.filter((row) => !gone.includes(row));
+      const counts = (): unknown => ['feedback', 'players', 'events'].map((table) => db.sqlite.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()!.n);
+      const [everything, others] = [rows(), counts()];
+      equal(everything.length, 12, 'twelve reports, of nine questions');
+      type Fields = Record<'mode' | 'scope' | 'place' | 'asking' | 'until', string>;
+      const press = (fields: Partial<Fields>, headers: Record<string, string> = { Origin: SITE }, to = s, more: string[][] = []) =>
+        handleReports(new Request(`${SITE}/feedback/dealt`, { method: 'POST', headers, body: new URLSearchParams([...Object.entries(fields), ...more]) }), to);
+      // The Capital Flight question: Bob reported it last of those the page shows, Ann before him. WM's own account
+      // and one that has left reported it later still; the page shows neither.
+      const FLIGHT: Fields = { mode: 'flight', scope: 'world', place: 'PRY', asking: 'capital', until: '2027-01-19T08:00:00.000Z' };
+
+      // The button: under each question, behind a line that says what it does. Its form names the question and the
+      // time of the latest report shown, as the database holds them.
+      const page = await (await get('/feedback', s)).text();
+      const form = (q: Fields, kept = ''): string => `<form method="post" action="/feedback/dealt"><input type="hidden" name="mode" value="${q.mode}"><input type="hidden" name="scope" value="${q.scope}"><input type="hidden" name="place" value="${q.place}"><input type="hidden" name="asking" value="${q.asking}"><input type="hidden" name="until" value="${q.until}">${kept}<button class="danger">Delete the reports</button></form></details>\n</li>`;
+      for (const text of [
+        '<details><summary>Dealt with…</summary>\n<p>This deletes every report of this question, and what was said with them. A report sent after this page was opened is kept. <strong>It can’t be undone.</strong></p>\n<form method="post" action="/feedback/dealt">',
+        form(FLIGHT),
+        form({ mode: 'daily', scope: 'world', place: 'PRY', asking: 'capital', until: '2027-01-20T07:00:00.000Z' }),
+        // A place's id is whatever the database holds: it is text here too.
+        form({ mode: 'daily', scope: 'world', place: '&lt;b&gt;X&lt;/b&gt;', asking: 'capital', until: '2027-01-09T00:00:00.000Z' }),
+      ]) check(page.includes(text), text);
+      equal([timesIn(page, '<summary>Dealt with…</summary>'), timesIn(page, 'action="/feedback/dealt"'), timesIn(page, 'role="status"')], [7, 7, 0], 'one for each of the seven questions shown, none for feedback, and nothing said yet');
+      check(!page.includes('<details open'), 'closed until asked for');
+      const allOfBoth = await (await get('/feedback?all=written&all=mistakes&all=x', s)).text();
+      check(allOfBoth.includes(form(FLIGHT, '<input type="hidden" name="all" value="written"><input type="hidden" name="all" value="mistakes">')), 'the form carries which lists show all of theirs');
+
+      // Only a press of the site's own button, by someone signed in.
+      for (const [what, answer, status] of [
+        ['another website', press(FLIGHT, { Origin: 'https://evil.example' }), 403],
+        ['a hidden origin', press(FLIGHT, { Origin: 'null' }), 403],
+        ['no origin', press(FLIGHT, {}), 403],
+        ['signed out', press(FLIGHT, undefined, site(db, { allowed: async () => false })), 403],
+        ['no database', press(FLIGHT, undefined, site(undefined)), 503],
+        ['a plain link', get('/feedback/dealt', s), 404],
+        ['another method', get('/feedback/dealt', s, 'PUT'), 405],
+        ['another address', handleReports(new Request(`${SITE}/feedback`, { method: 'POST', headers: { Origin: SITE }, body: new URLSearchParams(FLIGHT) }), s), 405],
+      ] as Array<[string, Promise<Response>, number]>) equal((await answer).status, status, what);
+      equal(rows(), everything, 'none of those deleted anything');
+      // Nor does a press that doesn't say which question, or up to when.
+      const { place: _place, ...noPlace } = FLIGHT;
+      const { until: _until, ...noTime } = FLIGHT;
+      void [_place, _until];
+      for (const fields of [{}, noPlace, noTime, { ...FLIGHT, until: '2027-01-20' }, { ...FLIGHT, until: 'z' }, { ...FLIGHT, until: '2027-01-20T08:00:00.000Z OR 1' }, { ...FLIGHT, mode: 'x'.repeat(81) }, { ...FLIGHT, asking: '' }]) {
+        const answer = await press(fields);
+        equal([answer.status, answer.headers.get('Location')], [303, '/feedback?done=nothing#mistakes'], `incomplete: ${JSON.stringify(fields).slice(0, 60)}`);
+      }
+      equal((await handleReports(new Request(`${SITE}/feedback/dealt`, { method: 'POST', headers: { Origin: SITE } }), s)).headers.get('Location'), '/feedback?done=nothing#mistakes', 'nothing sent');
+      equal(rows(), everything, 'nor did those');
+
+      // Overview, open in another tab, before anything goes.
+      const home = await (await get('/', s)).text();
+      check(home.includes('A mistake has been reported in 3 questions in the last 7 days.'), 'three questions in the last 7 days');
+      let mark = /data-live="([^"]+)"/.exec(home)![1];
+      const live = async (): Promise<number> => {
+        const answer = await get(`/live?seen=${encodeURIComponent(mark)}`, s);
+        mark = answer.headers.get('X-Mark') ?? mark;
+        return answer.status;
+      };
+      equal(await live(), 204, 'nothing new yet');
+
+      // The press. Bob's and Ann's reports of that question go; the two sent after the time the page showed stay
+      // (and stay out of sight), and so does the same place and kind in another game.
+      db.log.length = 0;
+      const done = await press(FLIGHT);
+      equal([done.status, done.headers.get('Location'), done.headers.get('Cache-Control')], [303, '/feedback?done=dealt#mistakes', 'private, no-store'], 'back to the list');
+      equal(db.log, ['DELETE FROM question_reports WHERE mode = ? AND scope = ? AND place = ? AND asking = ? AND at <= ?'], 'one statement, and nothing read');
+      equal(rows(), without(everything, 'a flight world PRY capital', 'b flight world PRY capital'), 'those two reports and no other');
+      check(rows().includes('m flight world PRY capital') && rows().includes('f flight world PRY capital') && rows().includes('a daily world PRY capital'), 'later ones, and another game’s question, are kept');
+      equal(counts(), others, 'no feedback, account or record goes');
+      const after = await (await get(done.headers.get('Location')!.split('#')[0], s)).text();
+      for (const text of ['<h2 id="mistakes">Reported mistakes</h2>\n<p class="note" role="status">The reports of that question have been deleted.</p>', '<dt>Questions reported</dt><dd><span class="figure">6</span>']) check(after.includes(text), text);
+      check(!after.includes('Capital Flight, World') && !after.includes('It should be Asunción.') && timesIn(after, '<summary>Dealt with…</summary>') === 6, 'the question has gone from the list, with what was said of it');
+      // Its last report was within the 7 days, though not the newest of all: the open Overview finds out.
+      equal([await live(), await live()], [200, 204], 'an open Overview updates, once');
+      check((await (await get('/', s)).text()).includes('A mistake has been reported in 2 questions in the last 7 days.'), 'one question fewer there');
+
+      // Pressed again (the page still open in another tab): there is nothing to delete.
+      const again = await press(FLIGHT);
+      equal(again.headers.get('Location'), '/feedback?done=nothing#mistakes', 'nothing the second time');
+      check((await (await get('/feedback?done=nothing', s)).text()).includes('<p class="note" role="status">Nothing was deleted: those reports had already gone.</p>'), 'and the page says so');
+      equal(timesIn(await (await get('/feedback?done=x', s)).text(), 'role="status"'), 0, 'any other word says nothing');
+      equal(rows().length, 10, 'ten reports left');
+
+      // A report sent since the page was drawn hasn't been read: it stays, and its question stays listed. One of
+      // WM's own accounts goes with the rest, though the page never showed it.
+      const GANSU: Fields = { mode: 'characters', scope: 'china', place: 'CN-GS', asking: 'chineseName', until: '2027-01-14T00:00:00.000Z' };
+      reported(MINE, '2027-01-13T00:00:00.000Z', 'characters', 'china', 'CN-GS', 'chineseName', 'My own, before');
+      reported(ANN, '2027-01-14T00:00:00.001Z', 'characters', 'china', 'CN-GS', 'chineseName', 'Sent a moment after the page was drawn');
+      const kept = await press(GANSU, undefined, s, [['all', 'mistakes'], ['all', 'x'], ['all', 'written'], ['done', 'x']]);
+      equal(kept.headers.get('Location'), '/feedback?done=dealt&all=mistakes&all=written#mistakes', 'back to the lists as they were shown');
+      equal(rows().filter((row) => row.includes('CN-GS')), ['a characters china CN-GS chineseName'], 'Bob’s, sent at that very time, and WM’s own go; Ann’s, a millisecond later, stays');
+      const still = await (await get('/feedback?done=dealt', s)).text();
+      check(still.includes('<strong>Gansu</strong>, Chinese name') && still.includes('Sent a moment after the page was drawn') && still.includes(form({ ...GANSU, until: '2027-01-14T00:00:00.001Z' })), 'the question is still listed, with the new report, and can be dealt with again');
+
+      // In the 7 days one report went and one came, of the same question: Overview shows what it did. Nor does it
+      // change for a question whose reports are older than that.
+      equal(await live(), 204, 'Overview shows the same, and doesn’t update');
+      const old = await press({ mode: 'daily', scope: 'china', place: 'CN-AH', asking: 'area', until: '2027-01-11T00:00:00.000Z' });
+      equal([old.headers.get('Location'), await live()], ['/feedback?done=dealt#mistakes', 204], 'an old question goes without Overview updating');
+      // A place the site doesn't know is dealt with by the same button.
+      await press({ mode: 'daily', scope: 'world', place: '<b>X</b>', asking: 'capital', until: '2027-01-09T00:00:00.000Z' });
+      equal(rows().sort(), without(everything, 'a flight world PRY capital', 'b flight world PRY capital', 'b characters china CN-GS chineseName', 'b daily china CN-AH area', 'b daily world <b>X</b> capital').concat('a characters china CN-GS chineseName').sort(), 'five reports gone in all, and one arrived');
+      equal(counts(), others, 'and still nothing else');
+    },
+  },
+  {
     name: 'Reports: before the game’s database has the tables of what testers send, every page still opens, with nothing sent',
     run: async () => {
       // This site is deployed minutes before the game's deploy applies a new migration, and stays up if that fails.

@@ -28,7 +28,8 @@ Each page leads with its few key figures, large, and what supports them sits ben
   the answer (the capital it shows and any other city it marks right, the figure and its year, the name in Chinese
   with its short names), and its game leads to how that game's questions are answered. The newest 10 pieces and 25
   questions are listed, and each list has a button for all of it. Each is deleted 12 months after it was sent, or
-  with its account, so the page reads all there is. Nothing here can be marked as dealt with: pages only read. Until
+  with its account, so the page reads all there is. Under each question, **Dealt with…** deletes its reports once the
+  mistake has been put right (below). Until
   the game's database has the two tables (migration 0007), the page is empty and the rest of the site works as
   before.
 - **Errors:** how many accounts are affected, then each error by how many accounts it reaches, with where in the code it
@@ -38,7 +39,8 @@ The charts are drawn by the pages themselves, with nothing sized by a style of i
 script but its two files), and each one's figures can also be read: point at a day or a column, or open the table under
 the main chart. The tests measure the colours' contrast, in light and in dark.
 
-Pages only read. Two buttons on an account's page write (`src/actions.ts`), and work only from the site itself:
+Pages only read. Three buttons write (`src/actions.ts`), two on an account's page and one on Feedback, and work only
+from the site itself:
 
 - **This is mine** leaves that account out of the totals and hides it in Accounts; **Not mine** undoes it.
 - **Delete account** deletes it for good, exactly as Leave the beta does (`server/deletePlayer.ts`). It's offered only for
@@ -47,6 +49,11 @@ Pages only read. Two buttons on an account's page write (`src/actions.ts`), and 
   A player has no name until they start or join a league: until then the site calls the account "Player" and the
   first 8 characters of its id (which is also what's typed to delete it), and search finds it by that or by its id.
   It isn't counted in Left, and no record is kept that it happened.
+- **Dealt with…**, under a reported question on Feedback, opens a line that says what it does, and a button,
+  **Delete the reports**. That deletes every report of the question and what was said with them, whoever sent them,
+  for good. Only reports sent up to the latest one the page showed go: one that has come in since hasn't been read,
+  so it stays, and its question stays listed. Feedback written in Settings has no such button. No record is kept that
+  it happened.
 
 Overview refreshes itself every 30 seconds while it's on screen. It reads the last 28 days once, then keeps them in
 the running site's own memory, so that a refresh reads only what has been recorded since (`OverviewMemory` in

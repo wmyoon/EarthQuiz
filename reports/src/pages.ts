@@ -608,7 +608,8 @@ ${earlyErrors(early, days, today)}`;
 //
 // What testers sent in their own words (src/data.ts, feedback): what they wrote in Settings, then the questions they
 // reported a mistake in. The newest come first, and a few of each are listed until all are asked for: the page is for
-// reading what has come in, and nothing on it can be marked as dealt with (pages only read).
+// reading what has come in. A question that has been dealt with can have its reports deleted (src/actions.ts): the one
+// thing here that changes the database.
 
 /** How many of each are listed before "Show all" is pressed. */
 export const FEEDBACK_LISTED = 10;
@@ -626,7 +627,8 @@ ${words(f.text)}
 <p class="meta">${sentOn(f)}</p>
 </li>`;
 
-const reportedItem = (q: Reported, today: string): Raw => {
+/** `kept`: which lists show all of theirs, for the way back after Dealt with. */
+const reportedItem = (q: Reported, today: string, kept: Raw[]): Raw => {
   const fact = placeFact(q.place, q.asking);
   const noted = q.reporters.filter((who) => who.note);
   const silent = q.reporters.filter((who) => !who.note);
@@ -637,18 +639,22 @@ const reportedItem = (q: Reported, today: string): Raw => {
 ${fact ? html`<p class="meta">In the data: <bdi>${fact}</bdi></p>` : null}
 ${noted.map((who) => html`${words(who.note)}<p class="meta from">${line(who)}</p>`)}
 ${silent.length ? html`<p class="meta">With no note: ${silent.map((who, i) => html`${i ? '; ' : ''}${line(who)}`)}</p>` : null}
+<details><summary>Dealt with…</summary>
+<p>This deletes every report of this question, and what was said with them. A report sent after this page was opened is kept. <strong>It can’t be undone.</strong></p>
+<form method="post" action="/feedback/dealt"><input type="hidden" name="mode" value="${q.mode}"><input type="hidden" name="scope" value="${q.scope}"><input type="hidden" name="place" value="${q.place}"><input type="hidden" name="asking" value="${q.asking}"><input type="hidden" name="until" value="${q.last}">${kept}<button class="danger">Delete the reports</button></form></details>
 </li>`;
 };
 
 /** The two lists, by the name each has in the address: `/feedback?all=written&all=mistakes` asks for all of both. */
 type FeedbackList = 'written' | 'mistakes';
 
-export const feedbackPage = (f: Feedback, today: string, all: ReadonlySet<string>): Raw => {
+export const feedbackPage = (f: Feedback, today: string, all: ReadonlySet<string>, done = ''): Raw => {
   const count = f.said.length;
   const recent = f.said.filter((piece) => lately(piece.at, today)).length;
   const recentlyReported = f.reported.filter((q) => lately(q.last, today)).length;
   const shared = f.reported.filter((q) => q.reporters.length > 1).length;
   const week = (n: number): string => (n ? `${num(n)} in the last 7 days` : 'none in the last 7 days');
+  const kept = (['written', 'mistakes'] as const).filter((list) => all.has(list)).map((list) => html`<input type="hidden" name="all" value="${list}">`);
   /** The button under a list longer than what's shown: all of that list, or back to its newest. The other list stays as it is. */
   const more = (listed: number, total: number, id: FeedbackList, things: string): Raw | null =>
     total > listed
@@ -667,8 +673,9 @@ ${count ? html`<p class="meta">The newest first.</p>
 ${more(FEEDBACK_LISTED, count, 'written', 'pieces of feedback')}` : html`<p>Nobody has written any yet.</p>`}
 </section>
 <section aria-labelledby="mistakes"><h2 id="mistakes">Reported mistakes</h2>
+${done === 'dealt' ? html`<p class="note" role="status">The reports of that question have been deleted.</p>` : done === 'nothing' ? html`<p class="note" role="status">Nothing was deleted: those reports had already gone.</p>` : null}
 ${f.reported.length ? html`<p class="meta">Each question once, with everyone who reported it: the one reported most lately comes first. A question’s game leads to how it is answered, in Questions.</p>
-<ul class="errors">${(all.has('mistakes') ? f.reported : f.reported.slice(0, MISTAKES_LISTED)).map((q) => reportedItem(q, today))}</ul>
+<ul class="errors">${(all.has('mistakes') ? f.reported : f.reported.slice(0, MISTAKES_LISTED)).map((q) => reportedItem(q, today, kept))}</ul>
 ${more(MISTAKES_LISTED, f.reported.length, 'mistakes', 'reported questions')}` : html`<p>No mistake has been reported yet.</p>`}
 </section>`;
 };

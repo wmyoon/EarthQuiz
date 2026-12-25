@@ -1,4 +1,5 @@
-// The only things the reports site can change. Pages only read (src/data.ts).
+// The only things the reports site can change: an account marked as WM's own, an account deleted, and the reports of a
+// question deleted once it has been dealt with. Pages only read (src/data.ts).
 import { deletePlayer } from '../../server/deletePlayer';
 import type { D1Database } from '../../server/types';
 import { deletable, nameOf, type Player, type Reader } from './data';
@@ -30,4 +31,18 @@ export const deleteAccount = async (db: D1Database, r: Reader, id: string, typed
   if (tidy(typed) !== tidy(nameOf(player.id, player.name))) return 'name';
   await deletePlayer(db, player.id, player.key_hash);
   return 'deleted';
+};
+
+/** A question as a report of a mistake names it: its game, its map, the place and what was asked about it. */
+export type Question = { mode: string; scope: string; place: string; asking: string };
+
+/**
+ * A reported question has been dealt with: deletes the reports of it, whoever sent them, and says how many went. Only
+ * those sent up to `until`, the time of the latest one the page showed: a report that has come in since hasn't been
+ * read, so it stays, and its question stays listed. No record is kept that it happened.
+ */
+export const dealtWith = async (db: D1Database, q: Question, until: string): Promise<number> => {
+  // The table is in order of account, so this reads all of it: it is small, and this is one press of a button.
+  const done = await db.prepare('DELETE FROM question_reports WHERE mode = ? AND scope = ? AND place = ? AND asking = ? AND at <= ?').bind(q.mode, q.scope, q.place, q.asking, until).run();
+  return done.meta.changes;
 };

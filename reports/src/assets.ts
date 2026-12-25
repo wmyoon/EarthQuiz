@@ -102,7 +102,7 @@ button{border-color:var(--accent);color:var(--accent);font-weight:700;cursor:poi
 time{color:var(--soft);font-variant-numeric:tabular-nums}
 .errors li{padding:.75rem;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
 .errors{display:grid;gap:.75rem}.errors p{margin:.2rem 0}
-.said,.errors .said{margin:.4rem 0;padding-inline-start:.75rem;border-inline-start:3px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}.errors .from{margin-bottom:.6rem}
+.said,.errors .said{margin:.4rem 0;padding-inline-start:.75rem;border-inline-start:3px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}.errors .from{margin-bottom:.6rem}.errors form{margin-top:.5rem}
 .line{display:block;width:7.5rem}.line polyline{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round}.line circle{fill:var(--accent);stroke:var(--surface);stroke-width:2}
 `;
 
