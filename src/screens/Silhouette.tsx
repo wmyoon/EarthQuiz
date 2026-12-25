@@ -136,6 +136,8 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   const inputRef = useRef<HTMLButtonElement | null>(null);
   const nextRef = useRef<HTMLButtonElement | null>(null);
   const guessRef = useRef<HTMLButtonElement | null>(null);
+  /** The six boxes: the list of names stands over them, and the buttons under them, while a name is chosen. */
+  const slots = useRef<HTMLOListElement | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   /** The outline put in front of the player in place of one left unanswered. */
   const [away, setAway] = useState<string | null>(null);
@@ -672,13 +674,14 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
             </p>
             {/* Phones: six slots from the start, two across, so the guesses left are on show and nothing below the outline
                 ever moves. The table (still read by screen readers) on wider screens. */}
-            <ol className="clue-grid">
+            <ol className="clue-grid" ref={slots}>
               {Array.from({ length: MAX_GUESSES }, (_, i) => {
                 const spent = item.lost ?? 0;
                 const f = feedback[i - spent];
                 if (!f) {
                   // The next box is where the guess goes (WM, 24 Dec 2026): it is the field, and opens the list. A tap
-                  // on a box after it does the same, as they look as if they would.
+                  // on a box after it does the same, as they look as if they would. The list stands over all six
+                  // while it is open, and the outline above them keeps its place and its size (WM, 25 Dec 2026).
                   if (!finishedItem && i === spent + feedback.length) {
                     return (
                       <li key={i} className={text ? 'clue-slot next chosen' : 'clue-slot next'}>
@@ -696,6 +699,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                           used={used}
                           buttonRef={inputRef}
                           roomy
+                          over={slots}
                           emptyLabel="Tap to guess"
                           submit={guessRef}
                           describedBy="silhouette-error"

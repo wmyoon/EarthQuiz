@@ -50,7 +50,8 @@ test.describe('picking an answer on a phone', () => {
     for (const { kind, open, asked, name, send, empty, roomy } of [
       { kind: 'Outline', open: (page: Page) => openQuestion(page, 'outline', 'KEN'), asked: ['.prompt'], name: 'Kenya', send: 'Submit', empty: 'Tap to choose', roomy: false },
       { kind: 'Capital', open: (page: Page) => openQuestion(page, 'capital', 'AUS'), asked: ['.prompt'], name: 'Canberra', send: 'Submit', empty: 'Tap to choose', roomy: false },
-      { kind: 'Silhouette', open: (page: Page) => openSilhouette(page, 'HUN', ['ESP', 'CAF', 'AUT']), asked: ['.clue-slot.filled'], name: 'Hungary', send: 'Guess Hungary', empty: 'Tap to guess', roomy: true },
+      // Silhouette's window stands over its six boxes, the guesses made among them (WM, 25 Dec 2026): the outline is what is asked.
+      { kind: 'Silhouette', open: (page: Page) => openSilhouette(page, 'HUN', ['ESP', 'CAF', 'AUT']), asked: [], name: 'Hungary', send: 'Guess Hungary', empty: 'Tap to guess', roomy: true },
     ]) {
       test(`${kind} at ${width}×${height}: what’s asked stays in view, with and without the keyboard, and nothing scrolls`, async ({ page }) => {
         await page.setViewportSize({ width, height });
@@ -145,12 +146,19 @@ test.describe('picking an answer on a phone', () => {
     await expect(marked).toHaveText('A');
   });
 
-  // WM, 24 Dec 2026: the outline keeps most of the screen while a name is chosen, and is one size before and after.
-  test('Silhouette: the next box is the field; the outline grows while a name is chosen, and is one size before and after the answer', async ({ page }) => {
+  // WM, 25 Dec 2026: the list of names stands over the six boxes while a name is chosen, one name to a line, and the
+  // outline never moves. (From 24 Dec the round made way for a larger outline instead, and the names were two across.)
+  test('Silhouette: the next box is the field; the list stands over the six boxes, one name to a line, and the outline never moves', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 664 });
-    await openSilhouette(page, 'HUN', ['ESP']);
+    // One guess made, a neighbour: its outline is drawn beside the one asked for, so the drawing has something to lose.
+    await openSilhouette(page, 'HUN', ['AUT']);
     const outline = page.locator('.quiz-card > .outline-preview');
+    /** Where each line of the drawing is on the screen. */
+    const drawing = (): Promise<number[][]> =>
+      outline.locator('svg path').evaluateAll((paths) => paths.map((path) => { const box = path.getBoundingClientRect(); return [box.x, box.y, box.width, box.height].map((px) => Math.round(px * 10) / 10); }));
     const before = (await outline.boundingBox())!;
+    const drawn = await drawing();
+    expect(drawn.length, 'the outline and its neighbour').toBeGreaterThan(1);
     // The field is the second box, beside the guess made, and a finger high; a box after it opens the list too.
     await expect(page.locator('.clue-slot.next')).toContainText('Tap to guess');
     const next = (await page.locator('.clue-slot.next').boundingBox())!;
@@ -159,25 +167,32 @@ test.describe('picking an answer on a phone', () => {
     expect(next.height).toBeGreaterThanOrEqual(44);
     await page.locator('.clue-key').tap(); // the line about the arrows lies over those boxes after one guess
     await expect(pickWindow(page)).toBeVisible();
-    // The top bar, the question and the empty boxes make way; the clue stays, above the window.
-    await expect(page.locator('.round-bar')).toBeHidden();
-    await expect(page.locator('.silhouette-head')).toBeHidden();
-    await expect(page.locator('.clue-slot:visible')).toHaveCount(1);
+    // Nothing in the round moves: the top bar and the question stay, and the outline is where it was, as it was drawn.
+    await expect(page.locator('.round-bar')).toBeVisible();
+    await expect(page.locator('.silhouette-head')).toBeVisible();
+    expect(await outline.boundingBox(), 'the outline’s frame while choosing').toEqual(before);
+    expect(await drawing(), 'the drawing while choosing').toEqual(drawn);
+    // The window stands over all six boxes and the buttons under them, and stops short of the outline.
     const frame = (await pickWindow(page).boundingBox())!;
-    const open = (await outline.boundingBox())!;
-    expect(open.height, 'the outline while choosing').toBeGreaterThan(before.height + 60);
-    expect(open.height, 'more than half the screen').toBeGreaterThan(664 / 2);
-    expect(made.height).toBeGreaterThan(0);
-    const clue = (await page.locator('.clue-slot.filled').boundingBox())!;
-    expect(clue.y + clue.height).toBeLessThanOrEqual(frame.y + 0.5);
-    // Names two across.
-    const names = await pickWindow(page).locator('.name-picker-option').evaluateAll((all) => all.slice(0, 2).map((el) => Math.round(el.getBoundingClientRect().top)));
-    expect(names[0]).toBe(names[1]);
+    const boxes = (await page.locator('.clue-grid').boundingBox())!;
+    const buttons = (await page.locator('.quiz-card > .answer-dock').boundingBox())!;
+    expect(frame.y, 'its top: above the boxes').toBeLessThanOrEqual(boxes.y);
+    expect(frame.y, 'and under the outline').toBeGreaterThanOrEqual(before.y + before.height);
+    expect(frame.x).toBeLessThanOrEqual(boxes.x);
+    expect(frame.x + frame.width).toBeGreaterThanOrEqual(boxes.x + boxes.width);
+    expect(frame.y + frame.height, 'its foot: under the buttons').toBeGreaterThanOrEqual(buttons.y + buttons.height);
+    expect(frame.y + frame.height).toBeLessThanOrEqual(664);
+    // One name to a line, as wide as the list.
+    const names = await pickWindow(page).locator('.name-picker-option').evaluateAll((all) => all.slice(0, 2).map((el) => { const box = el.getBoundingClientRect(); return { top: Math.round(box.top), left: Math.round(box.left), width: Math.round(box.width) }; }));
+    expect(names[1].top).toBeGreaterThanOrEqual(names[0].top + 44);
+    expect(names[1].left).toBe(names[0].left);
+    expect(names[0].width).toBeGreaterThan(frame.width - 30);
+    expect((await inList(page)).length, 'names in view').toBeGreaterThanOrEqual(3);
     expect(await overflow(page)).toEqual([0, 0]);
     await pickWindow(page).getByRole('button', { name: 'Hungary', exact: true }).evaluate((el) => (el as HTMLElement).click());
     await expect(page.locator('.clue-slot.next')).toContainText('Hungary');
-    await expect(page.locator('.round-bar')).toBeVisible();
-    expect((await outline.boundingBox())!.height, 'with a name picked').toBe(before.height);
+    expect(await outline.boundingBox(), 'with a name picked').toEqual(before);
+    expect(await drawing(), 'the drawing with a name picked').toEqual(drawn);
     await page.getByRole('button', { name: 'Guess Hungary', exact: true }).tap();
     await expect(page.locator('.feedback')).toBeVisible();
     expect((await outline.boundingBox())!.height, 'at the answer').toBe(before.height);
