@@ -1,7 +1,9 @@
 // Made-up accounts, for the tests and for looking at the site on this computer (reports/dev.ts). Never real ones.
 import { NodeD1 } from '../scripts/tests/d1-shim.ts';
 import { addDays, utcDay } from '../server/time.ts';
-import { GAME_NAMES, NEXT_STEPS, PRESSES, type DeviceClass, type GameMode, type ScreenName, type VisitEvent } from '../src/api/contract.ts';
+import china from '../public/data/china-facts.json';
+import world from '../public/data/world-facts.json';
+import { ANSWER_RULES, GAME_NAMES, NEXT_STEPS, PRESSES, type DeviceClass, type GameMode, type ScreenName, type VisitEvent } from '../src/api/contract.ts';
 import { COUNTING_SINCE } from './src/data.ts';
 
 // The seventh has no name yet: none is asked for on joining, only when a league is started or joined.
@@ -141,5 +143,59 @@ export const sampleDb = (now: number): NodeD1 => {
   };
   idle(8, 'Old <u>Kestrel</u>', 60, 45);
   idle(9, NAMES[1], 8, 7);
+  sampleTotals(db);
   return db;
+};
+
+type Place = { id: string; neighbours: Array<{ id: string }> };
+const ESTIMATES = ['population', 'area'];
+const WORLD_KINDS = ['outline', 'location', 'capital', ...ESTIMATES];
+
+/**
+ * What the answers add up to (migration 0006), for every game: each place is known as well in one game as in another,
+ * and what is given instead of it is a neighbour. From dice of their own, so that adding to them moves no figure above.
+ */
+const sampleTotals = (db: NodeD1): void => {
+  let seed = 29;
+  const roll = (most: number): number => (seed = (seed * 16807) % 2147483647) % (most + 1);
+  const odds = (of: number): boolean => roll(999) < of * 1000;
+  const totals = new Map<string, number>();
+  const add = (...row: Array<string | number>): void => void totals.set(JSON.stringify(row), (totals.get(JSON.stringify(row)) ?? 0) + 1);
+  const answer = (mode: GameMode, scope: string, level: string, unit: Place, asking: string): void => {
+    const known = ((unit.id.charCodeAt(0) * 7 + unit.id.charCodeAt(2) * 13 + asking.length * 5) % 10) / 10;
+    const skipped = mode !== 'bigger' && odds(0.05);
+    const right = !skipped && odds(0.2 + known * 0.75);
+    // An estimate or a point on the map earns marks by how near it was; a name or a pick is right or wrong.
+    const near = mode !== 'bigger' && (ESTIMATES.includes(asking) || asking === 'location');
+    const marks = skipped ? 0 : right ? (near ? 7 + roll(3) : 10) : near ? roll(6) : 0;
+    const took = skipped && odds(0.3) ? -1 : Math.min(6, roll(3) + roll(3) + (right ? 0 : 1));
+    const how = skipped ? 'skip' : near && asking !== 'location' && marks < 10 ? (odds(0.6) ? 'under' : 'over') : '';
+    add('answer_totals', mode, scope, level, unit.id, asking, marks, took, odds(0.08) ? 1 : 0, how);
+    if (!skipped && marks < 10 && !ESTIMATES.includes(asking) && unit.neighbours.length && odds(0.7)) add('pick_totals', mode, scope, unit.id, asking, unit.neighbours[odds(0.75) ? 0 : unit.neighbours.length - 1].id);
+    if (mode === 'review') add('review_totals', scope, unit.id, asking, roll(7), marks >= 5 ? 1 : 0);
+  };
+  /** Every `step`th place, each kind and level: up to `most` answers, so that a few have too few to be listed. */
+  const play = (mode: GameMode, scope: 'world' | 'china', kinds: string[], levels: string[], step: number, most: number): void => {
+    const units: Place[] = (scope === 'world' ? world : china).units;
+    for (const unit of units.filter((_, i) => i % step === 0)) for (const asking of kinds) for (const level of levels) for (let n = roll(most); n > 0; n -= 1) answer(mode, scope, level, unit, asking);
+  };
+  play('daily', 'world', WORLD_KINDS, [''], 3, 24);
+  play('daily', 'china', ['outline', 'location', 'capital', 'population', 'chineseName'], [''], 2, 10);
+  play('classic', 'world', WORLD_KINDS, [''], 5, 12);
+  play('review', 'world', WORLD_KINDS, [''], 6, 10);
+  play('pinpoint', 'world', ['location'], ['easy', 'medium', 'hard', 'borderless'], 4, 10);
+  play('nameit', 'world', ['location'], ['easy', 'medium'], 4, 12);
+  play('silhouette', 'world', ['outline'], ['upright', 'rotated'], 4, 12);
+  play('bigger', 'world', ESTIMATES, [''], 4, 14);
+  play('flight', 'world', ['capital'], ['easy', 'medium', 'hard'], 4, 10);
+  play('characters', 'china', ['chineseName'], ['easy', 'advanced'], 1, 12);
+  db.sqlite.exec('BEGIN');
+  for (const [table, columns] of [['answer_totals', 9], ['pick_totals', 5], ['review_totals', 5]] as const) {
+    const insert = db.sqlite.prepare(`INSERT INTO ${table} VALUES (${ANSWER_RULES}, ${'?, '.repeat(columns)}?)`);
+    for (const [row, count] of totals) {
+      const [of, ...key] = JSON.parse(row) as [string, ...Array<string | number>];
+      if (of === table) insert.run(...key, count);
+    }
+  }
+  db.sqlite.exec('COMMIT');
 };

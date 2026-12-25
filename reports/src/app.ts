@@ -4,12 +4,13 @@ import type { D1Database } from '../../server/types';
 import { utcDay } from '../../server/time';
 import { deleteAccount, fromThisSite, setMine } from './actions';
 import { CSS, JS } from './assets';
-import { account, accounts, errorsReport, overview, overviewMark, Reader, type OverviewMemory } from './data';
+import { GAME_NAMES } from '../../src/api/contract';
+import { account, accounts, errorsReport, overview, overviewMark, questions, Reader, type Memory } from './data';
 import type { Raw } from './html';
-import { accountPage, accountsPage, errorsPage, messagePage, overviewLive, overviewPage, page } from './pages';
+import { accountPage, accountsPage, errorsPage, messagePage, overviewLive, overviewPage, page, questionsPage } from './pages';
 
-/** `memory`: what Overview keeps between refreshes, for as long as the site runs (src/data.ts, OverviewMemory). */
-export type Site = { db?: D1Database; staging: boolean; now: number; allowed: (request: Request) => Promise<boolean>; memory?: OverviewMemory };
+/** `memory`: what Overview and Questions keep between requests, for as long as the site runs (src/data.ts, Memory). */
+export type Site = { db?: D1Database; staging: boolean; now: number; allowed: (request: Request) => Promise<boolean>; memory?: Memory };
 
 const SECURITY: Record<string, string> = {
   'Cache-Control': 'private, no-store',
@@ -67,6 +68,14 @@ export const handleReports = async (request: Request, site: Site): Promise<Respo
       const days = daysOf(url);
       const search = (url.searchParams.get('q') ?? '').trim().slice(0, 40);
       return send('Accounts', '/accounts', accountsPage(await accounts(reader, days), days, search, url.searchParams.get('sort') || '-seen', url.searchParams.get('mine') === '1', today, url.searchParams.get('done') ?? ''));
+    }
+    if (path === '/questions') {
+      const get = (key: string): string => url.searchParams.get(key) ?? '';
+      // The Daily first: it's the one everyone plays. Characters is played on 中国 only.
+      const mode = Object.hasOwn(GAME_NAMES, get('game')) ? get('game') : 'daily';
+      const scope = mode === 'characters' || get('scope') === 'china' ? 'china' : 'world';
+      const report = await questions(reader, mode, scope, get('level'), get('kind'), site.memory);
+      return send('Questions', '/questions', questionsPage(report, { sort: get('sort') || 'marks', all: get('all') === '1' }, site.now));
     }
     if (path === '/errors') {
       const days = daysOf(url);

@@ -2,7 +2,8 @@
 // Days are UTC. A record's time is the device's, but never later than when the server received it.
 import { addDays, DAY_MS, utcDay } from '../../server/time';
 import type { D1Database, D1Value } from '../../server/types';
-import { PRESSES, type NextStep, type Press, type VisitEvent } from '../../src/api/contract';
+import { ANSWER_RULES, DAY_EDGES, PRESSES, TIME_EDGES, type NextStep, type Press, type VisitEvent } from '../../src/api/contract';
+import { MARK_MAX } from '../../src/engine/scoring';
 
 /** When the live site began counting joins, leaving and unfinished rounds: nothing is known from before. */
 export const COUNTING_SINCE = '2026-12-10';
@@ -535,4 +536,164 @@ export const account = async (r: Reader, id: string): Promise<Account | null> =>
   const activeDays = new Set(entries.flatMap((e) => (e.type === 'round' ? [e.at.slice(0, 10)] : e.type === 'daily' ? [e.day] : [])));
   const others = (list: Player[]): Player[] => list.filter((p) => !p.is_mine);
   return { player, own: Boolean(player.is_mine), previous: others(everyone.slice(0, index)).at(-1) ?? null, next: others(everyone.slice(index + 1))[0] ?? null, entries, activeDays, reports: Number(reports?.n ?? 0), leagues: leagues.map((l) => l.name), deletable: canDelete };
+};
+
+// ---- Questions -----------------------------------------------------------------------------------
+//
+// What the answers add up to, for one game on one map: the totals of server/api/totals.ts, which are kept under no
+// player. A total has no day either, so there is no "last 7 days" here: everything since the totals began, under the
+// rules of now (ANSWER_RULES).
+//
+// Each page reads one game's rows on one map and nothing else: the tables are in that order, so the database reads
+// only those (it counts every row read against the day's allowance, which the game shares).
+
+/** A place's line, and a wrong place picked, are listed only from this many answers: fewer could be one player's. */
+export const FEWEST_LISTED = 5;
+
+type TotalRow = { level: string; place: string; asking: string; marks: number; took: number; hint: number; how: string; count: number };
+type PickRow = { place: string; asking: string; picked: string; count: number };
+type ReviewRow = { asking: string; days: number; remembered: number; count: number };
+
+/**
+ * Answers added up. `marks`: all their marks together, and `byMarks` how many answers had each mark, 0 to 10. `none`
+ * has the skipped ones in it. `took`: how many took each band of seconds (TIME_EDGES), and `timed` how many of those
+ * there are: an answer skipped before it could be given has no time.
+ */
+export type Tally = { answers: number; marks: number; byMarks: number[]; full: number; none: number; skipped: number; hints: number; over: number; under: number; took: number[]; timed: number };
+const BANDS = TIME_EDGES.length + 1;
+const tally = (rows: TotalRow[]): Tally => {
+  const t: Tally = { answers: 0, marks: 0, byMarks: Array.from({ length: MARK_MAX + 1 }, () => 0), full: 0, none: 0, skipped: 0, hints: 0, over: 0, under: 0, took: Array.from({ length: BANDS }, () => 0), timed: 0 };
+  for (const row of rows) {
+    const n = Number(row.count);
+    t.answers += n;
+    t.marks += n * row.marks;
+    if (Number.isInteger(row.marks) && row.marks >= 0 && row.marks <= MARK_MAX) t.byMarks[row.marks] += n;
+    if (row.marks >= MARK_MAX) t.full += n;
+    if (row.marks === 0) t.none += n;
+    if (row.how === 'skip') t.skipped += n;
+    if (row.how === 'over') t.over += n;
+    if (row.how === 'under') t.under += n;
+    if (row.hint) t.hints += n;
+    if (Number.isInteger(row.took) && row.took >= 0 && row.took < BANDS) {
+      t.took[row.took] += n;
+      t.timed += n;
+    }
+  }
+  return t;
+};
+
+/** The band of seconds half of the timed answers were within; -1 if none was timed. */
+export const middleBand = (t: Pick<Tally, 'took' | 'timed'>): number => {
+  let seen = 0;
+  return t.timed ? t.took.findIndex((n) => (seen += n) * 2 >= t.timed) : -1;
+};
+
+const grouped = <T>(rows: T[], key: (row: T) => string): Map<string, T[]> => {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const k = key(row);
+    const group = groups.get(k);
+    if (group) group.push(row);
+    else groups.set(k, [row]);
+  }
+  return groups;
+};
+
+export type WrongPick = { place: string; asking: string; picked: string; count: number };
+/** One place for one kind of question. `picked`: the wrong places given instead, the most frequent first. */
+export type PlaceTally = Tally & { place: string; asking: string; picked: WrongPick[] };
+export type Questions = {
+  game: string;
+  scope: string;
+  /** The level and the kind of question asked for; '' is every one. */
+  level: string;
+  kind: string;
+  /** The levels and kinds this game has answers at, on this map. */
+  levels: string[];
+  asked: string[];
+  /** Everything at that level and of that kind, and how many places it's about. */
+  all: Tally;
+  places: number;
+  /** At that level, each kind; of that kind, each level. */
+  kinds: Array<Tally & { asking: string }>;
+  byLevel: Array<Tally & { level: string }>;
+  /** Every place and kind with enough answers to list, and how many have too few. */
+  lines: PlaceTally[];
+  few: number;
+  /** Wrong places given often enough to list, the most frequent first. Not by level: the totals don't keep it. */
+  mixed: WrongPick[];
+  /** Review: by how long since the place was last asked (DAY_EDGES). */
+  review: Array<{ days: number; remembered: number; forgotten: number }>;
+  /** When these totals were read: now, or up to TOTALS_KEPT_MS ago. */
+  readAt: number;
+};
+
+/**
+ * A game's totals as they were read, kept for this long: choosing a level, a kind or another order then reads nothing.
+ * Like Overview's memory, it lasts only as long as Cloudflare keeps this copy of the site running.
+ */
+export const TOTALS_KEPT_MS = 5 * 60_000;
+type KeptTotals = { at: number; answers: TotalRow[]; picks: PickRow[]; reviews: ReviewRow[] };
+export type Memory = OverviewMemory & { totals?: Map<string, KeptTotals> };
+
+const KIND_ORDER = ['outline', 'location', 'capital', 'population', 'area', 'chineseName'];
+const LEVEL_ORDER = ['upright', 'rotated', 'easy', 'medium', 'hard', 'advanced', 'borderless'];
+const inOrder = (order: string[]) => (a: string, b: string): number => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99) || a.localeCompare(b);
+
+const readTotals = async (r: Reader, game: string, scope: string): Promise<KeptTotals> => {
+  const [answers, picks, reviews] = await Promise.all([
+    r.all<TotalRow>('SELECT level, place, asking, marks, took, hint, how, count FROM answer_totals WHERE rules = ? AND mode = ? AND scope = ?', ANSWER_RULES, game, scope),
+    r.all<PickRow>('SELECT place, asking, picked, count FROM pick_totals WHERE rules = ? AND mode = ? AND scope = ?', ANSWER_RULES, game, scope),
+    game === 'review' ? r.all<ReviewRow>('SELECT asking, days, remembered, SUM(count) AS count FROM review_totals WHERE rules = ? AND scope = ? GROUP BY asking, days, remembered', ANSWER_RULES, scope) : Promise.resolve([]),
+  ]);
+  return { at: r.now, answers, picks, reviews };
+};
+
+/** `level`, `kind`: '' for every one. `memory`: what an earlier request read, if the site has kept it. */
+export const questions = async (r: Reader, game: string, scope: string, level: string, kind: string, memory?: Memory): Promise<Questions> => {
+  const key = `${game} ${scope}`;
+  const kept = memory?.totals?.get(key);
+  const inDate = (held: KeptTotals): boolean => r.now - held.at >= 0 && r.now - held.at < TOTALS_KEPT_MS;
+  const fresh = kept && inDate(kept) ? kept : await readTotals(r, game, scope);
+  if (memory && fresh !== kept) {
+    // What's out of date goes. No more is held than a Worker's memory should (MOST_KEPT, over every game kept): past
+    // that the other games go, and a game too large by itself is read at every request.
+    const totals = (memory.totals ??= new Map());
+    const size = (held: KeptTotals): number => held.answers.length + held.picks.length;
+    for (const [name, held] of totals) if (name === key || !inDate(held)) totals.delete(name);
+    if ([...totals.values()].reduce((n, held) => n + size(held), size(fresh)) > MOST_KEPT) totals.clear();
+    if (size(fresh) <= MOST_KEPT) totals.set(key, fresh);
+  }
+  const { answers, picks, reviews } = fresh;
+  const levels = [...new Set(answers.map((row) => row.level).filter(Boolean))].sort(inOrder(LEVEL_ORDER));
+  const asked = [...new Set(answers.map((row) => row.asking))].sort(inOrder(KIND_ORDER));
+  const atLevel = levels.includes(level) ? level : '';
+  const ofKind = asked.includes(kind) ? kind : '';
+  const thisLevel = atLevel ? answers.filter((row) => row.level === atLevel) : answers;
+  const thisKind = ofKind ? answers.filter((row) => row.asking === ofKind) : answers;
+  const rows = ofKind ? thisLevel.filter((row) => row.asking === ofKind) : thisLevel;
+  const mostFirst = (a: WrongPick, b: WrongPick): number => b.count - a.count || a.place.localeCompare(b.place) || a.asking.localeCompare(b.asking) || a.picked.localeCompare(b.picked);
+  const mixed = picks.map((pick) => ({ ...pick, count: Number(pick.count) })).filter((pick) => pick.count >= FEWEST_LISTED && (!ofKind || pick.asking === ofKind)).sort(mostFirst);
+  const wrong = grouped(mixed, (pick) => `${pick.place} ${pick.asking}`);
+  const byPlace = [...grouped(rows, (row) => `${row.place} ${row.asking}`).values()].map((group) => ({ ...tally(group), place: group[0].place, asking: group[0].asking }));
+  return {
+    game,
+    scope,
+    level: atLevel,
+    kind: ofKind,
+    levels,
+    asked,
+    all: tally(rows),
+    places: new Set(rows.map((row) => row.place)).size,
+    kinds: [...grouped(thisLevel, (row) => row.asking).entries()].map(([asking, group]) => ({ ...tally(group), asking })).sort((a, b) => inOrder(KIND_ORDER)(a.asking, b.asking)),
+    byLevel: [...grouped(thisKind.filter((row) => row.level), (row) => row.level).entries()].map(([name, group]) => ({ ...tally(group), level: name })).sort((a, b) => inOrder(LEVEL_ORDER)(a.level, b.level)),
+    lines: byPlace.filter((line) => line.answers >= FEWEST_LISTED).map((line) => ({ ...line, picked: wrong.get(`${line.place} ${line.asking}`) ?? [] })),
+    few: byPlace.filter((line) => line.answers < FEWEST_LISTED).length,
+    mixed,
+    review: Array.from({ length: DAY_EDGES.length + 1 }, (_, days) => {
+      const of = (remembered: number): number => reviews.filter((row) => row.days === days && Number(row.remembered) === remembered && (!ofKind || row.asking === ofKind)).reduce((n, row) => n + Number(row.count), 0);
+      return { days, remembered: of(1), forgotten: of(0) };
+    }).filter((line) => line.remembered + line.forgotten > 0),
+    readAt: fresh.at,
+  };
 };

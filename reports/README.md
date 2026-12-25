@@ -1,6 +1,6 @@
 # The reports site
 
-A private site about the beta: Overview, Accounts (with each one's history) and Errors. A Cloudflare Worker of
+A private site about the beta: Overview, Accounts (with each one's history), Questions and Errors. A Cloudflare Worker of
 its own, reading the game's database. It refuses everyone but one email address: Cloudflare
 Access checks first, then the Worker checks again (`src/access.ts`).
 
@@ -15,12 +15,18 @@ Each page leads with its few key figures, large, and what supports them sits ben
 - **An account:** when it was last seen and how much it has played, each game it plays in a row, then its history: its
   rounds (how each was set up and went, and what came next), visits, Dailies, help pages, leagues looked at and
   Share pressed, and errors. One kind can be picked out.
+- **Questions:** for one game on one map (the Daily on World first), how many answers had full marks, as one bar; then
+  the average marks, the skips, the hints and how long half the answers took; then the marks from 0 to 10 and the
+  seconds, as charts; each kind of question and each level; the places with the lowest marks; the wrong places given
+  instead most often; whether estimates were too low or too high; and what Review remembered, by how long ago. One
+  level or one kind of question can be picked out. These are the totals of `server/api/totals.ts`: they carry no
+  player and no date, so nothing on this page is by day or by account, and a place is listed only from 5 answers.
 - **Errors:** how many accounts are affected, then each error by how many accounts it reaches, with where in the code it
   was; then those met by people who hadn't joined, which are only counted.
 
 The charts are drawn by the pages themselves, with nothing sized by a style of its own (the site allows no style or
-script but its two files), and each one's figures can also be read: point at a day, or open the table under the main
-chart. The tests measure the colours' contrast, in light and in dark.
+script but its two files), and each one's figures can also be read: point at a day or a column, or open the table under
+the main chart. The tests measure the colours' contrast, in light and in dark.
 
 Pages only read. Two buttons on an account's page write (`src/actions.ts`), and work only from the site itself:
 
@@ -36,7 +42,8 @@ Overview refreshes itself every 30 seconds while it's on screen. It reads the la
 the running site's own memory, so that a refresh reads only what has been recorded since (`OverviewMemory` in
 `src/data.ts`). A new day reads them once more, and so does Cloudflare restarting the site, which it may at any time.
 This matters because the database's free plan allows 5 million rows read a day, which the game shares, and the game
-stops answering once they're used up. Every page says at the bottom how many rows it read. Overview's Needs attention
+stops answering once they're used up. Questions keeps a game's totals for five minutes for the same reason (`Memory`):
+picking a level, a kind or another order then reads nothing. Every page says at the bottom how many rows it read. Overview's Needs attention
 list also says when the nightly clean-up (`scripts/retention.sql`) has missed a night.
 
 - **Look at it on this computer,** with made-up accounts: `npx tsx reports/dev.ts`, then <http://localhost:4390>.
