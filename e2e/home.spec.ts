@@ -229,7 +229,7 @@ test.describe('today’s Daily is at the very same place on Home and over the ga
       await page.setViewportSize(size);
       all.push(
         await page.evaluate(() =>
-          [...document.querySelectorAll('.daily-card, .daily-card .daily-line, .daily-card .feature-title, .daily-card .daily-says, .daily-card .daily-squares, .daily-card .daily-go, .front-stage, .games-stage')].map((el) => {
+          [...document.querySelectorAll('.daily-card, .daily-card .daily-line, .daily-card .feature-title, .daily-card .daily-says, .daily-card .daily-new, .daily-card .daily-go, .front-stage, .games-stage')].map((el) => {
             const { left, top, height } = el.getBoundingClientRect();
             const stage = el.matches('.front-stage, .games-stage'); // its height is what the page has left, which is its own affair
             return [stage ? 'under it' : el.className, ...[left, top, ...(stage ? [] : [height])].map((value) => Math.round(value * 10) / 10)].join(' ');
@@ -438,9 +438,17 @@ test('Home once the Daily is played marks the day’s five places on the globe, 
   for (const mark of seen) expect(mark.out, 'inside the globe').toBeLessThan(1);
   // Each has its answer's band, in the order asked, and is on top of whatever is under it.
   expect(seen.map((mark) => mark.top), 'the marks, on top').toEqual(['great', 'great', 'good', 'close', 'miss'].map((band) => `hero-place ${band}`));
-  // The colours are the ones the banner's five discs have for the same five answers.
-  const squares = await page.locator('.daily-card .daily-squares .score-chip').evaluateAll((chips) => chips.map((chip) => getComputedStyle(chip).backgroundColor));
-  expect(squares).toHaveLength(5);
+  // The colours are the ones the scorecard's five discs have for the same five answers (the banner had them until
+  // 25 Dec 2026: a disc of each band is made here, and read).
+  const squares = await page.evaluate(() =>
+    ['great', 'great', 'good', 'close', 'miss'].map((band) => {
+      const chip = document.body.appendChild(document.createElement('span'));
+      chip.className = `score-chip ${band}`;
+      const colour = getComputedStyle(chip).backgroundColor;
+      chip.remove();
+      return colour;
+    }),
+  );
   expect(seen.map((mark) => mark.fill)).toEqual(squares);
   expect(new Set(squares).size, 'three medals and none: four colours').toBe(4);
   // The miss, and only the miss, has a cross.
@@ -452,7 +460,7 @@ test('Home once the Daily is played marks the day’s five places on the globe, 
   expect(seen.filter((mark) => mark.dark).length, 'places in the dark').toBe(3);
   // The page still does not scroll, and the banner has the day's score.
   expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBe(0);
-  await expect(page.locator('.daily-card .daily-go')).toHaveText('Answers');
+  await expect(page.locator('.daily-card .daily-go')).toHaveText('Scorecard');
 
   // They are the World's Daily's: 中国's Home has none until its own Daily is played, and then its own five.
   await page.goto('/#/home/china');
@@ -475,7 +483,7 @@ test('Home once the Daily is played marks the day’s five places on the globe, 
     await looked;
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))));
     await expect(night).toBeVisible();
-    await expect(page.locator('.daily-card .daily-go')).toHaveText('Answers');
+    await expect(page.locator('.daily-card .daily-go')).toHaveText('Scorecard');
     await expect(says).toHaveCount(ids.length ? 1 : 0);
     await expect(page.locator('.front-stage')).not.toContainText(/five places|Day and night/);
     await expect(marks).toHaveCount(0);
@@ -559,7 +567,7 @@ test('Home never scrolls: the globe takes all the room the banner, the line unde
       if (played) {
         await playToday(page, scope);
         await page.reload();
-        await expect(page.locator('.daily-card .daily-go')).toHaveText('Answers');
+        await expect(page.locator('.daily-card .daily-go')).toHaveText('Scorecard');
       }
       for (const [width, height] of [[390, 664], [393, 659], [375, 667], [375, 548], [360, 612], [320, 568], [412, 780]]) {
         await page.setViewportSize({ width, height });
@@ -622,14 +630,14 @@ test('the Daily plays from Home: its first question opens at once, with the rule
   await expect(line(page)).toHaveCount(0);
 });
 
-test('Home once the Daily is played: the score, and Answers opens the day’s result; Settings comes back to Home', async ({ page }) => {
+test('Home once the Daily is played: the score, and Scorecard for the day’s result; Settings comes back to Home', async ({ page }) => {
   await page.goto('/#/home');
   await playToday(page, 'world');
   await page.reload();
   const banner = page.locator('.daily-card');
   await expect(banner.locator('.daily-result strong')).toHaveText('27');
   await expect(banner.locator('.daily-result .daily-out-of')).toHaveText('out of 50');
-  await expect(banner.locator('.daily-go')).toHaveText('Answers');
+  await expect(banner.locator('.daily-go')).toHaveText('Scorecard');
   await expect(banner.locator('.daily-says')).toHaveCount(0);
   // Nothing waits any more, so no dot; still no tab lit.
   await expect(tabs(page).locator('.tab-dot')).toHaveCount(0);
@@ -643,7 +651,7 @@ test('Home once the Daily is played: the score, and Answers opens the day’s re
   await expect(globe(page)).toBeVisible();
 });
 
-test('once the Daily is played its five marks stand over Answers, exactly as wide as it, and the result beside them stops short of both: “27 out of 50”, or a perfect day’s “Perfect in 1:42” (WM, 23 Dec 2026)', async ({ page }) => {
+test('once the Daily is played the banner is its score, the largest thing on it, with Scorecard beside it; over them, the wait for the next Daily (WM, 25 Dec 2026)', async ({ page }) => {
   const read = () =>
     page.evaluate(() => {
       const rect = (el: Element) => {
@@ -651,12 +659,16 @@ test('once the Daily is played its five marks stand over Answers, exactly as wid
         return { x, y, width, height, right: x + width, bottom: y + height };
       };
       const one = (selector: string) => rect(document.querySelector(selector)!);
+      const size = (selector: string) => parseFloat(getComputedStyle(document.querySelector(selector)!).fontSize);
       return {
-        marks: [...document.querySelectorAll('.daily-card .daily-squares .score-chip')].map(rect),
+        banner: one('.daily-card'),
         go: one('.daily-card .daily-go'),
         words: one('.daily-card .daily-countdown'),
         // Where the result's words end: "out of 50", or a perfect day's line.
         result: one('.daily-card .daily-out-of, .daily-card .daily-perfect'),
+        figure: size('.daily-card .daily-result strong'),
+        // Everything else written on the banner is smaller than the figure.
+        others: Math.max(...['.daily-card .daily-line', '.daily-card .daily-go', '.daily-card .daily-out-of'].filter((selector) => document.querySelector(selector)).map(size)),
         scroll: document.documentElement.scrollHeight - window.innerHeight,
       };
     });
@@ -672,28 +684,197 @@ test('once the Daily is played its five marks stand over Answers, exactly as wid
     // The two results there are: a figure out of 50, and the widest, a perfect day's line with its time.
     await playToday(page, 'world', FIVE, perfect);
     await page.reload();
-    await expect(page.locator('.daily-card .daily-go')).toHaveText('Answers');
-    await expect(page.locator('.daily-card .daily-result')).toContainText(perfect ? 'Perfect in 1:42' : '27 out of 50');
+    const banner = page.locator('.daily-card');
+    await expect(banner.locator('.daily-go')).toHaveText('Scorecard');
+    await expect(banner.locator('.daily-result')).toContainText(perfect ? 'Perfect in 1:42' : '27 out of 50');
+    // The day's number and its five marks are on the scorecard: here they are read out, and not drawn.
+    await expect(banner).toHaveAccessibleName(
+      perfect
+        ? /^Scorecard\. See answers and share: Daily #\d+.*Perfect in 1:42\s*\. Answers: 10 out of 10, gold;/
+        : /^Scorecard\. See answers and share: Daily #\d+.*27 out of 50\s*\. Answers: 10 out of 10, gold; 8 out of 10, gold; 6 out of 10, silver; 3 out of 10, bronze; 0 out of 10, miss/,
+    );
+    await expect(banner.locator('.score-chip')).toHaveCount(0);
+    // No streak yet (a first day), so the small line is the wait alone.
+    await expect(banner.locator('.daily-line')).toHaveText(/^Daily #\d+[^.]*\. Next Daily in \d{1,2}:\d\d:\d\d$/);
     await page.evaluate(() => document.fonts.ready);
     for (const phone of PHONES) {
       const where = `${hash} at ${phone.width}×${phone.height}${perfect ? ', a perfect day' : ''}`;
       await page.setViewportSize(phone);
       await expect.poll(async () => (await read()).go.height, where).toBe(phone.height > 640 ? 44 : 30);
       const at = await read();
-      expect(at.marks, where).toHaveLength(5);
-      // "Answers" in a button no wider than "Play" is: a wider one would spread the marks into the small line.
-      expect(at.go.width, `${where}: the button's width`).toBe(phone.height > 640 ? 108 : 84);
-      expect(Math.abs(at.marks[0].x - at.go.x), `${where}: the first mark starts where the button does`).toBeLessThanOrEqual(0.5);
-      expect(Math.abs(at.marks[4].right - at.go.right), `${where}: the last one ends where it does`).toBeLessThanOrEqual(0.5);
-      for (const mark of at.marks) {
-        expect(Math.abs(mark.width - mark.height), `${where}: each mark is a square`).toBeLessThanOrEqual(0.5);
-        expect(Math.abs(mark.width - at.marks[0].width), `${where}: all of one size`).toBeLessThanOrEqual(0.5);
-        expect(mark.bottom, `${where}: over the button, not on it`).toBeLessThan(at.go.y);
-      }
-      expect(at.words.right, `${where}: clear of the small line's words`).toBeLessThan(at.marks[0].x);
-      // The result's words end clear of the button and the marks over it, with a gap to spare.
+      // "Scorecard" in a button no wider than "Play" is on a phone of full height, and hardly wider on a short one.
+      expect(at.go.width, `${where}: the button's width`).toBeLessThanOrEqual(phone.height > 640 ? 108 : 90);
+      if (!perfect) expect(at.figure, `${where}: the figure is the largest thing on the banner`).toBeGreaterThan(at.others * 1.5);
+      // The banner is as tall as before it was played: 73 px, or 55 on a short phone (51 there before play).
+      expect(at.banner.height, `${where}: the banner's height`).toBe(phone.height > 640 ? 73 : 55);
+      expect(at.words.right, `${where}: the small line ends inside the banner`).toBeLessThanOrEqual(at.banner.right);
+      // The result's words end clear of the button, with a gap to spare.
       expect(at.go.x - at.result.right, `${where}: the result stops short of the button`).toBeGreaterThanOrEqual(12);
       expect(at.scroll, `${where}: the page still doesn't scroll`).toBe(0);
+    }
+  }
+});
+
+test('the played banner’s small line: the streak from its second day, “New best” on the day the best is beaten, and all of it inside the banner on every phone (WM, 25 Dec 2026)', async ({ page }) => {
+  /** Today's Daily with these scores, a Daily five days ago with those, a streak of so many days, and the best kept. */
+  const played = (today: number[], earlier: number[] | null, streak: number, best: number | null) =>
+    page.evaluate(
+      ([scores, before, days, kept]) => {
+        const day = (ago: number): string => new Date(Date.now() - ago * 864e5).toISOString().slice(0, 10);
+        const daily = (on: string, of: readonly number[]) => ({ scope: 'world', day: on, number: 22, dimensions: [], unitIds: [], scores: of, max: 25000, completedAt: new Date().toISOString(), results: [] });
+        const store = JSON.parse(localStorage.getItem('geofusion-v3')!);
+        const dailies = { [`world:${day(0)}`]: daily(day(0), scores), ...(before ? { [`world:${day(5)}`]: daily(day(5), before) } : {}) };
+        const bests = { ...store.bests, ...(kept === null ? {} : { 'marks:daily:world': kept }) };
+        localStorage.setItem('geofusion-v3', JSON.stringify({ ...store, dailies, bests, streak: { days, lastDay: day(0), freezes: 0 } }));
+      },
+      [today, earlier, streak, best] as const,
+    );
+  const banner = page.locator('.daily-card');
+  const small = banner.locator('.daily-line');
+  const MARKS_27 = [5000, 4200, 3100, 1700, 0];
+  const MARKS_41 = [5000, 5000, 5000, 4200, 1700];
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto('/#/');
+
+  // A first day: no streak to speak of, and a first Daily sets the best without a word, as its result does.
+  await played(MARKS_27, null, 1, 27);
+  await page.reload();
+  await expect(small).toHaveText(/^Daily #\d+[^.]*\. Next Daily in \d{1,2}:\d\d:\d\d$/);
+  await expect(banner.locator('.daily-streak, .daily-best')).toHaveCount(0);
+
+  // The fifth day in a row, and the best only equalled: the streak, then the wait.
+  await played(MARKS_27, MARKS_27, 5, 27);
+  await page.reload();
+  await expect(banner.locator('.daily-streak')).toHaveText('5-day streak');
+  await expect(banner.locator('.daily-best')).toHaveCount(0);
+  await expect(small).toHaveText(/\. 5-day streak · \. Next Daily in \d{1,2}:\d\d:\d\d$/);
+
+  // The best beaten: said first, in the gold of the result's own "New best!", and the clock's words give way.
+  await played(MARKS_41, MARKS_27, 123, 41);
+  await page.reload();
+  await expect(banner.locator('.daily-best')).toHaveText('New best');
+  await expect(small).toHaveText(/\. New best · \. 123-day streak · \. Next in \d{1,2}:\d\d:\d\d$/);
+  await expect(banner).toHaveAccessibleName(/Daily #\d+[^.]*\. New best\s*\. 123-day streak\s*\. /);
+  // The same on Home, which has the same banner.
+  await page.goto('/#/home');
+  await expect(banner.locator('.daily-best')).toHaveText('New best');
+  await page.goto('/#/');
+  await expect(banner.locator('.daily-best')).toHaveText('New best');
+  await page.evaluate(() => document.fonts.ready);
+  const fits = () =>
+    page.evaluate(() => {
+      const edge = document.querySelector('.daily-card')!.getBoundingClientRect().right;
+      const line = document.querySelector<HTMLElement>('.daily-card .daily-line')!;
+      const seen = (el: Element | null): boolean => Boolean(el) && el!.getBoundingClientRect().width > 2;
+      return {
+        spare: Math.floor(edge - document.querySelector('.daily-card .daily-countdown')!.getBoundingClientRect().right),
+        cut: line.scrollWidth > line.clientWidth + 1,
+        streak: seen(document.querySelector('.daily-card .daily-streak-too')),
+        oneLine: line.getBoundingClientRect().height < 24,
+        height: document.querySelector('.daily-card')!.getBoundingClientRect().height,
+      };
+    });
+  // The longest the line gets: a new best on the 123rd day of a streak. It fits from 360 px; narrower than that the
+  // streak is read out and not shown that day, so the wait for the next Daily is never the part cut off.
+  for (const [width, height, streak] of [[430, 739, true], [390, 664, true], [375, 548, true], [360, 700, true], [344, 700, false], [320, 568, false]] as const) {
+    await page.setViewportSize({ width, height });
+    const at = await fits();
+    expect({ ...at, spare: at.spare >= 0 }, `${width}×${height}`).toEqual({ spare: true, cut: false, streak, oneLine: true, height: height > 640 ? 73 : 55 });
+    await expect(banner, `${width}×${height}: still read out`).toHaveAccessibleName(/123-day streak/);
+  }
+});
+
+const SPACE_PHONES = [
+  { width: 390, height: 664 }, // an iPhone 16's Safari
+  { width: 375, height: 548 }, // the smallest iPhone
+  { width: 360, height: 700 },
+  { width: 390, height: 763 }, // an iPhone 16 from its Home Screen: Home's space is over the ceiling here
+  { width: 430, height: 839 },
+];
+test('the white space under the Daily on the Games page is the white space over Home’s globe, and never more than the banner is tall; the games are on a card narrower than the page (WM, 25 Dec 2026)', async ({ page }) => {
+  test.setTimeout(120_000);
+  // A straight edge looks nearer than a round one: the title's capitals start 8 px lower than the top of the globe's rim.
+  const OPTICAL = 8;
+  /** On Home: from the foot of the banner to the top of the rim's band, and the banner's height. */
+  const onHome = async (): Promise<{ space: number; banner: number }> => {
+    // Once the globe has taken its size (it measures the room it has).
+    await expect
+      .poll(async () => {
+        const first = await globe(page).boundingBox();
+        await page.waitForTimeout(150);
+        const second = await globe(page).boundingBox();
+        return Boolean(first && second && JSON.stringify(first) === JSON.stringify(second));
+      })
+      .toBe(true);
+    return page.evaluate(() => {
+      const banner = document.querySelector('.daily-card')!.getBoundingClientRect();
+      const rim = document.querySelector('.front-stage .hero-rim')!.getBoundingClientRect();
+      return { space: rim.top - 4.5 - banner.bottom, banner: banner.height };
+    });
+  };
+  /** On the Games page: from the foot of the banner to the title's capitals, and how the card stands. */
+  const onGames = () =>
+    page.evaluate(() => {
+      const banner = document.querySelector('.daily-card')!.getBoundingClientRect();
+      const head = document.querySelector('.games-head')!.getBoundingClientRect();
+      const card = document.querySelector('nav.mode-tiles')!.getBoundingClientRect();
+      const stage = document.querySelector('.games-stage')!;
+      const rows = [...document.querySelectorAll('nav.mode-tiles .mode-tile')].map((row) => row.getBoundingClientRect());
+      const art = document.querySelector('nav.mode-tiles .mode-tile-art')!.getBoundingClientRect();
+      return {
+        space: head.top + 3 - banner.bottom,
+        banner: banner.height,
+        inset: [card.left - banner.left, banner.right - card.right].map(Math.round),
+        titleOverPictures: Math.abs(head.left - art.left) <= 0.5,
+        cardUnderTitle: card.top - head.bottom,
+        shortest: Math.min(...rows.map((row) => row.height)),
+        tallest: Math.max(...rows.map((row) => row.height)),
+        scroll: stage.scrollHeight - stage.clientHeight,
+        page: document.documentElement.scrollHeight - window.innerHeight,
+        underTheBar: rows.filter((row) => row.bottom > document.querySelector('.tab-bar')!.getBoundingClientRect().top + 0.5).length,
+      };
+    });
+  // What is under Home's globe decides its space: the warm-up (the World, until the Daily is begun), nothing (中国
+  // before its Daily; the World with its Daily under way), or the line that names the day's places (once played).
+  const STATES: Array<[string, 'world' | 'china', (page: Page) => Promise<unknown>]> = [
+    ['the World, with the warm-up under its globe', 'world', async () => undefined],
+    ['中国, with nothing under its globe', 'china', async () => undefined],
+    ['the World, its Daily under way', 'world', beginToday],
+    ['the World, its Daily played', 'world', (p) => playToday(p, 'world', FIVE)],
+    ['中国, its Daily played', 'china', (p) => playToday(p, 'china', FIVE_CHINA)],
+  ];
+  for (const [state, scope, prepare] of STATES) {
+    await page.setViewportSize(SPACE_PHONES[0]);
+    await page.goto('/#/home');
+    await page.evaluate(() => localStorage.removeItem('geofusion-v3'));
+    await page.reload();
+    await prepare(page);
+    for (const phone of SPACE_PHONES) {
+      const where = `${state}, at ${phone.width}×${phone.height}`;
+      await page.setViewportSize(phone);
+      await page.goto(scope === 'world' ? '/#/home' : '/#/home/china');
+      await page.reload();
+      await expect(globe(page)).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      const home = await onHome();
+      await page.goto(scope === 'world' ? '/#/' : '/#/china');
+      await expect(page.locator('nav.mode-tiles .mode-tile').first()).toBeVisible();
+      const games = await onGames();
+      expect(games.banner, `${where}: the banner is as tall on both pages`).toBe(home.banner);
+      // Home's space, and never more than the banner's own height: on a tall screen Home's was too much here. The
+      // banner as a player who has finished a Daily has it, that is: a new player's has a line more ("Five questions.
+      // One go."), and the space is no greater for it.
+      const wanted = Math.min(home.space + OPTICAL, home.banner, phone.height > 640 ? 73 : 55);
+      expect(Math.abs(games.space - wanted), `${where}: ${games.space.toFixed(1)} px under the Daily, for ${home.space.toFixed(1)} px over Home’s globe`).toBeLessThanOrEqual(1);
+      // The card: narrower than the Daily over it by the same on both sides, its title in line with its pictures.
+      expect(games.inset[0], `${where}: the card’s sides`).toBe(games.inset[1]);
+      expect(games.inset[0], `${where}: narrower than the Daily`).toBeGreaterThanOrEqual(phone.width < 390 ? 2 : 10);
+      expect(games.titleOverPictures, `${where}: the title starts where the pictures do`).toBe(true);
+      expect(games.cardUnderTitle, `${where}: the card is right under its title`).toBeLessThanOrEqual(8);
+      // Every game in view, a row no shorter than 40 px and no taller than 64, and nothing scrolls.
+      expect({ scroll: games.scroll, page: games.page, underTheBar: games.underTheBar }, where).toEqual({ scroll: 0, page: 0, underTheBar: 0 });
+      expect(games.shortest, `${where}: the shortest row`).toBeGreaterThanOrEqual(40);
+      expect(games.tallest, `${where}: the tallest row`).toBeLessThanOrEqual(64.5);
     }
   }
 });

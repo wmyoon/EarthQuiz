@@ -85,17 +85,19 @@ test.describe('a new version', () => {
     const globe = page.locator('nav.mode-tiles'); // the list of games; the globe was here until 22 Dec 2026
     await expect(globe.locator('.mode-tile').first()).toBeVisible();
     const before = await globe.boundingBox();
-    // The notice's empty holder takes no room: the list starts where its section does.
-    expect(before!.y).toBe((await page.locator('.games-stage').boundingBox())!.y);
+    // The notice's empty holder takes no room: the space over the games starts where their section does.
+    const stage = (await page.locator('.games-stage').boundingBox())!;
+    expect((await page.locator('.games-space').boundingBox())!.y).toBe(stage.y);
     site.publish('Forty-five characters is as long as it may be');
     await look(page);
     await expect(notice(page)).toContainText('A new version is ready');
     await expect(notice(page)).toContainText('Forty-five characters is as long as it may be');
     expect(await globe.boundingBox()).toEqual(before);
+    // Over the top of the section, in the space under the Daily, and no wider than the section.
     const box = (await notice(page).boundingBox())!;
-    expect(box.x).toBeGreaterThanOrEqual(before!.x);
-    expect(box.x + box.width).toBeLessThanOrEqual(before!.x + before!.width);
-    expect(box.y).toBeGreaterThanOrEqual(before!.y);
+    expect(box.x).toBeGreaterThanOrEqual(stage.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(stage.x + stage.width);
+    expect(box.y).toBe(stage.y);
     expect(box.height).toBeLessThan(90);
     const later = (await page.getByRole('button', { name: 'Later' }).boundingBox())!;
     const update = (await page.getByRole('button', { name: 'Update' }).boundingBox())!;

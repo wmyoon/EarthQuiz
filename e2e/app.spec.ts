@@ -428,10 +428,14 @@ test.describe('daily', () => {
     await expect(page.locator('.share-text')).toBeVisible();
     await expect(page.locator('.quiz-card form')).toHaveCount(0);
 
-    // Home shows today's score and offers the result, not another go.
+    // Home shows today's score and offers the result, not another go. The five marks are on the scorecard it opens,
+    // and are read out here (WM, 25 Dec 2026).
     await page.goto('/#/');
-    await expect(page.getByRole('button', { name: /^See answers and share/ })).toBeVisible();
-    await expect(page.locator('.daily-squares .score-chip')).toHaveCount(5);
+    const played = page.getByRole('button', { name: /^Scorecard\. See answers and share/ });
+    await expect(played).toBeVisible();
+    await expect(played.locator('.daily-go')).toHaveText('Scorecard');
+    await expect(played).toHaveAccessibleName(/Answers: (\d+ out of 10[^;]*; ){4}\d+ out of 10/);
+    await expect(page.locator('.daily-card .score-chip')).toHaveCount(0);
     await expectNoAxeViolations(page, 'home after the daily');
     await shot(page, { path: `${DAILY_SHOTS}/${info.project.name}-home-daily-done.png`, fullPage: true });
   });
@@ -1803,7 +1807,7 @@ test.describe('gate 1 fixes', () => {
     });
     await page.reload();
     await expect(tile).toHaveClass(/daily-done/);
-    await expect(tile.locator('.daily-countdown')).toHaveText(/^next in 2:02:\d\d$/);
+    await expect(tile.locator('.daily-countdown')).toHaveText(/^Next Daily in 2:02:\d\d$/);
     await expect(tile.locator('.feature-title')).toHaveText(/^30 out of 50\./);
     const ink = await page.evaluate(() => getComputedStyle(document.body).color);
     expect(await border()).not.toBe(accent);
@@ -2653,25 +2657,26 @@ test.describe('phase 3c: play', () => {
     await expect(page.locator('.daily-card .daily-says')).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
     const fit = await page.evaluate(() => {
-      const nav = document.querySelector('nav.mode-tiles')!;
+      // The games are on a card, and what would scroll, were there too many, is the stage the card stands in.
+      const stage = document.querySelector('.games-stage')!;
       const bar = document.querySelector('.tab-bar')!.getBoundingClientRect().top;
-      const boxes = [...nav.querySelectorAll('.mode-tile')].map((row) => row.getBoundingClientRect());
+      const boxes = [...stage.querySelectorAll('nav.mode-tiles .mode-tile')].map((row) => row.getBoundingClientRect());
       return {
-        list: nav.scrollHeight - nav.clientHeight,
+        list: stage.scrollHeight - stage.clientHeight,
         page: document.documentElement.scrollHeight - window.innerHeight,
         underTheBar: boxes.filter((box) => box.bottom > bar + 0.5).length,
         shortest: Math.floor(Math.min(...boxes.map((box) => box.height))),
       };
     });
     expect(fit).toEqual({ list: 0, page: 0, underTheBar: 0, shortest: fit.shortest });
-    expect(fit.shortest).toBeGreaterThanOrEqual(38);
+    expect(fit.shortest).toBeGreaterThanOrEqual(40);
     // Its heading has room there too, since the level and the streak left the top of the page (WM, 24 Dec 2026).
     expect((await page.getByRole('heading', { name: 'The games' }).boundingBox())!.height).toBeGreaterThan(10);
     // An iPhone 16 (393×659 in Safari) keeps the full headline, and the eight rows still fit under it.
     await page.setViewportSize({ width: 393, height: 659 });
     const tall = await page.evaluate(() => {
-      const nav = document.querySelector('nav.mode-tiles')!;
-      return { list: nav.scrollHeight - nav.clientHeight, page: document.documentElement.scrollHeight - window.innerHeight, title: parseFloat(getComputedStyle(document.querySelector('.daily-card .feature-title')!).fontSize) };
+      const stage = document.querySelector('.games-stage')!;
+      return { list: stage.scrollHeight - stage.clientHeight, page: document.documentElement.scrollHeight - window.innerHeight, title: parseFloat(getComputedStyle(document.querySelector('.daily-card .feature-title')!).fontSize) };
     });
     expect(tall).toEqual({ list: 0, page: 0, title: 36 });
   });
