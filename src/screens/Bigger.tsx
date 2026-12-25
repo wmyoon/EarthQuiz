@@ -17,6 +17,8 @@ import { ChainBar } from '../ui/ChainBar';
 import { ChainLinks } from '../ui/ChainLinks';
 import { useMeasure } from '../ui/measure';
 import { awardPracticeXp, loadBest, recordBest } from '../store/progress';
+import { ROUND_MAX } from '../engine/scoring';
+import { answerCount, holdAnswer } from '../beta/answers';
 import { recordRound } from '../beta/records';
 import { useRoundRecord } from '../beta/roundRecord';
 import { GeoScope, GeoUnitRecord } from '../types';
@@ -361,6 +363,9 @@ export const Bigger = ({ scope, autoStart, onNavigate }: Props) => {
     if (behind()) return;
     chosenFor.current = pair;
     answeredAt.current = performance.now();
+    // Beta: what the answer adds to the totals for the place that was the answer: right or not, how long it took, and
+    // on a wrong answer the place picked instead (beta/answers.ts). Kept under no player.
+    holdAnswer(run.current?.runId, chain, answerCount(winner(pair).id, pair.metric, isRight(pair, id) ? ROUND_MAX : 0, { ms: answeredAt.current - shownAt.current, picked: [id] }));
     setChoice(id);
     // A wrong answer ends the chain: marked finished, so storage drops it before runs in progress.
     if (run.current) run.current = advanceRun(run.current, { choice: id, finished: !isRight(pair, id) });

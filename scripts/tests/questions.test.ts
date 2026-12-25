@@ -2,7 +2,7 @@
 // Run by scripts/run-tests.ts (moved there from run-tests.ts itself, MNT-1).
 import { sampleChinaRegistry } from '../../src/data/sample-china-registry.ts';
 import { sampleWorldRegistry } from '../../src/data/sample-world-registry.ts';
-import { evaluateChineseNameChoiceQuestion, evaluateLocationQuestion, evaluateOutlineTextQuestion, evaluateTextQuestion, clickedPlace, resolveClick, skippedResult, unitAtPoint, unitNearPoint } from '../../src/engine/questions.ts';
+import { answerDetail, evaluateChineseNameChoiceQuestion, evaluateLocationQuestion, evaluateOutlineTextQuestion, evaluateTextQuestion, clickedPlace, resolveClick, skippedResult, unitAtPoint, unitNearPoint } from '../../src/engine/questions.ts';
 import { markOf } from '../../src/engine/scoring.ts';
 import { markersFor } from '../../src/lib/smallPlaces.ts';
 import { sprintPool } from '../../src/engine/sprint.ts';
@@ -282,6 +282,38 @@ export const questionsTests: TestCase[] = [
       const fra = realWorld.units.find((u) => u.id === 'FRA')!;
       const offFrance = evaluateLocationQuestion(fra, { lat: 47.3, lng: -2.75 }, false, context)!;
       assert(offFrance.rawScore < 5000, `off France: ${offFrance.rawScore} (${offFrance.guessLabel})`);
+    },
+  },
+  {
+    // For the beta's totals (src/beta/answers.ts): counted for each place, under no player.
+    name: 'Totals: a wrong answer names the other place it was about, and an estimate says too high or too low; nothing else',
+    run: () => {
+      const units = realWorld.units;
+      const [fra, esp] = ['FRA', 'ESP'].map((id) => units.find((u) => u.id === id)!);
+      type Given = Parameters<typeof answerDetail>[2];
+      const nothing: Given = { text: '', point: null, pickedId: null };
+      const detail = (dimension: Parameters<typeof answerDetail>[0], given: Partial<Given>, unit = fra, among = units) => answerDetail(dimension, unit, { ...nothing, ...given }, among);
+      // A pin: the place it landed in, if that's another one. On the place itself, or in the sea, nothing.
+      assertEqual(JSON.stringify(detail('location', { point: esp.labelPoint })), '{"picked":"ESP"}', 'a pin in Spain for France');
+      assertEqual(JSON.stringify(detail('location', { point: fra.labelPoint })), '{}', 'a pin in France');
+      assertEqual(JSON.stringify(detail('location', { point: { lat: 45, lng: -30 } })), '{}', 'a pin in the Atlantic');
+      assertEqual(JSON.stringify(detail('location', {})), '{}', 'no pin');
+      // A capital or an outline, typed or picked: the place that name belongs to. A name that is no place's, nothing.
+      assertEqual(JSON.stringify(detail('capital', { text: ' madrid ' })), '{"picked":"ESP"}', 'Spain’s capital for France’s');
+      assertEqual(JSON.stringify(detail('capital', { text: 'Paris' })), '{}', 'the right capital');
+      assertEqual(JSON.stringify(detail('capital', { text: 'Atlantis' })), '{}', 'no capital of the quiz');
+      assertEqual(JSON.stringify(detail('outline', { text: 'Spain' })), '{"picked":"ESP"}', 'an outline named as Spain');
+      assertEqual(JSON.stringify(detail('outline', { text: 'Spain', pickedId: 'ESP' })), '{"picked":"ESP"}', 'or picked from the list');
+      assertEqual(JSON.stringify(detail('outline', { text: 'France', pickedId: 'FRA' })), '{}', 'the right outline');
+      const [beijing, shanghai] = ['CN-BJ', 'CN-SH'].map((id) => realChina.units.find((u) => u.id === id)!);
+      assertEqual(JSON.stringify(detail('chineseName', { pickedId: shanghai.id }, beijing, realChina.units)), '{"picked":"CN-SH"}', 'Shanghai’s characters for Beijing');
+      assertEqual(JSON.stringify(detail('chineseName', { pickedId: beijing.id }, beijing, realChina.units)), '{}', 'the right characters');
+      // An estimate: only which way it was out. Never the figure.
+      assertEqual(JSON.stringify(detail('population', { text: '500 million' })), '{"way":"over"}', 'too high');
+      assertEqual(JSON.stringify(detail('population', { text: '5 million' })), '{"way":"under"}', 'too low');
+      assertEqual(JSON.stringify(detail('area', { text: String(fra.areaKm2.value) })), '{}', 'exactly right');
+      assertEqual(JSON.stringify(detail('area', { text: 'lots' })), '{}', 'not a number');
+      assertEqual(JSON.stringify(detail('population', { text: 'Spain', pickedId: 'ESP', point: esp.labelPoint })), '{}', 'and never a place');
     },
   },
 ];

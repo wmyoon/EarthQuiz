@@ -4,6 +4,7 @@ import { PinMethod } from './surfaces/types';
 import { describePosition } from './surfaces/describe';
 import { mulberry32 } from './lib/random';
 import {
+  answerDetail,
   evaluateChineseNameChoiceQuestion,
   evaluateLocationQuestion,
   evaluateOutlineTextQuestion,
@@ -17,7 +18,7 @@ import { dailySeconds } from './engine/dailyResult';
 import { marksBestKey } from './engine/scoring';
 import { dailyLabel, shareText } from './engine/share';
 import { buildPinpointRound, pinpointBestKey, Tier, TIER_LABEL, tierIn, playableRegion } from './engine/pinpoint';
-import { buildReviewQuestions, unitSrsWeight } from './engine/srs';
+import { buildReviewQuestions, cardKey, unitSrsWeight } from './engine/srs';
 import {
   DailyRecord,
   hasNewerStore,
@@ -80,6 +81,7 @@ import { useDailyClock } from './app/useDaily';
 import { useOnSharedChange } from './app/useSharedRoundSync';
 import type { SurfaceProps } from './surfaces/types';
 import { isPublicDay } from './api/contract';
+import { answerCount, holdAnswer, reviewCount } from './beta/answers';
 import { NOTHING_GIVEN, rawAnswer, startDaily, type GivenAnswer } from './beta/daily';
 import { sendDailies } from './beta/send';
 import { dailyRoundId, recordNext, recordShare } from './beta/records';
@@ -509,13 +511,30 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   useOnSharedChange(() => void adoptSharedDaily());
 
   /** The question on screen has its answer, or was skipped: just after it, a second tap doesn't press Next. */
-  const noteAnswer = (given: GivenAnswer, hint: boolean): void => {
+  const noteAnswer = (given: GivenAnswer, hint: boolean, result: QuestionResult): void => {
     submittedAtRef.current = performance.now();
+    if (!currentDimension || !activeUnit || isRetryRound || !activeBeta()) return;
+    // When it could first be answered; none if it was skipped before that, and then its answer isn't timed.
+    const timedFrom = meta.current.shownAt?.index === questionIndex ? meta.current.shownAt.at : null;
+    const shownAt = timedFrom ?? Date.now();
     // Beta: the Daily's answer as given, for the player's leagues (testers only; the first answer stands).
-    if (currentDimension && isDaily && !isRetryRound && activeBeta() && !meta.current.dailyAnswers[questionIndex]) {
-      const shownAt = meta.current.shownAt?.index === questionIndex ? meta.current.shownAt.at : Date.now();
+    if (isDaily && !meta.current.dailyAnswers[questionIndex]) {
       meta.current = withDailyAnswer(meta.current, questionIndex, rawAnswer(currentDimension, given, hint, (Date.now() - shownAt) / 1000));
     }
+    // Beta: what the answer adds to the totals for its place, held until the round is recorded (beta/answers.ts).
+    // The totals are kept under no player: how close, how long, and which other place a wrong answer was about.
+    if (!recordId) return;
+    const skipped = given === NOTHING_GIVEN;
+    const detail = skipped ? {} : answerDetail(currentDimension, activeUnit, given, activeRegistry?.units ?? []);
+    const counted = answerCount(activeUnit.id, currentDimension, result.rawScore, {
+      ms: timedFrom === null ? undefined : Date.now() - timedFrom,
+      hint: result.hintUsed,
+      skip: skipped,
+      way: detail.way,
+      picked: [detail.picked],
+      ...(isPinpoint ? { level: pinTier } : {}),
+    });
+    holdAnswer(recordId, questionIndex, isReview ? reviewCount(counted, result, loadCards()[cardKey(selectedScope, activeUnit.id, currentDimension)]?.last_review) : counted);
   };
 
   const submitAnswer = (event?: FormEvent): void => {
@@ -560,7 +579,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       return;
     }
 
-    noteAnswer({ text: typed, number: parsedRaw, point: locationGuess, pickedId: choiceGuessId }, hint);
+    noteAnswer({ text: typed, number: parsedRaw, point: locationGuess, pickedId: choiceGuessId }, hint, next);
     dispatch({ type: 'answer', result: next });
     playScore(next.finalScore);
   };
@@ -571,8 +590,9 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     // Skip can sit where Next was: the second tap of a double tap must not lose the next question.
     if (!activeUnit || !currentDimension || submittedResult || isGhostTap()) return;
     const hint = hintCounts(hintUsed, questionIndex, sharedRound());
-    noteAnswer(NOTHING_GIVEN, hint);
-    dispatch({ type: 'skip', result: skippedResult(currentDimension, activeUnit, hint) });
+    const skipped = skippedResult(currentDimension, activeUnit, hint);
+    noteAnswer(NOTHING_GIVEN, hint, skipped);
+    dispatch({ type: 'skip', result: skipped });
   };
 
   const proceededFrom = useRef<{ questions: RoundQuestion[] | null; index: number }>({ questions: null, index: -1 });

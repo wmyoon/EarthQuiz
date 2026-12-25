@@ -81,6 +81,9 @@ const unitsOf = (keys: ScopeKeys): { list: GeoUnitRecord[]; byId: Map<string, Ke
   return cached;
 };
 
+/** True if `id` is one of the quiz's places, on either map (Size Off on the map of China asks about countries too). */
+export const isPlace = (keys: AnswerKeys, id: string): boolean => unitsOf(keys.scopes.world).byId.has(id) || unitsOf(keys.scopes.china).byId.has(id);
+
 const geometryOf = (keys: ScopeKeys, id: string): RegionGeometry => {
   let cache = geometryCache.get(keys);
   if (!cache) geometryCache.set(keys, (cache = new Map()));

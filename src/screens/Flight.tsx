@@ -28,6 +28,7 @@ import { midpointOf } from '../lib/geo';
 import { distanceText } from '../lib/measure';
 import { lightUnitsFromFacts } from '../lib/registry';
 import { shortChineseName, shortEnglishName } from '../lib/strings';
+import { answerCount, holdAnswer } from '../beta/answers';
 import { medalsWon, recordRound } from '../beta/records';
 import { useRoundRecord } from '../beta/roundRecord';
 import { awardPracticeXp, recordBest } from '../store/progress';
@@ -135,6 +136,14 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
   const roundDone = Boolean(round && answered >= round.questions.length) && showSummary;
   useInRound(Boolean(round) && !roundDone);
   useRoundRecord(round && !intro && answered < round.questions.length ? { roundId: round.runId, mode: 'flight', scope, questions: round.questions.length, answered } : null);
+  // Beta: when the question on screen appeared, for how long its answer took (the totals: beta/answers.ts).
+  const questionShownAt = useRef(0);
+  const shownRun = round?.runId;
+  const shownIndex = round?.index;
+  const shownQuestion = question ? `${question.from.id}:${question.answerId}` : null; // one left unanswered is replaced by another, timed afresh
+  useEffect(() => {
+    questionShownAt.current = performance.now();
+  }, [shownRun, shownIndex, shownQuestion, intro]);
 
   const start = (): void => {
     if (!pool.length) return;
@@ -248,6 +257,11 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
     if (behind()) return;
     const picks = round.picks.map((p, i) => (i === round.index ? id : p));
     const next = update({ picks });
+    // Beta: what the pick adds to the totals for the capital that was the answer: the question's level, how long it
+    // took, and the wrong capital picked, by its place (beta/answers.ts). Kept under no player.
+    holdAnswer(round.runId, round.index, answerCount(question.answerId, 'capital', flightAnswerScore(scope, question, scoreFlight(scope, question, id)), {
+      ms: performance.now() - questionShownAt.current, level: question.level, picked: [id],
+    }));
     play(id === question.answerId ? 'great' : bandAt(next, next.index));
     if (picks.every(Boolean)) finishRound(next);
   };

@@ -2,17 +2,19 @@
 // store (old stores still load; Export/Import carries it), Daily answers, and the beta's routes.
 import { api, ApiError, base64url, makeDeviceKey, SIGNED_OUT_MESSAGE } from '../../src/api/client.ts';
 import {
-  APP_OUTDATED_MESSAGE, BETA_TERMS_VERSION, DAILY_DRAW, DRAW_HEADER, ErrorEvent, PlayEvent, RoundEvent, ScreenName, SCREENS, StartEvent, VISIT_PROBLEMS_MAX, VISIT_SCREENS_MAX, VisitEvent,
+  AnswerCount, ANSWERS_MAX, APP_OUTDATED_MESSAGE, bandOf, BETA_TERMS_VERSION, DAILY_DRAW, DAY_EDGES, DRAW_HEADER, ErrorEvent, PICKS_MAX, PlayEvent, RoundEvent, ScreenName, SCREENS, StartEvent, TIME_EDGES,
+  VISIT_PROBLEMS_MAX, VISIT_SCREENS_MAX, VisitEvent,
 } from '../../src/api/contract.ts';
 import {
   BATCH_BYTES, CLOCK_CAP, CLOCK_KEY, CLOCK_TICK_MS, dailyRoundId, deviceClass, enqueue, errorText, errorWhere, flushEvents, medalsWon, nextBatch, noteMapUsed, noteRoundAway, noteRoundHidden, noteRoundShown,
-  noteRoundStart, noteScreenAfterRound, QUEUE_CAP, readQueue, recordError, recordInRound, recordLeaving, recordNext, recordOpen, recordPress, recordRound, recordShare, screenOf, systemKind, tickRoundClock,
-  WHERE_MAX, withoutSent,
+  noteRoundStart, noteScreenAfterRound, QUEUE_CAP, readQueue, recordError, recordInRound, recordLeaving, recordNext, recordOpen, recordPress, recordRound, recordShare, ROUND_BYTES, screenOf, systemKind,
+  tickRoundClock, WHERE_MAX, withoutSent,
 } from '../../src/beta/records.ts';
+import { answerCount, ANSWER_ROUNDS_CAP, ANSWERS_KEY, dropAnswers, holdAnswer, reviewCount, takeAnswers, tookBand } from '../../src/beta/answers.ts';
 import { noteLoad, noteProblem } from '../../src/beta/noticed.ts';
 import { forgetVisitForTests, languageOf, NEW_VISIT_MS, screenName, tickVisit, VISIT_KEY, visitHidden, visitScreen, visitShown, wayIn } from '../../src/beta/visitRecord.ts';
 import { accountCheckDue } from '../../src/beta/accountCheck.ts';
-import { finishSwitch, importOnWelcome, importWithItsName, joinBeta, lessProgressNote, switchToFileAccount } from '../../src/beta/membership.ts';
+import { acceptTerms, checkMembership, finishSwitch, importOnWelcome, importWithItsName, joinBeta, lessProgressNote, switchToFileAccount } from '../../src/beta/membership.ts';
 import { betaStatus, changesSince, wipeAppStorage } from '../../src/beta/state.ts';
 import { forgetOutdated, isOutdated, isOutdatedRefusal } from '../../src/beta/outdated.ts';
 import { alreadyPosted, dailyPostBody, NOTHING_GIVEN, postableDay, rawAnswer } from '../../src/beta/daily.ts';
@@ -278,6 +280,166 @@ export const betaTests = [
       same(full.hour, new Date(T0).getHours(), 'the hour on the player’s own clock');
       check(!('onMap' in full) && !('back' in full), 'nothing that isn’t so');
       same(Object.keys(plain).sort(), ['appVersion', 'at', 'device', 'hour', 'kind', 'max', 'mode', 'questions', 'roundId', 'scope', 'score', 'seconds'], 'Size Off: no level, medals, hints, or places to find');
+    },
+  },
+  {
+    // Counted, not kept (WM, 23 Dec 2026): src/beta/answers.ts, server/api/totals.ts.
+    name: 'Totals: an answer is held on the device until its round is recorded, then goes with it once; nothing is held for a player who has not joined',
+    run: () => {
+      const answer = (place: string, marks = 10): AnswerCount => ({ place, asking: 'capital', marks });
+      const held = (): unknown => JSON.parse(localStorage.getItem(ANSWERS_KEY) ?? '[]');
+      // Not joined, or joined on an older text: nothing.
+      freshStorage();
+      holdAnswer('r-1', 0, answer('FRA'));
+      saveBeta({ key: KEY, playerId: '42', name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION - 1, acceptedAt: '2026-12-10T00:00:00Z' });
+      holdAnswer('r-1', 0, answer('FRA'));
+      same(localStorage.getItem(ANSWERS_KEY), null, 'nothing held');
+      same(takeAnswers('r-1'), [], 'and nothing to take');
+
+      joined();
+      holdAnswer(null, 0, answer('FRA'));
+      holdAnswer(undefined, 0, answer('FRA'));
+      same(localStorage.getItem(ANSWERS_KEY), null, 'a round with no id: nothing');
+      // By the number of the question, whatever order they come in; the latest for a question stands.
+      holdAnswer('r-1', 2, answer('ESP'));
+      holdAnswer('r-1', 0, answer('FRA', 3));
+      holdAnswer('r-2', 0, answer('DEU'));
+      holdAnswer('r-1', 0, answer('FRA', 7));
+      holdAnswer('r-1', 10, answer('ITA'));
+      same(held(), [['r-2', { 0: answer('DEU') }], ['r-1', { 0: answer('FRA', 7), 2: answer('ESP'), 10: answer('ITA') }]], 'two rounds, the one touched last at the end');
+      same(takeAnswers('r-1'), [answer('FRA', 7), answer('ESP'), answer('ITA')], 'in the order asked');
+      same(takeAnswers('r-1'), [], 'taken once');
+      same(held(), [['r-2', { 0: answer('DEU') }]], 'the other round’s are still held');
+      dropAnswers('r-2');
+      dropAnswers('nothing-of-that-name');
+      same(localStorage.getItem(ANSWERS_KEY), null, 'a round thrown away: its answers go, and the key with the last of them');
+
+      // Twenty rounds at most: a round never finished gives way to newer ones. A long chain goes as its last forty.
+      for (let i = 0; i < ANSWER_ROUNDS_CAP + 3; i += 1) holdAnswer(`many-${i}`, 0, answer('FRA'));
+      same((held() as unknown[]).length, ANSWER_ROUNDS_CAP, 'twenty rounds');
+      same([takeAnswers('many-2'), takeAnswers('many-3')], [[], [answer('FRA')]], 'the oldest went first');
+      for (let i = 0; i < ANSWERS_MAX + 5; i += 1) holdAnswer('chain', i, answer('FRA', i % 11));
+      same(Object.keys((held() as Array<[string, object]>).at(-1)![1]).length, ANSWERS_MAX, 'and no more than that is held');
+      const chain = takeAnswers('chain');
+      same([chain.length, chain[0].marks, chain.at(-1)?.marks], [ANSWERS_MAX, 5, (ANSWERS_MAX + 4) % 11], 'the last forty of a long chain');
+      // Storage that holds something else there, or nothing that can be read: as if nothing were held.
+      localStorage.setItem(ANSWERS_KEY, '{"not":"a list"}');
+      same(takeAnswers('chain'), [], 'not a list');
+      localStorage.setItem(ANSWERS_KEY, 'not JSON');
+      holdAnswer('after', 1, answer('FRA'));
+      same(takeAnswers('after'), [answer('FRA')], 'and holding goes on');
+      // Marks the server would refuse: not held, or the round's whole record would be refused with them.
+      for (const marks of [NaN, 2.5, Infinity]) holdAnswer('odd', 0, answer('FRA', marks));
+      same(localStorage.getItem(ANSWERS_KEY), null, 'marks that aren’t a whole number');
+    },
+  },
+  {
+    // The account can be deleted elsewhere (another device with the same file, or an unused account). The device learns
+    // of it in three places, and in each the answers it held go with the key: nothing is held for someone not joined.
+    name: 'Totals: when the server no longer knows this device, the answers it held go with its key',
+    run: async () => {
+      const gone = (): Response => Response.json({ error: 'not_joined', message: 'Not in the beta.' }, { status: 401 });
+      const holding = (): void => {
+        joined();
+        holdAnswer('r-1', 0, { place: 'FRA', asking: 'capital', marks: 10 });
+        check(localStorage.getItem(ANSWERS_KEY) !== null, 'an answer is held');
+      };
+      const left = (): unknown => [loadBeta(), localStorage.getItem(ANSWERS_KEY)];
+      // As records of play are sent.
+      holding();
+      recordPress('invite');
+      await asking(flushEvents, gone);
+      same(left(), [undefined, null], 'sending records');
+      // As the new text is agreed to.
+      holding();
+      await asking(acceptTerms, gone);
+      same(left(), [undefined, null], 'agreeing to the text');
+      // As EarthQuiz opens and checks its account.
+      holding();
+      await asking(checkMembership, gone);
+      same(left(), [undefined, null], 'checking the account');
+      // An account that is still there, or a server that can't be reached: the answers stay.
+      holding();
+      await asking(checkMembership, () => Response.json({ playerId: '42', name: 'Amber Heron 27', nameKind: 'madeup' }));
+      await asking(checkMembership, () => {
+        throw new TypeError('no connection');
+      });
+      check(loadBeta()?.key === KEY && localStorage.getItem(ANSWERS_KEY) !== null, 'still joined: still held');
+    },
+  },
+  {
+    name: 'Totals: what an answer adds: its place, kind and marks, a band of time, and the wrong places only where marks were lost',
+    run: () => {
+      same(answerCount('FRA', 'location', 5000), { place: 'FRA', asking: 'location', marks: 10 }, 'the least an answer says');
+      same(answerCount('FRA', 'location', 4999).marks, 9, 'marks as the game gives them: the score over 500, rounded down');
+      same(
+        answerCount('TCD', 'location', 1600, { ms: 12_400, level: 'borderless', hint: true, picked: ['NER', null, 'NER', 'TCD', undefined, 'SDN'] }),
+        { place: 'TCD', asking: 'location', marks: 3, took: 3, level: 'borderless', hint: true, picked: ['NER', 'SDN'] },
+        'everything: each wrong place once, never the place itself or a miss of every place',
+      );
+      same(answerCount('FRA', 'outline', 5000, { picked: ['ESP', 'FRA'], hint: false, skip: false, level: '' }), { place: 'FRA', asking: 'outline', marks: 10 }, 'full marks: no wrong picks, and nothing that isn’t so');
+      same(answerCount('FRA', 'outline', 0, { picked: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].map((x) => `${x}${x}${x}`) }).picked?.length, PICKS_MAX, 'six wrong places at most');
+      same(answerCount('DEU', 'population', 2000, { way: 'over' }), { place: 'DEU', asking: 'population', marks: 4, way: 'over' }, 'an estimate: which way it was out');
+      same(answerCount('DEU', 'population', 0, { skip: true, way: 'under', ms: 800 }), { place: 'DEU', asking: 'population', marks: 0, took: 0, skip: true }, 'a skip is only a skip');
+      // Time is a band, never the seconds: under 3, 3 to 5, 5 to 10, 10 to 20, 20 to 30, 30 to 60, a minute or more.
+      same([0, 2_999, 3_000, 4_999, 5_000, 9_999, 10_000, 19_999, 20_000, 30_000, 59_999, 60_000, 3_600_000, -50].map(tookBand), [0, 0, 1, 1, 2, 2, 3, 3, 4, 5, 5, 6, 6, 0], 'bands of seconds');
+      same(TIME_EDGES.length, 6, 'seven bands');
+      // Review: the days since the place was last asked, as a band, and whether it was remembered (any rating but "again").
+      const now = Date.parse('2026-12-24T12:00:00Z');
+      const ago = (days: number): string => new Date(now - days * 86_400_000).toISOString();
+      const base = answerCount('FRA', 'capital', 5000);
+      const reviewed = (score: number, last: string | undefined, hintUsed = false, isCorrect = true) => reviewCount(base, { rawScore: score, hintUsed, isCorrect }, last, now);
+      same(reviewed(5000, ago(5)), { ...base, after: 3, remembered: true }, 'five days on, remembered');
+      same([0.5, 1, 1.9, 2, 3.9, 4, 7.9, 8, 14.9, 15, 30.9, 31, 90.9, 91, 400].map((days) => reviewed(5000, ago(days)).after), [0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7], 'bands of days');
+      same(DAY_EDGES.length, 7, 'eight bands');
+      same([reviewed(1999, ago(5)).remembered, reviewed(2000, ago(5)).remembered, reviewed(5000, ago(5), true, false).remembered], [false, true, true], 'forgotten is a rating of "again": under 2,000');
+      same([reviewed(5000, undefined), reviewed(5000, 'not a date')], [base, base], 'never asked before: only the answer');
+      same(reviewed(5000, ago(-3)).after, 0, 'a clock that went back: the same day');
+      same(bandOf(10, [3, 5, 10]), 3, 'a band starts at its edge');
+    },
+  },
+  {
+    name: 'Totals: a finished round’s record carries its answers once, fits one request, and a round thrown away sends none',
+    run: async () => {
+      joined();
+      const T0 = Date.parse('2026-12-24T10:00:00Z');
+      const rounds = (): RoundEvent[] => readQueue().filter((e): e is RoundEvent => e.kind === 'round');
+      const answer = (place: string, more: Partial<AnswerCount> = {}): AnswerCount => ({ place, asking: 'location', marks: 4, took: 3, level: 'medium', ...more });
+      holdAnswer('a-1', 0, answer('FRA'));
+      holdAnswer('a-1', 1, answer('TCD', { picked: ['NER'] }));
+      holdAnswer('a-2', 0, answer('DEU'));
+      recordRound({ roundId: 'a-1', mode: 'pinpoint', scope: 'world', score: 8, max: 20, questions: 2, setup: 'medium' }, T0);
+      same(rounds()[0].answers, [answer('FRA'), answer('TCD', { picked: ['NER'] })], 'the round’s own answers');
+      recordRound({ roundId: 'a-1', mode: 'pinpoint', scope: 'world', score: 8, max: 20, questions: 2, setup: 'medium' }, T0 + S);
+      check(!('answers' in rounds()[1]), 'recorded again (another tab): no answers a second time');
+      recordRound({ mode: 'classic', scope: 'world', score: 1, max: 50, questions: 5 }, T0 + 2 * S);
+      recordRound({ roundId: 'a-3', mode: 'classic', scope: 'world', score: 1, max: 50, questions: 5 }, T0 + 3 * S);
+      same(rounds().slice(2).map((r) => 'answers' in r), [false, false], 'no id, or none held: a record without the field');
+      // Start, progress and what came next never carry them.
+      check(readQueue().filter((e) => e.kind !== 'round').every((e) => !('answers' in e)), 'only a finished round has answers');
+
+      // A round with every answer as long as one can be still fits a request: the first ones give way.
+      const long = (i: number): AnswerCount => ({ place: `CN-X${i % 10}`, asking: 'chineseName', marks: 10, took: 6, level: 'advanced', hint: true, way: 'under', picked: ['CN-AA', 'CN-BB', 'CN-CC', 'CN-DD', 'CN-EE', 'CN-FF'], after: 7, remembered: false });
+      for (let i = 0; i < ANSWERS_MAX; i += 1) holdAnswer('a-4', i, long(i));
+      recordRound({ roundId: 'a-4', mode: 'characters', scope: 'china', score: 99999, max: 99999, questions: ANSWERS_MAX, setup: 'advanced', medals: [40, 40, 40], hints: 40, skips: 40, onMap: true }, T0 + 4 * S);
+      const big = rounds().at(-1)!;
+      const size = new TextEncoder().encode(JSON.stringify(big)).length;
+      check(size <= ROUND_BYTES && size > ROUND_BYTES - 200, `as many as fit: ${size} bytes`);
+      check(new TextEncoder().encode(JSON.stringify({ events: [big] })).length < 4096, 'under the server’s 4 KB');
+      same([big.answers!.length < ANSWERS_MAX, big.answers!.at(-1)], [true, long(ANSWERS_MAX - 1)], 'the last answers are the ones kept');
+      same(nextBatch([big, big]).length, 1, 'and it goes in a request of its own');
+
+      // Quit: the round is thrown away, and so are its answers. Saved for later: they wait for it.
+      const leave = (roundId: string, how: 'quit' | 'saved'): void => {
+        noteRoundStart(T0 + 10 * S);
+        recordInRound({ roundId, mode: 'classic', scope: 'world', questions: 5, answered: 1 }, T0 + 10 * S);
+        holdAnswer(roundId, 0, answer('ESP'));
+        recordLeaving(how, T0 + 11 * S);
+        noteRoundAway(T0 + 11 * S);
+      };
+      leave('a-5', 'saved');
+      leave('a-6', 'quit');
+      same([takeAnswers('a-6'), takeAnswers('a-5'), takeAnswers('a-2')], [[], [answer('ESP')], [answer('DEU')]], 'only the round that was quit lost its answers');
     },
   },
   {

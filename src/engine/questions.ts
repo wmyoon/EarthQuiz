@@ -480,6 +480,37 @@ export const evaluateChineseNameChoiceQuestion = (
   );
 };
 
+/**
+ * For the beta's totals (beta/answers.ts): the other place an answer named, pointed at or picked, and whether an
+ * estimate was too high or too low. Nothing for an answer that is about no other place of the quiz.
+ */
+export const answerDetail = (
+  dimension: QuizDimension,
+  unit: GeoUnitRecord,
+  given: { text: string; point: Point | null; pickedId: string | null },
+  units: GeoUnitRecord[],
+): { picked?: string; way?: 'over' | 'under' } => {
+  const text = given.text.trim();
+  if (dimension === 'population' || dimension === 'area') {
+    const guess = text ? parseHumanNumber(text) : null;
+    const actual = dimension === 'population' ? unit.population.value : unit.areaKm2.value;
+    return guess === null || !(guess > 0) || guess === actual ? {} : { way: guess > actual ? 'over' : 'under' };
+  }
+  const other =
+    dimension === 'location'
+      ? given.point && !isPointInsideGeometry(given.point, unit.geometry)
+        ? unitAtPoint(given.point, units)
+        : null
+      : given.pickedId && (dimension === 'chineseName' || dimension === 'outline')
+        ? units.find((candidate) => candidate.id === given.pickedId)
+        : !text
+          ? null
+          : dimension === 'outline'
+            ? otherUnitNamed(text, unit, units)
+            : (otherUnitWithCapital(text, unit, units) ?? units.find((candidate) => cityNamed(text, otherCitiesOf(candidate))));
+  return other && other.id !== unit.id ? { picked: other.id } : {};
+};
+
 export type ClickResolution =
   | { kind: 'place'; unit: GeoUnitRecord }
   | { kind: 'context' }
