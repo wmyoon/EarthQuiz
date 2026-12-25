@@ -483,7 +483,7 @@ test.describe('beta', () => {
       'The web host’s automatic backup clears within 7 days.',
       'If you just stop playing, it’s all deleted after 12 months. An account that hasn’t been used for 30 days, or a duplicate, may be deleted sooner.',
       'The totals for each place stay: nothing in them says which answers were yours.',
-      'Last updated 24 December 2026.',
+      'Last updated 25 December 2026.',
     ]) {
       await expect(detail).toContainText(text);
     }
