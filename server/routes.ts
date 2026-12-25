@@ -8,7 +8,7 @@ import { type D1Database, type Env } from './types';
 import { isDay } from './validate';
 import { SCOPES, NOT_OPEN, type Deps, type Ctx } from './api/context';
 import { join, me, accept, rename, leave, countVisit } from './api/membership';
-import { events } from './api/events';
+import { earlyError, events } from './api/events';
 import { start, post } from './api/daily';
 import { dailyBoardRoute, weekBoardRoute } from './api/boards';
 import { createLeague, joinLeague, inviteRoute, leaveLeague, myLeagues, leagueRoute } from './api/leagues';
@@ -43,6 +43,7 @@ const ROUTES: Route[] = [
   { method: 'DELETE', pattern: ['player'], run: leave },
   { method: 'POST', pattern: ['events'], run: events },
   { method: 'POST', pattern: ['count', ':'], run: (ctx, [what]) => countVisit(ctx, what) },
+  { method: 'POST', pattern: ['early-error'], run: earlyError },
   { method: 'POST', pattern: ['daily', ':', ':', 'start'], run: (ctx, [scope, day]) => start(ctx, scopeOf(scope), dayOf(day)) },
   { method: 'POST', pattern: ['daily', ':', ':'], run: (ctx, [scope, day]) => post(ctx, scopeOf(scope), dayOf(day)) },
   { method: 'GET', pattern: ['board', 'daily', ':', ':'], run: (ctx, [scope, day]) => dailyBoardRoute(ctx, scopeOf(scope), dayOf(day)) },

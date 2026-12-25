@@ -73,7 +73,7 @@ import { RoundSummaryView, XpResult } from './app/RoundSummaryView';
 import { ProgressPanel } from './app/ProgressPanel';
 import { RoundHeader } from './app/RoundHeader';
 import { LoadingScreen } from './app/LoadingScreen';
-import { scoreRound } from './app/scoreRound';
+import { pinpointSetup, scoreRound } from './app/scoreRound';
 import { afterScoring, planFinish, practiceMisses, summaryFromDailyRecord } from './app/roundEnd';
 import { useRegistries } from './app/useRegistries';
 import { useDailyClock } from './app/useDaily';
@@ -82,8 +82,9 @@ import type { SurfaceProps } from './surfaces/types';
 import { isPublicDay } from './api/contract';
 import { NOTHING_GIVEN, rawAnswer, startDaily, type GivenAnswer } from './beta/daily';
 import { sendDailies } from './beta/send';
-import { dailyRoundId } from './beta/records';
+import { dailyRoundId, recordNext, recordShare } from './beta/records';
 import { useRoundRecord } from './beta/roundRecord';
+import { noteProblem } from './beta/noticed';
 import { activeBeta } from './beta/state';
 import { DailyRules } from './app/DailyRules';
 import { LeagueLine } from './app/LeagueLine';
@@ -228,7 +229,11 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   const recordId = isDaily ? dailyRoundId(scope, dailyDay) : meta.current.runId;
   useRoundRecord(
     inRound && !intro && !isRetryRound && recordId
-      ? { roundId: recordId, mode, scope, questions: roundQuestions.length, answered: questionIndex + (submittedResult ? 1 : 0) }
+      ? {
+          roundId: recordId, mode, scope, questions: roundQuestions.length, answered: questionIndex + (submittedResult ? 1 : 0),
+          asking: roundQuestions[questionIndex]?.dimension,
+          ...(isPinpoint ? { setup: pinpointSetup(pinTier, pinRegion) } : {}),
+        }
       : null,
   );
 
@@ -334,6 +339,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     // Practice pass: reshuffled order and options; it isn't recorded in stats (the answers were just shown).
     const misses = practiceMisses(summary, mulberry32(seed + roundCount * 104729 + 3));
     if (misses.length > 0) {
+      recordNext('practised');
       beginRound(misses, true);
     }
   };
@@ -728,6 +734,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
     if (plan.kind === 'unplayable') {
       // A place in it changed in a data update (U2): say so, and start the Daily again or drop the round.
       const next = afterUnplayable(round);
+      noteProblem(next.kind === 'restartDaily' ? 'daily-restarted' : 'round-dropped');
       writeSavedRound(null);
       if (next.kind === 'restartDaily') {
         saveDailyProgress(selectedScope, dailyDay, null);
@@ -863,6 +870,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
       : '';
 
   const copyShare = async (): Promise<void> => {
+    recordShare();
     try {
       await navigator.clipboard.writeText(dailyShareText());
       setShareStatus('Copied. Paste it anywhere: it gives nothing away.');
@@ -872,6 +880,7 @@ const App = ({ scope, mode = 'classic', day, tier, region, autoStart, onNavigate
   };
 
   const nativeShare = async (): Promise<void> => {
+    recordShare();
     try {
       await navigator.share({ text: dailyShareText() });
       setShareStatus('');

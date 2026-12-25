@@ -1,5 +1,5 @@
 // Typed calls to EarthQuiz's own beta API (same origin, /api/*; the contract is in ./contract.ts).
-// Every call but count and leagueInvitation is made only for a tester who has joined the beta; the screens
+// Every call but count, earlyError and leagueInvitation is made only for a tester who has joined the beta; the screens
 // check that first.
 // Failures become an ApiError: the server's own code and plain-English message, or `offline` when the
 // request never got an answer.
@@ -9,6 +9,7 @@ import type {
   Board,
   DailyPostRequest,
   DailyPostResponse,
+  EarlyErrorRequest,
   EventsRequest,
   JoinRequest,
   JoinResponse,
@@ -23,6 +24,7 @@ import type {
   VisitCount,
 } from './contract';
 import { APP_OUTDATED_MESSAGE, DAILY_DRAW, DRAW_HEADER } from './contract';
+import { noteProblem } from '../beta/noticed';
 import { isOutdatedRefusal, noteOutdated } from '../beta/outdated';
 
 export const OFFLINE_MESSAGE = 'Couldn’t reach EarthQuiz. Check your connection and try again.';
@@ -77,6 +79,9 @@ const KNOWN_CODES = new Set<string>([
   'name_rejected', 'name_needed', 'rate_limited', 'not_found', 'league_full', 'too_many_leagues', 'server_error',
 ]);
 
+/** The answers that mean something is wrong. The rest are ordinary (a name already taken, a league that is full). */
+const FAULTS = new Set<string>(['bad_request', 'rate_limited', 'wrong_day', 'stale_data', 'server_error']);
+
 const request = async <T>(path: string, { method = 'GET', key, body, keepalive }: Options = {}): Promise<T> => {
   // The rules of the Daily's draw this copy plays by: the same number from every copy of a version, so it says
   // nothing about who is asking. The server may answer a copy that is behind with `app_outdated`.
@@ -114,6 +119,7 @@ const request = async <T>(path: string, { method = 'GET', key, body, keepalive }
       noteOutdated();
       throw new ApiError(code, response.status, APP_OUTDATED_MESSAGE, data);
     }
+    if (FAULTS.has(code)) noteProblem(`api-${path.split('/')[2]}-${code}`);
     throw new ApiError(code, response.status, message, data);
   }
   return data as T;
@@ -127,9 +133,11 @@ export const api = {
   accept: (key: string, termsVersion: number) => request<Me>('/api/beta/accept', { method: 'POST', key, body: { termsVersion } }),
   rename: (key: string, name: string, nameKind: NameKind) => request<Me>('/api/player', { method: 'PATCH', key, body: { name, nameKind } }),
   leave: (key: string) => request<LeaveResponse>('/api/player', { method: 'DELETE', key }),
-  events: (key: string, body: EventsRequest) => request<{ stored: number }>('/api/events', { method: 'POST', key, body }),
+  events: (key: string, body: EventsRequest, keepalive = false) => request<{ stored: number }>('/api/events', { method: 'POST', key, body, keepalive }),
   /** Something done by someone not in the beta: one more in the day's total. No key, nothing about them. */
   count: (what: VisitCount) => request<{ counted: boolean }>(`/api/count/${what}`, { method: 'POST', keepalive: true }),
+  /** An error met by someone not in the beta: one more in its message's total for the day. No key, nothing about them. */
+  earlyError: (message: string) => request<{ counted: boolean }>('/api/early-error', { method: 'POST', body: { message } satisfies EarlyErrorRequest, keepalive: true }),
   dailyStart: (key: string, scope: Scope, day: string) => request<StartResponse>(`/api/daily/${scopeDay(scope, day)}/start`, { method: 'POST', key }),
   dailyPost: (key: string, scope: Scope, day: string, body: DailyPostRequest) =>
     request<DailyPostResponse>(`/api/daily/${scopeDay(scope, day)}`, { method: 'POST', key, body }),

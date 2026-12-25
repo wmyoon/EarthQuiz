@@ -12,6 +12,7 @@ import { chooseName } from '../beta/membership';
 import { boardScopeName, boardsOpen, boardWords, LEAGUE_HELP, LEAGUE_SENDS, leaguesHome, leagueInvite, normaliseCode, playerCount, tableNote, weekLeft, weekStart } from '../beta/text';
 import { acceptInvite, inviteAccepted } from '../beta/invite';
 import { leagueTable, playedIn, type TableBy } from '../beta/league';
+import { recordPress } from '../beta/records';
 import { loadMyLeagues, noteInLeague, sendDailies } from '../beta/send';
 import { loadDaily, loadDailyProgress } from '../store/progress';
 import { GeoScope } from '../types';
@@ -97,9 +98,14 @@ const Invite = ({ league }: { league: LeagueSummary }) => {
       .then(() => setStatus(done))
       .catch(() => setStatus(failed));
   };
+  const invite: typeof copy = (...what) => {
+    recordPress('invite');
+    copy(...what);
+  };
   // The device's own share panel, with the message filled in; where there isn't one (Firefox on a computer,
   // some apps' browsers), a sheet with the message to copy or email (WM, 11 Dec 2026: always a Share button).
   const share = async (): Promise<void> => {
+    recordPress('invite');
     setStatus('');
     if (!('share' in navigator)) {
       setOpen(true);
@@ -122,7 +128,7 @@ const Invite = ({ league }: { league: LeagueSummary }) => {
       <p>{league.members === 1 ? 'Just you so far. Send friends a link, or give them this code:' : 'Send them a link, or give them this code:'}</p>
       <div className="league-code">
         <strong className="code">{league.code}</strong>
-        <button type="button" className="button secondary" onClick={() => copy(league.code, 'Code copied.', 'Couldn’t copy: select the code and copy it.')}>
+        <button type="button" className="button secondary" onClick={() => invite(league.code, 'Code copied.', 'Couldn’t copy: select the code and copy it.')}>
           Copy code
         </button>
       </div>
@@ -130,7 +136,7 @@ const Invite = ({ league }: { league: LeagueSummary }) => {
         <button type="button" className="button primary" onClick={() => void share()}>
           Share…
         </button>
-        <button type="button" className="button secondary" onClick={() => copy(url, 'Link copied.', `Couldn’t copy. The link is ${url}`)}>
+        <button type="button" className="button secondary" onClick={() => invite(url, 'Link copied.', `Couldn’t copy. The link is ${url}`)}>
           Copy link
         </button>
       </div>

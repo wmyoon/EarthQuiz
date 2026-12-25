@@ -8,11 +8,15 @@ Each page leads with its few key figures, large, and what supports them sits ben
 
 - **Overview:** what needs attention, each line labelled by its kind; then active accounts in the last 7 days, with
   its 28 days beside it; then Rounds finished, Dailies finished, Joined and Errors, each set against the 7 days
-  before, with its own 28 days and the figures behind it; then what became of the join window, as one bar.
+  before, with its own 28 days and the figures behind it; then what became of the join window, as one bar, and how many
+  came by a league's invitation or a shared result.
 - **Accounts:** how many have been seen lately, then every account, with when it was last seen and on how many of its
   days it played.
-- **An account:** when it was last seen and how much it has played, each game it plays in a row, then its history.
-- **Errors:** how many accounts are affected, then each error by how many accounts it reaches.
+- **An account:** when it was last seen and how much it has played, each game it plays in a row, then its history: its
+  rounds (how each was set up and went, and what came next), visits, Dailies, help pages, leagues looked at and
+  Share pressed, and errors. One kind can be picked out.
+- **Errors:** how many accounts are affected, then each error by how many accounts it reaches, with where in the code it
+  was; then those met by people who hadn't joined, which are only counted.
 
 The charts are drawn by the pages themselves, with nothing sized by a style of its own (the site allows no style or
 script but its two files), and each one's figures can also be read: point at a day, or open the table under the main

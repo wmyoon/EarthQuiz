@@ -16,6 +16,7 @@ export const deletePlayer = async (db: D1Database, id: string, keyHash: string):
     db.prepare('DELETE FROM events WHERE player_id = ?').bind(id),
     db.prepare('DELETE FROM unfinished_rounds WHERE player_id = ?').bind(id),
     db.prepare('DELETE FROM opens WHERE player_id = ?').bind(id),
+    db.prepare('DELETE FROM visits WHERE player_id = ?').bind(id),
     db.prepare('DELETE FROM daily_starts WHERE player_id = ?').bind(id),
     db.prepare('DELETE FROM daily_scores WHERE player_id = ?').bind(id),
     db.prepare('DELETE FROM name_reports WHERE player_id = ?1 OR reporter_id = ?1').bind(id),

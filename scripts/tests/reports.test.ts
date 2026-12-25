@@ -10,7 +10,7 @@ import { CSS } from '../../reports/src/assets.ts';
 import { setMine } from '../../reports/src/actions.ts';
 import { accounts, account, cleanUpMissed, DELETE_UNSEEN_DAYS, MOST_KEPT, overview, Reader, SETTLED_MS, type Overview, type OverviewMemory } from '../../reports/src/data.ts';
 import { sampleDb, sampleId } from '../../reports/sample.ts';
-import { GAME_NAMES } from '../../src/api/contract.ts';
+import { GAME_NAMES, NEXT_STEPS, PRESSES, SCREENS, SYSTEMS, WAYS_IN } from '../../src/api/contract.ts';
 import { LEAGUE_UNSEEN_DAYS } from '../../server/api/leagues.ts';
 import { deletePlayer } from '../../server/deletePlayer.ts';
 import type { D1Value } from '../../server/types.ts';
@@ -30,6 +30,9 @@ const site = (db: NodeD1 | undefined, more: Partial<Site> = {}): Site => ({ db, 
 const get = (where: string, s: Site, method = 'GET') => handleReports(new Request(SITE + where, { method }), s);
 const PAGES = ['/', '/live', '/accounts', '/accounts?mine=1', '/accounts?sort=-rounds&q=a&days=90', '/errors', ...[...Array(10).keys()].map((i) => `/account/${sampleId(i)}`), `/account/${sampleId(1)}?type=daily&game=daily&scope=world&page=9`, '/account/ffffffffffffffff', '/nothing'];
 
+/** As a round begun before migration 0005 stands: nothing is known of how it was set up, or left. */
+const UNFINISHED = '(player_id, round_id, mode, scope, questions, answered, started_at, updated_at, device, app_version)';
+
 /** A small database, every figure known. */
 const small = (): { db: NodeD1; reader: Reader } => {
   const db = NodeD1.migrated();
@@ -46,11 +49,11 @@ const small = (): { db: NodeD1; reader: Reader } => {
   event('b', '2027-01-13T08:10:00.000Z', 'round', { ...round, mode: 'daily', scope: 'china' });
   event('m', '2027-01-20T08:10:00.000Z', 'round', { ...round, mode: 'daily' });
   event('a', '2027-01-20T08:30:00.000Z', 'error', { message: 'Oops', screen: '#/learn', device: 'phone' });
-  const unfinished = (id: string, round: string, at: string): void => void db.sqlite.prepare("INSERT INTO unfinished_rounds VALUES (?,?,'classic','world',5,2,?,?,'phone','v1')").run(id.repeat(16), round, at, at);
+  const unfinished = (id: string, round: string, at: string): void => void db.sqlite.prepare(`INSERT INTO unfinished_rounds ${UNFINISHED} VALUES (?,?,'classic','world',5,2,?,?,'phone','v1')`).run(id.repeat(16), round, at, at);
   unfinished('a', 'r1', '2027-01-19T11:00:00.000Z'); // 25 hours ago: abandoned
   unfinished('a', 'r2', '2027-01-19T13:00:00.000Z'); // 23 hours ago: still in progress
   db.sqlite.prepare("INSERT INTO daily_scores VALUES (?, 'world', '2027-01-19', 4000, 5000, '[]', '[]', 'v', 60, '2027-01-19T10:00:00.000Z', 0, 3)").run('b'.repeat(16));
-  db.sqlite.exec("INSERT INTO daily_counts VALUES ('2027-01-20','joined',2), ('2027-01-13','joined',1), ('2027-01-20','left',1), ('2027-01-20','policy',9), ('2027-01-19','shown',4), ('2027-01-20','shown',6), ('2027-01-20','notnow',3)");
+  db.sqlite.exec("INSERT INTO daily_counts VALUES ('2027-01-20','joined',2), ('2027-01-13','joined',1), ('2027-01-20','left',1), ('2027-01-20','policy',9), ('2027-01-19','shown',4), ('2027-01-20','shown',6), ('2027-01-20','notnow',3), ('2027-01-19','invite',7), ('2027-01-20','invite',3), ('2027-01-20','shared',1)");
   return { db, reader: new Reader(db, NOW) };
 };
 
@@ -150,9 +153,10 @@ export const reportsTests = [
         { 'Active accounts': [2, 1], 'Rounds finished': [4, 2], 'Rounds abandoned': [1, 0], 'Dailies finished': [1, 1], 'Dailies finished, World': [1, 0], 'Dailies finished, 中国': [0, 1], 'Dailies posted': [1, 0], Joined: [2, 1], Left: [1, 0], Errors: [1, 0], 'Accounts with an error': [1, 0] },
         'this week and the one before',
       );
-      equal(report.signUps, { from: '2027-01-20', shown: 6, joined: 2, notNow: 3, leftUnanswered: 1, policy: 9 }, 'sign-ups, from the day after counting began');
+      equal(report.signUps, { from: '2027-01-20', shown: 6, joined: 2, notNow: 3, leftUnanswered: 1, policy: 9, invite: 3, shared: 1 }, 'sign-ups, from the day after counting began');
       const shown = await (await get('/', site(small().db))).text();
       check(shown.includes('The Data policy was opened in <strong>9</strong> visits by someone not in the beta.'), 'the Data policy, opened by people not in the beta, is on the page');
+      check(shown.includes('<strong>3</strong> visits by someone not in the beta began at a league’s invitation, and <strong>1</strong> at a shared result.'), 'and so are the invitations and shared results they came by');
       equal(report.chart.length, 28, '28 days');
       equal([report.chart.at(-1), report.chart.at(-2)], [{ day: '2027-01-20', active: 2 }, { day: '2027-01-19', active: 1 }], 'today and yesterday');
       equal(report.attention.map((a) => a.text), ['New error this week, once: Oops'], 'needs attention');
@@ -170,6 +174,8 @@ export const reportsTests = [
       equal((await cleanUp('2027-01-17T23:59', NIGHT)).length, 1, 'but a row older than that means last night’s was missed');
       equal(cleanUpMissed(null, NOW), null, 'no rows at all: nothing kept too long');
       const uncounted = small();
+      uncounted.db.sqlite.exec("DELETE FROM daily_counts WHERE what IN ('invite', 'shared')");
+      check(!(await (await get('/', site(uncounted.db))).text()).includes('at a shared result'), 'nothing is said of invitations until one has been counted');
       uncounted.db.sqlite.exec("DELETE FROM daily_counts WHERE what = 'shown'");
       equal((await overview(uncounted.reader)).signUps.from, null, 'no sign-up figures before counting');
       const early = await overview(new Reader(small().db, Date.parse('2026-12-12T12:00:00Z')));
@@ -274,7 +280,7 @@ export const reportsTests = [
       // The next day everything is read again, once. A round left unfinished is abandoned a day on, with nothing new recorded.
       const DAY = 24 * 60 * MINUTE;
       const left = T + MINUTE;
-      run("INSERT INTO unfinished_rounds VALUES (?, 'left', 'classic', 'world', 5, 2, ?, ?, 'phone', 'v1')", sampleId(1), at(left), at(left));
+      run(`INSERT INTO unfinished_rounds ${UNFINISHED} VALUES (?, 'left', 'classic', 'world', 5, 2, ?, ?, 'phone', 'v1')`, sampleId(1), at(left), at(left));
       await same(left + MINUTE, 'a round in progress');
       const nearly = await same(left + DAY - MINUTE, 'the next day');
       check(read('events') > 60, `the next day starts afresh (${read('events')} records read)`);
@@ -373,6 +379,138 @@ export const reportsTests = [
     },
   },
   {
+    name: 'Reports: how a round was set up and went is said in the game’s own words; an older record has nothing beneath it',
+    run: async () => {
+      const { db } = small();
+      const bob = 'b'.repeat(16);
+      let minute = 0;
+      const played = async (kind: 'round' | 'error', data: object): Promise<string> => {
+        const at = `2027-01-20T10:${String((minute += 1)).padStart(2, '0')}:00.000Z`;
+        db.sqlite.prepare('INSERT INTO events (player_id, at, received_at, kind, app_version, data) VALUES (?, ?, ?, ?, ?, ?)').run(bob, at, at, kind, 'v1', JSON.stringify({ device: 'small', ...data }));
+        const page = await (await get(`/account/${bob}?type=${kind}`, site(db))).text();
+        return new RegExp(`<time[^>]*>10:${String(minute).padStart(2, '0')}</time>\\s*<div>(.*?)</div>\\s*</li>`, 's').exec(page)?.[1] ?? `nothing at ${at}`;
+      };
+      const round = { mode: 'pinpoint', scope: 'world', score: 41, max: 50, questions: 5, seconds: 95 };
+      equal(await played('round', round), '<strong>Pinpoint</strong> · World: 41 of 50 <span class="meta">5 questions, 1 min 35 s</span> <span class="meta">small phone · v1</span>', 'as it always was');
+      equal(
+        await played('round', { ...round, setup: 'medium:north-america', map: 'globe', medals: [3, 0, 1], hints: 1, skips: 2, hour: 23, back: 2, again: true, shared: true }),
+        '<strong>Pinpoint</strong> · Most, North America · World: 41 of 50 <span class="meta">5 questions, 1 min 35 s</span> <span class="meta">small phone · v1</span>' +
+          '<div class="meta">3 gold, 1 bronze · 1 hint · 2 skipped · on the globe · taken up again twice · their clock: 23:00 to 00:00 · then played again, shared</div>',
+        'everything known of it',
+      );
+      const detail = async (data: object): Promise<string> => /<div class="meta">(.*)<\/div>/.exec(await played('round', { ...round, ...data }))?.[1] ?? '';
+      equal([await detail({ medals: [0, 0, 0] }), await detail({ hints: 0, skips: 0, hour: 7 }), await detail({ map: 'flat' })], ['no medals', 'their clock: 07:00 to 08:00', 'on the flat map'], 'nothing is made of a nought');
+      const next: Record<string, string> = { again: 'then played again', practised: 'then practised the misses', shared: 'then shared', learn: 'then opened Learn' };
+      for (const what of NEXT_STEPS) equal(await detail({ [what]: true }), next[what], what);
+      for (const [mode, scope, setup, words] of [
+        ['pinpoint', 'world', 'easy', 'Well-known · World'], ['pinpoint', 'china', 'hard', 'Short names · 中国'], ['pinpoint', 'china', 'easy:hk-macau-taiwan', 'English, Hong Kong, Macau and Taiwan · 中国'],
+        ['nameit', 'world', 'medium', 'Most · World'], ['nameit', 'world', 'north-america', 'North America · World'],
+        ['pinpoint', 'world', 'borderless', 'No borders · World'], ['silhouette', 'world', 'rotated', 'Rotated · World'], ['silhouette', 'china', 'upright', 'Upright · 中国'],
+        ['characters', 'china', 'advanced', 'Short names · 中国'], ['characters', 'china', 'easy', 'Full names · 中国'], ['tomorrow', 'world', 'constructor', 'constructor · World'],
+      ]) check((await played('round', { ...round, mode, scope, setup })).startsWith(`<strong>${mode in GAME_NAMES ? GAME_NAMES[mode as keyof typeof GAME_NAMES] : mode}</strong> · ${words}: `), `${mode}, ${setup}`);
+
+      // An error: in which game, on what, and where in the code.
+      equal(await played('error', { message: 'Oops', screen: '#/choice' }), '<strong class="bad">Error</strong>: <code>Oops</code> <span class="meta">on #/choice</span> <span class="meta">small phone · v1</span>', 'an older error');
+      check(
+        (await played('error', { message: 'Oops', screen: '#/choice', where: 'App-x1.js:1:2 < b.js:3', system: 'ios', mode: 'daily', asking: 'chineseName', offline: true })).endsWith(
+          '<div class="meta">in Daily, at Chinese name · iPhone or iPad · no connection · <code>App-x1.js:1:2 &lt; b.js:3</code></div>',
+        ),
+        'everything known of an error',
+      );
+
+      // A round that isn't finished: the question it stands at, and how it was left.
+      const left = async (data: string): Promise<string> => {
+        db.sqlite.prepare("INSERT OR REPLACE INTO unfinished_rounds VALUES (?, 'u1', 'classic', 'world', 5, 2, '2027-01-20T09:00:00.000Z', '2027-01-20T09:01:00.000Z', 'phone', 'v1', ?)").run(bob, data);
+        return /<strong>Free Play<\/strong>.*?<\/li>/s.exec(await (await get(`/account/${bob}?type=unfinished`, site(db))).text())![0];
+      };
+      check((await left('{"asking":"location","map":"flat","left":"saved","back":1}')).includes('<div class="meta">last question: Location · pressed Save and leave · on the flat map · taken up again once</div>'), 'saved');
+      check((await left('{"left":"quit"}')).includes('<div class="meta">pressed Quit round</div>'), 'quit');
+      check(!(await left('{}')).includes('<div class="meta">'), 'nothing known');
+      check((await left('not JSON')).includes('2 of 5 answered'), 'a row that can’t be read is still a round');
+    },
+  },
+  {
+    name: 'Reports: visits and what was pressed are in one account’s history, in plain words, and can be picked out',
+    run: async () => {
+      const { db } = small();
+      const [ann, bob] = ['a', 'b'].map((c) => c.repeat(16));
+      const visit = (id: string, at: string, seconds: number, data: unknown): void =>
+        void db.sqlite.prepare("INSERT INTO visits (player_id, visit_id, at, received_at, seconds, data, device, app_version) VALUES (?, ?, ?, ?, ?, ?, 'small', 'v1')").run(ann, id, at, at, seconds, typeof data === 'string' ? data : JSON.stringify(data));
+      visit('v1', '2027-01-20T07:55:00.000Z', 750, {
+        home: true, via: 'invite', offline: true, language: 'zh', screens: [['games', 30], ['nameit', 620], ['league', 100]], settings: { sound: false, miles: true, flat: ['daily', 'pinpoint'], skip: ['nameit'] },
+        loads: { app: 870, map: 1234, globe: 95 }, problems: { 'globe-slow': 1, 'api-events-rate_limited': 3 },
+      });
+      visit('v2', '2027-01-20T07:00:00.000Z', 0, { screens: [['tomorrow', 0]], settings: { sound: true, miles: false, flat: [], skip: [] }, problems: { '<b>new</b>': 1 }, language: 'zz' });
+      visit('v3', '2027-01-20T06:00:00.000Z', 5, '{}');
+      visit('v4', '2027-01-20T05:00:00.000Z', 5, 'not JSON');
+      for (const what of [...PRESSES, 'tomorrow']) db.sqlite.prepare("INSERT INTO opens (player_id, at, received_at, what, screen, before_joining, device, app_version) VALUES (?, '2027-01-20T07:58:00.000Z', '2027-01-20T07:58:00.000Z', ?, '', 0, 'phone', 'v1')").run(ann, what);
+      const page = async (more = '', who = ann): Promise<string> => (await (await get(`/account/${who}${more}`, site(db))).text()).replace(/\n/g, '');
+
+      const visits = await page('?type=visit');
+      for (const text of [
+        '<strong>Visit</strong>: 12 min 30 s on screen <span class="meta">from the Home Screen · by a league’s invitation · without a connection for some of it · small phone · v1</span> <span class="tag warn">2 problems</span>',
+        '<p><strong>Screens:</strong> Games 30 s, Name It 10 min 20 s, a league 1 min 40 s</p>',
+        '<p><strong>Problems:</strong> the globe was too slow (once), a request was refused (events: rate limited) (3 times)</p>',
+        '<p><strong>Loading:</strong> EarthQuiz 0.9 s, the maps 1.2 s, the globe 0.1 s</p>',
+        '<p><strong>Settings:</strong> sound off; miles; the flat map in Daily, Pinpoint; no start window in Name It</p>',
+        '<p><strong>Language:</strong> Chinese</p>',
+        // One with less to say, and words this site doesn't know yet, as they came.
+        '<strong>Visit</strong>: 0 s on screen <span class="meta">small phone · v1</span> <span class="tag warn">1 problem</span>',
+        '<p><strong>Screens:</strong> tomorrow 0 s</p>', '<p><strong>Problems:</strong> &lt;b&gt;new&lt;/b&gt; (once)</p>', '<p><strong>Settings:</strong> sound on; kilometres</p>', '<p><strong>Language:</strong> zz</p>',
+      ]) check(visits.includes(text), text);
+      equal(visits.match(/<strong>Visit<\/strong>/g)!.length, 4, 'all four, the ones with nothing in them too');
+      check(!visits.includes('<strong>Error</strong>') && !visits.includes('Looked at a league'), 'only visits');
+
+      const presses = await page('?type=press');
+      for (const text of ['Looked at a league', 'Pressed Share on a result', 'Pressed Share or Copy on a league’s invitation', 'Exported their progress', 'Imported their progress']) check(presses.includes(`<div>${text}</div>`), text);
+      equal(presses.match(/>07:58</g)!.length, PRESSES.length, 'each press, and nothing else');
+      const helps = await page('?type=open');
+      check(helps.includes('Opened <strong>tomorrow</strong>') && !helps.includes('Looked at a league'), 'help pages and the data policy keep their own kind');
+
+      const all = await page();
+      const order = ['Looked at a league', '12 min 30 s on screen', '<strong>Visit</strong>: 0 s'].map((text) => all.indexOf(text));
+      check(order.every((i) => i > 0) && order[0] < order[1] && order[1] < order[2], 'newest first, by when each began');
+      check(!(await page('', bob)).includes('<strong>Visit</strong>'), 'and only in their own history');
+      // Every word the app can send has its own here.
+      visit('v5', '2027-01-20T04:00:00.000Z', 5, { screens: SCREENS.map((name) => [name, 1]) });
+      const every = (await page('?type=visit')).split('<strong>Screens:</strong> ').at(-1)!.split('</p>')[0].split(', ');
+      equal([every.length, every.filter((text) => /^[a-z]+ 1 s$/.test(text))], [SCREENS.length, []], 'every screen is known by the name players see');
+      for (const via of WAYS_IN) {
+        visit(`w-${via}`, '2027-01-20T03:00:00.000Z', 1, { via });
+        check(!(await page('?type=visit')).includes(`<span class="meta">${via} `), `${via} has its words`);
+      }
+    },
+  },
+  {
+    name: 'Reports: Errors says where in the code, on what system, in which game and with no connection; those met before joining are counted apart',
+    run: async () => {
+      const { db } = small();
+      const page = async (): Promise<string> => (await get('/errors', site(db))).text();
+      const first = await page();
+      check(first.includes('<h2 id="early">Before joining</h2>\n<p>None in the last 28 days.</p>') && !first.includes('In the code'), 'nothing before joining, and an older error says no more than it knew');
+      const error = (who: string, at: string, data: object): void =>
+        void db.sqlite.prepare("INSERT INTO events (player_id, at, received_at, kind, app_version, data) VALUES (?, ?, ?, 'error', 'v2', ?)").run(who.repeat(16), at, at, JSON.stringify({ message: 'Oops', screen: '#/learn', device: 'small', ...data }));
+      error('a', '2027-01-20T09:00:00.000Z', { where: 'App-new.js:7:8', system: 'ios', mode: 'daily', offline: true });
+      error('b', '2027-01-20T08:45:00.000Z', { where: 'App-old.js:1:2', system: 'android', mode: 'nameit', offline: true });
+      error('m', '2027-01-20T10:00:00.000Z', { where: 'App-mine.js:1:2', system: 'windows' }); // WM's own
+      db.sqlite.exec(`INSERT INTO early_errors VALUES ('2027-01-19', 'Failed to fetch', 3), ('2027-01-18', 'Failed to fetch', 1), ('2027-01-11', '<u>x</u> is not defined', 1), ('2026-11-01', 'Long ago', 9)`);
+      const shown = await page();
+      for (const text of [
+        '<strong>2 accounts</strong> · 3 times',
+        '<p class="meta">On <code>#/learn</code> · phone, small phone · Android, iPhone or iPad · app v1, v2</p>',
+        '<p class="meta">In Daily, Name It · twice with no connection</p>',
+        '<p class="meta">In the code: <code>App-new.js:7:8</code></p>',
+        'Met by people not in the beta. Only the message is counted, each day, with nothing about who.',
+        '<p class="reach">4 times · last seen yesterday</p><p><code>Failed to fetch</code></p>',
+        '<p class="reach">Once · last seen 9 days ago</p><p><code>&lt;u&gt;x&lt;/u&gt; is not defined</code></p>',
+      ]) check(shown.includes(text), `${text} in ${shown.slice(shown.indexOf('class="errors"'), shown.indexOf('class="errors"') + 900)}`);
+      check(shown.indexOf('Failed to fetch') < shown.indexOf('is not defined') && !shown.includes('Long ago') && !shown.includes('App-mine') && !shown.includes('App-old'), 'the commonest first; this period’s; never WM’s own; and the newest place in the code');
+      check((await (await get('/errors?days=90', site(db))).text()).includes('Long ago'), 'a longer period reaches further back');
+      for (const system of SYSTEMS) error('a', '2027-01-20T09:30:00.000Z', { system });
+      check(/iPhone or iPad.*another system/.test((await page()).split('<p class="meta">On <code>#/learn')[1].split('</p>')[0]) && !/· (?:ios|mac|windows|other)\b/.test(await page()), 'every system has its words');
+    },
+  },
+  {
     name: 'Reports: This is mine leaves an account out of the totals and the list, and Not mine brings it back',
     run: async () => {
       const { db, reader } = small();
@@ -431,6 +569,7 @@ export const reportsTests = [
         for (const who of [A, B]) {
           run("INSERT INTO rate_counters VALUES (?, '2027-01-20', 1)", `join:k:${who}`);
           run("INSERT INTO opens (player_id, at, received_at, what, screen, before_joining, device, app_version) VALUES (?, '2027-01-02', '2027-01-02', 'policy', 'welcome', 1, 'phone', 'v1')", who);
+          run("INSERT INTO visits (player_id, visit_id, at, received_at, seconds, data, device, app_version) VALUES (?, 'v1', '2027-01-02', '2027-01-02', 60, '{}', 'phone', 'v1')", who);
           run("INSERT INTO daily_starts VALUES (?, 'world', '2027-01-20', ?, '2027-01-20')", who, `start-${who}`);
           run("INSERT INTO name_reports (reporter_id, player_id, name, at) VALUES (?, ?, 'x', '2027-01-20')", who, who === A ? B : A);
         }
@@ -476,13 +615,13 @@ export const reportsTests = [
 
       // Deleted: all of Ann's, and nothing of Bob's.
       const tables = (who: string): number[] =>
-        [['players', 'id'], ['league_members', 'player_id'], ['events', 'player_id'], ['unfinished_rounds', 'player_id'], ['opens', 'player_id'], ['daily_starts', 'player_id'], ['daily_scores', 'player_id']]
+        [['players', 'id'], ['league_members', 'player_id'], ['events', 'player_id'], ['unfinished_rounds', 'player_id'], ['opens', 'player_id'], ['visits', 'player_id'], ['daily_starts', 'player_id'], ['daily_scores', 'player_id']]
           .map(([table, column]) => Number(t.db.sqlite.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${column} = ?`).get(who)!.n));
       const count = (sql: string): number => Number(t.db.sqlite.prepare(sql).get()!.n);
       const [bobs, left] = [tables(B), count("SELECT SUM(count) AS n FROM daily_counts WHERE what = 'left'")];
       const mark = /data-live="([^"]+)"/.exec(await (await get('/', t.s)).text())![1];
       equal(await t.went(t.press(A, ' Ann ')), [303, '/accounts?done=deleted'], 'spaces at the ends don’t matter');
-      equal([tables(A), tables(B)], [[0, 0, 0, 0, 0, 0, 0], bobs], 'all of it, and only it');
+      equal([tables(A), tables(B)], [[0, 0, 0, 0, 0, 0, 0, 0], bobs], 'all of it, and only it');
       equal([count('SELECT COUNT(*) AS n FROM name_reports'), count('SELECT COUNT(*) AS n FROM rate_counters')], [0, 1], 'names it reported or had reported, and its counters');
       equal(t.db.sqlite.prepare('SELECT id, owner_id FROM leagues').all().map((row) => [row.id, row.owner_id]), [[1, null]], 'the shared league carries on; the one it was alone in goes');
       equal(count("SELECT SUM(count) AS n FROM daily_counts WHERE what = 'left'"), left, 'not counted as leaving');

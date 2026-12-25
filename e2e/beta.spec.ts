@@ -61,12 +61,14 @@ const shoot = async (page: Page, name: string, prepare?: () => Promise<unknown>)
 
 type Mock = {
   calls: Array<{ method: string; path: string; auth: string | null; body: unknown }>;
-  /** What was added to the visit totals: the join window shown, Not now. */
+  /** What was added to the visit totals: the join window shown, Not now, an invitation or a shared result opened. */
   visits: string[];
   /** While true, POST /api/events fails as if offline. */
   eventsOffline: { value: boolean };
   /** Events the mock server has stored. */
   stored: Array<Record<string, unknown>>;
+  /** The same, without the visits': a visit's record goes with whatever is sent, whatever the test is about. */
+  play: () => Array<Record<string, unknown>>;
   count: (method: string, path: string | RegExp) => number;
   bodies: (method: string, path: string | RegExp) => unknown[];
 };
@@ -160,7 +162,7 @@ const mockApi = async (page: Page, options: MockOptions = {}): Promise<Mock> => 
       body = request.postData();
     }
     // The visit totals are kept apart from `calls`: the window sends one before anyone joins.
-    const visit = /^\/api\/count\/(shown|notnow)$/.exec(path);
+    const visit = /^\/api\/count\/(shown|notnow|invite|shared)$/.exec(path);
     if (visit && method === 'POST') {
       expect([request.headers().authorization ?? null, request.postData()]).toEqual([null, null]); // a count, and nothing else
       visits.push(visit[1]);
@@ -180,7 +182,7 @@ const mockApi = async (page: Page, options: MockOptions = {}): Promise<Mock> => 
       return json(route, 200, { playerId: '42', name: options.name, nameKind: join.nameKind ?? 'madeup', termsVersion: join.termsVersion });
     }
     if (method === 'POST' && path === '/api/beta/accept') return json(route, 200, { playerId: '42', name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: (body as { termsVersion: number }).termsVersion });
-    if (method === 'POST' && path === '/api/count/policy') return json(route, 200, { counted: true });
+    if (method === 'POST' && /^\/api\/(count\/policy|early-error)$/.test(path)) return json(route, 200, { counted: true });
     if (method === 'GET' && path === '/api/beta/me' && request.headers().authorization === `Device ${OLD_KEY}`) {
       if (options.oldAccount === 'offline') return route.abort('internetdisconnected');
       if (!options.oldAccount || options.oldAccount === 'gone') return json(route, 401, { error: 'not_joined', message: 'You’re not in the beta.' });
@@ -256,6 +258,7 @@ const mockApi = async (page: Page, options: MockOptions = {}): Promise<Mock> => 
     visits,
     eventsOffline,
     stored,
+    play: () => stored.filter((e) => e.kind !== 'visit'),
     count: (method, path) => calls.filter((c) => matches(c, method, path)).length,
     bodies: (method, path) => calls.filter((c) => matches(c, method, path)).map((c) => c.body),
   };
@@ -439,19 +442,20 @@ test.describe('beta', () => {
       'Only your browser keeps your level and XP, your skills, the passport stamps you earn, the places you find hard, and your answers in every game but the Daily.',
       'EarthQuiz has no copy, so there’s nothing to sell, share or leak.',
       'so export a copy in Settings to be safe.',
-      'A score sheet for each game: the name of the game, your score and how long it took. Your answers aren’t on it, except the Daily’s if you’re in a league.',
-      'It’s kept under a random ID number, and under your player name once you choose one, to run leagues, fix problems and make the games better.',
+      'A score sheet for each game: the name of the game, how it was set up, your score, any hints or skips, and how long it took. Your answers aren’t on it, except the Daily’s if you’re in a league.',
+      'EarthQuiz also records each visit: when you open it, for how long, and which screens you use. Never which places you read about.',
+      'It’s all kept under a random ID number, and under your player name once you choose one, to run leagues, fix problems and make the games better.',
       'Only people in your leagues can see your player name, your score for each of the Daily’s five answers, and your time when it’s a perfect day or settles a tie. There’s no need to use your real name.',
       'Go to Settings → Leave the beta test. Everything EarthQuiz keeps about you is deleted straight away, and so is your progress on this device.',
       'The web host’s automatic backup clears within 7 days.',
       'If you just stop playing, it’s all deleted after 12 months. An account that hasn’t been used for 30 days, or a duplicate, may be deleted sooner.',
-      'Last updated 23 December 2026.',
+      'Last updated 24 December 2026.',
     ]) {
       await expect(detail).toContainText(text);
     }
     // Two lists are folded until they're asked for.
     for (const [fold, line] of [
-      ['The full list: everything that’s kept', 'EarthQuiz keeps one word about it: phone, tablet or computer. It never records the browser type, model number or IMEI.'],
+      ['The full list: everything that’s kept', 'EarthQuiz keeps one word about it: small phone, phone, tablet or computer. It also keeps the language it asks for'],
       ['Technical details, including IP addresses', 'EarthQuiz never saves it. It keeps only a code made from it'],
     ]) {
       await expect(detail.getByText(line)).toBeHidden();
@@ -461,8 +465,9 @@ test.describe('beta', () => {
     // The list says it's complete, and is (a unit test compares it with what the server stores).
     await expect(detail).toContainText('If something isn’t on this list, EarthQuiz doesn’t keep it.');
     await expect(detail.locator('details').first().getByRole('listitem')).toHaveText(KEPT.map(([what, items]) => `${what}: ${items}`));
-    await expect(detail).toContainText('are deleted after 12 months, even if you keep playing.');
+    await expect(detail).toContainText('The records of visits, games, Dailies, help pages and errors are deleted after 12 months, even if you keep playing.');
     await expect(detail).toContainText('the browser and operating system, with their versions');
+    await expect(detail).toContainText('or arrive by a league’s invitation or a shared result, how many people join or leave, and any errors new visitors meet. None of this is linked to a player.');
     // Nobody speaks on it (WM, 17 Dec 2026): "EarthQuiz", never "I" or "me".
     expect(await detail.textContent()).not.toMatch(/\b(I|[Mm]e|[Mm]y|[Ww]e|[Oo]ur)\b/);
     await expect(detail).not.toContainText('@'); // no email address on the page
@@ -482,7 +487,7 @@ test.describe('beta', () => {
     expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => /policy|count/i.test(k)))).toEqual([]);
     // Joining in the same visit: their own history says they read it first.
     await joinFromPrompt(page);
-    await expect.poll(() => api.stored.map((e) => [e.kind, e.what, e.screen, e.beforeJoining])).toEqual([['open', 'policy', 'welcome', true]]);
+    await expect.poll(() => api.play().map((e) => [e.kind, e.what, e.screen, e.beforeJoining])).toEqual([['open', 'policy', 'welcome', true]]);
     expect(api.count('POST', '/api/count/policy')).toBe(1);
   });
 
@@ -588,7 +593,7 @@ test.describe('beta', () => {
     const api = await mockApi(page);
     await page.goto('/#/classic/world/play');
     await expect(questionHeading(page)).toHaveText(DIMENSIONS);
-    await expect.poll(() => api.stored.map((e) => e.kind)).toEqual(['start']);
+    await expect.poll(() => api.play().map((e) => e.kind)).toEqual(['start']);
     await answerByKeyboard(page);
     await next(page);
     await answerByKeyboard(page);
@@ -597,10 +602,98 @@ test.describe('beta', () => {
     // A reload takes the same round up again.
     await page.reload();
     await expect.poll(() => api.stored.filter((e) => e.kind === 'start').length).toBe(2);
-    expect(new Set(api.stored.map((e) => e.roundId)).size).toBe(1);
+    expect(new Set(api.play().map((e) => e.roundId)).size).toBe(1);
     expect(api.stored.some((e) => e.kind === 'round')).toBe(false);
-    const fields = new Set(api.stored.flatMap((e) => Object.keys(e)));
-    expect([...fields].sort()).toEqual(['answered', 'appVersion', 'at', 'device', 'kind', 'mode', 'questions', 'roundId', 'scope']);
+    // The second says it was taken up again, and each what kind of question was on screen. Never the answers.
+    expect(api.stored.filter((e) => e.kind === 'start').map((e) => e.back ?? 0)).toEqual([0, 1]);
+    // (Free Play asks its five kinds in an order of its own each round: when the second is a place to find, its progress
+    // also says on which map, the globe or the flat one. That isn't an answer either.)
+    const fields = new Set(api.play().flatMap((e) => Object.keys(e)));
+    fields.delete('map');
+    expect([...fields].sort()).toEqual(['answered', 'appVersion', 'asking', 'at', 'back', 'device', 'kind', 'mode', 'questions', 'roundId', 'scope']);
+    // Leave says which button it was, and taking the round up again from Games is one more start of the same round.
+    await page.getByRole('button', { name: 'Leave this round' }).click();
+    await page.getByRole('button', { name: 'Save and leave' }).click();
+    await expect(page.locator('nav.mode-tiles')).toBeVisible();
+    await page.clock.fastForward(10_000);
+    await expect.poll(() => api.play().at(-1)).toMatchObject({ kind: 'progress', answered: 2, left: 'saved' });
+    await page.goto('/#/classic/world/play');
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await page.clock.fastForward(2000);
+    await expect.poll(() => api.stored.filter((e) => e.kind === 'start').map((e) => e.back ?? 0)).toEqual([0, 1, 2]);
+    expect(new Set(api.play().map((e) => e.roundId)).size).toBe(1);
+  });
+
+  test('a visit is one record: the screens by name, the settings and how fast it loaded, never which place; a reload carries it on', async ({ page }) => {
+    await seedJoined(page, { settings: { dailyHelp: 'seen', sound: 'off', measure: 'imperial' } });
+    const api = await mockApi(page);
+    const visits = () => api.stored.filter((e) => e.kind === 'visit');
+    const screens = () => ((visits().at(-1)?.screens ?? []) as Array<[string, number]>).map(([name]) => name);
+    // Out of sight, as behind another app: it's sent at once, as it may be over.
+    const hide = () =>
+      page.evaluate(() => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+    await page.goto('/#/');
+    await expect(page.locator('nav.mode-tiles')).toBeVisible();
+    await page.goto('/#/learn/world/FRA');
+    await expect(page.getByRole('heading', { name: 'France' }).first()).toBeVisible();
+    await hide();
+    await expect.poll(screens).toEqual(['games', 'learn']);
+    const first = visits().at(-1)!;
+    expect(first).toEqual({
+      kind: 'visit', at: expect.any(String), visitId: expect.any(String), seconds: expect.any(Number), language: 'en', screens: expect.any(Array),
+      settings: { sound: false, miles: true, flat: [], skip: [] }, loads: expect.any(Object), device: 'phone', appVersion: expect.any(String),
+    });
+    // The app and its map are always timed. Learn's globe is too, when it was ready before the page went out of sight:
+    // on a computer with a graphics chip it sometimes is, and on one without, the flat map is drawn.
+    const { globe = 0, ...loads } = first.loads as Record<string, number>;
+    expect({ ...loads, globe }).toEqual({ app: expect.any(Number), map: expect.any(Number), globe: expect.any(Number) });
+    expect(JSON.stringify(first)).not.toMatch(/FRA|France/);
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'France' }).first()).toBeVisible();
+    await page.goto('/#/passport/world');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await hide();
+    await expect.poll(screens).toEqual(['games', 'learn', 'passport']);
+    expect(new Set(visits().map((e) => `${e.visitId} ${e.at}`)).size).toBe(1);
+  });
+
+  // A script of the site's own, which breaks: as an error in the app's code does, it has a place in a file.
+  const breakSomething = async (page: Page): Promise<void> => {
+    await page.route('**/broken.js', (route) => route.fulfill({ contentType: 'text/javascript', body: 'setTimeout(function broken() { throw new TypeError("x is not a function"); });' }));
+    await page.addScriptTag({ url: '/broken.js' });
+  };
+
+  test('an error: its message, where in the code, in which game and on what kind of question, and the kind of system', async ({ page }, info) => {
+    await seedJoined(page);
+    const api = await mockApi(page);
+    await page.goto('/#/classic/world/play');
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    const asking = { Outline: 'outline', Location: 'location', Capital: 'capital', Population: 'population', Area: 'area' }[await questionHeading(page).innerText()];
+    await breakSomething(page);
+    await expect.poll(() => api.stored.filter((e) => e.kind === 'error')).toEqual([
+      {
+        kind: 'error', at: expect.any(String), message: 'TypeError: x is not a function', screen: '#/classic/world', where: expect.stringMatching(/^broken\.js:1:\d+$/),
+        system: info.project.name === 'phone-webkit' ? 'ios' : 'android', mode: 'classic', asking, device: expect.any(String), appVersion: expect.any(String),
+      },
+    ]);
+  });
+
+  test('before joining, a shared result opened and an error met are daily totals, with nothing about who; nothing is kept', async ({ page }) => {
+    const api = await mockApi(page);
+    await page.goto(`/#/daily/world/${TODAY}`);
+    await expect(prompt(page)).toBeVisible();
+    await expect.poll(() => [...api.visits].sort()).toEqual(['shared', 'shown']);
+    // The same page again isn't someone else arriving.
+    await page.reload();
+    await expect(prompt(page)).toBeVisible();
+    await expect.poll(() => [...api.visits].sort()).toEqual(['shared', 'shown', 'shown']);
+    expect(api.calls).toEqual([]);
+    await breakSomething(page);
+    await expect.poll(() => api.calls).toEqual([{ method: 'POST', path: '/api/early-error', auth: null, body: { message: 'TypeError: x is not a function' } }]);
+    expect(await page.evaluate(() => [...Object.keys(localStorage), ...Object.keys(sessionStorage)].filter((key) => key.startsWith('geofusion-beta')))).toEqual([]);
   });
 
   test('how long a round took is the time it was on screen: not an hour in another app, and a reload doesn’t start it again', async ({ page }) => {
@@ -847,18 +940,24 @@ test.describe('beta', () => {
     await expect(page.getByRole('heading', { name: /^Round complete: \d+ out of 50$/ })).toBeVisible();
     await expect.poll(() => api.stored.filter((e) => e.kind === 'round').length).toBe(1);
     // Its start, its progress and its end, all under one id.
-    expect(api.stored[0].kind).toBe('start');
-    expect(new Set(api.stored.map((e) => e.roundId)).size).toBe(1);
+    expect(api.play()[0].kind).toBe('start');
+    expect(new Set(api.play().map((e) => e.roundId)).size).toBe(1);
     const events = { events: api.stored.filter((e) => e.kind === 'round') };
     expect(events.events[0]).toMatchObject({ kind: 'round', mode: 'classic', scope: 'world', max: 25000, questions: 5 });
     // And nothing else: the data policy says answers, level, XP, skills, stamps and hard places never leave the device.
-    expect(Object.keys(events.events[0]).sort()).toEqual(['appVersion', 'at', 'device', 'kind', 'max', 'mode', 'questions', 'roundId', 'scope', 'score', 'seconds']);
+    expect(Object.keys(events.events[0]).sort()).toEqual([
+      'appVersion', 'at', 'device', 'hints', 'hour', 'kind', 'map', 'max', 'medals', 'mode', 'questions', 'roundId', 'scope', 'score', 'seconds', 'skips',
+    ]);
+    expect(events.events[0]).toMatchObject({ hints: 0, skips: 0, map: expect.stringMatching(/^(globe|flat)$/), hour: await page.evaluate((at) => new Date(at).getHours(), String(events.events[0].at)) });
     expect(events.events[0].seconds).toBeGreaterThan(0);
     expect(['phone', 'tablet', 'desktop']).toContain(events.events[0].device);
     expect(String(events.events[0].appVersion)).toMatch(/^\d+\.\d+\.\d+/);
     expect(api.calls.slice(api.calls.indexOf(join)).every((c) => c.auth === join.auth)).toBe(true); // from the join on, one key
     // Sent once: nothing left queued.
     expect(await page.evaluate(() => localStorage.getItem('geofusion-beta-events'))).toBeNull();
+    // What came straight after it, on the same record: here Learn, from the bar.
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Learn' }).click();
+    await expect.poll(() => api.stored.filter((e) => e.kind === 'next').map((e) => [e.what, e.roundId])).toEqual([['learn', events.events[0].roundId]]);
   });
 
   test('offline: records of play wait in a queue and go on the next visit', async ({ page }) => {
@@ -872,11 +971,11 @@ test.describe('beta', () => {
     await expect(page.getByRole('heading', { name: /^Round complete: \d+ out of 50$/ })).toBeVisible();
     await expect.poll(() => api.count('POST', '/api/events')).toBeGreaterThan(0); // tried, failed
     const queued = await page.evaluate(() => (JSON.parse(localStorage.getItem('geofusion-beta-events') ?? '[]') as Array<{ kind: string }>).map((e) => e.kind));
-    expect(queued.sort()).toEqual(['progress', 'round', 'start']);
+    expect(queued.sort()).toEqual(['progress', 'round', 'start', 'visit']);
     expect(api.stored).toEqual([]);
     api.eventsOffline.value = false;
     await page.reload();
-    await expect.poll(() => api.stored.length).toBe(3);
+    await expect.poll(() => api.play().length).toBe(3);
     expect(api.stored.find((e) => e.kind === 'round')).toMatchObject({ mode: 'classic' });
     await expect.poll(() => page.evaluate(() => localStorage.getItem('geofusion-beta-events'))).toBeNull();
   });
@@ -977,6 +1076,14 @@ test.describe('beta', () => {
     // The row opens the league's table, with a way there; no public board.
     await expect(page.locator('main')).not.toContainText(/You beat|leaderboard/i);
     expect(await axeViolations(page)).toEqual([]);
+
+    // That it was shared is recorded, and that this is what came next: never what was in it.
+    await page.evaluate(() => void Object.defineProperty(navigator, 'share', { configurable: true, value: async () => undefined }));
+    await pass.click();
+    await expect.poll(() => api.stored.filter((e) => e.kind === 'press' || e.kind === 'next').map((e) => [e.kind, e.what, e.roundId])).toEqual([
+      ['press', 'share', undefined],
+      ['next', 'shared', `daily-world-${TODAY}`],
+    ]);
 
     // Opened again: the place once more, and no second post.
     await page.reload();
@@ -1606,6 +1713,8 @@ test.describe('beta', () => {
     await page.getByRole('button', { name: 'How leagues work' }).click();
     await expect(page.getByRole('dialog', { name: 'How leagues work' })).toBeVisible();
     await page.keyboard.press('Escape');
+    // Recorded: that a league was looked at, and Share pressed. Never which league, or who it went to.
+    await expect.poll(() => api.stored.filter((e) => e.kind === 'press').map((e) => [e.what, JSON.stringify(e).includes('FRND42')])).toEqual([['league', false], ['invite', false]]);
     // Finished before this visit: sent when EarthQuiz opened, once, and nothing here asks for it.
     expect(api.count('POST', `/api/daily/china/${TODAY}`)).toBe(1);
     await expect(page.getByRole('button', { name: /^(Post|Play|Finish)/ })).toHaveCount(0);
@@ -1691,6 +1800,7 @@ test.describe('beta', () => {
     // Only the league was asked for: no key, nothing about them.
     for (const call of api.calls) expect(call).toEqual({ method: 'GET', path: '/api/league/FRND42/invite', auth: null, body: null });
     expect(api.calls.length).toBeGreaterThan(0);
+    expect([...api.visits].sort()).toEqual(['invite', 'shown']); // two daily totals
     await invitation.getByRole('button', { name: 'Accept' }).click();
     // 2. A name, and no more than that.
     const step = nameStep(page);
@@ -2072,11 +2182,31 @@ test.describe('beta', () => {
     const dialog = page.getByRole('dialog', { name: 'EarthQuiz beta update' });
     await expect(dialog).toBeVisible();
     await expect(dialog.locator('.welcome-text')).toContainText('What’s new');
-    await expect(dialog.getByRole('listitem')).toHaveText(['When you finish a Daily, your score goes to your leagues by itself. They see your score for each answer.']);
-    await expect(dialog.locator('.welcome-text')).toContainText('As a tester, the app records how you play');
+    await expect(dialog.getByRole('listitem')).toHaveText([
+      'When you finish a Daily, your score goes to your leagues by itself. They see your score for each answer.',
+      'EarthQuiz now records each visit: when you open it, for how long, and which screens you use.',
+      'A game’s score sheet also says how the game was set up, any hints or skips, and where you stopped if you left.',
+      'It also records how fast EarthQuiz loads, your settings, your language, and more about anything that goes wrong.',
+    ]);
+    await expect(dialog.locator('.welcome-text')).toContainText(
+      'EarthQuiz records how you play (visits, games, scores, settings, your player name, errors and type of device) to help improve it. Never your email or exact location.',
+    );
     await expect(dialog.locator('.welcome-text')).toContainText('It’s kept for up to 12 months.'); // sooner if unused (WM, 19 Dec 2026)
     await expect(page.getByRole('button', { name: 'Leave the beta' })).toBeVisible();
     expect(await axeViolations(page)).toEqual([]);
+    // Longer than the smallest phone shows: the buttons stay, and the rest of the text is reached from the keyboard too.
+    const before = page.viewportSize()!;
+    await page.setViewportSize({ width: 375, height: 548 });
+    const text = dialog.locator('.welcome-text');
+    const below = () => text.evaluate((el) => Math.round(el.scrollHeight - el.clientHeight - el.scrollTop));
+    expect(await below()).toBeGreaterThan(0);
+    expect(await axeViolations(page)).toEqual([]);
+    await text.focus();
+    await page.keyboard.press('End');
+    await expect.poll(below).toBeLessThanOrEqual(1);
+    await expect(page.getByRole('button', { name: 'Stay in the beta' })).toBeInViewport({ ratio: 1 });
+    await shoot(page, 'update-window');
+    await page.setViewportSize(before);
     // Reading the data policy first sends nothing either (they're in the beta, so nothing is counted as a visitor's).
     await dialog.getByRole('link', { name: 'Data policy' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Data policy' })).toBeVisible();
@@ -2087,7 +2217,7 @@ test.describe('beta', () => {
     expect(api.visits).toEqual([]);
     await page.getByRole('button', { name: 'Stay in the beta' }).click();
     // Accepted: that they read it is now in their history.
-    await expect.poll(() => api.stored.map((e) => [e.kind, e.what, e.screen, e.beforeJoining ?? false])).toEqual([['open', 'policy', 'changed', false]]);
+    await expect.poll(() => api.play().map((e) => [e.kind, e.what, e.screen, e.beforeJoining ?? false])).toEqual([['open', 'policy', 'changed', false]]);
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.locator('nav.mode-tiles')).toBeVisible();
     expect(api.bodies('POST', '/api/beta/accept')).toEqual([{ termsVersion: BETA_TERMS_VERSION }]);
@@ -2253,6 +2383,11 @@ test.describe('beta', () => {
     for (const name of ['Imperial', 'Off']) await expect(page.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true');
     expect(await xpOnResults()).toBe('4,321');
     expect(await axeViolations(page)).toEqual([]);
+    // Recorded: that it was done, never the file. (The one that isn't ours wasn't an import.)
+    await expect.poll(() => api.stored.filter((e) => e.kind === 'press').map((e) => [e.what, Object.keys(e).sort().join()])).toEqual([
+      ['export', 'appVersion,at,device,kind,what'],
+      ['import', 'appVersion,at,device,kind,what'],
+    ]);
     // A file for another beta account that the server has (WM, 18 Dec 2026): the device moves to it, as on the welcome.
     // There is no choice of account any more; its name differs, so it says what will happen first.
     const account = () => page.evaluate(() => { const { key, name } = JSON.parse(localStorage.getItem('geofusion-v3')!).beta; return [key, name]; });

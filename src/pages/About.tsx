@@ -109,7 +109,7 @@ export const about: PublicPage = {
       <p>Yes, after your first visit: EarthQuiz keeps a copy of itself on your device. Leagues need a connection.</p>
       <h3>What does EarthQuiz record?</h3>
       <p>
-        A score sheet for each game, under a random ID number. EarthQuiz never asks who you are, and uses no cookies. The{' '}
+        Each visit, and a score sheet for each game, under a random ID number. EarthQuiz never asks who you are, and uses no cookies. The{' '}
         <a href="/#/beta">data policy</a> has the details.
       </p>
       <h3>Is this the EarthQuiz with satellite images?</h3>

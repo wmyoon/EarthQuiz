@@ -62,7 +62,10 @@ src/
     levels.ts, results.ts  XP, levels and streaks; Results figures
     facts.ts, study.ts     reveal facts; which place "Study" opens
     sprint.ts              parked mode, kept type-checked and tested
-  beta/                    the beta: joining, its text (text.ts, kept.ts), records of play, leagues
+  beta/                    the beta: joining, its text (text.ts, kept.ts), leagues
+    records.ts             records of play: each round, error, help page and press, and the queue they are sent from
+    visitRecord.ts         a tester's visits, one record each: the screens by name, settings, loading times, problems
+    noticed.ts             how the rest of the app says that something loaded, or went wrong and was dealt with
     send.ts                a league member's Daily, sent to their leagues by itself, and what became of it
     league.ts              a league's tables, today's and the week's, and a player's place in words
   store/                   everything kept on the device

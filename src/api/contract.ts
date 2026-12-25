@@ -109,7 +109,9 @@ export type LeaveResponse = { deleted: true };
 
 // ---- Records of play -------------------------------------------------------------------------
 
-export type DeviceClass = 'phone' | 'tablet' | 'desktop';
+/** One word about the device. 'small': a phone with a small screen, such as an iPhone SE (WM, 23 Dec 2026). */
+export const DEVICE_CLASSES = ['small', 'phone', 'tablet', 'desktop'] as const;
+export type DeviceClass = (typeof DEVICE_CLASSES)[number];
 
 /**
  * The games, by the name each sends as a round's `mode`, and what each is called. The app can record no other, and
@@ -140,15 +142,40 @@ export type RoundEvent = {
   max: number;
   questions: number;
   seconds: number;
+  /** Its level and any other choice made ('easy', 'medium:europe'); absent where a game has none. */
+  setup?: string;
+  /** What its places were found on; absent when no question asked for one. */
+  map?: MapUsed;
+  /** How many answers won gold, silver and bronze; absent for Size Off, which has no medals. */
+  medals?: [gold: number, silver: number, bronze: number];
+  hints?: number;
+  skips?: number;
+  /** The hour on the player's own clock when it ended, 0 to 23. */
+  hour?: number;
+  /** How many times it was left and taken up again. */
+  back?: number;
   device: DeviceClass;
   appVersion: string;
 };
+
+export type MapUsed = 'globe' | 'flat';
+
+/** What an error came from: the kind of system, never its version, the browser or the model. */
+export const SYSTEMS = ['ios', 'android', 'mac', 'windows', 'other'] as const;
+export type SystemKind = (typeof SYSTEMS)[number];
 
 export type ErrorEvent = {
   kind: 'error';
   at: string;
   message: string; // at most 300 characters; never answers or personal data
   screen: string; // route, e.g. '#/learn'
+  /** Where in EarthQuiz's own code: file names and line numbers, nothing else ('App-x1.js:1:2 < index-y2.js:3:4'). */
+  where?: string;
+  system?: SystemKind;
+  /** The game under way, and the kind of question on screen. */
+  mode?: GameMode;
+  asking?: string;
+  offline?: true;
   device: DeviceClass;
   appVersion: string;
 };
@@ -161,12 +188,74 @@ export type StartEvent = {
   mode: GameMode;
   scope: Scope;
   questions: number; // 0: no fixed length (Size Off)
+  setup?: string;
+  asking?: string; // the kind of question it begins, or is taken up again, at
+  back?: number;
   device: DeviceClass;
   appVersion: string;
 };
 
-/** How many of a started round's questions have been answered so far; never the answers. */
-export type ProgressEvent = { kind: 'progress'; at: string; roundId: string; answered: number };
+/**
+ * How many of a started round's questions have been answered so far, never the answers; `asking`: the kind of question
+ * on screen (never the place it is about); `left`: Leave was pressed, and whether the round was kept or thrown away.
+ */
+export type ProgressEvent = { kind: 'progress'; at: string; roundId: string; answered: number; asking?: string; map?: MapUsed; left?: 'saved' | 'quit' };
+
+/** What the player did straight after a finished round, from its result. */
+export const NEXT_STEPS = ['again', 'practised', 'shared', 'learn'] as const;
+export type NextStep = (typeof NEXT_STEPS)[number];
+export type NextEvent = { kind: 'next'; at: string; roundId: string; what: NextStep };
+
+/** The screens a visit names. A name only: never the place, the day or the league on it. */
+export const SCREENS = [
+  'home', 'games', 'daily', 'classic', 'pinpoint', 'review', 'nameit', 'silhouette', 'bigger', 'flight', 'characters',
+  'learn', 'passport', 'results', 'history', 'settings', 'policy', 'boards', 'league', 'invitation',
+] as const;
+export type ScreenName = (typeof SCREENS)[number];
+
+/** What was timed (milliseconds, the first of each in a visit). */
+export const LOADS = ['app', 'map', 'globe'] as const;
+export type LoadName = (typeof LOADS)[number];
+
+/** How EarthQuiz was opened, where that is known. */
+export const WAYS_IN = ['invite', 'shared', 'link'] as const;
+export type WayIn = (typeof WAYS_IN)[number];
+
+/** At most this many screens are named in a visit; past it, the ones in the middle go (records keep the ends). */
+export const VISIT_SCREENS_MAX = 60;
+/** At most this many kinds of problem in a visit. */
+export const VISIT_PROBLEMS_MAX = 20;
+
+/** The settings, as they are when the visit is sent. `flat`: the games set to the flat map. `skip`: start windows off. */
+export type VisitSettings = { sound: boolean; miles: boolean; flat: string[]; skip: string[] };
+
+/** One visit. Sent as it begins and again as it goes on; the newest stands (the server keeps one row for each). */
+export type VisitEvent = {
+  kind: 'visit';
+  at: string; // when it began
+  visitId: string;
+  /** How long EarthQuiz was on screen, in seconds. */
+  seconds: number;
+  /** Opened from the Home Screen, not in a browser. */
+  home?: true;
+  via?: WayIn;
+  /** The device had no connection at some point. */
+  offline?: true;
+  /** The language the browser asks for: 'en', 'zh'. Never the region that can follow it, which would say the country. */
+  language?: string;
+  screens: Array<[screen: ScreenName, seconds: number]>;
+  settings: VisitSettings;
+  loads?: Partial<Record<LoadName, number>>;
+  /** Problems EarthQuiz dealt with by itself (beta/noticed.ts), and how often. */
+  problems?: Record<string, number>;
+  device: DeviceClass;
+  appVersion: string;
+};
+
+/** Something looked at or pressed, with when, and nothing about to whom or what. Kept beside the help pages opened. */
+export const PRESSES = ['league', 'share', 'invite', 'export', 'import'] as const;
+export type Press = (typeof PRESSES)[number];
+export type PressEvent = { kind: 'press'; at: string; what: Press; device: DeviceClass; appVersion: string };
 
 /** The data policy and the app's help panels: each is recorded when it's opened. */
 export const HELP_PAGES = [
@@ -198,13 +287,18 @@ export type OpenEvent = {
   appVersion: string;
 };
 
-export type PlayEvent = RoundEvent | ErrorEvent | StartEvent | ProgressEvent | OpenEvent;
+export type PlayEvent = RoundEvent | ErrorEvent | StartEvent | ProgressEvent | OpenEvent | NextEvent | VisitEvent | PressEvent;
 
 /** POST /api/count/:what (no key) → { counted: boolean }. Someone not in the beta opened the data policy, saw
- * the join window, or chose Not now on it: one more in that day's total, with nothing about them kept (no id,
- * no address), up to this many a day. */
-export const VISIT_COUNT_MAX = { policy: 200, shown: 1000, notnow: 1000 } as const;
+ * the join window (`invite`, `shared`: having opened a league's invitation or a shared result), or chose Not now on it:
+ * one more in that day's total, with nothing about them kept (no id, no address), up to this many a day. */
+export const VISIT_COUNT_MAX = { policy: 200, shown: 1000, notnow: 1000, invite: 1000, shared: 1000 } as const;
 export type VisitCount = keyof typeof VISIT_COUNT_MAX;
+
+/** POST /api/early-error (no key) { message } → { counted: boolean }. An error met by someone not in the beta: the
+ * message only, one more in its total for the day. So many different ones a day, and so many times each. */
+export type EarlyErrorRequest = { message: string };
+export const EARLY_ERRORS_MAX = { messages: 50, times: 1000 } as const;
 
 /** POST /api/events [key] → { stored: number }. At most 20 events per request. */
 export type EventsRequest = { events: PlayEvent[] };

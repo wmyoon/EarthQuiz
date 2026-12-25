@@ -1,11 +1,16 @@
 // The closed beta's pure parts: the device key, the records-of-play queue, the beta state in the v3
 // store (old stores still load; Export/Import carries it), Daily answers, and the beta's routes.
 import { api, ApiError, base64url, makeDeviceKey, SIGNED_OUT_MESSAGE } from '../../src/api/client.ts';
-import { APP_OUTDATED_MESSAGE, BETA_TERMS_VERSION, DAILY_DRAW, DRAW_HEADER, PlayEvent, RoundEvent } from '../../src/api/contract.ts';
 import {
-  BATCH_BYTES, CLOCK_CAP, CLOCK_KEY, CLOCK_TICK_MS, dailyRoundId, deviceClass, enqueue, errorText, nextBatch, noteRoundAway, noteRoundHidden, noteRoundShown, noteRoundStart, QUEUE_CAP, readQueue, recordInRound,
-  recordOpen, recordRound, screenOf, tickRoundClock, withoutSent,
+  APP_OUTDATED_MESSAGE, BETA_TERMS_VERSION, DAILY_DRAW, DRAW_HEADER, ErrorEvent, PlayEvent, RoundEvent, ScreenName, SCREENS, StartEvent, VISIT_PROBLEMS_MAX, VISIT_SCREENS_MAX, VisitEvent,
+} from '../../src/api/contract.ts';
+import {
+  BATCH_BYTES, CLOCK_CAP, CLOCK_KEY, CLOCK_TICK_MS, dailyRoundId, deviceClass, enqueue, errorText, errorWhere, flushEvents, medalsWon, nextBatch, noteMapUsed, noteRoundAway, noteRoundHidden, noteRoundShown,
+  noteRoundStart, noteScreenAfterRound, QUEUE_CAP, readQueue, recordError, recordInRound, recordLeaving, recordNext, recordOpen, recordPress, recordRound, recordShare, screenOf, systemKind, tickRoundClock,
+  WHERE_MAX, withoutSent,
 } from '../../src/beta/records.ts';
+import { noteLoad, noteProblem } from '../../src/beta/noticed.ts';
+import { forgetVisitForTests, languageOf, NEW_VISIT_MS, screenName, tickVisit, VISIT_KEY, visitHidden, visitScreen, visitShown, wayIn } from '../../src/beta/visitRecord.ts';
 import { accountCheckDue } from '../../src/beta/accountCheck.ts';
 import { finishSwitch, importOnWelcome, importWithItsName, joinBeta, lessProgressNote, switchToFileAccount } from '../../src/beta/membership.ts';
 import { betaStatus, changesSince, wipeAppStorage } from '../../src/beta/state.ts';
@@ -14,7 +19,7 @@ import { alreadyPosted, dailyPostBody, NOTHING_GIVEN, postableDay, rawAnswer } f
 import { biggestFirst, leagueTable, ordinal, placeLine, playedIn, rowsAround } from '../../src/beta/league.ts';
 import { droppedDay, weekOf } from '../../src/engine/leagueWeek.ts';
 import { normaliseCode, boardWords, LEAGUE_HELP, LEAGUE_SENDS, leagueInvite, postSummary, SENDING_TEXT, weekLeft, weekStart } from '../../src/beta/text.ts';
-import { exportProgress, importProgress, loadBeta, loadStore, parseProgressFile, saveBeta, sanitizeBeta, STORE_KEY } from '../../src/store/progress.ts';
+import { exportProgress, importProgress, loadBeta, loadStore, parseProgressFile, saveBeta, sanitizeBeta, saveSettings, STORE_KEY } from '../../src/store/progress.ts';
 import { mergeForward, SavedRound } from '../../src/store/round.ts';
 import { parseHash, routeHash } from '../../src/app/router.ts';
 
@@ -42,6 +47,31 @@ const freshStorage = (): void => {
 };
 
 const KEY = 'A'.repeat(43);
+/** A tester who has joined on the text of now, with nothing else on the device and nothing yet in this tab. */
+const joined = (): void => {
+  freshStorage();
+  (globalThis as unknown as { sessionStorage: Storage }).sessionStorage = memory();
+  saveBeta({ key: KEY, playerId: '42', name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION, acceptedAt: '2026-12-10T00:00:00Z' });
+  forgetVisitForTests();
+};
+/** What the app asks the server while `run` does its work, and how each is answered (by default, as if all were well). */
+const asking = async (run: () => unknown, answer: (body: { events?: PlayEvent[] }) => Response = () => Response.json({ stored: 0 })) => {
+  const real = globalThis.fetch;
+  const asked: Array<{ path: string; body: Record<string, unknown>; key: string | null; keepalive: boolean }> = [];
+  globalThis.fetch = (async (path: unknown, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+    asked.push({ path: `${init?.method} ${String(path)}`, body, key: new Headers(init?.headers).get('Authorization'), keepalive: init?.keepalive === true });
+    return answer(body);
+  }) as typeof fetch;
+  try {
+    await run();
+    await new Promise((resolve) => setTimeout(resolve, 0)); // answers nobody waits for
+  } finally {
+    globalThis.fetch = real;
+  }
+  return asked;
+};
+const S = 1000;
 const round = (n: number): RoundEvent => ({
   kind: 'round', at: `2026-12-08T10:00:${String(n).padStart(2, '0')}.000Z`, mode: 'classic', scope: 'world', score: n, max: 25000, questions: 5, seconds: 60, device: 'phone', appVersion: 'test',
 });
@@ -113,6 +143,7 @@ export const betaTests = [
       const kinds = readQueue();
       same(kinds.map((e) => e.kind), ['start', 'progress', 'round'], 'finished: nothing more for it');
       check(kinds.every((e) => 'roundId' in e && e.roundId === 'r-1'), 'one id throughout');
+      noteScreenAfterRound('games'); // the page changes in between: it isn't what came straight after
       at(3, 'r-2'); // a round taken up again after a reload
       same(readQueue().slice(3).map((e) => e.kind), ['start', 'progress'], 'resumed: its start and where it had got to');
       same(dailyRoundId('china', '2026-12-10'), 'daily-china-2026-12-10', 'a Daily is one round');
@@ -123,7 +154,6 @@ export const betaTests = [
     run: () => {
       freshStorage();
       saveBeta({ key: KEY, playerId: '42', name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION, acceptedAt: '2026-12-10T00:00:00Z' });
-      const S = 1000;
       const T0 = Date.parse('2026-12-22T10:00:00Z');
       /** The round showing from `from` to `to`: the clock ticks every 15 seconds. */
       const play = (from: number, to: number): void => {
@@ -235,6 +265,316 @@ export const betaTests = [
     },
   },
   {
+    name: 'Beta: a finished round says how it was set up and how it went, and a game only what it has',
+    run: () => {
+      joined();
+      const T0 = Date.parse('2026-12-23T21:40:00Z');
+      same(medalsWon([5000, 4000, 3999, 2500, 1500, 1499, 0]), [2, 2, 1], 'gold from 8, silver from 5, bronze from 3; a 2 and a 0 win none');
+      noteMapUsed('flat');
+      recordRound({ roundId: 'h-1', mode: 'pinpoint', scope: 'world', score: 41, max: 50, questions: 5, setup: 'medium:europe', medals: [3, 1, 0], hints: 1, skips: 0, onMap: true }, T0);
+      recordRound({ roundId: 'h-2', mode: 'bigger', scope: 'china', score: 7, max: 8, questions: 8 }, T0 + S);
+      const [full, plain] = readQueue().filter((e) => e.kind === 'round') as RoundEvent[];
+      same([full.setup, full.map, full.medals, full.hints, full.skips], ['medium:europe', 'flat', [3, 1, 0], 1, 0], 'its level and region, the map, medals, hints and skips');
+      same(full.hour, new Date(T0).getHours(), 'the hour on the player’s own clock');
+      check(!('onMap' in full) && !('back' in full), 'nothing that isn’t so');
+      same(Object.keys(plain).sort(), ['appVersion', 'at', 'device', 'hour', 'kind', 'max', 'mode', 'questions', 'roundId', 'scope', 'score', 'seconds'], 'Size Off: no level, medals, hints, or places to find');
+    },
+  },
+  {
+    name: 'Beta: a round under way says the kind of question on screen, the map a place is looked for on, how it was left, and that it was taken up again',
+    run: () => {
+      joined();
+      const T0 = Date.parse('2026-12-23T10:00:00Z');
+      const at = (answered: number, kind: string, now: number): void => recordInRound({ roundId: 'k-1', mode: 'classic', scope: 'world', questions: 5, answered, asking: kind }, now);
+      const starts = (): StartEvent[] => readQueue().filter((e): e is StartEvent => e.kind === 'start');
+      const progress = (): Record<string, unknown> => {
+        const waiting = readQueue().filter((e) => e.kind === 'progress');
+        check(waiting.length === 1, `one count waiting, the newest (${waiting.length})`);
+        const { kind: _kind, at: _at, roundId: _id, ...rest } = waiting[0] as unknown as Record<string, unknown>;
+        return rest;
+      };
+      noteMapUsed('globe');
+      noteRoundStart(T0);
+      at(0, 'outline', T0);
+      same([starts().length, starts()[0].asking, 'back' in starts()[0]], [1, 'outline', false], 'it begins at an outline');
+      at(1, 'location', T0 + 10 * S);
+      same(progress(), { answered: 1, asking: 'location', map: 'globe' }, 'a place to find: on the globe');
+      at(2, 'capital', T0 + 20 * S);
+      same(progress(), { answered: 2, asking: 'capital' }, 'a capital isn’t looked for on a map');
+      recordLeaving('saved', T0 + 25 * S);
+      same(progress(), { answered: 2, asking: 'capital', left: 'saved' }, 'Save and leave');
+      noteRoundAway(T0 + 25 * S);
+      recordLeaving('quit', T0 + 30 * S);
+      same(progress().left, 'saved', 'nothing is left when no round is on screen');
+
+      // Taken up again, with no reload in between: it says so, and it's no longer a round that was left.
+      noteRoundStart(T0 + 100 * S);
+      at(2, 'capital', T0 + 100 * S);
+      same([starts().length, starts()[1].asking, starts()[1].back], [2, 'capital', 1], 'taken up again at the capital');
+      same(readQueue().at(-1)!.kind, 'start', 'after the leaving, so the leaving no longer stands');
+      at(3, 'location', T0 + 110 * S);
+      same(progress(), { answered: 3, asking: 'location', map: 'globe' }, 'and nothing is left over from it');
+      noteRoundHidden(T0 + 115 * S);
+      noteRoundShown(T0 + 200 * S);
+      at(4, 'area', T0 + 205 * S);
+      same(starts().length, 2, 'the page out of sight for a moment isn’t leaving');
+      recordRound({ roundId: 'k-1', mode: 'classic', scope: 'world', score: 30, max: 50, questions: 5 }, T0 + 210 * S);
+      same((readQueue().at(-1) as RoundEvent).back, 1, 'its record says it was taken up again once');
+
+      // Quit: thrown away, and the next one is its own.
+      noteRoundStart(T0 + 300 * S);
+      recordInRound({ roundId: 'k-2', mode: 'flight', scope: 'world', questions: 5, answered: 0 }, T0 + 300 * S);
+      recordLeaving('quit', T0 + 305 * S);
+      const last = readQueue().at(-1)!;
+      check(last.kind === 'progress' && last.roundId === 'k-2' && last.left === 'quit' && last.answered === 0 && !('asking' in last), 'Quit round, before any answer');
+    },
+  },
+  {
+    name: 'Beta: what came next is what was done straight after a round: played again, practised, shared or opened Learn, each once',
+    run: () => {
+      joined();
+      const next = (): string[] => readQueue().flatMap((e) => (e.kind === 'next' ? [`${e.roundId} ${e.what}`] : []));
+      const finish = (roundId: string): void => recordRound({ roundId, mode: 'silhouette', scope: 'world', score: 30, max: 50, questions: 5 });
+      const begin = (roundId: string, scope: 'world' | 'china' = 'world'): void => {
+        noteRoundStart();
+        recordInRound({ roundId, mode: 'silhouette', scope, questions: 5, answered: 0 });
+      };
+      noteScreenAfterRound('games');
+      recordNext('practised');
+      same(next(), [], 'no round has just ended');
+      finish('n-1');
+      recordNext('practised');
+      recordShare();
+      recordShare();
+      begin('n-2');
+      same(next(), ['n-1 practised', 'n-1 shared', 'n-1 again'], 'each once, with the round it came after');
+      same(readQueue().filter((e) => e.kind === 'press').length, 2, 'Share is also counted each time it’s pressed');
+      finish('n-2');
+      noteScreenAfterRound('silhouette');
+      noteScreenAfterRound('learn');
+      begin('n-3');
+      same(next().slice(3), ['n-2 learn'], 'Learn; another round after reading isn’t straight after');
+      finish('n-3');
+      noteScreenAfterRound('games');
+      recordNext('shared');
+      begin('n-4');
+      same(next().length, 4, 'back on Games, whatever comes isn’t what came next');
+      finish('n-4');
+      begin('n-5', 'china');
+      same(next().length, 4, 'nor is the other map');
+      // A round with no id of its own (practising the misses) has no record for it to go on.
+      recordRound({ mode: 'silhouette', scope: 'world', score: 1, max: 50, questions: 5 });
+      recordNext('shared');
+      same(next().length, 4, 'nothing to say it about');
+    },
+  },
+  {
+    name: 'Beta: buttons pressed are recorded for joined testers only: which one and when, and nothing else',
+    run: () => {
+      freshStorage();
+      recordPress('export');
+      same(readQueue().length, 0, 'not joined: nothing');
+      joined();
+      recordPress('invite', Date.parse('2026-12-23T10:00:00Z'));
+      const [press] = readQueue();
+      same(Object.keys(press).sort(), ['appVersion', 'at', 'device', 'kind', 'what'], 'what and when');
+      check(press.kind === 'press' && press.what === 'invite' && press.at === '2026-12-23T10:00:00.000Z', 'Invite');
+    },
+  },
+  {
+    name: 'Beta: records the server can’t take are dropped one by one, and never hold up or take away the rest',
+    run: async () => {
+      joined();
+      visitScreen('games');
+      for (let i = 0; i < 25; i += 1) recordRound({ roundId: `f-${i}`, mode: i === 7 || i === 21 ? 'review' : 'classic', scope: 'world', score: i, max: 50, questions: 5 });
+      const stored: string[] = [];
+      const answer = ({ events = [] }: { events?: PlayEvent[] }): Response => {
+        // A server that knows no Review: the whole request is refused, as it checks everything before it stores anything.
+        if (events.some((e) => e.kind === 'round' && e.mode === 'review')) return Response.json({ error: 'bad_request', message: 'mode is not valid.' }, { status: 400 });
+        stored.push(...events.map((e) => ('roundId' in e ? String(e.roundId) : e.kind)));
+        return Response.json({ stored: events.length });
+      };
+      await asking(flushEvents, answer);
+      const rounds = Array.from({ length: 25 }, (_, i) => `f-${i}`).filter((id) => id !== 'f-7' && id !== 'f-21');
+      same(stored, ['visit', ...rounds], 'all the others, in order and once');
+      same(readQueue(), [], 'nothing left to try for ever');
+      // It says so on the visit, which goes with the next sending rather than starting one of its own.
+      visitScreen('settings');
+      const visit = readQueue().at(-1) as VisitEvent;
+      same(visit.problems, { 'api-events-bad_request': 4, 'records-lost': 2 }, 'a problem it dealt with by itself');
+      // No connection: everything waits.
+      const down = await asking(flushEvents, () => {
+        throw new TypeError('no connection');
+      });
+      same([down.length, readQueue().length], [1, 1], 'one try, and it stays');
+    },
+  },
+  {
+    name: 'Beta: a visit is recorded for joined testers only: when it began, the time on screen, the screens by name; a reload carries it on, half an hour away begins another',
+    run: async () => {
+      const T0 = Date.parse('2026-12-23T10:00:00Z');
+      const visits = (): VisitEvent[] => readQueue().filter((e): e is VisitEvent => e.kind === 'visit');
+      const kept = (): string | null => sessionStorage.getItem(VISIT_KEY);
+      /** On screen from `from` to `to`: the clock ticks every 15 seconds. */
+      const stay = (from: number, to: number): void => {
+        for (let t = from + CLOCK_TICK_MS; t < to; t += CLOCK_TICK_MS) tickVisit(t);
+      };
+      joined();
+      saveBeta(undefined);
+      visitScreen('home', T0);
+      stay(T0, T0 + 60 * S);
+      same([visits(), kept()], [[], null], 'not joined: nothing is kept or sent');
+      saveBeta({ key: KEY, playerId: '42', name: 'Amber Heron 27', nameKind: 'madeup', termsVersion: BETA_TERMS_VERSION - 1, acceptedAt: '2026-12-10T00:00:00Z' });
+      visitScreen('games', T0);
+      same([visits(), kept()], [[], null], 'nor before the changed text is accepted');
+
+      // A visit: Games, the Daily, and a minute in another app.
+      joined();
+      visitScreen('games', T0);
+      const [first] = visits();
+      same([first.at, first.seconds, first.screens], ['2026-12-23T10:00:00.000Z', 0, [['games', 0]]], 'it begins');
+      stay(T0, T0 + 20 * S);
+      visitScreen('daily', T0 + 20 * S);
+      visitScreen('daily', T0 + 25 * S); // today's, then another day's: a screen's name is all that's known
+      stay(T0 + 25 * S, T0 + 80 * S);
+      let asked = await asking(() => visitHidden(T0 + 80 * S));
+      same([visits().length, asked.length, asked[0].path, asked[0].keepalive, asked[0].key], [0, 1, 'POST /api/events', true, `Device ${KEY}`], 'sent as the page goes out of sight, and it won’t be sent again');
+      const sent = (asked[0].body.events as VisitEvent[])[0];
+      same([sent.visitId, sent.seconds, sent.screens], [first.visitId, 80, [['games', 20], ['daily', 60]]], 'the same visit, with its time and where it was spent');
+      same((await asking(() => visitHidden(T0 + 81 * S))).length, 0, 'closing the page after that sends nothing more');
+      tickVisit(T0 + 600 * S);
+      visitShown(T0 + 700 * S);
+      tickVisit(T0 + 710 * S);
+      visitScreen('results', T0 + 715 * S);
+      same([visits().length, visits()[0].visitId, visits()[0].seconds, visits()[0].screens.length], [1, first.visitId, 95, 3], 'back within half an hour: the same visit, and no time counted while it was away');
+
+      // A reload: the tab still has it. (No connection as it closed: it stays queued, and goes with the next.)
+      asked = await asking(() => visitHidden(T0 + 720 * S), () => {
+        throw new TypeError('no connection');
+      });
+      same([asked.length, visits().length], [1, 1], 'not sent: it waits');
+      forgetVisitForTests();
+      visitScreen('results', T0 + 730 * S);
+      tickVisit(T0 + 740 * S);
+      visitScreen('learn', T0 + 740 * S);
+      same([visits().length, visits()[0].visitId, visits()[0].seconds], [1, first.visitId, 110], 'a reload carries the visit on');
+      same(visits()[0].screens, [['games', 20], ['daily', 75], ['results', 15], ['learn', 0]], 'on the screen it was on');
+
+      // A computer asleep with EarthQuiz on screen: at most two ticks of the gap count.
+      tickVisit(T0 + 9000 * S);
+      visitScreen('games', T0 + 9000 * S);
+      same(visits()[0].seconds, 140, 'half a minute at most');
+
+      // Half an hour out of sight, or a page opened that much later: another visit.
+      await asking(() => visitHidden(T0 + 9000 * S));
+      visitShown(T0 + 9000 * S + NEW_VISIT_MS);
+      const second = visits().at(-1)!;
+      check(second.visitId !== first.visitId, 'another visit');
+      same([second.at, second.seconds, second.screens], [new Date(T0 + 9000 * S + NEW_VISIT_MS).toISOString(), 0, [['games', 0]]], 'from the screen it came back to');
+      forgetVisitForTests();
+      visitScreen('home', T0 + 9000 * S + 2 * NEW_VISIT_MS);
+      const ids = visits().map((v) => v.visitId);
+      same([ids.length, new Set(ids).size, ids[0]], [2, 2, second.visitId], 'and so is a page opened after that');
+
+      // Leaving the beta takes it away with the rest.
+      check(kept() !== null, 'kept in this tab');
+      wipeAppStorage([localStorage, sessionStorage]);
+      same([kept(), readQueue()], [null, []], 'nothing left');
+      const inTab = globalThis as unknown as { sessionStorage?: Storage };
+      delete inTab.sessionStorage;
+      joined();
+      delete inTab.sessionStorage;
+      visitScreen('games', T0);
+      same(visits().length, 1, 'a browser with no storage for the tab: the visit is recorded all the same');
+    },
+  },
+  {
+    name: 'Beta: a visit says the settings, how long things took and the problems met; a very long one keeps how it began and ended',
+    run: () => {
+      joined();
+      const visit = (): VisitEvent => readQueue().filter((e): e is VisitEvent => e.kind === 'visit').at(-1)!;
+      const T0 = Date.parse('2026-12-23T10:00:00Z');
+      saveSettings({ sound: 'off', measure: 'metric' });
+      visitScreen('games', T0);
+      same(visit().settings, { sound: false, miles: false, flat: [], skip: [] }, 'as they are');
+      check(!('home' in visit()) && !('via' in visit()) && !('offline' in visit()) && !('loads' in visit()) && !('problems' in visit()), 'nothing that isn’t so');
+      saveSettings({ sound: 'on', measure: 'imperial', surfaces: { daily: 'flat', learn: 'auto' }, skipStart: { choice: true, flight: false } });
+      noteLoad('map', 412.6);
+      same([visit().settings, visit().loads], [{ sound: true, miles: true, flat: ['daily'], skip: ['nameit'] }, { map: 413 }], 'the newest, with what has just loaded');
+      noteLoad('map', 5);
+      noteLoad('globe', 9_999_999);
+      same(visit().loads, { map: 413, globe: 3_600_000 }, 'the first of each, and an hour at most');
+
+      const waiting = JSON.stringify(readQueue());
+      noteProblem('globe-slow');
+      noteProblem('api-events-rate_limited');
+      noteProblem('api-events-rate_limited');
+      same(JSON.stringify(readQueue()), waiting, 'a problem never starts a sending: one with sending would try again for ever');
+      visitScreen('daily', T0 + S);
+      same(visit().problems, { 'globe-slow': 1, 'api-events-rate_limited': 2 }, 'it goes with the next');
+      for (let i = 0; i < VISIT_PROBLEMS_MAX; i += 1) noteProblem(`api-x${'y'.repeat(i)}-server_error`);
+      noteProblem('globe-slow');
+      visitScreen('results', T0 + 2 * S);
+      same([Object.keys(visit().problems!).length, visit().problems!['globe-slow']], [VISIT_PROBLEMS_MAX, 2], 'so many kinds, and those known still count');
+
+      const names: ScreenName[] = ['learn', 'passport'];
+      for (let i = 0; i < 100; i += 1) visitScreen(names[i % 2], T0 + (3 + i) * S);
+      visitScreen('settings', T0 + 103 * S);
+      const { screens, seconds } = visit();
+      same([screens.length, screens.slice(0, 4).map(([name]) => name), screens.at(-1)], [VISIT_SCREENS_MAX, ['games', 'daily', 'results', 'learn'], ['settings', 0]], 'the ones in the middle go');
+      same(seconds, 103, 'and none of the time');
+      check(new TextEncoder().encode(JSON.stringify({ events: [visit()] })).length < BATCH_BYTES, 'it still fits one request');
+    },
+  },
+  {
+    name: 'Beta: looking at a league is recorded once for each time it’s opened',
+    run: () => {
+      joined();
+      const looked = (): number => readQueue().filter((e) => e.kind === 'press' && e.what === 'league').length;
+      visitScreen('boards');
+      visitScreen('league');
+      visitScreen('league');
+      same(looked(), 1, 'its table refreshed, or another one of theirs: still one look');
+      visitScreen('games');
+      visitScreen('league');
+      same(looked(), 2, 'opened again');
+    },
+  },
+  {
+    name: 'Beta: how EarthQuiz was opened: an invitation, a shared result or another site, and never which; the language, never the country',
+    run: () => {
+      const OWN = 'https://earthquiz.org';
+      const from = (hash: string, { referrer = '', fresh = true, played = false } = {}): unknown => wayIn(hash, referrer, OWN, fresh, () => played);
+      same(from('#/join/K7QX2M'), 'invite', 'a league’s invitation');
+      same(from('#/daily/world/2026-12-23'), 'shared', 'a shared Daily');
+      same(from('#/daily/china/2026-12-23', { referrer: 'https://example.com/' }), 'shared', 'wherever it was shared');
+      same(from('#/daily/world/2026-12-23', { played: true }), null, 'their own result, opened again');
+      same(from('#/daily/world/2026-12-23/play'), null, 'not an address that is shared');
+      same(from('', { referrer: 'https://example.com/page?q=earthquiz' }), 'link', 'a link on another site, and not which');
+      same(from('#/learn/world/FRA', { referrer: 'https://example.com/' }), 'link', 'to any page of it');
+      same(from('', { referrer: `${OWN}/countries/france/` }), null, 'its own pages');
+      same(from('', { referrer: 'https://earthquiz.cloudflareaccess.com/' }), null, 'the sign-in in front of staging');
+      same(from(''), null, 'typed, a bookmark or the Home Screen');
+      same(from('', { referrer: 'about:nonsense' }) === null || from('', { referrer: 'about:nonsense' }) === 'link', true, 'whatever a browser says');
+      same(from('', { referrer: 'not an address' }), null, 'or gets wrong');
+      same([from('#/join/K7QX2M', { fresh: false }), from('', { referrer: 'https://example.com/', fresh: false })], [null, null], 'a reload, or Back, isn’t being opened');
+
+      same(['en-GB', 'zh-Hans-CN', 'fr', 'EN-us', 'fil-PH', '', undefined, 'x', 'english'].map(languageOf), ['en', 'zh', 'fr', 'en', 'fil', undefined, undefined, undefined, undefined], 'the language alone');
+    },
+  },
+  {
+    name: 'Beta: a screen is known by its name: not the place, the day or the league it shows',
+    run: () => {
+      const named = (hash: string): string => screenName(parseHash(hash));
+      same(
+        ['#/home/world', '#/', '#/daily/world/2026-12-23', '#/daily-history', '#/choice/world/europe', '#/learn/world/FRA', '#/beta', '#/boards', '#/league/world/K7QX2M', '#/join/K7QX2M', '#/results/china'].map(named),
+        ['home', 'games', 'daily', 'history', 'nameit', 'learn', 'policy', 'boards', 'league', 'invitation', 'results'],
+        'names only',
+      );
+      check(['#/classic', '#/pinpoint', '#/review', '#/silhouette', '#/bigger', '#/flight', '#/characters', '#/passport', '#/settings'].every((hash) => (SCREENS as readonly string[]).includes(named(hash))), 'every one the server knows');
+    },
+  },
+  {
     name: 'Beta: help pages opened are recorded for joined testers only',
     run: () => {
       freshStorage();
@@ -276,8 +616,75 @@ export const betaTests = [
     },
   },
   {
-    name: 'Beta: device class from the screen size (phone under 600 px on the short side, tablet if touch, else computer)',
+    name: 'Beta: where an error was is EarthQuiz’s own files and lines, the nearest first, from any browser’s trace; the kind of system, never its version',
     run: () => {
+      const OWN = 'https://earthquiz.org';
+      const at = (stack: string): string | undefined => errorWhere(Object.assign(new Error('x'), { stack }), OWN);
+      const chrome = `TypeError: Cannot read properties of undefined (reading 'FRA')\n    at Choice (${OWN}/assets/Choice-Bx71a.js:4:88)\n    at ${OWN}/assets/index-D3kq9.js:12:3456\n    at Array.map (<anonymous>)\n    at chrome-extension://abcdef/content.js:1:2`;
+      same(at(chrome), 'Choice-Bx71a.js:4:88 < index-D3kq9.js:12:3456', 'Chrome');
+      same(at(`choice@${OWN}/assets/Choice-Bx71a.js:4:88\n@${OWN}/assets/index-D3kq9.js:12:3456\n[native code]`), 'Choice-Bx71a.js:4:88 < index-D3kq9.js:12:3456', 'Safari and Firefox');
+      same(at(`x@${OWN}/src/App.tsx?t=1766:12:3`), 'App.tsx:12:3', 'a file with a question mark after it');
+      same(at(['a:1:1', 'a:1:1', 'b:2:2', 'c:3:3', 'd:4:4'].map((step) => `at ${OWN}/assets/${step.replace(':', '.js:')}`).join('\n')), 'a.js:1:1 < b.js:2:2 < c.js:3:3', 'three steps, each once');
+      check(at(Array.from({ length: 3 }, (_, i) => `at ${OWN}/assets/${'n'.repeat(90)}${i}.js:1:1`).join('\n'))!.length <= WHERE_MAX, 'never longer than the server takes');
+      same([at('at https://example.com/ads.js:1:2'), at(`at ${OWN}.example.com/x.js:1:2`), at(''), errorWhere('a message', OWN), errorWhere(undefined, OWN)], [undefined, undefined, undefined, undefined, undefined], 'nobody else’s code, and nothing where nothing is known');
+
+      const safari = 'AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Safari/604.1';
+      same(
+        [
+          systemKind(`Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) ${safari}`, 5),
+          systemKind(`Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) ${safari}`, 5),
+          systemKind(`Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) ${safari}`, 0),
+          systemKind('Mozilla/5.0 (Linux; Android 16; K) AppleWebKit/537.36 Chrome/143.0.0.0 Mobile Safari/537.36', 5),
+          systemKind('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/143.0.0.0 Safari/537.36', 10),
+          systemKind('Mozilla/5.0 (X11; Linux x86_64) Gecko/20100101 Firefox/146.0', 0),
+        ],
+        ['ios', 'ios', 'mac', 'android', 'windows', 'other'],
+        'an iPad says it’s a Mac, but only it has a touch screen',
+      );
+    },
+  },
+  {
+    name: 'Beta: an error before joining is counted by its message, three a page at most; a tester’s is recorded with where, on what and in which game',
+    run: async () => {
+      const page = globalThis as unknown as { window: { location?: unknown } };
+      const real = page.window.location;
+      Object.defineProperty(page.window, 'location', { value: { hash: '#/daily/world/2026-12-23', origin: 'https://earthquiz.org' }, configurable: true, writable: true });
+      try {
+        // On an older text: nothing at all is sent until they accept the new one.
+        joined();
+        saveBeta({ ...loadBeta(), termsVersion: BETA_TERMS_VERSION - 1 });
+        same(await asking(() => recordError(new Error('older text'))), [], 'a tester who hasn’t accepted the changed text');
+        // Not in the beta.
+        saveBeta(undefined);
+        const asked = await asking(() => ['one', 'two', 'two', 'three', 'four'].forEach((what) => recordError(new TypeError(what))));
+        same(asked.map((a) => [a.path, a.body, a.key]), ['one', 'two', 'three'].map((what) => ['POST /api/early-error', { message: `TypeError: ${what}` }, null]), 'the message alone, with no key, each once and three at most');
+        same(readQueue(), [], 'and nothing is kept');
+        // A tester, in the Daily.
+        joined();
+        noteRoundStart();
+        recordInRound({ roundId: 'e-1', mode: 'daily', scope: 'world', questions: 5, answered: 1, asking: 'location' });
+        const fault = Object.assign(new Error('in a round'), { stack: 'at https://earthquiz.org/assets/App-x1.js:1:2' });
+        const errors = (): ErrorEvent[] => readQueue().filter((e): e is ErrorEvent => e.kind === 'error');
+        same(await asking(() => recordError(fault)), [], 'kept to be sent with the rest, and never counted as someone who hasn’t joined');
+        const [error] = errors();
+        same([error.message, error.screen, error.where, error.mode, error.asking, 'offline' in error], ['Error: in a round', '#/daily/world', 'App-x1.js:1:2', 'daily', 'location', false], 'where, and in which game');
+        check(['ios', 'android', 'mac', 'windows', 'other'].includes(String(error.system)), `a kind of system (${error.system})`);
+        noteRoundAway();
+        recordError(new Error('after the round'));
+        check(!('mode' in errors()[1]) && !('asking' in errors()[1]) && !('where' in errors()[1]) === (errors()[1].where === undefined), 'no round on screen: no game');
+      } finally {
+        Object.defineProperty(page.window, 'location', { value: real, configurable: true, writable: true });
+      }
+    },
+  },
+  {
+    name: 'Beta: device class from the screen size (phone under 600 px on the short side, small one like an iPhone SE, tablet if touch, else computer)',
+    run: () => {
+      same(deviceClass(375, 667, true), 'small', 'iPhone SE');
+      same(deviceClass(667, 375, true), 'small', 'on its side');
+      same(deviceClass(320, 720, true), 'small', 'a narrow one');
+      same(deviceClass(375, 812, true), 'phone', 'iPhone 13 mini: the width of an SE, but taller');
+      same(deviceClass(360, 780, true), 'phone', 'most Android phones');
       same(deviceClass(390, 844, true), 'phone', 'iPhone');
       same(deviceClass(820, 1180, true), 'tablet', 'iPad');
       same(deviceClass(1440, 900, false), 'desktop', 'laptop');

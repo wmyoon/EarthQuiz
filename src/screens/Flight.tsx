@@ -28,7 +28,7 @@ import { midpointOf } from '../lib/geo';
 import { distanceText } from '../lib/measure';
 import { lightUnitsFromFacts } from '../lib/registry';
 import { shortChineseName, shortEnglishName } from '../lib/strings';
-import { recordRound } from '../beta/records';
+import { medalsWon, recordRound } from '../beta/records';
 import { useRoundRecord } from '../beta/roundRecord';
 import { awardPracticeXp, recordBest } from '../store/progress';
 import { advanceRun, latestRun, newRunId, publishRun, Versioned } from '../store/sharedRun';
@@ -240,7 +240,7 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
     const result = recordBest(marksBestKey(`flight:${scope}`), marks);
     setBest({ best: result.isNew ? marks : result.previous, isNew: result.isNew && result.previous !== null });
     // The beta's record of the round stays in exact points, as every game's does.
-    recordRound({ roundId: finished.runId, mode: 'flight', scope, score: total, max: flightMax(scope, finished.questions), questions: finished.questions.length });
+    recordRound({ roundId: finished.runId, mode: 'flight', scope, score: total, max: flightMax(scope, finished.questions), questions: finished.questions.length, medals: medalsWon(scaled) });
   };
 
   const pick = (id: string): void => {

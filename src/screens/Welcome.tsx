@@ -17,6 +17,7 @@ import {
   lessProgressNote,
 } from "../beta/membership";
 import { policyLink } from "../beta/policy";
+import { recordPress } from "../beta/records";
 import { changesSince } from "../beta/state";
 import { boardWords, LEAGUE_HELP, LEAGUE_SENDS, playerCount } from "../beta/text";
 import { joinWindowDeclined, joinWindowShown } from "../beta/visits";
@@ -83,7 +84,7 @@ const FILE_OFFLINE = "Connect to the internet to import your progress.";
 const PromptText = () => (
   <>
     <p>
-      As a tester, the app records how you play (rounds, scores, help pages, your
+      EarthQuiz records how you play (visits, games, scores, settings, your
       player name, errors and type of device) to help improve it. Never your
       email or exact location.
     </p>
@@ -157,7 +158,10 @@ export const Welcome = ({
           if (invited || !named || !isApiError(e) || e.code !== "name_rejected") throw e;
           return joinBeta(undefined, backup);
         });
-        if (backup) onImported();
+        if (backup) {
+          recordPress("import");
+          onImported();
+        }
       }
       onDone();
     } catch (e) {
@@ -189,6 +193,7 @@ export const Welcome = ({
       if (invited) acceptInvite(invite ?? null); // as on joining: the league's page joins it once they're in
       const result = await importOnWelcome(text);
       if (result.state === "moved") {
+        recordPress("import");
         onImported();
         onDone(); // the welcome closes by itself: this device is in the beta again
         return;
@@ -316,7 +321,8 @@ export const Welcome = ({
         }}
         tabIndex={-1}
       >
-        <div className="welcome-text">
+        {/* A changed text can be longer than a phone shows: focusable, as in GlassDialog, so the keyboard can scroll it (Safari). */}
+        <div className="welcome-text" tabIndex={changed ? 0 : undefined}>
           {invited ? (
             <div className="league-welcome">
               <Trophy />

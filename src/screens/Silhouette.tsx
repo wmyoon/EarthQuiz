@@ -45,7 +45,7 @@ import { hasShape, prefetchOutlines, shapeOf, useOutlines, usePlaces } from '../
 import { areaFigure, areaUnit, distanceText, roughDistanceText } from '../lib/measure';
 import { shortChineseName, shortEnglishName } from '../lib/strings';
 import { loadCards, loadSettings, recordScoredRound, recordBest, saveSettings } from '../store/progress';
-import { recordRound } from '../beta/records';
+import { medalsWon, recordRound } from '../beta/records';
 import { useRoundRecord } from '../beta/roundRecord';
 import { GeoScope, GeoUnitRecord, QuestionResult } from '../types';
 import { LevelChoice } from '../ui/LevelChoice';
@@ -319,7 +319,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
   const roundDone = Boolean(round && round.items.every((i) => i.done)) && showSummary;
   useInRound(Boolean(round) && !roundDone);
   const answered = round ? round.items.filter((i) => i.done).length : 0;
-  useRoundRecord(round && !intro && answered < round.items.length ? { roundId: round.runId, mode: 'silhouette', scope, questions: round.items.length, answered } : null);
+  useRoundRecord(round && !intro && answered < round.items.length ? { roundId: round.runId, mode: 'silhouette', scope, questions: round.items.length, answered, setup: levelOf(round) } : null);
 
   const itemScore = (it: Item): number => {
     const t = byId.get(it.unitId);
@@ -452,7 +452,12 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
     // The best in marks, afresh beside the old one in points, which is never converted.
     const result = recordBest(bestKey(finished), marks);
     setBest({ best: result.isNew ? marks : result.previous, isNew: result.isNew && result.previous !== null });
-    recordRound({ roundId: finished.runId, mode: 'silhouette', scope, score: points, max: results.length * ROUND_MAX, questions: results.length });
+    recordRound({
+      roundId: finished.runId, mode: 'silhouette', scope, score: points, max: results.length * ROUND_MAX, questions: results.length,
+      setup: levelOf(finished),
+      medals: medalsWon(results.map((r) => r.finalScore)),
+      skips: finished.items.filter((it) => !it.guesses.includes(it.unitId) && guessCount(it) < MAX_GUESSES).length, // Give up
+    });
   };
 
   /** The round in marks so far, and the most it can reach: ten an outline. */
