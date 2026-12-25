@@ -429,6 +429,7 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
             ) : null}
             <AnswerRows
               scope={scope}
+              game="flight"
               rows={round.questions.map((q, i) => {
                 const pickId = round.picks[i];
                 const answer = q.choices.find((c) => c.id === q.answerId)!;
@@ -447,6 +448,7 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
                     ['Furthest', `${answer.capital}, ${placeOf(answer.id)} · ${distanceText(answer.km, measure)}`],
                   ],
                   place: { id: answer.id, name: placeOf(answer.id) },
+                  asking: 'capital' as const,
                 };
               })}
             />

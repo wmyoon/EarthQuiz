@@ -796,6 +796,65 @@ button.league-sent:hover {
   background: var(--color-surface);
   border-color: var(--color-line-strong);
 }
+/* What a tester types (ui/TesterNote.tsx): as the name's box is, and never resized by hand. */
+.beta-form textarea {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-2);
+  font: inherit;
+  font-size: max(1rem, 16px);
+  line-height: 1.4;
+  color: var(--color-ink);
+  background: var(--color-surface);
+  border: var(--line-w) solid var(--color-line-strong);
+  resize: none;
+}
+.beta-form textarea::placeholder {
+  color: var(--color-ink-soft);
+  opacity: 1;
+}
+/* The box is right above its buttons. With the keyboard up their backing reaches the box, and would cover the lower
+   edge of its focus ring (2 px, 2 px away): it stops short of it. Seen in Safari on an iPhone, 24 Dec 2026. */
+html[data-keyboard] .sheet .note-form > .actions-row {
+  clip-path: inset(calc(-1 * var(--space-1)) calc(-1 * var(--space-2)) calc(-1 * var(--space-2)));
+}
+/* "Sent", beside the button that opens the feedback box. */
+.note-sent {
+  color: var(--color-ink-soft);
+  font-size: var(--text-sm);
+}
+/* A mistake in a question, in an answer's window: its link, its form in the answer's place, and what's said after. */
+.answer-detail .mistake-link {
+  justify-self: start;
+}
+.mistake-sent:focus {
+  outline: none; /* the focus is put here to be read out, not to be acted on */
+}
+.mistake-form {
+  display: grid;
+  gap: var(--space-2);
+}
+.mistake-form .form-error {
+  margin: 0;
+}
+.mistake-form .side-by-side {
+  display: flex;
+  flex-flow: row-reverse nowrap;
+  gap: var(--space-2);
+}
+.mistake-form .side-by-side .button {
+  flex: 1 1 0;
+  width: auto;
+}
+/* With the keyboard up its buttons stay at the window's foot, as a beta sheet's do. */
+html[data-keyboard] .sheet .mistake-form > .actions-row {
+  position: sticky;
+  bottom: var(--space-2);
+  z-index: 1;
+  background: var(--color-surface);
+  box-shadow: 0 0 0 var(--space-2) var(--color-surface);
+}
 .beta-form input[type='text']::placeholder {
   color: var(--color-ink-soft);
   opacity: 1;

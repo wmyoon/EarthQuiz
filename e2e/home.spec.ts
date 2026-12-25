@@ -1134,6 +1134,12 @@ test('once the Daily is played each of its five places comes to the front at a t
   // Its words are the result's own: the same row there opens the same window.
   await page.touchscreen.tap(...seenAt(places[3], await facing(page)));
   const here = await next.innerText();
+  // A mistake reported from here is filed under the Daily, as one from the result is (WM, 24 Dec 2026).
+  const learnAt = (await next.getByRole('link', { name: /^See .+ in Learn$/ }).getAttribute('href'))!;
+  await next.getByRole('button', { name: 'Report a mistake' }).click();
+  const [report] = await Promise.all([page.waitForRequest((request) => request.url().endsWith('/api/report-question')), next.getByRole('button', { name: 'Send', exact: true }).click()]);
+  expect(report.postDataJSON()).toMatchObject({ mode: 'daily', scope: 'world', place: learnAt.split('/').pop() });
+  await expect(next.getByText('Sent. EarthQuiz will check this question.')).toBeVisible();
   await next.getByRole('button', { name: 'Close' }).click();
   await page.locator('.daily-card .daily-go').click();
   await expect(page.getByRole('heading', { name: 'Round complete: 27 out of 50. Pathfinder', exact: true })).toBeVisible();

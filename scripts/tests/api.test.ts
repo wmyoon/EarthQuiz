@@ -6,8 +6,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  ANSWER_RULES, ANSWERS_MAX, APP_OUTDATED_MESSAGE, BETA_TERMS_VERSION, DAILY_DRAW, DAILY_ORDER_FROM, DAY_EDGES, DRAW_HEADER, EARLY_ERRORS_MAX, HELP_PAGES, isPublicDay, NEXT_STEPS, PICKS_MAX,
-  PRESSES, PUBLIC_BOARDS_FROM, RETENTION_DAYS, SCREENS, TIME_EDGES, VISIT_COUNT_MAX, VISIT_PROBLEMS_MAX, VISIT_SCREENS_MAX,
+  ANSWER_RULES, ANSWERS_MAX, APP_OUTDATED_MESSAGE, BETA_TERMS_VERSION, DAILY_DRAW, DAILY_ORDER_FROM, DAY_EDGES, DRAW_HEADER, EARLY_ERRORS_MAX, FEEDBACK_MAX, HELP_PAGES, isPublicDay, NEXT_STEPS, PICKS_MAX,
+  PRESSES, PUBLIC_BOARDS_FROM, QUESTION_NOTE_MAX, RETENTION_DAYS, SCREENS, TIME_EDGES, VISIT_COUNT_MAX, VISIT_PROBLEMS_MAX, VISIT_SCREENS_MAX,
   type AnswerCount, type DailyAnswer, type ErrorEvent, type League, type ProgressEvent, type RoundEvent, type Scope, type StartEvent, type VisitEvent,
 } from '../../src/api/contract.ts';
 import { isMadeUpName, madeUpName } from '../../src/api/names.ts';
@@ -1173,6 +1173,125 @@ export const apiTests = [
     },
   },
   {
+    // WM, 24 Dec 2026: a box in Settings (migrations/0007, server/api/feedback.ts).
+    name: 'Beta API: feedback is kept as typed under the tester who sent it, and only from one who is in the beta on its current text',
+    run: async () => {
+      const h = harness();
+      const [p, other, third] = [await h.join(), await h.join(), await h.join()];
+      const send = (key: string | undefined, body: unknown) => h.call('POST', 'feedback', { key, body });
+      const rows = () => h.db.sqlite.prepare('SELECT player_id, at, text, device, app_version FROM feedback ORDER BY id').all();
+      const typed = '  The dial is quick once you know it.\r\n\r\n\tOn Pinpoint, small islands are hard to hit: 圣马力诺 \u0007too.\rSo is 🇸🇲.  ';
+      equal((await send(p.key, { text: typed, device: 'small', appVersion: '0.7.0' })).body, { sent: true }, 'sent');
+      equal(
+        rows(),
+        [{ player_id: p.id, at: new Date(h.now).toISOString(), text: 'The dial is quick once you know it.\n\n\tOn Pinpoint, small islands are hard to hit: 圣马力诺 too.\nSo is 🇸🇲.', device: 'small', app_version: '0.7.0' }],
+        'as typed, less the space at its ends and what can’t be shown; the time is the server’s',
+      );
+      h.now += 60_000;
+      equal((await send(p.key, { text: 'x'.repeat(FEEDBACK_MAX), device: 'phone', appVersion: '1' })).status, 200, 'as long as the box allows');
+      equal((await send(other.key, { text: 'Second thoughts.', device: 'desktop', appVersion: '1' })).status, 200, 'another tester');
+      equal(rows().map((r) => (r as { player_id: string }).player_id), [p.id, p.id, other.id], 'each under its own tester, the same thing twice is two');
+      // Refused, with nothing stored.
+      const refused: Array<[body: unknown, why: string]> = [
+        [{ text: 'x'.repeat(FEEDBACK_MAX + 1), device: 'phone', appVersion: '1' }, 'too long'],
+        [{ text: ' \n\t ', device: 'phone', appVersion: '1' }, 'nothing but space'],
+        [{ text: '', device: 'phone', appVersion: '1' }, 'empty'],
+        [{ text: '\u200B \u200D\uFEFF\n\u2060', device: 'phone', appVersion: '1' }, 'nothing that shows: zero-width characters'],
+        [{ text: 7, device: 'phone', appVersion: '1' }, 'not text'],
+        [{ device: 'phone', appVersion: '1' }, 'no text'],
+        [{ text: 'Hello', device: 'watch', appVersion: '1' }, 'an unknown device'],
+        [{ text: 'Hello', device: 'phone' }, 'no version'],
+        [{ text: 'Hello', device: 'phone', appVersion: '1', screen: '#/settings' }, 'a field the request doesn’t have'],
+        [{ text: 'Hello', device: 'phone', appVersion: '1', playerId: other.id }, 'someone else’s id'],
+      ];
+      for (const [body, why] of refused) equal([(await send(third.key, body)).status, rows().length], [400, 3], why);
+      equal([(await send(undefined, { text: 'Hello', device: 'phone', appVersion: '1' })).body.error, (await send(h.newKey(), { text: 'Hello', device: 'phone', appVersion: '1' })).body.error], ['unauthorised', 'not_joined'], 'no key, and a key that never joined');
+      h.db.exec(`UPDATE players SET terms_version = 0 WHERE id = '${other.id}'`);
+      equal((await send(other.key, { text: 'Hello', device: 'phone', appVersion: '1' })).body.error, 'terms_outdated', 'not before the new text is accepted');
+      equal(rows().length, 3, 'none of those was kept');
+      // A day's limit for one device (a request that is refused counts too); the next day it's open again.
+      h.now += 86_400_000;
+      const [{ max }] = LIMITS.feedback;
+      for (let i = 0; i < max; i += 1) equal((await send(p.key, { text: `Note ${i}`, device: 'phone', appVersion: '1' })).status, 200, `number ${i + 1} of the day`);
+      const over = await send(p.key, { text: 'One too many', device: 'phone', appVersion: '1' });
+      equal([over.status, over.body.error], [429, 'rate_limited'], 'over the day’s limit');
+      equal(h.count('SELECT COUNT(*) AS n FROM feedback WHERE player_id = ?', p.id), 2 + max, 'and not kept');
+      h.now += 2 * 3_600_000; // the harness starts at noon: two hours on is the same day
+      equal((await send(p.key, { text: 'Two hours later', device: 'phone', appVersion: '1' })).status, 429, 'nor later that day');
+      h.now += 86_400_000;
+      equal((await send(p.key, { text: 'A new day', device: 'phone', appVersion: '1' })).status, 200, 'the next day');
+      equal(h.count('SELECT COUNT(*) AS n FROM players WHERE id = ? AND last_seen_day = ?', p.id, new Date(h.now).toISOString().slice(0, 10)), 1, 'sending it counts as using EarthQuiz that day');
+    },
+  },
+  {
+    name: 'Beta API: a mistake reported in a question is kept once for each tester and question, with their note',
+    run: async () => {
+      const h = harness();
+      const [p, other] = [await h.join(), await h.join()];
+      const QUESTION = { mode: 'daily', scope: 'world', place: 'FRA', asking: 'population' };
+      const send = (key: string | undefined, body: unknown) => h.call('POST', 'report-question', { key, body: { device: 'phone', appVersion: '1', ...(body as object) } });
+      const rows = () => h.db.sqlite.prepare('SELECT player_id, mode, scope, place, asking, note, at FROM question_reports ORDER BY at, place, player_id').all() as Array<Record<string, string>>;
+      const sentFrom = () => h.db.sqlite.prepare('SELECT device, app_version FROM question_reports ORDER BY at, place, player_id').all();
+      const first = new Date(h.now).toISOString();
+      equal((await send(p.key, { ...QUESTION, note: '  This is the 2020 figure.\r\nThe UN’s for 2024 is higher. ' })).body, { sent: true }, 'sent');
+      equal(rows(), [{ player_id: p.id, ...QUESTION, note: 'This is the 2020 figure.\nThe UN’s for 2024 is higher.', at: first }], 'the game, the map, the place, the kind of question and the note');
+      equal(sentFrom(), [{ device: 'phone', app_version: '1' }], 'with the device word and the version it was sent from');
+      // The same question again from the same tester: still one row. A report without a note changes nothing in it: not
+      // the note, and not its time, by which it is deleted after 12 months.
+      h.now += 60_000;
+      equal((await send(p.key, { ...QUESTION, device: 'desktop', appVersion: '0.7.1' })).status, 200, 'again, with no note');
+      equal(rows(), [{ player_id: p.id, ...QUESTION, note: 'This is the 2020 figure.\nThe UN’s for 2024 is higher.', at: first }], 'one row, as it was: the note and its time');
+      equal(sentFrom(), [{ device: 'phone', app_version: '1' }], 'and where it was sent from');
+      for (const [nothing, why] of [['   ', 'nothing but space'], ['\u200B\u200D \uFEFF', 'nothing that shows']]) {
+        equal((await send(p.key, { ...QUESTION, note: nothing })).status, 200, `a note of ${why} is no note`);
+        equal(rows().map((r) => [r.note, r.at]), [['This is the 2020 figure.\nThe UN’s for 2024 is higher.', first]], `${why}: the row is as it was`);
+      }
+      // With a note, the row is the later report's: its note, its time, where it was sent from.
+      h.now += 60_000;
+      const later = new Date(h.now).toISOString();
+      equal((await send(p.key, { ...QUESTION, note: 'It’s 68 million.', device: 'small', appVersion: '0.7.2' })).status, 200, 'again, with another note');
+      equal(rows(), [{ player_id: p.id, ...QUESTION, note: 'It’s 68 million.', at: later }], 'the later note and its time');
+      equal(sentFrom(), [{ device: 'small', app_version: '0.7.2' }], 'and where that one was sent from');
+      // Another tester, another kind of question, another game, another map: a row each.
+      equal((await send(other.key, QUESTION)).status, 200, 'another tester');
+      equal((await send(p.key, { ...QUESTION, asking: 'capital' })).status, 200, 'another kind of question');
+      equal((await send(p.key, { ...QUESTION, mode: 'classic' })).status, 200, 'another game');
+      equal((await send(p.key, { mode: 'characters', scope: 'china', place: 'CN-GD', asking: 'chineseName', note: 'x'.repeat(QUESTION_NOTE_MAX) })).status, 200, 'a place of China, with the longest note');
+      equal(rows().length, 5, 'five in all');
+      equal(h.count("SELECT COUNT(DISTINCT player_id) AS n FROM question_reports WHERE mode = 'daily' AND place = 'FRA' AND asking = 'population'"), 2, 'two testers reported the one question');
+      const refused: Array<[body: object, why: string]> = [
+        [{ ...QUESTION, place: 'XXX' }, 'not a place of the quiz'],
+        [{ ...QUESTION, place: 'fra' }, 'a place in small letters'],
+        [{ ...QUESTION, mode: 'chess' }, 'not a game'],
+        [{ ...QUESTION, scope: 'mars' }, 'not a map'],
+        [{ ...QUESTION, asking: 'flag' }, 'not a kind of question'],
+        [{ ...QUESTION, scope: 'china' }, 'a country, on the map of China'],
+        [{ ...QUESTION, place: 'CN-GD' }, 'a province, on the map of the world'],
+        [{ ...QUESTION, asking: 'chineseName' }, 'a Chinese name, on the map of the world'],
+        [{ ...QUESTION, mode: 'characters', asking: 'location' }, 'Characters, on the map of the world'],
+        [{ ...QUESTION, mode: 'bigger' }, 'Size Off, which lists no answers'],
+        [{ ...QUESTION, note: 'x'.repeat(QUESTION_NOTE_MAX + 1) }, 'a note too long'],
+        [{ ...QUESTION, note: 3 }, 'a note that isn’t text'],
+        [{ ...QUESTION, answer: '68 million' }, 'a field the request doesn’t have'],
+        [{ ...QUESTION, device: 'watch' }, 'an unknown device'],
+        [{ mode: 'daily', scope: 'world', asking: 'population' }, 'no place'],
+      ];
+      for (const [body, why] of refused) equal([(await send(p.key, body)).status, rows().length], [400, 5], why);
+      equal([(await send(undefined, QUESTION)).body.error, (await send(h.newKey(), QUESTION)).body.error], ['unauthorised', 'not_joined'], 'no key, and a key that never joined');
+      h.db.exec(`UPDATE players SET terms_version = 0 WHERE id = '${other.id}'`);
+      equal((await send(other.key, { ...QUESTION, asking: 'area' })).body.error, 'terms_outdated', 'not before the new text is accepted');
+      // A day's limit for one device: over it nothing is kept or changed.
+      h.now += 86_400_000;
+      const places = ['DEU', 'ESP', 'ITA', 'PRT', 'NLD', 'BEL', 'CHE', 'AUT', 'POL', 'SWE'];
+      const [{ max }] = LIMITS.questionReport;
+      for (let i = 0; i < max; i += 1) equal((await send(p.key, { ...QUESTION, place: places[i % places.length], asking: ['capital', 'population', 'area', 'location'][Math.floor(i / places.length) % 4] })).status, 200, `number ${i + 1} of the day`);
+      const over = await send(p.key, { ...QUESTION, note: 'Changed my mind.' });
+      equal([over.status, over.body.error], [429, 'rate_limited'], 'over the day’s limit');
+      equal(h.db.sqlite.prepare("SELECT note FROM question_reports WHERE player_id = ? AND mode = 'daily' AND place = 'FRA' AND asking = 'population'").get(p.id), { note: 'It’s 68 million.' }, 'and the note there was stands');
+      equal(h.count('SELECT COUNT(*) AS n FROM players WHERE id = ? AND last_seen_day = ?', p.id, new Date(h.now).toISOString().slice(0, 10)), 1, 'reporting one counts as using EarthQuiz that day');
+    },
+  },
+  {
     name: 'Beta API: leaving the beta deletes every row for the player in one go',
     run: async () => {
       const h = harness();
@@ -1193,6 +1312,10 @@ export const apiTests = [
       const own = (await h.call('POST', 'league', { key: p.key, body: { name: 'Mine' } })).body.code as string;
       await h.call('POST', 'report-name', { key: p.key, body: { playerId: other.id } });
       await h.call('POST', 'report-name', { key: other.key, body: { playerId: p.id } });
+      for (const key of [p.key, other.key]) {
+        equal((await h.call('POST', 'feedback', { key, body: { text: 'More islands, please.', device: 'phone', appVersion: '1' } })).body, { sent: true }, 'feedback');
+        equal((await h.call('POST', 'report-question', { key, body: { mode: 'classic', scope: 'world', place: 'FRA', asking: 'capital', device: 'phone', appVersion: '1' } })).body, { sent: true }, 'a mistake reported');
+      }
       await play(h, other.key, 'world', rightAnswers('world'));
       const left = await h.call('DELETE', 'player', { key: p.key });
       equal([left.status, left.body], [200, { deleted: true }], 'deleted');
@@ -1204,7 +1327,7 @@ export const apiTests = [
       equal(h.count('SELECT COUNT(*) AS n FROM leagues WHERE code = ?', own), 0, 'a league with no one left is deleted');
       equal(h.count('SELECT COUNT(*) AS n FROM leagues WHERE code = ?', shared), 1, "a league with others stays (without an owner)");
       equal(h.count('SELECT COUNT(*) AS n FROM daily_scores'), 1, "the other player's score stays");
-      equal(['unfinished_rounds', 'opens', 'visits'].map((table) => h.count(`SELECT COUNT(*) AS n FROM ${table}`)), [1, 1, 1], "the other player's stay");
+      equal(['unfinished_rounds', 'opens', 'visits', 'feedback', 'question_reports'].map((table) => h.count(`SELECT COUNT(*) AS n FROM ${table}`)), [1, 1, 1, 1, 1], "the other player's stay");
       // Every table that holds a player's id is cleared: one added later without it fails here.
       const tables = h.db.sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as Array<{ name: string }>;
       for (const { name } of tables) {
@@ -1265,7 +1388,7 @@ export const apiTests = [
         ['For older ones, also whether you kept to the time limit and how many days in a row you’d posted', 'daily_scores.untimed daily_scores.streak'],
         ['player name, whether EarthQuiz made it up, when it last changed', 'players.name players.name_kind players.name_changed_at'],
         ['when you joined, when you agreed to this page and which version of it, and the last day you used EarthQuiz', 'players.created_at players.terms_accepted_at players.terms_version players.last_seen_day'],
-        ['EarthQuiz keeps one word about it: small phone, phone, tablet or computer', 'events.data.device unfinished_rounds.device opens.device visits.device'],
+        ['EarthQuiz keeps one word about it: small phone, phone, tablet or computer', 'events.data.device unfinished_rounds.device opens.device visits.device feedback.device question_reports.device'],
         ['the language it asks for, such as English or Chinese', 'visits.data.language'],
         ['with an error only, the kind of system: iPhone or iPad, Android, Mac, Windows or other', 'events.data.system'],
         [
@@ -1287,13 +1410,14 @@ export const apiTests = [
         // `rules`: the version of the scoring the totals were counted under (ANSWER_RULES).
         [
           'the versions of EarthQuiz and its map data',
-          'events.app_version unfinished_rounds.app_version opens.app_version visits.app_version daily_scores.data_version answer_totals.rules pick_totals.rules review_totals.rules',
+          'events.app_version unfinished_rounds.app_version opens.app_version visits.app_version daily_scores.data_version answer_totals.rules pick_totals.rules review_totals.rules ' +
+            'feedback.app_version question_reports.app_version',
         ],
         ['when each record arrives', 'events.received_at opens.received_at visits.received_at'],
         [
           'ID numbers',
           'players.id events.id events.player_id events.round_id unfinished_rounds.player_id unfinished_rounds.round_id daily_starts.player_id daily_starts.start_id daily_scores.player_id ' +
-            'leagues.id league_members.player_id opens.id opens.player_id visits.id visits.player_id visits.visit_id',
+            'leagues.id league_members.player_id opens.id opens.player_id visits.id visits.player_id visits.visit_id feedback.id feedback.player_id question_reports.player_id',
         ],
         ['a code made from the secret key on your device', 'players.key_hash'],
         ['a mark on EarthQuiz’s own test players', 'players.is_mine'],
@@ -1307,6 +1431,13 @@ export const apiTests = [
         ['whether an estimate was too high or too low, how long they took, hints and skips', 'answer_totals.how answer_totals.took answer_totals.hint'],
         ['which wrong place was picked', 'pick_totals.picked pick_totals.count'],
         ['How often it was remembered in Review, and after how many days', 'review_totals.remembered review_totals.days review_totals.count'],
+        // What a tester types (server/api/feedback.ts).
+        ['feedback you send', 'feedback.text'],
+        [
+          'A mistake you report in a question: the game, World or China, the place, the kind of question and your note',
+          'question_reports.mode question_reports.scope question_reports.place question_reports.asking question_reports.note',
+        ],
+        ['When you sent each', 'feedback.at question_reports.at'],
         // About no player: the day's totals (under "Counting visits") and what a Daily asked, the same for everyone.
         ['', 'daily_counts.day daily_counts.what daily_counts.count daily_questions.scope daily_questions.day daily_questions.data_version daily_questions.questions'],
         // Reported names: nothing in the app sends a report yet (checked below).
@@ -1602,6 +1733,12 @@ export const apiTests = [
       insertVisit.run('active', 'old', daysAgo(370), daysAgo(370));
       insertVisit.run('active', 'new', daysAgo(9), daysAgo(9));
       insertVisit.run('idle', 'new', daysAgo(9), daysAgo(9));
+      const insertFeedback = db.prepare("INSERT INTO feedback (player_id, at, text, device, app_version) VALUES (?, ?, 'x', 'phone', '1')");
+      const insertMistake = db.prepare("INSERT INTO question_reports VALUES (?, 'classic', 'world', ?, 'capital', '', ?, 'phone', '1')");
+      for (const [who, n, place] of [['active', 370, 'FRA'], ['active', 9, 'DEU'], ['idle', 9, 'FRA']] as const) {
+        insertFeedback.run(who, daysAgo(n));
+        insertMistake.run(who, place, daysAgo(n));
+      }
       for (const n of [370, 9]) {
         db.prepare("INSERT INTO early_errors VALUES (?, 'Failed to fetch', 1)").run(daysAgo(n).slice(0, 10));
         db.prepare("INSERT INTO daily_questions VALUES ('world', ?, 'v', '[]')").run(daysAgo(n).slice(0, 10));
@@ -1625,7 +1762,7 @@ export const apiTests = [
       equal(n('SELECT COUNT(*) AS n FROM daily_starts'), 1, 'old start token deleted');
       equal(n('SELECT COUNT(*) AS n FROM rate_counters'), 1, 'old counter deleted');
       equal(n('SELECT COUNT(*) AS n FROM leagues'), 0, 'empty league deleted');
-      for (const table of ['unfinished_rounds', 'opens', 'visits', 'daily_questions', 'daily_counts', 'early_errors']) equal(n(`SELECT COUNT(*) AS n FROM ${table}`), 1, `${table}: only the recent one, of a player still here`);
+      for (const table of ['unfinished_rounds', 'opens', 'visits', 'daily_questions', 'daily_counts', 'early_errors', 'feedback', 'question_reports']) equal(n(`SELECT COUNT(*) AS n FROM ${table}`), 1, `${table}: only the recent one, of a player still here`);
       equal(['answer_totals', 'pick_totals', 'review_totals'].map((table) => n(`SELECT SUM(count) AS n FROM ${table}`)), [7, 2, 4], 'the totals for answers are left as they are');
       check(!/_totals/.test(sql.replace(/^--.*$/gm, '')), 'no statement of the clean-up names a table of totals');
     },

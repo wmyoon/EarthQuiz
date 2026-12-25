@@ -435,6 +435,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
             ) : null}
             <AnswerRows
               scope={scope}
+              game="nameit"
               rows={round.map((q, i) => {
                 const answer = byId.get(q.unitId);
                 const guess = byId.get(picks[i] ?? '');
@@ -449,6 +450,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
                   headline: right ? `Right in ${took}.` : guess ? 'Wrong.' : 'Time ran out.',
                   facts: [...(!right && guess ? [['You said', name(guess)] as [string, string]] : []), ['Answer', place]],
                   place: answer ? { id: answer.id, name: place } : undefined,
+                  asking: 'location' as const,
                 };
               })}
             />

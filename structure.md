@@ -96,6 +96,7 @@ src/
     SoundToggle.tsx, sound.ts, Segmented.tsx (one of a few choices), MetricIcon.tsx, people.tsx, column.ts, theme.ts
     FourNames.tsx          four names to pick one from (Name It, Capital Flight)
     LevelChoice.tsx        what a round asks, chosen in the window before it (Pinpoint, Name It, Characters)
+    TesterNote.tsx         what a tester sends in their own words: the feedback box (Settings) and the form for a mistake in a question (an answer's window)
     measure.ts             the player's choice of metric or imperial
   lib/
     registry.ts            loads and normalises the place registries from public/data
@@ -122,7 +123,8 @@ functions/api/[[path]].ts  Cloudflare Pages Function: hands every /api/* request
 server/                    the beta API (Cloudflare D1)
   routes.ts                the routing; the routes are in api/, one file per topic:
   api/                     context.ts (keys, players, helpers), membership.ts, events.ts, daily.ts, boards.ts,
-                           leagues.ts, reports.ts, totals.ts (answers counted for each place, with no player)
+                           leagues.ts, reports.ts, totals.ts (answers counted for each place, with no player),
+                           feedback.ts (what a tester writes: feedback, and a mistake reported in a question)
   boards.ts                the ranked board queries; answerKeys.ts re-scores the Daily; names.ts, rateLimit.ts,
                            time.ts, validate.ts, http.ts; deletePlayer.ts, shared with the reports site
 migrations/                the D1 tables

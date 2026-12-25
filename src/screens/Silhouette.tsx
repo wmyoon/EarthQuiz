@@ -564,6 +564,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                 ) : null}
             <AnswerRows
               scope={scope}
+              game="silhouette"
               rows={round.items.map((it) => {
                 const t = byId.get(it.unitId);
                 const place = t ? label(t) : it.unitId;
@@ -582,6 +583,7 @@ export const Silhouette = ({ scope, autoStart, onNavigate }: Props) => {
                     ['Answer', place],
                   ],
                   place: t ? { id: t.id, name: place } : undefined,
+                  asking: 'outline' as const,
                 };
               })}
             />

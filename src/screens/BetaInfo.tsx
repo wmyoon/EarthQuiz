@@ -104,7 +104,7 @@ export const BetaInfo = () => {
               </li>
             ))}
           </ul>
-          <p>The records of visits, games, Dailies, help pages and errors are deleted after 12&nbsp;months, even if you keep playing.</p>
+          <p>The records of visits, games, Dailies, help pages and errors, and the feedback and mistakes you send, are deleted after 12&nbsp;months, even if you keep playing.</p>
         </details>
       </section>
 

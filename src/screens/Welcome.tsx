@@ -84,9 +84,9 @@ const FILE_OFFLINE = "Connect to the internet to import your progress.";
 const PromptText = () => (
   <>
     <p>
-      EarthQuiz records how you play (visits, games, scores, settings, your
-      player name, errors and type of device) to help improve it. Never your
-      email or exact location.
+      EarthQuiz records how you play (visits, games, scores, settings,
+      feedback, your player name, errors and type of device) to help improve
+      it. Never your email or exact location.
     </p>
     <p>
       It’s kept for up to 12 months. Leave any time in Settings and it’s all

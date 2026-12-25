@@ -416,6 +416,22 @@ and the server together. To open them:
    (`boardWords` in `src/beta/text.ts`).
 4. Bring back the browser tests for posting to a public board and for the Boards screen (`e2e/beta.spec.ts`,
    before the change that hid them).
+5. Give a league's page and the boards a way to report a name (WM, 24 Dec 2026: left out until now, as a league's
+   members all hold its code). The server has taken reports since the start (`POST /api/report-name`); no screen
+   sends one. Offer only names a player chose, since a made-up one can't need reporting; let the reporter say why;
+   and give the reports site buttons to keep or replace a name, in place of the commands below. The data
+   policy's full list (`src/beta/kept.ts`) must then say "A player name you report", and the unit test that keeps
+   `reportName` out of every screen (in `scripts/tests/api.test.ts`) must change with it.
+
+### Reading feedback and reported mistakes
+
+A tester can write feedback in Settings, and report a mistake in a question from an answer's window after a round
+(`server/api/feedback.ts`, tables `feedback` and `question_reports`). Until the reports site has a page for them:
+
+```bash
+npx wrangler d1 execute geofusion --remote --command "SELECT at, player_id, text FROM feedback ORDER BY at DESC LIMIT 50"
+npx wrangler d1 execute geofusion --remote --command "SELECT mode, scope, place, asking, COUNT(*) AS testers, group_concat(NULLIF(note, ''), ' | ') AS notes FROM question_reports GROUP BY mode, scope, place, asking ORDER BY testers DESC"
+```
 
 ### Reviewing reported names
 

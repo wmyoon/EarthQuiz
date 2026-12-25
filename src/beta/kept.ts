@@ -42,6 +42,11 @@ export const KEPT = [
   ],
   ['Leagues and sharing', 'when you look at a league, and when you press Share or Invite. Never who it went to.'],
   ['Help', 'which help page you open, when, and from which screen. The same for this page, even if you read it just before joining.'],
+  // What a tester types (server/api/feedback.ts): the only free text there is, apart from names.
+  [
+    'From you',
+    'feedback you send. A mistake you report in a question: the game, World or China, the place, the kind of question and your note. When you sent each.',
+  ],
   [
     'Errors',
     'if something breaks: the error message, where in EarthQuiz’s code it was, the screen, game and kind of question, whether you were online, and when.',

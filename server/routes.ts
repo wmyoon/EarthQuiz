@@ -13,6 +13,7 @@ import { start, post } from './api/daily';
 import { dailyBoardRoute, weekBoardRoute } from './api/boards';
 import { createLeague, joinLeague, inviteRoute, leaveLeague, myLeagues, leagueRoute } from './api/leagues';
 import { reportName } from './api/reports';
+import { reportQuestion, sendFeedback } from './api/feedback';
 
 export { normaliseCode };
 export { sha256Hex, type Deps } from './api/context';
@@ -55,6 +56,8 @@ const ROUTES: Route[] = [
   { method: 'GET', pattern: ['leagues', 'me'], run: myLeagues },
   { method: 'GET', pattern: ['league', ':'], run: (ctx, [code]) => leagueRoute(ctx, code) },
   { method: 'POST', pattern: ['report-name'], run: reportName },
+  { method: 'POST', pattern: ['feedback'], run: sendFeedback },
+  { method: 'POST', pattern: ['report-question'], run: reportQuestion },
 ];
 
 const match = (pattern: string[], parts: string[]): string[] | null => {

@@ -166,7 +166,7 @@ export const Front = ({ scope, onNavigate, focusOnMount = false }: { scope: GeoS
       </div>
       {answer ? (
         <Sheet title={answer.title ?? answer.lead} dialogClassName="front-answer" onClosed={() => setAnswer(null)}>
-          <AnswerDetail row={answer} scope={scope} />
+          <AnswerDetail key={answer.key} row={answer} scope={scope} game="daily" />
         </Sheet>
       ) : null}
     </main>

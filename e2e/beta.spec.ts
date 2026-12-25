@@ -13,7 +13,7 @@ import { shiftDay } from '../src/lib/days';
 import { expect, mutedTest as test } from './fixtures';
 import { turnDial } from './dial';
 import { beginAnswer } from './begin';
-import { raiseKeyboard } from './keyboard';
+import { lowerKeyboard, raiseKeyboard } from './keyboard';
 import { expectMainOnRight } from './layout';
 import { searchBox } from './pickerSearch';
 import { shot } from './shot';
@@ -98,6 +98,10 @@ type MockOptions = {
    * server refuses whatever needs the current text (server/api/context.ts playerOf). The list of leagues can still be read.
    */
   outdated?: boolean;
+  /** Read on each request: while 'offline', feedback and a reported mistake get no answer; while 'hold', not until `release` is called. */
+  notes?: 'ok' | 'offline' | 'hold';
+  /** Set by a held request: lets its answer go. */
+  release?: () => void;
 };
 
 const FRIDAY = { code: 'FRND42', name: 'Friday quiz', members: 4 };
@@ -170,7 +174,7 @@ const mockApi = async (page: Page, options: MockOptions = {}): Promise<Mock> => 
       return json(route, 200, { counted: true });
     }
     calls.push({ method, path, auth: request.headers().authorization ?? null, body });
-    const needsCurrentText = (method === 'POST' && /^\/api\/(events|daily\/.+|league|league\/join|report-name)$/.test(path)) || (method === 'PATCH' && path === '/api/player') || (method === 'GET' && /^\/api\/league\/[A-Z0-9]{6}$/.test(path));
+    const needsCurrentText = (method === 'POST' && /^\/api\/(events|daily\/.+|league|league\/join|report-name|feedback|report-question)$/.test(path)) || (method === 'PATCH' && path === '/api/player') || (method === 'GET' && /^\/api\/league\/[A-Z0-9]{6}$/.test(path));
     if (options.outdated && needsCurrentText) return json(route, 403, { error: 'terms_outdated', message: 'What the beta records has changed. Please accept the new text first.' });
     if (method === 'POST' && path === '/api/beta/join') {
       if (options.join === 'offline') return route.abort('failed');
@@ -200,6 +204,11 @@ const mockApi = async (page: Page, options: MockOptions = {}): Promise<Mock> => 
     if (method === 'DELETE' && path === '/api/player') {
       if (options.leave === 'offline') return route.abort('failed');
       return json(route, 200, { deleted: true });
+    }
+    if (method === 'POST' && /^\/api\/(feedback|report-question)$/.test(path)) {
+      if (options.notes === 'offline') return route.abort('internetdisconnected');
+      if (options.notes === 'hold') await new Promise<void>((resolve) => (options.release = resolve));
+      return json(route, 200, { sent: true });
     }
     if (method === 'POST' && path === '/api/events' && eventsOffline.value) return route.abort('internetdisconnected');
     if (method === 'POST' && path === '/api/events') {
@@ -490,7 +499,7 @@ test.describe('beta', () => {
     // The list says it's complete, and is (a unit test compares it with what the server stores).
     await expect(detail).toContainText('If something isn’t on this list, EarthQuiz doesn’t keep it.');
     await expect(detail.locator('details').first().getByRole('listitem')).toHaveText(KEPT.map(([what, items]) => `${what}: ${items}`));
-    await expect(detail).toContainText('The records of visits, games, Dailies, help pages and errors are deleted after 12 months, even if you keep playing.');
+    await expect(detail).toContainText('The records of visits, games, Dailies, help pages and errors, and the feedback and mistakes you send, are deleted after 12 months, even if you keep playing.');
     await expect(detail).toContainText('Totals: each answer is sent with your device’s secret key, so that nobody can flood the totals. The key isn’t kept with them.');
     await expect(detail).toContainText('the browser and operating system, with their versions');
     await expect(detail).toContainText('or arrive by a league’s invitation or a shared result, how many people join or leave, and any errors new visitors meet. None of this is linked to a player.');
@@ -2370,6 +2379,210 @@ test.describe('beta', () => {
     expect(api.bodies('PATCH', '/api/player').at(-1)).toEqual({ name: 'Mei', nameKind: 'own' });
   });
 
+  // ---- What a tester sends in their own words (WM, 24 Dec 2026): src/ui/TesterNote.tsx ----------------------------
+
+  /** The phones of e2e/keyboard.spec.ts: what each one's keyboard covers. */
+  const KEYBOARDS = [
+    { width: 390, height: 664, ios: 18, covered: 336 },
+    { width: 375, height: 548, ios: 17, covered: 227 },
+  ] as const;
+
+  /** With the keyboard up, each is wholly on show above it, and a tap on its middle reaches it. */
+  const aboveKeyboard = async (page: Page, what: string, items: Record<string, ReturnType<Page['locator']>>): Promise<void> => {
+    for (const phone of KEYBOARDS) {
+      await page.setViewportSize({ width: phone.width, height: phone.height });
+      await raiseKeyboard(page, phone.covered, phone.ios);
+      for (const [name, item] of Object.entries(items)) {
+        const at = `${what}, ${phone.width}×${phone.height}: ${name}`;
+        await expect(item, at).toBeVisible();
+        const box = (await item.boundingBox())!;
+        expect(box.y, `${at}, top`).toBeGreaterThanOrEqual(-0.5);
+        expect(box.y + box.height, `${at}, foot`).toBeLessThanOrEqual(phone.height - phone.covered + 0.5);
+        expect(await item.evaluate((el) => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }), `${at}, can be tapped`).toBe(true);
+      }
+      await lowerKeyboard(page);
+    }
+  };
+
+  /** More in a box than it lets anyone type here: Safari's limit counts a whole emoji as one, where the server counts two or more. */
+  const overfill = (box: ReturnType<Page['locator']>, length: number): Promise<void> =>
+    box.evaluate((el, text) => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(el, text);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }, 'x'.repeat(length));
+
+  test('feedback: a box in Settings; what’s typed is sent once, as typed, and the row says Sent; with no connection it says so and keeps the text', async ({ page }) => {
+    await seedJoined(page);
+    const options: MockOptions = { notes: 'offline' };
+    const api = await mockApi(page, options);
+    await page.goto('/#/settings/world');
+    const row = page.locator('.setting').filter({ hasText: 'Feedback' });
+    await expect(row.locator('.meta')).toHaveText('Say what you think of EarthQuiz');
+    const write = row.getByRole('button', { name: 'Write', exact: true });
+    await write.click();
+    const sheet = page.getByRole('dialog', { name: 'Feedback' });
+    const box = sheet.getByRole('textbox', { name: 'What works, and what doesn’t?' });
+    const send = sheet.getByRole('button', { name: 'Send', exact: true });
+    const cancel = sheet.getByRole('button', { name: 'Cancel', exact: true });
+    await expect(box).toBeFocused(); // ready to type
+    await expect(box).toHaveValue('');
+    await expect(send).toBeDisabled(); // nothing to send yet
+    for (const nothing of ['  \n ', '\u200B', ' \u200D\uFEFF ']) {
+      await box.fill(nothing);
+      await expect(send, 'space, or characters that show nothing').toBeDisabled();
+    }
+    await expectMainOnRight(send, cancel);
+    expect(await axeViolations(page)).toEqual([]);
+    await shoot(page, 'feedback-empty', () => box.fill(''));
+    const typed = 'The dial is quick once you know it.\nOn Pinpoint, small islands are hard to hit.';
+    await box.fill(typed);
+    await shoot(page, 'feedback-typed');
+    // The box and both buttons stay above the keyboard on both phones, and nothing has to be scrolled to.
+    await aboveKeyboard(page, 'feedback', { box, Send: send, Cancel: cancel, Close: sheet.getByRole('button', { name: 'Close' }) });
+    // Longer than the server takes (Safari's box counts a whole emoji as one): said here, and not sent.
+    await overfill(box, 1001);
+    await send.click();
+    await expect(sheet.getByRole('alert')).toHaveText('Use at most 1,000 characters.');
+    expect(api.count('POST', '/api/feedback')).toBe(0);
+    await box.fill(typed);
+    // No connection: it says so, and what was typed is still there, also after the window was shut.
+    await send.click();
+    await expect(sheet.getByRole('alert')).toHaveText('Couldn’t reach EarthQuiz. Check your connection and try again.');
+    await expect(box).toHaveValue(typed);
+    await aboveKeyboard(page, 'feedback, with a message', { box, Send: send, Cancel: cancel });
+    await cancel.click();
+    await expect(sheet).toHaveCount(0);
+    await expect(row.getByRole('status')).toHaveText('');
+    await write.click();
+    await expect(box).toHaveValue(typed);
+    await expect(sheet.getByRole('alert')).toHaveCount(0);
+    // While it's on its way the box can't be changed (what was added would be lost) and it can't be sent twice.
+    options.notes = 'hold';
+    await send.click();
+    await expect.poll(() => typeof options.release).toBe('function');
+    await expect(sheet.getByRole('button', { name: 'Sending…' })).toBeDisabled();
+    await expect(box).toHaveJSProperty('readOnly', true);
+    await expect(box).toHaveValue(typed);
+    options.release!();
+    await expect(sheet).toHaveCount(0);
+    await expect(row.getByRole('status')).toHaveText('Sent');
+    await shoot(page, 'feedback-sent');
+    const sent = api.bodies('POST', '/api/feedback') as Array<Record<string, unknown>>;
+    expect(sent.map((body) => body.text)).toEqual([typed, typed]); // the try without a connection, then the one that arrived
+    expect(Object.keys(sent[1]).sort()).toEqual(['appVersion', 'device', 'text']); // and nothing else: not the screen, not a name
+    expect(api.calls.filter((c) => c.path === '/api/feedback').every((c) => c.auth === `Device ${KEY}`)).toBe(true);
+    // Another one starts empty, and "Sent" goes as the box opens.
+    await write.click();
+    await expect(box).toHaveValue('');
+    await expect(row.getByRole('status')).toHaveText('');
+    await page.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0);
+    await expect(write).toBeFocused();
+  });
+
+  test('Report a mistake: a link in an answer’s window after a round; its form sends the game, the place and the kind of question, with a note or without', async ({ page }) => {
+    test.setTimeout(180_000);
+    await seedJoined(page);
+    const options: MockOptions = { leagues: [FRIDAY] };
+    const api = await mockApi(page, options);
+    await page.goto(`/#/daily/world/${TODAY}/play`);
+    await expect(questionHeading(page)).toHaveText(DIMENSIONS);
+    await playRound(page);
+    await expect(page.locator('.answer-rows')).toBeVisible();
+    const rows = page.locator('.answer-row');
+    await expect(rows).toHaveCount(5);
+    const sheet = page.locator('dialog.sheet[open]');
+    const link = sheet.getByRole('button', { name: 'Report a mistake', exact: true });
+    const learn = sheet.getByRole('link', { name: /^See .+ in Learn$/ });
+    const box = sheet.getByRole('textbox', { name: 'What’s wrong with it?' });
+    const send = sheet.getByRole('button', { name: 'Send', exact: true });
+    const cancel = sheet.getByRole('button', { name: 'Cancel', exact: true });
+    const sentLine = sheet.getByText('Sent. EarthQuiz will check this question.');
+    /** Opens answer `index`: what its window says it is, from its title and its way to Learn. */
+    const open = async (index: number): Promise<{ title: string; place: string; asking: string }> => {
+      await rows.nth(index).click();
+      await expect(learn).toBeVisible();
+      const title = await sheet.locator('.sheet-head h2').innerText();
+      const kind = title.split(' · ')[0];
+      const asking = { Outline: 'outline', Location: 'location', Capital: 'capital', Population: 'population', Area: 'area', 'Chinese name': 'chineseName' }[kind]!;
+      return { title, place: (await learn.getAttribute('href'))!.split('/').pop()!, asking };
+    };
+
+    // The link is above the way to Learn, and is a link in looks: most people here have nothing to report.
+    const first = await open(2);
+    await expect(link).toHaveClass(/\btext-button\b/);
+    expect((await link.boundingBox())!.y + (await link.boundingBox())!.height).toBeLessThanOrEqual((await learn.boundingBox())!.y);
+    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(24); // WCAG 2.2: a target of 24 px
+    expect(await axeViolations(page)).toEqual([]);
+    await shoot(page, 'mistake-link');
+    // Its form takes the answer's place: the window still names the question, and the cursor is in the box.
+    await link.click();
+    await expect(box).toBeFocused();
+    await expect(box).toHaveAttribute('placeholder', 'You can leave this empty');
+    await expect(sheet.locator('.sheet-head h2')).toHaveText(first.title);
+    await expect(learn).toHaveCount(0);
+    await expect(send).toBeEnabled(); // a note isn't needed
+    await expectMainOnRight(send, cancel);
+    expect(await axeViolations(page)).toEqual([]);
+    const note = 'This is the 2020 figure.';
+    await box.fill(note);
+    await shoot(page, 'mistake-form');
+    await aboveKeyboard(page, 'a mistake', { box, Send: send, Cancel: cancel, Close: sheet.getByRole('button', { name: 'Close' }) });
+    // Longer than the server takes: said here, and not sent.
+    await overfill(box, 301);
+    await send.click();
+    await expect(sheet.getByRole('alert')).toHaveText('Use at most 300 characters.');
+    expect(api.count('POST', '/api/report-question')).toBe(0);
+    await box.fill(note);
+    // No connection: it says so, and the note stays.
+    options.notes = 'offline';
+    await send.click();
+    await expect(sheet.getByRole('alert')).toHaveText('Couldn’t reach EarthQuiz. Check your connection and try again.');
+    await expect(box).toHaveValue(note);
+    await aboveKeyboard(page, 'a mistake, with a message', { box, Send: send, Cancel: cancel });
+    // While it's on its way the note can't be changed, nor the form left for the answer: it would turn to "Sent" by itself.
+    options.notes = 'hold';
+    await send.click();
+    await expect.poll(() => typeof options.release).toBe('function');
+    await expect(sheet.getByRole('button', { name: 'Sending…' })).toBeDisabled();
+    await expect(cancel).toBeDisabled();
+    await expect(box).toHaveJSProperty('readOnly', true);
+    options.notes = 'ok';
+    options.release!();
+    // Sent: the answer is back, with a line where the link was.
+    await expect(sentLine).toBeVisible();
+    await expect(sentLine).toBeFocused(); // so that it is read out
+    await expect(link).toHaveCount(0);
+    await expect(learn).toBeVisible();
+    expect((await sentLine.boundingBox())!.y).toBeLessThan((await learn.boundingBox())!.y);
+    await shoot(page, 'mistake-sent');
+    const expected = { mode: 'daily', scope: 'world', place: first.place, asking: first.asking };
+    const sent = () => api.bodies('POST', '/api/report-question') as Array<Record<string, unknown>>;
+    expect(sent().map(({ device, appVersion, ...rest }) => [rest, typeof device, typeof appVersion])).toEqual([
+      [{ ...expected, note }, 'string', 'string'],
+      [{ ...expected, note }, 'string', 'string'],
+    ]);
+    await sheet.getByRole('button', { name: 'Close' }).click();
+    await expect(sheet).toHaveCount(0);
+
+    // Another answer: Cancel leads back to it, with the link in focus; sent without a note, no note goes.
+    const second = await open(0);
+    await link.click();
+    await box.fill('Never mind');
+    await cancel.click();
+    await expect(learn).toBeVisible();
+    await expect(link).toBeFocused();
+    await link.click();
+    await expect(box).toHaveValue(''); // a note that was cancelled isn't kept
+    await box.fill(' \u200B ');
+    await send.click();
+    await expect(sentLine).toBeVisible();
+    expect(sent().at(-1)).toEqual({ mode: 'daily', scope: 'world', place: second.place, asking: second.asking, device: expect.any(String), appVersion: expect.any(String) });
+    expect(sent()).toHaveLength(3);
+    await sheet.getByRole('button', { name: 'Close' }).click();
+    await expect(sheet).toHaveCount(0);
+  });
+
   test('the "beta" mark beside EarthQuiz: on Play only, and it opens Settings, as the old link to it does', async ({ page }) => {
     await seedJoined(page);
     await mockApi(page);
@@ -2501,9 +2714,10 @@ test.describe('beta', () => {
       'A game’s score sheet also says how the game was set up, any hints or skips, and where you stopped if you left.',
       'Each answer adds to a total for that place, such as how many players found France on the map. The total isn’t kept under your ID number.',
       'It also records how fast EarthQuiz loads, your settings, your language, and more about anything that goes wrong.',
+      'You can send feedback, and report a mistake in a question.',
     ]);
     await expect(dialog.locator('.welcome-text')).toContainText(
-      'EarthQuiz records how you play (visits, games, scores, settings, your player name, errors and type of device) to help improve it. Never your email or exact location.',
+      'EarthQuiz records how you play (visits, games, scores, settings, feedback, your player name, errors and type of device) to help improve it. Never your email or exact location.',
     );
     await expect(dialog.locator('.welcome-text')).toContainText('It’s kept for up to 12 months.'); // sooner if unused (WM, 19 Dec 2026)
     await expect(page.getByRole('button', { name: 'Leave the beta' })).toBeVisible();

@@ -18,6 +18,7 @@ import { NameGate } from '../ui/NameGate';
 import { ProgressFile } from '../ui/ProgressFile';
 import { Segmented } from '../ui/Segmented';
 import { setSoundOn, useSoundOn } from '../ui/sound';
+import { FeedbackButton } from '../ui/TesterNote';
 import './results.css';
 import './settings.css';
 
@@ -222,6 +223,11 @@ export const Settings = ({ onNavigate }: { onNavigate: (route: Route) => void })
           </Setting>
         ) : status === 'outdated' ? (
           <ReadChanges />
+        ) : null}
+        {status === 'joined' ? (
+          <Setting name="Feedback" about={<p className="meta">Say what you think of EarthQuiz</p>}>
+            <FeedbackButton />
+          </Setting>
         ) : null}
       </section>
 

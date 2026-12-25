@@ -12,6 +12,8 @@ DELETE FROM daily_scores WHERE player_id IN (SELECT id FROM players WHERE last_s
 DELETE FROM league_members WHERE player_id IN (SELECT id FROM players WHERE last_seen_day < date('now', '-365 days'));
 DELETE FROM name_reports WHERE player_id IN (SELECT id FROM players WHERE last_seen_day < date('now', '-365 days'))
   OR reporter_id IN (SELECT id FROM players WHERE last_seen_day < date('now', '-365 days'));
+DELETE FROM feedback WHERE player_id IN (SELECT id FROM players WHERE last_seen_day < date('now', '-365 days'));
+DELETE FROM question_reports WHERE player_id IN (SELECT id FROM players WHERE last_seen_day < date('now', '-365 days'));
 UPDATE leagues SET owner_id = NULL WHERE owner_id IN (SELECT id FROM players WHERE last_seen_day < date('now', '-365 days'));
 DELETE FROM players WHERE last_seen_day < date('now', '-365 days');
 
@@ -25,6 +27,8 @@ DELETE FROM daily_questions WHERE day < date('now', '-365 days');
 DELETE FROM daily_counts WHERE day < date('now', '-365 days');
 DELETE FROM early_errors WHERE day < date('now', '-365 days');
 DELETE FROM name_reports WHERE at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-365 days');
+DELETE FROM feedback WHERE at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-365 days');
+DELETE FROM question_reports WHERE at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-365 days');
 
 -- Short-lived rows: start tokens are only needed until the Daily is posted (1 hour grace),
 -- rate-limit counters for at most a day.

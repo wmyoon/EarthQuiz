@@ -14,7 +14,7 @@ const SHORT = 330;
 /** A window's own scroll follows the field: its room shrinks after iOS has scrolled to it. */
 const keepFieldInView = (): void => {
   const field = document.activeElement;
-  if (!(field instanceof HTMLInputElement) || !field.closest('.sheet, .join-overlay')) return;
+  if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) || !field.closest('.sheet, .join-overlay')) return;
   (field.closest('.field') ?? field).scrollIntoView({ block: 'nearest' });
 };
 
