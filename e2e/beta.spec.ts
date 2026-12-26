@@ -834,7 +834,7 @@ test.describe('beta', () => {
       await mockApi(page);
       await page.goto(`/${hash}`);
       await joinFromPrompt(page);
-      const how = page.getByRole('dialog', { name: /^(How to play|Practise the Daily)$/ });
+      const how = page.getByRole('dialog', { name: /^(Free Play Practise the Daily|Name It Name countries on the map)$/ });
       await expect(how).toBeVisible();
       await expect(page).toHaveURL(new RegExp(`${hash.replace(/\/(play|resume)$/, '')}$`));
       await page.waitForTimeout(500); // at human speed: taps just after joining are ignored (Root.tsx)

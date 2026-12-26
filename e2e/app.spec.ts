@@ -489,20 +489,20 @@ test.describe('pinpoint', () => {
     await page.getByRole('button', { name: /^Pinpoint/ }).click();
     await expect(page).toHaveURL(/#\/pinpoint\/world\/easy\/all$/);
     // The setup is in the window before the round (WM, 13 Dec 2026).
-    await expect(page.getByRole('dialog', { name: 'How to play' }).getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Pinpoint Find countries on the map' }).getByRole('button', { name: 'Play', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Most', exact: true }).click();
     await expect(page).toHaveURL(/#\/pinpoint\/world\/medium\/all$/);
-    await expect(page.locator('.setup-help')).toHaveText('175 countries, each over 1,000 km².');
+    await expect(page.getByRole('button', { name: 'Most', exact: true })).toHaveAccessibleDescription('175 countries, each over 1,000 km².');
     // The region isn't chosen here any more (WM, 23 Dec 2026).
-    await expect(page.locator('.intro-setup .results-label')).toHaveText(['Countries']);
+    await expect(page.locator('.intro-setup .results-label')).toHaveText(['Which countries?']);
     await expect(page.getByRole('dialog').getByRole('combobox')).toHaveCount(0);
     await expectNoAxeViolations(page, 'pinpoint setup');
     await shot(page, { path: `${PIN_SHOTS}/${info.project.name}-pinpoint-setup.png`, fullPage: true });
 
-    // From the Passport or a public page, one region: the window's first line says so, and the count is its own.
+    // From the Passport or a public page, one region: the window's title says so, and the count is its own.
     await page.goto('/#/pinpoint/world/medium/africa');
-    await expect(page.getByRole('dialog', { name: 'How to play' })).toContainText('Find each country in Africa on the map.');
-    await expect(page.locator('.setup-help')).toHaveText('51 countries, each over 1,000 km².');
+    await expect(page.getByRole('dialog', { name: 'Pinpoint Find countries in Africa' })).toContainText('Five countries, one at a time.');
+    await expect(page.getByRole('button', { name: 'Most', exact: true })).toHaveAccessibleDescription('51 countries, each over 1,000 km².');
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     const seen = await playFive(page);
     expect(seen).toEqual(['Location', 'Location', 'Location', 'Location', 'Location']);
@@ -525,7 +525,7 @@ test.describe('pinpoint', () => {
     });
     await page.goto('/#/pinpoint/world/easy/all');
     await page.getByRole('button', { name: 'No borders', exact: true }).click();
-    await expect(page.locator('.setup-help')).toHaveText('159 countries, their borders hidden.');
+    await expect(page.getByRole('button', { name: 'No borders', exact: true })).toHaveAccessibleDescription('159 countries, their borders hidden.');
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     /** How many colours the countries and the grey land are filled and edged with, and how many small places are circled. */
     const drawn = () =>
@@ -555,7 +555,7 @@ test.describe('pinpoint', () => {
 
   test('a link’s small region gives a shorter round (China Northeast: three provinces); China asks in Chinese, by short names, or in English; an old Larger only link plays', async ({ page }) => {
     await page.goto('/#/pinpoint/china/hard/northeast');
-    await expect(page.getByRole('dialog', { name: 'How to play' })).toContainText('Find each place in the Northeast region on the map.');
+    await expect(page.getByRole('dialog', { name: 'Pinpoint Find places in the Northeast region' })).toContainText('Three places, one at a time.');
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     for (let i = 0; i < 3; i += 1) {
       // China's Short names asks in Chinese (WM, 11 Dec 2026).
@@ -579,7 +579,7 @@ test.describe('pinpoint', () => {
     await page.goto('/#/pinpoint/china/medium/all/play');
     await expect(page.locator('.prompt-chinese')).toHaveText(/(省|市|区)$/); // the full name
     await page.goto('/#/pinpoint/china/easy/larger');
-    await expect(page.getByRole('dialog', { name: 'How to play' })).toContainText('Find each of the larger provinces on the map.');
+    await expect(page.getByRole('dialog', { name: 'Pinpoint Find the larger provinces' })).toContainText('Five provinces, one at a time.');
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     await expect(page.locator('.prompt')).toHaveText(/^Drop your pin on [A-Z]/);
     await expect(page.locator('.prompt-chinese')).toHaveCount(0);
@@ -1436,7 +1436,7 @@ test.describe('passport', () => {
     // An unknown region lands on the one the intro offers first, and Play starts a round there.
     await page.goto('/#/pinpoint/world/easy/atlantis');
     await expect(page).toHaveURL(/#\/pinpoint\/world\/easy\/all(\/play)?$/);
-    await page.getByRole('dialog', { name: 'How to play' }).getByRole('button', { name: 'Play', exact: true }).click();
+    await page.getByRole('dialog', { name: /^Pinpoint Find countries on the (globe|map)$/ }).getByRole('button', { name: 'Play', exact: true }).click();
     await expect(page.locator('.round-bar')).toBeVisible({ timeout: 60_000 });
     // A link that starts the round straight away does too.
     await page.goto('/#/pinpoint/world/easy/atlantis/play');
@@ -2682,16 +2682,17 @@ test.describe('phase 3c: play', () => {
   });
 
   test('Name It asks which countries in its own window; a round left under way comes back at its own level (WM, 23 Dec 2026)', async ({ page }) => {
-    const intro = page.getByRole('dialog', { name: 'How to play' });
+    const intro = page.getByRole('dialog', { name: 'Name It Name countries on the map' });
     await page.goto('/#/');
     await page.getByRole('button', { name: /^Name It/ }).click();
     await expect(page).toHaveURL(/#\/choice\/world\/all$/);
     // A new player starts with the well-known ones, as in Pinpoint; the smallest countries aren't offered: they'd be a dot.
+    // Both levels are listed, each with what it asks.
     await expect(intro.getByRole('button')).toHaveText(['Well-known', 'Most', 'Play']);
     await expect(intro.getByRole('button', { name: 'Well-known' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(intro.locator('.setup-help')).toHaveText('125 countries, each over 3 million people.');
+    await expect(intro.locator('.level-asks')).toHaveText(['125 countries, each over 3 million people.', '175 countries, each over 1,000 km².']);
     await intro.getByRole('button', { name: 'Most' }).click();
-    await expect(intro.locator('.setup-help')).toHaveText('175 countries, each over 1,000 km².');
+    await expect(intro.getByRole('button', { name: 'Most' })).toHaveAttribute('aria-pressed', 'true');
     await intro.getByRole('button', { name: 'Play', exact: true }).click();
     await expect(page.locator('.choice-option')).toHaveCount(4);
     await page.goto('/#/');
@@ -2711,7 +2712,7 @@ test.describe('phase 3c: play', () => {
       if (localStorage.length === 0)
         localStorage.setItem('geofusion-v3', JSON.stringify({ version: 3, savedAt: new Date().toISOString(), scopes: { world: {}, china: {} }, settings: {}, bests: { 'marks:nameit:world:all': 100 } }));
     });
-    const intro = page.getByRole('dialog', { name: 'How to play' });
+    const intro = page.getByRole('dialog', { name: 'Name It Name countries on the map' });
     await page.goto('/#/choice/world/all');
     await expect(intro.getByRole('button', { name: 'Most' })).toHaveAttribute('aria-pressed', 'true');
     await intro.getByRole('button', { name: 'Well-known' }).click();
@@ -3355,7 +3356,7 @@ test.describe('gate 3 fixes', () => {
 
   test('R1-2, R4-1: a Name It region round, from a link, says its region and has no choice to make; the map text names none', async ({ page }) => {
     await page.goto('/#/choice/world/europe');
-    await expect(page.getByRole('dialog', { name: 'How to play' })).toContainText('Name the place in Europe filled in on the map');
+    await expect(page.getByRole('dialog', { name: 'Name It Name countries in Europe' })).toContainText('Ten countries a round, against the clock.');
     await expect(page.locator('.intro-setup')).toHaveCount(0);
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     // (Which places come up is unit-tested.) The map's text never names a region (R4-1).
