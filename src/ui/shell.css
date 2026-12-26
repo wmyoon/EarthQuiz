@@ -2311,6 +2311,8 @@ html:has(dialog.game-intro-dialog[open]) {
 }
 .level-list {
   display: grid;
+  /* Every row as tall as the tallest: a level with no line under its name (Capital Flight's Normal) is no shorter. */
+  grid-auto-rows: 1fr;
   border: var(--line-w) solid var(--color-line-strong);
   border-radius: var(--radius-md);
   overflow: hidden;
@@ -2397,7 +2399,7 @@ html:has(dialog.game-intro-dialog[open]) {
 }
 /* The shortest phones (375 × 548, 320 × 568), a list of four levels and a title on two lines ("Find countries in North
    America"): the last level was cut by 7 to 10 px. There a list of three or more stands closer, each row at the least
-   height a finger needs, and nearer the steps. (Three: Capital Flight's Easy, Medium and Hard, under its steps.) */
+   height a finger needs, and nearer the steps. (Three: Capital Flight's Easy, Normal and Hard, under its steps.) */
 @media (max-height: 600px) {
   .intro-setup:has(.level-row:nth-child(3)) {
     margin-top: 0;

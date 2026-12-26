@@ -119,10 +119,11 @@ export const flightTests: TestCase[] = [
       assertEqual(FLIGHT_LEVELS.world.join(), 'easy,medium,hard', 'World: the levels to choose from');
       // China: no easy level, where the answer was nearly always Urumqi, Lhasa or Harbin (WM, 23 Dec 2026).
       assertEqual(FLIGHT_LEVELS.china.join(), 'medium,hard', 'China: the levels to choose from');
-      assertEqual(Object.values(FLIGHT_LEVEL_LABEL).join(), 'Easy,Medium,Hard', 'their names');
+      // The middle level is Normal to a player, `medium` in the code and the records; it alone has no line (WM, 26 Dec 2026).
+      assertEqual(Object.values(FLIGHT_LEVEL_LABEL).join(), 'Easy,Normal,Hard', 'their names');
       assertEqual(
-        Object.values(FLIGHT_LEVEL_LINE).join(' | '),
-        'One capital is furthest by a long way. | One capital is clearly furthest. | One capital is only just furthest.',
+        FLIGHT_LEVELS.world.map((level) => FLIGHT_LEVEL_LINE[level] ?? '(none)').join(' | '),
+        'One capital is furthest by a long way. | (none) | One capital is only just furthest.',
         'and what each asks',
       );
       assertEqual(QUESTION_MARKS, 20, 'a question');
@@ -131,8 +132,8 @@ export const flightTests: TestCase[] = [
       assertEqual(flightLevelIn('china', 'easy'), 'medium', 'China has no easy level');
       assertEqual(flightLevelIn('world', undefined), 'easy', 'the World starts at Easy');
       assertEqual(flightLevelIn('world', 'hard'), 'hard', 'a level it has is kept');
-      // A best for each level. Medium's is where the best was kept before there were levels to choose, and goes on.
-      assertEqual(flightBestKey('world', 'medium'), 'marks:flight:world', 'Medium: the old best goes on');
+      // A best for each level. Normal's is where the best was kept before there were levels to choose, and goes on.
+      assertEqual(flightBestKey('world', 'medium'), 'marks:flight:world', 'Normal: the old best goes on');
       assertEqual(flightBestKey('world', 'easy'), 'marks:flight:world:easy', 'Easy');
       assertEqual(flightBestKey('china', 'hard'), 'marks:flight:china:hard', 'Hard, in China');
       for (const scope of ['world', 'china'] as const) {

@@ -283,12 +283,12 @@ export const scoringTests: TestCase[] = [
       const mixed = (levels: Array<'easy' | 'medium' | 'hard'>) => levels.map((level) => ({ level }));
       assertEqual(
         flightScoring('world', mixed(['easy', 'easy', 'medium', 'medium', 'hard']))[0],
-        'A correct answer scores 10 on an easy question, 20 on a medium one and 40 on a hard one. The five questions add up to 100.',
+        'A correct answer scores 10 on an easy question, 20 on a normal one and 40 on a hard one. The five questions add up to 100.',
         'Capital Flight, World, an older game',
       );
       assertEqual(
         flightScoring('china', mixed(['medium', 'medium', 'medium', 'hard', 'hard']))[0],
-        'A correct answer scores 14 on a medium question and 29 on a hard one. The five questions add up to 100.',
+        'A correct answer scores 14 on a normal question and 29 on a hard one. The five questions add up to 100.',
         'Capital Flight, China, an older game',
       );
     },

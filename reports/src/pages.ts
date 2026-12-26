@@ -687,7 +687,7 @@ ${more(MISTAKES_LISTED, f.reported.length, 'mistakes', 'reported questions')}` :
 // here is "the last 7 days": every figure is everything counted so far.
 
 /**
- * A level in the words its game uses. Capital Flight's are Easy, Medium and Hard since a game is all of one (WM, 26 Dec
+ * A level in the words its game uses. Capital Flight's are Easy, Normal and Hard since a game is all of one (WM, 26 Dec
  * 2026); until then a question's level was told by its marks ("Worth 10"), which no longer differ.
  */
 const levelWord = (mode: string, scope: string, level: string): string => {

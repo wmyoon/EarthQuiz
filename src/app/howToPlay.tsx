@@ -116,7 +116,10 @@ export const howSilhouette = (scope: GeoScope): HowTo => ({
 /**
  * Short, so that the levels under it are in view on the smallest phones (WM, 26 Dec 2026: a level is chosen for all
  * five questions, where a game went from easy to hard). The levels are not in the steps: they are listed under them,
- * as in every game that has any. What a near miss scores is told with a result, in "How scoring works".
+ * as in every game that has any. Nothing here about scoring, as in every other game: "A near miss still scores" was
+ * the third step until WM took it out (26 Dec 2026). At Easy, where a new player starts, the second furthest scores
+ * nothing in a third of the questions and never more than 2 of 20. What a wrong pick scores is told with a result,
+ * in "How scoring works".
  */
 export const howCapitalFlight = (scope: GeoScope): HowTo => ({
   game: 'Capital Flight',
@@ -126,9 +129,11 @@ export const howCapitalFlight = (scope: GeoScope): HowTo => ({
     { title: 'You’re given a capital, and four others' },
     {
       title: 'Pick the one furthest away',
-      body: scope === 'world' ? 'As the crow flies, over the globe.' : 'As the crow flies, between provincial capitals; Hong Kong, Macau and Taipei count as capitals too.',
+      body:
+        scope === 'world'
+          ? 'Distances are as the crow flies, over the globe.'
+          : 'Distances are as the crow flies, between provincial capitals; Hong Kong, Macau and Taipei count as capitals too.',
     },
-    { title: 'A near miss still scores' },
   ],
   note: leaving('question'),
 });

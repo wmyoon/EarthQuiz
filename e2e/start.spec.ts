@@ -119,9 +119,10 @@ test.describe('how a game starts', () => {
         ['#/characters', 'Which names?', ['In full: 吉林省.', 'One character: 吉.']],
         ['#/silhouette/world', 'Which outlines?', ['North is at the top.', 'Each is rotated by a random amount.']],
         ['#/silhouette/china', 'Which outlines?', ['North is at the top.', 'Each is rotated by a random amount.']],
-        // Capital Flight's levels are how hard its five questions are (WM, 26 Dec 2026). 中国 has no easy one.
-        ['#/flight/world', 'How hard?', ['One capital is furthest by a long way.', 'One capital is clearly furthest.', 'One capital is only just furthest.']],
-        ['#/flight/china', 'How hard?', ['One capital is clearly furthest.', 'One capital is only just furthest.']],
+        // Capital Flight's levels are how hard its five questions are (WM, 26 Dec 2026). 中国 has no easy one. Normal
+        // has no line under its name, and its row is as tall as the others.
+        ['#/flight/world', 'How hard?', ['One capital is furthest by a long way.', '', 'One capital is only just furthest.']],
+        ['#/flight/china', 'How hard?', ['', 'One capital is only just furthest.']],
       ] as ReadonlyArray<readonly [string, string, readonly string[], 'first'?]>) {
         // (A Characters round behind its window carries on after a reload: start each one afresh.)
         await page.goto('/#/');
@@ -130,7 +131,7 @@ test.describe('how a game starts', () => {
         // The heading asks; each level under it is a button that says its name, and is described by what it asks.
         const choice = intro(page).getByRole('group', { name: label });
         await expect(choice.getByRole('button')).toHaveCount(asks.length);
-        await expect(choice.locator('.level-asks')).toHaveText([...asks]);
+        await expect(choice.locator('.level-asks')).toHaveText(asks.filter(Boolean));
         const seen: string[] = [];
         for (let i = 0; i < (press === 'first' ? 1 : asks.length); i += 1) {
           await choice.getByRole('button').nth(i).click();
@@ -143,12 +144,15 @@ test.describe('how a game starts', () => {
               const texts = [...dialog.querySelectorAll('.level-name, .level-asks')];
               const lines = Math.max(...texts.map((text) => Math.round(text.getBoundingClientRect().height / parseFloat(getComputedStyle(text).lineHeight))));
               const cut = [...dialog.querySelectorAll('.level-list, .level-row'), ...texts].some((el) => el.scrollWidth > el.clientWidth);
-              // A press on a level's line is a press on its button: the button reaches over its whole row.
+              // A press on a level's line is a press on its button: the button reaches over its whole row. (A level
+              // with no line: a press under its name.)
               const rows = [...dialog.querySelectorAll('.level-row')].every((row) => {
-                const [box, line] = [row.getBoundingClientRect(), row.querySelector('.level-asks')!.getBoundingClientRect()];
+                const [box, line] = [row.getBoundingClientRect(), (row.querySelector('.level-asks') ?? row.querySelector('button')!).getBoundingClientRect()];
                 return document.elementFromPoint(line.left + line.width / 2, line.top + line.height / 2) === row.querySelector('button') && document.elementFromPoint(box.right - 4, box.bottom - 4) === row.querySelector('button');
               });
               if (!rows) return 'a row is not its button’s';
+              // No level is taller than another, with a line under its name or without.
+              if (new Set([...dialog.querySelectorAll('.level-row')].map((row) => Math.round(row.getBoundingClientRect().height))).size > 1) return 'the rows differ in height';
               return `${lines} line, Play at ${Math.round(box.top)}, ${cut ? 'a level cut' : 'levels whole'}, ${[dialog, dialog.querySelector('.glass-body')!].some((el) => el.scrollHeight > el.clientHeight + 1) ? 'scrolls' : 'no scroll'}`;
             }),
           );

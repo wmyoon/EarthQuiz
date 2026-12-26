@@ -25,7 +25,7 @@ The scope switch in the top bar changes every screen at once.
 - **Silhouette**: name the outline in six guesses, with distance and direction clues; outlines are upright, or each is
   rotated by a random amount.
 - **Capital Flight**: given a capital, pick which of four capitals is furthest from it; five questions at the level
-  chosen (Easy, Medium or Hard; 中国 has no Easy).
+  chosen (Easy, Normal or Hard; 中国 has no Easy).
 - **Bigger or Smaller**: pick the bigger of two places; the chain runs until the first miss.
 - **Characters** (China only): read the full Chinese name or its one-character 简称 and find the place on the map.
 - **Review**: spaced repetition (FSRS), one card per place and question type; on Home when cards are due.

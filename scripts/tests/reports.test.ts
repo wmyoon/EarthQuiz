@@ -1061,7 +1061,7 @@ export const reportsTests = [
       const ofCapital = await (await get('/questions?game=review&kind=capital', fresh)).text();
       check(!ofCapital.includes('The same day') && ofCapital.includes('2 to 3 days'), 'Review, one kind');
       const flight = await (await get('/questions?game=flight&scope=china', fresh)).text();
-      for (const shown of ['<option value="china" selected>中国</option>', '>Medium</a>', '>Hard</a>', '>later</a>']) check(flight.includes(shown), shown);
+      for (const shown of ['<option value="china" selected>中国</option>', '>Normal</a>', '>Hard</a>', '>later</a>']) check(flight.includes(shown), shown);
       // Characters is played on 中国 only; a game with nothing counted says so, and so does a game this site doesn't know.
       check((await (await get('/questions?game=characters&scope=world', fresh)).text()).includes('No answers have been counted for Characters, 中国 yet.'), 'Characters');
       check((await (await get('/questions?game=bigger', fresh)).text()).includes('No answers have been counted for Size Off, World yet.'), 'nothing yet');

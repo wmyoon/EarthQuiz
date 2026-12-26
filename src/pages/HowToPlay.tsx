@@ -44,7 +44,7 @@ const TheDaily = () => (
 const CapitalFlight = () => (
   <>
     <Steps how={howCapitalFlight('world')} />
-    <p>A round is played at one level: Easy, Medium or Hard. China has no Easy level.</p>
+    <p>A round is played at one level: Easy, Normal or Hard. China has no Easy level.</p>
   </>
 );
 

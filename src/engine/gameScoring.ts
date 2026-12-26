@@ -31,7 +31,8 @@ export const charactersScoring = (): string[] => [
   `A place not found in ${MAP_TRIES === 2 ? 'two' : MAP_TRIES} tries scores 0.`,
 ];
 
-const LEVEL_WORD: Record<FlightLevel, string> = { easy: 'an easy', medium: 'a medium', hard: 'a hard' };
+/** The middle level is Normal to a player (FLIGHT_LEVEL_LABEL), in a game from before the name too. */
+const LEVEL_WORD: Record<FlightLevel, string> = { easy: 'an easy', medium: 'a normal', hard: 'a hard' };
 
 /**
  * Capital Flight, by the game that was played. All five questions are of one level and worth the same (WM, 26 Dec
@@ -39,7 +40,7 @@ const LEVEL_WORD: Record<FlightLevel, string> = { easy: 'an easy', medium: 'a me
  */
 export const flightScoring = (scope: GeoScope, questions: ReadonlyArray<Pick<FlightQuestion, 'level' | 'marks'>>): string[] => {
   const worth = new Map(questions.map((question) => [question.level, questionMarks(scope, question)]));
-  // "10 on an easy question, 20 on a medium one and 40 on a hard one"; or, in a game of one level, "20".
+  // "10 on an easy question, 20 on a normal one and 40 on a hard one"; or, in a game of one level, "20".
   const each = [...worth].map(([level, marks], i) => `${marks} on ${LEVEL_WORD[level]} ${i === 0 ? 'question' : 'one'}`);
   const listed = each.length > 1 ? `${each.slice(0, -1).join(', ')} and ${each[each.length - 1]}` : `${[...worth.values()][0]}`;
   return [

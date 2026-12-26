@@ -40,14 +40,20 @@ export const FLIGHT_LEVELS: Record<GeoScope, readonly FlightLevel[]> = {
   world: ['easy', 'medium', 'hard'],
   china: ['medium', 'hard'],
 };
-/** The one game where a level is called by how hard it is: WM's words for them (26 Dec 2026). */
-export const FLIGHT_LEVEL_LABEL: Record<FlightLevel, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+/**
+ * The one game where a level is called by how hard it is: WM's words for them (26 Dec 2026). The middle one is Normal
+ * to a player; in the code, in saved games and in the records it is `medium`, as it was when a game mixed all three.
+ */
+export const FLIGHT_LEVEL_LABEL: Record<FlightLevel, string> = { easy: 'Easy', medium: 'Normal', hard: 'Hard' };
 /** What the levels choose between, asked over the list of them. */
 export const FLIGHT_LEVEL_CHOICE = 'How hard?';
-/** What makes a level what it is, on one line under its name: by how far ahead the answer is (the margins below). */
-export const FLIGHT_LEVEL_LINE: Record<FlightLevel, string> = {
+/**
+ * What makes a level what it is, on one line under its name: by how far ahead the answer is (the margins below).
+ * Normal has none (WM, 26 Dec 2026): readers found any line for it too like Easy's, and it is the one between the two
+ * that say what they are.
+ */
+export const FLIGHT_LEVEL_LINE: Partial<Record<FlightLevel, string>> = {
   easy: 'One capital is furthest by a long way.',
-  medium: 'One capital is clearly furthest.',
   hard: 'One capital is only just furthest.',
 };
 /** The level a scope's game is played at when `level` isn't one of its own (China has no easy level). */
@@ -55,8 +61,8 @@ export const flightLevelIn = (scope: GeoScope, level: FlightLevel | undefined): 
   level && FLIGHT_LEVELS[scope].includes(level) ? level : FLIGHT_LEVELS[scope][0];
 
 /**
- * Where a level's best is kept, in marks: one for each level. Medium's is the key the game had before there were
- * levels to choose, so a best from then goes on as Medium's (as Name It's went on as its second level's).
+ * Where a level's best is kept, in marks: one for each level. Normal's (`medium`) is the key the game had before there
+ * were levels to choose, so a best from then goes on as Normal's (as Name It's went on as its second level's).
  */
 export const flightBestKey = (scope: GeoScope, level: FlightLevel): string => marksBestKey(`flight:${scope}${level === 'medium' ? '' : `:${level}`}`);
 

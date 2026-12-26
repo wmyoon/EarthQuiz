@@ -32,9 +32,16 @@ test.describe('capital flight', () => {
     // The window asks how hard: all five questions are of the level chosen (WM, 26 Dec 2026). A new player starts at Easy.
     const window = page.getByRole('dialog', { name: /^Capital Flight / });
     await expect(window).toContainText('Five questions a round.');
-    await expect(window.locator('.how-steps li')).toHaveText(['You’re given a capital, and four others', 'Pick the one furthest awayAs the crow flies, over the globe.', 'A near miss still scores']);
+    // Two steps, and nothing about scoring (WM, 26 Dec 2026: "A near miss still scores" is out; at Easy the second
+    // furthest scores next to nothing).
+    await expect(window.locator('.how-steps li')).toHaveText(['You’re given a capital, and four others', 'Pick the one furthest awayDistances are as the crow flies, over the globe.']);
+    await expect(window).not.toContainText(/near miss|points|scores?\b|\bmarks?\b|medal/i);
     const levelsOffered = window.getByRole('group', { name: 'How hard?' }).getByRole('button');
-    await expect(levelsOffered).toHaveText(['Easy', 'Medium', 'Hard']);
+    // The middle level is Normal, and alone has no line under its name (WM, 26 Dec 2026).
+    await expect(levelsOffered).toHaveText(['Easy', 'Normal', 'Hard']);
+    await expect(levelsOffered.nth(0)).toHaveAccessibleDescription('One capital is furthest by a long way.');
+    await expect(levelsOffered.nth(1)).toHaveAccessibleDescription('');
+    await expect(levelsOffered.nth(2)).toHaveAccessibleDescription('One capital is only just furthest.');
     await expect(window.getByRole('group', { name: 'How hard?' }).getByRole('button', { pressed: true })).toHaveText('Easy');
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     await expect(page.getByRole('heading', { name: /^Which city is furthest from / })).toBeVisible();
@@ -99,7 +106,7 @@ test.describe('capital flight', () => {
     const bestsNow = () => page.evaluate(() => (JSON.parse(localStorage.getItem('geofusion-v3')!) as { bests?: Record<string, number> }).bests ?? {});
     const bests = await bestsNow();
     expect(bests['marks:flight:world:easy'], 'the best at Easy, in marks').toBe(total);
-    expect(bests['marks:flight:world'], 'none at Medium yet').toBeUndefined();
+    expect(bests['marks:flight:world'], 'none at Normal yet').toBeUndefined();
     expect(bests['flight:world'], 'no best in points is written any more').toBeUndefined();
     await rows.first().click();
     // "Your pick" only when it wasn't the furthest; the furthest always.
@@ -195,14 +202,14 @@ test.describe('capital flight', () => {
     await expect(page.locator('nav.mode-tiles .mode-flight .mode-tile-new')).toHaveText('New');
   });
 
-  test('China: Medium or Hard, with no easy level, out of 100 as in World', async ({ page }) => {
+  test('China: Normal or Hard, with no easy level, out of 100 as in World', async ({ page }) => {
     await page.goto('/#/flight/china');
     const window = page.getByRole('dialog', { name: /^Capital Flight / });
-    await expect(window).toContainText('As the crow flies, between provincial capitals; Hong Kong, Macau and Taipei count as capitals too.');
+    await expect(window).toContainText('Distances are as the crow flies, between provincial capitals; Hong Kong, Macau and Taipei count as capitals too.');
     // No easy level in 中国, where an easy answer was nearly always Urumqi, Lhasa or Harbin (WM, 23 Dec 2026).
     const offered = window.getByRole('group', { name: 'How hard?' });
-    await expect(offered.getByRole('button')).toHaveText(['Medium', 'Hard']);
-    await expect(offered.getByRole('button', { pressed: true })).toHaveText('Medium');
+    await expect(offered.getByRole('button')).toHaveText(['Normal', 'Hard']);
+    await expect(offered.getByRole('button', { pressed: true })).toHaveText('Normal');
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     const choices = page.getByRole('group', { name: 'Four capitals: pick the furthest' }).getByRole('button');
     for (let i = 0; i < 5; i += 1) {
@@ -213,7 +220,7 @@ test.describe('capital flight', () => {
     }
     const heading = page.getByRole('heading', { name: /^Round complete: \d+ out of 100\. \d of 5 correct$/ });
     await expect(heading).toBeVisible();
-    await expect(page.locator('.quiz-card .eyebrow')).toHaveText('Capital Flight complete · Medium · China');
+    await expect(page.locator('.quiz-card .eyebrow')).toHaveText('Capital Flight complete · Normal · China');
     const total = Number((await heading.getAttribute('aria-label'))!.match(/: (\d+) out of/)![1]);
     // Every question is worth 20, as in the World, and the answers add up to the total.
     const marks = await rowMarks(page);
@@ -223,8 +230,8 @@ test.describe('capital flight', () => {
     await expect(page.getByRole('dialog', { name: 'How scoring works' })).toContainText('A correct answer scores 20. The five questions add up to 100.');
   });
 
-  test('a game begun before there were levels to choose is played out as it was, and a best from then goes on at Medium', async ({ page }) => {
-    // A best from the game that went from easy to hard: its player starts at Medium, where that best is kept.
+  test('a game begun before there were levels to choose is played out as it was, and a best from then goes on at Normal', async ({ page }) => {
+    // A best from the game that went from easy to hard: its player starts at Normal, where that best is kept.
     await page.goto('/#/');
     await page.evaluate(() => {
       const store = JSON.parse(localStorage.getItem('geofusion-v3') ?? '{}') as { bests?: Record<string, number> };
@@ -232,7 +239,7 @@ test.describe('capital flight', () => {
     });
     await page.goto('/#/flight/world');
     const window = page.getByRole('dialog', { name: /^Capital Flight / });
-    await expect(window.getByRole('group', { name: 'How hard?' }).getByRole('button', { pressed: true })).toHaveText('Medium');
+    await expect(window.getByRole('group', { name: 'How hard?' }).getByRole('button', { pressed: true })).toHaveText('Normal');
     await window.getByRole('button', { name: 'Play', exact: true }).click();
     await expect(page.getByRole('heading', { name: /^Which city is furthest from / })).toBeVisible();
     // The game in progress, made as one saved before 26 Dec 2026 was: no level of its own, questions from easy to hard
@@ -255,16 +262,17 @@ test.describe('capital flight', () => {
       await choices.first().click();
       await page.getByRole('button', { name: i < 4 ? 'Next question →' : 'See results' }).click();
     }
-    // Marked as it was begun: 10, 10, 20, 20 and 40, each row with its level, and no level over the score.
+    // Marked as it was begun: 10, 10, 20, 20 and 40, each row with its level (the middle one by today's name), and no
+    // level over the score.
     await expect(page.locator('.quiz-card .eyebrow')).toHaveText('Capital Flight complete · World');
     const levels = (await page.locator('.answer-rows .answer-row-what').allInnerTexts()).map((text) => text.split(' · ').pop());
-    expect(levels).toEqual(['easy', 'easy', 'medium', 'medium', 'hard']);
+    expect(levels).toEqual(['easy', 'easy', 'normal', 'normal', 'hard']);
     expect((await rowMarks(page)).map(([, outOf]) => outOf), 'what each question is out of').toEqual([10, 10, 20, 20, 40]);
     await page.getByRole('button', { name: 'How scoring works' }).click();
     const scoring = page.getByRole('dialog', { name: 'How scoring works' });
-    await expect(scoring).toContainText('A correct answer scores 10 on an easy question, 20 on a medium one and 40 on a hard one. The five questions add up to 100.');
+    await expect(scoring).toContainText('A correct answer scores 10 on an easy question, 20 on a normal one and 40 on a hard one. The five questions add up to 100.');
     await scoring.getByRole('button', { name: 'Close' }).click();
-    // The next game is one of today's: all five at Medium.
+    // The next game is one of today's: all five at Normal (`medium` in the saved game).
     await page.getByRole('button', { name: 'Play again' }).click();
     const next = await page.evaluate(() => JSON.parse(sessionStorage.getItem('geofusion-flight-round')!) as { level: string; questions: Array<{ level: string }> });
     expect(next.level).toBe('medium');

@@ -82,7 +82,7 @@ type Saved = Versioned & { scope: GeoScope; level?: FlightLevel; questions: Flig
 /**
  * The level Capital Flight was last played at on this map, where it starts again. Kept only since there were levels to
  * choose (WM, 26 Dec 2026): someone with a best from before them was playing a game with medium at its middle, and
- * goes on at Medium, with that best, until they choose (as in Name It). Anyone else starts at the first level.
+ * goes on at Normal (`medium`), with that best, until they choose (as in Name It). Anyone else starts at the first level.
  */
 const lastLevel = (scope: GeoScope): FlightLevel => {
   const saved = loadSettings().flightLevel?.[scope];
@@ -281,7 +281,7 @@ export const Flight = ({ scope, autoStart, onNavigate }: Props) => {
     const marks = total / FLIGHT_MARK_POINTS;
     setXp(awardPracticeXp(answersXp(scaled), { scope, mode: 'flight', score: total, max: flightMax(scope, finished.questions), marks, outOf: mostOf(finished) }));
     // The best in marks, one for each level, afresh beside the old one in points (which is left as it was: Games reads
-    // it for "New"). A game from before there were levels to choose counts for Medium's, where its best went on.
+    // it for "New"). A game from before there were levels to choose counts for Normal's, where its best went on.
     const result = recordBest(flightBestKey(scope, finished.level ?? 'medium'), marks);
     setBest({ best: result.isNew ? marks : result.previous, isNew: result.isNew && result.previous !== null });
     // The beta's record of the round stays in exact points, as every game's does; its level is how it was set up.
