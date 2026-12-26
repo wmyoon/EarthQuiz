@@ -1659,8 +1659,11 @@ test.describe('beta', () => {
     const size = page.viewportSize()!;
     for (const [width, height] of [[390, 664], [375, 548]]) {
       await page.setViewportSize({ width, height });
-      // On one screen with the question and its button, and "You get one go." in one piece.
-      expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), `${width} × ${height}`).toBeLessThanOrEqual(0);
+      // On one screen with the question and its button, and "You get one go." in one piece. On a day whose first
+      // question is a Location one, the app measures the map's height itself (surfaces/fitScreen.ts), a frame or two
+      // after the window changes size: the page is given that long to settle. Read at once, it was 76 px too tall in
+      // half the runs (26 Dec 2026). One that stays too tall still fails.
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), `${width} × ${height}`).toBeLessThanOrEqual(0);
       expect(await rule.locator('strong').evaluate((el) => el.getClientRects().length), `${width} × ${height}: one piece`).toBe(1);
     }
     await page.setViewportSize(size);
