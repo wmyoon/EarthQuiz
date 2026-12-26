@@ -21,7 +21,7 @@ export const howClassic = (scope: GeoScope, questions: number): HowTo => ({
   steps: [
     { title: 'Answer one question of each type', body: <Kinds scope={scope} /> },
     { title: 'Type, choose or pin your answer', body: 'Pick names from a list, estimate numbers, and pin places on the map.' },
-    { title: 'Stuck? Take the hint', body: 'There is no clock: take as long as you like.' },
+    { title: 'Stuck? Take the hint', body: 'Or take your time: there is no clock.' },
   ],
   note: leaving('question'),
 });
