@@ -75,7 +75,7 @@ export const sampleDb = (now: number): NodeD1 => {
       last = day;
       for (let n = 0; n < 1 + Math.floor(random() * 4); n += 1) {
         const at = `${day}T${String(n + 1).padStart(2, '0')}:${String(Math.floor(random() * 60)).padStart(2, '0')}:00.000Z`;
-        // The names the app sends (a list of this file's own once had `choice` for Name It, which hid that the site did too).
+        // The names the app sends (a list of this file's own once had `choice` for Quick Pick, which hid that the site did too).
         const picked = pick(Object.keys(GAME_NAMES) as GameMode[]);
         const mode = picked === 'daily' ? 'classic' : picked; // the Daily is once a day, below
         const place = random() < 0.8 ? 'world' : 'china';
@@ -155,7 +155,7 @@ export const sampleDb = (now: number): NodeD1 => {
   wrote(2, 4, '21:30', 'اللعبة ممتعة جداً، شكراً لكم');
   wrote(1, 9, '07:20', `I play the Daily on the train every morning. ${'Some days the globe takes a while to appear, and I answer the first question on the flat map instead. '.repeat(4)}It would help to see yesterday’s answers again.`);
   wrote(5, 10, '12:00', 'The sound after a result is too loud.');
-  ['Name It is the one I come back to.', 'More of 中国, please.', 'I can’t find where to change my name.', 'Size Off is over too quickly.', 'Could Silhouette show the answer on the globe afterwards?', 'Good on a small phone.', 'The league table is hard to read in the sun.'].forEach((text, n) =>
+  ['Quick Pick is the one I come back to.', 'More of 中国, please.', 'I can’t find where to change my name.', 'Size Off is over too quickly.', 'Could Silhouette show the answer on the globe afterwards?', 'Good on a small phone.', 'The league table is hard to read in the sun.'].forEach((text, n) =>
     wrote([1, 2, 3, 5][n % 4], 11 + n, '18:00', text),
   );
   const reported = (i: number, ago: number, clock: string, mode: GameMode, scope: string, place: string, asking: string, note = ''): void =>

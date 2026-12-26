@@ -28,7 +28,7 @@ src/
     useWarmUp.ts           the warm-up as it is played: where it stands, its clock, and what it tells the globe
     GlobePaint.tsx         the places the warm-up is about, drawn over either globe in gold and claret
     Fireworks.tsx, HandArrow.tsx   a correct answer in the warm-up: fireworks out of the place, and an arrow drawn by hand (its words, as outlines: handWords.ts)
-    Choice.tsx             Name It
+    Choice.tsx             Quick Pick
     Silhouette.tsx         Silhouette
     Flight.tsx             Capital Flight (its reveal's 3D globe is FlightGlobe3D.tsx)
     Bigger.tsx             Size Off, first called Bigger or Smaller (its pair: components/PairStage.tsx)
@@ -38,11 +38,12 @@ src/
     Passport.tsx           Passport: stamps and medals (PaintedGlobe3D.tsx, AlbersPainted.tsx)
     Results.tsx, results.css   Results: leagues, the Daily (DailyPart.tsx), level, streak, skills, history (ui/JumpBar.tsx goes to each)
     DailyHistory.tsx, daily-history.css   Daily History, opened from Results: the Daily's figures, and a calendar of past Dailies to play
-    Settings.tsx, settings.css   Settings, behind the gear: sound, metric or imperial, name, backup, reset, leaving
+    Settings.tsx, settings.css   Settings, behind the gear, in a phone's order: name, sound, metric or imperial, instructions, backup, help and about, reset, delete
+    About.tsx, about.css   About EarthQuiz in the app, opened from Settings: the words of the site's own page (pages/About.tsx)
     MiniGlobe.tsx          small static globe for reveals
   engine/                  pure game rules, no DOM (covered by `npm test`)
     scoring.ts             the scoring table: an exact score out of 5,000, its mark out of 10 and its medal
-    gameScoring.ts         how Name It, Silhouette, Characters and Capital Flight are marked, in words (ScoringHelp.tsx)
+    gameScoring.ts         how Quick Pick, Silhouette, Characters and Capital Flight are marked, in words (ScoringHelp.tsx)
     questions.ts           answer checking for each question type
     capitals.ts            the cities a capital is picked from
     dial.ts                the dial an estimate is answered on: its stops, and the rules a hand is read by
@@ -73,7 +74,7 @@ src/
     progress.ts            the geofusion-v3 localStorage record (progress, settings, dailies, XP, streak…)
     round.ts               the round in progress (survives a refresh)
     sharedRun.ts           one run shared across tabs
-    spotLedger.ts          Name It's XP balance
+    spotLedger.ts          Quick Pick's XP balance
   surfaces/                where a location answer is given
     LocationSurface.tsx    picks the 3D globe or the flat map (capability.ts)
     MapOptions.tsx         the one button on the map: globe or flat map, tap or crosshair, how to use the globe
@@ -82,21 +83,22 @@ src/
     Map2D.tsx              flat map (Equal Earth / Albers, drawn by components/WorldMapPicker.tsx)
     describe.ts            screen-reader text for the pin
     stubs/                 empty modules for three.js entry points the app never uses (see vite.config.ts)
-  components/              WorldMapPicker.tsx (flat map), SpotMap.tsx (Name It map), PairStage.tsx (Size Off's pair), OutlinePreview.tsx (a place on its own)
+  components/              WorldMapPicker.tsx (flat map), SpotMap.tsx (Quick Pick map), PairStage.tsx (Size Off's pair), OutlinePreview.tsx (a place on its own)
   ui/                      the app frame and shared widgets
     AppShell.tsx           top bar and tab bar
     keyboard.ts            where the on-screen keyboard is, so it never covers a typed field
-    press.ts               a button that still counts a touch when the finger slides a little (Name It)
+    press.ts               a button that still counts a touch when the finger slides a little (Quick Pick)
     tokens.css, shell.css  design tokens (light and dark) and the shared layout
     Dial.tsx               the dial an estimate is answered on (its stops and hand rules: engine/dial.ts)
     EstimateScale.tsx      the scale on an estimate's answer, drawn (rules: engine/estimateScale.ts)
     NamePicker.tsx         the window a place or a city is picked in, over the round
     OutdatedNote.tsx       "EarthQuiz needs updating", over every screen but a question, once the server has refused this copy as too old (src/beta/outdated.ts)
     RoundBar.tsx, Sheet.tsx, LevelProgress.tsx, NewStamps.tsx, SpotTimer.tsx,
-    SoundToggle.tsx, sound.ts, Segmented.tsx (one of a few choices), MetricIcon.tsx, people.tsx, column.ts, theme.ts
-    FourNames.tsx          four names to pick one from (Name It, Capital Flight)
-    LevelChoice.tsx        what a round asks, chosen in the window before it (Pinpoint, Name It, Characters)
-    TesterNote.tsx         what a tester sends in their own words: the feedback box (Settings) and the form for a mistake in a question (an answer's window)
+    SoundToggle.tsx, sound.ts, Segmented.tsx (one of a few choices), Switch.tsx (on or off), MetricIcon.tsx, people.tsx, column.ts, theme.ts
+    SettingRow.tsx         a row of Settings: a name, a line about it and its control, or a row pressed whole, with an arrow
+    FourNames.tsx          four names to pick one from (Quick Pick, Capital Flight)
+    LevelChoice.tsx        what a round asks, chosen in the window before it (Pinpoint, Quick Pick, Characters)
+    TesterNote.tsx         what a tester sends in their own words: the Feedback row and its box (Settings) and the form for a mistake in a question (an answer's window)
     measure.ts             the player's choice of metric or imperial
   lib/
     registry.ts            loads and normalises the place registries from public/data
@@ -117,8 +119,8 @@ src/
     Places.tsx             a page for each place (/world/france, /china/guangdong); Tables.tsx has the lists of them all
                            (/world/capitals, /world/population…); notes.ts has what is written by hand about a few
     data.ts, maps.tsx      the places, from public/data, and their maps and outlines; PlaceTable.tsx lists them
-    About.tsx, HowToPlay.tsx, pages.css
-  assets/tiles/            mode tile pictures
+    About.tsx, HowToPlay.tsx, pages.css   (About's words are shown in the app too: screens/About.tsx)
+  assets/tiles/            mode tile pictures (quick-pick.svg is the drawing its picture was made from)
 functions/api/[[path]].ts  Cloudflare Pages Function: hands every /api/* request to server/routes.ts
 server/                    the beta API (Cloudflare D1)
   routes.ts                the routing; the routes are in api/, one file per topic:

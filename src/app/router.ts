@@ -11,10 +11,11 @@
 //   #/review/world[/play]                             #/review/china
 //   #/characters[/play|/resume]                        (China only)
 //   #/passport/world                                  #/passport/china
-//   #/choice/world/all[/play]                          Name It (#/choice/world/europe: one region)
+//   #/choice/world/all[/play]                          Quick Pick (#/choice/world/europe: one region)
 //   #/results/world[/level|/streak]                   Results (opened at the level or streak part)
 //   #/settings/world                                  Settings (#/results/world/beta, an old link, opens it too)
 //   #/beta                                             The data policy
+//   #/about/world                                      About EarthQuiz, read from Settings (the site's own page is /about)
 //   #/boards/world                                     Boards (beta testers)   #/league/world/K7QX2M  a league (/welcome: just joined)
 //   #/join/K7QX2M  (#/join/china/K7QX2M)              An invitation to a league: its name, and Join
 import { useEffect, useState } from 'react';
@@ -44,6 +45,7 @@ export type Route =
   | { name: 'dailyHistory'; scope: GeoScope }
   | { name: 'choice'; scope: GeoScope; region: string; start?: Start }
   | { name: 'beta' }
+  | { name: 'about'; scope: GeoScope }
   | { name: 'boards'; scope: GeoScope }
   | { name: 'league'; scope: GeoScope; code: string; welcome?: true }
   | { name: 'join'; scope: GeoScope; code: string };
@@ -100,6 +102,7 @@ export const parseHash = (hash: string): Route => {
     return code.length === 6 ? { name: 'join', scope, code } : { name: 'boards', scope };
   }
   if (parts[0] === 'settings') return { name: 'settings', scope: isScope(parts[1]) ? parts[1] : 'world' };
+  if (parts[0] === 'about') return { name: 'about', scope: isScope(parts[1]) ? parts[1] : 'world' };
   if (parts[0] === 'daily-history') return { name: 'dailyHistory', scope: isScope(parts[1]) ? parts[1] : 'world' };
   if (parts[0] === 'results' && isScope(parts[1])) {
     // The beta test's part of Results moved to Settings (16 Dec 2026): an old link to it opens there.
@@ -163,6 +166,7 @@ export const routeHash = (route: Route): string => {
   if (route.name === 'results') return `#/results/${route.scope}${route.focus ? `/${route.focus}` : ''}`;
   if (route.name === 'dailyHistory') return `#/daily-history/${route.scope}`;
   if (route.name === 'settings') return `#/settings/${route.scope}`;
+  if (route.name === 'about') return `#/about/${route.scope}`;
   if (route.name === 'choice') return `#/choice/${route.scope}/${route.region}${startSuffix(route.start)}`;
   if (route.name === 'characters') return `#/characters${startSuffix(route.start)}`;
   if (route.name === 'bigger') return `#/bigger/${route.scope}${startSuffix(route.start)}`;
@@ -185,7 +189,7 @@ export const navigate = (route: Route): void => {
 /** The address of the screen the data policy was opened from, in this page load; Home's if it was opened directly. */
 let beforePolicy = '#/';
 export const hashBeforePolicy = (): string => beforePolicy;
-/** Likewise the screen Settings was opened from, whatever was read from there since (the data policy). */
+/** Likewise the screen Settings was opened from, whatever was read from there since (the data policy, About). */
 let beforeSettings: Route | null = null;
 export const routeBeforeSettings = (scope: GeoScope): Route => beforeSettings ?? { name: 'home', scope };
 /** And the screen a Daily was opened from: a day picked on Daily History leads back to it, any other to Games. */
@@ -202,7 +206,7 @@ export const useRoute = (): Route => {
       const from = new URL(event.oldURL).hash || '#/';
       const left = parseHash(from);
       if (left.name !== 'beta') beforePolicy = from;
-      if (left.name !== 'beta' && left.name !== 'settings') beforeSettings = left;
+      if (left.name !== 'beta' && left.name !== 'settings' && left.name !== 'about') beforeSettings = left;
       if (left.name !== 'daily') beforeDaily = left;
       leftDaily = left.name === 'daily';
       setRoute(parseHash(window.location.hash));

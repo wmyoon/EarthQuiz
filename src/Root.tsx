@@ -60,6 +60,7 @@ const Choice = lazy(() => import('./screens/Choice').then(untilReloaded).then((m
 // The beta's join prompt: only on a first launch (or a changed text), so it isn't in the first-paint bundle.
 const Welcome = lazy(() => import('./screens/Welcome').then(untilReloaded).then((m) => ({ default: m.Welcome })));
 const BetaInfo = lazy(() => import('./screens/BetaInfo').then(untilReloaded).then((m) => ({ default: m.BetaInfo })));
+const About = lazy(() => import('./screens/About').then(untilReloaded).then((m) => ({ default: m.About })));
 const Boards = lazy(() => import('./screens/Boards').then(untilReloaded).then((m) => ({ default: m.Boards })));
 const LeagueScreen = lazy(() => import('./screens/Boards').then(untilReloaded).then((m) => ({ default: m.LeagueScreen })));
 const LeagueInvite = lazy(() => import('./screens/Boards').then(untilReloaded).then((m) => ({ default: m.LeagueInvite })));
@@ -173,7 +174,7 @@ const Screen = ({ route, first }: { route: Route; first: boolean }) => {
   if (route.name === 'settings') {
     return (
       <Suspense fallback={<ScreenLoading />}>
-        <Settings key="settings" onNavigate={navigate} />
+        <Settings key="settings" scope={route.scope} onNavigate={navigate} />
       </Suspense>
     );
   }
@@ -181,6 +182,13 @@ const Screen = ({ route, first }: { route: Route; first: boolean }) => {
     return (
       <Suspense fallback={<ScreenLoading />}>
         <BetaInfo key="beta" />
+      </Suspense>
+    );
+  }
+  if (route.name === 'about') {
+    return (
+      <Suspense fallback={<ScreenLoading />}>
+        <About key="about" scope={route.scope} />
       </Suspense>
     );
   }

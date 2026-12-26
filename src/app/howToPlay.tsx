@@ -77,7 +77,7 @@ export const howReview = (): HowTo => ({
 
 /** `questions`: how many the round asks (a region has fewer than the whole map's). */
 export const howNameIt = (scope: GeoScope, region: string = ALL_REGIONS, questions: number = CHOICE_SIZE[scope]): HowTo => ({
-  game: 'Name It',
+  game: 'Quick Pick',
   title: nameItAim(scope, region),
   lead: `${countOf(questions, scope, region)} a round, against the clock.`,
   steps: [

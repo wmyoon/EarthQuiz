@@ -173,7 +173,7 @@ test('Characters: a question left unanswered is replaced, and a try used on it s
   await expect(page.locator('.characters-feedback')).toContainText('This is');
 });
 
-test('Name It: a question left while its clock ran counts as out of time', async ({ page }) => {
+test('Quick Pick: a question left while its clock ran counts as out of time', async ({ page }) => {
   const key = 'geofusion-choice-round';
   await page.goto('/#/choice/world/all/play');
   const running = page.locator('.choice-option:not(.waiting)');

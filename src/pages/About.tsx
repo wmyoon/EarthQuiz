@@ -1,21 +1,18 @@
 // About EarthQuiz (/about): what it is, how the Daily works, where the facts and borders come from, and common
 // questions. Neutral about borders and disputed places, like the rest of the app (engine/facts.ts).
+//
+// The app shows the same words on a screen of its own, opened from Settings (screens/About.tsx; WM, 26 Dec 2026):
+// `aboutText` is all of it but the two buttons at the foot, which lead into the app.
+import type { ReactNode } from 'react';
 import type { PublicPage } from './render';
 
 // What the data holds: scripts/tests/pages.test.ts checks each of these, and the years below, against public/data.
 const WORLD_PLACES = 212;
 const CHINA_PLACES = 34;
 
-export const about: PublicPage = {
-  path: 'about',
-  type: 'AboutPage',
-  title: 'About EarthQuiz, the daily geography quiz',
-  description:
-    'What EarthQuiz is, how its daily geography quiz works, where its populations, areas and borders come from, and answers to common questions.',
-  name: 'About EarthQuiz',
-  group: 'EarthQuiz',
-  heading: 'About EarthQuiz',
-  body: (
+export const ABOUT_HEADING = 'About EarthQuiz';
+
+export const aboutText: ReactNode = (
     <>
       {/* The first sentences are the home page's own (index.html): the same words wherever EarthQuiz is described. */}
       <p className="page-lead">
@@ -117,6 +114,21 @@ export const about: PublicPage = {
         No. That’s an earlier project of the same name, for teaching geoscience with Street View, satellite and other
         online images. The two aren’t connected.
       </p>
+    </>
+);
+
+export const about: PublicPage = {
+  path: 'about',
+  type: 'AboutPage',
+  title: 'About EarthQuiz, the daily geography quiz',
+  description:
+    'What EarthQuiz is, how its daily geography quiz works, where its populations, areas and borders come from, and answers to common questions.',
+  name: ABOUT_HEADING,
+  group: 'EarthQuiz',
+  heading: ABOUT_HEADING,
+  body: (
+    <>
+      {aboutText}
 
       <p className="page-buttons">
         <a className="button secondary" href="/how-to-play">

@@ -312,7 +312,7 @@ export const Results = ({ scope, focus, onNavigate }: Props) => {
               A hint takes {Math.round((HINT_COST / ROUND_MAX) * 100)}% off that question; a skipped question scores 0.
             </p>
             <p>
-              Free Practice, the Daily, Pinpoint, Review and Silhouette count. Name It, Size Off and Characters don’t: Name It and Size Off are
+              Free Practice, the Daily, Pinpoint, Review and Silhouette count. Quick Pick, Size Off and Characters don’t: Quick Pick and Size Off are
               picks, which are easier than recalling.
             </p>
             <p>World and 中国 each have their own skills.</p>

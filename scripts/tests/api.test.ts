@@ -458,7 +458,7 @@ export const apiTests = [
       equal([played().shared, played().again, played().learn, played().practised], [true, true, undefined, undefined], 'shared, then played again');
       equal(h.count('SELECT COUNT(*) AS n FROM events'), 1, 'one record');
 
-      // Every level and region the app can play, each in Pinpoint's words (level:region) and Name It's (the region alone).
+      // Every level and region the app can play, each in Pinpoint's words (level:region) and Quick Pick's (the region alone).
       const setups = [realWorld, realChina].flatMap(({ scope, units }) =>
         (['easy', 'medium', 'hard'] as const).flatMap((tier) => regionOptions(scope, units, tier).flatMap(({ id }) => (id === 'all' ? [tier] : [id, `${tier}:${id}`]))),
       );
@@ -560,7 +560,7 @@ export const apiTests = [
       equal(JSON.parse(String(h.db.sqlite.prepare('SELECT data FROM events').get()!.data)), { message: 'x', screen: '#/', ...known, device: 'phone' }, 'all of it');
       for (const bad of [
         { where: 'https://earthquiz.org/assets/App-x1.js:1:2' }, { where: '/assets/App-x1.js:1:2' }, { where: 'App-x1.js' }, { where: 'App-x1.js:1:2 Paris' }, { where: 'notes.txt:1:2' }, { where: `${'a'.repeat(200)}.js:1` },
-        { system: 'iPhone 15' }, { mode: 'Name It' }, { asking: 'capital of France' }, { offline: false }, { browser: 'Safari' }, { stack: 'at x' },
+        { system: 'iPhone 15' }, { mode: 'Quick Pick' }, { asking: 'capital of France' }, { offline: false }, { browser: 'Safari' }, { stack: 'at x' },
       ]) equal(await send(bad), 400, JSON.stringify(bad).slice(0, 80));
       equal(h.count('SELECT COUNT(*) AS n FROM events'), 1, 'nothing else stored');
     },

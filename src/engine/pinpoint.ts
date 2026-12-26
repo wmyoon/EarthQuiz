@@ -109,7 +109,7 @@ export const regionLabel = (id: RegionId, scope: GeoScope): string => {
 };
 
 /**
- * What Pinpoint and Name It are for, in a few words: the title of the window before a round (WM, 26 Dec 2026). A round of
+ * What Pinpoint and Quick Pick are for, in a few words: the title of the window before a round (WM, 26 Dec 2026). A round of
  * one region, from the Passport or a public page's link, names it there: the region isn't chosen in the window (WM,
  * 23 Dec 2026). China's are places, not provinces: one group is Hong Kong, Macau and Taiwan.
  */

@@ -1,4 +1,4 @@
-// Name It's countdown (WM, 7 Dec 2026; 10 seconds since 8 Dec): a bar that empties along the top of the map, teal, then
+// Quick Pick's countdown (WM, 7 Dec 2026; 10 seconds since 8 Dec): a bar that empties along the top of the map, teal, then
 // gold, then claret (the app's own colours: WM, 23 Dec 2026), with the seconds beside the question. Its own component, ticking on
 // animation frames, so the map never re-renders for it. It always takes the same room, running or stopped, so nothing on the page moves.
 import { useEffect, useRef, useState } from 'react';

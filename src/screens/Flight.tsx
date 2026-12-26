@@ -82,7 +82,7 @@ type Saved = Versioned & { scope: GeoScope; level?: FlightLevel; questions: Flig
 /**
  * The level Capital Flight was last played at on this map, where it starts again. Kept only since there were levels to
  * choose (WM, 26 Dec 2026): someone with a best from before them was playing a game with medium at its middle, and
- * goes on at Normal (`medium`), with that best, until they choose (as in Name It). Anyone else starts at the first level.
+ * goes on at Normal (`medium`), with that best, until they choose (as in Quick Pick). Anyone else starts at the first level.
  */
 const lastLevel = (scope: GeoScope): FlightLevel => {
   const saved = loadSettings().flightLevel?.[scope];

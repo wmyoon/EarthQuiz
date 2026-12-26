@@ -407,11 +407,11 @@ export const reportsTests = [
       round('tomorrow', 3); // a game this site hasn't heard of yet: shown as it came
       const page = async (more = ''): Promise<string> => (await get(`/account/${ann}${more}`, site(db))).text();
       const all = await page();
-      for (const name of ['Name It', 'Capital Flight', 'Free Practice', 'Daily', 'tomorrow']) check(all.includes(`<strong>${name}</strong> · World`), `${name}, in the history`);
+      for (const name of ['Quick Pick', 'Capital Flight', 'Free Practice', 'Daily', 'tomorrow']) check(all.includes(`<strong>${name}</strong> · World`), `${name}, in the history`);
       for (const [mode, name] of Object.entries(GAME_NAMES)) check(all.includes(`<option value="${mode}">${name}</option>`), `${name}, in the filter`);
-      check(!all.includes('value="choice"'), 'Name It isn’t looked for by the name of its address');
+      check(!all.includes('value="choice"'), 'Quick Pick isn’t looked for by the name of its address');
       const only = await page('?game=nameit');
-      check(only.includes('<strong>Name It</strong>') && !only.includes('<strong>Capital Flight</strong>') && !only.includes('<strong>Free Practice</strong>'), 'the filter finds Name It’s rounds, and only those');
+      check(only.includes('<strong>Quick Pick</strong>') && !only.includes('<strong>Capital Flight</strong>') && !only.includes('<strong>Free Practice</strong>'), 'the filter finds Quick Pick’s rounds, and only those');
       check((await page('?game=flight')).includes('<strong>Capital Flight</strong> · World'), 'and Capital Flight’s');
 
       const open = (what: string, screen: string): void =>
@@ -503,10 +503,10 @@ export const reportsTests = [
       const visits = await page('?type=visit');
       for (const text of [
         '<strong>Visit</strong>: 12 min 30 s on screen <span class="meta">from the Home Screen · by a league’s invitation · without a connection for some of it · small phone · v1</span> <span class="tag warn">2 problems</span>',
-        '<p><strong>Screens:</strong> Games 30 s, Name It 10 min 20 s, a league 1 min 40 s</p>',
+        '<p><strong>Screens:</strong> Games 30 s, Quick Pick 10 min 20 s, a league 1 min 40 s</p>',
         '<p><strong>Problems:</strong> the globe was too slow (once), a request was refused (events: rate limited) (3 times)</p>',
         '<p><strong>Loading:</strong> EarthQuiz 0.9 s, the maps 1.2 s, the globe 0.1 s</p>',
-        '<p><strong>Settings:</strong> sound off; miles; the flat map in Daily, Pinpoint; no start window in Name It</p>',
+        '<p><strong>Settings:</strong> sound off; miles; the flat map in Daily, Pinpoint; no start window in Quick Pick</p>',
         '<p><strong>Language:</strong> Chinese</p>',
         // One with less to say, and words this site doesn't know yet, as they came.
         '<strong>Visit</strong>: 0 s on screen <span class="meta">small phone · v1</span> <span class="tag warn">1 problem</span>',
@@ -552,7 +552,7 @@ export const reportsTests = [
       for (const text of [
         '<strong>2 accounts</strong> · 3 times',
         '<p class="meta">On <code>#/learn</code> · phone, small phone · Android, iPhone or iPad · app v1, v2</p>',
-        '<p class="meta">In Daily, Name It · twice with no connection</p>',
+        '<p class="meta">In Daily, Quick Pick · twice with no connection</p>',
         '<p class="meta">In the code: <code>App-new.js:7:8</code></p>',
         'Met by people not in the beta. Only the message is counted, each day, with nothing about who.',
         '<p class="reach">4 times · last seen yesterday</p><p><code>Failed to fetch</code></p>',

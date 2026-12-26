@@ -86,7 +86,7 @@ export type Settings = {
   skipStart?: Partial<Record<StartGame, boolean>>;
   /** Pinpoint's last level in each scope, so Play starts where the player left off. (China hasn't got the last one.) */
   pinTier?: Partial<Record<GeoScope, 'easy' | 'medium' | 'hard' | 'borderless'>>;
-  /** Name It's last level (World). None saved: see `lastLevel` in screens/Choice.tsx. */
+  /** Quick Pick's last level (World). None saved: see `lastLevel` in screens/Choice.tsx. */
   nameLevel?: 'easy' | 'medium';
   /** Characters' last level. */
   charLevel?: 'easy' | 'advanced';
@@ -871,7 +871,7 @@ export const recordScoredRound = (
   scope: GeoScope,
   questions: Array<{ dimension: QuizDimension; unit: { id: string } }>,
   results: QuestionResult[],
-  /** The round's XP, when not from its answers' scores (Name It: right answers above chance). */
+  /** The round's XP, when not from its answers' scores (Quick Pick: right answers above chance). */
   roundXp?: number,
   /** The round, for the history. */
   log?: HistoryLog,
@@ -1092,7 +1092,7 @@ export const saveSettings = (settings: Settings): void => {
 export const saveMapChoice = (game: MapGame, choice: MapChoice): void => saveSettings({ surfaces: { [game]: choice } });
 
 export const clearProgress = (scope: GeoScope): void => {
-  // The Name It balance is kept: XP isn't reset, so forgiving a guessing deficit would pay for guessing
+  // The Quick Pick balance is kept: XP isn't reset, so forgiving a guessing deficit would pay for guessing
   // (Gate 3, R4-3).
   saveProgress(scope, createEmptyProgress());
   try {

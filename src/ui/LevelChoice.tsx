@@ -1,4 +1,4 @@
-// A game's levels, chosen in the window before a round (Pinpoint, Name It, Characters, Silhouette). Every level is on
+// A game's levels, chosen in the window before a round (Pinpoint, Quick Pick, Characters, Silhouette). Every level is on
 // show at once, each with one line on what it asks, so a new player can compare them without trying each (WM, 26 Dec
 // 2026); the first is where a new player starts. It is the app's own switch (ui/Segmented; WM, 23 Dec 2026) with its
 // choices one under another, which gives each the room for its line. Nothing moves when the choice changes, and each

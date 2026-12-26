@@ -175,10 +175,10 @@ export const storeTests: TestCase[] = [
       assertEqual(mapChoice('pinpoint'), 'auto', 'then Pinpoint changes alone');
       assertEqual(mapChoice('classic'), 'flat', 'Classic keeps it');
       assertEqual(loadSettings().surface, undefined, 'the old field is gone once saved');
-      // Name It's level (WM, 23 Dec 2026): two of them, and anything else is dropped.
+      // Quick Pick's level (WM, 23 Dec 2026): two of them, and anything else is dropped.
       saveSettings({ nameLevel: 'easy' });
       saveSettings({ nameLevel: 'hard' } as never);
-      assertEqual(loadSettings().nameLevel, 'easy', 'Name It’s level is kept');
+      assertEqual(loadSettings().nameLevel, 'easy', 'Quick Pick’s level is kept');
       // Silhouette's (WM, 24 Dec 2026): the same.
       saveSettings({ outlineLevel: 'rotated' });
       saveSettings({ outlineLevel: 'hard' } as never);
@@ -377,7 +377,7 @@ export const storeTests: TestCase[] = [
     },
   },
   {
-    name: 'PERF-2: Name It / Silhouette rounds (recordScoredRound) are saved in one write; nothing is written if a step throws',
+    name: 'PERF-2: Quick Pick / Silhouette rounds (recordScoredRound) are saved in one write; nothing is written if a step throws',
     run: () => {
       memoryStorage();
       awardPracticeXp(18);

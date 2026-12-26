@@ -43,7 +43,8 @@ test.describe('offline', () => {
     await expect(page.locator('.round-bar')).toBeVisible();
 
     // Every other screen, each its own lazily loaded file, in both scopes (China's data too).
-    for (const hash of ['#/china', '#/learn/world', '#/learn/china/tables', '#/passport/world', '#/results/world', '#/silhouette/china', '#/bigger/world']) {
+    // Settings and About too: About is the app's own page now, where the site's needed a connection (WM, 26 Dec 2026).
+    for (const hash of ['#/china', '#/learn/world', '#/learn/china/tables', '#/passport/world', '#/results/world', '#/silhouette/china', '#/bigger/world', '#/settings/world', '#/about/world']) {
       await page.goto(`/${hash}`);
       // Loaded: the loading placeholder has gone and one screen is showing.
       await expect(page.locator('main.screen-loading')).toHaveCount(0);

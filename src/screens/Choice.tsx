@@ -1,4 +1,4 @@
-// Name It (Phase 3g, WM #10): a map highlights one place; pick its name from four. See engine/choice.ts
+// Quick Pick (Phase 3g, WM #10): a map highlights one place; pick its name from four. See engine/choice.ts
 // for how the four are chosen fairly. 10 seconds a question (WM, 8 Dec 2026; was 20): a right name scores for the time left (5,000
 // within the first second, then falling to 0), a wrong one or none scores 0 (WM, 7 Dec 2026). A pick is recognition, so it
 // schedules Review gently and earns no Passport stamp.
@@ -54,7 +54,7 @@ const DOUBLE_TAP_MS = 350;
 const seconds = (ms: number): string => `${(Math.min(ms, SPOT_SECONDS * 1000) / 1000).toFixed(1)}\u00a0s`; // the unit never wraps away from its figure
 
 /**
- * The level Name It was last played at, where it starts again. It has been kept only since the levels came (WM, 23 Dec
+ * The level Quick Pick was last played at, where it starts again. It has been kept only since the levels came (WM, 23 Dec
  * 2026): someone with a best from before them was playing what is now Most, and goes on with it until they choose.
  */
 const lastLevel = (): ChoiceLevel => {
@@ -62,7 +62,7 @@ const lastLevel = (): ChoiceLevel => {
   return loadSettings().nameLevel ?? ((loadBest(marksBestKey(before)) ?? loadBest(before)) === null ? 'easy' : 'medium');
 };
 
-/** Name It's setup, in the window before a round (WM, 23 Dec 2026): which countries, as in Pinpoint, less its All. */
+/** Quick Pick's setup, in the window before a round (WM, 23 Dec 2026): which countries, as in Pinpoint, less its All. */
 const ChoiceSetup = ({ units, level, onChange }: { units: GeoUnitRecord[]; level: ChoiceLevel; onChange: (level: ChoiceLevel) => void }) => {
   const measure = useMeasure();
   return (
@@ -370,7 +370,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
       {round ? (
         <RoundBar
           scope={scope}
-          title={levels ? <>Name It <span className="round-scope">· {TIER_LABEL.world[level]}</span></> : 'Name It'}
+          title={levels ? <>Quick Pick <span className="round-scope">· {TIER_LABEL.world[level]}</span></> : 'Quick Pick'}
           help={done ? undefined : <HelpButton how={howNameIt(scope, playRegion, round?.length)} help="nameit" skip="choice" />}
           leave={
             done
@@ -390,7 +390,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
           </span>
         </RoundBar>
       ) : (
-        <h1 className="page-title">Name It · {scope === 'world' ? 'World' : 'China'}</h1>
+        <h1 className="page-title">Quick Pick · {scope === 'world' ? 'World' : 'China'}</h1>
       )}
 
       {waiting ? (
@@ -413,7 +413,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
         ) : done ? (
           <>
             <p className="eyebrow">
-              Name It complete · {levels ? `${TIER_LABEL.world[level]} · ` : playRegion === ALL_REGIONS ? '' : `${regionLabel(playRegion, scope)} · `}
+              Quick Pick complete · {levels ? `${TIER_LABEL.world[level]} · ` : playRegion === ALL_REGIONS ? '' : `${regionLabel(playRegion, scope)} · `}
               {scope === 'world' ? 'World' : 'China'}
             </p>
             <SummaryHead headingRef={headingRef} marks={score} most={total} end={`${round.filter((q, i) => picks[i] === q.unitId).length} of ${round.length} right`} />
@@ -426,9 +426,9 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
               // XP comes once the balance passes its best: more than `behind` right picks in a row (Gate 3, R4-4).
               <div className="meta xp-catch-up">
                 {formatNumber(Math.floor(behind) + 1)} right {Math.floor(behind) + 1 === 1 ? 'pick' : 'picks'} in a row to earn XP again.{' '}
-                <SheetButton label="Why?" title="How Name It XP works" help="nameit-xp">
+                <SheetButton label="Why?" title="How Quick Pick XP works" help="nameit-xp">
                   <p>
-                    Name It XP is for right picks beyond what guessing would get, counted over all your rounds: each wrong pick takes
+                    Quick Pick XP is for right picks beyond what guessing would get, counted over all your rounds: each wrong pick takes
                     back half a right one{xp && xp.gained > 0 ? ' (the XP on the summary is from earlier right picks)' : ''}. From here,{' '}
                     {formatNumber(Math.floor(behind) + 1)} right {Math.floor(behind) + 1 === 1 ? 'pick' : 'picks'} in a row will start
                     earning XP again.
@@ -493,7 +493,7 @@ export const Choice = ({ scope, region, autoStart, onNavigate }: Props) => {
             {/* The names lie over the map's foot in a window; the answer and Next take their place in it, at the same
                 size (WM, 23 Dec 2026). So nothing moves, and the place asked about is never covered. */}
             <div className="spot-stage">
-              <SpotMap scope={scope} target={target} units={registry.units} context={context} covered={covered} />
+              <SpotMap scope={scope} target={target} units={registry.units} context={context} covered={covered} question={`${rounds.current}-${index}`} />
               {countIn || waiting ? (
                 <p className="spot-ready" role="status">
                   {countIn ? 'Ready' : ''}

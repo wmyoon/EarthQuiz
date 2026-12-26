@@ -361,6 +361,47 @@ html[data-focused] .app-frame {
   outline: 2px solid var(--color-focus);
   outline-offset: -4px;
 }
+/* On or off, changed at once (ui/Switch.tsx): the switch of a phone's own settings, in the app's ink. The knob on the
+   right, on a dark track, is on. The one round control in the app (WM, 26 Dec 2026): a phone's user knows it at a
+   glance. 32 px to the eye, 44 px to the finger. */
+.switch {
+  flex: none;
+  position: relative;
+  box-sizing: border-box;
+  width: 52px;
+  height: 32px;
+  padding: 0;
+  border: var(--line-w) solid var(--color-line-strong);
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+  cursor: pointer;
+}
+.switch::before {
+  content: '';
+  position: absolute;
+  inset: -7px -6px; /* from the border's outer edge: 44 px high */
+}
+.switch-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--color-ink-soft);
+  transition: left var(--motion-fast) var(--ease-out);
+}
+.switch[aria-checked='true'] {
+  background: var(--color-ink);
+}
+.switch[aria-checked='true'] .switch-knob {
+  left: 23px;
+  background: var(--color-bg);
+}
+.switch:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
 .page-head {
   display: grid;
   gap: var(--space-1);
@@ -717,7 +758,7 @@ html[data-keyboard] .sheet {
   line-height: 1.4;
   white-space: nowrap;
 }
-/* Game intros in their own screens (Silhouette, Bigger, Characters, Name It): same compact card. */
+/* Game intros in their own screens (Silhouette, Bigger, Characters, Quick Pick): same compact card. */
 main:not(.in-round) > .quiz-card {
   gap: var(--space-2);
 }
@@ -749,7 +790,7 @@ main:not(.in-round) > .quiz-card > p {
   margin-top: 0;
 }
 
-/* The other games' intros (Silhouette, Bigger or Smaller, Characters, Name It) and the loading screen:
+/* The other games' intros (Silhouette, Bigger or Smaller, Characters, Quick Pick) and the loading screen:
    the same frame as the mode intros above, so a card starts at the same height on every intro and the
    page doesn't jump when a screen arrives (WM, 8 Dec 2026). */
 .game-intro.app-shell,
@@ -1389,7 +1430,7 @@ html[data-keyboard] .learn-results {
   from { transform: rotate(-16deg) translate(calc(var(--pitch) * -0.12), calc(var(--pitch) * -0.04)); }
 }
 /* Every game but Size Off: a row each. Rows give up height before anything leaves the screen, and
-   a round of ten (Name It, Characters, a Review) then scrolls inside its own list, so the buttons stay put. */
+   a round of ten (Quick Pick, Characters, a Review) then scrolls inside its own list, so the buttons stay put. */
 .round-summary .quiz-card > .answer-rows {
   flex: 0 1 auto;
   min-height: 5.25rem;
@@ -1576,7 +1617,7 @@ html[data-keyboard] .learn-results {
     display: none;
   }
 }
-/* A round of ten (Name It, Characters, a Review) on a short screen: the line under the level and some of the gaps
+/* A round of ten (Quick Pick, Characters, a Review) on a short screen: the line under the level and some of the gaps
    give way to the rows; where there are just two buttons they share a line, the main one on the right. */
 @media (max-height: 800px) {
   .app-shell.in-round.round-summary .quiz-card:has(> .answer-rows > :nth-child(8)) {
@@ -2018,7 +2059,7 @@ html[data-keyboard] .letter-row {
 }
 
 /* The sound switch (games' top bar and round headers) and, elsewhere in the top bar, the gear that opens Settings: a
-   44px icon button. Sound off shows the speaker crossed. */
+   44px icon button, in the bar's top right corner. Sound off shows the speaker crossed. */
 .sound-toggle,
 .settings-link {
   flex: none;
@@ -2110,11 +2151,13 @@ html[data-keyboard] .letter-row {
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;
 }
-/* In the top bar they sit just before the World / 中国 switch. */
+/* In the top bar they come last, in the top right corner, after the World / 中国 switch (WM, 26 Dec 2026; before it
+   until then). The icon is 24 px in a 44 px box: the margins take back the blank round it, so it stands as close to the
+   switch as it did, and its right edge is in line with the cards under it. */
 .site-bar-row .sound-toggle,
 .settings-link {
-  margin-left: auto;
-  margin-right: calc(-1 * var(--space-2));
+  margin-left: calc(-1 * var(--space-2));
+  margin-right: calc(-1 * var(--space-1));
 }
 /* On a round summary the round header is hidden; the switch stays reachable in the top bar's place. */
 .round-summary .round-bar .sound-toggle {
@@ -2421,7 +2464,7 @@ html:has(dialog.game-intro-dialog[open]) {
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;
 }
-/* Name It before its clock runs: the map covered (behind the window that says how to play), or "Ready" for a
+/* Quick Pick before its clock runs: the map covered (behind the window that says how to play), or "Ready" for a
    beat when that window is skipped. */
 .spot-ready {
   position: absolute;

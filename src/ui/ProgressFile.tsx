@@ -1,5 +1,6 @@
 // Progress as a file, in Settings (B5c; WM, 10 Dec 2026, then on Results): progress stays on the device, and a
-// file is the only way to keep a copy or move it to another one.
+// file is the only way to keep a copy or move it to another one. Two rows, Export and Import, each with what it last
+// said in its own row; what Import has to ask first, it asks in a window (WM, 26 Dec 2026).
 import { ChangeEvent, useState } from 'react';
 import { errorMessage, OFFLINE_MESSAGE } from '../api/client';
 import { checkMembership, findAccount, importWithItsName, lessProgressNote, switchToFileAccount } from '../beta/membership';
@@ -8,6 +9,8 @@ import { recordPress } from '../beta/records';
 import { activeBeta } from '../beta/state';
 import { BETA_ON } from '../beta/switch';
 import { BetaState, exportFileName, exportProgress, importProgress, loadBeta, parseProgressFile } from '../store/progress';
+import { BetaSheet } from './BetaSheet';
+import { Setting } from './SettingRow';
 import './beta.css';
 
 /**
@@ -19,12 +22,17 @@ type Clash = { text: string; device: BetaState; file: BetaState; less: string | 
 /** Something to agree to before the file comes in: the lines to read, and what Import then does. */
 type Confirm = { lines: string[]; run: () => Promise<void> };
 
+/** What was just done, said in the row it was done in. */
+type Said = { row: 'export' | 'import'; text: string };
+
 /** How long the question waits for the server. */
 const ASK_FOR_MS = 5000;
 
 /** `onImported`: progress on this device has been replaced. */
 export const ProgressFile = ({ onImported }: { onImported: () => void }) => {
-  const [message, setMessage] = useState('');
+  const [said, setSaid] = useState<Said | null>(null);
+  /** What Import says in its row; nothing, to clear it. */
+  const setMessage = (text: string): void => setSaid(text ? { row: 'import', text } : null);
   const [clash, setClash] = useState<Clash | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [error, setError] = useState('');
@@ -38,7 +46,7 @@ export const ProgressFile = ({ onImported }: { onImported: () => void }) => {
     link.download = exportFileName();
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setMessage('Progress exported.');
+    setSaid({ row: 'export', text: 'Progress exported.' });
   };
 
   const upload = (event: ChangeEvent<HTMLInputElement>): void => {
@@ -150,87 +158,119 @@ export const ProgressFile = ({ onImported }: { onImported: () => void }) => {
   const deviceName = clash?.device.name || 'this device’s account';
   const fileName = clash?.file.name || 'the file’s account';
 
+  /** Put away without importing: the device is as it was. */
+  const cancel = (): void => {
+    if (asking) return;
+    setConfirm(null);
+    setClash(null);
+    setError('');
+  };
+  // A window is open: what goes wrong is said in it. While the file comes in, neither window can be put away.
+  const asked = confirm !== null || clash !== null;
+  const failed = error ? (
+    <p className="form-error" role="alert">
+      {error}
+    </p>
+  ) : null;
+
   return (
-    <section className="results-card" aria-labelledby="results-file">
-      <h2 id="results-file">Back up your progress</h2>
-      <p className="meta">Save a copy, or move it to another device. Importing replaces the progress on this device.</p>
-      {/* Why a copy is worth having (WM, 17 Dec 2026). Safari deletes after 7 days of use without a visit (not for an app on the
-          Home Screen); other browsers only when short of space. "Not to ask who you are", rather than "stores nothing that
-          identifies you": the player name is stored, and it can be someone's own (the data policy). */}
-      <p className="meta">
-        Some browsers, such as Safari, can delete your progress after 7&nbsp;days without a visit.{' '}
-        {BETA_ON ? (
-          <>
-            EarthQuiz’s{' '}
-            <a href="#/beta" onClick={() => policyLink('awards')}>
-              data policy
-            </a>{' '}
-            is not to
-          </>
-        ) : (
-          'EarthQuiz doesn’t'
-        )}{' '}
-        ask who you are or keep a copy, so export one now and then to be safe.
-      </p>
-      {/* The file holds the beta key, so it can move a player to another device; it can also let anyone use
-          their account (audit S-02, 13 Dec 2026). */}
-      {activeBeta() ? <p className="meta file-key">The file also holds your beta key, which lets anyone with it play as you. Keep it to yourself.</p> : null}
-      <div className="mini-buttons">
-        <button type="button" className="mini-button" onClick={download}>
-          Export progress
-        </button>
-        <label className="mini-button">
-          Import progress
-          <input type="file" accept="application/json,.json" className="sr-only" onChange={upload} disabled={asking} />
-        </label>
+    <section className="group" aria-labelledby="results-file">
+      <h2 className="group-label" id="results-file">
+        Back up your progress
+      </h2>
+      <div className="results-card settings-card">
+        <Setting
+          name="Export progress"
+          about={
+            <>
+              <p className="meta">Save a copy, or move it to another device.</p>
+              {said?.row === 'export' ? (
+                <p className="setting-done file-message" role="status">
+                  {said.text}
+                </p>
+              ) : null}
+            </>
+          }
+        >
+          <button type="button" className="mini-button" aria-label="Export progress" onClick={download}>
+            Export
+          </button>
+        </Setting>
+        {/* The file holds the beta key, so it can move a player to another device; it can also let anyone use
+            their account (audit S-02, 13 Dec 2026). Under Export, the row it is about. */}
+        {activeBeta() ? <p className="row-note file-key">The file also holds your beta key, which lets anyone with it play as you. Keep it to yourself.</p> : null}
+        <Setting
+          name="Import progress"
+          about={
+            <>
+              <p className="meta">Replaces the progress on this device.</p>
+              {said?.row === 'import' ? (
+                <p className="setting-done file-message" role="status">
+                  {said.text}
+                </p>
+              ) : null}
+              {asked ? null : failed}
+            </>
+          }
+        >
+          <label className="mini-button">
+            Import
+            <input type="file" accept="application/json,.json" className="sr-only" aria-label="Import progress" onChange={upload} disabled={asking} />
+          </label>
+        </Setting>
       </div>
-      {confirm ? (
-        <div role="group" aria-label="Import this file?">
-          {confirm.lines.map((line) => (
-            <p className="meta" key={line}>
-              {line}
-            </p>
-          ))}
-          <div className="actions-row file-confirm">
-            <button type="button" className="button secondary" disabled={asking} onClick={() => setConfirm(null)}>
-              Cancel
-            </button>
-            <button type="button" className="button primary" disabled={asking} onClick={() => void attempt(confirm.run)}>
-              {asking ? 'Importing…' : 'Import'}
-            </button>
-          </div>
-        </div>
-      ) : null}
-      {clash ? (
-        <div role="group" aria-label="Which player name should this device use?">
-          <p className="meta">
-            EarthQuiz can’t find the beta account in this file, but you can still use its name. This device: {deviceName} · File: {fileName}
-          </p>
-          {clash.less ? <p className="meta">{clash.less}</p> : null}
-          <div className="actions-row">
-            <button type="button" className="button secondary" disabled={asking} onClick={() => void bringIn(clash.text)}>
-              Keep {deviceName}
-            </button>
-            <button type="button" className="button secondary" disabled={asking} onClick={() => void takeFileName(clash)}>
-              {asking ? 'Importing…' : `Use ${fileName}`}
-            </button>
-            <button type="button" className="button secondary" disabled={asking} onClick={() => setClash(null)}>
-              Cancel
-            </button>
-          </div>
-          <p className="meta">Either way the file’s progress comes in, and you stay in your leagues.</p>
-        </div>
-      ) : null}
-      {error ? (
-        <p className="form-error" role="alert">
-          {error}
+      {/* Why a copy is worth having (WM, 17 Dec 2026), as a note under the card. Safari deletes after 7 days of use without
+          a visit (not for an app on the Home Screen); other browsers only when short of space. "Not to ask who you are",
+          rather than "stores nothing that identifies you": the player name is stored, and it can be someone's own (the
+          data policy). "Of your progress" since 26 Dec 2026: a copy of what? */}
+      <div className="group-note">
+        <p>
+          Some browsers, such as Safari, can delete your progress after 7&nbsp;days without a visit.{' '}
+          {BETA_ON ? (
+            <>
+              EarthQuiz’s{' '}
+              <a href="#/beta" onClick={() => policyLink('awards')}>
+                data policy
+              </a>{' '}
+              is not to
+            </>
+          ) : (
+            'EarthQuiz doesn’t'
+          )}{' '}
+          ask who you are or keep a copy of your progress, so export one now and then to be safe.
         </p>
-      ) : null}
-      {message ? (
-        <p className="file-message" role="status">
-          {message}
+      </div>
+      <BetaSheet open={confirm !== null} title="Import this file?" onClose={cancel} noClose role="alertdialog" required={asking}>
+        {confirm?.lines.map((line) => <p key={line}>{line}</p>)}
+        {failed}
+        <div className="actions-row side-by-side">
+          <button type="button" className="button primary" disabled={asking} onClick={() => confirm && void attempt(confirm.run)}>
+            {asking ? 'Importing…' : 'Import'}
+          </button>
+          <button type="button" className="button secondary" data-autofocus disabled={asking} onClick={cancel}>
+            Cancel
+          </button>
+        </div>
+      </BetaSheet>
+      <BetaSheet open={clash !== null} title="Which player name should this device use?" onClose={cancel} noClose role="alertdialog" required={asking}>
+        <p>
+          EarthQuiz can’t find the beta account in this file, but you can still use its name. This device: {deviceName} · File: {fileName}
         </p>
-      ) : null}
+        {clash?.less ? <p>{clash.less}</p> : null}
+        <p>Either way the file’s progress comes in, and you stay in your leagues.</p>
+        {failed}
+        <div className="actions-row">
+          <button type="button" className="button secondary" disabled={asking} onClick={() => clash && void bringIn(clash.text)}>
+            Keep {deviceName}
+          </button>
+          <button type="button" className="button secondary" disabled={asking} onClick={() => clash && void takeFileName(clash)}>
+            {asking ? 'Importing…' : `Use ${fileName}`}
+          </button>
+          <button type="button" className="button secondary" data-autofocus disabled={asking} onClick={cancel}>
+            Cancel
+          </button>
+        </div>
+      </BetaSheet>
     </section>
   );
 };

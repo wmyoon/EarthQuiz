@@ -123,7 +123,7 @@ export const GAME_NAMES = {
   daily: 'Daily',
   pinpoint: 'Pinpoint',
   review: 'Review',
-  nameit: 'Name It',
+  nameit: 'Quick Pick',
   silhouette: 'Silhouette',
   bigger: 'Size Off',
   flight: 'Capital Flight',

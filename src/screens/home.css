@@ -915,7 +915,7 @@
   white-space: nowrap;
 }
 /* A narrow phone: the card is nearly as wide as the page, and its pictures a little smaller. Every game's line stays
-   on one line down to the narrowest phone there is, 320 px (the longest is 中国's Name It). */
+   on one line down to the narrowest phone there is, 320 px (the longest is 中国's Quick Pick). */
 @media (max-width: 389px) {
   .mode-tiles {
     margin-inline: 2px;

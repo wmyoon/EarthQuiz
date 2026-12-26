@@ -145,7 +145,7 @@ export const pagesTests: TestCase[] = [
       const html = files.get('how-to-play.html') ?? '';
       const sections = [...html.matchAll(/<section id="([^"]+)"[\s\S]*?<\/section>/g)].map((m) => m[0]);
       const games = sections.map((section) => parseHash(attr(section, /<a class="button primary"[^>]*>/, 'href').slice(1)).name);
-      // Size Off before Name It, as on the Games page (WM, 26 Dec 2026).
+      // Size Off before Quick Pick, as on the Games page (WM, 26 Dec 2026).
       const every: Array<Route['name']> = ['daily', 'classic', 'pinpoint', 'bigger', 'choice', 'silhouette', 'flight', 'characters', 'review'];
       assertEqual(games.join(), every.join(), 'the games, in order');
       for (const section of sections) {

@@ -60,7 +60,7 @@ export const ScoringTable = ({ scope, daily }: { scope: GeoScope; daily: boolean
 };
 
 /**
- * The same link on the result of a game that has no table (Name It, Silhouette, Characters, Capital Flight): its rule in
+ * The same link on the result of a game that has no table (Quick Pick, Silhouette, Characters, Capital Flight): its rule in
  * a few lines (engine/gameScoring.ts) and, where an answer is out of 10, the medals' key.
  */
 export const GameScoringHelp = ({ lines, legend = true }: { lines: readonly string[]; legend?: boolean }) => (

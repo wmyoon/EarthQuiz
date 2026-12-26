@@ -144,9 +144,9 @@ export const pinpointTests: TestCase[] = [
       assertEqual(pinpointAim('china', 'northeast'), 'Find places in the Northeast region', 'one of its regions');
       assertEqual(pinpointAim('china', 'hk-macau-taiwan'), 'Find places in Hong Kong, Macau and Taiwan', 'not called provinces');
       assertEqual(pinpointAim('china', 'larger'), 'Find the larger provinces', 'an old link');
-      assertEqual(nameItAim('world', 'europe'), 'Name countries in Europe', 'Name It');
-      assertEqual(nameItAim('world', 'all'), 'Name countries on the map', 'Name It, the whole World');
-      assertEqual(nameItAim('china', 'all'), 'Name provinces on the map', 'Name It, China');
+      assertEqual(nameItAim('world', 'europe'), 'Name countries in Europe', 'Quick Pick');
+      assertEqual(nameItAim('world', 'all'), 'Name countries on the map', 'Quick Pick, the whole World');
+      assertEqual(nameItAim('china', 'all'), 'Name provinces on the map', 'Quick Pick, China');
       // The line under it counts the round, in the same words.
       assertEqual(countOf(5, 'world'), 'Five countries', 'a World round');
       assertEqual(countOf(3, 'china', 'hk-macau-taiwan'), 'Three places', 'a small region');

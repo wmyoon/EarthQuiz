@@ -1,5 +1,5 @@
 // Size Off's pair (WM chose this look, "On the sea", on 24 Dec 2026): two outlines side by side on the maps' sea, their
-// names in Name It's window over its foot, and the answer in the same window. The chain itself, level 2 and a new best
+// names in Quick Pick's window over its foot, and the answer in the same window. The chain itself, level 2 and a new best
 // are in app.spec.ts; the outlines' files in outlines.spec.ts. Phone only, unless a test sets its own size.
 import { expect, Page, test } from './fixtures';
 import { openSaved } from './saved';
@@ -171,7 +171,7 @@ test('a double tap on a name doesn’t press Next, which comes up under it, nor 
   await expect(page.locator('.chain-bar-count')).toHaveText('6');
 });
 
-// What an iPhone goes by, as for Name It (app.spec.ts): it can't be given real touches here.
+// What an iPhone goes by, as for Quick Pick (app.spec.ts): it can't be given real touches here.
 test('a touch on a pair is never a scroll where it fits the screen, and never waits for a second tap', async ({ page }) => {
   await open(page, 'china', 'CN-GD', 'CN-HI', 'population');
   const size = page.viewportSize()!;

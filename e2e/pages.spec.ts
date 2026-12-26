@@ -121,7 +121,7 @@ playerTest('a region’s page opens its games for that region', async ({ page })
   // Borders hidden isn't offered: only Papua New Guinea is joined to another country (WM, 24 Dec 2026).
   await expect(page.getByRole('dialog').getByRole('button')).toHaveText(['Well-known', 'All but the smallest', 'All', 'Play']);
   await page.goBack();
-  await page.getByRole('link', { name: 'Play Name It' }).click();
+  await page.getByRole('link', { name: 'Play Quick Pick' }).click();
   await expect(page).toHaveURL(/\/#\/choice\/world\/oceania$/);
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.getByText('1/4', { exact: true })).toBeVisible(); // Oceania's round is four questions; the whole world's is ten

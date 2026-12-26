@@ -62,7 +62,7 @@ export const flightLevelIn = (scope: GeoScope, level: FlightLevel | undefined): 
 
 /**
  * Where a level's best is kept, in marks: one for each level. Normal's (`medium`) is the key the game had before there
- * were levels to choose, so a best from then goes on as Normal's (as Name It's went on as its second level's).
+ * were levels to choose, so a best from then goes on as Normal's (as Quick Pick's went on as its second level's).
  */
 export const flightBestKey = (scope: GeoScope, level: FlightLevel): string => marksBestKey(`flight:${scope}${level === 'medium' ? '' : `:${level}`}`);
 

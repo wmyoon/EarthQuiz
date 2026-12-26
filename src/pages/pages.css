@@ -153,7 +153,7 @@ a {
   stroke: var(--color-target-edge);
   stroke-width: 7;
 }
-/* Round a place too small to see, as in Name It. */
+/* Round a place too small to see, as in Quick Pick. */
 .page-map circle.map-ring-edge,
 .page-map circle.map-ring {
   fill: none;
